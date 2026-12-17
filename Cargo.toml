@@ -1,0 +1,19 @@
+[workspace]
+resolver = "2"
+# Shared by more than one platform, then Linux's alone (ARCHITECTURE.md, "Crates"). The Mac's Swift will be in mac/.
+members = [
+    "shared/talk-api",
+    "shared/vox-core",
+    "linux/vox-nubis",
+]
+
+[workspace.package]
+version = "0.0.0"          # CI-stamped from commit history; never hand-bump (AGENTS.md, Versioning)
+edition = "2021"
+license = "MIT"
+homepage = "https://github.com/jakobhviid/vox-nubis"
+repository = "https://github.com/jakobhviid/vox-nubis"
+
+[profile.release]
+opt-level = 3
+lto = true

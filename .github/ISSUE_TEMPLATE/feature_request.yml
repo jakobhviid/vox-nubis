@@ -1,0 +1,31 @@
+name: Feature request
+description: Something Vox Nubis could do, or do better.
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Vox Nubis is a native client for Nextcloud Talk. What Talk's server itself should do belongs with Nextcloud,
+        in its own repository; what Vox Nubis shows of it, and how, belongs here.
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Where you want it
+      multiple: true
+      options:
+        - Linux
+        - Mac
+    validations:
+      required: true
+  - type: textarea
+    id: need
+    attributes:
+      label: What you want to do
+      description: What you are trying to do, and what stands in the way now.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: How it could work
+      description: How you picture it, if you do. A sketch or a screenshot of another app that does it is welcome.

@@ -1,0 +1,45 @@
+name: ci
+
+# What runs without the maintainer's machines (AGENTS.md, "The green gate"): a pull request, which comes from someone
+# else's code; a weekly run; and a run by hand. A push runs nothing: the local gate comes before every push.
+on:
+  pull_request:
+  schedule:
+    - cron: "23 5 * * 1"
+  workflow_dispatch:
+
+# A newer push to the same branch makes an older run's result moot.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+          targets: aarch64-apple-darwin
+      - uses: Swatinem/rust-cache@v2
+      - name: clippy (warnings are errors)
+        run: cargo clippy --workspace --exclude vox-nubis --all-targets -- -D warnings
+      - name: tests
+        run: cargo test --workspace --exclude vox-nubis
+      - name: the core stays portable
+        run: cargo check -p talk-api -p vox-core --no-default-features --target aarch64-apple-darwin
+
+  fedora-window:
+    # The window needs newer libraries than Ubuntu's (GTK 4.18, libadwaita 1.8), so it is checked in the
+    # distribution it is developed against.
+    runs-on: ubuntu-latest
+    container: fedora:44
+    steps:
+      - name: Build dependencies
+        run: dnf install -y -q git gcc cargo rust clippy gtk4-devel libadwaita-devel
+      - uses: actions/checkout@v5
+      - name: clippy (warnings are errors) and tests
+        run: |
+          cargo clippy -p vox-nubis --all-targets -- -D warnings
+          cargo test -p vox-nubis

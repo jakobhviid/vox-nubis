@@ -1,0 +1,28 @@
+# Credits
+
+## Where it comes from
+
+- **[Verso](https://github.com/jakobhviid/verso)** by Jakob Hviid (MIT), a native Immich app for Linux and Apple's
+  platforms: this repository's architecture (a portable Rust core under native apps), its rules, docs, versioning
+  scripts and lab (the GNOME VM) are Verso's, carried over and adapted.
+
+## Learned from, never copied
+
+These are read to learn how Talk's API and signaling behave. Their licenses differ from ours, so nothing is copied
+(AGENTS.md, "Hard rules").
+
+- **[Nextcloud Talk](https://github.com/nextcloud/spreed)** (AGPL-3.0), the server, its web app and its API
+  documentation.
+- **[Nextcloud Talk for Android](https://github.com/nextcloud/talk-android)** and
+  **[for iOS](https://github.com/nextcloud/talk-ios)** (GPL-3.0), the official native clients.
+- **[Nextcloud Talk Desktop](https://github.com/nextcloud/talk-desktop)** (AGPL-3.0), the official desktop client.
+- **[nextcloud-spreed-signaling](https://github.com/strukturag/nextcloud-spreed-signaling)** by struktur AG
+  (AGPL-3.0), the High Performance Backend's signaling server and its protocol documentation.
+
+## Libraries
+
+- **[webrtc-rs](https://github.com/webrtc-rs/webrtc)** (MIT OR Apache-2.0), the WebRTC engine calls start on (to
+  come).
+- **[gtk-rs](https://gtk-rs.org)** (MIT), GTK 4 and libadwaita for Rust.
+- The other Rust crates we depend on are listed with their licenses in `Cargo.lock`'s dependency tree; a generated
+  list comes with the first release.

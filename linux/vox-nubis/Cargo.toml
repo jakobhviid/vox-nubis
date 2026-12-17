@@ -1,0 +1,17 @@
+[package]
+name = "vox-nubis"
+description = "Vox Nubis for GNOME: Nextcloud Talk in a native GTK 4 and libadwaita window"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+homepage.workspace = true
+repository.workspace = true
+
+[[bin]]
+name = "vox-nubis"
+path = "src/main.rs"
+
+[dependencies]
+vox-core = { path = "../../shared/vox-core" }
+gtk = { package = "gtk4", version = "0.11", features = ["v4_18"] }
+adw = { package = "libadwaita", version = "0.9", features = ["v1_8"] }

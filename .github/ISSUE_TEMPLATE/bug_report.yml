@@ -1,0 +1,71 @@
+name: Bug report
+description: Something in Vox Nubis does not work as it should.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for taking the time. The more of this you fill in, the sooner it can be fixed: most of what holds a
+        fix back is not knowing the setup it happens on.
+
+        Never post your server's address, a password, an app password or messages you would not share. A security
+        problem goes privately, through **Report a vulnerability** on the Security tab, not here.
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Where it happens
+      multiple: true
+      options:
+        - Linux
+        - Mac
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Vox Nubis's version
+      description: About Vox Nubis, in the window's menu.
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: System and device
+      description: The system's version, and on Linux the distribution and desktop.
+      placeholder: Fedora 44, GNOME 50 / macOS 27.2 on a MacBook Air M2
+    validations:
+      required: true
+  - type: input
+    id: server
+    attributes:
+      label: Nextcloud and Talk versions
+      description: Administration settings, Overview has Nextcloud's; Apps has Talk's. Say whether the server uses the High Performance Backend, if you know.
+      placeholder: Nextcloud 32.0.2, Talk 22.0.4, with the HPB
+  - type: textarea
+    id: what
+    attributes:
+      label: What happens
+      description: What you see, and what you expected to see instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How to make it happen
+      description: The steps, one per line, as far as you know them.
+    validations:
+      required: true
+  - type: dropdown
+    id: web
+    attributes:
+      label: In Talk's web app too?
+      description: Whether it happens in Talk's own web app tells a problem with Vox Nubis from one with the server.
+      options:
+        - "Yes, it happens there too"
+        - "No, only in Vox Nubis"
+        - "I have not tried"
+  - type: textarea
+    id: pictures
+    attributes:
+      label: Screenshots or a screen recording
+      description: Drag the file in here.

@@ -1,0 +1,15 @@
+[package]
+name = "vox-core"
+description = "Vox Nubis's portable core: what every platform's app shares, without a toolkit or an OS"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+homepage.workspace = true
+repository.workspace = true
+
+[dependencies]
+talk-api = { path = "../talk-api", default-features = false }
+
+[features]
+default = ["tls"]
+tls = ["talk-api/tls"]

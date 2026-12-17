@@ -1,0 +1,203 @@
+# AGENTS.md
+
+Instructions for any AI coding agent (Claude Code, opencode, and others) and for humans. Read this first.
+`CLAUDE.md` is a symlink to this file, so there is exactly one copy of the rules. Edit `AGENTS.md`, never the link.
+
+This repository is Vox Nubis's: Vox Nubis for Nextcloud Talk, a native client for Nextcloud Talk's chat and calls on
+Linux (GNOME) and the Mac, on one core in Rust. It is built the way [Verso](https://github.com/jakobhviid/verso) is,
+and its rules, docs and lab come from there. It follows the maintainer's house style for Rust tools,
+`rust-cli-guidelines` (a private guide: governance, code style, CLI patterns, release). Where those guidelines assume
+a pure CLI, the adaptation is written down in ARCHITECTURE.md, "Note for the house guidelines".
+
+## Hard rules
+
+- **Never add AI attribution** to commits or pull requests: no `Co-Authored-By` trailer for an assistant, no
+  "Generated with" line. Author every commit as the repository owner. AI use is disclosed once, in the README's
+  "AI disclosure" section.
+- **No em-dashes** in anything written here: docs, code comments, commit messages. Use a hyphen, comma, colon or
+  parentheses, or rewrite the sentence.
+- **Do not commit or push unless the maintainer asks.** Use Conventional Commit prefixes when you do (see
+  Versioning).
+- **Never copy from Nextcloud's own clients.** Talk's web app and desktop app ([spreed](https://github.com/nextcloud/spreed),
+  [talk-desktop](https://github.com/nextcloud/talk-desktop)) are AGPL-3.0, and its Android and iOS apps
+  ([talk-android](https://github.com/nextcloud/talk-android), [talk-ios](https://github.com/nextcloud/talk-ios)) are
+  GPL-3.0. Vox Nubis is MIT, so they are read to learn how the API and signaling behave, never copied, translated
+  line by line or pasted from. The documented API and observed server behaviour are what the code is written from.
+- **Keep the credit.**
+  - Every project we take ideas or code from is credited in the README's credits section and in
+    [CREDITS.md](CREDITS.md), the way open-source projects usually credit: a line on what it is and what it gave
+    us, not an inventory. No per-file headers.
+  - MIT-licensed code may be copied and adapted freely; keep its notice once, in `THIRD-PARTY-NOTICES.md`.
+  - Code, text or graphics without a license, or under a license that is not compatible with MIT, are never copied,
+    only learned from.
+  - Never remove or dilute the credit.
+- **Say that we are unofficial.** The non-affiliation notice (SPEC.md) appears in the README, the About window on
+  every platform, and every AppStream file and package description. Nextcloud's and Talk's logos are never our icon
+  or branding: our icons may take Nextcloud's blue as a colour, never its shapes (DESIGN.md).
+- **Keep the core portable.** No GTK, D-Bus, PipeWire or other OS-specific code in `talk-api` or `vox-core`
+  (`shared/`). Platform specifics go in adapters, behind traits. The call media stack sits behind a trait of its own,
+  so its engine can change without touching the apps (ARCHITECTURE.md, "Calls").
+- **Keep a Flatpak possible.** Unlike Verso, Vox Nubis needs nothing outside a sandbox: the network, the keyring, the
+  camera, the microphone, screen sharing and notifications all have portals. Every design change states its Flatpak
+  impact, and nothing is built that only works unsandboxed.
+
+## The docs, and which one to change
+
+The docs are load-bearing: a behaviour change ships with its doc change in the same commit. When code and docs
+disagree, the code wins and the doc is the bug.
+
+| File | Holds | Change it when |
+|---|---|---|
+| [README.md](README.md) | The landing page: what Vox Nubis is, install, credits, AI disclosure | The pitch, the install story or the credits change |
+| [WORKFLOWS.md](WORKFLOWS.md) | What you run: build, sign in, use, troubleshoot | A command, a flag, an output or a recipe changes |
+| [SPEC.md](SPEC.md) | The contract, what Vox Nubis does: vocabulary, names, sign-in, what it stores, settings, errors | Observable behaviour changes |
+| [ARCHITECTURE.md](ARCHITECTURE.md) | The model and every design decision with its reason, plus the alternatives that lost where a question tends to recur | A design decision is made or changed |
+| [PRINCIPLES.md](PRINCIPLES.md) | The invariants, and what earned them | Rarely: only after discussing it with the maintainer |
+| [DESIGN.md](DESIGN.md) | The look: the icon, the colours, type and words, and the apps' interfaces | An icon or the apps' look changes |
+| [ROADMAP.md](ROADMAP.md) | What is not built: milestones, open questions, ideas parked on purpose, a line for each finished milestone | Plans change, a question opens or closes, something is deferred, or a step is finished |
+| [CREDITS.md](CREDITS.md) | Who we learned from or copied from, with licenses | We take anything from another project |
+| [SECURITY.md](SECURITY.md) | How to report a vulnerability, and what Vox Nubis holds and sends | What it keeps or where it connects changes |
+| `.claude/skills/` | Procedures for agents: the lab environments, how to drive them, their traps | A lab procedure or trap changes |
+
+Decisions live inline in ARCHITECTURE.md (or SPEC.md, for behaviour), never in separate decision-record files. Open
+questions live in ROADMAP.md.
+
+**Describe the current state, not the change.** A doc that says what *used to* be true misleads the next reader.
+Before committing, grep your own doc diff for: "now", "no longer", "used to", "previously", "was changed",
+"reopened", "superseded", "instead of the old". The before and after belong in the commit message.
+
+**The docs are not a log.** They hold what Vox Nubis is and does, each decision with its reason, and what is not
+built yet. How something was found, tried, checked or measured goes in the commit message. A check's result stays in
+a doc only where it supports a decision or a documented claim, and then as the fact it shows ("the poll endpoint
+answers 404 until the flow is done"), not as the run that showed it.
+
+## Branches
+
+- **`develop` is where work goes:** every commit lands there, and it is pushed there.
+- **`main` holds what is released.** It only ever moves forward to develop's commits, so both have every tag.
+- **GitHub's default branch is main,** so a visitor reads the released code and README.
+
+## Versioning
+
+A release is cut by a signed tag (`v0.1.0`), one version line for every platform, and its version is the tag's.
+`ci/version.sh` numbers any tree from the tags: at a tag, the tag's version; after one, the last tag with one bump,
+by the largest kind among the commit subjects since it. Nobody edits `version` by hand: Cargo.toml stays at 0.0.0,
+which a build of one's own shows. Until the first tag there is no version, and `ci/version.sh` says so.
+
+| Subjects since the last tag | Bump |
+|---|---|
+| any `type!: ...` (breaking) | major; the minor while the major is 0 |
+| else any `feat: ...` | minor |
+| else anything (`fix:`, `docs:`, `chore:`, ...) | patch |
+| none | none: the tag's own version |
+
+Subjects stay Conventional Commits, because they make the release notes (`ci/release-notes.sh`: `feat` under New,
+`fix` under Fixed), so a `feat` or `fix` is something a person using Vox Nubis notices; building, releasing and the
+lab are `ci:` or `chore:`. A `feat` or `fix` names the platforms it is for in its scope, `linux` or `mac`
+(`fix(linux): ...`), and has none when it is for every platform. A version number says nothing about maturity.
+
+**Releases follow Verso's three stages** (internal testing, a beta from `develop`, stable from `main`; PRINCIPLES.md,
+"Stable is what beta tested"). Their tooling, `ci/release.sh`, the packaging and the release workflow, comes over from
+Verso when there is a first build worth handing anyone (ROADMAP.md, "First release"). Until then nothing is
+released, and a push releases nothing.
+
+## The green gate
+
+Before every push, run in the toolbox:
+
+```sh
+cargo clippy --workspace --all-targets -- -D warnings
+cargo test --workspace
+cargo check -p talk-api -p vox-core --no-default-features --target aarch64-apple-darwin   # the core stays portable
+```
+
+The third line needs `rustup`, which Fedora's Rust lacks; CI runs it (`.github/workflows/ci.yml`). CI runs on pull
+requests, weekly and by hand (`gh workflow run ci.yml`): the gate on Ubuntu with `--exclude vox-nubis`, the window in
+a `fedora:44` container (GTK 4.18, libadwaita 1.8), and the portability check. A push runs nothing on GitHub.
+
+There is deliberately no `cargo fmt` gate. Readability is a review concern; readable names are required (no
+single-letter bindings), per the house style.
+
+Before a milestone closes, and before every release, an independent agent runs an adversarial review covering
+safety, correctness, and docs against behaviour.
+
+## Reference material
+
+- **Verso** (`../verso`, MIT, the maintainer's): where this repository's rules, docs, lab and build come from, and
+  where to look first for how something is done (the bridge to Swift, packaging, releases, the Mac's build).
+- **The Talk API:** documented at <https://nextcloud-talk.readthedocs.io/> (source: `docs/` in
+  [nextcloud/spreed](https://github.com/nextcloud/spreed)). Capabilities decide what a server supports; read them
+  rather than guess from the version.
+- **Nextcloud's OCS and login:** Login Flow v2 and the OCS API in the
+  [developer manual](https://docs.nextcloud.com/server/latest/developer_manual/client_apis/).
+- **The High Performance Backend's signaling:** [strukturag/nextcloud-spreed-signaling](https://github.com/strukturag/nextcloud-spreed-signaling)
+  (AGPL-3.0: its protocol docs are read, its code never copied).
+- **Talk's official clients:** read-only references, never copied (Hard rules).
+- **WebRTC in Rust:** [webrtc-rs](https://github.com/webrtc-rs/webrtc) (MIT/Apache-2.0), the engine calls start on;
+  LiveKit's [Rust SDKs](https://github.com/livekit/rust-sdks) (Apache-2.0), whose `libwebrtc` bindings are where
+  echo cancellation and noise suppression would come from (ARCHITECTURE.md, "Calls").
+
+## Development environment
+
+The repository is sorted by where the code runs: `shared/` (`talk-api`, `vox-core`), `linux/` (the window,
+`vox-nubis`) and, when the Mac starts, `mac/`.
+
+Build on Fedora 44, or in a Fedora 44 toolbox (the easy way on an immutable host such as Silverblue or Bazzite:
+`toolbox create -r 44 vox-nubis`).
+- **Packages:** `gcc`, `cargo`, `rust`, `clippy` and `rustfmt`. The window also needs `gtk4-devel` and
+  `libadwaita-devel`.
+- **A global cargo linker the toolbox lacks** (zig through `cargo-zigbuild`, say) is overridden with the environment,
+  rather than by editing the global config:
+
+  ```sh
+  toolbox run -c vox-nubis bash -c 'export CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER=cc \
+    CC_x86_64_unknown_linux_gnu=cc CXX_x86_64_unknown_linux_gnu=c++ AR_x86_64_unknown_linux_gnu=ar; \
+    cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace'
+  ```
+
+- **Anything that needs a desktop session** (the window, notifications, the keyring, audio and video in a call) is
+  tested in a VM (below).
+- **The Mac** builds only on a Mac with Xcode, as Verso's does; its setup comes over from Verso with the Mac's
+  milestone (ROADMAP.md, M3), and with it the `mac-dev` and `mac-test-vm` skills.
+
+## Testing on Erebus
+
+**Erebus** is the maintainer's Incus host, for disposable VMs and containers. Its setup lives in a private
+repository, `erebus`, checked out next to this one; `EREBUS_DIR` points elsewhere. On another Incus host, give
+`EREBUS_DIR` a directory with what the `lab/` scripts use from it:
+- `bin/incus`: the `incus` client, already pointed at the host
+- `lib/erebus.sh`, sourced from bash, defining `inc` (runs `bin/incus`), `step` (prints a timed progress line), `die`
+  (prints and exits 1), `state <project> <instance>` (the instance's status), `wait_for <project> <instance> <what>
+  <command...>` (waits until the command succeeds in the instance) and `wait_cloud_init <project> <instance>`
+
+On Erebus itself:
+- Read the `erebus` repository's `AGENTS.md` and `docs/traps.md` before the first call.
+- Always use its `bin/incus` wrapper, and give calls that should not read stdin `</dev/null`.
+- Check access with `$EREBUS_DIR/bin/incus info </dev/null | grep auth:`; it should print `auth: trusted`.
+
+The procedures are skills in `.claude/skills/`; agents that do not load skills read the `SKILL.md` directly.
+
+| Environment | What it gives you | Skill |
+|---|---|---|
+| `lab/gnome-vm/` | A Fedora 44 VM with a headless GNOME 50 session, PipeWire, the portals and the keyring, that you can drive and screenshot | `lab-desktop-vm` |
+| `lab/nextcloud-server/` (to build, ROADMAP.md, M1) | A disposable Nextcloud with Talk, seeded users and conversations, and optionally the High Performance Backend | `lab-nextcloud-server` |
+
+Rules:
+- **Lab instances are disposable, and stay warm for days.** An instance stays up between checks and between
+  sessions, and is reused rather than built again. Any `ind-` instance found at the start of a session may be
+  destroyed and created again at will, unless it is kept (`user.keep=true`) or another agent is using it. Warm is
+  not dirty: snapshot an instance once it is set up, and restore that snapshot before each check (`lab/warm.sh`).
+  Give each instance `user.expires`; a session starts by deleting the expired ones. Never run the Erebus teardown
+  script with `--delete`: other projects' instances run there too.
+- **Prefix instance names with `ind-`,** and work in the `lab` project. Verso's lab shares the host and the prefix:
+  Vox Nubis's instances carry `vox` in their names (`ind-vox-gnome-1`, `ind-vox-nc-1`), and leave Verso's alone.
+  Agents that run at the same time use a name suffix of their own.
+- **Test credentials are throwaway,** generated per deployment into a gitignored `.env.local`. Never sign a lab
+  client in to a real account.
+- **Wait on conditions, never on bare sleeps,** with `wait_for` and `wait_cloud_init` from `lib/erebus.sh`. Incus
+  reports `RUNNING` even when a VM is stuck in boot. Source the helpers from **bash**, not zsh.
+- **No lab notes in git.** A check that settles a claim changes the doc where the claim lives, as the fact it shows;
+  the run itself goes in the commit message. Logs and screenshots of a run stay out of git (`lab/**/evidence/` and
+  `lab/**/screenshots/` are ignored).
+- **New traps:** Incus ones go into the Erebus repository's `docs/traps.md`, lab ones into the skill that covers
+  the environment.

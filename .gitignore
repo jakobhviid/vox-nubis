@@ -1,0 +1,11 @@
+/target/
+*.swp
+.env.local
+lab/**/screenshots/
+lab/**/evidence/
+.claude/worktrees/
+__pycache__/
+# The Mac's generated files and the developer's own signing team, once mac/ exists.
+/mac/build/
+/mac/Config/Local.xcconfig
+/mac/*/*.xcodeproj/

@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: A security problem
+    url: https://github.com/jakobhviid/vox-nubis/security/advisories/new
+    about: Report it privately, never in a public issue.
+  - name: A problem with Nextcloud Talk itself
+    url: https://github.com/nextcloud/spreed/issues
+    about: What also happens in Talk's own web app or mobile apps belongs with Nextcloud.
