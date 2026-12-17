@@ -1,0 +1,127 @@
+//! The OCS envelope and the shared handling of answers: status codes, headers and the JSON inside.
+//!
+//! Every OCS request carries `OCS-APIRequest: true` (or Nextcloud refuses it as a possible CSRF) and asks for JSON.
+//! OCS v2 answers with the HTTP status matching the envelope's `statuscode`, and wraps its data as
+//! `{"ocs": {"meta": {...}, "data": ...}}`.
+
+use crate::{Error, Result};
+use reqwest::header::HeaderMap;
+use serde::de::DeserializeOwned;
+use serde::Deserialize;
+
+pub(crate) trait OcsRequest {
+    fn ocs(self) -> Self;
+}
+
+impl OcsRequest for reqwest::RequestBuilder {
+    fn ocs(self) -> Self {
+        self.header("OCS-APIRequest", "true").header(reqwest::header::ACCEPT, "application/json")
+    }
+}
+
+#[derive(Deserialize)]
+struct Envelope<T> {
+    ocs: Body<T>,
+}
+
+#[derive(Deserialize)]
+struct Body<T> {
+    data: T,
+}
+
+#[derive(Deserialize)]
+struct Meta {
+    #[serde(default)]
+    message: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct ErrorEnvelope {
+    ocs: ErrorBody,
+}
+
+#[derive(Deserialize)]
+struct ErrorBody {
+    meta: Meta,
+    #[serde(default)]
+    data: serde_json::Value,
+}
+
+/// An answer's data, with the headers some endpoints carry state in (the chat's offsets, the Talk hash).
+pub(crate) struct Answer<T> {
+    pub data: T,
+    pub headers: HeaderMap,
+}
+
+/// What came back: an answer, or `304 Not Modified` (the chat's "nothing new").
+pub(crate) enum Outcome<T> {
+    Answer(Answer<T>),
+    NotModified { headers: HeaderMap },
+}
+
+/// Sends an OCS request and reads its envelope; any status but 2xx is an error.
+pub(crate) async fn send<T: DeserializeOwned>(request: reqwest::RequestBuilder, what: &'static str) -> Result<Answer<T>> {
+    match send_allowing_not_modified(request, what).await? {
+        Outcome::Answer(answer) => Ok(answer),
+        Outcome::NotModified { .. } => Err(Error::Status { what, status: 304, message: None }),
+    }
+}
+
+pub(crate) async fn send_allowing_not_modified<T: DeserializeOwned>(
+    request: reqwest::RequestBuilder,
+    what: &'static str,
+) -> Result<Outcome<T>> {
+    let response = request.ocs().send().await?;
+    let status = response.status();
+    let headers = response.headers().clone();
+    if status == reqwest::StatusCode::NOT_MODIFIED {
+        return Ok(Outcome::NotModified { headers });
+    }
+    let body = response.bytes().await?;
+    if status == reqwest::StatusCode::UNAUTHORIZED {
+        return Err(Error::Unauthorized { what });
+    }
+    if !status.is_success() {
+        return Err(Error::Status { what, status: status.as_u16(), message: error_message(&body) });
+    }
+    let envelope: Envelope<T> =
+        serde_json::from_slice(&body).map_err(|error| Error::Protocol { what, detail: error.to_string() })?;
+    Ok(Outcome::Answer(Answer { data: envelope.ocs.data, headers }))
+}
+
+/// The most telling text in an error's envelope: `data.error` where Talk puts a reason, else the meta message.
+fn error_message(body: &[u8]) -> Option<String> {
+    let envelope: ErrorEnvelope = serde_json::from_slice(body).ok()?;
+    let from_data = envelope.ocs.data.get("error").and_then(|value| value.as_str()).map(str::to_string);
+    from_data.or(envelope.ocs.meta.message).filter(|text| !text.is_empty())
+}
+
+/// An integer header (`X-Chat-Last-Given`), when present and well formed.
+pub(crate) fn header_i64(headers: &HeaderMap, name: &str) -> Option<i64> {
+    headers.get(name)?.to_str().ok()?.trim().parse().ok()
+}
+
+pub(crate) fn header_string(headers: &HeaderMap, name: &str) -> Option<String> {
+    Some(headers.get(name)?.to_str().ok()?.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn error_message_prefers_talks_reason() {
+        let body = br#"{"ocs":{"meta":{"status":"failure","statuscode":400,"message":""},"data":{"error":"message"}}}"#;
+        assert_eq!(error_message(body).as_deref(), Some("message"));
+        let body = br#"{"ocs":{"meta":{"status":"failure","statuscode":404,"message":"Not found"},"data":[]}}"#;
+        assert_eq!(error_message(body).as_deref(), Some("Not found"));
+        assert_eq!(error_message(b"<html>"), None);
+    }
+
+    #[test]
+    fn envelope_reads_data() {
+        let body = br#"{"ocs":{"meta":{"status":"ok","statuscode":200,"message":"OK"},"data":{"a":1}}}"#;
+        let envelope: Envelope<serde_json::Value> = serde_json::from_slice(body).unwrap();
+        assert_eq!(envelope.ocs.data["a"], 1);
+    }
+}

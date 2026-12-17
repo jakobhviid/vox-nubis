@@ -9,7 +9,15 @@ repository.workspace = true
 
 [dependencies]
 talk-api = { path = "../talk-api", default-features = false }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+getrandom = "0.3"
+tokio = { version = "1", features = ["time"] }
 
 [features]
 default = ["tls"]
 tls = ["talk-api/tls"]
+
+[dev-dependencies]
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "time"] }

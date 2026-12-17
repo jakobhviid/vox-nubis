@@ -18,13 +18,20 @@ Still open:
 
 ## M1. The API and the lab
 
-- `lab/nextcloud-server/` and its skill: a disposable Nextcloud with Talk in a container on Erebus, seeded users,
-  conversations and messages, throwaway credentials in `.env.local`; the HPB and a TURN server as options.
-- `talk-api`: capabilities, conversations, chat (history, long polling for new messages, sending, replies,
-  reactions, edits and deletes as capabilities allow), participants, avatars, file shares into a conversation.
-- `vox-core`: the account and sign-in flow over Login Flow v2, the credential through a keyring trait, the send
-  queue and drafts (PRINCIPLES.md, 1).
-- Contract tests against the lab server, on the oldest supported Nextcloud and the newest.
+Built: the lab server (`lab/nextcloud-server`, Nextcloud 35 with Talk 25), and the chat's shared core with its
+contract tests against it (ARCHITECTURE.md, "Chat"; SPEC.md, "Chat"): capabilities, the conversation list, history
+and waiting, sending through an honest outbox, edits, deletions, reactions, read markers, mentions, shared items,
+attachments on both of Talk's paths, downloads and previews, link previews, drafts and sign-in.
+
+Still open:
+- The lab: the HPB and a TURN server as options; `ci.sh` wired into CI's weekly run.
+- Contract runs on the oldest Nextcloud and Talk to support, as well as the newest; which oldest is to decide.
+- Chunked uploads (Nextcloud's chunking v2) for large files, with progress; uploads and downloads streamed rather
+  than held in memory.
+- The timeline's cache on disk, for a fast start and reading offline (PRINCIPLES.md, 5).
+- What the apps will want next from the API: participants, typing indicators and the signaling session they need,
+  threads (`threads`), polls, voice messages, message search, notifications (Nextcloud's notifications API and
+  push), conversation settings (rename, notification level, archive, leave).
 
 ## M2. Chat on GNOME
 

@@ -1,0 +1,69 @@
+# The lab's Nextcloud: the official image with Postgres and Redis, as a real Talk server runs, a cron container for
+# background jobs, and a static page with OpenGraph tags for link previews. seed-container.sh writes .env beside it.
+name: vox-nc
+
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: nextcloud
+      POSTGRES_USER: nextcloud
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?}
+    volumes:
+      - db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U nextcloud -d nextcloud"]
+      interval: 2s
+      timeout: 5s
+      retries: 60
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+
+  app:
+    image: nextcloud:${NEXTCLOUD_VERSION:?}
+    restart: unless-stopped
+    ports:
+      - "8280:80"
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_started
+    environment:
+      POSTGRES_HOST: db
+      POSTGRES_DB: nextcloud
+      POSTGRES_USER: nextcloud
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?}
+      NEXTCLOUD_ADMIN_USER: admin
+      NEXTCLOUD_ADMIN_PASSWORD: ${ADMIN_PASSWORD:?}
+      REDIS_HOST: redis
+    volumes:
+      - nextcloud:/var/www/html
+
+  cron:
+    image: nextcloud:${NEXTCLOUD_VERSION:?}
+    restart: unless-stopped
+    entrypoint: /cron.sh
+    depends_on:
+      - app
+    volumes:
+      - nextcloud:/var/www/html
+
+  # The link-preview page, under a name with dots (a .test name, which never resolves outside), as a page on the web
+  # has. Only containers on this network reach it.
+  preview:
+    image: nginx:alpine
+    restart: unless-stopped
+    volumes:
+      - ./preview:/usr/share/nginx/html:ro
+    networks:
+      default:
+        aliases:
+          - preview.vox-lab.test
+
+volumes:
+  db:
+  nextcloud:

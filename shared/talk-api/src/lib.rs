@@ -1,32 +1,98 @@
-//! A client for a Nextcloud server's Talk (spreed) and OCS APIs.
+//! A client for a Nextcloud server's Talk (spreed), OCS and WebDAV APIs.
 //!
-//! What is here so far: the server's status (`status.php`) and sign-in through Login Flow v2, which hands back an app
-//! password (ARCHITECTURE.md, "Signing in"). Talk's own endpoints, under `ocs/v2.php/apps/spreed/api/`, come next
-//! (ROADMAP.md, M1).
+//! The protocol layer only: requests, answers and their models, typed as Nextcloud sends them. What the apps make of
+//! them (the timeline, the send queue, drafts, the cache) is `vox-core`'s (ARCHITECTURE.md, "Chat").
+//!
+//! - [`Client`]: a server, signed in or not; sign-in through Login Flow v2 ([`login`]).
+//! - [`capabilities`]: what the server and Talk support, which decides what the apps offer.
+//! - [`conversations`]: the conversation list and one conversation.
+//! - [`chat`]: history, waiting for new messages, sending, editing, deleting, read markers, mentions, shared items.
+//! - [`reactions`]: emoji reactions on a message.
+//! - [`rich`]: a message's text with its placeholders (mentions, files, polls) made into segments.
+//! - [`files`]: attaching a file (upload, then share into the conversation), downloading one, and its preview.
+//! - [`references`]: link previews, resolved by the server.
 
-use serde::Deserialize;
+pub mod capabilities;
+pub mod chat;
+pub mod conversations;
+pub mod files;
+pub mod login;
+mod ocs;
+pub mod reactions;
+pub mod references;
+pub mod rich;
+mod serde_lenient;
+
+use std::time::Duration;
 use url::Url;
 
-/// What can go wrong talking to the server. Typed, so each platform can tell offline from refused from broken.
+pub use login::{AppPassword, LoginFlow, LoginPoll, ServerStatus};
+
+/// What can go wrong talking to the server. Typed, so each platform can tell offline from signed out from refused
+/// from broken.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
     #[error("not a server address: {0}")]
     Address(String),
     #[error("cannot reach the server: {0}")]
     Network(#[from] reqwest::Error),
-    #[error("the server answered {status} for {what}")]
-    Status { what: &'static str, status: u16 },
+    /// 401: the app password is wrong or was revoked. The account needs signing in again.
+    #[error("the server refused the credential for {what}")]
+    Unauthorized { what: &'static str },
+    /// Any other status the request does not expect. `message` is the OCS envelope's, when it has one.
+    #[error("the server answered {status} for {what}{}", message.as_deref().map(|text| format!(": {text}")).unwrap_or_default())]
+    Status { what: &'static str, status: u16, message: Option<String> },
     #[error("the server's answer to {what} is not what Nextcloud sends: {detail}")]
     Protocol { what: &'static str, detail: String },
+    /// A request this client needs credentials for, made on a client without them.
+    #[error("{what} needs a signed-in client")]
+    SignedOut { what: &'static str },
+}
+
+impl Error {
+    /// The HTTP status, for errors that have one.
+    pub fn status(&self) -> Option<u16> {
+        match self {
+            Error::Status { status, .. } => Some(*status),
+            Error::Unauthorized { .. } => Some(401),
+            _ => None,
+        }
+    }
+
+    /// Whether trying again later could succeed: the network, a timeout, or the server busy or in maintenance.
+    pub fn is_transient(&self) -> bool {
+        match self {
+            Error::Network(_) => true,
+            Error::Status { status, .. } => matches!(status, 408 | 425 | 429 | 500 | 502 | 503 | 504),
+            _ => false,
+        }
+    }
 }
 
 pub type Result<T> = std::result::Result<T, Error>;
 
-/// A Nextcloud server, by its address, which may have a path (`https://example.com/nextcloud`).
+/// The account a signed-in client acts as: its login name and app password. The password stays out of `Debug`.
+#[derive(Clone, PartialEq, Eq)]
+pub struct Credentials {
+    pub login_name: String,
+    pub app_password: String,
+}
+
+impl std::fmt::Debug for Credentials {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.debug_struct("Credentials").field("login_name", &self.login_name).finish_non_exhaustive()
+    }
+}
+
+/// How long an ordinary request may take. Waiting for new messages sets its own, longer, deadline ([`chat`]).
+pub const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
+
+/// A Nextcloud server, by its address, which may have a path (`https://example.com/nextcloud`), signed in or not.
 #[derive(Clone, Debug)]
 pub struct Client {
     base: Url,
     http: reqwest::Client,
+    credentials: Option<Credentials>,
 }
 
 impl Client {
@@ -34,11 +100,18 @@ impl Client {
     /// Settings, Security, Devices and sessions, so it says which app and which device (`Vox Nubis (Linux)`).
     pub fn new(server: &str, user_agent: &str) -> Result<Self> {
         let base = base_url(server)?;
+        // No overall timeout on the client: each request sets its own, as a long poll outlives an ordinary one.
         let http = reqwest::Client::builder()
             .user_agent(user_agent)
+            .connect_timeout(Duration::from_secs(10))
             .build()
             .map_err(Error::Network)?;
-        Ok(Self { base, http })
+        Ok(Self { base, http, credentials: None })
+    }
+
+    /// The same server, signed in as an account.
+    pub fn signed_in(&self, credentials: Credentials) -> Self {
+        Self { credentials: Some(credentials), ..self.clone() }
     }
 
     /// The server's address, ending in `/`.
@@ -46,35 +119,57 @@ impl Client {
         &self.base
     }
 
-    /// The server's status: whether it is installed, in maintenance, and its version.
-    pub async fn status(&self) -> Result<ServerStatus> {
-        let response = self.http.get(self.endpoint("status.php")?).send().await?;
-        json(response, "status.php").await
-    }
-
-    /// Starts Login Flow v2: the address to open in the browser, and what to poll until the person has signed in.
-    pub async fn login_flow_start(&self) -> Result<LoginFlow> {
-        let response = self.http.post(self.endpoint("index.php/login/v2")?).send().await?;
-        json(response, "login flow").await
-    }
-
-    /// Asks once whether the person has finished signing in. `None` until they have; the server forgets the flow
-    /// after 20 minutes, after which it stays `None`.
-    pub async fn login_flow_poll(&self, poll: &LoginPoll) -> Result<Option<AppPassword>> {
-        let response = self
-            .http
-            .post(poll.endpoint.as_str())
-            .form(&[("token", poll.token.as_str())])
-            .send()
-            .await?;
-        if response.status() == reqwest::StatusCode::NOT_FOUND {
-            return Ok(None);
-        }
-        json(response, "login flow poll").await.map(Some)
+    /// The signed-in account's login name.
+    pub fn login_name(&self) -> Option<&str> {
+        self.credentials.as_ref().map(|credentials| credentials.login_name.as_str())
     }
 
     fn endpoint(&self, path: &str) -> Result<Url> {
         self.base.join(path).map_err(|error| Error::Address(error.to_string()))
+    }
+
+    /// A request under the base, authenticated when signed in, with an ordinary deadline.
+    fn request(&self, method: reqwest::Method, path: &str) -> Result<reqwest::RequestBuilder> {
+        let url = self.endpoint(path)?;
+        Ok(self.request_url(method, url))
+    }
+
+    fn request_url(&self, method: reqwest::Method, url: Url) -> reqwest::RequestBuilder {
+        let mut builder = self.http.request(method, url).timeout(REQUEST_TIMEOUT);
+        if let Some(credentials) = &self.credentials {
+            builder = builder.basic_auth(&credentials.login_name, Some(&credentials.app_password));
+        }
+        builder
+    }
+
+    fn require_credentials(&self, what: &'static str) -> Result<&Credentials> {
+        self.credentials.as_ref().ok_or(Error::SignedOut { what })
+    }
+
+    /// Whether a URL is on this server, so it may be fetched with the account's credentials (a preview's address
+    /// from a message, say). Anything elsewhere is fetched without them, or not at all.
+    pub fn is_own_url(&self, url: &Url) -> bool {
+        url.scheme() == self.base.scheme()
+            && url.host_str() == self.base.host_str()
+            && url.port_or_known_default() == self.base.port_or_known_default()
+            && url.path().starts_with(self.base.path())
+    }
+
+    /// Fetches a URL on this server with the account's credentials: an avatar, a file's preview, a link preview's
+    /// picture. Refuses a URL elsewhere, so the app password never leaves for another host.
+    pub async fn fetch_own(&self, url: &Url) -> Result<Vec<u8>> {
+        if !self.is_own_url(url) {
+            return Err(Error::Address(format!("{url} is not on {}", self.base)));
+        }
+        let response = self.request_url(reqwest::Method::GET, url.clone()).send().await?;
+        let status = response.status();
+        if status == reqwest::StatusCode::UNAUTHORIZED {
+            return Err(Error::Unauthorized { what: "fetch" });
+        }
+        if !status.is_success() {
+            return Err(Error::Status { what: "fetch", status: status.as_u16(), message: None });
+        }
+        Ok(response.bytes().await?.to_vec())
     }
 }
 
@@ -99,63 +194,6 @@ pub fn base_url(server: &str) -> Result<Url> {
     Ok(url)
 }
 
-async fn json<T: serde::de::DeserializeOwned>(response: reqwest::Response, what: &'static str) -> Result<T> {
-    let status = response.status();
-    if !status.is_success() {
-        return Err(Error::Status { what, status: status.as_u16() });
-    }
-    let body = response.bytes().await?;
-    serde_json::from_slice(&body).map_err(|error| Error::Protocol { what, detail: error.to_string() })
-}
-
-/// `status.php`'s answer.
-#[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
-#[serde(rename_all = "camelCase")]
-pub struct ServerStatus {
-    pub installed: bool,
-    pub maintenance: bool,
-    #[serde(default)]
-    pub needs_db_upgrade: bool,
-    #[serde(rename = "versionstring")]
-    pub version_string: String,
-    #[serde(rename = "productname")]
-    pub product_name: String,
-}
-
-/// Login Flow v2's start: `login` is opened in the browser, `poll` is polled.
-#[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
-pub struct LoginFlow {
-    pub poll: LoginPoll,
-    pub login: String,
-}
-
-#[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
-pub struct LoginPoll {
-    pub token: String,
-    pub endpoint: String,
-}
-
-/// What a finished Login Flow v2 hands back. The app password is the credential: never the person's own password.
-#[derive(Clone, Deserialize, PartialEq, Eq)]
-#[serde(rename_all = "camelCase")]
-pub struct AppPassword {
-    pub server: String,
-    pub login_name: String,
-    pub app_password: String,
-}
-
-// The app password stays out of logs, debug output included.
-impl std::fmt::Debug for AppPassword {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        formatter
-            .debug_struct("AppPassword")
-            .field("server", &self.server)
-            .field("login_name", &self.login_name)
-            .field("app_password", &"<hidden>")
-            .finish()
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -177,31 +215,24 @@ mod tests {
     fn endpoints_join_under_a_server_with_a_path() {
         let client = Client::new("https://example.com/nextcloud", "test").unwrap();
         assert_eq!(client.endpoint("status.php").unwrap().as_str(), "https://example.com/nextcloud/status.php");
-        assert_eq!(
-            client.endpoint("index.php/login/v2").unwrap().as_str(),
-            "https://example.com/nextcloud/index.php/login/v2"
-        );
     }
 
     #[test]
-    fn status_parses_what_nextcloud_sends() {
-        let body = r#"{"installed":true,"maintenance":false,"needsDbUpgrade":false,"version":"31.0.0.18",
-            "versionstring":"31.0.0","edition":"","productname":"Nextcloud","extendedSupport":false}"#;
-        let status: ServerStatus = serde_json::from_str(body).unwrap();
-        assert!(status.installed && !status.maintenance);
-        assert_eq!(status.version_string, "31.0.0");
-        assert_eq!(status.product_name, "Nextcloud");
+    fn own_urls_are_the_servers_alone() {
+        let client = Client::new("https://example.com/nextcloud", "test").unwrap();
+        let own = Url::parse("https://example.com/nextcloud/index.php/core/preview?fileId=1").unwrap();
+        let elsewhere = Url::parse("https://evil.example.org/nextcloud/x").unwrap();
+        let other_path = Url::parse("https://example.com/other/x").unwrap();
+        let other_port = Url::parse("https://example.com:8443/nextcloud/x").unwrap();
+        assert!(client.is_own_url(&own));
+        assert!(!client.is_own_url(&elsewhere));
+        assert!(!client.is_own_url(&other_path));
+        assert!(!client.is_own_url(&other_port));
     }
 
     #[test]
-    fn login_flow_parses_and_hides_the_app_password() {
-        let start = r#"{"poll":{"token":"abc","endpoint":"https://cloud.example.com/login/v2/poll"},
-            "login":"https://cloud.example.com/login/v2/flow/xyz"}"#;
-        let flow: LoginFlow = serde_json::from_str(start).unwrap();
-        assert_eq!(flow.poll.token, "abc");
-        let done = r#"{"server":"https://cloud.example.com","loginName":"alice","appPassword":"s3cret"}"#;
-        let password: AppPassword = serde_json::from_str(done).unwrap();
-        assert_eq!(password.login_name, "alice");
-        assert!(!format!("{password:?}").contains("s3cret"));
+    fn credentials_hide_the_password() {
+        let credentials = Credentials { login_name: "alice".into(), app_password: "s3cret".into() };
+        assert!(!format!("{credentials:?}").contains("s3cret"));
     }
 }

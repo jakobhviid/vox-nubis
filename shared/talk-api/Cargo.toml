@@ -20,3 +20,6 @@ url = "2"
 # ring's C code, which does not cross-compile on Linux. Every binary uses the default.
 default = ["tls"]
 tls = ["reqwest/rustls-tls-native-roots"]
+
+[dev-dependencies]
+tokio = { version = "1", features = ["macros", "rt-multi-thread"] }

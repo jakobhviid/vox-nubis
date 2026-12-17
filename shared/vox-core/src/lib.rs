@@ -1,6 +1,46 @@
 //! Vox Nubis's portable core. No GTK, D-Bus or OS-specific code here (AGENTS.md, "Hard rules"): platform specifics
 //! come in through traits, and each platform's app is a thin layer over this.
+//!
+//! - [`account`]: signing in through the browser, and where the credential is kept ([`account::KeyStore`]).
+//! - [`conversations`]: the conversation list, its order and incremental updates.
+//! - [`timeline`]: one conversation's messages as a pure state machine: pages, new messages, edits, reactions,
+//!   deletions and the outgoing queue merged into what the app shows.
+//! - [`session`]: drives a timeline against the server: loading, waiting for new messages, sending, attaching.
+//! - [`drafts`]: what is typed and not sent, kept through a crash ([`drafts::DraftStore`]).
+//! - [`links`]: finding links in a message, and their previews.
 
 pub use talk_api;
 
+pub mod account;
+pub mod conversations;
+pub mod drafts;
+pub mod links;
 pub mod product;
+pub mod session;
+pub mod timeline;
+
+/// A random reference id for an outgoing message: 64 hex characters, as Talk suggests (a sha256's length).
+pub fn new_reference_id() -> String {
+    let mut bytes = [0u8; 32];
+    getrandom::fill(&mut bytes).expect("the system's random source");
+    bytes.iter().map(|byte| format!("{byte:02x}")).collect()
+}
+
+/// Now, in seconds since the epoch, for the timestamps Talk uses.
+pub fn now_seconds() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|elapsed| elapsed.as_secs() as i64)
+        .unwrap_or(0)
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn reference_ids_are_random_hex() {
+        let first = super::new_reference_id();
+        assert_eq!(first.len(), 64);
+        assert!(first.chars().all(|character| character.is_ascii_hexdigit()));
+        assert_ne!(first, super::new_reference_id());
+    }
+}

@@ -180,7 +180,7 @@ The procedures are skills in `.claude/skills/`; agents that do not load skills r
 | Environment | What it gives you | Skill |
 |---|---|---|
 | `lab/gnome-vm/` | A Fedora 44 VM with a headless GNOME 50 session, PipeWire, the portals and the keyring, that you can drive and screenshot | `lab-desktop-vm` |
-| `lab/nextcloud-server/` (to build, ROADMAP.md, M1) | A disposable Nextcloud with Talk, seeded users and conversations, and optionally the High Performance Backend | `lab-nextcloud-server` |
+| `lab/nextcloud-server/` | A disposable Nextcloud with Talk, Postgres and Redis, seeded users, conversations and messages, reached from this host through a tunnel | `lab-nextcloud-server` |
 
 Rules:
 - **Lab instances are disposable, and stay warm for days.** An instance stays up between checks and between
