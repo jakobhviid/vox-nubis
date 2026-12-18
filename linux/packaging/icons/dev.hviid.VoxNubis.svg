@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <defs>
+    <linearGradient id="tile" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fbfbfa"/>
+      <stop offset="1" stop-color="#eceae8"/>
+    </linearGradient>
+    <linearGradient id="rim" gradientUnits="userSpaceOnUse" x1="40" y1="16" x2="80" y2="108">
+      <stop offset="0" stop-color="#38b0f7"/>
+      <stop offset="1" stop-color="#1d4fc4"/>
+    </linearGradient>
+    <linearGradient id="cloud" gradientUnits="userSpaceOnUse" x1="44" y1="18" x2="84" y2="104">
+      <stop offset="0" stop-color="#16aaf8"/>
+      <stop offset="0.5" stop-color="#0d5fd8"/>
+      <stop offset="1" stop-color="#0a2fa0"/>
+    </linearGradient>
+    <filter id="shadow" x="-20%" y="-20%" width="140%" height="140%">
+      <feDropShadow dx="0" dy="1.5" stdDeviation="2" flood-color="#0b2a6e" flood-opacity="0.25"/>
+    </filter>
+    <filter id="inset" x="-10%" y="-10%" width="120%" height="120%">
+      <feMorphology in="SourceAlpha" operator="erode" radius="3.2" result="shrunk"/>
+      <feGaussianBlur in="shrunk" stdDeviation="0.6" result="soft"/>
+      <feComposite in="SourceGraphic" in2="soft" operator="in"/>
+    </filter>
+    <filter id="tile-shadow" x="-10%" y="-10%" width="120%" height="125%">
+      <feDropShadow dx="0" dy="2" stdDeviation="1.6" flood-color="#000000" flood-opacity="0.22"/>
+    </filter>
+  </defs>
+  <rect x="6" y="6" width="116" height="116" rx="26" fill="url(#tile)" filter="url(#tile-shadow)"/>
+  <rect x="6.5" y="6.5" width="115" height="115" rx="25.5" fill="none" stroke="#ffffff" stroke-opacity="0.8"/>
+  <g>
+    <g filter="url(#shadow)">
+      <circle cx="35" cy="62" r="22" fill="url(#rim)"/>
+    <circle cx="60" cy="47" r="30" fill="url(#rim)"/>
+    <circle cx="89" cy="50" r="22" fill="url(#rim)"/>
+    <circle cx="100" cy="67" r="17" fill="url(#rim)"/>
+    <rect x="13" y="52" width="104" height="34" rx="17" fill="url(#rim)"/>
+    <path d="M 37 80 L 38 103 Q 38.5 108.5 43.5 105.5 L 74 82 Z" fill="url(#rim)" stroke-linejoin="round"/>
+    </g>
+    <g filter="url(#inset)">
+      <circle cx="35" cy="62" r="22" fill="url(#cloud)"/>
+    <circle cx="60" cy="47" r="30" fill="url(#cloud)"/>
+    <circle cx="89" cy="50" r="22" fill="url(#cloud)"/>
+    <circle cx="100" cy="67" r="17" fill="url(#cloud)"/>
+    <rect x="13" y="52" width="104" height="34" rx="17" fill="url(#cloud)"/>
+    <path d="M 37 80 L 38 103 Q 38.5 108.5 43.5 105.5 L 74 82 Z" fill="url(#cloud)" stroke-linejoin="round"/>
+    </g>
+    <rect x="32.05" y="56.50" width="3.60" height="7.00" rx="1.80" fill="#ffffff"/>
+    <rect x="38.75" y="57.25" width="3.60" height="5.50" rx="1.80" fill="#ffffff"/>
+    <rect x="45.45" y="50.00" width="3.60" height="20.00" rx="1.80" fill="#ffffff"/>
+    <rect x="52.15" y="43.00" width="3.60" height="34.00" rx="1.80" fill="#ffffff"/>
+    <rect x="58.85" y="55.50" width="3.60" height="9.00" rx="1.80" fill="#ffffff"/>
+    <rect x="65.55" y="53.75" width="3.60" height="12.50" rx="1.80" fill="#ffffff"/>
+    <rect x="72.25" y="52.50" width="3.60" height="15.00" rx="1.80" fill="#ffffff"/>
+    <rect x="78.95" y="47.00" width="3.60" height="26.00" rx="1.80" fill="#ffffff"/>
+    <rect x="85.65" y="57.25" width="3.60" height="5.50" rx="1.80" fill="#ffffff"/>
+    <rect x="92.35" y="54.00" width="3.60" height="12.00" rx="1.80" fill="#ffffff"/>
+  </g>
+</svg>

@@ -8,7 +8,7 @@ govern everything this file does not.
 1. **Native first.** Each edition looks like its platform's own apps: libadwaita on GNOME, AppKit and SwiftUI on the
    Mac. The identity comes from the icon, never from restyling the platform's controls, colours or fonts.
 2. **The voice in the cloud is the brand.** A speech bubble is already cloud-shaped: the icon is a cloud that is a
-   speech bubble, with a voice in it (a sound wave, or a mouth's arc). Not drawn yet; the maintainer picks it.
+   speech bubble, with a voice in it: a blue cloud with a white sound wave ("The icon", below).
 3. **Nextcloud's colours, never its shapes** (AGENTS.md, "Hard rules"). Nextcloud's blue may be an accent; its
    three circles, Talk's logo and anything drawn after them are never used, so nothing looks like an official
    Nextcloud app.
@@ -18,9 +18,20 @@ govern everything this file does not.
 
 ## The icon
 
-To draw before the first release (ROADMAP.md, "First release"), as Verso's are: a script that draws the master SVG,
-the Linux icon edge to edge with its symbolic version for the top bar and notifications, and the Mac's in Apple's
-rounded square, with a Dev variant. Until then the window uses a stock symbolic icon.
+A blue cloud that is a speech bubble, its tail at the lower left, with a voice's sound wave in white bars. The cloud
+has one gradient, light blue at the top to deep blue at the bottom, and a lighter rim, as the two drafts the
+maintainer chose have (`linux/packaging/icons/drafts/`). `linux/packaging/icons/draw.py` draws the icons from them,
+with nothing outside Python's standard library:
+
+- `dev.hviid.VoxNubis.svg`, the app icon: the cloud on a light rounded-square tile. The same tile on GNOME and the
+  Mac, as Verso's icons are.
+- `dev.hviid.VoxNubis-cloud.svg`: the same cloud without the tile, filling the square, for people who prefer
+  GNOME's tile-less icons. Nothing chooses it yet; a setting may, later, as Verso's Preferences choose its looks.
+- `dev.hviid.VoxNubis-symbolic.svg`: the cloud in one colour with five bars cut out of it, for the top bar,
+  notifications and menus.
+
+The window finds them in the icon theme, else in `share/vox-nubis/icons` beside the program, or, run from a checkout,
+in `linux/packaging/icons`. Still to draw: the Mac's in Apple's grid, with a Dev variant (ROADMAP.md, M3).
 
 ## Words
 

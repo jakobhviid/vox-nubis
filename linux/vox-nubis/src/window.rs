@@ -811,7 +811,7 @@ impl Window {
         outer.append(&clamp);
         outer.append(&notice);
         let page = adw::StatusPage::builder()
-            .icon_name("user-available-symbolic")
+            .icon_name(product::APP_ID)
             .title(format!("Welcome to {}", product::NAME))
             .description("Sign in to your Nextcloud to talk.")
             .child(&outer)

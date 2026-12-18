@@ -54,7 +54,9 @@ Still open:
 - In the call window: the camera portal (a Flatpak); a layout for many participants (a speaker view).
 - Notifications and calls while the window is closed: the Background portal, or a separate service as Verso's tray
   has.
-- Translations, the app icon, packaging (First release).
+- Translations and packaging (First release).
+- A setting to choose the app icon with the tile or without it (DESIGN.md, "The icon"), as Verso's Preferences choose
+  its looks: both are drawn.
 
 ## M3. Chat on the Mac
 
@@ -89,7 +91,7 @@ default per platform, and check echo cancellation with a real speaker and microp
 
 Verso's release tooling brought over when there is a build worth handing anyone: `ci/release.sh` and its three
 stages, the packaging (tarball and cask, rpm, deb, Flatpak), the release workflow and the `release` skill;
-translations in `po/` (ARCHITECTURE.md, "Translations"); the app icon (DESIGN.md).
+translations in `po/` (ARCHITECTURE.md, "Translations"); installing the app icons (DESIGN.md, "The icon").
 
 ## Parked on purpose
 
