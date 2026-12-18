@@ -108,14 +108,21 @@ DESIGN.md, "The GNOME interface", has the look; this is the behaviour.
   Messages; Breakout Rooms (for moderators of a group or public conversation that is not a breakout room, where the
   server has them on); Mark as Unread and favourites. A new poll comes from the attach button's Poll….
 - **The conversation's details,** a panel beside it (the details button, the menu, or F9): its avatar, name and
-  description, which moderators of a group or public conversation edit on a page saved by Save; the account's
-  notifications for it (messages: all, mentions only, or off; calls ringing or not), as the server has them;
-  Participants (below, "Participants"); Shared Items, the newest of each kind with every item of a kind a page of
-  50 at a time (pictures open in the viewer, files are saved, links and polls open); and Settings, for moderators of
-  a group or public conversation (read-only, message expiration, the lobby, `@all` for moderators only, and what
-  participants may do), with Leave Conversation (where Talk allows it) and Delete Conversation (where it is the
-  account's to delete), each asked first. A setting changes on the server as it is turned, and the panel follows the
-  conversation list.
+  description, which moderators of a group or public conversation edit on a page saved by Save, and whose picture
+  they change (an image file, whose middle square is uploaded because Talk takes only square pictures; an emoji on a
+  colour; or back to the generated one; where the server has `avatar`); the account's notifications for it
+  (messages: all, mentions only, or off; calls ringing or not; important, sensitive), as the server has them;
+  Participants (below, "Participants"); Shared Items, the pinned messages (each going to the message where it is
+  loaded), then the newest of each kind with every item of a kind a page of 50 at a time (pictures open in the
+  viewer, files are saved, links and polls open); and Settings, for moderators of a group or public conversation
+  (read-only, message expiration, the lobby with the time it opens by itself, `@all` for moderators only, who may
+  join without an invitation, what participants may do, and guests: allowing them with the conversation's link, and
+  its password, set, changed or removed and never shown), with Clear History (for moderators, where the server has
+  `clear-history`), Leave Conversation (where Talk allows it) and Delete Conversation (where it is the account's to
+  delete), each asked first. A setting changes on the server as it is turned, and the panel follows the
+  conversation list. Where the server forces passwords (`force-passwords`), allowing guests asks for one first, and
+  it cannot be removed. A refused password shows the server's password policy's own words. The link is the server's
+  `index.php/call/<token>`, which every server answers.
 - **Polls** show as a card; it opens the poll, to vote (one or several choices, as the poll allows) and to see the
   results when Talk shows them (to voters in a public poll, to everyone once it ends); its author and moderators
   can end it. A new poll has a question, two or more options, one or several choices, and results shown as votes
@@ -317,6 +324,8 @@ hidden system messages (edits, reactions, deletions) do not count.
 ### Notifications
 
 - Nothing alerts for what was there when the app started; those show in the list.
+- An important conversation's alerts are urgent, which GNOME shows on Do not disturb too. A sensitive one's carry
+  no message text: the server leaves its last message out of the account's conversation list.
 - A new notification alerts once, when the server says it should, and not when it is about the conversation the
   person is looking at. Two notifications about the same message alert once.
 - A notification dismissed elsewhere is withdrawn from the desktop.

@@ -5,7 +5,8 @@
 //! notifications, and rows that push Participants, Shared Items and Settings.
 //!
 //! Nothing editable takes the focus when the panel opens: the name and description change on a page of their own,
-//! which saves only with its Save button.
+//! which saves only with its Save button. The picture changes from a button on the avatar, as Fractal's room
+//! details have it, at once: a file is cropped to a square first, because Talk refuses any other shape.
 
 use crate::conversation::ConversationView;
 use crate::people_picker::{Mode, Options, PeoplePicker};
@@ -13,13 +14,13 @@ use crate::tasks;
 use crate::util;
 use crate::window::{Session, Window};
 use adw::prelude::*;
-use gtk::{gio, glib};
+use gtk::{gdk, gio, glib};
 use std::cell::{Cell, RefCell};
 use std::future::Future;
 use std::rc::{Rc, Weak};
 use vox_core::shared_items::{self, Content, Item};
 use vox_core::talk_api::chat::SharedKind;
-use vox_core::talk_api::conversations::{permissions, Conversation, ConversationType, NotificationLevel};
+use vox_core::talk_api::conversations::{permissions, Conversation, ConversationType, Listable, NotificationLevel};
 use vox_core::talk_api::participants::{Ban, Participant, ParticipantSource, PermissionMethod};
 use vox_core::talk_api::Client;
 
@@ -41,6 +42,23 @@ const PERMISSIONS: [(u32, &str); 7] = [
     (permissions::CHAT, "Send Messages"),
 ];
 
+/// Who can find the conversation and join without an invitation (Talk's "open conversation"): short, for the
+/// narrow panel. Everyone is users and guest accounts (the Guests app's).
+const LISTABLE: [(&str, Listable); 3] = [("No One", Listable::None), ("Users", Listable::Users), ("Everyone", Listable::Everyone)];
+
+/// The colours an emoji picture may have behind it, after GNOME's accent colours; Talk takes six hex digits.
+const EMOJI_COLORS: [(&str, &str); 9] = [
+    ("Blue", "3584e4"),
+    ("Teal", "2190a4"),
+    ("Green", "3a944a"),
+    ("Yellow", "c88800"),
+    ("Orange", "ed5b00"),
+    ("Red", "e62d42"),
+    ("Pink", "d56199"),
+    ("Purple", "9141ac"),
+    ("Slate", "6f8396"),
+];
+
 /// A change to make on the server, given the client and the conversation's token.
 type Work = std::pin::Pin<Box<dyn Future<Output = vox_core::talk_api::Result<()>> + Send>>;
 
@@ -59,8 +77,11 @@ struct Shape {
 }
 
 impl Shape {
+    /// A public conversation is shaped as a group: allowing guests or not changes rows, not pages, so the page the
+    /// switch is on stays open.
     fn of(conversation: &Conversation) -> Self {
-        Self { moderator: conversation.participant_type.is_moderator(), kind: conversation.kind, can_leave: conversation.can_leave_conversation, can_delete: conversation.can_delete_conversation }
+        let kind = if conversation.kind == ConversationType::Public { ConversationType::Group } else { conversation.kind };
+        Self { moderator: conversation.participant_type.is_moderator(), kind, can_leave: conversation.can_leave_conversation, can_delete: conversation.can_delete_conversation }
     }
 
     fn is_group(&self) -> bool {
@@ -86,7 +107,18 @@ struct Rows {
     read_only: Option<adw::SwitchRow>,
     expiration: Option<adw::ComboRow>,
     lobby: Option<adw::SwitchRow>,
+    lobby_time: Option<adw::ActionRow>,
+    lobby_time_clear: Option<gtk::Button>,
     mentions: Option<adw::SwitchRow>,
+    remove_picture: Option<gio::SimpleAction>,
+    important: Option<adw::SwitchRow>,
+    sensitive: Option<adw::SwitchRow>,
+    guests: Option<adw::SwitchRow>,
+    password: Option<adw::ActionRow>,
+    password_set: Option<gtk::Button>,
+    password_remove: Option<gtk::Button>,
+    link: Option<adw::ActionRow>,
+    listable: Option<adw::ComboRow>,
 }
 
 pub struct Details {
@@ -240,15 +272,27 @@ impl Details {
             #[weak(rename_to = this)]
             self,
             move |result| {
-                if let Err(error) = result {
-                    this.toast(&error.to_string());
-                }
-                if let Some(window) = this.window.upgrade() {
-                    window.refresh();
-                }
+                this.settle(result.map(|value| Box::new(value) as Box<dyn std::any::Any>));
                 done(&this);
             }
         ));
+    }
+
+    /// After a change: says why when it failed; where the server answered the conversation (settings do), the
+    /// window takes it at once; then the list is fetched.
+    fn settle(self: &Rc<Self>, result: vox_core::talk_api::Result<Box<dyn std::any::Any>>) {
+        let window = self.window.upgrade();
+        match result {
+            Ok(value) => {
+                if let (Ok(conversation), Some(window)) = (value.downcast::<Conversation>(), &window) {
+                    window.apply_conversation(*conversation);
+                }
+            }
+            Err(error) => self.toast(&error.server_message().filter(|_| error.status() == Some(400)).map(str::to_string).unwrap_or_else(|| error.to_string())),
+        }
+        if let Some(window) = window {
+            window.refresh();
+        }
     }
 
     fn client(&self) -> Client {
@@ -267,8 +311,12 @@ impl Details {
         // The conversation itself: avatar, name, description.
         let about = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(6).halign(gtk::Align::Center).build();
         let avatar = adw::Avatar::new(96, Some(&conversation.display_name), true);
-        avatar.set_margin_bottom(6);
-        about.append(&avatar);
+        if shape.moderator && shape.is_group() && self.session.talk().has("avatar") {
+            about.append(&self.editable_avatar(&avatar));
+        } else {
+            avatar.set_margin_bottom(6);
+            about.append(&avatar);
+        }
         let name = gtk::Label::builder().wrap(true).justify(gtk::Justification::Center).css_classes(["title-2"]).build();
         about.append(&name);
         let description = gtk::Label::builder().wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).justify(gtk::Justification::Center).css_classes(["dim-label"]).build();
@@ -325,7 +373,20 @@ impl Details {
                 notifications.add(&calls);
                 self.rows.borrow_mut().calls = Some(calls);
             }
-            if self.rows.borrow().notifications.is_some() || self.rows.borrow().calls.is_some() {
+            let mut flags = false;
+            if self.session.talk().has("important-conversations") {
+                let important = self.flag_row("Important", "Notify even on Do Not Disturb", |client, token, on| Box::pin(async move { client.set_important(&token, on).await.map(|_| ()) }));
+                notifications.add(&important);
+                self.rows.borrow_mut().important = Some(important);
+                flags = true;
+            }
+            if self.session.talk().has("sensitive-conversations") {
+                let sensitive = self.flag_row("Sensitive", "Hide message previews in notifications and the list", |client, token, on| Box::pin(async move { client.set_sensitive(&token, on).await.map(|_| ()) }));
+                notifications.add(&sensitive);
+                self.rows.borrow_mut().sensitive = Some(sensitive);
+                flags = true;
+            }
+            if flags || self.rows.borrow().notifications.is_some() || self.rows.borrow().calls.is_some() {
                 page.add(&notifications);
             }
         }
@@ -383,6 +444,10 @@ impl Details {
         let rows = self.rows.borrow();
         if let Some(avatar) = &rows.avatar {
             avatar.set_text(Some(&conversation.display_name));
+            // A removed picture goes back to the generated one, which the window does not load.
+            if !conversation.is_custom_avatar && conversation.kind != ConversationType::OneToOne {
+                avatar.set_custom_image(None::<&gdk::Paintable>);
+            }
             if let Some(window) = self.window.upgrade() {
                 window.load_conversation_avatar(&conversation, avatar);
             }
@@ -410,8 +475,47 @@ impl Details {
         if let Some(row) = &rows.lobby {
             row.set_active(conversation.lobby_on());
         }
+        if let Some(row) = &rows.lobby_time {
+            row.set_visible(conversation.lobby_on());
+            row.set_subtitle(&match conversation.lobby_opens_at() {
+                Some(at) => format!("Opens by itself on {}", date_and_time(at)),
+                None => "None: a moderator turns the lobby off".to_string(),
+            });
+        }
+        if let Some(button) = &rows.lobby_time_clear {
+            button.set_visible(conversation.lobby_opens_at().is_some());
+        }
         if let Some(row) = &rows.mentions {
             row.set_active(conversation.mention_permissions == 1);
+        }
+        if let Some(action) = &rows.remove_picture {
+            action.set_enabled(conversation.is_custom_avatar);
+        }
+        if let Some(row) = &rows.important {
+            row.set_active(conversation.is_important);
+        }
+        if let Some(row) = &rows.sensitive {
+            row.set_active(conversation.is_sensitive);
+        }
+        let public = conversation.kind == ConversationType::Public;
+        if let Some(row) = &rows.guests {
+            row.set_active(public);
+        }
+        if let Some(row) = &rows.password {
+            row.set_visible(public);
+            row.set_subtitle(if conversation.has_password { "Set: guests type it to join" } else { "Not set" });
+        }
+        if let Some(button) = &rows.password_set {
+            button.set_label(if conversation.has_password { "Change…" } else { "Set…" });
+        }
+        if let Some(button) = &rows.password_remove {
+            button.set_visible(conversation.has_password && !self.passwords_forced());
+        }
+        if let Some(row) = &rows.link {
+            row.set_visible(public || conversation.participant_type.is_moderator());
+        }
+        if let Some(row) = &rows.listable {
+            row.set_selected(LISTABLE.iter().position(|(_, scope)| *scope == conversation.listable).unwrap_or(0) as u32);
         }
         drop(rows);
         self.filling.set(false);
@@ -433,6 +537,207 @@ impl Details {
                 }
             }
         ));
+    }
+
+    /// A switch for one of the account's own flags on the conversation (important, sensitive), sent as it is turned.
+    fn flag_row(self: &Rc<Self>, title: &str, subtitle: &str, work: impl Fn(Client, String, bool) -> Work + 'static) -> adw::SwitchRow {
+        let row = adw::SwitchRow::builder().title(title).subtitle(subtitle).build();
+        row.connect_active_notify(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |row| {
+                if this.filling.get() {
+                    return;
+                }
+                let future = work(this.client(), this.token.clone(), row.is_active());
+                this.act(future, |_| {});
+            }
+        ));
+        row
+    }
+
+    // The conversation's picture.
+
+    /// The avatar with a button at its foot that changes the picture: an image file, an emoji on a colour, or back to
+    /// the generated one.
+    fn editable_avatar(self: &Rc<Self>, avatar: &adw::Avatar) -> gtk::Overlay {
+        let menu = gio::Menu::new();
+        let choose = gio::Menu::new();
+        choose.append(Some("Choose Image…"), Some("picture.image"));
+        choose.append(Some("Choose Emoji…"), Some("picture.emoji"));
+        menu.append_section(None, &choose);
+        let remove_section = gio::Menu::new();
+        let remove_item = gio::MenuItem::new(Some("Remove Picture"), Some("picture.remove"));
+        remove_item.set_attribute_value("hidden-when", Some(&"action-disabled".to_variant()));
+        remove_section.append_item(&remove_item);
+        menu.append_section(None, &remove_section);
+        let button = gtk::MenuButton::builder()
+            .icon_name("document-edit-symbolic")
+            .tooltip_text("Change Picture")
+            .menu_model(&menu)
+            .halign(gtk::Align::End)
+            .valign(gtk::Align::End)
+            .css_classes(["circular"])
+            .build();
+        let overlay = gtk::Overlay::builder().child(avatar).halign(gtk::Align::Center).margin_bottom(6).build();
+        overlay.add_overlay(&button);
+
+        let group = gio::SimpleActionGroup::new();
+        let image = gio::SimpleAction::new("image", None);
+        image.connect_activate(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |_, _| this.choose_picture()
+        ));
+        group.add_action(&image);
+        let emoji = gio::SimpleAction::new("emoji", None);
+        emoji.connect_activate(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |_, _| {
+                let page = this.emoji_page();
+                this.navigation.push(&page);
+            }
+        ));
+        group.add_action(&emoji);
+        let remove = gio::SimpleAction::new("remove", None);
+        remove.connect_activate(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |_, _| {
+                let (client, token) = (this.client(), this.token.clone());
+                this.act(async move { client.delete_conversation_avatar(&token).await }, |_| {});
+            }
+        ));
+        group.add_action(&remove);
+        overlay.insert_action_group("picture", Some(&group));
+        self.rows.borrow_mut().remove_picture = Some(remove);
+        overlay
+    }
+
+    /// An image file as the picture: GNOME's file chooser (the portal's, in a sandbox), then the middle square of
+    /// the picture, upright and at most 512 pixels wide, uploaded as a PNG (`vox_core::pictures::square_avatar`).
+    fn choose_picture(self: &Rc<Self>) {
+        let filter = gtk::FileFilter::new();
+        filter.set_name(Some("Pictures"));
+        for mime_type in ["image/png", "image/jpeg", "image/webp", "image/bmp"] {
+            filter.add_mime_type(mime_type);
+        }
+        let filters = gio::ListStore::new::<gtk::FileFilter>();
+        filters.append(&filter);
+        let dialog = gtk::FileDialog::builder().title("Choose a Picture").filters(&filters).default_filter(&filter).modal(true).build();
+        let parent = self.bin.root().and_downcast::<gtk::Window>();
+        dialog.open(parent.as_ref(), None::<&gio::Cancellable>, glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |result| {
+                let Ok(file) = result else { return };
+                let Some(path) = file.path() else { return this.toast("Choose a picture on this computer") };
+                let (client, token) = (this.client(), this.token.clone());
+                this.act(
+                    async move {
+                        let local = |source: std::io::Error| vox_core::talk_api::Error::Local { what: "reading the picture", source };
+                        let square = tokio::task::spawn_blocking(move || std::fs::read(&path).map(|bytes| vox_core::pictures::square_avatar(&bytes)));
+                        let png = square.await.map_err(|error| local(std::io::Error::other(error)))?.map_err(local)?;
+                        let png = png.ok_or_else(|| local(std::io::Error::other("not a picture that can be read (PNG, JPEG, WebP or BMP)")))?;
+                        client.set_conversation_avatar(&token, png, "image/png").await
+                    },
+                    |_| {},
+                );
+            }
+        ));
+    }
+
+    /// An emoji as the picture, on one of [`EMOJI_COLORS`] or Talk's default: a preview that opens GTK's emoji
+    /// chooser, the colours under it, and Set.
+    fn emoji_page(self: &Rc<Self>) -> adw::NavigationPage {
+        let emoji: Rc<RefCell<Option<String>>> = Rc::new(RefCell::new(None));
+        let color: Rc<Cell<Option<&'static str>>> = Rc::new(Cell::new(None));
+
+        let preview = gtk::DrawingArea::builder().content_width(96).content_height(96).build();
+        preview.set_draw_func(glib::clone!(
+            #[strong]
+            color,
+            move |area, cairo, width, height| draw_disc(area, cairo, width, height, color.get())
+        ));
+        let glyph = gtk::Label::builder().label("?").halign(gtk::Align::Center).valign(gtk::Align::Center).build();
+        let attributes = gtk::pango::AttrList::new();
+        attributes.insert(gtk::pango::AttrFloat::new_scale(3.0));
+        glyph.set_attributes(Some(&attributes));
+        let face = gtk::Overlay::builder().child(&preview).build();
+        face.add_overlay(&glyph);
+        let chooser = gtk::EmojiChooser::new();
+        let pick = gtk::MenuButton::builder().child(&face).popover(&chooser).halign(gtk::Align::Center).tooltip_text("Choose an Emoji").css_classes(["flat", "circular"]).build();
+
+        let page = adw::PreferencesPage::new();
+        let face_group = adw::PreferencesGroup::builder().description("Choose an emoji, then the colour behind it.").build();
+        face_group.add(&pick);
+        page.add(&face_group);
+
+        let colors_group = adw::PreferencesGroup::builder().title("Background").build();
+        let swatches = gtk::FlowBox::builder().selection_mode(gtk::SelectionMode::None).homogeneous(true).min_children_per_line(5).max_children_per_line(10).row_spacing(6).column_spacing(6).build();
+        let mut first: Option<gtk::ToggleButton> = None;
+        let choices = std::iter::once(("Default", None)).chain(EMOJI_COLORS.iter().map(|(name, hex)| (*name, Some(*hex))));
+        for (name, hex) in choices {
+            let disc = gtk::DrawingArea::builder().content_width(28).content_height(28).build();
+            disc.set_draw_func(move |area, cairo, width, height| draw_disc(area, cairo, width, height, hex));
+            // The chosen colour carries a check, as GNOME's accent colours do in Settings.
+            let check = gtk::Image::builder().icon_name("object-select-symbolic").halign(gtk::Align::Center).valign(gtk::Align::Center).visible(first.is_none()).build();
+            let mark = gtk::Overlay::builder().child(&disc).build();
+            mark.add_overlay(&check);
+            let swatch = gtk::ToggleButton::builder().child(&mark).tooltip_text(name).css_classes(["flat", "circular"]).active(first.is_none()).build();
+            swatch.bind_property("active", &check, "visible").build();
+            swatch.update_property(&[gtk::accessible::Property::Label(name)]);
+            match &first {
+                Some(first) => swatch.set_group(Some(first)),
+                None => first = Some(swatch.clone()),
+            }
+            swatch.connect_toggled(glib::clone!(
+                #[strong]
+                color,
+                #[weak]
+                preview,
+                move |swatch| {
+                    if swatch.is_active() {
+                        color.set(hex);
+                        preview.queue_draw();
+                    }
+                }
+            ));
+            swatches.append(&swatch);
+        }
+        colors_group.add(&swatches);
+        page.add(&colors_group);
+
+        let set = gtk::Button::builder().label("Set").sensitive(false).css_classes(["suggested-action"]).build();
+        chooser.connect_emoji_picked(glib::clone!(
+            #[strong]
+            emoji,
+            #[weak]
+            glyph,
+            #[weak]
+            set,
+            move |_, picked| {
+                glyph.set_label(picked);
+                *emoji.borrow_mut() = Some(picked.to_string());
+                set.set_sensitive(true);
+            }
+        ));
+        let navigation_page = navigation_page_with("Emoji", "emoji", &page, |header| header.pack_end(&set));
+        set.connect_clicked(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |_| {
+                let Some(picked) = emoji.borrow().clone() else { return };
+                let (client, token, hex) = (this.client(), this.token.clone(), color.get());
+                this.act(async move { client.set_emoji_avatar(&token, &picked, hex).await }, |this| {
+                    this.navigation.pop();
+                });
+            }
+        ));
+        // Opened to choose an emoji: the chooser opens with the page.
+        navigation_page.connect_shown(move |_| pick.popup());
+        navigation_page
     }
 
     /// The name and description, changed only by Save.
@@ -755,12 +1060,27 @@ impl Details {
         let page = adw::NavigationPage::builder().title("Shared Items").tag("shared").child(&toolbar).build();
         self.navigation.push(&page);
         let (client, token) = (self.client(), self.token.clone());
-        tasks::run(async move { client.shared_overview(&token, OVERVIEW_LIMIT).await }, glib::clone!(
+        let pins = self.session.talk().has("pinned-messages");
+        let work = async move {
+            let overview = client.shared_overview(&token, OVERVIEW_LIMIT);
+            let pinned = async {
+                if pins {
+                    client.pinned_messages(&token, PAGE_LIMIT).await.unwrap_or_default()
+                } else {
+                    Vec::new()
+                }
+            };
+            tokio::join!(overview, pinned)
+        };
+        tasks::run(work, glib::clone!(
             #[weak(rename_to = this)]
             self,
             #[weak]
             toolbar,
-            move |result| {
+            move |(result, pinned)| {
+                let now = glib::DateTime::now_utc().map(|now| now.to_unix()).unwrap_or_default();
+                let pinned = vox_core::pins::Pins::new(pinned);
+                let pinned = pinned.list(now);
                 let sections = match result {
                     Ok(overview) => shared_items::sections(&overview),
                     Err(error) => {
@@ -768,11 +1088,18 @@ impl Details {
                         return;
                     }
                 };
-                if sections.is_empty() {
+                if sections.is_empty() && pinned.is_empty() {
                     toolbar.set_content(Some(&adw::StatusPage::builder().icon_name("folder-symbolic").title("Nothing Shared Yet").description("Pictures, files, links and polls shared here show up here.").build()));
                     return;
                 }
                 let page = adw::PreferencesPage::new();
+                if !pinned.is_empty() {
+                    let group = adw::PreferencesGroup::builder().title("Pinned").build();
+                    for message in pinned {
+                        group.add(&this.pinned_row(message));
+                    }
+                    page.add(&group);
+                }
                 for section in sections {
                     let group = adw::PreferencesGroup::builder().title(shared_items::title(section.kind)).build();
                     if section.items.len() >= OVERVIEW_LIMIT as usize {
@@ -911,6 +1238,31 @@ impl Details {
         button.upcast()
     }
 
+    /// A pinned message: its text, its author and time; a click goes to it in the timeline where it is loaded.
+    fn pinned_row(self: &Rc<Self>, message: &vox_core::talk_api::chat::Message) -> adw::ActionRow {
+        let text = vox_core::talk_api::rich::plain_text(&message.message, &message.message_parameters).replace('\n', " ");
+        let byline = format!("{} · {}", message.actor_display_name, util::short_time(message.timestamp));
+        let row = adw::ActionRow::builder().title(glib::markup_escape_text(&text)).title_lines(2).subtitle(glib::markup_escape_text(&byline)).activatable(true).tooltip_text("Go to the Message").build();
+        row.add_prefix(&gtk::Image::from_icon_name("view-pin-symbolic"));
+        let id = message.id;
+        row.connect_activated(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |_| {
+                let Some(view) = this.view.upgrade() else { return };
+                if view.reveal_message(id) {
+                    // Over the conversation, the panel makes way for the message.
+                    if this.split.is_collapsed() {
+                        this.split.set_show_sidebar(false);
+                    }
+                } else {
+                    this.toast("That message is older than those loaded");
+                }
+            }
+        ));
+        row
+    }
+
     fn shared_row(self: &Rc<Self>, item: &Item) -> adw::ActionRow {
         let byline = format!("{} · {}", item.author, util::short_time(item.timestamp));
         let row = adw::ActionRow::builder().subtitle(glib::markup_escape_text(&byline)).title_lines(1).build();
@@ -1038,6 +1390,8 @@ impl Details {
             ));
             general.add(&lobby);
             has_general = true;
+            let time = self.lobby_time_row();
+            general.add(&time);
             self.rows.borrow_mut().lobby = Some(lobby);
         }
         if shape.moderator && shape.is_group() && talk.has("mention-permissions") {
@@ -1056,6 +1410,26 @@ impl Details {
             general.add(&mentions);
             has_general = true;
             self.rows.borrow_mut().mentions = Some(mentions);
+        }
+        let breakout_room = conversation.object_type == "room";
+        if shape.moderator && shape.is_group() && !breakout_room && talk.has("listable-rooms") {
+            let labels: Vec<&str> = LISTABLE.iter().map(|(label, _)| *label).collect();
+            let listable = adw::ComboRow::builder().title("Open Conversation").subtitle("Who can join without an invitation").model(&gtk::StringList::new(&labels)).build();
+            listable.connect_selected_notify(glib::clone!(
+                #[weak(rename_to = this)]
+                self,
+                move |row| {
+                    if this.filling.get() {
+                        return;
+                    }
+                    let Some((_, scope)) = LISTABLE.get(row.selected() as usize).copied() else { return };
+                    let (client, token) = (this.client(), this.token.clone());
+                    this.act(async move { client.set_listable(&token, scope).await }, |_| {});
+                }
+            ));
+            general.add(&listable);
+            has_general = true;
+            self.rows.borrow_mut().listable = Some(listable);
         }
         if shape.moderator && shape.is_group() {
             let defaults = navigation_row("Permissions", "channel-secure-symbolic");
@@ -1087,8 +1461,26 @@ impl Details {
             page.add(&general);
         }
 
-        if shape.can_leave || shape.can_delete {
+        // Guests: moderators open a group conversation to them, with a link and a password; Talk keeps breakout rooms
+        // closed. Others get the link while it is open.
+        let public = conversation.kind == ConversationType::Public;
+        let guest_settings = shape.moderator && shape.is_group() && !breakout_room;
+        if guest_settings || public {
+            page.add(&self.guests_group(guest_settings));
+        }
+
+        let can_clear = shape.moderator && shape.kind != ConversationType::Changelog && talk.has("clear-history");
+        if shape.can_leave || shape.can_delete || can_clear {
             let danger = adw::PreferencesGroup::new();
+            if can_clear {
+                let clear = util::button_row(adw::ButtonRow::builder().title("Clear History").build(), "destructive-action");
+                clear.connect_activated(glib::clone!(
+                    #[weak(rename_to = this)]
+                    self,
+                    move |_| this.confirm("Clear History?", "Every message is deleted for everyone. This cannot be undone.", "Clear", |client: Client, token: String| -> Work { Box::pin(async move { client.clear_history(&token).await.map(|_| ()) }) })
+                ));
+                danger.add(&clear);
+            }
             if shape.can_leave {
                 let leave = util::button_row(adw::ButtonRow::builder().title("Leave Conversation").build(), "destructive-action");
                 leave.connect_activated(glib::clone!(
@@ -1109,7 +1501,7 @@ impl Details {
             }
             page.add(&danger);
         }
-        if !has_general && !(shape.can_leave || shape.can_delete) {
+        if !has_general && !(guest_settings || public || shape.can_leave || shape.can_delete || can_clear) {
             let empty = adw::StatusPage::builder().icon_name("emblem-system-symbolic").title("No Settings").description("Moderators change this conversation's settings.").build();
             let toolbar = adw::ToolbarView::new();
             toolbar.add_top_bar(&adw::HeaderBar::new());
@@ -1120,6 +1512,217 @@ impl Details {
         // Rows built now show the conversation as it is.
         self.fill();
         navigation_page
+    }
+
+    /// When the lobby opens by itself: shown while it is on, set with a date and a time, and cleared.
+    fn lobby_time_row(self: &Rc<Self>) -> adw::ActionRow {
+        let row = adw::ActionRow::builder().title("Start Time").build();
+        let calendar = gtk::Calendar::new();
+        let spin = |most: f64| {
+            let button = gtk::SpinButton::with_range(0.0, most, 1.0);
+            button.set_wrap(true);
+            button.set_numeric(true);
+            button.set_width_chars(2);
+            button.set_orientation(gtk::Orientation::Vertical);
+            button.connect_output(|button| {
+                button.set_text(&format!("{:02}", button.value_as_int()));
+                glib::Propagation::Stop
+            });
+            button
+        };
+        let (hours, minutes) = (spin(23.0), spin(59.0));
+        hours.update_property(&[gtk::accessible::Property::Label("Hour")]);
+        minutes.update_property(&[gtk::accessible::Property::Label("Minute")]);
+        let clock = gtk::Box::builder().spacing(6).halign(gtk::Align::Center).build();
+        clock.append(&hours);
+        clock.append(&gtk::Label::new(Some(":")));
+        clock.append(&minutes);
+        let set = gtk::Button::builder().label("Set").css_classes(["suggested-action"]).build();
+        let content = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(12).build();
+        content.append(&calendar);
+        content.append(&clock);
+        content.append(&set);
+        let popover = gtk::Popover::builder().child(&content).build();
+        let choose = gtk::MenuButton::builder().icon_name("x-office-calendar-symbolic").tooltip_text("Set Start Time").popover(&popover).valign(gtk::Align::Center).css_classes(["flat"]).build();
+        // Opened, the picker shows the time set, or the next full hour.
+        popover.connect_show(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            #[weak]
+            calendar,
+            #[weak]
+            hours,
+            #[weak]
+            minutes,
+            move |_| {
+                let now = glib::DateTime::now_local().ok();
+                let shown = this.conversation.borrow().lobby_opens_at().and_then(|at| glib::DateTime::from_unix_local(at).ok());
+                let shown = shown.or_else(|| now.and_then(|now| now.add_hours(1).ok()).and_then(|later| later.add_minutes(-later.minute()).ok()));
+                if let Some(shown) = shown {
+                    calendar.select_day(&shown);
+                    hours.set_value(shown.hour().into());
+                    minutes.set_value(shown.minute().into());
+                }
+            }
+        ));
+        set.connect_clicked(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            #[weak]
+            calendar,
+            #[weak]
+            hours,
+            #[weak]
+            minutes,
+            #[weak]
+            popover,
+            move |_| {
+                let day = calendar.date();
+                let chosen = glib::DateTime::from_local(day.year(), day.month(), day.day_of_month(), hours.value_as_int(), minutes.value_as_int(), 0.0).map(|time| time.to_unix());
+                let now = glib::DateTime::now_local().map(|now| now.to_unix()).unwrap_or_default();
+                let Some(at) = chosen.ok().filter(|at| *at > now) else { return this.toast("Choose a time still to come") };
+                popover.popdown();
+                let (client, token) = (this.client(), this.token.clone());
+                this.act(async move { client.set_lobby(&token, true, Some(at)).await }, |_| {});
+            }
+        ));
+        let clear = gtk::Button::builder().icon_name("edit-clear-symbolic").tooltip_text("Clear Start Time").valign(gtk::Align::Center).css_classes(["flat"]).build();
+        clear.connect_clicked(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |_| {
+                let (client, token) = (this.client(), this.token.clone());
+                this.act(async move { client.set_lobby(&token, true, None).await }, |_| {});
+            }
+        ));
+        row.add_suffix(&clear);
+        row.add_suffix(&choose);
+        let mut rows = self.rows.borrow_mut();
+        rows.lobby_time = Some(row.clone());
+        rows.lobby_time_clear = Some(clear);
+        row
+    }
+
+    /// Whether the server wants every public conversation to have a password (`config => conversations =>
+    /// force-passwords`).
+    fn passwords_forced(&self) -> bool {
+        self.session.talk().config.pointer("/conversations/force-passwords").and_then(|value| value.as_bool()).unwrap_or(false)
+    }
+
+    /// Guests: for moderators, Allow Guests and the password; for everyone it is shown to, the link.
+    fn guests_group(self: &Rc<Self>, moderator: bool) -> adw::PreferencesGroup {
+        let group = adw::PreferencesGroup::builder().title("Guests").build();
+        if moderator {
+            let allow = adw::SwitchRow::builder().title("Allow Guests").subtitle("Anyone with the link can join").build();
+            allow.connect_active_notify(glib::clone!(
+                #[weak(rename_to = this)]
+                self,
+                move |row| {
+                    if this.filling.get() {
+                        return;
+                    }
+                    // Where the server wants a password, it comes first: the switch waits for it.
+                    if row.is_active() && this.passwords_forced() {
+                        this.fill();
+                        this.ask_password(true);
+                        return;
+                    }
+                    let (client, token, on) = (this.client(), this.token.clone(), row.is_active());
+                    this.act(async move { client.set_public(&token, on, None).await }, |_| {});
+                }
+            ));
+            group.add(&allow);
+            let password = adw::ActionRow::builder().title("Password").build();
+            let remove = gtk::Button::builder().icon_name("user-trash-symbolic").tooltip_text("Remove Password").valign(gtk::Align::Center).css_classes(["flat"]).build();
+            remove.connect_clicked(glib::clone!(
+                #[weak(rename_to = this)]
+                self,
+                move |_| {
+                    let (client, token) = (this.client(), this.token.clone());
+                    this.act(async move { client.set_password(&token, "").await }, |this| this.toast("Password removed"));
+                }
+            ));
+            let set = gtk::Button::builder().label("Set…").valign(gtk::Align::Center).build();
+            set.connect_clicked(glib::clone!(
+                #[weak(rename_to = this)]
+                self,
+                move |_| this.ask_password(false)
+            ));
+            password.add_suffix(&remove);
+            password.add_suffix(&set);
+            group.add(&password);
+            let mut rows = self.rows.borrow_mut();
+            rows.guests = Some(allow);
+            rows.password = Some(password);
+            rows.password_set = Some(set);
+            rows.password_remove = Some(remove);
+        }
+        let link_text = self.client().conversation_link(&self.token);
+        let link = adw::ActionRow::builder().title("Copy Link").subtitle(glib::markup_escape_text(&link_text)).subtitle_lines(1).activatable(true).build();
+        link.add_suffix(&gtk::Image::from_icon_name("edit-copy-symbolic"));
+        link.connect_activated(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |row| {
+                row.clipboard().set_text(&link_text);
+                this.toast("Link copied");
+            }
+        ));
+        group.add(&link);
+        self.rows.borrow_mut().link = Some(link);
+        group
+    }
+
+    /// Asks for a password for guests, never showing the one set: to set or change it, or with `opening`, to allow
+    /// guests with it. Talk's words say why a password is refused.
+    fn ask_password(self: &Rc<Self>, opening: bool) {
+        let has = self.conversation.borrow().has_password;
+        let heading = if opening { "Allow Guests" } else if has { "Change Password" } else { "Set Password" };
+        let body = if opening { "This server asks for a password: guests type it to join." } else { "Guests type it to join." };
+        let dialog = adw::AlertDialog::new(Some(heading), Some(body));
+        let entry = adw::PasswordEntryRow::builder().title("Password").activates_default(true).build();
+        let list = gtk::ListBox::builder().selection_mode(gtk::SelectionMode::None).css_classes(["boxed-list"]).build();
+        list.append(&entry);
+        dialog.set_extra_child(Some(&list));
+        dialog.add_responses(&[("cancel", "Cancel"), ("set", if opening { "Allow" } else { "Set" })]);
+        dialog.set_response_appearance("set", adw::ResponseAppearance::Suggested);
+        dialog.set_default_response(Some("set"));
+        dialog.set_response_enabled("set", false);
+        entry.connect_changed(glib::clone!(
+            #[weak]
+            dialog,
+            move |entry| dialog.set_response_enabled("set", !entry.text().is_empty())
+        ));
+        dialog.connect_response(Some("set"), glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            #[weak]
+            entry,
+            move |_, _| {
+                let (client, token, password) = (this.client(), this.token.clone(), entry.text().to_string());
+                tasks::run(
+                    async move {
+                        if opening {
+                            client.set_public(&token, true, Some(&password)).await
+                        } else {
+                            client.set_password(&token, &password).await
+                        }
+                    },
+                    glib::clone!(
+                        #[weak]
+                        this,
+                        move |result| {
+                            if result.is_ok() {
+                                this.toast(if opening { "Guests can join with the password" } else { "Password set" });
+                            }
+                            this.settle(result.map(|conversation| Box::new(conversation) as Box<dyn std::any::Any>));
+                        }
+                    ),
+                );
+            }
+        ));
+        dialog.present(self.parent().as_ref());
+        entry.grab_focus();
     }
 
     /// Asks before something that cannot be undone (leaving, deleting), then does it and fetches the whole list, so
@@ -1239,6 +1842,34 @@ fn permissions_page(title: &str, description: &str, current: u32, set: impl Fn(O
     navigation_page(title, "permissions", &page)
 }
 
+/// Six hex digits as red, green and blue from 0 to 1.
+fn rgb(hex: &str) -> Option<(f64, f64, f64)> {
+    if hex.len() != 6 {
+        return None;
+    }
+    let channel = |at: usize| u8::from_str_radix(hex.get(at..at + 2)?, 16).ok().map(|value| f64::from(value) / 255.0);
+    Some((channel(0)?, channel(2)?, channel(4)?))
+}
+
+/// A filled circle in a colour, or for Talk's default, in a neutral tint of the text's colour.
+fn draw_disc(area: &gtk::DrawingArea, cairo: &gtk::cairo::Context, width: i32, height: i32, hex: Option<&str>) {
+    let (width, height) = (f64::from(width), f64::from(height));
+    cairo.arc(width / 2.0, height / 2.0, width.min(height) / 2.0, 0.0, std::f64::consts::TAU);
+    match hex.and_then(rgb) {
+        Some((red, green, blue)) => cairo.set_source_rgb(red, green, blue),
+        None => {
+            let text = area.color();
+            cairo.set_source_rgba(text.red().into(), text.green().into(), text.blue().into(), 0.15);
+        }
+    }
+    let _ = cairo.fill();
+}
+
+/// A date and time as people read them: "18 December 2026, 14:00".
+fn date_and_time(timestamp: i64) -> String {
+    glib::DateTime::from_unix_local(timestamp).and_then(|time| time.format("%e %B %Y, %H:%M")).map(|text| text.trim().to_string()).unwrap_or_default()
+}
+
 fn navigation_row(title: &str, icon: &str) -> adw::ActionRow {
     let row = adw::ActionRow::builder().title(title).activatable(true).build();
     row.add_prefix(&gtk::Image::from_icon_name(icon));
@@ -1328,4 +1959,27 @@ fn scrolled_in(widget: &gtk::Widget) -> Option<gtk::ScrolledWindow> {
         child = current.next_sibling();
     }
     None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn colours_are_read_from_six_hex_digits() {
+        assert_eq!(rgb("ff0000"), Some((1.0, 0.0, 0.0)));
+        assert_eq!(rgb("3584e4").map(|(red, _, _)| (red * 255.0).round()), Some(53.0));
+        assert_eq!(rgb("#ff000"), None);
+        assert_eq!(rgb("zz0000"), None);
+        assert!(EMOJI_COLORS.iter().all(|(_, hex)| rgb(hex).is_some()), "Talk takes them all");
+    }
+
+    #[test]
+    fn a_public_conversation_is_shaped_as_a_group() {
+        let conversation = |kind: u8| -> Conversation {
+            serde_json::from_value(serde_json::json!({ "id": 1, "token": "t", "type": kind, "displayName": "D", "participantType": 1, "lastActivity": 1 })).unwrap()
+        };
+        assert!(Shape::of(&conversation(3)) == Shape::of(&conversation(2)), "allowing guests keeps the pages");
+        assert!(Shape::of(&conversation(1)) != Shape::of(&conversation(2)));
+    }
 }

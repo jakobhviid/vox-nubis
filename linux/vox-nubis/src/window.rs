@@ -978,6 +978,10 @@ impl Window {
                 let body = if conversation.kind == ConversationType::OneToOne { text } else { format!("{}: {text}", message.actor_display_name) };
                 notification.set_body(Some(&body));
             }
+            // Important conversations notify on Do not disturb too: GNOME shows urgent notifications then.
+            if conversation.is_important {
+                notification.set_priority(gio::NotificationPriority::Urgent);
+            }
             notification.set_default_action_and_target_value("app.open-conversation", Some(&conversation.token.to_variant()));
             app.send_notification(Some(&format!("conversation-{}", conversation.token)), &notification);
             alerted = true;
@@ -1506,6 +1510,21 @@ impl Window {
             .comments(product::NOTICE)
             .build();
         about.present(Some(&self.window));
+    }
+
+    /// A conversation as a change answered it (a setting): into the list and the open view at once, because a change
+    /// that posts no system message (the lobby's time, a password) leaves its last activity, and so the incremental
+    /// list, as they were.
+    pub fn apply_conversation(self: &Rc<Self>, conversation: Conversation) {
+        let token = conversation.token.clone();
+        self.state.borrow_mut().list.upsert(conversation.clone());
+        self.render_list();
+        let open = self.state.borrow().open.clone();
+        if let Some((open_token, view)) = open {
+            if open_token == token {
+                view.update_conversation(conversation);
+            }
+        }
     }
 
     /// The open view marked its conversation read: the badge goes now rather than at the next refresh.
