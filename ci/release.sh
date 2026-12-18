@@ -548,9 +548,11 @@ watch() {
     echo "dry run, would follow the release workflow's run for $tag"
     return
   fi
+  # By the workflow's name, not its file: GitHub finds a workflow file only on the default branch (main), which a beta's
+  # workflow may not be on yet.
   for _ in $(seq 1 30); do
-    run=$(gh run list --repo "$repository" --workflow release.yml --branch "$tag" --limit 1 --json databaseId \
-      --jq '.[0].databaseId // empty')
+    run=$(gh run list --repo "$repository" --branch "$tag" --limit 10 --json databaseId,workflowName \
+      --jq '[.[] | select(.workflowName == "release")][0].databaseId // empty')
     [ -z "$run" ] || break
     sleep 10
   done

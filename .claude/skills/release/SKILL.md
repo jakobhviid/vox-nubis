@@ -52,7 +52,9 @@ A pushed `v*` tag starts `.github/workflows/release.yml`:
    warning, and the casks stay.
 
 By hand, `gh workflow run release.yml -f tag=TAG` builds a tag again (delete its draft first), and `-f dry_run=true`
-builds and changes nothing.
+builds and changes nothing. GitHub runs a workflow by hand, or finds it by its file, only once it is on the default
+branch (`main`): until the first stable release, run `build TAG` and `publish TAG` here instead, and `watch` looks the
+run up by the workflow's name.
 
 ## The pieces
 
