@@ -115,7 +115,7 @@ impl CallWindow {
         if let Some(app) = parent.window.application() {
             window.set_application(Some(&app));
         }
-        let grid = gtk::FlowBox::builder().selection_mode(gtk::SelectionMode::None).homogeneous(true).min_children_per_line(1).max_children_per_line(4).row_spacing(8).column_spacing(8).margin_start(12).margin_end(12).margin_top(12).build();
+        let grid = gtk::FlowBox::builder().selection_mode(gtk::SelectionMode::None).homogeneous(true).min_children_per_line(1).max_children_per_line(1).row_spacing(8).column_spacing(8).margin_start(12).margin_end(12).margin_top(12).build();
         let status = gtk::Label::builder().label("Joining…").css_classes(["dim-label"]).build();
         let own_tile = tile(&format!("{} (you)", session.account.display_name), &session.account.display_name);
         grid.append(&own_tile.frame);
@@ -693,6 +693,16 @@ impl CallWindow {
             frame.remove_css_class("call-corner-tile");
             self.grid.insert(frame, 0);
         }
+        // As many to a line as fill the window evenly: one alone, two side by side, then two, three or four across.
+        let in_grid = if others == 1 { 1 } else { others + 1 } as u32;
+        let across = match in_grid {
+            0 | 1 => 1,
+            2..=4 => 2,
+            5..=9 => 3,
+            _ => 4,
+        };
+        self.grid.set_min_children_per_line(across);
+        self.grid.set_max_children_per_line(across);
     }
 
     fn update_tiles(self: &Rc<Self>, participants: Vec<Participant>) {
