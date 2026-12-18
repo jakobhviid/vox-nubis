@@ -1540,7 +1540,9 @@ fn subtitle(conversation: &Conversation) -> String {
             _ => String::new(),
         };
     }
-    conversation.description.lines().next().unwrap_or_default().to_string()
+    // The topic's first line, without the Markdown marks it may be written with.
+    let first = conversation.description.lines().next().unwrap_or_default();
+    first.trim_start_matches(['#', ' ', '>']).replace("**", "").replace("__", "").replace('`', "").trim().to_string()
 }
 
 /// The session's own task: commands one at a time, a snapshot after each.
