@@ -136,6 +136,7 @@ turns it into what the apps show, as state machines with no network in them, so 
 | `vox_core::timeline` | One conversation's messages and outbox, merged: the rules below; its pinned messages and a thread's messages among those loaded |
 | `vox_core::session` | A timeline driven against the server: loading, waiting, the outbox sent in order, attachments and voice messages, edits, reactions, pins, clearing, read marker, previews |
 | `vox_core::participants` | The participants in the apps' order, and what the account may do to each |
+| `vox_core::shared_items` | A conversation's shared items in sections by kind, in the apps' order, each item read off its message (a file, a link, a poll, a named object) |
 | `vox_core::breakout` | A parent's rooms and who is where, the moderator's draft and what applying it takes, what the account's place offers (the banner), and the calls that move when the rooms open and close |
 | `vox_core::pins`, `threads`, `polls` | The pinned list and the banner, a conversation's threads kept current, a poll's results and whether a choice is valid |
 | `vox_core::notifications` | Which notifications alert, which are withdrawn, and which to dismiss when a conversation is read |
@@ -474,6 +475,16 @@ Two crates, as Verso splits its own: `vox-linux` holds what Linux needs without 
   draws snapshots and reuses a message's widget while it is unchanged. The timeline is a `GtkListView` whose model
   holds those widgets: only the rows on screen are measured and drawn, each list item moving its row's widget into
   a box of its own when it shows it.
+- **A conversation's details live in a panel beside it** (`details.rs`, DESIGN.md, "The conversation details"):
+  its participants, shared items and settings, in one `AdwNavigationView` inside an `AdwOverlaySplitView` that the
+  conversation's view owns, so the view's actions (the picture viewer, a poll) and the conversation list's refresh
+  reach it the way they reach the timeline. Each setting is sent as it changes and the panel shows what the next
+  list refresh says, as the list is where every other part of the window learns of a change. The panel's breakpoint
+  is its own (an `AdwBreakpointBin` around the split view), as its width depends on the conversation's, not the
+  window's. No Flatpak impact.
+  - **Not chosen: dialogs** for participants and for settings: the same list lived in both, shared
+    items had no place, and a modal settings dialog opened with the name's field focused and its text selected, so
+    a stray key renamed the conversation.
 - **Updates:** while an account is signed in, a task on the runtime runs its `vox_core::updates::Updates` and hands
   each fetch to the window, which refreshes the conversation list (its notifications come from the list's unread
   counts, so a notification event refreshes the list). A refresh already on its way when an event comes is followed

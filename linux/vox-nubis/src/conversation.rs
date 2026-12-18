@@ -134,6 +134,8 @@ pub struct ConversationView {
     find_entry: gtk::SearchEntry,
     find_position: gtk::Label,
     find_hits: RefCell<(Vec<vox_core::talk_api::search::SearchHit>, usize)>,
+    /// The details panel beside the conversation (`crate::details`), whose split view holds both.
+    details: std::cell::OnceCell<Rc<crate::details::Details>>,
 }
 
 /// The chat's signaling session, for typing: this client's session and the others in the conversation.
@@ -216,6 +218,7 @@ impl ConversationView {
             find_entry: gtk::SearchEntry::builder().placeholder_text("Find in conversation").hexpand(true).search_delay(300).build(),
             find_position: gtk::Label::builder().css_classes(["dim-label", "numeric"]).width_chars(8).build(),
             find_hits: RefCell::new((Vec::new(), 0)),
+            details: std::cell::OnceCell::new(),
         });
         if this.session.talk().has("session-state") {
             // Clones of the signaling client share its cookies, and so its Nextcloud session and Talk session.
@@ -270,8 +273,9 @@ impl ConversationView {
         this
     }
 
-    pub fn widget(&self) -> &adw::ToolbarView {
-        &self.root
+    /// The conversation with its details panel.
+    pub fn widget(&self) -> &adw::BreakpointBin {
+        self.details.get().expect("built with the view").widget()
     }
 
     pub fn send(&self, command: Command) {
@@ -326,22 +330,33 @@ impl ConversationView {
             self,
             move |_| this.start_call(true)
         ));
+        let details = crate::details::Details::new(self, self.window.clone(), &conversation, &self.root);
+        let details_button = gtk::ToggleButton::builder().icon_name("sidebar-show-right-symbolic").tooltip_text("Conversation Details").build();
+        details.split().bind_property("show-sidebar", &details_button, "active").bidirectional().sync_create().build();
+        let _ = self.details.set(details);
         let menu = gio::Menu::new();
-        menu.append(Some("Participants"), Some("conversation.participants"));
-        menu.append(Some("Conversation Settings"), Some("conversation.settings"));
-        menu.append(Some("Find in Conversation"), Some("app.find"));
-        menu.append(Some("New Poll"), Some("conversation.new-poll"));
-        menu.append(Some("Scheduled Messages"), Some("conversation.scheduled"));
+        let section = gio::Menu::new();
+        section.append(Some("Conversation Details"), Some("conversation.details"));
+        section.append(Some("Find in Conversation"), Some("app.find"));
+        menu.append_section(None, &section);
+        let section = gio::Menu::new();
         if self.session.talk().has("threads") {
-            menu.append(Some("Threads"), Some("conversation.threads"));
+            section.append(Some("Threads"), Some("conversation.threads"));
         }
+        section.append(Some("Scheduled Messages"), Some("conversation.scheduled"));
+        menu.append_section(None, &section);
         if crate::breakout_rooms::can_manage(&self.session, &conversation) {
-            menu.append(Some("Breakout Rooms"), Some("conversation.breakout-rooms"));
+            let section = gio::Menu::new();
+            section.append(Some("Breakout Rooms"), Some("conversation.breakout-rooms"));
+            menu.append_section(None, &section);
         }
-        menu.append(Some("Mark as Unread"), Some("conversation.mark-unread"));
-        menu.append(Some(if conversation.is_favorite { "Remove from Favorites" } else { "Add to Favorites" }), Some("conversation.favorite"));
+        let section = gio::Menu::new();
+        section.append(Some("Mark as Unread"), Some("conversation.mark-unread"));
+        section.append(Some(if conversation.is_favorite { "Remove from Favorites" } else { "Add to Favorites" }), Some("conversation.favorite"));
+        menu.append_section(None, &section);
         let menu_button = gtk::MenuButton::builder().icon_name("view-more-symbolic").menu_model(&menu).tooltip_text("Conversation Menu").build();
         header.pack_end(&menu_button);
+        header.pack_end(&details_button);
         if conversation.kind != ConversationType::NoteToSelf && conversation.kind != ConversationType::Changelog {
             header.pack_end(&video);
             header.pack_end(&audio);
@@ -463,12 +478,11 @@ impl ConversationView {
                 }
             }
         ));
-        let attach = gtk::Button::builder().icon_name("mail-attachment-symbolic").tooltip_text("Attach File").css_classes(["flat", "circular"]).valign(gtk::Align::End).build();
-        attach.connect_clicked(glib::clone!(
-            #[weak(rename_to = this)]
-            self,
-            move |_| this.choose_file()
-        ));
+        // Attach: a file (Ctrl+O goes straight to the chooser) or a poll.
+        let attach_menu = gio::Menu::new();
+        attach_menu.append(Some("File…"), Some("conversation.attach-file"));
+        attach_menu.append(Some("Poll…"), Some("conversation.new-poll"));
+        let attach = gtk::MenuButton::builder().icon_name("mail-attachment-symbolic").tooltip_text("Attach").menu_model(&attach_menu).css_classes(["flat", "circular"]).valign(gtk::Align::End).build();
         let emoji_chooser = gtk::EmojiChooser::new();
         emoji_chooser.connect_emoji_picked(glib::clone!(
             #[weak(rename_to = this)]
@@ -631,24 +645,24 @@ impl ConversationView {
             }
         ));
         group.add_action(&favorite);
-        let participants = gio::SimpleAction::new("participants", None);
-        participants.connect_activate(glib::clone!(
-            #[weak(rename_to = this)]
-            self,
-            move |_, _| this.show_participants()
-        ));
-        group.add_action(&participants);
-        let settings = gio::SimpleAction::new("settings", None);
-        settings.connect_activate(glib::clone!(
+        let details = gio::SimpleAction::new("details", None);
+        details.connect_activate(glib::clone!(
             #[weak(rename_to = this)]
             self,
             move |_, _| {
-                let Some(window) = this.window.upgrade() else { return };
-                let root = this.root.root().map(|root| root.upcast::<gtk::Widget>());
-                crate::settings_dialog::show(&window, this.session.client.clone(), &this.conversation.borrow(), &this.session.account.user_id, root.as_ref());
+                if let Some(details) = this.details.get() {
+                    details.show();
+                }
             }
         ));
-        group.add_action(&settings);
+        group.add_action(&details);
+        let attach_file = gio::SimpleAction::new("attach-file", None);
+        attach_file.connect_activate(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |_, _| this.choose_file()
+        ));
+        group.add_action(&attach_file);
         let search = gio::SimpleAction::new("search", None);
         search.connect_activate(glib::clone!(
             #[weak(rename_to = this)]
@@ -1142,6 +1156,9 @@ impl ConversationView {
         self.update_call_button(conversation.has_call);
         let pinned = conversation.pinned_to_show();
         self.breakout_banner.update(&conversation);
+        if let Some(details) = self.details.get() {
+            details.update(&conversation);
+        }
         *self.conversation.borrow_mut() = conversation;
         self.show_pin(pinned);
     }
@@ -1424,50 +1441,6 @@ impl ConversationView {
         widget.add_css_class("highlighted");
         glib::timeout_add_seconds_local_once(2, move || widget.remove_css_class("highlighted"));
         true
-    }
-
-    fn show_participants(self: &Rc<Self>) {
-        let client = self.session.client.clone();
-        let token = self.token.clone();
-        tasks::run(async move { client.participants(&token, true).await }, glib::clone!(
-            #[weak(rename_to = this)]
-            self,
-            move |result| {
-                let participants = match result {
-                    Ok(participants) => participants,
-                    Err(error) => return this.toast(&error.to_string()),
-                };
-                let dialog = adw::Dialog::builder().title("Participants").content_width(420).content_height(520).build();
-                let list = gtk::ListBox::builder().css_classes(["boxed-list"]).selection_mode(gtk::SelectionMode::None).build();
-                for participant in vox_core::participants::ordered(&participants) {
-                    let row = adw::ActionRow::builder().title(glib::markup_escape_text(&participant.display_name)).build();
-                    let mut details = Vec::new();
-                    if participant.participant_type.is_moderator() {
-                        details.push("Moderator".to_string());
-                    }
-                    if let Some(message) = participant.status_message.as_ref().filter(|message| !message.is_empty()) {
-                        details.push(message.clone());
-                    } else if let Some(status) = &participant.status {
-                        details.push(status.clone());
-                    }
-                    if participant.in_call & 1 != 0 {
-                        details.push("In the call".into());
-                    }
-                    row.set_subtitle(&glib::markup_escape_text(&details.join(" · ")));
-                    row.add_prefix(&adw::Avatar::new(32, Some(&participant.display_name), true));
-                    list.append(&row);
-                }
-                let page = adw::PreferencesPage::new();
-                let group = adw::PreferencesGroup::builder().title(format!("{} people", participants.len())).build();
-                group.add(&list);
-                page.add(&group);
-                let view = adw::ToolbarView::new();
-                view.add_top_bar(&adw::HeaderBar::new());
-                view.set_content(Some(&page));
-                dialog.set_child(Some(&view));
-                dialog.present(this.root.root().as_ref());
-            }
-        ));
     }
 
     // Calls.

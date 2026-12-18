@@ -773,6 +773,12 @@ impl Window {
         });
     }
 
+    /// Fetches the whole conversation list, so a conversation left or deleted goes from it.
+    pub fn refresh_fully(self: &Rc<Self>) {
+        self.state.borrow_mut().list.force_full_refresh();
+        self.refresh();
+    }
+
     /// Fetches the conversation list (incrementally, with a full list now and then) and redraws it.
     pub fn refresh(self: &Rc<Self>) {
         let Some(session) = self.session() else { return };

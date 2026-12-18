@@ -65,9 +65,11 @@ half-screen window), the split view collapses to one page at a time, with the ba
   who is signed in (name, `login@server`), Status, Preferences, Keyboard Shortcuts, About, and Sign Out. It has no
   panel at rest and lights up under the pointer, as a row does.
 - **The conversation:** a header bar with the name and a subtitle (the topic, or the other person's status, or the
-  number of participants), the call buttons (audio, video; "Join" with the call's length while a call is on), and a
-  menu (participants, shared items, Find in Conversation, settings, breakout rooms for moderators). Below it
-  the breakout room bar, a banner for a pinned message or a call in progress, the timeline, and the composer.
+  number of participants), the call buttons (audio, video; "Join" with the call's length while a call is on), the
+  details button (the sidebar icon, "Conversation Details", F9) and a menu in sections: Conversation Details and
+  Find in Conversation; Threads and Scheduled Messages; Breakout Rooms, for moderators; Mark as Unread and Add to (or
+  Remove from) Favorites. Below it the breakout room bar, a banner for a pinned message or a call in progress, the
+  timeline, and the composer; beside it, the details panel (below).
 - **The timeline:** a `GtkListView` (only the rows on screen are built), newest at the foot, older pages loading as
   it scrolls up (`ChatSession::load_older`). Messages are bubbles, as Talk's own phone apps, GNOME's Chatty and the
   Mac's Messages show them (Talk's web client lists everyone on the left instead): one's own on the right in the
@@ -87,12 +89,40 @@ half-screen window), the split view collapses to one page at a time, with the ba
   filling the bubble; the link shows as text until the card is ready, and for good when the server has none.
 - **The composer:** one line to begin with, "Message <conversation>" dim in it while empty, growing with the text up
   to 160 pixels and then scrolling (its scrollbar shows only then, as its height would make the empty composer
-  taller); a text view (Enter sends, Shift+Enter breaks the line), an attach button (the file chooser
-  portal) and drag and drop of files onto the conversation, an emoji button, and a reply bar above it while
+  taller); a text view (Enter sends, Shift+Enter breaks the line), the attach button (a paperclip that opens a small
+  menu: File…, the file chooser portal, and Poll…, the new poll dialog) and drag and drop of files onto the
+  conversation, an emoji button, and a reply bar above it while
   replying. `@` opens the mention suggestions in a popover. Up edits one's last message. The draft is kept per
   conversation (`vox_core::drafts`).
 - **Message actions** on hover and in the right-click menu: react (the usual six and more), reply, copy, edit and
   delete (one's own, within Talk's limits), pin, remind me, forward later.
+
+### The conversation details
+
+A panel at the end of the open conversation, as Fractal's room details and Talk's web client's sidebar: an
+`AdwOverlaySplitView` with the conversation as its content and the panel as its sidebar, shown and hidden by the
+details button, Conversation Details in the menu, or F9. Narrower than 720 points, the conversation keeps the whole
+width and the panel opens over it (and closes when the window narrows); open in a wide window, it stays open for
+the next conversation. The panel is an `AdwNavigationView`, so each section pushes a page with a back button.
+
+- **The first page:** the conversation's avatar, large, its name and description, centred, with Edit… under them
+  for moderators of a group or public conversation (a page with the name, the description and Save: nothing
+  editable takes the focus when the panel opens, and nothing changes until Save). Then Notifications (Messages: All
+  Messages, Mentions Only or Off; Calls, a switch), and rows that push Participants (with "5 people · 2 online"),
+  Shared Items and Settings.
+- **Participants:** Add People at the top for moderators (a page with User, Group or Guest by Email and the name or
+  address), then everyone in `vox_core::participants`'s order: avatar, name, role, status or status message, "In
+  the call" with a call icon. A moderator's menu on each row offers what Talk accepts: Make Moderator or Remove as
+  Moderator, Permissions… (a page of switches, applied as turned, with Reset to Default), Send Invitation Again,
+  Remove from Conversation and Ban… (an alert with a note for moderators). Banned people follow, with Unban.
+- **Shared Items:** Talk's overview by kind (Photos and Videos, Files, Voice Messages, Audio, Recordings, Links,
+  Polls, Locations, Deck Cards, Other; `vox_core::shared_items`), Show All on a kind with more pushing all of it a
+  page at a time. Pictures and videos are a grid of thumbnails: a picture opens in the picture viewer among the
+  others, a video in the browser. Files are rows with Save As, opening in the browser on a click; links open; a poll
+  opens the poll.
+- **Settings:** for moderators of a group or public conversation, Read-Only, Message Expiration, Lobby, Only
+  Moderators Mention Everyone, and Permissions (what participants may do, the same page as a person's); Leave
+  Conversation and Delete Conversation in red at the foot, each asking first.
 
 ### Search
 
@@ -113,19 +143,20 @@ conversations; all listed in libadwaita's shortcuts dialog (Ctrl+?, or Keyboard 
 Ctrl+Q quit. Conversations: Ctrl+K search them, Ctrl+Shift+F search all messages, Alt+Up and Alt+Down the previous
 and next conversation in the list as shown, with Shift only those unread. In a conversation: Ctrl+F find, Enter
 sends, Shift+Enter a new line, Up in an empty composer edits one's last message, Escape cancels a reply or an edit,
-Ctrl+O attaches a file, Ctrl+. inserts an emoji (GTK's own). In a call: M mutes, V turns the camera on or off, R
-raises the hand, as in Talk's web client; the call window has no text field, so single keys are safe there, and the
+Ctrl+O attaches a file, Ctrl+. inserts an emoji (GTK's own), F9 shows or hides the conversation's details (GNOME's
+key for a window's side pane, as Files and gedit have it; Ctrl+I is italics in a text field, where a composer may
+want it). In a call: M mutes, V turns the camera on or off, R raises the hand, as in Talk's web client; the call window has no text field, so single keys are safe there, and the
 buttons' tooltips name them.
 
 ### The picture viewer
 
 - A click on a picture opens it large in a dialog nearly the window's size: its name and "3 of 10" in the header,
   Save As and Open in Browser at the header's start, and round arrows on either side to the conversation's other
-  pictures (those loaded, in the timeline's order); the left and right arrow keys, Page Up and Down, and Space move
-  too, and Escape closes it. A video opens in the browser.
+  pictures (those loaded, in the timeline's order; from Shared Items, the shared pictures shown); the left and right
+  arrow keys, Page Up and Down, and Space move too, and Escape closes it. A video opens in the browser.
 - **Save As** downloads a file to where the person picks (GNOME's file chooser, the file's name filled in), from the
   account's own files over WebDAV; a toast says when it is saved or why not. It is in a message's menu, one item
-  per file ("Save name…" when a message has several), and in the viewer.
+  per file ("Save name…" when a message has several), in the viewer, and on each file in Shared Items.
 
 ### Breakout rooms
 
