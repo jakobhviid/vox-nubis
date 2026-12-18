@@ -159,6 +159,26 @@ impl Details {
             ))),
         ));
         this.bin.add_controller(shortcuts);
+        // Escape on the first page closes the panel where it covers the conversation; deeper, it goes back a page.
+        let escape = gtk::ShortcutController::new();
+        escape.add_shortcut(gtk::Shortcut::new(
+            gtk::ShortcutTrigger::parse_string("Escape"),
+            Some(gtk::CallbackAction::new(glib::clone!(
+                #[weak(rename_to = this)]
+                this,
+                #[upgrade_or]
+                glib::Propagation::Proceed,
+                move |_, _| {
+                    let at_root = this.navigation.navigation_stack().n_items() <= 1;
+                    if at_root && this.split.is_collapsed() && this.split.shows_sidebar() {
+                        this.split.set_show_sidebar(false);
+                        return glib::Propagation::Stop;
+                    }
+                    glib::Propagation::Proceed
+                }
+            ))),
+        ));
+        this.navigation.add_controller(escape);
 
         this.split.connect_show_sidebar_notify(glib::clone!(
             #[weak(rename_to = this)]
@@ -346,7 +366,9 @@ impl Details {
             rows.name = Some(name);
             rows.description = Some(description);
         }
-        let root = navigation_page("Conversation Details", "details", &page);
+        // The first page has nowhere to go back to: in a narrow window, the header would otherwise offer the window's
+        // own way back to the conversation list.
+        let root = navigation_page_with("Conversation Details", "details", &page, |header| header.set_show_back_button(false));
         self.navigation.replace(&[root]);
         self.fill();
         if self.split.shows_sidebar() {
@@ -429,7 +451,23 @@ impl Details {
         description_group.add(&frame);
         page.add(&description_group);
         let save = gtk::Button::builder().label("Save").css_classes(["suggested-action"]).build();
-        let navigation_page = navigation_page_with("Edit Details", "edit", &page, |header| header.pack_end(&save));
+        let navigation_page = navigation_page_with("Edit", "edit", &page, |header| header.pack_end(&save));
+        // The navigation view focuses the name, selecting it, where one key would replace it: the cursor goes to its
+        // end instead, once the focus has settled.
+        navigation_page.connect_shown(glib::clone!(
+            #[weak]
+            name,
+            move |_| {
+                glib::idle_add_local_once(glib::clone!(
+                    #[weak]
+                    name,
+                    move || {
+                        name.grab_focus_without_selecting();
+                        name.set_position(-1);
+                    }
+                ));
+            }
+        ));
         save.connect_clicked(glib::clone!(
             #[weak(rename_to = this)]
             self,
@@ -665,7 +703,7 @@ impl Details {
                         this.act(async move { client.set_attendee_permissions(&token, attendee, PermissionMethod::Set, bits).await }, reload.clone());
                     }
                 };
-                let page = permissions_page(&format!("Permissions of {name}"), "What they may do here.", current, set);
+                let page = permissions_page("Permissions", &format!("What {name} may do here."), current, set);
                 this.navigation.push(&page);
             }
         ));
@@ -1189,7 +1227,13 @@ fn permissions_page(title: &str, description: &str, current: u32, set: impl Fn(O
     page.add(&group);
     let reset_group = adw::PreferencesGroup::new();
     let reset = adw::ButtonRow::builder().title("Reset to Default").build();
-    reset.connect_activated(move |_| set(None));
+    reset.connect_activated(move |row| {
+        set(None);
+        // What the defaults are shows on the page of the person, or of the conversation, when it opens again.
+        if let Some(navigation) = row.ancestor(adw::NavigationView::static_type()).and_downcast::<adw::NavigationView>() {
+            navigation.pop();
+        }
+    });
     reset_group.add(&reset);
     page.add(&reset_group);
     navigation_page(title, "permissions", &page)

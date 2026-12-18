@@ -110,14 +110,15 @@ half-screen window), the split view collapses to one page at a time, with the ba
 A panel at the end of the open conversation, as Fractal's room details and Talk's web client's sidebar: an
 `AdwOverlaySplitView` with the conversation as its content and the panel as its sidebar, shown and hidden by the
 details button, Conversation Details in the menu, or F9. Narrower than 720 points, the conversation keeps the whole
-width and the panel opens over it (and closes when the window narrows); open in a wide window, it stays open for
-the next conversation. The panel is an `AdwNavigationView`, so each section pushes a page with a back button.
+width and the panel opens over it (Escape on its first page closes it; it closes when the window narrows); open in
+a wide window, it stays open for the next conversation. The panel is an `AdwNavigationView`, so each section pushes
+a page with a back button.
 
 - **The first page:** the conversation's avatar, large, its name and description, centred, with Edit… under them
   for moderators of a group or public conversation (a page with the name, the description and Save: nothing
-  editable takes the focus when the panel opens, and nothing changes until Save). Then Notifications (Messages: All
-  Messages, Mentions Only or Off; Calls, a switch), and rows that push Participants (with "5 people · 2 online"),
-  Shared Items and Settings.
+  editable takes the focus when the panel opens, the name is not selected when the page opens, and nothing changes
+  until Save). Then Notifications (Messages: All Messages, Mentions Only or Off; Calls, a switch), and rows that
+  push Participants (with "5 people · 2 online"), Shared Items and Settings.
 - **Participants:** Add People at the top for moderators (a page with the people picker, below: each pick is added
   at once and said in a toast; those already in are not offered), then everyone in `vox_core::participants`'s order: avatar, name, role, status or status message, "In
   the call" with a call icon. A moderator's menu on each row offers what Talk accepts: Make Moderator or Remove as
