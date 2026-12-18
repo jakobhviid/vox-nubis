@@ -58,6 +58,8 @@ DESIGN.md, "The GNOME interface", has the look; this is the behaviour.
   again until it starts again. Preferences lists the trusted certificates (host, subject, expiry, fingerprint),
   each with Remove.
 - **A revoked sign-in:** when the server refuses the app password, every loop stops and sign-in shows.
+- **The open conversation closes** (back to the empty view) when the list no longer has it: deleted, left, or
+  the account removed from it.
 - **The conversation list** is refreshed every 30 seconds (incrementally, a full list every 5 minutes), and at once
   when Client Push says a notification came or went or an activity happened, where the server has Client Push
   ("Updates"); every 5 minutes while the network is down, and at once when it comes back. Favourites (Talk's

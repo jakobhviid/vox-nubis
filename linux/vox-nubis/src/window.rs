@@ -463,6 +463,18 @@ impl Window {
     }
 
     /// Every conversation in the list, archived or not.
+    /// Closes the open conversation's view, back to the empty one and the list.
+    pub fn close_conversation(&self) {
+        let open = self.state.borrow_mut().open.take();
+        if let Some((_, view)) = open {
+            view.close();
+        }
+        self.content.set_title(product::NAME);
+        self.content.set_child(Some(&empty_content()));
+        self.split.set_show_content(false);
+        self.list_box.unselect_all();
+    }
+
     /// The open conversation's view, if one is open.
     pub fn open_view(&self) -> Option<Rc<ConversationView>> {
         self.state.borrow().open.as_ref().map(|(_, view)| view.clone())
@@ -823,6 +835,11 @@ impl Window {
                         let changes = this.state.borrow_mut().list.apply(fetched, since, now);
                         if changes.capabilities_changed {
                             this.refresh_capabilities();
+                        }
+                        // The open conversation is gone (deleted, left, or the account removed): its view closes.
+                        let open = this.state.borrow().open.as_ref().map(|(token, _)| token.clone());
+                        if open.is_some_and(|token| changes.removed.contains(&token)) {
+                            this.close_conversation();
                         }
                         this.notify_unread();
                         this.notify_calls();
