@@ -612,6 +612,7 @@ impl Details {
         group.add_action(&remove);
         overlay.insert_action_group("picture", Some(&group));
         self.rows.borrow_mut().remove_picture = Some(remove);
+        self.accept_picture_drops(&overlay);
         overlay
     }
 
@@ -633,19 +634,56 @@ impl Details {
             move |result| {
                 let Ok(file) = result else { return };
                 let Some(path) = file.path() else { return this.toast("Choose a picture on this computer") };
-                let (client, token) = (this.client(), this.token.clone());
-                this.act(
-                    async move {
-                        let local = |source: std::io::Error| vox_core::talk_api::Error::Local { what: "reading the picture", source };
-                        let square = tokio::task::spawn_blocking(move || std::fs::read(&path).map(|bytes| vox_core::pictures::square_avatar(&bytes)));
-                        let png = square.await.map_err(|error| local(std::io::Error::other(error)))?.map_err(local)?;
-                        let png = png.ok_or_else(|| local(std::io::Error::other("not a picture that can be read (PNG, JPEG, WebP or BMP)")))?;
-                        client.set_conversation_avatar(&token, png, "image/png").await
-                    },
-                    |_| {},
-                );
+                this.set_picture(PictureSource::File(path));
             }
         ));
+    }
+
+    /// A picture from a file or as image data (a drop) made the conversation's: its middle square, upright, at most
+    /// 512 pixels wide, uploaded as a PNG.
+    fn set_picture(self: &Rc<Self>, source: PictureSource) {
+        let (client, token) = (self.client(), self.token.clone());
+        self.act(
+            async move {
+                let local = |source: std::io::Error| vox_core::talk_api::Error::Local { what: "reading the picture", source };
+                let square = tokio::task::spawn_blocking(move || {
+                    let bytes = match source {
+                        PictureSource::File(path) => std::fs::read(&path)?,
+                        PictureSource::Bytes(bytes) => bytes,
+                    };
+                    Ok::<_, std::io::Error>(vox_core::pictures::square_avatar(&bytes))
+                });
+                let png = square.await.map_err(|error| local(std::io::Error::other(error)))?.map_err(local)?;
+                let png = png.ok_or_else(|| local(std::io::Error::other("not a picture that can be read (PNG, JPEG, WebP or BMP)")))?;
+                client.set_conversation_avatar(&token, png, "image/png").await
+            },
+            |_| {},
+        );
+    }
+
+    /// A picture dropped on the avatar becomes the conversation's (ROADMAP.md, "Drag and drop").
+    fn accept_picture_drops(self: &Rc<Self>, overlay: &gtk::Overlay) {
+        let target = gtk::DropTarget::new(glib::Type::INVALID, gtk::gdk::DragAction::COPY);
+        target.set_types(&[gtk::gdk::FileList::static_type(), gtk::gdk::Texture::static_type()]);
+        target.connect_drop(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            #[upgrade_or]
+            false,
+            move |_, value, _, _| {
+                if let Ok(files) = value.get::<gtk::gdk::FileList>() {
+                    let Some(path) = files.files().first().and_then(|file| file.path()) else { return false };
+                    this.set_picture(PictureSource::File(path));
+                    return true;
+                }
+                if let Ok(texture) = value.get::<gtk::gdk::Texture>() {
+                    this.set_picture(PictureSource::Bytes(texture.save_to_png_bytes().to_vec()));
+                    return true;
+                }
+                false
+            }
+        ));
+        overlay.add_controller(target);
     }
 
     /// An emoji as the picture, on one of [`EMOJI_COLORS`] or Talk's default: a preview that opens GTK's emoji
@@ -1959,6 +1997,12 @@ fn scrolled_in(widget: &gtk::Widget) -> Option<gtk::ScrolledWindow> {
         child = current.next_sibling();
     }
     None
+}
+
+/// Where a new conversation picture comes from.
+enum PictureSource {
+    File(std::path::PathBuf),
+    Bytes(Vec<u8>),
 }
 
 #[cfg(test)]

@@ -618,6 +618,12 @@ impl ConversationView {
         // the composer itself is GTK's text view's to insert where it lands.
         let drop = gtk::DropTarget::new(glib::Type::INVALID, gdk::DragAction::COPY);
         drop.set_types(&[gdk::FileList::static_type(), gdk::Texture::static_type(), glib::Type::STRING]);
+        // A file, picture or message dragged out of this timeline and let go over it again is not sent again: the
+        // app's own drags carry their type, and are only taken by another conversation's row.
+        drop.connect_accept(|_, drop| {
+            let formats = drop.formats();
+            !formats.contain_mime_type(crate::message::PASSED_MIME) && (formats.contains_type(gdk::FileList::static_type()) || formats.contains_type(gdk::Texture::static_type()) || formats.contains_type(glib::Type::STRING))
+        });
         drop.connect_drop(glib::clone!(
             #[weak(rename_to = this)]
             self,

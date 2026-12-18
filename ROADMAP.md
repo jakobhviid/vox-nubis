@@ -82,7 +82,10 @@ Still open:
 
 ### Drag and drop (GNOME)
 
-What should work, and how; each item checked in the GNOME VM as it is built.
+What should work, and how. Built, and checked in the GNOME VM with Files beside the app, all but 3 and 5, which were
+not tried with a browser or an image viewer: 3 shares its path with a link card dropped on a row (checked: the link
+went into the composer as text), 5 with a file dropped (checked). Still open: those two with real apps; a link
+dragged from a browser onto the timeline rather than the composer; dropping several files at once.
 
 From outside in:
 1. Files from Files (or any app) dropped on the open conversation (its timeline or composer): each sent, as the
