@@ -181,6 +181,8 @@ notes_base() {
   for tag in $(git tag --list 'v[0-9]*' --sort=v:refname --merged "$commit^"); do
     published "$tag" && { echo "$tag"; return; }
   done
+  # None published: no base. Said outright, as the loop's last test would otherwise be this function's failure.
+  return 0
 }
 
 # A release ships its last published beta's program (AGENTS.md, "Versioning"): since that beta, only what does not ship
