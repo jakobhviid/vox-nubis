@@ -9,7 +9,9 @@
 // The password comes from PEER_PASSWORD. --seconds 0 stays until SIGTERM (at most --max-seconds, default 3600).
 // --relay forces the TURN server (iceTransportPolicy relay), and udp or tcp keeps only TURN URLs of that transport.
 // --toggle-mute N mutes and unmutes the microphone every N seconds (Talk's own button). Progress goes to stderr; with
-// --status the current document is also written to FILE every second.
+// --status the current document is also written to FILE every second. The document's timeline has each connection's
+// ICE state changes and ICE restarts (its own, and the other side's it answered), and audio.gaps the stretches of a
+// second or more without an audio packet once audio came, so a network change on the other side can be timed.
 
 import fs from 'node:fs';
 import puppeteer from 'puppeteer-core';
@@ -98,6 +100,7 @@ const report = {
   muteToggles: 0,
   dataChannel: { received: {} },
   remoteState: {},
+  timeline: [],
   errors: [],
 };
 function writeStatus() {
@@ -110,7 +113,7 @@ function writeStatus() {
 // In the page, before Talk's scripts: keep every RTCPeerConnection, apply --relay, and analyse remote audio.
 function pageHook(relay) {
   const Original = window.RTCPeerConnection;
-  window.__vox = { connections: [], iceServers: [], analysers: new Map(), context: null };
+  window.__vox = { connections: [], iceServers: [], analysers: new Map(), context: null, events: [] };
   class Hooked extends Original {
     constructor(config = {}, ...rest) {
       config = { ...config };
@@ -129,7 +132,28 @@ function pageHook(relay) {
         }
       }
       super(config, ...rest);
-      window.__vox.connections.push(this);
+      const index = window.__vox.connections.push(this) - 1;
+      this.addEventListener('iceconnectionstatechange', () => window.__vox.events.push([Date.now(), `connection ${index}: ICE ${this.iceConnectionState}`]));
+    }
+    // Negotiation: each description set, local or remote, with its ICE username fragment (a new one is an ICE
+    // restart), and offers made with iceRestart.
+    createOffer(options, ...rest) {
+      if (options && options.iceRestart) window.__vox.events.push([Date.now(), `connection ${window.__vox.connections.indexOf(this)}: ICE restart offer`]);
+      return super.createOffer(options, ...rest);
+    }
+    setLocalDescription(description, ...rest) {
+      const result = super.setLocalDescription(description, ...rest);
+      Promise.resolve(result).then(() => this.__voxNote('local', this.localDescription), () => {});
+      return result;
+    }
+    setRemoteDescription(description, ...rest) {
+      this.__voxNote('remote', description);
+      return super.setRemoteDescription(description, ...rest);
+    }
+    __voxNote(side, description) {
+      if (!description || !description.type) return;
+      const ufrag = ((description.sdp || '').match(/a=ice-ufrag:(\S+)/) || [])[1];
+      window.__vox.events.push([Date.now(), `connection ${window.__vox.connections.indexOf(this)}: ${side} ${description.type} (ufrag ${ufrag})`]);
     }
   }
   window.RTCPeerConnection = Hooked;
@@ -213,6 +237,30 @@ function pageHook(relay) {
       entry.recent.push([Date.now(), level]);
     }
     return [...vox.analysers.values()].map(({ level, frequency, recent }) => ({ level, frequency, recentLevel: Math.max(0, ...recent.map(([, value]) => value)) }));
+  };
+
+  // Every 250 ms, the audio packets received on all connections: the stretches without any, once audio came.
+  window.__voxGaps = () => {
+    if (window.__vox.gaps) return;
+    const gaps = window.__vox.gaps = { list: [], last: null, packets: 0 };
+    setInterval(async () => {
+      let packets = 0;
+      for (const connection of window.__vox.connections) {
+        if (connection.connectionState === 'closed') continue;
+        try {
+          (await connection.getStats()).forEach((entry) => {
+            if (entry.type === 'inbound-rtp' && entry.kind === 'audio') packets += entry.packetsReceived || 0;
+          });
+        } catch { /* gone */ }
+      }
+      const now = Date.now();
+      // More packets, or a new connection's count: audio is coming.
+      if (packets !== gaps.packets && packets > 0) {
+        if (gaps.last !== null && now - gaps.last >= 1000) gaps.list.push([gaps.last, now]);
+        gaps.last = now;
+      }
+      gaps.packets = packets;
+    }, 250);
   };
 
   window.__voxStats = async () => {
@@ -336,6 +384,15 @@ async function summarise(page) {
   report.sent = sent;
   report.dataChannel = { received: await page.evaluate(() => window.__vox.dataChannel) };
   report.remoteState = await page.evaluate(() => window.__vox.remote);
+  const since = (time) => Math.round((time - started) / 100) / 10;
+  const { events, gaps } = await page.evaluate(() => ({ events: window.__vox.events, gaps: window.__vox.gaps }));
+  report.timeline = events.map(([time, event]) => ({ t: since(time), event }));
+  if (gaps) {
+    audio.gaps = gaps.list.map(([from, to]) => ({ from: since(from), seconds: Math.round((to - from) / 100) / 10 }));
+    // A gap still open counts too.
+    if (gaps.last !== null && Date.now() - gaps.last >= 1000) audio.gaps.push({ from: since(gaps.last), seconds: Math.round((Date.now() - gaps.last) / 100) / 10, open: true });
+    audio.longestGapSeconds = Math.max(0, ...audio.gaps.map((gap) => gap.seconds));
+  }
   report.peerConnections = connections.map(({ connectionState, iceConnectionState, pair, inbound, outbound }) => ({
     connectionState, iceConnectionState,
     selectedPair: pair,
@@ -451,6 +508,7 @@ try {
   const toggled = await clickButton(page, [options.video ? 'Enable video (V)' : 'Disable video (V)']);
   if (toggled) log(`clicked "${toggled}"`);
   await page.evaluate(() => window.__voxWatch());
+  await page.evaluate(() => window.__voxGaps());
 
   const inCall = Date.now();
   const limit = (options.seconds > 0 ? options.seconds : options.maxSeconds) * 1000;

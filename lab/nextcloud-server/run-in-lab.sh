@@ -6,9 +6,10 @@
 #
 #   lab/nextcloud-server/run-in-lab.sh [--hpb] [--host] <binary> [args...]
 #
-# By default it runs in a fedora:44 container (the userland it was built in, so its glibc matches); --host runs it in
-# the instance's Debian 13 directly (a static or musl binary). RUST_LOG and RUST_BACKTRACE pass through. Its exit code
-# is the script's. Env: NC_INSTANCE (instance.sh), EREBUS_DIR.
+# By default it runs in a fedora:44 container (the userland it was built in, so its glibc matches), with libvpx added
+# for a call binary (the image vox-lab-run, built in the instance on first use); --host runs it in the instance's
+# Debian 13 directly (a static or musl binary). RUST_LOG, RUST_BACKTRACE and the peer example's VOX_SERVER, VOX_USER
+# and VOX_APP_PASSWORD pass through. Its exit code is the script's. Env: NC_INSTANCE (instance.sh), EREBUS_DIR.
 set -euo pipefail
 
 EREBUS_DIR=${EREBUS_DIR:-$(cd "$(dirname "$0")/../../.." && pwd)/erebus}
@@ -31,7 +32,7 @@ in_ct sh -c 'rm -rf /opt/nc/run && mkdir -m 700 /opt/nc/run'
 inc file push --project "$P" --mode 0755 "$binary" "$NAME/opt/nc/run/$name" </dev/null
 inc file push --project "$P" --mode 0600 "$ENV_FILE" "$NAME/opt/nc/run/lab.env" </dev/null
 passed=()
-for variable in RUST_LOG RUST_BACKTRACE; do
+for variable in RUST_LOG RUST_BACKTRACE VOX_SERVER VOX_USER VOX_APP_PASSWORD; do
   [ -z "${!variable:-}" ] || passed+=(-e "$variable=${!variable}")
 done
 
@@ -39,6 +40,8 @@ if $host; then
   inc exec --project "$P" "$NAME" "${passed[@]/#-e/--env}" -- \
     bash -c 'set -a; . /opt/nc/run/lab.env; set +a; cd /opt/nc/run && exec "./$0" "$@"' "$name" "$@" </dev/null
 else
+  in_ct sh -c 'docker image inspect vox-lab-run >/dev/null 2>&1 ||
+    printf "FROM fedora:44\nRUN dnf -y -q install libvpx && dnf clean all\n" | docker build -q -t vox-lab-run - >/dev/null'
   inc exec --project "$P" "$NAME" -- docker run --rm --network host --env-file /opt/nc/run/lab.env "${passed[@]}" \
-    -v /opt/nc/run:/opt/run:ro -w /opt/run fedora:44 "/opt/run/$name" "$@" </dev/null
+    -v /opt/nc/run:/opt/run:ro -w /opt/run vox-lab-run "/opt/run/$name" "$@" </dev/null
 fi
