@@ -1283,7 +1283,15 @@ impl ConversationView {
             #[weak(rename_to = this)]
             self,
             move |result| {
-                let Some(message) = result.ok().and_then(|messages| messages.into_iter().find(|message| message.id == id)) else { return };
+                let found = match result {
+                    Ok(messages) => messages.into_iter().find(|message| message.id == id),
+                    Err(_) => return,
+                };
+                // The server still names a pinned message that is gone (its history was cleared): no bar.
+                let Some(message) = found else {
+                    this.pin_banner.set_reveal_child(false);
+                    return;
+                };
                 let text = vox_core::talk_api::rich::plain_text(&message.message, &message.message_parameters).replace('\n', " ");
                 this.pin_text.set_markup(&format!("<b>{}</b>  {}", glib::markup_escape_text(&message.actor_display_name), glib::markup_escape_text(&text)));
                 this.pin_banner.set_reveal_child(true);

@@ -343,6 +343,7 @@ hidden system messages (edits, reactions, deletions) do not count.
   each refresh of the conversation list, so one set elsewhere counts. Sounds come from the desktop's sound theme by
   their freedesktop.org names (`message-new-instant`, `phone-incoming-call`); with none found, nothing plays.
 - One sound for however many conversations alert at once.
+- A conversation marked important sounds through do not disturb too, unless sounds are off (Never).
 - A call rings while its notification shows, until the person joins it here, dismisses it, or it ends; at most 45
   seconds. Where the server has `call-notification-state-api`, the app asks every 5 seconds whether it should still
   ring: answered on another device, it stops; ended before anyone answered, it stops and the notification becomes

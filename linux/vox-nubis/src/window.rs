@@ -977,6 +977,8 @@ impl Window {
         let first_time = state.notified.is_empty();
         let conversations: Vec<Conversation> = state.list.ordered().into_iter().cloned().collect();
         let mut alerted = false;
+        // An important conversation sounds even through do not disturb, as Talk means "important".
+        let mut important = false;
         for conversation in conversations {
             let previous = state.notified.insert(conversation.token.clone(), conversation.unread_messages).unwrap_or(0);
             let alerting = match conversation.notification_level {
@@ -1002,9 +1004,12 @@ impl Window {
             notification.set_default_action_and_target_value("app.open-conversation", Some(&conversation.token.to_variant()));
             app.send_notification(Some(&format!("conversation-{}", conversation.token)), &notification);
             alerted = true;
+            important |= conversation.is_important;
         }
         // One sound for however many conversations alerted at once.
-        if alerted && vox_core::sounds::SoundChoice::parse(&self.store.settings().message_sound).plays(state.own_status) {
+        let choice = vox_core::sounds::SoundChoice::parse(&self.store.settings().message_sound);
+        let plays = choice.plays(state.own_status) || (important && choice != vox_core::sounds::SoundChoice::Never);
+        if alerted && plays {
             crate::sounds::play_message();
         }
     }
