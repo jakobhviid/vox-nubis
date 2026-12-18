@@ -19,6 +19,8 @@
 # files out in OUT_DIR/vox-nubis and builds nothing: the window is an empty stand-in, and nothing is stripped, checked
 # or packed (ci/release.sh layout, the packaging check). Adapted from Verso's (THIRD-PARTY-NOTICES.md).
 set -euo pipefail
+# A step that fails says which, where set -e alone would end the script without a word.
+trap 'echo "vox-nubis-tarball.sh: line $LINENO failed: $BASH_COMMAND" >&2' ERR
 out=${1:?usage: linux/packaging/vox-nubis-tarball.sh OUT_DIR}
 mkdir -p "$out"
 out=$(cd "$out" && pwd)
@@ -46,10 +48,12 @@ install -m 0755 "$programs/vox-nubis" "$stage/libexec/vox-nubis"
 if [ -z "$layout_only" ]; then
     strip "$stage/libexec/vox-nubis"
     for name in "${carried[@]}"; do
-        library=$(ldd "$programs/vox-nubis" | awk -v name="$name" 'index($1, name) == 1 { print $3; exit }')
+        # awk reads all of ldd's lines: one that stopped at the first match would leave ldd to die of SIGPIPE, which
+        # pipefail turns into a silent failure, as it did on GitHub's runner.
+        library=$(ldd "$programs/vox-nubis" | awk -v name="$name" '!found && index($1, name) == 1 { print $3; found = 1 }')
         [ -n "$library" ] || { echo "the window links no $name" >&2; exit 1; }
         # Under the name the window asks for (libvpx.so.9), the file itself rather than the link.
-        cp -L "$library" "$stage/libexec/lib/$(ldd "$programs/vox-nubis" | awk -v name="$name" 'index($1, name) == 1 { print $1; exit }')"
+        cp -L "$library" "$stage/libexec/lib/$(ldd "$programs/vox-nubis" | awk -v name="$name" '!found && index($1, name) == 1 { print $1; found = 1 }')"
     done
 else
     touch "$stage/libexec/lib/libvpx.so.9"

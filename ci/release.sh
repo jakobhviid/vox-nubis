@@ -472,7 +472,7 @@ cask_released() {
 bump_cask() {
   local folder=$1 file=$2 version=$3 sha=$4 current at updated
   current=$(cat "$folder/$file") || die "the tap has no $file"
-  at=$(printf '%s\n' "$current" | awk '$0 == "  on_linux do" { inside = 1 } inside && /^    version / { gsub(/[^0-9a-z.~-]/, "", $2); print $2; exit }')
+  at=$(printf '%s\n' "$current" | awk '$0 == "  on_linux do" { inside = 1 } inside && !found && /^    version / { gsub(/[^0-9a-z.~-]/, "", $2); print $2; found = 1 }')
   updated=$(printf '%s\n' "$current" | cask_at linux "$version" "$sha" | cask_released)
   if [ "$current" = "$updated" ]; then
     echo "$file is at $version already."
