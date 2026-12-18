@@ -1425,45 +1425,7 @@ impl Window {
     }
 
     fn new_conversation(self: &Rc<Self>) {
-        let Some(session) = self.session() else { return };
-        let dialog = adw::AlertDialog::new(Some("New Conversation"), Some("A group conversation with a name, or a person's user name for a one-to-one."));
-        let entry = gtk::Entry::builder().placeholder_text("Name or user name").activates_default(true).build();
-        dialog.set_extra_child(Some(&entry));
-        dialog.add_responses(&[("cancel", "Cancel"), ("person", "Talk to Person"), ("group", "Create Group")]);
-        dialog.set_response_appearance("group", adw::ResponseAppearance::Suggested);
-        dialog.set_default_response(Some("group"));
-        dialog.connect_response(None, glib::clone!(
-            #[weak(rename_to = this)]
-            self,
-            #[weak]
-            entry,
-            move |_, response| {
-                let text = entry.text().trim().to_string();
-                if text.is_empty() || response == "cancel" {
-                    return;
-                }
-                let new = if response == "person" {
-                    vox_core::talk_api::conversations::NewConversation { room_type: ConversationType::OneToOne, invite: Some(text), room_name: None }
-                } else {
-                    vox_core::talk_api::conversations::NewConversation { room_type: ConversationType::Group, invite: None, room_name: Some(text) }
-                };
-                let client = session.client.clone();
-                tasks::run(async move { client.create_conversation(&new).await }, glib::clone!(
-                    #[weak]
-                    this,
-                    move |result| match result {
-                        Ok(conversation) => {
-                            let token = conversation.token.clone();
-                            this.state.borrow_mut().list.upsert(conversation);
-                            this.render_list();
-                            this.open_conversation(&token);
-                        }
-                        Err(error) => this.toast(&error.to_string()),
-                    }
-                ));
-            }
-        ));
-        dialog.present(Some(&self.window));
+        crate::new_conversation::show(self);
     }
 
     fn show_about(&self) {

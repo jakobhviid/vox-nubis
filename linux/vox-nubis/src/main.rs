@@ -6,6 +6,8 @@ mod call_window;
 mod certificates;
 mod conversation;
 mod message;
+mod new_conversation;
+mod people_picker;
 mod poll_dialog;
 mod preferences;
 mod search;

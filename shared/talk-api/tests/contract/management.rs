@@ -264,3 +264,31 @@ async fn a_call_rings_until_it_is_answered_elsewhere_or_ends() {
     assert_eq!(carol.ringing(&token).await.unwrap(), Ringing::Stop);
     alice.delete_conversation(&token).await.unwrap();
 }
+
+#[tokio::test]
+#[ignore]
+async fn people_are_found_to_add() {
+    let alice = client("alice");
+    let sources = [ParticipantSource::Users, ParticipantSource::Groups, ParticipantSource::Emails, ParticipantSource::Teams];
+    let everyone = alice.people_search("", "new", &sources, 20).await.unwrap();
+    let users: Vec<&str> = everyone.iter().filter(|found| found.source == "users").map(|found| found.id.as_str()).collect();
+    for seeded in ["bob", "carol"] {
+        assert!(users.contains(&env(&format!("NC_{}_USER", seeded.to_uppercase())).as_str()), "{seeded} is offered: {users:?}");
+    }
+    assert!(!users.contains(&env("NC_ALICE_USER").as_str()), "the account itself is not offered");
+    assert!(everyone.iter().any(|found| found.participant_source() == Some(ParticipantSource::Groups)), "groups come too");
+
+    let carol = alice.people_search("car", "new", &[ParticipantSource::Users], 20).await.unwrap();
+    assert_eq!(carol.iter().map(|found| found.id.as_str()).collect::<Vec<_>>(), [env("NC_CAROL_USER")]);
+    assert_eq!(carol[0].participant_source(), Some(ParticipantSource::Users));
+
+    let address = alice.people_search("someone.new@example.org", "new", &sources, 20).await.unwrap();
+    assert!(address.iter().any(|found| found.id == "someone.new@example.org" && found.participant_source() == Some(ParticipantSource::Emails)), "{address:?}");
+
+    // Within a conversation, by its token: those in it already are left out.
+    let token = group_with(&alice, "People search", &["bob"]).await;
+    let inside = alice.people_search("", &token, &[ParticipantSource::Users], 20).await.unwrap();
+    assert!(!inside.iter().any(|found| found.id == env("NC_BOB_USER")), "bob is in already: {inside:?}");
+    assert!(inside.iter().any(|found| found.id == env("NC_CAROL_USER")), "carol is not: {inside:?}");
+    alice.delete_conversation(&token).await.unwrap();
+}

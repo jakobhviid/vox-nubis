@@ -8,6 +8,12 @@
 //! or a team added to a conversation is an attendee of its own (`actorType` `groups`, `circles`) beside its members,
 //! who are added one by one. A guest invited by email is an `emails` attendee whose `actorId` is a hash; the address
 //! is its `invitedActorId`.
+//!
+//! **Finding whom to add** is Nextcloud's autocomplete (`core/autocomplete/get`, not Talk's API), asked as Talk's web
+//! client asks it for a conversation: `itemType=call`, the conversation's token as `itemId` (`new` while it is being
+//! made), and the share types wanted. An empty search answers a first page of everyone. It leaves out the account
+//! itself and, given a conversation's token, those in it already, and answers an email address that is typed as an
+//! `emails` suggestion of its own.
 
 use crate::conversations::{ParticipantType, BASE};
 use crate::chat::BASE as V1;
@@ -33,6 +39,16 @@ impl Client {
             .json(&serde_json::json!({ "newParticipant": new, "source": source.as_str() }));
         let answer = ocs::send::<serde_json::Value>(request, "adding a participant").await?;
         Ok(answer.data.get("type").and_then(|kind| kind.as_u64()).map(|kind| kind as u8))
+    }
+
+    /// People, groups, teams and email addresses that could be added to a conversation, matching `search`:
+    /// Nextcloud's autocomplete, `item` the conversation's token or `new` ([module docs](self)). Only the `sources`
+    /// that the autocomplete knows are asked for (phones are not).
+    pub async fn people_search(&self, search: &str, item: &str, sources: &[ParticipantSource], limit: u32) -> Result<Vec<PersonSuggestion>> {
+        let mut query = vec![("search", search.to_string()), ("itemType", "call".into()), ("itemId", item.to_string()), ("limit", limit.to_string())];
+        query.extend(sources.iter().filter_map(|source| source.share_type()).map(|share_type| ("shareTypes[]", share_type.to_string())));
+        let request = self.request(reqwest::Method::GET, "ocs/v2.php/core/autocomplete/get")?.query(&query);
+        Ok(ocs::send(request, "finding people").await?.data)
     }
 
     /// Removes an attendee (moderators only; an owner cannot be removed, nor the last moderator).
@@ -114,7 +130,7 @@ impl Client {
 }
 
 /// Where a new participant comes from, as Talk's autocomplete names it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum ParticipantSource {
     Users,
     Groups,
@@ -139,6 +155,78 @@ impl ParticipantSource {
             Self::Phones => "phones",
         }
     }
+
+    /// Nextcloud's share type for the source, which the autocomplete asks by; phones have none.
+    pub fn share_type(self) -> Option<u8> {
+        match self {
+            Self::Users => Some(0),
+            Self::Groups => Some(1),
+            Self::Emails => Some(4),
+            Self::FederatedUsers => Some(6),
+            Self::Teams => Some(7),
+            Self::Phones => None,
+        }
+    }
+
+    /// The source an attendee was added from, by their `actorType`; `None` for guests who came by link.
+    pub fn from_actor_type(actor_type: &str) -> Option<Self> {
+        match actor_type {
+            "users" => Some(Self::Users),
+            "groups" => Some(Self::Groups),
+            "emails" => Some(Self::Emails),
+            "circles" => Some(Self::Teams),
+            "federated_users" => Some(Self::FederatedUsers),
+            "phones" => Some(Self::Phones),
+            _ => None,
+        }
+    }
+
+    /// The source of an autocomplete suggestion, by the name the autocomplete gives it (`remotes` for federated
+    /// users).
+    pub fn from_autocomplete(source: &str) -> Option<Self> {
+        match source {
+            "users" => Some(Self::Users),
+            "groups" => Some(Self::Groups),
+            "emails" => Some(Self::Emails),
+            "circles" => Some(Self::Teams),
+            "remotes" => Some(Self::FederatedUsers),
+            _ => None,
+        }
+    }
+}
+
+/// One answer of [`Client::people_search`].
+#[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct PersonSuggestion {
+    /// What to add them by: a user, group or team id, an email address, a cloud id.
+    #[serde(deserialize_with = "crate::serde_lenient::string_or_number")]
+    pub id: String,
+    /// The name to show; for an email from the address book, "Name (address)".
+    #[serde(default)]
+    pub label: String,
+    /// `users`, `groups`, `circles`, `emails` or `remotes` ([`ParticipantSource::from_autocomplete`]).
+    pub source: String,
+    /// A user's status (`online`, `away`, ...), when they have one: Nextcloud sends an object, or `""` without.
+    #[serde(default, deserialize_with = "status_or_empty")]
+    pub status: Option<String>,
+    /// A line Nextcloud adds about them (a team's description, say), often empty.
+    #[serde(default)]
+    pub subline: String,
+    /// What tells a user apart from others of the same name (their id, or their email address), often empty.
+    #[serde(default)]
+    pub share_with_display_name_unique: String,
+}
+
+impl PersonSuggestion {
+    pub fn participant_source(&self) -> Option<ParticipantSource> {
+        ParticipantSource::from_autocomplete(&self.source)
+    }
+}
+
+fn status_or_empty<'de, D: serde::Deserializer<'de>>(deserializer: D) -> std::result::Result<Option<String>, D::Error> {
+    let value = serde_json::Value::deserialize(deserializer)?;
+    Ok(value.get("status").and_then(|status| status.as_str()).filter(|status| !status.is_empty()).map(str::to_string))
 }
 
 /// How permissions change.
@@ -277,5 +365,30 @@ mod tests {
         assert_eq!(ParticipantSource::Teams.as_str(), "circles");
         assert_eq!(ParticipantSource::FederatedUsers.as_str(), "federated_users");
         assert_eq!(PermissionMethod::Remove.as_str(), "remove");
+        assert_eq!(ParticipantSource::Teams.share_type(), Some(7));
+        assert_eq!(ParticipantSource::Phones.share_type(), None);
+        assert_eq!(ParticipantSource::from_autocomplete("circles"), Some(ParticipantSource::Teams));
+        assert_eq!(ParticipantSource::from_autocomplete("remotes"), Some(ParticipantSource::FederatedUsers));
+        assert_eq!(ParticipantSource::from_autocomplete("lookup"), None);
+        assert_eq!(ParticipantSource::from_actor_type("federated_users"), Some(ParticipantSource::FederatedUsers));
+        assert_eq!(ParticipantSource::from_actor_type("guests"), None);
+    }
+
+    #[test]
+    fn reads_people_suggestions_as_nextcloud_sends_them() {
+        let body = r#"[{"id":"admin","label":"admin","icon":"icon-user","source":"users","status":"","subline":"",
+            "shareWithDisplayNameUnique":"admin"},
+            {"id":"bob","label":"Bob","icon":"icon-user","source":"users","status":{"status":"away","message":null,
+            "icon":null,"clearAt":null},"subline":"","shareWithDisplayNameUnique":"bob"},
+            {"id":"admin","label":"admin","icon":"","source":"groups","status":"","subline":"","shareWithDisplayNameUnique":""},
+            {"id":"leon@example.com","label":"Leon Green (leon@example.com)","icon":"","source":"emails","status":"",
+            "subline":"","shareWithDisplayNameUnique":""},
+            {"id":42,"label":"Team","source":"circles"}]"#;
+        let list: Vec<PersonSuggestion> = serde_json::from_str(body).unwrap();
+        assert_eq!(list[0].status, None);
+        assert_eq!(list[1].status.as_deref(), Some("away"));
+        assert_eq!(list[2].participant_source(), Some(ParticipantSource::Groups));
+        assert_eq!(list[3].participant_source(), Some(ParticipantSource::Emails));
+        assert_eq!((list[4].id.as_str(), list[4].participant_source()), ("42", Some(ParticipantSource::Teams)));
     }
 }

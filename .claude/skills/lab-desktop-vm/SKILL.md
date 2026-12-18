@@ -69,6 +69,12 @@ calls start (ROADMAP.md, M4).
   `~/.config/vox-nubis` and sign in with a fresh app password (`core/getapppassword` with the user's password), or
   make a new shared one afterwards and update `.env.local`.
 
+- **A second Vox Nubis beside another agent's** (the VM is shared): a second start only activates the running one
+  (GApplication is single-instance on the session bus). Run it with a bus that does not exist and folders of its own:
+  `env DBUS_SESSION_BUS_ADDRESS=unix:path=/tmp/none XDG_CONFIG_HOME=... XDG_CACHE_HOME=... XDG_DATA_HOME=...
+  VOX_NUBIS_CREDENTIAL_FILE=...` with a copy of `~/.config/vox-nubis`; its window's class is `vox-nubis`, not the app
+  id, and it has no D-Bus actions, so drive it by keys and clicks. The other agent's `pkill -x vox-nubis` stops it
+  too, and input goes to whichever window has the focus: check both before typing.
 - **Fedora cloud VMs hang after their first kernel update** unless the boot entry is fixed. The image has no
   `grubby`, so `up.sh` fixes `/etc/kernel/cmdline` with `sed`.
 - **`incus file push` takes `<instance>/<path>`,** with `--project lab` as a flag.
