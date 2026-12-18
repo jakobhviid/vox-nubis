@@ -1,0 +1,85 @@
+#!/bin/bash
+# Build Vox Nubis's release tarball for x86_64 Linux into OUT_DIR, as OUT_DIR/vox-nubis-x86_64.tar.gz, which Homebrew's
+# casks install (ARCHITECTURE.md, "Packaging"). It is laid out as a prefix, `vox-nubis/`:
+#
+#   bin/vox-nubis                 the launcher (vox-nubis-launcher.sh), which says why on a system too old for the window
+#   libexec/vox-nubis             the window, whose run path, $ORIGIN/lib, finds the libraries it carries
+#   libexec/lib/                  the libraries a desktop may lack or carry under another version (libvpx)
+#   share/applications/           the desktop entry, `Exec=vox-nubis`, which the cask writes its own path into
+#   share/metainfo/               the AppStream metadata
+#   share/icons/hicolor/          the app icon and the symbolic one, for the icon theme
+#   share/vox-nubis/icons/        the app's own icons, which the window looks for beside its folder (`add_icon_folders`)
+#   share/doc/vox-nubis/          the license, and every crate the window links with its license
+#
+# The sound theme is the system's (SPEC.md, "Sounds"), so none is carried. Run in the Fedora 44 toolbox, from the
+# repository's root: linux/packaging/vox-nubis-tarball.sh OUT_DIR
+#
+# Its version is the tree's (ci/version.sh), or VOX_NUBIS_VERSION where that is given (ci/release.sh build, rehearsing a
+# tag not made yet), built into the window (`vox_core::product::VERSION`). With VOX_NUBIS_LAYOUT_ONLY set, it lays the
+# files out in OUT_DIR/vox-nubis and builds nothing: the window is an empty stand-in, and nothing is stripped, checked
+# or packed (ci/release.sh layout, the packaging check). Adapted from Verso's (THIRD-PARTY-NOTICES.md).
+set -euo pipefail
+out=${1:?usage: linux/packaging/vox-nubis-tarball.sh OUT_DIR}
+mkdir -p "$out"
+out=$(cd "$out" && pwd)
+VOX_NUBIS_VERSION=${VOX_NUBIS_VERSION:-$(ci/version.sh)}
+export VOX_NUBIS_VERSION
+# A fixed place for the build where one is given (VOX_NUBIS_TARGET_ROOT, the release workflow's cache), else the tree's:
+# a folder of its own, as the run path below makes every crate build again.
+target=${VOX_NUBIS_TARGET_ROOT:-$PWD/target}/package
+layout_only=${VOX_NUBIS_LAYOUT_ONLY:-}
+# The libraries the tarball carries, by the start of their names.
+carried=(libvpx.so)
+if [ -n "$layout_only" ]; then
+    programs=$(mktemp -d)
+    touch "$programs/vox-nubis"
+else
+    CARGO_TARGET_DIR=$target RUSTFLAGS='-C link-arg=-Wl,--disable-new-dtags,-rpath,$ORIGIN/lib' \
+        cargo build --release --locked -p vox-nubis
+    programs=$target/release
+fi
+stage=$out/vox-nubis
+rm -rf "$stage"
+mkdir -p "$stage/bin" "$stage/libexec/lib"
+install -m 0755 linux/packaging/vox-nubis-launcher.sh "$stage/bin/vox-nubis"
+install -m 0755 "$programs/vox-nubis" "$stage/libexec/vox-nubis"
+if [ -z "$layout_only" ]; then
+    strip "$stage/libexec/vox-nubis"
+    for name in "${carried[@]}"; do
+        library=$(ldd "$programs/vox-nubis" | awk -v name="$name" 'index($1, name) == 1 { print $3; exit }')
+        [ -n "$library" ] || { echo "the window links no $name" >&2; exit 1; }
+        # Under the name the window asks for (libvpx.so.9), the file itself rather than the link.
+        cp -L "$library" "$stage/libexec/lib/$(ldd "$programs/vox-nubis" | awk -v name="$name" 'index($1, name) == 1 { print $1; exit }')"
+    done
+else
+    touch "$stage/libexec/lib/libvpx.so.9"
+fi
+install -D -m 0644 linux/packaging/dev.hviid.VoxNubis.desktop "$stage/share/applications/dev.hviid.VoxNubis.desktop"
+grep -qx 'Exec=vox-nubis' "$stage/share/applications/dev.hviid.VoxNubis.desktop"
+install -D -m 0644 linux/packaging/dev.hviid.VoxNubis.metainfo.xml "$stage/share/metainfo/dev.hviid.VoxNubis.metainfo.xml"
+install -D -m 0644 linux/packaging/icons/dev.hviid.VoxNubis.svg "$stage/share/icons/hicolor/scalable/apps/dev.hviid.VoxNubis.svg"
+install -D -m 0644 linux/packaging/icons/dev.hviid.VoxNubis-symbolic.svg \
+    "$stage/share/icons/hicolor/symbolic/apps/dev.hviid.VoxNubis-symbolic.svg"
+install -D -m 0644 linux/packaging/icons/dev.hviid.VoxNubis-cloud.svg "$stage/share/vox-nubis/icons/dev.hviid.VoxNubis-cloud.svg"
+install -D -m 0644 LICENSE "$stage/share/doc/vox-nubis/LICENSE"
+# Our notices for code taken from others, then every crate the window links, with its license (CREDITS.md), then the
+# libraries it carries, with theirs as Fedora ships them.
+python3 linux/packaging/third-party-licenses.py "$stage/share/doc/vox-nubis/THIRD-PARTY-LICENSES.md" vox-nubis \
+    --library libvpx=/usr/share/licenses/libvpx/LICENSE
+if [ -n "$layout_only" ]; then
+    rm -rf "$programs"
+    echo "Laid out in $stage"
+    exit 0
+fi
+# The window finds every library, the carried ones beside it, and says the version it was built as.
+if ldd "$stage/libexec/vox-nubis" | grep -E 'not found'; then
+    exit 1
+fi
+grep -q "=> $stage/libexec/lib/libvpx.so" <<<"$(ldd "$stage/libexec/vox-nubis")" ||
+    { echo "the window does not take the libvpx it carries" >&2; exit 1; }
+built=$("$stage/bin/vox-nubis" --version)
+[ "$built" = "Vox Nubis $VOX_NUBIS_VERSION" ] || { echo "the window says \"$built\", not Vox Nubis $VOX_NUBIS_VERSION" >&2; exit 1; }
+cd "$out"
+tar --owner=0 --group=0 --numeric-owner -czf vox-nubis-x86_64.tar.gz vox-nubis
+echo "$built"
+sha256sum vox-nubis-x86_64.tar.gz

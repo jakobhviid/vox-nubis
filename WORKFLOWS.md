@@ -1,6 +1,6 @@
 # WORKFLOWS
 
-What you run. Vox Nubis is not released yet, so everything here starts from the source.
+What you run: building from the source, the lab, and cutting a release. Installing a release is the README's.
 
 ## Build and run on Linux
 
@@ -63,7 +63,33 @@ cargo test --workspace
 ## The version
 
 `ci/version.sh` prints the version the tree would have, from the tags; until the first tag it stops and says there
-is none. `ci/release-notes.sh [PREVIOUS_TAG]` prints the notes since a tag.
+is none, and `ci/release.sh` takes 0.1.0. `ci/release-notes.sh [PREVIOUS_TAG]` prints the notes since a tag.
+
+## Cut a beta
+
+AGENTS.md, "Versioning", has the rules, and the `release` skill the whole procedure. From a clean `develop` on the
+workstation, with `gh` signed in, the SSH agent holding the signing key, and the Fedora 44 toolbox `vox-nubis`:
+
+```sh
+ci/release.sh                    # the next version, and its notes
+ci/release.sh internal --vm      # the tarball from HEAD, unpacked in the GNOME lab VM as /opt/vox-nubis
+ci/release.sh beta --dry-run     # what the beta would run
+ci/release.sh beta               # check, layout, push develop, tag v0.1.0-beta.1, follow the release workflow
+```
+
+The tag starts the release workflow: it builds `vox-nubis-x86_64.tar.gz` from the tag, publishes the pre-release with
+it and `SHA256SUMS`, and moves the tap's `vox-nubis@beta` cask to it, with the repository's `TAP_DEPLOY_KEY` secret
+(the private half of a deploy key with write access on `jakobhviid/homebrew-tap`). Without the secret the casks stay,
+and `ci/release.sh publish v0.1.0-beta.1` moves them from here. With GitHub's runners away, the workstation does the
+workflow's two steps: `ci/release.sh build TAG`, then `ci/release.sh publish TAG`. A stable release, later, is
+`ci/release.sh stable`: the last published beta, made `main`'s and tagged `v0.1.0`.
+
+A tarball alone, to try, from the toolbox (with a version given until the first tag):
+
+```sh
+VOX_NUBIS_VERSION=0.1.0-beta.1 linux/packaging/vox-nubis-tarball.sh /tmp/vox-tarball
+/tmp/vox-tarball/vox-nubis/bin/vox-nubis --version
+```
 
 ## Try it against the lab
 

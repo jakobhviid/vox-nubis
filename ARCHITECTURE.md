@@ -542,8 +542,55 @@ Two crates, as Verso splits its own: `vox-linux` holds what Linux needs without 
 `dev.hviid.VoxNubis.metainfo.xml`, both validated): GNOME shows an app's notifications under its desktop entry, and
 software centres read the metadata, which carries the non-affiliation notice. The icon is to draw (DESIGN.md).
 
-**Packaging** comes from Verso when there is something to ship: the tarball for Homebrew's cask, and the rpm and the
-deb built in containers of their distributions. The Flatpak is built already (below).
+### Packaging
+
+Vox Nubis installs from two channels, as Verso does: the release tarball, which Homebrew's casks install, and the
+Flatpak (below), which is built from source and not released yet.
+
+**The release tarball** (`linux/packaging/vox-nubis-tarball.sh`, built for x86_64 in Fedora 44: the toolbox, or the
+release workflow's container) is laid out as a prefix, `vox-nubis/`:
+- `bin/vox-nubis`, the launcher (below), and the window behind it, `libexec/vox-nubis`, with libvpx beside it in
+  `libexec/lib/` (its run path is `$ORIGIN/lib`): distributions ship libvpx under different versions (Fedora 44's is
+  `libvpx.so.9`), and a desktop may have none.
+- In `share/`: the desktop entry and the AppStream metadata; the app icon and the symbolic one in `icons/hicolor`;
+  the tile-less cloud in `vox-nubis/icons`, where the window looks beside its own folder (`add_icon_folders`); and in
+  `doc/vox-nubis` the license and `THIRD-PARTY-LICENSES.md` (`linux/packaging/third-party-licenses.py`:
+  THIRD-PARTY-NOTICES.md, then every crate the window links with the license files it ships, those of the C source a
+  crate builds (libopus) among them, then libvpx's).
+- No sound theme: the system's plays (SPEC.md, "Sounds").
+
+The script checks that the window finds every library, takes the libvpx it carries, and says the version it was
+built as (`--version`, through the launcher). `ci/release.sh layout` holds its files to the Flatpak's manifest and the
+casks (`linux/packaging/layout-check.py`), so a file one of them lacks fails before a tag.
+
+**The window links the system's libraries: glibc 2.43, libadwaita 1.8 and GTK 4.18 or newer** (the `v1_8` and `v4_18`
+features; glibc 2.43 because Fedora 44 links `log10f` at that version, which nnnoiseless and the audio level take).
+So the tarball runs on Fedora 44 and newer, Ubuntu 26.04 LTS and newer, and the rolling distributions; the Flatpak
+runs where it does not.
+
+**The launcher: a script in front of the window,** Verso's, for the same reason. A Rust program binds every symbol as
+it loads, so on an older system the loader stops the window before `main`, and someone who opened it from the app
+grid sees nothing. `bin/vox-nubis` (`linux/packaging/vox-nubis-launcher.sh`, POSIX `sh`) finds its folder through
+links (Homebrew's `bin/vox-nubis` links to it), checks the C library (`getconf GNU_LIBC_VERSION`) and the libadwaita
+the loader would take (whether its symbol table holds `adw_shortcuts_dialog_new`, which 1.8 added), and `exec`s the
+window with the arguments as given. Too old, it says why on stderr and, started without a terminal, in zenity's
+dialog or a notification, and exits with 1. The window in `libexec/` finds `share/` above it as it would from `bin/`,
+and starting at login names the launcher (SPEC.md, "Starting at login"). **Flatpak impact:** none; the Flatpak runs
+the window on its runtime, without the launcher.
+
+**The casks,** `vox-nubis@beta` and `vox-nubis` in the maintainer's tap (`jakobhviid/homebrew-tap`), as Verso's are:
+their Linux part installs the tarball, links `bin/vox-nubis` into the prefix, and moves the desktop entry and the two
+icons into the user's own folders (`~/.local/share/applications`, `~/.local/share/icons/hicolor`), after writing the
+prefix's `bin/vox-nubis` into the entry's `Exec`, as the Caskroom's folder is one version's. `zap` removes the app's
+folders and its autostart entry; the app password stays in the keyring until the account signs out. `vox-nubis` is
+disabled until the first stable release, whose bump takes that away, so `brew install` points to the beta channel
+rather than fetch nothing.
+- **The desktop's own libraries, not Homebrew's,** as Verso decided: the casks depend on no formula. Homebrew's GTK
+  and GStreamer would be a second copy of each beside the desktop's, which the program was not built against.
+- **Not chosen: a formula.** A formula installs into its own folder alone, so no desktop entry or icon would reach the
+  app grid; casks are how the tap ships desktop apps.
+- **Not chosen yet: rpm and deb packages,** Verso's, built in containers of their distributions (ROADMAP.md, "First
+  release").
 
 ### Vox Nubis as a Flatpak
 
@@ -617,8 +664,32 @@ with a comment for translators. English first; the languages follow Verso's list
 
 ### Releases
 
-Verso's three stages and channels (AGENTS.md, "Versioning"), with its scripts, when there is a first build to hand
-anyone.
+Verso's three stages and two channels (AGENTS.md, "Versioning"; PRINCIPLES.md, 13), for Linux, with Verso's scripts
+adapted: `ci/release.sh`, whose procedure is the `release` skill.
+
+- **Internal testing, untagged:** `ci/release.sh internal --vm` builds the tarball from a commit and unpacks it in the
+  GNOME lab VM.
+- **A beta from `develop`,** tagged `v0.1.0-beta.N`: a GitHub pre-release and the `vox-nubis@beta` cask. **Stable from
+  `main`,** tagged `v0.1.0`: GitHub's Latest, the `vox-nubis` cask, and `vox-nubis@beta` too, so the beta channel
+  takes every release. A stable release ships what its beta tested: the beta's commit, or `develop`'s head where only
+  what does not ship changed since.
+- **Checked on the workstation, before the tag:** `ci/release.sh check` runs the green gate, the portable crates for
+  macOS and the chat's contract tests against the lab's Nextcloud on Erebus, from a clean worktree of the commit, and
+  `tag` takes only a commit that passed; `layout` is the packaging check.
+- **Built and published on GitHub's runners, from the tag** (`.github/workflows/release.yml`): the tarball in a
+  `fedora:44` container (`ci/release.sh build`), the release made with it and its `SHA256SUMS`, published, and the
+  casks moved (`ci/release.sh publish`), pushed to the tap with a deploy key (the `TAP_DEPLOY_KEY` secret, as the
+  maintainer's other projects push there). The workstation runs the same two steps where the runners are away or the
+  key is not set. This is the other way round from Verso, whose workstation builds with the runners as its backup:
+  Verso's release is five Linux packages in three lanes from warm caches and the Mac's disk image, where Vox Nubis's
+  is one tarball, one optimised build a runner makes in minutes; and the maintainer tries the tarball in the GNOME VM
+  before the tag (`internal --vm`) rather than a draft after it.
+- **The first release is 0.1.0:** before the first tag there is no version to count from, and `ci/release.sh` takes
+  0.1.0, so the first tag is `v0.1.0-beta.1`. Cargo.toml stays at 0.0.0; a release's build takes the tag's version
+  through `VOX_NUBIS_VERSION` (`vox_core::product::VERSION`).
+- **The Mac joins as Verso's does** (ROADMAP.md, M3): a job in the release workflow that attaches its disk image to the
+  draft before `publish`, and an `on_macos` part in each cask, with a version of its own, which `publish` moves as it
+  moves `on_linux` (`cask_at`).
 
 ### Testing
 

@@ -97,9 +97,10 @@ lab are `ci:` or `chore:`. A `feat` or `fix` names the platforms it is for in it
 (`fix(linux): ...`), and has none when it is for every platform. A version number says nothing about maturity.
 
 **Releases follow Verso's three stages** (internal testing, a beta from `develop`, stable from `main`; PRINCIPLES.md,
-"Stable is what beta tested"). Their tooling, `ci/release.sh`, the packaging and the release workflow, comes over from
-Verso when there is a first build worth handing anyone (ROADMAP.md, "First release"). Until then nothing is
-released, and a push releases nothing.
+"Stable is what beta tested"), with Verso's tooling adapted for Linux: `ci/release.sh internal`, `beta` and `stable`,
+each one command (the `release` skill; ARCHITECTURE.md, "Releases"). A pushed tag starts the release workflow, which
+builds the tarball, publishes the release and moves the Homebrew casks; a push to a branch releases nothing. The first
+release is 0.1.0, so the first tag is `v0.1.0-beta.1`.
 
 ## The green gate
 

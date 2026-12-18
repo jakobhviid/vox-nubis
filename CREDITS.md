@@ -4,7 +4,7 @@
 
 - **[Verso](https://github.com/jakobhviid/verso)** by Jakob Hviid (MIT), a native Immich app for Linux and Apple's
   platforms: this repository's architecture (a portable Rust core under native apps), its rules, docs, versioning
-  scripts, lab (the GNOME VM) and Flatpak build are Verso's, carried over and adapted.
+  and release tooling, lab (the GNOME VM) and Flatpak build are Verso's, carried over and adapted.
 
 ## Learned from, never copied
 

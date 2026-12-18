@@ -116,7 +116,10 @@ From inside out:
 ## M3. Chat on the Mac
 
 Verso's Mac setup brought over: the uniffi bridge (`vox-bridge`), the XcodeGen project, the Dev build, the
-`mac-dev` and `mac-test-vm` skills, and CI's macOS job. The same chat as M2, in SwiftUI.
+`mac-dev` and `mac-test-vm` skills, and CI's macOS job. The same chat as M2, in SwiftUI. Its release joins Linux's as
+Verso's does (ARCHITECTURE.md, "Releases"): the signed and notarized disk image built in the release workflow and
+attached to the draft before `publish`, an `on_macos` part in both casks that `ci/release.sh publish` moves, and a
+macOS section in the release's notes (`ci/release-notes.sh --platform mac`).
 
 ## M4. Calls
 
@@ -148,13 +151,23 @@ default per platform, and check echo cancellation with a real speaker and microp
 
 ## First release
 
-Verso's release tooling brought over when there is a build worth handing anyone: `ci/release.sh` and its three
-stages, the packaging (tarball and cask, rpm, deb), the release workflow and the `release` skill; translations in
-`po/` (ARCHITECTURE.md, "Translations"); installing the app icons outside the Flatpak (DESIGN.md, "The icon").
+Built: Verso's release tooling for Linux (ARCHITECTURE.md, "Packaging" and "Releases"): `ci/release.sh` and its three
+stages, the release tarball with the launcher and the app icons, the release workflow on a tag, the `release` skill,
+and the casks in the tap, `vox-nubis@beta` and `vox-nubis` (disabled until a stable release). And the Flatpak
+(ARCHITECTURE.md, "Vox Nubis as a Flatpak"), our own build for testing, checked in the GNOME VM.
 
-Built: the Flatpak (ARCHITECTURE.md, "Vox Nubis as a Flatpak"), our own build for testing, checked in the GNOME VM.
-Still open for it: building it in CI and with the release; `<releases>` and screenshots in the AppStream metadata;
-and the manifest for Flathub, which Flathub's rules want the maintainer to write.
+Still open:
+- **The tap's deploy key:** an SSH key with write access on `jakobhviid/homebrew-tap`, its public half a deploy key
+  there and its private half the `TAP_DEPLOY_KEY` secret here. Without it the workflow publishes and the casks stay,
+  for `ci/release.sh publish TAG` on the workstation.
+- **The casks on the tap's `main`,** through its audit and style checks (`brew audit --cask --strict`, which its CI
+  runs on a push).
+- **The first beta, `v0.1.0-beta.1`:** `ci/release.sh internal --vm` checked in the GNOME VM, then `ci/release.sh beta`.
+  Its release sets the beta cask's sha256, a placeholder until then.
+- **The Flatpak:** built in the release workflow and attached to each release; `<releases>` and screenshots in the
+  AppStream metadata; and the manifest for Flathub, which Flathub's rules want the maintainer to write.
+- **rpm and deb packages,** Verso's, built in containers of their distributions.
+- **Translations** in `po/` (ARCHITECTURE.md, "Translations").
 
 ## Parked on purpose
 

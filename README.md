@@ -11,7 +11,8 @@ GNOME with GTK 4 and libadwaita, and for the Mac with SwiftUI, on one core in Ru
 
 ## Status
 
-In development, not released. What works today, against Nextcloud 35 with Talk 25:
+In development, and not released yet: the first beta comes to Homebrew ([Install](#install)). What works today,
+against Nextcloud 35 with Talk 25:
 
 - **Chat on GNOME:** sign-in through the browser, the conversation list with notifications, rich messages (mentions,
   replies, files with previews, link previews, reactions, polls, pinned messages), sending with an outbox that never
@@ -28,6 +29,28 @@ Talk's official desktop app is its web app in Electron, on Linux and the Mac ali
 natively for each platform it runs on, the way [Verso](https://github.com/jakobhviid/verso) is for Immich: each
 edition looks and behaves like its platform's own apps, and underneath they share one core in Rust, so they behave
 alike.
+
+## Install
+
+**Linux, with Homebrew,** on x86_64 with glibc 2.43 and GNOME 49's libraries or newer (libadwaita 1.8 and GTK 4.18):
+Fedora 44 and newer, Ubuntu 26.04 LTS and newer, Arch and other rolling distributions. Releases start on the beta
+channel, and its first beta, 0.1.0-beta.1, is not out yet:
+
+```sh
+brew install --cask jakobhviid/tap/vox-nubis@beta
+```
+
+Open **Vox Nubis** from the app grid and sign in. `brew upgrade vox-nubis@beta` takes each new beta and each stable
+release; `brew uninstall --cask vox-nubis@beta` removes it, and `--zap` its settings and cache too (sign out first to
+revoke its app password). The stable channel, `vox-nubis`, opens with the first stable release. Each release's
+tarball, `vox-nubis-x86_64.tar.gz`, is on [its release](../../releases) with its checksum, to install without
+Homebrew: unpack it anywhere and run `vox-nubis/bin/vox-nubis`. On an older system Vox Nubis says what it needs when
+it starts.
+
+**The Flatpak,** which runs on older systems too, is built from source and not released yet:
+[WORKFLOWS.md](WORKFLOWS.md), "The Flatpak".
+
+**The Mac** comes later, through the same Homebrew casks ([ROADMAP.md](ROADMAP.md), M3).
 
 ## Building from source
 
