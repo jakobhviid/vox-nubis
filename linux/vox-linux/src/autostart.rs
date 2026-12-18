@@ -44,6 +44,19 @@ fn quote(path: &str) -> String {
     quoted
 }
 
+/// The program's name, as the launcher in front of the window and the Homebrew link carry it.
+const PROGRAM: &str = "vox-nubis";
+
+/// What the entry starts, given the running window's path and what is a file: where the window runs from Homebrew's
+/// Caskroom, the prefix's `bin/vox-nubis`, as the Caskroom's folder is one version's and goes at the next upgrade;
+/// where it runs behind the release tarball's launcher (`libexec/vox-nubis`), that launcher in `bin`, which says why on
+/// a system too old for it; otherwise the window itself.
+fn to_start(window: &Path, is_file: impl Fn(&Path) -> bool) -> PathBuf {
+    let prefix = window.ancestors().find(|folder| folder.file_name().is_some_and(|name| name == "Caskroom")).and_then(Path::parent);
+    let install = window.parent().filter(|folder| folder.file_name().is_some_and(|name| name == "libexec")).and_then(Path::parent);
+    [prefix, install].into_iter().flatten().map(|folder| folder.join("bin").join(PROGRAM)).find(|launcher| is_file(launcher)).unwrap_or_else(|| window.to_path_buf())
+}
+
 /// Starts the app at login, or no longer, outside a sandbox: writes the entry for this program (again, so it follows
 /// a program that moved) or removes it.
 pub fn set(enabled: bool) -> std::io::Result<()> {
@@ -55,7 +68,7 @@ pub fn set(enabled: bool) -> std::io::Result<()> {
             _ => Ok(()),
         };
     }
-    let program = std::env::current_exe()?;
+    let program = to_start(&std::env::current_exe()?, |path| path.is_file());
     std::fs::create_dir_all(&folder)?;
     let partial = folder.join(format!(".{ENTRY}.partial"));
     std::fs::write(&partial, entry(&program))?;
@@ -86,6 +99,23 @@ mod tests {
         let text = entry(Path::new("/usr/bin/vox-nubis"));
         assert!(text.contains("\nExec=/usr/bin/vox-nubis --background\n"));
         assert!(text.contains("\nX-GNOME-Autostart-enabled=true\n"));
+    }
+
+    #[test]
+    fn homebrew_starts_the_prefix_link_not_a_version_folder() {
+        let window = Path::new("/home/linuxbrew/.linuxbrew/Caskroom/vox-nubis@beta/0.1.0-beta.1/vox-nubis/libexec/vox-nubis");
+        let link = Path::new("/home/linuxbrew/.linuxbrew/bin/vox-nubis");
+        assert_eq!(to_start(window, |path| path == link), link);
+    }
+
+    #[test]
+    fn the_tarball_starts_its_launcher_and_a_bare_build_itself() {
+        let window = Path::new("/opt/vox-nubis/libexec/vox-nubis");
+        let launcher = Path::new("/opt/vox-nubis/bin/vox-nubis");
+        assert_eq!(to_start(window, |path| path == launcher), launcher);
+        assert_eq!(to_start(window, |_| false), window);
+        let built = Path::new("/home/me/vox-nubis/target/release/vox-nubis");
+        assert_eq!(to_start(built, |_| true), built);
     }
 
     #[test]

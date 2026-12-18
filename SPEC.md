@@ -360,7 +360,8 @@ hidden system messages (edits, reactions, deletions) do not count.
   shows the window of the instance already running.
 - Outside a sandbox it is an XDG autostart entry, `~/.config/autostart/dev.hviid.VoxNubis.desktop`, running the
   program with `--background`, written again at each start so it follows a program that moved, and removed when
-  turned off. In a Flatpak the Background portal keeps it (an entry running `flatpak run --command=vox-nubis
+  turned off. The program it runs is the one that outlives an upgrade: Homebrew's `bin/vox-nubis` in its prefix for
+  a Homebrew install, the launcher in `bin` for the release tarball, else the program itself. In a Flatpak the Background portal keeps it (an entry running `flatpak run --command=vox-nubis
   dev.hviid.VoxNubis --background`, removed when turned off); a refusal turns the setting back off and says so.
 
 ### Statuses
