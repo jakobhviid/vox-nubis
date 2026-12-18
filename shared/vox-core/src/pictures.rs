@@ -2,6 +2,11 @@
 //! [`LONGEST_EDGE`] pixels and sent as a JPEG, turned the way its camera meant, without its metadata (the place it
 //! was taken among it). A picture with transparency stays a PNG. Anything else, or a picture that would not come out
 //! clearly smaller, is sent as it is.
+//!
+//! A conversation's picture is made square before it is uploaded, because Talk refuses any other shape
+//! ([`square_avatar`]). Talk draws an emoji picture as an SVG with the emoji as text, which SVG renderers that draw
+//! text as outlines (librsvg) show without the emoji: [`EmojiAvatar::from_svg`] reads it back, so an app draws it
+//! with its own text renderer.
 
 use std::io::Cursor;
 
@@ -64,10 +69,85 @@ pub fn smaller(bytes: &[u8], name: &str) -> Option<Smaller> {
     Some(Smaller { bytes: out, name: format!("{stem}.{extension}") })
 }
 
+/// The largest side a conversation's picture is uploaded with, in pixels.
+pub const AVATAR_SIDE: u32 = 512;
+
+/// A picture as a conversation's picture: turned the way its camera meant, its middle square, at most
+/// [`AVATAR_SIDE`] wide, as a PNG. `None` for what this cannot read (JPEG, PNG, WebP and BMP are read).
+pub fn square_avatar(bytes: &[u8]) -> Option<Vec<u8>> {
+    let mut decoder = ImageReader::new(Cursor::new(bytes)).with_guessed_format().ok()?.into_decoder().ok()?;
+    let orientation = decoder.orientation().ok();
+    let mut picture = DynamicImage::from_decoder(decoder).ok()?;
+    if let Some(orientation) = orientation {
+        picture.apply_orientation(orientation);
+    }
+    let side = picture.width().min(picture.height());
+    if side == 0 {
+        return None;
+    }
+    let mut square = picture.crop_imm((picture.width() - side) / 2, (picture.height() - side) / 2, side, side);
+    if side > AVATAR_SIDE {
+        square = square.resize_exact(AVATAR_SIDE, AVATAR_SIDE, FilterType::Lanczos3);
+    }
+    let mut out = Vec::new();
+    square.write_to(&mut Cursor::new(&mut out), ImageFormat::Png).ok()?;
+    Some(out)
+}
+
+/// An emoji picture as Talk draws it: the emoji, on a background colour.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EmojiAvatar {
+    pub emoji: String,
+    /// Six hex digits, without `#`.
+    pub color: String,
+}
+
+impl EmojiAvatar {
+    /// Reads Talk's SVG for an emoji picture (a `rect` filled with the colour, a `text` with the emoji); `None` for
+    /// any other picture.
+    pub fn from_svg(bytes: &[u8]) -> Option<Self> {
+        let svg = std::str::from_utf8(bytes).ok()?;
+        if !svg.contains("<svg") {
+            return None;
+        }
+        let rect = &svg[svg.find("<rect")?..];
+        let fill = &rect[rect.find("fill=\"#")? + 7..];
+        let color = fill.get(..6).filter(|hex| hex.chars().all(|digit| digit.is_ascii_hexdigit()))?.to_ascii_lowercase();
+        let text = &svg[svg.find("<text")?..];
+        let inner = &text[text.find('>')? + 1..];
+        let emoji = inner[..inner.find("</text>")?].trim().to_string();
+        (!emoji.is_empty() && !emoji.contains('<')).then_some(EmojiAvatar { emoji, color })
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use image::{Rgb, RgbImage, Rgba, RgbaImage};
+
+    #[test]
+    fn an_avatar_is_the_middle_square_at_most_512_wide() {
+        let wide = square_avatar(&photo(1200, 800)).expect("a picture");
+        let picture = image::load_from_memory(&wide).unwrap();
+        assert_eq!((picture.width(), picture.height()), (512, 512));
+        assert_eq!(image::guess_format(&wide).unwrap(), ImageFormat::Png);
+        let small = image::load_from_memory(&square_avatar(&photo(100, 300)).unwrap()).unwrap();
+        assert_eq!((small.width(), small.height()), (100, 100), "a small picture keeps its size");
+        assert_eq!(square_avatar(b"%PDF-1.7"), None);
+    }
+
+    #[test]
+    fn talks_emoji_picture_is_read_back() {
+        let svg = r##"<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+		<svg width="512" height="512" version="1.1" viewBox="0 0 500 500" xmlns="http://www.w3.org/2000/svg">
+			<rect width="100%" height="100%" fill="#9141AC"></rect>
+			<text x="50%" y="330" style="font-size:240px;font-family:'Segoe UI',sans-serif;text-anchor:middle;">🤩</text>
+		</svg>"##;
+        assert_eq!(EmojiAvatar::from_svg(svg.as_bytes()), Some(EmojiAvatar { emoji: "🤩".into(), color: "9141ac".into() }));
+        assert_eq!(EmojiAvatar::from_svg(b"<svg><rect fill=\"#ffffff\"/><text>AB</text></svg>").map(|avatar| avatar.emoji), Some("AB".into()));
+        assert_eq!(EmojiAvatar::from_svg(b"\x89PNG"), None);
+        assert_eq!(EmojiAvatar::from_svg(b"<svg><circle fill=\"#ffffff\"/></svg>"), None);
+    }
 
     /// A noisy picture, so that it does not compress to nothing as a PNG.
     fn photo(width: u32, height: u32) -> Vec<u8> {

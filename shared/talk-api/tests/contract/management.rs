@@ -20,6 +20,11 @@ pub(super) async fn group_with(owner: &Client, name: &str, members: &[&str]) -> 
 
 /// A square PNG, 16 by 16, one colour: small enough to write out, big enough for an avatar.
 fn square_png() -> Vec<u8> {
+    png(16, 16)
+}
+
+/// A PNG of one colour, `width` by `height`.
+fn png(width: u32, height: u32) -> Vec<u8> {
     fn crc(bytes: &[u8]) -> u32 {
         let mut crc = 0xFFFF_FFFFu32;
         for byte in bytes {
@@ -37,10 +42,9 @@ fn square_png() -> Vec<u8> {
         out.extend(&body);
         out.extend(crc(&body).to_be_bytes());
     }
-    let side = 16u32;
     // Raw scanlines (filter 0, then RGB), stored uncompressed in one deflate block.
-    let scanline: Vec<u8> = std::iter::once(0u8).chain([0x00, 0x82, 0xC9].repeat(side as usize)).collect();
-    let raw = scanline.repeat(side as usize);
+    let scanline: Vec<u8> = std::iter::once(0u8).chain([0x00, 0x82, 0xC9].repeat(width as usize)).collect();
+    let raw = scanline.repeat(height as usize);
     let (mut adler_low, mut adler_high) = (1u32, 0u32);
     for byte in &raw {
         adler_low = (adler_low + *byte as u32) % 65521;
@@ -52,8 +56,8 @@ fn square_png() -> Vec<u8> {
     zlib.extend(&raw);
     zlib.extend(((adler_high << 16) | adler_low).to_be_bytes());
     let mut header = Vec::new();
-    header.extend(side.to_be_bytes());
-    header.extend(side.to_be_bytes());
+    header.extend(width.to_be_bytes());
+    header.extend(height.to_be_bytes());
     header.extend([8, 2, 0, 0, 0]);
     let mut png = vec![0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A];
     chunk(&mut png, b"IHDR", &header);
@@ -116,11 +120,21 @@ async fn a_conversations_settings_round_trip() {
     assert_eq!(alice.set_description(&token, "About this").await.unwrap().description, "About this");
     assert_eq!(bob.rename_conversation(&token, "No").await.unwrap_err().status(), Some(403));
 
-    let public = alice.set_public(&token, true, None).await.unwrap();
-    assert_eq!(public.kind, ConversationType::Public);
-    assert!(alice.set_password(&token, "Contract-Test-Passw0rd!").await.unwrap().has_password);
+    // A password the policy refuses keeps the conversation closed, and the error is the policy's own words.
+    let refused = alice.set_public(&token, true, Some("short")).await.unwrap_err();
+    assert_eq!(refused.status(), Some(400));
+    assert!(refused.server_message().is_some_and(|words| words.starts_with("Password")), "{refused}");
+    assert_eq!(alice.conversation(&token).await.unwrap().kind, ConversationType::Group);
+    let public = alice.set_public(&token, true, Some("Contract-Test-Passw0rd!")).await.unwrap();
+    assert!(public.kind == ConversationType::Public && public.has_password);
     assert!(!alice.set_password(&token, "").await.unwrap().has_password);
+    assert!(alice.set_password(&token, "Contract-Test-Passw0rd!").await.unwrap().has_password);
+    // The link opens Talk's page for a guest while it is public; closed, it asks for a login.
+    let link = alice.conversation_link(&token);
+    let anonymous = reqwest::Client::builder().redirect(reqwest::redirect::Policy::none()).build().unwrap();
+    assert_eq!(anonymous.get(&link).send().await.unwrap().status(), 200, "{link}");
     assert_eq!(alice.set_public(&token, false, None).await.unwrap().kind, ConversationType::Group);
+    assert!(anonymous.get(&link).send().await.unwrap().status().is_redirection(), "a closed conversation sends a guest to log in");
 
     assert_eq!(alice.set_listable(&token, Listable::Users).await.unwrap().listable, Listable::Users);
     let open = carol.open_conversations("Renamed by the contract").await.unwrap();
@@ -134,6 +148,8 @@ async fn a_conversations_settings_round_trip() {
     let lobby = alice.set_lobby(&token, true, Some(opens_at)).await.unwrap();
     assert!(lobby.lobby_on() && lobby.lobby_timer == opens_at);
     assert_eq!(bob.participants(&token, false).await.unwrap_err().status(), Some(412), "the lobby keeps bob out");
+    let untimed = alice.set_lobby(&token, true, None).await.unwrap();
+    assert!(untimed.lobby_on() && untimed.lobby_opens_at().is_none(), "no time clears the timer and keeps the lobby on");
     assert!(!alice.set_lobby(&token, false, None).await.unwrap().lobby_on());
 
     let defaults = permissions::CUSTOM | permissions::JOIN_CALL | permissions::CHAT;
@@ -153,8 +169,13 @@ async fn a_conversations_settings_round_trip() {
     assert!(bob.set_sensitive(&token, true).await.unwrap().is_sensitive);
     assert!(!alice.conversation(&token).await.unwrap().is_important, "important is bob's own");
 
+    assert!(alice.set_emoji_avatar(&token, "🎉", None).await.unwrap().is_custom_avatar, "the default colour");
     let with_emoji = alice.set_emoji_avatar(&token, "🦉", Some("0082c9")).await.unwrap();
     assert!(with_emoji.is_custom_avatar);
+    let words = alice.set_emoji_avatar(&token, "ab", None).await.unwrap_err();
+    assert_eq!(words.server_message(), Some("Invalid emoji character"));
+    let wide = alice.set_conversation_avatar(&token, png(32, 16), "image/png").await.unwrap_err();
+    assert_eq!(wide.server_message(), Some("Avatar image is not square"), "the app crops it first");
     let with_picture = alice.set_conversation_avatar(&token, square_png(), "image/png").await.unwrap();
     assert!(with_picture.is_custom_avatar && with_picture.avatar_version != with_emoji.avatar_version);
     assert!(!bob.conversation_avatar(&token, false).await.unwrap().is_empty());

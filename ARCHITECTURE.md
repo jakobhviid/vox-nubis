@@ -281,8 +281,10 @@ As history and waiting never mark notifications read, the app dismisses a conver
 the conversation read.
 
 **Settings answer the conversation.** Every conversation setting answers the conversation as it is after the change,
-so an app replaces what it holds rather than fetching again. Talk's reasons for a refusal (`type`, `value`, a
-password policy's own words) are the error's message. Call permissions get no setter: Talk ignores them since Talk 20.
+so an app replaces what it holds rather than fetching again. Talk's reasons for a refusal are the error's message
+(`Error::server_message`): its own words where it gives some (`data.message`: a password policy's, "Avatar image is
+not square"), else the name of what was wrong (`data.error`: `type`, `value`). A conversation's picture must be
+square, so the app crops it before uploading. Call permissions get no setter: Talk ignores them since Talk 20.
 
 **Participants are attendees.** Every moderation call takes an `attendeeId`. A group or team added to a
 conversation is an attendee of its own beside its members; an email guest's `actorId` is a hash, its address in

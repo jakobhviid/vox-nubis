@@ -108,11 +108,13 @@ pub(crate) async fn send_optional<T: DeserializeOwned>(request: reqwest::Request
     Ok(Some(envelope.ocs.data))
 }
 
-/// The most telling text in an error's envelope: `data.error` where Talk puts a reason, else the meta message.
+/// The most telling text in an error's envelope: `data.message` where Talk words the reason (a password the policy
+/// refuses, a picture that is not square), else `data.error` where it names one (`type`, `value`), else the meta
+/// message.
 fn error_message(body: &[u8]) -> Option<String> {
     let envelope: ErrorEnvelope = serde_json::from_slice(body).ok()?;
-    let from_data = envelope.ocs.data.get("error").and_then(|value| value.as_str()).map(str::to_string);
-    from_data.or(envelope.ocs.meta.message).filter(|text| !text.is_empty())
+    let from_data = |key: &str| envelope.ocs.data.get(key).and_then(|value| value.as_str()).filter(|text| !text.is_empty()).map(str::to_string);
+    from_data("message").or_else(|| from_data("error")).or(envelope.ocs.meta.message).filter(|text| !text.is_empty())
 }
 
 /// An integer header (`X-Chat-Last-Given`), when present and well formed.
@@ -132,6 +134,8 @@ mod tests {
     fn error_message_prefers_talks_reason() {
         let body = br#"{"ocs":{"meta":{"status":"failure","statuscode":400,"message":""},"data":{"error":"message"}}}"#;
         assert_eq!(error_message(body).as_deref(), Some("message"));
+        let body = br#"{"ocs":{"meta":{"status":"failure","statuscode":400,"message":""},"data":{"error":"password","message":"Password needs to be at least 10 characters long."}}}"#;
+        assert_eq!(error_message(body).as_deref(), Some("Password needs to be at least 10 characters long."), "Talk's words win");
         let body = br#"{"ocs":{"meta":{"status":"failure","statuscode":404,"message":"Not found"},"data":[]}}"#;
         assert_eq!(error_message(body).as_deref(), Some("Not found"));
         assert_eq!(error_message(b"<html>"), None);
