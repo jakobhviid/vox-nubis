@@ -159,7 +159,9 @@ for Everyone for moderators). The header shows "Recording" in the destructive co
 recorded; the latest line of live transcription sits centred above the status line. Where the server asks for
 recording consent, an alert ("This call may be recorded", Cancel and a suggested Agree and Join) comes before
 joining. Incoming calls
-ring as a notification with Answer and Decline (the notification portal).
+ring as a notification with Answer and Decline (the notification portal). With one other tile, it fills the window and
+one's own sits small in its lower right corner, lifted by a shadow, as video calls show it; with more, everyone is in
+the grid, one's own first.
 
 ### Sign-in and preferences
 

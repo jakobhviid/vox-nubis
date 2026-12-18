@@ -184,3 +184,8 @@ menubutton.vox-account > button:checked {
   border-bottom: 1px solid alpha(currentColor, 0.1);
   background-color: alpha(currentColor, 0.03);
 }
+
+/* One's own tile in a corner of a two-person call, lifted over the other's. */
+.call-corner-tile {
+  box-shadow: 0 2px 12px alpha(black, 0.45);
+}
