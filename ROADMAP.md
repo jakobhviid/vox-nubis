@@ -45,13 +45,14 @@ Still open:
 
 Built (SPEC.md, "The window (Linux)"; DESIGN.md, "The GNOME interface"): sign-in through the browser, the
 conversation list with notifications and incoming calls, the timeline with rich messages, files, link previews,
-replies, reactions and the message menu, the composer with mentions, emoji, attachments, editing and drafts, a
-participants dialog, typing indicators, the pinned-message banner, the conversation row menu and archived
-conversations, one's status, conversation settings, search in a conversation, polls, the call window with GStreamer's microphone, speakers and camera, and preferences. Checked in the
+replies, reactions and the message menu, the composer with mentions, emoji, attachments, editing and drafts, the
+conversation details panel (participants with their moderation, shared items, notifications and settings), typing
+indicators, the pinned-message banner, the conversation row menu and archived conversations, one's status, search
+in a conversation, polls, the call window with GStreamer's microphone, speakers and camera, and preferences. Checked in the
 GNOME lab VM against the lab server, a call included. Then breakout rooms: the moderators' dialog, the bar in a
 room and in an open main conversation, and calls that follow the rooms. Then New Conversation with a people picker (search
 by name, one-to-one or a named group with everyone added, a group without people, open conversations to join),
-the picker adding participants in Conversation Settings too.
+the picker adding participants on the details panel too.
 
 Still open:
 - Alerts from the notification list (`vox_core::notifications`) rather than unread counts, so a notification read
@@ -60,8 +61,9 @@ Still open:
 - Building rows only as they come into view
   (the list view measures and draws only those on screen; their widgets are built when a page arrives).
 - Editing a scheduled message; threads shown inline in the timeline (they have a dialog of their own today);
-  search across all conversations, and jumping to a hit not yet loaded (the timeline has no gaps yet); promoting
-  participants and the rest of the settings (lobby, password, permissions).
+  search across all conversations, and jumping to a hit not yet loaded (the timeline has no gaps yet); the settings
+  the details panel lacks (guests and a password, who may join, the lobby's timer, the conversation's picture,
+  important and sensitive, clearing the history) and pinned messages among the shared items.
 - In the call window: the camera portal (a Flatpak); a layout for many participants (a speaker view).
 - Notifications and calls while the window is closed: the Background portal, or a separate service as Verso's tray
   has.

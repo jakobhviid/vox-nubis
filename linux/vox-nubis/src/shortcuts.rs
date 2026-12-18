@@ -30,6 +30,7 @@ const SECTIONS: &[(&str, &[(&str, &str)])] = &[
         "In a Conversation",
         &[
             ("Find in Conversation", "<Control>f"),
+            ("Conversation Details", "F9"),
             ("Send", "Return"),
             ("New Line", "<Shift>Return"),
             ("Edit Your Last Message", "Up"),

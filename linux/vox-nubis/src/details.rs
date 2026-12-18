@@ -1,0 +1,1331 @@
+//! The conversation's details (DESIGN.md, "The conversation details"): a panel at the end of the open conversation,
+//! as Fractal's room details and Talk's web client's sidebar have it. An `AdwOverlaySplitView` holds the
+//! conversation as its content and the panel as its sidebar, which narrow windows show over the conversation. The
+//! panel is an `AdwNavigationView`: its first page has the conversation's avatar, name and description, its
+//! notifications, and rows that push Participants, Shared Items and Settings.
+//!
+//! Nothing editable takes the focus when the panel opens: the name and description change on a page of their own,
+//! which saves only with its Save button.
+
+use crate::conversation::ConversationView;
+use crate::people_picker::{Mode, Options, PeoplePicker};
+use crate::tasks;
+use crate::util;
+use crate::window::{Session, Window};
+use adw::prelude::*;
+use gtk::{gio, glib};
+use std::cell::{Cell, RefCell};
+use std::future::Future;
+use std::rc::{Rc, Weak};
+use vox_core::shared_items::{self, Content, Item};
+use vox_core::talk_api::chat::SharedKind;
+use vox_core::talk_api::conversations::{permissions, Conversation, ConversationType, NotificationLevel};
+use vox_core::talk_api::participants::{Ban, Participant, ParticipantSource, PermissionMethod};
+use vox_core::talk_api::Client;
+
+/// Message expiration choices, in seconds.
+const EXPIRATIONS: [(&str, u64); 6] = [("Off", 0), ("1 hour", 3600), ("8 hours", 8 * 3600), ("1 day", 86_400), ("1 week", 7 * 86_400), ("4 weeks", 28 * 86_400)];
+
+/// Notification levels as the panel offers them.
+const LEVELS: [(&str, NotificationLevel); 3] = [("All Messages", NotificationLevel::Always), ("Mentions Only", NotificationLevel::Mention), ("Off", NotificationLevel::Never)];
+
+/// The permissions a moderator turns on and off, each with its name. Reacting is left out: before Nextcloud 34 it
+/// goes with sending messages, so its bit is kept as it is rather than shown.
+const PERMISSIONS: [(u32, &str); 7] = [
+    (permissions::START_CALL, "Start a Call"),
+    (permissions::JOIN_CALL, "Join a Call"),
+    (permissions::IGNORE_LOBBY, "Skip the Lobby"),
+    (permissions::PUBLISH_AUDIO, "Use the Microphone"),
+    (permissions::PUBLISH_VIDEO, "Use the Camera"),
+    (permissions::PUBLISH_SCREEN, "Share the Screen"),
+    (permissions::CHAT, "Send Messages"),
+];
+
+/// A change to make on the server, given the client and the conversation's token.
+type Work = std::pin::Pin<Box<dyn Future<Output = vox_core::talk_api::Result<()>> + Send>>;
+
+/// How many of each kind the overview of shared items shows.
+const OVERVIEW_LIMIT: u32 = 7;
+/// How many items one page of a kind brings.
+const PAGE_LIMIT: u32 = 50;
+
+/// What the panel's pages are built for; when it changes (a moderator demoted, say), they are built again.
+#[derive(Clone, PartialEq)]
+struct Shape {
+    moderator: bool,
+    kind: ConversationType,
+    can_leave: bool,
+    can_delete: bool,
+}
+
+impl Shape {
+    fn of(conversation: &Conversation) -> Self {
+        Self { moderator: conversation.participant_type.is_moderator(), kind: conversation.kind, can_leave: conversation.can_leave_conversation, can_delete: conversation.can_delete_conversation }
+    }
+
+    fn is_group(&self) -> bool {
+        matches!(self.kind, ConversationType::Group | ConversationType::Public)
+    }
+
+    /// Whether the conversation has participants to show and notifications to set (not a note to self or the
+    /// changelog).
+    fn has_people(&self) -> bool {
+        !matches!(self.kind, ConversationType::NoteToSelf | ConversationType::Changelog)
+    }
+}
+
+/// The rows that show the conversation's state, filled again whenever it changes.
+#[derive(Default)]
+struct Rows {
+    avatar: Option<adw::Avatar>,
+    name: Option<gtk::Label>,
+    description: Option<gtk::Label>,
+    notifications: Option<adw::ComboRow>,
+    calls: Option<adw::SwitchRow>,
+    participants: Option<adw::ActionRow>,
+    read_only: Option<adw::SwitchRow>,
+    expiration: Option<adw::ComboRow>,
+    lobby: Option<adw::SwitchRow>,
+    mentions: Option<adw::SwitchRow>,
+}
+
+pub struct Details {
+    view: Weak<ConversationView>,
+    window: Weak<Window>,
+    session: Session,
+    token: String,
+    conversation: RefCell<Conversation>,
+    bin: adw::BreakpointBin,
+    split: adw::OverlaySplitView,
+    navigation: adw::NavigationView,
+    shape: RefCell<Option<Shape>>,
+    rows: RefCell<Rows>,
+    /// While the conversation's state is put into the rows, their handlers send nothing.
+    filling: Cell<bool>,
+}
+
+thread_local! {
+    /// Whether the panel was last open in a wide window, so the next conversation opens with it.
+    static WAS_OPEN: Cell<bool> = const { Cell::new(false) };
+}
+
+impl Details {
+    /// The panel beside `content` (the conversation's own view).
+    pub fn new(view: &Rc<ConversationView>, window: Weak<Window>, conversation: &Conversation, content: &impl IsA<gtk::Widget>) -> Rc<Self> {
+        let split = adw::OverlaySplitView::builder()
+            .sidebar_position(gtk::PackType::End)
+            .min_sidebar_width(300.0)
+            .max_sidebar_width(380.0)
+            .show_sidebar(WAS_OPEN.with(Cell::get))
+            .pin_sidebar(true)
+            .content(content)
+            .build();
+        let navigation = adw::NavigationView::new();
+        split.set_sidebar(Some(&navigation));
+        // Narrower than this, the conversation keeps the whole width and the panel opens over it.
+        let bin = adw::BreakpointBin::builder().child(&split).width_request(360).height_request(294).build();
+        let breakpoint = adw::Breakpoint::new(adw::BreakpointCondition::parse("max-width: 720sp").expect("a valid condition"));
+        breakpoint.add_setter(&split, "collapsed", Some(&true.to_value()));
+        bin.add_breakpoint(breakpoint);
+        let this = Rc::new(Details {
+            view: Rc::downgrade(view),
+            window,
+            session: view.session.clone(),
+            token: view.token.clone(),
+            conversation: RefCell::new(conversation.clone()),
+            bin,
+            split,
+            navigation,
+            shape: RefCell::new(None),
+            rows: RefCell::new(Rows::default()),
+            filling: Cell::new(false),
+        });
+        this.rebuild();
+
+        // F9 shows and hides it, wherever the focus is in the window (GNOME's key for a window's side pane).
+        let shortcuts = gtk::ShortcutController::new();
+        shortcuts.set_scope(gtk::ShortcutScope::Managed);
+        shortcuts.add_shortcut(gtk::Shortcut::new(
+            gtk::ShortcutTrigger::parse_string("F9"),
+            Some(gtk::CallbackAction::new(glib::clone!(
+                #[weak(rename_to = this)]
+                this,
+                #[upgrade_or]
+                glib::Propagation::Proceed,
+                move |_, _| {
+                    this.toggle();
+                    glib::Propagation::Stop
+                }
+            ))),
+        ));
+        this.bin.add_controller(shortcuts);
+        // Escape on the first page closes the panel where it covers the conversation; deeper, it goes back a page.
+        let escape = gtk::ShortcutController::new();
+        escape.add_shortcut(gtk::Shortcut::new(
+            gtk::ShortcutTrigger::parse_string("Escape"),
+            Some(gtk::CallbackAction::new(glib::clone!(
+                #[weak(rename_to = this)]
+                this,
+                #[upgrade_or]
+                glib::Propagation::Proceed,
+                move |_, _| {
+                    let at_root = this.navigation.navigation_stack().n_items() <= 1;
+                    if at_root && this.split.is_collapsed() && this.split.shows_sidebar() {
+                        this.split.set_show_sidebar(false);
+                        return glib::Propagation::Stop;
+                    }
+                    glib::Propagation::Proceed
+                }
+            ))),
+        ));
+        this.navigation.add_controller(escape);
+
+        this.split.connect_show_sidebar_notify(glib::clone!(
+            #[weak(rename_to = this)]
+            this,
+            move |split| {
+                if split.shows_sidebar() {
+                    this.load_participant_count();
+                }
+                if !split.is_collapsed() {
+                    WAS_OPEN.with(|open| open.set(split.shows_sidebar()));
+                }
+            }
+        ));
+        // Narrowed, the panel closes rather than cover the conversation; widened, it comes back if it was open.
+        this.split.connect_collapsed_notify(|split| split.set_show_sidebar(!split.is_collapsed() && WAS_OPEN.with(Cell::get)));
+        this
+    }
+
+    pub fn widget(&self) -> &adw::BreakpointBin {
+        &self.bin
+    }
+
+    pub fn split(&self) -> &adw::OverlaySplitView {
+        &self.split
+    }
+
+    pub fn show(&self) {
+        self.split.set_show_sidebar(true);
+    }
+
+    pub fn toggle(&self) {
+        self.split.set_show_sidebar(!self.split.shows_sidebar());
+    }
+
+    /// The conversation as it is now: the rows show it, and the pages are built again when what they offer changed.
+    pub fn update(self: &Rc<Self>, conversation: &Conversation) {
+        *self.conversation.borrow_mut() = conversation.clone();
+        if self.shape.borrow().as_ref() != Some(&Shape::of(conversation)) {
+            self.rebuild();
+        } else {
+            self.fill();
+        }
+    }
+
+    fn toast(&self, text: &str) {
+        if let Some(window) = self.window.upgrade() {
+            window.toast(text);
+        }
+    }
+
+    fn parent(&self) -> Option<gtk::Widget> {
+        self.bin.root().map(|root| root.upcast())
+    }
+
+    /// Runs a change on the server: says why when it fails, then fetches the conversation list (whose answer comes
+    /// back through [`Details::update`]) and calls `done`.
+    fn act<T: Send + 'static>(self: &Rc<Self>, work: impl Future<Output = vox_core::talk_api::Result<T>> + Send + 'static, done: impl FnOnce(&Rc<Self>) + 'static) {
+        tasks::run(work, glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |result| {
+                if let Err(error) = result {
+                    this.toast(&error.to_string());
+                }
+                if let Some(window) = this.window.upgrade() {
+                    window.refresh();
+                }
+                done(&this);
+            }
+        ));
+    }
+
+    fn client(&self) -> Client {
+        self.session.client.clone()
+    }
+
+    // The first page.
+
+    fn rebuild(self: &Rc<Self>) {
+        let conversation = self.conversation.borrow().clone();
+        let shape = Shape::of(&conversation);
+        *self.rows.borrow_mut() = Rows::default();
+        *self.shape.borrow_mut() = Some(shape.clone());
+
+        let page = adw::PreferencesPage::new();
+        // The conversation itself: avatar, name, description.
+        let about = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(6).halign(gtk::Align::Center).build();
+        let avatar = adw::Avatar::new(96, Some(&conversation.display_name), true);
+        avatar.set_margin_bottom(6);
+        about.append(&avatar);
+        let name = gtk::Label::builder().wrap(true).justify(gtk::Justification::Center).css_classes(["title-2"]).build();
+        about.append(&name);
+        let description = gtk::Label::builder().wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).justify(gtk::Justification::Center).css_classes(["dim-label"]).build();
+        about.append(&description);
+        if shape.moderator && shape.is_group() {
+            let edit = gtk::Button::builder().label("Edit…").halign(gtk::Align::Center).margin_top(6).css_classes(["pill", "small"]).build();
+            edit.connect_clicked(glib::clone!(
+                #[weak(rename_to = this)]
+                self,
+                move |_| {
+                    let page = this.edit_page();
+                    this.navigation.push(&page);
+                }
+            ));
+            about.append(&edit);
+        }
+        let about_group = adw::PreferencesGroup::new();
+        about_group.add(&about);
+        page.add(&about_group);
+
+        if shape.has_people() {
+            let notifications = adw::PreferencesGroup::builder().title("Notifications").build();
+            let labels: Vec<&str> = LEVELS.iter().map(|(label, _)| *label).collect();
+            let level = adw::ComboRow::builder().title("Messages").model(&gtk::StringList::new(&labels)).build();
+            level.connect_selected_notify(glib::clone!(
+                #[weak(rename_to = this)]
+                self,
+                move |row| {
+                    if this.filling.get() {
+                        return;
+                    }
+                    let Some((_, level)) = LEVELS.get(row.selected() as usize).copied() else { return };
+                    let (client, token) = (this.client(), this.token.clone());
+                    this.act(async move { client.set_notification_level(&token, level).await }, |_| {});
+                }
+            ));
+            if self.session.talk().has("notification-levels") {
+                notifications.add(&level);
+                self.rows.borrow_mut().notifications = Some(level);
+            }
+            if self.session.talk().has("notification-calls") {
+                let calls = adw::SwitchRow::builder().title("Calls").subtitle("Ring when a call starts").build();
+                calls.connect_active_notify(glib::clone!(
+                    #[weak(rename_to = this)]
+                    self,
+                    move |row| {
+                        if this.filling.get() {
+                            return;
+                        }
+                        let (client, token, on) = (this.client(), this.token.clone(), row.is_active());
+                        this.act(async move { client.set_call_notifications(&token, on).await }, |_| {});
+                    }
+                ));
+                notifications.add(&calls);
+                self.rows.borrow_mut().calls = Some(calls);
+            }
+            if self.rows.borrow().notifications.is_some() || self.rows.borrow().calls.is_some() {
+                page.add(&notifications);
+            }
+        }
+
+        let sections = adw::PreferencesGroup::new();
+        if shape.has_people() {
+            let participants = navigation_row("Participants", "system-users-symbolic");
+            participants.connect_activated(glib::clone!(
+                #[weak(rename_to = this)]
+                self,
+                move |_| this.show_participants()
+            ));
+            sections.add(&participants);
+            self.rows.borrow_mut().participants = Some(participants);
+        }
+        let shared = navigation_row("Shared Items", "folder-symbolic");
+        shared.connect_activated(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |_| this.show_shared_items()
+        ));
+        sections.add(&shared);
+        let settings = navigation_row("Settings", "emblem-system-symbolic");
+        settings.connect_activated(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |_| {
+                let page = this.settings_page();
+                this.navigation.push(&page);
+            }
+        ));
+        sections.add(&settings);
+        page.add(&sections);
+
+        {
+            let mut rows = self.rows.borrow_mut();
+            rows.avatar = Some(avatar);
+            rows.name = Some(name);
+            rows.description = Some(description);
+        }
+        // The first page has nowhere to go back to: in a narrow window, the header would otherwise offer the window's
+        // own way back to the conversation list.
+        let root = navigation_page_with("Conversation Details", "details", &page, |header| header.set_show_back_button(false));
+        self.navigation.replace(&[root]);
+        self.fill();
+        if self.split.shows_sidebar() {
+            self.load_participant_count();
+        }
+    }
+
+    /// Puts the conversation's state into the rows that show it.
+    fn fill(self: &Rc<Self>) {
+        let conversation = self.conversation.borrow().clone();
+        self.filling.set(true);
+        let rows = self.rows.borrow();
+        if let Some(avatar) = &rows.avatar {
+            avatar.set_text(Some(&conversation.display_name));
+            if let Some(window) = self.window.upgrade() {
+                window.load_conversation_avatar(&conversation, avatar);
+            }
+        }
+        if let Some(name) = &rows.name {
+            name.set_label(&conversation.display_name);
+        }
+        if let Some(description) = &rows.description {
+            description.set_label(&conversation.description);
+            description.set_visible(!conversation.description.is_empty());
+        }
+        if let Some(row) = &rows.notifications {
+            let effective = conversation.notifications().effective(conversation.kind);
+            row.set_selected(LEVELS.iter().position(|(_, level)| *level == effective).unwrap_or(1) as u32);
+        }
+        if let Some(row) = &rows.calls {
+            row.set_active(conversation.notification_calls == 1);
+        }
+        if let Some(row) = &rows.read_only {
+            row.set_active(conversation.read_only == 1);
+        }
+        if let Some(row) = &rows.expiration {
+            row.set_selected(EXPIRATIONS.iter().position(|(_, seconds)| *seconds as i64 == conversation.message_expiration).unwrap_or(0) as u32);
+        }
+        if let Some(row) = &rows.lobby {
+            row.set_active(conversation.lobby_on());
+        }
+        if let Some(row) = &rows.mentions {
+            row.set_active(conversation.mention_permissions == 1);
+        }
+        drop(rows);
+        self.filling.set(false);
+    }
+
+    /// The Participants row's count, "5 people · 2 online".
+    fn load_participant_count(self: &Rc<Self>) {
+        if self.rows.borrow().participants.is_none() {
+            return;
+        }
+        let (client, token) = (self.client(), self.token.clone());
+        tasks::run(async move { client.participants(&token, true).await }, glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |result| {
+                let Ok(participants) = result else { return };
+                if let Some(row) = &this.rows.borrow().participants {
+                    row.set_subtitle(&participant_count(&participants));
+                }
+            }
+        ));
+    }
+
+    /// The name and description, changed only by Save.
+    fn edit_page(self: &Rc<Self>) -> adw::NavigationPage {
+        let conversation = self.conversation.borrow().clone();
+        let page = adw::PreferencesPage::new();
+        let group = adw::PreferencesGroup::new();
+        let name = adw::EntryRow::builder().title("Name").text(&conversation.name).build();
+        group.add(&name);
+        page.add(&group);
+        let description_group = adw::PreferencesGroup::builder().title("Description").build();
+        let description = gtk::TextView::builder().wrap_mode(gtk::WrapMode::WordChar).accepts_tab(false).top_margin(12).bottom_margin(12).left_margin(12).right_margin(12).height_request(120).build();
+        description.buffer().set_text(&conversation.description);
+        description.add_css_class("inline");
+        let frame = gtk::Frame::builder().child(&description).css_classes(["card"]).build();
+        description_group.add(&frame);
+        page.add(&description_group);
+        let save = gtk::Button::builder().label("Save").css_classes(["suggested-action"]).build();
+        let navigation_page = navigation_page_with("Edit", "edit", &page, |header| header.pack_end(&save));
+        // The navigation view focuses the name, selecting it, where one key would replace it: the cursor goes to its
+        // end instead, once the focus has settled.
+        navigation_page.connect_shown(glib::clone!(
+            #[weak]
+            name,
+            move |_| {
+                glib::idle_add_local_once(glib::clone!(
+                    #[weak]
+                    name,
+                    move || {
+                        name.grab_focus_without_selecting();
+                        name.set_position(-1);
+                    }
+                ));
+            }
+        ));
+        save.connect_clicked(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            #[weak]
+            name,
+            #[weak]
+            description,
+            move |_| {
+                let new_name = name.text().trim().to_string();
+                let buffer = description.buffer();
+                let new_description = buffer.text(&buffer.start_iter(), &buffer.end_iter(), false).trim().to_string();
+                let (client, token) = (this.client(), this.token.clone());
+                let old = this.conversation.borrow().clone();
+                this.act(
+                    async move {
+                        if !new_name.is_empty() && new_name != old.name {
+                            client.rename_conversation(&token, &new_name).await?;
+                        }
+                        if new_description != old.description {
+                            client.set_description(&token, &new_description).await?;
+                        }
+                        Ok::<(), vox_core::talk_api::Error>(())
+                    },
+                    |this| {
+                        this.navigation.pop();
+                    },
+                );
+            }
+        ));
+        navigation_page
+    }
+
+    // Participants.
+
+    fn show_participants(self: &Rc<Self>) {
+        let toolbar = adw::ToolbarView::new();
+        toolbar.add_top_bar(&adw::HeaderBar::new());
+        toolbar.set_content(Some(&loading()));
+        let page = adw::NavigationPage::builder().title("Participants").tag("participants").child(&toolbar).build();
+        self.navigation.push(&page);
+        self.load_participants(&toolbar);
+    }
+
+    fn load_participants(self: &Rc<Self>, toolbar: &adw::ToolbarView) {
+        let (client, token) = (self.client(), self.token.clone());
+        let moderator = self.conversation.borrow().participant_type.is_moderator();
+        let bans = moderator && self.session.talk().has("ban-v1");
+        tasks::run(
+            async move {
+                let participants = client.participants(&token, true).await?;
+                let bans = if bans { client.bans(&token).await.ok() } else { None };
+                Ok::<_, vox_core::talk_api::Error>((participants, bans))
+            },
+            glib::clone!(
+                #[weak(rename_to = this)]
+                self,
+                #[weak]
+                toolbar,
+                move |result| match result {
+                    Ok((participants, bans)) => {
+                        if let Some(row) = &this.rows.borrow().participants {
+                            row.set_subtitle(&participant_count(&participants));
+                        }
+                        toolbar.set_content(Some(&this.participants_content(&toolbar, &participants, bans.as_deref())));
+                    }
+                    Err(error) => toolbar.set_content(Some(&adw::StatusPage::builder().icon_name("dialog-error-symbolic").title("Cannot Show the Participants").description(glib::markup_escape_text(&error.to_string())).build())),
+                }
+            ),
+        );
+    }
+
+    fn participants_content(self: &Rc<Self>, toolbar: &adw::ToolbarView, participants: &[Participant], bans: Option<&[Ban]>) -> adw::PreferencesPage {
+        let conversation = self.conversation.borrow().clone();
+        let shape = Shape::of(&conversation);
+        let page = adw::PreferencesPage::new();
+        if shape.moderator && (shape.is_group() || conversation.kind == ConversationType::OneToOne) {
+            let add_group = adw::PreferencesGroup::new();
+            let add = adw::ButtonRow::builder().title("Add People").start_icon_name("list-add-symbolic").build();
+            let participants = participants.to_vec();
+            add.connect_activated(glib::clone!(
+                #[weak(rename_to = this)]
+                self,
+                #[weak]
+                toolbar,
+                move |_| {
+                    let page = add_people_page(&this.session, &this.token, &participants, glib::clone!(
+                        #[weak]
+                        this,
+                        #[weak]
+                        toolbar,
+                        move || {
+                            if let Some(window) = this.window.upgrade() {
+                                window.refresh();
+                            }
+                            this.load_participants(&toolbar);
+                        }
+                    ));
+                    this.navigation.push(&page);
+                }
+            ));
+            add_group.add(&add);
+            page.add(&add_group);
+        }
+        let online = vox_core::participants::online_count(participants);
+        let group = adw::PreferencesGroup::builder()
+            .title(if participants.len() == 1 { "1 Participant".to_string() } else { format!("{} Participants", participants.len()) })
+            .description(format!("{online} online"))
+            .build();
+        let can_ban = self.session.talk().has("ban-v1");
+        for participant in vox_core::participants::ordered(participants) {
+            let actions = vox_core::participants::actions(conversation.participant_type, conversation.attendee_id, participant, can_ban);
+            group.add(&self.participant_row(toolbar, participant, actions));
+        }
+        page.add(&group);
+        if let Some(bans) = bans.filter(|bans| !bans.is_empty()) {
+            let banned = adw::PreferencesGroup::builder().title("Banned").build();
+            for ban in bans {
+                let name = if ban.banned_display_name.is_empty() { &ban.banned_actor_id } else { &ban.banned_display_name };
+                let row = adw::ActionRow::builder().title(glib::markup_escape_text(name)).subtitle(glib::markup_escape_text(&ban.internal_note)).build();
+                let unban = gtk::Button::builder().label("Unban").valign(gtk::Align::Center).build();
+                let id = ban.id;
+                unban.connect_clicked(glib::clone!(
+                    #[weak(rename_to = this)]
+                    self,
+                    #[weak]
+                    toolbar,
+                    move |_| {
+                        let (client, token) = (this.client(), this.token.clone());
+                        this.act(async move { client.unban(&token, id).await }, move |this| this.load_participants(&toolbar));
+                    }
+                ));
+                row.add_suffix(&unban);
+                banned.add(&row);
+            }
+            page.add(&banned);
+        }
+        page
+    }
+
+    fn participant_row(self: &Rc<Self>, toolbar: &adw::ToolbarView, participant: &Participant, actions: vox_core::participants::Actions) -> adw::ActionRow {
+        let row = adw::ActionRow::builder().title(glib::markup_escape_text(participant.name())).subtitle(glib::markup_escape_text(&participant_details(participant))).build();
+        let avatar = adw::Avatar::new(32, Some(participant.name()), true);
+        if participant.actor_type == "users" {
+            let (client, user) = (self.client(), participant.actor_id.clone());
+            let dark = adw::StyleManager::default().is_dark();
+            tasks::run(async move { client.user_avatar(&user, 64, dark).await.ok() }, glib::clone!(
+                #[weak]
+                avatar,
+                move |bytes: Option<Vec<u8>>| {
+                    if let Some(texture) = bytes.and_then(|bytes| util::texture(&bytes)) {
+                        avatar.set_custom_image(Some(&texture));
+                    }
+                }
+            ));
+        }
+        row.add_prefix(&avatar);
+        if participant.in_call() {
+            row.add_suffix(&gtk::Image::builder().icon_name("call-start-symbolic").tooltip_text("In the Call").build());
+        }
+        if !actions.any() {
+            return row;
+        }
+        let menu = gio::Menu::new();
+        let first = gio::Menu::new();
+        if actions.promote {
+            first.append(Some("Make Moderator"), Some("participant.promote"));
+        }
+        if actions.demote {
+            first.append(Some("Remove as Moderator"), Some("participant.demote"));
+        }
+        if actions.set_permissions {
+            first.append(Some("Permissions…"), Some("participant.permissions"));
+        }
+        if actions.resend_invitation {
+            first.append(Some("Send Invitation Again"), Some("participant.resend"));
+        }
+        menu.append_section(None, &first);
+        let last = gio::Menu::new();
+        if actions.remove {
+            last.append(Some("Remove from Conversation"), Some("participant.remove"));
+        }
+        if actions.ban {
+            last.append(Some("Ban…"), Some("participant.ban"));
+        }
+        menu.append_section(None, &last);
+        let button = gtk::MenuButton::builder().icon_name("view-more-symbolic").tooltip_text("Participant Actions").menu_model(&menu).valign(gtk::Align::Center).css_classes(["flat"]).build();
+        row.add_suffix(&button);
+
+        let group = gio::SimpleActionGroup::new();
+        let attendee = participant.attendee_id;
+        let reload = {
+            let toolbar = toolbar.downgrade();
+            move |this: &Rc<Self>| {
+                if let Some(toolbar) = toolbar.upgrade() {
+                    this.load_participants(&toolbar);
+                }
+            }
+        };
+        let simple = |name: &str, work: Rc<dyn Fn(Client, String) -> Work>| {
+            let action = gio::SimpleAction::new(name, None);
+            let reload = reload.clone();
+            action.connect_activate(glib::clone!(
+                #[weak(rename_to = this)]
+                self,
+                move |_, _| {
+                    let future = work(this.client(), this.token.clone());
+                    this.act(future, reload.clone());
+                }
+            ));
+            group.add_action(&action);
+        };
+        simple("promote", Rc::new(move |client: Client, token: String| -> Work { Box::pin(async move { client.promote_moderator(&token, attendee).await }) }));
+        simple("demote", Rc::new(move |client: Client, token: String| -> Work { Box::pin(async move { client.demote_moderator(&token, attendee).await }) }));
+        simple("resend", Rc::new(move |client: Client, token: String| -> Work { Box::pin(async move { client.resend_invitations(&token, Some(attendee)).await }) }));
+        simple("remove", Rc::new(move |client: Client, token: String| -> Work { Box::pin(async move { client.remove_attendee(&token, attendee).await }) }));
+
+        let permissions = gio::SimpleAction::new("permissions", None);
+        let (name, current) = (participant.name().to_string(), participant.permissions);
+        permissions.connect_activate(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            #[strong]
+            reload,
+            move |_, _| {
+                let set = {
+                    let this = Rc::downgrade(&this);
+                    let reload = reload.clone();
+                    move |bits: Option<u32>| {
+                        let Some(this) = this.upgrade() else { return };
+                        let (client, token) = (this.client(), this.token.clone());
+                        // `None`: back to the conversation's defaults.
+                        let bits = bits.unwrap_or(permissions::DEFAULT);
+                        this.act(async move { client.set_attendee_permissions(&token, attendee, PermissionMethod::Set, bits).await }, reload.clone());
+                    }
+                };
+                let page = permissions_page("Permissions", &format!("What {name} may do here."), current, set);
+                this.navigation.push(&page);
+            }
+        ));
+        group.add_action(&permissions);
+
+        let ban = gio::SimpleAction::new("ban", None);
+        let (actor_type, actor_id, name) = (participant.actor_type.clone(), participant.actor_id.clone(), participant.name().to_string());
+        ban.connect_activate(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            #[strong]
+            reload,
+            move |_, _| {
+                let confirm = adw::AlertDialog::new(Some(&format!("Ban {name}?")), Some("They are removed and cannot join again until the ban is lifted."));
+                let note = gtk::Entry::builder().placeholder_text("Note for moderators (optional)").build();
+                confirm.set_extra_child(Some(&note));
+                confirm.add_responses(&[("cancel", "Cancel"), ("ban", "Ban")]);
+                confirm.set_response_appearance("ban", adw::ResponseAppearance::Destructive);
+                confirm.connect_response(Some("ban"), glib::clone!(
+                    #[weak]
+                    this,
+                    #[weak]
+                    note,
+                    #[strong]
+                    actor_type,
+                    #[strong]
+                    actor_id,
+                    #[strong]
+                    reload,
+                    move |_, _| {
+                        let (client, token, actor_type, actor_id, text) = (this.client(), this.token.clone(), actor_type.clone(), actor_id.clone(), note.text().to_string());
+                        this.act(async move { client.ban(&token, &actor_type, &actor_id, &text).await }, reload.clone());
+                    }
+                ));
+                confirm.present(this.parent().as_ref());
+            }
+        ));
+        group.add_action(&ban);
+        row.insert_action_group("participant", Some(&group));
+        row
+    }
+
+    // Shared items.
+
+    fn show_shared_items(self: &Rc<Self>) {
+        let toolbar = adw::ToolbarView::new();
+        toolbar.add_top_bar(&adw::HeaderBar::new());
+        toolbar.set_content(Some(&loading()));
+        let page = adw::NavigationPage::builder().title("Shared Items").tag("shared").child(&toolbar).build();
+        self.navigation.push(&page);
+        let (client, token) = (self.client(), self.token.clone());
+        tasks::run(async move { client.shared_overview(&token, OVERVIEW_LIMIT).await }, glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            #[weak]
+            toolbar,
+            move |result| {
+                let sections = match result {
+                    Ok(overview) => shared_items::sections(&overview),
+                    Err(error) => {
+                        toolbar.set_content(Some(&adw::StatusPage::builder().icon_name("dialog-error-symbolic").title("Cannot Show the Shared Items").description(glib::markup_escape_text(&error.to_string())).build()));
+                        return;
+                    }
+                };
+                if sections.is_empty() {
+                    toolbar.set_content(Some(&adw::StatusPage::builder().icon_name("folder-symbolic").title("Nothing Shared Yet").description("Pictures, files, links and polls shared here show up here.").build()));
+                    return;
+                }
+                let page = adw::PreferencesPage::new();
+                for section in sections {
+                    let group = adw::PreferencesGroup::builder().title(shared_items::title(section.kind)).build();
+                    if section.items.len() >= OVERVIEW_LIMIT as usize {
+                        let all = gtk::Button::builder().label("Show All").valign(gtk::Align::Center).css_classes(["flat"]).build();
+                        let kind = section.kind;
+                        all.connect_clicked(glib::clone!(
+                            #[weak]
+                            this,
+                            move |_| this.show_shared_kind(kind)
+                        ));
+                        group.set_header_suffix(Some(&all));
+                    }
+                    this.add_shared_items(&group, section.kind, Rc::new(section.items));
+                    page.add(&group);
+                }
+                toolbar.set_content(Some(&page));
+            }
+        ));
+    }
+
+    /// Every item of one kind, a page at a time.
+    fn show_shared_kind(self: &Rc<Self>, kind: SharedKind) {
+        let toolbar = adw::ToolbarView::new();
+        toolbar.add_top_bar(&adw::HeaderBar::new());
+        toolbar.set_content(Some(&loading()));
+        let page = adw::NavigationPage::builder().title(shared_items::title(kind)).child(&toolbar).build();
+        self.navigation.push(&page);
+        self.load_shared_kind(&toolbar, kind, Rc::new(Vec::new()), None);
+    }
+
+    fn load_shared_kind(self: &Rc<Self>, toolbar: &adw::ToolbarView, kind: SharedKind, known: Rc<Vec<Item>>, before: Option<i64>) {
+        let (client, token) = (self.client(), self.token.clone());
+        tasks::run(async move { client.shared_items(&token, kind, before, PAGE_LIMIT).await }, glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            #[weak]
+            toolbar,
+            move |result| {
+                let chat_page = match result {
+                    Ok(chat_page) => chat_page,
+                    Err(error) => return this.toast(&error.to_string()),
+                };
+                let more = chat_page.messages.len() >= PAGE_LIMIT as usize;
+                let oldest = chat_page.messages.iter().map(|message| message.id).min();
+                let mut items = (*known).clone();
+                items.extend(shared_items::items(kind, &chat_page.messages));
+                let items = Rc::new(items);
+                let page = adw::PreferencesPage::new();
+                let group = adw::PreferencesGroup::new();
+                this.add_shared_items(&group, kind, items.clone());
+                page.add(&group);
+                if let (true, Some(oldest)) = (more, oldest) {
+                    let load_more = adw::PreferencesGroup::new();
+                    let button = adw::ButtonRow::builder().title("Load More").build();
+                    button.connect_activated(glib::clone!(
+                        #[weak]
+                        this,
+                        #[weak]
+                        toolbar,
+                        #[strong]
+                        items,
+                        move |button| {
+                            button.set_sensitive(false);
+                            this.load_shared_kind(&toolbar, kind, items.clone(), Some(oldest));
+                        }
+                    ));
+                    load_more.add(&button);
+                    page.add(&load_more);
+                }
+                // Loading more keeps the place in the list.
+                let offset = toolbar.content().and_downcast::<adw::PreferencesPage>().filter(|_| before.is_some()).map(|old| scroll_offset(&old));
+                toolbar.set_content(Some(&page));
+                if let Some(offset) = offset {
+                    glib::idle_add_local_once(glib::clone!(
+                        #[weak]
+                        page,
+                        move || set_scroll_offset(&page, offset)
+                    ));
+                }
+            }
+        ));
+    }
+
+    /// One kind's items into a group: pictures and videos as a grid of thumbnails, the rest as rows.
+    fn add_shared_items(self: &Rc<Self>, group: &adw::PreferencesGroup, kind: SharedKind, items: Rc<Vec<Item>>) {
+        if kind == SharedKind::Media {
+            let grid = gtk::FlowBox::builder().homogeneous(true).min_children_per_line(3).max_children_per_line(6).selection_mode(gtk::SelectionMode::None).row_spacing(6).column_spacing(6).build();
+            for (index, item) in items.iter().enumerate() {
+                let Content::File(file) = &item.content else { continue };
+                grid.append(&self.thumbnail(file, items.clone(), index));
+            }
+            group.add(&grid);
+            return;
+        }
+        for item in items.iter() {
+            group.add(&self.shared_row(item));
+        }
+    }
+
+    fn thumbnail(self: &Rc<Self>, file: &vox_core::talk_api::rich::FileRef, items: Rc<Vec<Item>>, index: usize) -> gtk::Widget {
+        let picture = gtk::Picture::builder().content_fit(gtk::ContentFit::Cover).can_shrink(true).width_request(80).height_request(80).build();
+        let overlay = gtk::Overlay::builder().child(&picture).overflow(gtk::Overflow::Hidden).css_classes(["card"]).build();
+        if file.is_video() {
+            overlay.add_overlay(&gtk::Image::builder().icon_name("media-playback-start-symbolic").pixel_size(24).halign(gtk::Align::Center).valign(gtk::Align::Center).css_classes(["osd", "circular"]).build());
+        }
+        let button = gtk::Button::builder().child(&overlay).tooltip_text(&file.name).css_classes(["flat"]).build();
+        if file.preview_available {
+            let (client, id) = (self.client(), file.id.clone());
+            tasks::run(async move { client.file_preview(&id, 160, 160).await.ok() }, glib::clone!(
+                #[weak]
+                picture,
+                move |bytes: Option<Vec<u8>>| {
+                    if let Some(texture) = bytes.and_then(|bytes| util::texture(&bytes)) {
+                        picture.set_paintable(Some(&texture));
+                    }
+                }
+            ));
+        }
+        let file = file.clone();
+        button.connect_clicked(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |_| {
+                // A picture opens in the viewer, among the others shown; a video in the browser, as in the timeline.
+                let (set, start) = shared_items::pictures(&items, index);
+                match (start, this.view.upgrade()) {
+                    (Some(start), Some(view)) => crate::viewer::show_pictures(&view, set, start),
+                    _ => {
+                        if let Some(link) = &file.link {
+                            util::open_uri(link);
+                        }
+                    }
+                }
+            }
+        ));
+        button.upcast()
+    }
+
+    fn shared_row(self: &Rc<Self>, item: &Item) -> adw::ActionRow {
+        let byline = format!("{} · {}", item.author, util::short_time(item.timestamp));
+        let row = adw::ActionRow::builder().subtitle(glib::markup_escape_text(&byline)).title_lines(1).build();
+        match &item.content {
+            Content::File(file) => {
+                row.set_title(&glib::markup_escape_text(&file.name));
+                if let Some(size) = file.size {
+                    row.set_subtitle(&glib::markup_escape_text(&format!("{} · {byline}", util::file_size(size))));
+                }
+                row.add_prefix(&gtk::Image::from_gicon(&gio::content_type_get_symbolic_icon(&file.mimetype)));
+                let save = gtk::Button::builder().icon_name("document-save-symbolic").tooltip_text("Save As…").valign(gtk::Align::Center).css_classes(["flat"]).build();
+                let saved = file.clone();
+                save.connect_clicked(glib::clone!(
+                    #[weak(rename_to = this)]
+                    self,
+                    move |_| {
+                        if let Some(view) = this.view.upgrade() {
+                            crate::viewer::save_as(&view, &saved);
+                        }
+                    }
+                ));
+                row.add_suffix(&save);
+                if let Some(link) = file.link.clone() {
+                    row.set_tooltip_text(Some("Open in Browser"));
+                    row.set_activatable(true);
+                    row.connect_activated(move |_| util::open_uri(&link));
+                }
+            }
+            Content::Link { url, text } => {
+                row.set_title(&glib::markup_escape_text(url));
+                if text != url {
+                    row.set_subtitle(&glib::markup_escape_text(&format!("{} · {byline}", text.replace('\n', " "))));
+                    row.set_subtitle_lines(2);
+                }
+                row.add_prefix(&gtk::Image::from_icon_name("web-browser-symbolic"));
+                let url = url.clone();
+                row.set_activatable(true);
+                row.connect_activated(move |_| util::open_uri(&url));
+            }
+            Content::Poll { id, question } => {
+                row.set_title(&glib::markup_escape_text(question));
+                row.add_prefix(&gtk::Image::from_icon_name("view-list-bullet-symbolic"));
+                row.add_suffix(&gtk::Image::from_icon_name("go-next-symbolic"));
+                let id = *id;
+                row.set_activatable(true);
+                row.connect_activated(glib::clone!(
+                    #[weak(rename_to = this)]
+                    self,
+                    move |_| {
+                        if let Some(view) = this.view.upgrade() {
+                            view.open_poll(id);
+                        }
+                    }
+                ));
+            }
+            Content::Object { name, link } => {
+                row.set_title(&glib::markup_escape_text(name));
+                if let Some(link) = link.clone() {
+                    row.set_activatable(true);
+                    row.connect_activated(move |_| util::open_uri(&link));
+                }
+            }
+        }
+        row
+    }
+
+    // Settings.
+
+    fn settings_page(self: &Rc<Self>) -> adw::NavigationPage {
+        let conversation = self.conversation.borrow().clone();
+        let shape = Shape::of(&conversation);
+        let talk = self.session.talk();
+        let page = adw::PreferencesPage::new();
+
+        let general = adw::PreferencesGroup::builder().title("Conversation").build();
+        let mut has_general = false;
+        if shape.moderator && shape.is_group() {
+            let read_only = adw::SwitchRow::builder().title("Read-Only").subtitle("Nobody can write until it is turned off").build();
+            read_only.connect_active_notify(glib::clone!(
+                #[weak(rename_to = this)]
+                self,
+                move |row| {
+                    if this.filling.get() {
+                        return;
+                    }
+                    let (client, token, on) = (this.client(), this.token.clone(), row.is_active());
+                    this.act(async move { client.set_read_only(&token, on).await }, |_| {});
+                }
+            ));
+            general.add(&read_only);
+            has_general = true;
+            self.rows.borrow_mut().read_only = Some(read_only);
+        }
+        if shape.moderator && shape.has_people() && talk.has("message-expiration") {
+            let labels: Vec<&str> = EXPIRATIONS.iter().map(|(label, _)| *label).collect();
+            let expiration = adw::ComboRow::builder().title("Message Expiration").subtitle("Messages disappear after this long").model(&gtk::StringList::new(&labels)).build();
+            expiration.connect_selected_notify(glib::clone!(
+                #[weak(rename_to = this)]
+                self,
+                move |row| {
+                    if this.filling.get() {
+                        return;
+                    }
+                    let seconds = EXPIRATIONS.get(row.selected() as usize).map(|(_, seconds)| *seconds).unwrap_or(0);
+                    let (client, token) = (this.client(), this.token.clone());
+                    this.act(async move { client.set_message_expiration(&token, seconds).await }, |_| {});
+                }
+            ));
+            general.add(&expiration);
+            has_general = true;
+            self.rows.borrow_mut().expiration = Some(expiration);
+        }
+        if shape.moderator && shape.is_group() && talk.has("webinary-lobby") {
+            let lobby = adw::SwitchRow::builder().title("Lobby").subtitle("Only moderators can chat and call until it is turned off").build();
+            lobby.connect_active_notify(glib::clone!(
+                #[weak(rename_to = this)]
+                self,
+                move |row| {
+                    if this.filling.get() {
+                        return;
+                    }
+                    let (client, token, on) = (this.client(), this.token.clone(), row.is_active());
+                    this.act(async move { client.set_lobby(&token, on, None).await }, |_| {});
+                }
+            ));
+            general.add(&lobby);
+            has_general = true;
+            self.rows.borrow_mut().lobby = Some(lobby);
+        }
+        if shape.moderator && shape.is_group() && talk.has("mention-permissions") {
+            let mentions = adw::SwitchRow::builder().title("Only Moderators Mention Everyone").subtitle("Others cannot write @all").build();
+            mentions.connect_active_notify(glib::clone!(
+                #[weak(rename_to = this)]
+                self,
+                move |row| {
+                    if this.filling.get() {
+                        return;
+                    }
+                    let (client, token, on) = (this.client(), this.token.clone(), row.is_active());
+                    this.act(async move { client.set_mention_permissions(&token, on).await }, |_| {});
+                }
+            ));
+            general.add(&mentions);
+            has_general = true;
+            self.rows.borrow_mut().mentions = Some(mentions);
+        }
+        if shape.moderator && shape.is_group() {
+            let defaults = navigation_row("Permissions", "channel-secure-symbolic");
+            defaults.set_subtitle("What participants may do");
+            defaults.connect_activated(glib::clone!(
+                #[weak(rename_to = this)]
+                self,
+                move |_| {
+                    let current = this.conversation.borrow().default_permissions;
+                    // The server's default lets everyone do everything.
+                    let current = if current == permissions::DEFAULT { PERMISSIONS.iter().fold(permissions::REACT, |bits, (bit, _)| bits | bit) } else { current };
+                    let set = {
+                        let this = Rc::downgrade(&this);
+                        move |bits: Option<u32>| {
+                            let Some(this) = this.upgrade() else { return };
+                            let (client, token) = (this.client(), this.token.clone());
+                            let bits = bits.unwrap_or(permissions::DEFAULT);
+                            this.act(async move { client.set_default_permissions(&token, bits).await }, |_| {});
+                        }
+                    };
+                    let page = permissions_page("Permissions", "What participants may do here, unless a moderator sets their own.", current, set);
+                    this.navigation.push(&page);
+                }
+            ));
+            general.add(&defaults);
+            has_general = true;
+        }
+        if has_general {
+            page.add(&general);
+        }
+
+        if shape.can_leave || shape.can_delete {
+            let danger = adw::PreferencesGroup::new();
+            if shape.can_leave {
+                let leave = util::button_row(adw::ButtonRow::builder().title("Leave Conversation").build(), "destructive-action");
+                leave.connect_activated(glib::clone!(
+                    #[weak(rename_to = this)]
+                    self,
+                    move |_| this.confirm("Leave Conversation?", "You can only come back if someone adds you, or it is open to join.", "Leave", |client: Client, token: String| -> Work { Box::pin(async move { client.remove_self(&token).await }) })
+                ));
+                danger.add(&leave);
+            }
+            if shape.can_delete {
+                let delete = util::button_row(adw::ButtonRow::builder().title("Delete Conversation").build(), "destructive-action");
+                delete.connect_activated(glib::clone!(
+                    #[weak(rename_to = this)]
+                    self,
+                    move |_| this.confirm("Delete Conversation?", "It is deleted for everyone, with its messages.", "Delete", |client: Client, token: String| -> Work { Box::pin(async move { client.delete_conversation(&token).await }) })
+                ));
+                danger.add(&delete);
+            }
+            page.add(&danger);
+        }
+        if !has_general && !(shape.can_leave || shape.can_delete) {
+            let empty = adw::StatusPage::builder().icon_name("emblem-system-symbolic").title("No Settings").description("Moderators change this conversation's settings.").build();
+            let toolbar = adw::ToolbarView::new();
+            toolbar.add_top_bar(&adw::HeaderBar::new());
+            toolbar.set_content(Some(&empty));
+            return adw::NavigationPage::builder().title("Settings").tag("settings").child(&toolbar).build();
+        }
+        let navigation_page = navigation_page("Settings", "settings", &page);
+        // Rows built now show the conversation as it is.
+        self.fill();
+        navigation_page
+    }
+
+    /// Asks before something that cannot be undone (leaving, deleting), then does it and fetches the whole list, so
+    /// the conversation goes from it.
+    fn confirm(self: &Rc<Self>, heading: &str, body: &str, verb: &str, work: impl FnOnce(Client, String) -> Work + 'static) {
+        let dialog = adw::AlertDialog::new(Some(heading), Some(body));
+        dialog.add_responses(&[("cancel", "Cancel"), ("confirm", verb)]);
+        dialog.set_response_appearance("confirm", adw::ResponseAppearance::Destructive);
+        let work = RefCell::new(Some(work));
+        dialog.connect_response(Some("confirm"), glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |_, _| {
+                let Some(work) = work.borrow_mut().take() else { return };
+                let future = work(this.client(), this.token.clone());
+                tasks::run(future, glib::clone!(
+                    #[weak]
+                    this,
+                    move |result| {
+                        if let Err(error) = result {
+                            this.toast(&error.to_string());
+                        }
+                        if let Some(window) = this.window.upgrade() {
+                            window.refresh_fully();
+                        }
+                    }
+                ));
+            }
+        ));
+        dialog.present(self.parent().as_ref());
+    }
+}
+
+/// The Add People page: the people picker (`people_picker.rs`), each pick added at once and said in a toast on the
+/// page, which stays for the next; the account and those already in are not offered. `added` follows each addition
+/// (the participants shown again).
+fn add_people_page(session: &Session, token: &str, participants: &[Participant], added: impl Fn() + 'static) -> adw::NavigationPage {
+    let client = session.client.clone();
+    let picker = PeoplePicker::new(client.clone(), &session.talk(), Options { item: token.to_string(), mode: Mode::AddAtOnce, suggest_when_empty: false, fill: false });
+    picker.hide_person(ParticipantSource::Users, &session.account.user_id);
+    for participant in participants {
+        if let Some(source) = ParticipantSource::from_actor_type(&participant.actor_type) {
+            // An email guest's id is a hash; the address is what the picker offers.
+            let id = participant.invited_actor_id.as_deref().filter(|_| source == ParticipantSource::Emails).unwrap_or(&participant.actor_id);
+            picker.hide_person(source, id);
+        }
+    }
+    let page = adw::PreferencesPage::new();
+    let group = adw::PreferencesGroup::new();
+    group.add(&picker.widget());
+    page.add(&group);
+    let navigation_page = navigation_page("Add People", "add-people", &page);
+    let (token, added) = (token.to_string(), Rc::new(added));
+    picker.connect_picked(glib::clone!(
+        #[weak]
+        navigation_page,
+        move |person| {
+            let (client, token, added, name) = (client.clone(), token.clone(), added.clone(), person.name.clone());
+            tasks::run(async move { client.add_participant(&token, &person.id, person.source).await }, glib::clone!(
+                #[weak]
+                navigation_page,
+                move |result| {
+                    let said = match result {
+                        Ok(_) => format!("{name} added"),
+                        Err(error) => format!("Could not add {name}: {error}"),
+                    };
+                    if let Some(overlay) = navigation_page.child().and_downcast::<adw::ToastOverlay>() {
+                        overlay.add_toast(adw::Toast::new(&said));
+                    }
+                    added();
+                }
+            ));
+        }
+    ));
+    // Opened to find someone: the search takes the focus. The picker's handlers hold it weakly, so the page keeps it
+    // while it lives.
+    navigation_page.connect_shown(move |_| picker.start());
+    navigation_page
+}
+
+/// A page that sets permissions: a switch for each, applied as it is turned, and Reset to Default. `set` gets the
+/// new bits, or `None` to go back to the defaults. Bits the page does not show are kept.
+fn permissions_page(title: &str, description: &str, current: u32, set: impl Fn(Option<u32>) + 'static) -> adw::NavigationPage {
+    let set = Rc::new(set);
+    let bits = Rc::new(Cell::new(current & !permissions::CUSTOM));
+    let page = adw::PreferencesPage::new();
+    let group = adw::PreferencesGroup::builder().description(description).build();
+    for (bit, label) in PERMISSIONS {
+        let row = adw::SwitchRow::builder().title(label).active(current & bit != 0).build();
+        row.connect_active_notify(glib::clone!(
+            #[strong]
+            bits,
+            #[strong]
+            set,
+            move |row| {
+                let changed = if row.is_active() { bits.get() | bit } else { bits.get() & !bit };
+                if changed != bits.get() {
+                    bits.set(changed);
+                    set(Some(changed));
+                }
+            }
+        ));
+        group.add(&row);
+    }
+    page.add(&group);
+    let reset_group = adw::PreferencesGroup::new();
+    let reset = adw::ButtonRow::builder().title("Reset to Default").build();
+    reset.connect_activated(move |row| {
+        set(None);
+        // What the defaults are shows on the page of the person, or of the conversation, when it opens again.
+        if let Some(navigation) = row.ancestor(adw::NavigationView::static_type()).and_downcast::<adw::NavigationView>() {
+            navigation.pop();
+        }
+    });
+    reset_group.add(&reset);
+    page.add(&reset_group);
+    navigation_page(title, "permissions", &page)
+}
+
+fn navigation_row(title: &str, icon: &str) -> adw::ActionRow {
+    let row = adw::ActionRow::builder().title(title).activatable(true).build();
+    row.add_prefix(&gtk::Image::from_icon_name(icon));
+    row.add_suffix(&gtk::Image::from_icon_name("go-next-symbolic"));
+    row
+}
+
+fn navigation_page(title: &str, tag: &str, content: &impl IsA<gtk::Widget>) -> adw::NavigationPage {
+    navigation_page_with(title, tag, content, |_| {})
+}
+
+/// A page with a header bar (`header` adds to it) over `content`, in a toast overlay for the page's own messages.
+fn navigation_page_with(title: &str, tag: &str, content: &impl IsA<gtk::Widget>, header: impl FnOnce(&adw::HeaderBar)) -> adw::NavigationPage {
+    let bar = adw::HeaderBar::new();
+    header(&bar);
+    let toolbar = adw::ToolbarView::new();
+    toolbar.add_top_bar(&bar);
+    toolbar.set_content(Some(content));
+    let toasts = adw::ToastOverlay::new();
+    toasts.set_child(Some(&toolbar));
+    adw::NavigationPage::builder().title(title).tag(tag).child(&toasts).build()
+}
+
+fn loading() -> gtk::Widget {
+    adw::Spinner::builder().width_request(32).height_request(32).halign(gtk::Align::Center).valign(gtk::Align::Center).build().upcast()
+}
+
+/// "5 people · 2 online".
+fn participant_count(participants: &[Participant]) -> String {
+    let people = if participants.len() == 1 { "1 person".to_string() } else { format!("{} people", participants.len()) };
+    format!("{people} · {} online", vox_core::participants::online_count(participants))
+}
+
+/// A participant's line under the name: role, status or status message, and whether they are in the call.
+fn participant_details(participant: &Participant) -> String {
+    let mut details = Vec::new();
+    match participant.participant_type {
+        vox_core::talk_api::conversations::ParticipantType::Owner => details.push("Owner".to_string()),
+        kind if kind.is_moderator() => details.push("Moderator".to_string()),
+        _ if participant.is_guest() => details.push("Guest".to_string()),
+        _ => {}
+    }
+    if participant.is_collective() {
+        details.push(if participant.actor_type == "groups" { "Group".to_string() } else { "Team".to_string() });
+    }
+    if let Some(message) = participant.status_message.as_ref().filter(|message| !message.is_empty()) {
+        let icon = participant.status_icon.as_deref().unwrap_or_default();
+        details.push(format!("{icon} {message}").trim().to_string());
+    } else if let Some(status) = participant.status.as_deref() {
+        let word = match status {
+            "online" => "Online",
+            "away" => "Away",
+            "busy" => "Busy",
+            "dnd" => "Do not disturb",
+            _ => "",
+        };
+        if !word.is_empty() {
+            details.push(word.to_string());
+        }
+    }
+    if participant.in_call() {
+        details.push("In the call".to_string());
+    }
+    details.join(" · ")
+}
+
+fn scroll_offset(page: &adw::PreferencesPage) -> f64 {
+    scrolled_in(page.upcast_ref()).map_or(0.0, |scrolled| scrolled.vadjustment().value())
+}
+
+fn set_scroll_offset(page: &adw::PreferencesPage, offset: f64) {
+    if let Some(scrolled) = scrolled_in(page.upcast_ref()) {
+        scrolled.vadjustment().set_value(offset);
+    }
+}
+
+/// The scrolled window inside a preferences page (its own, which it does not expose).
+fn scrolled_in(widget: &gtk::Widget) -> Option<gtk::ScrolledWindow> {
+    let mut child = widget.first_child();
+    while let Some(current) = child {
+        if let Some(scrolled) = current.downcast_ref::<gtk::ScrolledWindow>() {
+            return Some(scrolled.clone());
+        }
+        if let Some(found) = scrolled_in(&current) {
+            return Some(found);
+        }
+        child = current.next_sibling();
+    }
+    None
+}

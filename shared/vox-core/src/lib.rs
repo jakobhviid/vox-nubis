@@ -13,6 +13,7 @@
 //! - [`breakout`]: a conversation's breakout rooms: who is where, the moderator's draft, and calls that follow the
 //!   rooms opening and closing.
 //! - [`pictures`]: large pictures made smaller before they are sent.
+//! - [`shared_items`]: a conversation's shared items in sections by kind: pictures, files, links, polls and the rest.
 //! - [`pins`], [`threads`], [`polls`]: pinned messages and the banner, a conversation's threads, and a poll's state.
 //! - [`notifications`]: which notifications alert, which are withdrawn, and which to dismiss when read.
 //! - [`user_status`]: statuses as shown: cleared messages dropped, predefined ones filled in, their clear times.
@@ -34,6 +35,7 @@ pub mod pins;
 pub mod polls;
 pub mod product;
 pub mod session;
+pub mod shared_items;
 pub mod sounds;
 pub mod threads;
 pub mod timeline;

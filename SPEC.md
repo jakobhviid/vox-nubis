@@ -79,7 +79,7 @@ DESIGN.md, "The GNOME interface", has the look; this is the behaviour.
   ends a reply or an edit. A right click (or long press) on Send offers Send in an Hour and Send Tomorrow at
   9:00: Talk sends the message then; if scheduling fails, the text stays in the composer. Scheduled Messages, in the
   conversation menu, lists them with Cancel. `@` and letters show the mention suggestions (Tab or Enter picks one). Files are attached
-  with the button or by dropping them on the conversation: a file is streamed from disk when its turn comes, in
+  with the attach button's File… (or Ctrl+O) or by dropping them on the conversation: a file is streamed from disk when its turn comes, in
   10 MiB chunks when large, with a progress bar on its row. The draft, with the message it replies to, is kept per
   conversation in `$XDG_DATA_HOME/vox-nubis/<account>/drafts/`, and unsent messages in `.../outbox/` (written before
   anything is sent, the message on its way marked as sending, so a crash brings it back unconfirmed), so both survive
@@ -102,12 +102,20 @@ DESIGN.md, "The GNOME interface", has the look; this is the behaviour.
   each; someone who cannot be added is said, and the rest are added. New Group Without People makes a named group
   alone. Join an Open Conversation (where the server has `listable-rooms`) lists the conversations open to the account
   and joins one for good. The new or joined conversation opens.
-- **The conversation menu:** Participants; Conversation Settings (for moderators: name, description, read-only,
-  message expiration, adding participants through the people search and removing them, deleting it); Threads (where the server has them: the recent threads, each opening its messages with a field to reply in
-  it); Search in Conversation (Nextcloud's search:
-  a hit already loaded scrolls into view and is highlighted, an older one opens in Talk's web app); New Poll;
-  Breakout Rooms (for moderators of a group or public conversation that is not a breakout room, where the server has
-  them on); Mark as Unread; favourites.
+- **The conversation menu,** in sections: Conversation Details and Find in Conversation (Nextcloud's search: a hit
+  already loaded scrolls into view and is highlighted, an older one opens in Talk's web app); Threads (where the
+  server has them: the recent threads, each opening its messages with a field to reply in it) and Scheduled
+  Messages; Breakout Rooms (for moderators of a group or public conversation that is not a breakout room, where the
+  server has them on); Mark as Unread and favourites. A new poll comes from the attach button's Poll….
+- **The conversation's details,** a panel beside it (the details button, the menu, or F9): its avatar, name and
+  description, which moderators of a group or public conversation edit on a page saved by Save; the account's
+  notifications for it (messages: all, mentions only, or off; calls ringing or not), as the server has them;
+  Participants (below, "Participants"); Shared Items, the newest of each kind with every item of a kind a page of
+  50 at a time (pictures open in the viewer, files are saved, links and polls open); and Settings, for moderators of
+  a group or public conversation (read-only, message expiration, the lobby, `@all` for moderators only, and what
+  participants may do), with Leave Conversation (where Talk allows it) and Delete Conversation (where it is the
+  account's to delete), each asked first. A setting changes on the server as it is turned, and the panel follows the
+  conversation list.
 - **Polls** show as a card; it opens the poll, to vote (one or several choices, as the poll allows) and to see the
   results when Talk shows them (to voters in a public poll, to everyone once it ends); its author and moderators
   can end it. A new poll has a question, two or more options, one or several choices, and results shown as votes
@@ -260,7 +268,10 @@ hidden system messages (edits, reactions, deletions) do not count.
   then online, away, busy, do not disturb, offline; then by name, ignoring case.
 - Only moderators are offered actions, never on themselves: promote members and guests, demote moderators, remove
   anyone but an owner, set a member's or guest's permissions, ban a member or guest (where the server has `ban-v1`),
-  send an email guest's invitation again. Groups and teams can only be removed.
+  send an email guest's invitation again. Groups and teams can only be removed. A person's permissions are set
+  whole (each permission shown, the rest kept as they were), or reset to the conversation's defaults.
+- Moderators add people through the people search (as New Conversation finds them; those already in are not
+  offered), each added as it is picked, and see who is banned, with Unban.
 
 ### Choosing people
 

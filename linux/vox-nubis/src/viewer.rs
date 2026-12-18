@@ -1,6 +1,7 @@
 //! Pictures large, and files saved (DESIGN.md, "The picture viewer"): a picture opens in a dialog, large, with the
-//! conversation's other pictures (those loaded, in the timeline's order) a click or an arrow key away; Save As
-//! downloads a file (over WebDAV, from the account's own files) to where the person picks.
+//! conversation's other pictures (those loaded, in the timeline's order, or the shared pictures from the details
+//! panel) a click or an arrow key away; Save As downloads a file (over WebDAV, from the account's own files) to
+//! where the person picks.
 
 use crate::conversation::ConversationView;
 use crate::message::Item;
@@ -35,6 +36,14 @@ pub fn show(view: &Rc<ConversationView>, message_id: i64, file: &FileRef) {
         Some(start) => (set, start),
         None => (vec![file.clone()], 0),
     };
+    show_pictures(view, set, start);
+}
+
+/// Shows the pictures of `set` large, from the one at `start`: a conversation's shared pictures, say.
+pub fn show_pictures(view: &Rc<ConversationView>, set: Vec<FileRef>, start: usize) {
+    if start >= set.len() {
+        return;
+    }
     let parent = view.widget().root().and_downcast::<gtk::Window>();
     let (width, height) = parent.as_ref().map_or((900, 700), |window| (window.width(), window.height()));
 
