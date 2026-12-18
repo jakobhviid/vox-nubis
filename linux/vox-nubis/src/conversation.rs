@@ -130,12 +130,19 @@ pub struct ConversationView {
 }
 
 /// The chat's signaling session, for typing: this client's session and the others in the conversation.
-#[derive(Default)]
 struct Signaling {
     own: Option<String>,
     sessions: Vec<(String, String)>,
     /// With the HPB, messages go over its connection rather than Talk's internal signaling.
     hpb: Option<vox_core::talk_api::hpb::HpbSender>,
+    /// Whether the person is looking: the window is the active one (`session_state`).
+    looking: bool,
+}
+
+impl Default for Signaling {
+    fn default() -> Self {
+        Self { own: None, sessions: Vec::new(), hpb: None, looking: true }
+    }
 }
 
 impl ConversationView {
@@ -196,6 +203,28 @@ impl ConversationView {
             signaling: Arc::new(Mutex::new(Signaling::default())),
             typing_client: session_client_fresh.clone(),
         });
+        if this.session.talk().has("session-state") {
+            // Clones of the signaling client share its cookies, and so its Nextcloud session and Talk session.
+            tasks::runtime().spawn(session_state(session_client_fresh.clone(), this.token.clone(), this.alive.clone(), this.signaling.clone()));
+            let window = window.window.clone();
+            this.signaling.lock().expect("not poisoned").looking = window.is_visible() && !window.is_suspended();
+            let follow = glib::clone!(
+                #[weak]
+                this,
+                move |window: &adw::ApplicationWindow| {
+                    // As a browser tab counts as looked at while it shows: minimised, hidden or closed into the
+                    // background, the window is not.
+                    this.signaling.lock().expect("not poisoned").looking = window.is_visible() && !window.is_suspended();
+                }
+            );
+            let handlers = RefCell::new(vec![window.connect_suspended_notify(follow.clone()), window.connect_visible_notify(follow)]);
+            // The window outlives the view: its handlers go with the view.
+            this.root.connect_destroy(move |_| {
+                for handler in handlers.take() {
+                    window.disconnect(handler);
+                }
+            });
+        }
         tasks::runtime().spawn(typing_signaling(session_client_fresh, this.token.clone(), this.alive.clone(), this.signaling.clone(), updates.clone()));
         glib::timeout_add_seconds_local(2, glib::clone!(
             #[weak]
@@ -1741,6 +1770,32 @@ async fn typing_signaling(
         }
     }
     let _ = client.leave_conversation(&token).await;
+}
+
+/// Keeps the signaling session's state (`set_session_state`) to whether the person is looking: inactive while the
+/// window is minimised or hidden, so Talk notifies them (on their phone too) as it does for a hidden browser
+/// tab. Each session the signaling joins starts active, and is told again.
+async fn session_state(client: vox_core::talk_api::Client, token: String, alive: Arc<AtomicBool>, shared: Arc<Mutex<Signaling>>) {
+    let mut told: Option<(String, bool)> = None;
+    while alive.load(Ordering::Relaxed) {
+        let wanted = {
+            let shared = shared.lock().expect("not poisoned");
+            shared.own.clone().map(|session| (session, shared.looking))
+        };
+        match wanted {
+            Some(wanted) if told.as_ref() != Some(&wanted) => {
+                // A new session starts active: nothing to say until the person looks away.
+                let fresh = told.as_ref().is_none_or(|(session, _)| *session != wanted.0);
+                if (fresh && wanted.1) || client.set_session_state(&token, wanted.1).await.is_ok() {
+                    told = Some(wanted);
+                } else {
+                    tokio::time::sleep(Duration::from_secs(10)).await;
+                }
+            }
+            _ => {}
+        }
+        tokio::time::sleep(Duration::from_secs(1)).await;
+    }
 }
 
 /// The same over the HPB: its room's joins and leaves say who is there, and typing travels over its connection.

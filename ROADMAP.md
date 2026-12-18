@@ -62,10 +62,8 @@ Still open:
 - Notifications and calls while the window is closed: the Background portal, or a separate service as Verso's tray
   has.
 - What Talk's desktop app has that people notice every day: sounds for messages and calls, each to play always,
-  never, or unless one's status is do not disturb (the incoming call's too); telling the server the window is hidden
-  (`participants/state`), so it notifies as it does for a hidden browser tab; trusting a self-signed server
-  certificate once its fingerprint is confirmed; starting at login in the background (the Background portal);
-  consecutive files from one person shown as one group; pictures made smaller before they are sent.
+  never, or unless one's status is do not disturb (the incoming call's too); trusting a self-signed server
+  certificate once its fingerprint is confirmed; starting at login in the background (the Background portal).
 - Translations and packaging (First release).
 - A setting to choose the app icon with the tile or without it (DESIGN.md, "The icon"), as Verso's Preferences choose
   its looks: both are drawn.

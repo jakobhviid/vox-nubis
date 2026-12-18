@@ -198,3 +198,43 @@ async fn talk_settings_are_set() {
     carol.set_talk_setting(TalkSetting::TypingPrivacyPrivate(false)).await.unwrap();
     assert!(!carol.capabilities().await.unwrap().talk.unwrap().chat.typing_privacy_private);
 }
+
+#[tokio::test]
+#[ignore]
+async fn a_session_says_whether_the_person_is_looking() {
+    use talk_api::chat::SendMessage;
+    use talk_api::notifications::NotificationsPage;
+    let (alice, bob) = (client("alice"), client("bob"));
+    let token = group_with(&alice, "Session state", &["bob"]).await;
+    alice.set_notification_level(&token, NotificationLevel::Always).await.unwrap();
+    // Its own cookies, as the window's signaling session has: the state belongs to the session joined with them.
+    let signaling = alice.fresh_session();
+    signaling.join_conversation(&token, true).await.unwrap();
+    let notified = |marker: String| {
+        let alice = alice.clone();
+        let token = token.clone();
+        async move {
+            for _ in 0..10 {
+                if let NotificationsPage::Changed { notifications, .. } = alice.notifications(None).await.unwrap() {
+                    if notifications.iter().any(|notification| notification.object_id.starts_with(&token) && notification.message.contains(&marker)) {
+                        return true;
+                    }
+                }
+                tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+            }
+            false
+        }
+    };
+    // Looking: Talk does not notify the account of the message.
+    let seen = format!("seen {}", reference());
+    bob.send_message(&token, &SendMessage { message: seen.clone(), ..Default::default() }).await.unwrap();
+    assert!(!notified(seen).await, "notified while looking");
+    // Looking away: it does.
+    signaling.set_session_state(&token, false).await.unwrap();
+    let missed = format!("missed {}", reference());
+    bob.send_message(&token, &SendMessage { message: missed.clone(), ..Default::default() }).await.unwrap();
+    assert!(notified(missed).await, "not notified while looking away");
+    signaling.set_session_state(&token, true).await.unwrap();
+    signaling.leave_conversation(&token).await.unwrap();
+    alice.delete_conversation(&token).await.unwrap();
+}

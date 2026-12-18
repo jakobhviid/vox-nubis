@@ -228,6 +228,9 @@ hidden system messages (edits, reactions, deletions) do not count.
   person is looking at. Two notifications about the same message alert once.
 - A notification dismissed elsewhere is withdrawn from the desktop.
 - Reading a conversation dismisses its notifications on the server.
+- While a conversation is open, its session tells the server whether the person is looking (`session-state`):
+  inactive while the window is minimised, hidden or closed into the background, active while it shows, as a browser
+  tab counts. Talk does not notify an account of messages in a conversation it is looking at, on any device.
 
 ### Statuses
 

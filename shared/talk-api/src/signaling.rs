@@ -51,6 +51,17 @@ impl Client {
         ocs::send::<serde_json::Value>(request, "leaving the conversation").await.map(|_| ())
     }
 
+    /// Says whether the person is looking at the conversation this client's session joined (`session-state`): while
+    /// its only sessions there are inactive, Talk notifies the account of new messages as if it were away, on its
+    /// other devices too. Joining starts a session active.
+    pub async fn set_session_state(&self, token: &str, active: bool) -> Result<()> {
+        self.require_credentials("the session's state")?;
+        let request = self
+            .request(reqwest::Method::PUT, &format!("{V4}/room/{token}/participants/state"))?
+            .json(&serde_json::json!({ "state": u8::from(active) }));
+        ocs::send::<serde_json::Value>(request, "the session's state").await.map(|_| ())
+    }
+
     /// How to signal in this conversation: internal or the HPB, and the STUN and TURN servers.
     pub async fn signaling_settings(&self, token: &str) -> Result<SignalingSettings> {
         let request = self.request(reqwest::Method::GET, &format!("{V3}/signaling/settings"))?.query(&[("token", token)]);
