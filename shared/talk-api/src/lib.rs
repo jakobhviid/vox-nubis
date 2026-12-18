@@ -20,6 +20,7 @@
 //! - [`references`]: link previews, resolved by the server.
 //! - [`search`]: finding messages through Nextcloud's unified search.
 //! - [`notifications`], [`user_status`]: Nextcloud's notifications, and users' statuses.
+//! - [`push`]: Client Push (`notify_push`), the WebSocket on which the server says that something changed.
 //! - [`signaling`]: calls: the conversation session, the call API, signaling settings, the internal signaling and
 //!   the messages participants exchange; [`hpb`]: the High Performance Backend's WebSocket.
 
@@ -33,6 +34,7 @@ pub mod notifications;
 mod ocs;
 pub mod participants;
 pub mod polls;
+pub mod push;
 pub mod reactions;
 pub mod references;
 pub mod reminders;

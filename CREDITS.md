@@ -19,6 +19,8 @@ These are read to learn how Talk's API and signaling behave. Their licenses diff
 - **[Nextcloud Talk Desktop](https://github.com/nextcloud/talk-desktop)** (AGPL-3.0), the official desktop client.
 - **[nextcloud-spreed-signaling](https://github.com/strukturag/nextcloud-spreed-signaling)** by struktur AG
   (AGPL-3.0), the High Performance Backend's signaling server and its protocol documentation.
+- **[Client Push](https://github.com/nextcloud/notify_push)** (`notify_push`, AGPL-3.0), Nextcloud's push server and
+  its documentation for clients.
 
 ## Libraries
 
@@ -37,6 +39,7 @@ These are read to learn how Talk's API and signaling behave. Their licenses diff
 - **[gtk-rs](https://gtk-rs.org)** (MIT): GTK 4 and libadwaita for Rust.
 - **[oo7](https://github.com/bilelmoussaoui/oo7)** (MIT): the keyring. **[ashpd](https://github.com/bilelmoussaoui/ashpd)**
   (MIT): the ScreenCast portal.
-- **[tokio-tungstenite](https://github.com/snapview/tokio-tungstenite)** (MIT): the HPB's WebSocket.
+- **[tokio-tungstenite](https://github.com/snapview/tokio-tungstenite)** (MIT): the HPB's and Client Push's
+  WebSockets.
 - The other Rust crates we depend on are listed with their licenses in `Cargo.lock`'s dependency tree; a generated
   list comes with the first release.

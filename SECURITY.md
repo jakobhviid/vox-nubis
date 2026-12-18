@@ -25,5 +25,7 @@ Problems in Nextcloud or Talk themselves belong to Nextcloud: [its security poli
 
 ## Where it connects
 
-Only to the Nextcloud server you sign in to, and the signaling and TURN servers that server names for calls. No
-analytics, no crash reporting, no other servers.
+Only to the Nextcloud server you sign in to, the Client Push server it names (Nextcloud's `notify_push`, when it
+has it), and the signaling and TURN servers it names for calls. No analytics, no crash reporting, no other servers.
+The app password goes to the push server only where the server offers no single-use token, and then only to a push
+server on the server's own host.

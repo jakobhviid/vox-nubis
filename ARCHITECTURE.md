@@ -37,8 +37,8 @@ the same Rust the Linux window does, so the two behave alike and a fix lands onc
 
 | Crate | Runs on | Kind | Holds |
 |---|---|---|---|
-| `talk-api` | every platform | lib | The Nextcloud client: sign-in, Talk's OCS endpoints (conversations, chat, participants and the rest, "Chat"), files over WebDAV, call signaling (internal) and the High Performance Backend's WebSocket ("Calls") |
-| `vox-core` | every platform | lib | The model the apps share: the account and sign-in flow, the conversation list and its order, the message timeline, drafts and the send queue (PRINCIPLES.md, 1), participants, pins, threads, polls, notifications, statuses, the product's names and notice (`product`) |
+| `talk-api` | every platform | lib | The Nextcloud client: sign-in, Talk's OCS endpoints (conversations, chat, participants and the rest, "Chat"), files over WebDAV, Client Push's WebSocket ("Chat"), call signaling (internal) and the High Performance Backend's WebSocket ("Calls") |
+| `vox-core` | every platform | lib | The model the apps share: the account and sign-in flow, the conversation list and its order, the message timeline, drafts and the send queue (PRINCIPLES.md, 1), participants, pins, threads, polls, notifications, when to fetch them (`updates`), statuses, the product's names and notice (`product`) |
 | `vox-call` | every platform | lib | Calls: the controller, the WebRTC engine (webrtc-rs), the audio pipeline (RNNoise or Google's audio processing module, Opus) and VP8 video ("Calls") |
 | `vox-nubis` | Linux (GNOME) | bin | The window, GTK 4 and libadwaita over `vox-core` |
 
@@ -58,7 +58,7 @@ through uniffi), and on Linux, if the window and a background part need splittin
 
 | Area | Crates |
 |---|---|
-| Core | `reqwest` (rustls with the system's root certificates, no OpenSSL; `multipart` for a conversation's picture), `serde`, `thiserror`, `url`, `tokio` (timers, and the I/O traits streamed files go through), `getrandom` (reference ids); next a WebSocket client for the HPB |
+| Core | `reqwest` (rustls with the system's root certificates, no OpenSSL; `multipart` for a conversation's picture), `serde`, `thiserror`, `url`, `tokio` (timers, channels, and the I/O traits streamed files go through), `tokio-tungstenite` (Client Push's WebSocket), `getrandom` (reference ids) |
 | Calls | `webrtc` and `rtc` (webrtc-rs 0.21), `tokio-tungstenite` (the HPB), `opus` (libopus), `nnnoiseless`, `libvpx-native-sys` (libvpx), and with `apm` `webrtc-audio-processing` |
 | Window | `gtk4`, `libadwaita` |
 | Mac bridge (to come) | `uniffi` |
@@ -100,12 +100,14 @@ turns it into what the apps show, as state machines with no network in them, so 
 | `talk_api::references` | Link previews, resolved by the server |
 | `talk_api::search` | Messages found through Nextcloud's unified search (`talk-message`) |
 | `talk_api::notifications`, `user_status` | Nextcloud's notifications (with their ETag), dismissing one or all; one's own status and message, the predefined ones, others' statuses, the heartbeat |
+| `talk_api::push` | Client Push (`notify_push`): its endpoints from the capabilities, the WebSocket and its handshake, its events, and a listener that connects again with a backoff |
 | `vox_core::conversations` | The list kept by token, its order, full and incremental refreshes, what a refresh removed, unread totals |
 | `vox_core::timeline` | One conversation's messages and outbox, merged: the rules below; its pinned messages and a thread's messages among those loaded |
 | `vox_core::session` | A timeline driven against the server: loading, waiting, the outbox sent in order, attachments and voice messages, edits, reactions, pins, clearing, read marker, previews |
 | `vox_core::participants` | The participants in the apps' order, and what the account may do to each |
 | `vox_core::pins`, `threads`, `polls` | The pinned list and the banner, a conversation's threads kept current, a poll's results and whether a choice is valid |
 | `vox_core::notifications` | Which notifications alert, which are withdrawn, and which to dismiss when a conversation is read |
+| `vox_core::updates` | When to fetch the conversation list and the notifications: on Client Push's events, on timers, slower while the network is down |
 | `vox_core::user_status` | Statuses as shown: cleared messages dropped, predefined messages filled in, when a predefined message clears |
 | `vox_core::drafts`, `vox_core::links` | Drafts per conversation behind a store trait; finding links and caching their previews |
 | `vox_core::account` | The sign-in flow and the key store trait |
@@ -202,9 +204,35 @@ conversation (`conversation`) and author (`person`), with an opaque cursor for p
 conversation and message in `attributes` (strings, numbers included), so the app opens the message with its
 context.
 
-**Notifications are polled, with their ETag.** An unchanged list is a `304` with no body, so a poll every few
-seconds costs the server little. Push (a device registered with a push proxy) is left out: a desktop app polls while
-it runs, and push needs a proxy and keys for nothing more. `vox_core::notifications` decides what alerts: nothing
+**Client Push says when to fetch; timers cover the rest.** Where the server has Nextcloud's Client Push app
+(`notify_push`, named in the capabilities), the app keeps its WebSocket open and fetches the notifications when a
+`notify_notification` event comes, and the conversation list on that and on `notify_activity`; without it the
+notifications are polled every 30 seconds. This is what Talk's desktop app does with its notifications (15 minutes
+between polls with Client Push, 30 seconds without, ten times slower offline). The conversation list keeps its own
+30-second timer even with Client Push, as Talk's clients do: a group message without a mention creates no
+notification and no activity, so no event would bring its unread count. `vox_core::updates` holds these rules as a
+pure `Schedule` (two timers, one per list, and the source), driven by `Updates` with the listener, the clock and the
+platform's word on the network; a test pauses tokio's clock to check the timers. Push is best effort (the push server
+debounces, and may drop or send an event for nothing), so connecting and losing the connection both fetch at once.
+- **Authentication:** the push server takes a user name and a password as two text frames. The app sends an empty
+  name and a token from `pre_auth` (single use, 15 seconds), fetched from the server with the app password, so the app
+  password never reaches the push server, which may be another host. Without a `pre_auth` endpoint on the server's
+  own address the login name and app password go to a push server on the server's own host only, and a push server
+  elsewhere is not used (the app polls). A refused credential (a `401` for the token, or the push server's `err:`
+  where the credentials went to it) stops the listener: retrying would feed Nextcloud's brute-force throttle, and the
+  app's next fetch signs it out if the app password is gone.
+- **Reconnecting:** after a second, doubling to five minutes, made a quarter random either way so clients that lost
+  the push server together do not return together; a connection that lasted a minute starts the backoff over, and
+  the network coming back skips the wait. The push server pings after 30 silent seconds, so 90 without anything
+  means the connection is dead.
+- **Not chosen: the HPB's room-list events** for the conversation list: only servers with the HPB have them, and
+  they need a signaling session per account outside calls. Client Push needs only Redis and the app.
+- **Flatpak:** nothing more than the network the app already has; the network's state comes from GLib's network
+  monitor, which has a portal.
+
+**Notifications are fetched with their ETag.** An unchanged list is a `304` with no body, so a fetch costs the server
+little. Push through a push proxy (a device registered for alerts while the app is closed) is left out: a desktop app
+listens while it runs, and that push needs a proxy and keys for nothing more. `vox_core::notifications` decides what alerts: nothing
 from the first list after start (that is the backlog, shown in the list), each new notification once, two about one
 message as one, nothing for the conversation in view; what disappears from the server is withdrawn from the desktop.
 As history and waiting never mark notifications read, the app dismisses a conversation's notifications when it marks
@@ -336,6 +364,11 @@ Two crates, as Verso splits its own: `vox-linux` holds what Linux needs without 
   draws snapshots and reuses a message's widget while it is unchanged. The timeline is a `GtkListView` whose model
   holds those widgets: only the rows on screen are measured and drawn, each list item moving its row's widget into
   a box of its own when it shows it.
+- **Updates:** while an account is signed in, a task on the runtime runs its `vox_core::updates::Updates` and hands
+  each fetch to the window, which refreshes the conversation list (its notifications come from the list's unread
+  counts, so a notification event refreshes the list). A refresh already on its way when an event comes is followed
+  by another a second later, as it may have left before the change. `GNetworkMonitor` says when the network is down
+  or back. Signing out, or the server refusing the sign-in, ends the task at its next fetch.
 - **Notifications and calls while the window is closed:** with Run in Background, closing hides the window and the
   app holds itself running (GApplication's hold), so its refresh keeps notifying. Off by default, as GNOME asks of
   apps that stay. In a Flatpak this needs the Background portal's permission (ROADMAP.md).
@@ -373,7 +406,7 @@ anyone.
 | Layer | What | Where |
 |---|---|---|
 | Unit | Address parsing, the API's models against what Nextcloud sends, the core's state machines | `cargo test` |
-| Contract | `talk-api` and `vox-core`'s session against a real Nextcloud with Talk, run on demand and before milestones (`cargo test -p talk-api --test contract` and `-p vox-core --test session_contract`, with `--ignored` and the lab's `.env.local`; the `lab-nextcloud-server` skill) | Erebus `lab/nextcloud-server` |
+| Contract | `talk-api` and `vox-core`'s session against a real Nextcloud with Talk, run on demand and before milestones (`cargo test -p talk-api --test contract` and `-p vox-core --test session_contract`, with `--ignored` and the lab's `.env.local`; the `lab-nextcloud-server` skill); Client Push likewise (`-p talk-api --test push_contract`, `-p vox-core --test updates_contract`) | Erebus `lab/nextcloud-server` |
 | Calls | Two Vox Nubis clients in one call through the lab's Talk, audio and video both ways, typing and reactions (`cargo test -p vox-call --test call_contract -- --ignored`); Vox Nubis with Talk's own web client in a browser, over the internal signaling and the HPB, and through TURN alone (`lab/nextcloud-server/call-interop.sh [--hpb] [--relay] [--video]`) | Erebus |
 | Desktop | The window, notifications, the keyring, PipeWire audio in a real session, screenshots | `lab/gnome-vm` |
 | The Mac | As Verso's: CI's macOS job, and the maintainer's Mac | To come |

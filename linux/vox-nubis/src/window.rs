@@ -430,16 +430,7 @@ impl Window {
                     this.state.borrow_mut().session = Some(session);
                     this.stack.set_visible_child_name("main");
                     this.refresh();
-                    glib::timeout_add_seconds_local(10, glib::clone!(
-                        #[weak]
-                        this,
-                        #[upgrade_or]
-                        glib::ControlFlow::Break,
-                        move || {
-                            this.refresh();
-                            glib::ControlFlow::Continue
-                        }
-                    ));
+                    this.follow_updates();
                 }
                 Err(error) => {
                     this.toast(&format!("Cannot reach the server: {error}"));
@@ -467,6 +458,54 @@ impl Window {
                 }
             }
         ));
+    }
+
+    /// Refreshes the conversation list when Client Push says something changed, and on a timer (`vox_core::updates`),
+    /// while this sign-in lasts: signing out, or signing in again, ends it at its next fetch. The network monitor
+    /// slows the timer while the network is down.
+    fn follow_updates(self: &Rc<Self>) {
+        thread_local! {
+            /// Which sign-in's updates are followed: each one's loop ends once a later one starts.
+            static FOLLOWING: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+        }
+        let Some(session) = self.session() else { return };
+        let following = FOLLOWING.with(|current| {
+            current.set(current.get() + 1);
+            current.get()
+        });
+        let mut updates = vox_core::updates::Updates::new(session.client.clone(), &session.capabilities);
+        let network = updates.network();
+        let monitor = gio::NetworkMonitor::default();
+        network.set_online(monitor.is_network_available());
+        let watching = monitor.connect_network_changed(move |_, available| network.set_online(available));
+        let (sender, mut receiver) = tokio::sync::mpsc::channel(1);
+        tasks::runtime().spawn(async move {
+            loop {
+                tokio::select! {
+                    fetch = updates.next() => if sender.send(fetch).await.is_err() { break },
+                    _ = sender.closed() => break,
+                }
+            }
+        });
+        let window = Rc::downgrade(self);
+        glib::spawn_future_local(async move {
+            while let Some(fetch) = receiver.recv().await {
+                let Some(this) = window.upgrade() else { break };
+                if this.session().is_none() || FOLLOWING.with(|current| current.get()) != following {
+                    break;
+                }
+                if !fetch.conversations {
+                    continue;
+                }
+                // A refresh already on its way may have left before the change: refresh again once it is back.
+                if this.state.borrow().refreshing {
+                    glib::timeout_add_local_once(Duration::from_secs(1), move || this.refresh());
+                } else {
+                    this.refresh();
+                }
+            }
+            monitor.disconnect(watching);
+        });
     }
 
     /// Fetches the conversation list (incrementally, with a full list now and then) and redraws it.

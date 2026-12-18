@@ -50,8 +50,10 @@ DESIGN.md, "The GNOME interface", has the look; this is the behaviour.
   instead; one readable by others is refused. Signing out revokes the app password on the server, removes it from
   the keyring and deletes what was kept for the account.
 - **A revoked sign-in:** when the server refuses the app password, every loop stops and sign-in shows.
-- **The conversation list** is refreshed every 10 seconds (incrementally, a full list every 5 minutes), favourites
-  first, then by last activity; the search entry filters it by name. A notification is shown for a conversation whose
+- **The conversation list** is refreshed every 30 seconds (incrementally, a full list every 5 minutes), and at once
+  when Client Push says a notification came or went or an activity happened, where the server has Client Push
+  ("Updates"); every 5 minutes while the network is down, and at once when it comes back. Favourites come first,
+  then by last activity; the search entry filters it by name. A notification is shown for a conversation whose
   unread count grew (as its notification level allows: always, on mention, or never; one-to-ones always by
   default), unless it is the open one in a focused window; clicking it opens the conversation. A call starting in a
   conversation rings as a notification with Join, unless this window started it.
@@ -201,6 +203,23 @@ hidden system messages (edits, reactions, deletions) do not count.
 - Only moderators are offered actions, never on themselves: promote members and guests, demote moderators, remove
   anyone but an owner, set a member's or guest's permissions, ban a member or guest (where the server has `ban-v1`),
   send an email guest's invitation again. Groups and teams can only be removed.
+
+### Updates
+
+- Where the server has Client Push (Nextcloud's `notify_push` app, named in its capabilities), the app keeps a
+  connection to its push server while signed in. A notification created, processed or dismissed fetches the
+  notifications and the conversation list; a new activity fetches the conversation list. Without Client Push, or
+  while its connection is down, the notifications are fetched every 30 seconds; with it, every 15 minutes, as push
+  is best effort.
+- The conversation list is fetched every 30 seconds either way, as a message in a group without a mention notifies
+  nobody.
+- Connecting to the push server, and losing the connection, fetch both at once. A connection that fails is tried
+  again after a second, doubling to five minutes at most, and at once when the network comes back.
+- The app authenticates to the push server with a single-use token it gets from the server. Only where the server
+  offers no token does it send the app password, and then only to a push server on the server's own host; a push
+  server elsewhere without a token is not used, and the app polls. When the credentials are refused, the app stops
+  connecting.
+- While the network is down, both are fetched every 5 minutes at most.
 
 ### Notifications
 

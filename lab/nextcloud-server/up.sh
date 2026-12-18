@@ -1,24 +1,26 @@
 #!/usr/bin/env bash
 # Create a disposable Nextcloud with Talk on Erebus (project `lab`): a Debian 13 system container with Docker nested,
-# Nextcloud, Postgres, Redis and cron in Docker, a static page with OpenGraph tags for link previews, and for calls
-# coturn (STUN and TURN) and the browser peer's image; with --hpb also the High Performance Backend (the signaling
-# server, Janus and NATS), configured in Talk.
+# Nextcloud, Postgres, Redis and cron in Docker, a static page with OpenGraph tags for link previews, Client Push
+# (notify_push and its push server), and for calls coturn (STUN and TURN) and the browser peer's image; with --hpb
+# also the High Performance Backend (the signaling server, Janus and NATS), configured in Talk.
 #
 #   lab/nextcloud-server/up.sh                  warm: restore the seeded snapshot; otherwise build it
 #   lab/nextcloud-server/up.sh --fresh          build it again, even when it is warm
 #   lab/nextcloud-server/up.sh --hpb [--fresh]  the same for ind-vox-nc-hpb-1, the server with the HPB
 #
 # The instance is on NAT (incusbr0), which this host does not route to, so up.sh also opens tunnel.sh's tunnel:
-# 127.0.0.1:$NC_PORT here reaches Nextcloud on the same port in the instance, and likewise coturn's port (TCP) and
-# the signaling server's (instance.sh has the ports). Other lab instances reach them at <instance>.incus:<port>.
+# 127.0.0.1:$NC_PORT here reaches Nextcloud on the same port in the instance, and likewise coturn's port (TCP), the
+# push server's and the signaling server's (instance.sh has the ports). Other lab instances reach them at
+# <instance>.incus:<port>.
 #
 # Warm: once seed.sh has run, it takes a snapshot of the seeded server, and later starts restore it (the credentials
-# in the env file stay valid). A snapshot taken before the calls layer (CALLS_VERSION in seed-container.sh) gets it
-# on the next up.sh, which then takes the snapshot again; the seed and its credentials stay as they were.
+# in the env file stay valid). A snapshot taken before the calls layer or the Client Push layer (CALLS_VERSION and
+# PUSH_VERSION in seed-container.sh) gets it on the next up.sh, which then takes the snapshot again; the seed and its
+# credentials stay as they were.
 #
 # Env overrides:
 #   NEXTCLOUD_VERSION  tag of the official nextcloud Docker image   (default: 35, the stable major in December 2026)
-#   NC_INSTANCE, NC_PORT, NC_TURN_PORT, NC_SIGNALING_PORT           the instance and its ports (instance.sh)
+#   NC_INSTANCE, NC_PORT, NC_TURN_PORT, NC_SIGNALING_PORT, NC_PUSH_PORT  the instance and its ports (instance.sh)
 #   EREBUS_DIR         path of the erebus repo                      (default: erebus next to this repository)
 #
 # Afterwards: seed.sh (users, conversations, messages; writes the env file), down.sh (delete it).
@@ -54,27 +56,44 @@ calls() {
     -- bash /opt/nc/seed-container.sh calls </dev/null
   calls_ready
 }
+push_ready() { wait_for "$P" "$NAME" "Client Push" bash /opt/nc/seed-container.sh push-ready; }
+# Client Push: the notify_push app and its push server, set up in Nextcloud.
+push() {
+  push_stack
+  inc exec --project "$P" "$NAME" --env PUSH_PORT="$PUSH_PORT" -- bash /opt/nc/seed-container.sh push </dev/null
+  push_ready
+}
+# have_version LAYER, want_version LAYER: the version of a layer (calls, push) the instance has, and the one
+# seed-container.sh brings.
+have_version() { in_ct cat "/opt/nc/seed/$1.version" 2>/dev/null || true; }
+want_version() { sed -n "s/^${1^^}_VERSION=//p" "$HERE/seed-container.sh"; }
 
 sweep_expired
 if ! $build && has_fresh "$NAME" && [ -f "$ENV_FILE" ]; then
   step "restoring $NAME to its seeded snapshot"
   restore_fresh "$NAME"
   ready
-  have=$(in_ct cat /opt/nc/seed/calls.version 2>/dev/null || true)
-  want=$(sed -n 's/^CALLS_VERSION=//p' "$HERE/seed-container.sh")
-  if [ "$have" != "$want" ]; then
-    # Built before this calls layer: add it to the seeded server, keep the instance's own ports, then snapshot again.
+  stale=
+  for layer in calls push; do
+    [ "$(have_version "$layer")" = "$(want_version "$layer")" ] || stale="$stale $layer"
+  done
+  if [ -n "$stale" ]; then
+    # Built before these layers: add them to the seeded server, keep the instance's own ports, then snapshot again.
     # The tunnel stays closed meanwhile, so no test on this host writes into the snapshot.
     "$HERE/tunnel.sh" close
     instance_ports
     TURN_PORT=${TURN_PORT:-$((3478 + NC_PORT - 8280))}
-    step "adding calls layer $want to $NAME (it has '${have:-none}')"
-    calls
+    PUSH_PORT=${PUSH_PORT:-${NC_PUSH_PORT:-$((NC_PORT + 2))}}
+    for layer in $stale; do
+      step "adding $layer layer $(want_version "$layer") to $NAME (it has '$(have_version "$layer")')"
+      "$layer"
+    done
     write_env
     step "taking its seeded snapshot again"
     snapshot_fresh "$NAME"
     ready
   fi
+  push_ready
   calls_ready
   "$HERE/tunnel.sh" open
   step "ready: $NAME, seeded as before (seed.sh has nothing to do)"
@@ -129,6 +148,8 @@ inc exec --project "$P" "$NAME" --env NC_TRUSTED="$NAME.incus $IP" \
   --env NC_CLI_URL="http://127.0.0.1:$NC_PORT" -- bash /opt/nc/seed-container.sh configure </dev/null
 step "calls: coturn${SIGNALING:+, the HPB (signaling server, Janus, NATS)}, the browser peer's image"
 calls
+step "Client Push: notify_push and its push server on $PUSH_PORT"
+push
 
 "$HERE/tunnel.sh" open
 step "ready: $NAME (http://$NAME.incus:$NC_PORT from other lab instances); next: seed.sh"

@@ -2,8 +2,9 @@
 //!
 //! The list carries an `ETag`; asked again with it, an unchanged list is `304 Not Modified` with no body
 //! ([`Client::notifications`]). Talk's notifications (`app` `spreed`) point at a conversation and often a message
-//! ([`Notification::talk_target`]). Push (registering a device with a push proxy) is not here: a desktop app polls
-//! while it runs.
+//! ([`Notification::talk_target`]). When to fetch the list is told by Client Push where the server has it
+//! ([`crate::push`]: `notify_notification`), else by a timer. Push through a push proxy (a device registered for
+//! alerts while the app is closed) is not here.
 
 use crate::ocs::{self, header_string, Outcome};
 use crate::rich::{self, RichParameter, Segment};

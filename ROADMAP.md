@@ -24,13 +24,17 @@ and waiting, sending through an honest outbox, edits, deletions, reactions, read
 attachments on both of Talk's paths, downloads and previews, link previews, drafts and sign-in. Then the rest of
 Talk's chat and conversation API, with the core's models for it: participants and moderation, bans, conversation
 settings and tags, pins, threads, polls, reminders, scheduled messages, locations, voice messages, chunked and
-streamed files, message search, notifications and statuses.
+streamed files, message search, notifications and statuses. Client Push (`notify_push`) says when to fetch the
+notifications and the conversation list, with timers where the server has none (SPEC.md, "Updates"); the lab
+server runs it.
 
 Still open:
 - The lab: the calls layer (coturn, the HPB, the browser peer) in CI's weekly run, if call tests are to run there
   too (the chat's contract tests run there, untried on a GitHub runner until the first run).
 - Push notifications (a device registered with Nextcloud's push proxy), if the apps want alerts while closed; until
-  then they poll while they run.
+  then they listen to Client Push, or poll, while they run.
+- Client Push in CI's stack (`ci.sh`), so `push_contract` and `updates_contract` run there too; they run against the
+  lab server only.
 - Conversation summaries (`chat-summary-api`, through Nextcloud's task processing): the lab has no AI provider, so
   the server does not offer them there.
 - Talk's API the chat does not use yet: breakout rooms, bots, federation invitations, Matterbridge, recordings,
@@ -46,6 +50,9 @@ conversations, one's status, conversation settings, search in a conversation, po
 GNOME lab VM against the lab server, a call included.
 
 Still open:
+- Alerts from the notification list (`vox_core::notifications`) rather than unread counts, so a notification read
+  or dismissed elsewhere is withdrawn from the desktop (SPEC.md, "Notifications"): Client Push already says when to
+  fetch it.
 - Building rows only as they come into view
   (the list view measures and draws only those on screen; their widgets are built when a page arrives).
 - Editing a scheduled message; threads shown inline in the timeline (they have a dialog of their own today);

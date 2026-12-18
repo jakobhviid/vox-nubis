@@ -1,6 +1,6 @@
 ---
 name: lab-nextcloud-server
-description: Use when a test needs a real Nextcloud with Talk - talk-api's contract tests, a call test (internal signaling or the High Performance Backend, TURN, a browser peer in the call), Vox Nubis's window against real conversations (on this host or in the GNOME VM), checking how the API behaves, or a version-floor check. Builds a disposable, seeded Nextcloud 35 with Talk, coturn and optionally the HPB on the Incus lab host with lab/nextcloud-server/, and explains what is in it, how to reach it, how to drive a browser peer, and the API facts it showed.
+description: Use when a test needs a real Nextcloud with Talk - talk-api's contract tests, Client Push (notify_push), a call test (internal signaling or the High Performance Backend, TURN, a browser peer in the call), Vox Nubis's window against real conversations (on this host or in the GNOME VM), checking how the API behaves, or a version-floor check. Builds a disposable, seeded Nextcloud 35 with Talk, Client Push, coturn and optionally the HPB on the Incus lab host with lab/nextcloud-server/, and explains what is in it, how to reach it, how to drive a browser peer, and the API facts it showed.
 ---
 
 # A disposable Nextcloud with Talk
@@ -10,20 +10,20 @@ warm instances, throwaway credentials) apply to everything here.
 
 What you get: a Debian 13 system container with Docker nested, and in Docker the official `nextcloud` image (Apache),
 Postgres 17, Redis, a cron container for background jobs, nginx serving a page with OpenGraph tags for link previews,
-and coturn for STUN and TURN. Talk (`spreed`) comes from the app store, the newest release for that Nextcloud. There
+Client Push (the `notify_push` app and its push server, the binary the app ships), and coturn for STUN and TURN. Talk (`spreed`) comes from the app store, the newest release for that Nextcloud. There
 are two servers, seeded alike:
 
-| Instance | Signaling | Env file | Ports (Nextcloud, TURN, signaling) |
+| Instance | Signaling | Env file | Ports (Nextcloud, TURN, Client Push, signaling) |
 |---|---|---|---|
-| `ind-vox-nc-1` (`up.sh`) | Talk's internal one | `.env.local` | 8280, 3478 |
-| `ind-vox-nc-hpb-1` (`up.sh --hpb`) | the High Performance Backend: nextcloud-spreed-signaling 2.2.1, Janus 1.4.1 (VideoRoom), NATS 2.15 | `.env.hpb.local` | 8290, 3488, 8291 |
+| `ind-vox-nc-1` (`up.sh`) | Talk's internal one | `.env.local` | 8280, 3478, 8282 |
+| `ind-vox-nc-hpb-1` (`up.sh --hpb`) | the High Performance Backend: nextcloud-spreed-signaling 2.2.1, Janus 1.4.1 (VideoRoom), NATS 2.15 | `.env.hpb.local` | 8290, 3488, 8292, 8291 |
 
 Each also has the browser peer's image (Chromium 156 and puppeteer-core 26) and `fedora:44` for `run-in-lab.sh`.
 
 ## The loop
 
 ```sh
-lab/nextcloud-server/up.sh        # warm: about 8 s; built: about 190 s (HPB: about 230 s)
+lab/nextcloud-server/up.sh        # warm: about 10 s; built: about 210 s (HPB: about 250 s)
 lab/nextcloud-server/seed.sh      # after a build only: about 50 s, then the warm snapshot
 set -a; . lab/nextcloud-server/.env.local; set +a
 curl -u "alice:$NC_ALICE_APP_PASSWORD" -H 'OCS-APIRequest: true' -H 'Accept: application/json' \
@@ -40,21 +40,25 @@ Every script takes `--hpb` for the HPB server (`up.sh --hpb`, `seed.sh --hpb`, `
   build. A warm snapshot taken before it gets it on the next `up.sh`, which then takes the snapshot again with the
   seed and credentials as they were (`CALLS_VERSION` in `seed-container.sh`; bump it when the layer changes). Its
   tunnel is closed meanwhile.
+- **The Client Push layer** (`docker-compose.push.yml`, the `push` phase) works the same way, with `PUSH_VERSION`.
+  The `push` phase can also run on a live instance without touching Nextcloud's container: it starts only the push
+  services (`up -d --no-deps push push-bridge`).
 - **Another version:** `NEXTCLOUD_VERSION` is the image tag (default `35`); `NC_INSTANCE=ind-vox-nc-34
   NC_PORT=8281 NEXTCLOUD_VERSION=34` for a second server beside the first, then `seed.sh` with the same variables.
   Its credentials go to `.env.<instance>.local`, its TURN port is `3478 + NC_PORT - 8280` and its signaling port
   `NC_PORT + 1` (`instance.sh`; `NC_TURN_PORT` and `NC_SIGNALING_PORT` override them). `down.sh` refuses names that
   are not `ind-vox-nc-*`.
 - **In CI:** `lab/nextcloud-server/ci.sh <tag>` runs the same stack and seed in a runner's own Docker and writes
-  `.env.local` with `http://127.0.0.1:8280`, without the calls layer. The scripts share `docker-compose.yml`
-  (`docker-compose.calls.yml` beside it on the lab instances) and `seed-container.sh`, whose phases (`prepare`,
-  `ready`, `configure`, `calls`, `calls-ready`, `seed`, `env`, `summary`) do the work wherever Docker runs.
+  `.env.local` with `http://127.0.0.1:8280`, without the calls layer or Client Push. The scripts share
+  `docker-compose.yml` (`docker-compose.calls.yml` and `docker-compose.push.yml` beside it on the lab instances) and
+  `seed-container.sh`, whose phases (`prepare`, `ready`, `configure`, `calls`, `calls-ready`, `push`, `push-ready`,
+  `seed`, `env`, `summary`) do the work wherever Docker runs.
 
 ## Reach it
 
 The instance is on NAT (`incusbr0`), which this host has no route to, and the lab project forbids proxy devices. So
-`up.sh` opens `tunnel.sh`'s tunnel: for each of the instance's ports (Nextcloud's, coturn's and, with the HPB, the
-signaling server's), `127.0.0.1:<port>` here, through `incus exec` and `socat` on both ends, to the same port in the
+`up.sh` opens `tunnel.sh`'s tunnel: for each of the instance's ports (Nextcloud's, coturn's, the push server's and,
+with the HPB, the signaling server's), `127.0.0.1:<port>` here, through `incus exec` and `socat` on both ends, to the same port in the
 instance. It runs detached, survives restores of the instance, and costs about 0.1 s per new connection.
 `tunnel.sh [--hpb] open|check|status|close`; `down.sh` closes it. After a reboot of this host, `up.sh` or `tunnel.sh
 open` opens it again. It carries TCP only: TURN goes through it over TCP. UDP from here has no route to the lab
@@ -67,7 +71,11 @@ signaling server, alike for a client on this host, the browser peer, a binary ru
 server itself (which calls Talk back at the URL a client sends in its hello). Talk hands clients exactly these
 addresses (TURN and STUN at `127.0.0.1`, the signaling server at `http://127.0.0.1:8291`), so a client needs no
 override. Inside the app container a socat bridge (`signaling-bridge`, in its network namespace) makes
-`127.0.0.1:8291` the signaling server too, for Talk's backend calls. And `http://127.0.0.1` is a secure context, so
+`127.0.0.1:8291` the signaling server too, for Talk's backend calls. Client Push is alike: the push server is
+published on the instance at its port, Nextcloud names it `ws://127.0.0.1:8282/ws` (`:8292` with the HPB), and a
+bridge (`push-bridge`) makes `127.0.0.1:8282` the push server inside the app container, where `occ
+notify_push:setup` tests it. The push server calls Nextcloud as `http://app` (a trusted domain), and the stack's
+network is a trusted proxy, as its self-test asks. And `http://127.0.0.1` is a secure context, so
 the browser may use the camera and microphone.
 
 | From | Address |
@@ -86,7 +94,8 @@ gets 400. `overwrite.cli.url` is the tunnel's URL; nothing else is overwritten, 
 line, no comments, no quotes: `NEXTCLOUD_URL`, `NEXTCLOUD_VERSION` (`35.0.4`), `TALK_VERSION` (`25.0.10`),
 `NC_ADMIN_USER` (`admin`) and `NC_ADMIN_PASSWORD`, `NC_<USER>_USER`, `_PASSWORD` and `_APP_PASSWORD` for `ALICE`,
 `BOB` and `CAROL`, the tokens `NC_ROOM_GROUP`, `NC_ROOM_ONE_TO_ONE`, `NC_ROOM_PUBLIC`, `NC_ROOM_NOTE`, and
-`NC_PREVIEW_URL` (`http://preview.vox-lab.test/`, as Nextcloud reaches it; nothing outside the stack resolves it).
+`NC_PREVIEW_URL` (`http://preview.vox-lab.test/`, as Nextcloud reaches it; nothing outside the stack resolves it),
+and `NC_PUSH_WS_URL` (`ws://127.0.0.1:8282/ws`, the push server's WebSocket as the capabilities name it).
 For calls: `NC_SIGNALING_MODE` (`internal` or `external`), `NC_STUN_URL`, `NC_TURN_URL_UDP`, `NC_TURN_URL_TCP`
 (`turn:127.0.0.1:3478?transport=tcp`), `NC_TURN_SECRET` (coturn's REST secret, which Talk also has), and with the
 HPB `NC_SIGNALING_URL` (`http://127.0.0.1:8291`, as Talk serves it), `NC_SIGNALING_WS_URL`
@@ -129,6 +138,11 @@ Tests assert these numbers, so a change to the seed changes them:
 - **The reference API** answers `references[<url>]` with `richObjectType` `open-graph`, `richObject` and
   `openGraphObject` alike (`id`, `name` the og:title, `description`, `thumb` a Nextcloud URL
   `/core/references/preview/<md5>` serving the og:image, `link`), and `accessible: true`.
+- **Client Push** (notify_push 1.5.1): the capability `notify_push` has `type` (`files`, `activities`,
+  `notifications`) and `endpoints`: `websocket`, `anon_pre_auth` and, for a signed-in request only, `pre_auth`
+  (`http://127.0.0.1:8280/apps/notify_push/pre_auth`, a POST with basic auth answering a bare token). The push
+  server answers `authenticated` to a pre-auth token or to the login name and app password. A mention arrives as
+  `notify_notification` about a second after the message (the push server debounces it).
 - **Capabilities:** `spreed.features` has 109 entries; `features-local` lists those that are not federated.
   `config.signaling.mode` is `internal`; `config.chat.max-length` is 32000.
 
@@ -248,6 +262,11 @@ through; the exit code is the binary's. A test binary from `cargo test --no-run`
   TCP:ind-vox-nc-hpb-1.incus:8291` (and 8290, and 3488 for TURN over TCP).
 - **coturn's relay address** is the instance's eth0 address, read when the container starts; Janus uses only eth0
   (`ice_enforce_list`). A peer in the lab also offers Docker's bridge addresses, which only the instance reaches.
+- **A wrong password slows everyone:** Nextcloud's brute-force protection counts a failed login against the address
+  it comes from, and everything through the tunnel comes from the stack's gateway (`172.18.0.1`), so one wrong
+  password delays every later request from this host (200 ms, doubling per attempt). Tests never send a wrong
+  password; `occ security:bruteforce:attempts 172.18.0.1` shows the count and `occ security:bruteforce:reset
+  172.18.0.1` clears it.
 - **podman on this host** needs `--security-opt label=disable` to read a bind mount from the repository (SELinux);
   `--here` passes it.
 

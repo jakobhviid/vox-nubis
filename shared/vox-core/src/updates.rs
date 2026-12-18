@@ -1,0 +1,369 @@
+//! When the app fetches the conversation list and the notifications: when Client Push says something changed, where
+//! the server has it ([`talk_api::push`]), and on timers. Talk's desktop app does the same: its notifications follow
+//! Client Push and are polled every 30 seconds only where the server has none, and its conversation list is polled
+//! every 30 seconds either way.
+//!
+//! **Rules.**
+//! - The app fetches both when it starts; the first checks are due an interval later.
+//! - The conversation list is fetched every 30 seconds, with Client Push or without: a message in a group, without a
+//!   mention, notifies nobody, so only the list shows it.
+//! - The notifications are fetched every 30 seconds without Client Push (the server has none, or the connection is
+//!   down), and every 15 minutes with it, as push is best effort.
+//! - A notification event (one created, processed or dismissed) fetches the notifications and the conversation list,
+//!   as a mention, a message in a one-to-one, an invitation and a call all notify; an activity event fetches the
+//!   conversation list; file events and apps' own messages fetch nothing. What an event fetches waits a full
+//!   interval for its next timed fetch.
+//! - Connecting, or connecting again, fetches both at once, for what happened while there was no connection; so
+//!   does losing the connection, as polling starts.
+//! - While the network is down, both are fetched every 5 minutes at most. When it comes back, both are fetched at
+//!   once and Client Push is connected again without waiting out its backoff.
+//!
+//! [`Schedule`] is these rules as a pure state machine. [`Updates`] drives it with a [`PushListener`] and the clock:
+//! the app calls [`Updates::next`] in a loop and fetches what it asks for, and says through [`Network`] whether the
+//! network is up.
+
+use std::time::{Duration, Instant};
+use talk_api::capabilities::Capabilities;
+use talk_api::push::{ListenerEvent, PushEvent, PushListener};
+use talk_api::Client;
+use tokio::sync::watch;
+
+/// How often to fetch the conversation list, and the notifications without Client Push.
+pub const POLL_INTERVAL: Duration = Duration::from_secs(30);
+/// How often to fetch the notifications with Client Push connected, in case it missed something.
+pub const PUSH_INTERVAL: Duration = Duration::from_secs(15 * 60);
+/// How often to fetch either while the network is down, at most.
+pub const OFFLINE_INTERVAL: Duration = Duration::from_secs(5 * 60);
+
+/// What tells the app to fetch the notifications.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Source {
+    /// Client Push, connected.
+    Push,
+    /// A timer.
+    Poll,
+}
+
+/// What to fetch now.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Fetch {
+    pub conversations: bool,
+    pub notifications: bool,
+}
+
+impl Fetch {
+    pub const BOTH: Fetch = Fetch { conversations: true, notifications: true };
+    pub const NOTHING: Fetch = Fetch { conversations: false, notifications: false };
+    pub const CONVERSATIONS: Fetch = Fetch { conversations: true, notifications: false };
+    pub const NOTIFICATIONS: Fetch = Fetch { conversations: false, notifications: true };
+
+    pub fn any(&self) -> bool {
+        self.conversations || self.notifications
+    }
+}
+
+/// The rules, without a clock or a network: the times come in as arguments.
+#[derive(Clone, Debug)]
+pub struct Schedule {
+    source: Source,
+    online: bool,
+    conversations_at: Instant,
+    notifications_at: Instant,
+}
+
+impl Schedule {
+    /// Polling until Client Push connects; the first checks an interval from `now`, as the app fetches at start.
+    pub fn new(now: Instant) -> Self {
+        Self { source: Source::Poll, online: true, conversations_at: now + POLL_INTERVAL, notifications_at: now + POLL_INTERVAL }
+    }
+
+    pub fn source(&self) -> Source {
+        self.source
+    }
+
+    pub fn is_online(&self) -> bool {
+        self.online
+    }
+
+    /// When the next timed fetch is due.
+    pub fn next_check(&self) -> Instant {
+        self.conversations_at.min(self.notifications_at)
+    }
+
+    fn conversations_interval(&self) -> Duration {
+        if self.online {
+            POLL_INTERVAL
+        } else {
+            OFFLINE_INTERVAL
+        }
+    }
+
+    fn notifications_interval(&self) -> Duration {
+        match (self.source, self.online) {
+            (Source::Push, true) => PUSH_INTERVAL,
+            (Source::Poll, true) => POLL_INTERVAL,
+            (_, false) => OFFLINE_INTERVAL,
+        }
+    }
+
+    /// Marks what is fetched now, so its next timed fetch is an interval later.
+    fn fetching(&mut self, fetch: Fetch, now: Instant) -> Fetch {
+        if fetch.conversations {
+            self.conversations_at = now + self.conversations_interval();
+        }
+        if fetch.notifications {
+            self.notifications_at = now + self.notifications_interval();
+        }
+        fetch
+    }
+
+    /// What is due by `now`.
+    pub fn due(&mut self, now: Instant) -> Fetch {
+        let due = Fetch { conversations: now >= self.conversations_at, notifications: now >= self.notifications_at };
+        self.fetching(due, now)
+    }
+
+    /// Client Push connected: both, for what happened before; the notifications slow to the safety interval.
+    pub fn push_connected(&mut self, now: Instant) -> Fetch {
+        self.source = Source::Push;
+        self.fetching(Fetch::BOTH, now)
+    }
+
+    /// Client Push failed to connect or dropped. Losing a connection fetches both and starts polling; failing to
+    /// connect while polling changes nothing.
+    pub fn push_lost(&mut self, now: Instant) -> Fetch {
+        if self.source == Source::Poll {
+            return Fetch::NOTHING;
+        }
+        self.source = Source::Poll;
+        self.fetching(Fetch::BOTH, now)
+    }
+
+    /// What an event from Client Push fetches.
+    pub fn push_event(&mut self, event: &PushEvent, now: Instant) -> Fetch {
+        let fetch = match event {
+            PushEvent::Notification => Fetch::BOTH,
+            PushEvent::Activity => Fetch::CONVERSATIONS,
+            PushEvent::Files(_) | PushEvent::Custom { .. } => Fetch::NOTHING,
+        };
+        self.fetching(fetch, now)
+    }
+
+    /// The network went down or came back. Coming back fetches both at once; going down slows the timers.
+    pub fn set_online(&mut self, online: bool, now: Instant) -> Fetch {
+        let was = std::mem::replace(&mut self.online, online);
+        match (was, online) {
+            (false, true) => self.fetching(Fetch::BOTH, now),
+            (true, false) => {
+                self.conversations_at = self.conversations_at.max(now + OFFLINE_INTERVAL);
+                self.notifications_at = self.notifications_at.max(now + OFFLINE_INTERVAL);
+                Fetch::NOTHING
+            }
+            _ => Fetch::NOTHING,
+        }
+    }
+}
+
+/// Tells [`Updates`] whether the network is up (from the platform's network monitor). Cheap to clone.
+#[derive(Clone, Debug)]
+pub struct Network(watch::Sender<bool>);
+
+impl Network {
+    pub fn set_online(&self, online: bool) {
+        self.0.send_if_modified(|current| std::mem::replace(current, online) != online);
+    }
+}
+
+/// Drives a [`Schedule`] with Client Push and the clock. Holds no task of its own: the app calls [`Updates::next`] in
+/// a loop (on its async runtime), and it may be cancelled and called again.
+pub struct Updates {
+    schedule: Schedule,
+    listener: Option<PushListener>,
+    network: watch::Receiver<bool>,
+    network_sender: Network,
+    /// Whoever reported the network has gone: the network is taken as up from then on.
+    network_gone: bool,
+}
+
+impl Updates {
+    /// For an account on a server with these capabilities: with Client Push when the server has it.
+    pub fn new(client: Client, capabilities: &Capabilities) -> Self {
+        let (sender, network) = watch::channel(true);
+        Self {
+            schedule: Schedule::new(now()),
+            listener: PushListener::new(client, capabilities),
+            network,
+            network_sender: Network(sender),
+            network_gone: false,
+        }
+    }
+
+    /// Whether the server has Client Push at all.
+    pub fn has_push(&self) -> bool {
+        self.listener.is_some()
+    }
+
+    pub fn source(&self) -> Source {
+        self.schedule.source()
+    }
+
+    /// Where the app says whether the network is up.
+    pub fn network(&self) -> Network {
+        self.network_sender.clone()
+    }
+
+    /// Waits until something should be fetched, and says what.
+    pub async fn next(&mut self) -> Fetch {
+        loop {
+            let due = self.schedule.due(now());
+            if due.any() {
+                return due;
+            }
+            let deadline = tokio::time::Instant::from_std(self.schedule.next_check());
+            let listener = self.listener.as_mut();
+            let push = async move {
+                match listener {
+                    Some(listener) => listener.next().await,
+                    None => std::future::pending().await,
+                }
+            };
+            let network = &mut self.network;
+            let woke = tokio::select! {
+                _ = tokio::time::sleep_until(deadline) => Woke::Timer,
+                changed = network.changed(), if !self.network_gone => match changed {
+                    Ok(()) => Woke::Network(Some(*network.borrow_and_update())),
+                    Err(_) => Woke::Network(None),
+                },
+                event = push => Woke::Push(event),
+            };
+            let fetch = match woke {
+                Woke::Timer => Fetch::NOTHING,
+                Woke::Network(Some(online)) => {
+                    if online {
+                        if let Some(listener) = self.listener.as_mut() {
+                            listener.retry_now();
+                        }
+                    }
+                    self.schedule.set_online(online, now())
+                }
+                Woke::Network(None) => {
+                    self.network_gone = true;
+                    self.schedule.set_online(true, now())
+                }
+                Woke::Push(ListenerEvent::Connected) => self.schedule.push_connected(now()),
+                Woke::Push(ListenerEvent::Event(event)) => self.schedule.push_event(&event, now()),
+                Woke::Push(ListenerEvent::Lost { .. }) => self.schedule.push_lost(now()),
+            };
+            if fetch.any() {
+                return fetch;
+            }
+        }
+    }
+}
+
+/// What ended a wait in [`Updates::next`].
+enum Woke {
+    Timer,
+    /// The network went up or down; `None` when nobody reports it any more.
+    Network(Option<bool>),
+    Push(ListenerEvent),
+}
+
+/// Now, on the async runtime's clock (which tests may pause), as a standard instant.
+fn now() -> Instant {
+    tokio::time::Instant::now().into_std()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn without_push_both_are_fetched_every_thirty_seconds() {
+        let start = Instant::now();
+        let mut schedule = Schedule::new(start);
+        assert_eq!(schedule.due(start), Fetch::NOTHING, "the app fetched at start");
+        assert_eq!(schedule.due(start + Duration::from_secs(29)), Fetch::NOTHING);
+        assert_eq!(schedule.due(start + POLL_INTERVAL), Fetch::BOTH);
+        assert_eq!(schedule.next_check(), start + POLL_INTERVAL * 2);
+        assert_eq!(schedule.source(), Source::Poll);
+    }
+
+    #[test]
+    fn with_push_notifications_follow_events_and_the_list_keeps_its_timer() {
+        let start = Instant::now();
+        let mut schedule = Schedule::new(start);
+        assert_eq!(schedule.push_connected(start), Fetch::BOTH, "for what happened before");
+        assert_eq!(schedule.source(), Source::Push);
+        assert_eq!(schedule.due(start + POLL_INTERVAL), Fetch::CONVERSATIONS, "a group message without a mention notifies nobody");
+        let event = start + Duration::from_secs(40);
+        assert_eq!(schedule.push_event(&PushEvent::Notification, event), Fetch::BOTH);
+        assert_eq!(schedule.due(start + POLL_INTERVAL * 2), Fetch::NOTHING, "the event's fetch was the list's");
+        assert_eq!(schedule.due(event + POLL_INTERVAL), Fetch::CONVERSATIONS);
+        assert_eq!(schedule.push_event(&PushEvent::Activity, event), Fetch::CONVERSATIONS);
+        assert_eq!(schedule.push_event(&PushEvent::Files(None), event), Fetch::NOTHING);
+        assert_eq!(schedule.push_event(&PushEvent::Custom { kind: "app_message".into(), body: None }, event), Fetch::NOTHING);
+        assert!(schedule.due(event + PUSH_INTERVAL).notifications, "the safety check");
+    }
+
+    #[test]
+    fn losing_push_fetches_and_polls_and_failing_again_changes_nothing() {
+        let start = Instant::now();
+        let mut schedule = Schedule::new(start);
+        assert_eq!(schedule.push_lost(start), Fetch::NOTHING, "never connected: polling already");
+        schedule.push_connected(start);
+        let lost = start + Duration::from_secs(100);
+        assert_eq!(schedule.push_lost(lost), Fetch::BOTH);
+        assert_eq!(schedule.source(), Source::Poll);
+        assert_eq!(schedule.due(lost + POLL_INTERVAL), Fetch::BOTH, "notifications polled again");
+        assert_eq!(schedule.push_lost(lost + Duration::from_secs(2)), Fetch::NOTHING);
+    }
+
+    #[test]
+    fn offline_polls_slower_and_coming_back_fetches_at_once() {
+        let start = Instant::now();
+        let mut schedule = Schedule::new(start);
+        assert_eq!(schedule.set_online(false, start), Fetch::NOTHING);
+        assert!(!schedule.is_online());
+        assert_eq!(schedule.due(start + POLL_INTERVAL), Fetch::NOTHING, "slower while offline");
+        assert_eq!(schedule.due(start + OFFLINE_INTERVAL), Fetch::BOTH);
+        assert_eq!(schedule.next_check(), start + OFFLINE_INTERVAL * 2);
+        let back = start + Duration::from_secs(330);
+        assert_eq!(schedule.set_online(true, back), Fetch::BOTH);
+        assert_eq!(schedule.next_check(), back + POLL_INTERVAL);
+        assert_eq!(schedule.set_online(true, back), Fetch::NOTHING, "no change, nothing to do");
+    }
+
+    fn client_without_push() -> (Client, Capabilities) {
+        let client = Client::new("https://cloud.example.com", "test").unwrap();
+        let server = talk_api::capabilities::ServerVersion { major: 35, minor: 0, micro: 0, string: "35.0.0".into() };
+        (client, Capabilities { server, talk: None, reference_api: false, push: None })
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn updates_poll_without_push_and_follow_the_network() {
+        let (client, capabilities) = client_without_push();
+        let mut updates = Updates::new(client, &capabilities);
+        assert!(!updates.has_push());
+        let network = updates.network();
+        let started = tokio::time::Instant::now();
+        assert_eq!(updates.next().await, Fetch::BOTH);
+        assert_eq!(started.elapsed(), POLL_INTERVAL);
+
+        network.set_online(false);
+        let offline = tokio::time::Instant::now();
+        assert_eq!(updates.next().await, Fetch::BOTH);
+        assert_eq!(offline.elapsed(), OFFLINE_INTERVAL, "slower while offline");
+
+        let task = tokio::spawn(async move {
+            let fetch = updates.next().await;
+            (fetch, updates)
+        });
+        tokio::time::sleep(Duration::from_secs(10)).await;
+        let back = tokio::time::Instant::now();
+        network.set_online(true);
+        let (fetch, _updates) = task.await.unwrap();
+        assert_eq!(fetch, Fetch::BOTH);
+        assert_eq!(back.elapsed(), Duration::ZERO, "at once when the network comes back");
+    }
+}
