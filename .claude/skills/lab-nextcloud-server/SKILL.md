@@ -202,6 +202,7 @@ $P --hpb join "$room" --user bob --video --tone 660 --seconds 15   # foreground;
 $P --hpb status --user alice                             # the document so far
 $P --hpb stop --user alice                               # leaves, prints the final document
 $P --hpb --here join "$room" --user bob --relay tcp      # the peer on this host (podman), through the tunnel
+$P --hpb start "$room" --user bob --toggle-mute 6        # mutes and unmutes every 6 s (Talk's own button)
 ```
 
 `--relay any|udp|tcp` forces TURN (`iceTransportPolicy: relay`; udp or tcp keeps only those TURN URLs). `--here` runs
@@ -219,9 +220,12 @@ The document (one line of JSON on stdout; progress on stderr; exit 1 unless it j
 | `callPeers`, `peersSeen` | the other users in the call at the end, and at any time |
 | `iceServers` | the URLs the page gave its connections (after `--relay`) |
 | `peerConnections[]` | `connectionState`, `selectedPair` (`local` and `remote`: type, protocol, address; `relay over tcp` for TURN over TCP), `receives`, `sends` |
-| `audio` | `received` (packets and a level over 0.01), `packets`, `bytes`, `level` (0 to 1), `energy`, `frequencyHz` (the strongest frequency of the remote audio, from WebAudio) |
+| `audio` | `received` (packets and a level over 0.01), `packets`, `bytes`, `level` (0 to 1, the most ever), `recentLevel` (WebAudio's most over the last 3 s), `liveLevel` (getStats' level now, on connections still up), `energy`, `frequencyHz` (the strongest frequency of the remote audio, from WebAudio) |
 | `video` | `received` (5 frames a second or more over 3 s), `packets`, `bytes`, `framesDecoded`, `maxFramesPerSecond`, `width`, `height` |
 | `sent` | `audio` and `video` (a live, enabled track), packets and bytes |
+| `muteToggles` | how often `--toggle-mute` pressed the button |
+| `dataChannel` | `received`: every data channel message by `type` (the status channel's `audioOn`, `speaking`, ...) |
+| `remoteState` | per remote participant (by session id), what Talk's page shows, sampled every 200 ms: `now`, `seen` and `changes` of `muted` (the tile's "Muted" indicator), `speaking` (the name lit), `video` (the camera indicator) |
 | `errors` | |
 
 Counts are summed over the connections, and a connection that closed keeps what it had. What it showed, with both
@@ -279,16 +283,45 @@ through; the exit code is the binary's. A test binary from `cargo test --no-run`
   172.18.0.1` clears it.
 - **podman on this host** needs `--security-opt label=disable` to read a bind mount from the repository (SELinux);
   `--here` passes it.
+- **Janus sends nothing on a subscriber's data channel** until the subscriber opens one of its own (Talk's web client
+  does, and so does Vox Nubis); a subscriber that only waits for Janus's channel never gets a status message.
+- **WebAudio hears a track silent** when it arrives after the browser's own signaling reconnected (a new HPB
+  session): `audio.recentLevel` stays 0 although packets come; `audio.liveLevel` (getStats) shows the sound.
+- **`docker restart` of the signaling server takes about 10 s** (its graceful stop) before the connections drop, and
+  every session is lost: clients come back with new ones.
+- **Talk's local mute button** is labelled "Mute audio" or "Unmute audio" (the "(M)" is only in its title).
+- **Recording without a recording server:** `occ config:app:set spreed recording_servers --value='{"servers":[{"server":"http://127.0.0.1:9","verify":false}],"secret":"<s>"}'`,
+  `call_recording` `yes` (and `recording_consent` `1` for consent) turn recording on in the capabilities; a stand-in
+  that answers 200 (`php -S 127.0.0.1:9` in the app container with a one-line script) lets a moderator's `POST
+  /api/v1/recording/<token>` through (status 3 or 4), and a `POST /api/v1/recording/backend` signed with
+  `Talk-Recording-Random` and `Talk-Recording-Checksum` (HMAC-SHA256 of random and body with the secret) moves it to
+  started or stopped, which the HPB tells the room as a `recording` message. A wrong backend request counts against
+  the brute-force protection (reset it after). Delete the three values and stop the stand-in when done.
 
 ## Vox Nubis against Talk's web client
 
-`lab/nextcloud-server/call-interop.sh [--hpb] [--relay] [--video]` makes a room, starts the browser peer in it as bob,
-runs the `peer` example (Vox Nubis's call stack) on the workstation as alice for 25 seconds, and checks both sides:
-each hears the other's tone, and with `--video` each decodes the other's pictures. Build the peer first in the
-`vox-nubis` toolbox (`cargo build -p vox-call --example peer`).
+`lab/nextcloud-server/call-interop.sh [--hpb] [--relay] [--video] [--status] [--drop tcp|silent|restart]` makes a
+room, starts the browser peer in it as bob, runs the `peer` example (Vox Nubis's call stack) on the workstation as
+alice for 25 seconds, and checks both sides: each hears the other's tone, and with `--video` each decodes the other's
+pictures. Build the peer first in the `vox-nubis` toolbox (`cargo build -p vox-call --example peer`); `PEER` points at
+another build, and `EREBUS_DIR` must be set from a worktree.
+- `--status` mutes and unmutes both sides (the peer every 5 s, the browser every 6 s) and checks that the page shows
+  Vox Nubis muted and speaking change (`remoteState`) and that Vox Nubis sees the browser's microphone change and
+  hears it tell its speaking (the peer's `status_received`, `microphone_changes`, `speaking_changes`).
+- `--drop` (with `--hpb`) runs the peer for 75 seconds and breaks its signaling connection after 20: `tcp` kills the
+  tunnel's socat for that connection (the session is resumed), `silent` stops it for 45 seconds (noticed after
+  about 30, then resumed), `restart` restarts the signaling server's container (a new session). It checks the peer
+  reconnected and still hears the browser (`after_reconnect`), and that the browser heard it after the drop (packets
+  since, and `liveLevel` 8 s before the end). `restart` disturbs every other client of that HPB for a moment.
 
 The peer's `--follow` follows `switchto`, for breakout rooms in a call: with a browser peer and the peer in a
 parent's call on the HPB instance, opening the rooms (`POST /api/v1/breakout-rooms/<token>/rooms` as alice) moves
 both into the room's call, where each hears the other, and closing them moves both back; the peer's line lists the
 conversations it went to (`switched_to`). The browser peer's `callPeers` then reads empty, as it looks at the call it
 joined first.
+
+The peer's `--toggle-mute N` mutes and unmutes every N seconds, and `--consent` joins with recording consent (without
+it, a server that asks answers 400 `consent`, which the peer prints as `{"joined":false,...}`). Its line also has
+`status_received`, `microphone_changes`, `speaking_changes`, `reconnecting`, `resumed`, `fresh_sessions`,
+`after_reconnect` and `recording` (each recording status it was told); it logs reconnections and recording changes
+to stderr.
