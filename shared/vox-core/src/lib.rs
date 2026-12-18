@@ -12,6 +12,7 @@
 //! - [`pins`], [`threads`], [`polls`]: pinned messages and the banner, a conversation's threads, and a poll's state.
 //! - [`notifications`]: which notifications alert, which are withdrawn, and which to dismiss when read.
 //! - [`user_status`]: statuses as shown: cleared messages dropped, predefined ones filled in, their clear times.
+//! - [`updates`]: when to fetch the conversation list and the notifications: on Client Push's events, or on a timer.
 
 pub use talk_api;
 
@@ -27,6 +28,7 @@ pub mod product;
 pub mod session;
 pub mod threads;
 pub mod timeline;
+pub mod updates;
 pub mod user_status;
 
 /// A random reference id for an outgoing message: 64 hex characters, as Talk suggests (a sha256's length).

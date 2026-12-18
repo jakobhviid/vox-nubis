@@ -2,8 +2,8 @@
 # The tunnel from this host to a lab Nextcloud, which is on NAT (incusbr0) and which nothing outside Erebus reaches
 # otherwise (the lab project forbids proxy devices): for each of the instance's ports, this host's 127.0.0.1:<port>,
 # through incus exec, socat on both ends, to 127.0.0.1:<port> in the instance. The ports are Nextcloud's, coturn's
-# (TURN over TCP: UDP has no way through) and, with the HPB, the signaling server's, read from the instance
-# (instance.sh). It outlives this shell, and restores of the instance; up.sh opens it.
+# (TURN over TCP: UDP has no way through), the push server's (Client Push) and, with the HPB, the signaling server's,
+# read from the instance (instance.sh). It outlives this shell, and restores of the instance; up.sh opens it.
 #
 #   lab/nextcloud-server/tunnel.sh [--hpb] open      open it (what is not open), then check status.php through it
 #   lab/nextcloud-server/tunnel.sh [--hpb] check     status.php through it
@@ -52,8 +52,9 @@ open)
   forward "$NC_PORT"
   [ -z "$TURN_PORT" ] || forward "$TURN_PORT"
   [ -z "$SIGNALING_PORT" ] || forward "$SIGNALING_PORT"
+  [ -z "$PUSH_PORT" ] || forward "$PUSH_PORT"
   until_ok 30 ping_here || die "no answer through 127.0.0.1:$NC_PORT ($RUN/$NC_PORT.log)"
-  step "this host: 127.0.0.1:$NC_PORT (Nextcloud)${TURN_PORT:+, :$TURN_PORT (TURN over TCP)}${SIGNALING_PORT:+, :$SIGNALING_PORT (signaling)} reach $NAME"
+  step "this host: 127.0.0.1:$NC_PORT (Nextcloud)${TURN_PORT:+, :$TURN_PORT (TURN over TCP)}${SIGNALING_PORT:+, :$SIGNALING_PORT (signaling)}${PUSH_PORT:+, :$PUSH_PORT (Client Push)} reach $NAME"
   ;;
 check)
   instance_ports

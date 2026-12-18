@@ -4,8 +4,11 @@
 //! Talk changes its capabilities while running (an admin switches signaling, a user changes read privacy); the
 //! conversation list's `X-Nextcloud-Talk-Hash` header changes with them, and they are fetched again then
 //! ([`crate::conversations::ConversationList::talk_hash`]).
+//!
+//! Nextcloud's own capabilities say whether the server has Client Push (`notify_push`, [`crate::push`]).
 
 use crate::ocs::{self};
+use crate::push::PushEndpoints;
 use crate::{Client, Result};
 use serde::Deserialize;
 use std::collections::BTreeSet;
@@ -32,6 +35,8 @@ struct RawCapabilities {
     spreed: Option<RawTalk>,
     #[serde(default)]
     core: Option<serde_json::Value>,
+    #[serde(default)]
+    notify_push: Option<serde_json::Value>,
 }
 
 #[derive(Deserialize)]
@@ -60,6 +65,8 @@ pub struct Capabilities {
     pub talk: Option<TalkCapabilities>,
     /// Whether the server resolves link previews (`core => reference-api`).
     pub reference_api: bool,
+    /// Where its Client Push server is (`notify_push => endpoints`), when it has one; without it, clients poll.
+    pub push: Option<PushEndpoints>,
 }
 
 impl From<CapabilitiesData> for Capabilities {
@@ -75,6 +82,7 @@ impl From<CapabilitiesData> for Capabilities {
             server: data.version,
             talk: data.capabilities.spreed.map(TalkCapabilities::from),
             reference_api,
+            push: data.capabilities.notify_push.as_ref().and_then(PushEndpoints::from_capability),
         }
     }
 }
@@ -177,6 +185,19 @@ mod tests {
         assert!(talk.chat.read_privacy_private);
         assert!(talk.attachments.allowed && !talk.attachments.conversation_subfolders);
         assert_eq!(talk.attachments.folder, "/Talk");
+        assert!(capabilities.push.is_none(), "no notify_push: poll");
+    }
+
+    #[test]
+    fn client_push_comes_from_notify_push() {
+        let body = r#"{"version":{"major":35,"minor":0,"micro":4,"string":"35.0.4"},"capabilities":{"core":{},
+            "notify_push":{"type":["files","activities","notifications"],"endpoints":{"websocket":"ws://127.0.0.1:8282/ws",
+              "anon_pre_auth":"http://127.0.0.1:8280/index.php/apps/notify_push/anon_pre_auth",
+              "pre_auth":"http://127.0.0.1:8280/index.php/apps/notify_push/pre_auth"}}}}"#;
+        let capabilities = Capabilities::from(serde_json::from_str::<CapabilitiesData>(body).unwrap());
+        let push = capabilities.push.expect("Client Push");
+        assert_eq!(push.websocket.as_str(), "ws://127.0.0.1:8282/ws");
+        assert!(push.pre_auth.is_some());
     }
 
     #[test]

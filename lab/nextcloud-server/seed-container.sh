@@ -7,6 +7,8 @@
 #   calls       coturn, and with HPB=true the High Performance Backend (docker-compose.calls.yml), configured in
 #               Talk; the browser peer's image (lab instances only: up.sh runs it, ci.sh does not)
 #   calls-ready exit 0 once coturn, and the signaling server with Janus, answer
+#   push        Client Push: the notify_push app and its push server (docker-compose.push.yml), set up in Nextcloud
+#   push-ready  exit 0 once Nextcloud's self-test of the push server passes
 #   seed        alice, bob and carol with app passwords; four conversations; messages, a mention, a reply, a
 #               reaction and a shared file in "Lab group"
 #   env         print the .env.local lines, all but NEXTCLOUD_URL
@@ -14,8 +16,8 @@
 #
 # Env: NC_DIR (default /opt/nc, where docker-compose.yml is), NEXTCLOUD_VERSION and NC_PORT (prepare: the image tag,
 # and the port Nextcloud is published on, default 8280), NC_TRUSTED (configure: more trusted domains, space
-# separated), NC_CLI_URL (configure: overwrite.cli.url), HPB, TURN_PORT and SIGNALING_PORT (calls). State, throwaway
-# credentials only, is kept in $NC_DIR/seed; ports and secrets in $NC_DIR/.env.
+# separated), NC_CLI_URL (configure: overwrite.cli.url), HPB, TURN_PORT and SIGNALING_PORT (calls), PUSH_PORT (push,
+# default NC_PORT + 2). State, throwaway credentials only, is kept in $NC_DIR/seed; ports and secrets in $NC_DIR/.env.
 set -euo pipefail
 
 DIR=${NC_DIR:-/opt/nc}
@@ -23,6 +25,8 @@ S=$DIR/seed
 PREVIEW_URL=http://preview.vox-lab.test/
 # The version of the calls layer; up.sh applies it again to a warm instance whose snapshot has an older one.
 CALLS_VERSION=1
+# The version of the Client Push layer, likewise.
+PUSH_VERSION=1
 cd "$DIR"
 # dotenv KEY: a value from .env, or nothing.
 dotenv() { { sed -n "s/^$1=//p" .env 2>/dev/null || true; } | tail -1; }
@@ -30,6 +34,20 @@ port=$(dotenv NC_PORT)
 NC_PORT=${port:-${NC_PORT:-8280}}
 BASE=http://127.0.0.1:$NC_PORT
 
+# setenv KEY VALUE: add a value to .env, once: .env keeps it, so a phase can run again with the same values.
+setenv() { grep -q "^$1=" .env || printf '%s=%s\n' "$1" "$2" >> .env; }
+# compose_with FILE: add a compose file to COMPOSE_FILE in .env, so a plain `docker compose` takes it.
+compose_with() {
+  local files
+  files=$(dotenv COMPOSE_FILE)
+  case ":${files:-docker-compose.yml}:" in *":$1:"*) return 0 ;; esac
+  (
+    umask 077
+    grep -v '^COMPOSE_FILE=' .env > .env.tmp || true
+    printf 'COMPOSE_FILE=%s:%s\n' "${files:-docker-compose.yml}" "$1" >> .env.tmp
+  )
+  mv .env.tmp .env
+}
 random() { head -c 300 /dev/urandom | tr -dc A-Za-z0-9 | cut -c1-24; }   # no SIGPIPE under pipefail
 occ() { docker compose exec -T -u www-data app php occ "$@"; }
 # occ_pass PASSWORD ARGS...: occ with OC_PASS set, for --password-from-env.
@@ -124,11 +142,10 @@ configure)
 
 calls)
   # Ports and secrets, once: .env keeps them, so this phase can run again with the same values.
-  setenv() { grep -q "^$1=" .env || printf '%s=%s\n' "$1" "$2" >> .env; }
   setenv NC_PORT "$NC_PORT"
   setenv TURN_PORT "${TURN_PORT:-3478}"
   setenv TURN_SECRET "$(random)"
-  setenv COMPOSE_FILE docker-compose.yml:docker-compose.calls.yml
+  compose_with docker-compose.calls.yml
   if [ "${HPB:-false}" = true ]; then
     setenv COMPOSE_PROFILES hpb
     setenv SIGNALING_PORT "${SIGNALING_PORT:-$((NC_PORT + 1))}"
@@ -246,6 +263,40 @@ calls-ready)
   fi
   ;;
 
+push)
+  mkdir -p "$S"
+  setenv NC_PORT "$NC_PORT"
+  setenv PUSH_PORT "${PUSH_PORT:-$((NC_PORT + 2))}"
+  compose_with docker-compose.push.yml
+  push_port=$(dotenv PUSH_PORT)
+  if ! occ app:list --output=json | jq -e '.enabled.notify_push' >/dev/null; then
+    occ app:install notify_push >/dev/null || occ app:enable notify_push >/dev/null
+  fi
+  # The push server calls Nextcloud as `app`, and Nextcloud must take it as a proxy, as it passes on the client's
+  # address (its self-test checks): the stack's network is a trusted proxy.
+  domains=$(occ config:system:get trusted_domains)
+  grep -qx app <<<"$domains" || occ config:system:set trusted_domains "$(grep -c . <<<"$domains")" --value=app >/dev/null
+  subnet=$(docker network inspect vox-nc_default -f '{{(index .IPAM.Config 0).Subnet}}')
+  occ config:system:set trusted_proxies 0 --value="$subnet" >/dev/null
+  # Only the push services: up without --no-deps could recreate Nextcloud for a changed compose file.
+  docker compose --progress quiet up -d --no-deps push push-bridge
+  # The push server starts in a second or two; the setup runs Nextcloud's self-test and, once it passes, names the
+  # push server in the capabilities.
+  for attempt in $(seq 1 30); do
+    if occ notify_push:setup "http://127.0.0.1:$push_port" > "$S/push-setup.log" 2>&1; then
+      break
+    fi
+    [ "$attempt" -lt 30 ] || { cat "$S/push-setup.log" >&2; exit 1; }
+    sleep 2
+  done
+  echo "$PUSH_VERSION" > "$S/push.version"
+  echo "Client Push: notify_push $(occ app:list --output=json | jq -r .enabled.notify_push) on $push_port"
+  ;;
+
+push-ready)
+  occ notify_push:self-test >/dev/null 2>&1
+  ;;
+
 seed)
   mkdir -p "$S"
   state
@@ -333,6 +384,8 @@ env)
   printf 'NC_ROOM_GROUP=%s\nNC_ROOM_ONE_TO_ONE=%s\nNC_ROOM_PUBLIC=%s\nNC_ROOM_NOTE=%s\n' \
     "$NC_ROOM_GROUP" "$NC_ROOM_ONE_TO_ONE" "$NC_ROOM_PUBLIC" "$NC_ROOM_NOTE"
   printf 'NC_PREVIEW_URL=%s\n' "$PREVIEW_URL"
+  push_port=$(dotenv PUSH_PORT)
+  [ -z "$push_port" ] || printf 'NC_PUSH_WS_URL=ws://127.0.0.1:%s/ws\n' "$push_port"
   turn_port=$(dotenv TURN_PORT) signaling_port=$(dotenv SIGNALING_PORT)
   if [ -n "$turn_port" ]; then
     printf 'NC_SIGNALING_MODE=%s\n' "$([ -n "$signaling_port" ] && echo external || echo internal)"
@@ -358,5 +411,5 @@ summary)
   echo "rooms(alice)=$rooms group_comments=$messages preview_title=\"$title\""
   ;;
 
-*) echo "usage: $0 prepare|ready|configure|calls|calls-ready|seed|env|summary" >&2; exit 2 ;;
+*) echo "usage: $0 prepare|ready|configure|calls|calls-ready|push|push-ready|seed|env|summary" >&2; exit 2 ;;
 esac

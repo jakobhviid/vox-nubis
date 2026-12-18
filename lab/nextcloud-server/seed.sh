@@ -38,5 +38,6 @@ step "taking its seeded snapshot"
 snapshot_fresh "$NAME"
 wait_for "$P" "$NAME" "Nextcloud status.php" bash /opt/nc/seed-container.sh ready
 wait_for "$P" "$NAME" "the calls layer" bash /opt/nc/seed-container.sh calls-ready
+wait_for "$P" "$NAME" "Client Push" bash /opt/nc/seed-container.sh push-ready
 write_env
 NC_INSTANCE=$NAME NC_PORT=$NC_PORT "$HERE/tunnel.sh" open
