@@ -441,10 +441,11 @@ impl Window {
     fn connect(self: &Rc<Self>, account: Account, credentials: Credentials) {
         let work = {
             let account = account.clone();
+            let credentials = credentials.clone();
             async move {
-                let client = account.client(credentials, &user_agent()).map_err(|error| error.to_string())?;
-                let capabilities = client.capabilities().await.map_err(|error| error.to_string())?;
-                Ok::<_, String>(Session { account, client, capabilities })
+                let client = account.client(credentials, &user_agent())?;
+                let capabilities = client.capabilities().await?;
+                Ok::<_, vox_core::talk_api::Error>(Session { account, client, capabilities })
             }
         };
         tasks::run(work, glib::clone!(
@@ -458,6 +459,20 @@ impl Window {
                     this.stack.set_visible_child_name("main");
                     this.refresh();
                     this.follow_updates();
+                }
+                Err(error) if error.untrusted_certificate().is_some() => {
+                    // The server's certificate changed since it was trusted, or the system no longer trusts it:
+                    // asked, never accepted silently, and not tried again until the person answers.
+                    let certificate = error.untrusted_certificate().expect("matched");
+                    this.stack.set_visible_child_name("main");
+                    let (host, trusted) = (certificate.host.clone(), certificate.to_trusted());
+                    crate::certificates::ask(&this, certificate, move |this| {
+                        let mut account = account;
+                        account.trust_certificate(trusted);
+                        let _ = this.store.save_account(&account);
+                        this.stack.set_visible_child_name("loading");
+                        this.connect(account, credentials);
+                    }, move |this| this.toast(&format!("Not connected: the certificate of {host} is not trusted")));
                 }
                 Err(error) => {
                     this.toast(&format!("Cannot reach the server: {error}"));
@@ -571,7 +586,11 @@ impl Window {
                         }
                     }
                     Err(error) if error.status() == Some(401) => this.signed_out_by_server(),
-                    Err(_) => {}
+                    Err(error) => {
+                        if let Some(certificate) = error.untrusted_certificate() {
+                            crate::certificates::refused_while_signed_in(&this, certificate);
+                        }
+                    }
                 }
             }
         ));
@@ -889,6 +908,8 @@ impl Window {
             .build();
         // Each sign-in attempt has a number; a flow whose attempt was cancelled or replaced is ignored when it ends.
         let attempt = Rc::new(std::cell::Cell::new(0u64));
+        // Certificates the person trusted while signing in; the account keeps them.
+        let trusted = Rc::new(RefCell::new(Vec::<vox_core::talk_api::TrustedCertificate>::new()));
         let start = glib::clone!(
             #[weak(rename_to = this)]
             self,
@@ -900,6 +921,8 @@ impl Window {
             waiting,
             #[strong]
             attempt,
+            #[strong]
+            trusted,
             move || {
                 let server = entry.text().to_string();
                 if server.trim().is_empty() {
@@ -908,7 +931,8 @@ impl Window {
                 button.set_sensitive(false);
                 attempt.set(attempt.get() + 1);
                 let mine = attempt.get();
-                tasks::run(async move { account::begin_sign_in(&server, &user_agent()).await }, glib::clone!(
+                let certificates = trusted.borrow().clone();
+                tasks::run(async move { account::begin_sign_in(&server, &user_agent(), &certificates).await }, glib::clone!(
                     #[weak]
                     this,
                     #[weak]
@@ -917,6 +941,8 @@ impl Window {
                     waiting,
                     #[strong]
                     attempt,
+                    #[strong]
+                    trusted,
                     move |result| match result {
                         Ok(pending) => {
                             util::open_uri(pending.login_url());
@@ -939,7 +965,18 @@ impl Window {
                         }
                         Err(error) => {
                             button.set_sensitive(true);
-                            this.toast(&error.to_string());
+                            match error.untrusted_certificate() {
+                                // Trusted, sign-in starts again with it.
+                                Some(certificate) => {
+                                    let trusting = certificate.to_trusted();
+                                    crate::certificates::ask(&this, certificate, move |_| {
+                                        trusted.borrow_mut().retain(|known| known.host != trusting.host);
+                                        trusted.borrow_mut().push(trusting);
+                                        button.emit_clicked();
+                                    }, |_| {});
+                                }
+                                None => this.toast(&error.to_string()),
+                            }
                         }
                     }
                 ));

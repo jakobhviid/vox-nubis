@@ -118,9 +118,9 @@ pub async fn connect(client: &Client, endpoints: &PushEndpoints) -> Result<PushC
 
 async fn connect_unbounded(client: &Client, endpoints: &PushEndpoints) -> Result<PushConnection> {
     let (user, password) = login(client, endpoints).await?;
-    let (mut stream, _) = tokio_tungstenite::connect_async(endpoints.websocket.as_str())
+    let mut stream = crate::tls::connect_websocket(client.trust(), endpoints.websocket.as_str())
         .await
-        .map_err(|error| Error::Protocol { what: "connecting to Client Push", detail: error.to_string() })?;
+        .map_err(|error| crate::tls::websocket_error("connecting to Client Push", error))?;
     let failed = |error: tokio_tungstenite::tungstenite::Error| Error::Protocol { what: "connecting to Client Push", detail: error.to_string() };
     stream.send(WsMessage::text(user)).await.map_err(failed)?;
     stream.send(WsMessage::text(password)).await.map_err(failed)?;

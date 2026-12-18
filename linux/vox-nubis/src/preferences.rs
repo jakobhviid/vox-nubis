@@ -19,6 +19,9 @@ pub fn show(window: &Rc<Window>) {
         account.add(&row);
     }
     page.add(&account);
+    if let Some(certificates) = crate::certificates::preferences_group(window) {
+        page.add(&certificates);
+    }
 
     let settings = window.store.settings();
     let notifications = adw::PreferencesGroup::builder().title("Notifications").build();

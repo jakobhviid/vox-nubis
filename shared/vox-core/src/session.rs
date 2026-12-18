@@ -247,7 +247,8 @@ impl ChatSession {
     fn after_failure(&mut self, reference_id: &str, error: &talk_api::Error) -> SendOutcome {
         let refused = match error {
             talk_api::Error::Status { status, .. } => (400..500).contains(status) && !matches!(status, 408 | 425 | 429),
-            talk_api::Error::Unauthorized { .. } | talk_api::Error::SignedOut { .. } | talk_api::Error::Address(_) => true,
+            // A refused certificate stopped the connection before anything was sent.
+            talk_api::Error::Unauthorized { .. } | talk_api::Error::SignedOut { .. } | talk_api::Error::Address(_) | talk_api::Error::UntrustedCertificate(_) => true,
             _ => false,
         };
         if refused {

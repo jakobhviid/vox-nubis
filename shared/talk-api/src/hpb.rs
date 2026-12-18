@@ -97,9 +97,9 @@ async fn connect_unbounded(client: &Client, settings: &SignalingSettings, token:
     let url = settings
         .websocket_url()
         .ok_or(Error::Protocol { what: "signaling", detail: "the conversation does not use the HPB".into() })?;
-    let (stream, _) = tokio_tungstenite::connect_async(url.as_str())
+    let stream = crate::tls::connect_websocket(client.trust(), url.as_str())
         .await
-        .map_err(|error| Error::Protocol { what: "connecting to the HPB", detail: error.to_string() })?;
+        .map_err(|error| crate::tls::websocket_error("connecting to the HPB", error))?;
     let (sink, stream) = stream.split();
     let sender = HpbSender { sink: Arc::new(Mutex::new(sink)), next_id: Arc::new(AtomicU64::new(1)) };
     let mut receiver = HpbReceiver { stream };

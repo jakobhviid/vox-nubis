@@ -1,0 +1,163 @@
+//! Server certificates the system does not trust (DESIGN.md, "Sign-in and preferences"; SECURITY.md, "Certificates"): the
+//! dialog that shows one and asks, the certificate of a signed-in server that changed, and the trusted ones in
+//! Preferences.
+
+use crate::window::Window;
+use adw::prelude::*;
+use gtk::glib;
+use std::cell::RefCell;
+use std::collections::HashSet;
+use std::rc::Rc;
+use vox_core::talk_api::{Client, PresentedCertificate};
+
+thread_local! {
+    /// The certificates being asked about, by host and fingerprint: each is asked about once at a time.
+    static ASKING: RefCell<HashSet<(String, String)>> = RefCell::new(HashSet::new());
+    /// The changed certificates the person did not trust in this run, so a refresh does not ask again and again.
+    static DECLINED: RefCell<HashSet<(String, String)>> = RefCell::new(HashSet::new());
+}
+
+/// Shows a certificate and asks whether to trust it: `on_trust` runs if the person trusts it, `on_cancel` if not.
+/// While the same certificate is already being asked about, nothing is shown and neither runs.
+pub fn ask(window: &Rc<Window>, certificate: &PresentedCertificate, on_trust: impl FnOnce(&Rc<Window>) + 'static, on_cancel: impl FnOnce(&Rc<Window>) + 'static) {
+    let key = (certificate.host.clone(), certificate.sha256.clone());
+    if !ASKING.with(|asking| asking.borrow_mut().insert(key.clone())) {
+        return;
+    }
+    let dialog = dialog(certificate);
+    let window_reference = Rc::downgrade(window);
+    let handlers = RefCell::new(Some((on_trust, on_cancel)));
+    dialog.connect_response(None, move |_, response| {
+        ASKING.with(|asking| asking.borrow_mut().remove(&key));
+        let (Some(window), Some((on_trust, on_cancel))) = (window_reference.upgrade(), handlers.borrow_mut().take()) else { return };
+        if response == "trust" {
+            on_trust(&window);
+        } else {
+            on_cancel(&window);
+        }
+    });
+    dialog.present(Some(&window.window));
+}
+
+/// The dialog: what the server presented, and two answers. Trusting is not the suggested answer, nor a destructive
+/// one: it is safe exactly when the fingerprint matches the one the server's administrator gave.
+fn dialog(certificate: &PresentedCertificate) -> adw::AlertDialog {
+    let host = &certificate.host;
+    let (heading, first) = match &certificate.trusted_before {
+        Some(_) => ("Certificate Changed", format!("The certificate of {host} is not the one you trusted for it before.")),
+        None => match &certificate.problem {
+            Some(problem) => ("Untrusted Certificate", format!("This system does not trust the certificate of {host}: {problem}.")),
+            None => ("Untrusted Certificate", format!("The certificate of {host} is not trusted.")),
+        },
+    };
+    let body = format!(
+        "{first}\n\nTrust it only if its fingerprint below matches the one your server's administrator gave you. If it does not, someone may be between you and the server."
+    );
+    let dialog = adw::AlertDialog::new(Some(heading), Some(&body));
+
+    let list = gtk::ListBox::builder().css_classes(["boxed-list"]).selection_mode(gtk::SelectionMode::None).build();
+    let property = |title: &str, value: &str| {
+        let row = adw::ActionRow::builder().title(title).subtitle(value).use_markup(false).subtitle_selectable(true).css_classes(["property"]).build();
+        list.append(&row);
+        row
+    };
+    property("Server", host);
+    property("Subject", &certificate.subject);
+    property("Issuer", if certificate.is_self_signed() { "The certificate itself (self-signed)" } else { &certificate.issuer });
+    property("Valid", &format!("From {} until {}", date(certificate.not_before), date(certificate.not_after)));
+    if !certificate.is_for_host() {
+        let names = if certificate.names.is_empty() { "no names".to_string() } else { certificate.names.join(", ") };
+        property("Made For", &format!("{names}, not {host}"));
+    }
+    if certificate.is_out_of_date(vox_core::now_seconds()) {
+        property("Warning", "It is not valid today");
+    }
+    property("Fingerprint (SHA-256)", &two_lines(&certificate.fingerprint())).add_css_class("monospace");
+    dialog.set_extra_child(Some(&list));
+
+    dialog.add_responses(&[("cancel", "Cancel"), ("trust", "Trust This Certificate")]);
+    dialog.set_default_response(Some("cancel"));
+    dialog.set_close_response("cancel");
+    dialog
+}
+
+/// A grouped fingerprint (`AB:CD:...`, 32 pairs) in two lines of 16 pairs, to compare by eye.
+fn two_lines(fingerprint: &str) -> String {
+    let pairs: Vec<&str> = fingerprint.split(':').collect();
+    pairs.chunks(16).map(|line| line.join(":")).collect::<Vec<_>>().join("\n")
+}
+
+fn date(seconds: i64) -> String {
+    glib::DateTime::from_unix_local(seconds).ok().and_then(|date| date.format("%-d %B %Y").ok()).map(|text| text.to_string()).unwrap_or_else(|| "an unknown date".into())
+}
+
+/// A request of the signed-in account was refused for the server's certificate: it changed, or the system stopped
+/// trusting it. Asks once; trusted, it applies to every connection at once and is kept with the account.
+pub fn refused_while_signed_in(window: &Rc<Window>, certificate: &PresentedCertificate) {
+    let key = (certificate.host.clone(), certificate.sha256.clone());
+    if DECLINED.with(|declined| declined.borrow().contains(&key)) {
+        return;
+    }
+    let Some(session) = window.session() else { return };
+    let trusted = certificate.to_trusted();
+    let host = certificate.host.clone();
+    ask(
+        window,
+        certificate,
+        move |window| {
+            session.client.trust().trust(trusted);
+            keep(window, &session.client);
+            window.refresh();
+        },
+        move |window| {
+            DECLINED.with(|declined| declined.borrow_mut().insert(key));
+            window.toast(&format!("Not connected: the certificate of {host} is not trusted"));
+        },
+    );
+}
+
+/// Keeps the client's trusted certificates with the account.
+fn keep(window: &Window, client: &Client) {
+    let Some(mut account) = window.store.account() else { return };
+    account.trusted_certificates = client.trust().certificates();
+    if let Err(error) = window.store.save_account(&account) {
+        window.toast(&format!("The trusted certificates could not be kept: {error}"));
+    }
+}
+
+/// Preferences' trusted certificates for the account, each with Remove; `None` when there are none.
+pub fn preferences_group(window: &Rc<Window>) -> Option<adw::PreferencesGroup> {
+    let session = window.session()?;
+    let certificates = session.client.trust().certificates();
+    if certificates.is_empty() {
+        return None;
+    }
+    let group = adw::PreferencesGroup::builder()
+        .title("Trusted Certificates")
+        .description("Certificates this system does not trust, trusted after checking their fingerprint. Once one is removed, Vox Nubis asks again the next time it connects.")
+        .build();
+    for certificate in certificates {
+        let fingerprint = vox_core::talk_api::tls::grouped_fingerprint(&certificate.sha256);
+        let subtitle = format!("{}\nUntil {}\n{}", certificate.subject, date(certificate.not_after), two_lines(&fingerprint));
+        let row = adw::ActionRow::builder().title(&certificate.host).subtitle(&subtitle).use_markup(false).subtitle_selectable(true).build();
+        let remove = gtk::Button::builder().icon_name("user-trash-symbolic").tooltip_text("Remove").valign(gtk::Align::Center).css_classes(["flat"]).build();
+        let client = session.client.clone();
+        let host = certificate.host.clone();
+        remove.connect_clicked(glib::clone!(
+            #[weak]
+            window,
+            #[weak]
+            group,
+            #[weak]
+            row,
+            move |_| {
+                client.trust().forget(&host);
+                keep(&window, &client);
+                group.remove(&row);
+            }
+        ));
+        row.add_suffix(&remove);
+        group.add(&row);
+    }
+    Some(group)
+}

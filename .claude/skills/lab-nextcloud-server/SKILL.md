@@ -88,6 +88,12 @@ Trusted domains are `localhost`, `127.0.0.1`, `<instance>.incus` and the instanc
 gets 400. `overwrite.cli.url` is the tunnel's URL; nothing else is overwritten, so the URLs Nextcloud makes (a file's
 `link`, a preview's `thumb`) follow the Host a request came with.
 
+**HTTPS** is not in the lab: a test that needs it ends TLS itself, in front of the tunnel. `vox-core`'s
+`certificates_contract` runs a TLS proxy on `localhost` (a trusted domain, whatever the port) with a self-signed
+certificate it makes, to Nextcloud's and the push server's ports. Nextcloud sees plain HTTP from it, so the URLs it
+makes say `http://localhost:<port>`: Login Flow v2's poll endpoint among them, so a full browser sign-in does not go
+through such a proxy, while `status.php`, starting the flow and everything with an app password do.
+
 ## The env file
 
 `lab/nextcloud-server/.env.local` (`.env.hpb.local` for the HPB server; git-ignored, mode 600), one `KEY=value` per

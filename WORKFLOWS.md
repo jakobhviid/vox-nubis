@@ -59,6 +59,7 @@ cargo test -p talk-api --test contract -- --ignored --test-threads=1
 cargo test -p vox-core --test session_contract -- --ignored --test-threads=1
 cargo test -p talk-api --test push_contract -- --ignored --test-threads=1      # Client Push: the lab server only
 cargo test -p vox-core --test updates_contract -- --ignored --test-threads=1
+cargo test -p vox-core --test certificates_contract -- --ignored --test-threads=1   # a self-signed certificate
 cargo test -p vox-call --test call_contract -- --ignored --test-threads=1
 ```
 

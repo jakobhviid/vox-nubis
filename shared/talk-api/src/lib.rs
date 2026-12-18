@@ -24,6 +24,8 @@
 //! - [`push`]: Client Push (`notify_push`), the WebSocket on which the server says that something changed.
 //! - [`signaling`]: calls: the conversation session, the call API, signaling settings, the internal signaling and
 //!   the messages participants exchange; [`hpb`]: the High Performance Backend's WebSocket.
+//! - [`tls`]: which server certificates a client accepts: the system's, and those the person trusted by their
+//!   fingerprint.
 
 pub mod breakout;
 pub mod capabilities;
@@ -47,12 +49,14 @@ mod serde_lenient;
 pub mod settings;
 pub mod signaling;
 pub mod threads;
+pub mod tls;
 pub mod user_status;
 
 use std::time::Duration;
 use url::Url;
 
 pub use login::{AppPassword, LoginFlow, LoginPoll, ServerStatus};
+pub use tls::{PresentedCertificate, Trust, TrustedCertificate};
 
 /// What can go wrong talking to the server. Typed, so each platform can tell offline from signed out from refused
 /// from broken.
@@ -61,7 +65,11 @@ pub enum Error {
     #[error("not a server address: {0}")]
     Address(String),
     #[error("cannot reach the server: {0}")]
-    Network(#[from] reqwest::Error),
+    Network(reqwest::Error),
+    /// The server's certificate is not one the system trusts, nor the one trusted for its host ([`tls`]): nothing
+    /// was sent. The app shows it, and may trust it once the person has checked its fingerprint.
+    #[error("{}", untrusted_message(.0))]
+    UntrustedCertificate(Box<PresentedCertificate>),
     /// 401: the app password is wrong or was revoked. The account needs signing in again.
     #[error("the server refused the credential for {what}")]
     Unauthorized { what: &'static str },
@@ -78,7 +86,37 @@ pub enum Error {
     Local { what: &'static str, source: std::io::Error },
 }
 
+/// A refused connection's error is the refused certificate where rustls says so, and the network otherwise.
+impl From<reqwest::Error> for Error {
+    fn from(error: reqwest::Error) -> Self {
+        match tls::find_untrusted(&error) {
+            Some(certificate) => Error::UntrustedCertificate(Box::new(certificate)),
+            None => Error::Network(error),
+        }
+    }
+}
+
+fn untrusted_message(certificate: &PresentedCertificate) -> String {
+    match &certificate.trusted_before {
+        Some(_) => format!("the certificate of {} is not the one trusted for it: it changed (SHA-256 {})", certificate.host, certificate.fingerprint()),
+        None => format!(
+            "the certificate of {} is not trusted{} (SHA-256 {})",
+            certificate.host,
+            certificate.problem.as_deref().map(|problem| format!(": {problem}")).unwrap_or_default(),
+            certificate.fingerprint()
+        ),
+    }
+}
+
 impl Error {
+    /// The refused certificate, when the server's certificate is why this failed.
+    pub fn untrusted_certificate(&self) -> Option<&PresentedCertificate> {
+        match self {
+            Error::UntrustedCertificate(certificate) => Some(certificate),
+            _ => None,
+        }
+    }
+
     /// The HTTP status, for errors that have one.
     pub fn status(&self) -> Option<u16> {
         match self {
@@ -122,27 +160,46 @@ pub struct Client {
     base: Url,
     http: reqwest::Client,
     credentials: Option<Credentials>,
-    user_agent: String,
+    // Shared, as a client is cloned into every task (and kept small, inside the call stack's enums).
+    user_agent: std::sync::Arc<str>,
+    trust: Trust,
 }
 
 /// No overall timeout: each request sets its own, as a long poll outlives an ordinary one. Cookies are kept, as
-/// Nextcloud's session cookie carries Talk's conversation session.
-fn http_client(user_agent: &str) -> Result<reqwest::Client> {
-    reqwest::Client::builder()
-        .user_agent(user_agent)
-        .connect_timeout(Duration::from_secs(10))
-        .cookie_store(true)
-        .build()
-        .map_err(Error::Network)
+/// Nextcloud's session cookie carries Talk's conversation session. TLS accepts what the trust accepts.
+fn http_client(user_agent: &str, trust: &Trust) -> Result<reqwest::Client> {
+    let builder = reqwest::Client::builder().user_agent(user_agent).connect_timeout(Duration::from_secs(10)).cookie_store(true);
+    #[cfg(feature = "tls")]
+    let builder = builder.use_preconfigured_tls(trust.http_config());
+    #[cfg(not(feature = "tls"))]
+    let _ = trust;
+    builder.build().map_err(Error::Network)
 }
 
 impl Client {
     /// `user_agent` names the client to the server; Nextcloud shows it on the app password it makes, under
     /// Settings, Security, Devices and sessions, so it says which app and which device (`Vox Nubis (Linux)`).
     pub fn new(server: &str, user_agent: &str) -> Result<Self> {
+        Self::new_trusting(server, user_agent, Trust::default())
+    }
+
+    /// A client that also accepts the certificates the person trusted ([`tls`]). The trust is shared: this client,
+    /// its clones and the clients made from it see a certificate trusted or forgotten through any of them.
+    pub fn new_trusting(server: &str, user_agent: &str, trust: Trust) -> Result<Self> {
         let base = base_url(server)?;
-        let http = http_client(user_agent)?;
-        Ok(Self { base, http, credentials: None, user_agent: user_agent.to_string() })
+        let http = http_client(user_agent, &trust)?;
+        Ok(Self { base, http, credentials: None, user_agent: user_agent.into(), trust })
+    }
+
+    /// The certificates this client accepts beyond the system's.
+    pub fn trust(&self) -> &Trust {
+        &self.trust
+    }
+
+    /// The certificate the server presents, without trusting it (`https://` servers only).
+    #[cfg(feature = "tls")]
+    pub async fn presented_certificate(&self) -> Result<PresentedCertificate> {
+        tls::presented_certificate(&self.base, &self.trust).await
     }
 
     /// The same server, signed in as an account.
@@ -150,7 +207,7 @@ impl Client {
     /// Each signed-in client keeps its own cookies: Talk holds the conversation session a call needs in Nextcloud's
     /// session cookie, so two accounts must never share one. Clones of a signed-in client share its cookies.
     pub fn signed_in(&self, credentials: Credentials) -> Self {
-        let http = http_client(&self.user_agent).unwrap_or_else(|_| self.http.clone());
+        let http = http_client(&self.user_agent, &self.trust).unwrap_or_else(|_| self.http.clone());
         Self { credentials: Some(credentials), http, ..self.clone() }
     }
 
@@ -158,7 +215,7 @@ impl Client {
     /// conversation. A call and the chat's typing signaling each need one, or they would share (and steal) one
     /// conversation session's signaling.
     pub fn fresh_session(&self) -> Self {
-        let http = http_client(&self.user_agent).unwrap_or_else(|_| self.http.clone());
+        let http = http_client(&self.user_agent, &self.trust).unwrap_or_else(|_| self.http.clone());
         Self { http, ..self.clone() }
     }
 
