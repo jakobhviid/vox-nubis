@@ -235,7 +235,7 @@ impl Window {
         self.stack.add_named(&self.sign_in_page(), Some("sign-in"));
         self.stack.add_named(&self.split, Some("main"));
         let loading = adw::StatusPage::builder().title("Connecting").child(&adw::Spinner::new()).build();
-        self.stack.add_named(&loading, Some("loading"));
+        self.stack.add_named(&with_bare_header(&loading), Some("loading"));
         self.toasts.set_child(Some(&self.stack));
         self.window.set_content(Some(&self.toasts));
 
@@ -1590,7 +1590,7 @@ impl Window {
                 button.set_sensitive(true);
             }
         ));
-        page.upcast()
+        with_bare_header(&page)
     }
 
     fn sign_out(self: &Rc<Self>) {
@@ -1712,4 +1712,13 @@ fn section_header(title: &str) -> gtk::ListBoxRow {
     let row = gtk::ListBoxRow::builder().child(&label).selectable(false).activatable(false).build();
     row.set_widget_name("vox:header");
     row
+}
+
+/// A page with a header bar of its own and no title (GNOME's welcome pages): something to move the window by, and its
+/// close button, where the page has no other bar.
+fn with_bare_header(page: &impl IsA<gtk::Widget>) -> gtk::Widget {
+    let view = adw::ToolbarView::new();
+    view.add_top_bar(&adw::HeaderBar::builder().show_title(false).build());
+    view.set_content(Some(page));
+    view.upcast()
 }

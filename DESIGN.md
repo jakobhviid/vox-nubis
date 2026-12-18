@@ -247,7 +247,9 @@ the grid, one's own first.
 ### Sign-in and preferences
 
 - **Sign-in:** an `AdwStatusPage` with the server's address and Sign In, which opens the browser (Login Flow v2) and
-  waits with a spinner and Cancel; errors say what to do ("The server is in maintenance").
+  waits with a spinner and Cancel; errors say what to do ("The server is in maintenance"). It, and "Connecting", sit
+  under a flat header bar without a title, as GNOME's welcome pages do: the window is moved by it, and closed by its
+  close button.
 - **An untrusted certificate:** an `AdwAlertDialog`, "Untrusted Certificate" (or "Certificate Changed"), saying why
   the system does not trust it and that it is safe to trust only if its fingerprint matches the one the server's
   administrator gave. Below, a boxed list of property rows (selectable): Server, Subject, Issuer ("The certificate
