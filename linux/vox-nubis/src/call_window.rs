@@ -50,6 +50,8 @@ pub struct CallWindow {
     title: adw::WindowTitle,
     camera_on: Arc<AtomicBool>,
     mute_button: gtk::ToggleButton,
+    /// The camera's button, turned off and made unavailable when there is no camera.
+    camera_button: RefCell<Option<gtk::ToggleButton>>,
     /// When the first connection came up: the call's length counts from there.
     connected_at: std::cell::Cell<Option<std::time::Instant>>,
     /// The main window and the call's conversation, to follow a move to another call (breakout rooms).
@@ -133,6 +135,7 @@ impl CallWindow {
             screen: RefCell::new(None),
             title: adw::WindowTitle::new(&conversation.display_name, "Joining"),
             camera_on: Arc::new(AtomicBool::new(video)),
+            camera_button: RefCell::new(None),
             mute_button: gtk::ToggleButton::builder().icon_name("audio-input-microphone-symbolic").tooltip_text("Mute").css_classes(["circular"]).build(),
             connected_at: std::cell::Cell::new(None),
             parent: Rc::downgrade(parent),
@@ -291,6 +294,7 @@ impl CallWindow {
                 }
             }
         ));
+        *self.camera_button.borrow_mut() = Some(camera.clone());
         let hand = gtk::ToggleButton::builder().label("✋").tooltip_text("Raise Hand").css_classes(["circular"]).build();
         hand.connect_toggled(glib::clone!(
             #[weak(rename_to = this)]
@@ -519,7 +523,17 @@ impl CallWindow {
         glib::spawn_future_local(async move {
             while let Ok(problem) = problem_rx.recv().await {
                 let Some(this) = weak.upgrade() else { break };
-                this.status.set_label(&problem);
+                // No camera after all: plain words in the window, the detail on the button, which turns off
+                // rather than looking switched on.
+                let no_camera = problem.starts_with("No camera");
+                this.status.set_label(if no_camera { "No camera found" } else { &problem });
+                if no_camera {
+                    if let Some(camera) = this.camera_button.borrow().as_ref() {
+                        camera.set_active(false);
+                        camera.set_sensitive(false);
+                        camera.set_tooltip_text(Some(&problem));
+                    }
+                }
             }
         });
     }
