@@ -205,6 +205,9 @@ What every app does with a conversation, as `vox-core` decides it. The apps' own
   server gives them. A message that is only that link shows the card in its place; the link stays as text while
   the server resolves it, and for good when the server has no preview. Trailing punctuation is not part of a link, nor a closing bracket the link did not open.
 - Pictures on the server are fetched with the account's credentials; the credentials are never sent to another host.
+  The server serves a page's picture from its own preview proxy (`core/references/preview/...`) and names it by its
+  own idea of its address; a picture on that path is fetched from the address the account signed in with, as that
+  address may differ (an IP address typed, a proxy's name). A picture anywhere else is not fetched.
 
 ### The read marker
 

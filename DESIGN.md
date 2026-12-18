@@ -52,8 +52,8 @@ small enough to stay in Rust until it grows).
 An `AdwNavigationSplitView`: the sidebar holds the conversations, the content the open one. Narrow (a phone, a
 half-screen window), the split view collapses to one page at a time, with the back button libadwaita gives.
 
-- **The sidebar:** a header bar with Sort Conversations at its start (a menu of the orders, as radio items), the
-  app's name, and Search and New Conversation at its end; the search bar, hidden until Search
+- **The sidebar:** a header bar with Search at its start, the app's name, and Sort Conversations (a menu of the orders,
+  as radio items) and New Conversation at its end, where GNOME's apps keep search and a view's options; the search bar, hidden until Search
   or Ctrl+K shows it (Escape hides it and clears the filter), which filters the list by name; the list itself, favourites first under a "Favorites" heading (and the rest under "Conversations"), each with a
   small star, then in the chosen order (`vox_core::conversations`). Each row: the
   conversation's avatar (with the other person's status dot in a one-to-one), its name, the last message in one line

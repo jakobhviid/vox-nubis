@@ -6,7 +6,7 @@
 
 use crate::ocs;
 use crate::serde_lenient::object_or_empty;
-use crate::{Client, Result};
+use crate::{Client, Error, Result};
 use serde::Deserialize;
 use std::collections::BTreeMap;
 
@@ -32,6 +32,29 @@ impl Client {
             .into_iter()
             .filter_map(|(link, reference)| reference.map(|reference| LinkPreview::from_reference(link, reference)))
             .collect())
+    }
+
+    /// A preview's picture, which the server serves from its own preview proxy (`core/references/preview/...`). The
+    /// server names it with its own idea of its address, which may not be the one the account signed in with (an
+    /// address typed by IP, a proxy's name): a picture on that path is fetched from the account's own server, with
+    /// its credentials. A picture anywhere else is not fetched, so the app never visits other sites.
+    pub async fn preview_picture(&self, image: &str) -> Result<Vec<u8>> {
+        let url = self.preview_picture_url(image).ok_or_else(|| Error::Address(format!("{image} is not on {}", self.base)))?;
+        self.fetch_own(&url).await
+    }
+
+    /// Where to fetch a preview's picture from: its own address when that is on the server, the server's preview
+    /// proxy on the account's address when the server named itself otherwise, or nowhere.
+    pub fn preview_picture_url(&self, image: &str) -> Option<url::Url> {
+        let url = url::Url::parse(image).ok()?;
+        if self.is_own_url(&url) {
+            return Some(url);
+        }
+        const PROXY: &str = "core/references/preview/";
+        let at = url.path().find(PROXY)?;
+        let mut own = self.base.join(&url.path()[at..]).ok()?;
+        own.set_query(url.query());
+        Some(own)
     }
 
     /// The links the server finds in a text, resolved (up to `limit`, 1 by default on the server).
@@ -115,6 +138,18 @@ impl LinkPreview {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_preview_picture_comes_from_the_accounts_own_server() {
+        let client = Client::new("https://cloud.example.com/nextcloud", "test").unwrap();
+        let own = client.preview_picture_url("https://cloud.example.com/nextcloud/core/references/preview/abc").unwrap();
+        assert_eq!(own.as_str(), "https://cloud.example.com/nextcloud/core/references/preview/abc");
+        // The server named itself by another address: its preview proxy, on the account's address.
+        let renamed = client.preview_picture_url("http://10.0.0.5/nextcloud/core/references/preview/abc?v=2").unwrap();
+        assert_eq!(renamed.as_str(), "https://cloud.example.com/nextcloud/core/references/preview/abc?v=2");
+        // A picture on another site is never fetched.
+        assert_eq!(client.preview_picture_url("https://elsewhere.example.net/picture.png"), None);
+    }
 
     #[test]
     fn reads_an_open_graph_preview_and_skips_unresolved() {

@@ -574,8 +574,9 @@ pub fn fill_preview(view: &Rc<ConversationView>, slot: &gtk::Box, preview: &Link
         let picture = gtk::Picture::builder().content_fit(gtk::ContentFit::Cover).build();
         card.append(&sized(&picture, 300, 158));
         let client = view.session.client.clone();
-        if let Ok(url) = url::Url::parse(image) {
-            tasks::run(async move { client.fetch_own(&url).await.ok() }, glib::clone!(
+        let image = image.clone();
+        {
+            tasks::run(async move { client.preview_picture(&image).await.ok() }, glib::clone!(
                 #[weak]
                 picture,
                 move |bytes: Option<Vec<u8>>| match bytes.and_then(|bytes| util::texture(&bytes)) {

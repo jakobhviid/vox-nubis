@@ -164,13 +164,14 @@ impl Window {
     }
 
     fn build(self: &Rc<Self>) {
-        // The sidebar: its header with the search and New Conversation, the list, and the account at its foot.
+        // The sidebar: its header with Search at its start, Sort and New Conversation at its end, the list, and the
+        // account at its foot.
         let header = adw::HeaderBar::new();
         let new_button = gtk::Button::builder().icon_name("list-add-symbolic").tooltip_text("New Conversation").action_name("app.new-conversation").build();
         header.pack_end(&new_button);
         let search_button = gtk::ToggleButton::builder().icon_name("system-search-symbolic").tooltip_text("Search Conversations").build();
         search_button.bind_property("active", &self.search_bar, "search-mode-enabled").bidirectional().sync_create().build();
-        header.pack_end(&search_button);
+        header.pack_start(&search_button);
         header.set_title_widget(Some(&adw::WindowTitle::new(product::NAME, "")));
         let sort = gio::Menu::new();
         for (label, order) in [("Latest Activity", SortOrder::LatestActivity), ("Oldest Activity", SortOrder::OldestActivity), ("Name", SortOrder::Name), ("Unread First", SortOrder::UnreadFirst), ("Manual (Drag to Order)", SortOrder::Manual)] {
@@ -178,7 +179,7 @@ impl Window {
         }
         let sort_menu = gio::Menu::new();
         sort_menu.append_section(Some("Sort Conversations"), &sort);
-        header.pack_start(&gtk::MenuButton::builder().icon_name("view-sort-descending-symbolic").menu_model(&sort_menu).tooltip_text("Sort Conversations").build());
+        header.pack_end(&gtk::MenuButton::builder().icon_name("view-sort-descending-symbolic").menu_model(&sort_menu).tooltip_text("Sort Conversations").build());
 
         self.search_bar.set_child(Some(&self.search_entry));
         self.search_bar.connect_entry(&self.search_entry);
