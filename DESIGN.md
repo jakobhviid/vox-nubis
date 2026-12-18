@@ -166,6 +166,22 @@ Add People page, where a pick is added at once and said in a toast, and no sugge
   name; the author, when and the text around the match), choosing one opening the conversation at that message.
 - **The conversation list's search** (Search, or Ctrl+K) filters it by name.
 
+### Drag and drop
+
+What a drag carries (ROADMAP.md, "Drag and drop", lists each case and whether it is checked):
+
+- **On the open conversation:** files are sent (pictures made smaller where that is on); a link or text goes into the
+  composer, never as a file; a picture dragged as image data, with no file, is sent as a picture. Text dropped on the
+  composer lands where it is dropped.
+- **On a conversation's row:** the same, opening that conversation first; a file or picture from a timeline is
+  shared there (from the account's files, as Talk has no forwarding); a message is posted there as "Forwarded from
+  Name:" with its text quoted; a toast says where it went. A row dragged onto another, in Manual order, moves; only
+  the app's own row drags (`application/x-vox-nubis-conversation`) move rows.
+- **Out of the app:** a file or picture is the file itself, fetched into the cache as the drag starts (a file over
+  20 MB offers its link instead); a link card is its address; a message is its text. A drag that starts on a card or
+  a picture in a bubble is that item's, elsewhere on the bubble the message's; text in a bubble still selects by
+  dragging.
+
 ### Keyboard shortcuts
 
 GNOME's conventions where there are some, Talk's own keys in a call, and what chat apps share for moving between
