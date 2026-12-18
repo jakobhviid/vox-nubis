@@ -64,13 +64,22 @@ half-screen window), the split view collapses to one page at a time, with the ba
   menu (participants, shared items, search in the conversation, settings). Below it a banner for a pinned message or
   a call in progress, the timeline, and the composer.
 - **The timeline:** a `GtkListView` (only the rows on screen are built), newest at the foot, older pages loading as
-  it scrolls up (`ChatSession::load_older`). Messages from one person within a few minutes are grouped under one
-  avatar and name; days get a separator. A message shows its segments: text (Markdown where the message says so),
-  mentions as pills (one's own accented), files as cards with their preview (images and videos large, others with
-  their icon, name and size), a link's preview card (`ChatSession::preview_for`), the quoted message it replies to,
-  its reactions as chips (one's own highlighted; click toggles), "edited", and for one's own messages the read mark.
-  System messages are one quiet centred line. Pending messages show greyed with a clock; failed ones with an error
-  icon and Retry and Discard.
+  it scrolls up (`ChatSession::load_older`). Messages are bubbles, as Talk's own phone apps, GNOME's Chatty and the
+  Mac's Messages show them (Talk's web client lists everyone on the left instead): one's own on the right in the
+  accent colour, which follows the desktop's, everyone else's on the left in a neutral bubble under their avatar.
+  Messages from one person within a few minutes are grouped under one avatar, and in a group conversation one name
+  over the first bubble (a one-to-one needs none); days get a separator. A bubble is at most about 60 characters
+  wide. It holds the message's segments: text (Markdown where the message says so), mentions (accented, one's own as
+  a pill; bold in one's own bubble, where the accent cannot show), files as cards with their preview (images and
+  videos large; a picture alone fills its bubble, and pictures one person sends one after another, each alone and
+  within two minutes, share one bubble as tiles), the quoted message it replies to, and at its foot "edited", the
+  time and, for one's own, the read mark. Reactions sit under the bubble as chips on its side (one's own
+  highlighted; click toggles). System messages are one quiet centred line. Pending messages are one's own bubble
+  faded, with a clock beside it; failed ones with an error icon and Retry and Discard.
+- **Link previews:** as other messengers show links: the page's image across the top of a card, its title and its
+  site under it, the whole card opening the link. The server resolves them (`ChatSession::preview_for`, Nextcloud's
+  reference API), so the app never visits a link to preview it. A message that is only a link becomes its card,
+  filling the bubble; the link shows as text until the card is ready, and for good when the server has none.
 - **The composer:** a growing text view (Enter sends, Shift+Enter breaks the line), an attach button (the file chooser
   portal) and drag and drop of files onto the conversation, an emoji button, and a reply bar above it while
   replying. `@` opens the mention suggestions in a popover. Up edits one's last message. The draft is kept per

@@ -16,10 +16,50 @@
 
 .message-author {
   font-weight: bold;
+  opacity: 0.8;
 }
 
 .message-time {
-  font-size: 0.8em;
+  font-size: 0.75em;
+  opacity: 0.7;
+}
+
+/* Messages as bubbles: one's own in the accent colour (which follows the desktop's), everyone else's neutral. */
+.bubble {
+  border-radius: 18px;
+  padding: 7px 12px 5px 12px;
+}
+
+.bubble.other {
+  background-color: alpha(currentColor, 0.08);
+}
+
+.bubble.own {
+  background-color: var(--accent-bg-color);
+  color: var(--accent-fg-color);
+}
+
+.bubble.own link,
+.bubble.own link:hover {
+  color: var(--accent-fg-color);
+  text-decoration: underline;
+}
+
+.bubble.own selection {
+  background-color: alpha(var(--accent-fg-color), 0.3);
+}
+
+/* A picture alone fills its bubble, the time under it. */
+.bubble.media {
+  padding: 0 0 5px 0;
+}
+
+.bubble.media .bubble-foot {
+  margin-right: 12px;
+}
+
+.bubble .card {
+  border-radius: 12px;
 }
 
 .message-pending {
@@ -50,10 +90,27 @@
   border-radius: 999px;
 }
 
-.link-card, .file-card {
+.file-card {
   border-radius: 12px;
-  background-color: alpha(currentColor, 0.06);
+  background-color: alpha(currentColor, 0.08);
   padding: 8px;
+}
+
+/* A link's card keeps the window's colours, in one's own accent bubble too. */
+.link-card {
+  border-radius: 12px;
+  background-color: var(--card-bg-color);
+  color: var(--card-fg-color);
+  box-shadow: 0 0 0 1px alpha(black, 0.08);
+}
+
+.bubble.media .link-card {
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.link-card-text {
+  padding: 8px 10px 9px 10px;
 }
 
 .composer {

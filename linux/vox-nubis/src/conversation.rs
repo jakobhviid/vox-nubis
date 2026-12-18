@@ -249,6 +249,11 @@ impl ConversationView {
         self.conversation.borrow().participant_type.is_moderator()
     }
 
+    /// A one-to-one conversation (or one that was): its messages need no names over them.
+    pub fn is_one_to_one(&self) -> bool {
+        matches!(self.conversation.borrow().kind, ConversationType::OneToOne | ConversationType::FormerOneToOne)
+    }
+
     pub fn own_user(&self) -> &str {
         &self.session.account.user_id
     }
@@ -1416,6 +1421,9 @@ async fn run_commands(
     let token = chat.token().to_string();
     chat.timeline_mut().restore_outbox(store.outbox(&account, &token));
     let mut flush = tokio::time::interval(Duration::from_secs(10));
+    // Previews asked for before their message was loaded from the server (the view shows the cache first), or whose
+    // request failed: asked again once the timeline changes, rather than answered with nothing for good.
+    let mut held_previews: Vec<i64> = Vec::new();
     loop {
         let command = tokio::select! {
             command = commands.recv() => match command { Some(command) => command, None => break },
@@ -1443,9 +1451,16 @@ async fn run_commands(
                 sent
             }
             Command::SendFile { path, reply_to } => {
-                let name = path.file_name().map(|name| name.to_string_lossy().to_string()).unwrap_or_else(|| "file".into());
-                let size = std::fs::metadata(&path).ok().map(|metadata| metadata.len());
-                chat.queue_file(&name, &path.to_string_lossy(), size, None, reply_to);
+                let mut name = path.file_name().map(|name| name.to_string_lossy().to_string()).unwrap_or_else(|| "file".into());
+                let mut source = path;
+                if store.settings().send_smaller_pictures {
+                    if let Some((smaller, smaller_name)) = smaller_picture(source.clone(), name.clone(), store.outgoing_folder()).await {
+                        source = smaller;
+                        name = smaller_name;
+                    }
+                }
+                let size = std::fs::metadata(&source).ok().map(|metadata| metadata.len());
+                chat.queue_file(&name, &source.to_string_lossy(), size, None, reply_to);
                 let _ = store.save_outbox(&account, &token, chat.timeline().outbox());
                 let _ = updates.send(Update::Snapshot(snapshot(&chat))).await;
                 send_all(&mut chat, &store, &account, &updates).await
@@ -1483,8 +1498,16 @@ async fn run_commands(
             }
             Command::Preview { id } => {
                 changed = false;
-                let state = chat.preview_for(id).await.ok().flatten();
-                let _ = updates.send(Update::Preview { id, state }).await;
+                if chat.timeline().message(id).is_none() {
+                    held_previews.push(id);
+                } else {
+                    match chat.preview_for(id).await {
+                        Ok(state) => {
+                            let _ = updates.send(Update::Preview { id, state }).await;
+                        }
+                        Err(_) => held_previews.push(id),
+                    }
+                }
                 Ok(())
             }
             Command::Flush => {
@@ -1512,6 +1535,21 @@ async fn run_commands(
             let _ = updates.send(if refused { Update::SignedOut } else { Update::Problem(problem) }).await;
             if refused {
                 break;
+            }
+        }
+        if changed && !held_previews.is_empty() {
+            for id in std::mem::take(&mut held_previews) {
+                if chat.timeline().message(id).is_none() {
+                    held_previews.push(id);
+                    continue;
+                }
+                // A failure now waits for the next change again.
+                match chat.preview_for(id).await {
+                    Ok(state) => {
+                        let _ = updates.send(Update::Preview { id, state }).await;
+                    }
+                    Err(_) => held_previews.push(id),
+                }
             }
         }
         if changed {
@@ -1572,6 +1610,14 @@ async fn send_all(chat: &mut ChatSession, store: &Store, account: &str, updates:
                     }
                 };
                 let _ = store.save_outbox(account, &token, chat.timeline().outbox());
+                // A picture made smaller for sending is not needed once it is sent.
+                let sent_copy = std::path::Path::new(&source);
+                if matches!(result, Ok(SendOutcome::Sent { .. })) && sent_copy.starts_with(store.outgoing_folder()) {
+                    let _ = std::fs::remove_file(sent_copy);
+                    if let Some(folder) = sent_copy.parent() {
+                        let _ = std::fs::remove_dir(folder);
+                    }
+                }
                 match result? {
                     SendOutcome::Failed { reason, .. } => return Err(reason),
                     // Posted: the queue waits for its echo.
@@ -1581,6 +1627,31 @@ async fn send_all(chat: &mut ChatSession, store: &Store, account: &str, updates:
             _ => return Ok(()),
         }
     }
+}
+
+/// A large picture made smaller to send (`vox_core::pictures`), written into `folder` (a folder of its own in it, at
+/// mode 0700, the file at 0600): its path and name, or `None` to send the original.
+async fn smaller_picture(path: std::path::PathBuf, name: String, folder: std::path::PathBuf) -> Option<(std::path::PathBuf, String)> {
+    /// Files larger than this are not read whole to try.
+    const LARGEST: u64 = 100 * 1024 * 1024;
+    tokio::task::spawn_blocking(move || {
+        use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
+        use std::io::Write;
+        if std::fs::metadata(&path).ok()?.len() > LARGEST {
+            return None;
+        }
+        let smaller = vox_core::pictures::smaller(&std::fs::read(&path).ok()?, &name)?;
+        let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).ok()?.as_nanos();
+        let own = folder.join(format!("{stamp:x}"));
+        std::fs::DirBuilder::new().recursive(true).mode(0o700).create(&own).ok()?;
+        let target = own.join(&smaller.name);
+        let mut file = std::fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(&target).ok()?;
+        file.write_all(&smaller.bytes).ok()?;
+        Some((target, smaller.name))
+    })
+    .await
+    .ok()
+    .flatten()
 }
 
 /// Waits for new messages while the view is open, and hands them to the session's task.

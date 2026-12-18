@@ -9,6 +9,7 @@
 //! - [`drafts`]: what is typed and not sent, kept through a crash ([`drafts::DraftStore`]).
 //! - [`links`]: finding links in a message, and their previews.
 //! - [`participants`]: a conversation's participants in order, and what the account may do to each.
+//! - [`pictures`]: large pictures made smaller before they are sent.
 //! - [`pins`], [`threads`], [`polls`]: pinned messages and the banner, a conversation's threads, and a poll's state.
 //! - [`notifications`]: which notifications alert, which are withdrawn, and which to dismiss when read.
 //! - [`user_status`]: statuses as shown: cleared messages dropped, predefined ones filled in, their clear times.
@@ -21,6 +22,7 @@ pub mod drafts;
 pub mod links;
 pub mod notifications;
 pub mod participants;
+pub mod pictures;
 pub mod pins;
 pub mod polls;
 pub mod product;

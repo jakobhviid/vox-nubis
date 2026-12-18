@@ -154,12 +154,18 @@ What every app does with a conversation, as `vox-core` decides it. The apps' own
 - A voice message is a file posted with the voice message type; only MP3 and WAV recordings are taken as voice
   messages, so the apps record in one of them.
 - Downloads go to the app a chunk at a time, with progress; a download that receives nothing for 60 s fails.
+- Large pictures are made smaller before they are sent, unless the person turned it off (`vox_core::pictures`): a
+  JPEG, PNG, WebP or BMP wider or taller than 1600 pixels, or larger than 500 KiB, is scaled to fit 1600 pixels,
+  turned the way its camera meant, and sent as a JPEG (a PNG where it has transparency), its name's extension
+  changed to match, without its metadata. It is sent as it was when that would not save a tenth of its size, and
+  always for GIFs (they may move), HEIC and SVG. The smaller copy waits in the app's cache and is deleted once sent.
 
 ### Link previews
 
 - Only where the server has its reference API. The server resolves the link; the app never fetches the page.
-- The first `http` or `https` link of a person's message gets a card: title, description and picture as the server
-  gives them. Trailing punctuation is not part of a link, nor a closing bracket the link did not open.
+- The first `http` or `https` link of a person's message gets a card: the picture, the title and the site, as the
+  server gives them. A message that is only that link shows the card in its place; the link stays as text while
+  the server resolves it, and for good when the server has no preview. Trailing punctuation is not part of a link, nor a closing bracket the link did not open.
 - Pictures on the server are fetched with the account's credentials; the credentials are never sent to another host.
 
 ### The read marker

@@ -23,6 +23,8 @@ pub enum Item {
 
 /// Messages from one person this close together share one header.
 const GROUP_SECONDS: i64 = 300;
+/// Pictures sent alone this close together share one bubble.
+const PICTURE_RUN_SECONDS: i64 = 120;
 const QUICK_REACTIONS: [&str; 6] = ["👍", "❤️", "😂", "😮", "😢", "🎉"];
 
 /// The rows for the view's items, reusing those whose message did not change.
@@ -32,7 +34,10 @@ pub fn layout(view: &Rc<ConversationView>) -> Vec<gtk::Widget> {
     let mut rows = Vec::new();
     let mut previous: Option<(String, i64, bool)> = None;
     let mut last_day = None;
-    for item in &items {
+    let mut index = 0;
+    while index < items.len() {
+        let item = &items[index];
+        index += 1;
         match item {
             Item::Message(message) => {
                 let day = util::day_key(message.timestamp);
@@ -48,6 +53,42 @@ pub fn layout(view: &Rc<ConversationView>) -> Vec<gtk::Widget> {
                 });
                 previous = Some((message.actor_id.clone(), message.timestamp, system));
                 let own = message.actor_id == view.own_user();
+                // Pictures sent one after another, each alone, share one bubble.
+                let mut run = vec![message.as_ref()];
+                while is_lone_picture(run[0]) {
+                    let Some(Item::Message(next)) = items.get(index) else { break };
+                    let last = run[run.len() - 1];
+                    if !is_lone_picture(next) || next.actor_id != message.actor_id || next.timestamp - last.timestamp >= PICTURE_RUN_SECONDS || util::day_key(next.timestamp) != day {
+                        break;
+                    }
+                    run.push(next.as_ref());
+                    index += 1;
+                }
+                if run.len() > 1 {
+                    let last = run[run.len() - 1];
+                    previous = Some((last.actor_id.clone(), last.timestamp, false));
+                    let read_by_all = own && read.is_some_and(|read| last.id <= read);
+                    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+                    for member in &run {
+                        fingerprint_message(member, grouped, read_by_all).hash(&mut hasher);
+                    }
+                    let fingerprint = hasher.finish();
+                    let key = format!("g{}", message.id);
+                    let widget = match view.cached_row(&key, fingerprint) {
+                        Some(widget) => widget,
+                        None => {
+                            let widget = picture_group_row(view, &run, grouped, own, read_by_all);
+                            view.cache_row(key, fingerprint, &widget);
+                            // Each picture's message finds the group, for a search hit or a reply's jump.
+                            for member in &run {
+                                view.cache_row(format!("m{}", member.id), fingerprint, &widget);
+                            }
+                            widget
+                        }
+                    };
+                    rows.push(widget);
+                    continue;
+                }
                 let read_by_all = own && read.is_some_and(|read| message.id <= read);
                 let fingerprint = fingerprint_message(message, grouped, read_by_all);
                 let key = format!("m{}", message.id);
@@ -123,7 +164,7 @@ fn system_row(message: &Message) -> gtk::Widget {
 }
 
 /// Pango markup for a message's text: escaped, links made clickable, mentions as accented names.
-fn markup(message: &Message, own_user: &str) -> String {
+fn markup(message: &Message, own_user: &str, own_message: bool) -> String {
     let mut out = String::new();
     for segment in message.segments() {
         match segment {
@@ -131,7 +172,9 @@ fn markup(message: &Message, own_user: &str) -> String {
             Segment::Mention(mention) => {
                 let name = glib::markup_escape_text(&mention.name);
                 let me = mention.kind == MentionKind::Everyone || (mention.kind == MentionKind::User && mention.id == own_user);
-                if me {
+                if own_message {
+                    out.push_str(&format!("<b>@{name}</b>"));
+                } else if me {
                     out.push_str(&format!("<span weight=\"bold\" background=\"#3584e4\" foreground=\"white\"> @{name} </span>"));
                 } else {
                     out.push_str(&format!("<span weight=\"bold\" foreground=\"#3584e4\">@{name}</span>"));
@@ -229,74 +272,186 @@ pub fn inline_markdown(escaped: &str) -> String {
 
 
 fn message_row(view: &Rc<ConversationView>, message: &Message, grouped: bool, own: bool, read_by_all: bool) -> gtk::Widget {
-    let row = gtk::Box::builder().spacing(10).margin_start(12).margin_end(12).margin_top(if grouped { 1 } else { 8 }).build();
-    if grouped {
-        row.append(&gtk::Box::builder().width_request(36).build());
-    } else {
-        let avatar = adw::Avatar::new(36, Some(&message.actor_display_name), true);
-        avatar.set_valign(gtk::Align::Start);
-        load_user_avatar(view, &message.actor_type, &message.actor_id, &avatar);
-        row.append(&avatar);
+    // Bubbles: one's own on the right in the accent colour, everyone else's on the left under their avatar.
+    let row = gtk::Box::builder().spacing(8).margin_start(12).margin_end(12).margin_top(if grouped { 2 } else { 10 }).build();
+    if !own {
+        if grouped {
+            row.append(&gtk::Box::builder().width_request(32).build());
+        } else {
+            let avatar = adw::Avatar::new(32, Some(&message.actor_display_name), true);
+            avatar.set_valign(gtk::Align::Start);
+            load_user_avatar(view, &message.actor_type, &message.actor_id, &avatar);
+            row.append(&avatar);
+        }
     }
-    let column = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(4).hexpand(true).build();
-    if !grouped {
-        let header = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+    let side = if own { gtk::Align::End } else { gtk::Align::Start };
+    let column = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(3).hexpand(true).halign(side).build();
+    if !own && !grouped && !view.is_one_to_one() {
         let name = if message.actor_display_name.is_empty() { "Guest".to_string() } else { message.actor_display_name.clone() };
-        header.append(&gtk::Label::builder().label(name).css_classes(["message-author"]).build());
-        header.append(&gtk::Label::builder().label(util::clock(message.timestamp)).css_classes(["dim-label", "message-time"]).build());
-        column.append(&header);
+        column.append(&gtk::Label::builder().label(name).xalign(0.0).css_classes(["message-author", "caption-heading"]).margin_start(12).build());
     }
+    let bubble = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(6).halign(side).css_classes(["bubble", if own { "own" } else { "other" }]).build();
+    bubble.set_overflow(gtk::Overflow::Hidden);
     if let Some(parent) = &message.parent {
-        column.append(&quote(parent));
+        bubble.append(&quote(parent));
     }
     if message.is_deleted() {
-        column.append(&gtk::Label::builder().label("Message deleted").xalign(0.0).css_classes(["dim-label"]).build());
+        bubble.append(&gtk::Label::builder().label("Message deleted").xalign(0.0).css_classes(["dim-label"]).build());
     } else {
-        let text = markup(message, view.own_user());
-        if !text.is_empty() {
-            let label = gtk::Label::builder().label(&text).use_markup(true).wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).xalign(0.0).selectable(true).build();
-            column.append(&label);
+        let text = markup(message, view.own_user(), own);
+        let links = preview_links(&message.message);
+        // A message that is only a link becomes its preview card, as other messengers show it; the link stays as
+        // text until the preview is ready, and for good when the server has none.
+        let link_only = links.len() == 1 && message.parent.is_none() && message.message.trim() == links[0];
+        let label = (!text.is_empty()).then(|| {
+            gtk::Label::builder().label(&text).use_markup(true).wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).max_width_chars(60).xalign(0.0).selectable(true).build()
+        });
+        if let (Some(label), false) = (&label, link_only) {
+            bubble.append(label);
         }
-        for file in message.files() {
-            column.append(&file_card(view, &file));
+        let files = message.files();
+        let media_only = label.is_none() && files.len() == 1 && files[0].preview_available && (files[0].is_image() || files[0].is_video());
+        for file in files {
+            bubble.append(&file_card(view, &file));
         }
         if let Some(poll_id) = message.poll_id() {
-            column.append(&poll_card(view, message, poll_id));
+            bubble.append(&poll_card(view, message, poll_id));
         }
-        if !preview_links(&message.message).is_empty() {
+        if !links.is_empty() {
             let slot = gtk::Box::new(gtk::Orientation::Vertical, 0);
-            column.append(&slot);
+            if link_only {
+                slot.add_css_class("link-only");
+                if let Some(label) = &label {
+                    slot.append(label);
+                }
+            }
+            bubble.append(&slot);
             if let Some(Some(PreviewState::Ready(preview))) = view.preview(message.id) {
                 fill_preview(view, &slot, &preview);
             }
             view.want_preview(message.id, &slot);
         }
+        if media_only {
+            bubble.add_css_class("media");
+        }
     }
-    let footer = gtk::Box::new(gtk::Orientation::Horizontal, 4);
-    for (emoji, count) in &message.reactions {
-        let mine = message.reactions_self.iter().any(|own| own == emoji);
-        let chip = gtk::ToggleButton::builder().label(format!("{emoji} {count}")).active(mine).css_classes(["reaction-chip"]).build();
-        let id = message.id;
-        let emoji = emoji.clone();
-        chip.connect_clicked(glib::clone!(
-            #[weak]
-            view,
-            move |_| view.send(Command::React { id, emoji: emoji.clone() })
-        ));
-        footer.append(&chip);
-    }
+    // The bubble's foot: edited, the time, and for one's own the read mark.
+    let foot = gtk::Box::builder().spacing(4).halign(gtk::Align::End).css_classes(["bubble-foot"]).build();
     if message.last_edit_timestamp.is_some() && !message.is_deleted() {
-        footer.append(&gtk::Label::builder().label("edited").css_classes(["dim-label", "message-time"]).build());
+        foot.append(&gtk::Label::builder().label("edited").css_classes(["message-time"]).build());
     }
+    foot.append(&gtk::Label::builder().label(util::clock(message.timestamp)).css_classes(["message-time"]).build());
     if own && read_by_all {
-        footer.append(&gtk::Image::builder().icon_name("object-select-symbolic").tooltip_text("Read").css_classes(["dim-label"]).build());
+        foot.append(&gtk::Image::builder().icon_name("object-select-symbolic").pixel_size(12).tooltip_text("Read").css_classes(["message-time"]).build());
     }
-    if footer.first_child().is_some() {
-        column.append(&footer);
+    bubble.append(&foot);
+    column.append(&bubble);
+    if !message.reactions.is_empty() {
+        let reactions = gtk::Box::builder().spacing(4).halign(side).build();
+        for (emoji, count) in &message.reactions {
+            let mine = message.reactions_self.iter().any(|own| own == emoji);
+            let chip = gtk::ToggleButton::builder().label(format!("{emoji} {count}")).active(mine).css_classes(["reaction-chip"]).build();
+            let id = message.id;
+            let emoji = emoji.clone();
+            chip.connect_clicked(glib::clone!(
+                #[weak]
+                view,
+                move |_| view.send(Command::React { id, emoji: emoji.clone() })
+            ));
+            reactions.append(&chip);
+        }
+        column.append(&reactions);
     }
     row.append(&column);
     attach_menu(view, &row, message, own);
     row.upcast()
+}
+
+/// A message that is one picture or video and nothing else: no text, no reply, no reactions.
+fn is_lone_picture(message: &Message) -> bool {
+    if message.is_system() || message.is_deleted() || message.parent.is_some() || !message.reactions.is_empty() {
+        return false;
+    }
+    let files = message.files();
+    files.len() == 1 && files[0].preview_available && (files[0].is_image() || files[0].is_video()) && markup(message, "", false).is_empty()
+}
+
+/// Pictures sent one after another, as tiles in one bubble; its menu is the last one's.
+fn picture_group_row(view: &Rc<ConversationView>, run: &[&Message], grouped: bool, own: bool, read_by_all: bool) -> gtk::Widget {
+    let first = run[0];
+    let last = run[run.len() - 1];
+    let row = gtk::Box::builder().spacing(8).margin_start(12).margin_end(12).margin_top(if grouped { 2 } else { 10 }).build();
+    if !own {
+        if grouped {
+            row.append(&gtk::Box::builder().width_request(32).build());
+        } else {
+            let avatar = adw::Avatar::new(32, Some(&first.actor_display_name), true);
+            avatar.set_valign(gtk::Align::Start);
+            load_user_avatar(view, &first.actor_type, &first.actor_id, &avatar);
+            row.append(&avatar);
+        }
+    }
+    let side = if own { gtk::Align::End } else { gtk::Align::Start };
+    let column = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(3).hexpand(true).halign(side).build();
+    if !own && !grouped && !view.is_one_to_one() {
+        column.append(&gtk::Label::builder().label(&first.actor_display_name).xalign(0.0).css_classes(["message-author", "caption-heading"]).margin_start(12).build());
+    }
+    let bubble = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(6).halign(side).css_classes(["bubble", if own { "own" } else { "other" }, "media"]).build();
+    bubble.set_overflow(gtk::Overflow::Hidden);
+    let grid = gtk::Grid::builder().row_spacing(2).column_spacing(2).build();
+    // Two to a row, three when there are many.
+    let across = if run.len() > 4 { 3 } else { 2 };
+    let size = if across == 3 { 118 } else { 178 };
+    for (position, message) in run.iter().enumerate() {
+        if let Some(file) = message.files().into_iter().next() {
+            grid.attach(&picture_tile(view, &file, size), (position % across) as i32, (position / across) as i32, 1, 1);
+        }
+    }
+    bubble.append(&grid);
+    let foot = gtk::Box::builder().spacing(4).halign(gtk::Align::End).css_classes(["bubble-foot"]).build();
+    foot.append(&gtk::Label::builder().label(format!("{} pictures · {}", run.len(), util::clock(last.timestamp))).css_classes(["message-time"]).build());
+    if own && read_by_all {
+        foot.append(&gtk::Image::builder().icon_name("object-select-symbolic").pixel_size(12).tooltip_text("Read").css_classes(["message-time"]).build());
+    }
+    bubble.append(&foot);
+    column.append(&bubble);
+    row.append(&column);
+    attach_menu(view, &row, last, own);
+    row.upcast()
+}
+
+/// A picture held to `width` by `height`: a picture asks for its image's whole size, which would stretch the bubble.
+fn sized(picture: &gtk::Picture, width: i32, height: i32) -> gtk::Widget {
+    picture.set_can_shrink(true);
+    picture.set_size_request(width, height);
+    let tall = adw::Clamp::builder().orientation(gtk::Orientation::Vertical).maximum_size(height).tightening_threshold(height).child(picture).build();
+    adw::Clamp::builder().maximum_size(width).tightening_threshold(width).child(&tall).build().upcast()
+}
+
+/// A square tile of a picture or video, opening it on a click.
+fn picture_tile(view: &Rc<ConversationView>, file: &FileRef, size: i32) -> gtk::Widget {
+    let picture = gtk::Picture::builder().content_fit(gtk::ContentFit::Cover).width_request(size).height_request(size).can_shrink(true).tooltip_text(&file.name).build();
+    let client = view.session.client.clone();
+    let id = file.id.clone();
+    tasks::run(async move { client.file_preview(&id, (size * 2) as u32, (size * 2) as u32).await.ok() }, glib::clone!(
+        #[weak]
+        picture,
+        move |bytes: Option<Vec<u8>>| {
+            if let Some(texture) = bytes.and_then(|bytes| util::texture(&bytes)) {
+                picture.set_paintable(Some(&texture));
+            }
+        }
+    ));
+    let link = file.link.clone();
+    let click = gtk::GestureClick::new();
+    click.connect_released(move |_, _, _, _| {
+        if let Some(link) = &link {
+            util::open_uri(link);
+        }
+    });
+    picture.add_controller(click);
+    picture.set_cursor_from_name(Some("pointer"));
+    sized(&picture, size, size)
 }
 
 fn poll_card(view: &Rc<ConversationView>, message: &Message, poll_id: i64) -> gtk::Widget {
@@ -359,6 +514,8 @@ fn file_card(view: &Rc<ConversationView>, file: &FileRef) -> gtk::Widget {
             }
             _ => (320, 240),
         };
+        // A tiny picture still makes a bubble wide enough for its time.
+        let (width, height) = (width.max(120), height.max(80));
         let picture = gtk::Picture::builder().content_fit(gtk::ContentFit::Cover).width_request(width).height_request(height).halign(gtk::Align::Start).css_classes(["card"]).tooltip_text(&file.name).build();
         picture.set_overflow(gtk::Overflow::Hidden);
         let client = view.session.client.clone();
@@ -380,7 +537,9 @@ fn file_card(view: &Rc<ConversationView>, file: &FileRef) -> gtk::Widget {
         });
         picture.add_controller(click);
         picture.set_cursor_from_name(Some("pointer"));
-        return picture.upcast();
+        let held = sized(&picture, width, height);
+        held.set_halign(gtk::Align::Start);
+        return held;
     }
     let card = gtk::Box::builder().spacing(10).css_classes(["file-card"]).halign(gtk::Align::Start).build();
     let icon = gtk::Image::from_gicon(&gtk::gio::content_type_get_icon(&gtk::gio::content_type_from_mime_type(&file.mimetype).unwrap_or_default()));
@@ -403,65 +562,73 @@ fn file_card(view: &Rc<ConversationView>, file: &FileRef) -> gtk::Widget {
     card.upcast()
 }
 
-/// A link's preview card, filled in when the server has resolved it.
+/// A link's preview card, filled in when the server has resolved it: the page's image across the top, its title and
+/// its site under it, as other messengers show links.
 pub fn fill_preview(view: &Rc<ConversationView>, slot: &gtk::Box, preview: &LinkPreview) {
     while let Some(child) = slot.first_child() {
         slot.remove(&child);
     }
-    let card = gtk::Box::builder().spacing(10).css_classes(["link-card"]).halign(gtk::Align::Start).width_request(320).build();
-    let text = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(2).hexpand(true).build();
-    text.append(&gtk::Label::builder().label(&preview.title).xalign(0.0).wrap(true).lines(2).ellipsize(gtk::pango::EllipsizeMode::End).css_classes(["heading"]).build());
-    if let Some(description) = &preview.description {
-        text.append(&gtk::Label::builder().label(description).xalign(0.0).wrap(true).lines(3).ellipsize(gtk::pango::EllipsizeMode::End).css_classes(["dim-label"]).build());
-    }
-    text.append(&gtk::Label::builder().label(&preview.url).xalign(0.0).ellipsize(gtk::pango::EllipsizeMode::End).css_classes(["dim-label", "caption"]).build());
-    card.append(&text);
+    let card = gtk::Box::builder().orientation(gtk::Orientation::Vertical).css_classes(["link-card"]).halign(gtk::Align::Start).width_request(300).build();
+    card.set_overflow(gtk::Overflow::Hidden);
     if let Some(image) = &preview.image_url {
-        let picture = gtk::Picture::builder().content_fit(gtk::ContentFit::Cover).width_request(72).height_request(72).css_classes(["card"]).build();
-        picture.set_overflow(gtk::Overflow::Hidden);
-        card.append(&picture);
+        let picture = gtk::Picture::builder().content_fit(gtk::ContentFit::Cover).build();
+        card.append(&sized(&picture, 300, 158));
         let client = view.session.client.clone();
         if let Ok(url) = url::Url::parse(image) {
             tasks::run(async move { client.fetch_own(&url).await.ok() }, glib::clone!(
                 #[weak]
                 picture,
-                move |bytes: Option<Vec<u8>>| {
-                    if let Some(texture) = bytes.and_then(|bytes| util::texture(&bytes)) {
-                        picture.set_paintable(Some(&texture));
+                move |bytes: Option<Vec<u8>>| match bytes.and_then(|bytes| util::texture(&bytes)) {
+                    Some(texture) => picture.set_paintable(Some(&texture)),
+                    // No image after all: no empty space for it.
+                    None => {
+                        if let Some(held) = picture.parent().and_then(|tall| tall.parent()) {
+                            held.set_visible(false);
+                        }
                     }
                 }
             ));
         }
     }
+    let text = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(2).css_classes(["link-card-text"]).build();
+    text.append(&gtk::Label::builder().label(&preview.title).xalign(0.0).wrap(true).lines(2).max_width_chars(34).ellipsize(gtk::pango::EllipsizeMode::End).css_classes(["heading"]).build());
+    let site = url::Url::parse(&preview.url).ok().and_then(|url| url.host_str().map(|host| host.trim_start_matches("www.").to_string())).unwrap_or_else(|| preview.url.clone());
+    text.append(&gtk::Label::builder().label(&site).xalign(0.0).ellipsize(gtk::pango::EllipsizeMode::End).css_classes(["dim-label", "caption"]).build());
+    card.append(&text);
+    card.set_tooltip_text(Some(&preview.url));
     let url = preview.url.clone();
     let click = gtk::GestureClick::new();
     click.connect_released(move |_, _, _, _| util::open_uri(&url));
     card.add_controller(click);
     card.set_cursor_from_name(Some("pointer"));
     slot.append(&card);
+    // The card is the whole message: it fills the bubble.
+    if slot.has_css_class("link-only") {
+        if let Some(bubble) = slot.parent() {
+            bubble.add_css_class("media");
+        }
+    }
 }
 
 fn pending_row(view: &Rc<ConversationView>, outgoing: &Outgoing) -> gtk::Widget {
-    let row = gtk::Box::builder().spacing(10).margin_start(58).margin_end(12).margin_top(2).build();
+    // One's own bubble on the right, faded until the server has it; its state and actions to its left.
+    let row = gtk::Box::builder().spacing(6).margin_start(12).margin_end(12).margin_top(2).halign(gtk::Align::End).build();
     let text = match &outgoing.content {
         OutgoingContent::Text(text) => text.clone(),
         OutgoingContent::File { name, .. } => format!("📎 {name}"),
     };
-    let label = gtk::Label::builder().label(&text).wrap(true).xalign(0.0).hexpand(true).css_classes(["message-pending"]).build();
+    let label = gtk::Label::builder().label(&text).wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).max_width_chars(60).xalign(0.0).build();
+    let bubble = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(4).css_classes(["bubble", "own", "message-pending"]).build();
+    bubble.append(&label);
     if matches!(outgoing.content, OutgoingContent::File { .. }) && outgoing.state == OutgoingState::Sending {
         // A file being sent shows how far it got.
-        let column = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(4).hexpand(true).build();
         let bar = gtk::ProgressBar::builder().visible(false).build();
-        column.append(&label);
-        column.append(&bar);
+        bubble.append(&bar);
         view.register_progress(&outgoing.reference_id, &bar);
-        row.append(&column);
-    } else {
-        row.append(&label);
     }
     match &outgoing.state {
         OutgoingState::Failed { reason } => {
-            label.remove_css_class("message-pending");
+            bubble.remove_css_class("message-pending");
             row.append(&gtk::Image::builder().icon_name("dialog-error-symbolic").tooltip_text(reason).css_classes(["message-failed"]).build());
             let retry = gtk::Button::builder().label("Retry").css_classes(["flat"]).build();
             let discard = gtk::Button::builder().label("Discard").css_classes(["flat"]).build();
@@ -501,6 +668,7 @@ fn pending_row(view: &Rc<ConversationView>, outgoing: &Outgoing) -> gtk::Widget 
             }
         }
     }
+    row.append(&bubble);
     row.upcast()
 }
 

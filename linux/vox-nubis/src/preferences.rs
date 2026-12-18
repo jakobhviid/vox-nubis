@@ -47,6 +47,24 @@ pub fn show(window: &Rc<Window>) {
     notifications.add(&background);
     page.add(&notifications);
 
+    let messages = adw::PreferencesGroup::builder().title("Messages").build();
+    let smaller = adw::SwitchRow::builder()
+        .title("Send Pictures Smaller")
+        .subtitle("Large photos are resized and sent without their location and other details")
+        .active(settings.send_smaller_pictures)
+        .build();
+    smaller.connect_active_notify(glib::clone!(
+        #[weak]
+        window,
+        move |row| {
+            let mut settings = window.store.settings();
+            settings.send_smaller_pictures = row.is_active();
+            let _ = window.store.save_settings(&settings);
+        }
+    ));
+    messages.add(&smaller);
+    page.add(&messages);
+
     let calls = adw::PreferencesGroup::builder().title("Calls").build();
     let labels: Vec<&str> = NOISE_CHOICES.iter().map(|(_, label)| *label).collect();
     let noise = adw::ComboRow::builder().title("Noise Suppression").subtitle("Cleans the microphone before it is sent").model(&gtk::StringList::new(&labels)).build();

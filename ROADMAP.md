@@ -54,6 +54,11 @@ Still open:
 - In the call window: the camera portal (a Flatpak); a layout for many participants (a speaker view).
 - Notifications and calls while the window is closed: the Background portal, or a separate service as Verso's tray
   has.
+- What Talk's desktop app has that people notice every day: sounds for messages and calls, each to play always,
+  never, or unless one's status is do not disturb (the incoming call's too); telling the server the window is hidden
+  (`participants/state`), so it notifies as it does for a hidden browser tab; trusting a self-signed server
+  certificate once its fingerprint is confirmed; starting at login in the background (the Background portal);
+  consecutive files from one person shown as one group; pictures made smaller before they are sent.
 - Translations and packaging (First release).
 - A setting to choose the app icon with the tile or without it (DESIGN.md, "The icon"), as Verso's Preferences choose
   its looks: both are drawn.
@@ -77,6 +82,9 @@ Still open:
 - Screen sharing with Talk's web client (checked between Vox Nubis clients only); simulcast layers from the media
   server (`selectStream`).
 - The `status` data channel (speaking, audio and video on and off), which Talk's web client also reads.
+- Ringing that stops when the call is answered or declined on another device (`call/{token}/notification-state`).
+- Recording consent on joining where the server asks for it, and a recording's and live transcription's state shown
+  in the call (starting and stopping them stays in Talk's web client).
 - The platforms' capture and playback: PipeWire and the camera and screen portals on Linux, AVFoundation and
   ScreenCaptureKit on the Mac.
 - End-to-end encrypted calls (`call-end-to-end-encryption`, Olm and frame keys), HPB only.
@@ -99,3 +107,5 @@ translations in `po/` (ARCHITECTURE.md, "Translations"); installing the app icon
   an iPad edition nearly free.
 - **A Plasma interface:** a Kirigami frontend over the same core, if a maintainer who uses Plasma comes.
 - **Windows.**
+- **Administration Talk's web client does well:** bots, Matterbridge, conversation presets, importing participants
+  from emails, dial-out, and policies set by an administrator. An "Open in Browser" item reaches them where it helps.

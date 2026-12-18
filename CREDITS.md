@@ -12,7 +12,8 @@ These are read to learn how Talk's API and signaling behave. Their licenses diff
 (AGENTS.md, "Hard rules").
 
 - **[Nextcloud Talk](https://github.com/nextcloud/spreed)** (AGPL-3.0), the server, its web app and its API
-  documentation.
+  documentation; from its web app, the behaviour of making pictures smaller before they are sent and of showing
+  consecutive files as one group (read, not copied).
 - **[Nextcloud Talk for Android](https://github.com/nextcloud/talk-android)** and
   **[for iOS](https://github.com/nextcloud/talk-ios)** (GPL-3.0), the official native clients.
 - **[Nextcloud Talk Desktop](https://github.com/nextcloud/talk-desktop)** (AGPL-3.0), the official desktop client.

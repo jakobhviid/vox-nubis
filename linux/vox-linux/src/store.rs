@@ -44,11 +44,13 @@ pub struct Settings {
     pub microphone: String,
     pub speakers: String,
     pub camera: String,
+    /// Large pictures are made smaller before they are sent (`vox_core::pictures`).
+    pub send_smaller_pictures: bool,
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Self { noise_suppression: "rnnoise".into(), notifications: true, send_typing: true, window_width: 0, window_height: 0, window_maximized: false, run_in_background: false, microphone: String::new(), speakers: String::new(), camera: String::new() }
+        Self { noise_suppression: "rnnoise".into(), notifications: true, send_typing: true, window_width: 0, window_height: 0, window_maximized: false, run_in_background: false, microphone: String::new(), speakers: String::new(), camera: String::new(), send_smaller_pictures: true }
     }
 }
 
@@ -124,6 +126,11 @@ impl Store {
 
     /// A conversation's newest messages as last seen, to show at once while the server is asked (PRINCIPLES.md, 5:
     /// a cache, not a store; the server's answer replaces it).
+    /// Where pictures made smaller wait to be sent; each is deleted once it is.
+    pub fn outgoing_folder(&self) -> PathBuf {
+        self.cache.join("outgoing")
+    }
+
     pub fn cached_messages(&self, account: &str, token: &str) -> Vec<vox_core::talk_api::chat::Message> {
         Self::read(&self.file_under(&self.cache, "timeline", account, token)).unwrap_or_default()
     }
