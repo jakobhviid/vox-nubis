@@ -89,8 +89,9 @@ ways, over the internal signaling, through the HPB's Janus, and through TURN alo
 
 Still open:
 - ICE restarts that keep the connection (a lost one is made anew after 8 seconds today).
-- The call window's microphone, camera, speaking, recording, consent, transcription and reconnecting states: built
-  and checked through the call stack against Talk's web client, not yet looked at in the GNOME VM.
+- The call window's recording, consent, transcription and reconnecting states: built and checked through the call
+  stack against Talk's web client, not yet looked at in the GNOME VM (microphone, camera, speaking and the raised
+  hand were, with Talk's web client in the call).
 - Live transcription against a real transcription service: the lab has none, so the switch and the lines are built
   from Talk's API documentation only. Recording was checked with a stand-in recording server.
 - Screen sharing with Talk's web client (checked between Vox Nubis clients only); simulcast layers from the media

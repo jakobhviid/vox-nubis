@@ -125,8 +125,10 @@
   color: white;
 }
 
+/* An outline, drawn over the tile's video: an inset shadow is drawn beneath it, and a video hid it. */
 .call-tile.speaking {
-  box-shadow: inset 0 0 0 3px var(--accent-bg-color);
+  outline: 3px solid var(--accent-bg-color);
+  outline-offset: -3px;
 }
 
 .recording-indicator {
