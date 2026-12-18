@@ -3,6 +3,7 @@
 
 use crate::tasks;
 use crate::window::Window;
+use crate::util;
 use adw::prelude::*;
 use gtk::glib;
 use std::rc::Rc;
@@ -162,7 +163,7 @@ pub fn show(window: &Rc<Window>, client: Client, conversation: &Conversation, ow
 
     if conversation.can_delete_conversation {
         let danger = adw::PreferencesGroup::new();
-        let delete = adw::ButtonRow::builder().title("Delete Conversation").css_classes(["destructive-action"]).build();
+        let delete = util::button_row(adw::ButtonRow::builder().title("Delete Conversation").build(), "destructive-action");
         delete.connect_activated(glib::clone!(
             #[weak]
             window,

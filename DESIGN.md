@@ -99,6 +99,8 @@ half-screen window), the split view collapses to one page at a time, with the ba
 - **The bar** above a breakout room's timeline (and a main conversation's while its rooms are open): one line of what
   it is ("You are in a breakout room", "You asked a moderator for help", "Breakout rooms are open") and its buttons,
   the way back or onward suggested.
+- **Not in the conversation list:** breakout rooms are reached from their main conversation (the bar, the dialog, or a
+  call that follows the rooms opening), as Talk's web client keeps them out of its list.
 
 ### The call window
 

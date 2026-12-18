@@ -5,6 +5,7 @@
 
 use crate::tasks;
 use crate::window::{Session, Window};
+use crate::util;
 use adw::prelude::*;
 use gtk::glib;
 use std::cell::{Cell, RefCell};
@@ -458,7 +459,7 @@ impl Dialog {
             }
         ));
         group.add(&mode);
-        let create = adw::ButtonRow::builder().title("Create Rooms").css_classes(["suggested-action"]).build();
+        let create = util::button_row(adw::ButtonRow::builder().title("Create Rooms").build(), "suggested-action");
         create.connect_activated(glib::clone!(
             #[weak(rename_to = this)]
             self,
@@ -479,10 +480,10 @@ impl Dialog {
         let state = if rooms.started() { "Open" } else { "Closed" };
         let count = if rooms.rooms.len() == 1 { "1 room".to_string() } else { format!("{} rooms", rooms.rooms.len()) };
         let session = adw::PreferencesGroup::builder().title(state).description(format!("{count} · {}", mode_label(rooms.mode))).build();
-        let toggle = adw::ButtonRow::builder()
-            .title(if rooms.started() { "Close Rooms" } else { "Open Rooms" })
-            .css_classes([if rooms.started() { "destructive-action" } else { "suggested-action" }])
-            .build();
+        let toggle = util::button_row(
+            adw::ButtonRow::builder().title(if rooms.started() { "Close Rooms" } else { "Open Rooms" }).build(),
+            if rooms.started() { "destructive-action" } else { "suggested-action" },
+        );
         let started = rooms.started();
         toggle.connect_activated(glib::clone!(
             #[weak(rename_to = this)]
@@ -557,7 +558,7 @@ impl Dialog {
         // Removing them while they are open would end the calls in them; closing comes first.
         if !rooms.started() {
             let danger = adw::PreferencesGroup::new();
-            let remove = adw::ButtonRow::builder().title("Remove Breakout Rooms").css_classes(["destructive-action"]).build();
+            let remove = util::button_row(adw::ButtonRow::builder().title("Remove Breakout Rooms").build(), "destructive-action");
             remove.connect_activated(glib::clone!(
                 #[weak(rename_to = this)]
                 self,
@@ -639,7 +640,7 @@ impl Dialog {
             group.add(&row);
         }
         if configured {
-            let apply = adw::ButtonRow::builder().title("Apply Changes").css_classes(["suggested-action"]).sensitive(false).build();
+            let apply = util::button_row(adw::ButtonRow::builder().title("Apply Changes").sensitive(false).build(), "suggested-action");
             apply.connect_activated(glib::clone!(
                 #[weak(rename_to = this)]
                 self,

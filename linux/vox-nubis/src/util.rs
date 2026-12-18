@@ -65,3 +65,10 @@ pub fn open_uri(uri: &str) {
     }
     let _ = gtk::gio::AppInfo::launch_default_for_uri(uri, None::<&gtk::gio::AppLaunchContext>);
 }
+
+/// A button row with a style added: set through the builder, `css-classes` would replace the row's own `button` class,
+/// and it would lose its look.
+pub fn button_row(row: adw::ButtonRow, style: &str) -> adw::ButtonRow {
+    gtk::prelude::WidgetExt::add_css_class(&row, style);
+    row
+}

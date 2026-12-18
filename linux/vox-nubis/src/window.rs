@@ -667,6 +667,10 @@ impl Window {
             if !filter.is_empty() && !conversation.display_name.to_lowercase().contains(&filter) {
                 continue;
             }
+            // Breakout rooms are reached from their main conversation, as in Talk's web client, not listed.
+            if conversation.breakout_parent().is_some() {
+                continue;
+            }
             let row = self.conversation_row(&conversation);
             self.list_box.append(&row);
             if selected.as_deref() == Some(&conversation.token) {
