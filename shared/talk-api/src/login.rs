@@ -19,7 +19,7 @@ impl Client {
     /// Asks once whether the person has finished signing in. `None` until they have; the server forgets the flow
     /// after 20 minutes, after which it stays `None`.
     pub async fn login_flow_poll(&self, poll: &LoginPoll) -> Result<Option<AppPassword>> {
-        let url = url::Url::parse(&poll.endpoint).map_err(|error| Error::Address(error.to_string()))?;
+        let url = poll_url(&self.base, &poll.endpoint)?;
         let response = self
             .http
             .post(url)
@@ -40,6 +40,21 @@ impl Client {
         let request = self.request(reqwest::Method::DELETE, "ocs/v2.php/core/apppassword")?;
         crate::ocs::send::<serde_json::Value>(request, "revoking the app password").await.map(|_| ())
     }
+}
+
+/// Where to poll: the endpoint the server named, with the scheme and port of the address the person typed. Behind a
+/// proxy that does not tell Nextcloud its scheme, the server names `http://`, and the poll token, which fetches the
+/// app password once the person signs in, would travel in the clear. An endpoint on another host gets nothing: the
+/// standard endpoint on the typed address is polled instead.
+fn poll_url(base: &url::Url, endpoint: &str) -> Result<url::Url> {
+    let named = url::Url::parse(endpoint).map_err(|error| Error::Address(error.to_string()))?;
+    if named.host_str() == base.host_str() {
+        let mut own = named;
+        own.set_scheme(base.scheme()).map_err(|()| Error::Address(endpoint.to_string()))?;
+        own.set_port(base.port()).map_err(|()| Error::Address(endpoint.to_string()))?;
+        return Ok(own);
+    }
+    base.join("index.php/login/v2/poll").map_err(|error| Error::Address(error.to_string()))
 }
 
 async fn plain_json<T: serde::de::DeserializeOwned>(response: reqwest::Response, what: &'static str) -> Result<T> {
@@ -107,6 +122,17 @@ impl std::fmt::Debug for AppPassword {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_poll_keeps_the_typed_scheme_and_host() {
+        let base = url::Url::parse("https://cloud.example.com/nextcloud/").unwrap();
+        // Behind a proxy that hides the scheme, the server names http: the poll stays on https.
+        assert_eq!(poll_url(&base, "http://cloud.example.com/nextcloud/index.php/login/v2/poll").unwrap().as_str(), "https://cloud.example.com/nextcloud/index.php/login/v2/poll");
+        // Another host never gets the token.
+        assert_eq!(poll_url(&base, "https://elsewhere.example.net/login/v2/poll").unwrap().as_str(), "https://cloud.example.com/nextcloud/index.php/login/v2/poll");
+        let plain = url::Url::parse("http://127.0.0.1:8280/").unwrap();
+        assert_eq!(poll_url(&plain, "http://127.0.0.1/login/v2/poll").unwrap().as_str(), "http://127.0.0.1:8280/login/v2/poll");
+    }
 
     #[test]
     fn status_parses_what_nextcloud_sends() {

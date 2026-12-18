@@ -209,3 +209,12 @@ async fn a_shared_file_has_a_conversation() {
     assert_eq!(conversation.participant_type, talk_api::conversations::ParticipantType::Guest);
     assert_eq!(client("carol").conversation_for_file(&file_id).await.unwrap_err().status(), Some(404), "carol cannot see the file");
 }
+
+#[tokio::test]
+#[ignore]
+async fn a_login_flow_polls_not_yet_until_the_person_signs_in() {
+    let anonymous = talk_api::Client::new(&env("NEXTCLOUD_URL"), "Vox Nubis (contract tests)").unwrap();
+    let flow = anonymous.login_flow_start().await.unwrap();
+    assert!(flow.login.contains("/login/v2/flow/"), "{}", flow.login);
+    assert!(anonymous.login_flow_poll(&flow.poll).await.unwrap().is_none());
+}

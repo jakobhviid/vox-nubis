@@ -17,6 +17,9 @@ Problems in Nextcloud or Talk themselves belong to Nextcloud: [its security poli
   is kept in the keyring (the Secret Service), on the Mac in the Keychain. Where a Linux session has no keyring and
   `VOX_NUBIS_CREDENTIAL_FILE` is set, it is that file, mode 0600, refused when anyone else can read it. It never
   appears in logs. Signing out revokes it on the server.
+  While you sign in, the app polls Login Flow's endpoint with a token that fetches the app password once you finish:
+  always on the address you typed, with its scheme and port, so a server behind a proxy that names itself `http://`
+  never gets the token in the clear, and never at another host the server names.
 - **The account** (server address, login name, user id, display name, and the certificates you trusted for it: each
   one's host, SHA-256 fingerprint, subject and expiry) in `$XDG_CONFIG_HOME/vox-nubis/account.json`.
 - **Drafts and unsent messages** per conversation in `$XDG_DATA_HOME/vox-nubis/`, and **a cache** of each
