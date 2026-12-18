@@ -68,7 +68,7 @@ async fn two_clients_hear_each_other() {
             Some(event) = bob_events.recv() => match event {
                 CallEvent::Connected(_) => bob_connected = true,
                 CallEvent::Participants(participants) => {
-                    bob_saw_alice_unmuted |= participants.iter().any(|participant| participant.user_id == env("NC_ALICE_USER") && participant.state.audio_on);
+                    bob_saw_alice_unmuted |= participants.iter().any(|participant| participant.user_id == env("NC_ALICE_USER") && participant.state.audio_on == Some(true));
                 }
                 _ => {}
             },

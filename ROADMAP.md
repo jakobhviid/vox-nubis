@@ -82,19 +82,20 @@ Verso's Mac setup brought over: the uniffi bridge (`vox-bridge`), the XcodeGen p
 
 Built (ARCHITECTURE.md, "Calls"): Talk's call signaling over the internal signaling and the HPB, the call controller
 (mesh and media server), the WebRTC engine on webrtc-rs, Opus audio with RNNoise, VP8 video, typing, reactions,
-raise hand, mute and force mute. Vox Nubis calls another Vox Nubis and Talk's own web client, audio and video both
+raise hand, mute and force mute; the `status` data channel (microphone, camera, speaking and name, both ways);
+recording consent on joining and the recording's state; live transcription per participant; resuming a dropped
+HPB connection, or a new session when it cannot be resumed. Vox Nubis calls another Vox Nubis and Talk's own web client, audio and video both
 ways, over the internal signaling, through the HPB's Janus, and through TURN alone (`lab/nextcloud-server/call-interop.sh`).
 
 Still open:
-- ICE restarts that keep the connection (a lost one is made anew after 8 seconds today), and reconnecting after
-  the signaling drops (a dropped HPB connection, noticed after two silent
-  minutes, ends the call today).
+- ICE restarts that keep the connection (a lost one is made anew after 8 seconds today).
+- The call window's microphone, camera, speaking, recording, consent, transcription and reconnecting states: built
+  and checked through the call stack against Talk's web client, not yet looked at in the GNOME VM.
+- Live transcription against a real transcription service: the lab has none, so the switch and the lines are built
+  from Talk's API documentation only. Recording was checked with a stand-in recording server.
 - Screen sharing with Talk's web client (checked between Vox Nubis clients only); simulcast layers from the media
   server (`selectStream`).
-- The `status` data channel (speaking, audio and video on and off), which Talk's web client also reads.
 - Ringing that stops when the call is answered or declined on another device (`call/{token}/notification-state`).
-- Recording consent on joining where the server asks for it, and a recording's and live transcription's state shown
-  in the call (starting and stopping them stays in Talk's web client).
 - The platforms' capture and playback: PipeWire and the camera and screen portals on Linux, AVFoundation and
   ScreenCaptureKit on the Mac.
 - End-to-end encrypted calls (`call-end-to-end-encryption`, Olm and frame keys), HPB only.

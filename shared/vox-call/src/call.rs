@@ -5,6 +5,16 @@
 //! [`Call::pull_speaker`] for each 10 ms speaker frame, the controls ([`Call::set_muted`], [`Call::raise_hand`],
 //! [`Call::send_reaction`], [`Call::set_typing`], [`Call::leave`]), and the [`CallEvent`]s.
 //!
+//! **Telling the others** (Talk's web client's rules): the microphone, the camera and the name go both as signaling
+//! (`mute`, `unmute`, `nickChanged`) and on the `status` data channel, speaking only on the channel. In a mesh, a
+//! participant is told the current state once the connection to them is up; with the media server, whose
+//! subscribers cannot be seen, it is told again and again after they join (at 0, 1, 2, 4, 8 and 16 seconds), as
+//! signaling to them and on the publisher's channel to everyone.
+//!
+//! **A dropped HPB connection** is taken up again while media keeps flowing: the session resumed if the HPB still
+//! has it, or else a new session joins the room and the call again and the connections are made anew. Messages
+//! sent meanwhile wait, and go once the session is resumed.
+//!
 //! Media does not go through the call's task: the microphone and camera are encoded and written to the links
 //! directly, what arrives is decoded by a media task of its own (`run_media`), and the speakers read the decoded
 //! streams, so signaling work never delays a frame (PRINCIPLES.md, 4).
@@ -12,11 +22,12 @@
 use crate::audio::{processor_for, CapturePipeline, PlaybackStream, Processing, FRAME};
 use crate::controller::{Action, Controller, Mode, ParticipantState, PeerKey};
 use crate::engine::{LinkConfig, LinkEvent, LinkState, PeerLink};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
-use talk_api::hpb::{self, HpbEvent, HpbSender};
-use talk_api::signaling::{flags, IceServer, InternalSignal, PeerMessage, Signal, SignalingSession};
+use talk_api::hpb::{self, HpbEvent, HpbReceiver, HpbSender, HpbSession};
+use talk_api::signaling::{flags, IceServer, InternalSignal, PeerMessage, Signal, SignalingSession, SignalingSettings, StatusMessage, ROOM_VIDEO};
 use talk_api::Client;
 use tokio::sync::{mpsc, Mutex, RwLock};
 
@@ -50,11 +61,24 @@ pub struct CallOptions {
     pub ice_servers: Option<Vec<IceServer>>,
     /// The HPB's WebSocket address to use instead of the one Talk gives (a lab reached through a tunnel).
     pub signaling_url: Option<String>,
+    /// The person agreed to being recorded: sent with joining the call, where the conversation asks for it
+    /// (`Conversation::needs_recording_consent`).
+    pub recording_consent: bool,
 }
 
 impl Default for CallOptions {
     fn default() -> Self {
-        Self { audio: true, video: false, nick: String::new(), silent: false, processing: Processing::RnNoise, relay_only: false, ice_servers: None, signaling_url: None }
+        Self {
+            audio: true,
+            video: false,
+            nick: String::new(),
+            silent: false,
+            processing: Processing::RnNoise,
+            relay_only: false,
+            ice_servers: None,
+            signaling_url: None,
+            recording_consent: false,
+        }
     }
 }
 
@@ -69,7 +93,8 @@ pub enum CallEvent {
     Disconnected(PeerKey),
     /// The local speaking state changed (the talking indicator).
     Speaking(bool),
-    /// A participant started or stopped speaking, from the level of what arrives from them.
+    /// A participant started or stopped speaking: as they tell on the status channel, or, for one who does not,
+    /// from the level of what arrives from them.
     RemoteSpeaking { session_id: String, speaking: bool },
     Reaction { from: String, emoji: String },
     Typing { from: String, typing: bool },
@@ -81,6 +106,17 @@ pub enum CallEvent {
     /// Talk asks to move to another conversation's call (the HPB's `switchto`): breakout rooms started or
     /// stopped. The call goes on until the app leaves it; the app follows by leaving and joining `token`'s call.
     SwitchTo { token: String },
+    /// The HPB connection dropped: media goes on while it is taken up again.
+    Reconnecting,
+    /// The HPB connection is back: the session resumed, or a new one that makes the connections anew.
+    Reconnected { resumed: bool },
+    /// The call's recording, one of `talk_api::signaling::recording` (0: none): on joining, and as it changes.
+    Recording { status: u8 },
+    /// A line of live transcription for this client (turned on with [`Call::set_live_transcription`]): what the
+    /// participant with `speaker`'s session said; `is_final` is false while the text may change.
+    Transcript { speaker: String, text: String, is_final: bool },
+    /// Live transcription was turned on or off for this client.
+    LiveTranscription(bool),
     /// The call is over: left, ended for everyone, or the session lost.
     Ended { reason: String },
     /// Something went wrong that the call survives.
@@ -96,17 +132,45 @@ pub struct Participant {
     pub state: ParticipantState,
 }
 
+impl Participant {
+    /// Their microphone: as they last told, or else whether they joined the call with one.
+    pub fn microphone_on(&self) -> bool {
+        self.state.audio_on.unwrap_or(self.in_call & flags::WITH_AUDIO != 0)
+    }
+
+    /// Their camera, alike.
+    pub fn camera_on(&self) -> bool {
+        self.state.video_on.unwrap_or(self.in_call & flags::WITH_VIDEO != 0)
+    }
+}
+
 enum Command {
     Leave { end_for_everyone: bool },
     ScreenShare(bool),
     Broadcast(Box<dyn Fn(&str) -> PeerMessage + Send>),
     ToConversation(Box<dyn Fn(&str) -> PeerMessage + Send>),
+    /// On the status channels: every connection's in a mesh, the publisher's with the media server.
+    Status(StatusMessage),
+    LiveTranscription(bool),
 }
 
 enum Incoming {
     Internal(Vec<InternalSignal>),
     Hpb(HpbEvent),
-    Lost(String),
+    /// The signaling is gone; `generation` says which HPB connection it was, so a late word from an old one is
+    /// ignored.
+    Lost { generation: u64, reason: String },
+    /// The HPB connection is back: the same session (`fresh` none), or a new one.
+    Reconnected { generation: u64, sender: HpbSender, fresh: Option<Fresh> },
+    /// Taking the connection up again cannot work (the conversation is gone).
+    ReconnectFailed(String),
+}
+
+/// A new HPB session after a refused resume, in the room and the call again.
+struct Fresh {
+    session: HpbSession,
+    nextcloud_session: String,
+    recording: Option<u8>,
 }
 
 #[derive(Clone)]
@@ -141,11 +205,16 @@ pub struct Call {
     encoder: Arc<Mutex<Option<crate::video::Vp8Encoder>>>,
     #[cfg(feature = "video")]
     screen_encoder: Arc<Mutex<Option<crate::video::Vp8Encoder>>>,
-    /// Each participant's speaking state and how many quiet frames since they last spoke.
+    /// Each participant's speaking state from their level and how many quiet frames since they last spoke, for
+    /// those who do not tell it.
     remote_speaking: Mutex<HashMap<String, (bool, u32)>>,
+    /// The participants who tell their speaking on the status channel: their level is not read.
+    tells_speaking: Arc<std::sync::Mutex<HashSet<String>>>,
+    /// This client's speaking, from the microphone's level.
+    speaking: Arc<AtomicBool>,
 }
 
-/// A frame louder than this counts as speech for the remote speaking rings.
+/// A frame louder than this counts as speech for the remote speaking rings of those who do not tell it.
 const SPEAKING_DBFS: f32 = -45.0;
 /// Quiet frames (10 ms) before a participant counts as silent again.
 const SPEAKING_HANGOVER: u32 = 40;
@@ -156,10 +225,24 @@ pub struct CallStats {
     pub audio_packets_sent: u64,
     pub audio_packets_received: HashMap<String, u64>,
     pub video_packets_received: HashMap<String, u64>,
+    /// Status channel messages received, by `type`.
+    pub status_received: HashMap<String, u64>,
 }
 
 /// How long a connection may stay disconnected before it is made again.
 const RECONNECT_AFTER: Duration = Duration::from_secs(8);
+
+/// With the media server, the state goes to a participant who joined at these times after they did (seconds), as
+/// Talk's web client sends it: their subscriber connection, and their reading of it, cannot be seen.
+const STATE_REPEATS: [u64; 6] = [0, 1, 2, 4, 8, 16];
+
+/// Taking a dropped HPB connection up again: the first try after about a second, then doubling up to 16 seconds
+/// between tries, each a little random so clients do not all come back at once (as Talk's web client does).
+const RECONNECT_FIRST: Duration = Duration::from_secs(1);
+const RECONNECT_MOST: Duration = Duration::from_secs(16);
+
+/// Messages kept while the HPB connection is down, to send once the session is resumed.
+const OUTBOX: usize = 200;
 
 fn now_ms(start: Instant) -> u64 {
     start.elapsed().as_millis() as u64
@@ -192,30 +275,14 @@ impl Call {
             settings.server = url.clone();
         }
         let (incoming_tx, incoming_rx) = mpsc::unbounded_channel();
+        let mut hpb_session = None;
         let (transport, own_session, mode) = if settings.is_external() {
-            let (session, sender, mut receiver) = hpb::connect(&client, &settings, token, &joined.session_id).await?;
-            let incoming = incoming_tx.clone();
-            tokio::spawn(async move {
-                loop {
-                    match receiver.next().await {
-                        Ok(HpbEvent::Closed { reason }) => {
-                            let _ = incoming.send(Incoming::Lost(reason));
-                            break;
-                        }
-                        Ok(event) => {
-                            if incoming.send(Incoming::Hpb(event)).is_err() {
-                                break;
-                            }
-                        }
-                        Err(error) => {
-                            let _ = incoming.send(Incoming::Lost(error.to_string()));
-                            break;
-                        }
-                    }
-                }
-            });
+            let (session, sender, receiver) = hpb::connect(&client, &settings, token, &joined.session_id).await?;
+            forward_hpb(receiver, incoming_tx.clone(), 0);
             let mode = if session.has("mcu") { Mode::MediaServer } else { Mode::Mesh };
-            (Transport::Hpb(sender), session.session_id, mode)
+            let own = session.session_id.clone();
+            hpb_session = Some(session);
+            (Transport::Hpb(sender), own, mode)
         } else {
             let poller = client.clone();
             let poll_token = token.to_string();
@@ -229,7 +296,7 @@ impl Call {
                             }
                         }
                         Err(error) if matches!(error.status(), Some(404) | Some(409)) => {
-                            let _ = incoming.send(Incoming::Lost(error.to_string()));
+                            let _ = incoming.send(Incoming::Lost { generation: 0, reason: error.to_string() });
                             break;
                         }
                         Err(_) => tokio::time::sleep(Duration::from_secs(1)).await,
@@ -242,7 +309,7 @@ impl Call {
 
         let video = options.video && cfg!(feature = "video");
         let call_flags = flags::IN_CALL | if options.audio { flags::WITH_AUDIO } else { 0 } | if video { flags::WITH_VIDEO } else { 0 };
-        if let Err(error) = client.join_call(token, call_flags, options.silent).await {
+        if let Err(error) = client.join_call(token, call_flags, options.silent, options.recording_consent).await {
             if let Transport::Hpb(sender) = &transport {
                 let _ = sender.bye().await;
             }
@@ -256,7 +323,11 @@ impl Call {
         let capture = Arc::new(Mutex::new(CapturePipeline::new(processor_for(options.processing))?));
         let stats = Arc::new(Mutex::new(CallStats::default()));
         let muted = Arc::new(std::sync::atomic::AtomicBool::new(!options.audio));
+        let camera_off = Arc::new(AtomicBool::new(!video));
+        let speaking = Arc::new(AtomicBool::new(false));
+        let tells_speaking = Arc::new(std::sync::Mutex::new(HashSet::new()));
         let _ = events_tx.send(CallEvent::Joined { session_id: own_session.clone(), mode });
+        let _ = events_tx.send(CallEvent::Recording { status: joined.conversation.call_recording });
 
         let link_config = LinkConfig { ice_servers: options.ice_servers.clone().unwrap_or_else(|| settings.ice_servers()), relay_only: options.relay_only };
         let driver = Driver {
@@ -276,8 +347,25 @@ impl Call {
             events: events_tx.clone(),
             stats: stats.clone(),
             muted: muted.clone(),
+            camera_off: camera_off.clone(),
+            speaking: speaking.clone(),
+            tells_speaking: tells_speaking.clone(),
             started: Instant::now(),
             told: HashMap::new(),
+            state_told: HashSet::new(),
+            repeats: HashMap::new(),
+            broadcast_repeats: None,
+            user_id: settings.user_id.clone(),
+            settings,
+            hpb_session,
+            nextcloud_session: joined.session_id.clone(),
+            call_flags,
+            silent: options.silent,
+            recording_consent: options.recording_consent,
+            incoming_tx,
+            generation: 0,
+            reconnecting: false,
+            outbox: Vec::new(),
         };
         tokio::spawn(driver.run(commands_rx, incoming_rx));
         Ok((
@@ -289,8 +377,10 @@ impl Call {
                 events: events_tx,
                 muted,
                 stats,
-                camera_off: Arc::new(std::sync::atomic::AtomicBool::new(!video)),
+                camera_off,
                 remote_speaking: Mutex::new(HashMap::new()),
+                tells_speaking,
+                speaking,
                 #[cfg(feature = "video")]
                 encoder: Arc::new(Mutex::new(None)),
                 #[cfg(feature = "video")]
@@ -309,7 +399,10 @@ impl Call {
         };
         let Some(encoded) = encoded else { return Ok(()) };
         if let Some(speaking) = encoded.speaking {
+            self.speaking.store(speaking, Ordering::Relaxed);
             let _ = self.events.send(CallEvent::Speaking(speaking));
+            let message = if speaking { StatusMessage::Speaking } else { StatusMessage::StoppedSpeaking };
+            let _ = self.commands.send(Command::Status(message));
         }
         let links: Vec<Arc<PeerLink>> = self.links.read().await.values().filter(|link| link.sends_audio()).cloned().collect();
         for link in &links {
@@ -342,8 +435,12 @@ impl Call {
             }
         }
         {
+            let tells: HashSet<String> = self.tells_speaking.lock().map(|tells| tells.clone()).unwrap_or_default();
             let mut speaking = self.remote_speaking.lock().await;
             for (session, level) in levels {
+                if tells.contains(&session) {
+                    continue;
+                }
                 let state = speaking.entry(session.clone()).or_insert((false, 0));
                 if level > SPEAKING_DBFS {
                     state.1 = 0;
@@ -370,13 +467,21 @@ impl Call {
     /// Mutes or unmutes the microphone, and tells the others.
     pub fn set_muted(&self, muted: bool) {
         self.muted.store(muted, std::sync::atomic::Ordering::Relaxed);
+        let _ = self.commands.send(Command::Status(StatusMessage::media(true, !muted)));
         let _ = self.commands.send(Command::Broadcast(Box::new(move |to| PeerMessage::media_state(to, "audio", !muted))));
     }
 
     /// Turns the camera off (frames pushed are dropped) or on, and tells the others.
     pub fn set_camera(&self, on: bool) {
         self.camera_off.store(!on, std::sync::atomic::Ordering::Relaxed);
+        let _ = self.commands.send(Command::Status(StatusMessage::media(false, on)));
         let _ = self.commands.send(Command::Broadcast(Box::new(move |to| PeerMessage::media_state(to, "video", on))));
+    }
+
+    /// Turns live transcription on or off for this client (where `config => call => live-transcription` says the
+    /// server has it); [`CallEvent::LiveTranscription`] says when it took, and [`CallEvent::Transcript`]s follow.
+    pub fn set_live_transcription(&self, on: bool) {
+        let _ = self.commands.send(Command::LiveTranscription(on));
     }
 
     /// One camera frame (I420), at the camera's own pace (about 30 a second). The encoder follows its size; a
@@ -484,10 +589,141 @@ struct Driver {
     playback: Playback,
     events: mpsc::UnboundedSender<CallEvent>,
     stats: Arc<Mutex<CallStats>>,
-    muted: Arc<std::sync::atomic::AtomicBool>,
+    muted: Arc<AtomicBool>,
+    camera_off: Arc<AtomicBool>,
+    speaking: Arc<AtomicBool>,
+    tells_speaking: Arc<std::sync::Mutex<HashSet<String>>>,
     started: Instant,
-    /// Participants already told this client's state, so a join is told once.
+    /// Participants already told this client's name, so a join is told once.
     told: HashMap<String, ()>,
+    /// Mesh: participants told the current state once their connection came up.
+    state_told: HashSet<String>,
+    /// Media server: when each newcomer is told the state next, and which repeat that is.
+    repeats: HashMap<String, (Instant, usize)>,
+    /// Media server: the same on the publisher's status channel, to everyone, started again by each newcomer.
+    broadcast_repeats: Option<(Instant, usize)>,
+    user_id: Option<String>,
+    settings: SignalingSettings,
+    /// The HPB session, to resume it; none with the internal signaling.
+    hpb_session: Option<HpbSession>,
+    nextcloud_session: String,
+    call_flags: u8,
+    silent: bool,
+    recording_consent: bool,
+    incoming_tx: mpsc::UnboundedSender<Incoming>,
+    /// Which HPB connection is current: each one taken up again counts one more.
+    generation: u64,
+    reconnecting: bool,
+    /// Messages waiting for the HPB connection to come back.
+    outbox: Vec<PeerMessage>,
+}
+
+/// Reads an HPB connection's events into the call's task until it ends.
+fn forward_hpb(mut receiver: HpbReceiver, incoming: mpsc::UnboundedSender<Incoming>, generation: u64) {
+    tokio::spawn(async move {
+        loop {
+            match receiver.next().await {
+                Ok(HpbEvent::Closed { reason }) => {
+                    let _ = incoming.send(Incoming::Lost { generation, reason });
+                    break;
+                }
+                Ok(event) => {
+                    if incoming.send(Incoming::Hpb(event)).is_err() {
+                        break;
+                    }
+                }
+                Err(error) => {
+                    let _ = incoming.send(Incoming::Lost { generation, reason: error.to_string() });
+                    break;
+                }
+            }
+        }
+    });
+}
+
+/// What a reconnecting task needs, apart from the call's task.
+struct Reconnect {
+    client: Client,
+    settings: SignalingSettings,
+    token: String,
+    session: Option<HpbSession>,
+    nextcloud_session: String,
+    call_flags: u8,
+    silent: bool,
+    recording_consent: bool,
+    incoming: mpsc::UnboundedSender<Incoming>,
+    generation: u64,
+}
+
+/// A delay around `base`, between half and one and a half of it.
+fn jittered(base: Duration) -> Duration {
+    let mut byte = [0u8; 1];
+    let _ = getrandom::fill(&mut byte);
+    base / 2 + base.mul_f64(f64::from(byte[0]) / 255.0)
+}
+
+impl Reconnect {
+    /// Tries until it works: resuming the session while the HPB keeps it, then a new session, which joins the room
+    /// (the conversation again, for a new Talk session, if the old one is gone) and the call.
+    async fn run(mut self) {
+        let mut delay = RECONNECT_FIRST;
+        loop {
+            tokio::time::sleep(jittered(delay)).await;
+            delay = (delay * 2).min(RECONNECT_MOST);
+            if self.incoming.is_closed() {
+                return;
+            }
+            if let Some(session) = self.session.clone() {
+                match hpb::resume(&self.settings, &session).await {
+                    Ok(Some((sender, receiver))) => {
+                        if self.incoming.is_closed() {
+                            // The call ended meanwhile: the session goes too.
+                            let _ = sender.bye().await;
+                            return;
+                        }
+                        forward_hpb(receiver, self.incoming.clone(), self.generation);
+                        let _ = self.incoming.send(Incoming::Reconnected { generation: self.generation, sender, fresh: None });
+                        return;
+                    }
+                    // Gone: from now on, a new session.
+                    Ok(None) => self.session = None,
+                    Err(_) => continue,
+                }
+            }
+            match self.fresh().await {
+                Ok((sender, receiver, fresh)) => {
+                    if self.incoming.is_closed() {
+                        // The call ended while this joined it again: leave, rather than stay in it unseen.
+                        let _ = self.client.leave_call(&self.token, false).await;
+                        let _ = sender.bye().await;
+                        let _ = self.client.leave_conversation(&self.token).await;
+                        return;
+                    }
+                    forward_hpb(receiver, self.incoming.clone(), self.generation);
+                    let _ = self.incoming.send(Incoming::Reconnected { generation: self.generation, sender, fresh: Some(fresh) });
+                    return;
+                }
+                Err(error) if matches!(error.status(), Some(401) | Some(403) | Some(404)) => {
+                    let _ = self.incoming.send(Incoming::ReconnectFailed(error.to_string()));
+                    return;
+                }
+                Err(_) => {}
+            }
+        }
+    }
+
+    async fn fresh(&mut self) -> talk_api::Result<(HpbSender, HpbReceiver, Fresh)> {
+        let (session, sender, mut receiver) = hpb::connect_fresh(&self.client, &self.settings).await?;
+        if hpb::join_room(&sender, &mut receiver, &self.token, &self.nextcloud_session).await.is_err() {
+            // The Talk session is gone too (the HPB told Talk it left): a new one.
+            let joined = self.client.join_conversation(&self.token, true).await?;
+            self.nextcloud_session = joined.session_id;
+            hpb::join_room(&sender, &mut receiver, &self.token, &self.nextcloud_session).await?;
+        }
+        self.client.join_call(&self.token, self.call_flags, self.silent, self.recording_consent).await?;
+        let recording = self.client.conversation(&self.token).await.ok().map(|conversation| conversation.call_recording);
+        Ok((sender, receiver, Fresh { session, nextcloud_session: self.nextcloud_session.clone(), recording }))
+    }
 }
 
 impl Driver {
@@ -521,6 +757,16 @@ impl Driver {
                             self.send(&make(&session)).await;
                         }
                     }
+                    Some(Command::Status(message)) => self.send_status(None, &message).await,
+                    Some(Command::LiveTranscription(on)) => {
+                        let (client, token, events) = (self.client.clone(), self.token.clone(), self.events.clone());
+                        tokio::spawn(async move {
+                            match client.set_live_transcription(&token, on).await {
+                                Ok(()) => { let _ = events.send(CallEvent::LiveTranscription(on)); }
+                                Err(error) => { let _ = events.send(CallEvent::Warning(format!("live transcription: {error}"))); }
+                            }
+                        });
+                    }
                     None => break "the app went away".to_string(),
                 },
                 signal = incoming.recv() => match signal {
@@ -549,10 +795,24 @@ impl Driver {
                         HpbEvent::SwitchTo { room_id, .. } if !room_id.is_empty() && room_id != self.token => {
                             let _ = self.events.send(CallEvent::SwitchTo { token: room_id });
                         }
+                        HpbEvent::Recording { status } => { let _ = self.events.send(CallEvent::Recording { status }); }
+                        HpbEvent::Transcript { speaker, text, is_final, .. } => {
+                            let _ = self.events.send(CallEvent::Transcript { speaker, text, is_final });
+                        }
                         HpbEvent::Error { code, message } => { let _ = self.events.send(CallEvent::Warning(format!("{code}: {message}"))); }
                         _ => {}
                     },
-                    Some(Incoming::Lost(reason)) => break format!("signaling lost: {reason}"),
+                    Some(Incoming::Lost { generation, .. }) if generation != self.generation => {}
+                    Some(Incoming::Lost { reason, .. }) => {
+                        // The HPB ended the session itself (`bye`), or this is the internal signaling: over.
+                        if self.hpb_session.is_none() || reason.starts_with("bye") {
+                            break format!("signaling lost: {reason}");
+                        }
+                        self.start_reconnecting();
+                    }
+                    Some(Incoming::Reconnected { generation, .. }) if generation != self.generation => {}
+                    Some(Incoming::Reconnected { sender, fresh, .. }) => self.reconnected(sender, fresh, &link_tx).await,
+                    Some(Incoming::ReconnectFailed(reason)) => break format!("signaling lost: {reason}"),
                     None => break "signaling ended".to_string(),
                 },
                 Some(event) = link_rx.recv() => self.on_link_event(event).await,
@@ -566,6 +826,7 @@ impl Driver {
                         let actions = self.controller.connection_failed(&key, now_ms(self.started));
                         self.execute(actions, &link_tx).await;
                     }
+                    self.repeat_state().await;
                 }
             }
         };
@@ -580,9 +841,167 @@ impl Driver {
         let _ = self.events.send(CallEvent::Ended { reason });
     }
 
-    async fn send(&self, message: &PeerMessage) {
+    fn start_reconnecting(&mut self) {
+        if self.reconnecting {
+            return;
+        }
+        self.reconnecting = true;
+        self.generation += 1;
+        let _ = self.events.send(CallEvent::Reconnecting);
+        let reconnect = Reconnect {
+            client: self.client.clone(),
+            settings: self.settings.clone(),
+            token: self.token.clone(),
+            session: self.hpb_session.clone(),
+            nextcloud_session: self.nextcloud_session.clone(),
+            call_flags: self.call_flags,
+            silent: self.silent,
+            recording_consent: self.recording_consent,
+            incoming: self.incoming_tx.clone(),
+            generation: self.generation,
+        };
+        tokio::spawn(reconnect.run());
+    }
+
+    async fn reconnected(&mut self, sender: HpbSender, fresh: Option<Fresh>, link_tx: &mpsc::UnboundedSender<LinkEvent>) {
+        self.transport = Transport::Hpb(sender);
+        self.reconnecting = false;
+        let waiting = std::mem::take(&mut self.outbox);
+        let Some(fresh) = fresh else {
+            // The same session: what waited goes now, and the connections never noticed.
+            for message in &waiting {
+                self.send(message).await;
+            }
+            let _ = self.events.send(CallEvent::Reconnected { resumed: true });
+            return;
+        };
+        // A new session: everyone knows this client by its new id, so every connection is made anew.
+        let mode = if fresh.session.has("mcu") { Mode::MediaServer } else { Mode::Mesh };
+        let mut actions: Vec<Action> = self.controller.peers().into_iter().map(|key| Action::Close { key }).collect();
+        self.controller = Controller::new(mode, &fresh.session.session_id, self.publishing || self.publishing_video);
+        self.execute(std::mem::take(&mut actions), link_tx).await;
+        for (key, link) in self.links.write().await.drain() {
+            link.close().await;
+            if let Some(media) = &self.media_tx {
+                let _ = media.send(LinkEvent::State { key, state: LinkState::Closed });
+            }
+        }
+        self.playback.lock().await.clear();
+        self.disconnected.clear();
+        self.told.clear();
+        self.state_told.clear();
+        self.repeats.clear();
+        self.broadcast_repeats = None;
+        if let Ok(mut tells) = self.tells_speaking.lock() {
+            tells.clear();
+        }
+        self.nextcloud_session = fresh.nextcloud_session;
+        let session_id = fresh.session.session_id.clone();
+        self.hpb_session = Some(fresh.session);
+        let _ = self.events.send(CallEvent::Reconnected { resumed: false });
+        let _ = self.events.send(CallEvent::Joined { session_id, mode });
+        if let Some(status) = fresh.recording {
+            let _ = self.events.send(CallEvent::Recording { status });
+        }
+        let actions = self.controller.start(now_ms(self.started));
+        self.execute(actions, link_tx).await;
+        self.publish_participants();
+    }
+
+    async fn send(&mut self, message: &PeerMessage) {
+        if self.reconnecting {
+            if self.outbox.len() < OUTBOX {
+                self.outbox.push(message.clone());
+            }
+            return;
+        }
         if let Err(error) = self.transport.send(message).await {
             let _ = self.events.send(CallEvent::Warning(format!("signaling: {error}")));
+        }
+    }
+
+    /// The links whose status channel this client speaks on: one participant's (`to`), or everyone's.
+    async fn status_links(&self, to: Option<&str>) -> Vec<Arc<PeerLink>> {
+        let own = self.controller.own_session().to_string();
+        let mode = self.controller.mode();
+        self.links
+            .read()
+            .await
+            .iter()
+            .filter(|(key, _)| key.room_type == ROOM_VIDEO)
+            .filter(|(key, _)| match mode {
+                // The media server hands what its publisher connection says to every subscriber.
+                Mode::MediaServer => key.session == own,
+                Mode::Mesh => to.is_none_or(|to| key.session == to),
+            })
+            .map(|(_, link)| link.clone())
+            .collect()
+    }
+
+    async fn send_status(&self, to: Option<&str>, message: &StatusMessage) {
+        for link in self.status_links(to).await {
+            link.send_status(message).await;
+        }
+    }
+
+    /// This client's state as status messages: the microphone (and, when on, speaking), the camera.
+    fn state_messages(&self) -> Vec<StatusMessage> {
+        let audio = self.publishing && !self.muted.load(Ordering::Relaxed);
+        let mut messages = vec![StatusMessage::media(true, audio)];
+        if audio {
+            messages.push(if self.speaking.load(Ordering::Relaxed) { StatusMessage::Speaking } else { StatusMessage::StoppedSpeaking });
+        }
+        messages.push(StatusMessage::media(false, self.camera_on()));
+        messages
+    }
+
+    fn camera_on(&self) -> bool {
+        self.publishing_video && !self.camera_off.load(Ordering::Relaxed)
+    }
+
+    /// The microphone and camera as signaling, to one participant.
+    async fn tell_media(&mut self, session: &str) {
+        let audio = self.publishing && !self.muted.load(Ordering::Relaxed);
+        let video = self.camera_on();
+        self.send(&PeerMessage::media_state(session, "audio", audio)).await;
+        self.send(&PeerMessage::media_state(session, "video", video)).await;
+    }
+
+    fn nick_status(&self) -> StatusMessage {
+        StatusMessage::NickChanged { name: self.nick.clone(), user_id: self.user_id.clone() }
+    }
+
+    /// The media server's repeats: the state to each newcomer as signaling, and to everyone on the publisher's
+    /// channel, at the times of [`STATE_REPEATS`].
+    async fn repeat_state(&mut self) {
+        let now = Instant::now();
+        let due: Vec<String> = self.repeats.iter().filter(|(_, (when, _))| *when <= now).map(|(session, _)| session.clone()).collect();
+        for session in due {
+            self.tell_media(&session).await;
+            if !self.nick.is_empty() {
+                self.send(&PeerMessage::nick_changed(&session, &self.nick)).await;
+            }
+            if let Some((when, step)) = self.repeats.get_mut(&session) {
+                *step += 1;
+                match STATE_REPEATS.get(*step) {
+                    Some(at) => *when += Duration::from_secs(at - STATE_REPEATS[*step - 1]),
+                    None => {
+                        self.repeats.remove(&session);
+                    }
+                }
+            }
+        }
+        if let Some((when, step)) = self.broadcast_repeats {
+            if when <= now {
+                let mut messages = self.state_messages();
+                if !self.nick.is_empty() {
+                    messages.push(self.nick_status());
+                }
+                for message in &messages {
+                    self.send_status(None, message).await;
+                }
+                self.broadcast_repeats = STATE_REPEATS.get(step + 1).map(|at| (when + Duration::from_secs(at - STATE_REPEATS[step]), step + 1));
+            }
         }
     }
 
@@ -598,12 +1017,24 @@ impl Driver {
                 return;
             }
             Signal::ForceMute { peer_id } if peer_id == self.controller.own_session() => {
-                self.muted.store(true, std::sync::atomic::Ordering::Relaxed);
+                self.muted.store(true, Ordering::Relaxed);
                 let _ = self.events.send(CallEvent::ForceMuted);
                 // The others learn the microphone is off, as when the person mutes.
+                self.send_status(None, &StatusMessage::AudioOff).await;
                 for session in self.controller.others_in_call() {
                     self.send(&PeerMessage::media_state(&session, "audio", false)).await;
                 }
+                return;
+            }
+            Signal::Mute(_) => {
+                // Muted, they stop speaking (Talk's web client shows it so).
+                let was_speaking = self.controller.in_call().iter().any(|(session, state)| session.session_id == from && state.speaking);
+                let actions = self.controller.handle(&message, now_ms(self.started));
+                self.execute(actions, link_tx).await;
+                if was_speaking && !self.controller.in_call().iter().any(|(session, state)| session.session_id == from && state.speaking) {
+                    let _ = self.events.send(CallEvent::RemoteSpeaking { session_id: from, speaking: false });
+                }
+                self.publish_participants();
                 return;
             }
             _ => {}
@@ -615,19 +1046,30 @@ impl Driver {
 
     async fn after_participants(&mut self, actions: Vec<Action>, link_tx: &mpsc::UnboundedSender<LinkEvent>) {
         self.execute(actions, link_tx).await;
-        // Tell newcomers this client's state: microphone and camera, and the name.
-        let muted = self.muted.load(std::sync::atomic::Ordering::Relaxed);
+        // Newcomers learn the name at once; the microphone and camera once they can take them (module docs).
+        let mut newcomers = false;
         for session in self.controller.others_in_call() {
             if self.told.insert(session.clone(), ()).is_none() {
-                self.send(&PeerMessage::media_state(&session, "audio", self.publishing && !muted)).await;
-                self.send(&PeerMessage::media_state(&session, "video", self.publishing_video)).await;
                 if !self.nick.is_empty() {
                     self.send(&PeerMessage::nick_changed(&session, &self.nick)).await;
                 }
+                if self.controller.mode() == Mode::MediaServer {
+                    self.repeats.insert(session, (Instant::now(), 0));
+                    newcomers = true;
+                }
             }
+        }
+        if newcomers {
+            self.broadcast_repeats = Some((Instant::now(), 0));
+            self.repeat_state().await;
         }
         let in_call: Vec<String> = self.controller.others_in_call();
         self.told.retain(|session, _| in_call.contains(session));
+        self.state_told.retain(|session| in_call.contains(session));
+        self.repeats.retain(|session, _| in_call.contains(session));
+        if in_call.is_empty() {
+            self.broadcast_repeats = None;
+        }
         self.publish_participants();
     }
 
@@ -659,6 +1101,14 @@ impl Driver {
             LinkEvent::State { key, state } => match state {
                 LinkState::Connected => {
                     self.disconnected.remove(&key);
+                    // Mesh: a participant learns the state once the connection to them is up, once while they stay.
+                    let mesh_peer = self.controller.mode() == Mode::Mesh && key.room_type == ROOM_VIDEO;
+                    if mesh_peer && self.state_told.insert(key.session.clone()) {
+                        for message in self.state_messages() {
+                            self.send_status(Some(&key.session), &message).await;
+                        }
+                        self.tell_media(&key.session).await;
+                    }
                     let _ = self.events.send(CallEvent::Connected(key));
                 }
                 LinkState::Failed => {
@@ -675,6 +1125,22 @@ impl Driver {
                 }
                 _ => {}
             },
+            LinkEvent::Status { key, text } => {
+                let Some(message) = StatusMessage::parse(&text) else { return };
+                *self.stats.lock().await.status_received.entry(message.kind().to_string()).or_default() += 1;
+                let (changed, speaking) = self.controller.handle_status(&key.session, &message);
+                if matches!(message, StatusMessage::Speaking | StatusMessage::StoppedSpeaking) {
+                    if let Ok(mut tells) = self.tells_speaking.lock() {
+                        tells.insert(key.session.clone());
+                    }
+                }
+                if let Some(speaking) = speaking {
+                    let _ = self.events.send(CallEvent::RemoteSpeaking { session_id: key.session.clone(), speaking });
+                }
+                if changed {
+                    self.publish_participants();
+                }
+            }
             // Media goes to the media task (run_media), never here.
             LinkEvent::Audio { .. } | LinkEvent::Video { .. } => {}
         }

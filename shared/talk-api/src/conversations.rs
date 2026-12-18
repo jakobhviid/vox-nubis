@@ -414,6 +414,14 @@ pub struct Conversation {
     /// A parent's breakout rooms open or closed, or a breakout room asking for help.
     #[serde(default)]
     pub breakout_room_status: BreakoutRoomStatus,
+    /// The call's recording (capability `recording-v1`): one of [`crate::signaling::recording`].
+    #[serde(default)]
+    pub call_recording: u8,
+    /// 1 when a moderator asks everyone to agree to being recorded before joining the call (capability
+    /// `recording-consent`); whether that applies depends on `config => call => recording-consent`
+    /// ([`Conversation::needs_recording_consent`]).
+    #[serde(default)]
+    pub recording_consent: u8,
 }
 
 fn default_listable() -> Listable {
@@ -447,6 +455,13 @@ impl Conversation {
 
     pub fn can_chat(&self) -> bool {
         self.read_only == 0 && self.can(permissions::CHAT)
+    }
+
+    /// Whether joining its call needs the person's agreement to being recorded (Talk's call API): the server's
+    /// `config => call => recording-consent` is 1 (always), or 2 (the moderators' choice) and this conversation
+    /// asks for it. Talk answers 400 to a join without it.
+    pub fn needs_recording_consent(&self, server_setting: u64) -> bool {
+        server_setting == 1 || (server_setting == 2 && self.recording_consent == 1)
     }
 }
 
@@ -492,6 +507,19 @@ mod tests {
         assert!(conversation.lobby_on() && conversation.has_password && conversation.is_important);
         assert_eq!(conversation.tag_ids, vec!["7".to_string()]);
         assert!(conversation.pinned_to_show().is_none(), "the account hid the newest pin");
+    }
+
+    #[test]
+    fn recording_consent_follows_the_server_and_the_conversation() {
+        let body = |consent: u8| {
+            format!(r#"{{"id":1,"token":"t","type":2,"displayName":"R","participantType":3,"lastActivity":1,"callRecording":2,"recordingConsent":{consent}}}"#)
+        };
+        let asks: Conversation = serde_json::from_str(&body(1)).unwrap();
+        let free: Conversation = serde_json::from_str(&body(0)).unwrap();
+        assert_eq!(asks.call_recording, crate::signaling::recording::AUDIO);
+        assert!(asks.needs_recording_consent(1) && free.needs_recording_consent(1), "the server asks everywhere");
+        assert!(asks.needs_recording_consent(2) && !free.needs_recording_consent(2), "moderators choose");
+        assert!(!asks.needs_recording_consent(0), "no recording, no consent");
     }
 
     #[test]

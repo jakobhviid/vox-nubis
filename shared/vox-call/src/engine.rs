@@ -4,6 +4,11 @@
 //! sends, handed on as RTP packets for decoding. What a link notices arrives as [`LinkEvent`]s on two channels: ICE
 //! candidates and state changes on one, which the call's signaling task reads, and media on another, which a media
 //! task of its own decodes, so negotiation never holds back a frame.
+//!
+//! A camera and microphone connection also carries the `status` data channel, on which participants tell their
+//! microphone, camera, speaking and name (Talk's web client). Each side opens one (the offerer before its offer, so
+//! the offer has a data section), and a link speaks on the first it has, its own or the other side's; what arrives
+//! on any data channel comes as [`LinkEvent::Status`].
 
 use crate::controller::PeerKey;
 use bytes::Bytes;
@@ -12,10 +17,13 @@ use rtc::media_stream::MediaStreamTrack;
 use rtc::peer_connection::configuration::media_engine::{MediaEngine, MIME_TYPE_OPUS, MIME_TYPE_VP8};
 use rtc::rtp_transceiver::rtp_sender::{RTCRtpCodec, RTCRtpCodecParameters, RTCRtpCodingParameters, RTCRtpEncodingParameters, RtpCodecKind};
 use rtc::rtp_transceiver::{RTCRtpTransceiverDirection, RTCRtpTransceiverInit};
+use std::collections::VecDeque;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::Instant;
-use talk_api::signaling::{Candidate, IceServer};
+use talk_api::signaling::{Candidate, IceServer, StatusMessage, STATUS_CHANNEL};
 use tokio::sync::{mpsc, Mutex};
+use webrtc::data_channel::{DataChannel, DataChannelEvent};
 use webrtc::media_stream::track_local::static_sample::TrackLocalStaticSample;
 use webrtc::media_stream::track_local::TrackLocal;
 use webrtc::media_stream::track_remote::{TrackRemote, TrackRemoteEvent};
@@ -62,6 +70,85 @@ pub enum LinkEvent {
     Audio { key: PeerKey, sequence: u16, payload: Bytes },
     /// A video RTP packet from the other side, for [`crate::video::VideoReceiver`].
     Video { key: PeerKey, packet: Box<rtc::rtp::Packet> },
+    /// A text message on a data channel (the `status` channel's [`StatusMessage`]s).
+    Status { key: PeerKey, text: String },
+}
+
+/// The `status` data channel of a link: this client's own (it offered) or the other side's (it answered). Messages
+/// sent before it opens wait, as Talk's web client keeps them, and go when it opens.
+#[derive(Default)]
+struct StatusChannel {
+    channel: Mutex<Option<Arc<dyn DataChannel>>>,
+    open: AtomicBool,
+    pending: Mutex<VecDeque<String>>,
+}
+
+/// At most this many messages wait for the channel; the oldest go first (a newer state supersedes them).
+const PENDING_STATUS: usize = 32;
+
+impl StatusChannel {
+    /// Takes a channel as the link's, unless it has one.
+    async fn adopt(&self, channel: &Arc<dyn DataChannel>) -> bool {
+        let mut own = self.channel.lock().await;
+        if own.is_some() {
+            return false;
+        }
+        *own = Some(Arc::clone(channel));
+        true
+    }
+
+    async fn send(&self, text: String) {
+        // The queue's lock is held while the state is read, so a message cannot slip in behind the flush on opening.
+        let mut pending = self.pending.lock().await;
+        if self.open.load(Ordering::Relaxed) {
+            if let Some(channel) = self.channel.lock().await.clone() {
+                if channel.send_text(&text).await.is_ok() {
+                    return;
+                }
+            }
+        }
+        if pending.len() >= PENDING_STATUS {
+            pending.pop_front();
+        }
+        pending.push_back(text);
+    }
+
+    async fn opened(&self, channel: &Arc<dyn DataChannel>) {
+        let mut pending = self.pending.lock().await;
+        self.open.store(true, Ordering::Relaxed);
+        while let Some(text) = pending.pop_front() {
+            let _ = channel.send_text(&text).await;
+        }
+    }
+}
+
+/// Reads a data channel until it closes: its text messages become [`LinkEvent::Status`]; the link's own status
+/// channel (`status`) also learns when it opens.
+fn observe(channel: Arc<dyn DataChannel>, key: PeerKey, events: mpsc::UnboundedSender<LinkEvent>, status: Option<Arc<StatusChannel>>) {
+    tokio::spawn(async move {
+        while let Some(event) = channel.poll().await {
+            match event {
+                DataChannelEvent::OnOpen => {
+                    if let Some(status) = &status {
+                        status.opened(&channel).await;
+                    }
+                }
+                DataChannelEvent::OnMessage(message) if message.is_string => {
+                    let text = String::from_utf8_lossy(&message.data).into_owned();
+                    if events.send(LinkEvent::Status { key: key.clone(), text }).is_err() {
+                        break;
+                    }
+                }
+                DataChannelEvent::OnClose => {
+                    if let Some(status) = &status {
+                        status.open.store(false, Ordering::Relaxed);
+                    }
+                    break;
+                }
+                _ => {}
+            }
+        }
+    });
 }
 
 /// How links are made.
@@ -79,6 +166,7 @@ struct Handler {
     media: mpsc::UnboundedSender<LinkEvent>,
     /// The incoming video tracks, to ask their senders for keyframes.
     video_tracks: Arc<Mutex<Vec<Arc<dyn TrackRemote>>>>,
+    status: Arc<StatusChannel>,
 }
 
 #[async_trait::async_trait]
@@ -105,6 +193,16 @@ impl PeerConnectionEventHandler for Handler {
             _ => LinkState::Connecting,
         };
         let _ = self.events.send(LinkEvent::State { key: self.key.clone(), state });
+    }
+
+    /// A data channel the other side opened: read, and taken as the status channel when it is one.
+    async fn on_data_channel(&self, channel: Arc<dyn DataChannel>) {
+        let (key, events, status) = (self.key.clone(), self.events.clone(), self.status.clone());
+        tokio::spawn(async move {
+            let label = channel.label().await.unwrap_or_default();
+            let adopted = label == STATUS_CHANNEL && status.adopt(&channel).await;
+            observe(channel, key, events, adopted.then_some(status));
+        });
     }
 
     async fn on_track(&self, track: Arc<dyn TrackRemote>) {
@@ -162,6 +260,10 @@ pub struct PeerLink {
     audio: Option<MediaSender>,
     video: Option<MediaSender>,
     video_tracks: Arc<Mutex<Vec<Arc<dyn TrackRemote>>>>,
+    status: Arc<StatusChannel>,
+    /// Whether this link carries the status channel (camera and microphone links; screens have none).
+    carries_status: bool,
+    events: mpsc::UnboundedSender<LinkEvent>,
 }
 
 struct MediaSender {
@@ -224,7 +326,8 @@ impl MediaSender {
 
 impl PeerLink {
     /// Makes a link. `send_audio`, `send_video`: this client's microphone and camera go on it (the mesh, and the
-    /// media server's publisher connection). Without them, it only receives.
+    /// media server's publisher connection). Without them, it only receives. Camera and microphone links (`key`'s
+    /// room type `video`) carry the status channel.
     pub async fn new(
         key: PeerKey,
         config: &LinkConfig,
@@ -233,6 +336,7 @@ impl PeerLink {
         events: mpsc::UnboundedSender<LinkEvent>,
         media: mpsc::UnboundedSender<LinkEvent>,
     ) -> Result<Self, EngineError> {
+        let carries_status = key.room_type == talk_api::signaling::ROOM_VIDEO;
         let mut media_engine = MediaEngine::default();
         media_engine.register_codec(opus_codec(), RtpCodecKind::Audio).map_err(webrtc_error)?;
         media_engine.register_codec(vp8_codec(), RtpCodecKind::Video).map_err(webrtc_error)?;
@@ -251,7 +355,8 @@ impl PeerLink {
             builder = builder.with_ice_transport_policy(RTCIceTransportPolicy::Relay);
         }
         let video_tracks = Arc::new(Mutex::new(Vec::new()));
-        let handler = Arc::new(Handler { key: key.clone(), events, media, video_tracks: video_tracks.clone() });
+        let status = Arc::new(StatusChannel::default());
+        let handler = Arc::new(Handler { key: key.clone(), events: events.clone(), media, video_tracks: video_tracks.clone(), status: status.clone() });
         let connection = PeerConnectionBuilder::new()
             .with_configuration(builder.build())
             .with_media_engine(media_engine)
@@ -275,11 +380,17 @@ impl PeerLink {
             receive_only(&connection, RtpCodecKind::Video).await?;
             None
         };
-        Ok(Self { key, connection, audio, video, video_tracks })
+        Ok(Self { key, connection, audio, video, video_tracks, status, carries_status, events })
     }
 
-    /// Makes the offer and sets it as the local description.
+    /// Makes the offer and sets it as the local description. A link that carries the status channel opens it
+    /// first, so the offer has its data section.
     pub async fn create_offer(&self) -> Result<String, EngineError> {
+        if self.carries_status && self.status.channel.lock().await.is_none() {
+            let channel = self.connection.create_data_channel(STATUS_CHANNEL, None).await.map_err(webrtc_error)?;
+            self.status.adopt(&channel).await;
+            observe(channel, self.key.clone(), self.events.clone(), Some(self.status.clone()));
+        }
         let offer = self.connection.create_offer(None).await.map_err(webrtc_error)?;
         let sdp = offer.sdp.clone();
         self.connection.set_local_description(offer).await.map_err(webrtc_error)?;
@@ -288,11 +399,19 @@ impl PeerLink {
 
     /// Takes the other side's offer and makes the answer.
     pub async fn accept_offer(&self, sdp: &str) -> Result<String, EngineError> {
+        let offer_has_data = sdp.contains("m=application");
         let offer = RTCSessionDescription::offer(sdp.to_string()).map_err(webrtc_error)?;
         self.connection.set_remote_description(offer).await.map_err(webrtc_error)?;
         let answer = self.connection.create_answer(None).await.map_err(webrtc_error)?;
         let sdp = answer.sdp.clone();
         self.connection.set_local_description(answer).await.map_err(webrtc_error)?;
+        // A status channel of its own too, as Talk's web client opens one on every connection: the media server
+        // sends nothing on a subscriber connection until the subscriber opens a channel (*verified*, Janus 1.4).
+        if self.carries_status && offer_has_data && self.status.channel.lock().await.is_none() {
+            let channel = self.connection.create_data_channel(STATUS_CHANNEL, None).await.map_err(webrtc_error)?;
+            let adopted = self.status.adopt(&channel).await;
+            observe(channel, self.key.clone(), self.events.clone(), adopted.then(|| self.status.clone()));
+        }
         Ok(sdp)
     }
 
@@ -334,6 +453,13 @@ impl PeerLink {
         match &self.video {
             Some(video) => video.write(frame, duration).await,
             None => Ok(()),
+        }
+    }
+
+    /// Tells the other side something on the status channel; before the channel opens, it waits.
+    pub async fn send_status(&self, message: &StatusMessage) {
+        if self.carries_status {
+            self.status.send(message.to_json()).await;
         }
     }
 
@@ -415,6 +541,49 @@ mod tests {
             loudest = loudest.max(crate::audio::level_dbfs(&frame));
         }
         assert!(loudest > -12.0, "the tone came through: {loudest} dBFS");
+        offerer.close().await;
+        answerer.close().await;
+    }
+
+    /// The status channel: each side opens one, and messages go both ways, those sent before it opened included.
+    #[tokio::test]
+    async fn two_links_carry_status_messages() {
+        let (offer_events, mut offer_rx) = mpsc::unbounded_channel();
+        let (answer_events, mut answer_rx) = mpsc::unbounded_channel();
+        let config = LinkConfig::default();
+        let offerer = PeerLink::new(PeerKey::video("answerer"), &config, true, false, offer_events.clone(), offer_events).await.unwrap();
+        let answerer = PeerLink::new(PeerKey::video("offerer"), &config, false, false, answer_events.clone(), answer_events).await.unwrap();
+        let offer = offerer.create_offer().await.unwrap();
+        assert!(offer.contains("m=application"), "the offer has a data section");
+        offerer.send_status(&StatusMessage::AudioOff).await;
+        let answer = answerer.accept_offer(&offer).await.unwrap();
+        offerer.apply_answer(&answer).await.unwrap();
+        let (mut at_answerer, mut at_offerer, mut replied) = (Vec::new(), Vec::new(), false);
+        let deadline = tokio::time::Instant::now() + Duration::from_secs(20);
+        while tokio::time::Instant::now() < deadline && (at_answerer.len() < 2 || at_offerer.is_empty()) {
+            tokio::select! {
+                Some(event) = offer_rx.recv() => match event {
+                    LinkEvent::Candidate { candidate, .. } => answerer.add_candidate(&candidate).await.unwrap(),
+                    LinkEvent::State { state: LinkState::Connected, .. } => offerer.send_status(&StatusMessage::Speaking).await,
+                    LinkEvent::Status { text, .. } => at_offerer.push(StatusMessage::parse(&text)),
+                    _ => {}
+                },
+                Some(event) = answer_rx.recv() => match event {
+                    LinkEvent::Candidate { candidate, .. } => offerer.add_candidate(&candidate).await.unwrap(),
+                    LinkEvent::Status { text, .. } => {
+                        at_answerer.push(StatusMessage::parse(&text));
+                        if !replied {
+                            replied = true;
+                            answerer.send_status(&StatusMessage::VideoOn).await;
+                        }
+                    }
+                    _ => {}
+                },
+                _ = tokio::time::sleep(Duration::from_millis(50)) => {}
+            }
+        }
+        assert_eq!(at_answerer, vec![Some(StatusMessage::AudioOff), Some(StatusMessage::Speaking)], "in order, the early one first");
+        assert_eq!(at_offerer, vec![Some(StatusMessage::VideoOn)], "the answerer's message arrives");
         offerer.close().await;
         answerer.close().await;
     }

@@ -6,7 +6,7 @@
 //!
 //! **Capture:** echo cancellation (when a canceller is set: the platform's own, or Google's audio processing module
 //! with the `apm` feature), then noise suppression (RNNoise in pure Rust, `nnnoiseless`, or the module's), then the
-//! encoder. RNNoise's voice probability says when the person is speaking.
+//! encoder. The level of what is sent says when the person is speaking ([`SpeakingDetector`]).
 //!
 //! **Playback:** each remote participant's Opus packets decoded on their own, a lost packet concealed by the
 //! decoder; the decoded frames go to the canceller as the far end, then to the speakers.
@@ -40,8 +40,8 @@ pub fn level_dbfs(samples: &[f32]) -> f32 {
 
 /// Cleans the microphone's frames: echo cancellation, noise suppression, gain. One instance per microphone.
 pub trait CaptureProcessor: Send {
-    /// Processes one 10 ms frame in place; returns the voice probability (0 to 1) when it knows one.
-    fn process_capture(&mut self, frame: &mut [f32]) -> Option<f32>;
+    /// Processes one 10 ms frame in place.
+    fn process_capture(&mut self, frame: &mut [f32]);
     /// The far end: a frame that went to the speakers, for echo cancellation.
     fn process_render(&mut self, _frame: &[f32]) {}
     fn name(&self) -> &'static str;
@@ -51,9 +51,7 @@ pub trait CaptureProcessor: Send {
 pub struct Passthrough;
 
 impl CaptureProcessor for Passthrough {
-    fn process_capture(&mut self, _frame: &mut [f32]) -> Option<f32> {
-        None
-    }
+    fn process_capture(&mut self, _frame: &mut [f32]) {}
 
     fn name(&self) -> &'static str {
         "none"
@@ -76,12 +74,13 @@ impl Default for RnNoise {
 }
 
 impl CaptureProcessor for RnNoise {
-    fn process_capture(&mut self, frame: &mut [f32]) -> Option<f32> {
+    fn process_capture(&mut self, frame: &mut [f32]) {
         // RNNoise works on 16-bit sample values held in f32.
         for (scaled, sample) in self.scaled.iter_mut().zip(frame.iter()) {
             *scaled = sample * 32768.0;
         }
-        let probability = self.state.process_frame(&mut self.cleaned, &self.scaled);
+        // Its voice probability is not used: speaking is read from the level, whatever cleans the microphone.
+        self.state.process_frame(&mut self.cleaned, &self.scaled);
         if self.primed {
             for (sample, cleaned) in frame.iter_mut().zip(self.cleaned.iter()) {
                 *sample = (cleaned / 32768.0).clamp(-1.0, 1.0);
@@ -89,7 +88,6 @@ impl CaptureProcessor for RnNoise {
         } else {
             self.primed = true;
         }
-        Some(probability)
     }
 
     fn name(&self) -> &'static str {
@@ -122,9 +120,8 @@ impl WebRtcProcessing {
 
 #[cfg(feature = "apm")]
 impl CaptureProcessor for WebRtcProcessing {
-    fn process_capture(&mut self, frame: &mut [f32]) -> Option<f32> {
+    fn process_capture(&mut self, frame: &mut [f32]) {
         let _ = self.processor.process_capture_frame([&mut frame[..]]);
-        None
     }
 
     fn process_render(&mut self, frame: &[f32]) {
@@ -163,31 +160,54 @@ pub fn processor_for(processing: Processing) -> Box<dyn CaptureProcessor> {
     }
 }
 
-/// Speaking, from the voice probability: on above 0.7, off after 300 ms below 0.3, as a talking indicator wants.
+/// A frame at least this loud (after noise suppression) counts towards speaking.
+pub const SPEAKING_ON_DBFS: f32 = -45.0;
+/// While speaking, a frame at least this loud keeps it on: between the two thresholds nothing changes.
+pub const SPEAKING_OFF_DBFS: f32 = -55.0;
+/// Loud frames in a row (10 ms each) before speaking starts: 100 ms, so a click does not count.
+pub const SPEAKING_ON_FRAMES: u32 = 10;
+/// Quiet frames in a row before speaking stops: a second, as Talk's web client waits.
+pub const SPEAKING_OFF_FRAMES: u32 = 100;
+
+/// Speaking, from the level of what is sent, with hysteresis: on after 100 ms at or above -45 dBFS, off after a
+/// second below -55 dBFS. Others are told each change (the `status` data channel), and the window lights the tile.
 #[derive(Debug, Default)]
 pub struct SpeakingDetector {
     speaking: bool,
+    loud_frames: u32,
     quiet_frames: u32,
 }
 
 impl SpeakingDetector {
-    /// Feeds one frame's probability; returns the new state when it changed.
-    pub fn update(&mut self, probability: f32) -> Option<bool> {
-        if probability > 0.7 {
-            self.quiet_frames = 0;
-            if !self.speaking {
-                self.speaking = true;
+    /// Feeds one frame's level; returns the new state when it changed.
+    pub fn update(&mut self, level_dbfs: f32) -> Option<bool> {
+        if self.speaking {
+            if level_dbfs >= SPEAKING_OFF_DBFS {
+                self.quiet_frames = 0;
+            } else {
+                self.quiet_frames += 1;
+                if self.quiet_frames >= SPEAKING_OFF_FRAMES {
+                    *self = Self::default();
+                    return Some(false);
+                }
+            }
+        } else if level_dbfs >= SPEAKING_ON_DBFS {
+            self.loud_frames += 1;
+            if self.loud_frames >= SPEAKING_ON_FRAMES {
+                *self = Self { speaking: true, ..Self::default() };
                 return Some(true);
             }
-        } else if probability < 0.3 && self.speaking {
-            self.quiet_frames += 1;
-            if self.quiet_frames >= 30 {
-                self.speaking = false;
-                self.quiet_frames = 0;
-                return Some(false);
-            }
+        } else {
+            self.loud_frames = 0;
         }
         None
+    }
+
+    /// Stops at once (the microphone was muted); `Some(false)` when it was speaking.
+    pub fn stop(&mut self) -> Option<bool> {
+        let was = self.speaking;
+        *self = Self::default();
+        was.then_some(false)
     }
 
     pub fn is_speaking(&self) -> bool {
@@ -211,6 +231,8 @@ pub struct CapturePipeline {
     out: Vec<u8>,
     muted: bool,
     speaking: SpeakingDetector,
+    /// A speaking change in a packet's first frame, reported with the packet.
+    unreported: Option<bool>,
 }
 
 impl CapturePipeline {
@@ -220,7 +242,7 @@ impl CapturePipeline {
         // In-band forward error correction: a lost packet can be rebuilt from the next.
         encoder.set_inband_fec(true)?;
         encoder.set_packet_loss_perc(10)?;
-        Ok(Self { processor, encoder, pending: Vec::with_capacity(PACKET_SAMPLES), out: vec![0; 4000], muted: false, speaking: SpeakingDetector::default() })
+        Ok(Self { processor, encoder, pending: Vec::with_capacity(PACKET_SAMPLES), out: vec![0; 4000], muted: false, speaking: SpeakingDetector::default(), unreported: None })
     }
 
     pub fn processor_name(&self) -> &'static str {
@@ -241,20 +263,20 @@ impl CapturePipeline {
     pub fn push(&mut self, frame: &[f32]) -> Result<Option<Encoded>, AudioError> {
         debug_assert_eq!(frame.len(), FRAME);
         let mut working = frame.to_vec();
-        let probability = self.processor.process_capture(&mut working);
-        let mut speaking = probability.and_then(|probability| self.speaking.update(if self.muted { 0.0 } else { probability }));
+        self.processor.process_capture(&mut working);
+        let mut speaking = if self.muted { self.speaking.stop() } else { self.speaking.update(level_dbfs(&working)) };
         if self.muted {
             working.iter_mut().for_each(|sample| *sample = 0.0);
         }
         self.pending.extend_from_slice(&working);
         if self.pending.len() < PACKET_SAMPLES {
+            self.unreported = self.unreported.or(speaking);
             return Ok(None);
         }
         let length = self.encoder.encode_float(&self.pending, &mut self.out)?;
         self.pending.clear();
-        if speaking.is_none() && self.muted && self.speaking.is_speaking() {
-            speaking = Some(false);
-        }
+        // A change in the first frame of the packet is reported with it too.
+        speaking = speaking.or(self.unreported.take());
         Ok(Some(Encoded { packet: self.out[..length].to_vec(), speaking }))
     }
 }
@@ -482,13 +504,40 @@ mod tests {
     }
 
     #[test]
-    fn speaking_turns_on_fast_and_off_slowly() {
+    fn speaking_turns_on_after_100_ms_and_off_after_a_second() {
         let mut detector = SpeakingDetector::default();
-        assert_eq!(detector.update(0.9), Some(true));
-        for _ in 0..29 {
-            assert_eq!(detector.update(0.1), None);
+        // A click is not speech.
+        for _ in 0..5 {
+            assert_eq!(detector.update(-20.0), None);
         }
-        assert_eq!(detector.update(0.1), Some(false));
+        assert_eq!(detector.update(-80.0), None);
+        for _ in 0..SPEAKING_ON_FRAMES - 1 {
+            assert_eq!(detector.update(-30.0), None);
+        }
+        assert_eq!(detector.update(-30.0), Some(true));
+        // Between the thresholds it stays on, however long.
+        for _ in 0..500 {
+            assert_eq!(detector.update(-50.0), None);
+        }
+        for _ in 0..SPEAKING_OFF_FRAMES - 1 {
+            assert_eq!(detector.update(-70.0), None);
+        }
+        assert_eq!(detector.update(-70.0), Some(false));
+        assert_eq!(detector.stop(), None);
+    }
+
+    #[test]
+    fn muting_stops_speaking_at_once() {
+        let mut capture = CapturePipeline::new(Box::new(Passthrough)).unwrap();
+        let mut tone = Tone::new(440.0, 0.3);
+        let mut changes = Vec::new();
+        for index in 0..60 {
+            capture.set_muted(index >= 40);
+            if let Some(change) = capture.push(&tone.next_frame()).unwrap().and_then(|encoded| encoded.speaking) {
+                changes.push((index, change));
+            }
+        }
+        assert_eq!(changes, vec![(9, true), (41, false)], "on after 100 ms, off with the first muted packet");
     }
 
     #[cfg(feature = "apm")]

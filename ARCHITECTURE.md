@@ -282,7 +282,7 @@ Talk calls are WebRTC. `talk_api::signaling` and `talk_api::hpb` speak Talk's si
 | Module | Holds |
 |---|---|
 | `talk_api::signaling` | Joining the conversation (the Talk session a call needs), the call API (join with flags, update, leave, participants, ring), the signaling settings, the internal signaling (send, long poll), and the messages participants exchange, typed both ways |
-| `talk_api::hpb` | The High Performance Backend's WebSocket: `hello` 2.0 with the token from the settings, `room` with the Talk session, participant messages and the HPB's own events (participants, the end for everyone, chat refresh, room list, `switchto`) |
+| `talk_api::hpb` | The High Performance Backend's WebSocket: `hello` 2.0 with the token from the settings, `room` with the Talk session, resuming a dropped session, participant messages and the HPB's own events (participants, the end for everyone, chat refresh, room list, `switchto`, recording, transcripts) |
 | `vox_call::controller` | Who connects to whom, as a pure state machine: mesh, or the HPB's media server |
 | `vox_call::engine` | One WebRTC peer connection per participant and kind (camera and microphone, or screen), on webrtc-rs |
 | `vox_call::audio` | The audio pipeline: processing, Opus, playback |
@@ -308,6 +308,50 @@ candidates, connectivity error, mute and unmute, nick, raise hand, reactions, ty
 Unknown ones are ignored, as Talk asks. `endOfCandidates` is not sent: it is optional, and Talk's web client fails on
 it (*verified*, Talk 25). Calls with Talk's web client work both ways, audio and video, over the internal signaling,
 through the HPB's Janus, and relayed through TURN (*verified*, Talk 25, nextcloud-spreed-signaling 2.2.1, Janus 1.4.1).
+
+**What each participant is doing travels twice, as Talk's web client sends it.** The microphone and camera on and
+off and the name go as signaling (`mute`, `unmute`, `nickChanged`) and on the `status` data channel (`audioOn`,
+`audioOff`, `videoOn`, `videoOff`, `nickChanged`); speaking (`speaking`, `stoppedSpeaking`) goes only on the channel.
+Every camera and microphone connection carries one, opened by both sides: the offerer opens it before its offer, so
+the offer has a data section, and the answerer opens its own too, because Janus sends nothing on a subscriber
+connection until the subscriber has opened a channel (*verified*, Janus 1.4.1; Talk's web client does the same). A
+link speaks on the first channel it has and reads every channel. In a mesh the channels of every connection carry
+it; with the media server only the publisher's, which Janus hands to every subscriber. When to tell the current
+state follows Talk's web client too: in a mesh, once to each participant when the connection to them comes up (the
+name at once, which is all one who connects to nobody gets); with the media server, whose subscribers cannot be
+seen, at 0, 1, 2, 4, 8 and 16 seconds after each participant joins, as signaling to them and on the publisher's
+channel to all. What others tell is kept per participant (`ParticipantState`): until they tell, their call flags say
+whether they have a microphone and a camera. A participant who never tells their speaking (a phone, say) has it read
+from the level of their audio, so the ring still lights.
+- **Not chosen: signaling alone,** as the state's only path: speaking has no signaling message, and Talk's web
+  client in a mesh ignores a `mute` that arrives before the connection exists.
+
+**Recording is Talk's and the HPB's; the call only shows it and asks consent.** Talk records only with the HPB and a
+recording server, so the call reads the state from the conversation when it joins (`callRecording`) and from the
+HPB's `recording` room messages after, and shows it; starting and stopping stays in Talk's web client. Where the
+server asks for consent (`config => call => recording-consent` 1, or 2 and the conversation's `recordingConsent`
+1), the app asks the person before joining and the join says so (`recordingConsent`); Talk refuses a join without
+it (400, *verified*). **Live transcription is per participant:** each turns it on for themselves
+(`/live-transcription/{token}`), and Talk's transcription service then sends that session `transcript` messages
+over the HPB, so there is no call-wide state to show. The app offers the switch where the server has it
+(`config => call => live-transcription`) and shows the lines it gets.
+
+**A dropped HPB connection is taken up again, with the media left alone.** The HPB keeps a session 30 seconds after
+its connection ends (nextcloud-spreed-signaling's `sessionExpireDuration`), and a new connection's `hello` with the
+session's `resumeid` takes it back, room, call and the messages sent to it meanwhile included. So the call tries
+again after about a second, then doubling up to 16 seconds between tries, each a little random, until it works or
+Talk says the conversation is gone (Talk's web client does the same), and sends nothing meanwhile but keeps what it
+would have sent, to send once resumed. The peer connections do not depend on the signaling and keep flowing. Refused
+(`no_such_session`: too late, or the HPB restarted), the call starts again as Talk's web client does: a new
+session's `hello`, the room with the Talk session (the conversation joined again for a new one if the HPB told Talk
+the old one left), the call joined again, and every connection made anew, since everyone knows this client by its
+new session id. A dead connection is noticed sooner than the HPB's own pings (every 45 seconds) would: the client
+pings every 10 seconds, the HPB answers each, and 30 seconds without anything at all, or a message that cannot go out
+in 10, counts as dropped (*verified*: a resumed session within about a second of a closed connection, and of a
+frozen one noticed after about 30 seconds; a restarted signaling server is a new session within about 2 seconds,
+with audio both ways again).
+- **Not chosen: ending the call** when the signaling drops: the media usually still flows, and a moment's outage
+  should not cut anyone off.
 
 **Breakout rooms move calls, and the app follows.** With the HPB, Talk sends `switchto` to the sessions that should
 move when breakout rooms open (the non-moderators in the parent, to their room) and close (everyone in a room, back
@@ -357,8 +401,7 @@ participant's playback stream for the app to pull, mixed, every 10 ms. Only nego
 48 kHz, mono, 10 ms frames, the native rate and frame of Opus and of both noise suppressors.
 
 **Processing is a choice** (`vox_call::audio::Processing`):
-- **RNNoise** (the default): noise suppression in pure Rust (`nnnoiseless`), and its voice probability drives the
-  speaking indicator. On recorded room noise it is good; on synthetic white noise it is uneven (about 11 dB less at
+- **RNNoise** (the default): noise suppression in pure Rust (`nnnoiseless`). On recorded room noise it is good; on synthetic white noise it is uneven (about 11 dB less at
   -55 dBFS, little at -25 dBFS), so its quality is to be measured on recorded noise (ROADMAP.md).
 - **Google's audio processing module** (feature `apm`): AEC3 echo cancellation, noise suppression, the high-pass
   filter and the second gain controller, the parts of libwebrtc a call needs, without the rest of it. Linked from the
@@ -371,6 +414,12 @@ participant's playback stream for the app to pull, mixed, every 10 ms. Only nego
 
 Echo cancellation needs the far end: every frame the speakers play goes to the processor (`Call::pull_speaker`
 does it).
+
+**Speaking is read from the level of what is sent,** after processing, with hysteresis: on after 100 ms at or above
+-45 dBFS, off after a second below -55 dBFS (Talk's web client waits a second too), and off at once when the
+microphone is muted. Others are told each change. It works alike whichever processor runs, the platform's included.
+- **Not chosen: RNNoise's voice probability:** it exists only with RNNoise, and a tone (the lab's stand-in for a
+  voice) never counts as speech.
 
 ## Linux
 

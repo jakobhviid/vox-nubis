@@ -106,7 +106,11 @@ half-screen window), the split view collapses to one page at a time, with the ba
 
 A window of its own, so the chat stays usable beside it: a grid of tiles, one per participant (their video, or their
 avatar with a ring that lights while they speak, their name, a muted microphone, a raised hand), and a bar of controls
-at the foot: microphone, camera, raise hand, reactions, Leave (and End for Everyone for moderators). Incoming calls
+at the foot: microphone, camera, raise hand, reactions, live transcription (where the server has it), Leave (and End
+for Everyone for moderators). The header shows "Recording" in the destructive colour, at its start, while the call is
+recorded; the latest line of live transcription sits centred above the status line. Where the server asks for
+recording consent, an alert ("This call may be recorded", Cancel and a suggested Agree and Join) comes before
+joining. Incoming calls
 ring as a notification with Answer and Decline (the notification portal).
 
 ### Sign-in and preferences
