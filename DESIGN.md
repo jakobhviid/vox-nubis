@@ -61,8 +61,8 @@ half-screen window), the split view collapses to one page at a time, with the ba
   leave.
 - **The conversation:** a header bar with the name and a subtitle (the topic, or the other person's status, or the
   number of participants), the call buttons (audio, video; "Join" with the call's length while a call is on), and a
-  menu (participants, shared items, search in the conversation, settings). Below it a banner for a pinned message or
-  a call in progress, the timeline, and the composer.
+  menu (participants, shared items, search in the conversation, settings, breakout rooms for moderators). Below it
+  the breakout room bar, a banner for a pinned message or a call in progress, the timeline, and the composer.
 - **The timeline:** a `GtkListView` (only the rows on screen are built), newest at the foot, older pages loading as
   it scrolls up (`ChatSession::load_older`). Messages are bubbles, as Talk's own phone apps, GNOME's Chatty and the
   Mac's Messages show them (Talk's web client lists everyone on the left instead): one's own on the right in the
@@ -86,6 +86,19 @@ half-screen window), the split view collapses to one page at a time, with the ba
   conversation (`vox_core::drafts`).
 - **Message actions** on hover and in the right-click menu: react (the usual six and more), reply, copy, edit and
   delete (one's own, within Talk's limits), pin, remind me, forward later.
+
+### Breakout rooms
+
+- **The dialog** (`AdwDialog`, from the conversation menu): before rooms exist, a group with Rooms (a spin row, 1 to
+  20), Participants (Automatic, Manual or Free, with a line saying what each does) and Create Rooms; in Manual mode a
+  "Who Goes Where" group below it with a row per person and the room to pick ("No Room", "Room 1", ...). With rooms:
+  a group titled Open or Closed (the number of rooms and the mode beneath) with Open Rooms or Close Rooms, then
+  "Asking for Help" (a question mark, the room, Dismiss and Join), "Rooms" (each with who is in it and Join),
+  "Message All Rooms" (an entry row that sends on apply), "Who Goes Where" with Apply Changes, and Remove Breakout
+  Rooms in red while they are closed.
+- **The bar** above a breakout room's timeline (and a main conversation's while its rooms are open): one line of what
+  it is ("You are in a breakout room", "You asked a moderator for help", "Breakout rooms are open") and its buttons,
+  the way back or onward suggested.
 
 ### The call window
 

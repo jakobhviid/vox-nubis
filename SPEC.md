@@ -84,8 +84,9 @@ DESIGN.md, "The GNOME interface", has the look; this is the behaviour.
 - **The conversation menu:** Participants; Conversation Settings (for moderators: name, description, read-only,
   message expiration, adding and removing participants, deleting it); Threads (where the server has them: the recent threads, each opening its messages with a field to reply in
   it); Search in Conversation (Nextcloud's search:
-  a hit already loaded scrolls into view and is highlighted, an older one opens in Talk's web app); New Poll; Mark as
-  Unread; favourites.
+  a hit already loaded scrolls into view and is highlighted, an older one opens in Talk's web app); New Poll;
+  Breakout Rooms (for moderators of a group or public conversation that is not a breakout room, where the server has
+  them on); Mark as Unread; favourites.
 - **Polls** show as a card; it opens the poll, to vote (one or several choices, as the poll allows) and to see the
   results when Talk shows them (to voters in a public poll, to everyone once it ends); its author and moderators
   can end it. A new poll has a question, two or more options, one or several choices, and results shown as votes
@@ -102,6 +103,27 @@ DESIGN.md, "The GNOME interface", has the look; this is the behaviour.
 - **In a call,** each participant has a tile (their camera, or their avatar), lit while they speak; a screen share
   gets a tile of its own beside them. Share Screen asks GNOME which screen or window to share (the ScreenCast
   portal's own chooser) and sends it scaled to 1280x720; pressing it again, or leaving, stops it.
+- **Breakout rooms** (the conversation menu's Breakout Rooms, for moderators): without rooms, how many (1 to 20)
+  and how they are filled (Automatic: spread evenly at random; Manual: the moderator places each person; Free: each
+  picks one), then Create Rooms. With rooms: Open Rooms or Close Rooms; the rooms asking for help, each with Dismiss
+  and Join; every room with who is in it and Join; Message All Rooms (a message posted in each, in the moderator's
+  name); who goes where, changed and applied at any time (taking someone out of a room removes them from it); and,
+  while they are closed, Remove Breakout Rooms (after a confirmation). The dialog reads the rooms again every 10
+  seconds while nothing in it is being edited. Join moves an open call in the main conversation to the room's call,
+  or else opens the room.
+- **In a breakout room** while its rooms are open, a bar above the timeline says so, with Ask for Help (Withdraw
+  Request once asked; participants only) and Back to Main Room. Talk keeps every participant in the main
+  conversation, so going back is always possible, whatever the mode. **In a main conversation** whose rooms are
+  open, a participant's bar offers Go to Your Room, or, picking freely, Choose a Room (a menu of the rooms: choosing
+  one moves the account there; with no room in the list to tell when the rooms open, the main conversation is
+  fetched again with each refresh while it is open). Either button moves an open call along, or else opens the
+  conversation.
+- **Calls follow breakout rooms:** when the rooms open, a participant's call in the main conversation leaves and
+  joins their room's call (the camera as it was), and the room opens in the window; when they close, a call in a
+  room goes back to the main conversation's. With the HPB this follows Talk's `switchto` at once; without it, the
+  next refresh of the list (within 10 seconds) shows the change and the call follows the same way (Breakout rooms,
+  below). A call joined while the rooms are open stays where it was joined, and a moderator is never moved into a
+  room.
 - **The window** opens at the size and maximised state it was closed in.
 
 For the lab, `VOX_NUBIS_SERVER`, `VOX_NUBIS_LOGIN` and `VOX_NUBIS_APP_PASSWORD` sign in without the browser, and
@@ -221,6 +243,21 @@ hidden system messages (edits, reactions, deletions) do not count.
   connecting.
 - While the network is down, both are fetched every 5 minutes at most.
 
+### Breakout rooms
+
+- Only users who are not moderators are placed in a room; moderators are in every room, and guests, groups and teams
+  stay in the main conversation. The moderator's draft offers no one else.
+- A draft is one to 20 rooms; fewer rooms drop the assignments to those that go. Rooms are counted in the order they
+  were made. Manual mode sends the draft's assignments when the rooms are made; Automatic and Free send none.
+- Applying a draft to rooms that exist moves only those whose room changed, and takes out of a room (removes from
+  it) those the draft puts in none; everyone else stays where they are.
+- Whether a main conversation's rooms are open is read from the newest of its rooms in the list (a room's lobby is on
+  exactly while they are closed), and from the main conversation's own status only where the list has none of its
+  rooms. An incremental list brings the rooms when they open or close, but not the main conversation.
+- A call moves only on a change seen in the list: the rooms opening (a participant's call in the main conversation
+  goes to the one room they are in, if they are in exactly one) or closing (a call in one of the rooms goes back).
+  The first list after start only sets what is known.
+
 ### Notifications
 
 - Nothing alerts for what was there when the app started; those show in the list.
@@ -265,3 +302,6 @@ come (ROADMAP.md, M4).
   offerer offers again; the media server's receivers ask for a new offer).
 - **Leaving** closes every connection, says goodbye to the HPB, leaves the call and the conversation's session. A
   moderator may end the call for everyone.
+- **Moving:** when the HPB says `switchto` (breakout rooms opened or closed), the call tells the app the conversation
+  to move to and goes on until the app leaves it; following is the app's (leave, then join that conversation's
+  call).

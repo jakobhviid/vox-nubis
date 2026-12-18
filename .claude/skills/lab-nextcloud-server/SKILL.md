@@ -143,6 +143,13 @@ Tests assert these numbers, so a change to the seed changes them:
   (`http://127.0.0.1:8280/apps/notify_push/pre_auth`, a POST with basic auth answering a bare token). The push
   server answers `authenticated` to a pre-auth token or to the login name and app password. A mention arrives as
   `notify_notification` about a second after the message (the push server debounces it).
+- **Breakout rooms** (`breakout-rooms-v1`, `config.call.breakout-rooms` true): `POST /api/v1/breakout-rooms/<token>`
+  answers the rooms ("Room 1", "Room 2": type 2, `objectType` `room`, `objectId` the parent, lobby on) and the parent
+  (`breakoutRoomMode` 1 to 3); configuring again is 400 `room` (the docs say `mode`). Each participant's room is in
+  their conversation list from then on. A participant asking for the rooms while they are stopped gets 400 `status`;
+  picking freely, they see every room, with `participantType` 4 in those they are not in. A conversation made with
+  `objectType` `room` is refused, 400 `object-type`, although the docs describe adding a room that way. Asking for
+  help sets the room's `breakoutRoomStatus` to 2.
 - **Capabilities:** `spreed.features` has 109 entries; `features-local` lists those that are not federated.
   `config.signaling.mode` is `internal`; `config.chat.max-length` is 32000.
 
@@ -170,7 +177,10 @@ accepts hello `2.0` with `auth.params.token` and `1.0` with `userid` and `ticket
 `userid` and `server.features`: `audio-video-permissions`, `changed-users`, `chat-relay`, `dialout`, `federation`,
 `hello-v2`, `incall-all`, `join-features`, `mcu`, `offer-codecs`, `recipient-call`, `serverinfo`, `simulcast`,
 `switchto`, `transient-data`, `transient-sessiondata`, `update-sdp`, `welcome`. With the HPB, Talk's web client makes one
-publishing connection to Janus and one subscriber connection per other participant.
+publishing connection to Janus and one subscriber connection per other participant. When breakout rooms start, the
+non-moderators' sessions in the parent (in its room on the HPB, in the call or not) get `switchto` with their room's
+token; when they stop, every session in a room gets the parent's. Talk's web client follows it into the other call.
+The internal signaling carries nothing of the kind.
 
 **Make a conversation of your own for a call test:** `browser-peer.sh [--hpb] room` prints the token of a new group
 conversation of alice's with bob and carol. A call adds system messages ("You started a call") to the history, and
@@ -276,3 +286,9 @@ through; the exit code is the binary's. A test binary from `cargo test --no-run`
 runs the `peer` example (Vox Nubis's call stack) on the workstation as alice for 25 seconds, and checks both sides:
 each hears the other's tone, and with `--video` each decodes the other's pictures. Build the peer first in the
 `vox-nubis` toolbox (`cargo build -p vox-call --example peer`).
+
+The peer's `--follow` follows `switchto`, for breakout rooms in a call: with a browser peer and the peer in a
+parent's call on the HPB instance, opening the rooms (`POST /api/v1/breakout-rooms/<token>/rooms` as alice) moves
+both into the room's call, where each hears the other, and closing them moves both back; the peer's line lists the
+conversations it went to (`switched_to`). The browser peer's `callPeers` then reads empty, as it looks at the call it
+joined first.

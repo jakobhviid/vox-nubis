@@ -24,7 +24,8 @@ and waiting, sending through an honest outbox, edits, deletions, reactions, read
 attachments on both of Talk's paths, downloads and previews, link previews, drafts and sign-in. Then the rest of
 Talk's chat and conversation API, with the core's models for it: participants and moderation, bans, conversation
 settings and tags, pins, threads, polls, reminders, scheduled messages, locations, voice messages, chunked and
-streamed files, message search, notifications and statuses. Client Push (`notify_push`) says when to fetch the
+streamed files, message search, notifications and statuses; breakout rooms, with `switchto` on the HPB and the same
+moves read off the conversation list without it. Client Push (`notify_push`) says when to fetch the
 notifications and the conversation list, with timers where the server has none (SPEC.md, "Updates"); the lab
 server runs it.
 
@@ -37,8 +38,8 @@ Still open:
   lab server only.
 - Conversation summaries (`chat-summary-api`, through Nextcloud's task processing): the lab has no AI provider, so
   the server does not offer them there.
-- Talk's API the chat does not use yet: breakout rooms, bots, federation invitations, Matterbridge, recordings,
-  importing participants from CSV, conversation presets, calendar meetings.
+- Talk's API the chat does not use yet: bots, federation invitations, Matterbridge, recordings, importing
+  participants from CSV, conversation presets, calendar meetings.
 
 ## M2. Chat and calls on GNOME
 
@@ -47,7 +48,8 @@ conversation list with notifications and incoming calls, the timeline with rich 
 replies, reactions and the message menu, the composer with mentions, emoji, attachments, editing and drafts, a
 participants dialog, typing indicators, the pinned-message banner, the conversation row menu and archived
 conversations, one's status, conversation settings, search in a conversation, polls, the call window with GStreamer's microphone, speakers and camera, and preferences. Checked in the
-GNOME lab VM against the lab server, a call included.
+GNOME lab VM against the lab server, a call included. Then breakout rooms: the moderators' dialog, the bar in a
+room and in an open main conversation, and calls that follow the rooms.
 
 Still open:
 - Alerts from the notification list (`vox_core::notifications`) rather than unread counts, so a notification read
@@ -65,6 +67,9 @@ Still open:
   never, or unless one's status is do not disturb (the incoming call's too); trusting a self-signed server
   certificate once its fingerprint is confirmed; starting at login in the background (the Background portal).
 - Translations and packaging (First release).
+- Breakout rooms in the window: checked in the lab through the API and the call stack (a call following `switchto`
+  into a room and back, with Talk's web client in it), not yet in the GNOME VM. Renaming a room, and a room more or
+  less without configuring them again (Talk 25 refuses adding one), are not offered.
 - A setting to choose the app icon with the tile or without it (DESIGN.md, "The icon"), as Verso's Preferences choose
   its looks: both are drawn.
 

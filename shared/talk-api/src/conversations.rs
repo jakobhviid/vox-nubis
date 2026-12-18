@@ -2,6 +2,7 @@
 //! making one, favourites, avatars, a conversation's own capabilities, and the conversation of a file. Changing a
 //! conversation's settings is [`crate::settings`]; its participants, [`crate::participants`].
 
+use crate::breakout::{BreakoutRoomMode, BreakoutRoomStatus};
 use crate::capabilities::TalkCapabilities;
 use crate::chat::{Message, BASE as V1};
 use crate::ocs::{self, header_i64, header_string, OcsRequest};
@@ -401,10 +402,18 @@ pub struct Conversation {
     pub status_icon: Option<String>,
     #[serde(default)]
     pub status_clear_at: Option<i64>,
+    /// What the conversation is about: `room` for a breakout room ([`crate::breakout`]), `file`, `event`, ...
     #[serde(default)]
     pub object_type: String,
+    /// The object's id: for a breakout room, its parent's token.
     #[serde(default)]
     pub object_id: String,
+    /// How a parent's breakout rooms are filled (capability `breakout-rooms-v1`; [`crate::breakout`]).
+    #[serde(default)]
+    pub breakout_room_mode: BreakoutRoomMode,
+    /// A parent's breakout rooms open or closed, or a breakout room asking for help.
+    #[serde(default)]
+    pub breakout_room_status: BreakoutRoomStatus,
 }
 
 fn default_listable() -> Listable {

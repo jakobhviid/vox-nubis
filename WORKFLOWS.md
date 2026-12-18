@@ -44,7 +44,8 @@ VOX_NUBIS_SERVER=$NEXTCLOUD_URL VOX_NUBIS_LOGIN=$NC_ALICE_USER VOX_NUBIS_APP_PAS
 ```
 
 A second participant for calls is the `peer` example: it joins a call, sends a tone (and with `--video` a test
-picture) and prints what it heard and saw as one line of JSON:
+picture) and prints what it heard and saw as one line of JSON. With `--follow` it follows the HPB's `switchto`
+(breakout rooms opening and closing) into the other conversation's call, and says where it went:
 
 ```sh
 VOX_SERVER=$NEXTCLOUD_URL VOX_USER=$NC_BOB_USER VOX_APP_PASSWORD=$NC_BOB_APP_PASSWORD \

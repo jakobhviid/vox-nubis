@@ -9,6 +9,7 @@
 //! - [`settings`]: a conversation's settings, the account's own in it (notifications, archive, tags), and its Talk
 //!   settings.
 //! - [`participants`]: who is in a conversation, adding and removing them, roles, permissions, bans.
+//! - [`breakout`]: breakout rooms: configuring, starting and stopping them, who goes where, asking for help.
 //! - [`chat`]: history, waiting for new messages, sending, editing, deleting, read markers, mentions, shared items,
 //!   pinned messages, clearing the history, sharing a location.
 //! - [`threads`], [`polls`], [`reminders`], [`scheduled`]: threads, polls, reminders for a message, and messages
@@ -24,6 +25,7 @@
 //! - [`signaling`]: calls: the conversation session, the call API, signaling settings, the internal signaling and
 //!   the messages participants exchange; [`hpb`]: the High Performance Backend's WebSocket.
 
+pub mod breakout;
 pub mod capabilities;
 pub mod chat;
 pub mod conversations;

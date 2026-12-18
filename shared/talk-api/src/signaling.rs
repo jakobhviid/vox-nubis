@@ -6,7 +6,11 @@
 //! [`crate::hpb`]), join the call with the media flags, then exchange [`PeerMessage`]s to set up the peer
 //! connections. Leaving goes backwards.
 //!
-//! **Messages are the same on both transports;** only the wrapper differs (Talk's `signaling-messages.md`).
+//! **Messages are the same on both transports;** only the wrapper differs (Talk's `signaling-messages.md`). The
+//! server's own events differ: the internal signaling has only the sessions in the conversation, while the HPB also
+//! tells of the room list, the chat and moves to another conversation ([`crate::hpb::HpbEvent::SwitchTo`], for
+//! breakout rooms). Talk sends no `switchto` over the internal signaling; a client on it learns of breakout rooms
+//! starting and stopping from the conversations themselves ([`crate::breakout`]).
 
 use crate::conversations::{Conversation, BASE as V4};
 use crate::ocs::{self, OcsRequest};

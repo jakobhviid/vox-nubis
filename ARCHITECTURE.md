@@ -38,7 +38,7 @@ the same Rust the Linux window does, so the two behave alike and a fix lands onc
 | Crate | Runs on | Kind | Holds |
 |---|---|---|---|
 | `talk-api` | every platform | lib | The Nextcloud client: sign-in, Talk's OCS endpoints (conversations, chat, participants and the rest, "Chat"), files over WebDAV, Client Push's WebSocket ("Chat"), call signaling (internal) and the High Performance Backend's WebSocket ("Calls") |
-| `vox-core` | every platform | lib | The model the apps share: the account and sign-in flow, the conversation list and its order, the message timeline, drafts and the send queue (PRINCIPLES.md, 1), participants, pins, threads, polls, notifications, when to fetch them (`updates`), statuses, the product's names and notice (`product`) |
+| `vox-core` | every platform | lib | The model the apps share: the account and sign-in flow, the conversation list and its order, the message timeline, drafts and the send queue (PRINCIPLES.md, 1), participants, breakout rooms, pins, threads, polls, notifications, when to fetch them (`updates`), statuses, the product's names and notice (`product`) |
 | `vox-call` | every platform | lib | Calls: the controller, the WebRTC engine (webrtc-rs), the audio pipeline (RNNoise or Google's audio processing module, Opus) and VP8 video ("Calls") |
 | `vox-nubis` | Linux (GNOME) | bin | The window, GTK 4 and libadwaita over `vox-core` |
 
@@ -92,6 +92,7 @@ turns it into what the apps show, as state machines with no network in them, so 
 | `talk_api::conversations` | The list (v4 `room`), with `X-Nextcloud-Talk-Hash` and `X-Nextcloud-Talk-Modified-Before`; one conversation, note to self, making one, open conversations to join, favourites, avatars, a conversation's own capabilities, a file's conversation; types, roles, notification levels, who may join, permission bits |
 | `talk_api::settings` | A conversation's settings (name, description, guests and password, read-only, who may join, lobby, default permissions, message expiration, `@all`, picture), the account's own in it (notification levels, archive, important, sensitive, tags) and its Talk settings (read and typing privacy, attachment folder) |
 | `talk_api::participants` | The participants with statuses, adding users, groups, teams, email guests and federated users, removing, leaving, promoting and demoting, per-attendee permissions, invitations sent again, bans |
+| `talk_api::breakout` | Breakout rooms (v1, `breakout-rooms-v1`): configuring with a mode and an attendee map, removing, starting, stopping, broadcasting, applying assignments, asking for help and withdrawing it, switching rooms freely, listing the rooms and everyone in them; the modes and statuses on the conversation |
 | `talk_api::chat` | History, waiting, sending (into a thread too), editing, deleting, read and unread, the context around a message, mention suggestions, shared items, pins, clearing the history, sharing a location; the message model with its thread and pin |
 | `talk_api::threads`, `polls`, `reminders`, `scheduled` | Threads (recent, followed, one, its history, renaming, notifications); polls and drafts; reminders and the upcoming ones; messages scheduled for later |
 | `talk_api::reactions` | Adding, taking back and listing reactions |
@@ -105,6 +106,7 @@ turns it into what the apps show, as state machines with no network in them, so 
 | `vox_core::timeline` | One conversation's messages and outbox, merged: the rules below; its pinned messages and a thread's messages among those loaded |
 | `vox_core::session` | A timeline driven against the server: loading, waiting, the outbox sent in order, attachments and voice messages, edits, reactions, pins, clearing, read marker, previews |
 | `vox_core::participants` | The participants in the apps' order, and what the account may do to each |
+| `vox_core::breakout` | A parent's rooms and who is where, the moderator's draft and what applying it takes, what the account's place offers (the banner), and the calls that move when the rooms open and close |
 | `vox_core::pins`, `threads`, `polls` | The pinned list and the banner, a conversation's threads kept current, a poll's results and whether a choice is valid |
 | `vox_core::notifications` | Which notifications alert, which are withdrawn, and which to dismiss when a conversation is read |
 | `vox_core::updates` | When to fetch the conversation list and the notifications: on Client Push's events, on timers, slower while the network is down |
@@ -248,6 +250,17 @@ conversation is an attendee of its own beside its members; an email guest's `act
 `Client::remove_self` (`participants/self`); leaving its session, which calls do, is `participants/active`.
 `vox_core::participants` offers only what Talk would accept, so the apps never show an action the server refuses.
 
+**Breakout rooms are conversations.** A breakout room is a group conversation whose `objectType` is `room` and
+whose `objectId` is the parent's token; the parent carries the mode and whether the rooms are open, and a room's own
+status says whether it asks for help. A participant's room is in their conversation list from the moment the rooms
+are configured, so the list alone says who is where for the account (*verified*, Talk 25). The attendee map takes
+the parent's attendee ids and room numbers counted in the order the rooms were made (their `id`), and applying one
+moves only the attendees it names, so taking someone out of a room is removing them from that room's attendees
+(`vox_core::breakout::BreakoutRooms::changes` works out both). The number of rooms is set when they are configured:
+Talk's documentation describes adding a room as a conversation made with the parent as its object, but Talk 25
+refuses that object type from clients (400 `object-type`, *verified*), so changing it means removing the rooms and
+configuring them again.
+
 **Statuses as Nextcloud keeps them.** An account that never set a status has none (404, read as `None`). A
 predefined message is set by id and answered without its text, and with no clearing time unless one is sent:
 `vox_core::user_status` fills the text in from the predefined list and turns "clear after an hour" or "at the end of
@@ -269,7 +282,7 @@ Talk calls are WebRTC. `talk_api::signaling` and `talk_api::hpb` speak Talk's si
 | Module | Holds |
 |---|---|
 | `talk_api::signaling` | Joining the conversation (the Talk session a call needs), the call API (join with flags, update, leave, participants, ring), the signaling settings, the internal signaling (send, long poll), and the messages participants exchange, typed both ways |
-| `talk_api::hpb` | The High Performance Backend's WebSocket: `hello` 2.0 with the token from the settings, `room` with the Talk session, participant messages and the HPB's own events (participants, the end for everyone, chat refresh, room list) |
+| `talk_api::hpb` | The High Performance Backend's WebSocket: `hello` 2.0 with the token from the settings, `room` with the Talk session, participant messages and the HPB's own events (participants, the end for everyone, chat refresh, room list, `switchto`) |
 | `vox_call::controller` | Who connects to whom, as a pure state machine: mesh, or the HPB's media server |
 | `vox_call::engine` | One WebRTC peer connection per participant and kind (camera and microphone, or screen), on webrtc-rs |
 | `vox_call::audio` | The audio pipeline: processing, Opus, playback |
@@ -295,6 +308,24 @@ candidates, connectivity error, mute and unmute, nick, raise hand, reactions, ty
 Unknown ones are ignored, as Talk asks. `endOfCandidates` is not sent: it is optional, and Talk's web client fails on
 it (*verified*, Talk 25). Calls with Talk's web client work both ways, audio and video, over the internal signaling,
 through the HPB's Janus, and relayed through TURN (*verified*, Talk 25, nextcloud-spreed-signaling 2.2.1, Janus 1.4.1).
+
+**Breakout rooms move calls, and the app follows.** With the HPB, Talk sends `switchto` to the sessions that should
+move when breakout rooms open (the non-moderators in the parent, to their room) and close (everyone in a room, back
+to the parent); a client that does not follow may be disconnected. `vox_call` reports it (`CallEvent::SwitchTo`) and
+the app leaves the call and joins the other conversation's, as Talk's web client does: a call is one conversation's,
+from its session to its signaling, so moving is leaving and joining, not changing a call in place. The internal
+signaling has no `switchto` (Talk's server sends it only to the HPB, *verified* in its source and in the lab), so
+`vox_core::breakout::Follower` reads the same moves off the conversation list the app refreshes anyway: the rooms
+opening or closing, and the account's one room in the list. Open or closed is read from the rooms' lobby (on exactly
+while they are closed; Talk refuses to set it by hand), because opening and closing post a message in every room, so
+an incremental list brings them, while the parent's status changes without any activity there and an incremental
+list leaves it out (*verified*, Talk 25). The follower acts on changes only, as `switchto` does, and runs on the HPB
+too, where it finds the move already made. A call follows within one refresh (10 seconds on GNOME) rather than at
+once.
+- **Not chosen: polling the parent from the call** (`vox_call` fetching the conversation every few seconds while in
+  a call): more requests for what the list already brings, and the breakout rules would live in the call stack.
+- **Not chosen: not following without the HPB,** as Talk's web client does (it only offers a button): calls would
+  then behave differently by the server's signaling, which the person cannot see.
 
 **The controller is pure:** participants and messages in, actions out (make an offer, accept one, apply an answer,
 add a candidate, close, send), with the time given in milliseconds, so the offering rules, the 10-second fallbacks,

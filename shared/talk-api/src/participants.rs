@@ -198,6 +198,10 @@ pub struct Participant {
     pub status_message: Option<String>,
     #[serde(default)]
     pub status_clear_at: Option<i64>,
+    /// The conversation this entry is for: in the list of a parent and its breakout rooms, which of them
+    /// (capability `breakout-rooms-v1`).
+    #[serde(default)]
+    pub room_token: String,
 }
 
 impl Participant {

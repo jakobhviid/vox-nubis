@@ -44,6 +44,9 @@ pub struct CallWindow {
     mute_button: gtk::ToggleButton,
     /// When the first connection came up: the call's length counts from there.
     connected_at: std::cell::Cell<Option<std::time::Instant>>,
+    /// The main window and the call's conversation, to follow a move to another call (breakout rooms).
+    parent: std::rc::Weak<Window>,
+    token: String,
 }
 
 fn processing(name: &str) -> Processing {
@@ -105,6 +108,8 @@ impl CallWindow {
             camera_on: Arc::new(AtomicBool::new(video)),
             mute_button: gtk::ToggleButton::builder().icon_name("audio-input-microphone-symbolic").tooltip_text("Mute").css_classes(["circular"]).build(),
             connected_at: std::cell::Cell::new(None),
+            parent: Rc::downgrade(parent),
+            token: conversation.token.clone(),
         });
         this.build(video);
         this.window.present();
@@ -168,6 +173,16 @@ impl CallWindow {
 
     pub fn present(&self) {
         self.window.present();
+    }
+
+    /// Closes the window, which leaves the call.
+    pub fn close(&self) {
+        self.window.close();
+    }
+
+    /// Whether the camera is on, so a moved call keeps it.
+    pub fn camera_on(&self) -> bool {
+        self.camera_on.load(Ordering::Relaxed)
     }
 
     /// Leaves the call (on Quit), as closing the window does.
@@ -486,6 +501,11 @@ impl CallWindow {
                 self.mute_button.set_active(true);
             }
             CallEvent::VideoFrame { key, frame } => self.show_frame(&key, frame),
+            CallEvent::SwitchTo { token } => {
+                if let Some(window) = self.parent.upgrade() {
+                    crate::breakout_rooms::switch_call(&window, &self.token, &token);
+                }
+            }
             CallEvent::Ended { reason } => {
                 self.status.set_label(&format!("The call ended ({reason})"));
                 self.running.store(false, Ordering::Relaxed);

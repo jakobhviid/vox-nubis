@@ -78,6 +78,9 @@ pub enum CallEvent {
     /// A picture from a participant's camera or screen (feature `video`).
     #[cfg(feature = "video")]
     VideoFrame { key: PeerKey, frame: crate::video::I420Frame },
+    /// Talk asks to move to another conversation's call (the HPB's `switchto`): breakout rooms started or
+    /// stopped. The call goes on until the app leaves it; the app follows by leaving and joining `token`'s call.
+    SwitchTo { token: String },
     /// The call is over: left, ended for everyone, or the session lost.
     Ended { reason: String },
     /// Something went wrong that the call survives.
@@ -543,6 +546,9 @@ impl Driver {
                             self.after_participants(actions, &link_tx).await;
                         }
                         HpbEvent::CallEndedForEveryone => break "ended for everyone".to_string(),
+                        HpbEvent::SwitchTo { room_id, .. } if !room_id.is_empty() && room_id != self.token => {
+                            let _ = self.events.send(CallEvent::SwitchTo { token: room_id });
+                        }
                         HpbEvent::Error { code, message } => { let _ = self.events.send(CallEvent::Warning(format!("{code}: {message}"))); }
                         _ => {}
                     },

@@ -13,11 +13,11 @@ use vox_core::pins::Pins;
 use vox_core::session::SendOutcome;
 use vox_core::threads::ThreadList;
 
-fn client(user: &str) -> Client {
+pub(super) fn client(user: &str) -> Client {
     Client::new(&env("NEXTCLOUD_URL"), &vox_core::product::user_agent("contract tests")).unwrap().signed_in(credentials(user))
 }
 
-async fn group_with(owner: &Client, name: &str, members: &[&str]) -> String {
+pub(super) async fn group_with(owner: &Client, name: &str, members: &[&str]) -> String {
     let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos();
     let conversation = owner
         .create_conversation(&NewConversation { room_type: ConversationType::Group, invite: None, room_name: Some(format!("{name} {stamp}")) })
