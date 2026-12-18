@@ -418,13 +418,41 @@ impl ConversationView {
         self.context_bar.append(&self.context_label);
         self.context_bar.append(&close_context);
 
+        // A dim hint in the empty composer, as a text view has none of its own.
+        let placeholder = gtk::Label::builder()
+            .label(format!("Message {}", self.conversation.borrow().display_name))
+            .xalign(0.0)
+            .ellipsize(gtk::pango::EllipsizeMode::End)
+            .margin_start(8)
+            .can_target(false)
+            .css_classes(["dim-label"])
+            .build();
+        self.composer.buffer().connect_changed(glib::clone!(
+            #[weak]
+            placeholder,
+            move |buffer| placeholder.set_visible(buffer.char_count() == 0)
+        ));
         let composer_scroll = gtk::ScrolledWindow::builder()
             .child(&self.composer)
             .hexpand(true)
             .propagate_natural_height(true)
             .max_content_height(160)
             .hscrollbar_policy(gtk::PolicyType::Never)
+            .vscrollbar_policy(gtk::PolicyType::External)
             .build();
+        // One line to begin with, growing with the text up to its most: a scrollbar's own height would make the empty
+        // composer taller, so it shows only once the text outgrows the box.
+        let adjustment = composer_scroll.vadjustment();
+        adjustment.connect_changed(glib::clone!(
+            #[weak]
+            composer_scroll,
+            move |adjustment| {
+                let policy = if adjustment.upper() > adjustment.page_size() + 1.0 { gtk::PolicyType::Automatic } else { gtk::PolicyType::External };
+                if composer_scroll.vscrollbar_policy() != policy {
+                    composer_scroll.set_vscrollbar_policy(policy);
+                }
+            }
+        ));
         let attach = gtk::Button::builder().icon_name("mail-attachment-symbolic").tooltip_text("Attach File").css_classes(["flat", "circular"]).valign(gtk::Align::End).build();
         attach.connect_clicked(glib::clone!(
             #[weak(rename_to = this)]
@@ -465,7 +493,10 @@ impl ConversationView {
         send.add_controller(press);
         let composer_row = gtk::Box::builder().spacing(6).css_classes(["composer"]).margin_start(12).margin_end(12).margin_bottom(12).margin_top(6).build();
         composer_row.append(&attach);
-        composer_row.append(&composer_scroll);
+        // Over the scrolled window, not in it, so the text view keeps scrolling to its cursor.
+        let composer_overlay = gtk::Overlay::builder().child(&composer_scroll).hexpand(true).build();
+        composer_overlay.add_overlay(&placeholder);
+        composer_row.append(&composer_overlay);
         composer_row.append(&emoji);
         composer_row.append(&send);
         self.mention_list.set_selection_mode(gtk::SelectionMode::Single);

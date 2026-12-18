@@ -83,7 +83,9 @@ half-screen window), the split view collapses to one page at a time, with the ba
   site under it, the whole card opening the link. The server resolves them (`ChatSession::preview_for`, Nextcloud's
   reference API), so the app never visits a link to preview it. A message that is only a link becomes its card,
   filling the bubble; the link shows as text until the card is ready, and for good when the server has none.
-- **The composer:** a growing text view (Enter sends, Shift+Enter breaks the line), an attach button (the file chooser
+- **The composer:** one line to begin with, "Message <conversation>" dim in it while empty, growing with the text up
+  to 160 pixels and then scrolling (its scrollbar shows only then, as its height would make the empty composer
+  taller); a text view (Enter sends, Shift+Enter breaks the line), an attach button (the file chooser
   portal) and drag and drop of files onto the conversation, an emoji button, and a reply bar above it while
   replying. `@` opens the mention suggestions in a popover. Up edits one's last message. The draft is kept per
   conversation (`vox_core::drafts`).
