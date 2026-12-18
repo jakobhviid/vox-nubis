@@ -25,6 +25,8 @@ subjects() {
         scope = ""
         if (match(head, /\([^)]*\)/)) scope = "," substr(head, RSTART + 1, RLENGTH - 2) ","
         gsub(/ /, "", scope)
+        # A fix or feature of what users never meet: the release tooling, the docs, the lab, the tests.
+        if (scope ~ /,(ci|docs|lab|test|tests),/) next
         if (platform != "" && scope ~ /,(linux|mac),/ && index(scope, "," platform ",") == 0) next
         split(text, words, " ")
         print "- " (substr(words[1], 2) ~ /[A-Z]/ ? text : toupper(substr(text, 1, 1)) substr(text, 2))

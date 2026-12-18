@@ -153,17 +153,15 @@ default per platform, and check echo cancellation with a real speaker and microp
 
 Built: Verso's release tooling for Linux (ARCHITECTURE.md, "Packaging" and "Releases"): `ci/release.sh` and its three
 stages, the release tarball with the launcher and the app icons, the release workflow on a tag, the `release` skill,
-and the casks in the tap, `vox-nubis@beta` and `vox-nubis` (disabled until a stable release). The first beta is
-out: `v0.1.0-beta.2` (2026-12-18), a GitHub pre-release, `brew install jakobhviid/tap/vox-nubis@beta`; the tag
-`v0.1.0-beta.1` has no release (its build stopped). And the Flatpak
+and the casks in the tap, `vox-nubis@beta` and `vox-nubis` (disabled until a stable release), which the workflow
+moves with the tap's deploy key (`vox-nubis-release` there, `TAP_DEPLOY_KEY` here). The betas are out
+(`brew install jakobhviid/tap/vox-nubis@beta`): `v0.1.0-beta.2` (2026-12-18), built and published from the workstation
+after the workflow's runs for it and `v0.1.0-beta.1` stopped on two silent failures of the script at those tags (an
+`ldd` pipe and the notes' base; `v0.1.0-beta.1` has no release), and `v0.1.0-beta.3` the same day, the first the
+workflow took from tag to cask on its own. And the Flatpak
 (ARCHITECTURE.md, "Vox Nubis as a Flatpak"), our own build for testing, checked in the GNOME VM.
 
 Still open:
-- **The release workflow, end to end on GitHub,** its cask push with the tap's deploy key (`vox-nubis-release` on
-  the tap, the `TAP_DEPLOY_KEY` secret here, both since 2026-12-18) included: the first beta was built and published from the workstation
-  (`ci/release.sh build`, `publish`), after the workflow's runs for `v0.1.0-beta.1` and `v0.1.0-beta.2` stopped on two
-  silent failures of the script at those tags (an `ldd` pipe and the notes' base), both fixed on `develop`. The next
-  beta's run is the first to go through.
 - **The Flatpak:** built in the release workflow and attached to each release; `<releases>` and screenshots in the
   AppStream metadata; and the manifest for Flathub, which Flathub's rules want the maintainer to write.
 - **rpm and deb packages,** Verso's, built in containers of their distributions.
