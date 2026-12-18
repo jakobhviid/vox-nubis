@@ -23,12 +23,33 @@ jobs:
           components: clippy
           targets: aarch64-apple-darwin
       - uses: Swatinem/rust-cache@v2
+      - name: Calls' native libraries (libvpx for VP8; cmake builds libopus)
+        run: sudo apt-get update -q && sudo apt-get install -y -q libvpx-dev cmake
       - name: clippy (warnings are errors)
         run: cargo clippy --workspace --exclude vox-nubis --all-targets -- -D warnings
       - name: tests
         run: cargo test --workspace --exclude vox-nubis
       - name: the core stays portable
         run: cargo check -p talk-api -p vox-core --no-default-features --target aarch64-apple-darwin
+
+  contract:
+    # The chat's contract tests against the lab's Nextcloud in the runner's Docker (lab/nextcloud-server/ci.sh), on
+    # the newest Nextcloud, so a change in Talk shows within the week. Calls need the lab's TURN and HPB and run on
+    # Erebus (call-interop.sh), not here.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Calls' native libraries (the workspace builds them)
+        run: sudo apt-get update -q && sudo apt-get install -y -q libvpx-dev cmake jq
+      - name: Nextcloud with Talk, seeded
+        run: lab/nextcloud-server/ci.sh 35
+      - name: Contract tests
+        run: |
+          set -a; . lab/nextcloud-server/.env.local; set +a
+          cargo test -p talk-api --test contract -- --ignored --test-threads=1
+          cargo test -p vox-core --test session_contract -- --ignored --test-threads=1
 
   fedora-window:
     # The window needs newer libraries than Ubuntu's (GTK 4.18, libadwaita 1.8), so it is checked in the
@@ -37,7 +58,7 @@ jobs:
     container: fedora:44
     steps:
       - name: Build dependencies
-        run: dnf install -y -q git gcc cargo rust clippy gtk4-devel libadwaita-devel
+        run: dnf install -y -q git gcc gcc-c++ cmake cargo rust clippy gtk4-devel libadwaita-devel libvpx-devel
       - uses: actions/checkout@v5
       - name: clippy (warnings are errors) and tests
         run: |

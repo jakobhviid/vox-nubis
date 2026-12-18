@@ -11,9 +11,16 @@ GNOME with GTK 4 and libadwaita, and for the Mac with SwiftUI, on one core in Ru
 
 ## Status
 
-Early. The foundation is laid: the repository, its rules and lab, and a core that can reach a Nextcloud server and
-sign in through the browser. Chat on GNOME comes first, then the Mac, then calls. [ROADMAP.md](ROADMAP.md) has the
-plan.
+In development, not released. What works today, against Nextcloud 35 with Talk 25:
+
+- **Chat on GNOME:** sign-in through the browser, the conversation list with notifications, rich messages (mentions,
+  replies, files with previews, link previews, reactions, polls, pinned messages), sending with an outbox that never
+  loses or doubles a message, attachments, editing and deleting, typing indicators, search, conversation settings and
+  participants.
+- **Calls:** audio and video, with Talk's own web client too, over Talk's internal signaling and its High Performance
+  Backend, through TURN when nothing else gets through; noise suppression (RNNoise, or WebRTC's audio processing with
+  echo cancellation); screen sharing through GNOME's portal.
+- **The Mac** is next, on the same Rust core. [ROADMAP.md](ROADMAP.md) has the plan.
 
 ## Why
 
@@ -27,7 +34,8 @@ alike.
 **Linux,** on Fedora 44, or in a Fedora 44 toolbox (`toolbox create -r 44 vox-nubis`):
 
 ```sh
-sudo dnf install gcc cargo rust gtk4-devel libadwaita-devel
+sudo dnf install gcc gcc-c++ cmake cargo rust gtk4-devel libadwaita-devel libvpx-devel \
+  gstreamer1-devel gstreamer1-plugins-base-devel gstreamer1-plugins-good
 cargo run -p vox-nubis
 ```
 
@@ -36,9 +44,9 @@ cargo run -p vox-nubis
 ## How it is built
 
 The repository is sorted by where the code runs:
-- `shared/`: what every platform uses: `talk-api`, the client for Nextcloud and Talk, and `vox-core`, the portable
-  core.
-- `linux/`: the GNOME window.
+- `shared/`: what every platform uses: `talk-api`, the client for Nextcloud and Talk; `vox-core`, the portable core;
+  and `vox-call`, calls on WebRTC (webrtc-rs) with the audio and video pipeline.
+- `linux/`: `vox-linux` (the keyring, files, GStreamer media) and the GNOME window, `vox-nubis`.
 - `mac/`: the Mac app, when it starts.
 
 Read on:

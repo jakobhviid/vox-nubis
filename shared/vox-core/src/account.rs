@@ -23,6 +23,8 @@ pub enum SignInError {
     TalkNotEnabled,
     #[error("the sign-in in the browser was not finished in time")]
     Expired,
+    #[error("the server answered for another address ({0}) than the one signed in to")]
+    OtherServer(String),
 }
 
 /// A signed-in account: who, on which server.
@@ -111,7 +113,7 @@ impl PendingSignIn {
         let deadline = Instant::now() + timeout;
         loop {
             match self.client.login_flow_poll(&self.flow.poll).await {
-                Ok(Some(password)) => return finish(&password, &self.user_agent).await,
+                Ok(Some(password)) => return self.finish_here(&password).await,
                 Ok(None) => {}
                 Err(error) if error.is_transient() => {}
                 Err(error) => return Err(error.into()),
@@ -121,6 +123,21 @@ impl PendingSignIn {
             }
             tokio::time::sleep(interval).await;
         }
+    }
+}
+
+impl PendingSignIn {
+    /// The account at the address the person typed, not the one Login Flow names: behind a proxy that does not tell
+    /// Nextcloud its scheme, that one is `http://`, and the app password would then travel in the clear. A different
+    /// host is refused.
+    async fn finish_here(&self, password: &talk_api::AppPassword) -> Result<(Account, Credentials), SignInError> {
+        let named = talk_api::base_url(&password.server).map_err(SignInError::Api)?;
+        if named.host_str() != self.client.base().host_str() {
+            return Err(SignInError::OtherServer(password.server.clone()));
+        }
+        let credentials = password.credentials();
+        let client = Client::new(self.client.base().as_str(), &self.user_agent)?.signed_in(credentials.clone());
+        sign_in_with(&client, credentials).await
     }
 }
 

@@ -28,3 +28,55 @@ rounded square, with a Dev variant. Until then the window uses a stock symbolic 
 - Talk's own words for what it has (conversation, call, participant, note to self), so people coming from Talk's web
   app find the same things under the same names.
 - Plain, short sentences; no em-dashes (AGENTS.md).
+
+## The GNOME interface
+
+Vox Nubis on GNOME looks like GNOME's own communication apps (Fractal, Chatty, Polari) and Talk's own words: a list of
+conversations beside the open one, a call in a window of its own. Built with GTK 4 and libadwaita, its pages in
+Rust over the toolkit-free crates, as Verso's window is (Verso keeps its frame in Blueprint; Vox Nubis's frame is
+small enough to stay in Rust until it grows).
+
+### The main window
+
+An `AdwNavigationSplitView`: the sidebar holds the conversations, the content the open one. Narrow (a phone, a
+half-screen window), the split view collapses to one page at a time, with the back button libadwaita gives.
+
+- **The sidebar:** a header bar with the account's avatar (its menu: status, Preferences, Keyboard Shortcuts, About,
+  Sign Out) and New Conversation; a search entry that filters the list and offers people and open conversations to
+  start one with; the list itself, favourites first, then by last activity (`vox_core::conversations`). Each row: the
+  conversation's avatar (with the other person's status dot in a one-to-one), its name, the last message in one line
+  (`rich::plain_text`), the time, and the unread count as a badge, accented when one was mentioned. Archived
+  conversations sit behind a row at the foot. A row's menu: favourite, mark read or unread, notifications, archive,
+  leave.
+- **The conversation:** a header bar with the name and a subtitle (the topic, or the other person's status, or the
+  number of participants), the call buttons (audio, video; "Join" with the call's length while a call is on), and a
+  menu (participants, shared items, search in the conversation, settings). Below it a banner for a pinned message or
+  a call in progress, the timeline, and the composer.
+- **The timeline:** a `GtkListView` (only the rows on screen are built), newest at the foot, older pages loading as
+  it scrolls up (`ChatSession::load_older`). Messages from one person within a few minutes are grouped under one
+  avatar and name; days get a separator. A message shows its segments: text (Markdown where the message says so),
+  mentions as pills (one's own accented), files as cards with their preview (images and videos large, others with
+  their icon, name and size), a link's preview card (`ChatSession::preview_for`), the quoted message it replies to,
+  its reactions as chips (one's own highlighted; click toggles), "edited", and for one's own messages the read mark.
+  System messages are one quiet centred line. Pending messages show greyed with a clock; failed ones with an error
+  icon and Retry and Discard.
+- **The composer:** a growing text view (Enter sends, Shift+Enter breaks the line), an attach button (the file chooser
+  portal) and drag and drop of files onto the conversation, an emoji button, and a reply bar above it while
+  replying. `@` opens the mention suggestions in a popover. Up edits one's last message. The draft is kept per
+  conversation (`vox_core::drafts`).
+- **Message actions** on hover and in the right-click menu: react (the usual six and more), reply, copy, edit and
+  delete (one's own, within Talk's limits), pin, remind me, forward later.
+
+### The call window
+
+A window of its own, so the chat stays usable beside it: a grid of tiles, one per participant (their video, or their
+avatar with a ring that lights while they speak, their name, a muted microphone, a raised hand), and a bar of controls
+at the foot: microphone, camera, raise hand, reactions, Leave (and End for Everyone for moderators). Incoming calls
+ring as a notification with Answer and Decline (the notification portal).
+
+### Sign-in and preferences
+
+- **Sign-in:** an `AdwStatusPage` with the server's address and Sign In, which opens the browser (Login Flow v2) and
+  waits with a spinner and Cancel; errors say what to do ("The server is in maintenance").
+- **Preferences** (`AdwPreferencesDialog`): the account (signed in as, Sign Out), Notifications, Calls (microphone,
+  camera and speakers; noise suppression: RNNoise, WebRTC's, or the system's), Privacy (read status, typing).

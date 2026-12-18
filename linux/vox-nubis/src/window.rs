@@ -1,0 +1,1005 @@
+//! The main window (DESIGN.md, "The main window"): sign-in, or the conversations beside the open one.
+
+use crate::conversation::ConversationView;
+use crate::tasks;
+use crate::util;
+use adw::prelude::*;
+use gtk::{gio, glib};
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::rc::Rc;
+use std::time::Duration;
+use vox_core::account::{self, Account};
+use vox_core::conversations::ConversationList;
+use vox_core::product;
+use vox_core::talk_api::capabilities::{Capabilities, TalkCapabilities};
+use vox_core::talk_api::conversations::{Conversation, ConversationType};
+use vox_core::talk_api::{Client, Credentials};
+use vox_linux::store::Store;
+
+/// A signed-in account, ready to use.
+#[derive(Clone)]
+pub struct Session {
+    pub account: Account,
+    pub client: Client,
+    pub capabilities: Capabilities,
+}
+
+impl Session {
+    pub fn talk(&self) -> TalkCapabilities {
+        self.capabilities.talk.clone().expect("checked at sign-in")
+    }
+}
+
+pub fn user_agent() -> String {
+    product::user_agent("Linux")
+}
+
+struct State {
+    session: Option<Session>,
+    list: ConversationList,
+    open: Option<(String, Rc<ConversationView>)>,
+    avatars: HashMap<String, gtk::gdk::Texture>,
+    /// Unread counts already notified, by token.
+    notified: HashMap<String, u32>,
+    /// Conversations known to have a call, so a call is announced once.
+    calls: HashMap<String, bool>,
+    filter: String,
+    refreshing: bool,
+    show_archived: bool,
+}
+
+pub struct Window {
+    pub window: adw::ApplicationWindow,
+    stack: gtk::Stack,
+    split: adw::NavigationSplitView,
+    list_box: gtk::ListBox,
+    content: adw::NavigationPage,
+    account_avatar: adw::Avatar,
+    toasts: adw::ToastOverlay,
+    pub store: Store,
+    state: RefCell<State>,
+    /// Call windows by conversation: one call per conversation, whichever view started it.
+    calls: RefCell<HashMap<String, Rc<crate::call_window::CallWindow>>>,
+}
+
+impl Window {
+    pub fn create(app: &adw::Application) -> adw::ApplicationWindow {
+        let store = Store::new();
+        let settings = store.settings();
+        let window = adw::ApplicationWindow::builder()
+            .application(app)
+            .title(product::NAME)
+            .default_width(if settings.window_width > 0 { settings.window_width } else { 1100 })
+            .default_height(if settings.window_height > 0 { settings.window_height } else { 760 })
+            .maximized(settings.window_maximized)
+            .build();
+        let stack = gtk::Stack::builder().transition_type(gtk::StackTransitionType::Crossfade).build();
+        let split = adw::NavigationSplitView::builder().min_sidebar_width(280.0).max_sidebar_width(380.0).build();
+        let list_box = gtk::ListBox::builder().selection_mode(gtk::SelectionMode::Single).css_classes(["navigation-sidebar"]).build();
+        let content = adw::NavigationPage::builder().title(product::NAME).child(&empty_content()).build();
+        let toasts = adw::ToastOverlay::new();
+        let this = Rc::new(Window {
+            window: window.clone(),
+            stack,
+            split,
+            list_box,
+            content,
+            account_avatar: adw::Avatar::new(28, None, true),
+            toasts,
+            store,
+            calls: RefCell::new(HashMap::new()),
+            state: RefCell::new(State { session: None, list: ConversationList::default(), open: None, avatars: HashMap::new(), notified: HashMap::new(), calls: HashMap::new(), filter: String::new(), refreshing: false, show_archived: false }),
+        });
+        this.build();
+        this.add_actions(app);
+        this.start();
+        this.set_background(settings.run_in_background);
+        // Quitting leaves open calls, so nobody is left waiting on a participant who is gone.
+        app.connect_shutdown(glib::clone!(
+            #[weak(rename_to = this)]
+            this,
+            move |_| {
+                let calls: Vec<_> = this.calls.borrow().values().filter(|call| call.is_open()).cloned().collect();
+                if calls.is_empty() {
+                    return;
+                }
+                for call in &calls {
+                    call.leave();
+                }
+                // A moment for the leave requests to go out.
+                tasks::runtime().block_on(tokio::time::sleep(Duration::from_millis(1500)));
+            }
+        ));
+        window.connect_close_request(glib::clone!(
+            #[weak(rename_to = window)]
+            this.window,
+            #[strong(rename_to = store)]
+            this.store,
+            #[upgrade_or]
+            glib::Propagation::Proceed,
+            move |_| {
+                let mut settings = store.settings();
+                settings.window_maximized = window.is_maximized();
+                if !window.is_maximized() {
+                    settings.window_width = window.default_width();
+                    settings.window_height = window.default_height();
+                }
+                let _ = store.save_settings(&settings);
+                // Running in the background, closing hides the window; the app stays for notifications and calls.
+                if settings.run_in_background {
+                    window.set_visible(false);
+                    return glib::Propagation::Stop;
+                }
+                glib::Propagation::Proceed
+            }
+        ));
+        // The window keeps the controller alive for its lifetime.
+        unsafe { window.set_data("vox-window", this) };
+        window
+    }
+
+    fn build(self: &Rc<Self>) {
+        // The sidebar.
+        let header = adw::HeaderBar::new();
+        let account_menu = gio::Menu::new();
+        let status = gio::Menu::new();
+        for (label, value) in [("Online", "online"), ("Away", "away"), ("Do Not Disturb", "dnd"), ("Invisible", "invisible")] {
+            status.append(Some(label), Some(&format!("app.status::{value}")));
+        }
+        account_menu.append_section(Some("Status"), &status);
+        account_menu.append(Some("Preferences"), Some("app.preferences"));
+        account_menu.append(Some("Keyboard Shortcuts"), Some("win.show-help-overlay"));
+        account_menu.append(Some(&format!("About {}", product::NAME)), Some("app.about"));
+        let sign_out = gio::Menu::new();
+        sign_out.append(Some("Sign Out"), Some("app.sign-out"));
+        account_menu.append_section(None, &sign_out);
+        let account_button = gtk::MenuButton::builder().child(&self.account_avatar).menu_model(&account_menu).css_classes(["flat", "circular"]).tooltip_text("Account").build();
+        header.pack_start(&account_button);
+        let new_button = gtk::Button::builder().icon_name("list-add-symbolic").tooltip_text("New Conversation").action_name("app.new-conversation").build();
+        header.pack_end(&new_button);
+        header.set_title_widget(Some(&adw::WindowTitle::new(product::NAME, "")));
+
+        let search = gtk::SearchEntry::builder().placeholder_text("Search conversations").margin_start(8).margin_end(8).margin_bottom(6).build();
+        search.connect_search_changed(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |entry| {
+                this.state.borrow_mut().filter = entry.text().to_lowercase();
+                this.render_list();
+            }
+        ));
+        let scrolled = gtk::ScrolledWindow::builder().child(&self.list_box).vexpand(true).hscrollbar_policy(gtk::PolicyType::Never).build();
+        let sidebar_box = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        sidebar_box.append(&search);
+        sidebar_box.append(&scrolled);
+        let sidebar_view = adw::ToolbarView::new();
+        sidebar_view.add_top_bar(&header);
+        sidebar_view.set_content(Some(&sidebar_box));
+        self.split.set_sidebar(Some(&adw::NavigationPage::new(&sidebar_view, "Conversations")));
+        self.split.set_content(Some(&self.content));
+
+        self.list_box.connect_row_activated(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |_, row| {
+                let token = row.widget_name().to_string();
+                if token == "vox:archived" {
+                    let showing = this.state.borrow().show_archived;
+                    this.state.borrow_mut().show_archived = !showing;
+                    this.render_list();
+                    return;
+                }
+                this.open_conversation(&token);
+            }
+        ));
+
+        self.stack.add_named(&self.sign_in_page(), Some("sign-in"));
+        self.stack.add_named(&self.split, Some("main"));
+        let loading = adw::StatusPage::builder().title("Connecting").child(&adw::Spinner::new()).build();
+        self.stack.add_named(&loading, Some("loading"));
+        self.toasts.set_child(Some(&self.stack));
+        self.window.set_content(Some(&self.toasts));
+
+        let breakpoint = adw::Breakpoint::new(adw::BreakpointCondition::parse("max-width: 640sp").expect("a valid condition"));
+        breakpoint.add_setter(&self.split, "collapsed", Some(&true.to_value()));
+        self.window.add_breakpoint(breakpoint);
+    }
+
+    fn add_actions(self: &Rc<Self>, app: &adw::Application) {
+        let about = gio::SimpleAction::new("about", None);
+        about.connect_activate(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |_, _| this.show_about()
+        ));
+        app.add_action(&about);
+        let preferences = gio::SimpleAction::new("preferences", None);
+        preferences.connect_activate(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |_, _| crate::preferences::show(&this)
+        ));
+        app.add_action(&preferences);
+        let status = gio::SimpleAction::new_stateful("status", Some(glib::VariantTy::STRING), &"online".to_variant());
+        status.connect_activate(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |action, parameter| {
+                let Some(value) = parameter.and_then(|value| value.get::<String>()) else { return };
+                let Some(session) = this.session() else { return };
+                action.set_state(&value.to_variant());
+                use vox_core::talk_api::user_status::StatusType;
+                let status = match value.as_str() {
+                    "away" => StatusType::Away,
+                    "dnd" => StatusType::Dnd,
+                    "invisible" => StatusType::Invisible,
+                    _ => StatusType::Online,
+                };
+                let client = session.client.clone();
+                tasks::run(async move { client.set_status(status).await.map(|_| ()) }, glib::clone!(
+                    #[weak]
+                    this,
+                    move |result| {
+                        if let Err(error) = result {
+                            this.toast(&error.to_string());
+                        }
+                    }
+                ));
+            }
+        ));
+        app.add_action(&status);
+        let sign_out = gio::SimpleAction::new("sign-out", None);
+        sign_out.connect_activate(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |_, _| this.sign_out()
+        ));
+        app.add_action(&sign_out);
+        let new_conversation = gio::SimpleAction::new("new-conversation", None);
+        new_conversation.connect_activate(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |_, _| this.new_conversation()
+        ));
+        app.add_action(&new_conversation);
+        // Notifications open their conversation.
+        let open = gio::SimpleAction::new("open-conversation", Some(glib::VariantTy::STRING));
+        open.connect_activate(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |_, parameter| {
+                if let Some(token) = parameter.and_then(|value| value.get::<String>()) {
+                    this.window.present();
+                    this.open_conversation(&token);
+                }
+            }
+        ));
+        app.add_action(&open);
+        let join = gio::SimpleAction::new("join-call", Some(glib::VariantTy::STRING));
+        join.connect_activate(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |_, parameter| {
+                if let Some(token) = parameter.and_then(|value| value.get::<String>()) {
+                    this.window.present();
+                    this.open_conversation(&token);
+                    if let Some((_, view)) = this.state.borrow().open.as_ref() {
+                        view.join_call();
+                    }
+                }
+            }
+        ));
+        app.add_action(&join);
+    }
+
+    /// Opens the conversation's call window, or brings the open one forward.
+    pub fn start_call(self: &Rc<Self>, session: Session, conversation: Conversation, video: bool) {
+        let token = conversation.token.clone();
+        if let Some(call) = self.calls.borrow().get(&token) {
+            if call.is_open() {
+                call.present();
+                return;
+            }
+        }
+        let call = crate::call_window::CallWindow::start(self, session, conversation, video);
+        self.calls.borrow_mut().insert(token, call);
+    }
+
+    /// Whether this window has the conversation's call open.
+    pub fn in_call(&self, token: &str) -> bool {
+        self.calls.borrow().get(token).is_some_and(|call| call.is_open())
+    }
+
+    /// The server no longer accepts the app password (revoked, or the user removed): everything stops, and sign-in
+    /// shows, rather than retrying into Nextcloud's brute-force throttle.
+    pub fn signed_out_by_server(self: &Rc<Self>) {
+        if self.state.borrow().session.is_none() {
+            return;
+        }
+        self.state.borrow_mut().session = None;
+        let open = self.state.borrow_mut().open.take();
+        if let Some((_, view)) = open {
+            view.close();
+        }
+        self.content.set_child(Some(&empty_content()));
+        self.stack.set_visible_child_name("sign-in");
+        self.toast("The server no longer accepts this sign-in: sign in again");
+    }
+
+    /// Keeps the app running while its window is hidden (or lets it end with the window).
+    pub fn set_background(&self, on: bool) {
+        thread_local! {
+            static HOLD: std::cell::RefCell<Option<gio::ApplicationHoldGuard>> = const { std::cell::RefCell::new(None) };
+        }
+        let Some(app) = self.window.application() else { return };
+        HOLD.with(|hold| {
+            let mut hold = hold.borrow_mut();
+            if on && hold.is_none() {
+                *hold = Some(app.hold());
+            } else if !on {
+                *hold = None;
+            }
+        });
+    }
+
+    pub fn toast(&self, text: &str) {
+        self.toasts.add_toast(adw::Toast::new(text));
+    }
+
+    pub fn session(&self) -> Option<Session> {
+        self.state.borrow().session.clone()
+    }
+
+    /// Signs in with what is kept, or from the environment (a lab session), or shows the sign-in page.
+    fn start(self: &Rc<Self>) {
+        if let (Ok(server), Ok(login), Ok(password)) = (std::env::var("VOX_NUBIS_SERVER"), std::env::var("VOX_NUBIS_LOGIN"), std::env::var("VOX_NUBIS_APP_PASSWORD")) {
+            self.stack.set_visible_child_name("loading");
+            let credentials = Credentials { login_name: login, app_password: password };
+            let work = async move {
+                let client = Client::new(&server, &user_agent()).map_err(|error| error.to_string())?.signed_in(credentials.clone());
+                account::sign_in_with(&client, credentials).await.map_err(|error| error.to_string())
+            };
+            tasks::run(work, glib::clone!(
+                #[weak(rename_to = this)]
+                self,
+                move |result| this.signed_in(result)
+            ));
+            return;
+        }
+        let Some(account) = self.store.account() else {
+            self.stack.set_visible_child_name("sign-in");
+            return;
+        };
+        self.stack.set_visible_child_name("loading");
+        let key = account.key();
+        let work = async move {
+            let credentials = vox_linux::keyring::load(&key).await.map_err(|error| error.to_string())?.ok_or("signed out")?;
+            Ok::<_, String>((account, credentials))
+        };
+        tasks::run(work, glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |result| match result {
+                Ok((account, credentials)) => this.connect(account, credentials),
+                Err(_) => this.stack.set_visible_child_name("sign-in"),
+            }
+        ));
+    }
+
+    fn signed_in(self: &Rc<Self>, result: Result<(Account, Credentials), String>) {
+        match result {
+            Ok((account, credentials)) => {
+                let _ = self.store.save_account(&account);
+                let key = account.key();
+                let kept = credentials.clone();
+                tasks::run(async move { vox_linux::keyring::store(&key, &kept).await.map_err(|error| error.to_string()) }, glib::clone!(
+                    #[weak(rename_to = this)]
+                    self,
+                    move |result: Result<(), String>| {
+                        if let Err(error) = result {
+                            this.toast(&format!("The credential could not be kept: {error}"));
+                        }
+                    }
+                ));
+                self.connect(account, credentials);
+            }
+            Err(error) => {
+                self.stack.set_visible_child_name("sign-in");
+                self.toast(&error);
+            }
+        }
+    }
+
+    fn connect(self: &Rc<Self>, account: Account, credentials: Credentials) {
+        let work = {
+            let account = account.clone();
+            async move {
+                let client = account.client(credentials, &user_agent()).map_err(|error| error.to_string())?;
+                let capabilities = client.capabilities().await.map_err(|error| error.to_string())?;
+                Ok::<_, String>(Session { account, client, capabilities })
+            }
+        };
+        tasks::run(work, glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |result| match result {
+                Ok(session) => {
+                    this.account_avatar.set_text(Some(&session.account.display_name));
+                    this.load_account_avatar(&session);
+                    this.state.borrow_mut().session = Some(session);
+                    this.stack.set_visible_child_name("main");
+                    this.refresh();
+                    glib::timeout_add_seconds_local(10, glib::clone!(
+                        #[weak]
+                        this,
+                        #[upgrade_or]
+                        glib::ControlFlow::Break,
+                        move || {
+                            this.refresh();
+                            glib::ControlFlow::Continue
+                        }
+                    ));
+                }
+                Err(error) => {
+                    this.toast(&format!("Cannot reach the server: {error}"));
+                    this.stack.set_visible_child_name("main");
+                    glib::timeout_add_seconds_local_once(10, glib::clone!(
+                        #[weak]
+                        this,
+                        move || this.start()
+                    ));
+                }
+            }
+        ));
+    }
+
+    fn load_account_avatar(self: &Rc<Self>, session: &Session) {
+        let client = session.client.clone();
+        let user = session.account.user_id.clone();
+        let dark = adw::StyleManager::default().is_dark();
+        tasks::run(async move { client.user_avatar(&user, 64, dark).await.ok() }, glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |bytes: Option<Vec<u8>>| {
+                if let Some(texture) = bytes.and_then(|bytes| util::texture(&bytes)) {
+                    this.account_avatar.set_custom_image(Some(&texture));
+                }
+            }
+        ));
+    }
+
+    /// Fetches the conversation list (incrementally, with a full list now and then) and redraws it.
+    pub fn refresh(self: &Rc<Self>) {
+        let Some(session) = self.session() else { return };
+        {
+            let mut state = self.state.borrow_mut();
+            if state.refreshing {
+                return;
+            }
+            state.refreshing = true;
+        }
+        let now = vox_core::now_seconds();
+        let since = self.state.borrow().list.next_since(now);
+        let client = session.client.clone();
+        tasks::run(async move { client.conversations(since).await }, glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |result| {
+                this.state.borrow_mut().refreshing = false;
+                match result {
+                    Ok(fetched) => {
+                        let changes = this.state.borrow_mut().list.apply(fetched, since, now);
+                        if changes.capabilities_changed {
+                            this.refresh_capabilities();
+                        }
+                        this.notify_unread();
+                        this.notify_calls();
+                        this.render_list();
+                        let open = this.state.borrow().open.clone();
+                        if let Some((token, view)) = open {
+                            if let Some(conversation) = this.state.borrow().list.get(&token).cloned() {
+                                view.update_conversation(conversation);
+                            }
+                        }
+                    }
+                    Err(error) if error.status() == Some(401) => this.signed_out_by_server(),
+                    Err(_) => {}
+                }
+            }
+        ));
+    }
+
+    fn refresh_capabilities(self: &Rc<Self>) {
+        let Some(session) = self.session() else { return };
+        let client = session.client.clone();
+        tasks::run(async move { client.capabilities().await }, glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |result| {
+                if let (Ok(capabilities), Some(session)) = (result, this.state.borrow_mut().session.as_mut()) {
+                    session.capabilities = capabilities;
+                }
+            }
+        ));
+    }
+
+    /// A notification for each conversation whose unread count grew, unless it is the one open in a focused window.
+    fn notify_unread(self: &Rc<Self>) {
+        if !self.store.settings().notifications {
+            return;
+        }
+        let app = self.window.application();
+        let focused_token = if self.window.is_active() { self.state.borrow().open.as_ref().map(|(token, _)| token.clone()) } else { None };
+        let mut state = self.state.borrow_mut();
+        let first_time = state.notified.is_empty();
+        let conversations: Vec<Conversation> = state.list.ordered().into_iter().cloned().collect();
+        for conversation in conversations {
+            let previous = state.notified.insert(conversation.token.clone(), conversation.unread_messages).unwrap_or(0);
+            let alerting = match conversation.notification_level {
+                3 => false,
+                2 => conversation.unread_mention,
+                0 if conversation.kind != ConversationType::OneToOne => conversation.unread_mention,
+                _ => true,
+            };
+            if first_time || conversation.unread_messages <= previous || !alerting || focused_token.as_deref() == Some(&conversation.token) {
+                continue;
+            }
+            let Some(app) = &app else { continue };
+            let notification = gio::Notification::new(&conversation.display_name);
+            if let Some(message) = &conversation.last_message {
+                let text = vox_core::talk_api::rich::plain_text(&message.message, &message.message_parameters);
+                let body = if conversation.kind == ConversationType::OneToOne { text } else { format!("{}: {text}", message.actor_display_name) };
+                notification.set_body(Some(&body));
+            }
+            notification.set_default_action_and_target_value("app.open-conversation", Some(&conversation.token.to_variant()));
+            app.send_notification(Some(&format!("conversation-{}", conversation.token)), &notification);
+        }
+    }
+
+    /// A notification with Join when a call starts in a conversation (not one this client started).
+    fn notify_calls(self: &Rc<Self>) {
+        let Some(app) = self.window.application() else { return };
+        let calling = self.state.borrow().open.as_ref().filter(|(_, view)| view.has_open_call()).map(|(token, _)| token.clone());
+        let mut state = self.state.borrow_mut();
+        let first_time = state.calls.is_empty();
+        let conversations: Vec<Conversation> = state.list.ordered().into_iter().cloned().collect();
+        for conversation in conversations {
+            let was = state.calls.insert(conversation.token.clone(), conversation.has_call).unwrap_or(false);
+            let id = format!("call-{}", conversation.token);
+            if !conversation.has_call {
+                if was {
+                    app.withdraw_notification(&id);
+                }
+                continue;
+            }
+            // In the call already (this client's flags): no ring.
+            if first_time || was || conversation.notification_level == 3 || conversation.in_call() || calling.as_deref() == Some(&conversation.token) {
+                continue;
+            }
+            let notification = gio::Notification::new(&format!("Call in {}", conversation.display_name));
+            notification.set_body(Some("A call has started."));
+            notification.set_priority(gio::NotificationPriority::Urgent);
+            notification.add_button_with_target_value("Join", "app.join-call", Some(&conversation.token.to_variant()));
+            notification.set_default_action_and_target_value("app.open-conversation", Some(&conversation.token.to_variant()));
+            app.send_notification(Some(&id), &notification);
+        }
+    }
+
+    fn render_list(self: &Rc<Self>) {
+        let selected = self.state.borrow().open.as_ref().map(|(token, _)| token.clone());
+        while let Some(row) = self.list_box.row_at_index(0) {
+            self.list_box.remove(&row);
+        }
+        let (conversations, filter, archived_count, show_archived) = {
+            let state = self.state.borrow();
+            let list = if state.show_archived { state.list.archived() } else { state.list.ordered() };
+            (list.into_iter().cloned().collect::<Vec<_>>(), state.filter.clone(), state.list.archived().len(), state.show_archived)
+        };
+        for conversation in conversations {
+            if !filter.is_empty() && !conversation.display_name.to_lowercase().contains(&filter) {
+                continue;
+            }
+            let row = self.conversation_row(&conversation);
+            self.list_box.append(&row);
+            if selected.as_deref() == Some(&conversation.token) {
+                self.list_box.select_row(Some(&row));
+            }
+        }
+        // The archived conversations sit behind a row at the foot (and a row back from them).
+        if archived_count > 0 || show_archived {
+            let label = if show_archived { "Back to Conversations".to_string() } else { format!("Archived Conversations ({archived_count})") };
+            let content = gtk::Box::builder().spacing(10).margin_top(10).margin_bottom(10).margin_start(8).build();
+            content.append(&gtk::Image::from_icon_name(if show_archived { "go-previous-symbolic" } else { "folder-symbolic" }));
+            content.append(&gtk::Label::builder().label(label).css_classes(["dim-label"]).build());
+            let row = gtk::ListBoxRow::builder().child(&content).build();
+            row.set_widget_name("vox:archived");
+            self.list_box.append(&row);
+        }
+    }
+
+    /// The row's menu: favourite, read or unread, notifications, archive, leave.
+    fn conversation_menu(self: &Rc<Self>, row: &gtk::ListBoxRow, conversation: &Conversation, x: f64, y: f64) {
+        let popover = gtk::Popover::builder().has_arrow(true).build();
+        let column = gtk::Box::new(gtk::Orientation::Vertical, 2);
+        let item = |label: &str| gtk::Button::builder().label(label).css_classes(["flat"]).build();
+        let token = conversation.token.clone();
+        type Work = Box<dyn FnOnce(Client, String) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<(), String>> + Send>>>;
+        let mut entries: Vec<(String, Work)> = Vec::new();
+        let favorite = !conversation.is_favorite;
+        entries.push((if favorite { "Add to Favorites" } else { "Remove from Favorites" }.into(), Box::new(move |client, token| Box::pin(async move { client.set_favorite(&token, favorite).await.map_err(|error| error.to_string()) }))));
+        if conversation.unread_messages > 0 {
+            let last = conversation.last_message.as_ref().map(|message| message.id).unwrap_or(0);
+            entries.push(("Mark as Read".into(), Box::new(move |client, token| Box::pin(async move { client.mark_read(&token, last).await.map(|_| ()).map_err(|error| error.to_string()) }))));
+        } else {
+            entries.push(("Mark as Unread".into(), Box::new(|client, token| Box::pin(async move { client.mark_unread(&token).await.map(|_| ()).map_err(|error| error.to_string()) }))));
+        }
+        use vox_core::talk_api::conversations::NotificationLevel;
+        for (label, level) in [("Notify About All Messages", NotificationLevel::Always), ("Notify Only About Mentions", NotificationLevel::Mention), ("Never Notify", NotificationLevel::Never)] {
+            entries.push((label.into(), Box::new(move |client, token| Box::pin(async move { client.set_notification_level(&token, level).await.map(|_| ()).map_err(|error| error.to_string()) }))));
+        }
+        let archive = !conversation.is_archived;
+        entries.push((if archive { "Archive" } else { "Unarchive" }.into(), Box::new(move |client, token| Box::pin(async move { client.set_archived(&token, archive).await.map(|_| ()).map_err(|error| error.to_string()) }))));
+        if conversation.can_leave_conversation {
+            entries.push(("Leave Conversation".into(), Box::new(|client, token| Box::pin(async move { client.remove_self(&token).await.map_err(|error| error.to_string()) }))));
+        }
+        for (label, work) in entries {
+            let button = item(&label);
+            if label == "Leave Conversation" {
+                button.add_css_class("destructive-action");
+            }
+            let work = std::cell::RefCell::new(Some(work));
+            button.connect_clicked(glib::clone!(
+                #[weak(rename_to = this)]
+                self,
+                #[weak]
+                popover,
+                #[strong]
+                token,
+                move |_| {
+                    popover.popdown();
+                    let (Some(work), Some(session)) = (work.borrow_mut().take(), this.session()) else { return };
+                    let future = work(session.client.clone(), token.clone());
+                    tasks::run(future, glib::clone!(
+                        #[weak]
+                        this,
+                        move |result| {
+                            if let Err(error) = result {
+                                this.toast(&error);
+                            }
+                            // A full list, so a left conversation goes.
+                            this.state.borrow_mut().list.force_full_refresh();
+                            this.refresh();
+                        }
+                    ));
+                }
+            ));
+            column.append(&button);
+        }
+        popover.set_child(Some(&column));
+        popover.set_parent(row);
+        popover.set_pointing_to(Some(&gtk::gdk::Rectangle::new(x as i32, y as i32, 1, 1)));
+        popover.connect_closed(|popover| popover.unparent());
+        popover.popup();
+    }
+
+    fn conversation_row(self: &Rc<Self>, conversation: &Conversation) -> gtk::ListBoxRow {
+        let avatar = adw::Avatar::new(40, Some(&conversation.display_name), true);
+        self.load_conversation_avatar(conversation, &avatar);
+        let name = gtk::Label::builder().label(&conversation.display_name).xalign(0.0).ellipsize(gtk::pango::EllipsizeMode::End).hexpand(true).css_classes(["heading"]).build();
+        let time = gtk::Label::builder().label(util::short_time(conversation.last_activity)).css_classes(["dim-label", "caption"]).build();
+        let top = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+        top.append(&name);
+        if conversation.has_call {
+            top.append(&gtk::Image::builder().icon_name("call-start-symbolic").tooltip_text("A call is on").css_classes(["accent"]).build());
+        }
+        top.append(&time);
+        let preview_text = conversation
+            .last_message
+            .as_ref()
+            .map(|message| {
+                let text = vox_core::talk_api::rich::plain_text(&message.message, &message.message_parameters);
+                if conversation.kind == ConversationType::OneToOne || message.is_system() || message.actor_display_name.is_empty() {
+                    text
+                } else {
+                    format!("{}: {text}", message.actor_display_name)
+                }
+            })
+            .unwrap_or_default();
+        let preview = gtk::Label::builder().label(preview_text.replace('\n', " ")).xalign(0.0).ellipsize(gtk::pango::EllipsizeMode::End).hexpand(true).css_classes(["dim-label"]).build();
+        let bottom = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+        bottom.append(&preview);
+        if conversation.unread_messages > 0 {
+            let badge = gtk::Label::builder().label(conversation.unread_messages.to_string()).css_classes(["unread-badge"]).valign(gtk::Align::Center).build();
+            if conversation.unread_mention {
+                badge.add_css_class("mentioned");
+            }
+            bottom.append(&badge);
+        }
+        let text = gtk::Box::new(gtk::Orientation::Vertical, 2);
+        text.append(&top);
+        text.append(&bottom);
+        let content = gtk::Box::builder().spacing(10).margin_top(6).margin_bottom(6).margin_start(4).margin_end(4).build();
+        content.append(&avatar);
+        content.append(&text);
+        let row = gtk::ListBoxRow::builder().child(&content).build();
+        row.set_widget_name(&conversation.token);
+        let click = gtk::GestureClick::builder().button(gtk::gdk::BUTTON_SECONDARY).build();
+        click.connect_pressed(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            #[weak]
+            row,
+            #[strong]
+            conversation,
+            move |_, _, x, y| this.conversation_menu(&row, &conversation, x, y)
+        ));
+        row.add_controller(click);
+        row
+    }
+
+    pub fn load_conversation_avatar(self: &Rc<Self>, conversation: &Conversation, avatar: &adw::Avatar) {
+        let key = format!("{}:{}", conversation.token, conversation.avatar_version);
+        if let Some(texture) = self.state.borrow().avatars.get(&key) {
+            avatar.set_custom_image(Some(texture));
+            return;
+        }
+        if !conversation.is_custom_avatar && conversation.kind != ConversationType::OneToOne {
+            return;
+        }
+        let Some(session) = self.session() else { return };
+        let client = session.client.clone();
+        let token = conversation.token.clone();
+        let dark = adw::StyleManager::default().is_dark();
+        tasks::run(async move { client.conversation_avatar(&token, dark).await.ok() }, glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            #[weak]
+            avatar,
+            move |bytes: Option<Vec<u8>>| {
+                if let Some(texture) = bytes.and_then(|bytes| util::texture(&bytes)) {
+                    avatar.set_custom_image(Some(&texture));
+                    this.state.borrow_mut().avatars.insert(key, texture);
+                }
+            }
+        ));
+    }
+
+    pub fn open_conversation(self: &Rc<Self>, token: &str) {
+        let Some(session) = self.session() else { return };
+        let Some(conversation) = self.state.borrow().list.get(token).cloned() else { return };
+        if let Some((open, view)) = self.state.borrow().open.as_ref() {
+            if open == token {
+                self.split.set_show_content(true);
+                view.focus_composer();
+                return;
+            }
+        }
+        let previous = self.state.borrow_mut().open.take();
+        if let Some((_, previous)) = previous {
+            previous.close();
+        }
+        let view = ConversationView::new(self, session, conversation.clone());
+        self.content.set_title(&conversation.display_name);
+        self.content.set_child(Some(view.widget()));
+        self.state.borrow_mut().open = Some((token.to_string(), view.clone()));
+        self.split.set_show_content(true);
+        view.focus_composer();
+        // Opening it reads it: the badge goes at once, the server learns when the view marks it read.
+        if let Some(app) = self.window.application() {
+            app.withdraw_notification(&format!("conversation-{token}"));
+        }
+    }
+
+    fn sign_in_page(self: &Rc<Self>) -> gtk::Widget {
+        let entry = adw::EntryRow::builder().title("Server address").build();
+        let list = gtk::ListBox::builder().css_classes(["boxed-list"]).selection_mode(gtk::SelectionMode::None).build();
+        list.append(&entry);
+        let button = gtk::Button::builder().label("Sign In").css_classes(["suggested-action", "pill"]).halign(gtk::Align::Center).build();
+        let waiting = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(12).visible(false).build();
+        waiting.append(&adw::Spinner::builder().height_request(32).build());
+        waiting.append(&gtk::Label::new(Some("Finish signing in in your browser.")));
+        let cancel = gtk::Button::builder().label("Cancel").halign(gtk::Align::Center).css_classes(["pill"]).build();
+        waiting.append(&cancel);
+        let column = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(18).build();
+        column.append(&list);
+        column.append(&button);
+        column.append(&waiting);
+        let clamp = adw::Clamp::builder().maximum_size(420).child(&column).build();
+        let notice = gtk::Label::builder().label(product::NOTICE).wrap(true).justify(gtk::Justification::Center).css_classes(["dim-label", "caption"]).margin_top(24).build();
+        let outer = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        outer.append(&clamp);
+        outer.append(&notice);
+        let page = adw::StatusPage::builder()
+            .icon_name("user-available-symbolic")
+            .title(format!("Welcome to {}", product::NAME))
+            .description("Sign in to your Nextcloud to talk.")
+            .child(&outer)
+            .build();
+        // Each sign-in attempt has a number; a flow whose attempt was cancelled or replaced is ignored when it ends.
+        let attempt = Rc::new(std::cell::Cell::new(0u64));
+        let start = glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            #[weak]
+            entry,
+            #[weak]
+            button,
+            #[weak]
+            waiting,
+            #[strong]
+            attempt,
+            move || {
+                let server = entry.text().to_string();
+                if server.trim().is_empty() {
+                    return;
+                }
+                button.set_sensitive(false);
+                attempt.set(attempt.get() + 1);
+                let mine = attempt.get();
+                tasks::run(async move { account::begin_sign_in(&server, &user_agent()).await }, glib::clone!(
+                    #[weak]
+                    this,
+                    #[weak]
+                    button,
+                    #[weak]
+                    waiting,
+                    #[strong]
+                    attempt,
+                    move |result| match result {
+                        Ok(pending) => {
+                            util::open_uri(pending.login_url());
+                            waiting.set_visible(true);
+                            tasks::run(async move { pending.wait(Duration::from_secs(2), Duration::from_secs(20 * 60)).await.map_err(|error| error.to_string()) }, glib::clone!(
+                                #[weak]
+                                this,
+                                #[weak]
+                                button,
+                                #[weak]
+                                waiting,
+                                move |result| {
+                                    waiting.set_visible(false);
+                                    button.set_sensitive(true);
+                                    if attempt.get() == mine {
+                                        this.signed_in(result);
+                                    }
+                                }
+                            ));
+                        }
+                        Err(error) => {
+                            button.set_sensitive(true);
+                            this.toast(&error.to_string());
+                        }
+                    }
+                ));
+            }
+        );
+        let start = Rc::new(start);
+        button.connect_clicked(glib::clone!(
+            #[strong]
+            start,
+            move |_| start()
+        ));
+        entry.connect_entry_activated(move |_| start());
+        cancel.connect_clicked(glib::clone!(
+            #[weak]
+            waiting,
+            #[weak]
+            button,
+            move |_| {
+                attempt.set(attempt.get() + 1);
+                waiting.set_visible(false);
+                button.set_sensitive(true);
+            }
+        ));
+        page.upcast()
+    }
+
+    fn sign_out(self: &Rc<Self>) {
+        let Some(session) = self.state.borrow_mut().session.take() else { return };
+        let open = self.state.borrow_mut().open.take();
+        if let Some((_, view)) = open {
+            view.close();
+        }
+        let key = session.account.key();
+        let client = session.client.clone();
+        tasks::run(async move {
+            let _ = client.revoke_app_password().await;
+            let _ = vox_linux::keyring::remove(&key).await;
+        }, |_| {});
+        let _ = self.store.forget_account();
+        self.state.borrow_mut().list = ConversationList::default();
+        self.state.borrow_mut().notified.clear();
+        self.render_list();
+        self.content.set_child(Some(&empty_content()));
+        self.stack.set_visible_child_name("sign-in");
+    }
+
+    fn new_conversation(self: &Rc<Self>) {
+        let Some(session) = self.session() else { return };
+        let dialog = adw::AlertDialog::new(Some("New Conversation"), Some("A group conversation with a name, or a person's user name for a one-to-one."));
+        let entry = gtk::Entry::builder().placeholder_text("Name or user name").activates_default(true).build();
+        dialog.set_extra_child(Some(&entry));
+        dialog.add_responses(&[("cancel", "Cancel"), ("person", "Talk to Person"), ("group", "Create Group")]);
+        dialog.set_response_appearance("group", adw::ResponseAppearance::Suggested);
+        dialog.set_default_response(Some("group"));
+        dialog.connect_response(None, glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            #[weak]
+            entry,
+            move |_, response| {
+                let text = entry.text().trim().to_string();
+                if text.is_empty() || response == "cancel" {
+                    return;
+                }
+                let new = if response == "person" {
+                    vox_core::talk_api::conversations::NewConversation { room_type: ConversationType::OneToOne, invite: Some(text), room_name: None }
+                } else {
+                    vox_core::talk_api::conversations::NewConversation { room_type: ConversationType::Group, invite: None, room_name: Some(text) }
+                };
+                let client = session.client.clone();
+                tasks::run(async move { client.create_conversation(&new).await }, glib::clone!(
+                    #[weak]
+                    this,
+                    move |result| match result {
+                        Ok(conversation) => {
+                            let token = conversation.token.clone();
+                            this.state.borrow_mut().list.upsert(conversation);
+                            this.render_list();
+                            this.open_conversation(&token);
+                        }
+                        Err(error) => this.toast(&error.to_string()),
+                    }
+                ));
+            }
+        ));
+        dialog.present(Some(&self.window));
+    }
+
+    fn show_about(&self) {
+        let about = adw::AboutDialog::builder()
+            .application_name(product::NAME)
+            .application_icon(product::APP_ID)
+            .developer_name("Jakob Hviid")
+            .version(env!("CARGO_PKG_VERSION"))
+            .website(env!("CARGO_PKG_REPOSITORY"))
+            .issue_url(concat!(env!("CARGO_PKG_REPOSITORY"), "/issues"))
+            .license_type(gtk::License::MitX11)
+            .comments(product::NOTICE)
+            .build();
+        about.present(Some(&self.window));
+    }
+
+    /// The open view marked its conversation read: the badge goes now rather than at the next refresh.
+    pub fn conversation_read(self: &Rc<Self>, token: &str) {
+        let updated = {
+            let mut state = self.state.borrow_mut();
+            let Some(mut conversation) = state.list.get(token).cloned() else { return };
+            if conversation.unread_messages == 0 && !conversation.unread_mention {
+                return;
+            }
+            conversation.unread_messages = 0;
+            conversation.unread_mention = false;
+            state.notified.insert(token.to_string(), 0);
+            state.list.upsert(conversation);
+            true
+        };
+        if updated {
+            self.render_list();
+        }
+    }
+}
+
+fn empty_content() -> gtk::Widget {
+    adw::StatusPage::builder().icon_name("mail-unread-symbolic").title("No Conversation Open").description("Choose one from the list, or start a new one.").build().upcast()
+}
+
+/// The app's own styles: unread badges, mentions, message bubbles.
+pub fn load_css() {
+    let provider = gtk::CssProvider::new();
+    provider.load_from_string(include_str!("style.css"));
+    if let Some(display) = gtk::gdk::Display::default() {
+        gtk::style_context_add_provider_for_display(&display, &provider, gtk::STYLE_PROVIDER_PRIORITY_APPLICATION);
+    }
+}

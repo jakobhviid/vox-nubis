@@ -1,5 +1,13 @@
 //! Files in a conversation: attaching one, downloading one, and its preview.
 //!
+//! **Streams.** [`Client::attach_stream`], [`Client::upload_file`] and [`Client::download_to`] read from and write to
+//! the app's own streams (`tokio::io::AsyncRead`, `AsyncWrite`), a chunk at a time, and report progress
+//! ([`Transfer`]); [`Client::attach_file`] and [`Client::download_file`] are the same for bytes held in memory. A file
+//! larger than one chunk ([`DEFAULT_CHUNK_SIZE`]) goes up with Nextcloud's chunked upload v2: the chunks into an upload
+//! folder (`remote.php/dav/uploads/<user>/<id>`), then one `MOVE` of its `.file` onto the destination, so a large
+//! upload never sits in memory whole, and a taken name costs another `MOVE`, not another upload. A download that
+//! stalls for [`STALL_TIMEOUT`] fails, however long the whole takes.
+//!
 //! **Attaching** is two steps, as Talk has no upload of its own: the file goes into the account's files over WebDAV,
 //! then it is shared into the conversation, which posts the message. Servers do it one of two ways, by capability
 //! (`config => attachments => conversation-subfolders`):
@@ -19,6 +27,55 @@ use crate::chat::BASE as CHAT_BASE;
 use crate::ocs::{self, OcsRequest};
 use crate::{Client, Error, Result};
 use serde::{Deserialize, Serialize};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::Duration;
+use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
+
+/// How big a chunk of a chunked upload is, and the size above which an upload is chunked: under the 100 MiB
+/// Nextcloud allows by default (`files => chunked_upload => max_size`), and over the 5 MiB it needs of every chunk
+/// but the last.
+pub const DEFAULT_CHUNK_SIZE: u64 = 10 * 1024 * 1024;
+/// The smallest chunk Nextcloud's chunked upload v2 takes (every chunk but the last).
+pub const MIN_CHUNK_SIZE: u64 = 5 * 1024 * 1024;
+/// The most chunks one upload may have.
+const MAX_CHUNKS: u64 = 10_000;
+/// How long a download may wait for its next bytes before it counts as dead.
+pub const STALL_TIMEOUT: Duration = Duration::from_secs(60);
+/// The deadline of a streamed request as a whole: none to speak of, as [`STALL_TIMEOUT`] notices a dead one.
+const STREAM_DEADLINE: Duration = Duration::from_secs(24 * 3600);
+
+/// Where a transfer is: bytes done, of how many when known.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Transfer {
+    pub done: u64,
+    pub total: Option<u64>,
+}
+
+/// How an upload goes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct UploadOptions {
+    /// Replace a file at the path; otherwise a taken path is refused (412).
+    pub overwrite: bool,
+    /// Chunk size, at least [`MIN_CHUNK_SIZE`]; a file no larger goes in one request.
+    pub chunk_size: u64,
+}
+
+impl Default for UploadOptions {
+    fn default() -> Self {
+        UploadOptions { overwrite: false, chunk_size: DEFAULT_CHUNK_SIZE }
+    }
+}
+
+impl UploadOptions {
+    /// The chunk size within the server's limit (`files => chunked_upload => max_size`), when it has one.
+    pub fn within(mut self, server_max: Option<u64>) -> Self {
+        if let Some(max) = server_max.filter(|max| *max > 0) {
+            self.chunk_size = self.chunk_size.min(max);
+        }
+        self.chunk_size = self.chunk_size.max(MIN_CHUNK_SIZE);
+        self
+    }
+}
 
 /// The most a name is varied (`photo (1).jpg`, `photo (2).jpg`) before giving up, on the classic path.
 const MAX_NAME_TRIES: u32 = 50;
@@ -33,26 +90,54 @@ impl Client {
 
     /// Attaches a file to a conversation: uploads it and posts it as a message ([module docs](self)).
     pub async fn attach_file(&self, target: &AttachTarget<'_>, name: &str, bytes: Vec<u8>, meta: &AttachmentMeta) -> Result<Attached> {
+        let size = bytes.len() as u64;
+        self.attach_stream(target, name, std::io::Cursor::new(bytes), size, meta, |_| {}).await
+    }
+
+    /// Attaches a file read from a stream of `size` bytes, chunked when it is larger than [`DEFAULT_CHUNK_SIZE`],
+    /// reporting progress as chunks go.
+    pub async fn attach_stream<R, P>(
+        &self,
+        target: &AttachTarget<'_>,
+        name: &str,
+        reader: R,
+        size: u64,
+        meta: &AttachmentMeta,
+        progress: P,
+    ) -> Result<Attached>
+    where
+        R: AsyncRead + Unpin + Send,
+        P: FnMut(Transfer) + Send,
+    {
         if target.conversation_subfolders {
-            self.attach_via_draft(target, name, bytes, meta).await
+            self.attach_via_draft(target, name, reader, size, meta, progress).await
         } else {
-            self.attach_classic(target, name, bytes, meta).await
+            self.attach_classic(target, name, reader, size, meta, progress).await
         }
     }
 
-    async fn attach_classic(&self, target: &AttachTarget<'_>, name: &str, bytes: Vec<u8>, meta: &AttachmentMeta) -> Result<Attached> {
+    async fn attach_classic<R, P>(
+        &self,
+        target: &AttachTarget<'_>,
+        name: &str,
+        reader: R,
+        size: u64,
+        meta: &AttachmentMeta,
+        progress: P,
+    ) -> Result<Attached>
+    where
+        R: AsyncRead + Unpin + Send,
+        P: FnMut(Transfer) + Send,
+    {
         let folder = target.folder.trim_matches('/');
         self.make_folder(target.user_id, folder).await?;
-        let mut tried = 0;
-        let path = loop {
-            let candidate_name = numbered_name(name, tried);
-            let candidate = if folder.is_empty() { candidate_name.clone() } else { format!("{folder}/{candidate_name}") };
-            match self.put_file(target.user_id, &candidate, bytes.clone(), false).await {
-                Ok(()) => break candidate,
-                Err(Error::Status { status: 412, .. }) if tried < MAX_NAME_TRIES => tried += 1,
-                Err(error) => return Err(error),
-            }
-        };
+        let candidates: Vec<String> = (0..=MAX_NAME_TRIES)
+            .map(|number| {
+                let candidate_name = numbered_name(name, number);
+                if folder.is_empty() { candidate_name } else { format!("{folder}/{candidate_name}") }
+            })
+            .collect();
+        let path = self.upload_to_first_free(target.user_id, &candidates, reader, size, UploadOptions::default(), progress).await?;
         let share = ShareToConversation {
             share_type: 10,
             share_with: target.token,
@@ -66,7 +151,19 @@ impl Client {
         Ok(Attached { path, name: final_name })
     }
 
-    async fn attach_via_draft(&self, target: &AttachTarget<'_>, name: &str, bytes: Vec<u8>, meta: &AttachmentMeta) -> Result<Attached> {
+    async fn attach_via_draft<R, P>(
+        &self,
+        target: &AttachTarget<'_>,
+        name: &str,
+        reader: R,
+        size: u64,
+        meta: &AttachmentMeta,
+        progress: P,
+    ) -> Result<Attached>
+    where
+        R: AsyncRead + Unpin + Send,
+        P: FnMut(Transfer) + Send,
+    {
         let probe = self
             .request(reqwest::Method::POST, &format!("{CHAT_BASE}/chat/{}/attachment/folder", target.token))?
             .json(&serde_json::json!({ "fileNames": [name] }));
@@ -75,7 +172,8 @@ impl Client {
         let extension = name.rsplit_once('.').map(|(_, extension)| format!(".{extension}")).unwrap_or_default();
         let folder = draft.folder.trim_matches('/');
         let temporary = format!("{folder}/{}{extension}", meta.reference_id);
-        self.put_file(target.user_id, &temporary, bytes, true).await?;
+        let options = UploadOptions { overwrite: true, ..UploadOptions::default() };
+        self.upload_to_first_free(target.user_id, std::slice::from_ref(&temporary), reader, size, options, progress).await?;
         let post = self
             .request(reqwest::Method::POST, &format!("{CHAT_BASE}/chat/{}/attachment", target.token))?
             .json(&serde_json::json!({
@@ -92,6 +190,163 @@ impl Client {
             .find_map(|rename| rename.get(name).cloned())
             .unwrap_or_else(|| name.to_string());
         Ok(Attached { path: temporary, name: final_name })
+    }
+
+    /// Uploads a file from a stream of `size` bytes into the account's files, chunked when it is larger than
+    /// `options.chunk_size`. Without `options.overwrite`, a taken path is refused (412).
+    pub async fn upload_file<R, P>(&self, user_id: &str, path: &str, reader: R, size: u64, options: UploadOptions, progress: P) -> Result<()>
+    where
+        R: AsyncRead + Unpin + Send,
+        P: FnMut(Transfer) + Send,
+    {
+        self.upload_to_first_free(user_id, &[path.to_string()], reader, size, options, progress).await.map(|_| ())
+    }
+
+    /// Uploads to the first of `candidates` that is free (or to the first, overwriting), and answers which. The
+    /// stream is read once: a small file is held while names are tried, a large one waits in its upload folder.
+    async fn upload_to_first_free<R, P>(
+        &self,
+        user_id: &str,
+        candidates: &[String],
+        mut reader: R,
+        size: u64,
+        options: UploadOptions,
+        mut progress: P,
+    ) -> Result<String>
+    where
+        R: AsyncRead + Unpin + Send,
+        P: FnMut(Transfer) + Send,
+    {
+        let options = options.within(None);
+        let total = Some(size);
+        progress(Transfer { done: 0, total });
+        if size <= options.chunk_size {
+            let mut bytes = Vec::with_capacity(size as usize);
+            (&mut reader).take(size).read_to_end(&mut bytes).await.map_err(|source| Error::Local { what: "reading the file", source })?;
+            check_length(bytes.len() as u64, size)?;
+            check_drained(&mut reader, size).await?;
+            for candidate in candidates {
+                match self.put_file(user_id, candidate, bytes.clone(), options.overwrite).await {
+                    Ok(()) => {
+                        progress(Transfer { done: size, total });
+                        return Ok(candidate.clone());
+                    }
+                    Err(Error::Status { status: 412, .. }) if !options.overwrite => continue,
+                    Err(error) => return Err(error),
+                }
+            }
+            return Err(Error::Status { what: "uploading", status: 412, message: Some("every name is taken".into()) });
+        }
+        let chunks = size.div_ceil(options.chunk_size);
+        if chunks > MAX_CHUNKS {
+            return Err(Error::Local {
+                what: "uploading",
+                source: std::io::Error::other(format!("{size} bytes need more than {MAX_CHUNKS} chunks")),
+            });
+        }
+        let first = candidates.first().ok_or(Error::Address("no path to upload to".into()))?;
+        let upload = self.upload_folder_url(user_id)?;
+        let destination = self.dav_url(user_id, first)?;
+        let outcome = self.upload_chunks(&upload, &destination, &mut reader, size, options.chunk_size, &mut progress).await;
+        if let Err(error) = outcome {
+            self.abort_upload(&upload).await;
+            return Err(error);
+        }
+        for candidate in candidates {
+            let destination = self.dav_url(user_id, candidate)?;
+            let mut chunk_file = upload.clone();
+            chunk_file.path_segments_mut().map_err(|_| Error::Address(upload.to_string()))?.push(".file");
+            let mut request = self
+                .request_url(reqwest::Method::from_bytes(b"MOVE").expect("a method"), chunk_file)
+                .timeout(UPLOAD_TIMEOUT)
+                .header("Destination", destination.as_str())
+                .header("OC-Total-Length", size.to_string());
+            if !options.overwrite {
+                request = request.header("Overwrite", "F");
+            }
+            let status = request.send().await?.status().as_u16();
+            match status {
+                200..=299 => return Ok(candidate.clone()),
+                412 if !options.overwrite => continue,
+                401 => {
+                    self.abort_upload(&upload).await;
+                    return Err(Error::Unauthorized { what: "uploading" });
+                }
+                status => {
+                    self.abort_upload(&upload).await;
+                    return Err(Error::Status { what: "assembling the upload", status, message: None });
+                }
+            }
+        }
+        self.abort_upload(&upload).await;
+        Err(Error::Status { what: "uploading", status: 412, message: Some("every name is taken".into()) })
+    }
+
+    /// Makes the upload folder and sends the chunks into it, numbered from 1.
+    async fn upload_chunks<R, P>(
+        &self,
+        upload: &url::Url,
+        destination: &url::Url,
+        reader: &mut R,
+        size: u64,
+        chunk_size: u64,
+        progress: &mut P,
+    ) -> Result<()>
+    where
+        R: AsyncRead + Unpin + Send,
+        P: FnMut(Transfer) + Send,
+    {
+        let response = self
+            .request_url(reqwest::Method::from_bytes(b"MKCOL").expect("a method"), upload.clone())
+            .header("Destination", destination.as_str())
+            .send()
+            .await?;
+        match response.status().as_u16() {
+            200..=299 => {}
+            401 => return Err(Error::Unauthorized { what: "uploading" }),
+            status => return Err(Error::Status { what: "starting a chunked upload", status, message: None }),
+        }
+        let mut sent = 0u64;
+        let mut number = 0u32;
+        while sent < size {
+            number += 1;
+            let length = chunk_size.min(size - sent);
+            let mut chunk = Vec::with_capacity(length as usize);
+            (&mut *reader).take(length).read_to_end(&mut chunk).await.map_err(|source| Error::Local { what: "reading the file", source })?;
+            if chunk.len() as u64 != length {
+                return check_length(sent + chunk.len() as u64, size);
+            }
+            let mut chunk_url = upload.clone();
+            chunk_url.path_segments_mut().map_err(|_| Error::Address(upload.to_string()))?.push(&format!("{number:05}"));
+            let response = self
+                .request_url(reqwest::Method::PUT, chunk_url)
+                .timeout(UPLOAD_TIMEOUT)
+                .header("Destination", destination.as_str())
+                .header("OC-Total-Length", size.to_string())
+                .body(chunk)
+                .send()
+                .await?;
+            match response.status().as_u16() {
+                200..=299 => {}
+                401 => return Err(Error::Unauthorized { what: "uploading" }),
+                status => return Err(Error::Status { what: "uploading a chunk", status, message: None }),
+            }
+            sent += length;
+            progress(Transfer { done: sent, total: Some(size) });
+        }
+        check_drained(reader, size).await
+    }
+
+    /// Drops an unfinished upload's folder, so its chunks do not wait on the server for the clean-up job.
+    async fn abort_upload(&self, upload: &url::Url) {
+        let _ = self.request_url(reqwest::Method::DELETE, upload.clone()).send().await;
+    }
+
+    fn upload_folder_url(&self, user_id: &str) -> Result<url::Url> {
+        static COUNTER: AtomicU64 = AtomicU64::new(0);
+        let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|elapsed| elapsed.as_nanos()).unwrap_or(0);
+        let id = format!("vox-nubis-{nanos:x}-{:x}-{:x}", std::process::id(), COUNTER.fetch_add(1, Ordering::Relaxed));
+        self.endpoint(&format!("remote.php/dav/uploads/{}/{id}", encode_segment(user_id)))
     }
 
     /// Makes a folder (and its parents) in the account's files; one that exists is fine.
@@ -139,6 +394,37 @@ impl Client {
         }
     }
 
+    /// Downloads a file into a stream, a chunk at a time, reporting progress (the total when the server says it).
+    /// Answers the bytes written. Fails if the server sends nothing for [`STALL_TIMEOUT`].
+    pub async fn download_to<W, P>(&self, user_id: &str, path: &str, writer: &mut W, mut progress: P) -> Result<u64>
+    where
+        W: AsyncWrite + Unpin + Send,
+        P: FnMut(Transfer) + Send,
+    {
+        let url = self.dav_url(user_id, path)?;
+        let mut response = self.request_url(reqwest::Method::GET, url).timeout(STREAM_DEADLINE).send().await?;
+        match response.status().as_u16() {
+            200..=299 => {}
+            401 => return Err(Error::Unauthorized { what: "downloading" }),
+            status => return Err(Error::Status { what: "downloading", status, message: None }),
+        }
+        let total = response.content_length();
+        let mut done = 0u64;
+        progress(Transfer { done, total });
+        loop {
+            let next = tokio::time::timeout(STALL_TIMEOUT, response.chunk()).await.map_err(|_| Error::Local {
+                what: "downloading",
+                source: std::io::Error::new(std::io::ErrorKind::TimedOut, "the server stopped sending"),
+            })?;
+            let Some(chunk) = next? else { break };
+            writer.write_all(&chunk).await.map_err(|source| Error::Local { what: "writing the download", source })?;
+            done += chunk.len() as u64;
+            progress(Transfer { done, total });
+        }
+        writer.flush().await.map_err(|source| Error::Local { what: "writing the download", source })?;
+        Ok(done)
+    }
+
     /// A file's preview, by its id, fitted inside `width` by `height` with its aspect kept: a PNG or JPEG.
     pub async fn file_preview(&self, file_id: &str, width: u32, height: u32) -> Result<Vec<u8>> {
         let request = self
@@ -170,8 +456,29 @@ impl Client {
     }
 }
 
-/// How long an upload or a download may take. Large files need chunked uploads, to come (ROADMAP.md, M1).
-const UPLOAD_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(600);
+/// How long one upload request (a whole small file, or one chunk) or a download into memory may take.
+const UPLOAD_TIMEOUT: Duration = Duration::from_secs(600);
+
+/// A stream that holds more than it was said to is a mistake too: the file would be cut short.
+async fn check_drained<R: AsyncRead + Unpin + Send>(reader: &mut R, size: u64) -> Result<()> {
+    let mut extra = [0u8; 1];
+    let more = reader.read(&mut extra).await.map_err(|source| Error::Local { what: "reading the file", source })?;
+    if more > 0 {
+        return check_length(size + 1, size);
+    }
+    Ok(())
+}
+
+/// A stream that held fewer or more bytes than it was said to.
+fn check_length(read: u64, expected: u64) -> Result<()> {
+    if read == expected {
+        return Ok(());
+    }
+    Err(Error::Local {
+        what: "reading the file",
+        source: std::io::Error::new(std::io::ErrorKind::UnexpectedEof, format!("it holds {read} bytes or more, not the {expected} said")),
+    })
+}
 
 /// A path segment, percent-encoded for a URL.
 fn encode_segment(segment: &str) -> String {
@@ -207,11 +514,28 @@ pub struct AttachmentMeta {
     pub caption: Option<String>,
     pub reply_to: Option<i64>,
     pub silent: bool,
-    /// `voice-message` for a voice message; `None` for an ordinary file.
+    /// `voice-message` for a voice message ([`AttachmentMeta::voice_message`]); `None` for an ordinary file.
     pub message_type: Option<String>,
+    /// Posts it into a thread (capability `threads`).
+    pub thread_id: Option<i64>,
+    /// Starts a thread with it, under this title (capability `threads`).
+    pub thread_title: Option<String>,
 }
 
+/// The message type of a voice message (capability `voice-message-sharing`): Talk shows it as a player, and lists
+/// it under the `voice` shared items.
+pub const VOICE_MESSAGE: &str = "voice-message";
+
+/// The only types Talk takes as a voice message (by the file's type, which Nextcloud reads from its name: `.mp3`,
+/// `.wav`). Anything else is posted as an ordinary file, without a word.
+pub const VOICE_MESSAGE_TYPES: [&str; 2] = ["audio/mpeg", "audio/wav"];
+
 impl AttachmentMeta {
+    /// A voice message: a recording in one of [`VOICE_MESSAGE_TYPES`], shown as a player rather than a file.
+    pub fn voice_message(reference_id: &str) -> Self {
+        AttachmentMeta { reference_id: reference_id.to_string(), message_type: Some(VOICE_MESSAGE.into()), ..Default::default() }
+    }
+
     fn talk_meta_data(&self) -> String {
         #[derive(Serialize)]
         #[serde(rename_all = "camelCase")]
@@ -224,12 +548,18 @@ impl AttachmentMeta {
             reply_to: Option<i64>,
             #[serde(skip_serializing_if = "std::ops::Not::not")]
             silent: bool,
+            #[serde(skip_serializing_if = "Option::is_none")]
+            thread_id: Option<i64>,
+            #[serde(skip_serializing_if = "Option::is_none")]
+            thread_title: Option<&'a str>,
         }
         serde_json::to_string(&TalkMetaData {
             message_type: self.message_type.as_deref(),
             caption: self.caption.as_deref().filter(|caption| !caption.is_empty()),
             reply_to: self.reply_to,
             silent: self.silent,
+            thread_id: self.thread_id,
+            thread_title: self.thread_title.as_deref().filter(|title| !title.is_empty()),
         })
         .expect("serialisable")
     }
@@ -302,6 +632,28 @@ mod tests {
         let meta = AttachmentMeta { reference_id: "r".into(), caption: Some("Look".into()), reply_to: Some(5), ..Default::default() };
         assert_eq!(meta.talk_meta_data(), r#"{"caption":"Look","replyTo":5}"#);
         assert_eq!(AttachmentMeta::default().talk_meta_data(), "{}");
+    }
+
+    #[test]
+    fn voice_messages_and_threads_travel_in_the_meta_data() {
+        let voice = AttachmentMeta { thread_id: Some(146), ..AttachmentMeta::voice_message("r") };
+        assert_eq!(voice.talk_meta_data(), r#"{"messageType":"voice-message","threadId":146}"#);
+    }
+
+    #[test]
+    fn chunk_sizes_stay_within_the_server_and_nextcloud() {
+        assert_eq!(UploadOptions::default().within(Some(100 * 1024 * 1024)).chunk_size, DEFAULT_CHUNK_SIZE);
+        assert_eq!(UploadOptions::default().within(Some(6 * 1024 * 1024)).chunk_size, 6 * 1024 * 1024);
+        assert_eq!(UploadOptions::default().within(Some(1024)).chunk_size, MIN_CHUNK_SIZE);
+        assert_eq!(UploadOptions::default().within(None).chunk_size, DEFAULT_CHUNK_SIZE);
+    }
+
+    #[test]
+    fn upload_folders_are_unique() {
+        let client = Client::new("https://example.com/nc", "test").unwrap();
+        let first = client.upload_folder_url("alice@example.com").unwrap();
+        assert!(first.as_str().starts_with("https://example.com/nc/remote.php/dav/uploads/alice%40example.com/vox-nubis-"));
+        assert_ne!(first, client.upload_folder_url("alice@example.com").unwrap());
     }
 
     #[test]

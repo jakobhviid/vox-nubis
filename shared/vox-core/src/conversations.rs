@@ -37,6 +37,11 @@ impl ConversationList {
         }
     }
 
+    /// The next list is a full one (after leaving a conversation, say, which an incremental list would miss).
+    pub fn force_full_refresh(&mut self) {
+        self.last_full = None;
+    }
+
     pub fn needs_full_refresh(&self, now: i64) -> bool {
         self.last_full.is_none_or(|last| now - last >= FULL_REFRESH_EVERY)
     }

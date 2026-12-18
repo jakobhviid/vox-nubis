@@ -1,0 +1,557 @@
+//! The call window (DESIGN.md, "The call window"): a tile per participant and the controls, beside the chat.
+//!
+//! The call itself is `vox-call`'s; the microphone, speakers and camera are GStreamer's (`vox_linux::media`), on a
+//! thread of their own that moves 10 ms frames between them and the call, so the window never carries audio.
+
+use crate::tasks;
+use crate::window::{Session, Window};
+use adw::prelude::*;
+use gtk::glib;
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::rc::Rc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
+use std::time::Duration;
+use vox_call::audio::Processing;
+use vox_call::call::{Call, CallEvent, CallOptions, Participant};
+use vox_call::controller::PeerKey;
+use vox_core::talk_api::conversations::Conversation;
+
+struct Tile {
+    frame: gtk::Box,
+    picture: gtk::Picture,
+    avatar: adw::Avatar,
+    name: gtk::Label,
+    muted: gtk::Image,
+    hand: gtk::Label,
+}
+
+pub struct CallWindow {
+    window: adw::Window,
+    grid: gtk::FlowBox,
+    status: gtk::Label,
+    call: RefCell<Option<Arc<Call>>>,
+    tiles: RefCell<HashMap<String, Tile>>,
+    own_tile: Tile,
+    running: Arc<AtomicBool>,
+    open: std::cell::Cell<bool>,
+    last_frame: RefCell<HashMap<String, std::time::Instant>>,
+    /// The screen being shared, and whether its frames still flow.
+    screen: RefCell<Option<(vox_linux::media::ScreenShare, Arc<AtomicBool>)>>,
+    title: adw::WindowTitle,
+    camera_on: Arc<AtomicBool>,
+    mute_button: gtk::ToggleButton,
+    /// When the first connection came up: the call's length counts from there.
+    connected_at: std::cell::Cell<Option<std::time::Instant>>,
+}
+
+fn processing(name: &str) -> Processing {
+    match name {
+        "webrtc" => Processing::WebRtc,
+        "platform" => Processing::Platform,
+        _ => Processing::RnNoise,
+    }
+}
+
+fn tile(name: &str, avatar_name: &str) -> Tile {
+    let picture = gtk::Picture::builder().content_fit(gtk::ContentFit::Cover).visible(false).hexpand(true).vexpand(true).build();
+    let avatar = adw::Avatar::new(96, Some(avatar_name), true);
+    avatar.set_valign(gtk::Align::Center);
+    avatar.set_vexpand(true);
+    let label = gtk::Label::builder().label(name).ellipsize(gtk::pango::EllipsizeMode::End).build();
+    let muted = gtk::Image::builder().icon_name("microphone-disabled-symbolic").visible(false).build();
+    let hand = gtk::Label::builder().label("✋").visible(false).build();
+    let bar = gtk::Box::builder().spacing(6).margin_start(10).margin_end(10).margin_bottom(8).build();
+    bar.append(&muted);
+    bar.append(&label);
+    bar.append(&hand);
+    let overlay = gtk::Overlay::new();
+    let stack = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    stack.append(&avatar);
+    stack.append(&picture);
+    overlay.set_child(Some(&stack));
+    bar.set_valign(gtk::Align::End);
+    overlay.add_overlay(&bar);
+    let frame = gtk::Box::builder().css_classes(["call-tile"]).width_request(320).height_request(200).build();
+    frame.set_overflow(gtk::Overflow::Hidden);
+    frame.append(&overlay);
+    overlay.set_hexpand(true);
+    Tile { frame, picture, avatar, name: label, muted, hand }
+}
+
+impl CallWindow {
+    pub fn start(parent: &Rc<Window>, session: Session, conversation: Conversation, video: bool) -> Rc<Self> {
+        let window = adw::Window::builder().title(format!("Call: {}", conversation.display_name)).default_width(900).default_height(620).build();
+        if let Some(app) = parent.window.application() {
+            window.set_application(Some(&app));
+        }
+        let grid = gtk::FlowBox::builder().selection_mode(gtk::SelectionMode::None).homogeneous(true).min_children_per_line(1).max_children_per_line(4).row_spacing(8).column_spacing(8).margin_start(12).margin_end(12).margin_top(12).build();
+        let status = gtk::Label::builder().label("Joining…").css_classes(["dim-label"]).build();
+        let own_tile = tile(&format!("{} (you)", session.account.display_name), &session.account.display_name);
+        grid.append(&own_tile.frame);
+        let this = Rc::new(CallWindow {
+            window,
+            grid,
+            status,
+            call: RefCell::new(None),
+            tiles: RefCell::new(HashMap::new()),
+            own_tile,
+            running: Arc::new(AtomicBool::new(true)),
+            open: std::cell::Cell::new(true),
+            last_frame: RefCell::new(HashMap::new()),
+            screen: RefCell::new(None),
+            title: adw::WindowTitle::new(&conversation.display_name, "Joining"),
+            camera_on: Arc::new(AtomicBool::new(video)),
+            mute_button: gtk::ToggleButton::builder().icon_name("audio-input-microphone-symbolic").tooltip_text("Mute").css_classes(["circular"]).build(),
+            connected_at: std::cell::Cell::new(None),
+        });
+        this.build(video);
+        this.window.present();
+        let settings = parent.store.settings();
+        let chosen = |name: &str| (!name.is_empty()).then(|| name.to_string());
+        let devices = (chosen(&settings.microphone), chosen(&settings.speakers), chosen(&settings.camera));
+        let options = CallOptions {
+            audio: true,
+            video,
+            nick: session.account.display_name.clone(),
+            silent: false,
+            processing: processing(&settings.noise_suppression),
+            ..Default::default()
+        };
+        // A Nextcloud session of the call's own (talk-api, `Client::fresh_session`).
+        let client = session.client.fresh_session();
+        let token = conversation.token.clone();
+        let (events_tx, events_rx) = async_channel::unbounded::<CallEvent>();
+        tasks::run(async move {
+            let (call, mut events) = Call::start(client, &token, options).await.map_err(|error| error.to_string())?;
+            tasks::runtime().spawn(async move {
+                while let Some(event) = events.recv().await {
+                    if events_tx.send(event).await.is_err() {
+                        break;
+                    }
+                }
+            });
+            Ok::<_, String>(Arc::new(call))
+        }, glib::clone!(
+            #[weak]
+            this,
+            move |result| match result {
+                Ok(call) => {
+                    // Closed while joining: leave at once rather than stay in the call unseen.
+                    if !this.open.get() {
+                        call.leave(false);
+                        return;
+                    }
+                    *this.call.borrow_mut() = Some(call.clone());
+                    this.start_media(call, video, devices);
+                }
+                Err(error) => {
+                    this.status.set_label(&format!("Could not join: {error}"));
+                }
+            }
+        ));
+        // Looked up per event, so the loop does not keep a closed window alive.
+        let weak = Rc::downgrade(&this);
+        glib::spawn_future_local(async move {
+            while let Ok(event) = events_rx.recv().await {
+                let Some(this) = weak.upgrade() else { break };
+                this.on_event(event);
+            }
+        });
+        this
+    }
+
+    pub fn is_open(&self) -> bool {
+        self.open.get()
+    }
+
+    pub fn present(&self) {
+        self.window.present();
+    }
+
+    /// Leaves the call (on Quit), as closing the window does.
+    pub fn leave(&self) {
+        self.open.set(false);
+        self.running.store(false, Ordering::Relaxed);
+        self.stop_screen_share();
+        if let Some(call) = self.call.borrow().as_ref() {
+            call.leave(false);
+        }
+    }
+
+    fn build(self: &Rc<Self>, video: bool) {
+        let mute = self.mute_button.clone();
+        mute.connect_toggled(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |button| {
+                let muted = button.is_active();
+                button.set_icon_name(if muted { "microphone-disabled-symbolic" } else { "audio-input-microphone-symbolic" });
+                this.own_tile.muted.set_visible(muted);
+                if let Some(call) = this.call.borrow().as_ref() {
+                    call.set_muted(muted);
+                }
+            }
+        ));
+        let camera = gtk::ToggleButton::builder().icon_name(if video { "camera-video-symbolic" } else { "camera-disabled-symbolic" }).active(video).tooltip_text("Camera").css_classes(["circular"]).sensitive(video).build();
+        camera.connect_toggled(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |button| {
+                let on = button.is_active();
+                button.set_icon_name(if on { "camera-video-symbolic" } else { "camera-disabled-symbolic" });
+                this.camera_on.store(on, Ordering::Relaxed);
+                this.own_tile.picture.set_visible(on);
+                this.own_tile.avatar.set_visible(!on);
+                if let Some(call) = this.call.borrow().as_ref() {
+                    call.set_camera(on);
+                }
+            }
+        ));
+        let hand = gtk::ToggleButton::builder().label("✋").tooltip_text("Raise Hand").css_classes(["circular"]).build();
+        hand.connect_toggled(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |button| {
+                this.own_tile.hand.set_visible(button.is_active());
+                if let Some(call) = this.call.borrow().as_ref() {
+                    call.raise_hand(button.is_active());
+                }
+            }
+        ));
+        let share = gtk::ToggleButton::builder().icon_name("video-display-symbolic").tooltip_text("Share Screen").css_classes(["circular"]).build();
+        share.connect_toggled(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |button| {
+                if button.is_active() {
+                    this.start_screen_share(button);
+                } else {
+                    this.stop_screen_share();
+                }
+            }
+        ));
+        let reactions = gtk::Box::new(gtk::Orientation::Horizontal, 2);
+        for emoji in ["👍", "❤️", "😂", "👏", "🎉"] {
+            let button = gtk::Button::builder().label(emoji).css_classes(["flat"]).build();
+            button.connect_clicked(glib::clone!(
+                #[weak(rename_to = this)]
+                self,
+                move |_| {
+                    if let Some(call) = this.call.borrow().as_ref() {
+                        call.send_reaction(emoji);
+                    }
+                }
+            ));
+            reactions.append(&button);
+        }
+        let react = gtk::MenuButton::builder().icon_name("face-smile-symbolic").tooltip_text("React").popover(&gtk::Popover::builder().child(&reactions).build()).css_classes(["circular"]).build();
+        let leave = gtk::Button::builder().icon_name("call-stop-symbolic").tooltip_text("Leave Call").css_classes(["circular", "destructive-action"]).build();
+        leave.connect_clicked(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |_| this.window.close()
+        ));
+        let controls = gtk::Box::builder().spacing(12).halign(gtk::Align::Center).margin_top(12).margin_bottom(12).build();
+        for control in [mute.upcast_ref::<gtk::Widget>(), camera.upcast_ref(), share.upcast_ref(), hand.upcast_ref(), react.upcast_ref(), leave.upcast_ref()] {
+            control.set_size_request(48, 48);
+            controls.append(control);
+        }
+        let column = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        let scrolled = gtk::ScrolledWindow::builder().child(&self.grid).vexpand(true).build();
+        column.append(&scrolled);
+        column.append(&self.status);
+        column.append(&controls);
+        let view = adw::ToolbarView::new();
+        view.add_top_bar(&adw::HeaderBar::builder().title_widget(&self.title).build());
+        view.set_content(Some(&column));
+        self.window.set_content(Some(&view));
+        glib::timeout_add_seconds_local(1, glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            #[upgrade_or]
+            glib::ControlFlow::Break,
+            move || {
+                if let Some(since) = this.connected_at.get() {
+                    let seconds = since.elapsed().as_secs();
+                    let length = if seconds >= 3600 { format!("{}:{:02}:{:02}", seconds / 3600, seconds / 60 % 60, seconds % 60) } else { format!("{}:{:02}", seconds / 60, seconds % 60) };
+                    this.title.set_subtitle(&length);
+                }
+                glib::ControlFlow::Continue
+            }
+        ));
+        self.window.connect_close_request(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            #[upgrade_or]
+            glib::Propagation::Proceed,
+            move |_| {
+                this.open.set(false);
+                this.running.store(false, Ordering::Relaxed);
+                this.stop_screen_share();
+                if let Some(call) = this.call.borrow().as_ref() {
+                    call.leave(false);
+                }
+                glib::Propagation::Proceed
+            }
+        ));
+    }
+
+    /// The media thread: microphone frames to the call, mixed speaker frames back, and the camera.
+    fn start_media(self: &Rc<Self>, call: Arc<Call>, video: bool, devices: (Option<String>, Option<String>, Option<String>)) {
+        let (microphone_device, speakers_device, camera_device) = devices;
+        let running = self.running.clone();
+        let audio_call = call.clone();
+        let (problem_tx, problem_rx) = async_channel::unbounded::<String>();
+        let audio_problem = problem_tx.clone();
+        std::thread::spawn(move || {
+            let runtime = tasks::runtime();
+            let microphone = vox_linux::media::microphone_from(std::env::var("VOX_NUBIS_MICROPHONE").ok().as_deref(), microphone_device.as_deref());
+            let speaker = vox_linux::media::Speaker::start_on(std::env::var("VOX_NUBIS_SPEAKER").ok().as_deref(), speakers_device.as_deref());
+            let (_capture, frames) = match microphone {
+                Ok((running, frames)) => (Some(running), Some(frames)),
+                Err(error) => {
+                    let _ = audio_problem.send_blocking(format!("No microphone: {error}"));
+                    (None, None)
+                }
+            };
+            let mut speaker = match speaker {
+                Ok(speaker) => Some(speaker),
+                Err(error) => {
+                    let _ = audio_problem.send_blocking(format!("No speakers: {error}"));
+                    None
+                }
+            };
+            while running.load(Ordering::Relaxed) {
+                // The microphone sets the pace; without one, a 10 ms clock does.
+                match &frames {
+                    Some(frames) => match frames.recv_timeout(Duration::from_millis(50)) {
+                        Ok(frame) => {
+                            let _ = runtime.block_on(audio_call.push_microphone(&frame));
+                        }
+                        Err(_) => continue,
+                    },
+                    None => std::thread::sleep(Duration::from_millis(10)),
+                }
+                let played = runtime.block_on(audio_call.pull_speaker());
+                if let Some(speaker) = speaker.as_mut() {
+                    let _ = speaker.push(&played);
+                }
+            }
+        });
+        if video {
+            let running = self.running.clone();
+            let camera_on = self.camera_on.clone();
+            let (own_tx, own_rx) = async_channel::bounded::<vox_linux::media::CameraFrame>(1);
+            std::thread::spawn(move || {
+                let runtime = tasks::runtime();
+                let source = std::env::var("VOX_NUBIS_CAMERA").ok();
+                // The camera runs only while it is on: turned off, its capture stops and its light goes out
+                // (PRINCIPLES.md, 6).
+                let mut capture: Option<(vox_linux::media::Running, std::sync::mpsc::Receiver<vox_linux::media::CameraFrame>)> = None;
+                while running.load(Ordering::Relaxed) {
+                    if !camera_on.load(Ordering::Relaxed) {
+                        capture = None;
+                        std::thread::sleep(Duration::from_millis(200));
+                        continue;
+                    }
+                    if capture.is_none() {
+                        match vox_linux::media::camera_from(source.as_deref(), camera_device.as_deref(), 640, 360) {
+                            Ok(camera) => capture = Some(camera),
+                            Err(error) => {
+                                let _ = problem_tx.send_blocking(format!("No camera: {error}"));
+                                return;
+                            }
+                        }
+                    }
+                    let Some((_, frames)) = &capture else { continue };
+                    let Ok(frame) = frames.recv_timeout(Duration::from_millis(200)) else { continue };
+                    if let Ok(picture) = vox_call::video::I420Frame::new(frame.width, frame.height, frame.data.clone()) {
+                        let _ = runtime.block_on(call.push_camera(&picture));
+                    }
+                    let _ = own_tx.try_send(frame);
+                }
+            });
+            self.own_tile.picture.set_visible(true);
+            let weak = Rc::downgrade(self);
+            glib::spawn_future_local(async move {
+                while let Ok(frame) = own_rx.recv().await {
+                    let Some(this) = weak.upgrade() else { break };
+                    let rgb = vox_linux::media::i420_to_rgb(frame.width, frame.height, &frame.data);
+                    this.own_tile.picture.set_paintable(Some(&crate::util::rgb_texture(frame.width, frame.height, rgb)));
+                    this.own_tile.avatar.set_visible(false);
+                }
+            });
+        }
+        let weak = Rc::downgrade(self);
+        glib::spawn_future_local(async move {
+            while let Ok(problem) = problem_rx.recv().await {
+                let Some(this) = weak.upgrade() else { break };
+                this.status.set_label(&problem);
+            }
+        });
+    }
+
+    /// Asks GNOME which screen or window to share (its own chooser), then sends it as the call's screen stream.
+    fn start_screen_share(self: &Rc<Self>, button: &gtk::ToggleButton) {
+        tasks::run(vox_linux::media::choose_screen(), glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            #[weak]
+            button,
+            move |result| {
+                let share = match result {
+                    // Chosen after the window closed: dropped, which ends the portal's session.
+                    Ok(_) if !this.open.get() => return,
+                    Ok(share) => share,
+                    Err(error) => {
+                        this.status.set_label(&format!("Screen sharing: {error}"));
+                        button.set_active(false);
+                        return;
+                    }
+                };
+                let Some(call) = this.call.borrow().clone() else { return };
+                let frames = match vox_linux::media::screen_frames(&share, 1280, 720) {
+                    Ok(frames) => frames,
+                    Err(error) => {
+                        this.status.set_label(&format!("Screen sharing: {error}"));
+                        button.set_active(false);
+                        return;
+                    }
+                };
+                call.set_screen_share(true);
+                let flowing = Arc::new(AtomicBool::new(true));
+                let running = flowing.clone();
+                std::thread::spawn(move || {
+                    let (_capture, frames) = frames;
+                    let runtime = tasks::runtime();
+                    while running.load(Ordering::Relaxed) {
+                        let Ok(frame) = frames.recv_timeout(Duration::from_millis(200)) else { continue };
+                        if let Ok(picture) = vox_call::video::I420Frame::new(frame.width, frame.height, frame.data) {
+                            let _ = runtime.block_on(call.push_screen(&picture));
+                        }
+                    }
+                });
+                *this.screen.borrow_mut() = Some((share, flowing));
+                this.status.set_label("Sharing your screen");
+            }
+        ));
+    }
+
+    fn stop_screen_share(&self) {
+        if let Some((share, flowing)) = self.screen.borrow_mut().take() {
+            flowing.store(false, Ordering::Relaxed);
+            drop(share);
+        }
+        if let Some(call) = self.call.borrow().as_ref() {
+            call.set_screen_share(false);
+        }
+        self.status.set_label("");
+    }
+
+    fn on_event(self: &Rc<Self>, event: CallEvent) {
+        match event {
+            CallEvent::Joined { .. } => self.status.set_label("Waiting for others to join"),
+            CallEvent::Participants(participants) => self.update_tiles(participants),
+            CallEvent::Connected(_) => {
+                self.status.set_label("");
+                if self.connected_at.get().is_none() {
+                    self.connected_at.set(Some(std::time::Instant::now()));
+                }
+            }
+            CallEvent::Speaking(speaking) => {
+                if speaking {
+                    self.own_tile.frame.add_css_class("speaking");
+                } else {
+                    self.own_tile.frame.remove_css_class("speaking");
+                }
+            }
+            CallEvent::RemoteSpeaking { session_id, speaking } => {
+                if let Some(tile) = self.tiles.borrow().get(&session_id) {
+                    if speaking {
+                        tile.frame.add_css_class("speaking");
+                    } else {
+                        tile.frame.remove_css_class("speaking");
+                    }
+                }
+            }
+            CallEvent::Reaction { from, emoji } => {
+                let name = self.tiles.borrow().get(&from).map(|tile| tile.name.label().to_string()).unwrap_or_default();
+                self.status.set_label(&format!("{name} {emoji}"));
+            }
+            CallEvent::ForceMuted => {
+                self.status.set_label("A moderator muted you");
+                // The button shows it; unmuting stays the person's choice.
+                self.mute_button.set_active(true);
+            }
+            CallEvent::VideoFrame { key, frame } => self.show_frame(&key, frame),
+            CallEvent::Ended { reason } => {
+                self.status.set_label(&format!("The call ended ({reason})"));
+                self.running.store(false, Ordering::Relaxed);
+                if reason != "left" {
+                    glib::timeout_add_seconds_local_once(2, glib::clone!(
+                        #[weak(rename_to = this)]
+                        self,
+                        move || this.window.close()
+                    ));
+                }
+            }
+            CallEvent::Warning(warning) => eprintln!("call: {warning}"),
+            _ => {}
+        }
+    }
+
+    fn update_tiles(self: &Rc<Self>, participants: Vec<Participant>) {
+        let mut tiles = self.tiles.borrow_mut();
+        let present: Vec<String> = participants.iter().map(|participant| participant.session_id.clone()).collect();
+        let gone: Vec<String> = tiles.keys().filter(|key| !present.contains(&key.trim_start_matches("screen:").to_string())).cloned().collect();
+        for session in gone {
+            if let Some(tile) = tiles.remove(&session) {
+                if let Some(child) = tile.frame.parent() {
+                    self.grid.remove(&child);
+                }
+            }
+        }
+        for participant in participants {
+            let name = participant.state.nick.clone().filter(|nick| !nick.is_empty()).unwrap_or_else(|| participant.user_id.clone());
+            let tile = tiles.entry(participant.session_id.clone()).or_insert_with(|| {
+                let tile = tile(&name, &name);
+                self.grid.append(&tile.frame);
+                tile
+            });
+            tile.name.set_label(&name);
+            tile.avatar.set_text(Some(&name));
+            tile.muted.set_visible(!participant.state.audio_on);
+            tile.hand.set_visible(participant.state.hand_raised);
+            if !participant.state.video_on {
+                tile.picture.set_visible(false);
+                tile.avatar.set_visible(true);
+            }
+        }
+    }
+
+    fn show_frame(self: &Rc<Self>, key: &PeerKey, frame: vox_call::video::I420Frame) {
+        // At most 20 pictures a second per tile: converting costs more than the eye gains past that.
+        let now = std::time::Instant::now();
+        let due = self.last_frame.borrow().get(&key.session).is_none_or(|last| now.duration_since(*last) >= Duration::from_millis(50));
+        if !due {
+            return;
+        }
+        self.last_frame.borrow_mut().insert(key.session.clone(), now);
+        // A screen share gets a tile of its own, beside the person's.
+        let tile_key = if key.room_type == "screen" { format!("screen:{}", key.session) } else { key.session.clone() };
+        if key.room_type == "screen" && !self.tiles.borrow().contains_key(&tile_key) {
+            let owner = self.tiles.borrow().get(&key.session).map(|tile| tile.name.label().to_string()).unwrap_or_default();
+            let screen = tile(&format!("{owner}'s screen"), &owner);
+            self.grid.append(&screen.frame);
+            self.tiles.borrow_mut().insert(tile_key.clone(), screen);
+        }
+        let tiles = self.tiles.borrow();
+        let Some(tile) = tiles.get(&tile_key) else { return };
+        let rgb = vox_linux::media::i420_to_rgb(frame.width, frame.height, &frame.data);
+        tile.picture.set_paintable(Some(&crate::util::rgb_texture(frame.width, frame.height, rgb)));
+        tile.picture.set_visible(true);
+        tile.avatar.set_visible(false);
+    }
+}

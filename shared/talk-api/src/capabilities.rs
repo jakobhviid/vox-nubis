@@ -94,6 +94,22 @@ impl TalkCapabilities {
     pub fn has(&self, feature: &str) -> bool {
         self.features.contains(feature)
     }
+
+    /// Talk's capabilities alone (the `spreed` object), as a conversation's own capabilities come; an empty object
+    /// or `[]` is none.
+    pub(crate) fn from_talk_json(value: serde_json::Value) -> std::result::Result<Option<Self>, String> {
+        let empty = match &value {
+            serde_json::Value::Object(map) => map.is_empty(),
+            serde_json::Value::Array(list) => list.is_empty(),
+            serde_json::Value::Null => true,
+            _ => false,
+        };
+        if empty {
+            return Ok(None);
+        }
+        let raw: RawTalk = serde_json::from_value(value).map_err(|error| error.to_string())?;
+        Ok(Some(TalkCapabilities::from(raw)))
+    }
 }
 
 /// `config => chat`.

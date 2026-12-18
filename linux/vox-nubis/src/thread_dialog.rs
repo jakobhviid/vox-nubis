@@ -1,0 +1,132 @@
+//! A conversation's threads (Talk's `threads`): the recent ones, and one thread's messages with a reply field.
+
+use crate::tasks;
+use adw::prelude::*;
+use gtk::glib;
+use std::rc::Rc;
+use vox_core::talk_api::chat::SendMessage;
+use vox_core::talk_api::Client;
+
+pub fn show(client: Client, token: String, parent: Option<gtk::Widget>) {
+    let dialog = adw::Dialog::builder().title("Threads").content_width(480).content_height(600).build();
+    let navigation = adw::NavigationView::new();
+    let list = gtk::ListBox::builder().css_classes(["boxed-list"]).selection_mode(gtk::SelectionMode::None).margin_start(12).margin_end(12).margin_top(12).margin_bottom(12).valign(gtk::Align::Start).build();
+    let view = adw::ToolbarView::new();
+    view.add_top_bar(&adw::HeaderBar::new());
+    view.set_content(Some(&gtk::ScrolledWindow::builder().child(&list).vexpand(true).build()));
+    navigation.push(&adw::NavigationPage::new(&view, "Threads"));
+    dialog.set_child(Some(&navigation));
+    dialog.present(parent.as_ref());
+
+    let state = Rc::new((client, token, navigation));
+    let (client, token) = (state.0.clone(), state.1.clone());
+    tasks::run(async move { client.recent_threads(&token, 50).await }, glib::clone!(
+        #[weak]
+        list,
+        #[strong]
+        state,
+        move |result| {
+            let threads = match result {
+                Ok(threads) => threads,
+                Err(error) => {
+                    list.append(&adw::ActionRow::builder().title(glib::markup_escape_text(&error.to_string())).build());
+                    return;
+                }
+            };
+            if threads.is_empty() {
+                list.append(&adw::ActionRow::builder().title("No threads yet").build());
+            }
+            for info in threads {
+                let thread = info.thread;
+                let replies = if thread.num_replies == 1 { "1 reply".to_string() } else { format!("{} replies", thread.num_replies) };
+                let row = adw::ActionRow::builder()
+                    .title(glib::markup_escape_text(&thread.title))
+                    .subtitle(format!("{replies} · {}", crate::util::short_time(thread.last_activity)))
+                    .activatable(true)
+                    .build();
+                row.add_suffix(&gtk::Image::from_icon_name("go-next-symbolic"));
+                let (id, title) = (thread.id, thread.title.clone());
+                row.connect_activated(glib::clone!(
+                    #[strong]
+                    state,
+                    move |_| open_thread(&state, id, &title)
+                ));
+                list.append(&row);
+            }
+        }
+    ));
+}
+
+type State = Rc<(Client, String, adw::NavigationView)>;
+
+fn open_thread(state: &State, thread_id: i64, title: &str) {
+    let messages = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(10).margin_start(12).margin_end(12).margin_top(12).build();
+    let entry = gtk::Entry::builder().placeholder_text("Reply in thread").hexpand(true).build();
+    let send = gtk::Button::builder().icon_name("paper-plane-symbolic").css_classes(["suggested-action", "circular"]).build();
+    let composer = gtk::Box::builder().spacing(6).margin_start(12).margin_end(12).margin_top(6).margin_bottom(12).build();
+    composer.append(&entry);
+    composer.append(&send);
+    let column = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    column.append(&gtk::ScrolledWindow::builder().child(&messages).vexpand(true).build());
+    column.append(&composer);
+    let view = adw::ToolbarView::new();
+    view.add_top_bar(&adw::HeaderBar::new());
+    view.set_content(Some(&column));
+    state.2.push(&adw::NavigationPage::new(&view, title));
+    load_thread(state, thread_id, &messages);
+    let submit = Rc::new(glib::clone!(
+        #[strong]
+        state,
+        #[weak]
+        entry,
+        #[weak]
+        messages,
+        move || {
+            let text = entry.text().trim().to_string();
+            if text.is_empty() {
+                return;
+            }
+            entry.set_text("");
+            let (client, token) = (state.0.clone(), state.1.clone());
+            let message = SendMessage { message: text, thread_id: Some(thread_id), reference_id: Some(vox_core::new_reference_id()), ..Default::default() };
+            tasks::run(async move { client.send_message(&token, &message).await }, glib::clone!(
+                #[strong]
+                state,
+                #[weak]
+                messages,
+                move |_| load_thread(&state, thread_id, &messages)
+            ));
+        }
+    ));
+    send.connect_clicked(glib::clone!(
+        #[strong]
+        submit,
+        move |_| submit()
+    ));
+    entry.connect_activate(move |_| submit());
+}
+
+fn load_thread(state: &State, thread_id: i64, messages: &gtk::Box) {
+    let (client, token) = (state.0.clone(), state.1.clone());
+    tasks::run(async move { client.thread_history(&token, thread_id, None, 100).await }, glib::clone!(
+        #[weak]
+        messages,
+        move |result| {
+            while let Some(child) = messages.first_child() {
+                messages.remove(&child);
+            }
+            let Ok(page) = result else { return };
+            // Oldest first, as a conversation reads.
+            for message in page.messages.iter().rev().filter(|message| message.is_visible() && !message.is_system()) {
+                let row = gtk::Box::new(gtk::Orientation::Vertical, 2);
+                let header = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+                header.append(&gtk::Label::builder().label(&message.actor_display_name).css_classes(["message-author"]).build());
+                header.append(&gtk::Label::builder().label(crate::util::clock(message.timestamp)).css_classes(["dim-label", "message-time"]).build());
+                row.append(&header);
+                let text = vox_core::talk_api::rich::plain_text(&message.message, &message.message_parameters);
+                row.append(&gtk::Label::builder().label(text).wrap(true).xalign(0.0).selectable(true).build());
+                messages.append(&row);
+            }
+        }
+    ));
+}

@@ -1,0 +1,215 @@
+//! The files Vox Nubis keeps, under the XDG folders (`$XDG_CONFIG_HOME/vox-nubis`, `$XDG_DATA_HOME/vox-nubis`):
+//! the account (never its credential, which is the keyring's), settings, drafts and the outbox per conversation, so
+//! nothing typed is lost through a crash (PRINCIPLES.md, 1). Files are written whole to a temporary name and renamed
+//! into place, so a crash mid-write leaves the old file.
+
+use serde::{de::DeserializeOwned, Deserialize, Serialize};
+use std::path::{Path, PathBuf};
+use vox_core::account::Account;
+use vox_core::drafts::{Draft, DraftStore};
+use vox_core::timeline::Outgoing;
+
+/// Where the files are: the real XDG folders, or a test's own.
+#[derive(Clone, Debug)]
+pub struct Store {
+    config: PathBuf,
+    data: PathBuf,
+    cache: PathBuf,
+}
+
+/// How many of a conversation's newest messages the cache keeps.
+pub const CACHED_MESSAGES: usize = 100;
+
+fn xdg(variable: &str, fallback: &str) -> PathBuf {
+    std::env::var_os(variable)
+        .map(PathBuf::from)
+        .filter(|path| path.is_absolute())
+        .unwrap_or_else(|| PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join(fallback))
+}
+
+/// The app's settings, as the Preferences show them.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Settings {
+    /// `rnnoise`, `webrtc` or `platform`.
+    pub noise_suppression: String,
+    pub notifications: bool,
+    pub send_typing: bool,
+    pub window_width: i32,
+    pub window_height: i32,
+    pub window_maximized: bool,
+    /// Closing the window keeps Vox Nubis running for notifications and calls.
+    pub run_in_background: bool,
+    /// Devices by name; empty for the system's default.
+    pub microphone: String,
+    pub speakers: String,
+    pub camera: String,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Self { noise_suppression: "rnnoise".into(), notifications: true, send_typing: true, window_width: 0, window_height: 0, window_maximized: false, run_in_background: false, microphone: String::new(), speakers: String::new(), camera: String::new() }
+    }
+}
+
+impl Store {
+    pub fn new() -> Self {
+        Self {
+            config: xdg("XDG_CONFIG_HOME", ".config").join("vox-nubis"),
+            data: xdg("XDG_DATA_HOME", ".local/share").join("vox-nubis"),
+            cache: xdg("XDG_CACHE_HOME", ".cache").join("vox-nubis"),
+        }
+    }
+
+    pub fn at(root: &Path) -> Self {
+        Self { config: root.join("config"), data: root.join("data"), cache: root.join("cache") }
+    }
+
+    fn read<T: DeserializeOwned>(path: &Path) -> Option<T> {
+        serde_json::from_slice(&std::fs::read(path).ok()?).ok()
+    }
+
+    /// Written whole to a temporary file and renamed into place; private to its owner (folders 0700, files 0600), as
+    /// drafts, the outbox and the cache hold message text.
+    fn write<T: Serialize>(path: &Path, value: &T) -> std::io::Result<()> {
+        use std::io::Write;
+        use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
+        if let Some(parent) = path.parent() {
+            std::fs::DirBuilder::new().recursive(true).mode(0o700).create(parent)?;
+            // A folder made before (by an earlier version) is made private too.
+            use std::os::unix::fs::PermissionsExt;
+            let _ = std::fs::set_permissions(parent, std::fs::Permissions::from_mode(0o700));
+        }
+        let temporary = path.with_extension("partial");
+        let _ = std::fs::remove_file(&temporary);
+        let mut file = std::fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(&temporary)?;
+        file.write_all(&serde_json::to_vec_pretty(value).expect("serialisable"))?;
+        std::fs::rename(temporary, path)
+    }
+
+    pub fn account(&self) -> Option<Account> {
+        Self::read(&self.config.join("account.json"))
+    }
+
+    pub fn save_account(&self, account: &Account) -> std::io::Result<()> {
+        Self::write(&self.config.join("account.json"), account)
+    }
+
+    /// Signing out: the account and everything kept for it go.
+    pub fn forget_account(&self) -> std::io::Result<()> {
+        let _ = std::fs::remove_file(self.config.join("account.json"));
+        let _ = std::fs::remove_dir_all(&self.cache);
+        match std::fs::remove_dir_all(&self.data) {
+            Err(error) if error.kind() != std::io::ErrorKind::NotFound => Err(error),
+            _ => Ok(()),
+        }
+    }
+
+    pub fn settings(&self) -> Settings {
+        Self::read(&self.config.join("settings.json")).unwrap_or_default()
+    }
+
+    pub fn save_settings(&self, settings: &Settings) -> std::io::Result<()> {
+        Self::write(&self.config.join("settings.json"), settings)
+    }
+
+    fn conversation_file(&self, kind: &str, account: &str, token: &str) -> PathBuf {
+        self.file_under(&self.data, kind, account, token)
+    }
+
+    fn file_under(&self, root: &Path, kind: &str, account: &str, token: &str) -> PathBuf {
+        let safe = |text: &str| text.chars().map(|character| if character.is_ascii_alphanumeric() || "-_.".contains(character) { character } else { '_' }).collect::<String>();
+        root.join(safe(account)).join(kind).join(format!("{}.json", safe(token)))
+    }
+
+    /// A conversation's newest messages as last seen, to show at once while the server is asked (PRINCIPLES.md, 5:
+    /// a cache, not a store; the server's answer replaces it).
+    pub fn cached_messages(&self, account: &str, token: &str) -> Vec<vox_core::talk_api::chat::Message> {
+        Self::read(&self.file_under(&self.cache, "timeline", account, token)).unwrap_or_default()
+    }
+
+    pub fn cache_messages(&self, account: &str, token: &str, messages: &[vox_core::talk_api::chat::Message]) -> std::io::Result<()> {
+        let start = messages.len().saturating_sub(CACHED_MESSAGES);
+        Self::write(&self.file_under(&self.cache, "timeline", account, token), &messages[start..].to_vec())
+    }
+
+    /// The messages not yet confirmed in a conversation, as the timeline's outbox has them.
+    pub fn outbox(&self, account: &str, token: &str) -> Vec<Outgoing> {
+        Self::read(&self.conversation_file("outbox", account, token)).unwrap_or_default()
+    }
+
+    pub fn save_outbox(&self, account: &str, token: &str, outbox: &[Outgoing]) -> std::io::Result<()> {
+        let path = self.conversation_file("outbox", account, token);
+        if outbox.is_empty() {
+            let _ = std::fs::remove_file(path);
+            return Ok(());
+        }
+        Self::write(&path, &outbox)
+    }
+}
+
+impl Default for Store {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl DraftStore for Store {
+    fn load(&self, account: &str, token: &str) -> Option<Draft> {
+        Self::read(&self.conversation_file("drafts", account, token))
+    }
+
+    fn save(&self, account: &str, token: &str, draft: &Draft) {
+        let path = self.conversation_file("drafts", account, token);
+        if draft.is_empty() {
+            let _ = std::fs::remove_file(path);
+        } else {
+            let _ = Self::write(&path, draft);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn keeps_the_account_settings_drafts_and_outbox() {
+        let folder = tempfile::tempdir().unwrap();
+        let store = Store::at(folder.path());
+        assert!(store.account().is_none());
+        let account = Account { server: "https://cloud.example.com/".into(), login_name: "alice".into(), user_id: "alice".into(), display_name: "Alice".into() };
+        store.save_account(&account).unwrap();
+        assert_eq!(store.account(), Some(account.clone()));
+        use std::os::unix::fs::PermissionsExt;
+        assert_eq!(std::fs::metadata(folder.path().join("config/account.json")).unwrap().permissions().mode() & 0o777, 0o600);
+
+        let mut settings = store.settings();
+        assert_eq!(settings.noise_suppression, "rnnoise");
+        settings.window_width = 1000;
+        store.save_settings(&settings).unwrap();
+        assert_eq!(store.settings().window_width, 1000);
+
+        let key = account.key();
+        store.save(&key, "abc/../x", &Draft { text: "half".into(), reply_to: Some(3) });
+        assert_eq!(DraftStore::load(&store, &key, "abc/../x").unwrap().reply_to, Some(3));
+        let mut timeline = vox_core::timeline::Timeline::new();
+        timeline.queue(vox_core::timeline::OutgoingContent::Text("pending".into()), None, false, 0);
+        store.save_outbox(&key, "abc", timeline.outbox()).unwrap();
+        assert_eq!(store.outbox(&key, "abc").len(), 1);
+        store.save_outbox(&key, "abc", &[]).unwrap();
+        assert!(store.outbox(&key, "abc").is_empty());
+
+        let message: vox_core::talk_api::chat::Message = serde_json::from_value(serde_json::json!({
+            "id": 1, "token": "abc", "actorType": "users", "actorId": "alice", "timestamp": 1, "messageType": "comment", "message": "cached"
+        }))
+        .unwrap();
+        store.cache_messages(&key, "abc", &vec![message; CACHED_MESSAGES + 5]).unwrap();
+        assert_eq!(store.cached_messages(&key, "abc").len(), CACHED_MESSAGES);
+
+        store.forget_account().unwrap();
+        assert!(store.cached_messages(&key, "abc").is_empty());
+        assert!(store.account().is_none());
+        assert!(DraftStore::load(&store, &key, "abc/../x").is_none());
+    }
+}

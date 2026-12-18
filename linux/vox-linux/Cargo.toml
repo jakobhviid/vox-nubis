@@ -1,0 +1,23 @@
+[package]
+name = "vox-linux"
+description = "Vox Nubis on Linux without a toolkit: the keyring, the files it keeps, its settings"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+vox-core = { path = "../../shared/vox-core" }
+oo7 = { version = "0.6", default-features = false, features = ["tokio", "native_crypto"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+# Calls' microphone, speakers and camera: GStreamer (PipeWire or Pulse underneath, as the system has it).
+gstreamer = "0.25"
+gstreamer-app = "0.25"
+# Screen sharing: the ScreenCast portal, which hands over a PipeWire stream.
+ashpd = { version = "0.14", default-features = false, features = ["tokio", "screencast"] }
+tokio = { version = "1", features = ["sync"] }
+
+[dev-dependencies]
+tempfile = "3"

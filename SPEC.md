@@ -41,8 +41,70 @@ are taken, a query and fragment are dropped, and a path is kept (`example.com/ne
 
 ## The window (Linux)
 
-So far a placeholder: a window with Vox Nubis's name and a menu with About Vox Nubis, which shows the version, the
-license, the links and the notice.
+DESIGN.md, "The GNOME interface", has the look; this is the behaviour.
+
+- **Signing in:** the server's address, then the browser (Login Flow v2; the account keeps the address typed, even
+  where Nextcloud names itself `http://` behind a proxy, and an answer for another host is refused); the account is kept in
+  `$XDG_CONFIG_HOME/vox-nubis/account.json` and its app password in the keyring (the Secret Service, labelled
+  "Vox Nubis: <user>@<server>"). Where no keyring answers, `VOX_NUBIS_CREDENTIAL_FILE` names a file kept at mode 0600
+  instead; one readable by others is refused. Signing out revokes the app password on the server, removes it from
+  the keyring and deletes what was kept for the account.
+- **A revoked sign-in:** when the server refuses the app password, every loop stops and sign-in shows.
+- **The conversation list** is refreshed every 10 seconds (incrementally, a full list every 5 minutes), favourites
+  first, then by last activity; the search entry filters it by name. A notification is shown for a conversation whose
+  unread count grew (as its notification level allows: always, on mention, or never; one-to-ones always by
+  default), unless it is the open one in a focused window; clicking it opens the conversation. A call starting in a
+  conversation rings as a notification with Join, unless this window started it.
+- **A conversation** shows its newest messages as last seen at once (up to 100, from `$XDG_CACHE_HOME/vox-nubis`),
+  then opens on its newest 60 from the server; scrolling to the top loads the 60 before. Opening it (once the
+  server has answered), sending in it, and new messages while the window has the focus mark it read. Closing it ends
+  its tasks.
+- **Sending:** Enter sends, Shift+Enter breaks the line, Up in an empty composer edits one's last message, Escape
+  ends a reply or an edit. A right click (or long press) on Send offers Send in an Hour and Send Tomorrow at
+  9:00: Talk sends the message then; if scheduling fails, the text stays in the composer. Scheduled Messages, in the
+  conversation menu, lists them with Cancel. `@` and letters show the mention suggestions (Tab or Enter picks one). Files are attached
+  with the button or by dropping them on the conversation: a file is streamed from disk when its turn comes, in
+  10 MiB chunks when large, with a progress bar on its row. The draft, with the message it replies to, is kept per
+  conversation in `$XDG_DATA_HOME/vox-nubis/<account>/drafts/`, and unsent messages in `.../outbox/` (written before
+  anything is sent, the message on its way marked as sending, so a crash brings it back unconfirmed), so both survive
+  a restart.
+- **Messages' menu** (right click, or a long press): the six quick reactions, Reply, Copy Text, Edit and Delete (one's
+  own), Remind Me in an Hour or Tomorrow (at 9:00; Talk notifies the account then), and for moderators Pin or Unpin. Messages Talk marks as Markdown show `**bold**`, `*italic*`, `~~struck~~` and `` `code` ``, quotes (`> `), lists
+  (`- `, `* `), headings (`# `) and fenced code.
+- **The newest pinned message** shows as a banner above the timeline, with Hide (for this account only).
+- **Typing:** while a conversation is open, the window holds a signaling session in it (a Nextcloud session of its
+  own) and shows who is typing ("Bob is typing…", cleared after 15 seconds without word), and tells the others when
+  the person types (stopped after 4 quiet seconds, or on sending), unless their typing privacy is private. Over the
+  internal signaling or the HPB, as the conversation uses.
+- **A conversation's row menu** (right click): favourite, read or unread, notification level, archive, and leave.
+  Archived conversations sit behind a row at the foot of the list.
+- **The account menu** sets one's status: Online, Away, Do Not Disturb, Invisible.
+- **The conversation menu:** Participants; Conversation Settings (for moderators: name, description, read-only,
+  message expiration, adding and removing participants, deleting it); Threads (where the server has them: the recent threads, each opening its messages with a field to reply in
+  it); Search in Conversation (Nextcloud's search:
+  a hit already loaded scrolls into view and is highlighted, an older one opens in Talk's web app); New Poll; Mark as
+  Unread; favourites.
+- **Polls** show as a card; it opens the poll, to vote (one or several choices, as the poll allows) and to see the
+  results when Talk shows them (to voters in a public poll, to everyone once it ends); its author and moderators
+  can end it. A new poll has a question, two or more options, one or several choices, and results shown as votes
+  come or only when it ends.
+- **A call on** in the open conversation makes its call button the suggested one, "Join Call".
+- **Calls** open in a window of their own, its header counting the call's length from the first connection, with the
+  microphone on (and the camera, for a video call). Noise
+  suppression is the one chosen in Preferences. Closing the window leaves the call (while
+  joining too), and so does Quit. The camera runs only while it is on.
+- **Preferences:** the account and Sign Out; notifications on or off; Run in Background (off by default: closing the
+  window then hides it, and notifications and calls keep coming until Quit); noise suppression (RNNoise, WebRTC's
+  with echo cancellation, or the system's); the microphone, speakers and camera, by name, or the system's default
+  (a device that is gone falls back to the default).
+- **In a call,** each participant has a tile (their camera, or their avatar), lit while they speak; a screen share
+  gets a tile of its own beside them. Share Screen asks GNOME which screen or window to share (the ScreenCast
+  portal's own chooser) and sends it scaled to 1280x720; pressing it again, or leaving, stops it.
+- **The window** opens at the size and maximised state it was closed in.
+
+For the lab, `VOX_NUBIS_SERVER`, `VOX_NUBIS_LOGIN` and `VOX_NUBIS_APP_PASSWORD` sign in without the browser, and
+`VOX_NUBIS_MICROPHONE`, `VOX_NUBIS_SPEAKER` and `VOX_NUBIS_CAMERA` replace the devices with GStreamer elements
+(`audiotestsrc`, `fakesink`, `videotestsrc`).
 
 ## Chat (the shared core)
 
@@ -54,6 +116,8 @@ What every app does with a conversation, as `vox-core` decides it. The apps' own
 - Messages in id order, then the outbox's pending messages in the order they were written.
 - Changes to earlier messages (edits, deletions, reactions, poll votes) are applied to the message and not shown on
   their own. "History cleared" is shown, and removes every message before it.
+- Pinning and unpinning a message, starting and renaming a thread are applied to the message and shown as notices.
+  A renamed thread's messages all take the new title.
 - A message whose conversation expires messages disappears at its expiration time, without a note.
 - One's own message counts as read by everyone once the conversation's last common read message reaches it; this is
   shown only where the person shares their own read status (`config => chat => read-privacy` is 0).
@@ -64,13 +128,17 @@ What every app does with a conversation, as `vox-core` decides it. The apps' own
 |---|---|---|
 | Queued | Waiting its turn | It is sent |
 | Sending | The request is on its way | The server answers, or the connection fails |
-| Unconfirmed | The connection failed after the request left; the server may have it | Its reference id is found among the newest 100 messages (it was delivered), or is not (a text is queued again; a file waits for its echo) |
-| Failed | The server refused it, with the reason shown | The person retries or discards it |
+| Unconfirmed | A text: the request may have reached the server (the connection failed, a server error, an answer that could not be read). A file: posted, waiting for its message | A text: its reference id is found among the newest 100 messages (delivered) or not (queued again). A file: its message arrives, or after two minutes it is failed. Either: the person discards it |
+| Failed | The server refused it (a 4xx answer), a file's upload did not finish, or a file was not confirmed, with the reason shown | The person retries or discards it |
 
 - Messages go one at a time, in the order they were written; an unconfirmed one holds back those after it.
 - A text longer than the server's `chat => max-length` is not sent: it fails with that reason.
 - A silent message is sent silent only where the server has `silent-send`.
-- Sent messages carry a random 64-character reference id; a message arrives once however often its send was tried.
+- Sent messages carry a random 64-character reference id, and a text is sent again only after its id was not found
+  among the newest messages, so a send that reached the server is not repeated. A file that is retried after a
+  failed upload is uploaded again.
+- Files go in their turn with the texts; a file's bytes are read from where the person picked it when its turn
+  comes.
 
 ### Attachments
 
@@ -80,6 +148,12 @@ What every app does with a conversation, as `vox-core` decides it. The apps' own
   another), never over an existing file (`name (1).ext`, `name (2).ext` up to 50), then shared into the
   conversation.
 - A caption travels with the file where the server has `media-caption`; a reply and silence travel with it always.
+- A file larger than 10 MiB goes up in 10 MiB chunks, with progress after each; on the classic path a taken name is
+  tried again without uploading again.
+  A failed chunked upload leaves nothing behind on the server.
+- A voice message is a file posted with the voice message type; only MP3 and WAV recordings are taken as voice
+  messages, so the apps record in one of them.
+- Downloads go to the app a chunk at a time, with progress; a download that receives nothing for 60 s fails.
 
 ### Link previews
 
@@ -93,3 +167,73 @@ What every app does with a conversation, as `vox-core` decides it. The apps' own
 History and waiting never move the read marker or mark notifications read. The app moves the marker to the newest
 message when the person has seen the conversation; Talk puts it on the newest shown message at or before that, as
 hidden system messages (edits, reactions, deletions) do not count.
+
+### Pinned messages
+
+- The banner shows the newest pinned message whose pin still holds; a pin with an end time stops showing then.
+- A pin the person hid stays hidden until a newer message is pinned.
+- Pinning and unpinning are offered to moderators only, where the server has `pinned-messages`.
+
+### Threads
+
+- A conversation's threads are listed newest activity first; a reply moves its thread to the top and counts.
+- A thread's messages are in the conversation's timeline too, marked as in the thread, not as quotes.
+- Following a thread (always, on mention, never, or the conversation's default) is set on the thread itself.
+
+### Polls
+
+- Results show once the poll is closed, or in a public poll once the person has voted; never before.
+- An option's share is of the people who voted, so where several choices are allowed the shares add up to more
+  than the whole.
+- A choice is checked before it is sent: something picked, nothing twice, nothing that is not an option, no more
+  than the poll allows, and only while it is open. Closing is offered to the poll's author and moderators.
+
+### Participants
+
+- In order: people before groups and teams; those in the call; owners and moderators, then members, then guests;
+  then online, away, busy, do not disturb, offline; then by name, ignoring case.
+- Only moderators are offered actions, never on themselves: promote members and guests, demote moderators, remove
+  anyone but an owner, set a member's or guest's permissions, ban a member or guest (where the server has `ban-v1`),
+  send an email guest's invitation again. Groups and teams can only be removed.
+
+### Notifications
+
+- Nothing alerts for what was there when the app started; those show in the list.
+- A new notification alerts once, when the server says it should, and not when it is about the conversation the
+  person is looking at. Two notifications about the same message alert once.
+- A notification dismissed elsewhere is withdrawn from the desktop.
+- Reading a conversation dismisses its notifications on the server.
+
+### Statuses
+
+- A status message is not shown once its clearing time has passed, even before the server clears it.
+- Others see an invisible person as offline.
+- A predefined message shows its text and emoji, and clears after its period, or at the end of the person's day or
+  week (the week ends as Monday begins), by the person's own clock.
+
+## Calls (the shared core)
+
+What every app does in a call, as `vox-call` decides it. The apps' interfaces and their capture and playback are to
+come (ROADMAP.md, M4).
+
+- **Joining** takes over this account's earlier session in the conversation when Talk reports one (`409`), joins
+  the call with the microphone's flag (and the camera's when it is on), and starts silent when asked.
+- **Who connects:** with the internal signaling, every participant in the call who sends or receives media (the
+  larger session id offers; the other offers after 10 s without an offer). With the HPB's media server, one
+  connection publishes this client's media and one receives each other publisher (an offer requested every 10 s
+  until it comes).
+- **Telling the others:** each participant who joins is told whether the microphone and camera are on, and the
+  name; muting, unmuting and the camera are told to everyone in the call as they change. A moderator's force mute
+  turns the microphone off.
+- **Muted,** silence is still sent, so the stream keeps its timing.
+- **Typing** goes to every session in the conversation, not only the call; the app sends it only where the person's
+  typing privacy is public (`config => chat => typing-privacy` is 0).
+- **Audio:** 48 kHz mono Opus, 20 ms packets, with in-band error correction. Noise suppression is RNNoise unless the
+  person chose Google's audio processing module or the platform's own. The speaking indicator turns on at once and
+  off after 300 ms of quiet.
+- **Video:** VP8, 800 kbit/s, a keyframe at least every two seconds; a picture that cannot be decoded asks the
+  sender for a keyframe, at most once a second.
+- **A lost connection** that does not come back within 8 seconds, or fails, is made again by the rules above (the
+  offerer offers again; the media server's receivers ask for a new offer).
+- **Leaving** closes every connection, says goodbye to the HPB, leaves the call and the conversation's session. A
+  moderator may end the call for everyone.

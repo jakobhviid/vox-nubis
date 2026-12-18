@@ -21,8 +21,21 @@ These are read to learn how Talk's API and signaling behave. Their licenses diff
 
 ## Libraries
 
-- **[webrtc-rs](https://github.com/webrtc-rs/webrtc)** (MIT OR Apache-2.0), the WebRTC engine calls start on (to
-  come).
-- **[gtk-rs](https://gtk-rs.org)** (MIT), GTK 4 and libadwaita for Rust.
+- **[webrtc-rs](https://github.com/webrtc-rs/webrtc)** (MIT OR Apache-2.0): WebRTC in Rust, the engine of calls.
+- **[Opus](https://opus-codec.org)** (BSD) through the [`opus`](https://crates.io/crates/opus) crate: calls' audio
+  codec.
+- **[libvpx](https://chromium.googlesource.com/webm/libvpx)** (BSD) through
+  [`libvpx-native-sys`](https://github.com/kornelski/rust-vpx) (MPL-2.0): calls' VP8 video.
+- **[nnnoiseless](https://github.com/jneem/nnnoiseless)** (BSD-3-Clause), RNNoise in Rust: noise suppression.
+- **[webrtc-audio-processing](https://gitlab.freedesktop.org/pulseaudio/webrtc-audio-processing)** (BSD) through the
+  [`webrtc-audio-processing`](https://github.com/tonarino/webrtc-audio-processing) crate (BSD-3-Clause): Google's
+  echo cancellation, noise suppression and gain control, behind the `apm` feature.
+- **[GStreamer](https://gstreamer.freedesktop.org)** (LGPL-2.1, linked) through
+  [gstreamer-rs](https://gitlab.freedesktop.org/gstreamer/gstreamer-rs) (MIT OR Apache-2.0): microphone, speakers,
+  camera and the shared screen on Linux.
+- **[gtk-rs](https://gtk-rs.org)** (MIT): GTK 4 and libadwaita for Rust.
+- **[oo7](https://github.com/bilelmoussaoui/oo7)** (MIT): the keyring. **[ashpd](https://github.com/bilelmoussaoui/ashpd)**
+  (MIT): the ScreenCast portal.
+- **[tokio-tungstenite](https://github.com/snapview/tokio-tungstenite)** (MIT): the HPB's WebSocket.
 - The other Rust crates we depend on are listed with their licenses in `Cargo.lock`'s dependency tree; a generated
   list comes with the first release.

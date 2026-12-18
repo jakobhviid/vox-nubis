@@ -37,18 +37,20 @@ the same Rust the Linux window does, so the two behave alike and a fix lands onc
 
 | Crate | Runs on | Kind | Holds |
 |---|---|---|---|
-| `talk-api` | every platform | lib | The Nextcloud client: `status.php`, Login Flow v2 and, next, Talk's OCS endpoints (conversations, chat, participants, call signaling over the internal backend) and the High Performance Backend's WebSocket |
-| `vox-core` | every platform | lib | The model the apps share: the account and sign-in flow, the conversation list and its order, the message timeline and its cache, drafts and the send queue (PRINCIPLES.md, 1), the call's state machine, the product's names and notice (`product`) |
+| `talk-api` | every platform | lib | The Nextcloud client: sign-in, Talk's OCS endpoints (conversations, chat, participants and the rest, "Chat"), files over WebDAV, call signaling (internal) and the High Performance Backend's WebSocket ("Calls") |
+| `vox-core` | every platform | lib | The model the apps share: the account and sign-in flow, the conversation list and its order, the message timeline, drafts and the send queue (PRINCIPLES.md, 1), participants, pins, threads, polls, notifications, statuses, the product's names and notice (`product`) |
+| `vox-call` | every platform | lib | Calls: the controller, the WebRTC engine (webrtc-rs), the audio pipeline (RNNoise or Google's audio processing module, Opus) and VP8 video ("Calls") |
 | `vox-nubis` | Linux (GNOME) | bin | The window, GTK 4 and libadwaita over `vox-core` |
 
-To come, as Verso has them: a media crate behind the call trait (below), a bridge crate for the Mac (`vox-bridge`,
+To come, as Verso has them: a bridge crate for the Mac (`vox-bridge`,
 through uniffi), and on Linux, if the window and a background part need splitting, a toolkit-free crate between them
 (Verso's `verso-desktop`).
 
 **What keeps the boundary honest:**
 - The core is compiled for `aarch64-apple-darwin` without a Mac (the green gate's portability check, AGENTS.md).
   It runs with `--no-default-features`, which leaves out TLS: ring's C code does not cross-compile for macOS on
-  Linux.
+  Linux. `vox-call` is not in it: webrtc-rs's DTLS needs ring, and its codecs are C libraries; it is built on the Mac
+  itself, with the Mac's build.
 - OS services (the keyring, notifications, directories, the clock, audio and video devices) come in through traits,
   and the core's tests run with in-memory ones.
 
@@ -56,8 +58,8 @@ through uniffi), and on Linux, if the window and a background part need splittin
 
 | Area | Crates |
 |---|---|
-| Core | `reqwest` (rustls with the system's root certificates, no OpenSSL), `serde`, `thiserror`, `url`, `tokio` (timers only), `getrandom` (reference ids); next a WebSocket client for the HPB |
-| Calls | `webrtc` (webrtc-rs) first; later LiveKit's `libwebrtc` for audio processing (Calls) |
+| Core | `reqwest` (rustls with the system's root certificates, no OpenSSL; `multipart` for a conversation's picture), `serde`, `thiserror`, `url`, `tokio` (timers, and the I/O traits streamed files go through), `getrandom` (reference ids); next a WebSocket client for the HPB |
+| Calls | `webrtc` and `rtc` (webrtc-rs 0.21), `tokio-tungstenite` (the HPB), `opus` (libopus), `nnnoiseless`, `libvpx-native-sys` (libvpx), and with `apm` `webrtc-audio-processing` |
 | Window | `gtk4`, `libadwaita` |
 | Mac bridge (to come) | `uniffi` |
 
@@ -87,17 +89,29 @@ turns it into what the apps show, as state machines with no network in them, so 
 | Module | Holds |
 |---|---|
 | `talk_api::capabilities` | Talk's features by name and the settings the chat needs (`chat.max-length`, read privacy, `attachments`), and whether the server resolves links (`core => reference-api`) |
-| `talk_api::conversations` | The list (v4 `room`), with `X-Nextcloud-Talk-Hash` and `X-Nextcloud-Talk-Modified-Before`; one conversation, note to self, making one, favourites, avatars; types, roles and permission bits |
-| `talk_api::chat` | History, waiting, sending, editing, deleting, read and unread, the context around a message, mention suggestions, shared items; the message model |
+| `talk_api::conversations` | The list (v4 `room`), with `X-Nextcloud-Talk-Hash` and `X-Nextcloud-Talk-Modified-Before`; one conversation, note to self, making one, open conversations to join, favourites, avatars, a conversation's own capabilities, a file's conversation; types, roles, notification levels, who may join, permission bits |
+| `talk_api::settings` | A conversation's settings (name, description, guests and password, read-only, who may join, lobby, default permissions, message expiration, `@all`, picture), the account's own in it (notification levels, archive, important, sensitive, tags) and its Talk settings (read and typing privacy, attachment folder) |
+| `talk_api::participants` | The participants with statuses, adding users, groups, teams, email guests and federated users, removing, leaving, promoting and demoting, per-attendee permissions, invitations sent again, bans |
+| `talk_api::chat` | History, waiting, sending (into a thread too), editing, deleting, read and unread, the context around a message, mention suggestions, shared items, pins, clearing the history, sharing a location; the message model with its thread and pin |
+| `talk_api::threads`, `polls`, `reminders`, `scheduled` | Threads (recent, followed, one, its history, renaming, notifications); polls and drafts; reminders and the upcoming ones; messages scheduled for later |
 | `talk_api::reactions` | Adding, taking back and listing reactions |
 | `talk_api::rich` | A message's `{placeholders}` and parameters made into segments: text, mentions, files, other objects |
-| `talk_api::files` | Attaching (upload, then share into the conversation), downloading, previews, avatars, the account's user id |
+| `talk_api::files` | Attaching (upload, then share into the conversation), from memory or a stream, chunked above 10 MiB; voice messages; uploading and downloading streamed with progress; previews, avatars, the account's user id |
 | `talk_api::references` | Link previews, resolved by the server |
+| `talk_api::search` | Messages found through Nextcloud's unified search (`talk-message`) |
+| `talk_api::notifications`, `user_status` | Nextcloud's notifications (with their ETag), dismissing one or all; one's own status and message, the predefined ones, others' statuses, the heartbeat |
 | `vox_core::conversations` | The list kept by token, its order, full and incremental refreshes, what a refresh removed, unread totals |
-| `vox_core::timeline` | One conversation's messages and outbox, merged: the rules below |
-| `vox_core::session` | A timeline driven against the server: loading, waiting, the outbox sent in order, attachments, edits, reactions, read marker, previews |
+| `vox_core::timeline` | One conversation's messages and outbox, merged: the rules below; its pinned messages and a thread's messages among those loaded |
+| `vox_core::session` | A timeline driven against the server: loading, waiting, the outbox sent in order, attachments and voice messages, edits, reactions, pins, clearing, read marker, previews |
+| `vox_core::participants` | The participants in the apps' order, and what the account may do to each |
+| `vox_core::pins`, `threads`, `polls` | The pinned list and the banner, a conversation's threads kept current, a poll's results and whether a choice is valid |
+| `vox_core::notifications` | Which notifications alert, which are withdrawn, and which to dismiss when a conversation is read |
+| `vox_core::user_status` | Statuses as shown: cleared messages dropped, predefined messages filled in, when a predefined message clears |
 | `vox_core::drafts`, `vox_core::links` | Drafts per conversation behind a store trait; finding links and caching their previews |
 | `vox_core::account` | The sign-in flow and the key store trait |
+
+**The newest Nextcloud and Talk only** (the maintainer's choice, 2026-12): the code is written for and tested against
+the newest release (the lab's), with no fallbacks for older servers' endpoints or answers.
 
 **Capabilities first.** A server's capabilities decide which features the app offers, never the version number.
 Talk's change while it runs; the conversation list's `X-Nextcloud-Talk-Hash` changes with them, and
@@ -136,7 +150,22 @@ which posts the message. Two paths, by capability:
   Talk 25 has it; its sharing API still takes the classic path too, and both are contract-tested (*verified*).
 
 WebDAV paths use the account's **user id**, which may differ from its login name, so the account keeps both. Bytes
-come from the app (the core never reads files itself); large files will need Nextcloud's chunked upload (ROADMAP.md).
+come from the app (the core never reads files itself), in memory or as a stream (`tokio::io::AsyncRead`).
+
+**Large files go in chunks, through streams.** A file larger than 10 MiB goes up with Nextcloud's chunked upload v2:
+chunks into an upload folder (`remote.php/dav/uploads/<user>/<id>`, `MKCOL` and each `PUT` with the destination in
+`Destination` and the size in `OC-Total-Length`), then one `MOVE` of its `.file`. Only one chunk is in memory at a
+time, and progress is reported per chunk. 10 MiB is above the 5 MiB every chunk but the last must be, and under the
+100 MiB a server allows by default (`files => chunked_upload => max_size`); `Client::upload_file` takes another
+size, fitted to a server's limit by `UploadOptions::within`. A taken name on the classic path costs another `MOVE` with `Overwrite: F`, not another
+upload: the chunks wait in the upload folder until a `MOVE` succeeds (*verified*: a refused `MOVE` answers 412 and
+leaves them; a second `MOVE` to another name succeeds). An upload that fails midway deletes its folder rather than
+leave it to the server's clean-up job. Downloads stream into the app's writer a chunk at a time; a download fails
+after 60 s without bytes, never for its total length, so a large file on a slow line is not cut off.
+
+**Voice messages** are attachments with `messageType` `voice-message` in `talkMetaData`. Talk takes the type only for
+`audio/mpeg` and `audio/wav` files (by name: `.mp3`, `.wav`); anything else is posted as an ordinary file without a
+word (*verified*, on both attachment paths), so the apps record into one of those.
 
 **Link previews are resolved by the server** (Nextcloud's reference API), never fetched by the app: the person's
 address is not handed to every site a message links to, Nextcloud's own links (a file, a Deck card, a conversation)
@@ -150,42 +179,172 @@ parameter for each (a mention, a file, a poll, the actor of a system message). T
 every app lays out mentions and files natively without parsing text of its own, and an unknown kind still shows its
 name. Markdown (`markdown: true`) is left to each platform's renderer.
 
+**Pins and threads are messages too.** `message_pinned`, `message_unpinned`, `thread_created` and `thread_renamed`
+carry their message as it is now in `parent`, like an edit, but are shown as well as applied: they are notices a
+person reads. A message's pin is in its `metaData` (who, when, until when); the conversation names the newest pin
+(`lastPinnedId`) and the one the account hid (`hiddenPinnedId`), and the pinned messages are a shared-items kind of
+their own (`pinned`). A pin with an end stops showing at that time in `vox_core::pins`, whether or not the server has
+noticed. Every message has a `threadId`, its own id when it is in no thread, so `isThread` decides; a message in a
+thread has the thread's first message as `parent` in history even when it was not sent as a reply (*verified*), so
+the apps tell a quote from a thread by `isThread`. Thread messages stay in the conversation's history; a thread's
+own history is the same endpoint with `threadId`. A thread's notification level is set on its first message: another
+of its messages is refused (404), though Talk's API description says otherwise (*verified*, Talk 25).
+
+**Polls are fetched, not followed.** Creating a poll posts a `talk-poll` object; a vote posts `poll_voted` with no
+parent and closing posts `poll_closed`, so a timeline cannot apply them and the app fetches the poll again to show
+it. What a poll shows depends on who asks: votes appear in a public poll once the account has voted, in a hidden one
+once it is closed, and until then `votes` is `[]` (*verified*). `vox_core::polls` shows results only when they are
+there, as shares of the voters (a poll that takes several choices adds up to more than the whole), and checks a
+choice before sending it as the server would.
+
+**Search is Nextcloud's unified search,** as Talk has no endpoint of its own: the `talk-message` provider, filtered by
+conversation (`conversation`) and author (`person`), with an opaque cursor for paging. Each hit names its
+conversation and message in `attributes` (strings, numbers included), so the app opens the message with its
+context.
+
+**Notifications are polled, with their ETag.** An unchanged list is a `304` with no body, so a poll every few
+seconds costs the server little. Push (a device registered with a push proxy) is left out: a desktop app polls while
+it runs, and push needs a proxy and keys for nothing more. `vox_core::notifications` decides what alerts: nothing
+from the first list after start (that is the backlog, shown in the list), each new notification once, two about one
+message as one, nothing for the conversation in view; what disappears from the server is withdrawn from the desktop.
+As history and waiting never mark notifications read, the app dismisses a conversation's notifications when it marks
+the conversation read.
+
+**Settings answer the conversation.** Every conversation setting answers the conversation as it is after the change,
+so an app replaces what it holds rather than fetching again. Talk's reasons for a refusal (`type`, `value`, a
+password policy's own words) are the error's message. Call permissions get no setter: Talk ignores them since Talk 20.
+
+**Participants are attendees.** Every moderation call takes an `attendeeId`. A group or team added to a
+conversation is an attendee of its own beside its members; an email guest's `actorId` is a hash, its address in
+`invitedActorId` (*verified*). Banning removes the person too. Leaving a conversation for good is
+`Client::remove_self` (`participants/self`); leaving its session, which calls do, is `participants/active`.
+`vox_core::participants` offers only what Talk would accept, so the apps never show an action the server refuses.
+
+**Statuses as Nextcloud keeps them.** An account that never set a status has none (404, read as `None`). A
+predefined message is set by id and answered without its text, and with no clearing time unless one is sent:
+`vox_core::user_status` fills the text in from the predefined list and turns "clear after an hour" or "at the end of
+the day" into a time on the person's own clock. The heartbeat (online or away at this device) gives way to do not
+disturb, busy and invisible set by hand, and then answers `204` (*verified*).
+
 **PHP's JSON** sends an empty map as `[]`, some ids as numbers, a file's size and dimensions as strings, and the
 account's display name twice (`displayname`, `display-name`); `talk-api` reads both
 (`serde_lenient`), so a conversation without a last message or a message without reactions does not fail to parse.
 
-**A cache, not a store** (PRINCIPLES.md, 5): the timeline can be cached for a fast start and offline reading, and the
-server's answer always wins. The cache itself is to build (ROADMAP.md).
+**A cache, not a store** (PRINCIPLES.md, 5): a conversation's newest 100 messages are kept in the user's cache folder
+(as `talk-api`'s own JSON) and shown the moment it opens, so it opens at once and reads offline; the server's answer
+replaces them, and nothing is decided from them.
 
 ## Calls
 
-Talk calls are WebRTC. Signaling goes over one of two paths, which a server's settings decide:
-- **The internal signaling**, through Talk's OCS API, by polling; calls are then a mesh, every participant sending to
-  every other.
-- **The High Performance Backend** (HPB): a WebSocket to the signaling server, with Janus as the SFU, so each
-  participant sends once. Larger calls need it.
+Talk calls are WebRTC. `talk_api::signaling` and `talk_api::hpb` speak Talk's side; the `vox-call` crate runs a call.
 
-The media engine sits behind a trait in the core: what the apps and the signaling ask of a call (join, leave, mute,
-a track's state, devices) is one interface, and the engine behind it can change without the apps noticing.
+| Module | Holds |
+|---|---|
+| `talk_api::signaling` | Joining the conversation (the Talk session a call needs), the call API (join with flags, update, leave, participants, ring), the signaling settings, the internal signaling (send, long poll), and the messages participants exchange, typed both ways |
+| `talk_api::hpb` | The High Performance Backend's WebSocket: `hello` 2.0 with the token from the settings, `room` with the Talk session, participant messages and the HPB's own events (participants, the end for everyone, chat refresh, room list) |
+| `vox_call::controller` | Who connects to whom, as a pure state machine: mesh, or the HPB's media server |
+| `vox_call::engine` | One WebRTC peer connection per participant and kind (camera and microphone, or screen), on webrtc-rs |
+| `vox_call::audio` | The audio pipeline: processing, Opus, playback |
+| `vox_call::video` | VP8 encoding and decoding, and RTP's VP8 depacketizing (feature `video`, on by default) |
+| `vox_call::call` | The runtime: one task per call driving signaling, controller and engine; the app's microphone, speaker and camera calls go around it |
 
-**The engine starts as webrtc-rs** (pure Rust: ICE, DTLS-SRTP, data channels, Opus and VP8 through the codec crates).
-It keeps the build to Cargo alone, cross-compiles for the Mac as the rest of the core does, and is enough to prove
-signaling, ICE through TURN, and audio both ways with Talk's web client and the HPB (the maintainer's choice,
-2026-12).
+**A call's order:** join the conversation (Talk answers a session id; on `409` the old session is taken over), fetch
+the signaling settings, connect the signaling, join the call with the media flags, then exchange offers, answers
+and candidates. Leaving goes backwards. **Talk keeps the conversation session in Nextcloud's session cookie,** so
+`talk-api` keeps cookies, one jar per signed-in client (*verified*: without them, joining the call is `404`).
 
-**What webrtc-rs lacks, and where it would come from:** echo cancellation, noise suppression, automatic gain and
-jitter handling of the quality browsers have, and camera, microphone and screen capture. Capture is each platform's
-(PipeWire and the portals on Linux, AVFoundation and ScreenCaptureKit on the Mac), behind the trait. The audio
-processing is taken from Google's WebRTC through LiveKit's `libwebrtc` bindings, for the parts that turn out to be
-needed, rather than written: the alternative, moving the whole engine to `libwebrtc`, stays open if the parts do not
-come apart cleanly (ROADMAP.md, M5).
+**Two kinds of signaling,** chosen by the server's settings:
+- **Internal:** messages are posted to Talk and fetched by a long poll (about 30 s); every poll ends with the
+  sessions in the conversation and their call flags. Calls are a **mesh**: a connection to every other participant
+  where either side sends media; the larger session id offers, the other offers itself after 10 s without one, as
+  Talk's web client does.
+- **The HPB:** a WebSocket, and with its media server (Janus, the `mcu` feature) every connection goes to the media
+  server: one publisher connection for this client's media (an offer to its own session), and one per other
+  publisher, whose offer is requested (again every 10 s until it comes).
+
+The same participant messages travel both ways (Talk's `signaling-messages.md`): offer, answer, candidate, end of
+candidates, connectivity error, mute and unmute, nick, raise hand, reactions, typing, force mute, unshare screen.
+Unknown ones are ignored, as Talk asks. `endOfCandidates` is not sent: it is optional, and Talk's web client fails on
+it (*verified*, Talk 25). Calls with Talk's web client work both ways, audio and video, over the internal signaling,
+through the HPB's Janus, and relayed through TURN (*verified*, Talk 25, nextcloud-spreed-signaling 2.2.1, Janus 1.4.1).
+
+**The controller is pure:** participants and messages in, actions out (make an offer, accept one, apply an answer,
+add a candidate, close, send), with the time given in milliseconds, so the offering rules, the 10-second fallbacks,
+stale candidates, unanswered offers (made again after 20 seconds) and reconnection are unit tests.
+
+**Media never waits on signaling** (PRINCIPLES.md, 4): the app pushes 10 ms microphone frames and camera frames
+into the call, which encodes them and writes them to the connections directly; decoded audio waits in each
+participant's playback stream for the app to pull, mixed, every 10 ms. Only negotiation goes through the call's task.
+
+**The engine is webrtc-rs 0.21** (pure Rust: ICE, DTLS-SRTP, RTP and RTCP on a sans-I/O core; the maintainer's choice,
+2026-12). Codecs are not part of it:
+- **Opus** from libopus (the reference implementation, built from source by the `opus` crate). There is no
+  pure-Rust Opus encoder of comparable quality, and Talk's calls are Opus. 48 kHz mono, 20 ms packets, 32 kbit/s,
+  in-band error correction; a lost packet is rebuilt from the next one's correction data, or concealed.
+- **VP8** from libvpx (the reference implementation, BSD, the system's library through `libvpx-native-sys`, whose
+  bindings follow libvpx's versions). VP8 is royalty-free and what Talk's web client and Janus use; H.264 was not
+  chosen, as OpenH264 built from source is not covered by Cisco's patent licence. Real time, constant bit rate
+  (800 kbit/s), error resilient, a keyframe at least every two seconds; a receiver asks for a keyframe (a picture
+  loss indication) while it has none, at most once a second.
+- **Screen sharing** is a stream of its own (`roomType` `screen`), at 1500 kbit/s for text: in a mesh, a screen
+  connection offered to each participant (and to each who joins while it lasts); with the HPB, a screen publisher to
+  the media server and a `sendoffer` asking it to offer the screen to each participant. Stopping sends
+  `unshareScreen` as Talk's web client does. Received screens arrive on their own connections and as their own
+  pictures. This client's own screen connections have keys of their own (`screen-out`), so two people sharing at
+  once in a mesh keep both (*verified* each way between two Vox Nubis clients, mesh and HPB).
+
+### Audio
+
+48 kHz, mono, 10 ms frames, the native rate and frame of Opus and of both noise suppressors.
+
+**Processing is a choice** (`vox_call::audio::Processing`):
+- **RNNoise** (the default): noise suppression in pure Rust (`nnnoiseless`), and its voice probability drives the
+  speaking indicator. On recorded room noise it is good; on synthetic white noise it is uneven (about 11 dB less at
+  -55 dBFS, little at -25 dBFS), so its quality is to be measured on recorded noise (ROADMAP.md).
+- **Google's audio processing module** (feature `apm`): AEC3 echo cancellation, noise suppression, the high-pass
+  filter and the second gain controller, the parts of libwebrtc a call needs, without the rest of it. Linked from the
+  system on Linux (Fedora's and Debian's `webrtc-audio-processing` 2, which PipeWire uses), built from source with
+  `apm-bundled` (the Mac). This is the "parts of libwebrtc" path the maintainer chose for later, taken through the
+  module packaged on its own rather than LiveKit's whole `libwebrtc`: much smaller, and enough (*verified*: it builds
+  against Fedora 44's library and cuts noise).
+- **The platform's own:** macOS's voice processing and PipeWire's echo-cancel module do the same below the app;
+  then the pipeline passes frames through.
+
+Echo cancellation needs the far end: every frame the speakers play goes to the processor (`Call::pull_speaker`
+does it).
 
 ## Linux
 
-The window is GTK 4 and libadwaita, following the GNOME HIG (PRINCIPLES.md, 7). Open questions for M2, in ROADMAP.md:
-whether notifications and an incoming call need a background part when the window is closed (the Background portal,
-as GNOME's own apps use) or a separate service as Verso's tray has, and how the sidebar of conversations and the
-timeline map to libadwaita's split views.
+Two crates, as Verso splits its own: `vox-linux` holds what Linux needs without a toolkit, and `vox-nubis` is the GTK
+4 and libadwaita window over it and the shared core (DESIGN.md, "The GNOME interface").
+
+- **The keyring** through `oo7` (the Secret Service; the Secret portal in a Flatpak), as Verso does. A file at mode
+  0600 stands in where no keyring answers (`VOX_NUBIS_CREDENTIAL_FILE`): a headless lab session, a bare window
+  manager.
+- **Files** under the XDG folders, written whole and renamed into place: the account, settings, drafts and the
+  outbox per conversation (PRINCIPLES.md, 1).
+- **Media through GStreamer** (`vox_linux::media`): the microphone and speakers through GStreamer's `auto` elements,
+  so PipeWire or PulseAudio, the system's default devices and its own echo cancellation where set up; devices by
+  name from GStreamer's device monitor; the camera as I420 at 640x360. A thread per call moves 10 ms frames between
+  GStreamer and the call, paced by the microphone; GTK never carries audio. GStreamer is GNOME's own media stack,
+  in every desktop install, and what a Flatpak's runtime has.
+  - **Not chosen: cpal** (no camera, and an ALSA path below PipeWire), **PipeWire directly** (`pipewire-rs`: bindings
+    to build and its own loop, for what GStreamer already gives over PipeWire).
+- **The window's work runs on a tokio runtime** and GTK awaits the results on its loop (`tasks::run`, Verso's
+  pattern). An open conversation has one task that owns its `ChatSession` and runs the view's commands one at a time,
+  a second that waits for new messages, and a third that holds the chat's signaling session for typing; the view
+  draws snapshots and reuses a message's widget while it is unchanged. The timeline is a `GtkListView` whose model
+  holds those widgets: only the rows on screen are measured and drawn, each list item moving its row's widget into
+  a box of its own when it shows it.
+- **Notifications and calls while the window is closed:** with Run in Background, closing hides the window and the
+  app holds itself running (GApplication's hold), so its refresh keeps notifying. Off by default, as GNOME asks of
+  apps that stay. In a Flatpak this needs the Background portal's permission (ROADMAP.md).
+  - **Not chosen (yet): a separate service** as Verso's tray: Vox Nubis has no drive or tray to keep up, and one
+    process is simpler while the window can hide.
+
+**The desktop entry and AppStream metadata** are in `linux/packaging/` (`dev.hviid.VoxNubis.desktop`,
+`dev.hviid.VoxNubis.metainfo.xml`, both validated): GNOME shows an app's notifications under its desktop entry, and
+software centres read the metadata, which carries the non-affiliation notice. The icon is to draw (DESIGN.md).
 
 **Packaging** comes from Verso when there is something to ship: the tarball for Homebrew's cask, the rpm and the deb
 built in containers of their distributions, and a Flatpak, which for Vox Nubis can be a first-class build rather than
@@ -215,7 +374,7 @@ anyone.
 |---|---|---|
 | Unit | Address parsing, the API's models against what Nextcloud sends, the core's state machines | `cargo test` |
 | Contract | `talk-api` and `vox-core`'s session against a real Nextcloud with Talk, run on demand and before milestones (`cargo test -p talk-api --test contract` and `-p vox-core --test session_contract`, with `--ignored` and the lab's `.env.local`; the `lab-nextcloud-server` skill) | Erebus `lab/nextcloud-server` |
-| Calls | A call between Vox Nubis and Talk's web client in a browser, through the internal signaling and through the HPB, with TURN | Erebus |
+| Calls | Two Vox Nubis clients in one call through the lab's Talk, audio and video both ways, typing and reactions (`cargo test -p vox-call --test call_contract -- --ignored`); Vox Nubis with Talk's own web client in a browser, over the internal signaling and the HPB, and through TURN alone (`lab/nextcloud-server/call-interop.sh [--hpb] [--relay] [--video]`) | Erebus |
 | Desktop | The window, notifications, the keyring, PipeWire audio in a real session, screenshots | `lab/gnome-vm` |
 | The Mac | As Verso's: CI's macOS job, and the maintainer's Mac | To come |
 

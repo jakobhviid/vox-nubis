@@ -1,0 +1,528 @@
+//! Calls and signaling (ARCHITECTURE.md, "Calls"): the conversation session a call needs, the call API, the
+//! signaling settings, the internal signaling transport, and the messages participants exchange.
+//!
+//! **Order of a call:** join the conversation (a Talk session id), fetch the signaling settings (internal or the
+//! High Performance Backend, with STUN and TURN servers), connect the signaling (internal: long polls here; HPB:
+//! [`crate::hpb`]), join the call with the media flags, then exchange [`PeerMessage`]s to set up the peer
+//! connections. Leaving goes backwards.
+//!
+//! **Messages are the same on both transports;** only the wrapper differs (Talk's `signaling-messages.md`).
+
+use crate::conversations::{Conversation, BASE as V4};
+use crate::ocs::{self, OcsRequest};
+use crate::{Client, Error, Result};
+use serde::{Deserialize, Serialize};
+use std::time::Duration;
+
+const V3: &str = "ocs/v2.php/apps/spreed/api/v3";
+
+/// In-call flags.
+pub mod flags {
+    pub const DISCONNECTED: u8 = 0;
+    pub const IN_CALL: u8 = 1;
+    pub const WITH_AUDIO: u8 = 2;
+    pub const WITH_VIDEO: u8 = 4;
+    pub const WITH_PHONE: u8 = 8;
+}
+
+impl Client {
+    /// Joins the conversation: a Talk session, which signaling and calls need. `force` takes over a session this
+    /// account already has there (Talk answers 409 without it, and suggests forcing when that session is stale).
+    pub async fn join_conversation(&self, token: &str, force: bool) -> Result<JoinedConversation> {
+        self.require_credentials("joining the conversation")?;
+        let request = self
+            .request(reqwest::Method::POST, &format!("{V4}/room/{token}/participants/active"))?
+            .json(&serde_json::json!({ "force": force }));
+        let conversation: serde_json::Value = ocs::send(request, "joining the conversation").await?.data;
+        let session_id = conversation
+            .get("sessionId")
+            .and_then(|value| value.as_str())
+            .filter(|session| !session.is_empty() && *session != "0")
+            .ok_or(Error::Protocol { what: "joining the conversation", detail: "no session id".into() })?
+            .to_string();
+        let conversation = serde_json::from_value(conversation)
+            .map_err(|error| Error::Protocol { what: "joining the conversation", detail: error.to_string() })?;
+        Ok(JoinedConversation { session_id, conversation })
+    }
+
+    /// Leaves the conversation's session (not the conversation): the end of a call or of signaling.
+    pub async fn leave_conversation(&self, token: &str) -> Result<()> {
+        let request = self.request(reqwest::Method::DELETE, &format!("{V4}/room/{token}/participants/active"))?;
+        ocs::send::<serde_json::Value>(request, "leaving the conversation").await.map(|_| ())
+    }
+
+    /// How to signal in this conversation: internal or the HPB, and the STUN and TURN servers.
+    pub async fn signaling_settings(&self, token: &str) -> Result<SignalingSettings> {
+        let request = self.request(reqwest::Method::GET, &format!("{V3}/signaling/settings"))?.query(&[("token", token)]);
+        Ok(ocs::send(request, "signaling settings").await?.data)
+    }
+
+    /// Joins the call with media flags ([`flags`]). `silent` starts it without notifying the others.
+    pub async fn join_call(&self, token: &str, call_flags: u8, silent: bool) -> Result<()> {
+        let request = self
+            .request(reqwest::Method::POST, &format!("{V4}/call/{token}"))?
+            .json(&serde_json::json!({ "flags": call_flags, "silent": silent }));
+        ocs::send::<serde_json::Value>(request, "joining the call").await.map(|_| ())
+    }
+
+    /// Changes what this participant sends in the call (audio, video).
+    pub async fn update_call_flags(&self, token: &str, call_flags: u8) -> Result<()> {
+        let request = self
+            .request(reqwest::Method::PUT, &format!("{V4}/call/{token}"))?
+            .json(&serde_json::json!({ "flags": call_flags }));
+        ocs::send::<serde_json::Value>(request, "updating call flags").await.map(|_| ())
+    }
+
+    /// Leaves the call; with `end_for_everyone`, as a moderator, ends it for all.
+    pub async fn leave_call(&self, token: &str, end_for_everyone: bool) -> Result<()> {
+        let request = self
+            .request(reqwest::Method::DELETE, &format!("{V4}/call/{token}"))?
+            .json(&serde_json::json!({ "all": end_for_everyone }));
+        ocs::send::<serde_json::Value>(request, "leaving the call").await.map(|_| ())
+    }
+
+    /// Who is in the call now.
+    pub async fn call_participants(&self, token: &str) -> Result<Vec<CallPeer>> {
+        let request = self.request(reqwest::Method::GET, &format!("{V4}/call/{token}"))?;
+        Ok(ocs::send(request, "call participants").await?.data)
+    }
+
+    /// Rings a participant who is not in the call (by attendee id), as a moderator.
+    pub async fn ring(&self, token: &str, attendee_id: i64) -> Result<()> {
+        let request = self.request(reqwest::Method::POST, &format!("{V4}/call/{token}/ring/{attendee_id}"))?;
+        ocs::send::<serde_json::Value>(request, "ringing").await.map(|_| ())
+    }
+
+    /// Sends messages over the internal signaling, from this client's session.
+    pub async fn send_signaling(&self, token: &str, session_id: &str, messages: &[PeerMessage]) -> Result<()> {
+        let wrapped: Vec<serde_json::Value> = messages
+            .iter()
+            .map(|message| {
+                serde_json::json!({
+                    "ev": "message",
+                    "fn": serde_json::to_string(message).expect("serialisable"),
+                    "sessionId": session_id,
+                })
+            })
+            .collect();
+        let request = self
+            .request(reqwest::Method::POST, &format!("{V3}/signaling/{token}"))?
+            .json(&serde_json::json!({ "messages": serde_json::to_string(&wrapped).expect("serialisable") }));
+        ocs::send::<serde_json::Value>(request, "sending signaling").await.map(|_| ())
+    }
+
+    /// Waits (up to about 30 s, the server's choice) for internal signaling messages. Always ends with the sessions
+    /// in the conversation. A `404` means this session is gone, a `409` that it was taken over.
+    pub async fn poll_signaling(&self, token: &str) -> Result<Vec<InternalSignal>> {
+        let request = self
+            .request(reqwest::Method::GET, &format!("{V3}/signaling/{token}"))?
+            .timeout(Duration::from_secs(45))
+            .ocs();
+        let response = request.send().await?;
+        let status = response.status().as_u16();
+        let body = response.bytes().await?;
+        match status {
+            200..=299 => {}
+            401 => return Err(Error::Unauthorized { what: "signaling" }),
+            _ => return Err(Error::Status { what: "signaling", status, message: None }),
+        }
+        #[derive(Deserialize)]
+        struct Envelope {
+            ocs: Body,
+        }
+        #[derive(Deserialize)]
+        struct Body {
+            data: Vec<RawSignal>,
+        }
+        #[derive(Deserialize)]
+        struct RawSignal {
+            #[serde(rename = "type")]
+            kind: String,
+            data: serde_json::Value,
+        }
+        let envelope: Envelope =
+            serde_json::from_slice(&body).map_err(|error| Error::Protocol { what: "signaling", detail: error.to_string() })?;
+        let mut signals = Vec::new();
+        for raw in envelope.ocs.data {
+            match raw.kind.as_str() {
+                "message" => {
+                    let text = raw.data.as_str().unwrap_or_default();
+                    if let Ok(message) = serde_json::from_str::<PeerMessage>(text) {
+                        signals.push(InternalSignal::Message(message));
+                    }
+                }
+                "usersInRoom" => {
+                    // One odd entry is skipped rather than taking everyone with it.
+                    let sessions = raw.data.as_array().map(|list| list.iter().filter_map(|entry| serde_json::from_value(entry.clone()).ok()).collect()).unwrap_or_default();
+                    signals.push(InternalSignal::UsersInRoom(sessions));
+                }
+                _ => {}
+            }
+        }
+        Ok(signals)
+    }
+}
+
+/// A joined conversation: the session id signaling uses, and the conversation as it is.
+#[derive(Clone, Debug)]
+pub struct JoinedConversation {
+    pub session_id: String,
+    pub conversation: Conversation,
+}
+
+/// `signaling/settings`.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SignalingSettings {
+    /// `internal`, `external` or `conversation_cluster`.
+    pub signaling_mode: String,
+    #[serde(default)]
+    pub user_id: Option<String>,
+    /// The HPB's address, when external.
+    #[serde(default)]
+    pub server: String,
+    #[serde(default)]
+    pub ticket: String,
+    #[serde(default)]
+    pub stunservers: Vec<IceServer>,
+    #[serde(default)]
+    pub turnservers: Vec<IceServer>,
+    /// The `hello` parameters by protocol version (`"1.0"`, `"2.0"`).
+    #[serde(default)]
+    pub hello_auth_params: serde_json::Value,
+}
+
+impl SignalingSettings {
+    pub fn is_external(&self) -> bool {
+        self.signaling_mode != "internal" && !self.server.is_empty()
+    }
+
+    /// Every STUN and TURN server, for the peer connections.
+    pub fn ice_servers(&self) -> Vec<IceServer> {
+        self.stunservers.iter().chain(self.turnservers.iter()).cloned().collect()
+    }
+
+    /// The HPB's WebSocket address, as Talk's clients make it from `server`: `http` becomes `ws`, and `/spreed` is
+    /// added unless it is there.
+    pub fn websocket_url(&self) -> Option<String> {
+        if !self.is_external() {
+            return None;
+        }
+        let mut url = self.server.trim_end_matches('/').to_string();
+        if let Some(rest) = url.strip_prefix("https://") {
+            url = format!("wss://{rest}");
+        } else if let Some(rest) = url.strip_prefix("http://") {
+            url = format!("ws://{rest}");
+        }
+        if !url.ends_with("/spreed") {
+            url.push_str("/spreed");
+        }
+        Some(url)
+    }
+}
+
+/// A STUN or TURN server.
+#[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
+pub struct IceServer {
+    pub urls: Vec<String>,
+    #[serde(default)]
+    pub username: Option<String>,
+    #[serde(default)]
+    pub credential: Option<String>,
+}
+
+/// Someone in the call (the call API's list).
+#[derive(Clone, Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CallPeer {
+    pub actor_type: String,
+    pub actor_id: String,
+    #[serde(default)]
+    pub display_name: String,
+    #[serde(default)]
+    pub last_ping: i64,
+    pub session_id: String,
+}
+
+/// What the internal signaling brings.
+#[derive(Clone, Debug)]
+pub enum InternalSignal {
+    Message(PeerMessage),
+    /// The sessions in the conversation, with their call flags: ends every poll.
+    UsersInRoom(Vec<SignalingSession>),
+}
+
+/// A session in the conversation, as signaling sees it.
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct SignalingSession {
+    pub session_id: String,
+    #[serde(default)]
+    pub in_call: u8,
+    #[serde(default, alias = "userid")]
+    pub user_id: String,
+    #[serde(default)]
+    pub actor_type: String,
+    #[serde(default)]
+    pub actor_id: String,
+    #[serde(default)]
+    pub last_ping: i64,
+    #[serde(default)]
+    pub participant_permissions: u32,
+    /// HPB: an internal client (recording, SIP bridge, transcription).
+    #[serde(default)]
+    pub internal: bool,
+    /// HPB: a phone participant.
+    #[serde(default, rename = "virtual")]
+    pub is_virtual: bool,
+    #[serde(default)]
+    pub display_name: Option<String>,
+}
+
+impl SignalingSession {
+    pub fn in_call(&self) -> bool {
+        self.in_call & flags::IN_CALL != 0
+    }
+
+    /// Whether it sends audio or video: only those get a peer connection to receive from.
+    pub fn publishes(&self) -> bool {
+        self.in_call() && self.in_call & (flags::WITH_AUDIO | flags::WITH_VIDEO) != 0
+    }
+}
+
+/// A message between call participants, as both transports carry it.
+#[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct PeerMessage {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub to: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub from: Option<String>,
+    #[serde(rename = "type")]
+    pub kind: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub room_type: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sid: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub broadcaster: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub payload: Option<serde_json::Value>,
+}
+
+/// An ICE candidate as signaling carries it.
+#[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
+pub struct Candidate {
+    pub candidate: String,
+    #[serde(rename = "sdpMid", default)]
+    pub sdp_mid: Option<String>,
+    #[serde(rename = "sdpMLineIndex", default)]
+    pub sdp_mline_index: Option<u16>,
+}
+
+/// What a [`PeerMessage`] says, read.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Signal {
+    Offer { sdp: String, nick: Option<String> },
+    Answer { sdp: String, nick: Option<String> },
+    Candidate(Candidate),
+    EndOfCandidates,
+    ConnectivityError,
+    /// `audio` or `video` turned off, or on.
+    Mute(String),
+    Unmute(String),
+    NickChanged(String),
+    RaiseHand { raised: bool, timestamp: i64 },
+    Reaction(String),
+    UnshareScreen,
+    StartedTyping,
+    StoppedTyping,
+    /// A moderator muted `peer_id` (this client, if it is its session).
+    ForceMute { peer_id: String },
+    /// Anything else: ignored, as Talk asks.
+    Other,
+}
+
+pub const ROOM_VIDEO: &str = "video";
+pub const ROOM_SCREEN: &str = "screen";
+
+impl PeerMessage {
+    fn to_peer(to: &str, kind: &str, room_type: Option<&str>, sid: Option<&str>, payload: Option<serde_json::Value>) -> Self {
+        PeerMessage {
+            to: Some(to.to_string()),
+            from: None,
+            kind: kind.to_string(),
+            room_type: room_type.map(str::to_string),
+            sid: sid.map(str::to_string),
+            broadcaster: None,
+            payload,
+        }
+    }
+
+    pub fn offer(to: &str, sid: &str, room_type: &str, sdp: &str, nick: &str) -> Self {
+        Self::to_peer(to, "offer", Some(room_type), Some(sid), Some(serde_json::json!({ "type": "offer", "sdp": sdp, "nick": nick })))
+    }
+
+    pub fn answer(to: &str, sid: &str, room_type: &str, sdp: &str, nick: &str) -> Self {
+        Self::to_peer(to, "answer", Some(room_type), Some(sid), Some(serde_json::json!({ "type": "answer", "sdp": sdp, "nick": nick })))
+    }
+
+    pub fn candidate(to: &str, sid: &str, room_type: &str, candidate: &Candidate) -> Self {
+        Self::to_peer(to, "candidate", Some(room_type), Some(sid), Some(serde_json::json!({ "candidate": candidate })))
+    }
+
+    pub fn end_of_candidates(to: &str, sid: &str, room_type: &str) -> Self {
+        Self::to_peer(to, "endOfCandidates", Some(room_type), Some(sid), Some(serde_json::json!({})))
+    }
+
+    pub fn connectivity_error(to: &str, sid: &str, room_type: &str) -> Self {
+        Self::to_peer(to, "connectivityError", Some(room_type), Some(sid), None)
+    }
+
+    /// `mute` (`on` false) or `unmute` of `audio` or `video`.
+    pub fn media_state(to: &str, media: &str, on: bool) -> Self {
+        Self::to_peer(to, if on { "unmute" } else { "mute" }, Some(ROOM_VIDEO), None, Some(serde_json::json!({ "name": media })))
+    }
+
+    pub fn nick_changed(to: &str, name: &str) -> Self {
+        Self::to_peer(to, "nickChanged", Some(ROOM_VIDEO), None, Some(serde_json::json!({ "name": name })))
+    }
+
+    pub fn raise_hand(to: &str, raised: bool, timestamp_ms: i64) -> Self {
+        Self::to_peer(to, "raiseHand", Some(ROOM_VIDEO), None, Some(serde_json::json!({ "state": raised, "timestamp": timestamp_ms })))
+    }
+
+    pub fn reaction(to: &str, emoji: &str) -> Self {
+        Self::to_peer(to, "reaction", Some(ROOM_VIDEO), None, Some(serde_json::json!({ "reaction": emoji })))
+    }
+
+    /// `startedTyping` or `stoppedTyping`, to one session in the conversation.
+    pub fn typing(to: &str, typing: bool) -> Self {
+        Self::to_peer(to, if typing { "startedTyping" } else { "stoppedTyping" }, None, None, None)
+    }
+
+    pub fn force_mute(to: &str, peer_id: &str) -> Self {
+        Self::to_peer(to, "control", Some(ROOM_VIDEO), None, Some(serde_json::json!({ "action": "forceMute", "peerId": peer_id })))
+    }
+
+    /// HPB only: ask a publisher's session for an offer of its media.
+    pub fn request_offer(to: &str, room_type: &str) -> Self {
+        Self::to_peer(to, "requestoffer", Some(room_type), None, None)
+    }
+
+    /// HPB only: the screen sharer asks the HPB to send `to` an offer of the shared screen.
+    pub fn send_offer(to: &str, room_type: &str) -> Self {
+        Self::to_peer(to, "sendoffer", Some(room_type), None, None)
+    }
+
+    /// Screen sharing stopped: to each receiver (mesh, with the sharer as `broadcaster`), or to the room and the own
+    /// publisher connection (HPB, `to` empty for the room).
+    pub fn unshare_screen(to: Option<&str>, sid: Option<&str>, broadcaster: Option<&str>) -> Self {
+        PeerMessage {
+            to: to.map(str::to_string),
+            from: None,
+            kind: "unshareScreen".to_string(),
+            room_type: Some(ROOM_SCREEN.to_string()),
+            sid: sid.map(str::to_string),
+            broadcaster: broadcaster.map(str::to_string),
+            payload: None,
+        }
+    }
+
+    pub fn room_type(&self) -> &str {
+        self.room_type.as_deref().unwrap_or(ROOM_VIDEO)
+    }
+
+    /// What the message says.
+    pub fn signal(&self) -> Signal {
+        let payload = self.payload.as_ref();
+        let text = |key: &str| payload.and_then(|value| value.get(key)).and_then(|value| value.as_str()).map(str::to_string);
+        match self.kind.as_str() {
+            "offer" => text("sdp").map_or(Signal::Other, |sdp| Signal::Offer { sdp, nick: text("nick") }),
+            "answer" => text("sdp").map_or(Signal::Other, |sdp| Signal::Answer { sdp, nick: text("nick") }),
+            "candidate" => payload
+                .and_then(|value| value.get("candidate"))
+                .and_then(|value| serde_json::from_value::<Candidate>(value.clone()).ok())
+                .filter(|candidate| !candidate.candidate.is_empty())
+                .map_or(Signal::EndOfCandidates, Signal::Candidate),
+            "endOfCandidates" => Signal::EndOfCandidates,
+            "connectivityError" => Signal::ConnectivityError,
+            "mute" => text("name").map_or(Signal::Other, Signal::Mute),
+            "unmute" => text("name").map_or(Signal::Other, Signal::Unmute),
+            "nickChanged" => text("name").map_or(Signal::Other, Signal::NickChanged),
+            "raiseHand" => Signal::RaiseHand {
+                raised: payload.and_then(|value| value.get("state")).and_then(|value| value.as_bool()).unwrap_or(false),
+                timestamp: payload.and_then(|value| value.get("timestamp")).and_then(|value| value.as_i64()).unwrap_or(0),
+            },
+            "reaction" => text("reaction").map_or(Signal::Other, Signal::Reaction),
+            "unshareScreen" => Signal::UnshareScreen,
+            "startedTyping" => Signal::StartedTyping,
+            "stoppedTyping" => Signal::StoppedTyping,
+            "control" if text("action").as_deref() == Some("forceMute") => {
+                text("peerId").map_or(Signal::Other, |peer_id| Signal::ForceMute { peer_id })
+            }
+            _ => Signal::Other,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn messages_round_trip_as_talk_writes_them() {
+        let offer = PeerMessage::offer("bob", "1729500000000", ROOM_VIDEO, "v=0\r\n", "Alice");
+        let text = serde_json::to_string(&offer).unwrap();
+        assert!(text.contains(r#""type":"offer""#) && text.contains(r#""roomType":"video""#) && !text.contains("from"));
+        let read: PeerMessage = serde_json::from_str(&text).unwrap();
+        assert_eq!(read.signal(), Signal::Offer { sdp: "v=0\r\n".into(), nick: Some("Alice".into()) });
+    }
+
+    #[test]
+    fn reads_candidates_and_their_end() {
+        let message: PeerMessage = serde_json::from_str(
+            r#"{"to":"b","from":"a","sid":"1","roomType":"video","type":"candidate",
+                "payload":{"candidate":{"candidate":"candidate:1 1 udp 1 10.0.0.1 5000 typ host","sdpMid":"0","sdpMLineIndex":0}}}"#,
+        )
+        .unwrap();
+        let Signal::Candidate(candidate) = message.signal() else { panic!("not a candidate") };
+        assert_eq!((candidate.sdp_mid.as_deref(), candidate.sdp_mline_index), (Some("0"), Some(0)));
+        let end: PeerMessage = serde_json::from_str(r#"{"type":"candidate","payload":{"candidate":{"candidate":""}}}"#).unwrap();
+        assert_eq!(end.signal(), Signal::EndOfCandidates);
+    }
+
+    #[test]
+    fn reads_controls_and_ignores_the_unknown() {
+        let mute = PeerMessage::force_mute("b", "carol");
+        assert_eq!(mute.signal(), Signal::ForceMute { peer_id: "carol".into() });
+        let unknown: PeerMessage = serde_json::from_str(r#"{"type":"somethingNew","payload":1}"#).unwrap();
+        assert_eq!(unknown.signal(), Signal::Other);
+        assert_eq!(PeerMessage::typing("b", true).signal(), Signal::StartedTyping);
+    }
+
+    #[test]
+    fn websocket_urls_follow_talks_rule() {
+        let settings = |server: &str| SignalingSettings {
+            signaling_mode: "external".into(),
+            user_id: None,
+            server: server.into(),
+            ticket: String::new(),
+            stunservers: vec![],
+            turnservers: vec![],
+            hello_auth_params: serde_json::Value::Null,
+        };
+        assert_eq!(settings("https://signal.example.com/standalone-signaling/").websocket_url().unwrap(), "wss://signal.example.com/standalone-signaling/spreed");
+        assert_eq!(settings("ws://127.0.0.1:8281/spreed").websocket_url().unwrap(), "ws://127.0.0.1:8281/spreed");
+        let internal = SignalingSettings { signaling_mode: "internal".into(), ..settings("") };
+        assert!(internal.websocket_url().is_none());
+    }
+
+    #[test]
+    fn sessions_publish_only_with_media_in_the_call() {
+        let session = |in_call| SignalingSession { session_id: "s".into(), in_call, ..Default::default() };
+        assert!(session(flags::IN_CALL | flags::WITH_AUDIO).publishes());
+        assert!(!session(flags::IN_CALL).publishes());
+        assert!(!session(flags::WITH_AUDIO).publishes());
+    }
+}

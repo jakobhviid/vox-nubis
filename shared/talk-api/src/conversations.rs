@@ -1,6 +1,9 @@
-//! The conversation list and one conversation (Talk's conversation API, v4).
+//! The conversation list and one conversation (Talk's conversation API, v4): listing, open conversations to join,
+//! making one, favourites, avatars, a conversation's own capabilities, and the conversation of a file. Changing a
+//! conversation's settings is [`crate::settings`]; its participants, [`crate::participants`].
 
-use crate::chat::Message;
+use crate::capabilities::TalkCapabilities;
+use crate::chat::{Message, BASE as V1};
 use crate::ocs::{self, header_i64, header_string, OcsRequest};
 use crate::serde_lenient::object_or_empty;
 use crate::{Client, Result};
@@ -54,15 +57,47 @@ impl Client {
         ocs::send::<serde_json::Value>(request, "favourite").await.map(|_| ())
     }
 
-    /// A conversation's avatar, as image bytes (an SVG or PNG; `dark` for the dark style's).
+    /// A conversation's avatar, as image bytes (an SVG or PNG; `dark` for the dark style's). The avatar API is v1:
+    /// v4 answers an OCS error.
     pub async fn conversation_avatar(&self, token: &str, dark: bool) -> Result<Vec<u8>> {
-        let path = if dark { format!("{BASE}/room/{token}/avatar/dark") } else { format!("{BASE}/room/{token}/avatar") };
+        let path = if dark { format!("{V1}/room/{token}/avatar/dark") } else { format!("{V1}/room/{token}/avatar") };
         let response = self.request(reqwest::Method::GET, &path)?.ocs().send().await?;
         let status = response.status();
         if !status.is_success() {
             return Err(crate::Error::Status { what: "an avatar", status: status.as_u16(), message: None });
         }
         Ok(response.bytes().await?.to_vec())
+    }
+
+    /// Open conversations the account may join without an invitation (capability `listable-rooms`), matching
+    /// `search` when given.
+    pub async fn open_conversations(&self, search: &str) -> Result<Vec<Conversation>> {
+        let request = self.request(reqwest::Method::GET, &format!("{BASE}/listed-room"))?.query(&[("searchTerm", search)]);
+        Ok(ocs::send(request, "open conversations").await?.data)
+    }
+
+    /// The conversation's own Talk capabilities (capability `federation-v1`): the server's, or for a conversation
+    /// hosted on another server, that server's. An empty object (Talk disabled) reads as `None`.
+    pub async fn conversation_capabilities(&self, token: &str) -> Result<Option<TalkCapabilities>> {
+        let request = self.request(reqwest::Method::GET, &format!("{BASE}/room/{token}/capabilities"))?;
+        let answer = ocs::send::<serde_json::Value>(request, "the conversation's capabilities").await?;
+        TalkCapabilities::from_talk_json(answer.data)
+            .map_err(|detail| crate::Error::Protocol { what: "the conversation's capabilities", detail })
+    }
+
+    /// The token of the conversation about a file, by the file's id (Files' sidebar chat): made on first ask. Only
+    /// for a file shared with others, which the account can see; anything else is 404. Until the account joins it
+    /// (its session, [`crate::signaling`]), the conversation reads as a public one with participant type 4 and
+    /// neither name nor object.
+    pub async fn conversation_for_file(&self, file_id: &str) -> Result<String> {
+        let request = self.request(reqwest::Method::GET, &format!("{V1}/file/{file_id}"))?;
+        let answer = ocs::send::<serde_json::Value>(request, "a file's conversation").await?;
+        answer
+            .data
+            .get("token")
+            .and_then(|token| token.as_str())
+            .map(str::to_string)
+            .ok_or(crate::Error::Protocol { what: "a file's conversation", detail: "no token".into() })
     }
 }
 
@@ -153,6 +188,10 @@ impl ParticipantType {
 
 /// Permission bits (`permissions`): what the account may do in the conversation.
 pub mod permissions {
+    /// Follow the next level (attendee, then call, then conversation).
+    pub const DEFAULT: u32 = 0;
+    /// Set with any custom permissions, so that removing every other bit still means something.
+    pub const CUSTOM: u32 = 1;
     pub const START_CALL: u32 = 2;
     pub const JOIN_CALL: u32 = 4;
     pub const IGNORE_LOBBY: u32 = 8;
@@ -162,6 +201,82 @@ pub mod permissions {
     pub const CHAT: u32 = 128;
     /// Separate from `CHAT` from Nextcloud 34; before, reacting needed `CHAT`.
     pub const REACT: u32 = 256;
+}
+
+/// How a conversation notifies the account of messages (`notificationLevel`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(from = "u8", into = "u8")]
+pub enum NotificationLevel {
+    /// The server's default: always in a one-to-one, on mention elsewhere.
+    Default,
+    Always,
+    Mention,
+    Never,
+}
+
+impl From<u8> for NotificationLevel {
+    fn from(value: u8) -> Self {
+        match value {
+            1 => Self::Always,
+            2 => Self::Mention,
+            3 => Self::Never,
+            _ => Self::Default,
+        }
+    }
+}
+
+impl From<NotificationLevel> for u8 {
+    fn from(value: NotificationLevel) -> Self {
+        match value {
+            NotificationLevel::Default => 0,
+            NotificationLevel::Always => 1,
+            NotificationLevel::Mention => 2,
+            NotificationLevel::Never => 3,
+        }
+    }
+}
+
+impl NotificationLevel {
+    /// What the default means in a conversation of this type.
+    pub fn effective(self, kind: ConversationType) -> NotificationLevel {
+        match (self, kind) {
+            (Self::Default, ConversationType::OneToOne) => Self::Always,
+            (Self::Default, _) => Self::Mention,
+            (level, _) => level,
+        }
+    }
+}
+
+/// Who can find and join a conversation without an invitation (`listable`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(from = "u8", into = "u8")]
+pub enum Listable {
+    /// Participants only.
+    None,
+    /// Users with an account, not those of the Guests app.
+    Users,
+    /// Every user, those of the Guests app too.
+    Everyone,
+}
+
+impl From<u8> for Listable {
+    fn from(value: u8) -> Self {
+        match value {
+            1 => Self::Users,
+            2 => Self::Everyone,
+            _ => Self::None,
+        }
+    }
+}
+
+impl From<Listable> for u8 {
+    fn from(value: Listable) -> Self {
+        match value {
+            Listable::None => 0,
+            Listable::Users => 1,
+            Listable::Everyone => 2,
+        }
+    }
 }
 
 /// A conversation, as the account sees it. The fields the apps use; Talk sends more.
@@ -184,11 +299,25 @@ pub struct Conversation {
     pub actor_id: String,
     #[serde(default)]
     pub permissions: u32,
+    /// The account's attendee id here.
+    #[serde(default)]
+    pub attendee_id: i64,
+    /// The account's own permissions, when custom; `0` when they follow the defaults.
+    #[serde(default)]
+    pub attendee_permissions: u32,
+    /// What new participants get (`0`: the server's default).
+    #[serde(default)]
+    pub default_permissions: u32,
+    #[serde(default)]
+    pub call_permissions: u32,
     /// 1 when the conversation is read-only.
     #[serde(default)]
     pub read_only: u8,
     #[serde(default)]
     pub has_call: bool,
+    /// This client's session's in-call flags ([`crate::signaling::flags`]); 0 when not in the call.
+    #[serde(default)]
+    pub participant_flags: u8,
     #[serde(default)]
     pub can_start_call: bool,
     #[serde(default)]
@@ -200,8 +329,48 @@ pub struct Conversation {
     pub is_favorite: bool,
     #[serde(default)]
     pub is_archived: bool,
+    /// The raw `notificationLevel`; [`Conversation::notifications`] reads it.
     #[serde(default)]
     pub notification_level: u8,
+    /// Whether calls ring for the account (`notificationCalls`, 1 on).
+    #[serde(default)]
+    pub notification_calls: u8,
+    #[serde(default)]
+    pub has_password: bool,
+    #[serde(default = "default_listable")]
+    pub listable: Listable,
+    /// 1 when the lobby is on: only moderators can chat and call.
+    #[serde(default)]
+    pub lobby_state: u8,
+    /// When the lobby opens by itself, seconds since the epoch; 0 when it does not.
+    #[serde(default)]
+    pub lobby_timer: i64,
+    /// 1 when only moderators may mention `@all`.
+    #[serde(default)]
+    pub mention_permissions: u8,
+    /// Important conversations notify even when the account is on Do not disturb (capability
+    /// `important-conversations`).
+    #[serde(default)]
+    pub is_important: bool,
+    /// Sensitive conversations show no message preview in the list or in notifications (capability
+    /// `sensitive-conversations`).
+    #[serde(default)]
+    pub is_sensitive: bool,
+    /// The account's own tags on it (capability `conversation-tags`; [`crate::settings`]).
+    #[serde(default)]
+    pub tag_ids: Vec<String>,
+    /// The newest pinned message; 0 when none (capability `pinned-messages`).
+    #[serde(default)]
+    pub last_pinned_id: i64,
+    /// The pinned message the account hid; the banner shows only a newer pin.
+    #[serde(default)]
+    pub hidden_pinned_id: i64,
+    /// The account's scheduled messages here (capability `scheduled-messages`).
+    #[serde(default)]
+    pub has_scheduled_messages: i64,
+    /// Bits of the conversation's attributes (preserved 2, classified 4, channel 8, announcement 16).
+    #[serde(default)]
+    pub attributes: u32,
     #[serde(default)]
     pub unread_messages: u32,
     #[serde(default)]
@@ -229,17 +398,44 @@ pub struct Conversation {
     #[serde(default)]
     pub status_message: Option<String>,
     #[serde(default)]
+    pub status_icon: Option<String>,
+    #[serde(default)]
+    pub status_clear_at: Option<i64>,
+    #[serde(default)]
     pub object_type: String,
     #[serde(default)]
     pub object_id: String,
 }
 
+fn default_listable() -> Listable {
+    Listable::None
+}
+
 impl Conversation {
+    /// When the account is notified of messages here.
+    pub fn notifications(&self) -> NotificationLevel {
+        NotificationLevel::from(self.notification_level)
+    }
+
+    /// The pinned message to show as a banner: the newest pin, unless the account hid it.
+    pub fn pinned_to_show(&self) -> Option<i64> {
+        (self.last_pinned_id > 0 && self.last_pinned_id != self.hidden_pinned_id).then_some(self.last_pinned_id)
+    }
+
+    pub fn lobby_on(&self) -> bool {
+        self.lobby_state == 1
+    }
+
     pub fn can(&self, permission: u32) -> bool {
         self.permissions & permission != 0
     }
 
     /// Whether the account can post into it now.
+    /// Whether this client's session is in the conversation's call.
+    pub fn in_call(&self) -> bool {
+        self.participant_flags & crate::signaling::flags::IN_CALL != 0
+    }
+
     pub fn can_chat(&self) -> bool {
         self.read_only == 0 && self.can(permissions::CHAT)
     }
@@ -270,6 +466,30 @@ mod tests {
         assert!(conversation.participant_type.is_moderator());
         assert!(conversation.last_message.is_none());
         assert!(conversation.can_chat());
+        assert_eq!(conversation.notifications(), NotificationLevel::Default);
+        assert_eq!(conversation.listable, Listable::None);
+        assert!(conversation.pinned_to_show().is_none());
+    }
+
+    #[test]
+    fn reads_talk_25s_fields() {
+        let body = r#"{"id":13,"token":"t","type":2,"displayName":"Probe","participantType":1,"lastActivity":1,
+            "notificationLevel":1,"notificationCalls":1,"listable":2,"lobbyState":1,"lobbyTimer":99,"hasPassword":true,
+            "isImportant":true,"isSensitive":false,"tagIds":["7"],"lastPinnedId":142,"hiddenPinnedId":142,
+            "hasScheduledMessages":0,"attributes":0,"attendeeId":16,"defaultPermissions":0,"mentionPermissions":1}"#;
+        let conversation: Conversation = serde_json::from_str(body).unwrap();
+        assert_eq!(conversation.notifications(), NotificationLevel::Always);
+        assert_eq!(conversation.listable, Listable::Everyone);
+        assert!(conversation.lobby_on() && conversation.has_password && conversation.is_important);
+        assert_eq!(conversation.tag_ids, vec!["7".to_string()]);
+        assert!(conversation.pinned_to_show().is_none(), "the account hid the newest pin");
+    }
+
+    #[test]
+    fn the_default_notification_level_depends_on_the_type() {
+        assert_eq!(NotificationLevel::Default.effective(ConversationType::OneToOne), NotificationLevel::Always);
+        assert_eq!(NotificationLevel::Default.effective(ConversationType::Group), NotificationLevel::Mention);
+        assert_eq!(NotificationLevel::Never.effective(ConversationType::OneToOne), NotificationLevel::Never);
     }
 
     #[test]

@@ -1,0 +1,125 @@
+//! Users' statuses as the apps show them: a message that has cleared is not shown, a predefined message is filled
+//! in from the predefined list, and a predefined message's "clear after" becomes a time.
+//!
+//! Nextcloud clears an expired message itself, but only by a background job, so an answer can still carry a message
+//! whose `clearAt` has passed; it is dropped here. Setting a predefined message answers it without its text and emoji
+//! (only `messageId`), and sets no `clearAt` unless one is given: [`fill_predefined`] and [`clear_at`] do what the
+//! server leaves to the client.
+
+use talk_api::user_status::{ClearAt, OwnStatus, PredefinedStatus, StatusType};
+
+/// Where a status sorts among others: online, away, busy, do not disturb, then offline, invisible or none.
+pub fn presence_rank(status: Option<&str>) -> u8 {
+    match status {
+        Some("online") => 0,
+        Some("away") => 1,
+        Some("busy") => 2,
+        Some("dnd") => 3,
+        _ => 4,
+    }
+}
+
+/// A status ready to show.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Shown {
+    pub status: StatusType,
+    pub icon: Option<String>,
+    pub message: Option<String>,
+}
+
+/// What to show for a status at `now`: its message and emoji only while they have not cleared, and invisible shown
+/// as offline (to the account itself it is still invisible, so pass `own` to keep it).
+pub fn shown(status: StatusType, icon: Option<&str>, message: Option<&str>, clear_at: Option<i64>, now: i64, own: bool) -> Shown {
+    let cleared = clear_at.is_some_and(|at| at <= now);
+    let status = if status == StatusType::Invisible && !own { StatusType::Offline } else { status };
+    let keep = |text: Option<&str>| text.filter(|text| !text.is_empty() && !cleared).map(str::to_string);
+    Shown { status, icon: keep(icon), message: keep(message) }
+}
+
+/// Fills a predefined message's text and emoji from the predefined list, where the server left them out.
+pub fn fill_predefined(mut status: OwnStatus, predefined: &[PredefinedStatus]) -> OwnStatus {
+    if !status.message_is_predefined {
+        return status;
+    }
+    let Some(known) = status.message_id.as_deref().and_then(|id| predefined.iter().find(|candidate| candidate.id == id)) else {
+        return status;
+    };
+    if status.message.as_deref().is_none_or(str::is_empty) {
+        status.message = Some(known.message.clone());
+    }
+    if status.icon.as_deref().is_none_or(str::is_empty) {
+        status.icon = Some(known.icon.clone());
+    }
+    status
+}
+
+/// When a predefined message should clear, set at `now` (seconds since the epoch) by someone whose clock is
+/// `utc_offset` seconds ahead of UTC: after its period, or at the end of the local day, or of the local week (which
+/// ends as Monday begins). `None` for a message that stays.
+pub fn clear_at(rule: Option<&ClearAt>, now: i64, utc_offset: i64) -> Option<i64> {
+    const DAY: i64 = 86_400;
+    match rule? {
+        ClearAt::Period { time } => Some(now + time),
+        ClearAt::EndOf { time } => {
+            let local = now + utc_offset;
+            let next_midnight = (local.div_euclid(DAY) + 1) * DAY;
+            let end = match time.as_str() {
+                "week" => {
+                    // 1970-01-01 was a Thursday: day 0 is weekday 3 counting from Monday as 0.
+                    let weekday = (local.div_euclid(DAY) + 3).rem_euclid(7);
+                    next_midnight + (6 - weekday) * DAY
+                }
+                _ => next_midnight,
+            };
+            Some(end - utc_offset)
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn predefined() -> Vec<PredefinedStatus> {
+        serde_json::from_str(r#"[{"id":"meeting","icon":"📅","message":"In a meeting","clearAt":{"type":"period","time":3600}}]"#).unwrap()
+    }
+
+    #[test]
+    fn a_cleared_message_is_not_shown_and_invisible_is_offline_to_others() {
+        let live = shown(StatusType::Dnd, Some("🧪"), Some("Probing"), Some(100), 99, false);
+        assert_eq!(live.message.as_deref(), Some("Probing"));
+        let gone = shown(StatusType::Dnd, Some("🧪"), Some("Probing"), Some(100), 100, false);
+        assert!(gone.message.is_none() && gone.icon.is_none());
+        assert_eq!(shown(StatusType::Invisible, None, None, None, 0, false).status, StatusType::Offline);
+        assert_eq!(shown(StatusType::Invisible, None, None, None, 0, true).status, StatusType::Invisible);
+    }
+
+    #[test]
+    fn a_predefined_message_is_filled_in() {
+        let answer: OwnStatus = serde_json::from_str(
+            r#"{"userId":"carol","message":null,"messageId":"meeting","messageIsPredefined":true,"icon":null,"clearAt":null,"status":"dnd","statusIsUserDefined":true}"#,
+        )
+        .unwrap();
+        let filled = fill_predefined(answer, &predefined());
+        assert_eq!((filled.message.as_deref(), filled.icon.as_deref()), (Some("In a meeting"), Some("📅")));
+    }
+
+    #[test]
+    fn clear_times_follow_the_rule_and_the_local_clock() {
+        assert_eq!(clear_at(None, 1_000, 0), None);
+        assert_eq!(clear_at(Some(&ClearAt::Period { time: 3600 }), 1_000, 0), Some(4_600));
+        // Thursday 1970-01-01 12:00 UTC, in UTC and two hours ahead.
+        let noon = 12 * 3600;
+        assert_eq!(clear_at(Some(&ClearAt::EndOf { time: "day".into() }), noon, 0), Some(86_400));
+        assert_eq!(clear_at(Some(&ClearAt::EndOf { time: "day".into() }), noon, 7200), Some(86_400 - 7200));
+        // The week ends as Monday 1970-01-05 begins.
+        assert_eq!(clear_at(Some(&ClearAt::EndOf { time: "week".into() }), noon, 0), Some(4 * 86_400));
+    }
+
+    #[test]
+    fn statuses_rank_reachable_first() {
+        assert!(presence_rank(Some("online")) < presence_rank(Some("away")));
+        assert!(presence_rank(Some("dnd")) < presence_rank(Some("offline")));
+        assert_eq!(presence_rank(None), presence_rank(Some("invisible")));
+    }
+}

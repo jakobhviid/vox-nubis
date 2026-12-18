@@ -8,6 +8,10 @@
 //! - [`session`]: drives a timeline against the server: loading, waiting for new messages, sending, attaching.
 //! - [`drafts`]: what is typed and not sent, kept through a crash ([`drafts::DraftStore`]).
 //! - [`links`]: finding links in a message, and their previews.
+//! - [`participants`]: a conversation's participants in order, and what the account may do to each.
+//! - [`pins`], [`threads`], [`polls`]: pinned messages and the banner, a conversation's threads, and a poll's state.
+//! - [`notifications`]: which notifications alert, which are withdrawn, and which to dismiss when read.
+//! - [`user_status`]: statuses as shown: cleared messages dropped, predefined ones filled in, their clear times.
 
 pub use talk_api;
 
@@ -15,9 +19,15 @@ pub mod account;
 pub mod conversations;
 pub mod drafts;
 pub mod links;
+pub mod notifications;
+pub mod participants;
+pub mod pins;
+pub mod polls;
 pub mod product;
 pub mod session;
+pub mod threads;
 pub mod timeline;
+pub mod user_status;
 
 /// A random reference id for an outgoing message: 64 hex characters, as Talk suggests (a sha256's length).
 pub fn new_reference_id() -> String {

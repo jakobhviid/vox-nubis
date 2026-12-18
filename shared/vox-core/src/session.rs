@@ -15,6 +15,8 @@ use talk_api::Client;
 
 /// How many recent messages are checked for unconfirmed messages' echoes before they are sent again.
 const ECHO_CHECK_LIMIT: u32 = 100;
+/// How long a posted file may wait for its echo before it is shown failed.
+const UNCONFIRMED_FILE_SECONDS: i64 = 120;
 
 pub struct ChatSession {
     client: Client,
@@ -37,6 +39,8 @@ pub enum SendOutcome {
     Unconfirmed { reference_id: String },
     /// The server refused it; it stays in the outbox, marked failed.
     Failed { reference_id: String, reason: String },
+    /// The next message is a file: the app reads it (`source`, its own handle) and calls [`ChatSession::send_file`].
+    NeedsFile { reference_id: String, source: String },
 }
 
 impl ChatSession {
@@ -97,7 +101,17 @@ impl ChatSession {
     /// Queues a file; `source` is the app's handle on it, and [`ChatSession::send_file`] sends it with its bytes.
     pub fn queue_file(&mut self, name: &str, source: &str, size: Option<u64>, caption: Option<String>, reply_to: Option<i64>) -> String {
         self.timeline.queue(
-            OutgoingContent::File { name: name.to_string(), source: source.to_string(), size, caption },
+            OutgoingContent::File { name: name.to_string(), source: source.to_string(), size, caption, voice: false },
+            reply_to,
+            false,
+            crate::now_seconds(),
+        )
+    }
+
+    /// Queues a voice message (a recording the app made); [`ChatSession::send_file`] sends it like any file.
+    pub fn queue_voice_message(&mut self, name: &str, source: &str, size: Option<u64>, reply_to: Option<i64>) -> String {
+        self.timeline.queue(
+            OutgoingContent::File { name: name.to_string(), source: source.to_string(), size, caption: None, voice: true },
             reply_to,
             false,
             crate::now_seconds(),
@@ -110,7 +124,11 @@ impl ChatSession {
     pub async fn send_next(&mut self) -> talk_api::Result<SendOutcome> {
         self.settle_unconfirmed().await?;
         let Some(next) = self.timeline.next_to_send().cloned() else { return Ok(SendOutcome::Idle) };
-        let OutgoingContent::Text(text) = &next.content else { return Ok(SendOutcome::Idle) };
+        let text = match &next.content {
+            OutgoingContent::Text(text) => text,
+            // A file waits its turn as text does, so messages keep their order; its bytes come from the app.
+            OutgoingContent::File { source, .. } => return Ok(SendOutcome::NeedsFile { reference_id: next.reference_id.clone(), source: source.clone() }),
+        };
         if text.chars().count() > self.talk.chat.max_length {
             let reason = format!("longer than the server's limit of {} characters", self.talk.chat.max_length);
             self.timeline.set_state(&next.reference_id, OutgoingState::Failed { reason: reason.clone() });
@@ -122,6 +140,7 @@ impl ChatSession {
             reply_to: next.reply_to,
             reference_id: Some(next.reference_id.clone()),
             silent: next.silent && self.talk.has("silent-send"),
+            ..Default::default()
         };
         match self.client.send_message(&self.token, &message).await {
             Ok(sent) => {
@@ -133,13 +152,17 @@ impl ChatSession {
         }
     }
 
-    /// Sends a queued file with its bytes: uploads it and posts it. Its message arrives by waiting, as the share's
-    /// answer is not a chat message; until then it stays pending, confirmed by its reference id.
-    pub async fn send_file(&mut self, reference_id: &str, bytes: Vec<u8>) -> talk_api::Result<SendOutcome> {
+    /// Sends a queued file from a stream of `size` bytes, chunked when large, calling `progress` as it goes: what
+    /// [`ChatSession::send_file`] does without holding the file in memory.
+    pub async fn send_file_stream<R, P>(&mut self, reference_id: &str, reader: R, size: u64, progress: P) -> talk_api::Result<SendOutcome>
+    where
+        R: tokio::io::AsyncRead + Unpin + Send,
+        P: FnMut(talk_api::files::Transfer) + Send,
+    {
         let Some(outgoing) = self.timeline.outbox().iter().find(|outgoing| outgoing.reference_id == reference_id).cloned() else {
             return Ok(SendOutcome::Idle);
         };
-        let OutgoingContent::File { name, caption, .. } = &outgoing.content else { return Ok(SendOutcome::Idle) };
+        let OutgoingContent::File { name, caption, voice, .. } = &outgoing.content else { return Ok(SendOutcome::Idle) };
         if !self.talk.attachments.allowed {
             let reason = "the server does not allow attachments for this account".to_string();
             self.timeline.set_state(reference_id, OutgoingState::Failed { reason: reason.clone() });
@@ -157,26 +180,83 @@ impl ChatSession {
             caption: caption.clone().filter(|_| self.talk.has("media-caption")),
             reply_to: outgoing.reply_to,
             silent: outgoing.silent,
-            message_type: None,
+            message_type: voice.then(|| talk_api::files::VOICE_MESSAGE.to_string()),
+            ..Default::default()
+        };
+        match self.client.attach_stream(&target, name, reader, size, &meta, progress).await {
+            Ok(_) => {
+                self.timeline.touch(reference_id, crate::now_seconds());
+                self.timeline.set_state(reference_id, OutgoingState::Unconfirmed);
+                Ok(SendOutcome::Unconfirmed { reference_id: reference_id.to_string() })
+            }
+            Err(error) => {
+                let reason = format!("the file could not be sent: {error}");
+                self.timeline.set_state(reference_id, OutgoingState::Failed { reason: reason.clone() });
+                Ok(SendOutcome::Failed { reference_id: reference_id.to_string(), reason })
+            }
+        }
+    }
+
+    /// Sends a queued file with its bytes: uploads it and posts it. Its message arrives by waiting, as the share's
+    /// answer is not a chat message; until then it stays pending, confirmed by its reference id.
+    pub async fn send_file(&mut self, reference_id: &str, bytes: Vec<u8>) -> talk_api::Result<SendOutcome> {
+        let Some(outgoing) = self.timeline.outbox().iter().find(|outgoing| outgoing.reference_id == reference_id).cloned() else {
+            return Ok(SendOutcome::Idle);
+        };
+        let OutgoingContent::File { name, caption, voice, .. } = &outgoing.content else { return Ok(SendOutcome::Idle) };
+        if !self.talk.attachments.allowed {
+            let reason = "the server does not allow attachments for this account".to_string();
+            self.timeline.set_state(reference_id, OutgoingState::Failed { reason: reason.clone() });
+            return Ok(SendOutcome::Failed { reference_id: reference_id.to_string(), reason });
+        }
+        self.timeline.set_state(reference_id, OutgoingState::Sending);
+        let target = AttachTarget {
+            token: &self.token,
+            user_id: &self.user_id,
+            folder: &self.talk.attachments.folder,
+            conversation_subfolders: self.talk.attachments.conversation_subfolders,
+        };
+        let meta = AttachmentMeta {
+            reference_id: reference_id.to_string(),
+            caption: caption.clone().filter(|_| self.talk.has("media-caption")),
+            reply_to: outgoing.reply_to,
+            silent: outgoing.silent,
+            message_type: voice.then(|| talk_api::files::VOICE_MESSAGE.to_string()),
+            ..Default::default()
         };
         match self.client.attach_file(&target, name, bytes, &meta).await {
             // Posted: the echo confirms it. Marked unconfirmed meanwhile, so nothing overtakes it.
             Ok(_) => {
+                self.timeline.touch(reference_id, crate::now_seconds());
                 self.timeline.set_state(reference_id, OutgoingState::Unconfirmed);
                 Ok(SendOutcome::Unconfirmed { reference_id: reference_id.to_string() })
             }
-            Err(error) => Ok(self.after_failure(reference_id, &error)),
+            // An upload that did not finish is failed, not unconfirmed: waiting for the echo of a file that may never
+            // have been posted would hold the queue for good. Retry uploads it again.
+            Err(error) => {
+                let reason = format!("the file could not be sent: {error}");
+                self.timeline.set_state(reference_id, OutgoingState::Failed { reason: reason.clone() });
+                Ok(SendOutcome::Failed { reference_id: reference_id.to_string(), reason })
+            }
         }
     }
 
+    /// After a text's send failed: refused by the server (a 4xx answer, the credential) is failed; anything else
+    /// (the network, a timeout, a server error, an answer that could not be read) may have reached the server, so it
+    /// is unconfirmed and settled by its echo before it is sent again (PRINCIPLES.md, 2).
     fn after_failure(&mut self, reference_id: &str, error: &talk_api::Error) -> SendOutcome {
-        if error.is_transient() {
-            self.timeline.set_state(reference_id, OutgoingState::Unconfirmed);
-            SendOutcome::Unconfirmed { reference_id: reference_id.to_string() }
-        } else {
+        let refused = match error {
+            talk_api::Error::Status { status, .. } => (400..500).contains(status) && !matches!(status, 408 | 425 | 429),
+            talk_api::Error::Unauthorized { .. } | talk_api::Error::SignedOut { .. } | talk_api::Error::Address(_) => true,
+            _ => false,
+        };
+        if refused {
             let reason = error.to_string();
             self.timeline.set_state(reference_id, OutgoingState::Failed { reason: reason.clone() });
             SendOutcome::Failed { reference_id: reference_id.to_string(), reason }
+        } else {
+            self.timeline.set_state(reference_id, OutgoingState::Unconfirmed);
+            SendOutcome::Unconfirmed { reference_id: reference_id.to_string() }
         }
     }
 
@@ -198,6 +278,19 @@ impl ChatSession {
             .collect();
         for reference_id in unconfirmed_texts {
             self.timeline.set_state(&reference_id, OutgoingState::Queued);
+        }
+        // A posted file whose echo has not come in two minutes is shown failed, so the queue moves and the person
+        // decides (Retry or Discard).
+        let now = crate::now_seconds();
+        let stale: Vec<String> = self
+            .timeline
+            .unconfirmed()
+            .iter()
+            .filter(|outgoing| matches!(outgoing.content, OutgoingContent::File { .. }) && now - outgoing.queued_at > UNCONFIRMED_FILE_SECONDS)
+            .map(|outgoing| outgoing.reference_id.clone())
+            .collect();
+        for reference_id in stale {
+            self.timeline.set_state(&reference_id, OutgoingState::Failed { reason: "the server has not confirmed the file".into() });
         }
         Ok(())
     }
@@ -224,6 +317,25 @@ impl ChatSession {
             self.client.react(&self.token, message_id, emoji).await?;
         }
         Ok(())
+    }
+
+    /// Pins a message for everyone, until `until` or for good (moderators; capability `pinned-messages`). The
+    /// timeline shows it pinned at once.
+    pub async fn pin(&mut self, message_id: i64, until: Option<i64>) -> talk_api::Result<Applied> {
+        let answer = self.client.pin_message(&self.token, message_id, until).await?;
+        Ok(answer.map(|change| self.timeline.apply_message(change)).unwrap_or_default())
+    }
+
+    /// Unpins a message for everyone.
+    pub async fn unpin(&mut self, message_id: i64) -> talk_api::Result<Applied> {
+        let answer = self.client.unpin_message(&self.token, message_id).await?;
+        Ok(answer.map(|change| self.timeline.apply_message(change)).unwrap_or_default())
+    }
+
+    /// Clears the history for everyone (moderators; capability `clear-history`). The timeline drops what came before.
+    pub async fn clear_history(&mut self) -> talk_api::Result<Applied> {
+        let change = self.client.clear_history(&self.token).await?;
+        Ok(self.timeline.apply_message(change))
     }
 
     /// Moves the read marker to the newest message shown, when the person has seen it.

@@ -7,8 +7,15 @@ What you run. Vox Nubis is not released yet, so everything here starts from the 
 On Fedora 44, or in a Fedora 44 toolbox (`toolbox create -r 44 vox-nubis`):
 
 ```sh
-sudo dnf install gcc cargo rust clippy gtk4-devel libadwaita-devel
+sudo dnf install gcc gcc-c++ cmake cargo rust clippy gtk4-devel libadwaita-devel libvpx-devel \
+  gstreamer1-devel gstreamer1-plugins-base-devel gstreamer1-plugins-good
 cargo run -p vox-nubis
+```
+
+Notifications show under the app's name once its desktop entry is installed for the user:
+
+```sh
+install -Dm644 linux/packaging/dev.hviid.VoxNubis.desktop ~/.local/share/applications/dev.hviid.VoxNubis.desktop
 ```
 
 ## Check a change
@@ -24,3 +31,34 @@ cargo test --workspace
 
 `ci/version.sh` prints the version the tree would have, from the tags; until the first tag it stops and says there
 is none. `ci/release-notes.sh [PREVIOUS_TAG]` prints the notes since a tag.
+
+## Try it against the lab
+
+`lab/nextcloud-server/up.sh` (the `lab-nextcloud-server` skill) gives a Nextcloud with Talk and three users. The
+window signs in without the browser from the environment:
+
+```sh
+set -a; . lab/nextcloud-server/.env.local; set +a
+VOX_NUBIS_SERVER=$NEXTCLOUD_URL VOX_NUBIS_LOGIN=$NC_ALICE_USER VOX_NUBIS_APP_PASSWORD=$NC_ALICE_APP_PASSWORD \
+  VOX_NUBIS_CREDENTIAL_FILE=/tmp/vox-credential cargo run -p vox-nubis
+```
+
+A second participant for calls is the `peer` example: it joins a call, sends a tone (and with `--video` a test
+picture) and prints what it heard and saw as one line of JSON:
+
+```sh
+VOX_SERVER=$NEXTCLOUD_URL VOX_USER=$NC_BOB_USER VOX_APP_PASSWORD=$NC_BOB_APP_PASSWORD \
+  cargo run -p vox-call --example peer -- $NC_ROOM_ONE_TO_ONE 30 --video
+```
+
+The contract tests (AGENTS.md, "The green gate"):
+
+```sh
+cargo test -p talk-api --test contract -- --ignored --test-threads=1
+cargo test -p vox-core --test session_contract -- --ignored --test-threads=1
+cargo test -p vox-call --test call_contract -- --ignored --test-threads=1
+```
+
+The call tests run through the HPB too, with its instance's environment (`lab/nextcloud-server/up.sh --hpb`, then
+`. lab/nextcloud-server/.env.hpb.local`). Vox Nubis against Talk's own web client is
+`lab/nextcloud-server/call-interop.sh [--hpb] [--relay] [--video]`.

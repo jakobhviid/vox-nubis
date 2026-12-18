@@ -5,23 +5,45 @@
 //!
 //! - [`Client`]: a server, signed in or not; sign-in through Login Flow v2 ([`login`]).
 //! - [`capabilities`]: what the server and Talk support, which decides what the apps offer.
-//! - [`conversations`]: the conversation list and one conversation.
-//! - [`chat`]: history, waiting for new messages, sending, editing, deleting, read markers, mentions, shared items.
+//! - [`conversations`]: the conversation list, open conversations, one conversation, a file's conversation.
+//! - [`settings`]: a conversation's settings, the account's own in it (notifications, archive, tags), and its Talk
+//!   settings.
+//! - [`participants`]: who is in a conversation, adding and removing them, roles, permissions, bans.
+//! - [`chat`]: history, waiting for new messages, sending, editing, deleting, read markers, mentions, shared items,
+//!   pinned messages, clearing the history, sharing a location.
+//! - [`threads`], [`polls`], [`reminders`], [`scheduled`]: threads, polls, reminders for a message, and messages
+//!   sent later.
 //! - [`reactions`]: emoji reactions on a message.
 //! - [`rich`]: a message's text with its placeholders (mentions, files, polls) made into segments.
-//! - [`files`]: attaching a file (upload, then share into the conversation), downloading one, and its preview.
+//! - [`files`]: attaching a file (upload, then share into the conversation), chunked and streamed when large,
+//!   downloading one, and its preview.
 //! - [`references`]: link previews, resolved by the server.
+//! - [`search`]: finding messages through Nextcloud's unified search.
+//! - [`notifications`], [`user_status`]: Nextcloud's notifications, and users' statuses.
+//! - [`signaling`]: calls: the conversation session, the call API, signaling settings, the internal signaling and
+//!   the messages participants exchange; [`hpb`]: the High Performance Backend's WebSocket.
 
 pub mod capabilities;
 pub mod chat;
 pub mod conversations;
 pub mod files;
+pub mod hpb;
 pub mod login;
+pub mod notifications;
 mod ocs;
+pub mod participants;
+pub mod polls;
 pub mod reactions;
 pub mod references;
+pub mod reminders;
 pub mod rich;
+pub mod scheduled;
+pub mod search;
 mod serde_lenient;
+pub mod settings;
+pub mod signaling;
+pub mod threads;
+pub mod user_status;
 
 use std::time::Duration;
 use url::Url;
@@ -47,6 +69,9 @@ pub enum Error {
     /// A request this client needs credentials for, made on a client without them.
     #[error("{what} needs a signed-in client")]
     SignedOut { what: &'static str },
+    /// Reading what is uploaded, or writing what is downloaded, failed on this side (`files`' streams).
+    #[error("{what}: {source}")]
+    Local { what: &'static str, source: std::io::Error },
 }
 
 impl Error {
@@ -93,6 +118,18 @@ pub struct Client {
     base: Url,
     http: reqwest::Client,
     credentials: Option<Credentials>,
+    user_agent: String,
+}
+
+/// No overall timeout: each request sets its own, as a long poll outlives an ordinary one. Cookies are kept, as
+/// Nextcloud's session cookie carries Talk's conversation session.
+fn http_client(user_agent: &str) -> Result<reqwest::Client> {
+    reqwest::Client::builder()
+        .user_agent(user_agent)
+        .connect_timeout(Duration::from_secs(10))
+        .cookie_store(true)
+        .build()
+        .map_err(Error::Network)
 }
 
 impl Client {
@@ -100,18 +137,25 @@ impl Client {
     /// Settings, Security, Devices and sessions, so it says which app and which device (`Vox Nubis (Linux)`).
     pub fn new(server: &str, user_agent: &str) -> Result<Self> {
         let base = base_url(server)?;
-        // No overall timeout on the client: each request sets its own, as a long poll outlives an ordinary one.
-        let http = reqwest::Client::builder()
-            .user_agent(user_agent)
-            .connect_timeout(Duration::from_secs(10))
-            .build()
-            .map_err(Error::Network)?;
-        Ok(Self { base, http, credentials: None })
+        let http = http_client(user_agent)?;
+        Ok(Self { base, http, credentials: None, user_agent: user_agent.to_string() })
     }
 
     /// The same server, signed in as an account.
+    ///
+    /// Each signed-in client keeps its own cookies: Talk holds the conversation session a call needs in Nextcloud's
+    /// session cookie, so two accounts must never share one. Clones of a signed-in client share its cookies.
     pub fn signed_in(&self, credentials: Credentials) -> Self {
-        Self { credentials: Some(credentials), ..self.clone() }
+        let http = http_client(&self.user_agent).unwrap_or_else(|_| self.http.clone());
+        Self { credentials: Some(credentials), http, ..self.clone() }
+    }
+
+    /// The same account with cookies of its own: a separate Nextcloud session, and so a separate Talk session in a
+    /// conversation. A call and the chat's typing signaling each need one, or they would share (and steal) one
+    /// conversation session's signaling.
+    pub fn fresh_session(&self) -> Self {
+        let http = http_client(&self.user_agent).unwrap_or_else(|_| self.http.clone());
+        Self { http, ..self.clone() }
     }
 
     /// The server's address, ending in `/`.

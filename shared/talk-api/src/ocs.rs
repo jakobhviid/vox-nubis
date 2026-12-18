@@ -89,6 +89,25 @@ pub(crate) async fn send_allowing_not_modified<T: DeserializeOwned>(
     Ok(Outcome::Answer(Answer { data: envelope.ocs.data, headers }))
 }
 
+/// Sends an OCS request whose answer may be `204 No Content`: `None` then.
+pub(crate) async fn send_optional<T: DeserializeOwned>(request: reqwest::RequestBuilder, what: &'static str) -> Result<Option<T>> {
+    let response = request.ocs().send().await?;
+    let status = response.status();
+    let body = response.bytes().await?;
+    if status == reqwest::StatusCode::NO_CONTENT || (status.is_success() && body.is_empty()) {
+        return Ok(None);
+    }
+    if status == reqwest::StatusCode::UNAUTHORIZED {
+        return Err(Error::Unauthorized { what });
+    }
+    if !status.is_success() {
+        return Err(Error::Status { what, status: status.as_u16(), message: error_message(&body) });
+    }
+    let envelope: Envelope<T> =
+        serde_json::from_slice(&body).map_err(|error| Error::Protocol { what, detail: error.to_string() })?;
+    Ok(Some(envelope.ocs.data))
+}
+
 /// The most telling text in an error's envelope: `data.error` where Talk puts a reason, else the meta message.
 fn error_message(body: &[u8]) -> Option<String> {
     let envelope: ErrorEnvelope = serde_json::from_slice(body).ok()?;

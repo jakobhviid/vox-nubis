@@ -31,7 +31,15 @@ pub enum OutgoingContent {
     Text(String),
     /// A file to attach. `source` is the app's own handle on the file (a path, a document id); the core never
     /// reads files itself.
-    File { name: String, source: String, size: Option<u64>, caption: Option<String> },
+    File {
+        name: String,
+        source: String,
+        size: Option<u64>,
+        caption: Option<String>,
+        /// A voice message: a recording, shown as a player (capability `voice-message-sharing`).
+        #[serde(default)]
+        voice: bool,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -185,6 +193,9 @@ impl Timeline {
                     *existing = parent.clone();
                     applied.changed.push(parent.id);
                 }
+                if message.system_message == "thread_renamed" {
+                    self.retitle_thread(parent, applied);
+                }
             }
             Some(Change::HistoryCleared) => {
                 let before: Vec<i64> = self.messages.range(..message.id).map(|(id, _)| *id).collect();
@@ -203,6 +214,33 @@ impl Timeline {
                 applied.added.push(id);
             }
         }
+    }
+
+    /// A renamed thread's messages carry its title too: they take the new one.
+    fn retitle_thread(&mut self, root: &Message, applied: &mut Applied) {
+        let Some(thread_id) = root.thread() else { return };
+        for (id, message) in self.messages.iter_mut() {
+            if message.thread() == Some(thread_id) && *id != root.id && message.thread_title != root.thread_title {
+                message.thread_title = root.thread_title.clone();
+                applied.changed.push(*id);
+            }
+        }
+    }
+
+    /// The messages shown that are pinned and still hold at `now`, newest pin first (capability `pinned-messages`).
+    pub fn pinned(&self, now: i64) -> Vec<&Message> {
+        let mut pinned: Vec<(&Message, i64)> = self
+            .messages
+            .values()
+            .filter_map(|message| message.pin().filter(|pin| pin.holds_at(now)).map(|pin| (message, pin.pinned_at)))
+            .collect();
+        pinned.sort_by_key(|(message, pinned_at)| std::cmp::Reverse((*pinned_at, message.id)));
+        pinned.into_iter().map(|(message, _)| message).collect()
+    }
+
+    /// The messages shown that belong to a thread, oldest first: for a thread view built from what is loaded.
+    pub fn thread_messages(&self, thread_id: i64) -> Vec<&Message> {
+        self.messages.values().filter(|message| message.thread() == Some(thread_id)).collect()
     }
 
     /// Drops the pending message this one is the echo of.
@@ -257,6 +295,13 @@ impl Timeline {
     pub fn set_state(&mut self, reference_id: &str, state: OutgoingState) {
         if let Some(outgoing) = self.outbox.iter_mut().find(|outgoing| outgoing.reference_id == reference_id) {
             outgoing.state = state;
+        }
+    }
+
+    /// Marks when a pending message last left (a file's post), so its wait for the echo counts from there.
+    pub fn touch(&mut self, reference_id: &str, now: i64) {
+        if let Some(outgoing) = self.outbox.iter_mut().find(|outgoing| outgoing.reference_id == reference_id) {
+            outgoing.queued_at = now;
         }
     }
 
@@ -408,6 +453,33 @@ pub(crate) mod tests {
         timeline.apply_new(page(vec![expiring, message(8, "stays")], None));
         assert_eq!(timeline.prune_expired(100), vec![7]);
         assert!(timeline.message(8).is_some());
+    }
+
+    #[test]
+    fn pins_and_thread_renames_apply_and_show() {
+        let mut timeline = Timeline::new();
+        let mut root = message(60, "root");
+        root.is_thread = true;
+        root.thread_id = Some(60);
+        root.thread_title = Some("Old".into());
+        let mut reply = message(61, "reply");
+        reply.is_thread = true;
+        reply.thread_id = Some(60);
+        reply.thread_title = Some("Old".into());
+        timeline.apply_new(page(vec![root.clone(), reply], None));
+
+        let mut pinned = root.clone();
+        pinned.meta_data = Some(talk_api::chat::MessageMeta { pinned_at: Some(5), ..Default::default() });
+        let applied = timeline.apply_new(page(vec![system(62, "message_pinned", Some(pinned))], None));
+        assert_eq!((applied.changed.clone(), applied.added.clone()), (vec![60], vec![62]), "applied and shown");
+        assert_eq!(timeline.pinned(10).iter().map(|message| message.id).collect::<Vec<_>>(), vec![60]);
+
+        let mut renamed = timeline.message(60).unwrap().clone();
+        renamed.thread_title = Some("New".into());
+        let applied = timeline.apply_new(page(vec![system(63, "thread_renamed", Some(renamed))], None));
+        assert_eq!(applied.changed, vec![60, 61]);
+        assert_eq!(timeline.message(61).unwrap().thread_title.as_deref(), Some("New"));
+        assert_eq!(timeline.thread_messages(60).len(), 2);
     }
 
     #[test]

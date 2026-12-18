@@ -1,0 +1,11 @@
+[Desktop Entry]
+Name=Vox Nubis
+Comment=Chat and call with Nextcloud Talk
+Keywords=Nextcloud;Talk;chat;messages;call;video;voice;
+Exec=vox-nubis
+Icon=dev.hviid.VoxNubis
+Terminal=false
+Type=Application
+Categories=Network;InstantMessaging;Chat;VideoConference;
+StartupNotify=true
+X-GNOME-UsesNotifications=true

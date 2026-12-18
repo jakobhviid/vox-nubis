@@ -1,0 +1,1736 @@
+//! The open conversation (DESIGN.md, "The conversation"): its header, the timeline, the composer.
+//!
+//! One task on the runtime owns the conversation's `ChatSession` and runs the view's commands one at a time
+//! (load, send, edit, react...), sending a snapshot of the timeline back after each; a second task waits for new
+//! messages and hands them to the first. The view draws snapshots, reusing a message's widget while it is unchanged.
+
+use crate::message::{self, Item};
+use crate::tasks;
+use crate::window::{Session, Window};
+use adw::prelude::*;
+use gtk::{gdk, gio, glib};
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::rc::{Rc, Weak};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+use vox_core::drafts::{Draft, DraftStore};
+use vox_core::links::PreviewState;
+use vox_core::session::ChatSession;
+use vox_core::talk_api::chat::{ChatPage, MentionSuggestion, Message};
+use vox_core::talk_api::conversations::{Conversation, ConversationType};
+use vox_core::timeline::Entry;
+use vox_linux::store::Store;
+
+/// What the view asks of its session.
+pub enum Command {
+    LoadLatest,
+    LoadOlder,
+    SendText { text: String, reply_to: Option<i64> },
+    SendFile { path: std::path::PathBuf, reply_to: Option<i64> },
+    Edit { id: i64, text: String },
+    Delete { id: i64 },
+    React { id: i64, emoji: String },
+    Pin { id: i64, pinned: bool },
+    MarkRead,
+    Retry { reference_id: String },
+    Discard { reference_id: String },
+    Preview { id: i64 },
+    Apply(ChatPage),
+    Flush,
+    /// The view closed: the task ends.
+    Close,
+}
+
+enum Update {
+    Snapshot(Snapshot),
+    Typing { session: String, typing: bool },
+    Preview { id: i64, state: Option<PreviewState> },
+    Problem(String),
+    Read,
+    /// The server refused the credential.
+    SignedOut,
+    /// An upload's progress: bytes sent of the whole.
+    Progress { reference_id: String, done: u64, total: u64 },
+}
+
+pub struct Snapshot {
+    pub items: Vec<Item>,
+    pub has_older: bool,
+    pub last_common_read: Option<i64>,
+}
+
+fn snapshot(chat: &ChatSession) -> Snapshot {
+    let timeline = chat.timeline();
+    let items = timeline
+        .entries()
+        .into_iter()
+        .map(|entry| match entry {
+            Entry::Message(message) => Item::Message(Box::new(message.clone())),
+            Entry::Pending(outgoing) => Item::Pending(outgoing.clone()),
+        })
+        .collect();
+    Snapshot { items, has_older: timeline.has_older(), last_common_read: timeline.last_common_read() }
+}
+
+struct ViewState {
+    reply_to: Option<(i64, String)>,
+    editing: Option<i64>,
+    rows: HashMap<String, (u64, gtk::Widget)>,
+    previews: HashMap<i64, Option<PreviewState>>,
+    preview_slots: HashMap<i64, glib::WeakRef<gtk::Box>>,
+    progress_bars: HashMap<String, glib::WeakRef<gtk::ProgressBar>>,
+    items: Vec<Item>,
+    last_common_read: Option<i64>,
+    has_older: bool,
+    loading_older: bool,
+    keep_from_bottom: Option<f64>,
+    /// The first row when older messages were asked for, to keep in view when they come.
+    anchor: Option<gtk::Widget>,
+    newest_seen_rendered: i64,
+    mention_generation: u64,
+}
+
+pub struct ConversationView {
+    window: Weak<Window>,
+    pub session: Session,
+    pub token: String,
+    conversation: RefCell<Conversation>,
+    commands: tokio::sync::mpsc::UnboundedSender<Command>,
+    alive: Arc<AtomicBool>,
+    root: adw::ToolbarView,
+    title: adw::WindowTitle,
+    /// The timeline: a list view, so only the rows on screen are measured and drawn; its model holds each row's
+    /// widget, reused while the message is unchanged.
+    timeline: gtk::ListView,
+    rows_model: gio::ListStore,
+    scrolled: gtk::ScrolledWindow,
+    composer: gtk::TextView,
+    context_bar: gtk::Box,
+    context_label: gtk::Label,
+    mentions: gtk::Popover,
+    mention_list: gtk::ListBox,
+    store: Store,
+    state: RefCell<ViewState>,
+    call_button: gtk::Button,
+    typing_label: gtk::Label,
+    /// Whether the timeline follows its foot.
+    stuck: std::cell::Cell<bool>,
+    /// The newest pinned message, unless hidden.
+    pin_banner: adw::Banner,
+    pinned_shown: std::cell::Cell<i64>,
+    /// Who is typing (by session), with when they last said so.
+    typing: RefCell<HashMap<String, std::time::Instant>>,
+    /// This client's typing: when it last typed, and whether the others were told.
+    own_typing: RefCell<(Option<std::time::Instant>, bool)>,
+    signaling: Arc<Mutex<Signaling>>,
+    /// The client of the chat's signaling session: its own cookies, shared by its clones.
+    typing_client: vox_core::talk_api::Client,
+}
+
+/// The chat's signaling session, for typing: this client's session and the others in the conversation.
+#[derive(Default)]
+struct Signaling {
+    own: Option<String>,
+    sessions: Vec<(String, String)>,
+    /// With the HPB, messages go over its connection rather than Talk's internal signaling.
+    hpb: Option<vox_core::talk_api::hpb::HpbSender>,
+}
+
+impl ConversationView {
+    pub fn new(window: &Rc<Window>, session: Session, conversation: Conversation) -> Rc<Self> {
+        let token = conversation.token.clone();
+        let (commands, receiver) = tokio::sync::mpsc::unbounded_channel();
+        let (updates, updates_receiver) = async_channel::unbounded::<Update>();
+        let alive = Arc::new(AtomicBool::new(true));
+        let cursor: Arc<Mutex<(Option<i64>, Option<i64>)>> = Arc::new(Mutex::new((None, None)));
+        let store = window.store.clone();
+
+        let chat = ChatSession::new(session.client.clone(), session.talk(), session.capabilities.reference_api, &session.account.user_id, &token);
+        tasks::runtime().spawn(run_commands(chat, receiver, updates.clone(), cursor.clone(), store.clone(), session.account.key()));
+        tasks::runtime().spawn(wait_for_messages(session.client.clone(), token.clone(), commands.clone(), cursor, alive.clone()));
+
+        let session_client_fresh = session.client.fresh_session();
+        let this = Rc::new(ConversationView {
+            window: Rc::downgrade(window),
+            session,
+            token,
+            conversation: RefCell::new(conversation),
+            commands,
+            alive,
+            root: adw::ToolbarView::new(),
+            title: adw::WindowTitle::new("", ""),
+            timeline: gtk::ListView::builder().css_classes(["background"]).build(),
+            rows_model: gio::ListStore::new::<gtk::Widget>(),
+            scrolled: gtk::ScrolledWindow::builder().vexpand(true).hscrollbar_policy(gtk::PolicyType::Never).build(),
+            composer: gtk::TextView::builder().wrap_mode(gtk::WrapMode::WordChar).accepts_tab(false).top_margin(6).bottom_margin(6).left_margin(6).right_margin(6).build(),
+            context_bar: gtk::Box::builder().spacing(6).visible(false).margin_start(12).margin_end(12).build(),
+            context_label: gtk::Label::builder().xalign(0.0).hexpand(true).ellipsize(gtk::pango::EllipsizeMode::End).build(),
+            mentions: gtk::Popover::builder().autohide(false).has_arrow(false).position(gtk::PositionType::Top).build(),
+            mention_list: gtk::ListBox::builder().css_classes(["navigation-sidebar"]).build(),
+            store,
+            state: RefCell::new(ViewState {
+                reply_to: None,
+                editing: None,
+                rows: HashMap::new(),
+                previews: HashMap::new(),
+                preview_slots: HashMap::new(),
+                progress_bars: HashMap::new(),
+                items: Vec::new(),
+                last_common_read: None,
+                has_older: true,
+                loading_older: false,
+                keep_from_bottom: None,
+                anchor: None,
+                newest_seen_rendered: 0,
+                mention_generation: 0,
+            }),
+            stuck: std::cell::Cell::new(true),
+            pin_banner: adw::Banner::builder().button_label("Hide").revealed(false).build(),
+            pinned_shown: std::cell::Cell::new(0),
+            call_button: gtk::Button::builder().icon_name("call-start-symbolic").tooltip_text("Start Audio Call").build(),
+            typing_label: gtk::Label::builder().xalign(0.0).css_classes(["dim-label", "caption"]).margin_start(16).visible(false).build(),
+            typing: RefCell::new(HashMap::new()),
+            own_typing: RefCell::new((None, false)),
+            signaling: Arc::new(Mutex::new(Signaling::default())),
+            typing_client: session_client_fresh.clone(),
+        });
+        tasks::runtime().spawn(typing_signaling(session_client_fresh, this.token.clone(), this.alive.clone(), this.signaling.clone(), updates.clone()));
+        glib::timeout_add_seconds_local(2, glib::clone!(
+            #[weak]
+            this,
+            #[upgrade_or]
+            glib::ControlFlow::Break,
+            move || {
+                this.tick_typing();
+                glib::ControlFlow::Continue
+            }
+        ));
+        this.build();
+        this.restore_draft();
+        // The view is looked up for each update, so the loop does not keep a closed view alive.
+        let weak = Rc::downgrade(&this);
+        glib::spawn_future_local(async move {
+            while let Ok(update) = updates_receiver.recv().await {
+                let Some(this) = weak.upgrade() else { break };
+                this.on_update(update);
+            }
+        });
+        // The newest messages as last seen show at once; the server's answer replaces them.
+        let cached = this.store.cached_messages(&this.session.account.key(), &this.token);
+        if !cached.is_empty() {
+            let items = cached.into_iter().map(|message| Item::Message(Box::new(message))).collect();
+            this.render(Snapshot { items, has_older: true, last_common_read: None });
+        }
+        this.send(Command::LoadLatest);
+        this
+    }
+
+    pub fn widget(&self) -> &adw::ToolbarView {
+        &self.root
+    }
+
+    pub fn send(&self, command: Command) {
+        let _ = self.commands.send(command);
+    }
+
+    pub fn close(&self) {
+        self.save_draft();
+        self.alive.store(false, Ordering::Relaxed);
+        self.send(Command::Close);
+    }
+
+    pub fn focus_composer(&self) {
+        self.composer.grab_focus();
+    }
+
+    pub fn is_moderator(&self) -> bool {
+        self.conversation.borrow().participant_type.is_moderator()
+    }
+
+    pub fn own_user(&self) -> &str {
+        &self.session.account.user_id
+    }
+
+    pub fn toast(&self, text: &str) {
+        if let Some(window) = self.window.upgrade() {
+            window.toast(text);
+        }
+    }
+
+    fn build(self: &Rc<Self>) {
+        let conversation = self.conversation.borrow().clone();
+        self.title.set_title(&conversation.display_name);
+        self.title.set_subtitle(&subtitle(&conversation));
+        let header = adw::HeaderBar::builder().title_widget(&self.title).build();
+
+        let audio = self.call_button.clone();
+        self.update_call_button(conversation.has_call);
+        let video = gtk::Button::builder().icon_name("camera-video-symbolic").tooltip_text("Start Video Call").build();
+        audio.connect_clicked(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |_| this.start_call(false)
+        ));
+        video.connect_clicked(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |_| this.start_call(true)
+        ));
+        let menu = gio::Menu::new();
+        menu.append(Some("Participants"), Some("conversation.participants"));
+        menu.append(Some("Conversation Settings"), Some("conversation.settings"));
+        menu.append(Some("Search in Conversation"), Some("conversation.search"));
+        menu.append(Some("New Poll"), Some("conversation.new-poll"));
+        menu.append(Some("Scheduled Messages"), Some("conversation.scheduled"));
+        if self.session.talk().has("threads") {
+            menu.append(Some("Threads"), Some("conversation.threads"));
+        }
+        menu.append(Some("Mark as Unread"), Some("conversation.mark-unread"));
+        menu.append(Some(if conversation.is_favorite { "Remove from Favorites" } else { "Add to Favorites" }), Some("conversation.favorite"));
+        let menu_button = gtk::MenuButton::builder().icon_name("view-more-symbolic").menu_model(&menu).tooltip_text("Conversation Menu").build();
+        header.pack_end(&menu_button);
+        if conversation.kind != ConversationType::NoteToSelf && conversation.kind != ConversationType::Changelog {
+            header.pack_end(&video);
+            header.pack_end(&audio);
+        }
+        self.add_actions();
+
+        // The timeline.
+        // Each list item holds a box that the row's widget is moved into when bound: the widgets are the app's, so a
+        // widget is taken from its last box before it goes into another.
+        let factory = gtk::SignalListItemFactory::new();
+        factory.connect_setup(|_, item| {
+            if let Some(item) = item.downcast_ref::<gtk::ListItem>() {
+                item.set_activatable(false);
+                item.set_child(Some(&gtk::Box::new(gtk::Orientation::Vertical, 0)));
+            }
+        });
+        factory.connect_bind(|_, item| {
+            let Some(item) = item.downcast_ref::<gtk::ListItem>() else { return };
+            let (Some(container), Some(widget)) = (item.child().and_downcast::<gtk::Box>(), item.item().and_downcast::<gtk::Widget>()) else { return };
+            if let Some(previous) = widget.parent().and_downcast::<gtk::Box>() {
+                previous.remove(&widget);
+            }
+            container.append(&widget);
+        });
+        factory.connect_unbind(|_, item| {
+            let Some(item) = item.downcast_ref::<gtk::ListItem>() else { return };
+            if let Some(container) = item.child().and_downcast::<gtk::Box>() {
+                while let Some(child) = container.first_child() {
+                    container.remove(&child);
+                }
+            }
+        });
+        self.timeline.set_factory(Some(&factory));
+        self.timeline.set_model(Some(&gtk::NoSelection::new(Some(self.rows_model.clone()))));
+        let clamp = adw::ClampScrollable::builder().maximum_size(900).tightening_threshold(600).child(&self.timeline).build();
+        self.scrolled.set_child(Some(&clamp));
+        // Stuck to the foot while the person is there: the list growing (new messages, pictures loading) keeps the
+        // newest in view; scrolling up lets go.
+        let adjustment = self.scrolled.vadjustment();
+        adjustment.connect_value_changed(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |adjustment| {
+                let at_foot = adjustment.value() + adjustment.page_size() >= adjustment.upper() - 40.0;
+                this.stuck.set(at_foot);
+            }
+        ));
+        adjustment.connect_page_size_notify(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |adjustment| {
+                if this.stuck.get() {
+                    adjustment.set_value(adjustment.upper() - adjustment.page_size());
+                }
+            }
+        ));
+        adjustment.connect_upper_notify(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |adjustment| {
+                if this.stuck.get() && this.state.borrow().keep_from_bottom.is_none() {
+                    adjustment.set_value(adjustment.upper() - adjustment.page_size());
+                }
+            }
+        ));
+        self.scrolled.connect_edge_reached(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |_, edge| {
+                if edge == gtk::PositionType::Top {
+                    this.load_older();
+                }
+            }
+        ));
+
+        // The composer.
+        let close_context = gtk::Button::builder().icon_name("window-close-symbolic").css_classes(["flat", "circular"]).build();
+        close_context.connect_clicked(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |_| this.clear_context()
+        ));
+        self.context_bar.append(&gtk::Image::from_icon_name("mail-reply-sender-symbolic"));
+        self.context_bar.append(&self.context_label);
+        self.context_bar.append(&close_context);
+
+        let composer_scroll = gtk::ScrolledWindow::builder()
+            .child(&self.composer)
+            .hexpand(true)
+            .propagate_natural_height(true)
+            .max_content_height(160)
+            .hscrollbar_policy(gtk::PolicyType::Never)
+            .build();
+        let attach = gtk::Button::builder().icon_name("mail-attachment-symbolic").tooltip_text("Attach File").css_classes(["flat", "circular"]).valign(gtk::Align::End).build();
+        attach.connect_clicked(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |_| this.choose_file()
+        ));
+        let emoji_chooser = gtk::EmojiChooser::new();
+        emoji_chooser.connect_emoji_picked(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |_, emoji| this.composer.buffer().insert_at_cursor(emoji)
+        ));
+        let emoji = gtk::MenuButton::builder().icon_name("face-smile-symbolic").tooltip_text("Insert Emoji").popover(&emoji_chooser).css_classes(["flat", "circular"]).valign(gtk::Align::End).build();
+        let send = gtk::Button::builder().icon_name("paper-plane-symbolic").tooltip_text("Send").css_classes(["suggested-action", "circular"]).valign(gtk::Align::End).build();
+        send.connect_clicked(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |_| this.submit()
+        ));
+        // Send Later, by a right click (or long press) on Send: Talk sends it at the time chosen.
+        let later = gtk::GestureClick::builder().button(gdk::BUTTON_SECONDARY).build();
+        later.connect_pressed(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            #[weak]
+            send,
+            move |_, _, _, _| this.send_later_menu(&send)
+        ));
+        send.add_controller(later);
+        let press = gtk::GestureLongPress::new();
+        press.connect_pressed(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            #[weak]
+            send,
+            move |_, _, _| this.send_later_menu(&send)
+        ));
+        send.add_controller(press);
+        let composer_row = gtk::Box::builder().spacing(6).css_classes(["composer"]).margin_start(12).margin_end(12).margin_bottom(12).margin_top(6).build();
+        composer_row.append(&attach);
+        composer_row.append(&composer_scroll);
+        composer_row.append(&emoji);
+        composer_row.append(&send);
+        self.mention_list.set_selection_mode(gtk::SelectionMode::Single);
+        self.mentions.set_child(Some(&self.mention_list));
+        self.mentions.set_parent(&composer_row);
+        self.mention_list.connect_row_activated(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |_, row| this.insert_mention(&row.widget_name())
+        ));
+
+        let keys = gtk::EventControllerKey::new();
+        keys.connect_key_pressed(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            #[upgrade_or]
+            glib::Propagation::Proceed,
+            move |_, key, _, modifiers| this.on_key(key, modifiers)
+        ));
+        self.composer.add_controller(keys);
+        self.composer.buffer().connect_changed(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |_| {
+                this.save_draft();
+                this.update_mentions();
+                this.typed();
+            }
+        ));
+
+        let column = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        self.pin_banner.connect_button_clicked(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |_| this.hide_pin()
+        ));
+        column.append(&self.pin_banner);
+        column.append(&self.scrolled);
+        let bottom = adw::Clamp::builder().maximum_size(900).tightening_threshold(600).build();
+        let bottom_box = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        bottom_box.append(&self.typing_label);
+        bottom_box.append(&self.context_bar);
+        bottom_box.append(&composer_row);
+        bottom.set_child(Some(&bottom_box));
+        column.append(&bottom);
+        if !conversation.can_chat() {
+            bottom.set_visible(false);
+            column.append(&gtk::Label::builder().label("This conversation is read-only.").css_classes(["dim-label"]).margin_bottom(12).build());
+        }
+        self.root.add_top_bar(&header);
+        self.root.set_content(Some(&column));
+        self.show_pin(conversation.pinned_to_show());
+
+        // Files dropped on the conversation are attached.
+        let drop = gtk::DropTarget::new(gdk::FileList::static_type(), gdk::DragAction::COPY);
+        drop.connect_drop(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            #[upgrade_or]
+            false,
+            move |_, value, _, _| {
+                let Ok(files) = value.get::<gdk::FileList>() else { return false };
+                for file in files.files() {
+                    if let Some(path) = file.path() {
+                        this.send_file(path);
+                    }
+                }
+                true
+            }
+        ));
+        self.root.add_controller(drop);
+    }
+
+    fn add_actions(self: &Rc<Self>) {
+        let group = gio::SimpleActionGroup::new();
+        let unread = gio::SimpleAction::new("mark-unread", None);
+        unread.connect_activate(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |_, _| {
+                let client = this.session.client.clone();
+                let token = this.token.clone();
+                tasks::run(async move { client.mark_unread(&token).await.map(|_| ()) }, glib::clone!(
+                    #[weak]
+                    this,
+                    move |result| {
+                        if let Some(window) = this.window.upgrade() {
+                            window.refresh();
+                        }
+                        if let Err(error) = result {
+                            this.toast(&error.to_string());
+                        }
+                    }
+                ));
+            }
+        ));
+        group.add_action(&unread);
+        let favorite = gio::SimpleAction::new("favorite", None);
+        favorite.connect_activate(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |_, _| {
+                let client = this.session.client.clone();
+                let token = this.token.clone();
+                let make = !this.conversation.borrow().is_favorite;
+                tasks::run(async move { client.set_favorite(&token, make).await }, glib::clone!(
+                    #[weak]
+                    this,
+                    move |result| {
+                        if let Err(error) = result {
+                            this.toast(&error.to_string());
+                        }
+                        this.conversation.borrow_mut().is_favorite = make;
+                        if let Some(window) = this.window.upgrade() {
+                            window.refresh();
+                        }
+                    }
+                ));
+            }
+        ));
+        group.add_action(&favorite);
+        let participants = gio::SimpleAction::new("participants", None);
+        participants.connect_activate(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |_, _| this.show_participants()
+        ));
+        group.add_action(&participants);
+        let settings = gio::SimpleAction::new("settings", None);
+        settings.connect_activate(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |_, _| {
+                let Some(window) = this.window.upgrade() else { return };
+                let root = this.root.root().map(|root| root.upcast::<gtk::Widget>());
+                crate::settings_dialog::show(&window, this.session.client.clone(), &this.conversation.borrow(), &this.session.account.user_id, root.as_ref());
+            }
+        ));
+        group.add_action(&settings);
+        let search = gio::SimpleAction::new("search", None);
+        search.connect_activate(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |_, _| this.show_search()
+        ));
+        group.add_action(&search);
+        let new_poll = gio::SimpleAction::new("new-poll", None);
+        new_poll.connect_activate(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |_, _| {
+                let root = this.root.root().map(|root| root.upcast::<gtk::Widget>());
+                crate::poll_dialog::create(this.session.client.clone(), this.token.clone(), root, || {});
+            }
+        ));
+        group.add_action(&new_poll);
+        let scheduled = gio::SimpleAction::new("scheduled", None);
+        scheduled.connect_activate(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |_, _| this.show_scheduled()
+        ));
+        group.add_action(&scheduled);
+        let threads = gio::SimpleAction::new("threads", None);
+        threads.connect_activate(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |_, _| {
+                let root = this.root.root().map(|root| root.upcast::<gtk::Widget>());
+                crate::thread_dialog::show(this.session.client.clone(), this.token.clone(), root);
+            }
+        ));
+        group.add_action(&threads);
+        self.root.insert_action_group("conversation", Some(&group));
+    }
+
+    fn on_update(self: &Rc<Self>, update: Update) {
+        match update {
+            Update::Snapshot(snapshot) => self.render(snapshot),
+            Update::Preview { id, state } => {
+                self.state.borrow_mut().previews.insert(id, state.clone());
+                let slot = self.state.borrow().preview_slots.get(&id).and_then(|weak| weak.upgrade());
+                if let (Some(slot), Some(PreviewState::Ready(preview))) = (slot, state) {
+                    message::fill_preview(self, &slot, &preview);
+                }
+            }
+            Update::Problem(text) => self.toast(&text),
+            Update::Progress { reference_id, done, total } => {
+                let bar = self.state.borrow().progress_bars.get(&reference_id).and_then(|weak| weak.upgrade());
+                if let (Some(bar), true) = (bar, total > 0) {
+                    bar.set_fraction(done as f64 / total as f64);
+                    bar.set_visible(true);
+                }
+            }
+            Update::SignedOut => {
+                if let Some(window) = self.window.upgrade() {
+                    window.signed_out_by_server();
+                }
+            }
+            Update::Typing { session, typing } => {
+                if typing {
+                    self.typing.borrow_mut().insert(session, std::time::Instant::now());
+                } else {
+                    self.typing.borrow_mut().remove(&session);
+                }
+                self.show_typing();
+            }
+            Update::Read => {
+                if let Some(window) = self.window.upgrade() {
+                    window.conversation_read(&self.token);
+                }
+            }
+        }
+    }
+
+    fn render(self: &Rc<Self>, snapshot: Snapshot) {
+        let keep = self.state.borrow().keep_from_bottom;
+        let newest = snapshot.items.iter().filter_map(|item| match item {
+            Item::Message(message) => Some(message.id),
+            _ => None,
+        }).max().unwrap_or(0);
+        {
+            let mut state = self.state.borrow_mut();
+            state.items = snapshot.items;
+            state.last_common_read = snapshot.last_common_read;
+            state.has_older = snapshot.has_older;
+            state.loading_older = false;
+        }
+        let rows = message::layout(self);
+        self.rows_model.splice(0, self.rows_model.n_items(), &rows);
+        // Stay at the foot when reading the newest; keep the place when older messages came in above (the row that
+        // was first stays in view).
+        let anchor = keep.and(self.state.borrow_mut().anchor.take());
+        let anchor_position = anchor.and_then(|anchor| rows.iter().position(|row| *row == anchor));
+        let count = rows.len() as u32;
+        glib::idle_add_local_once(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move || {
+                if let Some(position) = anchor_position {
+                    this.timeline.scroll_to(position as u32, gtk::ListScrollFlags::NONE, None);
+                    this.state.borrow_mut().keep_from_bottom = None;
+                } else if this.stuck.get() && count > 0 {
+                    this.timeline.scroll_to(count - 1, gtk::ListScrollFlags::NONE, None);
+                }
+            }
+        ));
+        // Read when seen: on opening, and as messages arrive while the window has the focus.
+        let first = self.state.borrow().newest_seen_rendered == 0;
+        let grew = newest > self.state.borrow().newest_seen_rendered;
+        self.state.borrow_mut().newest_seen_rendered = newest;
+        let focused = self.root.root().and_downcast::<gtk::Window>().is_some_and(|window| window.is_active());
+        if newest > 0 && (first || (grew && focused)) {
+            self.send(Command::MarkRead);
+        }
+    }
+
+    fn load_older(self: &Rc<Self>) {
+        let mut state = self.state.borrow_mut();
+        if state.loading_older || !state.has_older || state.items.is_empty() {
+            return;
+        }
+        state.loading_older = true;
+        let adjustment = self.scrolled.vadjustment();
+        state.keep_from_bottom = Some(adjustment.upper() - adjustment.value());
+        state.anchor = self.rows_model.item(0).and_downcast::<gtk::Widget>();
+        drop(state);
+        self.send(Command::LoadOlder);
+    }
+
+    // The composer.
+
+    fn on_key(self: &Rc<Self>, key: gdk::Key, modifiers: gdk::ModifierType) -> glib::Propagation {
+        if self.mentions.is_visible() {
+            match key {
+                gdk::Key::Escape => {
+                    self.mentions.popdown();
+                    return glib::Propagation::Stop;
+                }
+                gdk::Key::Tab | gdk::Key::Return | gdk::Key::KP_Enter => {
+                    let row = self.mention_list.selected_row().or_else(|| self.mention_list.row_at_index(0));
+                    if let Some(row) = row {
+                        self.insert_mention(&row.widget_name());
+                        return glib::Propagation::Stop;
+                    }
+                }
+                gdk::Key::Down | gdk::Key::Up => {
+                    let rows = self.mention_list.observe_children().n_items() as i32;
+                    let current = self.mention_list.selected_row().map(|row| row.index()).unwrap_or(-1);
+                    let next = if key == gdk::Key::Down { (current + 1).min(rows - 1) } else { (current - 1).max(0) };
+                    if let Some(row) = self.mention_list.row_at_index(next) {
+                        self.mention_list.select_row(Some(&row));
+                    }
+                    return glib::Propagation::Stop;
+                }
+                _ => {}
+            }
+        }
+        match key {
+            gdk::Key::Return | gdk::Key::KP_Enter if !modifiers.contains(gdk::ModifierType::SHIFT_MASK) => {
+                self.submit();
+                glib::Propagation::Stop
+            }
+            gdk::Key::Up if self.composer_text().is_empty() => {
+                if let Some(message) = self.last_own_message() {
+                    self.start_edit(message.id, &message.message);
+                }
+                glib::Propagation::Stop
+            }
+            gdk::Key::Escape if self.state.borrow().reply_to.is_some() || self.state.borrow().editing.is_some() => {
+                self.clear_context();
+                glib::Propagation::Stop
+            }
+            _ => glib::Propagation::Proceed,
+        }
+    }
+
+    fn composer_text(&self) -> String {
+        let buffer = self.composer.buffer();
+        buffer.text(&buffer.start_iter(), &buffer.end_iter(), false).to_string()
+    }
+
+    fn submit(self: &Rc<Self>) {
+        let text = self.composer_text().trim().to_string();
+        if text.is_empty() {
+            return;
+        }
+        let (reply_to, editing) = {
+            let state = self.state.borrow();
+            (state.reply_to.as_ref().map(|(id, _)| *id), state.editing)
+        };
+        if let Some(id) = editing {
+            self.send(Command::Edit { id, text });
+        } else {
+            self.send(Command::SendText { text, reply_to });
+        }
+        self.composer.buffer().set_text("");
+        self.clear_context();
+        self.save_draft();
+        self.send_typing(false);
+        let adjustment = self.scrolled.vadjustment();
+        adjustment.set_value(adjustment.upper());
+    }
+
+    /// The messages this account scheduled here, each with Cancel.
+    fn show_scheduled(self: &Rc<Self>) {
+        let dialog = adw::Dialog::builder().title("Scheduled Messages").content_width(440).content_height(480).build();
+        let list = gtk::ListBox::builder().css_classes(["boxed-list"]).selection_mode(gtk::SelectionMode::None).margin_start(12).margin_end(12).margin_top(12).margin_bottom(12).valign(gtk::Align::Start).build();
+        let view = adw::ToolbarView::new();
+        view.add_top_bar(&adw::HeaderBar::new());
+        view.set_content(Some(&gtk::ScrolledWindow::builder().child(&list).vexpand(true).build()));
+        dialog.set_child(Some(&view));
+        dialog.present(self.root.root().as_ref());
+        let client = self.session.client.clone();
+        let token = self.token.clone();
+        tasks::run(async move { client.scheduled_messages(&token).await }, glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            #[weak]
+            list,
+            move |result| {
+                let messages = match result {
+                    Ok(messages) => messages,
+                    Err(error) => {
+                        list.append(&adw::ActionRow::builder().title(glib::markup_escape_text(&error.to_string())).build());
+                        return;
+                    }
+                };
+                if messages.is_empty() {
+                    list.append(&adw::ActionRow::builder().title("Nothing scheduled").build());
+                }
+                for message in messages {
+                    let when = glib::DateTime::from_unix_local(message.send_at).and_then(|time| time.format("%x %H:%M")).map(|text| text.to_string()).unwrap_or_default();
+                    let row = adw::ActionRow::builder().title(glib::markup_escape_text(&message.message)).subtitle(when).build();
+                    let cancel = gtk::Button::builder().icon_name("user-trash-symbolic").tooltip_text("Cancel").valign(gtk::Align::Center).css_classes(["flat"]).build();
+                    let id = message.id.clone();
+                    cancel.connect_clicked(glib::clone!(
+                        #[weak]
+                        this,
+                        #[weak]
+                        row,
+                        move |_| {
+                            row.set_visible(false);
+                            let (client, token, id) = (this.session.client.clone(), this.token.clone(), id.clone());
+                            tasks::run(async move { client.delete_scheduled_message(&token, &id).await }, glib::clone!(
+                                #[weak]
+                                this,
+                                move |result| {
+                                    if let Err(error) = result {
+                                        this.toast(&error.to_string());
+                                    }
+                                }
+                            ));
+                        }
+                    ));
+                    row.add_suffix(&cancel);
+                    list.append(&row);
+                }
+            }
+        ));
+    }
+
+    fn send_later_menu(self: &Rc<Self>, send: &gtk::Button) {
+        if self.composer_text().trim().is_empty() {
+            return;
+        }
+        let popover = gtk::Popover::new();
+        let column = gtk::Box::new(gtk::Orientation::Vertical, 2);
+        let now = vox_core::now_seconds();
+        let tomorrow_nine = glib::DateTime::now_local()
+            .ok()
+            .and_then(|time| time.add_days(1).ok())
+            .and_then(|time| glib::DateTime::from_local(time.year(), time.month(), time.day_of_month(), 9, 0, 0.0).ok())
+            .map(|time| time.to_unix())
+            .unwrap_or(now + 86_400);
+        for (label, at) in [("Send in an Hour", now + 3600), ("Send Tomorrow at 9:00", tomorrow_nine)] {
+            let button = gtk::Button::builder().label(label).css_classes(["flat"]).build();
+            button.connect_clicked(glib::clone!(
+                #[weak(rename_to = this)]
+                self,
+                #[weak]
+                popover,
+                move |_| {
+                    popover.popdown();
+                    this.schedule(at);
+                }
+            ));
+            column.append(&button);
+        }
+        popover.set_child(Some(&column));
+        popover.set_parent(send);
+        popover.connect_closed(|popover| popover.unparent());
+        popover.popup();
+    }
+
+    fn schedule(self: &Rc<Self>, at: i64) {
+        let text = self.composer_text().trim().to_string();
+        let reply_to = self.state.borrow().reply_to.as_ref().map(|(id, _)| *id);
+        let message = vox_core::talk_api::scheduled::NewScheduledMessage { message: text, send_at: at, reply_to, ..Default::default() };
+        let client = self.session.client.clone();
+        let token = self.token.clone();
+        tasks::run(async move { client.schedule_message(&token, &message).await }, glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |result| match result {
+                Ok(_) => {
+                    this.composer.buffer().set_text("");
+                    this.clear_context();
+                    this.save_draft();
+                    this.toast(&format!("Scheduled for {}", crate::util::short_time(at)));
+                }
+                // The text stays in the composer, so nothing typed is lost.
+                Err(error) => this.toast(&error.to_string()),
+            }
+        ));
+    }
+
+    pub fn start_reply(self: &Rc<Self>, message: &Message) {
+        let text = vox_core::talk_api::rich::plain_text(&message.message, &message.message_parameters);
+        self.state.borrow_mut().reply_to = Some((message.id, text.clone()));
+        self.state.borrow_mut().editing = None;
+        self.context_label.set_label(&format!("Replying to {}: {}", message.actor_display_name, text.replace('\n', " ")));
+        self.context_bar.set_visible(true);
+        self.composer.grab_focus();
+        self.save_draft();
+    }
+
+    pub fn start_edit(self: &Rc<Self>, id: i64, text: &str) {
+        self.state.borrow_mut().editing = Some(id);
+        self.state.borrow_mut().reply_to = None;
+        self.context_label.set_label("Editing message");
+        self.context_bar.set_visible(true);
+        self.composer.buffer().set_text(text);
+        self.composer.grab_focus();
+    }
+
+    fn clear_context(&self) {
+        let was_editing = self.state.borrow().editing.is_some();
+        self.state.borrow_mut().reply_to = None;
+        self.state.borrow_mut().editing = None;
+        self.context_bar.set_visible(false);
+        if was_editing {
+            self.composer.buffer().set_text("");
+        }
+    }
+
+    fn last_own_message(&self) -> Option<Message> {
+        self.state.borrow().items.iter().rev().find_map(|item| match item {
+            Item::Message(message) if message.actor_id == self.session.account.user_id && message.system_message.is_empty() && !message.is_deleted() => Some((**message).clone()),
+            _ => None,
+        })
+    }
+
+    fn restore_draft(self: &Rc<Self>) {
+        if let Some(draft) = self.store.load(&self.session.account.key(), &self.token) {
+            self.composer.buffer().set_text(&draft.text);
+            if let Some(reply_to) = draft.reply_to {
+                // The reply is restored as soon as the message it answers is loaded (from the cache or the server).
+                self.state.borrow_mut().reply_to = Some((reply_to, String::new()));
+                self.context_label.set_label("Replying to an earlier message");
+                self.context_bar.set_visible(true);
+            }
+        }
+    }
+
+    fn save_draft(&self) {
+        if self.state.try_borrow().map(|state| state.editing.is_some()).unwrap_or(true) {
+            return;
+        }
+        let reply_to = self.state.borrow().reply_to.as_ref().map(|(id, _)| *id);
+        self.store.save(&self.session.account.key(), &self.token, &Draft { text: self.composer_text(), reply_to });
+    }
+
+    fn choose_file(self: &Rc<Self>) {
+        let dialog = gtk::FileDialog::builder().title("Attach File").build();
+        let parent = self.root.root().and_downcast::<gtk::Window>();
+        dialog.open_multiple(parent.as_ref(), None::<&gio::Cancellable>, glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |result| {
+                let Ok(files) = result else { return };
+                for index in 0..files.n_items() {
+                    if let Some(path) = files.item(index).and_downcast::<gio::File>().and_then(|file| file.path()) {
+                        this.send_file(path);
+                    }
+                }
+            }
+        ));
+    }
+
+    fn send_file(self: &Rc<Self>, path: std::path::PathBuf) {
+        let reply_to = self.state.borrow().reply_to.as_ref().map(|(id, _)| *id);
+        self.send(Command::SendFile { path, reply_to });
+        self.clear_context();
+    }
+
+    // Mentions: `@` and a few letters ask the server who matches.
+
+    fn mention_query(&self) -> Option<(String, gtk::TextIter)> {
+        let buffer = self.composer.buffer();
+        let cursor = buffer.iter_at_mark(&buffer.get_insert());
+        let mut start = cursor;
+        let mut word = String::new();
+        loop {
+            if !start.backward_char() {
+                break;
+            }
+            let character = start.char();
+            if character == '@' {
+                let before = { let mut previous = start; previous.backward_char().then(|| previous.char()) };
+                if before.is_none_or(char::is_whitespace) {
+                    return Some((word.chars().rev().collect(), start));
+                }
+                return None;
+            }
+            if character.is_whitespace() || word.len() > 30 {
+                return None;
+            }
+            word.push(character);
+        }
+        None
+    }
+
+    fn update_mentions(self: &Rc<Self>) {
+        let Some((query, _)) = self.mention_query() else {
+            self.mentions.popdown();
+            return;
+        };
+        let generation = {
+            let mut state = self.state.borrow_mut();
+            state.mention_generation += 1;
+            state.mention_generation
+        };
+        let client = self.session.client.clone();
+        let token = self.token.clone();
+        tasks::run(async move { client.mention_suggestions(&token, &query, 8).await.unwrap_or_default() }, glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |suggestions: Vec<MentionSuggestion>| {
+                if this.state.borrow().mention_generation != generation {
+                    return;
+                }
+                while let Some(child) = this.mention_list.first_child() {
+                    this.mention_list.remove(&child);
+                }
+                if suggestions.is_empty() {
+                    this.mentions.popdown();
+                    return;
+                }
+                for suggestion in suggestions {
+                    let row_box = gtk::Box::builder().spacing(8).margin_top(4).margin_bottom(4).build();
+                    row_box.append(&adw::Avatar::new(24, Some(&suggestion.label), true));
+                    row_box.append(&gtk::Label::new(Some(&suggestion.label)));
+                    if let Some(details) = &suggestion.details {
+                        row_box.append(&gtk::Label::builder().label(details).css_classes(["dim-label"]).build());
+                    }
+                    let row = gtk::ListBoxRow::builder().child(&row_box).build();
+                    row.set_widget_name(&suggestion.mention_text());
+                    this.mention_list.append(&row);
+                }
+                this.mentions.popup();
+            }
+        ));
+    }
+
+    fn insert_mention(self: &Rc<Self>, text: &str) {
+        let Some((_, mut start)) = self.mention_query() else { return };
+        let buffer = self.composer.buffer();
+        let mut cursor = buffer.iter_at_mark(&buffer.get_insert());
+        buffer.delete(&mut start, &mut cursor);
+        buffer.insert(&mut start, &format!("{text} "));
+        self.mentions.popdown();
+    }
+
+    /// The open conversation changed on the server (the list's refresh): its name, topic and call.
+    pub fn update_conversation(self: &Rc<Self>, conversation: Conversation) {
+        self.title.set_title(&conversation.display_name);
+        self.title.set_subtitle(&subtitle(&conversation));
+        self.update_call_button(conversation.has_call);
+        let pinned = conversation.pinned_to_show();
+        *self.conversation.borrow_mut() = conversation;
+        self.show_pin(pinned);
+    }
+
+    /// The banner for the newest pinned message; its text is fetched once per pin.
+    fn show_pin(self: &Rc<Self>, pinned: Option<i64>) {
+        let Some(id) = pinned else {
+            self.pin_banner.set_revealed(false);
+            self.pinned_shown.set(0);
+            return;
+        };
+        if self.pinned_shown.get() == id {
+            return;
+        }
+        self.pinned_shown.set(id);
+        let client = self.session.client.clone();
+        let token = self.token.clone();
+        tasks::run(async move { client.pinned_messages(&token, 10).await }, glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |result| {
+                let Some(message) = result.ok().and_then(|messages| messages.into_iter().find(|message| message.id == id)) else { return };
+                let text = vox_core::talk_api::rich::plain_text(&message.message, &message.message_parameters).replace('\n', " ");
+                this.pin_banner.set_title(&glib::markup_escape_text(&format!("📌 {}: {text}", message.actor_display_name)));
+                this.pin_banner.set_revealed(true);
+            }
+        ));
+    }
+
+    fn hide_pin(self: &Rc<Self>) {
+        let id = self.pinned_shown.get();
+        self.pin_banner.set_revealed(false);
+        let client = self.session.client.clone();
+        let token = self.token.clone();
+        tasks::run(async move { client.hide_pinned_message(&token, id).await }, glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |result| {
+                if let Err(error) = result {
+                    this.toast(&error.to_string());
+                }
+            }
+        ));
+    }
+
+    fn update_call_button(&self, has_call: bool) {
+        // In the call already (this window's): no "Join".
+        if has_call && !self.has_open_call() {
+            self.call_button.add_css_class("suggested-action");
+            self.call_button.set_tooltip_text(Some("Join Call"));
+        } else {
+            self.call_button.remove_css_class("suggested-action");
+            self.call_button.set_tooltip_text(Some("Start Audio Call"));
+        }
+    }
+
+    // Typing: told to everyone in the conversation, when the person's typing privacy is public.
+
+    fn may_send_typing(&self) -> bool {
+        !self.session.talk().chat.typing_privacy_private && self.store.settings().send_typing
+    }
+
+    fn typed(self: &Rc<Self>) {
+        if self.composer_text().trim().is_empty() {
+            self.send_typing(false);
+            return;
+        }
+        self.own_typing.borrow_mut().0 = Some(std::time::Instant::now());
+        if !self.own_typing.borrow().1 {
+            self.send_typing(true);
+        }
+    }
+
+    fn send_typing(&self, typing: bool) {
+        if self.own_typing.borrow().1 == typing || !self.may_send_typing() {
+            return;
+        }
+        self.own_typing.borrow_mut().1 = typing;
+        let (own, others, hpb) = {
+            let signaling = self.signaling.lock().expect("not poisoned");
+            let own = signaling.own.clone();
+            let others: Vec<String> = signaling.sessions.iter().map(|(session, _)| session.clone()).filter(|session| Some(session) != own.as_ref()).collect();
+            (own, others, signaling.hpb.clone())
+        };
+        let (Some(own), false) = (own, others.is_empty()) else { return };
+        let messages: Vec<_> = others.iter().map(|session| vox_core::talk_api::signaling::PeerMessage::typing(session, typing)).collect();
+        let client = self.typing_client.clone();
+        let token = self.token.clone();
+        tasks::runtime().spawn(async move {
+            match hpb {
+                Some(sender) => {
+                    for message in &messages {
+                        let _ = sender.send(message).await;
+                    }
+                }
+                None => {
+                    let _ = client.send_signaling(&token, &own, &messages).await;
+                }
+            }
+        });
+    }
+
+    /// Every two seconds: one's own typing stops after four quiet seconds, others' after fifteen without a word.
+    fn tick_typing(&self) {
+        let quiet = self.own_typing.borrow().0.is_some_and(|last| last.elapsed() > Duration::from_secs(4));
+        if quiet {
+            self.own_typing.borrow_mut().0 = None;
+            self.send_typing(false);
+        }
+        let before = self.typing.borrow().len();
+        self.typing.borrow_mut().retain(|_, since| since.elapsed() < Duration::from_secs(15));
+        if self.typing.borrow().len() != before {
+            self.show_typing();
+        }
+    }
+
+    fn show_typing(&self) {
+        let sessions = self.signaling.lock().expect("not poisoned").sessions.clone();
+        let items = self.state.borrow().items.clone();
+        let name_of = |user: &str| {
+            items.iter().rev().find_map(|item| match item {
+                Item::Message(message) if message.actor_id == user && !message.actor_display_name.is_empty() => Some(message.actor_display_name.clone()),
+                _ => None,
+            }).unwrap_or_else(|| if user.is_empty() { "A guest".to_string() } else { user.to_string() })
+        };
+        let mut names: Vec<String> = self
+            .typing
+            .borrow()
+            .keys()
+            .map(|session| sessions.iter().find(|(known, _)| known == session).map(|(_, user)| name_of(user)).unwrap_or_else(|| "Someone".into()))
+            .collect();
+        names.sort();
+        names.dedup();
+        let text = match names.as_slice() {
+            [] => String::new(),
+            [one] => format!("{one} is typing…"),
+            [one, two] => format!("{one} and {two} are typing…"),
+            [one, ..] => format!("{one} and {} others are typing…", names.len() - 1),
+        };
+        self.typing_label.set_label(&text);
+        self.typing_label.set_visible(!text.is_empty());
+    }
+
+    /// Search in the conversation (Nextcloud's unified search): a hit already loaded scrolls into view; an older one
+    /// opens in Talk's web app.
+    fn show_search(self: &Rc<Self>) {
+        let dialog = adw::Dialog::builder().title("Search in Conversation").content_width(460).content_height(560).build();
+        let entry = gtk::SearchEntry::builder().placeholder_text("Search messages").margin_start(12).margin_end(12).margin_top(6).build();
+        let results = gtk::ListBox::builder().css_classes(["boxed-list"]).selection_mode(gtk::SelectionMode::None).margin_start(12).margin_end(12).margin_top(12).margin_bottom(12).valign(gtk::Align::Start).build();
+        let column = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        column.append(&entry);
+        column.append(&gtk::ScrolledWindow::builder().child(&results).vexpand(true).build());
+        let view = adw::ToolbarView::new();
+        view.add_top_bar(&adw::HeaderBar::new());
+        view.set_content(Some(&column));
+        dialog.set_child(Some(&view));
+        let generation = Rc::new(std::cell::Cell::new(0u64));
+        entry.connect_search_changed(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            #[weak]
+            results,
+            #[weak]
+            dialog,
+            move |entry| {
+                let term = entry.text().to_string();
+                generation.set(generation.get() + 1);
+                let mine = generation.get();
+                while let Some(child) = results.first_child() {
+                    results.remove(&child);
+                }
+                if term.trim().len() < 2 {
+                    return;
+                }
+                let client = this.session.client.clone();
+                let token = this.token.clone();
+                let generation = generation.clone();
+                tasks::run(async move {
+                    let query = vox_core::talk_api::search::MessageSearch { term: &term, conversation: Some(&token), person: None, limit: 25, cursor: None };
+                    client.search_messages(&query).await
+                }, glib::clone!(
+                    #[weak]
+                    this,
+                    #[weak]
+                    results,
+                    #[weak]
+                    dialog,
+                    move |result| {
+                        if generation.get() != mine {
+                            return;
+                        }
+                        let Ok(page) = result else { return };
+                        for hit in page.hits {
+                            let row = adw::ActionRow::builder()
+                                .title(glib::markup_escape_text(&hit.title))
+                                .subtitle(glib::markup_escape_text(&format!("{} · {}", hit.excerpt.replace('\n', " "), crate::util::short_time(hit.timestamp))))
+                                .activatable(true)
+                                .build();
+                            let (id, url) = (hit.message_id, hit.resource_url.clone());
+                            row.connect_activated(glib::clone!(
+                                #[weak]
+                                this,
+                                #[weak]
+                                dialog,
+                                move |_| {
+                                    dialog.close();
+                                    if !this.scroll_to_message(id) {
+                                        crate::util::open_uri(&url);
+                                    }
+                                }
+                            ));
+                            results.append(&row);
+                        }
+                        if results.first_child().is_none() {
+                            results.append(&adw::ActionRow::builder().title("Nothing found").build());
+                        }
+                    }
+                ));
+                let _ = &dialog;
+            }
+        ));
+        dialog.present(self.root.root().as_ref());
+        entry.grab_focus();
+    }
+
+    pub fn open_poll(&self, poll_id: i64) {
+        let root = self.root.root().map(|root| root.upcast::<gtk::Widget>());
+        let moderator = self.conversation.borrow().participant_type.is_moderator();
+        crate::poll_dialog::show(self.session.client.clone(), self.token.clone(), poll_id, moderator, self.session.account.user_id.clone(), root);
+    }
+
+    /// Scrolls a loaded message into view; false when it is not loaded.
+    fn scroll_to_message(&self, id: i64) -> bool {
+        let Some((_, widget)) = self.state.borrow().rows.get(&format!("m{id}")).cloned() else { return false };
+        let Some(position) = (0..self.rows_model.n_items()).find(|index| self.rows_model.item(*index).and_downcast::<gtk::Widget>().as_ref() == Some(&widget)) else { return false };
+        self.stuck.set(false);
+        self.timeline.scroll_to(position, gtk::ListScrollFlags::NONE, None);
+        widget.add_css_class("highlighted");
+        glib::timeout_add_seconds_local_once(2, move || widget.remove_css_class("highlighted"));
+        true
+    }
+
+    fn show_participants(self: &Rc<Self>) {
+        let client = self.session.client.clone();
+        let token = self.token.clone();
+        tasks::run(async move { client.participants(&token, true).await }, glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |result| {
+                let participants = match result {
+                    Ok(participants) => participants,
+                    Err(error) => return this.toast(&error.to_string()),
+                };
+                let dialog = adw::Dialog::builder().title("Participants").content_width(420).content_height(520).build();
+                let list = gtk::ListBox::builder().css_classes(["boxed-list"]).selection_mode(gtk::SelectionMode::None).build();
+                for participant in vox_core::participants::ordered(&participants) {
+                    let row = adw::ActionRow::builder().title(glib::markup_escape_text(&participant.display_name)).build();
+                    let mut details = Vec::new();
+                    if participant.participant_type.is_moderator() {
+                        details.push("Moderator".to_string());
+                    }
+                    if let Some(message) = participant.status_message.as_ref().filter(|message| !message.is_empty()) {
+                        details.push(message.clone());
+                    } else if let Some(status) = &participant.status {
+                        details.push(status.clone());
+                    }
+                    if participant.in_call & 1 != 0 {
+                        details.push("In the call".into());
+                    }
+                    row.set_subtitle(&glib::markup_escape_text(&details.join(" · ")));
+                    row.add_prefix(&adw::Avatar::new(32, Some(&participant.display_name), true));
+                    list.append(&row);
+                }
+                let page = adw::PreferencesPage::new();
+                let group = adw::PreferencesGroup::builder().title(format!("{} people", participants.len())).build();
+                group.add(&list);
+                page.add(&group);
+                let view = adw::ToolbarView::new();
+                view.add_top_bar(&adw::HeaderBar::new());
+                view.set_content(Some(&page));
+                dialog.set_child(Some(&view));
+                dialog.present(this.root.root().as_ref());
+            }
+        ));
+    }
+
+    // Calls.
+
+    /// Whether this view's call window is open.
+    pub fn has_open_call(&self) -> bool {
+        self.window.upgrade().is_some_and(|window| window.in_call(&self.token))
+    }
+
+    /// Joins the call (from an incoming call's notification).
+    pub fn join_call(self: &Rc<Self>) {
+        self.start_call(false);
+    }
+
+    fn start_call(self: &Rc<Self>, video: bool) {
+        let Some(window) = self.window.upgrade() else { return };
+        window.start_call(self.session.clone(), self.conversation.borrow().clone(), video);
+        self.update_call_button(self.conversation.borrow().has_call);
+    }
+}
+
+impl ConversationView {
+    pub fn items(&self) -> Vec<Item> {
+        self.state.borrow().items.clone()
+    }
+
+    pub fn last_common_read(&self) -> Option<i64> {
+        self.state.borrow().last_common_read
+    }
+
+    pub fn preview(&self, id: i64) -> Option<Option<PreviewState>> {
+        self.state.borrow().previews.get(&id).cloned()
+    }
+
+    /// Asks for a message's link preview once, and remembers where to put it.
+    pub fn want_preview(&self, id: i64, slot: &gtk::Box) {
+        let mut state = self.state.borrow_mut();
+        state.preview_slots.insert(id, slot.downgrade());
+        if let std::collections::hash_map::Entry::Vacant(entry) = state.previews.entry(id) {
+            entry.insert(None);
+            drop(state);
+            self.send(Command::Preview { id });
+        }
+    }
+
+    /// Where an upload's progress shows.
+    pub fn register_progress(&self, reference_id: &str, bar: &gtk::ProgressBar) {
+        self.state.borrow_mut().progress_bars.insert(reference_id.to_string(), bar.downgrade());
+    }
+
+    /// A cached row for a key, if its fingerprint still matches.
+    pub fn cached_row(&self, key: &str, fingerprint: u64) -> Option<gtk::Widget> {
+        self.state.borrow().rows.get(key).filter(|(known, _)| *known == fingerprint).map(|(_, widget)| widget.clone())
+    }
+
+    pub fn cache_row(&self, key: String, fingerprint: u64, widget: &gtk::Widget) {
+        self.state.borrow_mut().rows.insert(key, (fingerprint, widget.clone()));
+    }
+}
+
+fn subtitle(conversation: &Conversation) -> String {
+    if conversation.kind == ConversationType::OneToOne {
+        if let Some(message) = conversation.status_message.as_ref().filter(|message| !message.is_empty()) {
+            return message.clone();
+        }
+        return match conversation.status.as_deref() {
+            Some("online") => "Online".into(),
+            Some("away") => "Away".into(),
+            Some("dnd") => "Do not disturb".into(),
+            _ => String::new(),
+        };
+    }
+    conversation.description.lines().next().unwrap_or_default().to_string()
+}
+
+/// The session's own task: commands one at a time, a snapshot after each.
+async fn run_commands(
+    mut chat: ChatSession,
+    mut commands: tokio::sync::mpsc::UnboundedReceiver<Command>,
+    updates: async_channel::Sender<Update>,
+    cursor: Arc<Mutex<(Option<i64>, Option<i64>)>>,
+    store: Store,
+    account: String,
+) {
+    let token = chat.token().to_string();
+    chat.timeline_mut().restore_outbox(store.outbox(&account, &token));
+    let mut flush = tokio::time::interval(Duration::from_secs(10));
+    loop {
+        let command = tokio::select! {
+            command = commands.recv() => match command { Some(command) => command, None => break },
+            _ = flush.tick() => Command::Flush,
+        };
+        let mut changed = true;
+        let result: Result<(), String> = match command {
+            Command::LoadLatest => chat.load_latest(60).await.map(|_| ()).map_err(|error| error.to_string()),
+            Command::LoadOlder => chat.load_older(60).await.map(|_| ()).map_err(|error| error.to_string()),
+            Command::Apply(page) => {
+                let applied = chat.timeline_mut().apply_new(page);
+                changed = !applied.is_empty();
+                Ok(())
+            }
+            Command::SendText { text, reply_to } => {
+                chat.queue_text(&text, reply_to, false);
+                // Kept on disk before anything goes out, so a crash or Quit loses nothing (PRINCIPLES.md, 1).
+                let _ = store.save_outbox(&account, &token, chat.timeline().outbox());
+                let _ = updates.send(Update::Snapshot(snapshot(&chat))).await;
+                let sent = send_all(&mut chat, &store, &account, &updates).await;
+                // Writing in a conversation reads it.
+                if chat.timeline().newest_seen().is_some() && chat.mark_read().await.is_ok() {
+                    let _ = updates.send(Update::Read).await;
+                }
+                sent
+            }
+            Command::SendFile { path, reply_to } => {
+                let name = path.file_name().map(|name| name.to_string_lossy().to_string()).unwrap_or_else(|| "file".into());
+                let size = std::fs::metadata(&path).ok().map(|metadata| metadata.len());
+                chat.queue_file(&name, &path.to_string_lossy(), size, None, reply_to);
+                let _ = store.save_outbox(&account, &token, chat.timeline().outbox());
+                let _ = updates.send(Update::Snapshot(snapshot(&chat))).await;
+                send_all(&mut chat, &store, &account, &updates).await
+            }
+            Command::Edit { id, text } => chat.edit(id, &text).await.map(|_| ()).map_err(|error| error.to_string()),
+            Command::Delete { id } => chat.delete(id).await.map(|_| ()).map_err(|error| error.to_string()),
+            Command::React { id, emoji } => chat.toggle_reaction(id, &emoji).await.map_err(|error| error.to_string()),
+            Command::Pin { id, pinned } => {
+                let result = if pinned { chat.pin(id, None).await } else { chat.unpin(id).await };
+                result.map(|_| ()).map_err(|error| error.to_string())
+            }
+            Command::MarkRead => {
+                changed = false;
+                match chat.timeline().newest_seen() {
+                    // Nothing from the server yet (a cached view): nothing to mark.
+                    None => Ok(()),
+                    Some(_) => match chat.mark_read().await {
+                        Ok(()) => {
+                            let _ = updates.send(Update::Read).await;
+                            Ok(())
+                        }
+                        Err(error) => Err(error.to_string()),
+                    },
+                }
+            }
+            Command::Retry { reference_id } => {
+                chat.timeline_mut().retry(&reference_id);
+                let _ = store.save_outbox(&account, &token, chat.timeline().outbox());
+                send_all(&mut chat, &store, &account, &updates).await
+            }
+            Command::Close => break,
+            Command::Discard { reference_id } => {
+                chat.timeline_mut().discard(&reference_id);
+                Ok(())
+            }
+            Command::Preview { id } => {
+                changed = false;
+                let state = chat.preview_for(id).await.ok().flatten();
+                let _ = updates.send(Update::Preview { id, state }).await;
+                Ok(())
+            }
+            Command::Flush => {
+                changed = false;
+                if chat.timeline().outbox().is_empty() {
+                    Ok(())
+                } else {
+                    changed = true;
+                    send_all(&mut chat, &store, &account, &updates).await
+                }
+            }
+        };
+        {
+            // Only forward: the waiting task may be ahead with pages still queued here.
+            let mut cursor = cursor.lock().expect("not poisoned");
+            cursor.0 = match (cursor.0, chat.timeline().newest_seen()) {
+                (Some(known), Some(seen)) => Some(known.max(seen)),
+                (known, seen) => known.or(seen),
+            };
+            cursor.1 = chat.timeline().last_common_read();
+        }
+        let _ = store.save_outbox(&account, &token, chat.timeline().outbox());
+        if let Err(problem) = result {
+            let refused = problem.contains("refused the credential");
+            let _ = updates.send(if refused { Update::SignedOut } else { Update::Problem(problem) }).await;
+            if refused {
+                break;
+            }
+        }
+        if changed {
+            let current = snapshot(&chat);
+            let messages: Vec<Message> = current.items.iter().filter_map(|item| match item {
+                Item::Message(message) => Some((**message).clone()),
+                Item::Pending(_) => None,
+            }).collect();
+            let _ = store.cache_messages(&account, &token, &messages);
+            if updates.send(Update::Snapshot(current)).await.is_err() {
+                break;
+            }
+        }
+    }
+}
+
+/// Sends the queue in order (texts, and files read from where the person picked them) until it is empty or waits on
+/// something. The outbox is on disk before each send, with the message about to go marked as sending, so a crash in
+/// the middle comes back unconfirmed and is settled by its echo, never sent twice blindly.
+async fn send_all(chat: &mut ChatSession, store: &Store, account: &str, updates: &async_channel::Sender<Update>) -> Result<(), String> {
+    use vox_core::session::SendOutcome;
+    use vox_core::timeline::OutgoingState;
+    let token = chat.token().to_string();
+    loop {
+        let mut saved = chat.timeline().outbox().to_vec();
+        if let Some(next) = chat.timeline().next_to_send() {
+            if let Some(entry) = saved.iter_mut().find(|outgoing| outgoing.reference_id == next.reference_id) {
+                entry.state = OutgoingState::Sending;
+            }
+        }
+        let _ = store.save_outbox(account, &token, &saved);
+        let outcome = chat.send_next().await.map_err(|error| error.to_string());
+        let _ = store.save_outbox(account, &token, chat.timeline().outbox());
+        match outcome? {
+            SendOutcome::Sent { .. } => continue,
+            SendOutcome::Failed { reason, .. } => return Err(reason),
+            SendOutcome::NeedsFile { reference_id, source } => {
+                // Streamed from disk in chunks, never held whole, with its progress shown.
+                let opened = match tokio::fs::File::open(&source).await {
+                    Ok(file) => file.metadata().await.map(|metadata| (file, metadata.len())),
+                    Err(error) => Err(error),
+                };
+                let result = match opened {
+                    Ok((file, size)) => {
+                        // Shown as sending first, so its row has the progress bar the upload fills.
+                        chat.timeline_mut().set_state(&reference_id, OutgoingState::Sending);
+                        let _ = updates.send(Update::Snapshot(snapshot(chat))).await;
+                        let progress_updates = updates.clone();
+                        let progress_reference = reference_id.clone();
+                        let progress = move |transfer: vox_core::talk_api::files::Transfer| {
+                            let _ = progress_updates.try_send(Update::Progress { reference_id: progress_reference.clone(), done: transfer.done, total: transfer.total.unwrap_or(size) });
+                        };
+                        chat.send_file_stream(&reference_id, file, size, progress).await.map_err(|error| error.to_string())
+                    }
+                    Err(error) => {
+                        chat.timeline_mut().set_state(&reference_id, OutgoingState::Failed { reason: format!("the file cannot be read: {error}") });
+                        Err(format!("{source}: {error}"))
+                    }
+                };
+                let _ = store.save_outbox(account, &token, chat.timeline().outbox());
+                match result? {
+                    SendOutcome::Failed { reason, .. } => return Err(reason),
+                    // Posted: the queue waits for its echo.
+                    _ => return Ok(()),
+                }
+            }
+            _ => return Ok(()),
+        }
+    }
+}
+
+/// Waits for new messages while the view is open, and hands them to the session's task.
+async fn wait_for_messages(
+    client: vox_core::talk_api::Client,
+    token: String,
+    commands: tokio::sync::mpsc::UnboundedSender<Command>,
+    cursor: Arc<Mutex<(Option<i64>, Option<i64>)>>,
+    alive: Arc<AtomicBool>,
+) {
+    while alive.load(Ordering::Relaxed) {
+        let (after, read) = *cursor.lock().expect("not poisoned");
+        let Some(after) = after else {
+            tokio::time::sleep(Duration::from_millis(500)).await;
+            continue;
+        };
+        match client.wait_for_messages(&token, after, read, Duration::from_secs(30), 100).await {
+            Ok(page) => {
+                let empty = page.messages.is_empty() && page.last_common_read.is_none();
+                // The cursor moves here too, so a busy session task (an upload) does not make this ask again for
+                // the same page.
+                let newest = page.messages.iter().map(|message| message.id).chain(page.last_given).max();
+                if let Some(newest) = newest {
+                    let mut cursor = cursor.lock().expect("not poisoned");
+                    cursor.0 = Some(cursor.0.map_or(newest, |known| known.max(newest)));
+                }
+                if !empty && commands.send(Command::Apply(page)).is_err() {
+                    break;
+                }
+            }
+            // Signed out on the server: the window says so; this stops asking.
+            Err(error) if error.status() == Some(401) => break,
+            Err(_) => tokio::time::sleep(Duration::from_secs(3)).await,
+        }
+    }
+}
+
+/// The chat's signaling session while the conversation is open, for typing: joins the conversation with a Nextcloud
+/// session of its own, follows who is there, and hands typing messages to the view. Taken over or gone, it joins again
+/// after a while; closed, it leaves.
+async fn typing_signaling(
+    client: vox_core::talk_api::Client,
+    token: String,
+    alive: Arc<AtomicBool>,
+    shared: Arc<Mutex<Signaling>>,
+    updates: async_channel::Sender<Update>,
+) {
+    use vox_core::talk_api::signaling::{InternalSignal, Signal};
+    let Ok(settings) = client.signaling_settings(&token).await else { return };
+    if settings.is_external() {
+        return typing_over_hpb(client, token, settings, alive, shared, updates).await;
+    }
+    while alive.load(Ordering::Relaxed) {
+        let Ok(joined) = client.join_conversation(&token, false).await else {
+            tokio::time::sleep(Duration::from_secs(30)).await;
+            continue;
+        };
+        shared.lock().expect("not poisoned").own = Some(joined.session_id.clone());
+        while alive.load(Ordering::Relaxed) {
+            match client.poll_signaling(&token).await {
+                Ok(signals) => {
+                    for signal in signals {
+                        match signal {
+                            InternalSignal::UsersInRoom(sessions) => {
+                                shared.lock().expect("not poisoned").sessions = sessions.into_iter().map(|session| (session.session_id, session.user_id)).collect();
+                            }
+                            InternalSignal::Message(message) => {
+                                let typing = match message.signal() {
+                                    Signal::StartedTyping => true,
+                                    Signal::StoppedTyping => false,
+                                    _ => continue,
+                                };
+                                if let Some(session) = message.from {
+                                    let _ = updates.send(Update::Typing { session, typing }).await;
+                                }
+                            }
+                        }
+                    }
+                }
+                Err(error) if matches!(error.status(), Some(404) | Some(409)) => break,
+                Err(_) => tokio::time::sleep(Duration::from_secs(3)).await,
+            }
+        }
+        shared.lock().expect("not poisoned").own = None;
+        if alive.load(Ordering::Relaxed) {
+            tokio::time::sleep(Duration::from_secs(10)).await;
+        }
+    }
+    let _ = client.leave_conversation(&token).await;
+}
+
+/// The same over the HPB: its room's joins and leaves say who is there, and typing travels over its connection.
+async fn typing_over_hpb(
+    client: vox_core::talk_api::Client,
+    token: String,
+    settings: vox_core::talk_api::signaling::SignalingSettings,
+    alive: Arc<AtomicBool>,
+    shared: Arc<Mutex<Signaling>>,
+    updates: async_channel::Sender<Update>,
+) {
+    use vox_core::talk_api::hpb::{self, HpbEvent};
+    use vox_core::talk_api::signaling::Signal;
+    while alive.load(Ordering::Relaxed) {
+        let connected = match client.join_conversation(&token, false).await {
+            Ok(joined) => hpb::connect(&client, &settings, &token, &joined.session_id).await.ok(),
+            Err(_) => None,
+        };
+        let Some((session, sender, mut events)) = connected else {
+            tokio::time::sleep(Duration::from_secs(30)).await;
+            continue;
+        };
+        {
+            let mut shared = shared.lock().expect("not poisoned");
+            shared.own = Some(session.session_id.clone());
+            shared.hpb = Some(sender.clone());
+            shared.sessions.clear();
+        }
+        while alive.load(Ordering::Relaxed) {
+            let Ok(next) = tokio::time::timeout(Duration::from_secs(5), events.next()).await else { continue };
+            match next {
+                Ok(HpbEvent::RoomJoined(sessions)) => {
+                    let mut shared = shared.lock().expect("not poisoned");
+                    for (session, user) in sessions {
+                        if !shared.sessions.iter().any(|(known, _)| *known == session) {
+                            shared.sessions.push((session, user.unwrap_or_default()));
+                        }
+                    }
+                }
+                Ok(HpbEvent::RoomLeft(sessions)) => shared.lock().expect("not poisoned").sessions.retain(|(known, _)| !sessions.contains(known)),
+                Ok(HpbEvent::Message { from, message, .. }) => {
+                    let typing = match message.signal() {
+                        Signal::StartedTyping => true,
+                        Signal::StoppedTyping => false,
+                        _ => continue,
+                    };
+                    let _ = updates.send(Update::Typing { session: from, typing }).await;
+                }
+                Ok(HpbEvent::Closed { .. }) | Err(_) => break,
+                Ok(_) => {}
+            }
+        }
+        {
+            let mut shared = shared.lock().expect("not poisoned");
+            shared.own = None;
+            shared.hpb = None;
+        }
+        let _ = sender.bye().await;
+        if alive.load(Ordering::Relaxed) {
+            tokio::time::sleep(Duration::from_secs(10)).await;
+        }
+    }
+    let _ = client.leave_conversation(&token).await;
+}

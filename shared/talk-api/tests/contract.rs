@@ -27,6 +27,16 @@ fn client(user: &str) -> Client {
     })
 }
 
+// Fixtures of their own, each in a conversation made for it: conversation management and participants, the chat's
+// extras (pins, threads, polls, reminders, scheduled messages, locations, voice messages, search), and Nextcloud's
+// notifications, statuses and chunked files.
+#[path = "contract/management.rs"]
+mod management;
+#[path = "contract/chat_extras.rs"]
+mod chat_extras;
+#[path = "contract/nextcloud.rs"]
+mod nextcloud;
+
 fn reference() -> String {
     format!("contract-{}-{}", std::process::id(), std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos())
 }

@@ -10,7 +10,7 @@ use serde::Deserialize;
 use std::collections::BTreeMap;
 
 /// One parameter of a message: its kind, its id, the name to show, and the rest of its fields.
-#[derive(Clone, Debug, Deserialize, PartialEq)]
+#[derive(Clone, Debug, Deserialize, serde::Serialize, PartialEq)]
 pub struct RichParameter {
     #[serde(rename = "type")]
     pub kind: String,

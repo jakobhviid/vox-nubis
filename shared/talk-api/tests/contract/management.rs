@@ -1,0 +1,200 @@
+//! Conversations managed and participants moderated, each test in a conversation of its own.
+
+use super::{client, env, reference};
+use talk_api::conversations::{permissions, ConversationType, Listable, NewConversation, NotificationLevel, ParticipantType};
+use talk_api::participants::{ParticipantSource, PermissionMethod};
+use talk_api::settings::TalkSetting;
+use talk_api::Client;
+
+/// A group conversation `owner` makes for one test, with these users in it.
+pub(super) async fn group_with(owner: &Client, name: &str, members: &[&str]) -> String {
+    let conversation = owner
+        .create_conversation(&NewConversation { room_type: ConversationType::Group, invite: None, room_name: Some(format!("{name} {}", reference())) })
+        .await
+        .unwrap();
+    for member in members {
+        owner.add_participant(&conversation.token, &env(&format!("NC_{}_USER", member.to_uppercase())), ParticipantSource::Users).await.unwrap();
+    }
+    conversation.token
+}
+
+/// A square PNG, 16 by 16, one colour: small enough to write out, big enough for an avatar.
+fn square_png() -> Vec<u8> {
+    fn crc(bytes: &[u8]) -> u32 {
+        let mut crc = 0xFFFF_FFFFu32;
+        for byte in bytes {
+            crc ^= *byte as u32;
+            for _ in 0..8 {
+                crc = if crc & 1 != 0 { 0xEDB8_8320 ^ (crc >> 1) } else { crc >> 1 };
+            }
+        }
+        !crc
+    }
+    fn chunk(out: &mut Vec<u8>, kind: &[u8], data: &[u8]) {
+        out.extend((data.len() as u32).to_be_bytes());
+        let mut body = kind.to_vec();
+        body.extend(data);
+        out.extend(&body);
+        out.extend(crc(&body).to_be_bytes());
+    }
+    let side = 16u32;
+    // Raw scanlines (filter 0, then RGB), stored uncompressed in one deflate block.
+    let scanline: Vec<u8> = std::iter::once(0u8).chain([0x00, 0x82, 0xC9].repeat(side as usize)).collect();
+    let raw = scanline.repeat(side as usize);
+    let (mut adler_low, mut adler_high) = (1u32, 0u32);
+    for byte in &raw {
+        adler_low = (adler_low + *byte as u32) % 65521;
+        adler_high = (adler_high + adler_low) % 65521;
+    }
+    let mut zlib = vec![0x78, 0x01, 0x01];
+    zlib.extend((raw.len() as u16).to_le_bytes());
+    zlib.extend((!(raw.len() as u16)).to_le_bytes());
+    zlib.extend(&raw);
+    zlib.extend(((adler_high << 16) | adler_low).to_be_bytes());
+    let mut header = Vec::new();
+    header.extend(side.to_be_bytes());
+    header.extend(side.to_be_bytes());
+    header.extend([8, 2, 0, 0, 0]);
+    let mut png = vec![0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A];
+    chunk(&mut png, b"IHDR", &header);
+    chunk(&mut png, b"IDAT", &zlib);
+    chunk(&mut png, b"IEND", &[]);
+    png
+}
+
+#[tokio::test]
+#[ignore]
+async fn participants_are_listed_added_moderated_and_removed() {
+    let (alice, bob, carol) = (client("alice"), client("bob"), client("carol"));
+    let token = group_with(&alice, "Participants", &["bob", "carol"]).await;
+    assert_eq!(alice.add_participant(&token, "guest@example.com", ParticipantSource::Emails).await.unwrap(), None);
+
+    let list = alice.participants(&token, true).await.unwrap();
+    let find = |list: &[talk_api::participants::Participant], id: &str| list.iter().find(|participant| participant.actor_id == id).cloned();
+    let bob_entry = find(&list, &env("NC_BOB_USER")).expect("bob is in");
+    assert!(bob_entry.status.is_some(), "statuses come with includeStatus");
+    let guest = list.iter().find(|participant| participant.actor_type == "emails").expect("the email guest");
+    assert_eq!(guest.invited_actor_id.as_deref(), Some("guest@example.com"));
+    assert_ne!(guest.actor_id, "guest@example.com", "an email guest's actor id is a hash");
+
+    alice.promote_moderator(&token, bob_entry.attendee_id).await.unwrap();
+    assert_eq!(bob.conversation(&token).await.unwrap().participant_type, ParticipantType::Moderator);
+    alice.demote_moderator(&token, bob_entry.attendee_id).await.unwrap();
+    assert_eq!(bob.conversation(&token).await.unwrap().participant_type, ParticipantType::User);
+
+    let carol_entry = find(&list, &env("NC_CAROL_USER")).unwrap();
+    alice.set_attendee_permissions(&token, carol_entry.attendee_id, PermissionMethod::Set, permissions::JOIN_CALL).await.unwrap();
+    let carol_view = carol.conversation(&token).await.unwrap();
+    assert!(!carol_view.can_chat(), "carol may no longer chat: {}", carol_view.permissions);
+    assert_eq!(carol_view.attendee_permissions, permissions::CUSTOM | permissions::JOIN_CALL);
+
+    // Moderation is the moderators': bob is refused.
+    assert_eq!(bob.remove_attendee(&token, carol_entry.attendee_id).await.unwrap_err().status(), Some(403));
+
+    alice.remove_attendee(&token, guest.attendee_id).await.unwrap();
+    let ban = alice.ban(&token, "users", &env("NC_CAROL_USER"), "contract test").await.unwrap();
+    assert_eq!(ban.banned_actor_id, env("NC_CAROL_USER"));
+    assert!(find(&alice.participants(&token, false).await.unwrap(), &env("NC_CAROL_USER")).is_none(), "a ban removes");
+    assert_eq!(alice.bans(&token).await.unwrap().len(), 1);
+    alice.unban(&token, ban.id).await.unwrap();
+    assert!(alice.bans(&token).await.unwrap().is_empty());
+
+    bob.remove_self(&token).await.unwrap();
+    assert_eq!(bob.conversation(&token).await.unwrap_err().status(), Some(404));
+    alice.delete_conversation(&token).await.unwrap();
+    assert_eq!(alice.conversation(&token).await.unwrap_err().status(), Some(404));
+}
+
+#[tokio::test]
+#[ignore]
+async fn a_conversations_settings_round_trip() {
+    let (alice, bob, carol) = (client("alice"), client("bob"), client("carol"));
+    let token = group_with(&alice, "Settings", &["bob"]).await;
+
+    let renamed = alice.rename_conversation(&token, "Renamed by the contract").await.unwrap();
+    assert_eq!(renamed.name, "Renamed by the contract");
+    assert_eq!(alice.set_description(&token, "About this").await.unwrap().description, "About this");
+    assert_eq!(bob.rename_conversation(&token, "No").await.unwrap_err().status(), Some(403));
+
+    let public = alice.set_public(&token, true, None).await.unwrap();
+    assert_eq!(public.kind, ConversationType::Public);
+    assert!(alice.set_password(&token, "Contract-Test-Passw0rd!").await.unwrap().has_password);
+    assert!(!alice.set_password(&token, "").await.unwrap().has_password);
+    assert_eq!(alice.set_public(&token, false, None).await.unwrap().kind, ConversationType::Group);
+
+    assert_eq!(alice.set_listable(&token, Listable::Users).await.unwrap().listable, Listable::Users);
+    let open = carol.open_conversations("Renamed by the contract").await.unwrap();
+    assert!(open.iter().any(|conversation| conversation.token == token), "carol finds it to join");
+
+    assert_eq!(alice.set_read_only(&token, true).await.unwrap().read_only, 1);
+    assert!(!bob.conversation(&token).await.unwrap().can_chat());
+    assert_eq!(alice.set_read_only(&token, false).await.unwrap().read_only, 0);
+
+    let opens_at = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs() as i64 + 3600;
+    let lobby = alice.set_lobby(&token, true, Some(opens_at)).await.unwrap();
+    assert!(lobby.lobby_on() && lobby.lobby_timer == opens_at);
+    assert_eq!(bob.participants(&token, false).await.unwrap_err().status(), Some(412), "the lobby keeps bob out");
+    assert!(!alice.set_lobby(&token, false, None).await.unwrap().lobby_on());
+
+    let defaults = permissions::CUSTOM | permissions::JOIN_CALL | permissions::CHAT;
+    assert_eq!(alice.set_default_permissions(&token, defaults).await.unwrap().default_permissions, defaults);
+    assert!(!bob.conversation(&token).await.unwrap().can(permissions::START_CALL));
+    alice.set_default_permissions(&token, permissions::DEFAULT).await.unwrap();
+
+    assert_eq!(bob.set_notification_level(&token, NotificationLevel::Never).await.unwrap().notifications(), NotificationLevel::Never);
+    assert_eq!(bob.set_call_notifications(&token, false).await.unwrap().notification_calls, 0);
+    assert_eq!(alice.set_message_expiration(&token, 3600).await.unwrap().message_expiration, 3600);
+    assert_eq!(alice.set_message_expiration(&token, 0).await.unwrap().message_expiration, 0);
+    assert_eq!(alice.set_mention_permissions(&token, true).await.unwrap().mention_permissions, 1);
+
+    assert!(bob.set_archived(&token, true).await.unwrap().is_archived);
+    assert!(!bob.set_archived(&token, false).await.unwrap().is_archived);
+    assert!(bob.set_important(&token, true).await.unwrap().is_important);
+    assert!(bob.set_sensitive(&token, true).await.unwrap().is_sensitive);
+    assert!(!alice.conversation(&token).await.unwrap().is_important, "important is bob's own");
+
+    let with_emoji = alice.set_emoji_avatar(&token, "🦉", Some("0082c9")).await.unwrap();
+    assert!(with_emoji.is_custom_avatar);
+    let with_picture = alice.set_conversation_avatar(&token, square_png(), "image/png").await.unwrap();
+    assert!(with_picture.is_custom_avatar && with_picture.avatar_version != with_emoji.avatar_version);
+    assert!(!bob.conversation_avatar(&token, false).await.unwrap().is_empty());
+    assert!(!alice.delete_conversation_avatar(&token).await.unwrap().is_custom_avatar);
+
+    let capabilities = bob.conversation_capabilities(&token).await.unwrap().expect("Talk's capabilities");
+    assert!(capabilities.has("chat-v2"));
+
+    alice.delete_conversation(&token).await.unwrap();
+}
+
+#[tokio::test]
+#[ignore]
+async fn tags_sort_conversations() {
+    let alice = client("alice");
+    let token = group_with(&alice, "Tags", &[]).await;
+    let tag = alice.create_tag(&format!("Contract {}", std::process::id())).await.unwrap();
+    assert_eq!(tag.kind, "custom");
+    let tagged = alice.assign_tags(&token, std::slice::from_ref(&tag.id)).await.unwrap();
+    assert_eq!(tagged.tag_ids, vec![tag.id.clone()]);
+    assert_eq!(alice.rename_tag(&tag.id, "Renamed tag").await.unwrap().name, "Renamed tag");
+    assert!(alice.set_tag_collapsed(&tag.id, true).await.unwrap().collapsed);
+    let all = alice.conversation_tags().await.unwrap();
+    assert!(all.iter().any(|known| known.kind == "favorites"), "the built-in tags are listed: {all:?}");
+    let mut order: Vec<String> = all.iter().map(|known| known.id.clone()).collect();
+    order.retain(|id| *id != tag.id);
+    order.insert(0, tag.id.clone());
+    let reordered = alice.reorder_tags(&order).await.unwrap();
+    assert_eq!(reordered.iter().min_by_key(|known| known.sort_order).map(|known| known.id.clone()), Some(tag.id.clone()));
+    alice.delete_tag(&tag.id).await.unwrap();
+    assert!(alice.conversation(&token).await.unwrap().tag_ids.is_empty(), "deleting a tag untags");
+    alice.delete_conversation(&token).await.unwrap();
+}
+
+#[tokio::test]
+#[ignore]
+async fn talk_settings_are_set() {
+    let carol = client("carol");
+    carol.set_talk_setting(TalkSetting::TypingPrivacyPrivate(true)).await.unwrap();
+    assert!(carol.capabilities().await.unwrap().talk.unwrap().chat.typing_privacy_private);
+    carol.set_talk_setting(TalkSetting::TypingPrivacyPrivate(false)).await.unwrap();
+    assert!(!carol.capabilities().await.unwrap().talk.unwrap().chat.typing_privacy_private);
+}

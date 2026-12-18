@@ -113,7 +113,8 @@ cargo check -p talk-api -p vox-core --no-default-features --target aarch64-apple
 
 The third line needs `rustup`, which Fedora's Rust lacks; CI runs it (`.github/workflows/ci.yml`). CI runs on pull
 requests, weekly and by hand (`gh workflow run ci.yml`): the gate on Ubuntu with `--exclude vox-nubis`, the window in
-a `fedora:44` container (GTK 4.18, libadwaita 1.8), and the portability check. A push runs nothing on GitHub.
+a `fedora:44` container (GTK 4.18, libadwaita 1.8), the portability check, and the chat's contract tests against the
+lab's Nextcloud in Docker (`lab/nextcloud-server/ci.sh`). A push runs nothing on GitHub.
 
 There is deliberately no `cargo fmt` gate. Readability is a review concern; readable names are required (no
 single-letter bindings), per the house style.
@@ -144,8 +145,9 @@ The repository is sorted by where the code runs: `shared/` (`talk-api`, `vox-cor
 
 Build on Fedora 44, or in a Fedora 44 toolbox (the easy way on an immutable host such as Silverblue or Bazzite:
 `toolbox create -r 44 vox-nubis`).
-- **Packages:** `gcc`, `cargo`, `rust`, `clippy` and `rustfmt`. The window also needs `gtk4-devel` and
-  `libadwaita-devel`.
+- **Packages:** `gcc`, `gcc-c++`, `cmake`, `cargo`, `rust`, `clippy` and `rustfmt`. Calls need `libvpx-devel` (VP8;
+  libopus is built from source with `cmake`), and the `apm` feature `webrtc-audio-processing-devel`. The window also
+  needs `gtk4-devel` and `libadwaita-devel`.
 - **A global cargo linker the toolbox lacks** (zig through `cargo-zigbuild`, say) is overridden with the environment,
   rather than by editing the global config:
 
@@ -180,7 +182,7 @@ The procedures are skills in `.claude/skills/`; agents that do not load skills r
 | Environment | What it gives you | Skill |
 |---|---|---|
 | `lab/gnome-vm/` | A Fedora 44 VM with a headless GNOME 50 session, PipeWire, the portals and the keyring, that you can drive and screenshot | `lab-desktop-vm` |
-| `lab/nextcloud-server/` | A disposable Nextcloud with Talk, Postgres and Redis, seeded users, conversations and messages, reached from this host through a tunnel | `lab-nextcloud-server` |
+| `lab/nextcloud-server/` | A disposable Nextcloud with Talk, Postgres, Redis and coturn, seeded users, conversations and messages, with internal signaling or (`--hpb`) the High Performance Backend, a headless browser peer for calls, reached from this host through a tunnel | `lab-nextcloud-server` |
 
 Rules:
 - **Lab instances are disposable, and stay warm for days.** An instance stays up between checks and between

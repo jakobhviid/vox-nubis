@@ -22,6 +22,11 @@ fn credentials(user: &str) -> Credentials {
     Credentials { login_name: env(&format!("NC_{upper}_USER")), app_password: env(&format!("NC_{upper}_APP_PASSWORD")) }
 }
 
+// Pins, clearing, voice messages, threads, polls and notifications through the core's models, in conversations made
+// for the purpose.
+#[path = "session_contract/extras.rs"]
+mod extras;
+
 async fn session(user: &str, token: &str) -> (ChatSession, Client) {
     let client = Client::new(&env("NEXTCLOUD_URL"), &vox_core::product::user_agent("contract tests")).unwrap().signed_in(credentials(user));
     let (account, _) = vox_core::account::sign_in_with(&client, credentials(user)).await.unwrap();
@@ -113,4 +118,30 @@ async fn a_link_gets_its_preview() {
         Some(PreviewState::Ready(preview)) => assert_eq!(preview.title, "Vox Nubis lab page"),
         other => panic!("no preview: {other:?}"),
     }
+}
+
+#[tokio::test]
+#[ignore]
+async fn a_large_file_streams_in_chunks_with_progress() {
+    let token = env("NC_ROOM_GROUP");
+    let (mut alice, _) = session("alice", &token).await;
+    alice.load_latest(5).await.unwrap();
+    let size = 12 * 1024 * 1024 + 17;
+    let bytes: Vec<u8> = (0..size).map(|index| (index % 251) as u8).collect();
+    let reference_id = alice.queue_file("large.bin", "test://large", Some(size as u64), None, None);
+    let mut reports = Vec::new();
+    let outcome = alice
+        .send_file_stream(&reference_id, std::io::Cursor::new(bytes), size as u64, |transfer| reports.push(transfer.done))
+        .await
+        .unwrap();
+    assert!(matches!(outcome, SendOutcome::Unconfirmed { .. }), "{outcome:?}");
+    assert!(reports.len() >= 2, "progress after each chunk: {reports:?}");
+    assert_eq!(*reports.last().unwrap(), size as u64);
+    for _ in 0..5 {
+        alice.wait_for_new(Duration::from_secs(5)).await.unwrap();
+        if alice.timeline().outbox().is_empty() {
+            break;
+        }
+    }
+    assert!(alice.timeline().outbox().is_empty(), "the file's echo confirmed it");
 }

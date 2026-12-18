@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>dev.hviid.VoxNubis</id>
+  <name>Vox Nubis</name>
+  <summary>Chat and call with Nextcloud Talk</summary>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT</project_license>
+  <developer id="dev.hviid">
+    <name>Jakob Hviid</name>
+  </developer>
+  <description>
+    <p>
+      Vox Nubis is a native client for Nextcloud Talk on your own Nextcloud server: your conversations, chat, and
+      audio and video calls, made for GNOME.
+    </p>
+    <ul>
+      <li>Conversations with mentions, replies, files, link previews, reactions, polls and threads</li>
+      <li>Messages that are never lost or sent twice, even offline</li>
+      <li>Audio and video calls with noise suppression, and screen sharing</li>
+      <li>Sign in through your browser, with your server's own sign-in</li>
+    </ul>
+    <p>
+      Vox Nubis is an independent, unofficial project. It is not affiliated with, endorsed by, or sponsored by
+      Nextcloud GmbH. "Nextcloud" and "Nextcloud Talk" are used only to describe the server this software works with,
+      and remain the marks of their owner.
+    </p>
+  </description>
+  <launchable type="desktop-id">dev.hviid.VoxNubis.desktop</launchable>
+  <url type="homepage">https://github.com/jakobhviid/vox-nubis</url>
+  <url type="bugtracker">https://github.com/jakobhviid/vox-nubis/issues</url>
+  <url type="vcs-browser">https://github.com/jakobhviid/vox-nubis</url>
+  <content_rating type="oars-1.1">
+    <content_attribute id="social-chat">intense</content_attribute>
+    <content_attribute id="social-audio">intense</content_attribute>
+  </content_rating>
+  <supports>
+    <control>pointing</control>
+    <control>keyboard</control>
+    <control>touch</control>
+  </supports>
+  <requires>
+    <internet>always</internet>
+    <display_length compare="ge">360</display_length>
+  </requires>
+  <categories>
+    <category>Network</category>
+    <category>InstantMessaging</category>
+  </categories>
+</component>

@@ -1,0 +1,83 @@
+/* Vox Nubis's few styles of its own; everything else is libadwaita's. */
+
+.unread-badge {
+  background-color: alpha(currentColor, 0.15);
+  border-radius: 999px;
+  padding: 0 7px;
+  min-width: 10px;
+  font-size: 0.8em;
+  font-weight: bold;
+}
+
+.unread-badge.mentioned {
+  background-color: var(--accent-bg-color);
+  color: var(--accent-fg-color);
+}
+
+.message-author {
+  font-weight: bold;
+}
+
+.message-time {
+  font-size: 0.8em;
+}
+
+.message-pending {
+  opacity: 0.6;
+}
+
+.message-failed {
+  color: var(--error-color);
+}
+
+.system-message {
+  font-size: 0.9em;
+}
+
+.day-separator {
+  font-size: 0.85em;
+  font-weight: bold;
+}
+
+.quote {
+  border-left: 3px solid alpha(currentColor, 0.3);
+  padding-left: 8px;
+}
+
+.reaction-chip {
+  padding: 0 6px;
+  min-height: 24px;
+  border-radius: 999px;
+}
+
+.link-card, .file-card {
+  border-radius: 12px;
+  background-color: alpha(currentColor, 0.06);
+  padding: 8px;
+}
+
+.composer {
+  border-radius: 12px;
+  background-color: alpha(currentColor, 0.06);
+  padding: 6px;
+}
+
+.call-tile {
+  border-radius: 12px;
+  background-color: alpha(black, 0.75);
+  color: white;
+}
+
+.call-tile.speaking {
+  box-shadow: inset 0 0 0 3px var(--accent-bg-color);
+}
+
+.composer textview,
+.composer textview text {
+  background: none;
+}
+
+.highlighted {
+  background-color: alpha(var(--accent-bg-color), 0.2);
+  border-radius: 8px;
+}

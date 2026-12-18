@@ -4,6 +4,8 @@ resolver = "2"
 members = [
     "shared/talk-api",
     "shared/vox-core",
+    "shared/vox-call",
+    "linux/vox-linux",
     "linux/vox-nubis",
 ]
 
@@ -11,7 +13,6 @@ members = [
 version = "0.0.0"          # CI-stamped from commit history; never hand-bump (AGENTS.md, Versioning)
 edition = "2021"
 license = "MIT"
-homepage = "https://github.com/jakobhviid/vox-nubis"
 repository = "https://github.com/jakobhviid/vox-nubis"
 
 [profile.release]

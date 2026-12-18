@@ -4,7 +4,6 @@ description = "Vox Nubis's portable core: what every platform's app shares, with
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-homepage.workspace = true
 repository.workspace = true
 
 [dependencies]

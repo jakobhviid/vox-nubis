@@ -1,0 +1,43 @@
+[package]
+name = "vox-call"
+description = "Vox Nubis's calls: Talk's call signaling driven over WebRTC (webrtc-rs), with the audio pipeline and noise suppression"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+talk-api = { path = "../talk-api" }
+# WebRTC in Rust: ICE, DTLS-SRTP, RTP and RTCP (ARCHITECTURE.md, "Calls").
+webrtc = "0.21"
+rtc = { version = "0.21", default-features = false }
+bytes = "1"
+async-trait = "0.1"
+tokio = { version = "1", features = ["sync", "time", "rt", "macros"] }
+serde_json = "1"
+thiserror = "2"
+getrandom = "0.3"
+# Noise suppression: RNNoise in pure Rust.
+nnnoiseless = { version = "0.5", default-features = false }
+# Opus, the codec Talk's calls use: the reference implementation (libopus), built from source by default.
+opus = "0.4"
+# Echo cancellation, noise suppression and gain control from Google's WebRTC (its audio processing module).
+webrtc-audio-processing = { version = "2.1", optional = true }
+# VP8 from libvpx (bindings for the system library).
+libvpx-native-sys = { version = "5", optional = true }
+
+[features]
+default = ["video"]
+# Video: VP8 through the system's libvpx.
+video = ["dep:libvpx-native-sys"]
+# Google's audio processing module, linked from the system (Fedora's and Debian's webrtc-audio-processing 2).
+apm = ["dep:webrtc-audio-processing"]
+# The same, built from source (the Mac, and systems without the library).
+apm-bundled = ["apm", "webrtc-audio-processing/bundled"]
+
+[dev-dependencies]
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "time"] }
+
+[[example]]
+name = "peer"
+required-features = ["video"]

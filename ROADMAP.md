@@ -21,43 +21,69 @@ Still open:
 Built: the lab server (`lab/nextcloud-server`, Nextcloud 35 with Talk 25), and the chat's shared core with its
 contract tests against it (ARCHITECTURE.md, "Chat"; SPEC.md, "Chat"): capabilities, the conversation list, history
 and waiting, sending through an honest outbox, edits, deletions, reactions, read markers, mentions, shared items,
-attachments on both of Talk's paths, downloads and previews, link previews, drafts and sign-in.
+attachments on both of Talk's paths, downloads and previews, link previews, drafts and sign-in. Then the rest of
+Talk's chat and conversation API, with the core's models for it: participants and moderation, bans, conversation
+settings and tags, pins, threads, polls, reminders, scheduled messages, locations, voice messages, chunked and
+streamed files, message search, notifications and statuses.
 
 Still open:
-- The lab: the HPB and a TURN server as options; `ci.sh` wired into CI's weekly run.
-- Contract runs on the oldest Nextcloud and Talk to support, as well as the newest; which oldest is to decide.
-- Chunked uploads (Nextcloud's chunking v2) for large files, with progress; uploads and downloads streamed rather
-  than held in memory.
-- The timeline's cache on disk, for a fast start and reading offline (PRINCIPLES.md, 5).
-- What the apps will want next from the API: participants, typing indicators and the signaling session they need,
-  threads (`threads`), polls, voice messages, message search, notifications (Nextcloud's notifications API and
-  push), conversation settings (rename, notification level, archive, leave).
+- The lab: the calls layer (coturn, the HPB, the browser peer) in CI's weekly run, if call tests are to run there
+  too (the chat's contract tests run there, untried on a GitHub runner until the first run).
+- Push notifications (a device registered with Nextcloud's push proxy), if the apps want alerts while closed; until
+  then they poll while they run.
+- Conversation summaries (`chat-summary-api`, through Nextcloud's task processing): the lab has no AI provider, so
+  the server does not offer them there.
+- Talk's API the chat does not use yet: breakout rooms, bots, federation invitations, Matterbridge, recordings,
+  importing participants from CSV, conversation presets, calendar meetings.
 
-## M2. Chat on GNOME
+## M2. Chat and calls on GNOME
 
-The window as a real client: sign-in through the browser, the conversation list, the timeline, sending, unread
-counts, notifications, and the keyring. Open questions:
-- Notifications and incoming calls while the window is closed: the Background portal, or a separate service as
-  Verso's tray has.
-- The layout: libadwaita's split views for the list and the timeline, and how the timeline renders long histories
-  (a `GtkListView` with recycling, as Verso's grid does).
+Built (SPEC.md, "The window (Linux)"; DESIGN.md, "The GNOME interface"): sign-in through the browser, the
+conversation list with notifications and incoming calls, the timeline with rich messages, files, link previews,
+replies, reactions and the message menu, the composer with mentions, emoji, attachments, editing and drafts, a
+participants dialog, typing indicators, the pinned-message banner, the conversation row menu and archived
+conversations, one's status, conversation settings, search in a conversation, polls, the call window with GStreamer's microphone, speakers and camera, and preferences. Checked in the
+GNOME lab VM against the lab server, a call included.
+
+Still open:
+- Building rows only as they come into view
+  (the list view measures and draws only those on screen; their widgets are built when a page arrives).
+- Editing a scheduled message; threads shown inline in the timeline (they have a dialog of their own today);
+  search across all conversations, and jumping to a hit not yet loaded (the timeline has no gaps yet); promoting
+  participants and the rest of the settings (lobby, password, permissions).
+- In the call window: the camera portal (a Flatpak); a layout for many participants (a speaker view).
+- Notifications and calls while the window is closed: the Background portal, or a separate service as Verso's tray
+  has.
+- Translations, the app icon, packaging (First release).
 
 ## M3. Chat on the Mac
 
 Verso's Mac setup brought over: the uniffi bridge (`vox-bridge`), the XcodeGen project, the Dev build, the
 `mac-dev` and `mac-test-vm` skills, and CI's macOS job. The same chat as M2, in SwiftUI.
 
-## M4. Calls, pure Rust
+## M4. Calls
 
-A media crate behind the call trait (ARCHITECTURE.md, "Calls") on webrtc-rs: the internal signaling and the HPB,
-ICE through TURN, audio both ways with Talk's web client, then video, on Linux (PipeWire and the portals) and the Mac
-(AVFoundation). Screen sharing after.
+Built (ARCHITECTURE.md, "Calls"): Talk's call signaling over the internal signaling and the HPB, the call controller
+(mesh and media server), the WebRTC engine on webrtc-rs, Opus audio with RNNoise, VP8 video, typing, reactions,
+raise hand, mute and force mute. Vox Nubis calls another Vox Nubis and Talk's own web client, audio and video both
+ways, over the internal signaling, through the HPB's Janus, and through TURN alone (`lab/nextcloud-server/call-interop.sh`).
 
-## M5. Audio processing from libwebrtc
+Still open:
+- ICE restarts that keep the connection (a lost one is made anew after 8 seconds today), and reconnecting after
+  the signaling drops (a dropped HPB connection, noticed after two silent
+  minutes, ends the call today).
+- Screen sharing with Talk's web client (checked between Vox Nubis clients only); simulcast layers from the media
+  server (`selectStream`).
+- The `status` data channel (speaking, audio and video on and off), which Talk's web client also reads.
+- The platforms' capture and playback: PipeWire and the camera and screen portals on Linux, AVFoundation and
+  ScreenCaptureKit on the Mac.
+- End-to-end encrypted calls (`call-end-to-end-encryption`, Olm and frame keys), HPB only.
 
-Echo cancellation, noise suppression and gain control from Google's WebRTC through LiveKit's `libwebrtc` bindings,
-for the parts that turn out to be needed in M4's calls, measured before and after. Moving the whole engine stays
-open if the parts do not come apart cleanly.
+## M5. Audio processing
+
+Built: Google's audio processing module (AEC3, noise suppression, gain control) behind the `apm` feature, beside
+RNNoise. Still open: measure both on recorded speech and noise (a fixture set with a known clean voice), choose the
+default per platform, and check echo cancellation with a real speaker and microphone.
 
 ## First release
 

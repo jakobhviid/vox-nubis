@@ -1,0 +1,67 @@
+//! Small helpers the pages share: textures from bytes, times as people read them, file sizes.
+
+use gtk::{gdk, glib};
+
+/// A texture from image bytes (PNG, JPEG, SVG as GdkPixbuf reads them).
+pub fn texture(bytes: &[u8]) -> Option<gdk::Texture> {
+    gdk::Texture::from_bytes(&glib::Bytes::from(bytes)).ok()
+}
+
+/// A texture from RGB pixels.
+pub fn rgb_texture(width: u32, height: u32, rgb: Vec<u8>) -> gdk::Texture {
+    gdk::MemoryTexture::new(width as i32, height as i32, gdk::MemoryFormat::R8g8b8, &glib::Bytes::from_owned(rgb), (width * 3) as usize).upcast()
+}
+
+use gtk::prelude::Cast;
+
+/// A message's time: the time of day today, the weekday this week, the date otherwise.
+pub fn short_time(timestamp: i64) -> String {
+    let Ok(time) = glib::DateTime::from_unix_local(timestamp) else { return String::new() };
+    let Ok(now) = glib::DateTime::now_local() else { return String::new() };
+    let format = if time.ymd() == now.ymd() {
+        "%H:%M"
+    } else if now.difference(&time).as_seconds() < 6 * 24 * 3600 {
+        "%a"
+    } else {
+        "%x"
+    };
+    time.format(format).map(|text| text.to_string()).unwrap_or_default()
+}
+
+/// The time of day, for a message in the timeline.
+pub fn clock(timestamp: i64) -> String {
+    glib::DateTime::from_unix_local(timestamp).and_then(|time| time.format("%H:%M")).map(|text| text.to_string()).unwrap_or_default()
+}
+
+/// A day's heading in the timeline.
+pub fn day(timestamp: i64) -> String {
+    let Ok(time) = glib::DateTime::from_unix_local(timestamp) else { return String::new() };
+    let Ok(now) = glib::DateTime::now_local() else { return String::new() };
+    if time.ymd() == now.ymd() {
+        return "Today".into();
+    }
+    if let Ok(yesterday) = now.add_days(-1) {
+        if time.ymd() == yesterday.ymd() {
+            return "Yesterday".into();
+        }
+    }
+    time.format("%A, %e %B %Y").map(|text| text.trim().to_string()).unwrap_or_default()
+}
+
+pub fn day_key(timestamp: i64) -> (i32, i32, i32) {
+    glib::DateTime::from_unix_local(timestamp).map(|time| time.ymd()).unwrap_or((0, 0, 0))
+}
+
+pub fn file_size(bytes: u64) -> String {
+    glib::format_size(bytes).to_string()
+}
+
+/// Opens a web, mail or phone address in the system's app for it. Other schemes (from server-sent links) are
+/// refused: a message could otherwise start any handler on the computer.
+pub fn open_uri(uri: &str) {
+    let scheme = uri.split(':').next().unwrap_or_default().to_ascii_lowercase();
+    if !matches!(scheme.as_str(), "http" | "https" | "mailto" | "tel") {
+        return;
+    }
+    let _ = gtk::gio::AppInfo::launch_default_for_uri(uri, None::<&gtk::gio::AppLaunchContext>);
+}

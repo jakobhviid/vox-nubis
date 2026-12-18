@@ -1,5 +1,5 @@
-//! Talk's chat API (v1): history, waiting for new messages, sending, editing, deleting, read markers, mentions and
-//! shared items.
+//! Talk's chat API (v1): history, waiting for new messages, sending, editing, deleting, read markers, mentions,
+//! shared items, pinned messages, clearing the history and sharing a rich object (a location).
 //!
 //! **Paging.** History goes backwards from `lastKnownMessageId` (exclusive); waiting goes forwards from it, holding
 //! the request open up to `timeout` seconds until something arrives. Both answer `X-Chat-Last-Given`, the offset for
@@ -10,12 +10,17 @@
 //!
 //! **Changes to earlier messages** arrive as system messages whose `parent` is the changed message as it is now:
 //! `message_edited`, `message_deleted`, `reaction`, `reaction_revoked`, `history_cleared`. They are not shown; a
-//! timeline applies them ([`Message::change`]).
+//! timeline applies them ([`Message::change`]). Pinning (`message_pinned`, `message_unpinned`) and threads
+//! (`thread_created`, `thread_renamed`) carry their message as it is now too, and are both applied and shown.
+//!
+//! **Threads** (capability `threads`) live in the same history: every message has a `threadId` (its own id, or its
+//! thread's), and `isThread` says whether it is in a thread at all. A message in a thread has the thread's first
+//! message as its `parent` in history, whether it was sent as a reply or not ([`crate::threads`]).
 
 use crate::conversations::Conversation;
 use crate::ocs::{self, header_i64, Outcome};
 use crate::rich::{self, RichParameter, Segment};
-use crate::serde_lenient::{map_or_empty, non_empty_string};
+use crate::serde_lenient::{map_or_empty, non_empty_string, object_or_empty};
 use crate::{Client, Error, Result};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -83,7 +88,7 @@ impl Client {
         page(ocs::send_allowing_not_modified(request, "message context").await?)
     }
 
-    async fn receive(
+    pub(crate) async fn receive(
         &self,
         token: &str,
         query: Vec<(&str, String)>,
@@ -190,6 +195,55 @@ impl Client {
             }
         }
     }
+
+    /// Clears the whole history, for everyone (capability `clear-history`; moderators only). Answers the
+    /// `history_cleared` system message, which a timeline applies ([`Change::HistoryCleared`]).
+    pub async fn clear_history(&self, token: &str) -> Result<Message> {
+        let request = self.request(reqwest::Method::DELETE, &format!("{BASE}/chat/{token}"))?;
+        Ok(ocs::send(request, "clearing the history").await?.data)
+    }
+
+    /// Pins a message for everyone (capability `pinned-messages`; moderators only), until `until` (seconds since
+    /// the epoch) or for good. Answers the `message_pinned` system message, whose parent is the message as pinned
+    /// ([`Message::pin`]). Pinning a pinned message again with a time in the past is refused (400, `until`).
+    pub async fn pin_message(&self, token: &str, message_id: i64, until: Option<i64>) -> Result<Option<Message>> {
+        let request = self
+            .request(reqwest::Method::POST, &format!("{BASE}/chat/{token}/{message_id}/pin"))?
+            .json(&serde_json::json!({ "pinUntil": until.unwrap_or(0) }));
+        Ok(ocs::send(request, "pinning a message").await?.data)
+    }
+
+    /// Unpins a message for everyone (moderators only). Answers the `message_unpinned` system message.
+    pub async fn unpin_message(&self, token: &str, message_id: i64) -> Result<Option<Message>> {
+        let request = self.request(reqwest::Method::DELETE, &format!("{BASE}/chat/{token}/{message_id}/pin"))?;
+        Ok(ocs::send(request, "unpinning a message").await?.data)
+    }
+
+    /// Hides a pinned message for this account alone: the conversation's `hiddenPinnedId` becomes it, and the
+    /// banner goes until another message is pinned.
+    pub async fn hide_pinned_message(&self, token: &str, message_id: i64) -> Result<()> {
+        let request = self.request(reqwest::Method::DELETE, &format!("{BASE}/chat/{token}/{message_id}/pin/self"))?;
+        ocs::send::<serde_json::Value>(request, "hiding a pinned message").await.map(|_| ())
+    }
+
+    /// The pinned messages, newest pin first: a shared-items kind of its own.
+    pub async fn pinned_messages(&self, token: &str, limit: u32) -> Result<Vec<Message>> {
+        let mut messages = self.shared_items(token, SharedKind::Pinned, None, limit).await?.messages;
+        messages.sort_by_key(|message| std::cmp::Reverse(message.pin().map(|pin| pin.pinned_at).unwrap_or(0)));
+        Ok(messages)
+    }
+
+    /// Shares a rich object into the chat (capability `rich-object-sharing`): a location, say
+    /// ([`RichObject::location`]). Answers the message, an `{object}` comment.
+    pub async fn share_object(&self, token: &str, object: &RichObject, reference_id: Option<&str>) -> Result<Message> {
+        let meta_data = serde_json::to_string(object).expect("serialisable");
+        let mut body = serde_json::json!({ "objectType": object.kind, "objectId": object.id, "metaData": meta_data });
+        if let Some(reference_id) = reference_id {
+            body["referenceId"] = reference_id.into();
+        }
+        let request = self.request(reqwest::Method::POST, &format!("{BASE}/chat/{token}/share"))?.json(&body);
+        Ok(ocs::send(request, "sharing an object").await?.data)
+    }
 }
 
 fn page(outcome: Outcome<Vec<Message>>) -> Result<ChatPage> {
@@ -238,10 +292,38 @@ pub struct SendMessage {
     /// No notifications, even for mentions (capability `silent-send`).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub silent: bool,
+    /// Posts into a thread, by its id, without quoting a message (capability `threads`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub thread_id: Option<i64>,
+    /// Starts a thread with this message as its first, under this title (capability `threads`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub thread_title: Option<String>,
+}
+
+/// A rich object to share into a chat: its kind (`geo-location`), id and name, and the rest of its fields as
+/// Nextcloud's rich object definitions ask (`OCP\RichObjectStrings\Definitions` in the server).
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct RichObject {
+    #[serde(rename = "type")]
+    pub kind: String,
+    pub id: String,
+    pub name: String,
+    #[serde(flatten)]
+    pub fields: BTreeMap<String, serde_json::Value>,
+}
+
+impl RichObject {
+    /// A place: `geo:` with its coordinates as the id, and a name to show.
+    pub fn location(latitude: f64, longitude: f64, name: &str) -> Self {
+        let mut fields = BTreeMap::new();
+        fields.insert("latitude".to_string(), serde_json::Value::String(latitude.to_string()));
+        fields.insert("longitude".to_string(), serde_json::Value::String(longitude.to_string()));
+        RichObject { kind: "geo-location".into(), id: format!("geo:{latitude},{longitude}"), name: name.to_string(), fields }
+    }
 }
 
 /// Who wrote a message.
-#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ActorType {
     Users,
@@ -254,7 +336,7 @@ pub enum ActorType {
     Other,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum MessageType {
     Comment,
@@ -272,7 +354,7 @@ pub enum MessageType {
 }
 
 /// A chat message, as Talk sends it.
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Message {
     pub id: i64,
@@ -312,10 +394,71 @@ pub struct Message {
     pub last_edit_timestamp: Option<i64>,
     #[serde(default)]
     pub silent: bool,
+    /// The thread it belongs to; its own id (or its parent's) when it is in none, so read [`Message::thread`].
+    #[serde(default)]
+    pub thread_id: Option<i64>,
+    /// Whether it is in a thread (capability `threads`).
+    #[serde(default)]
+    pub is_thread: bool,
+    #[serde(default)]
+    pub thread_title: Option<String>,
+    /// The thread's replies, on its messages.
+    #[serde(default)]
+    pub thread_replies: Option<u32>,
+    /// Pinning, and where a thread or a private reply came from.
+    #[serde(default, deserialize_with = "object_or_empty")]
+    pub meta_data: Option<MessageMeta>,
+}
+
+/// `metaData`: who pinned a message and until when, a thread's start, and a private reply's origin.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MessageMeta {
+    #[serde(default)]
+    pub pinned_actor_type: Option<String>,
+    #[serde(default)]
+    pub pinned_actor_id: Option<String>,
+    #[serde(default)]
+    pub pinned_actor_display_name: Option<String>,
+    #[serde(default)]
+    pub pinned_at: Option<i64>,
+    /// When the pin ends by itself; none when it is pinned for good.
+    #[serde(default)]
+    pub pinned_until: Option<i64>,
+    #[serde(default)]
+    pub thread_id: Option<i64>,
+    #[serde(default)]
+    pub thread_title: Option<String>,
+    /// A private reply (from a group conversation into the one-to-one): the message it answers.
+    #[serde(default)]
+    pub reply_to_message_id: Option<i64>,
+    #[serde(default)]
+    pub reply_to_conversation_token: Option<String>,
+    #[serde(default)]
+    pub reply_to_conversation_name: Option<String>,
+    #[serde(default)]
+    pub reply_to_actor_display_name: Option<String>,
+}
+
+/// A message's pin.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Pin {
+    pub actor_type: String,
+    pub actor_id: String,
+    pub actor_display_name: String,
+    pub pinned_at: i64,
+    pub until: Option<i64>,
+}
+
+impl Pin {
+    /// Whether the pin still holds at `now` (seconds since the epoch).
+    pub fn holds_at(&self, now: i64) -> bool {
+        self.until.is_none_or(|until| until > now)
+    }
 }
 
 /// A reply's original: the message, or only its id when it was deleted.
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(untagged)]
 pub enum Parent {
     Message(Box<Message>),
@@ -345,7 +488,7 @@ impl Message {
     pub fn change(&self) -> Option<Change<'_>> {
         match self.system_message.as_str() {
             "message_edited" | "message_deleted" | "reaction" | "reaction_revoked" | "reaction_deleted"
-            | "poll_voted" => match &self.parent {
+            | "poll_voted" | "message_pinned" | "message_unpinned" | "thread_created" | "thread_renamed" => match &self.parent {
                 Some(Parent::Message(parent)) => Some(Change::Replace(parent)),
                 _ => None,
             },
@@ -355,7 +498,7 @@ impl Message {
     }
 
     /// Whether the timeline shows it: changes to earlier messages are applied instead (Talk asks clients not to
-    /// show them); `history_cleared` is both applied and shown.
+    /// show them); `history_cleared`, pins and threads' notices are both applied and shown.
     pub fn is_visible(&self) -> bool {
         !matches!(
             self.system_message.as_str(),
@@ -374,6 +517,38 @@ impl Message {
     /// The text made into segments: words, mentions, files and other objects ([`rich`]).
     pub fn segments(&self) -> Vec<Segment> {
         rich::segments(&self.message, &self.message_parameters)
+    }
+
+    /// Its pin, when it is pinned (capability `pinned-messages`). Whether the pin still holds is
+    /// [`Pin::holds_at`].
+    pub fn pin(&self) -> Option<Pin> {
+        let meta = self.meta_data.as_ref()?;
+        Some(Pin {
+            actor_type: meta.pinned_actor_type.clone().unwrap_or_default(),
+            actor_id: meta.pinned_actor_id.clone().unwrap_or_default(),
+            actor_display_name: meta.pinned_actor_display_name.clone().unwrap_or_default(),
+            pinned_at: meta.pinned_at?,
+            until: meta.pinned_until.filter(|until| *until > 0),
+        })
+    }
+
+    /// The thread it is in, by id, when it is in one.
+    pub fn thread(&self) -> Option<i64> {
+        if self.is_thread {
+            self.thread_id
+        } else {
+            None
+        }
+    }
+
+    /// Whether it is a thread's first message.
+    pub fn starts_thread(&self) -> bool {
+        self.is_thread && self.thread_id == Some(self.id)
+    }
+
+    /// The poll it shares, by id (a `talk-poll` object), when it is one.
+    pub fn poll_id(&self) -> Option<i64> {
+        self.message_parameters.values().find(|parameter| parameter.kind == "talk-poll").and_then(|parameter| parameter.id.parse().ok())
     }
 
     /// The files the message carries (a shared file, with its caption as the text).
@@ -425,6 +600,8 @@ pub enum SharedKind {
     Voice,
     Recording,
     Poll,
+    /// Pinned messages (capability `pinned-messages`).
+    Pinned,
 }
 
 impl SharedKind {
@@ -440,6 +617,7 @@ impl SharedKind {
             Self::Voice => "voice",
             Self::Recording => "recording",
             Self::Poll => "poll",
+            Self::Pinned => "pinned",
         }
     }
 }
@@ -465,6 +643,18 @@ mod tests {
         assert_eq!(parent.reference_id.as_deref(), Some("r1"));
         assert_eq!(parent.reactions["👍"], 2);
         assert_eq!(parent.last_edit_timestamp, Some(1765990100));
+    }
+
+    #[test]
+    fn messages_round_trip_through_their_own_json() {
+        // The apps cache messages as JSON; what is written reads back the same.
+        let message: Message = serde_json::from_str(EDITED).unwrap();
+        let again: Message = serde_json::from_str(&serde_json::to_string(&message).unwrap()).unwrap();
+        let Some(Change::Replace(parent)) = again.change() else { panic!("the parent survived") };
+        assert_eq!(parent.message, "Hello {mention-user1}");
+        assert_eq!(parent.reactions["👍"], 2);
+        assert_eq!(again.message_parameters["actor"].name, "Alice");
+        assert_eq!(again.actor_type, ActorType::Users);
     }
 
     #[test]
@@ -499,5 +689,56 @@ mod tests {
         assert_eq!(spaced.mention_text(), "@\"space user\"");
         let guest = MentionSuggestion { mention_id: Some("guest/abc".into()), ..plain };
         assert_eq!(guest.mention_text(), "@\"guest/abc\"");
+    }
+
+    const PINNED: &str = r#"{"id":143,"token":"t","actorType":"users","actorId":"alice","actorDisplayName":"Alice",
+        "timestamp":1797549590,"message":"You pinned a message","messageParameters":{"actor":{"type":"user","id":"alice","name":"Alice"}},
+        "systemMessage":"message_pinned","messageType":"system","isReplyable":false,"referenceId":"","reactions":{},
+        "expirationTimestamp":0,"markdown":false,"threadId":142,
+        "parent":{"id":142,"token":"t","actorType":"users","actorId":"alice","actorDisplayName":"Alice","timestamp":1797549590,
+          "message":"Pin me","messageParameters":[],"systemMessage":"","messageType":"comment","isReplyable":true,
+          "referenceId":"r1","reactions":{},"expirationTimestamp":0,"markdown":true,"threadId":142,
+          "metaData":{"pinnedActorType":"users","pinnedActorId":"alice","pinnedActorDisplayName":"Alice","pinnedAt":1797549590,"pinnedUntil":1797553204}}}"#;
+
+    #[test]
+    fn a_pin_is_applied_and_shown() {
+        let message: Message = serde_json::from_str(PINNED).unwrap();
+        assert!(message.is_visible());
+        let Some(Change::Replace(parent)) = message.change() else { panic!("a pin carries its message") };
+        let pin = parent.pin().expect("pinned");
+        assert_eq!((pin.actor_id.as_str(), pin.pinned_at, pin.until), ("alice", 1797549590, Some(1797553204)));
+        assert!(pin.holds_at(1797553203) && !pin.holds_at(1797553204));
+        // A message in no thread has its own id as `threadId`, and is in no thread.
+        assert_eq!(parent.thread(), None);
+        assert!(message.pin().is_none());
+    }
+
+    #[test]
+    fn thread_messages_know_their_thread() {
+        let body = r#"{"id":148,"token":"t","actorType":"users","actorId":"bob","timestamp":2,"messageType":"comment",
+            "message":"In thread","threadId":146,"isThread":true,"threadTitle":"Probe thread","threadReplies":2,"metaData":{"threadId":146}}"#;
+        let message: Message = serde_json::from_str(body).unwrap();
+        assert_eq!(message.thread(), Some(146));
+        assert!(!message.starts_thread());
+        let send = SendMessage { message: "x".into(), thread_title: Some("Topic".into()), ..Default::default() };
+        assert_eq!(serde_json::to_string(&send).unwrap(), r#"{"message":"x","threadTitle":"Topic"}"#);
+    }
+
+    #[test]
+    fn a_poll_message_names_its_poll() {
+        let body = r#"{"id":151,"token":"t","actorType":"users","actorId":"alice","timestamp":2,"messageType":"comment",
+            "message":"{object}","messageParameters":{"actor":{"type":"user","id":"alice","name":"Alice"},
+            "object":{"type":"talk-poll","id":"1","name":"Tea or coffee?"}}}"#;
+        let message: Message = serde_json::from_str(body).unwrap();
+        assert_eq!(message.poll_id(), Some(1));
+    }
+
+    #[test]
+    fn a_location_is_a_geo_rich_object() {
+        let place = RichObject::location(55.3673, 10.4319, "Odense");
+        let json = serde_json::to_value(&place).unwrap();
+        assert_eq!(json["type"], "geo-location");
+        assert_eq!(json["id"], "geo:55.3673,10.4319");
+        assert_eq!(json["latitude"], "55.3673");
     }
 }
