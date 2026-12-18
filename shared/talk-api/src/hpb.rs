@@ -1,6 +1,6 @@
 //! The High Performance Backend's signaling (nextcloud-spreed-signaling's "standalone signaling API v1"): a WebSocket
 //! that carries the same [`PeerMessage`]s as the internal signaling, plus the HPB's own events (participants,
-//! room list, chat refresh).
+//! room list, chat refresh, and `switchto`, which moves a session to another conversation).
 //!
 //! The handshake: `hello` with protocol 2.0 and the token from the signaling settings' `helloAuthParams`, checked
 //! by the HPB against Nextcloud (`auth.url`, the signaling backend); then `room` with the Nextcloud session id from
@@ -54,6 +54,11 @@ pub enum HpbEvent {
     RoomLeft(Vec<String>),
     /// The room list changed (invited, disinvited, updated): refresh the conversation list.
     RoomList { kind: String, room_id: String },
+    /// Talk asks this session to move to another conversation (feature `switchto`): breakout rooms started (to the
+    /// participant's room) or stopped (back to the parent), or a one-to-one became a group. `room_id` is the
+    /// target's token; `details` is whatever Talk sent along, usually nothing. A client that does not follow may be
+    /// disconnected.
+    SwitchTo { room_id: String, details: Option<Value> },
     /// The HPB closed this session (`bye`) or the connection ended.
     Closed { reason: String },
     /// An error answer.
@@ -301,6 +306,10 @@ fn parse_server_event(value: Value) -> HpbEvent {
         ("room", "leave") => HpbEvent::RoomLeft(
             value.pointer("/event/leave").and_then(Value::as_array).map(|list| list.iter().filter_map(Value::as_str).map(str::to_string).collect()).unwrap_or_default(),
         ),
+        ("room", "switchto") => HpbEvent::SwitchTo {
+            room_id: value.pointer("/event/switchto/roomid").and_then(Value::as_str).unwrap_or_default().to_string(),
+            details: value.pointer("/event/switchto/details").cloned().filter(|details| !details.is_null()),
+        },
         ("room", "message") => match value.pointer("/event/message/data/type").and_then(Value::as_str) {
             Some("chat") => HpbEvent::ChatRefresh { message: value.pointer("/event/message/data/chat/comment").cloned() },
             _ => HpbEvent::Other(value),
@@ -359,6 +368,15 @@ mod tests {
         assert_eq!(sessions, vec![("s1".to_string(), Some("alice".to_string())), ("s2".to_string(), None)]);
         let left = parse_event(json!({"type":"event","event":{"target":"room","type":"leave","leave":["s1"]}}));
         assert!(matches!(left, HpbEvent::RoomLeft(ref sessions) if sessions == &vec!["s1".to_string()]));
+    }
+
+    #[test]
+    fn switchto_names_the_target_conversation() {
+        let switch = parse_event(json!({"type":"event","event":{"target":"room","type":"switchto","switchto":{"roomid":"qq95d89o"}}}));
+        assert!(matches!(switch, HpbEvent::SwitchTo { ref room_id, details: None } if room_id == "qq95d89o"));
+        let with_details = parse_event(json!({"type":"event","event":{"target":"room","type":"switchto","switchto":{"roomid":"abc","details":{"reason":"x"}}}}));
+        let HpbEvent::SwitchTo { details: Some(details), .. } = with_details else { panic!("not a switch with details") };
+        assert_eq!(details["reason"], "x");
     }
 
     #[test]

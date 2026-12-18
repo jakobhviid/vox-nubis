@@ -1,6 +1,7 @@
 //! Vox Nubis's window on GNOME (DESIGN.md, "The GNOME interface"): GTK 4 and libadwaita over `vox-core`,
 //! `vox-call` and `vox-linux`.
 
+mod breakout_rooms;
 mod call_window;
 mod conversation;
 mod message;

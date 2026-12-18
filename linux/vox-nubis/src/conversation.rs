@@ -120,6 +120,8 @@ pub struct ConversationView {
     /// The newest pinned message, unless hidden.
     pin_banner: adw::Banner,
     pinned_shown: std::cell::Cell<i64>,
+    /// In a breakout room, or a parent whose rooms are open: what the account can do there.
+    breakout_banner: Rc<crate::breakout_rooms::Banner>,
     /// Who is typing (by session), with when they last said so.
     typing: RefCell<HashMap<String, std::time::Instant>>,
     /// This client's typing: when it last typed, and whether the others were told.
@@ -152,6 +154,7 @@ impl ConversationView {
         tasks::runtime().spawn(wait_for_messages(session.client.clone(), token.clone(), commands.clone(), cursor, alive.clone()));
 
         let session_client_fresh = session.client.fresh_session();
+        let breakout_banner = crate::breakout_rooms::Banner::new(window, &session, &token);
         let this = Rc::new(ConversationView {
             window: Rc::downgrade(window),
             session,
@@ -189,6 +192,7 @@ impl ConversationView {
             stuck: std::cell::Cell::new(true),
             pin_banner: adw::Banner::builder().button_label("Hide").revealed(false).build(),
             pinned_shown: std::cell::Cell::new(0),
+            breakout_banner,
             call_button: gtk::Button::builder().icon_name("call-start-symbolic").tooltip_text("Start Audio Call").build(),
             typing_label: gtk::Label::builder().xalign(0.0).css_classes(["dim-label", "caption"]).margin_start(16).visible(false).build(),
             typing: RefCell::new(HashMap::new()),
@@ -286,6 +290,9 @@ impl ConversationView {
         menu.append(Some("Scheduled Messages"), Some("conversation.scheduled"));
         if self.session.talk().has("threads") {
             menu.append(Some("Threads"), Some("conversation.threads"));
+        }
+        if crate::breakout_rooms::can_manage(&self.session, &conversation) {
+            menu.append(Some("Breakout Rooms"), Some("conversation.breakout-rooms"));
         }
         menu.append(Some("Mark as Unread"), Some("conversation.mark-unread"));
         menu.append(Some(if conversation.is_favorite { "Remove from Favorites" } else { "Add to Favorites" }), Some("conversation.favorite"));
@@ -461,6 +468,8 @@ impl ConversationView {
             self,
             move |_| this.hide_pin()
         ));
+        column.append(self.breakout_banner.widget());
+        self.breakout_banner.update(&self.conversation.borrow());
         column.append(&self.pin_banner);
         column.append(&self.scrolled);
         let bottom = adw::Clamp::builder().maximum_size(900).tightening_threshold(600).build();
@@ -598,6 +607,17 @@ impl ConversationView {
             }
         ));
         group.add_action(&threads);
+        let breakout_rooms = gio::SimpleAction::new("breakout-rooms", None);
+        breakout_rooms.connect_activate(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |_, _| {
+                let Some(window) = this.window.upgrade() else { return };
+                let root = this.root.root().map(|root| root.upcast::<gtk::Widget>());
+                crate::breakout_rooms::show(&window, &this.session, &this.conversation.borrow(), root.as_ref());
+            }
+        ));
+        group.add_action(&breakout_rooms);
         self.root.insert_action_group("conversation", Some(&group));
     }
 
@@ -1045,6 +1065,7 @@ impl ConversationView {
         self.title.set_subtitle(&subtitle(&conversation));
         self.update_call_button(conversation.has_call);
         let pinned = conversation.pinned_to_show();
+        self.breakout_banner.update(&conversation);
         *self.conversation.borrow_mut() = conversation;
         self.show_pin(pinned);
     }

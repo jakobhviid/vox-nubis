@@ -9,6 +9,8 @@
 //! - [`drafts`]: what is typed and not sent, kept through a crash ([`drafts::DraftStore`]).
 //! - [`links`]: finding links in a message, and their previews.
 //! - [`participants`]: a conversation's participants in order, and what the account may do to each.
+//! - [`breakout`]: a conversation's breakout rooms: who is where, the moderator's draft, and calls that follow the
+//!   rooms opening and closing.
 //! - [`pins`], [`threads`], [`polls`]: pinned messages and the banner, a conversation's threads, and a poll's state.
 //! - [`notifications`]: which notifications alert, which are withdrawn, and which to dismiss when read.
 //! - [`user_status`]: statuses as shown: cleared messages dropped, predefined ones filled in, their clear times.
@@ -16,6 +18,7 @@
 pub use talk_api;
 
 pub mod account;
+pub mod breakout;
 pub mod conversations;
 pub mod drafts;
 pub mod links;

@@ -59,3 +59,58 @@ async fn two_sessions_see_each_other_and_typing_arrives() {
     assert!(saw_join, "alice saw bob join the room");
     assert!(typing, "bob's typing reached alice");
 }
+
+/// The next `switchto` on a connection, within a deadline; other events pass.
+async fn next_switch(events: &mut hpb::HpbReceiver) -> Option<String> {
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(15);
+    while tokio::time::Instant::now() < deadline {
+        let Ok(Ok(event)) = tokio::time::timeout(Duration::from_secs(1), events.next()).await else { continue };
+        if let HpbEvent::SwitchTo { room_id, .. } = event {
+            return Some(room_id);
+        }
+    }
+    None
+}
+
+#[tokio::test]
+#[ignore]
+async fn switchto_moves_a_participant_into_their_breakout_room_and_back() {
+    use talk_api::breakout::{AttendeeMap, BreakoutRoomMode};
+    use talk_api::conversations::{ConversationType, NewConversation};
+    use talk_api::participants::ParticipantSource;
+    assert_eq!(env("NC_SIGNALING_MODE"), "external", "run with the HPB instance's environment");
+    let (alice, bob) = (client("alice"), client("bob"));
+    let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs();
+    let parent = alice
+        .create_conversation(&NewConversation { room_type: ConversationType::Group, invite: None, room_name: Some(format!("Switch {stamp}")) })
+        .await
+        .unwrap()
+        .token;
+    alice.add_participant(&parent, &env("NC_BOB_USER"), ParticipantSource::Users).await.unwrap();
+    let bob_id = alice.participants(&parent, false).await.unwrap().into_iter().find(|participant| participant.actor_id == env("NC_BOB_USER")).unwrap().attendee_id;
+    let configured = alice.configure_breakout_rooms(&parent, BreakoutRoomMode::Manual, 2, &[(bob_id, 1)].into_iter().collect::<AttendeeMap>()).await.unwrap();
+    let mut rooms: Vec<_> = configured.into_iter().filter(|conversation| conversation.breakout_parent() == Some(parent.as_str())).collect();
+    rooms.sort_by_key(|room| room.id);
+    let bobs_room = rooms[1].token.clone();
+
+    // Bob is in the parent (its session and the HPB's room, no call needed) when the rooms start.
+    let settings = bob.signaling_settings(&parent).await.unwrap();
+    let joined = bob.join_conversation(&parent, true).await.unwrap();
+    let (_, sender, mut events) = hpb::connect(&bob, &settings, &parent, &joined.session_id).await.unwrap();
+    alice.start_breakout_rooms(&parent).await.unwrap();
+    assert_eq!(next_switch(&mut events).await.as_deref(), Some(bobs_room.as_str()), "on start, to bob's room");
+    let _ = sender.bye().await;
+    let _ = bob.leave_conversation(&parent).await;
+
+    // He follows; when the rooms stop, he is sent back.
+    let in_room = bob.fresh_session();
+    let joined = in_room.join_conversation(&bobs_room, true).await.unwrap();
+    let settings = in_room.signaling_settings(&bobs_room).await.unwrap();
+    let (_, sender, mut events) = hpb::connect(&in_room, &settings, &bobs_room, &joined.session_id).await.unwrap();
+    alice.stop_breakout_rooms(&parent).await.unwrap();
+    assert_eq!(next_switch(&mut events).await.as_deref(), Some(parent.as_str()), "on stop, back to the parent");
+    let _ = sender.bye().await;
+    let _ = in_room.leave_conversation(&bobs_room).await;
+    alice.remove_breakout_rooms(&parent).await.unwrap();
+    let _ = alice.delete_conversation(&parent).await;
+}

@@ -61,6 +61,8 @@ pub struct Window {
     state: RefCell<State>,
     /// Call windows by conversation: one call per conversation, whichever view started it.
     calls: RefCell<HashMap<String, Rc<crate::call_window::CallWindow>>>,
+    /// Moves calls when breakout rooms open and close, read off the list (`crate::breakout_rooms::follow`).
+    pub breakout: RefCell<vox_core::breakout::Follower>,
 }
 
 impl Window {
@@ -89,6 +91,7 @@ impl Window {
             toasts,
             store,
             calls: RefCell::new(HashMap::new()),
+            breakout: RefCell::new(Default::default()),
             state: RefCell::new(State { session: None, list: ConversationList::default(), open: None, avatars: HashMap::new(), notified: HashMap::new(), calls: HashMap::new(), filter: String::new(), refreshing: false, show_archived: false }),
         });
         this.build();
@@ -311,6 +314,30 @@ impl Window {
         self.calls.borrow().get(token).is_some_and(|call| call.is_open())
     }
 
+    /// The conversation's call window, while it is open.
+    pub fn call_window(&self, token: &str) -> Option<Rc<crate::call_window::CallWindow>> {
+        self.calls.borrow().get(token).filter(|call| call.is_open()).cloned()
+    }
+
+    /// The conversations whose call is open here.
+    pub fn open_calls(&self) -> Vec<String> {
+        self.calls.borrow().iter().filter(|(_, call)| call.is_open()).map(|(token, _)| token.clone()).collect()
+    }
+
+    /// Every conversation in the list, archived or not.
+    pub fn conversations(&self) -> Vec<Conversation> {
+        self.state.borrow().list.all().cloned().collect()
+    }
+
+    /// Opens a conversation fetched on its own (a breakout room the list has not brought yet): into the list, then
+    /// open.
+    pub fn show_conversation(self: &Rc<Self>, conversation: Conversation) {
+        let token = conversation.token.clone();
+        self.state.borrow_mut().list.upsert(conversation);
+        self.render_list();
+        self.open_conversation(&token);
+    }
+
     /// The server no longer accepts the app password (revoked, or the user removed): everything stops, and sign-in
     /// shows, rather than retrying into Nextcloud's brute-force throttle.
     pub fn signed_out_by_server(self: &Rc<Self>) {
@@ -496,6 +523,7 @@ impl Window {
                         this.notify_unread();
                         this.notify_calls();
                         this.render_list();
+                        crate::breakout_rooms::follow(&this);
                         let open = this.state.borrow().open.clone();
                         if let Some((token, view)) = open {
                             if let Some(conversation) = this.state.borrow().list.get(&token).cloned() {

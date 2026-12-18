@@ -82,6 +82,11 @@ impl ConversationList {
         self.by_token.get(token)
     }
 
+    /// Every conversation, archived or not, in no order.
+    pub fn all(&self) -> impl Iterator<Item = &Conversation> {
+        self.by_token.values()
+    }
+
     /// The list as shown: not archived, favourites first, then newest activity first.
     pub fn ordered(&self) -> Vec<&Conversation> {
         self.sorted(false)

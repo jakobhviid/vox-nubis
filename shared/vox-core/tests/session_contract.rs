@@ -26,6 +26,9 @@ fn credentials(user: &str) -> Credentials {
 // for the purpose.
 #[path = "session_contract/extras.rs"]
 mod extras;
+// Breakout rooms through the core's model, and the calls that follow them without the HPB.
+#[path = "session_contract/breakout.rs"]
+mod breakout;
 
 async fn session(user: &str, token: &str) -> (ChatSession, Client) {
     let client = Client::new(&env("NEXTCLOUD_URL"), &vox_core::product::user_agent("contract tests")).unwrap().signed_in(credentials(user));
