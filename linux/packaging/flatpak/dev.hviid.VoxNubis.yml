@@ -1,0 +1,59 @@
+# Vox Nubis as a Flatpak (ARCHITECTURE.md, "Vox Nubis as a Flatpak"): the window, built offline from the crates
+# vendored into its source archive. Each permission's reason is in ARCHITECTURE.md.
+#
+# Beside this file, the source with its crates (`vox-nubis-source.tar.gz`), made from the repository's root by
+#   linux/packaging/flatpak/source-archive.sh OUT_DIR
+# then, with the cache off (flatpak-builder takes a changed local archive for the one it built before):
+#   flatpak-builder --force-clean --disable-cache --repo=repo build dev.hviid.VoxNubis.yml
+#   flatpak build-bundle repo vox-nubis-x86_64.flatpak dev.hviid.VoxNubis --runtime-repo=https://dl.flathub.org/repo/flathub.flatpakrepo
+# linux/packaging/flatpak/build.sh OUT_DIR does all of it in a container (WORKFLOWS.md, "The Flatpak").
+app-id: dev.hviid.VoxNubis
+runtime: org.gnome.Platform
+runtime-version: '51'
+sdk: org.gnome.Sdk
+sdk-extensions:
+  - org.freedesktop.Sdk.Extension.rust-stable
+command: vox-nubis
+finish-args:
+  - --share=network
+  - --share=ipc
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --device=dri
+  - --socket=pulseaudio
+build-options:
+  append-path: /usr/lib/sdk/rust-stable/bin
+modules:
+  # The two sounds the app plays (SPEC.md, "Sounds"), which the runtime has no theme for: freedesktop.org's sound
+  # theme, its files alone (its build wants intltool for an index the lookup does not read).
+  - name: sound-theme-freedesktop
+    buildsystem: simple
+    build-commands:
+      - install -Dm644 -t /app/share/sounds/freedesktop/stereo stereo/*.oga
+      - install -Dm644 -t /app/share/licenses/sound-theme-freedesktop CREDITS COPYING
+    sources:
+      - type: archive
+        url: https://people.freedesktop.org/~mccann/dist/sound-theme-freedesktop-0.8.tar.bz2
+        sha256: cb518b20eef05ec2e82dda1fa89a292c1760dc023aba91b8aa69bafac85e8a14
+  # libvpx (VP8), GStreamer and webrtc-audio-processing are the runtime's: no module of their own.
+  - name: vox-nubis
+    buildsystem: simple
+    build-options:
+      env:
+        # Cargo's home in the build folder, so no configuration of the builder's is read; the source's
+        # .cargo/config.toml points it at the vendored crates.
+        CARGO_HOME: /run/build/vox-nubis/cargo
+    build-commands:
+      - cargo build --release --offline --locked -p vox-nubis
+      - install -Dm755 target/release/vox-nubis /app/bin/vox-nubis
+      - install -Dm644 linux/packaging/dev.hviid.VoxNubis.desktop /app/share/applications/dev.hviid.VoxNubis.desktop
+      - install -Dm644 linux/packaging/dev.hviid.VoxNubis.metainfo.xml /app/share/metainfo/dev.hviid.VoxNubis.metainfo.xml
+      - desktop-file-validate /app/share/applications/dev.hviid.VoxNubis.desktop
+      - appstreamcli validate --no-net /app/share/metainfo/dev.hviid.VoxNubis.metainfo.xml
+      - install -Dm644 linux/packaging/icons/dev.hviid.VoxNubis.svg /app/share/icons/hicolor/scalable/apps/dev.hviid.VoxNubis.svg
+      - install -Dm644 linux/packaging/icons/dev.hviid.VoxNubis-symbolic.svg /app/share/icons/hicolor/symbolic/apps/dev.hviid.VoxNubis-symbolic.svg
+      # The tile-less cloud, in the app's own icon folder beside the program (`add_icon_folders` in main.rs).
+      - install -Dm644 linux/packaging/icons/dev.hviid.VoxNubis-cloud.svg /app/share/vox-nubis/icons/dev.hviid.VoxNubis-cloud.svg
+    sources:
+      - type: archive
+        path: vox-nubis-source.tar.gz

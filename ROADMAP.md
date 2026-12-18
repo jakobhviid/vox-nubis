@@ -65,10 +65,10 @@ Still open:
 - Editing a scheduled message; threads shown inline in the timeline (they have a dialog of their own today);
   search across all conversations, and jumping to a hit not yet loaded (the timeline has no gaps yet); a pinned
   message in Shared Items that is older than those loaded only says so.
-- In the call window: the camera portal (a Flatpak); a layout for many participants (a speaker view).
+- In the call window: the Camera portal, without which a Flatpak has no camera (ARCHITECTURE.md, "Vox Nubis as a
+  Flatpak"); a layout for many participants (a speaker view).
 - Notifications and calls while the window is closed: the Background portal, or a separate service as Verso's tray
   has.
-- Starting at login through the Background portal is untried until there is a Flatpak.
 - Certificates: asking about an untrusted certificate of the HPB or Client Push when they run on another host than
   the server (their refusal is an error today, ARCHITECTURE.md, "Certificates").
 - Translations and packaging (First release).
@@ -149,8 +149,13 @@ default per platform, and check echo cancellation with a real speaker and microp
 ## First release
 
 Verso's release tooling brought over when there is a build worth handing anyone: `ci/release.sh` and its three
-stages, the packaging (tarball and cask, rpm, deb, Flatpak), the release workflow and the `release` skill;
-translations in `po/` (ARCHITECTURE.md, "Translations"); installing the app icons (DESIGN.md, "The icon").
+stages, the packaging (tarball and cask, rpm, deb), the release workflow and the `release` skill; translations in
+`po/` (ARCHITECTURE.md, "Translations"); installing the app icons outside the Flatpak (DESIGN.md, "The icon").
+
+Built: the Flatpak (ARCHITECTURE.md, "Vox Nubis as a Flatpak"), our own build for testing, checked in the GNOME VM.
+Still open for it: building it in CI and with the release; the version it carries (it builds as 0.0.0, having no
+history to count); `<releases>` and screenshots in the AppStream metadata; and the manifest for Flathub, which
+Flathub's rules want the maintainer to write.
 
 ## Parked on purpose
 

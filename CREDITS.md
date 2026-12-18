@@ -4,7 +4,7 @@
 
 - **[Verso](https://github.com/jakobhviid/verso)** by Jakob Hviid (MIT), a native Immich app for Linux and Apple's
   platforms: this repository's architecture (a portable Rust core under native apps), its rules, docs, versioning
-  scripts and lab (the GNOME VM) are Verso's, carried over and adapted.
+  scripts, lab (the GNOME VM) and Flatpak build are Verso's, carried over and adapted.
 
 ## Learned from, never copied
 
@@ -45,5 +45,8 @@ These are read to learn how Talk's API and signaling behave. Their licenses diff
 - **[rustls](https://github.com/rustls/rustls)** (Apache-2.0 OR MIT OR ISC): TLS, and the verifier that trusts a
   certificate the person confirmed; **[x509-parser](https://github.com/rusticata/x509-parser)** (MIT OR Apache-2.0):
   reading that certificate's details.
+- **[freedesktop.org's sound theme](https://www.freedesktop.org/wiki/Specifications/sound-theme-spec/)** (its
+  sounds under GPL-2.0, GPL-2.0-or-later, CC-BY-3.0 or CC-BY-SA, sound by sound; the two Vox Nubis plays are Ekiga's,
+  GPL-2.0-or-later), bundled in the Flatpak with its credits, unchanged: the message sound and the ring.
 - The other Rust crates we depend on are listed with their licenses in `Cargo.lock`'s dependency tree; a generated
   list comes with the first release.

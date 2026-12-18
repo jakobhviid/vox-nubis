@@ -18,6 +18,39 @@ Notifications show under the app's name once its desktop entry is installed for 
 install -Dm644 linux/packaging/dev.hviid.VoxNubis.desktop ~/.local/share/applications/dev.hviid.VoxNubis.desktop
 ```
 
+## The Flatpak
+
+`dev.hviid.VoxNubis` (ARCHITECTURE.md, "Vox Nubis as a Flatpak") is built from what git holds at HEAD, so commit
+first. On a host with podman or docker and without flatpak-builder (Silverblue), one script builds it in a Fedora
+44 container, the GNOME runtime and SDK included the first time (a few GB, kept in `~/.cache/vox-nubis-flatpak`):
+
+```sh
+linux/packaging/flatpak/build.sh /tmp/vox-flatpak      # gives /tmp/vox-flatpak/vox-nubis-x86_64.flatpak
+```
+
+Where flatpak-builder is installed (Fedora: `sudo dnf install flatpak flatpak-builder`), the same by hand:
+
+```sh
+linux/packaging/flatpak/source-archive.sh /tmp/vox-flatpak     # HEAD with its crates vendored
+cp linux/packaging/flatpak/dev.hviid.VoxNubis.yml /tmp/vox-flatpak/ && cd /tmp/vox-flatpak
+flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+flatpak-builder --user --install-deps-from=flathub --force-clean --disable-cache --repo=repo build dev.hviid.VoxNubis.yml
+flatpak build-bundle repo vox-nubis-x86_64.flatpak dev.hviid.VoxNubis --runtime-repo=https://dl.flathub.org/repo/flathub.flatpakrepo
+```
+
+Install and run it:
+
+```sh
+flatpak install --user vox-nubis-x86_64.flatpak
+flatpak run dev.hviid.VoxNubis
+flatpak kill dev.hviid.VoxNubis          # stops it, and no other build's vox-nubis
+```
+
+It keeps its files in `~/.var/app/dev.hviid.VoxNubis/`. The lab's variables reach it with `--env`, as
+`flatpak run "--env=VOX_NUBIS_MICROPHONE=audiotestsrc is-live=true freq=440" "--env=VOX_NUBIS_SPEAKER=fakesink
+sync=true" dev.hviid.VoxNubis`. Another build of Vox Nubis already running in the session answers in its place (one
+instance per app ID on the session bus): quit it first.
+
 ## Check a change
 
 The green gate (AGENTS.md):

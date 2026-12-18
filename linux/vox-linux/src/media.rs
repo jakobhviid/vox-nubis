@@ -16,6 +16,8 @@ pub const FRAME: usize = 480;
 pub enum MediaError {
     #[error("GStreamer: {0}")]
     GStreamer(String),
+    #[error("none found")]
+    NoCamera,
 }
 
 fn gst_error(error: impl std::fmt::Display) -> MediaError {
@@ -198,8 +200,11 @@ pub fn camera_from(source: Option<&str>, device: Option<&str>, width: u32, heigh
     let rest = format!("videoconvert ! videoscale ! videorate ! video/x-raw,format=I420,width={width},height={height},framerate=30/1 ! appsink name=sink sync=false max-buffers=2 drop=true");
     let pipeline = match source {
         Some(source) => pipeline(&format!("{source} ! {rest}"))?,
-        None => pipeline_with(DeviceKind::Camera, device, "autovideosrc", &rest, true)?,
+        None => pipeline_with(DeviceKind::Camera, device, "autovideosrc name=camera", &rest, true)?,
     };
+    if source.is_none() && test_picture_instead(&pipeline)? {
+        return Err(MediaError::NoCamera);
+    }
     let sink = pipeline.by_name("sink").and_then(|element| element.downcast::<gst_app::AppSink>().ok()).ok_or_else(|| MediaError::GStreamer("no sink".into()))?;
     let (sender, receiver) = mpsc::sync_channel::<CameraFrame>(4);
     sink.set_callbacks(
@@ -215,6 +220,19 @@ pub fn camera_from(source: Option<&str>, device: Option<&str>, width: u32, heigh
     );
     pipeline.set_state(gst::State::Playing).map_err(gst_error)?;
     Ok((Running { pipeline }, receiver))
+}
+
+/// Whether `autovideosrc` (named `camera`) found no camera and fell back to its test picture, which would be sent
+/// to everyone as the person's camera. It chooses when it gets ready. A Flatpak, which sees no camera without the
+/// Camera portal, always gets the test picture.
+fn test_picture_instead(pipeline: &gst::Pipeline) -> Result<bool, MediaError> {
+    let Some(camera) = pipeline.by_name("camera").and_then(|element| element.downcast::<gst::Bin>().ok()) else { return Ok(false) };
+    pipeline.set_state(gst::State::Ready).map_err(gst_error)?;
+    let fallback = camera.iterate_recurse().into_iter().flatten().any(|element| element.factory().is_some_and(|factory| factory.name() == "videotestsrc"));
+    if fallback {
+        let _ = pipeline.set_state(gst::State::Null);
+    }
+    Ok(fallback)
 }
 
 /// A screen being shared through the ScreenCast portal: the PipeWire stream it gave, kept open while this lives.
@@ -294,6 +312,15 @@ pub fn i420_to_rgb(width: u32, height: u32, data: &[u8]) -> Vec<u8> {
 mod tests {
     use super::*;
     use std::time::Duration;
+
+    #[test]
+    fn a_test_picture_in_place_of_the_camera_is_noticed() {
+        let fallback = pipeline("bin.( name=camera videotestsrc ) ! fakesink").unwrap();
+        assert!(test_picture_instead(&fallback).unwrap());
+        let real = pipeline("bin.( name=camera audiotestsrc ) ! fakesink").unwrap();
+        assert!(!test_picture_instead(&real).unwrap());
+        let _ = real.set_state(gst::State::Null);
+    }
 
     #[test]
     fn a_test_tone_arrives_in_10_ms_frames() {

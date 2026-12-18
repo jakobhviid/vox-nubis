@@ -48,7 +48,9 @@ DESIGN.md, "The GNOME interface", has the look; this is the behaviour.
   `$XDG_CONFIG_HOME/vox-nubis/account.json` and its app password in the keyring (the Secret Service, labelled
   "Vox Nubis: <user>@<server>"). Where no keyring answers, `VOX_NUBIS_CREDENTIAL_FILE` names a file kept at mode 0600
   instead; one readable by others is refused. Signing out revokes the app password on the server, removes it from
-  the keyring and deletes what was kept for the account.
+  the keyring and deletes what was kept for the account. In a Flatpak the XDG folders are under
+  `~/.var/app/dev.hviid.VoxNubis/`, and the keyring is a file of the app's own there, opened with the Secret portal's
+  secret, so a Flatpak starts signed out even where another build is signed in.
 - **A certificate the system does not trust** (SECURITY.md, "Certificates"): signing in stops and a dialog shows
   the server, the certificate's subject, issuer, validity, the names it is made for when the server's is not among
   them, and its SHA-256 fingerprint, with Cancel and Trust This Certificate. Trusted, signing in starts again with
@@ -133,7 +135,8 @@ DESIGN.md, "The GNOME interface", has the look; this is the behaviour.
 - **Calls** open in a window of their own, its header counting the call's length from the first connection, with the
   microphone on (and the camera, for a video call). Noise
   suppression is the one chosen in Preferences. Closing the window leaves the call (while
-  joining too), and so does Quit. The camera runs only while it is on. Where the server asks for recording consent,
+  joining too), and so does Quit. The camera runs only while it is on; with no camera (always, in a Flatpak, until
+  the Camera portal is used) the window says "No camera" and sends none. Where the server asks for recording consent,
   the window first asks "This call may be recorded" (Agree and Join, or Cancel, which closes it).
 - **Preferences:** the account and Sign Out; notifications on or off; Run in Background (off by default: closing the
   window then hides it, and notifications and calls keep coming until Quit); noise suppression (RNNoise, WebRTC's
@@ -341,7 +344,8 @@ hidden system messages (edits, reactions, deletions) do not count.
 - New messages play a sound, and an incoming call rings, each always, never, or unless the account's status is do not
   disturb (the default for both), as the person chose (`vox_core::sounds`). The status is the server's, fetched with
   each refresh of the conversation list, so one set elsewhere counts. Sounds come from the desktop's sound theme by
-  their freedesktop.org names (`message-new-instant`, `phone-incoming-call`); with none found, nothing plays.
+  their freedesktop.org names (`message-new-instant`, `phone-incoming-call`); with none found, nothing plays. The
+  Flatpak brings freedesktop.org's own theme, as the sandbox sees none of the host's.
 - One sound for however many conversations alert at once.
 - A conversation marked important sounds through do not disturb too, unless sounds are off (Never).
 - A call rings while its notification shows, until the person joins it here, dismisses it, or it ends; at most 45
@@ -356,7 +360,8 @@ hidden system messages (edits, reactions, deletions) do not count.
   shows the window of the instance already running.
 - Outside a sandbox it is an XDG autostart entry, `~/.config/autostart/dev.hviid.VoxNubis.desktop`, running the
   program with `--background`, written again at each start so it follows a program that moved, and removed when
-  turned off. In a Flatpak the Background portal keeps it; a refusal turns the setting back off and says so.
+  turned off. In a Flatpak the Background portal keeps it (an entry running `flatpak run --command=vox-nubis
+  dev.hviid.VoxNubis --background`, removed when turned off); a refusal turns the setting back off and says so.
 
 ### Statuses
 
