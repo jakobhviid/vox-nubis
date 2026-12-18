@@ -90,11 +90,11 @@ Built (ARCHITECTURE.md, "Calls"): Talk's call signaling over the internal signal
 (mesh and media server), the WebRTC engine on webrtc-rs, Opus audio with RNNoise, VP8 video, typing, reactions,
 raise hand, mute and force mute; the `status` data channel (microphone, camera, speaking and name, both ways);
 recording consent on joining and the recording's state; live transcription per participant; resuming a dropped
-HPB connection, or a new session when it cannot be resumed. Vox Nubis calls another Vox Nubis and Talk's own web client, audio and video both
+HPB connection, or a new session when it cannot be resumed; ICE restarts on a lost connection (a network change),
+mesh and the media server's publisher. Vox Nubis calls another Vox Nubis and Talk's own web client, audio and video both
 ways, over the internal signaling, through the HPB's Janus, and through TURN alone (`lab/nextcloud-server/call-interop.sh`).
 
 Still open:
-- ICE restarts that keep the connection (a lost one is made anew after 8 seconds today).
 - The call window's recording, consent, transcription and reconnecting states: built and checked through the call
   stack against Talk's web client, not yet looked at in the GNOME VM (microphone, camera, speaking and the raised
   hand were, with Talk's web client in the call).

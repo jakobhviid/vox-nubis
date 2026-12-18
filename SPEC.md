@@ -385,8 +385,11 @@ come (ROADMAP.md, M4).
   on after 100 ms at or above -45 dBFS, off after a second below -55 dBFS, and off at once when muted.
 - **Video:** VP8, 800 kbit/s, a keyframe at least every two seconds; a picture that cannot be decoded asks the
   sender for a keyframe, at most once a second.
-- **A lost connection** that does not come back within 8 seconds, or fails, is made again by the rules above (the
-  offerer offers again; the media server's receivers ask for a new offer).
+- **A lost connection** (the network changed) is restarted on itself, an ICE restart that keeps its media and its
+  data channel: the side that offered it restarts 2.5 seconds after it is reported lost (5 seconds without a packet),
+  or at once when it fails, and again after 8 seconds if that did not bring it back; after two restarts it is made
+  again by the rules above. The side that answered keeps it for the other side's restart. With the media server the
+  publisher is restarted until it is back, and a receiver lost for 2.5 seconds asks for a new offer.
 - **A dropped HPB connection** does not end the call: media goes on while it is taken up again, first after about a
   second, then doubling up to 16 seconds between tries, until it works or the conversation is gone. The session is
   resumed if the HPB still has it (30 seconds), and what was sent meanwhile goes then; otherwise a new session joins

@@ -393,6 +393,34 @@ with audio both ways again).
 - **Not chosen: ending the call** when the signaling drops: the media usually still flows, and a moment's outage
   should not cut anyone off.
 
+**A lost connection is restarted on itself, and made anew only when that fails.** A network change (Wi-Fi to cable,
+a VPN coming up, a NAT forgetting its mapping) takes a connection's ICE to disconnected, and the side that offered it
+restarts ICE on the same connection, as Talk's web client does: a new offer with the connection's sid and new ICE
+credentials, which the other side answers on its connection, so DTLS, the tracks, the data channels and what is
+playing stay. For the restart webrtc-rs binds new sockets and gathers its candidates anew
+(`discard_local_candidates_during_ice_restart`), since the old ones may name an address that is gone. Who restarts:
+- **In a mesh, the offerer.** The answerer keeps its connection for the other side's restart, a `connectivityError`
+  from them included (Talk's web client sends one when a connection it offered fails, and restarts it; a restart
+  needs the connection's DTLS).
+- **With the media server, the publisher.** The signaling server hands its new offer to Janus as a renegotiation,
+  and Janus restarts its side. A subscriber cannot have a restart: the signaling server's renegotiation (a
+  `requestoffer` with the connection's sid) asks Janus for an update offer with the same ICE credentials. So a lost
+  subscriber asks for a new offer, as Talk's web client does on a failure, and gets a new connection.
+
+The timings: webrtc-rs reports a connection disconnected 5 seconds after its last packet; 2.5 seconds later it is
+restarted (a failed one at once), a restart not back in 8 seconds is made again, and after two the connection is made
+anew by the rules above, the answerer's too once the offerer's restarts have had their time. A publisher is only ever
+restarted, every 8 seconds until it is back: the signaling server keeps it by its sid, and an offer from a new
+connection to it fails (*verified*: the signaling server answers `processing_failed`). Talk's web client restarts
+after 5 seconds disconnected, which Chromium reports 6 to 7.5 seconds after the last packet. So media is back 8 to 11
+seconds after the network changed where Vox Nubis restarts (8 to 9.5 through the HPB, mesh or Janus; 9 to 11 over the
+internal signaling, which carries an offer and its answer more slowly), and after 11 to 14.5 seconds where Talk's web
+client does (*verified*, Talk 25, Janus 1.4.1, the lab's `call-interop.sh --drop ice`).
+- **Not chosen: the answerer restarting too,** with an offer on the connection the other side made (JSEP allows it,
+  and Talk's web client would answer it): Talk's rule is that the offerer restarts, and two restarts at once collide.
+- **Not chosen: making the connection anew at once:** a new connection needs a new DTLS handshake and the other side's
+  new connection, and cannot take over a publisher.
+
 **Breakout rooms move calls, and the app follows.** With the HPB, Talk sends `switchto` to the sessions that should
 move when breakout rooms open (the non-moderators in the parent, to their room) and close (everyone in a room, back
 to the parent); a client that does not follow may be disconnected. `vox_call` reports it (`CallEvent::SwitchTo`) and
@@ -412,8 +440,9 @@ once.
   then behave differently by the server's signaling, which the person cannot see.
 
 **The controller is pure:** participants and messages in, actions out (make an offer, accept one, apply an answer,
-add a candidate, close, send), with the time given in milliseconds, so the offering rules, the 10-second fallbacks,
-stale candidates, unanswered offers (made again after 20 seconds) and reconnection are unit tests.
+add a candidate, close, send, restart ICE), with the time given in milliseconds, so the offering rules, the 10-second
+fallbacks, stale candidates, unanswered offers (made again after 20 seconds), ICE restarts and reconnection are unit
+tests.
 
 **Media never waits on signaling** (PRINCIPLES.md, 4): the app pushes 10 ms microphone frames and camera frames
 into the call, which encodes them and writes them to the connections directly; decoded audio waits in each
