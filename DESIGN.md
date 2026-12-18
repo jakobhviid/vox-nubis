@@ -70,8 +70,9 @@ half-screen window), the split view collapses to one page at a time, with the ba
 - **The conversation:** a header bar with the name and a subtitle (the topic, or the other person's status, or the
   number of participants), the call buttons (audio, video; "Join" with the call's length while a call is on), the
   details button (the sidebar icon, "Conversation Details", F9) and a menu in sections: Conversation Details and
-  Find in Conversation; Threads and Scheduled Messages; Breakout Rooms, for moderators; Mark as Unread and Add to (or
-  Remove from) Favorites. Below it the breakout room bar, a slim bar for a pinned message (a pin, the author in bold
+  Find in Conversation; Threads and Scheduled Messages; Breakout Rooms, for moderators; Mark as Unread and Favorite,
+  a check item (GNOME's menus show an on or off state as a check, rather than a label that changes, and its state
+  follows the conversation wherever it is changed). Below it the breakout room bar, a slim bar for a pinned message (a pin, the author in bold
   and the text in one line; a click goes to the message, a small cross hides it), the timeline, and the composer;
   beside it, the details panel (below).
 - **The timeline:** a `GtkListView` (only the rows on screen are built), newest at the foot, older pages loading as
@@ -117,21 +118,31 @@ a page with a back button.
 - **The first page:** the conversation's avatar, large, its name and description, centred, with Edit… under them
   for moderators of a group or public conversation (a page with the name, the description and Save: nothing
   editable takes the focus when the panel opens, the name is not selected when the page opens, and nothing changes
-  until Save). Then Notifications (Messages: All Messages, Mentions Only or Off; Calls, a switch), and rows that
-  push Participants (with "5 people · 2 online"), Shared Items and Settings.
+  until Save). For them the avatar has a round edit button at its foot, as Fractal's room avatar has, with Choose
+  Image… (GNOME's file chooser; the picture's middle square is uploaded), Choose Emoji… (a page: a large preview that
+  opens GTK's emoji chooser, the background's colours under it, GNOME's accent colours and the default, and Set) and
+  Remove Picture (while it has one); each changes the picture at once. Then Notifications (Messages: All Messages,
+  Mentions Only or Off; Calls, a switch; Important, notifying even on Do not disturb; Sensitive, hiding message
+  previews), and rows that push Participants (with "5 people · 2 online"), Shared Items and Settings.
 - **Participants:** Add People at the top for moderators (a page with the people picker, below: each pick is added
   at once and said in a toast; those already in are not offered), then everyone in `vox_core::participants`'s order: avatar, name, role, status or status message, "In
   the call" with a call icon. A moderator's menu on each row offers what Talk accepts: Make Moderator or Remove as
   Moderator, Permissions… (a page of switches, applied as turned, with Reset to Default), Send Invitation Again,
   Remove from Conversation and Ban… (an alert with a note for moderators). Banned people follow, with Unban.
-- **Shared Items:** Talk's overview by kind (Photos and Videos, Files, Voice Messages, Audio, Recordings, Links,
+- **Shared Items:** the pinned messages first, under Pinned (the text, its author and time; a click scrolls to the
+  message where it is loaded, else a toast says it is older), then Talk's overview by kind (Photos and Videos, Files, Voice Messages, Audio, Recordings, Links,
   Polls, Locations, Deck Cards, Other; `vox_core::shared_items`), Show All on a kind with more pushing all of it a
   page at a time. Pictures and videos are a grid of thumbnails: a picture opens in the picture viewer among the
   others, a video in the browser. Files are rows with Save As, opening in the browser on a click; links open; a poll
   opens the poll.
-- **Settings:** for moderators of a group or public conversation, Read-Only, Message Expiration, Lobby, Only
-  Moderators Mention Everyone, and Permissions (what participants may do, the same page as a person's); Leave
-  Conversation and Delete Conversation in red at the foot, each asking first.
+- **Settings:** for moderators of a group or public conversation, Read-Only, Message Expiration, Lobby (with Start
+  Time under it while it is on: the time it opens by itself, a calendar button whose popover has the date, the hour
+  and the minute, and a button that clears it), Only Moderators Mention Everyone, Open Conversation (No One, Users
+  of this server, or Everyone, guest accounts too), and Permissions (what participants may do, the same page as a
+  person's). Then Guests: Allow Guests, Password while it is allowed ("Set" or "Not set", never the password; Set…
+  or Change… asks for it in a dialog, a bin removes it) and Copy Link (the link under it), which everyone sees while
+  guests are allowed. Clear History (for moderators), Leave Conversation and Delete Conversation in red at the foot,
+  each asking first.
 
 ### New Conversation
 

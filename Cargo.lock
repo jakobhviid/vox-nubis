@@ -4000,6 +4000,7 @@ dependencies = [
  "async-channel",
  "gtk4",
  "libadwaita",
+ "serde_json",
  "tokio",
  "url",
  "vox-call",

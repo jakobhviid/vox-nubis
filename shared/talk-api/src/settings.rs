@@ -3,8 +3,9 @@
 //!
 //! Each conversation setting answers the conversation as it is after the change, so an app replaces what it holds
 //! (`vox_core::conversations::ConversationList::upsert`). Where Talk refuses, the reason is the error's message
-//! (`data.error`: `type` for a conversation type that does not take the setting, `value`, `breakout-room`, and for a
-//! password the policy's own words).
+//! ([`crate::Error::server_message`]): Talk's own words where it has some (a password the policy refuses, a picture
+//! that is not square), else the name of what was wrong (`type` for a conversation type that does not take the
+//! setting, `value`, `breakout-room`).
 
 use crate::chat::BASE as V1;
 use crate::conversations::{Conversation, Listable, NotificationLevel, BASE};
@@ -33,7 +34,8 @@ impl Client {
     }
 
     /// Opens a group conversation to guests with a link (it becomes public), with a password when given; or closes
-    /// a public one to guests again.
+    /// a public one to guests again. Where the server forces passwords (`config => conversations =>
+    /// force-passwords`), opening it needs one. Breakout rooms are refused (`breakout-room`).
     pub async fn set_public(&self, token: &str, public: bool, password: Option<&str>) -> Result<Conversation> {
         if public {
             let body = password.map(|password| serde_json::json!({ "password": password }));
@@ -63,7 +65,7 @@ impl Client {
     }
 
     /// Turns the lobby on (only moderators chat and call) or off; `opens_at` (seconds since the epoch) turns it off
-    /// by itself (capability `webinary-lobby`).
+    /// by itself (capability `webinary-lobby`), and `None` with the lobby on keeps it on with no time.
     pub async fn set_lobby(&self, token: &str, on: bool, opens_at: Option<i64>) -> Result<Conversation> {
         let body = serde_json::json!({ "state": u8::from(on), "timer": opens_at });
         self.room_setting(reqwest::Method::PUT, token, "/webinar/lobby", Some(body), "the lobby").await
@@ -119,7 +121,8 @@ impl Client {
         self.room_setting(method, token, "/sensitive", None, "sensitive").await
     }
 
-    /// Sets the conversation's picture: a square PNG or JPEG (moderators only; not a one-to-one).
+    /// Sets the conversation's picture: a square PNG or JPEG (capability `avatar`; moderators only; not a
+    /// one-to-one). A picture that is not square is refused ("Avatar image is not square").
     pub async fn set_conversation_avatar(&self, token: &str, image: Vec<u8>, mime_type: &str) -> Result<Conversation> {
         let extension = if mime_type == "image/png" { "png" } else { "jpg" };
         let part = reqwest::multipart::Part::bytes(image)
@@ -132,6 +135,7 @@ impl Client {
     }
 
     /// Makes one emoji the conversation's picture, on a background colour (six hex digits, no `#`) or the default.
+    /// Anything but one emoji is refused ("Invalid emoji character").
     pub async fn set_emoji_avatar(&self, token: &str, emoji: &str, color: Option<&str>) -> Result<Conversation> {
         let request = self
             .request(reqwest::Method::POST, &format!("{V1}/room/{token}/avatar/emoji"))?

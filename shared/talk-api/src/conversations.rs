@@ -32,6 +32,12 @@ impl Client {
         })
     }
 
+    /// The conversation's link, the address that opens it in Talk's web app: for participants, and for guests while
+    /// it is public ([`Client::set_public`]).
+    pub fn conversation_link(&self, token: &str) -> String {
+        link_under(self.base(), token)
+    }
+
     /// One conversation, by its token.
     pub async fn conversation(&self, token: &str) -> Result<Conversation> {
         let request = self.request(reqwest::Method::GET, &format!("{BASE}/room/{token}"))?;
@@ -100,6 +106,12 @@ impl Client {
             .map(str::to_string)
             .ok_or(crate::Error::Protocol { what: "a file's conversation", detail: "no token".into() })
     }
+}
+
+/// A conversation's link under a server's address. It goes through `index.php`, which every server answers, whether
+/// or not its web server hides it from addresses.
+fn link_under(base: &url::Url, token: &str) -> String {
+    format!("{}index.php/call/{token}", base.as_str())
 }
 
 /// The list, with the headers that say when to refresh the capabilities and where to continue from.
@@ -443,6 +455,11 @@ impl Conversation {
         self.lobby_state == 1
     }
 
+    /// When the lobby opens by itself, while it is on and has a time.
+    pub fn lobby_opens_at(&self) -> Option<i64> {
+        (self.lobby_on() && self.lobby_timer > 0).then_some(self.lobby_timer)
+    }
+
     pub fn can(&self, permission: u32) -> bool {
         self.permissions & permission != 0
     }
@@ -507,6 +524,21 @@ mod tests {
         assert!(conversation.lobby_on() && conversation.has_password && conversation.is_important);
         assert_eq!(conversation.tag_ids, vec!["7".to_string()]);
         assert!(conversation.pinned_to_show().is_none(), "the account hid the newest pin");
+    }
+
+    #[test]
+    fn the_lobby_opens_by_itself_only_while_it_is_on() {
+        let body = |state: u8, timer: i64| format!(r#"{{"id":1,"token":"t","type":2,"displayName":"L","participantType":1,"lastActivity":1,"lobbyState":{state},"lobbyTimer":{timer}}}"#);
+        assert_eq!(serde_json::from_str::<Conversation>(&body(1, 99)).unwrap().lobby_opens_at(), Some(99));
+        assert_eq!(serde_json::from_str::<Conversation>(&body(1, 0)).unwrap().lobby_opens_at(), None, "on, with no time");
+        assert_eq!(serde_json::from_str::<Conversation>(&body(0, 99)).unwrap().lobby_opens_at(), None, "off");
+    }
+
+    #[test]
+    fn a_conversations_link_goes_through_index_php_under_the_server() {
+        let base = crate::base_url("https://example.com/nextcloud").unwrap();
+        assert_eq!(link_under(&base, "abc123"), "https://example.com/nextcloud/index.php/call/abc123");
+        assert_eq!(link_under(&crate::base_url("cloud.example.com").unwrap(), "t"), "https://cloud.example.com/index.php/call/t");
     }
 
     #[test]

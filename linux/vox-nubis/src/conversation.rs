@@ -143,6 +143,8 @@ pub struct ConversationView {
     find_hits: RefCell<(Vec<vox_core::talk_api::search::SearchHit>, usize)>,
     /// The details panel beside the conversation (`crate::details`), whose split view holds both.
     details: std::cell::OnceCell<Rc<crate::details::Details>>,
+    /// Favorite in the menu: a check item whose state follows the conversation.
+    favorite: std::cell::OnceCell<gio::SimpleAction>,
 }
 
 /// The chat's signaling session, for typing: this client's session and the others in the conversation.
@@ -230,6 +232,7 @@ impl ConversationView {
             find_position: gtk::Label::builder().css_classes(["dim-label", "numeric"]).width_chars(8).build(),
             find_hits: RefCell::new((Vec::new(), 0)),
             details: std::cell::OnceCell::new(),
+            favorite: std::cell::OnceCell::new(),
         });
         if this.session.talk().has("session-state") {
             // Clones of the signaling client share its cookies, and so its Nextcloud session and Talk session.
@@ -368,7 +371,7 @@ impl ConversationView {
         }
         let section = gio::Menu::new();
         section.append(Some("Mark as Unread"), Some("conversation.mark-unread"));
-        section.append(Some(if conversation.is_favorite { "Remove from Favorites" } else { "Add to Favorites" }), Some("conversation.favorite"));
+        section.append(Some("Favorite"), Some("conversation.favorite"));
         menu.append_section(None, &section);
         let menu_button = gtk::MenuButton::builder().icon_name("view-more-symbolic").menu_model(&menu).tooltip_text("Conversation Menu").build();
         header.pack_end(&menu_button);
@@ -649,22 +652,30 @@ impl ConversationView {
             }
         ));
         group.add_action(&unread);
-        let favorite = gio::SimpleAction::new("favorite", None);
+        // A stateful action: the menu shows it as a check item, and its state follows the conversation
+        // (`update_conversation`), so the menu needs no rebuilding.
+        let favorite = gio::SimpleAction::new_stateful("favorite", None, &self.conversation.borrow().is_favorite.to_variant());
         favorite.connect_activate(glib::clone!(
             #[weak(rename_to = this)]
             self,
-            move |_, _| {
+            move |action, _| {
                 let client = this.session.client.clone();
                 let token = this.token.clone();
-                let make = !this.conversation.borrow().is_favorite;
+                let make = !action.state().and_then(|state| state.get::<bool>()).unwrap_or(false);
+                action.set_state(&make.to_variant());
                 tasks::run(async move { client.set_favorite(&token, make).await }, glib::clone!(
                     #[weak]
                     this,
+                    #[weak]
+                    action,
                     move |result| {
-                        if let Err(error) = result {
-                            this.toast(&error.to_string());
+                        match result {
+                            Ok(()) => this.conversation.borrow_mut().is_favorite = make,
+                            Err(error) => {
+                                action.set_state(&(!make).to_variant());
+                                this.toast(&error.to_string());
+                            }
                         }
-                        this.conversation.borrow_mut().is_favorite = make;
                         if let Some(window) = this.window.upgrade() {
                             window.refresh();
                         }
@@ -673,6 +684,7 @@ impl ConversationView {
             }
         ));
         group.add_action(&favorite);
+        let _ = self.favorite.set(favorite);
         let details = gio::SimpleAction::new("details", None);
         details.connect_activate(glib::clone!(
             #[weak(rename_to = this)]
@@ -1246,6 +1258,9 @@ impl ConversationView {
         self.breakout_banner.update(&conversation);
         if let Some(details) = self.details.get() {
             details.update(&conversation);
+        }
+        if let Some(favorite) = self.favorite.get() {
+            favorite.set_state(&conversation.is_favorite.to_variant());
         }
         *self.conversation.borrow_mut() = conversation;
         self.show_pin(pinned);

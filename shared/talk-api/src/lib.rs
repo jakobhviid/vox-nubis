@@ -130,6 +130,15 @@ impl Error {
         }
     }
 
+    /// The server's own words for why it refused, when it gave some ([`Error::Status`]'s message): what to show a
+    /// person where the request is already clear from what they did (a password the policy refuses).
+    pub fn server_message(&self) -> Option<&str> {
+        match self {
+            Error::Status { message, .. } => message.as_deref(),
+            _ => None,
+        }
+    }
+
     /// Whether trying again later could succeed: the network, a timeout, or the server busy or in maintenance.
     pub fn is_transient(&self) -> bool {
         match self {
