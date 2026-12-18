@@ -200,7 +200,15 @@ What every app does with a conversation, as `vox-core` decides it. The apps' own
 
 ### Link previews
 
-- Only where the server has its reference API. The server resolves the link; the app never fetches the page.
+- The server resolves the link (its reference API, which reads the page's Open Graph tags); the app does not fetch
+  the page, unless the person turned on Look Up Link Previews Here (off by default). Then, where the server has no
+  preview, or one without a picture (or no reference API), the app fetches the page itself, at most 1 MiB of it in
+  10 seconds, without the account's credentials or cookies, and reads its head by the de facto rules
+  (`talk_api::pages`): the picture from `og:image:secure_url`, `og:image`, `twitter:image`, `<link rel="image_src">`,
+  else the site's `apple-touch-icon` or icon; the title from `og:title`, `twitter:title`, `<title>`; the description
+  from `og:description`, `twitter:description`, `<meta name="description">`; relative addresses made absolute against
+  the page (or its `<base>`), and only `http` and `https` kept. Its picture is then fetched the same way. Each link
+  is looked up once a session; the setting applies to conversations opened after it changes.
 - The first `http` or `https` link of a person's message gets a card: the picture, the title and the site, as the
   server gives them. A message that is only that link shows the card in its place; the link stays as text while
   the server resolves it, and for good when the server has no preview. Trailing punctuation is not part of a link, nor a closing bracket the link did not open.

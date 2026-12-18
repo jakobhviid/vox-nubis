@@ -124,6 +124,21 @@ pub fn show(window: &Rc<Window>) {
         }
     ));
     messages.add(&smaller);
+    let local = adw::SwitchRow::builder()
+        .title("Look Up Link Previews Here")
+        .subtitle("Where the server has no preview, this computer visits the link to make one, without your account")
+        .active(settings.local_link_previews)
+        .build();
+    local.connect_active_notify(glib::clone!(
+        #[weak]
+        window,
+        move |row| {
+            let mut settings = window.store.settings();
+            settings.local_link_previews = row.is_active();
+            let _ = window.store.save_settings(&settings);
+        }
+    ));
+    messages.add(&local);
     page.add(&messages);
 
     let calls = adw::PreferencesGroup::builder().title("Calls").build();

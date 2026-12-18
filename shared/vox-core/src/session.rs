@@ -26,6 +26,10 @@ pub struct ChatSession {
     timeline: Timeline,
     previews: PreviewCache,
     reference_api: bool,
+    /// Link previews looked up from this computer where the server gave none (`set_local_previews`), and the links
+    /// already looked up so.
+    local_previews: bool,
+    looked_up: std::collections::HashSet<String>,
 }
 
 /// What sending the next message came to.
@@ -53,6 +57,8 @@ impl ChatSession {
             timeline: Timeline::new(),
             previews: PreviewCache::default(),
             reference_api,
+            local_previews: false,
+            looked_up: Default::default(),
         }
     }
 
@@ -349,8 +355,14 @@ impl ChatSession {
 
     /// The preview card for a message's link, resolving it on first ask. `None` for a message without one, or
     /// when the server has no reference API.
+    /// Whether link previews the server does not give (or gives without a picture) are looked up from this computer,
+    /// fetching the page without the account's credentials (`talk_api::pages`). Off unless the person turns it on.
+    pub fn set_local_previews(&mut self, on: bool) {
+        self.local_previews = on;
+    }
+
     pub async fn preview_for(&mut self, message_id: i64) -> talk_api::Result<Option<PreviewState>> {
-        if !self.reference_api {
+        if !self.reference_api && !self.local_previews {
             return Ok(None);
         }
         let Some(message) = self.timeline.message(message_id) else { return Ok(None) };
@@ -359,15 +371,25 @@ impl ChatSession {
         }
         let links = preview_links(&message.message);
         let Some(link) = links.first().cloned() else { return Ok(None) };
-        let unknown = self.previews.claim_unknown(&links);
-        if !unknown.is_empty() {
-            match self.client.resolve_links(&unknown, unknown.len() as u32).await {
-                Ok(resolved) => self.previews.settle(&unknown, resolved),
-                Err(error) => {
-                    self.previews.release(&unknown);
-                    return Err(error);
+        if self.reference_api {
+            let unknown = self.previews.claim_unknown(&links);
+            if !unknown.is_empty() {
+                match self.client.resolve_links(&unknown, unknown.len() as u32).await {
+                    Ok(resolved) => self.previews.settle(&unknown, resolved),
+                    Err(error) => {
+                        self.previews.release(&unknown);
+                        return Err(error);
+                    }
                 }
             }
+        }
+        if self.local_previews && crate::links::wants_page(self.previews.get(&link)) && self.looked_up.insert(link.clone()) {
+            let state = self.previews.get(&link).cloned();
+            let completed = match talk_api::pages::look_up(&link).await {
+                Ok(head) => crate::links::with_page(state, &link, &head),
+                Err(_) => state.unwrap_or(PreviewState::None),
+            };
+            self.previews.put(&link, completed);
         }
         Ok(self.previews.get(&link).cloned())
     }

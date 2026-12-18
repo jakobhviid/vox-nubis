@@ -575,8 +575,10 @@ pub fn fill_preview(view: &Rc<ConversationView>, slot: &gtk::Box, preview: &Link
         card.append(&sized(&picture, 300, 158));
         let client = view.session.client.clone();
         let image = image.clone();
+        // On the server, with the account; elsewhere only where the person lets this computer visit links.
+        let elsewhere = client.preview_picture_url(&image).is_none() && view.store.settings().local_link_previews;
         {
-            tasks::run(async move { client.preview_picture(&image).await.ok() }, glib::clone!(
+            tasks::run(async move { if elsewhere { vox_core::talk_api::pages::picture(&image).await.ok() } else { client.preview_picture(&image).await.ok() } }, glib::clone!(
                 #[weak]
                 picture,
                 move |bytes: Option<Vec<u8>>| match bytes.and_then(|bytes| util::texture(&bytes)) {

@@ -30,7 +30,10 @@ Problems in Nextcloud or Talk themselves belong to Nextcloud: [its security poli
 ## Where it connects
 
 Only to the Nextcloud server you sign in to, the Client Push server it names (Nextcloud's `notify_push`, when it
-has it), and the signaling and TURN servers it names for calls. No analytics, no crash reporting, no other servers.
+has it), and the signaling and TURN servers it names for calls. No analytics, no crash reporting, no other servers,
+with one exception you choose: with Look Up Link Previews Here on (off by default), the app visits a link in a
+message to make its preview where the server made none, so that site learns your address; it sends no credentials
+or cookies there.
 The app password goes to the push server only where the server offers no single-use token, and then only to a push
 server on the server's own host.
 

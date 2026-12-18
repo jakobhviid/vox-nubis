@@ -62,6 +62,30 @@ pub enum PreviewState {
     None,
 }
 
+/// Whether a link's preview, as the server left it, is worth looking up from this computer: there is none, or one
+/// without a picture.
+pub fn wants_page(state: Option<&PreviewState>) -> bool {
+    match state {
+        None | Some(PreviewState::None) => true,
+        Some(PreviewState::Ready(preview)) => preview.image_url.is_none(),
+        Some(PreviewState::Pending) => false,
+    }
+}
+
+/// The server's preview completed with what the page's own head says: its picture where the server had none, or the
+/// whole card where the server had nothing.
+pub fn with_page(state: Option<PreviewState>, link: &str, head: &talk_api::pages::PageHead) -> PreviewState {
+    match state {
+        Some(PreviewState::Ready(mut preview)) => {
+            if preview.image_url.is_none() {
+                preview.image_url = head.image.clone().or_else(|| head.icon.clone());
+            }
+            PreviewState::Ready(preview)
+        }
+        _ => head.preview(link).map_or(PreviewState::None, PreviewState::Ready),
+    }
+}
+
 /// Previews by link, for the session's life.
 #[derive(Clone, Debug, Default)]
 pub struct PreviewCache {
@@ -98,6 +122,11 @@ impl PreviewCache {
         }
     }
 
+    /// A preview settled another way (looked up from this computer).
+    pub fn put(&mut self, link: &str, state: PreviewState) {
+        self.previews.insert(link.to_string(), state);
+    }
+
     /// The request failed (offline): forget the claims, so they are asked for again later.
     pub fn release(&mut self, asked: &[String]) {
         for link in asked {
@@ -121,6 +150,20 @@ mod tests {
         assert_eq!(links_in("wiki https://en.wikipedia.org/wiki/Foo_(bar)."), vec!["https://en.wikipedia.org/wiki/Foo_(bar)"]);
         assert_eq!(links_in("[the docs](https://example.org/docs) <https://example.org/x>"), vec!["https://example.org/docs", "https://example.org/x"]);
         assert!(links_in("no links, just https:// and http").is_empty());
+    }
+
+    #[test]
+    fn a_page_completes_what_the_server_left_out() {
+        use talk_api::pages::PageHead;
+        let head = PageHead { title: Some("Page".into()), image: Some("https://cdn.example/p.png".into()), ..Default::default() };
+        let bare = LinkPreview { url: "https://a.example".into(), title: "From the server".into(), description: None, image_url: None, kind: "open-graph".into(), rich_object: None, accessible: true };
+        let PreviewState::Ready(completed) = with_page(Some(PreviewState::Ready(bare.clone())), "https://a.example", &head) else { panic!() };
+        assert_eq!((completed.title.as_str(), completed.image_url.as_deref()), ("From the server", Some("https://cdn.example/p.png")));
+        let PreviewState::Ready(whole) = with_page(Some(PreviewState::None), "https://a.example", &head) else { panic!() };
+        assert_eq!(whole.title, "Page");
+        assert_eq!(with_page(None, "https://a.example", &PageHead::default()), PreviewState::None);
+        assert!(wants_page(None) && wants_page(Some(&PreviewState::None)) && wants_page(Some(&PreviewState::Ready(bare))));
+        assert!(!wants_page(Some(&PreviewState::Pending)));
     }
 
     #[test]

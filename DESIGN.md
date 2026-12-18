@@ -130,5 +130,5 @@ ring as a notification with Answer and Decline (the notification portal).
 - **Preferences** (`AdwPreferencesDialog`): the account (signed in as, Sign Out), Trusted Certificates when there are
   any (host, subject, expiry and fingerprint, each with a trash button), Notifications (with Run in Background and
   Start at Login), Sounds (New Messages and Incoming Calls: Always, Unless Do Not Disturb, Never), Messages (Send
-  Pictures Smaller), Calls (microphone, camera and speakers; noise suppression: RNNoise, WebRTC's, or the system's),
+  Pictures Smaller, Look Up Link Previews Here), Calls (microphone, camera and speakers; noise suppression: RNNoise, WebRTC's, or the system's),
   Privacy (read status, typing). A call's notification has Join and Dismiss.

@@ -18,7 +18,8 @@
 //! - [`rich`]: a message's text with its placeholders (mentions, files, polls) made into segments.
 //! - [`files`]: attaching a file (upload, then share into the conversation), chunked and streamed when large,
 //!   downloading one, and its preview.
-//! - [`references`]: link previews, resolved by the server.
+//! - [`references`]: link previews, resolved by the server; [`pages`]: looked up from this computer, where the
+//!   person turned that on.
 //! - [`search`]: finding messages through Nextcloud's unified search.
 //! - [`notifications`], [`user_status`]: Nextcloud's notifications, and users' statuses.
 //! - [`push`]: Client Push (`notify_push`), the WebSocket on which the server says that something changed.
@@ -37,6 +38,7 @@ pub mod hpb;
 pub mod login;
 pub mod notifications;
 mod ocs;
+pub mod pages;
 pub mod participants;
 pub mod polls;
 pub mod push;

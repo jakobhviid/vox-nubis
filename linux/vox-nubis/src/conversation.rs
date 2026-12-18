@@ -111,7 +111,7 @@ pub struct ConversationView {
     context_label: gtk::Label,
     mentions: gtk::Popover,
     mention_list: gtk::ListBox,
-    store: Store,
+    pub store: Store,
     state: RefCell<ViewState>,
     call_button: gtk::Button,
     typing_label: gtk::Label,
@@ -156,7 +156,8 @@ impl ConversationView {
         let cursor: Arc<Mutex<(Option<i64>, Option<i64>)>> = Arc::new(Mutex::new((None, None)));
         let store = window.store.clone();
 
-        let chat = ChatSession::new(session.client.clone(), session.talk(), session.capabilities.reference_api, &session.account.user_id, &token);
+        let mut chat = ChatSession::new(session.client.clone(), session.talk(), session.capabilities.reference_api, &session.account.user_id, &token);
+        chat.set_local_previews(window.store.settings().local_link_previews);
         tasks::runtime().spawn(run_commands(chat, receiver, updates.clone(), cursor.clone(), store.clone(), session.account.key()));
         tasks::runtime().spawn(wait_for_messages(session.client.clone(), token.clone(), commands.clone(), cursor, alive.clone()));
 
