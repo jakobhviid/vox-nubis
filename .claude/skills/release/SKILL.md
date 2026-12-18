@@ -90,7 +90,11 @@ run up by the workflow's name.
 - **A tag left a draft is passed over** when the next release's notes are made, and when `stable` looks for its beta:
   only a published release counts.
 - **The contract tests need Erebus:** `check` brings up `ind-vox-nc-release-1` (port 8380, beside the everyday lab
-  server) and keeps it warm; where Erebus is away, a beta waits.
+  server) and keeps it warm; where Erebus is away, a beta waits. Two ways it fails to start: `unable to create
+  session key: disk quota exceeded` is Erebus's kernel keyring, shared by every lab container's Docker, full (stop lab
+  instances of ours no longer in use, then `docker compose up -d` in its `/opt/nc`); `127.0.0.1:PORT is taken` is a
+  tunnel (`socat TCP-LISTEN:PORT`) to another instance on the same ports, left running (`pgrep -af 'socat
+  TCP-LISTEN'`; end only those to instances that are stopped).
 - **`build` refuses a tag that has a release,** a draft included: delete the draft to build it again, here or with the
   workflow.
 - **No `--version` on an older system:** the launcher answers first, with what the system lacks, and exits with 1.

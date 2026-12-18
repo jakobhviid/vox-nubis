@@ -153,17 +153,19 @@ default per platform, and check echo cancellation with a real speaker and microp
 
 Built: Verso's release tooling for Linux (ARCHITECTURE.md, "Packaging" and "Releases"): `ci/release.sh` and its three
 stages, the release tarball with the launcher and the app icons, the release workflow on a tag, the `release` skill,
-and the casks in the tap, `vox-nubis@beta` and `vox-nubis` (disabled until a stable release). And the Flatpak
+and the casks in the tap, `vox-nubis@beta` and `vox-nubis` (disabled until a stable release). The first beta is
+out: `v0.1.0-beta.2` (2026-12-18), a GitHub pre-release, `brew install jakobhviid/tap/vox-nubis@beta`; the tag
+`v0.1.0-beta.1` has no release (its build stopped). And the Flatpak
 (ARCHITECTURE.md, "Vox Nubis as a Flatpak"), our own build for testing, checked in the GNOME VM.
 
 Still open:
 - **The tap's deploy key:** an SSH key with write access on `jakobhviid/homebrew-tap`, its public half a deploy key
   there and its private half the `TAP_DEPLOY_KEY` secret here. Without it the workflow publishes and the casks stay,
   for `ci/release.sh publish TAG` on the workstation.
-- **The casks on the tap's `main`,** through its audit and style checks (`brew audit --cask --strict`, which its CI
-  runs on a push).
-- **The first beta, `v0.1.0-beta.1`:** `ci/release.sh internal --vm` checked in the GNOME VM, then `ci/release.sh beta`.
-  Its release sets the beta cask's sha256, a placeholder until then.
+- **The release workflow, end to end on GitHub:** the first beta was built and published from the workstation
+  (`ci/release.sh build`, `publish`), after the workflow's runs for `v0.1.0-beta.1` and `v0.1.0-beta.2` stopped on two
+  silent failures of the script at those tags (an `ldd` pipe and the notes' base), both fixed on `develop`. The next
+  beta's run is the first to go through.
 - **The Flatpak:** built in the release workflow and attached to each release; `<releases>` and screenshots in the
   AppStream metadata; and the manifest for Flathub, which Flathub's rules want the maintainer to write.
 - **rpm and deb packages,** Verso's, built in containers of their distributions.
