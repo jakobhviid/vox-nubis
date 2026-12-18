@@ -10,7 +10,7 @@ use std::collections::HashMap;
 use std::rc::Rc;
 use std::time::Duration;
 use vox_core::account::{self, Account};
-use vox_core::conversations::ConversationList;
+use vox_core::conversations::{ConversationList, SortOrder};
 use vox_core::product;
 use vox_core::talk_api::capabilities::{Capabilities, TalkCapabilities};
 use vox_core::talk_api::conversations::{Conversation, ConversationType};
@@ -172,6 +172,13 @@ impl Window {
         search_button.bind_property("active", &self.search_bar, "search-mode-enabled").bidirectional().sync_create().build();
         header.pack_end(&search_button);
         header.set_title_widget(Some(&adw::WindowTitle::new(product::NAME, "")));
+        let sort = gio::Menu::new();
+        for (label, order) in [("Latest Activity", SortOrder::LatestActivity), ("Oldest Activity", SortOrder::OldestActivity), ("Name", SortOrder::Name), ("Unread First", SortOrder::UnreadFirst), ("Manual (Drag to Order)", SortOrder::Manual)] {
+            sort.append(Some(label), Some(&format!("app.sort-order::{}", order.key())));
+        }
+        let sort_menu = gio::Menu::new();
+        sort_menu.append_section(Some("Sort Conversations"), &sort);
+        header.pack_start(&gtk::MenuButton::builder().icon_name("view-sort-descending-symbolic").menu_model(&sort_menu).tooltip_text("Sort Conversations").build());
 
         self.search_bar.set_child(Some(&self.search_entry));
         self.search_bar.connect_entry(&self.search_entry);
@@ -331,6 +338,17 @@ impl Window {
             }
         ));
         app.add_action(&dismiss);
+        let sort_order = gio::SimpleAction::new_stateful("sort-order", Some(glib::VariantTy::STRING), &self.sort_order().key().to_variant());
+        sort_order.connect_activate(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |action, parameter| {
+                let Some(key) = parameter.and_then(|value| value.get::<String>()) else { return };
+                action.set_state(&key.to_variant());
+                this.set_sort_order(SortOrder::parse(&key));
+            }
+        ));
+        app.add_action(&sort_order);
         let search = gio::SimpleAction::new("search-conversations", None);
         search.connect_activate(glib::clone!(
             #[weak(rename_to = this)]
@@ -872,20 +890,32 @@ impl Window {
         while let Some(row) = self.list_box.row_at_index(0) {
             self.list_box.remove(&row);
         }
+        let order = self.sort_order();
         let (conversations, filter, archived_count, show_archived) = {
             let state = self.state.borrow();
-            let list = if state.show_archived { state.list.archived() } else { state.list.ordered() };
+            let list = if state.show_archived { state.list.archived() } else { state.list.ordered_by(order, &self.manual_order()) };
             (list.into_iter().cloned().collect::<Vec<_>>(), state.filter.clone(), state.list.archived().len(), state.show_archived)
         };
-        for conversation in conversations {
-            if !filter.is_empty() && !conversation.display_name.to_lowercase().contains(&filter) {
-                continue;
+        // Breakout rooms are reached from their main conversation, as in Talk's web client, not listed.
+        let shown: Vec<Conversation> = conversations
+            .into_iter()
+            .filter(|conversation| conversation.breakout_parent().is_none())
+            .filter(|conversation| filter.is_empty() || conversation.display_name.to_lowercase().contains(&filter))
+            .collect();
+        // Dragging orders the list in Manual, over the whole list (not a search's part of it).
+        let draggable = order == SortOrder::Manual && filter.is_empty() && !show_archived;
+        // Favourites (Talk's pinned conversations, the same on every device) in a section of their own.
+        let sections = !show_archived && shown.iter().any(|conversation| conversation.is_favorite) && shown.iter().any(|conversation| !conversation.is_favorite);
+        let mut in_favorites = None;
+        for conversation in &shown {
+            if sections && in_favorites != Some(conversation.is_favorite) {
+                in_favorites = Some(conversation.is_favorite);
+                self.list_box.append(&section_header(if conversation.is_favorite { "Favorites" } else { "Conversations" }));
             }
-            // Breakout rooms are reached from their main conversation, as in Talk's web client, not listed.
-            if conversation.breakout_parent().is_some() {
-                continue;
+            let row = self.conversation_row(conversation);
+            if draggable {
+                self.make_draggable(&row);
             }
-            let row = self.conversation_row(&conversation);
             self.list_box.append(&row);
             if selected.as_deref() == Some(&conversation.token) {
                 self.list_box.select_row(Some(&row));
@@ -901,6 +931,66 @@ impl Window {
             row.set_widget_name("vox:archived");
             self.list_box.append(&row);
         }
+    }
+
+    /// The conversation list's order, as chosen.
+    fn sort_order(&self) -> SortOrder {
+        SortOrder::parse(&self.store.settings().conversation_order)
+    }
+
+    /// The account's own order, for Manual.
+    fn manual_order(&self) -> Vec<String> {
+        let key = self.session().map(|session| session.account.key()).unwrap_or_default();
+        self.store.settings().manual_order.get(&key).cloned().unwrap_or_default()
+    }
+
+    /// Drag a row onto another to put it there: the list as shown becomes the manual order, with the move.
+    fn make_draggable(self: &Rc<Self>, row: &gtk::ListBoxRow) {
+        let token = row.widget_name().to_string();
+        let source = gtk::DragSource::builder().actions(gtk::gdk::DragAction::MOVE).content(&gtk::gdk::ContentProvider::for_value(&token.to_value())).build();
+        source.connect_drag_begin(glib::clone!(
+            #[weak]
+            row,
+            move |source, _| source.set_icon(Some(&gtk::WidgetPaintable::new(Some(&row))), 0, 0)
+        ));
+        row.add_controller(source);
+        let target = gtk::DropTarget::new(glib::Type::STRING, gtk::gdk::DragAction::MOVE);
+        target.connect_drop(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            #[upgrade_or]
+            false,
+            move |_, value, _, _| {
+                let Ok(moved) = value.get::<String>() else { return false };
+                this.move_conversation(&moved, Some(&token));
+                true
+            }
+        ));
+        row.add_controller(target);
+    }
+
+    fn move_conversation(self: &Rc<Self>, moved: &str, before: Option<&str>) {
+        let Some(session) = self.session() else { return };
+        let shown: Vec<String> = self.state.borrow().list.ordered_by(SortOrder::Manual, &self.manual_order()).iter().map(|conversation| conversation.token.clone()).collect();
+        let order = vox_core::conversations::move_in_order(&shown, moved, before);
+        let mut settings = self.store.settings();
+        settings.manual_order.insert(session.account.key(), order);
+        let _ = self.store.save_settings(&settings);
+        self.render_list();
+    }
+
+    /// Chooses the conversation list's order. Choosing Manual starts from the order shown, so nothing jumps.
+    fn set_sort_order(self: &Rc<Self>, order: SortOrder) {
+        let mut settings = self.store.settings();
+        if order == SortOrder::Manual {
+            if let Some(session) = self.session() {
+                let shown: Vec<String> = self.state.borrow().list.ordered_by(self.sort_order(), &self.manual_order()).iter().map(|conversation| conversation.token.clone()).collect();
+                settings.manual_order.entry(session.account.key()).or_insert(shown);
+            }
+        }
+        settings.conversation_order = order.key().to_string();
+        let _ = self.store.save_settings(&settings);
+        self.render_list();
     }
 
     /// The row's menu: favourite, read or unread, notifications, archive, leave.
@@ -977,6 +1067,9 @@ impl Window {
         top.append(&name);
         if conversation.has_call {
             top.append(&gtk::Image::builder().icon_name("call-start-symbolic").tooltip_text("A call is on").css_classes(["accent"]).build());
+        }
+        if conversation.is_favorite {
+            top.append(&gtk::Image::builder().icon_name("starred-symbolic").pixel_size(12).tooltip_text("Favorite").css_classes(["dim-label"]).build());
         }
         top.append(&time);
         let preview_text = conversation
@@ -1321,4 +1414,12 @@ fn host_of(server: &str) -> String {
         Some(port) => format!("{host}:{port}"),
         None => host.to_string(),
     })).unwrap_or_else(|| server.to_string())
+}
+
+/// A section's title in the conversation list: neither selectable nor activated.
+fn section_header(title: &str) -> gtk::ListBoxRow {
+    let label = gtk::Label::builder().label(title).xalign(0.0).margin_start(10).margin_top(10).margin_bottom(4).css_classes(["caption-heading", "dim-label"]).build();
+    let row = gtk::ListBoxRow::builder().child(&label).selectable(false).activatable(false).build();
+    row.set_widget_name("vox:header");
+    row
 }

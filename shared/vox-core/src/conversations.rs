@@ -18,6 +18,52 @@ pub struct ConversationList {
     last_full: Option<i64>,
 }
 
+/// The orders the conversation list can be in (SPEC.md, "The conversation list"); favourites come first in each.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum SortOrder {
+    #[default]
+    LatestActivity,
+    OldestActivity,
+    Name,
+    /// Unread first, those that mention the account before the rest, then by latest activity.
+    UnreadFirst,
+    /// The person's own order, by dragging.
+    Manual,
+}
+
+impl SortOrder {
+    pub const ALL: [SortOrder; 5] = [Self::LatestActivity, Self::OldestActivity, Self::Name, Self::UnreadFirst, Self::Manual];
+
+    /// Its name in the settings.
+    pub fn key(self) -> &'static str {
+        match self {
+            Self::LatestActivity => "latest",
+            Self::OldestActivity => "oldest",
+            Self::Name => "name",
+            Self::UnreadFirst => "unread",
+            Self::Manual => "manual",
+        }
+    }
+
+    /// From its name in the settings; the default for anything else.
+    pub fn parse(key: &str) -> Self {
+        Self::ALL.into_iter().find(|order| order.key() == key).unwrap_or_default()
+    }
+}
+
+/// The manual order after moving `moved` to just before `before` (or to the end), given the order shown: what is
+/// shown becomes the manual order, with the move applied.
+pub fn move_in_order(shown: &[String], moved: &str, before: Option<&str>) -> Vec<String> {
+    // Dropped on itself: nothing moves.
+    if before == Some(moved) {
+        return shown.to_vec();
+    }
+    let mut order: Vec<String> = shown.iter().filter(|token| *token != moved).cloned().collect();
+    let at = before.and_then(|before| order.iter().position(|token| token == before)).unwrap_or(order.len());
+    order.insert(at, moved.to_string());
+    order
+}
+
 /// What a list changed, beyond the conversations themselves.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ListChanges {
@@ -97,13 +143,37 @@ impl ConversationList {
     }
 
     fn sorted(&self, archived: bool) -> Vec<&Conversation> {
+        self.sorted_by(archived, SortOrder::LatestActivity, &[])
+    }
+
+    /// The conversations not archived, in a chosen order; favourites first in every order. `manual` is the
+    /// person's own order, by token, for [`SortOrder::Manual`].
+    pub fn ordered_by(&self, order: SortOrder, manual: &[String]) -> Vec<&Conversation> {
+        self.sorted_by(false, order, manual)
+    }
+
+    fn sorted_by(&self, archived: bool, order: SortOrder, manual: &[String]) -> Vec<&Conversation> {
         let mut list: Vec<&Conversation> = self.by_token.values().filter(|conversation| conversation.is_archived == archived).collect();
+        let place = |conversation: &Conversation| manual.iter().position(|token| *token == conversation.token);
+        let by_name = |left: &&Conversation, right: &&Conversation| left.display_name.to_lowercase().cmp(&right.display_name.to_lowercase());
         list.sort_by(|left, right| {
-            right
-                .is_favorite
-                .cmp(&left.is_favorite)
-                .then(right.last_activity.cmp(&left.last_activity))
-                .then(left.display_name.cmp(&right.display_name))
+            let then = match order {
+                SortOrder::LatestActivity => right.last_activity.cmp(&left.last_activity),
+                SortOrder::OldestActivity => left.last_activity.cmp(&right.last_activity),
+                SortOrder::Name => by_name(left, right),
+                SortOrder::UnreadFirst => (right.unread_messages > 0)
+                    .cmp(&(left.unread_messages > 0))
+                    .then(right.unread_mention.cmp(&left.unread_mention))
+                    .then(right.last_activity.cmp(&left.last_activity)),
+                // Those not placed yet (new ones) first, newest first, so a new conversation is not buried.
+                SortOrder::Manual => match (place(left), place(right)) {
+                    (Some(left), Some(right)) => left.cmp(&right),
+                    (None, Some(_)) => std::cmp::Ordering::Less,
+                    (Some(_), None) => std::cmp::Ordering::Greater,
+                    (None, None) => right.last_activity.cmp(&left.last_activity),
+                },
+            };
+            right.is_favorite.cmp(&left.is_favorite).then(then).then_with(|| by_name(left, right))
         });
         list
     }
@@ -137,6 +207,33 @@ mod tests {
         let order: Vec<&str> = list.ordered().iter().map(|conversation| conversation.token.as_str()).collect();
         assert_eq!(order, vec!["fav", "new", "old"]);
         assert_eq!(list.unread_total(), 3);
+    }
+
+    #[test]
+    fn every_order_keeps_favourites_first() {
+        let mut list = ConversationList::default();
+        let mut quiet = conversation("Bravo", 5, false);
+        quiet.unread_messages = 0;
+        list.apply(fetched(vec![conversation("alpha", 1, false), quiet, conversation("charlie", 9, false), conversation("fav", 0, true)], "h"), None, 0);
+        let order = |sort: SortOrder, manual: &[String]| -> Vec<String> { list.ordered_by(sort, manual).iter().map(|conversation| conversation.token.clone()).collect() };
+        assert_eq!(order(SortOrder::LatestActivity, &[]), ["fav", "charlie", "Bravo", "alpha"]);
+        assert_eq!(order(SortOrder::OldestActivity, &[]), ["fav", "alpha", "Bravo", "charlie"]);
+        assert_eq!(order(SortOrder::Name, &[]), ["fav", "alpha", "Bravo", "charlie"]);
+        assert_eq!(order(SortOrder::UnreadFirst, &[]), ["fav", "charlie", "alpha", "Bravo"]);
+        // Placed ones in the person's order; one not placed yet goes first.
+        let manual = vec!["alpha".to_string(), "Bravo".to_string()];
+        assert_eq!(order(SortOrder::Manual, &manual), ["fav", "charlie", "alpha", "Bravo"]);
+    }
+
+    #[test]
+    fn a_move_makes_the_shown_order_the_manual_one() {
+        let shown: Vec<String> = ["a", "b", "c", "d"].map(String::from).to_vec();
+        assert_eq!(move_in_order(&shown, "d", Some("b")), ["a", "d", "b", "c"]);
+        assert_eq!(move_in_order(&shown, "a", None), ["b", "c", "d", "a"]);
+        assert_eq!(move_in_order(&shown, "b", Some("b")), ["a", "b", "c", "d"]);
+        for order in SortOrder::ALL {
+            assert_eq!(SortOrder::parse(order.key()), order);
+        }
     }
 
     #[test]

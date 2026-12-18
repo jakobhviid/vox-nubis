@@ -60,8 +60,14 @@ DESIGN.md, "The GNOME interface", has the look; this is the behaviour.
 - **A revoked sign-in:** when the server refuses the app password, every loop stops and sign-in shows.
 - **The conversation list** is refreshed every 30 seconds (incrementally, a full list every 5 minutes), and at once
   when Client Push says a notification came or went or an activity happened, where the server has Client Push
-  ("Updates"); every 5 minutes while the network is down, and at once when it comes back. Favourites come first,
-  then by last activity; the search entry filters it by name. A notification is shown for a conversation whose
+  ("Updates"); every 5 minutes while the network is down, and at once when it comes back. Favourites (Talk's
+  pinned conversations, the same on every device) come first, in a section of their own when there are others, in
+  any order: Latest Activity (the default), Oldest Activity, Name (ignoring case), Unread First (those mentioning the
+  account before the rest, then by latest activity), or Manual (`vox_core::conversations::SortOrder`). Manual is the
+  person's own order, kept per account on this computer: dragging a row onto another puts it before that one, the
+  list as shown becoming the order; choosing Manual starts from the order shown; a conversation not placed yet comes
+  first. Dragging works over the whole list only, not a search's part of it, nor the archived ones. The search
+  filters the list by name. A notification is shown for a conversation whose
   unread count grew (as its notification level allows: always, on mention, or never; one-to-ones always by
   default), unless it is the open one in a focused window; clicking it opens the conversation. A call starting in a
   conversation rings as a notification with Join, unless this window started it.

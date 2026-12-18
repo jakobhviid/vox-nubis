@@ -51,11 +51,15 @@ pub struct Settings {
     pub call_sound: String,
     /// Starts at login with the window hidden (`autostart`); it needs `run_in_background`.
     pub start_at_login: bool,
+    /// The conversation list's order (`vox_core::conversations::SortOrder::key`), and each account's own order for
+    /// Manual, by account key, as tokens.
+    pub conversation_order: String,
+    pub manual_order: std::collections::HashMap<String, Vec<String>>,
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Self { noise_suppression: "rnnoise".into(), notifications: true, send_typing: true, window_width: 0, window_height: 0, window_maximized: false, run_in_background: false, microphone: String::new(), speakers: String::new(), camera: String::new(), send_smaller_pictures: true, message_sound: "unless-dnd".into(), call_sound: "unless-dnd".into(), start_at_login: false }
+        Self { noise_suppression: "rnnoise".into(), notifications: true, send_typing: true, window_width: 0, window_height: 0, window_maximized: false, run_in_background: false, microphone: String::new(), speakers: String::new(), camera: String::new(), send_smaller_pictures: true, message_sound: "unless-dnd".into(), call_sound: "unless-dnd".into(), start_at_login: false, conversation_order: "latest".into(), manual_order: Default::default() }
     }
 }
 
