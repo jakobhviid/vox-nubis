@@ -3,6 +3,7 @@
 
 mod breakout_rooms;
 mod call_window;
+mod certificates;
 mod conversation;
 mod message;
 mod poll_dialog;

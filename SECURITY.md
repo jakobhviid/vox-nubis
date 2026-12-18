@@ -17,7 +17,8 @@ Problems in Nextcloud or Talk themselves belong to Nextcloud: [its security poli
   is kept in the keyring (the Secret Service), on the Mac in the Keychain. Where a Linux session has no keyring and
   `VOX_NUBIS_CREDENTIAL_FILE` is set, it is that file, mode 0600, refused when anyone else can read it. It never
   appears in logs. Signing out revokes it on the server.
-- **The account** (server address, login name, user id, display name) in `$XDG_CONFIG_HOME/vox-nubis/account.json`.
+- **The account** (server address, login name, user id, display name, and the certificates you trusted for it: each
+  one's host, SHA-256 fingerprint, subject and expiry) in `$XDG_CONFIG_HOME/vox-nubis/account.json`.
 - **Drafts and unsent messages** per conversation in `$XDG_DATA_HOME/vox-nubis/`, and **a cache** of each
   conversation's newest 100 messages in `$XDG_CACHE_HOME/vox-nubis/`, for a fast start and reading offline (only ever
   a copy of what the server has). All of these are files readable only by you (0600, in folders 0700), and signing
@@ -29,3 +30,30 @@ Only to the Nextcloud server you sign in to, the Client Push server it names (Ne
 has it), and the signaling and TURN servers it names for calls. No analytics, no crash reporting, no other servers.
 The app password goes to the push server only where the server offers no single-use token, and then only to a push
 server on the server's own host.
+
+## Certificates
+
+Every connection to your server is encrypted when its address is `https://`, and its certificate is checked: the
+requests, Client Push's WebSocket and the High Performance Backend's.
+
+- **A certificate the system trusts** is accepted, as in any other app: the system's root certificates, checked by
+  rustls's webpki (names, dates, the chain).
+- **One the system does not trust** (self-signed, or issued by an authority of your own, as many servers at home
+  are) stops sign-in, or the signed-in account's connections, and Vox Nubis shows it: the server, the certificate's
+  subject, issuer, the dates it is valid and its SHA-256 fingerprint. Trust it only if that fingerprint matches the
+  one your server's administrator gave you (on the server: `openssl x509 -in cert.pem -noout -fingerprint -sha256`).
+  Trusted, it is kept with the account, and Preferences lists it with a way to remove it.
+- **Exactly that certificate, for exactly that host.** The fingerprint is the SHA-256 of the whole leaf certificate,
+  and one host has one trusted certificate at most, as Talk's desktop app keeps them. Any other certificate the
+  system does not trust is refused, so a certificate that changes on a trusted host is asked about again ("Certificate
+  Changed"), never accepted silently. The handshake still proves that the server holds that certificate's private
+  key, so a copy of the certificate gets nobody in.
+- **Its names and dates are not checked again once it is trusted.** The fingerprint covers them: the person saw them
+  when they trusted it, and the dialog says when the certificate is not made for the host's name or is not valid
+  today. Refusing a trusted certificate for its name would refuse what many servers at home have and are reached
+  by: a certificate with only a common name (webpki reads only subject alternative names), or one made for a name
+  while the server is reached by its IP address. Nobody else can present that exact certificate with its key, so
+  checking its name adds no protection. A trusted certificate that has expired keeps working; remove it in
+  Preferences to be asked again.
+- **A certificate the system trusts wins**: a server that moves to a publicly trusted certificate just works, and the
+  old trusted one stays until it is removed.

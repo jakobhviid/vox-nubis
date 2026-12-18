@@ -113,8 +113,15 @@ ring as a notification with Answer and Decline (the notification portal).
 
 - **Sign-in:** an `AdwStatusPage` with the server's address and Sign In, which opens the browser (Login Flow v2) and
   waits with a spinner and Cancel; errors say what to do ("The server is in maintenance").
-- **Preferences** (`AdwPreferencesDialog`): the account (signed in as, Sign Out), Notifications (with Run in Background and Start at
-  Login), Sounds (New Messages
-  and Incoming Calls: Always, Unless Do Not Disturb, Never), Messages (Send Pictures Smaller), Calls (microphone,
-  camera and speakers; noise suppression: RNNoise, WebRTC's, or the system's), Privacy (read status, typing). A call's
-  notification has Join and Dismiss.
+- **An untrusted certificate:** an `AdwAlertDialog`, "Untrusted Certificate" (or "Certificate Changed"), saying why
+  the system does not trust it and that it is safe to trust only if its fingerprint matches the one the server's
+  administrator gave. Below, a boxed list of property rows (selectable): Server, Subject, Issuer ("The certificate
+  itself (self-signed)"), Valid (from and until), Made For when the server's name is not among its names, a warning
+  when it is not valid today, and the SHA-256 fingerprint in monospace, upper-case pairs, two lines of 16. Cancel is
+  the default; Trust This Certificate has the default look, neither suggested nor destructive, as trusting is right
+  exactly when the fingerprint matches.
+- **Preferences** (`AdwPreferencesDialog`): the account (signed in as, Sign Out), Trusted Certificates when there are
+  any (host, subject, expiry and fingerprint, each with a trash button), Notifications (with Run in Background and
+  Start at Login), Sounds (New Messages and Incoming Calls: Always, Unless Do Not Disturb, Never), Messages (Send
+  Pictures Smaller), Calls (microphone, camera and speakers; noise suppression: RNNoise, WebRTC's, or the system's),
+  Privacy (read status, typing). A call's notification has Join and Dismiss.

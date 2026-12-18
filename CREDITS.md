@@ -16,7 +16,8 @@ These are read to learn how Talk's API and signaling behave. Their licenses diff
   consecutive files as one group (read, not copied).
 - **[Nextcloud Talk for Android](https://github.com/nextcloud/talk-android)** and
   **[for iOS](https://github.com/nextcloud/talk-ios)** (GPL-3.0), the official native clients.
-- **[Nextcloud Talk Desktop](https://github.com/nextcloud/talk-desktop)** (AGPL-3.0), the official desktop client.
+- **[Nextcloud Talk Desktop](https://github.com/nextcloud/talk-desktop)** (AGPL-3.0), the official desktop client;
+  from it, the behaviour of trusting a server's certificate by its fingerprint, one per host (read, not copied).
 - **[nextcloud-spreed-signaling](https://github.com/strukturag/nextcloud-spreed-signaling)** by struktur AG
   (AGPL-3.0), the High Performance Backend's signaling server and its protocol documentation.
 - **[Client Push](https://github.com/nextcloud/notify_push)** (`notify_push`, AGPL-3.0), Nextcloud's push server and
@@ -41,5 +42,8 @@ These are read to learn how Talk's API and signaling behave. Their licenses diff
   (MIT): the ScreenCast portal.
 - **[tokio-tungstenite](https://github.com/snapview/tokio-tungstenite)** (MIT): the HPB's and Client Push's
   WebSockets.
+- **[rustls](https://github.com/rustls/rustls)** (Apache-2.0 OR MIT OR ISC): TLS, and the verifier that trusts a
+  certificate the person confirmed; **[x509-parser](https://github.com/rusticata/x509-parser)** (MIT OR Apache-2.0):
+  reading that certificate's details.
 - The other Rust crates we depend on are listed with their licenses in `Cargo.lock`'s dependency tree; a generated
   list comes with the first release.

@@ -4,12 +4,17 @@
 //! opens [`PendingSignIn::login_url`] in the system browser; [`PendingSignIn::wait`] polls until the person has
 //! signed in there, then checks that Talk is enabled for them and returns the account with its credential, which the
 //! app keeps in its [`KeyStore`].
+//!
+//! **A certificate the system does not trust** stops sign-in with its details
+//! ([`SignInError::untrusted_certificate`]). Once the person has checked its fingerprint and trusts it, sign-in starts
+//! again with it among the trusted certificates, and the account keeps them
+//! ([`Account::trusted_certificates`]; ARCHITECTURE.md, "Certificates").
 
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
-use talk_api::{Client, Credentials, LoginFlow};
+use talk_api::{Client, Credentials, LoginFlow, PresentedCertificate, Trust, TrustedCertificate};
 
 #[derive(Debug, thiserror::Error)]
 pub enum SignInError {
@@ -27,8 +32,18 @@ pub enum SignInError {
     OtherServer(String),
 }
 
+impl SignInError {
+    /// The server's certificate, when sign-in stopped because it is not trusted: the app shows it and asks.
+    pub fn untrusted_certificate(&self) -> Option<&PresentedCertificate> {
+        match self {
+            SignInError::Api(error) => error.untrusted_certificate(),
+            _ => None,
+        }
+    }
+}
+
 /// A signed-in account: who, on which server.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Account {
     /// The server's base address, ending in `/`.
     pub server: String,
@@ -36,6 +51,10 @@ pub struct Account {
     /// The user id, for WebDAV and avatars; may differ from the login name.
     pub user_id: String,
     pub display_name: String,
+    /// The certificates the person trusted for this account's servers beyond the system's: one per host, its
+    /// fingerprint checked by the person (`talk_api::tls`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub trusted_certificates: Vec<TrustedCertificate>,
 }
 
 impl Account {
@@ -45,9 +64,16 @@ impl Account {
         format!("{}@{server}", self.user_id)
     }
 
-    /// A client for the account, signed in with its credential.
+    /// A client for the account, signed in with its credential, accepting the certificates it trusts.
     pub fn client(&self, credentials: Credentials, user_agent: &str) -> talk_api::Result<Client> {
-        Ok(Client::new(&self.server, user_agent)?.signed_in(credentials))
+        Ok(Client::new_trusting(&self.server, user_agent, Trust::new(self.trusted_certificates.clone()))?.signed_in(credentials))
+    }
+
+    /// Trusts a certificate for its host, in place of any trusted for that host before.
+    pub fn trust_certificate(&mut self, certificate: TrustedCertificate) {
+        let trust = Trust::new(std::mem::take(&mut self.trusted_certificates));
+        trust.trust(certificate);
+        self.trusted_certificates = trust.certificates();
     }
 }
 
@@ -87,9 +113,9 @@ pub struct PendingSignIn {
     user_agent: String,
 }
 
-/// Checks the server and starts the browser sign-in.
-pub async fn begin_sign_in(server: &str, user_agent: &str) -> Result<PendingSignIn, SignInError> {
-    let client = Client::new(server, user_agent)?;
+/// Checks the server and starts the browser sign-in, accepting the certificates the person has trusted so far.
+pub async fn begin_sign_in(server: &str, user_agent: &str, trusted: &[TrustedCertificate]) -> Result<PendingSignIn, SignInError> {
+    let client = Client::new_trusting(server, user_agent, Trust::new(trusted.to_vec()))?;
     let status = client.status().await?;
     if !status.installed {
         return Err(SignInError::NotInstalled);
@@ -136,7 +162,7 @@ impl PendingSignIn {
             return Err(SignInError::OtherServer(password.server.clone()));
         }
         let credentials = password.credentials();
-        let client = Client::new(self.client.base().as_str(), &self.user_agent)?.signed_in(credentials.clone());
+        let client = Client::new_trusting(self.client.base().as_str(), &self.user_agent, self.client.trust().clone())?.signed_in(credentials.clone());
         sign_in_with(&client, credentials).await
     }
 }
@@ -148,7 +174,8 @@ pub async fn finish(password: &talk_api::AppPassword, user_agent: &str) -> Resul
     sign_in_with(&client, credentials).await
 }
 
-/// Checks a signed-in client and makes its account: for an app password given by hand, and for tests.
+/// Checks a signed-in client and makes its account, with the certificates the client trusts: for an app password
+/// given by hand, and for tests.
 pub async fn sign_in_with(client: &Client, credentials: Credentials) -> Result<(Account, Credentials), SignInError> {
     let capabilities = client.capabilities().await?;
     if capabilities.talk.is_none() {
@@ -160,6 +187,7 @@ pub async fn sign_in_with(client: &Client, credentials: Credentials) -> Result<(
         login_name: credentials.login_name.clone(),
         user_id: user.id,
         display_name: user.display_name,
+        trusted_certificates: client.trust().certificates(),
     };
     Ok((account, credentials))
 }
@@ -175,8 +203,24 @@ mod tests {
             login_name: "alice@example.com".into(),
             user_id: "alice".into(),
             display_name: "Alice".into(),
+            ..Default::default()
         };
         assert_eq!(account.key(), "alice@cloud.example.com/nc");
+    }
+
+    #[test]
+    fn an_account_keeps_one_trusted_certificate_per_host_and_reads_without_any() {
+        let mut account: Account = serde_json::from_str(r#"{"server":"https://nc.home.test/","login_name":"alice","user_id":"alice","display_name":"Alice"}"#).unwrap();
+        assert!(account.trusted_certificates.is_empty());
+        assert!(!serde_json::to_string(&account).unwrap().contains("trusted"), "nothing written while there are none");
+        let certificate = |sha256: &str| TrustedCertificate { host: "nc.home.test".into(), sha256: sha256.repeat(32), subject: "CN=nc.home.test".into(), not_after: 0 };
+        account.trust_certificate(certificate("aa"));
+        account.trust_certificate(certificate("bb"));
+        assert_eq!(account.trusted_certificates, vec![certificate("bb")]);
+        let kept: Account = serde_json::from_str(&serde_json::to_string(&account).unwrap()).unwrap();
+        assert_eq!(kept, account);
+        let client = account.client(Credentials { login_name: "alice".into(), app_password: "p".into() }, "test").unwrap();
+        assert_eq!(client.trust().trusted_for("nc.home.test"), Some("bb".repeat(32)));
     }
 
     #[test]

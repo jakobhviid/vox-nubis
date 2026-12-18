@@ -58,7 +58,7 @@ through uniffi), and on Linux, if the window and a background part need splittin
 
 | Area | Crates |
 |---|---|
-| Core | `reqwest` (rustls with the system's root certificates, no OpenSSL; `multipart` for a conversation's picture), `serde`, `thiserror`, `url`, `tokio` (timers, channels, and the I/O traits streamed files go through), `tokio-tungstenite` (Client Push's WebSocket), `getrandom` (reference ids) |
+| Core | `reqwest` (rustls with the system's root certificates, no OpenSSL; `multipart` for a conversation's picture), `serde`, `thiserror`, `url`, `tokio` (timers, channels, and the I/O traits streamed files go through), `tokio-tungstenite` (Client Push's WebSocket), `getrandom` (reference ids), `rustls`, `rustls-native-certs`, `tokio-rustls`, `x509-parser` and `sha2` (trusted certificates: "Certificates") |
 | Calls | `webrtc` and `rtc` (webrtc-rs 0.21), `tokio-tungstenite` (the HPB), `opus` (libopus), `nnnoiseless`, `libvpx-native-sys` (libvpx), and with `apm` `webrtc-audio-processing` |
 | Window | `gtk4`, `libadwaita` |
 | Mac bridge (to come) | `uniffi` |
@@ -80,6 +80,36 @@ system browser, and polls until the person has signed in there, when the server 
   (per Nextcloud's documentation; not yet verified).
 - **Where it is kept:** the keyring on Linux (the Secret Service, through the portal in a Flatpak), the Keychain on
   the Mac (SECURITY.md).
+
+### Certificates
+
+A server whose certificate the system does not trust (self-signed, or from an authority of its owner's) can be used
+once the person has checked the certificate's fingerprint and trusts it, as in Talk's desktop app, which keeps one
+trusted fingerprint per host. What is accepted, and why, is SECURITY.md's "Certificates"; this is how.
+
+- **One verifier for every connection.** `talk_api::tls` has a rustls `ServerCertVerifier` that asks webpki over the
+  system's roots first and, only when it refuses, accepts the certificate whose SHA-256 matches the one trusted for
+  the exact host the connection is for. reqwest gets it as a whole rustls configuration (`use_preconfigured_tls`,
+  with ALPN `h2` and `http/1.1`), and the WebSockets (Client Push, the HPB) through tokio-tungstenite's rustls
+  connector, without ALPN. Both use ring, as reqwest's own TLS does.
+- **The trust is shared, and live.** A `Trust` belongs to a `Client` and every clone and session made from it, so a
+  certificate trusted or removed applies to the next connection of every part of the app, a call's included,
+  without making the clients again. An open connection keeps going: it was checked when it opened.
+- **The refusal carries the certificate.** rustls's error carries it (`CertificateError::Other`), and it is found in
+  reqwest's and tungstenite's error chains (inside `std::io::Error`, whose `source` skips what it wraps), so every
+  request's error is `Error::UntrustedCertificate` with the details (`PresentedCertificate`: subject, issuer,
+  validity, names, fingerprint, why the system refused it, and what was trusted for the host before, when it
+  changed). Nothing is sent on a refused connection, so a message refused this way is failed, not unconfirmed.
+  `tls::presented_certificate` reads a server's certificate without trusting it: the handshake stops once the
+  certificate is read.
+- **Kept with the account.** `Account::trusted_certificates` (in `account.json` on Linux) is what the account's
+  client trusts. Sign-in takes the certificates trusted so far (`begin_sign_in`), stops with the refused one, and
+  starts again once it is trusted; the account it makes keeps them.
+- **Where the HPB or Client Push runs on another host** with a certificate the system does not trust, its refusal
+  reaches the call or the update loop as that error; the window asks about the server's own certificate alone.
+- **In a Flatpak** nothing more is needed than the network. The system's roots are then the runtime's, so an
+  authority of one's own installed on the host is not among them; trusting the server's certificate by its
+  fingerprint works the same inside and out.
 
 ### Chat
 
@@ -436,8 +466,8 @@ anyone.
 
 | Layer | What | Where |
 |---|---|---|
-| Unit | Address parsing, the API's models against what Nextcloud sends, the core's state machines | `cargo test` |
-| Contract | `talk-api` and `vox-core`'s session against a real Nextcloud with Talk, run on demand and before milestones (`cargo test -p talk-api --test contract` and `-p vox-core --test session_contract`, with `--ignored` and the lab's `.env.local`; the `lab-nextcloud-server` skill); Client Push likewise (`-p talk-api --test push_contract`, `-p vox-core --test updates_contract`) | Erebus `lab/nextcloud-server` |
+| Unit | Address parsing, the API's models against what Nextcloud sends, the core's state machines, the certificate verifier (with certificates made by `rcgen`, and TLS servers in the test: `-p talk-api --test certificates`) | `cargo test` |
+| Contract | `talk-api` and `vox-core`'s session against a real Nextcloud with Talk, run on demand and before milestones (`cargo test -p talk-api --test contract` and `-p vox-core --test session_contract`, with `--ignored` and the lab's `.env.local`; the `lab-nextcloud-server` skill); Client Push likewise (`-p talk-api --test push_contract`, `-p vox-core --test updates_contract`); a self-signed certificate in front of it, through a TLS proxy the test runs (`-p vox-core --test certificates_contract`) | Erebus `lab/nextcloud-server` |
 | Calls | Two Vox Nubis clients in one call through the lab's Talk, audio and video both ways, typing and reactions (`cargo test -p vox-call --test call_contract -- --ignored`); Vox Nubis with Talk's own web client in a browser, over the internal signaling and the HPB, and through TURN alone (`lab/nextcloud-server/call-interop.sh [--hpb] [--relay] [--video]`) | Erebus |
 | Desktop | The window, notifications, the keyring, PipeWire audio in a real session, screenshots | `lab/gnome-vm` |
 | The Mac | As Verso's: CI's macOS job, and the maintainer's Mac | To come |

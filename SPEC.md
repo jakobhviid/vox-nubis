@@ -49,6 +49,14 @@ DESIGN.md, "The GNOME interface", has the look; this is the behaviour.
   "Vox Nubis: <user>@<server>"). Where no keyring answers, `VOX_NUBIS_CREDENTIAL_FILE` names a file kept at mode 0600
   instead; one readable by others is refused. Signing out revokes the app password on the server, removes it from
   the keyring and deletes what was kept for the account.
+- **A certificate the system does not trust** (SECURITY.md, "Certificates"): signing in stops and a dialog shows
+  the server, the certificate's subject, issuer, validity, the names it is made for when the server's is not among
+  them, and its SHA-256 fingerprint, with Cancel and Trust This Certificate. Trusted, signing in starts again with
+  it, and the account keeps it. When a signed-in server's certificate is refused (it changed, "Certificate
+  Changed"), connecting stops and the same dialog asks; trusted, it replaces the one trusted for that host and
+  everything connects again, and cancelled, Vox Nubis stays unconnected and does not ask about that certificate
+  again until it starts again. Preferences lists the trusted certificates (host, subject, expiry, fingerprint),
+  each with Remove.
 - **A revoked sign-in:** when the server refuses the app password, every loop stops and sign-in shows.
 - **The conversation list** is refreshed every 30 seconds (incrementally, a full list every 5 minutes), and at once
   when Client Push says a notification came or went or an activity happened, where the server has Client Push
