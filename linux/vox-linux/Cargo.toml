@@ -16,7 +16,7 @@ thiserror = "2"
 gstreamer = "0.25"
 gstreamer-app = "0.25"
 # Screen sharing: the ScreenCast portal, which hands over a PipeWire stream.
-ashpd = { version = "0.14", default-features = false, features = ["tokio", "screencast"] }
+ashpd = { version = "0.14", default-features = false, features = ["tokio", "screencast", "background"] }
 tokio = { version = "1", features = ["sync"] }
 
 [dev-dependencies]

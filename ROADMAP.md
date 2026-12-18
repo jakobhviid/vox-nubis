@@ -64,7 +64,7 @@ Still open:
 - Notifications and calls while the window is closed: the Background portal, or a separate service as Verso's tray
   has.
 - What Talk's desktop app has that people notice every day: trusting a self-signed server certificate once its
-  fingerprint is confirmed; starting at login in the background (the Background portal).
+  fingerprint is confirmed. Starting at login through the Background portal is untried until there is a Flatpak.
 - Translations and packaging (First release).
 - Breakout rooms in the window: checked in the lab through the API and the call stack (a call following `switchto`
   into a room and back, with Talk's web client in it), not yet in the GNOME VM. Renaming a room, and a room more or

@@ -20,6 +20,17 @@ use vox_core::product;
 
 fn main() -> glib::ExitCode {
     let app = adw::Application::builder().application_id(product::APP_ID).flags(gio::ApplicationFlags::HANDLES_OPEN).build();
+    // Started at login (`vox_linux::autostart`): the window stays hidden until the person opens the app.
+    let start_hidden = std::rc::Rc::new(std::cell::Cell::new(false));
+    app.add_main_option("background", glib::Char::from(0), glib::OptionFlags::NONE, glib::OptionArg::None, "Start with the window hidden, for notifications and calls", None);
+    app.connect_handle_local_options(glib::clone!(
+        #[strong]
+        start_hidden,
+        move |_, options| {
+            start_hidden.set(options.contains("background"));
+            std::ops::ControlFlow::Continue(())
+        }
+    ));
     app.connect_startup(|app| {
         window::load_css();
         add_icon_folders();
@@ -35,12 +46,15 @@ fn main() -> glib::ExitCode {
         ));
         app.add_action(&quit);
     });
-    app.connect_activate(|app| {
-        if let Some(window) = app.active_window() {
+    app.connect_activate(move |app| {
+        if let Some(window) = app.active_window().or_else(|| app.windows().into_iter().next()) {
             window.present();
             return;
         }
-        window::Window::create(app).present();
+        let window = window::Window::create(app);
+        if !start_hidden.replace(false) {
+            window.present();
+        }
     });
     app.connect_open(|app, _, _| app.activate());
     app.run()

@@ -281,6 +281,15 @@ hidden system messages (edits, reactions, deletions) do not count.
   ring: answered on another device, it stops; ended before anyone answered, it stops and the notification becomes
   "Missed call in ...". A call the list shows ended while it rang is a missed call too.
 
+### Starting at login
+
+- Off by default. Turned on (Preferences), the app starts at login with its window hidden, for notifications and
+  calls; it needs Run in Background, which turns on with it, and turning that off turns this off too. Opening the app
+  shows the window of the instance already running.
+- Outside a sandbox it is an XDG autostart entry, `~/.config/autostart/dev.hviid.VoxNubis.desktop`, running the
+  program with `--background`, written again at each start so it follows a program that moved, and removed when
+  turned off. In a Flatpak the Background portal keeps it; a refusal turns the setting back off and says so.
+
 ### Statuses
 
 - A status message is not shown once its clearing time has passed, even before the server clears it.

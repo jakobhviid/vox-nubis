@@ -50,6 +50,37 @@ pub fn show(window: &Rc<Window>) {
         }
     ));
     notifications.add(&background);
+    let login = adw::SwitchRow::builder().title("Start at Login").subtitle("In the background, with the window hidden").active(settings.start_at_login).build();
+    login.connect_active_notify(glib::clone!(
+        #[weak]
+        window,
+        #[weak]
+        background,
+        move |row| {
+            let enabled = row.is_active();
+            let mut settings = window.store.settings();
+            if settings.start_at_login == enabled {
+                return;
+            }
+            settings.start_at_login = enabled;
+            let _ = window.store.save_settings(&settings);
+            // Started hidden, it must stay when its window is closed.
+            if enabled {
+                background.set_active(true);
+            }
+            window.apply_start_at_login(enabled);
+        }
+    ));
+    background.connect_active_notify(glib::clone!(
+        #[weak]
+        login,
+        move |background| {
+            if !background.is_active() {
+                login.set_active(false);
+            }
+        }
+    ));
+    notifications.add(&login);
     page.add(&notifications);
 
     let sounds = adw::PreferencesGroup::builder().title("Sounds").description("From the desktop's sound theme").build();

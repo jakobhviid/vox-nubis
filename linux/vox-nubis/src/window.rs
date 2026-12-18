@@ -100,6 +100,10 @@ impl Window {
         this.add_actions(app);
         this.start();
         this.set_background(settings.run_in_background);
+        // The entry follows the program, should it have moved since it was written.
+        if settings.start_at_login && !vox_linux::autostart::sandboxed() {
+            let _ = vox_linux::autostart::set(true);
+        }
         // Quitting leaves open calls, so nobody is left waiting on a participant who is gone.
         app.connect_shutdown(glib::clone!(
             #[weak(rename_to = this)]
@@ -149,7 +153,7 @@ impl Window {
         let header = adw::HeaderBar::new();
         let account_menu = gio::Menu::new();
         let status = gio::Menu::new();
-        for (label, value) in [("Online", "online"), ("Away", "away"), ("Do Not Disturb", "dnd"), ("Invisible", "invisible")] {
+        for (label, value) in [("Online", "online"), ("Away", "away"), ("Busy", "busy"), ("Do Not Disturb", "dnd"), ("Invisible", "invisible")] {
             status.append(Some(label), Some(&format!("app.status::{value}")));
         }
         account_menu.append_section(Some("Status"), &status);
@@ -237,6 +241,7 @@ impl Window {
                 use vox_core::talk_api::user_status::StatusType;
                 let status = match value.as_str() {
                     "away" => StatusType::Away,
+                    "busy" => StatusType::Busy,
                     "dnd" => StatusType::Dnd,
                     "invisible" => StatusType::Invisible,
                     _ => StatusType::Online,
@@ -388,6 +393,33 @@ impl Window {
                 *hold = None;
             }
         });
+    }
+
+    /// Starts at login, or no longer (`vox_linux::autostart`): the entry outside a sandbox, the Background portal in
+    /// a Flatpak. A refusal turns the setting back off and says so.
+    pub fn apply_start_at_login(self: &Rc<Self>, enabled: bool) {
+        if !vox_linux::autostart::sandboxed() {
+            if let Err(error) = vox_linux::autostart::set(enabled) {
+                self.start_at_login_failed(&error.to_string());
+            }
+            return;
+        }
+        tasks::run(vox_linux::autostart::set_sandboxed(enabled), glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |result| {
+                if let Err(error) = result {
+                    this.start_at_login_failed(&error);
+                }
+            }
+        ));
+    }
+
+    fn start_at_login_failed(&self, error: &str) {
+        let mut settings = self.store.settings();
+        settings.start_at_login = false;
+        let _ = self.store.save_settings(&settings);
+        self.toast(&format!("Cannot start at login: {error}"));
     }
 
     pub fn toast(&self, text: &str) {
