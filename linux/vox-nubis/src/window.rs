@@ -1077,6 +1077,7 @@ impl Window {
             if draggable {
                 self.make_draggable(&row);
             }
+            self.accept_drops(&row, draggable);
             self.list_box.append(&row);
             if selected.as_deref() == Some(&conversation.token) {
                 self.list_box.select_row(Some(&row));
@@ -1142,28 +1143,124 @@ impl Window {
     }
 
     /// Drag a row onto another to put it there: the list as shown becomes the manual order, with the move.
+    /// Drag a row onto another to put it there, in Manual order: the list as shown becomes the manual order, with the
+    /// move. The drag carries the app's own type, so nothing else dropped on a row moves one.
     fn make_draggable(self: &Rc<Self>, row: &gtk::ListBoxRow) {
         let token = row.widget_name().to_string();
-        let source = gtk::DragSource::builder().actions(gtk::gdk::DragAction::MOVE).content(&gtk::gdk::ContentProvider::for_value(&token.to_value())).build();
+        let content = gtk::gdk::ContentProvider::for_bytes(CONVERSATION_MIME, &glib::Bytes::from_owned(token.into_bytes()));
+        let source = gtk::DragSource::builder().actions(gtk::gdk::DragAction::MOVE).content(&content).build();
         source.connect_drag_begin(glib::clone!(
             #[weak]
             row,
             move |source, _| source.set_icon(Some(&gtk::WidgetPaintable::new(Some(&row))), 0, 0)
         ));
         row.add_controller(source);
-        let target = gtk::DropTarget::new(glib::Type::STRING, gtk::gdk::DragAction::MOVE);
+    }
+
+    /// What a conversation's row takes when dropped on it (ROADMAP.md, "Drag and drop"): another row, in Manual
+    /// order; a file or message from a timeline, passed on to this conversation; and from outside, files, pictures,
+    /// links and text, which open the conversation and go in as a drop on it would.
+    fn accept_drops(self: &Rc<Self>, row: &gtk::ListBoxRow, reorder: bool) {
+        let token = row.widget_name().to_string();
+        let formats = gtk::gdk::ContentFormatsBuilder::new()
+            .add_mime_type(CONVERSATION_MIME)
+            .add_mime_type(crate::message::PASSED_MIME)
+            .add_type(gtk::gdk::FileList::static_type())
+            .add_type(gtk::gdk::Texture::static_type())
+            .add_type(glib::Type::STRING)
+            .build();
+        let target = gtk::DropTargetAsync::new(Some(formats), gtk::gdk::DragAction::COPY | gtk::gdk::DragAction::MOVE);
+        target.connect_accept(move |_, drop| {
+            let formats = drop.formats();
+            // A row is only moved in Manual order.
+            !(formats.contain_mime_type(CONVERSATION_MIME) && !reorder)
+        });
         target.connect_drop(glib::clone!(
             #[weak(rename_to = this)]
             self,
             #[upgrade_or]
             false,
-            move |_, value, _, _| {
-                let Ok(moved) = value.get::<String>() else { return false };
-                this.move_conversation(&moved, Some(&token));
+            move |_, drop, _, _| {
+                let (this, drop, token) = (this.clone(), drop.clone(), token.clone());
+                glib::spawn_future_local(async move {
+                    let action = this.take_row_drop(&drop, &token).await;
+                    drop.finish(action);
+                });
                 true
             }
         ));
         row.add_controller(target);
+    }
+
+    async fn take_row_drop(self: &Rc<Self>, drop: &gtk::gdk::Drop, token: &str) -> gtk::gdk::DragAction {
+        use gtk::gdk::DragAction;
+        let formats = drop.formats();
+        for mime in [CONVERSATION_MIME, crate::message::PASSED_MIME] {
+            if !formats.contain_mime_type(mime) {
+                continue;
+            }
+            let Ok((stream, _)) = drop.read_future(&[mime], glib::Priority::DEFAULT).await else { return DragAction::empty() };
+            let Ok(bytes) = stream.read_bytes_future(1 << 20, glib::Priority::DEFAULT).await else { return DragAction::empty() };
+            let text = String::from_utf8_lossy(&bytes).to_string();
+            if mime == CONVERSATION_MIME {
+                self.move_conversation(&text, Some(token));
+                return DragAction::MOVE;
+            }
+            return if self.pass_on(&text, token) { DragAction::COPY } else { DragAction::empty() };
+        }
+        for kind in [gtk::gdk::FileList::static_type(), gtk::gdk::Texture::static_type(), glib::Type::STRING] {
+            if !formats.contains_type(kind) {
+                continue;
+            }
+            let Ok(value) = drop.read_value_future(kind, glib::Priority::DEFAULT).await else { continue };
+            self.open_conversation(token);
+            let taken = self.open_view().is_some_and(|view| view.take_drop(&value));
+            return if taken { DragAction::COPY } else { DragAction::empty() };
+        }
+        DragAction::empty()
+    }
+
+    /// A file or a message from a timeline passed on to another conversation (`message::passed`): the file shared
+    /// there from the account's files, the message's text posted as forwarded. Whether it went.
+    fn pass_on(self: &Rc<Self>, passed: &str, token: &str) -> bool {
+        let Some(session) = self.session() else { return false };
+        let Some(passed) = crate::message::Passed::parse(passed) else { return false };
+        if passed.source_conversation() == token {
+            return false;
+        }
+        let name = self.state.borrow().list.get(token).map(|conversation| conversation.display_name.clone()).unwrap_or_default();
+        let (client, target) = (session.client.clone(), token.to_string());
+        let (done, failed) = match &passed {
+            crate::message::Passed::File { name: file, .. } => (format!("Shared {file} in {name}"), format!("Cannot share {file} in {name}")),
+            crate::message::Passed::Message { .. } => (format!("Forwarded to {name}"), format!("Cannot forward to {name}")),
+        };
+        tasks::run(
+            async move {
+                use vox_core::talk_api::files::AttachmentMeta;
+                match passed {
+                    crate::message::Passed::File { path, .. } => {
+                        client.share_existing_file(&target, &path, &AttachmentMeta { reference_id: vox_core::new_reference_id(), ..Default::default() }).await
+                    }
+                    crate::message::Passed::Message { author, text, .. } => {
+                        let quoted = text.lines().map(|line| format!("> {line}")).collect::<Vec<_>>().join("\n");
+                        let message = vox_core::talk_api::chat::SendMessage { message: format!("Forwarded from {author}:\n{quoted}"), reference_id: Some(vox_core::new_reference_id()), ..Default::default() };
+                        client.send_message(&target, &message).await.map(|_| ())
+                    }
+                }
+            },
+            glib::clone!(
+                #[weak(rename_to = this)]
+                self,
+                move |result| {
+                    match result {
+                        Ok(()) => this.toast(&done),
+                        Err(error) => this.toast(&format!("{failed}: {error}")),
+                    }
+                    this.refresh();
+                }
+            ),
+        );
+        true
     }
 
     fn move_conversation(self: &Rc<Self>, moved: &str, before: Option<&str>) {
@@ -1581,6 +1678,9 @@ fn host_of(server: &str) -> String {
         None => host.to_string(),
     })).unwrap_or_else(|| server.to_string())
 }
+
+/// The app's own type for a conversation's row being dragged to reorder the list.
+const CONVERSATION_MIME: &str = "application/x-vox-nubis-conversation";
 
 /// A section's title in the conversation list: neither selectable nor activated.
 fn section_header(title: &str) -> gtk::ListBoxRow {

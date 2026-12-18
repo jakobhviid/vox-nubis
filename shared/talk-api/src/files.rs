@@ -151,6 +151,21 @@ impl Client {
         Ok(Attached { path, name: final_name })
     }
 
+    /// Shares a file already in the account's files (`path`, as a message's file names it) into a conversation: how a
+    /// file is passed on from one conversation to another, as Talk has no forwarding of its own.
+    pub async fn share_existing_file(&self, token: &str, path: &str, meta: &AttachmentMeta) -> Result<()> {
+        self.require_credentials("sharing a file into the conversation")?;
+        let share = ShareToConversation {
+            share_type: 10,
+            share_with: token,
+            path: format!("/{}", path.trim_start_matches('/')),
+            reference_id: &meta.reference_id,
+            talk_meta_data: meta.talk_meta_data(),
+        };
+        let request = self.request(reqwest::Method::POST, "ocs/v2.php/apps/files_sharing/api/v1/shares")?.json(&share);
+        ocs::send::<serde_json::Value>(request, "sharing a file into the conversation").await.map(|_| ())
+    }
+
     async fn attach_via_draft<R, P>(
         &self,
         target: &AttachTarget<'_>,

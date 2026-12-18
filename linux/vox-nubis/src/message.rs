@@ -24,6 +24,116 @@ pub enum Item {
 
 /// Messages from one person this close together share one header.
 const GROUP_SECONDS: i64 = 300;
+/// The app's own type for a file or message dragged out of a timeline, to pass on to another conversation.
+pub const PASSED_MIME: &str = "application/x-vox-nubis-share";
+/// A file larger than this, dragged out to another app, is offered as its link rather than fetched.
+const DRAG_FETCH_LIMIT: u64 = 20 * 1024 * 1024;
+
+/// A file or a message dragged from a timeline onto another conversation, written as lines so the drag needs no
+/// more than text: the kind, the conversation it came from, then the file's path and name, or the author and text.
+pub enum Passed {
+    File { from: String, path: String, name: String },
+    Message { from: String, author: String, text: String },
+}
+
+impl Passed {
+    fn encode(&self) -> String {
+        match self {
+            Passed::File { from, path, name } => format!("file\n{from}\n{path}\n{name}"),
+            Passed::Message { from, author, text } => format!("message\n{from}\n{author}\n{text}"),
+        }
+    }
+
+    pub fn parse(text: &str) -> Option<Passed> {
+        let mut lines = text.splitn(4, '\n');
+        let (kind, from, first, rest) = (lines.next()?, lines.next()?.to_string(), lines.next()?.to_string(), lines.next()?.to_string());
+        match kind {
+            "file" => Some(Passed::File { from, path: first, name: rest }),
+            "message" => Some(Passed::Message { from, author: first, text: rest }),
+            _ => None,
+        }
+    }
+
+    pub fn source_conversation(&self) -> &str {
+        match self {
+            Passed::File { from, .. } | Passed::Message { from, .. } => from,
+        }
+    }
+}
+
+/// A message dragged: to another conversation it is forwarded, to another app it is its text.
+fn drag_message(view: &Rc<ConversationView>, widget: &impl IsA<gtk::Widget>, message: &Message) {
+    let text = vox_core::talk_api::rich::plain_text(&message.message, &message.message_parameters);
+    if text.trim().is_empty() {
+        return;
+    }
+    let passed = Passed::Message { from: view.token.clone(), author: message.actor_display_name.clone(), text: text.clone() };
+    let content = gdk::ContentProvider::new_union(&[
+        gdk::ContentProvider::for_bytes(PASSED_MIME, &glib::Bytes::from_owned(passed.encode().into_bytes())),
+        gdk::ContentProvider::for_value(&text.to_value()),
+    ]);
+    let source = gtk::DragSource::builder().actions(gdk::DragAction::COPY).build();
+    // A drag that starts on a link card, a file or a picture in the bubble is theirs, not the message's.
+    source.connect_prepare(move |source, x, y| {
+        let bubble = source.widget()?;
+        let mut picked = bubble.pick(x, y, gtk::PickFlags::DEFAULT);
+        while let Some(widget) = picked {
+            if widget == bubble {
+                break;
+            }
+            if widget.has_css_class("link-card") || widget.has_css_class("file-card") || widget.is::<gtk::Picture>() {
+                return None;
+            }
+            picked = widget.parent();
+        }
+        Some(content.clone())
+    });
+    widget.add_controller(source);
+}
+
+/// A file or picture dragged: to another conversation it is shared there; to another app it is the file itself,
+/// fetched into the cache as the drag starts (or its link, when it is too large to fetch quickly).
+fn drag_file(view: &Rc<ConversationView>, widget: &impl IsA<gtk::Widget>, file: &FileRef) {
+    let source = gtk::DragSource::builder().actions(gdk::DragAction::COPY).build();
+    let (view, file) = (Rc::downgrade(view), file.clone());
+    source.connect_prepare(move |_, _, _| {
+        let view = view.upgrade()?;
+        let passed = Passed::File { from: view.token.clone(), path: file.path.clone(), name: file.name.clone() };
+        let mut providers = vec![gdk::ContentProvider::for_bytes(PASSED_MIME, &glib::Bytes::from_owned(passed.encode().into_bytes()))];
+        if file.size.unwrap_or(0) <= DRAG_FETCH_LIMIT {
+            let folder = view.store.dragged_folder().join(&file.id);
+            let local = folder.join(&file.name);
+            if !local.exists() {
+                let (client, user, source_path, target) = (view.session.client.clone(), view.own_user().to_string(), file.path.clone(), local.clone());
+                tasks::runtime().spawn(async move {
+                    let _ = tokio::fs::create_dir_all(&folder).await;
+                    let partial = target.with_extension("partial");
+                    if let Ok(mut writer) = tokio::fs::File::create(&partial).await {
+                        if client.download_to(&user, &source_path, &mut writer, |_| {}).await.is_ok() {
+                            let _ = tokio::fs::rename(&partial, &target).await;
+                        }
+                    }
+                });
+            }
+            let list = gdk::FileList::from_array(&[gtk::gio::File::for_path(&local)]);
+            providers.push(gdk::ContentProvider::for_value(&list.to_value()));
+        } else if let Some(link) = &file.link {
+            providers.push(gdk::ContentProvider::for_value(&link.to_value()));
+        }
+        Some(gdk::ContentProvider::new_union(&providers))
+    });
+    widget.add_controller(source);
+}
+
+/// A link dragged out: its address, as a link and as text.
+fn drag_link(widget: &impl IsA<gtk::Widget>, url: &str) {
+    let content = gdk::ContentProvider::new_union(&[
+        gdk::ContentProvider::for_bytes("text/uri-list", &glib::Bytes::from_owned(format!("{url}\r\n").into_bytes())),
+        gdk::ContentProvider::for_value(&url.to_value()),
+    ]);
+    widget.add_controller(gtk::DragSource::builder().actions(gdk::DragAction::COPY).content(&content).build());
+}
+
 /// This many system messages in a row, or more, fold into one line.
 const SYSTEM_RUN: usize = 3;
 
@@ -460,6 +570,9 @@ fn message_row(view: &Rc<ConversationView>, message: &Message, grouped: bool, ow
         foot.append(&gtk::Image::builder().icon_name("object-select-symbolic").pixel_size(12).tooltip_text("Read").css_classes(["message-time"]).build());
     }
     bubble.append(&foot);
+    if !message.is_deleted() {
+        drag_message(view, &bubble, message);
+    }
     column.append(&bubble);
     if !message.reactions.is_empty() {
         let reactions = gtk::Box::builder().spacing(4).halign(side).build();
@@ -571,6 +684,7 @@ fn picture_tile(view: &Rc<ConversationView>, message_id: i64, file: &FileRef, si
         }
     ));
     picture.add_controller(click);
+    drag_file(view, &picture, file);
     picture.set_cursor_from_name(Some("pointer"));
     sized(&picture, size, size)
 }
@@ -665,6 +779,7 @@ fn file_card(view: &Rc<ConversationView>, message_id: i64, file: &FileRef) -> gt
             }
         ));
         picture.add_controller(click);
+        drag_file(view, &picture, file);
         picture.set_cursor_from_name(Some("pointer"));
         let held = sized(&picture, width, height);
         held.set_halign(gtk::Align::Start);
@@ -687,6 +802,7 @@ fn file_card(view: &Rc<ConversationView>, message_id: i64, file: &FileRef) -> gt
         }
     });
     card.add_controller(click);
+    drag_file(view, &card, file);
     card.set_cursor_from_name(Some("pointer"));
     card.upcast()
 }
@@ -732,6 +848,7 @@ pub fn fill_preview(view: &Rc<ConversationView>, slot: &gtk::Box, preview: &Link
     let click = gtk::GestureClick::new();
     click.connect_released(move |_, _, _, _| util::open_uri(&url));
     card.add_controller(click);
+    drag_link(&card, &preview.url);
     card.set_cursor_from_name(Some("pointer"));
     slot.append(&card);
     // The card is the whole message: it fills the bubble.

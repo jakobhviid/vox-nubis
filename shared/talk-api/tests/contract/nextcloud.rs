@@ -218,3 +218,30 @@ async fn a_login_flow_polls_not_yet_until_the_person_signs_in() {
     assert!(flow.login.contains("/login/v2/flow/"), "{}", flow.login);
     assert!(anonymous.login_flow_poll(&flow.poll).await.unwrap().is_none());
 }
+
+#[tokio::test]
+#[ignore]
+async fn a_file_received_is_passed_on_to_another_conversation() {
+    let (alice, bob) = (client("alice"), client("bob"));
+    let from = group_with(&alice, "Passed from", &["bob"]).await;
+    let to = group_with(&alice, "Passed to", &["carol"]).await;
+    // Bob shares a file with the first conversation; it arrives in Alice's files.
+    let name = format!("passed-{}.txt", reference());
+    let target = AttachTarget { user_id: &env("NC_BOB_USER"), token: &from, folder: "Talk", conversation_subfolders: false };
+    bob.attach_file(&target, &name, b"passed on".to_vec(), &AttachmentMeta { reference_id: reference(), ..Default::default() }).await.unwrap();
+    let mut path = None;
+    for _ in 0..10 {
+        let page = alice.history(&from, None, 20).await.unwrap();
+        path = page.messages.iter().flat_map(|message| message.files()).find(|file| file.name == name).map(|file| file.path);
+        if path.is_some() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(300)).await;
+    }
+    let path = path.expect("the file arrived");
+    alice.share_existing_file(&to, &path, &AttachmentMeta { reference_id: reference(), ..Default::default() }).await.unwrap();
+    let page = alice.history(&to, None, 20).await.unwrap();
+    assert!(page.messages.iter().flat_map(|message| message.files()).any(|file| file.name == name), "shared into the other conversation");
+    alice.delete_conversation(&from).await.unwrap();
+    alice.delete_conversation(&to).await.unwrap();
+}

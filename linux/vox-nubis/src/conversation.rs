@@ -610,22 +610,17 @@ impl ConversationView {
         self.root.set_content(Some(&column));
         self.show_pin(conversation.pinned_to_show());
 
-        // Files dropped on the conversation are attached.
-        let drop = gtk::DropTarget::new(gdk::FileList::static_type(), gdk::DragAction::COPY);
+        // Dropped on the conversation (ROADMAP.md, "Drag and drop"): files are sent; a link, or text, goes into the
+        // composer, never as a file; a picture dragged as image data (no file) is sent as a picture. Text dropped on
+        // the composer itself is GTK's text view's to insert where it lands.
+        let drop = gtk::DropTarget::new(glib::Type::INVALID, gdk::DragAction::COPY);
+        drop.set_types(&[gdk::FileList::static_type(), gdk::Texture::static_type(), glib::Type::STRING]);
         drop.connect_drop(glib::clone!(
             #[weak(rename_to = this)]
             self,
             #[upgrade_or]
             false,
-            move |_, value, _, _| {
-                let Ok(files) = value.get::<gdk::FileList>() else { return false };
-                for file in files.files() {
-                    if let Some(path) = file.path() {
-                        this.send_file(path);
-                    }
-                }
-                true
-            }
+            move |_, value, _, _| this.take_drop(value)
         ));
         self.root.add_controller(drop);
     }
@@ -1110,6 +1105,52 @@ impl ConversationView {
                 }
             }
         ));
+    }
+
+    /// What was dropped on the conversation, or on its row in the sidebar: files sent, links and text into the
+    /// composer, image data sent as a picture. Whether anything was taken.
+    pub fn take_drop(self: &Rc<Self>, value: &glib::Value) -> bool {
+        if let Ok(files) = value.get::<gdk::FileList>() {
+            let mut taken = false;
+            for file in files.files() {
+                match file.path() {
+                    Some(path) => self.send_file(path),
+                    // A web address (a browser's link) is a link, not a file.
+                    None => self.insert_into_composer(&file.uri()),
+                }
+                taken = true;
+            }
+            return taken;
+        }
+        if let Ok(texture) = value.get::<gdk::Texture>() {
+            let folder = self.store.outgoing_folder().join(format!("dropped-{}", vox_core::now_seconds()));
+            let path = folder.join("Picture.png");
+            let written = std::fs::create_dir_all(&folder).is_ok() && texture.save_to_png(&path).is_ok();
+            if written {
+                self.send_file(path);
+            } else {
+                self.toast("The dropped picture cannot be sent");
+            }
+            return written;
+        }
+        if let Ok(text) = value.get::<String>() {
+            let text = text.trim();
+            if !text.is_empty() {
+                self.insert_into_composer(text);
+                return true;
+            }
+        }
+        false
+    }
+
+    /// Text put into the composer at its cursor, with a space before it when it would run on from a word.
+    fn insert_into_composer(&self, text: &str) {
+        let buffer = self.composer.buffer();
+        let cursor = buffer.iter_at_mark(&buffer.get_insert());
+        let mut before = cursor;
+        let joins = before.backward_char() && !before.char().is_whitespace();
+        buffer.insert_at_cursor(&if joins { format!(" {text}") } else { text.to_string() });
+        self.composer.grab_focus();
     }
 
     fn send_file(self: &Rc<Self>, path: std::path::PathBuf) {

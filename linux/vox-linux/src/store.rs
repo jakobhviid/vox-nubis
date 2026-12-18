@@ -142,6 +142,11 @@ impl Store {
         self.cache.join("outgoing")
     }
 
+    /// Where files dragged out of a conversation are fetched to, for the app they are dropped on to copy.
+    pub fn dragged_folder(&self) -> PathBuf {
+        self.cache.join("dragged")
+    }
+
     pub fn cached_messages(&self, account: &str, token: &str) -> Vec<vox_core::talk_api::chat::Message> {
         Self::read(&self.file_under(&self.cache, "timeline", account, token)).unwrap_or_default()
     }
