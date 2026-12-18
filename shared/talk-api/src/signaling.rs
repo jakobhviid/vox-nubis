@@ -20,6 +20,16 @@ use std::time::Duration;
 
 const V3: &str = "ocs/v2.php/apps/spreed/api/v3";
 
+/// The call's recording status (the conversation's `callRecording`, and the HPB's `recording` message).
+pub mod recording {
+    pub const NONE: u8 = 0;
+    pub const VIDEO: u8 = 1;
+    pub const AUDIO: u8 = 2;
+    pub const STARTING_VIDEO: u8 = 3;
+    pub const STARTING_AUDIO: u8 = 4;
+    pub const FAILED: u8 = 5;
+}
+
 /// In-call flags.
 pub mod flags {
     pub const DISCONNECTED: u8 = 0;
@@ -73,11 +83,24 @@ impl Client {
     }
 
     /// Joins the call with media flags ([`flags`]). `silent` starts it without notifying the others.
-    pub async fn join_call(&self, token: &str, call_flags: u8, silent: bool) -> Result<()> {
-        let request = self
-            .request(reqwest::Method::POST, &format!("{V4}/call/{token}"))?
-            .json(&serde_json::json!({ "flags": call_flags, "silent": silent }));
+    /// `recording_consent` says the person agreed to being recorded, where the conversation asks for it
+    /// ([`Conversation::needs_recording_consent`]); Talk answers 400 to a join without it there.
+    pub async fn join_call(&self, token: &str, call_flags: u8, silent: bool, recording_consent: bool) -> Result<()> {
+        let mut body = serde_json::json!({ "flags": call_flags, "silent": silent });
+        if recording_consent {
+            body["recordingConsent"] = serde_json::Value::Bool(true);
+        }
+        let request = self.request(reqwest::Method::POST, &format!("{V4}/call/{token}"))?.json(&body);
         ocs::send::<serde_json::Value>(request, "joining the call").await.map(|_| ())
+    }
+
+    /// Turns live transcription on or off for this participant (capability `config => call => live-transcription`).
+    /// Talk's transcription service then sends this session `transcript` messages over the HPB; it is per
+    /// participant, so others turning it on does not send them here.
+    pub async fn set_live_transcription(&self, token: &str, on: bool) -> Result<()> {
+        let method = if on { reqwest::Method::POST } else { reqwest::Method::DELETE };
+        let request = self.request(method, &format!("ocs/v2.php/apps/spreed/api/v1/live-transcription/{token}"))?;
+        ocs::send::<serde_json::Value>(request, "live transcription").await.map(|_| ())
     }
 
     /// Changes what this participant sends in the call (audio, video).
@@ -361,6 +384,85 @@ pub enum Signal {
 pub const ROOM_VIDEO: &str = "video";
 pub const ROOM_SCREEN: &str = "screen";
 
+/// The label of the data channel on which participants tell what they are doing (Talk's web client): microphone
+/// and camera on and off, speaking, and the name. Screen connections have none.
+pub const STATUS_CHANNEL: &str = "status";
+
+/// A message on the `status` data channel, JSON `{"type": ..., "payload": ...}`. Talk's web client sends them on
+/// each peer connection in a mesh, and on its publisher connection with the media server, which hands them to
+/// every subscriber. Speaking travels only here; the rest also goes as signaling (`mute`, `unmute`,
+/// `nickChanged`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum StatusMessage {
+    AudioOn,
+    AudioOff,
+    VideoOn,
+    VideoOff,
+    Speaking,
+    StoppedSpeaking,
+    /// The name: the payload is the name alone for a guest, `{"name", "userid"}` for a user.
+    NickChanged { name: String, user_id: Option<String> },
+}
+
+impl StatusMessage {
+    /// Reads one message; `None` for anything else (ignored, as Talk's web client does).
+    pub fn parse(text: &str) -> Option<Self> {
+        let value: serde_json::Value = serde_json::from_str(text).ok()?;
+        Some(match value.get("type")?.as_str()? {
+            "audioOn" => Self::AudioOn,
+            "audioOff" => Self::AudioOff,
+            "videoOn" => Self::VideoOn,
+            "videoOff" => Self::VideoOff,
+            "speaking" => Self::Speaking,
+            "stoppedSpeaking" => Self::StoppedSpeaking,
+            "nickChanged" => match value.get("payload")? {
+                serde_json::Value::String(name) => Self::NickChanged { name: name.clone(), user_id: None },
+                payload => Self::NickChanged {
+                    name: payload.get("name")?.as_str()?.to_string(),
+                    user_id: payload.get("userid").and_then(|user| user.as_str()).map(str::to_string),
+                },
+            },
+            _ => return None,
+        })
+    }
+
+    /// The message's `type`.
+    pub fn kind(&self) -> &'static str {
+        match self {
+            Self::AudioOn => "audioOn",
+            Self::AudioOff => "audioOff",
+            Self::VideoOn => "videoOn",
+            Self::VideoOff => "videoOff",
+            Self::Speaking => "speaking",
+            Self::StoppedSpeaking => "stoppedSpeaking",
+            Self::NickChanged { .. } => "nickChanged",
+        }
+    }
+
+    pub fn to_json(&self) -> String {
+        match self {
+            Self::NickChanged { name, user_id } => {
+                let payload = match user_id {
+                    Some(user_id) => serde_json::json!({ "name": name, "userid": user_id }),
+                    None => serde_json::Value::String(name.clone()),
+                };
+                serde_json::json!({ "type": self.kind(), "payload": payload }).to_string()
+            }
+            _ => serde_json::json!({ "type": self.kind() }).to_string(),
+        }
+    }
+
+    /// The microphone's (`audio_on`) or the camera's state as a message.
+    pub fn media(audio: bool, on: bool) -> Self {
+        match (audio, on) {
+            (true, true) => Self::AudioOn,
+            (true, false) => Self::AudioOff,
+            (false, true) => Self::VideoOn,
+            (false, false) => Self::VideoOff,
+        }
+    }
+}
+
 impl PeerMessage {
     fn to_peer(to: &str, kind: &str, room_type: Option<&str>, sid: Option<&str>, payload: Option<serde_json::Value>) -> Self {
         PeerMessage {
@@ -514,6 +616,19 @@ mod tests {
         let unknown: PeerMessage = serde_json::from_str(r#"{"type":"somethingNew","payload":1}"#).unwrap();
         assert_eq!(unknown.signal(), Signal::Other);
         assert_eq!(PeerMessage::typing("b", true).signal(), Signal::StartedTyping);
+    }
+
+    #[test]
+    fn status_messages_read_and_write_as_talks_web_client_does() {
+        assert_eq!(StatusMessage::parse(r#"{"type":"speaking"}"#), Some(StatusMessage::Speaking));
+        assert_eq!(StatusMessage::parse(r#"{"type":"audioOff","payload":null}"#), Some(StatusMessage::AudioOff));
+        assert_eq!(StatusMessage::parse(r#"{"type":"nickChanged","payload":"Guest"}"#), Some(StatusMessage::NickChanged { name: "Guest".into(), user_id: None }));
+        let user = StatusMessage::parse(r#"{"type":"nickChanged","payload":{"name":"Bob","userid":"bob"}}"#).unwrap();
+        assert_eq!(user, StatusMessage::NickChanged { name: "Bob".into(), user_id: Some("bob".into()) });
+        assert_eq!(StatusMessage::parse(&user.to_json()), Some(user));
+        assert_eq!(StatusMessage::Speaking.to_json(), r#"{"type":"speaking"}"#);
+        assert_eq!(StatusMessage::parse(r#"{"type":"somethingNew"}"#), None);
+        assert_eq!(StatusMessage::parse("not json"), None);
     }
 
     #[test]

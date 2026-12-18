@@ -2,6 +2,9 @@
 //!
 //! The call itself is `vox-call`'s; the microphone, speakers and camera are GStreamer's (`vox_linux::media`), on a
 //! thread of their own that moves 10 ms frames between them and the call, so the window never carries audio.
+//!
+//! Where the conversation asks for recording consent, the window asks first ("This call may be recorded") and
+//! joins only once the person agrees.
 
 use crate::tasks;
 use crate::window::{Session, Window};
@@ -25,6 +28,9 @@ struct Tile {
     name: gtk::Label,
     muted: gtk::Image,
     hand: gtk::Label,
+    /// Whether their camera is on, as they tell: off, the avatar shows, whatever frames still come (a camera
+    /// turned off in Talk's web client still sends a black one about every second).
+    camera_on: std::cell::Cell<bool>,
 }
 
 pub struct CallWindow {
@@ -47,6 +53,13 @@ pub struct CallWindow {
     /// The main window and the call's conversation, to follow a move to another call (breakout rooms).
     parent: std::rc::Weak<Window>,
     token: String,
+    /// The header's recording indicator, shown while the call is recorded.
+    recording: gtk::Label,
+    /// The last line of live transcription, when it is on.
+    caption: gtk::Label,
+    transcription_button: gtk::ToggleButton,
+    /// This client's session in the call, to name its own lines of transcription.
+    own_session: RefCell<String>,
 }
 
 fn processing(name: &str) -> Processing {
@@ -80,7 +93,18 @@ fn tile(name: &str, avatar_name: &str) -> Tile {
     frame.set_overflow(gtk::Overflow::Hidden);
     frame.append(&overlay);
     overlay.set_hexpand(true);
-    Tile { frame, picture, avatar, name: label, muted, hand }
+    Tile { frame, picture, avatar, name: label, muted, hand, camera_on: std::cell::Cell::new(true) }
+}
+
+/// What the header says of the call's recording (`talk_api::signaling::recording`), if anything.
+fn recording_label(status: u8) -> Option<&'static str> {
+    use vox_core::talk_api::signaling::recording;
+    match status {
+        recording::VIDEO | recording::AUDIO => Some("Recording"),
+        recording::STARTING_VIDEO | recording::STARTING_AUDIO => Some("Recording Soon"),
+        recording::FAILED => Some("Recording Failed"),
+        _ => None,
+    }
 }
 
 impl CallWindow {
@@ -110,9 +134,49 @@ impl CallWindow {
             connected_at: std::cell::Cell::new(None),
             parent: Rc::downgrade(parent),
             token: conversation.token.clone(),
+            recording: gtk::Label::builder().label("Recording").css_classes(["recording-indicator"]).tooltip_text("This call is being recorded").visible(false).build(),
+            caption: gtk::Label::builder().wrap(true).justify(gtk::Justification::Center).margin_start(12).margin_end(12).visible(false).build(),
+            transcription_button: gtk::ToggleButton::builder().icon_name("media-view-subtitles-symbolic").tooltip_text("Live Transcription").css_classes(["circular"]).build(),
+            own_session: RefCell::new(String::new()),
         });
-        this.build(video);
+        let talk = session.talk();
+        this.build(video, talk.config.pointer("/call/live-transcription").and_then(|value| value.as_bool()).unwrap_or(false));
         this.window.present();
+        let consent_setting = talk.config.pointer("/call/recording-consent").and_then(|value| value.as_u64()).unwrap_or(0);
+        if talk.has("recording-consent") && conversation.needs_recording_consent(consent_setting) {
+            this.status.set_label("Waiting for your consent");
+            let dialog = adw::AlertDialog::new(
+                Some("This call may be recorded"),
+                Some("Moderators can record this conversation's calls. Join only if you agree to being recorded."),
+            );
+            dialog.add_responses(&[("cancel", "Cancel"), ("join", "Agree and Join")]);
+            dialog.set_response_appearance("join", adw::ResponseAppearance::Suggested);
+            dialog.set_default_response(Some("join"));
+            dialog.set_close_response("cancel");
+            dialog.connect_response(None, glib::clone!(
+                #[weak]
+                this,
+                #[weak]
+                parent,
+                move |_, response| {
+                    if response == "join" {
+                        this.join(&parent, session.clone(), &conversation, video, true);
+                    } else {
+                        this.window.close();
+                    }
+                }
+            ));
+            dialog.present(Some(&this.window));
+        } else {
+            this.join(parent, session, &conversation, video, false);
+        }
+        this
+    }
+
+    /// Joins the call, with `recording_consent` where the person agreed to being recorded.
+    fn join(self: &Rc<Self>, parent: &Rc<Window>, session: Session, conversation: &Conversation, video: bool, recording_consent: bool) {
+        let this = self.clone();
+        this.status.set_label("Joining…");
         let settings = parent.store.settings();
         let chosen = |name: &str| (!name.is_empty()).then(|| name.to_string());
         let devices = (chosen(&settings.microphone), chosen(&settings.speakers), chosen(&settings.camera));
@@ -122,6 +186,7 @@ impl CallWindow {
             nick: session.account.display_name.clone(),
             silent: false,
             processing: processing(&settings.noise_suppression),
+            recording_consent,
             ..Default::default()
         };
         // A Nextcloud session of the call's own (talk-api, `Client::fresh_session`).
@@ -164,7 +229,6 @@ impl CallWindow {
                 this.on_event(event);
             }
         });
-        this
     }
 
     pub fn is_open(&self) -> bool {
@@ -195,7 +259,7 @@ impl CallWindow {
         }
     }
 
-    fn build(self: &Rc<Self>, video: bool) {
+    fn build(self: &Rc<Self>, video: bool, live_transcription: bool) {
         let mute = self.mute_button.clone();
         mute.connect_toggled(glib::clone!(
             #[weak(rename_to = this)]
@@ -262,6 +326,20 @@ impl CallWindow {
             reactions.append(&button);
         }
         let react = gtk::MenuButton::builder().icon_name("face-smile-symbolic").tooltip_text("React").popover(&gtk::Popover::builder().child(&reactions).build()).css_classes(["circular"]).build();
+        let transcription = self.transcription_button.clone();
+        transcription.set_visible(live_transcription);
+        transcription.connect_toggled(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |button| {
+                if let Some(call) = this.call.borrow().as_ref() {
+                    call.set_live_transcription(button.is_active());
+                }
+                if !button.is_active() {
+                    this.caption.set_visible(false);
+                }
+            }
+        ));
         let leave = gtk::Button::builder().icon_name("call-stop-symbolic").tooltip_text("Leave Call").css_classes(["circular", "destructive-action"]).build();
         leave.connect_clicked(glib::clone!(
             #[weak(rename_to = this)]
@@ -269,17 +347,20 @@ impl CallWindow {
             move |_| this.window.close()
         ));
         let controls = gtk::Box::builder().spacing(12).halign(gtk::Align::Center).margin_top(12).margin_bottom(12).build();
-        for control in [mute.upcast_ref::<gtk::Widget>(), camera.upcast_ref(), share.upcast_ref(), hand.upcast_ref(), react.upcast_ref(), leave.upcast_ref()] {
+        for control in [mute.upcast_ref::<gtk::Widget>(), camera.upcast_ref(), share.upcast_ref(), hand.upcast_ref(), react.upcast_ref(), transcription.upcast_ref(), leave.upcast_ref()] {
             control.set_size_request(48, 48);
             controls.append(control);
         }
         let column = gtk::Box::new(gtk::Orientation::Vertical, 0);
         let scrolled = gtk::ScrolledWindow::builder().child(&self.grid).vexpand(true).build();
         column.append(&scrolled);
+        column.append(&self.caption);
         column.append(&self.status);
         column.append(&controls);
         let view = adw::ToolbarView::new();
-        view.add_top_bar(&adw::HeaderBar::builder().title_widget(&self.title).build());
+        let header = adw::HeaderBar::builder().title_widget(&self.title).build();
+        header.pack_start(&self.recording);
+        view.add_top_bar(&header);
         view.set_content(Some(&column));
         self.window.set_content(Some(&view));
         glib::timeout_add_seconds_local(1, glib::clone!(
@@ -467,7 +548,40 @@ impl CallWindow {
 
     fn on_event(self: &Rc<Self>, event: CallEvent) {
         match event {
-            CallEvent::Joined { .. } => self.status.set_label("Waiting for others to join"),
+            CallEvent::Joined { session_id, .. } => {
+                *self.own_session.borrow_mut() = session_id;
+                if self.tiles.borrow().is_empty() {
+                    self.status.set_label("Waiting for others to join");
+                }
+            }
+            CallEvent::Reconnecting => {
+                self.status.set_label("Reconnecting…");
+                self.title.set_subtitle("Reconnecting");
+            }
+            CallEvent::Reconnected { .. } => self.status.set_label(""),
+            CallEvent::Recording { status } => {
+                self.recording.set_visible(recording_label(status).is_some());
+                if let Some(label) = recording_label(status) {
+                    self.recording.set_label(label);
+                }
+            }
+            CallEvent::LiveTranscription(on) => {
+                if self.transcription_button.is_active() != on {
+                    self.transcription_button.set_active(on);
+                }
+            }
+            CallEvent::Transcript { speaker, text, .. } => {
+                if self.transcription_button.is_active() {
+                    let tiles = self.tiles.borrow();
+                    let name = match tiles.get(&speaker) {
+                        Some(tile) => tile.name.label().to_string(),
+                        None if *self.own_session.borrow() == speaker => "You".to_string(),
+                        None => String::new(),
+                    };
+                    self.caption.set_label(&if name.is_empty() { text } else { format!("{name}: {text}") });
+                    self.caption.set_visible(true);
+                }
+            }
             CallEvent::Participants(participants) => self.update_tiles(participants),
             CallEvent::Connected(_) => {
                 self.status.set_label("");
@@ -542,11 +656,16 @@ impl CallWindow {
             });
             tile.name.set_label(&name);
             tile.avatar.set_text(Some(&name));
-            tile.muted.set_visible(!participant.state.audio_on);
+            tile.muted.set_visible(!participant.microphone_on());
             tile.hand.set_visible(participant.state.hand_raised);
-            if !participant.state.video_on {
+            tile.camera_on.set(participant.camera_on());
+            if !participant.camera_on() {
                 tile.picture.set_visible(false);
                 tile.avatar.set_visible(true);
+            }
+            // Muted, they do not speak, whatever the last word was.
+            if !participant.microphone_on() {
+                tile.frame.remove_css_class("speaking");
             }
         }
     }
@@ -569,6 +688,9 @@ impl CallWindow {
         }
         let tiles = self.tiles.borrow();
         let Some(tile) = tiles.get(&tile_key) else { return };
+        if !tile.camera_on.get() {
+            return;
+        }
         let rgb = vox_linux::media::i420_to_rgb(frame.width, frame.height, &frame.data);
         tile.picture.set_paintable(Some(&crate::util::rgb_texture(frame.width, frame.height, rgb)));
         tile.picture.set_visible(true);

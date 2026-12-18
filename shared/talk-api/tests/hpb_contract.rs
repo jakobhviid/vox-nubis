@@ -60,6 +60,37 @@ async fn two_sessions_see_each_other_and_typing_arrives() {
     assert!(typing, "bob's typing reached alice");
 }
 
+/// A connection dropped without a goodbye: the session is resumed on a new one, still in its room, and a message
+/// sent to it while it was away arrives.
+#[tokio::test]
+#[ignore]
+async fn a_dropped_connection_resumes_its_session() {
+    let token = env("NC_ROOM_GROUP");
+    let (alice, bob) = (client("alice"), client("bob"));
+    let settings = alice.signaling_settings(&token).await.unwrap();
+    let alice_joined = alice.join_conversation(&token, true).await.unwrap();
+    let (alice_session, alice_sender, alice_events) = hpb::connect(&alice, &settings, &token, &alice_joined.session_id).await.unwrap();
+    let bob_settings = bob.signaling_settings(&token).await.unwrap();
+    let bob_joined = bob.join_conversation(&token, true).await.unwrap();
+    let (_, bob_sender, _bob_events) = hpb::connect(&bob, &bob_settings, &token, &bob_joined.session_id).await.unwrap();
+
+    drop((alice_sender, alice_events));
+    tokio::time::sleep(Duration::from_secs(1)).await;
+    bob_sender.send(&PeerMessage::typing(&alice_session.session_id, true)).await.unwrap();
+    let (alice_sender, mut alice_events) = hpb::resume(&alice, &settings, &alice_session).await.unwrap().expect("the HPB kept the session");
+    let mut typing = false;
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
+    while tokio::time::Instant::now() < deadline && !typing {
+        let Ok(Ok(event)) = tokio::time::timeout(Duration::from_secs(1), alice_events.next()).await else { continue };
+        typing |= matches!(event, HpbEvent::Message { message, .. } if message.signal() == Signal::StartedTyping);
+    }
+    let _ = alice_sender.bye().await;
+    let _ = bob_sender.bye().await;
+    let _ = alice.leave_conversation(&token).await;
+    let _ = bob.leave_conversation(&token).await;
+    assert!(typing, "the message sent while alice was away arrived after the resume");
+}
+
 /// The next `switchto` on a connection, within a deadline; other events pass.
 async fn next_switch(events: &mut hpb::HpbReceiver) -> Option<String> {
     let deadline = tokio::time::Instant::now() + Duration::from_secs(15);

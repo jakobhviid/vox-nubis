@@ -6,7 +6,7 @@
 # and strongest frequency from WebAudio, frames decoded) and sent.
 #
 #   lab/nextcloud-server/browser-peer.sh [--hpb] join <token> [--user bob] [--seconds 20] [--tone 440 | --audio x.wav]
-#                                        [--video] [--relay any|udp|tcp]
+#                                        [--video] [--relay any|udp|tcp] [--toggle-mute N]
 #   lab/nextcloud-server/browser-peer.sh [--hpb] start <token> [same options]   in the background, until stop; prints
 #                                        the document once it is in the call, and fails if it did not get there
 #   lab/nextcloud-server/browser-peer.sh [--hpb] status [--user bob]            the document so far

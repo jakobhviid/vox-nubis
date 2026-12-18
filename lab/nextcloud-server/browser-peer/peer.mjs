@@ -4,16 +4,17 @@
 // the signaling server.
 //
 //   node peer.mjs --url URL --user USER --token TOKEN [--seconds N] [--tone HZ | --audio FILE] [--video]
-//                 [--relay any|udp|tcp] [--status FILE] [--screenshot FILE]
+//                 [--relay any|udp|tcp] [--toggle-mute N] [--status FILE] [--screenshot FILE]
 //
 // The password comes from PEER_PASSWORD. --seconds 0 stays until SIGTERM (at most --max-seconds, default 3600).
 // --relay forces the TURN server (iceTransportPolicy relay), and udp or tcp keeps only TURN URLs of that transport.
-// Progress goes to stderr; with --status the current document is also written to FILE every second.
+// --toggle-mute N mutes and unmutes the microphone every N seconds (Talk's own button). Progress goes to stderr; with
+// --status the current document is also written to FILE every second.
 
 import fs from 'node:fs';
 import puppeteer from 'puppeteer-core';
 
-const options = { seconds: 20, maxSeconds: 3600, tone: 440, video: false, relay: '' };
+const options = { seconds: 20, maxSeconds: 3600, tone: 440, video: false, relay: '', toggleMute: 0 };
 const argv = process.argv.slice(2);
 for (let index = 0; index < argv.length; index++) {
   const flag = argv[index];
@@ -28,6 +29,7 @@ for (let index = 0; index < argv.length; index++) {
     case '--audio': options.audio = value(); break;
     case '--video': options.video = true; break;
     case '--relay': options.relay = value(); break;
+    case '--toggle-mute': options.toggleMute = Number(value()); break;
     case '--status': options.status = value(); break;
     case '--screenshot': options.screenshot = value(); break;
     default: console.error(`unknown argument ${flag}`); process.exit(2);
@@ -90,9 +92,12 @@ const report = {
   media: { audio: options.audio ? 'file' : `tone ${options.tone} Hz`, video: options.video },
   iceServers: [],
   peerConnections: [],
-  audio: { received: false, packets: 0, bytes: 0, level: 0, energy: 0, frequencyHz: null },
+  audio: { received: false, packets: 0, bytes: 0, level: 0, recentLevel: 0, liveLevel: 0, energy: 0, frequencyHz: null },
   video: { received: false, packets: 0, bytes: 0, framesDecoded: 0, maxFramesPerSecond: 0, width: null, height: null },
   sent: { audio: false, video: false, audioPackets: 0, videoPackets: 0, audioBytes: 0, videoBytes: 0 },
+  muteToggles: 0,
+  dataChannel: { received: {} },
+  remoteState: {},
   errors: [],
 };
 function writeStatus() {
@@ -130,6 +135,52 @@ function pageHook(relay) {
   window.RTCPeerConnection = Hooked;
   window.webkitRTCPeerConnection = Hooked;
 
+  // Every message received on a data channel, counted by its type (the status channel's audioOn, speaking, ...).
+  window.__vox.dataChannel = {};
+  const countMessages = (channel) => channel.addEventListener('message', (event) => {
+    try {
+      const type = JSON.parse(event.data).type;
+      window.__vox.dataChannel[type] = (window.__vox.dataChannel[type] || 0) + 1;
+    } catch { /* not JSON */ }
+  });
+  const originalCreate = Original.prototype.createDataChannel;
+  Original.prototype.createDataChannel = function (...args) {
+    const channel = originalCreate.apply(this, args);
+    countMessages(channel);
+    return channel;
+  };
+  const originalAdd = Original.prototype.addEventListener;
+  Original.prototype.addEventListener = function (type, listener, ...rest) {
+    if (type === 'datachannel' && !this.__voxCounting) {
+      this.__voxCounting = true;
+      originalAdd.call(this, 'datachannel', (event) => countMessages(event.channel));
+    }
+    return originalAdd.call(this, type, listener, ...rest);
+  };
+
+  // What Talk shows of each remote participant, sampled every 200 ms: muted (the tile's "Muted" indicator),
+  // speaking (the name lit), camera (the video indicator); each state seen and how often it changed.
+  window.__vox.remote = {};
+  window.__voxWatch = () => {
+    if (window.__vox.watching) return;
+    window.__vox.watching = setInterval(() => {
+      for (const tile of document.querySelectorAll('.video-container[id^="container_"][id$="_video_incoming"]')) {
+        const peer = tile.id.slice('container_'.length, -'_video_incoming'.length);
+        const now = {
+          muted: !!tile.querySelector('.audioIndicator[title="Muted"]'),
+          speaking: !!tile.querySelector('.participant-name--active') || tile.classList.contains('speaking'),
+          video: !!tile.querySelector('.videoIndicator'),
+        };
+        const entry = window.__vox.remote[peer] || (window.__vox.remote[peer] = { now, seen: {}, changes: {} });
+        for (const [key, value] of Object.entries(now)) {
+          entry.seen[key] = [...new Set([...(entry.seen[key] || []), value])];
+          if (entry.now[key] !== value) entry.changes[key] = (entry.changes[key] || 0) + 1;
+        }
+        entry.now = now;
+      }
+    }, 200);
+  };
+
   // Level (RMS of the waveform, 0 to 1) and the strongest frequency of each remote audio track.
   window.__voxAnalyse = () => {
     const vox = window.__vox;
@@ -157,8 +208,11 @@ function pageHook(relay) {
         entry.frequency = Math.round(peak * vox.context.sampleRate / entry.analyser.fftSize);
       }
       entry.level = Math.max(entry.level, level);
+      // The loudest over the last 3 s, for what is heard now (after a reconnection, say).
+      entry.recent = (entry.recent || []).filter(([time]) => Date.now() - time < 3000);
+      entry.recent.push([Date.now(), level]);
     }
-    return [...vox.analysers.values()].map(({ level, frequency }) => ({ level, frequency }));
+    return [...vox.analysers.values()].map(({ level, frequency, recent }) => ({ level, frequency, recentLevel: Math.max(0, ...recent.map(([, value]) => value)) }));
   };
 
   window.__voxStats = async () => {
@@ -237,7 +291,7 @@ async function summarise(page) {
   const connections = await page.evaluate(() => window.__voxStats());
   const analysed = await page.evaluate(() => window.__voxAnalyse());
   report.iceServers = await page.evaluate(() => window.__vox.iceServers);
-  const audio = { received: false, packets: 0, bytes: 0, level: 0, energy: 0, frequencyHz: null };
+  const audio = { received: false, packets: 0, bytes: 0, level: 0, recentLevel: 0, liveLevel: 0, energy: 0, frequencyHz: null };
   const video = { received: false, packets: 0, bytes: 0, framesDecoded: 0, width: null, height: null };
   const sent = { audio: false, video: false, audioPackets: 0, videoPackets: 0, audioBytes: 0, videoBytes: 0 };
   for (const connection of connections) {
@@ -247,6 +301,8 @@ async function summarise(page) {
       if (inbound.kind === 'audio') {
         audio.packets += inbound.packets; audio.bytes += inbound.bytes; audio.energy += inbound.energy;
         audio.level = Math.max(audio.level, inbound.audioLevel);
+        // The level getStats reports now, on connections still up: what is heard at this moment.
+        if (connection.connectionState === 'connected') audio.liveLevel = Math.max(audio.liveLevel, inbound.audioLevel);
       } else if (inbound.kind === 'video') {
         video.packets += inbound.packets; video.bytes += inbound.bytes; video.framesDecoded += inbound.framesDecoded;
         if (inbound.width) { video.width = inbound.width; video.height = inbound.height; }
@@ -261,6 +317,8 @@ async function summarise(page) {
   if (loudest) audio.frequencyHz = loudest.frequency;
   audio.level = Math.max(audio.level, ...analysed.map((entry) => entry.level), 0);
   audio.level = Math.round(audio.level * 1000) / 1000;
+  audio.liveLevel = Math.round(audio.liveLevel * 1000) / 1000;
+  audio.recentLevel = Math.round(Math.max(0, ...analysed.map((entry) => entry.recentLevel)) * 1000) / 1000;
   audio.energy = Math.round(audio.energy * 1000) / 1000;
   audio.received = audio.packets > 0 && audio.level > 0.01;
   // A camera turned off still sends black frames, about one a second: received means real video, the best frame rate
@@ -276,6 +334,8 @@ async function summarise(page) {
   report.audio = audio;
   report.video = video;
   report.sent = sent;
+  report.dataChannel = { received: await page.evaluate(() => window.__vox.dataChannel) };
+  report.remoteState = await page.evaluate(() => window.__vox.remote);
   report.peerConnections = connections.map(({ connectionState, iceConnectionState, pair, inbound, outbound }) => ({
     connectionState, iceConnectionState,
     selectedPair: pair,
@@ -390,11 +450,18 @@ try {
   // participant's tile has a "Disable video" of its own, which stops receiving their video.
   const toggled = await clickButton(page, [options.video ? 'Enable video (V)' : 'Disable video (V)']);
   if (toggled) log(`clicked "${toggled}"`);
+  await page.evaluate(() => window.__voxWatch());
 
   const inCall = Date.now();
   const limit = (options.seconds > 0 ? options.seconds : options.maxSeconds) * 1000;
+  let lastToggle = Date.now();
   while (Date.now() - inCall < limit && !stopping) {
     await sleep(1000);
+    if (options.toggleMute > 0 && Date.now() - lastToggle >= options.toggleMute * 1000) {
+      lastToggle = Date.now();
+      const pressed = await clickButton(page, ['Mute audio', 'Unmute audio']);
+      if (pressed) { report.muteToggles += 1; log(`clicked "${pressed}"`); }
+    }
     await summarise(page);
     await callPeers();
     report.inCallSeconds = Math.round((Date.now() - inCall) / 1000);

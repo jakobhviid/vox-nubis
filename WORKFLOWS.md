@@ -65,4 +65,6 @@ cargo test -p vox-call --test call_contract -- --ignored --test-threads=1
 
 The call tests run through the HPB too, with its instance's environment (`lab/nextcloud-server/up.sh --hpb`, then
 `. lab/nextcloud-server/.env.hpb.local`). Vox Nubis against Talk's own web client is
-`lab/nextcloud-server/call-interop.sh [--hpb] [--relay] [--video]`.
+`lab/nextcloud-server/call-interop.sh [--hpb] [--relay] [--video] [--status] [--drop tcp|silent|restart]`: `--status`
+checks each side shows the other's microphone and speaking, `--drop` (HPB) breaks Vox Nubis's signaling connection
+mid-call and checks the call goes on.

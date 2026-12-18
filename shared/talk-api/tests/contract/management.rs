@@ -250,12 +250,12 @@ async fn a_call_rings_until_it_is_answered_elsewhere_or_ends() {
     assert_eq!(alice.ringing(&token).await.unwrap(), Ringing::Missed);
     let caller = bob.fresh_session();
     caller.join_conversation(&token, true).await.unwrap();
-    caller.join_call(&token, flags::IN_CALL | flags::WITH_AUDIO, false).await.unwrap();
+    caller.join_call(&token, flags::IN_CALL | flags::WITH_AUDIO, false, false).await.unwrap();
     assert_eq!(alice.ringing(&token).await.unwrap(), Ringing::Ring);
     // Answered on another of Alice's devices.
     let answering = alice.fresh_session();
     answering.join_conversation(&token, true).await.unwrap();
-    answering.join_call(&token, flags::IN_CALL | flags::WITH_AUDIO, false).await.unwrap();
+    answering.join_call(&token, flags::IN_CALL | flags::WITH_AUDIO, false, false).await.unwrap();
     assert_eq!(alice.ringing(&token).await.unwrap(), Ringing::Stop);
     answering.leave_call(&token, false).await.unwrap();
     caller.leave_call(&token, true).await.unwrap();

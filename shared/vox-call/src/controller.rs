@@ -14,7 +14,7 @@
 //! Screen shares (`roomType` `screen`) are received on connections of their own.
 
 use std::collections::{HashMap, HashSet};
-use talk_api::signaling::{PeerMessage, Signal, SignalingSession, ROOM_SCREEN, ROOM_VIDEO};
+use talk_api::signaling::{PeerMessage, Signal, SignalingSession, StatusMessage, ROOM_SCREEN, ROOM_VIDEO};
 
 /// How long to wait for the other side's offer (mesh) or a requested one (HPB) before acting again.
 pub const OFFER_WAIT_MS: u64 = 10_000;
@@ -94,14 +94,20 @@ struct Peer {
 /// How long an offer may go unanswered before it is made again (a lost offer or answer).
 pub const ANSWER_WAIT_MS: u64 = 20_000;
 
-/// What is known of a participant, beyond their session.
+/// What is known of a participant, beyond their session: what they told, over signaling (`mute`, `unmute`,
+/// `nickChanged`, `raiseHand`) or on the status data channel.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct ParticipantState {
     pub nick: Option<String>,
-    pub audio_on: bool,
-    pub video_on: bool,
+    /// Their microphone on or off; `None` until they tell (their call flags then say whether they joined with one).
+    pub audio_on: Option<bool>,
+    /// Their camera, alike.
+    pub video_on: Option<bool>,
     pub hand_raised: bool,
+    /// Speaking, as they tell on the status channel (off whenever their microphone is).
     pub speaking: bool,
+    /// Whether they told speaking at all: those who do not get it read from the level of their audio.
+    pub tells_speaking: bool,
 }
 
 pub struct Controller {
@@ -435,11 +441,8 @@ impl Controller {
             },
             Signal::Mute(media) | Signal::Unmute(media) => {
                 let on = message.kind == "unmute";
-                let state = self.participants.entry(from).or_default();
-                if media == "audio" {
-                    state.audio_on = on;
-                } else if media == "video" {
-                    state.video_on = on;
+                if media == "audio" || media == "video" {
+                    self.media_state(&from, media == "audio", on);
                 }
                 Vec::new()
             }
@@ -461,6 +464,38 @@ impl Controller {
             }
             _ => Vec::new(),
         }
+    }
+
+    fn media_state(&mut self, session: &str, audio: bool, on: bool) {
+        let state = self.participants.entry(session.to_string()).or_default();
+        if audio {
+            state.audio_on = Some(on);
+            // Talk's web client does the same: a muted microphone does not speak.
+            if !on {
+                state.speaking = false;
+            }
+        } else {
+            state.video_on = Some(on);
+        }
+    }
+
+    /// A message on a participant's status data channel. Answers whether what is known of them changed, and their
+    /// speaking state when that changed.
+    pub fn handle_status(&mut self, session: &str, message: &StatusMessage) -> (bool, Option<bool>) {
+        let before = self.participants.get(session).cloned().unwrap_or_default();
+        match message {
+            StatusMessage::AudioOn | StatusMessage::AudioOff => self.media_state(session, true, *message == StatusMessage::AudioOn),
+            StatusMessage::VideoOn | StatusMessage::VideoOff => self.media_state(session, false, *message == StatusMessage::VideoOn),
+            StatusMessage::Speaking | StatusMessage::StoppedSpeaking => {
+                let state = self.participants.entry(session.to_string()).or_default();
+                state.tells_speaking = true;
+                state.speaking = *message == StatusMessage::Speaking;
+            }
+            StatusMessage::NickChanged { name, .. } => self.participants.entry(session.to_string()).or_default().nick = Some(name.clone()),
+        }
+        let after = self.participants.get(session).cloned().unwrap_or_default();
+        let speaking = (after.speaking != before.speaking).then_some(after.speaking);
+        (after != before, speaking)
     }
 
     /// Makes an offer again on a connection this client offers.
@@ -619,9 +654,25 @@ mod tests {
         controller.handle(&from("a", PeerMessage::media_state("m", "audio", true)), 1);
         controller.handle(&from("a", PeerMessage::raise_hand("m", true, 1)), 1);
         let state = &controller.in_call()[0].1;
-        assert!(state.audio_on && state.hand_raised);
+        assert!(state.audio_on == Some(true) && state.hand_raised);
         controller.handle(&from("a", PeerMessage::media_state("m", "audio", false)), 2);
-        assert!(!controller.in_call()[0].1.audio_on);
+        assert_eq!(controller.in_call()[0].1.audio_on, Some(false));
+    }
+
+    #[test]
+    fn the_status_channel_tells_speaking_and_media() {
+        let mut controller = Controller::new(Mode::MediaServer, "m", true);
+        controller.set_sessions(vec![session("m", AUDIO), session("a", AUDIO)], 0);
+        assert_eq!(controller.in_call()[0].1.audio_on, None, "unknown until told");
+        assert_eq!(controller.handle_status("a", &StatusMessage::AudioOn), (true, None));
+        assert_eq!(controller.handle_status("a", &StatusMessage::Speaking), (true, Some(true)));
+        assert_eq!(controller.handle_status("a", &StatusMessage::Speaking), (false, None), "a repeat changes nothing");
+        // Muting stops the speaking, as Talk's web client shows it.
+        assert_eq!(controller.handle_status("a", &StatusMessage::AudioOff), (true, Some(false)));
+        controller.handle_status("a", &StatusMessage::NickChanged { name: "Ann".into(), user_id: Some("a".into()) });
+        controller.handle_status("a", &StatusMessage::VideoOff);
+        let state = &controller.in_call()[0].1;
+        assert_eq!((state.nick.as_deref(), state.audio_on, state.video_on, state.tells_speaking), (Some("Ann"), Some(false), Some(false), true));
     }
 
     #[test]

@@ -109,13 +109,17 @@ DESIGN.md, "The GNOME interface", has the look; this is the behaviour.
 - **Calls** open in a window of their own, its header counting the call's length from the first connection, with the
   microphone on (and the camera, for a video call). Noise
   suppression is the one chosen in Preferences. Closing the window leaves the call (while
-  joining too), and so does Quit. The camera runs only while it is on.
+  joining too), and so does Quit. The camera runs only while it is on. Where the server asks for recording consent,
+  the window first asks "This call may be recorded" (Agree and Join, or Cancel, which closes it).
 - **Preferences:** the account and Sign Out; notifications on or off; Run in Background (off by default: closing the
   window then hides it, and notifications and calls keep coming until Quit); noise suppression (RNNoise, WebRTC's
   with echo cancellation, or the system's); the microphone, speakers and camera, by name, or the system's default
   (a device that is gone falls back to the default).
-- **In a call,** each participant has a tile (their camera, or their avatar), lit while they speak; a screen share
-  gets a tile of its own beside them. Share Screen asks GNOME which screen or window to share (the ScreenCast
+- **In a call,** each participant has a tile (their camera, or their avatar while their camera is off), lit while
+  they speak (as they tell it), with a muted microphone while theirs is off; a screen share gets a tile of its own
+  beside them. The header says "Recording" while the call is recorded ("Recording Soon" while it starts, "Recording
+  Failed"), and the window says "Reconnecting…" while the HPB connection is taken up again. Where the server has live
+  transcription, Live Transcription turns it on for oneself and shows its latest line above the controls. Share Screen asks GNOME which screen or window to share (the ScreenCast
   portal's own chooser) and sends it scaled to 1280x720; pressing it again, or leaving, stops it.
 - **Breakout rooms** (the conversation menu's Breakout Rooms, for moderators): without rooms, how many (1 to 20)
   and how they are filled (Automatic: spread evenly at random; Manual: the moderator places each person; Free: each
@@ -328,24 +332,39 @@ What every app does in a call, as `vox-call` decides it. The apps' interfaces an
 come (ROADMAP.md, M4).
 
 - **Joining** takes over this account's earlier session in the conversation when Talk reports one (`409`), joins
-  the call with the microphone's flag (and the camera's when it is on), and starts silent when asked.
+  the call with the microphone's flag (and the camera's when it is on), and starts silent when asked. Where the
+  server asks for recording consent, the join says the person agreed (the app asks first).
 - **Who connects:** with the internal signaling, every participant in the call who sends or receives media (the
   larger session id offers; the other offers after 10 s without an offer). With the HPB's media server, one
   connection publishes this client's media and one receives each other publisher (an offer requested every 10 s
   until it comes).
-- **Telling the others:** each participant who joins is told whether the microphone and camera are on, and the
-  name; muting, unmuting and the camera are told to everyone in the call as they change. A moderator's force mute
-  turns the microphone off.
+- **Telling the others:** whether the microphone and camera are on, whether this client is speaking, and the name,
+  as Talk's web client tells them: as signaling and on the `status` data channel (speaking on the channel only). A
+  participant who joins learns the name at once and the rest once the connection to them is up (internal
+  signaling), or again and again over their first 16 seconds (the HPB). Changes go to everyone in the call as they
+  happen. A moderator's force mute turns the microphone off, and the others are told.
+- **What others tell** is shown: their microphone (until they tell, their call flags decide), their camera, their
+  speaking (off whenever their microphone is), their name and raised hand. One who never tells their speaking has it
+  read from the level of their audio.
 - **Muted,** silence is still sent, so the stream keeps its timing.
 - **Typing** goes to every session in the conversation, not only the call; the app sends it only where the person's
   typing privacy is public (`config => chat => typing-privacy` is 0).
 - **Audio:** 48 kHz mono Opus, 20 ms packets, with in-band error correction. Noise suppression is RNNoise unless the
-  person chose Google's audio processing module or the platform's own. The speaking indicator turns on at once and
-  off after 300 ms of quiet.
+  person chose Google's audio processing module or the platform's own. Speaking is read from the level of what is sent:
+  on after 100 ms at or above -45 dBFS, off after a second below -55 dBFS, and off at once when muted.
 - **Video:** VP8, 800 kbit/s, a keyframe at least every two seconds; a picture that cannot be decoded asks the
   sender for a keyframe, at most once a second.
 - **A lost connection** that does not come back within 8 seconds, or fails, is made again by the rules above (the
   offerer offers again; the media server's receivers ask for a new offer).
+- **A dropped HPB connection** does not end the call: media goes on while it is taken up again, first after about a
+  second, then doubling up to 16 seconds between tries, until it works or the conversation is gone. The session is
+  resumed if the HPB still has it (30 seconds), and what was sent meanwhile goes then; otherwise a new session joins
+  the room and the call again and every connection is made anew. A connection silent for 30 seconds (the client
+  pings every 10) counts as dropped. The app is told while it reconnects.
+- **Recording:** the call's recording state (none, starting, recording audio or video, failed) on joining and as it
+  changes; starting and stopping it stay in Talk's web client.
+- **Live transcription,** where the server has it, is turned on and off per participant; its lines for this client
+  reach the app.
 - **Leaving** closes every connection, says goodbye to the HPB, leaves the call and the conversation's session. A
   moderator may end the call for everyone.
 - **Moving:** when the HPB says `switchto` (breakout rooms opened or closed), the call tells the app the conversation
