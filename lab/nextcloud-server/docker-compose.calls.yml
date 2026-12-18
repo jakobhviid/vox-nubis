@@ -1,0 +1,67 @@
+# Calls in the lab, beside docker-compose.yml (seed-container.sh calls sets COMPOSE_FILE in .env, so a plain
+# `docker compose` takes both): coturn always, and the High Performance Backend (NATS, Janus and the signaling server)
+# under the `hpb` profile. These run on the instance's own network, so 127.0.0.1:<port> is the same service from the
+# instance, from its other host-network containers (the browser peer) and, through tunnel.sh, from the workstation.
+# seed-container.sh calls writes their config to ./calls and their ports and secrets to .env.
+services:
+  coturn:
+    image: coturn/coturn:4.19-alpine
+    restart: unless-stopped
+    network_mode: host
+    volumes:
+      - ./calls/turnserver.conf:/etc/coturn/turnserver.conf:ro
+    # The relay addresses are the instance's own (eth0), which every lab peer reaches, read at each start.
+    entrypoint:
+      - sh
+      - -c
+      - exec turnserver -c /etc/coturn/turnserver.conf --relay-ip=$$(ip -4 addr show eth0 | sed -n 's/.*inet \([0-9.]*\).*/\1/p')
+
+  nats:
+    image: nats:2.15-alpine
+    profiles: [hpb]
+    restart: unless-stopped
+    network_mode: host
+    command: ["--addr", "127.0.0.1", "--port", "4222"]
+
+  janus:
+    build: ./janus
+    image: vox-lab-janus
+    profiles: [hpb]
+    restart: unless-stopped
+    network_mode: host
+    volumes:
+      - ./calls/janus:/etc/janus:ro
+
+  signaling:
+    image: strukturag/nextcloud-spreed-signaling:2.2.1
+    profiles: [hpb]
+    restart: unless-stopped
+    network_mode: host
+    depends_on: [nats, janus]
+    environment:
+      HTTP_LISTEN: 0.0.0.0:${SIGNALING_PORT:-8291}
+      HASH_KEY: ${SIGNALING_HASH_KEY:-}
+      BLOCK_KEY: ${SIGNALING_BLOCK_KEY:-}
+      INTERNAL_SHARED_SECRET_KEY: ${SIGNALING_INTERNAL_SECRET:-}
+      BACKENDS: nc
+      BACKEND_NC_URLS: http://127.0.0.1:${NC_PORT:-8280}
+      BACKEND_NC_SHARED_SECRET: ${SIGNALING_SECRET:-}
+      NATS_URL: nats://127.0.0.1:4222
+      USE_JANUS: "1"
+      JANUS_URL: ws://127.0.0.1:8188
+      TURN_API_KEY: ${TURN_API_KEY:-}
+      TURN_SECRET: ${TURN_SECRET:-}
+      TURN_SERVERS: turn:127.0.0.1:${TURN_PORT:-3478}?transport=udp,turn:127.0.0.1:${TURN_PORT:-3478}?transport=tcp
+
+  # Talk calls the signaling server's backend API at the URL clients get, http://127.0.0.1:<port>. This bridge, in the
+  # app container's network namespace, makes that address the signaling server there too.
+  signaling-bridge:
+    image: alpine/socat:1.8.1.3
+    profiles: [hpb]
+    restart: unless-stopped
+    network_mode: service:app
+    depends_on: [app]
+    entrypoint:
+      - sh
+      - -c
+      - exec socat TCP-LISTEN:${SIGNALING_PORT:-8291},fork,reuseaddr TCP:$$(ip route | awk '/^default/ {print $$3}'):${SIGNALING_PORT:-8291}

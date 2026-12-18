@@ -1,29 +1,31 @@
 #!/usr/bin/env bash
 # Create a disposable Nextcloud with Talk on Erebus (project `lab`): a Debian 13 system container with Docker nested,
-# Nextcloud, Postgres, Redis and cron in Docker, and a static page with OpenGraph tags for link previews.
+# Nextcloud, Postgres, Redis and cron in Docker, a static page with OpenGraph tags for link previews, and for calls
+# coturn (STUN and TURN) and the browser peer's image; with --hpb also the High Performance Backend (the signaling
+# server, Janus and NATS), configured in Talk.
 #
-#   lab/nextcloud-server/up.sh            warm: restore the seeded snapshot; otherwise build it
-#   lab/nextcloud-server/up.sh --fresh    build it again, even when it is warm
+#   lab/nextcloud-server/up.sh                  warm: restore the seeded snapshot; otherwise build it
+#   lab/nextcloud-server/up.sh --fresh          build it again, even when it is warm
+#   lab/nextcloud-server/up.sh --hpb [--fresh]  the same for ind-vox-nc-hpb-1, the server with the HPB
 #
 # The instance is on NAT (incusbr0), which this host does not route to, so up.sh also opens tunnel.sh's tunnel:
-# http://127.0.0.1:$NC_PORT here reaches Nextcloud's port 8280 in the instance. Other lab instances reach it at
-# http://<instance>.incus:8280.
+# 127.0.0.1:$NC_PORT here reaches Nextcloud on the same port in the instance, and likewise coturn's port (TCP) and
+# the signaling server's (instance.sh has the ports). Other lab instances reach them at <instance>.incus:<port>.
 #
 # Warm: once seed.sh has run, it takes a snapshot of the seeded server, and later starts restore it (the credentials
-# in .env.local stay valid). An instance other than ind-vox-nc-1 writes .env.<name>.local instead.
+# in the env file stay valid). A snapshot taken before the calls layer (CALLS_VERSION in seed-container.sh) gets it
+# on the next up.sh, which then takes the snapshot again; the seed and its credentials stay as they were.
 #
 # Env overrides:
 #   NEXTCLOUD_VERSION  tag of the official nextcloud Docker image   (default: 35, the stable major in December 2026)
-#   NC_INSTANCE        Incus instance name, ind-vox-nc-*           (default: ind-vox-nc-1)
-#   NC_PORT            the tunnel's port on this host               (default: 8280; another instance needs another)
+#   NC_INSTANCE, NC_PORT, NC_TURN_PORT, NC_SIGNALING_PORT           the instance and its ports (instance.sh)
 #   EREBUS_DIR         path of the erebus repo                      (default: erebus next to this repository)
 #
-# Afterwards: seed.sh (users, conversations, messages; writes .env.local), down.sh (delete it).
+# Afterwards: seed.sh (users, conversations, messages; writes the env file), down.sh (delete it).
 set -euo pipefail
 
 EREBUS_DIR=${EREBUS_DIR:-$(cd "$(dirname "$0")/../../.." && pwd)/erebus}
 NEXTCLOUD_VERSION=${NEXTCLOUD_VERSION:-35}
-NAME=${NC_INSTANCE:-ind-vox-nc-1}
 IMAGE=images:debian/13
 P=lab
 # shellcheck source=/dev/null
@@ -32,24 +34,48 @@ export T0
 
 HERE=$(cd "$(dirname "$0")" && pwd)
 . "$HERE/../warm.sh"
+. "$HERE/instance.sh"
+lab_instance "$@"
 build=false
-for argument in "$@"; do
+for argument in "${ARGS[@]}"; do
   case $argument in
     --fresh) build=true ;;
-    *) die "usage: $0 [--fresh]" ;;
+    *) die "usage: $0 [--hpb] [--fresh]" ;;
   esac
 done
-case "$NAME" in ind-vox-nc-*) ;; *) die "NC_INSTANCE must be an ind-vox-nc-* name, not '$NAME'" ;; esac
-ENV_FILE=$HERE/.env.local
-[ "$NAME" = ind-vox-nc-1 ] || ENV_FILE=$HERE/.env.$NAME.local
-in_ct() { inc exec --project "$P" "$NAME" -- "$@" </dev/null; }
+export NC_INSTANCE=$NAME NC_PORT
 ready() { wait_for "$P" "$NAME" "Nextcloud status.php" bash /opt/nc/seed-container.sh ready; }
+calls_ready() { wait_for "$P" "$NAME" "coturn${SIGNALING:+ and the signaling server}" bash /opt/nc/seed-container.sh calls-ready; }
+SIGNALING=; $HPB && SIGNALING=$SIGNALING_PORT
+# The calls layer: coturn, the HPB with --hpb, the browser peer's image, and Talk configured for them.
+calls() {
+  push_stack
+  inc exec --project "$P" "$NAME" --env HPB="$HPB" --env TURN_PORT="$TURN_PORT" --env SIGNALING_PORT="$SIGNALING_PORT" \
+    -- bash /opt/nc/seed-container.sh calls </dev/null
+  calls_ready
+}
 
 sweep_expired
 if ! $build && has_fresh "$NAME" && [ -f "$ENV_FILE" ]; then
   step "restoring $NAME to its seeded snapshot"
   restore_fresh "$NAME"
   ready
+  have=$(in_ct cat /opt/nc/seed/calls.version 2>/dev/null || true)
+  want=$(sed -n 's/^CALLS_VERSION=//p' "$HERE/seed-container.sh")
+  if [ "$have" != "$want" ]; then
+    # Built before this calls layer: add it to the seeded server, keep the instance's own ports, then snapshot again.
+    # The tunnel stays closed meanwhile, so no test on this host writes into the snapshot.
+    "$HERE/tunnel.sh" close
+    instance_ports
+    TURN_PORT=${TURN_PORT:-$((3478 + NC_PORT - 8280))}
+    step "adding calls layer $want to $NAME (it has '${have:-none}')"
+    calls
+    write_env
+    step "taking its seeded snapshot again"
+    snapshot_fresh "$NAME"
+    ready
+  fi
+  calls_ready
   "$HERE/tunnel.sh" open
   step "ready: $NAME, seeded as before (seed.sh has nothing to do)"
   exit 0
@@ -85,10 +111,8 @@ wait_for "$P" "$NAME" "docker daemon" docker info
 in_ct docker info --format 'docker {{.ServerVersion}}, storage driver {{.Driver}}'
 
 step "push the stack and prepare it"
-in_ct mkdir -p /opt/nc
-inc file push --project "$P" "$HERE/docker-compose.yml" "$NAME/opt/nc/docker-compose.yml" </dev/null
-inc file push --project "$P" "$HERE/seed-container.sh" "$NAME/opt/nc/seed-container.sh" </dev/null
-inc exec --project "$P" "$NAME" --env NEXTCLOUD_VERSION="$NEXTCLOUD_VERSION" -- \
+push_stack
+inc exec --project "$P" "$NAME" --env NEXTCLOUD_VERSION="$NEXTCLOUD_VERSION" --env NC_PORT="$NC_PORT" -- \
   bash /opt/nc/seed-container.sh prepare </dev/null
 
 step "pull images"
@@ -102,7 +126,9 @@ IP=$(inc list --project "$P" "^$NAME\$" -f json </dev/null |
      jq -r '.[0].state.network.eth0.addresses[] | select(.family=="inet") | .address' | head -1)
 step "configure: trusted domains, local remote servers, cron, Talk"
 inc exec --project "$P" "$NAME" --env NC_TRUSTED="$NAME.incus $IP" \
-  --env NC_CLI_URL="http://127.0.0.1:${NC_PORT:-8280}" -- bash /opt/nc/seed-container.sh configure </dev/null
+  --env NC_CLI_URL="http://127.0.0.1:$NC_PORT" -- bash /opt/nc/seed-container.sh configure </dev/null
+step "calls: coturn${SIGNALING:+, the HPB (signaling server, Janus, NATS)}, the browser peer's image"
+calls
 
 "$HERE/tunnel.sh" open
-step "ready: $NAME (http://$NAME.incus:8280 from other lab instances); next: seed.sh"
+step "ready: $NAME (http://$NAME.incus:$NC_PORT from other lab instances); next: seed.sh"

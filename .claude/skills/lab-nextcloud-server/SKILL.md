@@ -1,6 +1,6 @@
 ---
 name: lab-nextcloud-server
-description: Use when a test needs a real Nextcloud with Talk - talk-api's contract tests, Vox Nubis's window against real conversations (on this host or in the GNOME VM), checking how the API behaves, or a version-floor check. Builds a disposable, seeded Nextcloud 35 with Talk on the Incus lab host with lab/nextcloud-server/, and explains what is in it, how to reach it and the API facts it showed.
+description: Use when a test needs a real Nextcloud with Talk - talk-api's contract tests, a call test (internal signaling or the High Performance Backend, TURN, a browser peer in the call), Vox Nubis's window against real conversations (on this host or in the GNOME VM), checking how the API behaves, or a version-floor check. Builds a disposable, seeded Nextcloud 35 with Talk, coturn and optionally the HPB on the Incus lab host with lab/nextcloud-server/, and explains what is in it, how to reach it, how to drive a browser peer, and the API facts it showed.
 ---
 
 # A disposable Nextcloud with Talk
@@ -8,15 +8,22 @@ description: Use when a test needs a real Nextcloud with Talk - talk-api's contr
 Read AGENTS.md, "Testing on Erebus", first: its rules (the `ind-` prefix with `vox` in the name, the `lab` project,
 warm instances, throwaway credentials) apply to everything here.
 
-What you get: a Debian 13 system container (`ind-vox-nc-1`) with Docker nested, and in Docker the official
-`nextcloud` image (Apache), Postgres 17, Redis, a cron container for background jobs, and nginx serving a page with
-OpenGraph tags for link previews. Talk (`spreed`) comes from the app store, the newest release for that Nextcloud. No
-High Performance Backend and no TURN server yet (ROADMAP.md, M1): signaling is Talk's internal one.
+What you get: a Debian 13 system container with Docker nested, and in Docker the official `nextcloud` image (Apache),
+Postgres 17, Redis, a cron container for background jobs, nginx serving a page with OpenGraph tags for link previews,
+and coturn for STUN and TURN. Talk (`spreed`) comes from the app store, the newest release for that Nextcloud. There
+are two servers, seeded alike:
+
+| Instance | Signaling | Env file | Ports (Nextcloud, TURN, signaling) |
+|---|---|---|---|
+| `ind-vox-nc-1` (`up.sh`) | Talk's internal one | `.env.local` | 8280, 3478 |
+| `ind-vox-nc-hpb-1` (`up.sh --hpb`) | the High Performance Backend: nextcloud-spreed-signaling 2.2.1, Janus 1.4.1 (VideoRoom), NATS 2.15 | `.env.hpb.local` | 8290, 3488, 8291 |
+
+Each also has the browser peer's image (Chromium 156 and puppeteer-core 26) and `fedora:44` for `run-in-lab.sh`.
 
 ## The loop
 
 ```sh
-lab/nextcloud-server/up.sh        # warm: about 7 s; built: about 105 s
+lab/nextcloud-server/up.sh        # warm: about 8 s; built: about 190 s (HPB: about 230 s)
 lab/nextcloud-server/seed.sh      # after a build only: about 50 s, then the warm snapshot
 set -a; . lab/nextcloud-server/.env.local; set +a
 curl -u "alice:$NC_ALICE_APP_PASSWORD" -H 'OCS-APIRequest: true' -H 'Accept: application/json' \
@@ -24,28 +31,49 @@ curl -u "alice:$NC_ALICE_APP_PASSWORD" -H 'OCS-APIRequest: true' -H 'Accept: app
 lab/nextcloud-server/down.sh      # only when it is stale or its resources are wanted
 ```
 
+Every script takes `--hpb` for the HPB server (`up.sh --hpb`, `seed.sh --hpb`, `tunnel.sh --hpb open`, ...).
+
 - **Warm:** `seed.sh` ends with the `fresh` snapshot of the seeded server, taken stopped (`lab/warm.sh`), and every
   later `up.sh` restores it, so each check starts from the same seed and `seed.sh` has nothing to do. Run `up.sh`
   before every check. `--fresh` builds it again, with new credentials.
+- **The calls layer** (coturn, the HPB with `--hpb`, Talk configured for them, the browser peer's image) is part of a
+  build. A warm snapshot taken before it gets it on the next `up.sh`, which then takes the snapshot again with the
+  seed and credentials as they were (`CALLS_VERSION` in `seed-container.sh`; bump it when the layer changes). Its
+  tunnel is closed meanwhile.
 - **Another version:** `NEXTCLOUD_VERSION` is the image tag (default `35`); `NC_INSTANCE=ind-vox-nc-34
   NC_PORT=8281 NEXTCLOUD_VERSION=34` for a second server beside the first, then `seed.sh` with the same variables.
-  Its credentials go to `.env.<instance>.local`. `down.sh` refuses names that are not `ind-vox-nc-*`.
+  Its credentials go to `.env.<instance>.local`, its TURN port is `3478 + NC_PORT - 8280` and its signaling port
+  `NC_PORT + 1` (`instance.sh`; `NC_TURN_PORT` and `NC_SIGNALING_PORT` override them). `down.sh` refuses names that
+  are not `ind-vox-nc-*`.
 - **In CI:** `lab/nextcloud-server/ci.sh <tag>` runs the same stack and seed in a runner's own Docker and writes
-  `.env.local` with `http://127.0.0.1:8280`. The scripts share `docker-compose.yml` and `seed-container.sh`, whose
-  phases (`prepare`, `ready`, `configure`, `seed`, `env`, `summary`) do the work wherever Docker runs.
+  `.env.local` with `http://127.0.0.1:8280`, without the calls layer. The scripts share `docker-compose.yml`
+  (`docker-compose.calls.yml` beside it on the lab instances) and `seed-container.sh`, whose phases (`prepare`,
+  `ready`, `configure`, `calls`, `calls-ready`, `seed`, `env`, `summary`) do the work wherever Docker runs.
 
 ## Reach it
 
 The instance is on NAT (`incusbr0`), which this host has no route to, and the lab project forbids proxy devices. So
-`up.sh` opens `tunnel.sh`'s tunnel: `http://127.0.0.1:8280` here (`NC_PORT`), through `incus exec` and `socat` on
-both ends, to port 8280 in the instance. It runs detached, survives restores of the instance, and costs about 0.1 s
-per new connection. `tunnel.sh open|check|status|close`; `down.sh` closes it. After a reboot of this host, `up.sh`
-or `tunnel.sh open` opens it again.
+`up.sh` opens `tunnel.sh`'s tunnel: for each of the instance's ports (Nextcloud's, coturn's and, with the HPB, the
+signaling server's), `127.0.0.1:<port>` here, through `incus exec` and `socat` on both ends, to the same port in the
+instance. It runs detached, survives restores of the instance, and costs about 0.1 s per new connection.
+`tunnel.sh [--hpb] open|check|status|close`; `down.sh` closes it. After a reboot of this host, `up.sh` or `tunnel.sh
+open` opens it again. It carries TCP only: TURN goes through it over TCP. UDP from here has no route to the lab
+(though the lab's UDP reaches this host through Erebus's NAT: "The browser peer").
+
+**One address everywhere.** Nextcloud, coturn and the signaling server listen on the same port in the instance as the
+tunnel does here, and coturn, Janus, NATS, the signaling server and the browser peer run on the instance's own
+network. So `http://127.0.0.1:8290` is Nextcloud, `127.0.0.1:3488` coturn and `ws://127.0.0.1:8291/spreed` the
+signaling server, alike for a client on this host, the browser peer, a binary run by `run-in-lab.sh`, and the signaling
+server itself (which calls Talk back at the URL a client sends in its hello). Talk hands clients exactly these
+addresses (TURN and STUN at `127.0.0.1`, the signaling server at `http://127.0.0.1:8291`), so a client needs no
+override. Inside the app container a socat bridge (`signaling-bridge`, in its network namespace) makes
+`127.0.0.1:8291` the signaling server too, for Talk's backend calls. And `http://127.0.0.1` is a secure context, so
+the browser may use the camera and microphone.
 
 | From | Address |
 |---|---|
-| this host (and its toolbox) | `NEXTCLOUD_URL`, `http://127.0.0.1:8280` |
-| another lab instance, such as the GNOME VM | `http://ind-vox-nc-1.incus:8280` |
+| this host (and its toolbox), a browser peer, `run-in-lab.sh` | `NEXTCLOUD_URL` and the env file's other URLs, all `127.0.0.1` |
+| another lab instance, such as the GNOME VM | `http://ind-vox-nc-1.incus:8280` (`:8290` with the HPB); for calls it needs a forward of its own (Traps) |
 | a container in the stack | `http://app` (Nextcloud), `http://preview.vox-lab.test/` (the page) |
 
 Trusted domains are `localhost`, `127.0.0.1`, `<instance>.incus` and the instance's address at build; any other Host
@@ -54,12 +82,17 @@ gets 400. `overwrite.cli.url` is the tunnel's URL; nothing else is overwritten, 
 
 ## The env file
 
-`lab/nextcloud-server/.env.local` (git-ignored, mode 600), one `KEY=value` per line, no comments: `NEXTCLOUD_URL`,
-`NEXTCLOUD_VERSION` (`35.0.4`), `TALK_VERSION` (`25.0.10`), `NC_ADMIN_USER` (`admin`) and `NC_ADMIN_PASSWORD`,
-`NC_<USER>_USER`, `_PASSWORD` and `_APP_PASSWORD` for `ALICE`, `BOB` and `CAROL`, the tokens `NC_ROOM_GROUP`,
-`NC_ROOM_ONE_TO_ONE`, `NC_ROOM_PUBLIC`, `NC_ROOM_NOTE`, and `NC_PREVIEW_URL` (`http://preview.vox-lab.test/`, as
-Nextcloud reaches it; nothing outside the stack resolves it). The URL is the tunnel's, so a restore leaves the file
-valid. The instance keeps the same values in `/opt/nc/seed/state.env` and the admin password in `/opt/nc/.env`.
+`lab/nextcloud-server/.env.local` (`.env.hpb.local` for the HPB server; git-ignored, mode 600), one `KEY=value` per
+line, no comments, no quotes: `NEXTCLOUD_URL`, `NEXTCLOUD_VERSION` (`35.0.4`), `TALK_VERSION` (`25.0.10`),
+`NC_ADMIN_USER` (`admin`) and `NC_ADMIN_PASSWORD`, `NC_<USER>_USER`, `_PASSWORD` and `_APP_PASSWORD` for `ALICE`,
+`BOB` and `CAROL`, the tokens `NC_ROOM_GROUP`, `NC_ROOM_ONE_TO_ONE`, `NC_ROOM_PUBLIC`, `NC_ROOM_NOTE`, and
+`NC_PREVIEW_URL` (`http://preview.vox-lab.test/`, as Nextcloud reaches it; nothing outside the stack resolves it).
+For calls: `NC_SIGNALING_MODE` (`internal` or `external`), `NC_STUN_URL`, `NC_TURN_URL_UDP`, `NC_TURN_URL_TCP`
+(`turn:127.0.0.1:3478?transport=tcp`), `NC_TURN_SECRET` (coturn's REST secret, which Talk also has), and with the
+HPB `NC_SIGNALING_URL` (`http://127.0.0.1:8291`, as Talk serves it), `NC_SIGNALING_WS_URL`
+(`ws://127.0.0.1:8291/spreed`) and `NC_SIGNALING_SECRET` (Talk's shared secret with it). The URLs are the tunnel's,
+so a restore leaves the file valid. The instance keeps the same values in `/opt/nc/seed/state.env`, and the ports and
+secrets in `/opt/nc/.env`.
 
 ## What is in it
 
@@ -99,6 +132,89 @@ Tests assert these numbers, so a change to the seed changes them:
 - **Capabilities:** `spreed.features` has 109 entries; `features-local` lists those that are not federated.
   `config.signaling.mode` is `internal`; `config.chat.max-length` is 32000.
 
+## Calls
+
+**What a client is told.** `GET /ocs/v2.php/apps/spreed/api/v3/signaling/settings?token=<token>` answers, in
+`ocs.data`: `signalingMode`, `userId`, `hideWarning`, `server`, `federation` (null), `stunservers`
+(`[{"urls": ["stun:127.0.0.1:3478"]}]`), `turnservers` (`[{"urls": ["turn:127.0.0.1:3478?transport=udp",
+"turn:127.0.0.1:3478?transport=tcp"], "username": "<expiry>:<random>", "credential": "<base64 HMAC>"}]`, coturn's
+REST credentials), `sipDialinInfo` (empty), `ticket` and `helloAuthParams`. They differ by mode:
+
+| | `ind-vox-nc-1` | `ind-vox-nc-hpb-1` |
+|---|---|---|
+| `signalingMode` | `internal` | `external` |
+| `server` | `""` | `http://127.0.0.1:8291` (a client connects to `ws://127.0.0.1:8291/spreed`) |
+| `helloAuthParams` | `{"1.0": {"ticket"}, "2.0": {"token"}}` | `{"1.0": {"userid", "ticket"}, "2.0": {"token"}}` |
+| ports in the URLs | 3478 | 3488 |
+
+Capabilities say the same: `config.signaling.mode`, and `config.signaling.hello-v2-token-key` (Talk's public key for
+the v2 token, which the signaling server fetches from Talk).
+
+**The signaling server** (`/api/v1/welcome`: `{"nextcloud-spreed-signaling": "Welcome", "version": "2.2.1~docker"}`)
+accepts hello `2.0` with `auth.params.token` and `1.0` with `userid` and `ticket`, each with `auth.url` the backend,
+`$NEXTCLOUD_URL/ocs/v2.php/apps/spreed/api/v3/signaling/backend`. Its hello answer has `sessionid`, `resumeid`,
+`userid` and `server.features`: `audio-video-permissions`, `changed-users`, `chat-relay`, `dialout`, `federation`,
+`hello-v2`, `incall-all`, `join-features`, `mcu`, `offer-codecs`, `recipient-call`, `serverinfo`, `simulcast`,
+`switchto`, `transient-data`, `transient-sessiondata`, `update-sdp`, `welcome`. With the HPB, Talk's web client makes one
+publishing connection to Janus and one subscriber connection per other participant.
+
+**Make a conversation of your own for a call test:** `browser-peer.sh [--hpb] room` prints the token of a new group
+conversation of alice's with bob and carol. A call adds system messages ("You started a call") to the history, and
+the seeded conversations' histories are what the chat's contract tests assert. `up.sh` puts everything back.
+
+## The browser peer
+
+Headless Chromium in Talk's own web client, in a container in the instance (on its network), joining a call with
+fake media: a sine tone as the microphone (`--use-file-for-fake-audio-capture`, `--tone`, default 440 Hz, or
+`--audio file.wav`) and Chromium's test pattern as the camera with `--video` (without it the camera is off). It logs in
+with the user's password, opens `/call/<token>`, presses Join call (or Start call) and the device check dialog's
+button, and counts as joined when the page shows Leave call and the call API lists the user.
+
+```sh
+P=lab/nextcloud-server/browser-peer.sh
+room=$($P --hpb room)
+$P --hpb start "$room" --user alice --video --tone 440   # background; prints the document once in the call
+$P --hpb join "$room" --user bob --video --tone 660 --seconds 15   # foreground; prints the document at the end
+$P --hpb status --user alice                             # the document so far
+$P --hpb stop --user alice                               # leaves, prints the final document
+$P --hpb --here join "$room" --user bob --relay tcp      # the peer on this host (podman), through the tunnel
+```
+
+`--relay any|udp|tcp` forces TURN (`iceTransportPolicy: relay`; udp or tcp keeps only those TURN URLs). `--here` runs
+the same image on this host with podman (built on first use, about 2 min), so it reaches the lab the way a client here
+does, through the tunnel; its files go to `evidence/peer-<instance>/`. A screenshot of the end goes to
+`evidence/<user>.png`. One peer per user at a time (`vox-peer-<user>`). Joining takes about 7 s.
+
+The document (one line of JSON on stdout; progress on stderr; exit 1 unless it joined and finished):
+
+| Key | Holds |
+|---|---|
+| `state` | `starting`, `logging-in`, `joining`, `in-call`, `done` or `failed` |
+| `joined`, `joinedAfterSeconds`, `inCallSeconds` | |
+| `signalingMode`, `signalingServer` | from the signaling settings |
+| `callPeers`, `peersSeen` | the other users in the call at the end, and at any time |
+| `iceServers` | the URLs the page gave its connections (after `--relay`) |
+| `peerConnections[]` | `connectionState`, `selectedPair` (`local` and `remote`: type, protocol, address; `relay over tcp` for TURN over TCP), `receives`, `sends` |
+| `audio` | `received` (packets and a level over 0.01), `packets`, `bytes`, `level` (0 to 1), `energy`, `frequencyHz` (the strongest frequency of the remote audio, from WebAudio) |
+| `video` | `received` (5 frames a second or more over 3 s), `packets`, `bytes`, `framesDecoded`, `maxFramesPerSecond`, `width`, `height` |
+| `sent` | `audio` and `video` (a live, enabled track), packets and bytes |
+| `errors` | |
+
+Counts are summed over the connections, and a connection that closed keeps what it had. What it showed, with both
+modes, two peers in the lab and a peer on this host: audio and video flow both ways, each side hears the other's tone
+(`frequencyHz` 441 for 440, 662 for 660) and decodes about 20 frames a second (960x540 through Janus); forced TURN
+works over UDP in the lab and over TCP through the tunnel. Unforced, a peer on this host connects straight over UDP:
+the lab side reaches this host's LAN address through Erebus's NAT, and the answer comes back as a peer-reflexive
+candidate.
+
+## Running a binary in the lab
+
+`run-in-lab.sh [--hpb] [--host] <binary> [args]` pushes a binary built here to `/opt/nc/run` in the instance and runs
+it there with the env file in its environment, on the instance's network: UDP to coturn, Janus and the browser peers
+works, and the env file's URLs mean the same. By default it runs in a `fedora:44` container (the userland it was built
+in); `--host` runs it on the instance's Debian 13 (a static or musl binary). `RUST_LOG` and `RUST_BACKTRACE` pass
+through; the exit code is the binary's. A test binary from `cargo test --no-run` works the same way.
+
 ## Traps
 
 - Source `$EREBUS_DIR/lib/erebus.sh` from bash, never zsh (it needs `BASH_SOURCE`).
@@ -111,3 +227,33 @@ Tests assert these numbers, so a change to the seed changes them:
   `preview.vox-lab.test`, which only containers of the stack resolve.
 - **Talk is not pinned:** a build takes the app store's newest Talk for that Nextcloud, so `TALK_VERSION` can change
   between builds. Read the capabilities, not the version.
+- **A snapshot holds whatever the instance holds when it is taken.** A test that runs while `seed.sh` or a calls
+  upgrade takes the snapshot writes its messages into every later restore. `seed.sh` writes the env file only after
+  the snapshot, and the upgrade closes the tunnel, but a test that keeps credentials from an earlier env file can
+  still get in: do not run tests against an instance while another agent rebuilds it.
+- **`docker compose pull` would also pull Nextcloud's tag,** and a newer 35.x image would then upgrade the warm
+  server on the next `up`. The calls phase pulls and starts only the calls services.
+- **The first-run wizard** covers Talk's page at a user's first web login; the calls phase disables
+  `firstrunwizard`.
+- **Talk's buttons:** the local camera toggle is "Disable video (V)" (with its key); a remote participant's tile has
+  a plain "Disable video", which stops receiving that participant's video. The device check dialog shows before some
+  joins and not others. Headless Chromium says `HeadlessChrome`, for which Talk shows an unsupported-browser
+  warning: the peer sends Chrome's user agent instead.
+- **A camera turned off still sends black frames** (about one a second, a few hundred bytes), so `framesDecoded > 0`
+  does not mean video: the peer's `video.received` asks for 5 frames a second.
+- **A peer killed without leaving stays in the call** for Talk until its session times out, and the call API still
+  lists that user: the peer's `joined` also asks for the page's Leave call button. `stop` (SIGTERM) leaves properly.
+- **A client in another lab instance** (the GNOME VM) is handed `127.0.0.1` URLs for TURN and the signaling server,
+  which are its own loopback. Forward them there, as the tunnel does here: `socat TCP-LISTEN:8291,fork,reuseaddr
+  TCP:ind-vox-nc-hpb-1.incus:8291` (and 8290, and 3488 for TURN over TCP).
+- **coturn's relay address** is the instance's eth0 address, read when the container starts; Janus uses only eth0
+  (`ice_enforce_list`). A peer in the lab also offers Docker's bridge addresses, which only the instance reaches.
+- **podman on this host** needs `--security-opt label=disable` to read a bind mount from the repository (SELinux);
+  `--here` passes it.
+
+## Vox Nubis against Talk's web client
+
+`lab/nextcloud-server/call-interop.sh [--hpb] [--relay] [--video]` makes a room, starts the browser peer in it as bob,
+runs the `peer` example (Vox Nubis's call stack) on the workstation as alice for 25 seconds, and checks both sides:
+each hears the other's tone, and with `--video` each decodes the other's pictures. Build the peer first in the
+`vox-nubis` toolbox (`cargo build -p vox-call --example peer`).

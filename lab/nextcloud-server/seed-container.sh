@@ -4,21 +4,31 @@
 #   prepare     .env (the image tag, random database and admin passwords) and the link-preview page
 #   ready       exit 0 once Nextcloud is installed and answers (polled by wait_for)
 #   configure   trusted domains, local remote servers allowed, cron, Talk
+#   calls       coturn, and with HPB=true the High Performance Backend (docker-compose.calls.yml), configured in
+#               Talk; the browser peer's image (lab instances only: up.sh runs it, ci.sh does not)
+#   calls-ready exit 0 once coturn, and the signaling server with Janus, answer
 #   seed        alice, bob and carol with app passwords; four conversations; messages, a mention, a reply, a
 #               reaction and a shared file in "Lab group"
 #   env         print the .env.local lines, all but NEXTCLOUD_URL
 #   summary     one-line verdict, the reference API included
 #
-# Env: NC_DIR (default /opt/nc, where docker-compose.yml is), NEXTCLOUD_VERSION (prepare), NC_TRUSTED (configure:
-# more trusted domains, space separated), NC_CLI_URL (configure: overwrite.cli.url). State, throwaway credentials
-# only, is kept in $NC_DIR/seed.
+# Env: NC_DIR (default /opt/nc, where docker-compose.yml is), NEXTCLOUD_VERSION and NC_PORT (prepare: the image tag,
+# and the port Nextcloud is published on, default 8280), NC_TRUSTED (configure: more trusted domains, space
+# separated), NC_CLI_URL (configure: overwrite.cli.url), HPB, TURN_PORT and SIGNALING_PORT (calls). State, throwaway
+# credentials only, is kept in $NC_DIR/seed; ports and secrets in $NC_DIR/.env.
 set -euo pipefail
 
 DIR=${NC_DIR:-/opt/nc}
 S=$DIR/seed
-BASE=http://127.0.0.1:8280
 PREVIEW_URL=http://preview.vox-lab.test/
+# The version of the calls layer; up.sh applies it again to a warm instance whose snapshot has an older one.
+CALLS_VERSION=1
 cd "$DIR"
+# dotenv KEY: a value from .env, or nothing.
+dotenv() { { sed -n "s/^$1=//p" .env 2>/dev/null || true; } | tail -1; }
+port=$(dotenv NC_PORT)
+NC_PORT=${port:-${NC_PORT:-8280}}
+BASE=http://127.0.0.1:$NC_PORT
 
 random() { head -c 300 /dev/urandom | tr -dc A-Za-z0-9 | cut -c1-24; }   # no SIGPIPE under pipefail
 occ() { docker compose exec -T -u www-data app php occ "$@"; }
@@ -64,8 +74,8 @@ prepare)
   mkdir -p "$S" preview
   chmod 700 "$S"
   if [ ! -f .env ]; then
-    printf 'NEXTCLOUD_VERSION=%s\nDB_PASSWORD=%s\nADMIN_PASSWORD=%s\n' \
-      "${NEXTCLOUD_VERSION:?}" "$(random)" "$(random)" > .env
+    printf 'NEXTCLOUD_VERSION=%s\nNC_PORT=%s\nDB_PASSWORD=%s\nADMIN_PASSWORD=%s\n' \
+      "${NEXTCLOUD_VERSION:?}" "$NC_PORT" "$(random)" "$(random)" > .env
     chmod 600 .env
   fi
   cat > preview/index.html <<'EOF'
@@ -110,6 +120,130 @@ configure)
     occ app:install spreed >/dev/null || occ app:enable spreed >/dev/null
   fi
   echo "Nextcloud $(curl -fsS "$BASE/status.php" | jq -r .versionstring), Talk $(occ app:list --output=json | jq -r .enabled.spreed)"
+  ;;
+
+calls)
+  # Ports and secrets, once: .env keeps them, so this phase can run again with the same values.
+  setenv() { grep -q "^$1=" .env || printf '%s=%s\n' "$1" "$2" >> .env; }
+  setenv NC_PORT "$NC_PORT"
+  setenv TURN_PORT "${TURN_PORT:-3478}"
+  setenv TURN_SECRET "$(random)"
+  setenv COMPOSE_FILE docker-compose.yml:docker-compose.calls.yml
+  if [ "${HPB:-false}" = true ]; then
+    setenv COMPOSE_PROFILES hpb
+    setenv SIGNALING_PORT "${SIGNALING_PORT:-$((NC_PORT + 1))}"
+    setenv SIGNALING_SECRET "$(random)"
+    setenv SIGNALING_HASH_KEY "$(random)$(random | cut -c1-8)"
+    setenv SIGNALING_BLOCK_KEY "$(random | cut -c1-16)"
+    setenv SIGNALING_INTERNAL_SECRET "$(random)"
+    setenv TURN_API_KEY "$(random)"
+  fi
+  turn_port=$(dotenv TURN_PORT) turn_secret=$(dotenv TURN_SECRET) signaling_port=$(dotenv SIGNALING_PORT)
+  mkdir -p calls/janus
+  cat > calls/turnserver.conf <<CONF
+listening-port=$turn_port
+fingerprint
+use-auth-secret
+static-auth-secret=$turn_secret
+realm=vox-lab.test
+no-tls
+no-dtls
+no-multicast-peers
+min-port=49152
+max-port=49407
+log-file=stdout
+simple-log
+CONF
+  if [ -n "$signaling_port" ]; then
+    cat > calls/janus/janus.jcfg <<CONF
+general: {
+  configs_folder = "/etc/janus"
+  log_to_stdout = true
+  debug_level = 4
+  server_name = "vox-lab-janus"
+}
+media: {
+  rtp_port_range = "20000-20999"
+}
+nat: {
+  full_trickle = true
+  ice_enforce_list = "eth0"
+}
+plugins: {
+  disable = "libjanus_audiobridge.so,libjanus_echotest.so,libjanus_nosip.so,libjanus_recordplay.so,libjanus_sip.so,libjanus_streaming.so,libjanus_textroom.so,libjanus_videocall.so,libjanus_voicemail.so,libjanus_lua.so,libjanus_duktape.so"
+}
+transports: {
+  disable = "libjanus_http.so,libjanus_pfunix.so,libjanus_mqtt.so,libjanus_nanomsg.so,libjanus_rabbitmq.so"
+}
+loggers: {
+  disable = "libjanus_jsonlog.so"
+}
+events: {
+  broadcast = true
+  disable = "libjanus_sampleevh.so,libjanus_mqttevh.so,libjanus_nanomsgevh.so,libjanus_rabbitmqevh.so,libjanus_gelfevh.so"
+}
+CONF
+    cat > calls/janus/janus.transport.websockets.jcfg <<CONF
+general: {
+  json = "indented"
+  ws = true
+  ws_port = 8188
+  ws_ip = "127.0.0.1"
+  wss = false
+}
+admin: {
+  admin_ws = false
+  admin_wss = false
+}
+CONF
+    cat > calls/janus/janus.eventhandler.wsevh.jcfg <<CONF
+general: {
+  enabled = true
+  events = "handles,media,webrtc"
+  grouping = true
+  json = "compact"
+  backend = "ws://127.0.0.1:$signaling_port/spreed"
+  subprotocol = "janus-events"
+}
+CONF
+    printf 'general: {\n}\n' > calls/janus/janus.plugin.videoroom.jcfg
+  fi
+  # Only the calls services: pulling Nextcloud's tag again could bring a newer image, which up would then start.
+  services=(coturn)
+  [ -z "$signaling_port" ] || services+=(nats janus signaling signaling-bridge)
+  docker compose --progress quiet pull --ignore-buildable "${services[@]}"
+  docker compose --progress quiet build
+  docker compose --progress quiet up -d "${services[@]}"
+  docker build -q -t vox-lab-browser-peer browser-peer >/dev/null
+  # For run-in-lab.sh: a binary built on Fedora 44 runs in its own userland.
+  docker pull -q fedora:44 >/dev/null
+
+  # The first-run wizard's dialog would cover Talk's page at the browser peer's first login.
+  occ app:disable firstrunwizard >/dev/null 2>&1 || true
+  # Talk: the lab's coturn for STUN and TURN (TURN over UDP and TCP), and the signaling server with HPB=true.
+  occ config:app:set spreed stun_servers --value='[]' >/dev/null
+  occ talk:stun:add "127.0.0.1:$turn_port" >/dev/null
+  occ config:app:set spreed turn_servers --value='[]' >/dev/null
+  occ talk:turn:add turn "127.0.0.1:$turn_port" udp,tcp --secret="$turn_secret" >/dev/null
+  occ config:app:set spreed signaling_servers --value='{"servers":[],"secret":""}' >/dev/null
+  if [ -n "$signaling_port" ]; then
+    occ talk:signaling:add "http://127.0.0.1:$signaling_port" "$(dotenv SIGNALING_SECRET)" >/dev/null
+  fi
+  mkdir -p "$S"
+  echo "$CALLS_VERSION" > "$S/calls.version"
+  echo "calls: coturn on $turn_port${signaling_port:+, signaling server on $signaling_port}"
+  ;;
+
+calls-ready)
+  turn_port=$(dotenv TURN_PORT) signaling_port=$(dotenv SIGNALING_PORT)
+  ss -ltn "sport = :$turn_port" | grep -q LISTEN
+  if [ -n "$signaling_port" ]; then
+    curl -fsS --max-time 5 "http://127.0.0.1:$signaling_port/api/v1/welcome" >/dev/null
+    # Talk reaches it through the bridge, at the URL clients get.
+    docker compose exec -T app curl -fsS --max-time 5 "http://127.0.0.1:$signaling_port/api/v1/welcome" >/dev/null
+    # Janus is connected once the signaling server says so in its log.
+    docker compose logs signaling 2>/dev/null | grep -q 'Connected to Janus'
+  fi
   ;;
 
 seed)
@@ -199,6 +333,19 @@ env)
   printf 'NC_ROOM_GROUP=%s\nNC_ROOM_ONE_TO_ONE=%s\nNC_ROOM_PUBLIC=%s\nNC_ROOM_NOTE=%s\n' \
     "$NC_ROOM_GROUP" "$NC_ROOM_ONE_TO_ONE" "$NC_ROOM_PUBLIC" "$NC_ROOM_NOTE"
   printf 'NC_PREVIEW_URL=%s\n' "$PREVIEW_URL"
+  turn_port=$(dotenv TURN_PORT) signaling_port=$(dotenv SIGNALING_PORT)
+  if [ -n "$turn_port" ]; then
+    printf 'NC_SIGNALING_MODE=%s\n' "$([ -n "$signaling_port" ] && echo external || echo internal)"
+    printf 'NC_STUN_URL=stun:127.0.0.1:%s\n' "$turn_port"
+    printf 'NC_TURN_URL_UDP=turn:127.0.0.1:%s?transport=udp\nNC_TURN_URL_TCP=turn:127.0.0.1:%s?transport=tcp\n' \
+      "$turn_port" "$turn_port"
+    printf 'NC_TURN_SECRET=%s\n' "$(dotenv TURN_SECRET)"
+  fi
+  if [ -n "$signaling_port" ]; then
+    printf 'NC_SIGNALING_URL=http://127.0.0.1:%s\nNC_SIGNALING_WS_URL=ws://127.0.0.1:%s/spreed\n' \
+      "$signaling_port" "$signaling_port"
+    printf 'NC_SIGNALING_SECRET=%s\n' "$(dotenv SIGNALING_SECRET)"
+  fi
   ;;
 
 summary)
@@ -211,5 +358,5 @@ summary)
   echo "rooms(alice)=$rooms group_comments=$messages preview_title=\"$title\""
   ;;
 
-*) echo "usage: $0 prepare|ready|configure|seed|env|summary" >&2; exit 2 ;;
+*) echo "usage: $0 prepare|ready|configure|calls|calls-ready|seed|env|summary" >&2; exit 2 ;;
 esac

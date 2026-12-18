@@ -1,61 +1,77 @@
 #!/usr/bin/env bash
-# The tunnel from this host to the lab's Nextcloud, which is on NAT (incusbr0) and which nothing outside Erebus reaches
-# otherwise (the lab project forbids proxy devices): this host's 127.0.0.1:$NC_PORT, through incus exec, socat on both
-# ends, to port 8280 in the instance. It outlives this shell, and restores of the instance; up.sh opens it.
+# The tunnel from this host to a lab Nextcloud, which is on NAT (incusbr0) and which nothing outside Erebus reaches
+# otherwise (the lab project forbids proxy devices): for each of the instance's ports, this host's 127.0.0.1:<port>,
+# through incus exec, socat on both ends, to 127.0.0.1:<port> in the instance. The ports are Nextcloud's, coturn's
+# (TURN over TCP: UDP has no way through) and, with the HPB, the signaling server's, read from the instance
+# (instance.sh). It outlives this shell, and restores of the instance; up.sh opens it.
 #
-#   lab/nextcloud-server/tunnel.sh open      open it (if it is not open), then check status.php through it
-#   lab/nextcloud-server/tunnel.sh check     status.php through it
-#   lab/nextcloud-server/tunnel.sh status
-#   lab/nextcloud-server/tunnel.sh close
+#   lab/nextcloud-server/tunnel.sh [--hpb] open      open it (what is not open), then check status.php through it
+#   lab/nextcloud-server/tunnel.sh [--hpb] check     status.php through it
+#   lab/nextcloud-server/tunnel.sh [--hpb] status
+#   lab/nextcloud-server/tunnel.sh [--hpb] close
 #
-# Env: NC_INSTANCE (default ind-vox-nc-1), NC_PORT (default 8280; another instance needs another port), EREBUS_DIR.
+# Env: NC_INSTANCE (instance.sh), EREBUS_DIR.
 set -euo pipefail
 
 EREBUS_DIR=${EREBUS_DIR:-$(cd "$(dirname "$0")/../../.." && pwd)/erebus}
-NAME=${NC_INSTANCE:-ind-vox-nc-1}
-PORT=${NC_PORT:-8280}
 P=lab
 # shellcheck source=/dev/null
 . "$EREBUS_DIR/lib/erebus.sh"
+HERE=$(cd "$(dirname "$0")" && pwd)
+. "$HERE/instance.sh"
+lab_instance "$@"
+set -- "${ARGS[@]}"
 RUN=${XDG_RUNTIME_DIR:-/tmp/vox-lab-$(id -u)}/vox-lab-tunnel/$NAME
 mkdir -p "$RUN" && chmod 700 "$RUN"
 
-is_open() { [ -f "$RUN/pid" ] && kill -0 "$(cat "$RUN/pid")" 2>/dev/null; }
+is_open() { [ -f "$RUN/$1.pid" ] && kill -0 "$(cat "$RUN/$1.pid")" 2>/dev/null; }
+open_ports() { local file; for file in "$RUN"/*.pid; do [ -f "$file" ] && basename "$file" .pid; done; return 0; }
 ping_here() {
-  curl -fsS --max-time 10 "http://127.0.0.1:$PORT/status.php" 2>/dev/null | grep -q '"installed":true'
+  curl -fsS --max-time 10 "http://127.0.0.1:$NC_PORT/status.php" 2>/dev/null | grep -q '"installed":true'
 }
 # until_ok SECONDS COMMAND...: poll every 2 s.
 until_ok() {
   local deadline=$(( SECONDS + $1 )); shift
   until "$@"; do [ "$SECONDS" -lt "$deadline" ] || return 1; sleep 2; done
 }
+forward() {
+  local port=$1
+  is_open "$port" && return 0
+  if ss -ltn "sport = :$port" | grep -q LISTEN; then die "127.0.0.1:$port is taken by another process (instance.sh)"; fi
+  # One incus exec per connection (about 0.1 s each), so a client's few kept-alive connections cost little.
+  setsid socat "TCP-LISTEN:$port,bind=127.0.0.1,reuseaddr,fork" \
+    "EXEC:$EREBUS_DIR/bin/incus exec --project $P $NAME -- socat STDIO TCP\\:127.0.0.1\\:$port" \
+    </dev/null >"$RUN/$port.log" 2>&1 &
+  echo $! > "$RUN/$port.pid"
+}
 
 case ${1:-status} in
 open)
   [ "$(state "$P" "$NAME")" = RUNNING ] || die "$NAME is not running"
-  if ! is_open; then
-    if ss -ltn "sport = :$PORT" | grep -q LISTEN; then die "127.0.0.1:$PORT is taken by another process; set NC_PORT"; fi
-    # One incus exec per connection (about 0.1 s each), so a client's few kept-alive connections cost little.
-    setsid socat "TCP-LISTEN:$PORT,bind=127.0.0.1,reuseaddr,fork" \
-      "EXEC:$EREBUS_DIR/bin/incus exec --project $P $NAME -- socat STDIO TCP\\:127.0.0.1\\:8280" \
-      </dev/null >"$RUN/log" 2>&1 &
-    echo $! > "$RUN/pid"
-  fi
-  until_ok 30 ping_here || die "no answer through 127.0.0.1:$PORT ($RUN/log)"
-  step "this host: http://127.0.0.1:$PORT reaches $NAME"
+  instance_ports
+  forward "$NC_PORT"
+  [ -z "$TURN_PORT" ] || forward "$TURN_PORT"
+  [ -z "$SIGNALING_PORT" ] || forward "$SIGNALING_PORT"
+  until_ok 30 ping_here || die "no answer through 127.0.0.1:$NC_PORT ($RUN/$NC_PORT.log)"
+  step "this host: 127.0.0.1:$NC_PORT (Nextcloud)${TURN_PORT:+, :$TURN_PORT (TURN over TCP)}${SIGNALING_PORT:+, :$SIGNALING_PORT (signaling)} reach $NAME"
   ;;
 check)
-  ping_here && step "this host: status.php through 127.0.0.1:$PORT" || die "no answer through 127.0.0.1:$PORT"
+  instance_ports
+  ping_here && step "this host: status.php through 127.0.0.1:$NC_PORT" || die "no answer through 127.0.0.1:$NC_PORT"
   ;;
 status)
-  if is_open; then echo "open (pid $(cat "$RUN/pid"), http://127.0.0.1:$PORT)"; else echo "closed"; fi
+  ports=
+  for port in $(open_ports); do is_open "$port" && ports="$ports 127.0.0.1:$port"; done
+  if [ -n "$ports" ]; then echo "open:$ports"; else echo "closed"; fi
   ;;
 close)
-  if is_open; then
-    kill -- "-$(cat "$RUN/pid")" 2>/dev/null || kill "$(cat "$RUN/pid")" 2>/dev/null || true
-    step "closed the tunnel to $NAME"
-  fi
-  rm -f "$RUN/pid"
+  for port in $(open_ports); do
+    if is_open "$port"; then
+      kill -- "-$(cat "$RUN/$port.pid")" 2>/dev/null || kill "$(cat "$RUN/$port.pid")" 2>/dev/null || true
+    fi
+    rm -f "$RUN/$port.pid"
+  done
+  step "closed the tunnel to $NAME"
   ;;
-*) die "usage: $0 open | check | status | close" ;;
+*) die "usage: $0 [--hpb] open | check | status | close" ;;
 esac
