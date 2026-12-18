@@ -47,6 +47,25 @@ lab/gnome-vm/run-in-session.sh -d /opt/vox-nubis/vox-nubis
 - **A missing library:** `ldd /opt/vox-nubis/vox-nubis | grep 'not found'` in the VM.
 - **Pushing over a running program** fails with "text file busy": `pkill -x vox-nubis` first.
 
+## Putting the Flatpak in
+
+The bundle (WORKFLOWS.md, "The Flatpak") installs for tester once the VM has flatpak and the GNOME runtime:
+
+```sh
+"$EREBUS_DIR/bin/incus" exec --project lab "$GNOME_VM" -- sh -c 'dnf -y install flatpak &&
+  flatpak remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo &&
+  flatpak install -y --noninteractive flathub org.gnome.Platform//51' </dev/null
+"$EREBUS_DIR/bin/incus" file push --project lab vox-nubis-x86_64.flatpak "$GNOME_VM/home/tester/" </dev/null
+lab/gnome-vm/run-in-session.sh flatpak install --user -y --noninteractive '~/vox-nubis-x86_64.flatpak'
+lab/gnome-vm/run-in-session.sh -d flatpak run dev.hviid.VoxNubis
+lab/gnome-vm/run-in-session.sh flatpak kill dev.hviid.VoxNubis     # never pkill: another build is vox-nubis too
+```
+
+Start the portals and unlock the keyring first (Traps): the Flatpak keeps its credential through the Secret portal,
+which needs GNOME Keyring unlocked. It starts at the sign-in page (its folders are its own); sign in with the browser
+(Traps, "There is no browser") at `http://ind-vox-nc-1.incus:8280`, as a lab user other than the one the contract
+tests use. A Flatpak signed in that way has its own app password, so its Sign Out revokes only that one.
+
 ## Driving GNOME
 
 `exp/input.sh` runs as root in the VM (`"$EREBUS_DIR/bin/incus" exec --project lab ind-vox-gnome-1 --
@@ -57,10 +76,23 @@ the first event it sends, so check typed text on a screenshot. `exp/windows.sh` 
 
 ## Audio for calls
 
-PipeWire runs in tester's user manager. A call needs a microphone and speakers, which a VM has not: make a null sink
-and a virtual source in the session (`pw-cli` or `pactl load-module module-null-sink`), and play a known sound into
-the source to check what the other side hears. This is not built into the scripts yet; write what works here when
-calls start (ROADMAP.md, M4).
+PipeWire runs in tester's user manager. A call needs a microphone and speakers, which a VM has not. The quick way is
+the environment (`VOX_NUBIS_MICROPHONE`, `VOX_NUBIS_SPEAKER`, SPEC.md), which skips the devices. To go through the
+devices (the sound server, a Flatpak's sandbox), make them, in the session:
+
+```sh
+pactl load-module module-null-sink sink_name=mic_feed
+pactl load-module module-remap-source master=mic_feed.monitor source_name=lab_mic   # the microphone
+pactl load-module module-null-sink sink_name=lab_speakers                           # the speakers
+pactl set-default-source lab_mic; pactl set-default-sink lab_speakers
+lab/gnome-vm/run-in-session.sh -d gst-launch-1.0 -q audiotestsrc freq=440 volume=0.3 is-live=true ! pulsesink device=mic_feed
+```
+
+The first null sink becomes the default sink, which would loop the call into the microphone: set the defaults after
+making both. `pactl list source-outputs` and `sink-inputs` show the app's streams; `parec -d lab_speakers.monitor`
+records what it plays. The `peer` example (WORKFLOWS.md) runs in the VM as the other participant: build it in the
+toolbox (Fedora 44, as the VM), push it, and give it `VOX_SERVER=http://ind-vox-nc-1.incus:8280`; on one machine the
+two connect over their host candidates, without TURN.
 
 ## Traps
 
@@ -90,7 +122,15 @@ calls start (ROADMAP.md, M4).
 - **Hovers need real pointer motion:** a tooltip shows only after the pointer moves there. `click` moves it before it
   clicks.
 - **There is no browser:** to see the address something opens (the sign-in page), make a `.desktop` entry whose
-  `Exec` appends `%u` to a file, and `gio mime x-scheme-handler/http <entry>.desktop` (and `https`).
+  `Exec` appends `%u` to a file, and `gio mime x-scheme-handler/http <entry>.desktop` (and `https`). For a whole
+  Login Flow, install one (`dnf install firefox`) and make it the default (`gio mime x-scheme-handler/http
+  org.mozilla.firefox.desktop`, and `https`); type the user and password with `input.sh` (its first event may be
+  dropped: check the user's name on a screenshot before typing the password, as a wrong one slows the lab server for
+  everyone, lab-nextcloud-server's Traps).
+- **A Flatpak beside another build of Vox Nubis** in the same session only activates that one: both are
+  `dev.hviid.VoxNubis` on the session bus, and a sandbox's app ID cannot be changed with the environment. Where
+  another agent runs its build in `ind-vox-gnome-1`, check the Flatpak in a VM of its own (`GNOME_VM=ind-vox-gnome-flatpak
+  lab/gnome-vm/up.sh`, then `session.sh` with the same `GNOME_VM`).
 - **Notifications:** GNOME drops a notification whose `desktop-entry` hint names an app it did not come from, and
   shows no banner for the app that has focus; its message list (click the clock) shows what arrived.
 - **`pkill -f <name>` inside `in-session sh -c`** kills its own shell, whose command line holds the name; match the

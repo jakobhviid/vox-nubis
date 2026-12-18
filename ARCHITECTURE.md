@@ -513,9 +513,64 @@ Two crates, as Verso splits its own: `vox-linux` holds what Linux needs without 
 `dev.hviid.VoxNubis.metainfo.xml`, both validated): GNOME shows an app's notifications under its desktop entry, and
 software centres read the metadata, which carries the non-affiliation notice. The icon is to draw (DESIGN.md).
 
-**Packaging** comes from Verso when there is something to ship: the tarball for Homebrew's cask, the rpm and the deb
-built in containers of their distributions, and a Flatpak, which for Vox Nubis can be a first-class build rather than
-Verso's test one (AGENTS.md, "Keep a Flatpak possible").
+**Packaging** comes from Verso when there is something to ship: the tarball for Homebrew's cask, and the rpm and the
+deb built in containers of their distributions. The Flatpak is built already (below).
+
+### Vox Nubis as a Flatpak
+
+`dev.hviid.VoxNubis` in a Flatpak is the same program as every other build, with nothing left out on purpose: every
+part that reaches outside the window has a portal (AGENTS.md, "Keep a Flatpak possible"); the camera's is the one
+not used yet (below). The manifest is
+`linux/packaging/flatpak/dev.hviid.VoxNubis.yml`, built as WORKFLOWS.md, "The Flatpak" has it. It is the manifest for
+our own builds and testing; Flathub's rules (2026-11) want the maintainer to write the one submitted there, and
+forbid AI tools for it (ROADMAP.md, "First release").
+
+- **The runtime is GNOME's** (`org.gnome.Platform` 51) with the `rust-stable` SDK extension: it has GTK 4.24,
+  libadwaita 1.10, GStreamer with its PipeWire, PulseAudio and VP8 plugins, libvpx 1.17 (which `libvpx-native-sys` has
+  bindings for), libopus and webrtc-audio-processing 2, so no library is built as a module of the Flatpak's own.
+- **The `apm` feature is off,** as in the default build: RNNoise is the default noise suppression, and the Flatpak
+  is the default build. The runtime has the library `apm` links, so turning it on later needs no module.
+- **Built offline:** `source-archive.sh` makes the source archive from what git holds at HEAD with every crate
+  vendored (`cargo vendor`) and a `.cargo/config.toml` that points cargo at them, and the build runs `cargo build
+  --offline --locked` without the network. `build.sh` does it in a Fedora container with flatpak-builder, for a host
+  without it (Silverblue), as Verso's does.
+- **One module of its own: freedesktop.org's sound theme,** its files alone. The runtime has no sound theme, and the
+  sandbox sees none of the host's, so without it no message sound plays and no call rings (SPEC.md, "Sounds").
+- **Installed:** the program in `/app/bin`; the desktop entry and the AppStream metadata, both validated during the
+  build (`desktop-file-validate`, `appstreamcli validate`); the app icon (hicolor scalable) and the symbolic one;
+  and the tile-less cloud in `/app/share/vox-nubis/icons`, the folder beside the program the window adds to the icon
+  theme (`add_icon_folders`), as Flatpak exports only the icons a desktop shows.
+
+**What the manifest grants** (`finish-args`), and why:
+
+| Permission | Why |
+|---|---|
+| `--share=network` | Nextcloud, Client Push, the signaling and TURN servers, and the calls' media |
+| `--share=ipc` | X11's shared memory, for the X11 fallback |
+| `--socket=wayland`, `--socket=fallback-x11` | The window: Wayland, and X11 only where there is no Wayland |
+| `--device=dri` | GTK's rendering on the GPU |
+| `--socket=pulseaudio` | The microphone and speakers in a call, the message sound and the ring, through the sound server (PipeWire's or PulseAudio's). PipeWire's own socket gives a sandbox only what a portal grants, and a call's audio has no portal |
+
+**Nothing else is asked,** each because a portal does it:
+
+- **The keyring:** `oo7` sees the sandbox and keeps the credential in a keyring file of the app's own
+  (`~/.var/app/dev.hviid.VoxNubis/data/keyrings/default.keyring`), encrypted with a secret the Secret portal hands out
+  (on GNOME, GNOME Keyring's). So no `--talk-name=org.freedesktop.secrets`: the host's Secret Service is out of
+  sight, and a Flatpak signs in afresh. A desktop without the Secret portal cannot keep the sign-in.
+- **Notifications:** `GNotification` goes through the Notification portal in a sandbox by itself, under the app's
+  ID, so no `--talk-name=org.freedesktop.Notifications`.
+- **Files:** no home access. Attach File and a conversation's picture come through the file chooser portal, Save
+  As goes out through it, and a dropped file through the document portal.
+- **Links and signing in:** the browser opens through the OpenURI portal (`g_app_info_launch_default_for_uri`).
+- **Starting at login:** the Background portal writes the autostart entry (`autostart::set_sandboxed`).
+- **Screen sharing:** the ScreenCast portal hands over a PipeWire stream, as outside.
+- **The network's state:** GLib's network monitor has a portal.
+- **The app's files** are under `~/.var/app/dev.hviid.VoxNubis/` (`config`, `data`, `cache`), which Flatpak sets the
+  XDG folders to, so a Flatpak and another build keep their accounts apart.
+
+**What is not there yet: the camera.** The sandbox has no `/dev/video*`, and the Camera portal (which hands over a
+PipeWire stream of the camera, as ScreenCast does of the screen) is not used yet, so a video call in the Flatpak has
+no camera and says so (ROADMAP.md, M2). `--device=all` would give the camera, and every other device with it.
 
 ## The Mac
 
