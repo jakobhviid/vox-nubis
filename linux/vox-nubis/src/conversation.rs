@@ -129,6 +129,11 @@ pub struct ConversationView {
     signaling: Arc<Mutex<Signaling>>,
     /// The client of the chat's signaling session: its own cookies, shared by its clones.
     typing_client: vox_core::talk_api::Client,
+    /// Find in the conversation (Ctrl+F): the bar, its entry, where it is among the hits, and the hits (newest first).
+    find_bar: gtk::SearchBar,
+    find_entry: gtk::SearchEntry,
+    find_position: gtk::Label,
+    find_hits: RefCell<(Vec<vox_core::talk_api::search::SearchHit>, usize)>,
 }
 
 /// The chat's signaling session, for typing: this client's session and the others in the conversation.
@@ -207,6 +212,10 @@ impl ConversationView {
             own_typing: RefCell::new((None, false)),
             signaling: Arc::new(Mutex::new(Signaling::default())),
             typing_client: session_client_fresh.clone(),
+            find_bar: gtk::SearchBar::new(),
+            find_entry: gtk::SearchEntry::builder().placeholder_text("Find in conversation").hexpand(true).search_delay(300).build(),
+            find_position: gtk::Label::builder().css_classes(["dim-label", "numeric"]).width_chars(8).build(),
+            find_hits: RefCell::new((Vec::new(), 0)),
         });
         if this.session.talk().has("session-state") {
             // Clones of the signaling client share its cookies, and so its Nextcloud session and Talk session.
@@ -320,7 +329,7 @@ impl ConversationView {
         let menu = gio::Menu::new();
         menu.append(Some("Participants"), Some("conversation.participants"));
         menu.append(Some("Conversation Settings"), Some("conversation.settings"));
-        menu.append(Some("Search in Conversation"), Some("conversation.search"));
+        menu.append(Some("Find in Conversation"), Some("app.find"));
         menu.append(Some("New Poll"), Some("conversation.new-poll"));
         menu.append(Some("Scheduled Messages"), Some("conversation.scheduled"));
         if self.session.talk().has("threads") {
@@ -534,6 +543,7 @@ impl ConversationView {
             self,
             move |_| this.hide_pin()
         ));
+        column.append(&self.build_find_bar());
         column.append(self.breakout_banner.widget());
         self.breakout_banner.update(&self.conversation.borrow());
         column.append(&self.pin_banner);
@@ -1277,84 +1287,126 @@ impl ConversationView {
 
     /// Search in the conversation (Nextcloud's unified search): a hit already loaded scrolls into view; an older one
     /// opens in Talk's web app.
-    fn show_search(self: &Rc<Self>) {
-        let dialog = adw::Dialog::builder().title("Search in Conversation").content_width(460).content_height(560).build();
-        let entry = gtk::SearchEntry::builder().placeholder_text("Search messages").margin_start(12).margin_end(12).margin_top(6).build();
-        let results = gtk::ListBox::builder().css_classes(["boxed-list"]).selection_mode(gtk::SelectionMode::None).margin_start(12).margin_end(12).margin_top(12).margin_bottom(12).valign(gtk::Align::Start).build();
-        let column = gtk::Box::new(gtk::Orientation::Vertical, 0);
-        column.append(&entry);
-        column.append(&gtk::ScrolledWindow::builder().child(&results).vexpand(true).build());
-        let view = adw::ToolbarView::new();
-        view.add_top_bar(&adw::HeaderBar::new());
-        view.set_content(Some(&column));
-        dialog.set_child(Some(&view));
-        let generation = Rc::new(std::cell::Cell::new(0u64));
-        entry.connect_search_changed(glib::clone!(
+    /// Find in the conversation (Ctrl+F): shows the find bar with its entry focused, or focuses it again.
+    pub fn show_search(self: &Rc<Self>) {
+        self.find_bar.set_search_mode(true);
+        self.find_entry.grab_focus();
+    }
+
+    /// The find bar, as GNOME's apps have one: the term, "3 of 12", and the previous and next hits. Enter goes to the
+    /// next (older) hit, Shift+Enter to the previous; Escape closes it. The server finds the messages (Talk's message
+    /// search); a hit that is loaded is scrolled to and highlighted, an older one opens in the browser.
+    fn build_find_bar(self: &Rc<Self>) -> gtk::Widget {
+        let previous = gtk::Button::builder().icon_name("go-up-symbolic").tooltip_text("Previous Match (Shift+Enter)").css_classes(["flat"]).build();
+        let next = gtk::Button::builder().icon_name("go-down-symbolic").tooltip_text("Next Match (Enter)").css_classes(["flat"]).build();
+        let row = gtk::Box::builder().spacing(6).build();
+        row.append(&self.find_entry);
+        row.append(&self.find_position);
+        row.append(&previous);
+        row.append(&next);
+        let clamp = adw::Clamp::builder().maximum_size(560).child(&row).build();
+        self.find_bar.set_child(Some(&clamp));
+        self.find_bar.connect_entry(&self.find_entry);
+        previous.connect_clicked(glib::clone!(
             #[weak(rename_to = this)]
             self,
-            #[weak]
-            results,
-            #[weak]
-            dialog,
-            move |entry| {
-                let term = entry.text().to_string();
-                generation.set(generation.get() + 1);
-                let mine = generation.get();
-                while let Some(child) = results.first_child() {
-                    results.remove(&child);
+            move |_| this.step_find(-1)
+        ));
+        next.connect_clicked(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |_| this.step_find(1)
+        ));
+        self.find_entry.connect_activate(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |_| this.step_find(1)
+        ));
+        let keys = gtk::EventControllerKey::new();
+        keys.connect_key_pressed(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            #[upgrade_or]
+            glib::Propagation::Proceed,
+            move |_, key, _, modifiers| {
+                if matches!(key, gdk::Key::Return | gdk::Key::KP_Enter) && modifiers.contains(gdk::ModifierType::SHIFT_MASK) {
+                    this.step_find(-1);
+                    return glib::Propagation::Stop;
                 }
-                if term.trim().len() < 2 {
-                    return;
-                }
-                let client = this.session.client.clone();
-                let token = this.token.clone();
-                let generation = generation.clone();
-                tasks::run(async move {
-                    let query = vox_core::talk_api::search::MessageSearch { term: &term, conversation: Some(&token), person: None, limit: 25, cursor: None };
-                    client.search_messages(&query).await
-                }, glib::clone!(
-                    #[weak]
-                    this,
-                    #[weak]
-                    results,
-                    #[weak]
-                    dialog,
-                    move |result| {
-                        if generation.get() != mine {
-                            return;
-                        }
-                        let Ok(page) = result else { return };
-                        for hit in page.hits {
-                            let row = adw::ActionRow::builder()
-                                .title(glib::markup_escape_text(&hit.title))
-                                .subtitle(glib::markup_escape_text(&format!("{} · {}", hit.excerpt.replace('\n', " "), crate::util::short_time(hit.timestamp))))
-                                .activatable(true)
-                                .build();
-                            let (id, url) = (hit.message_id, hit.resource_url.clone());
-                            row.connect_activated(glib::clone!(
-                                #[weak]
-                                this,
-                                #[weak]
-                                dialog,
-                                move |_| {
-                                    dialog.close();
-                                    if !this.scroll_to_message(id) {
-                                        crate::util::open_uri(&url);
-                                    }
-                                }
-                            ));
-                            results.append(&row);
-                        }
-                        if results.first_child().is_none() {
-                            results.append(&adw::ActionRow::builder().title("Nothing found").build());
-                        }
-                    }
-                ));
-                let _ = &dialog;
+                glib::Propagation::Proceed
             }
         ));
-        dialog.present(self.root.root().as_ref());
-        entry.grab_focus();
+        self.find_entry.add_controller(keys);
+        let generation = Rc::new(std::cell::Cell::new(0u64));
+        self.find_entry.connect_search_changed(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |entry| {
+                let term = entry.text().trim().to_string();
+                generation.set(generation.get() + 1);
+                let mine = generation.get();
+                *this.find_hits.borrow_mut() = (Vec::new(), 0);
+                this.find_position.set_label("");
+                if term.chars().count() < 2 {
+                    return;
+                }
+                let (client, token, generation) = (this.session.client.clone(), this.token.clone(), generation.clone());
+                tasks::run(
+                    async move {
+                        let query = vox_core::talk_api::search::MessageSearch { term: &term, conversation: Some(&token), person: None, limit: 50, cursor: None };
+                        client.search_messages(&query).await
+                    },
+                    glib::clone!(
+                        #[weak]
+                        this,
+                        move |result| {
+                            if generation.get() != mine {
+                                return;
+                            }
+                            let hits = result.map(|page| page.hits).unwrap_or_default();
+                            if hits.is_empty() {
+                                this.find_position.set_label("No matches");
+                                return;
+                            }
+                            *this.find_hits.borrow_mut() = (hits, 0);
+                            this.show_find_hit();
+                        }
+                    ),
+                );
+            }
+        ));
+        self.find_bar.clone().upcast()
+    }
+
+    /// Moves to the next (`1`, older) or previous (`-1`, newer) hit, wrapping round.
+    fn step_find(self: &Rc<Self>, by: isize) {
+        {
+            let mut hits = self.find_hits.borrow_mut();
+            let count = hits.0.len() as isize;
+            if count == 0 {
+                return;
+            }
+            hits.1 = (hits.1 as isize + by).rem_euclid(count) as usize;
+        }
+        self.show_find_hit();
+    }
+
+    fn show_find_hit(self: &Rc<Self>) {
+        let (hit, at, count) = {
+            let hits = self.find_hits.borrow();
+            let Some(hit) = hits.0.get(hits.1).cloned() else { return };
+            (hit, hits.1, hits.0.len())
+        };
+        self.find_position.set_label(&format!("{} of {count}", at + 1));
+        if !self.scroll_to_message(hit.message_id) {
+            self.toast("That message is older than those loaded: it opens in the browser");
+            crate::util::open_uri(&hit.resource_url);
+        }
+    }
+
+    /// Scrolls to a message and highlights it, for a search across conversations; `false` when it is not loaded.
+    pub fn reveal_message(&self, id: i64) -> bool {
+        self.scroll_to_message(id)
     }
 
     pub fn open_poll(&self, poll_id: i64) {

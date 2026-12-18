@@ -66,7 +66,7 @@ half-screen window), the split view collapses to one page at a time, with the ba
   panel at rest and lights up under the pointer, as a row does.
 - **The conversation:** a header bar with the name and a subtitle (the topic, or the other person's status, or the
   number of participants), the call buttons (audio, video; "Join" with the call's length while a call is on), and a
-  menu (participants, shared items, search in the conversation, settings, breakout rooms for moderators). Below it
+  menu (participants, shared items, Find in Conversation, settings, breakout rooms for moderators). Below it
   the breakout room bar, a banner for a pinned message or a call in progress, the timeline, and the composer.
 - **The timeline:** a `GtkListView` (only the rows on screen are built), newest at the foot, older pages loading as
   it scrolls up (`ChatSession::load_older`). Messages are bubbles, as Talk's own phone apps, GNOME's Chatty and the
@@ -93,6 +93,17 @@ half-screen window), the split view collapses to one page at a time, with the ba
   conversation (`vox_core::drafts`).
 - **Message actions** on hover and in the right-click menu: react (the usual six and more), reply, copy, edit and
   delete (one's own, within Talk's limits), pin, remind me, forward later.
+
+### Search
+
+- **Find in the conversation** (Ctrl+F, or Find in Conversation in its menu): a search bar under the conversation's
+  header, as GNOME's apps have, with the term, "3 of 12" and the previous and next match. Enter goes to the next
+  (older) match, Shift+Enter to the previous, Escape closes it. The server finds the messages; a match that is loaded
+  is scrolled to and highlighted, an older one opens in the browser.
+- **Search all conversations** (Ctrl+Shift+F, or the last row of the conversation list while its search filters
+  names: "Search messages for ..."): a dialog with the term in its header, the matches as rows (the conversation's
+  name; the author, when and the text around the match), choosing one opening the conversation at that message.
+- **The conversation list's search** (Search, or Ctrl+K) filters it by name.
 
 ### The picture viewer
 

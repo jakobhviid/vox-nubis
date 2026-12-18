@@ -217,6 +217,11 @@ impl Window {
             self,
             move |_, row| {
                 let token = row.widget_name().to_string();
+                if token == "vox:search-messages" {
+                    let term = this.search_entry.text().to_string();
+                    crate::search::show(&this, &term);
+                    return;
+                }
                 if token == "vox:archived" {
                     let showing = this.state.borrow().show_archived;
                     this.state.borrow_mut().show_archived = !showing;
@@ -350,6 +355,25 @@ impl Window {
             }
         ));
         app.add_action(&sort_order);
+        // Find in the open conversation, and search them all, wherever the focus is.
+        let find = gio::SimpleAction::new("find", None);
+        find.connect_activate(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |_, _| {
+                if let Some(view) = this.open_view() {
+                    view.show_search();
+                }
+            }
+        ));
+        app.add_action(&find);
+        let search_all = gio::SimpleAction::new("search-all", None);
+        search_all.connect_activate(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |_, _| crate::search::show(&this, "")
+        ));
+        app.add_action(&search_all);
         let search = gio::SimpleAction::new("search-conversations", None);
         search.connect_activate(glib::clone!(
             #[weak(rename_to = this)]
@@ -392,6 +416,11 @@ impl Window {
     }
 
     /// Every conversation in the list, archived or not.
+    /// The open conversation's view, if one is open.
+    pub fn open_view(&self) -> Option<Rc<ConversationView>> {
+        self.state.borrow().open.as_ref().map(|(_, view)| view.clone())
+    }
+
     pub fn conversations(&self) -> Vec<Conversation> {
         self.state.borrow().list.all().cloned().collect()
     }
@@ -922,6 +951,15 @@ impl Window {
                 self.list_box.select_row(Some(&row));
             }
         }
+        // Searching names, the messages can be searched too (Ctrl+Shift+F), the term carried over.
+        if !filter.is_empty() {
+            let content = gtk::Box::builder().spacing(10).margin_top(10).margin_bottom(10).margin_start(8).build();
+            content.append(&gtk::Image::from_icon_name("system-search-symbolic"));
+            content.append(&gtk::Label::builder().label(format!("Search messages for \u{201c}{}\u{201d}", self.search_entry.text())).ellipsize(gtk::pango::EllipsizeMode::End).build());
+            let row = gtk::ListBoxRow::builder().child(&content).build();
+            row.set_widget_name("vox:search-messages");
+            self.list_box.append(&row);
+        }
         // The archived conversations sit behind a row at the foot (and a row back from them).
         if archived_count > 0 || show_archived {
             let label = if show_archived { "Back to Conversations".to_string() } else { format!("Archived Conversations ({archived_count})") };
@@ -1164,6 +1202,15 @@ impl Window {
         self.state.borrow_mut().open = Some((token.to_string(), view.clone()));
         self.split.set_show_content(true);
         view.focus_composer();
+        // Opened from elsewhere (a notification, a search): its row is the selected one.
+        let mut index = 0;
+        while let Some(row) = self.list_box.row_at_index(index) {
+            if row.widget_name() == token {
+                self.list_box.select_row(Some(&row));
+                break;
+            }
+            index += 1;
+        }
         // Opening it reads it: the badge goes at once, the server learns when the view marks it read.
         if let Some(app) = self.window.application() {
             app.withdraw_notification(&format!("conversation-{token}"));

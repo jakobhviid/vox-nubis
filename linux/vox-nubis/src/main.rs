@@ -8,6 +8,7 @@ mod conversation;
 mod message;
 mod poll_dialog;
 mod preferences;
+mod search;
 mod settings_dialog;
 mod sounds;
 mod tasks;
@@ -41,6 +42,8 @@ fn main() -> glib::ExitCode {
         app.set_accels_for_action("app.quit", &["<Control>q"]);
         app.set_accels_for_action("app.preferences", &["<Control>comma"]);
         app.set_accels_for_action("app.search-conversations", &["<Control>k"]);
+        app.set_accels_for_action("app.find", &["<Control>f"]);
+        app.set_accels_for_action("app.search-all", &["<Control><Shift>f"]);
         let quit = gio::SimpleAction::new("quit", None);
         quit.connect_activate(glib::clone!(
             #[weak]
