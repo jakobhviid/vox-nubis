@@ -95,8 +95,15 @@ DESIGN.md, "The GNOME interface", has the look; this is the behaviour.
 - **A conversation's row menu** (right click): favourite, read or unread, notification level, archive, and leave.
   Archived conversations sit behind a row at the foot of the list.
 - **The account menu** sets one's status: Online, Away, Do Not Disturb, Invisible.
+- **New Conversation** (Ctrl+N): search for people, groups, teams (where the server has `circles-support`) and email
+  addresses (groups and addresses where it has `invite-groups-and-mails`) by name, id or address; with nothing
+  typed, the server's first suggestions. One user chosen opens the one-to-one with them, the existing one if there is
+  one. Anything else makes a group conversation, named as typed or after the chosen ("Bob, Carol, Leon"), then adds
+  each; someone who cannot be added is said, and the rest are added. New Group Without People makes a named group
+  alone. Join an Open Conversation (where the server has `listable-rooms`) lists the conversations open to the account
+  and joins one for good. The new or joined conversation opens.
 - **The conversation menu:** Participants; Conversation Settings (for moderators: name, description, read-only,
-  message expiration, adding and removing participants, deleting it); Threads (where the server has them: the recent threads, each opening its messages with a field to reply in
+  message expiration, adding participants through the people search and removing them, deleting it); Threads (where the server has them: the recent threads, each opening its messages with a field to reply in
   it); Search in Conversation (Nextcloud's search:
   a hit already loaded scrolls into view and is highlighted, an older one opens in Talk's web app); New Poll;
   Breakout Rooms (for moderators of a group or public conversation that is not a breakout room, where the server has

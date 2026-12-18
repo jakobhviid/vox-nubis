@@ -94,6 +94,28 @@ half-screen window), the split view collapses to one page at a time, with the ba
 - **Message actions** on hover and in the right-click menu: react (the usual six and more), reply, copy, edit and
   delete (one's own, within Talk's limits), pin, remind me, forward later.
 
+### New Conversation
+
+- **The dialog** (`AdwDialog` with a navigation view; New Conversation in the sidebar's header, or Ctrl+N) opens on the
+  people picker. Choosing exactly one person makes the header's button "Talk", which opens the one-to-one (made if
+  there is none); choosing more, or a group, a team or an email address, makes it "Next", to a page with the name
+  (the chosen names, joined by commas, to keep or change), who will be added, and Create Group.
+- **Other ways to start**, a boxed list above the suggestions while nothing is typed or chosen: Join an Open
+  Conversation (where the server lists them: its own page with a search and the conversations, each joined with a
+  click; Talk's word for listed conversations is "open") and New Group Without People (the name page alone).
+- **Done**, the dialog closes and the conversation opens in the window. A failure is a toast in the dialog, which
+  stays; someone who could not be added is a toast in the window, once the conversation is open.
+
+### The people picker
+
+A search entry that asks the server as one types (after a quarter of a second's pause), its results as a boxed list
+of rows: the avatar (a user's picture, or an icon for a group, a team or an address), the name, and a line under it
+(a user's id, or Group, Team, Email). What is chosen shows as chips above the results (a small avatar, the name, a
+button to take it back). It is keyboard first: Down goes into the results and Up from the first back to the search,
+Enter picks (in the search, the first result), Backspace in the empty search takes the last chip back, and Enter in
+the empty search is the page's main action. The same widget (`people_picker.rs`) adds participants in Conversation
+Settings, where a pick is added at once and said in a toast, and no suggestions show before something is typed.
+
 ### Search
 
 - **Find in the conversation** (Ctrl+F, or Find in Conversation in its menu): a search bar under the conversation's

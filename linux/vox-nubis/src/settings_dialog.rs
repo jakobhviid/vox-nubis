@@ -7,6 +7,8 @@ use crate::util;
 use adw::prelude::*;
 use gtk::glib;
 use std::rc::Rc;
+use crate::people_picker::{Mode, Options, PeoplePicker};
+use vox_core::talk_api::capabilities::TalkCapabilities;
 use vox_core::talk_api::conversations::Conversation;
 use vox_core::talk_api::participants::ParticipantSource;
 use vox_core::talk_api::Client;
@@ -98,24 +100,23 @@ pub fn show(window: &Rc<Window>, client: Client, conversation: &Conversation, ow
     }
     page.add(&general);
 
-    let people = adw::PreferencesGroup::builder().title("Participants").build();
+    let mut picker = std::rc::Weak::new();
     if moderator {
-        let add = adw::EntryRow::builder().title("Add by user name").show_apply_button(true).build();
-        add.connect_apply(glib::clone!(
-            #[weak]
-            window,
-            #[strong]
-            client,
-            #[strong]
-            token,
-            move |row| {
-                let (client, token, user) = (client.clone(), token.clone(), row.text().trim().to_string());
-                row.set_text("");
-                after(&window, async move { client.add_participant(&token, &user, ParticipantSource::Users).await });
-            }
-        ));
-        people.add(&add);
+        if let Some(session) = window.session() {
+            let adder = adding_participants(window, &dialog, &client, &token, &session.talk());
+            adder.hide_person(ParticipantSource::Users, own_user);
+            let adding = adw::PreferencesGroup::builder().title("Add Participants").build();
+            adding.add(&adder.widget());
+            page.add(&adding);
+            picker = Rc::downgrade(&adder);
+            // The picker's handlers hold it weakly: the dialog keeps it while it shows.
+            let keep = std::cell::RefCell::new(Some(adder));
+            dialog.connect_closed(move |_| {
+                keep.take();
+            });
+        }
     }
+    let people = adw::PreferencesGroup::builder().title("Participants").build();
     page.add(&people);
     let list_client = client.clone();
     let list_token = token.clone();
@@ -131,6 +132,16 @@ pub fn show(window: &Rc<Window>, client: Client, conversation: &Conversation, ow
         token,
         move |result| {
             let Ok(participants) = result else { return };
+            // Those already in are not offered.
+            if let Some(picker) = picker.upgrade() {
+                for participant in &participants {
+                    if let Some(source) = ParticipantSource::from_actor_type(&participant.actor_type) {
+                        // An email guest's id is a hash; the address is what the picker offers.
+                        let id = participant.invited_actor_id.as_deref().filter(|_| source == ParticipantSource::Emails).unwrap_or(&participant.actor_id);
+                        picker.hide_person(source, id);
+                    }
+                }
+            }
             for participant in vox_core::participants::ordered(&participants) {
                 let role = if participant.participant_type.is_moderator() { "Moderator" } else { "" };
                 let row = adw::ActionRow::builder().title(glib::markup_escape_text(&participant.display_name)).subtitle(role).build();
@@ -200,4 +211,35 @@ pub fn show(window: &Rc<Window>, client: Client, conversation: &Conversation, ow
     }
     dialog.add(&page);
     dialog.present(parent);
+}
+
+/// The people picker for adding participants: each pick is added at once, and said in the dialog.
+fn adding_participants(window: &Rc<Window>, dialog: &adw::PreferencesDialog, client: &Client, token: &str, talk: &TalkCapabilities) -> Rc<PeoplePicker> {
+    let picker = PeoplePicker::new(client.clone(), talk, Options { item: token.to_string(), mode: Mode::AddAtOnce, suggest_when_empty: false, fill: false });
+    let (client, token) = (client.clone(), token.to_string());
+    picker.connect_picked(glib::clone!(
+        #[weak]
+        window,
+        #[weak]
+        dialog,
+        move |person| {
+            let (client, token) = (client.clone(), token.clone());
+            let name = person.name.clone();
+            tasks::run(async move { client.add_participant(&token, &person.id, person.source).await }, glib::clone!(
+                #[weak]
+                window,
+                #[weak]
+                dialog,
+                move |result| {
+                    let said = match result {
+                        Ok(_) => format!("{name} added"),
+                        Err(error) => format!("Could not add {name}: {error}"),
+                    };
+                    dialog.add_toast(adw::Toast::new(&said));
+                    window.refresh();
+                }
+            ));
+        }
+    ));
+    picker
 }
