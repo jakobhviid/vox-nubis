@@ -1034,7 +1034,7 @@ impl ConversationView {
         self.store.save(&self.session.account.key(), &self.token, &Draft { text: self.composer_text(), reply_to });
     }
 
-    fn choose_file(self: &Rc<Self>) {
+    pub fn choose_file(self: &Rc<Self>) {
         let dialog = gtk::FileDialog::builder().title("Attach File").build();
         let parent = self.root.root().and_downcast::<gtk::Window>();
         dialog.open_multiple(parent.as_ref(), None::<&gio::Cancellable>, glib::clone!(

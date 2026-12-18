@@ -105,6 +105,18 @@ half-screen window), the split view collapses to one page at a time, with the ba
   name; the author, when and the text around the match), choosing one opening the conversation at that message.
 - **The conversation list's search** (Search, or Ctrl+K) filters it by name.
 
+### Keyboard shortcuts
+
+GNOME's conventions where there are some, Talk's own keys in a call, and what chat apps share for moving between
+conversations; all listed in libadwaita's shortcuts dialog (Ctrl+?, or Keyboard Shortcuts in the account's menu,
+`shortcuts.rs`). General: Ctrl+N New Conversation, Ctrl+, Preferences, Ctrl+? the list, Ctrl+W close the window,
+Ctrl+Q quit. Conversations: Ctrl+K search them, Ctrl+Shift+F search all messages, Alt+Up and Alt+Down the previous
+and next conversation in the list as shown, with Shift only those unread. In a conversation: Ctrl+F find, Enter
+sends, Shift+Enter a new line, Up in an empty composer edits one's last message, Escape cancels a reply or an edit,
+Ctrl+O attaches a file, Ctrl+. inserts an emoji (GTK's own). In a call: M mutes, V turns the camera on or off, R
+raises the hand, as in Talk's web client; the call window has no text field, so single keys are safe there, and the
+buttons' tooltips name them.
+
 ### The picture viewer
 
 - A click on a picture opens it large in a dialog nearly the window's size: its name and "3 of 10" in the header,

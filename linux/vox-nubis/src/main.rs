@@ -10,6 +10,7 @@ mod poll_dialog;
 mod preferences;
 mod search;
 mod settings_dialog;
+mod shortcuts;
 mod sounds;
 mod tasks;
 mod thread_dialog;
@@ -44,6 +45,9 @@ fn main() -> glib::ExitCode {
         app.set_accels_for_action("app.search-conversations", &["<Control>k"]);
         app.set_accels_for_action("app.find", &["<Control>f"]);
         app.set_accels_for_action("app.search-all", &["<Control><Shift>f"]);
+        for (action, keys) in shortcuts::ACCELERATORS {
+            app.set_accels_for_action(action, keys);
+        }
         let quit = gio::SimpleAction::new("quit", None);
         quit.connect_activate(glib::clone!(
             #[weak]

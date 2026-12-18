@@ -363,6 +363,36 @@ impl CallWindow {
         view.add_top_bar(&header);
         view.set_content(Some(&column));
         self.window.set_content(Some(&view));
+        // Talk's own keys in a call: M mutes, V turns the camera on or off, R raises the hand. The call window has no
+        // text field, so single keys are safe here.
+        mute.set_tooltip_text(Some("Mute (M)"));
+        camera.set_tooltip_text(Some("Camera (V)"));
+        hand.set_tooltip_text(Some("Raise Hand (R)"));
+        let keys = gtk::EventControllerKey::new();
+        keys.connect_key_pressed(glib::clone!(
+            #[weak]
+            mute,
+            #[weak]
+            camera,
+            #[weak]
+            hand,
+            #[upgrade_or]
+            glib::Propagation::Proceed,
+            move |_, key, _, modifiers| {
+                if modifiers.intersects(gtk::gdk::ModifierType::CONTROL_MASK | gtk::gdk::ModifierType::ALT_MASK | gtk::gdk::ModifierType::SUPER_MASK) {
+                    return glib::Propagation::Proceed;
+                }
+                let button = match key.to_lower() {
+                    gtk::gdk::Key::m => &mute,
+                    gtk::gdk::Key::v if camera.is_sensitive() => &camera,
+                    gtk::gdk::Key::r => &hand,
+                    _ => return glib::Propagation::Proceed,
+                };
+                button.set_active(!button.is_active());
+                glib::Propagation::Stop
+            }
+        ));
+        self.window.add_controller(keys);
         glib::timeout_add_seconds_local(1, glib::clone!(
             #[weak(rename_to = this)]
             self,

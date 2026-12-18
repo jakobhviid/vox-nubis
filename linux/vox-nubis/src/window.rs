@@ -374,6 +374,34 @@ impl Window {
             move |_, _| crate::search::show(&this, "")
         ));
         app.add_action(&search_all);
+        let shortcuts = gio::SimpleAction::new("shortcuts", None);
+        shortcuts.connect_activate(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |_, _| crate::shortcuts::show(&this.window)
+        ));
+        app.add_action(&shortcuts);
+        // Moving between conversations: the next or previous in the list as shown, or only those unread.
+        for (name, by, unread) in [("previous-conversation", -1, false), ("next-conversation", 1, false), ("previous-unread", -1, true), ("next-unread", 1, true)] {
+            let action = gio::SimpleAction::new(name, None);
+            action.connect_activate(glib::clone!(
+                #[weak(rename_to = this)]
+                self,
+                move |_, _| this.step_conversation(by, unread)
+            ));
+            app.add_action(&action);
+        }
+        let attach = gio::SimpleAction::new("attach", None);
+        attach.connect_activate(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |_, _| {
+                if let Some(view) = this.open_view() {
+                    view.choose_file();
+                }
+            }
+        ));
+        app.add_action(&attach);
         let search = gio::SimpleAction::new("search-conversations", None);
         search.connect_activate(glib::clone!(
             #[weak(rename_to = this)]
@@ -970,6 +998,33 @@ impl Window {
             row.set_widget_name("vox:archived");
             self.list_box.append(&row);
         }
+    }
+
+    /// Opens the conversation `by` rows on from the open one in the list as shown (the first or last when none is
+    /// open), only among those with unread messages when `unread`; wrapping round.
+    fn step_conversation(self: &Rc<Self>, by: isize, unread: bool) {
+        let unread_tokens: std::collections::HashSet<String> =
+            self.state.borrow().list.ordered().into_iter().filter(|conversation| conversation.unread_messages > 0).map(|conversation| conversation.token.clone()).collect();
+        let mut tokens = Vec::new();
+        let mut index = 0;
+        while let Some(row) = self.list_box.row_at_index(index) {
+            let token = row.widget_name().to_string();
+            if !token.starts_with("vox:") && (!unread || unread_tokens.contains(&token)) {
+                tokens.push(token);
+            }
+            index += 1;
+        }
+        if tokens.is_empty() {
+            return;
+        }
+        let open = self.state.borrow().open.as_ref().map(|(token, _)| token.clone());
+        let next = match open.and_then(|open| tokens.iter().position(|token| *token == open)) {
+            Some(at) => (at as isize + by).rem_euclid(tokens.len() as isize) as usize,
+            None if by > 0 => 0,
+            None => tokens.len() - 1,
+        };
+        let token = tokens[next].clone();
+        self.open_conversation(&token);
     }
 
     /// The conversation list's order, as chosen.
