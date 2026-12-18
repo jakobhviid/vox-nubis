@@ -94,6 +94,16 @@ half-screen window), the split view collapses to one page at a time, with the ba
 - **Message actions** on hover and in the right-click menu: react (the usual six and more), reply, copy, edit and
   delete (one's own, within Talk's limits), pin, remind me, forward later.
 
+### The picture viewer
+
+- A click on a picture opens it large in a dialog nearly the window's size: its name and "3 of 10" in the header,
+  Save As and Open in Browser at the header's start, and round arrows on either side to the conversation's other
+  pictures (those loaded, in the timeline's order); the left and right arrow keys, Page Up and Down, and Space move
+  too, and Escape closes it. A video opens in the browser.
+- **Save As** downloads a file to where the person picks (GNOME's file chooser, the file's name filled in), from the
+  account's own files over WebDAV; a toast says when it is saved or why not. It is in a message's menu, one item
+  per file ("Save name…" when a message has several), and in the viewer.
+
 ### Breakout rooms
 
 - **The dialog** (`AdwDialog`, from the conversation menu): before rooms exist, a group with Rooms (a spin row, 1 to

@@ -312,7 +312,7 @@ fn message_row(view: &Rc<ConversationView>, message: &Message, grouped: bool, ow
         let files = message.files();
         let media_only = label.is_none() && files.len() == 1 && files[0].preview_available && (files[0].is_image() || files[0].is_video());
         for file in files {
-            bubble.append(&file_card(view, &file));
+            bubble.append(&file_card(view, message.id, &file));
         }
         if let Some(poll_id) = message.poll_id() {
             bubble.append(&poll_card(view, message, poll_id));
@@ -404,7 +404,7 @@ fn picture_group_row(view: &Rc<ConversationView>, run: &[&Message], grouped: boo
     let size = if across == 3 { 118 } else { 178 };
     for (position, message) in run.iter().enumerate() {
         if let Some(file) = message.files().into_iter().next() {
-            grid.attach(&picture_tile(view, &file, size), (position % across) as i32, (position / across) as i32, 1, 1);
+            grid.attach(&picture_tile(view, message.id, &file, size), (position % across) as i32, (position / across) as i32, 1, 1);
         }
     }
     bubble.append(&grid);
@@ -429,7 +429,7 @@ fn sized(picture: &gtk::Picture, width: i32, height: i32) -> gtk::Widget {
 }
 
 /// A square tile of a picture or video, opening it on a click.
-fn picture_tile(view: &Rc<ConversationView>, file: &FileRef, size: i32) -> gtk::Widget {
+fn picture_tile(view: &Rc<ConversationView>, message_id: i64, file: &FileRef, size: i32) -> gtk::Widget {
     let picture = gtk::Picture::builder().content_fit(gtk::ContentFit::Cover).width_request(size).height_request(size).can_shrink(true).tooltip_text(&file.name).build();
     let client = view.session.client.clone();
     let id = file.id.clone();
@@ -442,13 +442,19 @@ fn picture_tile(view: &Rc<ConversationView>, file: &FileRef, size: i32) -> gtk::
             }
         }
     ));
-    let link = file.link.clone();
+    let (link, shown, image) = (file.link.clone(), file.clone(), file.is_image());
     let click = gtk::GestureClick::new();
-    click.connect_released(move |_, _, _, _| {
-        if let Some(link) = &link {
-            util::open_uri(link);
+    click.connect_released(glib::clone!(
+        #[weak]
+        view,
+        move |_, _, _, _| {
+            if image {
+                crate::viewer::show(&view, message_id, &shown);
+            } else if let Some(link) = &link {
+                util::open_uri(link);
+            }
         }
-    });
+    ));
     picture.add_controller(click);
     picture.set_cursor_from_name(Some("pointer"));
     sized(&picture, size, size)
@@ -504,7 +510,7 @@ fn quote(parent: &Parent) -> gtk::Widget {
     quote.upcast()
 }
 
-fn file_card(view: &Rc<ConversationView>, file: &FileRef) -> gtk::Widget {
+fn file_card(view: &Rc<ConversationView>, message_id: i64, file: &FileRef) -> gtk::Widget {
     let link = file.link.clone();
     if file.preview_available && (file.is_image() || file.is_video()) {
         let (width, height) = match (file.width, file.height) {
@@ -529,12 +535,20 @@ fn file_card(view: &Rc<ConversationView>, file: &FileRef) -> gtk::Widget {
                 }
             }
         ));
+        // Opened large, among the conversation's other pictures; a video opens in the browser.
         let click = gtk::GestureClick::new();
-        click.connect_released(move |_, _, _, _| {
-            if let Some(link) = &link {
-                util::open_uri(link);
+        let (shown, image) = (file.clone(), file.is_image());
+        click.connect_released(glib::clone!(
+            #[weak]
+            view,
+            move |_, _, _, _| {
+                if image {
+                    crate::viewer::show(&view, message_id, &shown);
+                } else if let Some(link) = &link {
+                    util::open_uri(link);
+                }
             }
-        });
+        ));
         picture.add_controller(click);
         picture.set_cursor_from_name(Some("pointer"));
         let held = sized(&picture, width, height);
@@ -748,6 +762,25 @@ fn attach_menu(view: &Rc<ConversationView>, row: &gtk::Box, message: &Message, o
                 }
             ));
             column.append(&copy);
+            // Its files saved to this computer, each where the person picks.
+            if !message.is_deleted() {
+                let files = message.files();
+                let several = files.len() > 1;
+                for file in files {
+                    let save = action(&if several { format!("Save {}…", file.name) } else { "Save As…".to_string() });
+                    save.connect_clicked(glib::clone!(
+                        #[weak]
+                        view,
+                        #[weak]
+                        popover,
+                        move |_| {
+                            popover.popdown();
+                            crate::viewer::save_as(&view, &file);
+                        }
+                    ));
+                    column.append(&save);
+                }
+            }
             if own && !message.is_deleted() {
                 let edit = action("Edit");
                 let (id, original) = (message.id, editable_text(&message));

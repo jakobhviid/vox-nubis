@@ -13,6 +13,7 @@ mod sounds;
 mod tasks;
 mod thread_dialog;
 mod util;
+mod viewer;
 mod window;
 
 use adw::prelude::*;

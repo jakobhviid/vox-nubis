@@ -1,0 +1,165 @@
+//! Pictures large, and files saved (DESIGN.md, "The picture viewer"): a picture opens in a dialog, large, with the
+//! conversation's other pictures (those loaded, in the timeline's order) a click or an arrow key away; Save As
+//! downloads a file (over WebDAV, from the account's own files) to where the person picks.
+
+use crate::conversation::ConversationView;
+use crate::message::Item;
+use crate::tasks;
+use crate::util;
+use adw::prelude::*;
+use gtk::{gdk, gio, glib};
+use std::cell::{Cell, RefCell};
+use std::rc::Rc;
+use vox_core::talk_api::rich::FileRef;
+
+/// The pictures of the conversation as loaded, in the timeline's order, with their message's id: one file may be
+/// shared in more than one message.
+fn pictures(view: &ConversationView) -> Vec<(i64, FileRef)> {
+    view.items()
+        .iter()
+        .filter_map(|item| match item {
+            Item::Message(message) if !message.is_deleted() => Some(message.files().into_iter().map(|file| (message.id, file)).collect::<Vec<_>>()),
+            _ => None,
+        })
+        .flatten()
+        .filter(|(_, file)| file.is_image() && file.preview_available)
+        .collect()
+}
+
+/// Shows a picture (of message `message_id`) large, among the conversation's others.
+pub fn show(view: &Rc<ConversationView>, message_id: i64, file: &FileRef) {
+    let all = pictures(view);
+    let start = all.iter().position(|(message, known)| *message == message_id && known.id == file.id);
+    let set: Vec<FileRef> = all.into_iter().map(|(_, file)| file).collect();
+    let (set, start) = match start {
+        Some(start) => (set, start),
+        None => (vec![file.clone()], 0),
+    };
+    let parent = view.widget().root().and_downcast::<gtk::Window>();
+    let (width, height) = parent.as_ref().map_or((900, 700), |window| (window.width(), window.height()));
+
+    let picture = gtk::Picture::builder().content_fit(gtk::ContentFit::Contain).can_shrink(true).vexpand(true).hexpand(true).build();
+    let spinner = adw::Spinner::builder().width_request(32).height_request(32).halign(gtk::Align::Center).valign(gtk::Align::Center).build();
+    let previous = gtk::Button::builder().icon_name("go-previous-symbolic").tooltip_text("Previous Picture").css_classes(["osd", "circular"]).halign(gtk::Align::Start).valign(gtk::Align::Center).margin_start(12).build();
+    let next = gtk::Button::builder().icon_name("go-next-symbolic").tooltip_text("Next Picture").css_classes(["osd", "circular"]).halign(gtk::Align::End).valign(gtk::Align::Center).margin_end(12).build();
+    let overlay = gtk::Overlay::builder().child(&picture).build();
+    overlay.add_overlay(&spinner);
+    overlay.add_overlay(&previous);
+    overlay.add_overlay(&next);
+
+    let title = adw::WindowTitle::new("", "");
+    let header = adw::HeaderBar::new();
+    header.set_title_widget(Some(&title));
+    let save = gtk::Button::builder().icon_name("document-save-symbolic").tooltip_text("Save As…").build();
+    let browser = gtk::Button::builder().icon_name("web-browser-symbolic").tooltip_text("Open in Browser").build();
+    header.pack_start(&save);
+    header.pack_start(&browser);
+    let toolbar = adw::ToolbarView::new();
+    toolbar.add_top_bar(&header);
+    toolbar.set_content(Some(&overlay));
+    let dialog = adw::Dialog::builder().child(&toolbar).content_width((width - 80).max(360)).content_height((height - 80).max(300)).build();
+
+    let set = Rc::new(set);
+    let at = Rc::new(Cell::new(start));
+    // A picture still loading when another is shown is dropped when it arrives.
+    let showing = Rc::new(RefCell::new(String::new()));
+    let load = {
+        let (set, at, showing, view) = (set.clone(), at.clone(), showing.clone(), view.clone());
+        let (picture, spinner, title, previous, next) = (picture.clone(), spinner.clone(), title.clone(), previous.clone(), next.clone());
+        Rc::new(move || {
+            let file = set[at.get()].clone();
+            title.set_title(&file.name);
+            title.set_subtitle(&if set.len() > 1 { format!("{} of {}", at.get() + 1, set.len()) } else { String::new() });
+            previous.set_visible(at.get() > 0);
+            next.set_visible(at.get() + 1 < set.len());
+            picture.set_paintable(gdk::Paintable::NONE);
+            spinner.set_visible(true);
+            *showing.borrow_mut() = file.id.clone();
+            let client = view.session.client.clone();
+            let id = file.id.clone();
+            let (picture, spinner, showing) = (picture.clone(), spinner.clone(), showing.clone());
+            // The server's preview at a screen's size: the picture as it is, for all but the largest.
+            tasks::run(async move { client.file_preview(&id, 2048, 2048).await.ok() }, move |bytes: Option<Vec<u8>>| {
+                if *showing.borrow() != file.id {
+                    return;
+                }
+                spinner.set_visible(false);
+                if let Some(texture) = bytes.and_then(|bytes| util::texture(&bytes)) {
+                    picture.set_paintable(Some(&texture));
+                }
+            });
+        })
+    };
+    let step = {
+        let (set, at, load) = (set.clone(), at.clone(), load.clone());
+        Rc::new(move |by: isize| {
+            let target = at.get() as isize + by;
+            if target >= 0 && (target as usize) < set.len() {
+                at.set(target as usize);
+                load();
+            }
+        })
+    };
+    previous.connect_clicked({
+        let step = step.clone();
+        move |_| step(-1)
+    });
+    next.connect_clicked({
+        let step = step.clone();
+        move |_| step(1)
+    });
+    let keys = gtk::EventControllerKey::new();
+    keys.connect_key_pressed({
+        let step = step.clone();
+        move |_, key, _, _| match key {
+            gdk::Key::Left | gdk::Key::Page_Up => {
+                step(-1);
+                glib::Propagation::Stop
+            }
+            gdk::Key::Right | gdk::Key::Page_Down | gdk::Key::space => {
+                step(1);
+                glib::Propagation::Stop
+            }
+            _ => glib::Propagation::Proceed,
+        }
+    });
+    dialog.add_controller(keys);
+    save.connect_clicked({
+        let (set, at, view) = (set.clone(), at.clone(), view.clone());
+        move |_| save_as(&view, &set[at.get()])
+    });
+    browser.connect_clicked({
+        let (set, at) = (set.clone(), at.clone());
+        move |_| {
+            if let Some(link) = &set[at.get()].link {
+                util::open_uri(link);
+            }
+        }
+    });
+    load();
+    dialog.present(parent.as_ref());
+}
+
+/// Downloads a file to where the person picks, saying when it is saved or why not.
+pub fn save_as(view: &Rc<ConversationView>, file: &FileRef) {
+    let chooser = gtk::FileDialog::builder().title("Save As").initial_name(&file.name).modal(true).build();
+    let parent = view.widget().root().and_downcast::<gtk::Window>();
+    let (view, file) = (view.clone(), file.clone());
+    chooser.save(parent.as_ref(), gio::Cancellable::NONE, move |chosen| {
+        let Ok(target) = chosen else { return };
+        let Some(path) = target.path() else { return };
+        let client = view.session.client.clone();
+        let (user, source, name) = (view.own_user().to_string(), file.path.clone(), file.name.clone());
+        tasks::run(
+            async move {
+                let mut writer = tokio::fs::File::create(&path).await.map_err(|error| error.to_string())?;
+                client.download_to(&user, &source, &mut writer, |_| {}).await.map_err(|error| error.to_string())?;
+                tokio::io::AsyncWriteExt::flush(&mut writer).await.map_err(|error| error.to_string())
+            },
+            move |result: Result<(), String>| match result {
+                Ok(()) => view.toast(&format!("Saved {name}")),
+                Err(error) => view.toast(&format!("Cannot save {name}: {error}")),
+            },
+        );
+    });
+}
