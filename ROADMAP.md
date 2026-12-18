@@ -79,6 +79,36 @@ Still open:
 - A setting to choose the app icon with the tile or without it (DESIGN.md, "The icon"), as Verso's Preferences choose
   its looks: both are drawn.
 
+### Drag and drop (GNOME)
+
+What should work, and how; each item checked in the GNOME VM as it is built.
+
+From outside in:
+1. Files from Files (or any app) dropped on the open conversation (its timeline or composer): each sent, as the
+   attach button sends them (pictures made smaller where that is on). Several at once.
+2. Files dropped on a conversation in the sidebar: sent there, the conversation opened.
+3. A link dragged from a browser (`text/uri-list` with `http(s)`, or text that is a link) dropped on the composer
+   or the timeline: inserted into the composer as text, never sent as a file.
+4. Text dropped on the composer: inserted where it is dropped (GTK's text view does this).
+5. A picture dragged as image data (from a browser or an image viewer, with no file): written to a temporary file
+   and sent as a picture.
+6. A picture dropped on the conversation's picture in the details panel: set as the conversation's picture, for
+   moderators.
+
+Inside the app:
+7. Conversations dragged in the sidebar, in Manual order, to reorder them; only the app's own conversation drags
+   are taken, so a dragged link or text never moves a row.
+8. A file or picture in the timeline dragged onto another conversation in the sidebar: shared there (Talk has no
+   forwarding of its own: the file, in the account's files, is shared into the other conversation).
+9. A message dragged onto another conversation in the sidebar: its text posted there, quoted as forwarded
+   ("Forwarded from Alice: ...").
+
+From inside out:
+10. A file or picture from the timeline dragged to Files or another app: the file itself (downloaded to the cache
+    as the drag starts; a file too large to fetch quickly offers its link instead).
+11. A link preview card or a link dragged out: its address (`text/uri-list` and text).
+12. A message dragged out: its text.
+
 ## M3. Chat on the Mac
 
 Verso's Mac setup brought over: the uniffi bridge (`vox-bridge`), the XcodeGen project, the Dev build, the
