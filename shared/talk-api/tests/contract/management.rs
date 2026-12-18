@@ -238,3 +238,29 @@ async fn a_session_says_whether_the_person_is_looking() {
     signaling.leave_conversation(&token).await.unwrap();
     alice.delete_conversation(&token).await.unwrap();
 }
+
+#[tokio::test]
+#[ignore]
+async fn a_call_rings_until_it_is_answered_elsewhere_or_ends() {
+    use talk_api::ringing::Ringing;
+    use talk_api::signaling::flags;
+    let (alice, bob) = (client("alice"), client("bob"));
+    let token = group_with(&alice, "Ringing", &["bob"]).await;
+    // No call on: Talk counts it as missed.
+    assert_eq!(alice.ringing(&token).await.unwrap(), Ringing::Missed);
+    let caller = bob.fresh_session();
+    caller.join_conversation(&token, true).await.unwrap();
+    caller.join_call(&token, flags::IN_CALL | flags::WITH_AUDIO, false).await.unwrap();
+    assert_eq!(alice.ringing(&token).await.unwrap(), Ringing::Ring);
+    // Answered on another of Alice's devices.
+    let answering = alice.fresh_session();
+    answering.join_conversation(&token, true).await.unwrap();
+    answering.join_call(&token, flags::IN_CALL | flags::WITH_AUDIO, false).await.unwrap();
+    assert_eq!(alice.ringing(&token).await.unwrap(), Ringing::Stop);
+    answering.leave_call(&token, false).await.unwrap();
+    caller.leave_call(&token, true).await.unwrap();
+    // A conversation one is not in: nothing to ring for.
+    let carol = client("carol");
+    assert_eq!(carol.ringing(&token).await.unwrap(), Ringing::Stop);
+    alice.delete_conversation(&token).await.unwrap();
+}

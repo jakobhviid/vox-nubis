@@ -269,6 +269,18 @@ hidden system messages (edits, reactions, deletions) do not count.
   inactive while the window is minimised, hidden or closed into the background, active while it shows, as a browser
   tab counts. Talk does not notify an account of messages in a conversation it is looking at, on any device.
 
+### Sounds
+
+- New messages play a sound, and an incoming call rings, each always, never, or unless the account's status is do not
+  disturb (the default for both), as the person chose (`vox_core::sounds`). The status is the server's, fetched with
+  each refresh of the conversation list, so one set elsewhere counts. Sounds come from the desktop's sound theme by
+  their freedesktop.org names (`message-new-instant`, `phone-incoming-call`); with none found, nothing plays.
+- One sound for however many conversations alert at once.
+- A call rings while its notification shows, until the person joins it here, dismisses it, or it ends; at most 45
+  seconds. Where the server has `call-notification-state-api`, the app asks every 5 seconds whether it should still
+  ring: answered on another device, it stops; ended before anyone answered, it stops and the notification becomes
+  "Missed call in ...". A call the list shows ended while it rang is a missed call too.
+
 ### Statuses
 
 - A status message is not shown once its clearing time has passed, even before the server clears it.

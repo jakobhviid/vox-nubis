@@ -15,6 +15,7 @@
 //! - [`pins`], [`threads`], [`polls`]: pinned messages and the banner, a conversation's threads, and a poll's state.
 //! - [`notifications`]: which notifications alert, which are withdrawn, and which to dismiss when read.
 //! - [`user_status`]: statuses as shown: cleared messages dropped, predefined ones filled in, their clear times.
+//! - [`sounds`]: when a message sound or a call's ring plays: always, never, or unless do not disturb.
 //! - [`updates`]: when to fetch the conversation list and the notifications: on Client Push's events, or on a timer.
 
 pub use talk_api;
@@ -31,6 +32,7 @@ pub mod pins;
 pub mod polls;
 pub mod product;
 pub mod session;
+pub mod sounds;
 pub mod threads;
 pub mod timeline;
 pub mod updates;

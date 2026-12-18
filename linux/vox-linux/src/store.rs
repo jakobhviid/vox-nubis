@@ -46,11 +46,14 @@ pub struct Settings {
     pub camera: String,
     /// Large pictures are made smaller before they are sent (`vox_core::pictures`).
     pub send_smaller_pictures: bool,
+    /// When new messages play a sound, and incoming calls ring (`vox_core::sounds::SoundChoice::key`).
+    pub message_sound: String,
+    pub call_sound: String,
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Self { noise_suppression: "rnnoise".into(), notifications: true, send_typing: true, window_width: 0, window_height: 0, window_maximized: false, run_in_background: false, microphone: String::new(), speakers: String::new(), camera: String::new(), send_smaller_pictures: true }
+        Self { noise_suppression: "rnnoise".into(), notifications: true, send_typing: true, window_width: 0, window_height: 0, window_maximized: false, run_in_background: false, microphone: String::new(), speakers: String::new(), camera: String::new(), send_smaller_pictures: true, message_sound: "unless-dnd".into(), call_sound: "unless-dnd".into() }
     }
 }
 

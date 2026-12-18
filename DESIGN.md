@@ -113,5 +113,7 @@ ring as a notification with Answer and Decline (the notification portal).
 
 - **Sign-in:** an `AdwStatusPage` with the server's address and Sign In, which opens the browser (Login Flow v2) and
   waits with a spinner and Cancel; errors say what to do ("The server is in maintenance").
-- **Preferences** (`AdwPreferencesDialog`): the account (signed in as, Sign Out), Notifications, Calls (microphone,
-  camera and speakers; noise suppression: RNNoise, WebRTC's, or the system's), Privacy (read status, typing).
+- **Preferences** (`AdwPreferencesDialog`): the account (signed in as, Sign Out), Notifications, Sounds (New Messages
+  and Incoming Calls: Always, Unless Do Not Disturb, Never), Messages (Send Pictures Smaller), Calls (microphone,
+  camera and speakers; noise suppression: RNNoise, WebRTC's, or the system's), Privacy (read status, typing). A call's
+  notification has Join and Dismiss.

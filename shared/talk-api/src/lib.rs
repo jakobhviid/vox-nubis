@@ -22,6 +22,7 @@
 //! - [`search`]: finding messages through Nextcloud's unified search.
 //! - [`notifications`], [`user_status`]: Nextcloud's notifications, and users' statuses.
 //! - [`push`]: Client Push (`notify_push`), the WebSocket on which the server says that something changed.
+//! - [`ringing`]: whether an incoming call should still ring, as answered or ended elsewhere.
 //! - [`signaling`]: calls: the conversation session, the call API, signaling settings, the internal signaling and
 //!   the messages participants exchange; [`hpb`]: the High Performance Backend's WebSocket.
 
@@ -41,6 +42,7 @@ pub mod reactions;
 pub mod references;
 pub mod reminders;
 pub mod rich;
+pub mod ringing;
 pub mod scheduled;
 pub mod search;
 mod serde_lenient;

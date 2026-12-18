@@ -47,6 +47,8 @@ struct State {
     filter: String,
     refreshing: bool,
     show_archived: bool,
+    /// The account's status as last fetched: do not disturb silences the sounds that respect it.
+    own_status: Option<vox_core::talk_api::user_status::StatusType>,
 }
 
 pub struct Window {
@@ -92,7 +94,7 @@ impl Window {
             store,
             calls: RefCell::new(HashMap::new()),
             breakout: RefCell::new(Default::default()),
-            state: RefCell::new(State { session: None, list: ConversationList::default(), open: None, avatars: HashMap::new(), notified: HashMap::new(), calls: HashMap::new(), filter: String::new(), refreshing: false, show_archived: false }),
+            state: RefCell::new(State { session: None, list: ConversationList::default(), open: None, avatars: HashMap::new(), notified: HashMap::new(), calls: HashMap::new(), filter: String::new(), refreshing: false, show_archived: false, own_status: None }),
         });
         this.build();
         this.add_actions(app);
@@ -294,11 +296,29 @@ impl Window {
             }
         ));
         app.add_action(&join);
+        let dismiss = gio::SimpleAction::new("dismiss-call", Some(glib::VariantTy::STRING));
+        dismiss.connect_activate(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |_, parameter| {
+                if let Some(token) = parameter.and_then(|value| value.get::<String>()) {
+                    let _ = crate::sounds::stop_ringing(&token);
+                    if let Some(app) = this.window.application() {
+                        app.withdraw_notification(&format!("call-{token}"));
+                    }
+                }
+            }
+        ));
+        app.add_action(&dismiss);
     }
 
     /// Opens the conversation's call window, or brings the open one forward.
     pub fn start_call(self: &Rc<Self>, session: Session, conversation: Conversation, video: bool) {
         let token = conversation.token.clone();
+        let _ = crate::sounds::stop_ringing(&token);
+        if let Some(app) = self.window.application() {
+            app.withdraw_notification(&format!("call-{token}"));
+        }
         if let Some(call) = self.calls.borrow().get(&token) {
             if call.is_open() {
                 call.present();
@@ -561,6 +581,7 @@ impl Window {
                         }
                         this.notify_unread();
                         this.notify_calls();
+                        this.refresh_own_status();
                         this.render_list();
                         crate::breakout_rooms::follow(&this);
                         let open = this.state.borrow().open.clone();
@@ -572,6 +593,33 @@ impl Window {
                     }
                     Err(error) if error.status() == Some(401) => this.signed_out_by_server(),
                     Err(_) => {}
+                }
+            }
+        ));
+    }
+
+    /// The account's status from the server, set elsewhere too (Talk's web client, a phone): the status menu shows
+    /// it, and do not disturb silences the sounds that respect it.
+    fn refresh_own_status(self: &Rc<Self>) {
+        let Some(session) = self.session() else { return };
+        let client = session.client.clone();
+        tasks::run(async move { client.own_status().await }, glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |result| {
+                let Ok(status) = result else { return };
+                use vox_core::talk_api::user_status::StatusType;
+                let status = status.map(|status| status.status);
+                this.state.borrow_mut().own_status = status;
+                let key = match status {
+                    Some(StatusType::Away) => "away",
+                    Some(StatusType::Dnd) => "dnd",
+                    Some(StatusType::Invisible) => "invisible",
+                    Some(StatusType::Busy) => "busy",
+                    _ => "online",
+                };
+                if let Some(action) = this.window.application().and_then(|app| app.lookup_action("status")) {
+                    action.change_state(&key.to_variant());
                 }
             }
         ));
@@ -601,6 +649,7 @@ impl Window {
         let mut state = self.state.borrow_mut();
         let first_time = state.notified.is_empty();
         let conversations: Vec<Conversation> = state.list.ordered().into_iter().cloned().collect();
+        let mut alerted = false;
         for conversation in conversations {
             let previous = state.notified.insert(conversation.token.clone(), conversation.unread_messages).unwrap_or(0);
             let alerting = match conversation.notification_level {
@@ -621,6 +670,11 @@ impl Window {
             }
             notification.set_default_action_and_target_value("app.open-conversation", Some(&conversation.token.to_variant()));
             app.send_notification(Some(&format!("conversation-{}", conversation.token)), &notification);
+            alerted = true;
+        }
+        // One sound for however many conversations alerted at once.
+        if alerted && vox_core::sounds::SoundChoice::parse(&self.store.settings().message_sound).plays(state.own_status) {
+            crate::sounds::play_message();
         }
     }
 
@@ -637,6 +691,10 @@ impl Window {
             if !conversation.has_call {
                 if was {
                     app.withdraw_notification(&id);
+                    // It ended while it rang: missed.
+                    if crate::sounds::stop_ringing(&conversation.token) {
+                        missed_call(&app, &conversation.token, &conversation.display_name);
+                    }
                 }
                 continue;
             }
@@ -648,8 +706,16 @@ impl Window {
             notification.set_body(Some("A call has started."));
             notification.set_priority(gio::NotificationPriority::Urgent);
             notification.add_button_with_target_value("Join", "app.join-call", Some(&conversation.token.to_variant()));
+            notification.add_button_with_target_value("Dismiss", "app.dismiss-call", Some(&conversation.token.to_variant()));
             notification.set_default_action_and_target_value("app.open-conversation", Some(&conversation.token.to_variant()));
             app.send_notification(Some(&id), &notification);
+            if vox_core::sounds::SoundChoice::parse(&self.store.settings().call_sound).plays(state.own_status) {
+                let session = state.session.clone();
+                let asks = session.as_ref().is_some_and(|session| session.talk().has("call-notification-state-api"));
+                let client = session.filter(|_| asks).map(|session| session.client.clone());
+                let (app, token, name) = (app.clone(), conversation.token.clone(), conversation.display_name.clone());
+                crate::sounds::ring(&conversation.token, client, move || missed_call(&app, &token, &name));
+            }
         }
     }
 
@@ -1073,4 +1139,12 @@ pub fn load_css() {
     if let Some(display) = gtk::gdk::Display::default() {
         gtk::style_context_add_provider_for_display(&display, &provider, gtk::STYLE_PROVIDER_PRIORITY_APPLICATION);
     }
+}
+
+/// A call that rang here and was answered by no one: its notification becomes a missed call.
+fn missed_call(app: &gtk::Application, token: &str, name: &str) {
+    app.withdraw_notification(&format!("call-{token}"));
+    let missed = gio::Notification::new(&format!("Missed call in {name}"));
+    missed.set_default_action_and_target_value("app.open-conversation", Some(&token.to_variant()));
+    app.send_notification(Some(&format!("missed-{token}")), &missed);
 }

@@ -8,6 +8,7 @@ mod message;
 mod poll_dialog;
 mod preferences;
 mod settings_dialog;
+mod sounds;
 mod tasks;
 mod thread_dialog;
 mod util;

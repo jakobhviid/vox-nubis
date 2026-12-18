@@ -5,6 +5,11 @@ use adw::prelude::*;
 use gtk::glib;
 use std::rc::Rc;
 
+const SOUND_CHOICES: [(vox_core::sounds::SoundChoice, &str); 3] = [
+    (vox_core::sounds::SoundChoice::Always, "Always"),
+    (vox_core::sounds::SoundChoice::UnlessDoNotDisturb, "Unless Do Not Disturb"),
+    (vox_core::sounds::SoundChoice::Never, "Never"),
+];
 const NOISE_CHOICES: [(&str, &str); 3] = [("rnnoise", "RNNoise"), ("webrtc", "WebRTC (with echo cancellation)"), ("platform", "The system's own")];
 
 pub fn show(window: &Rc<Window>) {
@@ -46,6 +51,28 @@ pub fn show(window: &Rc<Window>) {
     ));
     notifications.add(&background);
     page.add(&notifications);
+
+    let sounds = adw::PreferencesGroup::builder().title("Sounds").description("From the desktop's sound theme").build();
+    for (title, current, keep) in [
+        ("New Messages", settings.message_sound.clone(), (|settings: &mut vox_linux::store::Settings, key: String| settings.message_sound = key) as fn(&mut vox_linux::store::Settings, String)),
+        ("Incoming Calls", settings.call_sound.clone(), |settings: &mut vox_linux::store::Settings, key: String| settings.call_sound = key),
+    ] {
+        let row = adw::ComboRow::builder().title(title).model(&gtk::StringList::new(&SOUND_CHOICES.map(|(_, label)| label))).build();
+        let chosen = vox_core::sounds::SoundChoice::parse(&current);
+        row.set_selected(SOUND_CHOICES.iter().position(|(choice, _)| *choice == chosen).unwrap_or(1) as u32);
+        row.connect_selected_notify(glib::clone!(
+            #[weak]
+            window,
+            move |row| {
+                let choice = SOUND_CHOICES.get(row.selected() as usize).map_or(vox_core::sounds::SoundChoice::default(), |(choice, _)| *choice);
+                let mut settings = window.store.settings();
+                keep(&mut settings, choice.key().to_string());
+                let _ = window.store.save_settings(&settings);
+            }
+        ));
+        sounds.add(&row);
+    }
+    page.add(&sounds);
 
     let messages = adw::PreferencesGroup::builder().title("Messages").build();
     let smaller = adw::SwitchRow::builder()

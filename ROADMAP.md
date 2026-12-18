@@ -63,9 +63,8 @@ Still open:
 - In the call window: the camera portal (a Flatpak); a layout for many participants (a speaker view).
 - Notifications and calls while the window is closed: the Background portal, or a separate service as Verso's tray
   has.
-- What Talk's desktop app has that people notice every day: sounds for messages and calls, each to play always,
-  never, or unless one's status is do not disturb (the incoming call's too); trusting a self-signed server
-  certificate once its fingerprint is confirmed; starting at login in the background (the Background portal).
+- What Talk's desktop app has that people notice every day: trusting a self-signed server certificate once its
+  fingerprint is confirmed; starting at login in the background (the Background portal).
 - Translations and packaging (First release).
 - Breakout rooms in the window: checked in the lab through the API and the call stack (a call following `switchto`
   into a room and back, with Talk's web client in it), not yet in the GNOME VM. Renaming a room, and a room more or
@@ -92,7 +91,6 @@ Still open:
 - Screen sharing with Talk's web client (checked between Vox Nubis clients only); simulcast layers from the media
   server (`selectStream`).
 - The `status` data channel (speaking, audio and video on and off), which Talk's web client also reads.
-- Ringing that stops when the call is answered or declined on another device (`call/{token}/notification-state`).
 - Recording consent on joining where the server asks for it, and a recording's and live transcription's state shown
   in the call (starting and stopping them stays in Talk's web client).
 - The platforms' capture and playback: PipeWire and the camera and screen portals on Linux, AVFoundation and
