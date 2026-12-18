@@ -12,6 +12,7 @@ mod search;
 mod settings_dialog;
 mod shortcuts;
 mod sounds;
+mod status_dialog;
 mod tasks;
 mod thread_dialog;
 mod util;

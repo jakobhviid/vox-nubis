@@ -117,8 +117,15 @@ pub struct ConversationView {
     typing_label: gtk::Label,
     /// Whether the timeline follows its foot.
     stuck: std::cell::Cell<bool>,
+    /// Catching up: the newest message read when the conversation was opened (the "New messages" line goes after
+    /// it), and whether the timeline was scrolled to that line yet.
+    unread: std::cell::Cell<(i64, bool)>,
+    /// Back to the newest, shown while the person has scrolled up.
+    jump_down: gtk::Button,
     /// The newest pinned message, unless hidden.
-    pin_banner: adw::Banner,
+    /// The pinned message, as a slim bar under the header: its author and text; a click goes to it.
+    pin_banner: gtk::Revealer,
+    pin_text: gtk::Label,
     pinned_shown: std::cell::Cell<i64>,
     /// In a breakout room, or a parent whose rooms are open: what the account can do there.
     breakout_banner: Rc<crate::breakout_rooms::Banner>,
@@ -167,6 +174,7 @@ impl ConversationView {
         tasks::runtime().spawn(wait_for_messages(session.client.clone(), token.clone(), commands.clone(), cursor, alive.clone()));
 
         let session_client_fresh = session.client.fresh_session();
+        let unread_from = if conversation.unread_messages > 0 { conversation.last_read_message } else { 0 };
         let breakout_banner = crate::breakout_rooms::Banner::new(window, &session, &token);
         let this = Rc::new(ConversationView {
             window: Rc::downgrade(window),
@@ -203,7 +211,10 @@ impl ConversationView {
                 mention_generation: 0,
             }),
             stuck: std::cell::Cell::new(true),
-            pin_banner: adw::Banner::builder().button_label("Hide").revealed(false).build(),
+            unread: std::cell::Cell::new((unread_from, false)),
+            jump_down: gtk::Button::builder().icon_name("go-bottom-symbolic").tooltip_text("Jump to the Newest").css_classes(["osd", "circular"]).halign(gtk::Align::End).valign(gtk::Align::End).margin_end(18).margin_bottom(12).visible(false).build(),
+            pin_banner: gtk::Revealer::builder().transition_type(gtk::RevealerTransitionType::SlideDown).build(),
+            pin_text: gtk::Label::builder().xalign(0.0).hexpand(true).ellipsize(gtk::pango::EllipsizeMode::End).use_markup(true).build(),
             pinned_shown: std::cell::Cell::new(0),
             breakout_banner,
             call_button: gtk::Button::builder().icon_name("call-start-symbolic").tooltip_text("Start Audio Call").build(),
@@ -286,6 +297,11 @@ impl ConversationView {
 
     pub fn focus_composer(&self) {
         self.composer.grab_focus();
+    }
+
+    /// The newest message read when the conversation was opened, while there were unread ones; 0 otherwise.
+    pub fn unread_from(&self) -> i64 {
+        self.unread.get().0
     }
 
     pub fn is_moderator(&self) -> bool {
@@ -387,6 +403,7 @@ impl ConversationView {
             move |adjustment| {
                 let at_foot = adjustment.value() + adjustment.page_size() >= adjustment.upper() - 40.0;
                 this.stuck.set(at_foot);
+                this.jump_down.set_visible(!at_foot);
             }
         ));
         adjustment.connect_page_size_notify(glib::clone!(
@@ -477,6 +494,13 @@ impl ConversationView {
         ));
         let emoji = gtk::MenuButton::builder().icon_name("face-smile-symbolic").tooltip_text("Insert Emoji").popover(&emoji_chooser).css_classes(["flat", "circular"]).valign(gtk::Align::End).build();
         let send = gtk::Button::builder().icon_name("paper-plane-symbolic").tooltip_text("Send").css_classes(["suggested-action", "circular"]).valign(gtk::Align::End).build();
+        // Nothing to send, nothing to press: the button wakes with the first character.
+        send.set_sensitive(self.composer.buffer().char_count() > 0);
+        self.composer.buffer().connect_changed(glib::clone!(
+            #[weak]
+            send,
+            move |buffer| send.set_sensitive(buffer.text(&buffer.start_iter(), &buffer.end_iter(), false).trim().chars().next().is_some())
+        ));
         send.connect_clicked(glib::clone!(
             #[weak(rename_to = this)]
             self,
@@ -538,16 +562,25 @@ impl ConversationView {
         ));
 
         let column = gtk::Box::new(gtk::Orientation::Vertical, 0);
-        self.pin_banner.connect_button_clicked(glib::clone!(
-            #[weak(rename_to = this)]
-            self,
-            move |_| this.hide_pin()
-        ));
+        self.build_pin_bar();
         column.append(&self.build_find_bar());
         column.append(self.breakout_banner.widget());
         self.breakout_banner.update(&self.conversation.borrow());
         column.append(&self.pin_banner);
-        column.append(&self.scrolled);
+        let timeline_overlay = gtk::Overlay::builder().child(&self.scrolled).vexpand(true).build();
+        timeline_overlay.add_overlay(&self.jump_down);
+        self.jump_down.connect_clicked(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |_| {
+                this.stuck.set(true);
+                let count = this.rows_model.n_items();
+                if count > 0 {
+                    this.timeline.scroll_to(count - 1, gtk::ListScrollFlags::NONE, None);
+                }
+            }
+        ));
+        column.append(&timeline_overlay);
         let bottom = adw::Clamp::builder().maximum_size(900).tightening_threshold(600).build();
         let bottom_box = gtk::Box::new(gtk::Orientation::Vertical, 0);
         bottom_box.append(&self.typing_label);
@@ -756,6 +789,13 @@ impl ConversationView {
         let anchor = keep.and(self.state.borrow_mut().anchor.take());
         let anchor_position = anchor.and_then(|anchor| rows.iter().position(|row| *row == anchor));
         let count = rows.len() as u32;
+        // Opened with unread messages: the first time the "New messages" line is there, it is scrolled to, unless the
+        // person has scrolled already.
+        let (unread_from, scrolled_to_line) = self.unread.get();
+        let line_position = (!scrolled_to_line && self.stuck.get()).then(|| message::new_messages_position(self, &rows)).flatten();
+        if line_position.is_some() {
+            self.unread.set((unread_from, true));
+        }
         glib::idle_add_local_once(glib::clone!(
             #[weak(rename_to = this)]
             self,
@@ -763,6 +803,13 @@ impl ConversationView {
                 if let Some(position) = anchor_position {
                     this.timeline.scroll_to(position as u32, gtk::ListScrollFlags::NONE, None);
                     this.state.borrow_mut().keep_from_bottom = None;
+                } else if let Some(position) = line_position {
+                    this.timeline.scroll_to(position as u32, gtk::ListScrollFlags::FOCUS, None);
+                    // Let go of the foot only where there is a foot below to jump to.
+                    let adjustment = this.scrolled.vadjustment();
+                    let below = adjustment.value() + adjustment.page_size() < adjustment.upper() - 40.0;
+                    this.stuck.set(!below);
+                    this.jump_down.set_visible(below);
                 } else if this.stuck.get() && count > 0 {
                     this.timeline.scroll_to(count - 1, gtk::ListScrollFlags::NONE, None);
                 }
@@ -1149,7 +1196,7 @@ impl ConversationView {
     /// The banner for the newest pinned message; its text is fetched once per pin.
     fn show_pin(self: &Rc<Self>, pinned: Option<i64>) {
         let Some(id) = pinned else {
-            self.pin_banner.set_revealed(false);
+            self.pin_banner.set_reveal_child(false);
             self.pinned_shown.set(0);
             return;
         };
@@ -1165,15 +1212,43 @@ impl ConversationView {
             move |result| {
                 let Some(message) = result.ok().and_then(|messages| messages.into_iter().find(|message| message.id == id)) else { return };
                 let text = vox_core::talk_api::rich::plain_text(&message.message, &message.message_parameters).replace('\n', " ");
-                this.pin_banner.set_title(&glib::markup_escape_text(&format!("📌 {}: {text}", message.actor_display_name)));
-                this.pin_banner.set_revealed(true);
+                this.pin_text.set_markup(&format!("<b>{}</b>  {}", glib::markup_escape_text(&message.actor_display_name), glib::markup_escape_text(&text)));
+                this.pin_banner.set_reveal_child(true);
             }
         ));
     }
 
+    /// The pinned message's bar: a pin, its author and text in one line, and a small cross that hides it for oneself.
+    fn build_pin_bar(self: &Rc<Self>) {
+        let bar = gtk::Box::builder().spacing(10).css_classes(["pin-bar"]).build();
+        bar.append(&gtk::Image::builder().icon_name("view-pin-symbolic").css_classes(["accent"]).build());
+        bar.append(&self.pin_text);
+        let hide = gtk::Button::builder().icon_name("window-close-symbolic").tooltip_text("Hide Pinned Message").css_classes(["flat", "circular"]).valign(gtk::Align::Center).build();
+        hide.connect_clicked(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |_| this.hide_pin()
+        ));
+        bar.append(&hide);
+        let click = gtk::GestureClick::new();
+        click.connect_released(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |_, _, _, _| {
+                if !this.scroll_to_message(this.pinned_shown.get()) {
+                    this.toast("The pinned message is older than those loaded");
+                }
+            }
+        ));
+        bar.add_controller(click);
+        bar.set_cursor_from_name(Some("pointer"));
+        bar.set_tooltip_text(Some("Go to the Pinned Message"));
+        self.pin_banner.set_child(Some(&bar));
+    }
+
     fn hide_pin(self: &Rc<Self>) {
         let id = self.pinned_shown.get();
-        self.pin_banner.set_revealed(false);
+        self.pin_banner.set_reveal_child(false);
         let client = self.session.client.clone();
         let token = self.token.clone();
         tasks::run(async move { client.hide_pinned_message(&token, id).await }, glib::clone!(
