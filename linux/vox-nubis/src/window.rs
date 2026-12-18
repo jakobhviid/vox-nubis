@@ -58,6 +58,15 @@ pub struct Window {
     list_box: gtk::ListBox,
     content: adw::NavigationPage,
     account_avatar: adw::Avatar,
+    /// The account at the sidebar's foot: its name, and its status with the status message.
+    account_name: gtk::Label,
+    account_status: gtk::Label,
+    /// Who is signed in, at the top of the account's menu: the name and `login@server`.
+    account_card_name: gtk::Label,
+    account_card_address: gtk::Label,
+    /// The conversation list's search, hidden until asked for.
+    search_bar: gtk::SearchBar,
+    search_entry: gtk::SearchEntry,
     toasts: adw::ToastOverlay,
     pub store: Store,
     state: RefCell<State>,
@@ -89,7 +98,13 @@ impl Window {
             split,
             list_box,
             content,
-            account_avatar: adw::Avatar::new(28, None, true),
+            account_avatar: adw::Avatar::new(32, None, true),
+            account_name: gtk::Label::builder().xalign(0.0).ellipsize(gtk::pango::EllipsizeMode::End).build(),
+            account_status: gtk::Label::builder().xalign(0.0).ellipsize(gtk::pango::EllipsizeMode::End).use_markup(true).css_classes(["caption", "dim-label"]).build(),
+            account_card_name: gtk::Label::builder().xalign(0.0).css_classes(["heading"]).build(),
+            account_card_address: gtk::Label::builder().xalign(0.0).css_classes(["caption", "dim-label"]).build(),
+            search_bar: gtk::SearchBar::new(),
+            search_entry: gtk::SearchEntry::builder().placeholder_text("Search conversations").hexpand(true).build(),
             toasts,
             store,
             calls: RefCell::new(HashMap::new()),
@@ -149,28 +164,18 @@ impl Window {
     }
 
     fn build(self: &Rc<Self>) {
-        // The sidebar.
+        // The sidebar: its header with the search and New Conversation, the list, and the account at its foot.
         let header = adw::HeaderBar::new();
-        let account_menu = gio::Menu::new();
-        let status = gio::Menu::new();
-        for (label, value) in [("Online", "online"), ("Away", "away"), ("Busy", "busy"), ("Do Not Disturb", "dnd"), ("Invisible", "invisible")] {
-            status.append(Some(label), Some(&format!("app.status::{value}")));
-        }
-        account_menu.append_section(Some("Status"), &status);
-        account_menu.append(Some("Preferences"), Some("app.preferences"));
-        account_menu.append(Some("Keyboard Shortcuts"), Some("win.show-help-overlay"));
-        account_menu.append(Some(&format!("About {}", product::NAME)), Some("app.about"));
-        let sign_out = gio::Menu::new();
-        sign_out.append(Some("Sign Out"), Some("app.sign-out"));
-        account_menu.append_section(None, &sign_out);
-        let account_button = gtk::MenuButton::builder().child(&self.account_avatar).menu_model(&account_menu).css_classes(["flat", "circular"]).tooltip_text("Account").build();
-        header.pack_start(&account_button);
         let new_button = gtk::Button::builder().icon_name("list-add-symbolic").tooltip_text("New Conversation").action_name("app.new-conversation").build();
         header.pack_end(&new_button);
+        let search_button = gtk::ToggleButton::builder().icon_name("system-search-symbolic").tooltip_text("Search Conversations").build();
+        search_button.bind_property("active", &self.search_bar, "search-mode-enabled").bidirectional().sync_create().build();
+        header.pack_end(&search_button);
         header.set_title_widget(Some(&adw::WindowTitle::new(product::NAME, "")));
 
-        let search = gtk::SearchEntry::builder().placeholder_text("Search conversations").margin_start(8).margin_end(8).margin_bottom(6).build();
-        search.connect_search_changed(glib::clone!(
+        self.search_bar.set_child(Some(&self.search_entry));
+        self.search_bar.connect_entry(&self.search_entry);
+        self.search_entry.connect_search_changed(glib::clone!(
             #[weak(rename_to = this)]
             self,
             move |entry| {
@@ -178,13 +183,24 @@ impl Window {
                 this.render_list();
             }
         ));
+        // Closed, the search filters no more.
+        self.search_bar.connect_search_mode_enabled_notify(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |bar| {
+                if !bar.is_search_mode() {
+                    this.search_entry.set_text("");
+                }
+            }
+        ));
         let scrolled = gtk::ScrolledWindow::builder().child(&self.list_box).vexpand(true).hscrollbar_policy(gtk::PolicyType::Never).build();
         let sidebar_box = gtk::Box::new(gtk::Orientation::Vertical, 0);
-        sidebar_box.append(&search);
+        sidebar_box.append(&self.search_bar);
         sidebar_box.append(&scrolled);
         let sidebar_view = adw::ToolbarView::new();
         sidebar_view.add_top_bar(&header);
         sidebar_view.set_content(Some(&sidebar_box));
+        sidebar_view.add_bottom_bar(&self.account_foot());
         self.split.set_sidebar(Some(&adw::NavigationPage::new(&sidebar_view, "Conversations")));
         self.split.set_content(Some(&self.content));
 
@@ -315,6 +331,13 @@ impl Window {
             }
         ));
         app.add_action(&dismiss);
+        let search = gio::SimpleAction::new("search-conversations", None);
+        search.connect_activate(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |_, _| this.toggle_search()
+        ));
+        app.add_action(&search);
     }
 
     /// Opens the conversation's call window, or brings the open one forward.
@@ -393,6 +416,74 @@ impl Window {
                 *hold = None;
             }
         });
+    }
+
+    /// The account at the sidebar's foot, as Verso's: its picture, name and status, with an arrow that says it opens a
+    /// menu, upward: who is signed in, the status, Preferences, Keyboard Shortcuts, About, and Sign Out.
+    fn account_foot(&self) -> gtk::Widget {
+        let menu = gio::Menu::new();
+        let who = gio::Menu::new();
+        let card = gio::MenuItem::new(None, None);
+        card.set_attribute_value("custom", Some(&"account".to_variant()));
+        who.append_item(&card);
+        menu.append_section(None, &who);
+        let status = gio::Menu::new();
+        for (label, value) in [("Online", "online"), ("Away", "away"), ("Busy", "busy"), ("Do Not Disturb", "dnd"), ("Invisible", "invisible")] {
+            status.append(Some(label), Some(&format!("app.status::{value}")));
+        }
+        menu.append_section(Some("Status"), &status);
+        let app_items = gio::Menu::new();
+        app_items.append(Some("Preferences"), Some("app.preferences"));
+        app_items.append(Some("Keyboard Shortcuts"), Some("app.shortcuts"));
+        app_items.append(Some(&format!("About {}", product::NAME)), Some("app.about"));
+        menu.append_section(None, &app_items);
+        let leaving = gio::Menu::new();
+        leaving.append(Some("Sign Out"), Some("app.sign-out"));
+        menu.append_section(None, &leaving);
+
+        let labels = gtk::Box::builder().orientation(gtk::Orientation::Vertical).valign(gtk::Align::Center).hexpand(true).build();
+        labels.append(&self.account_name);
+        labels.append(&self.account_status);
+        let content = gtk::Box::builder().spacing(8).build();
+        content.append(&self.account_avatar);
+        content.append(&labels);
+        content.append(&gtk::Image::builder().icon_name("pan-up-symbolic").css_classes(["dim-label"]).valign(gtk::Align::Center).build());
+        let button = gtk::MenuButton::builder().child(&content).menu_model(&menu).direction(gtk::ArrowType::Up).hexpand(true).css_classes(["vox-account"]).tooltip_text("Account").build();
+        if let Some(popover) = button.popover().and_downcast::<gtk::PopoverMenu>() {
+            let details = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(2).margin_start(12).margin_end(12).margin_top(6).margin_bottom(6).build();
+            details.append(&self.account_card_name);
+            details.append(&self.account_card_address);
+            popover.add_child(&details, "account");
+        }
+        let foot = gtk::Box::builder().margin_top(6).margin_bottom(6).margin_start(6).margin_end(6).build();
+        foot.append(&button);
+        foot.upcast()
+    }
+
+    /// Shows the account's status at the sidebar's foot: a dot in the status's colour, its name, and its message.
+    fn show_own_status(&self, status: Option<vox_core::talk_api::user_status::StatusType>, message: Option<&str>) {
+        use vox_core::talk_api::user_status::StatusType;
+        let (colour, name) = match status {
+            Some(StatusType::Away) => ("#e5a50a", "Away"),
+            Some(StatusType::Busy) => ("#e66100", "Busy"),
+            Some(StatusType::Dnd) => ("#e01b24", "Do Not Disturb"),
+            Some(StatusType::Invisible) | Some(StatusType::Offline) => ("#9a9996", "Invisible"),
+            _ => ("#2ec27e", "Online"),
+        };
+        let mut text = format!("<span foreground=\"{colour}\">●</span> {name}");
+        if let Some(message) = message.map(str::trim).filter(|message| !message.is_empty()) {
+            text.push_str(&format!(" · {}", glib::markup_escape_text(message)));
+        }
+        self.account_status.set_markup(&text);
+    }
+
+    /// Shows or hides the conversation list's search (Ctrl+K), its entry focused when shown.
+    pub fn toggle_search(&self) {
+        let shown = !self.search_bar.is_search_mode();
+        self.search_bar.set_search_mode(shown);
+        if shown {
+            self.search_entry.grab_focus();
+        }
     }
 
     /// Starts at login, or no longer (`vox_linux::autostart`): the entry outside a sandbox, the Background portal in
@@ -506,6 +597,10 @@ impl Window {
             move |result| match result {
                 Ok(session) => {
                     this.account_avatar.set_text(Some(&session.account.display_name));
+                    this.account_name.set_label(&session.account.display_name);
+                    this.account_card_name.set_label(&session.account.display_name);
+                    this.account_card_address.set_label(&format!("{}@{}", session.account.login_name, host_of(&session.account.server)));
+                    this.show_own_status(None, None);
                     this.load_account_avatar(&session);
                     this.state.borrow_mut().session = Some(session);
                     this.stack.set_visible_child_name("main");
@@ -660,7 +755,9 @@ impl Window {
             move |result| {
                 let Ok(status) = result else { return };
                 use vox_core::talk_api::user_status::StatusType;
+                let message = status.as_ref().and_then(|status| status.message.clone());
                 let status = status.map(|status| status.status);
+                this.show_own_status(status, message.as_deref());
                 this.state.borrow_mut().own_status = status;
                 let key = match status {
                     Some(StatusType::Away) => "away",
@@ -1216,4 +1313,12 @@ fn missed_call(app: &gtk::Application, token: &str, name: &str) {
     let missed = gio::Notification::new(&format!("Missed call in {name}"));
     missed.set_default_action_and_target_value("app.open-conversation", Some(&token.to_variant()));
     app.send_notification(Some(&format!("missed-{token}")), &missed);
+}
+
+/// A server's host (and port, where it has one) from its address, for saying where an account is.
+fn host_of(server: &str) -> String {
+    url::Url::parse(server).ok().and_then(|url| url.host_str().map(|host| match url.port() {
+        Some(port) => format!("{host}:{port}"),
+        None => host.to_string(),
+    })).unwrap_or_else(|| server.to_string())
 }

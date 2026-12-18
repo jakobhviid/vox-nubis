@@ -39,6 +39,7 @@ fn main() -> glib::ExitCode {
         app.set_accels_for_action("window.close", &["<Control>w"]);
         app.set_accels_for_action("app.quit", &["<Control>q"]);
         app.set_accels_for_action("app.preferences", &["<Control>comma"]);
+        app.set_accels_for_action("app.search-conversations", &["<Control>k"]);
         let quit = gio::SimpleAction::new("quit", None);
         quit.connect_activate(glib::clone!(
             #[weak]

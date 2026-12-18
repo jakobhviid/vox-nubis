@@ -52,13 +52,16 @@ small enough to stay in Rust until it grows).
 An `AdwNavigationSplitView`: the sidebar holds the conversations, the content the open one. Narrow (a phone, a
 half-screen window), the split view collapses to one page at a time, with the back button libadwaita gives.
 
-- **The sidebar:** a header bar with the account's avatar (its menu: status, Preferences, Keyboard Shortcuts, About,
-  Sign Out) and New Conversation; a search entry that filters the list and offers people and open conversations to
-  start one with; the list itself, favourites first, then by last activity (`vox_core::conversations`). Each row: the
+- **The sidebar:** a header bar with the app's name, Search and New Conversation; the search bar, hidden until Search
+  or Ctrl+K shows it (Escape hides it and clears the filter), which filters the list by name; the list itself, favourites first, then by last activity (`vox_core::conversations`). Each row: the
   conversation's avatar (with the other person's status dot in a one-to-one), its name, the last message in one line
   (`rich::plain_text`), the time, and the unread count as a badge, accented when one was mentioned. Archived
   conversations sit behind a row at the foot. A row's menu: favourite, mark read or unread, notifications, archive,
   leave.
+- **The sidebar's foot** is the account, as Verso's: its picture, name, and status beneath (a dot in the status's
+  colour, its name and message, as the server has them), with an arrow pointing up that says it opens a menu upward:
+  who is signed in (name, `login@server`), Status, Preferences, Keyboard Shortcuts, About, and Sign Out. It has no
+  panel at rest and lights up under the pointer, as a row does.
 - **The conversation:** a header bar with the name and a subtitle (the topic, or the other person's status, or the
   number of participants), the call buttons (audio, video; "Join" with the call's length while a call is on), and a
   menu (participants, shared items, search in the conversation, settings, breakout rooms for moderators). Below it

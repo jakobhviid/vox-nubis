@@ -138,3 +138,19 @@
   background-color: alpha(var(--accent-bg-color), 0.2);
   border-radius: 8px;
 }
+
+/* The account at the sidebar's foot, as Verso's: no panel at rest; it lights up under the pointer, as a row does. */
+menubutton.vox-account > button {
+  background: none;
+  border-radius: 10px;
+  padding: 4px 8px 4px 4px;
+}
+
+menubutton.vox-account > button:hover {
+  background-color: alpha(currentColor, 0.07);
+}
+
+menubutton.vox-account > button:active,
+menubutton.vox-account > button:checked {
+  background-color: alpha(currentColor, 0.14);
+}
