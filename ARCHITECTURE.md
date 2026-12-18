@@ -477,7 +477,9 @@ Two crates, as Verso splits its own: `vox-linux` holds what Linux needs without 
   so PipeWire or PulseAudio, the system's default devices and its own echo cancellation where set up; devices by
   name from GStreamer's device monitor; the camera as I420 at 640x360. A thread per call moves 10 ms frames between
   GStreamer and the call, paced by the microphone; GTK never carries audio. GStreamer is GNOME's own media stack,
-  in every desktop install, and what a Flatpak's runtime has.
+  in every desktop install, and what a Flatpak's runtime has. Where `autovideosrc` finds no camera it falls back to
+  a test picture, which would go to everyone as the person's camera, so that fallback is refused as "no camera"
+  (always so in a Flatpak until the Camera portal is used, "Vox Nubis as a Flatpak").
   - **Not chosen: cpal** (no camera, and an ALSA path below PipeWire), **PipeWire directly** (`pipewire-rs`: bindings
     to build and its own loop, for what GStreamer already gives over PipeWire).
 - **The window's work runs on a tokio runtime** and GTK awaits the results on its loop (`tasks::run`, Verso's

@@ -133,7 +133,8 @@ DESIGN.md, "The GNOME interface", has the look; this is the behaviour.
 - **Calls** open in a window of their own, its header counting the call's length from the first connection, with the
   microphone on (and the camera, for a video call). Noise
   suppression is the one chosen in Preferences. Closing the window leaves the call (while
-  joining too), and so does Quit. The camera runs only while it is on. Where the server asks for recording consent,
+  joining too), and so does Quit. The camera runs only while it is on; with no camera (always, in a Flatpak, until
+  the Camera portal is used) the window says "No camera" and sends none. Where the server asks for recording consent,
   the window first asks "This call may be recorded" (Agree and Join, or Cancel, which closes it).
 - **Preferences:** the account and Sign Out; notifications on or off; Run in Background (off by default: closing the
   window then hides it, and notifications and calls keep coming until Quit); noise suppression (RNNoise, WebRTC's
