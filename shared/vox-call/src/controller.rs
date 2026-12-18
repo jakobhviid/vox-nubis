@@ -12,6 +12,12 @@
 //! publishes, an offer is requested from their session (again every 10 seconds until it comes) and answered.
 //!
 //! Screen shares (`roomType` `screen`) are received on connections of their own.
+//!
+//! **A lost connection** (ICE disconnected or failed: the network changed) is restarted on the same connection by the
+//! side that offered it, an ICE restart: in a mesh the offerer, with the media server this client's publisher. Only
+//! when the restarts do not bring it back is it made anew (a publisher is restarted until it is back). The side that
+//! answered waits for the other's restart; a subscriber to the media server, which cannot ask Janus for one, asks for
+//! a new offer instead.
 
 use std::collections::{HashMap, HashSet};
 use talk_api::signaling::{PeerMessage, Signal, SignalingSession, StatusMessage, ROOM_SCREEN, ROOM_VIDEO};
@@ -70,6 +76,11 @@ pub enum Action {
     AcceptOffer { key: PeerKey, sid: String, sdp: String },
     ApplyAnswer { key: PeerKey, sdp: String },
     AddCandidate { key: PeerKey, candidate: talk_api::signaling::Candidate },
+    /// Restart ICE on a connection this client offered, and send its new offer with `sid`.
+    RestartIce { key: PeerKey, sid: String },
+    /// The other side offered an existing connection again (their ICE restart): answer it on that connection, with
+    /// `sid`.
+    Renegotiate { key: PeerKey, sid: String, sdp: String },
     Close { key: PeerKey },
     /// Send a signaling message as it is.
     Send(PeerMessage),
@@ -89,7 +100,39 @@ struct Peer {
     /// When it was made: an offer unanswered too long is made again.
     since: u64,
     answered: bool,
+    /// Since when the connection is lost (ICE disconnected or failed), while it is.
+    lost_since: Option<u64>,
+    /// ICE restarts since it was last connected, and when the last began (made here, or offered by the other side).
+    restarts: u32,
+    restarted_at: Option<u64>,
 }
+
+impl Peer {
+    fn new(sid: String, role: Role, now: u64) -> Self {
+        Self { sid, role, since: now, answered: false, lost_since: None, restarts: 0, restarted_at: None }
+    }
+}
+
+/// How a lost connection comes back.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Recovery {
+    /// This client offered it: an ICE restart, then made anew.
+    Restart,
+    /// A subscriber to the media server: a new offer asked for.
+    Resubscribe,
+    /// The other side offered it (mesh): their restart waited for, then made anew.
+    AwaitRestart,
+}
+
+/// A connection lost this long is restarted by the side that offered it. webrtc-rs reports a connection lost after
+/// 5 seconds without a packet, so this is about 7.5 seconds after the last one.
+pub const RESTART_AFTER_MS: u64 = 2_500;
+/// A restart that has not brought the connection back in this long is made again, up to [`RESTARTS`] times; then
+/// the connection is made anew.
+pub const RESTART_WAIT_MS: u64 = 8_000;
+pub const RESTARTS: u32 = 2;
+/// The side that answered waits as long as the offerer tries restarts before it makes the connection anew.
+pub const AWAIT_RESTART_MS: u64 = RESTART_AFTER_MS + RESTARTS as u64 * RESTART_WAIT_MS;
 
 /// How long an offer may go unanswered before it is made again (a lost offer or answer).
 pub const ANSWER_WAIT_MS: u64 = 20_000;
@@ -122,6 +165,8 @@ pub struct Controller {
     next_sid: u64,
     /// Whether this client shares its screen.
     sharing_screen: bool,
+    /// Connections made anew after they were lost, since [`Controller::take_remade`] was last asked.
+    remade: u64,
 }
 
 impl Controller {
@@ -136,6 +181,7 @@ impl Controller {
             participants: HashMap::new(),
             next_sid: 0,
             sharing_screen: false,
+            remade: 0,
         }
     }
 
@@ -182,7 +228,7 @@ impl Controller {
         if self.mode == Mode::MediaServer && self.publishing {
             let key = PeerKey::video(&self.own_session);
             let sid = self.new_sid(now);
-            self.peers.insert(key.clone(), Peer { sid: sid.clone(), role: Role::Offerer, since: now, answered: false });
+            self.peers.insert(key.clone(), Peer::new(sid.clone(), Role::Offerer, now));
             actions.push(Action::CreateOffer { key, sid });
         }
         actions
@@ -209,7 +255,7 @@ impl Controller {
             Mode::MediaServer => {
                 let key = PeerKey::screen_out(&self.own_session);
                 let sid = self.new_sid(now);
-                self.peers.insert(key.clone(), Peer { sid: sid.clone(), role: Role::Offerer, since: now, answered: false });
+                self.peers.insert(key.clone(), Peer::new(sid.clone(), Role::Offerer, now));
                 actions.push(Action::CreateOffer { key, sid });
                 for session in self.others_in_call() {
                     actions.push(Action::Send(PeerMessage::send_offer(&session, ROOM_SCREEN)));
@@ -250,7 +296,7 @@ impl Controller {
     fn offer_screen_to(&mut self, session: &str, now: u64) -> Vec<Action> {
         let key = PeerKey::screen_out(session);
         let sid = self.new_sid(now);
-        self.peers.insert(key.clone(), Peer { sid: sid.clone(), role: Role::Offerer, since: now, answered: false });
+        self.peers.insert(key.clone(), Peer::new(sid.clone(), Role::Offerer, now));
         vec![Action::CreateOffer { key, sid }]
     }
 
@@ -308,7 +354,7 @@ impl Controller {
                     Mode::Mesh => actions.extend(self.offer_screen_to(&session, now)),
                     Mode::MediaServer => {
                         // Asked once per newcomer: marked with a placeholder connection that closes nothing.
-                        self.peers.insert(PeerKey::screen_out(&session), Peer { sid: String::new(), role: Role::Answerer, since: now, answered: true });
+                        self.peers.insert(PeerKey::screen_out(&session), Peer { answered: true, ..Peer::new(String::new(), Role::Answerer, now) });
                         actions.push(Action::Send(PeerMessage::send_offer(&session, ROOM_SCREEN)));
                     }
                 }
@@ -342,7 +388,7 @@ impl Controller {
         if self.peers.remove(&key).is_some() {
             actions.push(Action::Close { key: key.clone() });
         }
-        self.peers.insert(key.clone(), Peer { sid: sid.clone(), role: Role::Offerer, since: now, answered: false });
+        self.peers.insert(key.clone(), Peer::new(sid.clone(), Role::Offerer, now));
         actions.push(Action::CreateOffer { key, sid });
         actions
     }
@@ -360,6 +406,7 @@ impl Controller {
         for key in unanswered {
             actions.extend(self.offer_again(&key, now));
         }
+        actions.extend(self.recover(now));
         let due: Vec<String> =
             self.waiting.iter().filter(|(_, since)| now.saturating_sub(**since) >= OFFER_WAIT_MS).map(|(session, _)| session.clone()).collect();
         for session in due {
@@ -395,9 +442,13 @@ impl Controller {
                 }
                 let sid = message.sid.clone().unwrap_or_else(|| self.new_sid(now));
                 let mut actions = Vec::new();
-                if let Some(existing) = self.peers.get(&key) {
+                if let Some(existing) = self.peers.get_mut(&key) {
                     if existing.sid == sid && existing.role == Role::Answerer {
-                        return Vec::new();
+                        // The same connection offered again: their ICE restart (or another renegotiation).
+                        if existing.lost_since.is_some() {
+                            existing.restarted_at = Some(now);
+                        }
+                        return vec![Action::Renegotiate { key, sid, sdp }];
                     }
                     // A new offer replaces the connection (an ICE restart, or both offered at once: the offer from
                     // the larger session id wins, which is theirs when they offer to us).
@@ -408,7 +459,7 @@ impl Controller {
                     actions.push(Action::Close { key: key.clone() });
                 }
                 self.waiting.remove(&from);
-                self.peers.insert(key.clone(), Peer { sid: sid.clone(), role: Role::Answerer, since: now, answered: false });
+                self.peers.insert(key.clone(), Peer::new(sid.clone(), Role::Answerer, now));
                 actions.push(Action::AcceptOffer { key, sid, sdp });
                 actions
             }
@@ -430,12 +481,21 @@ impl Controller {
                 Some(peer) if message.sid.as_deref().is_none_or(|sid| sid == peer.sid) => vec![Action::AddCandidate { key, candidate }],
                 _ => Vec::new(),
             },
-            Signal::ConnectivityError => match self.peers.get(&key).map(|peer| peer.role) {
-                Some(Role::Offerer) if self.mode == Mode::Mesh => self.offer_to(&from, now),
-                Some(Role::Answerer) => {
-                    self.peers.remove(&key);
-                    self.waiting.insert(from, now);
-                    vec![Action::Close { key }]
+            // The other side's end of the connection failed.
+            Signal::ConnectivityError => match self.peers.get_mut(&key) {
+                // Offered here: restarted, as when this side notices.
+                Some(peer) if peer.role == Role::Offerer && self.mode == Mode::Mesh => {
+                    if !peer.answered {
+                        return self.offer_to(&from, now);
+                    }
+                    peer.lost_since.get_or_insert(now);
+                    self.restart_or_remake(&key, now)
+                }
+                // Offered by them: they restart it (Talk's web client sends this as it restarts), and the connection
+                // must stay for that, as a restart keeps its DTLS.
+                Some(peer) if peer.role == Role::Answerer => {
+                    peer.lost_since.get_or_insert(now);
+                    Vec::new()
                 }
                 _ => Vec::new(),
             },
@@ -507,15 +567,100 @@ impl Controller {
         }
         if key.session == self.own_session {
             let sid = self.new_sid(now);
-            self.peers.insert(key.clone(), Peer { sid: sid.clone(), role: Role::Offerer, since: now, answered: false });
+            self.peers.insert(key.clone(), Peer::new(sid.clone(), Role::Offerer, now));
             return vec![Action::Close { key: key.clone() }, Action::CreateOffer { key: key.clone(), sid }];
         }
         self.offer_to(&key.session, now)
     }
 
-    /// The media engine reports a connection failed: try again as the rules say.
+    /// The media engine reports a connection lost for now (ICE disconnected): it may come back by itself, else
+    /// [`Controller::tick`] restarts it in time.
+    pub fn connection_lost(&mut self, key: &PeerKey, now: u64) {
+        if let Some(peer) = self.peers.get_mut(key) {
+            peer.lost_since.get_or_insert(now);
+        }
+    }
+
+    /// The media engine reports a connection up (again).
+    pub fn connection_up(&mut self, key: &PeerKey) {
+        if let Some(peer) = self.peers.get_mut(key) {
+            peer.lost_since = None;
+            peer.restarts = 0;
+            peer.restarted_at = None;
+        }
+    }
+
+    /// The media engine reports a connection failed: restarted at once where this client offered it (as Talk's web
+    /// client does), made anew where it cannot be; one the other side offered waits for their restart.
     pub fn connection_failed(&mut self, key: &PeerKey, now: u64) -> Vec<Action> {
+        let Some(peer) = self.peers.get_mut(key) else { return Vec::new() };
+        peer.lost_since.get_or_insert(now);
+        let answered = peer.answered;
+        match self.recovery(key) {
+            Recovery::Restart if answered => self.restart_or_remake(key, now),
+            Recovery::Restart | Recovery::Resubscribe => self.remake(key, now),
+            Recovery::AwaitRestart => Vec::new(),
+        }
+    }
+
+    /// How a connection comes back when it is lost.
+    fn recovery(&self, key: &PeerKey) -> Recovery {
+        match (self.mode, self.peers.get(key).map(|peer| peer.role)) {
+            (_, Some(Role::Offerer)) => Recovery::Restart,
+            (Mode::MediaServer, _) => Recovery::Resubscribe,
+            (Mode::Mesh, _) => Recovery::AwaitRestart,
+        }
+    }
+
+    /// The lost connections whose time has come: restarted, restarted again, or made anew.
+    fn recover(&mut self, now: u64) -> Vec<Action> {
+        let mut lost: Vec<(PeerKey, Peer)> =
+            self.peers.iter().filter(|(_, peer)| peer.lost_since.is_some()).map(|(key, peer)| (key.clone(), peer.clone())).collect();
+        lost.sort_by(|left, right| left.0.cmp(&right.0));
+        let mut actions = Vec::new();
+        for (key, peer) in lost {
+            let since = peer.lost_since.unwrap_or(now);
+            let after = |time: u64, wait: u64| now.saturating_sub(time) >= wait;
+            match self.recovery(&key) {
+                Recovery::Restart if peer.answered => match peer.restarted_at {
+                    None if after(since, RESTART_AFTER_MS) => actions.extend(self.restart_or_remake(&key, now)),
+                    Some(at) if after(at, RESTART_WAIT_MS) => actions.extend(self.restart_or_remake(&key, now)),
+                    _ => {}
+                },
+                Recovery::Restart | Recovery::Resubscribe if after(since, RESTART_AFTER_MS) => actions.extend(self.remake(&key, now)),
+                Recovery::AwaitRestart => {
+                    let waited = after(since, AWAIT_RESTART_MS) && peer.restarted_at.is_none_or(|at| after(at, RESTART_WAIT_MS));
+                    if waited {
+                        actions.extend(self.remake(&key, now));
+                    }
+                }
+                _ => {}
+            }
+        }
+        actions
+    }
+
+    /// An ICE restart, unless one is under way, or the connection made anew once the restarts are spent.
+    fn restart_or_remake(&mut self, key: &PeerKey, now: u64) -> Vec<Action> {
+        let Some(peer) = self.peers.get_mut(key) else { return Vec::new() };
+        if peer.restarted_at.is_some_and(|at| now.saturating_sub(at) < RESTART_WAIT_MS) {
+            return Vec::new();
+        }
+        // The media server's publishers are only ever restarted: it keeps them by their sid, and an offer from a
+        // new connection to one it has fails (the signaling server answers `processing_failed`).
+        let publisher = self.mode == Mode::MediaServer && key.session == self.own_session;
+        if peer.restarts >= RESTARTS && !publisher {
+            return self.remake(key, now);
+        }
+        peer.restarts += 1;
+        peer.restarted_at = Some(now);
+        vec![Action::RestartIce { key: key.clone(), sid: peer.sid.clone() }]
+    }
+
+    /// Makes a lost connection anew, as the rules say.
+    fn remake(&mut self, key: &PeerKey, now: u64) -> Vec<Action> {
         let Some(peer) = self.peers.get(key).cloned() else { return Vec::new() };
+        self.remade += 1;
         match (self.mode, peer.role) {
             (_, Role::Offerer) if key.session == self.own_session || key.is_screen_out() => self.offer_again(key, now),
             (Mode::MediaServer, _) => {
@@ -534,6 +679,11 @@ impl Controller {
                 vec![Action::Close { key: key.clone() }]
             }
         }
+    }
+
+    /// How many lost connections were made anew since this was last asked.
+    pub fn take_remade(&mut self) -> u64 {
+        std::mem::take(&mut self.remade)
     }
 
     /// Sessions to tell this client's own state to (mute, nick, hand, reactions): everyone else in the call.
@@ -730,5 +880,114 @@ mod tests {
         let actions = controller.connection_failed(&PeerKey::video("a"), 1);
         assert!(matches!(&actions[0], Action::Send(message) if message.kind == "connectivityError"));
         assert!(actions.iter().any(|action| matches!(action, Action::CreateOffer { .. })));
+    }
+
+    /// A mesh connection this client offered, answered: what a restart starts from.
+    fn answered_offer(now: u64) -> (Controller, String) {
+        let mut controller = Controller::new(Mode::Mesh, "m", true);
+        let actions = controller.set_sessions(vec![session("m", AUDIO), session("a", AUDIO)], now);
+        let Action::CreateOffer { sid, .. } = &actions[0] else { panic!("an offer") };
+        let sid = sid.clone();
+        controller.handle(&from("a", PeerMessage::answer("m", &sid, ROOM_VIDEO, "v=0", "A")), now);
+        (controller, sid)
+    }
+
+    #[test]
+    fn the_offerer_restarts_a_lost_connection_on_it() {
+        let (mut controller, sid) = answered_offer(0);
+        let key = PeerKey::video("a");
+        controller.connection_lost(&key, 1_000);
+        assert!(controller.tick(1_000 + RESTART_AFTER_MS - 1).is_empty());
+        let actions = controller.tick(1_000 + RESTART_AFTER_MS);
+        assert_eq!(actions, vec![Action::RestartIce { key: key.clone(), sid: sid.clone() }], "the same connection, the same sid");
+        // Back: nothing more, and a later loss starts again from the first restart.
+        controller.connection_up(&key);
+        assert!(controller.tick(60_000).is_empty());
+        controller.connection_lost(&key, 70_000);
+        assert!(matches!(&controller.tick(70_000 + RESTART_AFTER_MS)[..], [Action::RestartIce { .. }]));
+        assert_eq!(controller.take_remade(), 0);
+    }
+
+    #[test]
+    fn restarts_that_do_not_bring_it_back_end_in_a_new_connection() {
+        let (mut controller, sid) = answered_offer(0);
+        let key = PeerKey::video("a");
+        controller.connection_lost(&key, 0);
+        let mut now = RESTART_AFTER_MS;
+        for _ in 0..RESTARTS {
+            assert!(matches!(&controller.tick(now)[..], [Action::RestartIce { .. }]));
+            assert!(controller.tick(now + RESTART_WAIT_MS - 1).is_empty(), "a restart under way is waited for");
+            now += RESTART_WAIT_MS;
+        }
+        let actions = controller.tick(now);
+        assert!(matches!(&actions[0], Action::Send(message) if message.kind == "connectivityError"));
+        assert!(actions.iter().any(|action| matches!(action, Action::CreateOffer { sid: new, .. } if *new != sid)), "made anew, with a new sid");
+        assert_eq!(controller.take_remade(), 1);
+        assert_eq!(controller.take_remade(), 0, "counted once");
+    }
+
+    #[test]
+    fn a_failed_connection_is_restarted_at_once() {
+        let (mut controller, _) = answered_offer(0);
+        let key = PeerKey::video("a");
+        assert!(matches!(&controller.connection_failed(&key, 5)[..], [Action::RestartIce { .. }]));
+        assert!(controller.connection_failed(&key, 6).is_empty(), "not twice while one is under way");
+        // Their side failing asks for the same, once.
+        assert!(controller.handle(&from("a", PeerMessage::connectivity_error("m", "x", ROOM_VIDEO)), 7).is_empty());
+    }
+
+    #[test]
+    fn their_connectivity_error_restarts_a_connection_offered_here() {
+        let (mut controller, sid) = answered_offer(0);
+        let actions = controller.handle(&from("a", PeerMessage::connectivity_error("m", &sid, ROOM_VIDEO)), 10);
+        assert_eq!(actions, vec![Action::RestartIce { key: PeerKey::video("a"), sid }]);
+    }
+
+    #[test]
+    fn the_answerer_takes_their_restart_on_the_same_connection_and_waits_for_it() {
+        let mut controller = Controller::new(Mode::Mesh, "a", true);
+        controller.set_sessions(vec![session("a", AUDIO), session("z", AUDIO)], 0);
+        let key = PeerKey::video("z");
+        controller.handle(&from("z", PeerMessage::offer("a", "42", ROOM_VIDEO, "v=0 first", "Zed")), 1);
+        controller.connection_lost(&key, 1_000);
+        // Their connectivity error leaves the connection for their restart.
+        assert!(controller.handle(&from("z", PeerMessage::connectivity_error("a", "42", ROOM_VIDEO)), 1_500).is_empty());
+        assert!(controller.tick(1_000 + RESTART_AFTER_MS).is_empty(), "the answerer does not restart");
+        let restart = from("z", PeerMessage::offer("a", "42", ROOM_VIDEO, "v=0 restart", "Zed"));
+        let actions = controller.handle(&restart, 4_000);
+        assert!(matches!(&actions[..], [Action::Renegotiate { sid, sdp, .. }] if sid == "42" && sdp == "v=0 restart"));
+        // Their restart gets its time; only then is the connection made anew (closed, theirs or ours to offer).
+        let deadline = (1_000 + AWAIT_RESTART_MS).max(4_000 + RESTART_WAIT_MS);
+        assert!(controller.tick(deadline - 1).is_empty());
+        let actions = controller.tick(deadline);
+        assert_eq!(actions, vec![Action::Close { key }]);
+        assert_eq!(controller.take_remade(), 1);
+    }
+
+    #[test]
+    fn media_server_restarts_the_publisher_and_asks_subscribers_anew() {
+        let mut controller = Controller::new(Mode::MediaServer, "me", true);
+        controller.start(0);
+        let own = PeerKey::video("me");
+        let sid = controller.sid(&own).unwrap().to_string();
+        controller.handle(&from("me", PeerMessage::answer("me", &sid, ROOM_VIDEO, "v=0", "")), 1);
+        controller.set_sessions(vec![session("me", AUDIO), session("pub", AUDIO)], 1);
+        controller.handle(&from("pub", PeerMessage::offer("me", "7", ROOM_VIDEO, "v=0", "Pub")), 2);
+        let subscriber = PeerKey::video("pub");
+        controller.connection_lost(&own, 100);
+        controller.connection_lost(&subscriber, 100);
+        let actions = controller.tick(100 + RESTART_AFTER_MS);
+        assert!(actions.contains(&Action::RestartIce { key: own, sid }), "the publisher restarts: {actions:?}");
+        assert!(actions.contains(&Action::Close { key: subscriber }));
+        assert!(actions.iter().any(|action| matches!(action, Action::Send(message) if message.kind == "requestoffer" && message.to.as_deref() == Some("pub"))));
+        // The publisher is never made anew: restarted again, however long it takes.
+        let mut now = 100 + RESTART_AFTER_MS;
+        for _ in 0..RESTARTS + 2 {
+            now += RESTART_WAIT_MS;
+            let actions = controller.tick(now);
+            assert!(actions.iter().any(|action| matches!(action, Action::RestartIce { key, .. } if key.session == "me")), "{actions:?}");
+            assert!(!actions.iter().any(|action| matches!(action, Action::Close { key } | Action::CreateOffer { key, .. } if key.session == "me")));
+        }
+        assert_eq!(controller.take_remade(), 1, "only the subscriber");
     }
 }

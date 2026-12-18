@@ -15,10 +15,11 @@ use bytes::Bytes;
 use rtc::media::Sample;
 use rtc::media_stream::MediaStreamTrack;
 use rtc::peer_connection::configuration::media_engine::{MediaEngine, MIME_TYPE_OPUS, MIME_TYPE_VP8};
+use rtc::peer_connection::configuration::RTCOfferOptions;
 use rtc::rtp_transceiver::rtp_sender::{RTCRtpCodec, RTCRtpCodecParameters, RTCRtpCodingParameters, RTCRtpEncodingParameters, RtpCodecKind};
 use rtc::rtp_transceiver::{RTCRtpTransceiverDirection, RTCRtpTransceiverInit};
 use std::collections::VecDeque;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::Instant;
 use talk_api::signaling::{Candidate, IceServer, StatusMessage, STATUS_CHANNEL};
@@ -30,7 +31,7 @@ use webrtc::media_stream::track_remote::{TrackRemote, TrackRemoteEvent};
 use webrtc::peer_connection::{
     register_default_interceptors, PeerConnection, PeerConnectionBuilder, PeerConnectionEventHandler, RTCConfigurationBuilder,
     RTCIceGatheringState, RTCIceServer, RTCIceTransportPolicy, RTCPeerConnectionIceEvent, RTCPeerConnectionState,
-    RTCSessionDescription, Registry,
+    RTCSessionDescription, Registry, SettingEngineBuilder,
 };
 use webrtc::rtp_transceiver::RtpSender;
 
@@ -60,12 +61,13 @@ pub enum LinkState {
     Closed,
 }
 
-/// What a link noticed.
+/// What a link noticed. Negotiation events carry the link's [`PeerLink::id`], so those of a link already replaced
+/// under the same key can be told apart.
 #[derive(Clone, Debug)]
 pub enum LinkEvent {
-    Candidate { key: PeerKey, candidate: Candidate },
+    Candidate { key: PeerKey, link: u64, candidate: Candidate },
     GatheringComplete { key: PeerKey },
-    State { key: PeerKey, state: LinkState },
+    State { key: PeerKey, link: u64, state: LinkState },
     /// An Opus packet from the other side.
     Audio { key: PeerKey, sequence: u16, payload: Bytes },
     /// A video RTP packet from the other side, for [`crate::video::VideoReceiver`].
@@ -161,6 +163,7 @@ pub struct LinkConfig {
 
 struct Handler {
     key: PeerKey,
+    link: u64,
     events: mpsc::UnboundedSender<LinkEvent>,
     /// Audio and video packets go on a channel of their own, so decoding never waits behind negotiation.
     media: mpsc::UnboundedSender<LinkEvent>,
@@ -174,7 +177,7 @@ impl PeerConnectionEventHandler for Handler {
     async fn on_ice_candidate(&self, event: RTCPeerConnectionIceEvent) {
         if let Ok(init) = event.candidate.to_json() {
             let candidate = Candidate { candidate: init.candidate, sdp_mid: init.sdp_mid, sdp_mline_index: init.sdp_mline_index };
-            let _ = self.events.send(LinkEvent::Candidate { key: self.key.clone(), candidate });
+            let _ = self.events.send(LinkEvent::Candidate { key: self.key.clone(), link: self.link, candidate });
         }
     }
 
@@ -192,7 +195,7 @@ impl PeerConnectionEventHandler for Handler {
             RTCPeerConnectionState::Closed => LinkState::Closed,
             _ => LinkState::Connecting,
         };
-        let _ = self.events.send(LinkEvent::State { key: self.key.clone(), state });
+        let _ = self.events.send(LinkEvent::State { key: self.key.clone(), link: self.link, state });
     }
 
     /// A data channel the other side opened: read, and taken as the status channel when it is one.
@@ -253,9 +256,13 @@ fn vp8_codec() -> RTCRtpCodecParameters {
     }
 }
 
+/// Each link's number, for [`PeerLink::id`].
+static NEXT_LINK: AtomicU64 = AtomicU64::new(1);
+
 /// One peer connection.
 pub struct PeerLink {
     pub key: PeerKey,
+    id: u64,
     connection: Arc<dyn PeerConnection>,
     audio: Option<MediaSender>,
     video: Option<MediaSender>,
@@ -356,9 +363,14 @@ impl PeerLink {
         }
         let video_tracks = Arc::new(Mutex::new(Vec::new()));
         let status = Arc::new(StatusChannel::default());
-        let handler = Arc::new(Handler { key: key.clone(), events: events.clone(), media, video_tracks: video_tracks.clone(), status: status.clone() });
+        let id = NEXT_LINK.fetch_add(1, Ordering::Relaxed);
+        let handler = Arc::new(Handler { key: key.clone(), link: id, events: events.clone(), media, video_tracks: video_tracks.clone(), status: status.clone() });
+        // An ICE restart follows a network change, so it binds new sockets and gathers its candidates anew: the
+        // old ones may name an address that is gone, or a mapping the NAT dropped.
+        let settings = SettingEngineBuilder::new().with_discard_local_candidates_during_ice_restart(true).build();
         let connection = PeerConnectionBuilder::new()
             .with_configuration(builder.build())
+            .with_setting_engine(settings)
             .with_media_engine(media_engine)
             .with_interceptor_registry(registry)
             .with_handler(handler)
@@ -380,7 +392,12 @@ impl PeerLink {
             receive_only(&connection, RtpCodecKind::Video).await?;
             None
         };
-        Ok(Self { key, connection, audio, video, video_tracks, status, carries_status, events })
+        Ok(Self { key, id, connection, audio, video, video_tracks, status, carries_status, events })
+    }
+
+    /// This link's number, unique in the process; its negotiation events carry it.
+    pub fn id(&self) -> u64 {
+        self.id
     }
 
     /// Makes the offer and sets it as the local description. A link that carries the status channel opens it
@@ -397,7 +414,22 @@ impl PeerLink {
         Ok(sdp)
     }
 
-    /// Takes the other side's offer and makes the answer.
+    /// Makes an offer that restarts ICE on this connection (new credentials, new sockets, candidates gathered
+    /// anew) and sets it as the local description. Media, data channels and DTLS stay as they are.
+    pub async fn restart_ice(&self) -> Result<String, EngineError> {
+        let offer = self.connection.create_offer(Some(RTCOfferOptions { ice_restart: true })).await.map_err(webrtc_error)?;
+        let sdp = offer.sdp.clone();
+        self.connection.set_local_description(offer).await.map_err(webrtc_error)?;
+        Ok(sdp)
+    }
+
+    /// Whether `sdp` is the other side's description already applied (an offer that came twice).
+    pub async fn has_remote(&self, sdp: &str) -> bool {
+        self.connection.remote_description().await.is_some_and(|description| description.sdp == sdp)
+    }
+
+    /// Takes the other side's offer and makes the answer: on a new link, or on this one again when the other side
+    /// renegotiates it (an ICE restart of theirs, which restarts this side's too).
     pub async fn accept_offer(&self, sdp: &str) -> Result<String, EngineError> {
         let offer_has_data = sdp.contains("m=application");
         let offer = RTCSessionDescription::offer(sdp.to_string()).map_err(webrtc_error)?;
@@ -541,6 +573,65 @@ mod tests {
             loudest = loudest.max(crate::audio::level_dbfs(&frame));
         }
         assert!(loudest > -12.0, "the tone came through: {loudest} dBFS");
+        offerer.close().await;
+        answerer.close().await;
+    }
+
+    /// An ICE restart on two connected links: new credentials, new sockets, and the audio goes on over the
+    /// restarted connection (the old sockets are gone, so nothing else could carry it).
+    #[tokio::test]
+    async fn an_ice_restart_keeps_the_connection() {
+        let (offer_events, mut offer_rx) = mpsc::unbounded_channel();
+        let (answer_events, mut answer_rx) = mpsc::unbounded_channel();
+        let config = LinkConfig::default();
+        let offerer = PeerLink::new(PeerKey::video("answerer"), &config, true, false, offer_events.clone(), offer_events).await.unwrap();
+        let answerer = PeerLink::new(PeerKey::video("offerer"), &config, false, false, answer_events.clone(), answer_events).await.unwrap();
+        let first = offerer.create_offer().await.unwrap();
+        let answer = answerer.accept_offer(&first).await.unwrap();
+        offerer.apply_answer(&answer).await.unwrap();
+        let ufrag = |sdp: &str| sdp.lines().find_map(|line| line.strip_prefix("a=ice-ufrag:")).map(str::to_string);
+
+        let mut capture = CapturePipeline::new(Box::new(Passthrough)).unwrap();
+        let mut tone = Tone::new(440.0, 0.5);
+        let (mut connected, mut restarted, mut received_after, mut received) = (false, None::<String>, 0, 0);
+        let deadline = tokio::time::Instant::now() + Duration::from_secs(30);
+        let mut ticker = tokio::time::interval(Duration::from_millis(10));
+        while tokio::time::Instant::now() < deadline && received_after < 50 {
+            tokio::select! {
+                Some(event) = offer_rx.recv() => match event {
+                    LinkEvent::Candidate { candidate, .. } => answerer.add_candidate(&candidate).await.unwrap(),
+                    LinkEvent::State { state: LinkState::Connected, .. } => connected = true,
+                    _ => {}
+                },
+                Some(event) = answer_rx.recv() => match event {
+                    LinkEvent::Candidate { candidate, .. } => offerer.add_candidate(&candidate).await.unwrap(),
+                    LinkEvent::Audio { .. } => {
+                        received += 1;
+                        if restarted.is_some() {
+                            received_after += 1;
+                        }
+                    }
+                    _ => {}
+                },
+                _ = ticker.tick() => {
+                    if connected {
+                        if let Some(encoded) = capture.push(&tone.next_frame()).unwrap() {
+                            offerer.send_audio(&encoded.packet).await.unwrap();
+                        }
+                    }
+                    // Restart once audio flows; the answerer takes the new offer on its connection.
+                    if received >= 20 && restarted.is_none() {
+                        let offer = offerer.restart_ice().await.unwrap();
+                        let answer = answerer.accept_offer(&offer).await.unwrap();
+                        offerer.apply_answer(&answer).await.unwrap();
+                        restarted = Some(offer);
+                    }
+                }
+            }
+        }
+        let restart = restarted.expect("restarted");
+        assert_ne!(ufrag(&restart), ufrag(&first), "new ICE credentials");
+        assert!(received_after >= 50, "audio after the restart: {received_after} packets");
         offerer.close().await;
         answerer.close().await;
     }

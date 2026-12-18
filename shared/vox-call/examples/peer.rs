@@ -5,7 +5,11 @@
 //!
 //! With `--toggle-mute N` it mutes and unmutes every N seconds; the line then says what the others told of
 //! themselves (status channel messages by type, how often their microphone and speaking changed). It also counts
-//! the HPB connection dropping and coming back, and what it heard after the last time it came back.
+//! the HPB connection dropping and coming back, and what it heard after the last time it came back. For a network
+//! change it says how long it heard nothing at the longest once it had heard the others (`longest_silence_s`; at the
+//! end, `silent_at_end_s`), and
+//! how its connections came back (`ice_restarts`, `ice_restarts_answered`, `connections_remade`); it logs each
+//! connection lost and up to stderr.
 //!
 //!   VOX_SERVER=... VOX_USER=bob VOX_APP_PASSWORD=... cargo run -p vox-call --example peer -- <token> [seconds] [--video] [--relay] [--typing] [--follow] [--toggle-mute N] [--consent]
 
@@ -47,6 +51,8 @@ async fn main() {
     let mut heard_since_reconnect: Option<f32> = None;
     let mut received_at_reconnect = 0u64;
     let mut muted = false;
+    // The longest stretch without hearing anyone, once they were heard (10 ms frames).
+    let (mut heard_once, mut silent_frames, mut longest_silence) = (false, 0u32, 0u32);
     let mut audio_tick = tokio::time::interval(Duration::from_millis(10));
     let mut video_tick = tokio::time::interval(Duration::from_millis(66));
     let mut typing_tick = tokio::time::interval(Duration::from_secs(3));
@@ -56,7 +62,11 @@ async fn main() {
     while tokio::time::Instant::now() < deadline {
         tokio::select! {
             Some(event) = events.recv() => match event {
-                CallEvent::Connected(_) => connected += 1,
+                CallEvent::Connected(key) => {
+                    connected += 1;
+                    eprintln!("{:6.1}s connected: {} ({})", elapsed(), key.session, key.room_type);
+                }
+                CallEvent::Disconnected(key) => eprintln!("{:6.1}s lost: {} ({})", elapsed(), key.session, key.room_type),
                 CallEvent::VideoFrame { .. } => frames += 1,
                 CallEvent::Warning(warning) => eprintln!("{:6.1}s warning: {warning}", elapsed()),
                 CallEvent::Participants(participants) => {
@@ -105,6 +115,16 @@ async fn main() {
                 let _ = call.push_microphone(&tone.next_frame()).await;
                 let level = level_dbfs(&call.pull_speaker().await);
                 loudest = loudest.max(level);
+                if level > -40.0 {
+                    if heard_once && silent_frames >= 50 {
+                        eprintln!("{:6.1}s heard again after {:.1}s", elapsed(), silent_frames as f32 / 100.0);
+                    }
+                    heard_once = true;
+                    silent_frames = 0;
+                } else if heard_once {
+                    silent_frames += 1;
+                    longest_silence = longest_silence.max(silent_frames);
+                }
                 if !switched.is_empty() {
                     loudest_after_switch = loudest_after_switch.max(level);
                 }
@@ -146,6 +166,11 @@ async fn main() {
         "fresh_sessions": fresh,
         "after_reconnect": after_reconnect,
         "recording": recording,
+        "longest_silence_s": longest_silence as f32 / 100.0,
+        "silent_at_end_s": silent_frames as f32 / 100.0,
+        "ice_restarts": stats.ice_restarts,
+        "ice_restarts_answered": stats.ice_restarts_answered,
+        "connections_remade": stats.connections_remade,
     });
     println!("{line}");
 }

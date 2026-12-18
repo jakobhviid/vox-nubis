@@ -226,11 +226,12 @@ The document (one line of JSON on stdout; progress on stderr; exit 1 unless it j
 | `callPeers`, `peersSeen` | the other users in the call at the end, and at any time |
 | `iceServers` | the URLs the page gave its connections (after `--relay`) |
 | `peerConnections[]` | `connectionState`, `selectedPair` (`local` and `remote`: type, protocol, address; `relay over tcp` for TURN over TCP), `receives`, `sends` |
-| `audio` | `received` (packets and a level over 0.01), `packets`, `bytes`, `level` (0 to 1, the most ever), `recentLevel` (WebAudio's most over the last 3 s), `liveLevel` (getStats' level now, on connections still up), `energy`, `frequencyHz` (the strongest frequency of the remote audio, from WebAudio) |
+| `audio` | `received` (packets and a level over 0.01), `packets`, `bytes`, `level` (0 to 1, the most ever), `recentLevel` (WebAudio's most over the last 3 s), `liveLevel` (getStats' level now, on connections still up), `energy`, `frequencyHz` (the strongest frequency of the remote audio, from WebAudio), `gaps` (each stretch of a second or more without an audio packet once audio came: `from`, `seconds`, `open` while it lasts; sampled every 250 ms) and `longestGapSeconds` |
 | `video` | `received` (5 frames a second or more over 3 s), `packets`, `bytes`, `framesDecoded`, `maxFramesPerSecond`, `width`, `height` |
 | `sent` | `audio` and `video` (a live, enabled track), packets and bytes |
 | `muteToggles` | how often `--toggle-mute` pressed the button |
 | `dataChannel` | `received`: every data channel message by `type` (the status channel's `audioOn`, `speaking`, ...) |
+| `timeline` | each connection's ICE state changes and negotiation, timed (`t`, seconds since the peer started): `local offer (ufrag X)`, `remote answer (ufrag Y)`, `ICE restart offer` (Talk's own restart), `ICE disconnected`, ...; a new ufrag on a connection is an ICE restart |
 | `remoteState` | per remote participant (by session id), what Talk's page shows, sampled every 200 ms: `now`, `seen` and `changes` of `muted` (the tile's "Muted" indicator), `speaking` (the name lit), `video` (the camera indicator) |
 | `errors` | |
 
@@ -245,9 +246,11 @@ candidate.
 
 `run-in-lab.sh [--hpb] [--host] <binary> [args]` pushes a binary built here to `/opt/nc/run` in the instance and runs
 it there with the env file in its environment, on the instance's network: UDP to coturn, Janus and the browser peers
-works, and the env file's URLs mean the same. By default it runs in a `fedora:44` container (the userland it was built
-in); `--host` runs it on the instance's Debian 13 (a static or musl binary). `RUST_LOG` and `RUST_BACKTRACE` pass
-through; the exit code is the binary's. A test binary from `cargo test --no-run` works the same way.
+works, and the env file's URLs mean the same. By default it runs in `vox-lab-run`, `fedora:44` (the userland it was
+built in) with libvpx for a call binary, built in the instance on its first use; `--host` runs it on the instance's
+Debian 13 (a static or musl binary). `RUST_LOG`, `RUST_BACKTRACE` and the peer's `VOX_SERVER`, `VOX_USER` and
+`VOX_APP_PASSWORD` pass through; the exit code is the binary's. A test binary from `cargo test --no-run` works the same
+way. A debug build of the peer is about 220 MB: strip a copy first (`call-interop.sh` does).
 
 ## Traps
 
@@ -303,11 +306,19 @@ through; the exit code is the binary's. A test binary from `cargo test --no-run`
   `Talk-Recording-Random` and `Talk-Recording-Checksum` (HMAC-SHA256 of random and body with the secret) moves it to
   started or stopped, which the HPB tells the room as a `recording` message. A wrong backend request counts against
   the brute-force protection (reset it after). Delete the three values and stop the stand-in when done.
+- **Blocking a call's UDP does not cut it:** webrtc-rs also gathers relays through TURN over TCP, and ICE moves to one
+  within a few seconds. A network change has to drop those TCP connections too (`call-interop.sh --drop ice` does).
+- **Offers and answers are slow over the internal signaling:** an answer comes about 2.5 seconds after its offer
+  (each side's long poll), against under half a second through the HPB, so a renegotiation takes that much longer.
+- **Chromium reports ICE disconnected 6 to 7.5 seconds after the last packet,** and Talk's web client restarts 5
+  seconds after that, where it offered; webrtc-rs reports it after 5.
+- **The browser and the peer on one instance pick any interface:** their pairs run over loopback, Docker's bridges
+  or eth0, so a test that blocks traffic matches ports, not addresses.
 
 ## Vox Nubis against Talk's web client
 
-`lab/nextcloud-server/call-interop.sh [--hpb] [--relay] [--video] [--status] [--drop tcp|silent|restart]` makes a
-room, starts the browser peer in it as bob, runs the `peer` example (Vox Nubis's call stack) on the workstation as
+`lab/nextcloud-server/call-interop.sh [--hpb] [--no-mcu] [--relay] [--video] [--status] [--drop tcp|silent|restart|ice]`
+makes a room, starts the browser peer in it as bob, runs the `peer` example (Vox Nubis's call stack) on the workstation as
 alice for 25 seconds, and checks both sides: each hears the other's tone, and with `--video` each decodes the other's
 pictures. Build the peer first in the `vox-nubis` toolbox (`cargo build -p vox-call --example peer`); `PEER` points at
 another build, and `EREBUS_DIR` must be set from a worktree.
@@ -319,6 +330,18 @@ another build, and `EREBUS_DIR` must be set from a worktree.
   about 30, then resumed), `restart` restarts the signaling server's container (a new session). It checks the peer
   reconnected and still hears the browser (`after_reconnect`), and that the browser heard it after the drop (packets
   since, and `liveLevel` 8 s before the end). `restart` disturbs every other client of that HPB for a moment.
+- `--drop ice` (either server) is a network change on Vox Nubis's side: the peer runs in the lab instead
+  (`run-in-lab.sh`, a stripped copy) for 75 seconds, and 20 seconds in every UDP port it has, and its TCP connections
+  to TURN, are dropped for the rest of the call (an nftables table `voxdrop` in the instance, deleted after), so only
+  sockets it opens afterwards carry media: an ICE restart's, or a new connection's. It prints the peer's
+  `longest_silence_s`, the browser's `longestGapSeconds` and gaps, the peer's `ice_restarts`, `ice_restarts_answered`
+  and `connections_remade`, and the browser's `timeline`, and checks each side hears the other at the end. The
+  browser and the peer then share the instance's network, so either may offer (the larger session id): repeat a run
+  to see both.
+- `--no-mcu` (with `--hpb`) runs the call through the HPB without Janus, a mesh: the signaling server is recreated
+  with `USE_JANUS` empty (an override, `docker-compose.nomcu.yml` in `/opt/nc`, removed after) for the run, and as
+  before at its end. Every session on that HPB is lost twice.
+- `NC_INSTANCE` runs it against another instance (its env file, `.env.<instance>.local`).
 
 The peer's `--follow` follows `switchto`, for breakout rooms in a call: with a browser peer and the peer in a
 parent's call on the HPB instance, opening the rooms (`POST /api/v1/breakout-rooms/<token>/rooms` as alice) moves
@@ -330,4 +353,6 @@ The peer's `--toggle-mute N` mutes and unmutes every N seconds, and `--consent` 
 it, a server that asks answers 400 `consent`, which the peer prints as `{"joined":false,...}`). Its line also has
 `status_received`, `microphone_changes`, `speaking_changes`, `reconnecting`, `resumed`, `fresh_sessions`,
 `after_reconnect` and `recording` (each recording status it was told); it logs reconnections and recording changes
-to stderr.
+to stderr. For a network change it has `longest_silence_s` (the longest stretch it heard nothing, once it had heard
+someone), `silent_at_end_s`, `ice_restarts`, `ice_restarts_answered` and `connections_remade`, and it logs each
+connection lost and up and each time it hears again after a silence.

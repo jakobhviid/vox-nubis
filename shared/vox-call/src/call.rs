@@ -15,6 +15,9 @@
 //! has it, or else a new session joins the room and the call again and the connections are made anew. Messages
 //! sent meanwhile wait, and go once the session is resumed.
 //!
+//! **A lost connection** (the network changed) is restarted where the controller says, an ICE restart on the same
+//! connection, and made anew only when that does not bring it back (`controller`'s module docs).
+//!
 //! Media does not go through the call's task: the microphone and camera are encoded and written to the links
 //! directly, what arrives is decoded by a media task of its own (`run_media`), and the speakers read the decoded
 //! streams, so signaling work never delays a frame (PRINCIPLES.md, 4).
@@ -227,10 +230,13 @@ pub struct CallStats {
     pub video_packets_received: HashMap<String, u64>,
     /// Status channel messages received, by `type`.
     pub status_received: HashMap<String, u64>,
+    /// ICE restarts this client made on lost connections.
+    pub ice_restarts: u64,
+    /// Offers the other side made again on a connection (their ICE restarts), answered on it.
+    pub ice_restarts_answered: u64,
+    /// Lost connections made anew (the restarts did not bring them back, or cannot be made).
+    pub connections_remade: u64,
 }
-
-/// How long a connection may stay disconnected before it is made again.
-const RECONNECT_AFTER: Duration = Duration::from_secs(8);
 
 /// With the media server, the state goes to a participant who joined at these times after they did (seconds), as
 /// Talk's web client sends it: their subscriber connection, and their reading of it, cannot be seen.
@@ -341,7 +347,6 @@ impl Call {
             nick: options.nick.clone(),
             link_tx: None,
             media_tx: None,
-            disconnected: HashMap::new(),
             links: links.clone(),
             playback: playback.clone(),
             events: events_tx.clone(),
@@ -583,8 +588,6 @@ struct Driver {
     /// The links' event channels: negotiation for this task, media for the media task.
     link_tx: Option<mpsc::UnboundedSender<LinkEvent>>,
     media_tx: Option<mpsc::UnboundedSender<LinkEvent>>,
-    /// Connections lost for now, since when: one that does not come back is made again.
-    disconnected: HashMap<PeerKey, Instant>,
     links: Links,
     playback: Playback,
     events: mpsc::UnboundedSender<CallEvent>,
@@ -817,15 +820,9 @@ impl Driver {
                 },
                 Some(event) = link_rx.recv() => self.on_link_event(event).await,
                 _ = ticker.tick() => {
+                    // Also restarts lost connections, or makes them anew, when their time comes.
                     let actions = self.controller.tick(now_ms(self.started));
                     self.execute(actions, &link_tx).await;
-                    // Lost for longer than ICE takes to come back: made again, as a failure is.
-                    let lost: Vec<PeerKey> = self.disconnected.iter().filter(|(_, since)| since.elapsed() >= RECONNECT_AFTER).map(|(key, _)| key.clone()).collect();
-                    for key in lost {
-                        self.disconnected.remove(&key);
-                        let actions = self.controller.connection_failed(&key, now_ms(self.started));
-                        self.execute(actions, &link_tx).await;
-                    }
                     self.repeat_state().await;
                 }
             }
@@ -883,11 +880,10 @@ impl Driver {
         for (key, link) in self.links.write().await.drain() {
             link.close().await;
             if let Some(media) = &self.media_tx {
-                let _ = media.send(LinkEvent::State { key, state: LinkState::Closed });
+                let _ = media.send(LinkEvent::State { key, link: link.id(), state: LinkState::Closed });
             }
         }
         self.playback.lock().await.clear();
-        self.disconnected.clear();
         self.told.clear();
         self.state_told.clear();
         self.repeats.clear();
@@ -1088,9 +1084,15 @@ impl Driver {
         let _ = self.events.send(CallEvent::Participants(participants));
     }
 
+    /// Whether `link` is the current link of `key`, not one replaced since (its last events can still be queued).
+    async fn current(&self, key: &PeerKey, link: u64) -> bool {
+        self.links.read().await.get(key).is_some_and(|current| current.id() == link)
+    }
+
     async fn on_link_event(&mut self, event: LinkEvent) {
         match event {
-            LinkEvent::Candidate { key, candidate } => {
+            LinkEvent::Candidate { key, link, .. } | LinkEvent::State { key, link, .. } if !self.current(&key, link).await => {}
+            LinkEvent::Candidate { key, candidate, .. } => {
                 if let Some(sid) = self.controller.sid(&key).map(str::to_string) {
                     self.send(&PeerMessage::candidate(&key.session, &sid, key.wire_room_type(), &candidate)).await;
                 }
@@ -1098,9 +1100,9 @@ impl Driver {
             // Not sent: optional, and Talk's web client fails on its own form of it (`addIceCandidate` refuses
             // the payload).
             LinkEvent::GatheringComplete { .. } => {}
-            LinkEvent::State { key, state } => match state {
+            LinkEvent::State { key, state, .. } => match state {
                 LinkState::Connected => {
-                    self.disconnected.remove(&key);
+                    self.controller.connection_up(&key);
                     // Mesh: a participant learns the state once the connection to them is up, once while they stay.
                     let mesh_peer = self.controller.mode() == Mode::Mesh && key.room_type == ROOM_VIDEO;
                     if mesh_peer && self.state_told.insert(key.session.clone()) {
@@ -1112,7 +1114,6 @@ impl Driver {
                     let _ = self.events.send(CallEvent::Connected(key));
                 }
                 LinkState::Failed => {
-                    self.disconnected.remove(&key);
                     let _ = self.events.send(CallEvent::Disconnected(key.clone()));
                     let actions = self.controller.connection_failed(&key, now_ms(self.started));
                     if let Some(link_tx) = self.link_tx.clone() {
@@ -1120,7 +1121,7 @@ impl Driver {
                     }
                 }
                 LinkState::Disconnected => {
-                    self.disconnected.entry(key.clone()).or_insert_with(Instant::now);
+                    self.controller.connection_lost(&key, now_ms(self.started));
                     let _ = self.events.send(CallEvent::Disconnected(key));
                 }
                 _ => {}
@@ -1147,6 +1148,10 @@ impl Driver {
     }
 
     async fn execute(&mut self, actions: Vec<Action>, link_tx: &mpsc::UnboundedSender<LinkEvent>) {
+        let remade = self.controller.take_remade();
+        if remade > 0 {
+            self.stats.lock().await.connections_remade += remade;
+        }
         for action in actions {
             match action {
                 Action::CreateOffer { key, sid } => {
@@ -1168,17 +1173,31 @@ impl Driver {
                         Err(error) => self.warn(&key, error),
                     }
                 }
-                Action::AcceptOffer { key, sid, sdp } => {
-                    let own = self.controller.mode() == Mode::Mesh && key.room_type == talk_api::signaling::ROOM_VIDEO;
-                    let (audio, video) = (self.publishing && own, self.publishing_video && own);
-                    match PeerLink::new(key.clone(), &self.link_config, audio, video, link_tx.clone(), self.media_tx.clone().unwrap_or_else(|| link_tx.clone())).await {
-                        Ok(link) => match link.accept_offer(&sdp).await {
-                            Ok(answer) => {
-                                self.links.write().await.insert(key.clone(), Arc::new(link));
-                                self.send(&PeerMessage::answer(&key.session, &sid, key.wire_room_type(), &answer, &self.nick)).await;
-                            }
-                            Err(error) => self.warn(&key, error),
-                        },
+                Action::AcceptOffer { key, sid, sdp } => self.accept_offer(key, sid, sdp, link_tx).await,
+                Action::RestartIce { key, sid } => {
+                    let Some(link) = self.links.read().await.get(&key).cloned() else { continue };
+                    match link.restart_ice().await {
+                        Ok(sdp) => {
+                            self.stats.lock().await.ice_restarts += 1;
+                            self.send(&PeerMessage::offer(&key.session, &sid, key.wire_room_type(), &sdp, &self.nick)).await;
+                        }
+                        Err(error) => self.warn(&key, error),
+                    }
+                }
+                Action::Renegotiate { key, sid, sdp } => {
+                    let Some(link) = self.links.read().await.get(&key).cloned() else {
+                        // Its link could not be made before: made now.
+                        self.accept_offer(key, sid, sdp, link_tx).await;
+                        continue;
+                    };
+                    if link.has_remote(&sdp).await {
+                        continue;
+                    }
+                    match link.accept_offer(&sdp).await {
+                        Ok(answer) => {
+                            self.stats.lock().await.ice_restarts_answered += 1;
+                            self.send(&PeerMessage::answer(&key.session, &sid, key.wire_room_type(), &answer, &self.nick)).await;
+                        }
                         Err(error) => self.warn(&key, error),
                     }
                 }
@@ -1195,18 +1214,33 @@ impl Driver {
                     }
                 }
                 Action::Close { key } => {
-                    self.disconnected.remove(&key);
                     if let Some(link) = self.links.write().await.remove(&key) {
                         link.close().await;
                     }
                     self.playback.lock().await.remove(&key);
                     // The media task forgets the link's decoder.
                     if let Some(media) = &self.media_tx {
-                        let _ = media.send(LinkEvent::State { key: key.clone(), state: LinkState::Closed });
+                        let _ = media.send(LinkEvent::State { key: key.clone(), link: 0, state: LinkState::Closed });
                     }
                 }
                 Action::Send(message) => self.send(&message).await,
             }
+        }
+    }
+
+    /// Makes a link from the other side's offer, and sends the answer.
+    async fn accept_offer(&mut self, key: PeerKey, sid: String, sdp: String, link_tx: &mpsc::UnboundedSender<LinkEvent>) {
+        let own = self.controller.mode() == Mode::Mesh && key.room_type == talk_api::signaling::ROOM_VIDEO;
+        let (audio, video) = (self.publishing && own, self.publishing_video && own);
+        match PeerLink::new(key.clone(), &self.link_config, audio, video, link_tx.clone(), self.media_tx.clone().unwrap_or_else(|| link_tx.clone())).await {
+            Ok(link) => match link.accept_offer(&sdp).await {
+                Ok(answer) => {
+                    self.links.write().await.insert(key.clone(), Arc::new(link));
+                    self.send(&PeerMessage::answer(&key.session, &sid, key.wire_room_type(), &answer, &self.nick)).await;
+                }
+                Err(error) => self.warn(&key, error),
+            },
+            Err(error) => self.warn(&key, error),
         }
     }
 
@@ -1270,7 +1304,7 @@ async fn run_media(
                 #[cfg(not(feature = "video"))]
                 let _ = packet;
             }
-            LinkEvent::State { key, state: LinkState::Closed } => {
+            LinkEvent::State { key, state: LinkState::Closed, .. } => {
                 #[cfg(feature = "video")]
                 receivers.remove(&key);
                 keyframe_asked.remove(&key);
