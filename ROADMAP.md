@@ -12,9 +12,9 @@ Login Flow v2), `vox-core` (the product's names) and a placeholder GNOME window.
 
 Still open:
 - Check Nextcloud's trademark guidelines for a third-party app named "for Nextcloud Talk", before anything is
-  published to a store or package repository.
-- Claim the name where it will be needed: the crates (`talk-api` is a generic name, and may be taken; publish under
-  `vox-nubis-*` names if so), Flathub's `dev.hviid.VoxNubis`, the Homebrew tap.
+  published to Flathub or a package repository.
+- Claim the names still unclaimed: the crates (`talk-api` is a generic name, and may be taken; publish under
+  `vox-nubis-*` names if so) and Flathub's `dev.hviid.VoxNubis`. The Homebrew casks are in the tap.
 
 ## M1. The API and the lab
 
@@ -38,8 +38,8 @@ Still open:
   lab server only.
 - Conversation summaries (`chat-summary-api`, through Nextcloud's task processing): the lab has no AI provider, so
   the server does not offer them there.
-- Talk's API the chat does not use yet: bots, federation invitations, Matterbridge, recordings, importing
-  participants from CSV, conversation presets, calendar meetings.
+- Talk's API the chat does not use yet: federation invitations, recordings, calendar meetings (bots, Matterbridge,
+  CSV imports and presets are parked, below).
 
 ## M2. Chat and calls on GNOME
 
@@ -48,37 +48,40 @@ conversation list with notifications and incoming calls, the timeline with rich 
 replies, reactions and the message menu, the composer with mentions, emoji, attachments, editing and drafts, the
 conversation details panel (participants with their moderation, shared items with the pinned messages, notifications
 with important and sensitive, the picture, and settings with guests, a password, who may join, the lobby's start time
-and clearing the history), typing indicators,
-the pinned-message banner, the conversation row menu and archived conversations, one's status, search
-in a conversation, polls, the call window with GStreamer's microphone, speakers and camera, and preferences. Checked in the
-GNOME lab VM against the lab server, a call included. Then breakout rooms: the moderators' dialog, the bar in a
-room and in an open main conversation, and calls that follow the rooms. Then New Conversation with a people picker (search
-by name, one-to-one or a named group with everyone added, a group without people, open conversations to join),
-the picker adding participants on the details panel too.
+and clearing the history), typing indicators, the pinned-message banner, the conversation row menu and archived
+conversations, one's status, search in a conversation, polls, the call window with GStreamer's microphone, speakers
+and camera, and preferences. Then breakout rooms (the moderators' dialog, the bar in a room, calls that follow the
+rooms) and New Conversation with a people picker. Then message bubbles, link cards and picture groups, the picture
+viewer, the "New Messages" line and folded system messages; the account and its status at the sidebar's foot,
+favourites and the conversation list's sort orders (Manual by dragging); search across all conversations
+(Ctrl+Shift+F) and the find bar (Ctrl+F); sounds, the keyboard shortcuts and their dialog, start at login; and drag
+and drop (below). Checked in the GNOME lab VM against the lab server, calls included.
 
 Still open:
 - Alerts from the notification list (`vox_core::notifications`) rather than unread counts, so a notification read
   or dismissed elsewhere is withdrawn from the desktop (SPEC.md, "Notifications"): Client Push already says when to
   fetch it.
-- Building rows only as they come into view
-  (the list view measures and draws only those on screen; their widgets are built when a page arrives).
-- Editing a scheduled message; threads shown inline in the timeline (they have a dialog of their own today);
-  search across all conversations, and jumping to a hit not yet loaded (the timeline has no gaps yet); a pinned
-  message in Shared Items that is older than those loaded only says so.
-- In the call window: the Camera portal, without which a Flatpak has no camera (ARCHITECTURE.md, "Vox Nubis as a
+- Building rows only as they come into view (the list view measures and draws only those on screen; their widgets
+  are built when a page arrives).
+- Editing a scheduled message; threads shown inline in the timeline (they have a dialog of their own today); jumping
+  to a search hit older than the messages loaded (it opens in the browser; the timeline has no gaps yet); a pinned
+  message in Shared Items older than those loaded only says so.
+- In the call window: the Camera portal, without which the Flatpak has no camera (ARCHITECTURE.md, "Vox Nubis as a
   Flatpak"); a layout for many participants (a speaker view).
 - Notifications and calls while the window is closed: the Background portal, or a separate service as Verso's tray
   has.
 - Certificates: asking about an untrusted certificate of the HPB or Client Push when they run on another host than
   the server (their refusal is an error today, ARCHITECTURE.md, "Certificates").
-- Translations and packaging (First release).
-- Breakout rooms in the window: checked in the lab through the API and the call stack (a call following `switchto`
-  into a room and back, with Talk's web client in it), not yet in the GNOME VM. Renaming a room, and a room more or
-  less without configuring them again (Talk 25 refuses adding one), are not offered.
+- Breakout rooms checked in the GNOME VM (the lab checked them through the API and the call stack, with Talk's web
+  client in the call). Renaming a room, and a room more or less without configuring them again (Talk 25 refuses
+  adding one), are not offered.
 - The people picker offers users, groups, teams and email addresses; not yet federated users (`federation-v1`,
   the autocomplete's `remotes`) or phone numbers (SIP dial-out).
 - A setting to choose the app icon with the tile or without it (DESIGN.md, "The icon"), as Verso's Preferences choose
   its looks: both are drawn.
+- Accessibility: the window with Orca, and every action reachable by keyboard alone, checked in the GNOME VM.
+- More than one account: one is signed in at a time. Open question: support several (Talk's own desktop client
+  does), or park it.
 
 ### Drag and drop (GNOME)
 
@@ -115,11 +118,12 @@ From inside out:
 
 ## M3. Chat on the Mac
 
-Verso's Mac setup brought over: the uniffi bridge (`vox-bridge`), the XcodeGen project, the Dev build, the
-`mac-dev` and `mac-test-vm` skills, and CI's macOS job. The same chat as M2, in SwiftUI. Its release joins Linux's as
-Verso's does (ARCHITECTURE.md, "Releases"): the signed and notarized disk image built in the release workflow and
-attached to the draft before `publish`, an `on_macos` part in both casks that `ci/release.sh publish` moves, and a
-macOS section in the release's notes (`ci/release-notes.sh --platform mac`).
+Not started. Bring Verso's Mac setup over: the uniffi bridge (`vox-bridge`), the XcodeGen project, the Dev build,
+the `mac-dev` and `mac-test-vm` skills, and CI's macOS job; then the same chat as M2, in SwiftUI, with
+AVFoundation and ScreenCaptureKit for calls. Its release joins Linux's as Verso's does (ARCHITECTURE.md,
+"Releases"): the signed and notarized disk image built in the release workflow and attached to the draft before
+`publish`, an `on_macos` part in both casks that `ci/release.sh publish` moves, and a macOS section in the release's
+notes (`ci/release-notes.sh --platform mac`).
 
 ## M4. Calls
 
@@ -127,20 +131,20 @@ Built (ARCHITECTURE.md, "Calls"): Talk's call signaling over the internal signal
 (mesh and media server), the WebRTC engine on webrtc-rs, Opus audio with RNNoise, VP8 video, typing, reactions,
 raise hand, mute and force mute; the `status` data channel (microphone, camera, speaking and name, both ways);
 recording consent on joining and the recording's state; live transcription per participant; resuming a dropped
-HPB connection, or a new session when it cannot be resumed; ICE restarts on a lost connection (a network change),
-mesh and the media server's publisher. Vox Nubis calls another Vox Nubis and Talk's own web client, audio and video both
-ways, over the internal signaling, through the HPB's Janus, and through TURN alone (`lab/nextcloud-server/call-interop.sh`).
+HPB connection, or a new session when it cannot be resumed; ICE restarts on a lost connection, mesh and the media
+server's publisher. Vox Nubis calls another Vox Nubis and Talk's own web client, audio and video both ways, over the
+internal signaling, through the HPB's Janus, and through TURN alone (`lab/nextcloud-server/call-interop.sh`).
 
 Still open:
 - The call window's recording, consent, transcription and reconnecting states: built and checked through the call
   stack against Talk's web client, not yet looked at in the GNOME VM (microphone, camera, speaking and the raised
   hand were, with Talk's web client in the call).
+- Network changes for real: ICE restarts were checked with a connection cut on our side only; not yet a real
+  interface change (Wi-Fi to cable) or the other side's network changing.
 - Live transcription against a real transcription service: the lab has none, so the switch and the lines are built
   from Talk's API documentation only. Recording was checked with a stand-in recording server.
 - Screen sharing with Talk's web client (checked between Vox Nubis clients only); simulcast layers from the media
   server (`selectStream`).
-- The platforms' capture and playback: PipeWire and the camera and screen portals on Linux, AVFoundation and
-  ScreenCaptureKit on the Mac.
 - End-to-end encrypted calls (`call-end-to-end-encryption`, Olm and frame keys), HPB only.
 
 ## M5. Audio processing
@@ -154,17 +158,22 @@ default per platform, and check echo cancellation with a real speaker and microp
 Built: Verso's release tooling for Linux (ARCHITECTURE.md, "Packaging" and "Releases"): `ci/release.sh` and its three
 stages, the release tarball with the launcher and the app icons, the release workflow on a tag, the `release` skill,
 and the casks in the tap, `vox-nubis@beta` and `vox-nubis` (disabled until a stable release), which the workflow
-moves with the tap's deploy key (`vox-nubis-release` there, `TAP_DEPLOY_KEY` here). The betas are out
-(`brew install jakobhviid/tap/vox-nubis@beta`): `v0.1.0-beta.2` (2026-12-18), built and published from the workstation
-after the workflow's runs for it and `v0.1.0-beta.1` stopped on two silent failures of the script at those tags (an
-`ldd` pipe and the notes' base; `v0.1.0-beta.1` has no release), and `v0.1.0-beta.3` the same day, the first the
-workflow took from tag to cask on its own. And the Flatpak
-(ARCHITECTURE.md, "Vox Nubis as a Flatpak"), our own build for testing, checked in the GNOME VM.
+moves with the tap's deploy key. The beta channel is live since 2026-12-18 (`brew install
+jakobhviid/tap/vox-nubis@beta`). And the Flatpak (ARCHITECTURE.md, "Vox Nubis as a Flatpak"), our own build for
+testing, checked in the GNOME VM.
+
+The tarball needs glibc 2.43 and GNOME 49's libraries (Fedora 44, Ubuntu 26.04, rolling distributions). Older systems
+are served by the Flatpak alone: no build against an older base, and no rpm or deb packages.
 
 Still open:
-- **The Flatpak:** built in the release workflow and attached to each release; `<releases>` and screenshots in the
-  AppStream metadata; and the manifest for Flathub, which Flathub's rules want the maintainer to write.
-- **rpm and deb packages,** Verso's, built in containers of their distributions.
+- **The first stable release:** what it waits for (the betas used for a while, the checks below), then
+  `ci/release.sh stable`, which takes the stable cask out of `disable!`.
+- **Each beta in the GNOME VM before its tag** (`ci/release.sh internal --vm`), which the first betas skipped.
+- **The tarball on Ubuntu 26.04 and Arch,** which it claims and has not been run on.
+- **The Flatpak released,** the only way onto older systems: built in the release workflow and attached to each
+  release; `<releases>` and screenshots in the AppStream metadata; and the manifest for Flathub, which Flathub's
+  rules want the maintainer to write.
+- **ARM Linux (aarch64):** a tarball and the casks' `arm` part, and the Flatpak for it.
 - **Translations** in `po/` (ARCHITECTURE.md, "Translations").
 
 ## Parked on purpose
@@ -174,4 +183,5 @@ Still open:
 - **A Plasma interface:** a Kirigami frontend over the same core, if a maintainer who uses Plasma comes.
 - **Windows.**
 - **Administration Talk's web client does well:** bots, Matterbridge, conversation presets, importing participants
-  from emails, dial-out, and policies set by an administrator. An "Open in Browser" item reaches them where it helps.
+  from emails or CSV, dial-out, and policies set by an administrator. An "Open in Browser" item reaches them where it
+  helps.

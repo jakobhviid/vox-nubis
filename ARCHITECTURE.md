@@ -589,8 +589,8 @@ rather than fetch nothing.
   and GStreamer would be a second copy of each beside the desktop's, which the program was not built against.
 - **Not chosen: a formula.** A formula installs into its own folder alone, so no desktop entry or icon would reach the
   app grid; casks are how the tap ships desktop apps.
-- **Not chosen yet: rpm and deb packages,** Verso's, built in containers of their distributions (ROADMAP.md, "First
-  release").
+- **Not chosen: rpm and deb packages, or a build against an older base.** Systems older than the tarball's floor are
+  served by the Flatpak alone, on its own runtime.
 
 ### Vox Nubis as a Flatpak
 
