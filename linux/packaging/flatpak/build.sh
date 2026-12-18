@@ -32,6 +32,9 @@ outside() {
     mkdir -p "$out" "$home"
     out=$(cd "$out" && pwd)
     git archive --format=tar -o "$out/head.tar" HEAD
+    # The tree's version, which the archive's tree cannot count without its history (source-archive.sh).
+    local version
+    version=${VOX_NUBIS_VERSION:-$(ci/version.sh 2>/dev/null || true)}
     if ! "$engine" image inspect "$image" >/dev/null 2>&1; then
         echo "The builder's image, once: $fedora_image with flatpak-builder and cargo"
         local context
@@ -43,7 +46,7 @@ outside() {
     echo "Vox Nubis's Flatpak, in $image"
     "$engine" run --rm --privileged --security-opt label=disable \
         -v "$PWD/linux/packaging:/packaging:ro" -v "$out:/out" -v "$home:/home/builder" \
-        -e HOME=/home/builder -e CARGO_HOME=/home/builder/cargo \
+        -e HOME=/home/builder -e CARGO_HOME=/home/builder/cargo -e VOX_NUBIS_VERSION="$version" \
         "$image" bash /packaging/flatpak/build.sh --inside /out
     rm -f "$out/head.tar"
 }

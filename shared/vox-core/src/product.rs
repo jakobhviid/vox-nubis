@@ -9,6 +9,13 @@ pub const APP_ID: &str = "dev.hviid.VoxNubis";
 /// The name with what it works with, for stores, package descriptions and the About window's subtitle.
 pub const FULL_NAME: &str = "Vox Nubis for Nextcloud Talk";
 
+/// This build's version: the one its release was built as (`VOX_NUBIS_VERSION`, from `ci/version.sh`, which the
+/// release tarball and the Flatpak's source set), else Cargo's, 0.0.0 for a build of one's own.
+pub const VERSION: &str = match option_env!("VOX_NUBIS_VERSION") {
+    Some(version) if !version.is_empty() => version,
+    _ => env!("CARGO_PKG_VERSION"),
+};
+
 /// The non-affiliation notice (SPEC.md, "The non-affiliation notice"), word for word everywhere it shows.
 pub const NOTICE: &str = "Vox Nubis is an independent, unofficial project. It is not affiliated with, endorsed by, \
 or sponsored by Nextcloud GmbH. \u{201c}Nextcloud\u{201d} and \u{201c}Nextcloud Talk\u{201d} are used only to describe \

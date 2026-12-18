@@ -562,7 +562,8 @@ forbid AI tools for it (ROADMAP.md, "First release").
 - **Built offline:** `source-archive.sh` makes the source archive from what git holds at HEAD with every crate
   vendored (`cargo vendor`) and a `.cargo/config.toml` that points cargo at them, and the build runs `cargo build
   --offline --locked` without the network. `build.sh` does it in a Fedora container with flatpak-builder, for a host
-  without it (Silverblue), as Verso's does.
+  without it (Silverblue), as Verso's does. The archive carries the tree's version (`ci/version.sh`) as
+  `VOX_NUBIS_VERSION` in that config's `[env]`, as the archive's tree has no history to count it from.
 - **One module of its own: freedesktop.org's sound theme,** its files alone. The runtime has no sound theme, and the
   sandbox sees none of the host's, so without it no message sound plays and no call rings (SPEC.md, "Sounds").
 - **Installed:** the program in `/app/bin`; the desktop entry and the AppStream metadata, both validated during the

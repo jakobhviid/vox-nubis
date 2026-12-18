@@ -153,9 +153,8 @@ stages, the packaging (tarball and cask, rpm, deb), the release workflow and the
 `po/` (ARCHITECTURE.md, "Translations"); installing the app icons outside the Flatpak (DESIGN.md, "The icon").
 
 Built: the Flatpak (ARCHITECTURE.md, "Vox Nubis as a Flatpak"), our own build for testing, checked in the GNOME VM.
-Still open for it: building it in CI and with the release; the version it carries (it builds as 0.0.0, having no
-history to count); `<releases>` and screenshots in the AppStream metadata; and the manifest for Flathub, which
-Flathub's rules want the maintainer to write.
+Still open for it: building it in CI and with the release; `<releases>` and screenshots in the AppStream metadata;
+and the manifest for Flathub, which Flathub's rules want the maintainer to write.
 
 ## Parked on purpose
 

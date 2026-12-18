@@ -30,10 +30,16 @@ fn main() -> glib::ExitCode {
     // Started at login (`vox_linux::autostart`): the window stays hidden until the person opens the app.
     let start_hidden = std::rc::Rc::new(std::cell::Cell::new(false));
     app.add_main_option("background", glib::Char::from(0), glib::OptionFlags::NONE, glib::OptionArg::None, "Start with the window hidden, for notifications and calls", None);
+    app.add_main_option("version", glib::Char::from(0), glib::OptionFlags::NONE, glib::OptionArg::None, "Print the version and exit", None);
     app.connect_handle_local_options(glib::clone!(
         #[strong]
         start_hidden,
         move |_, options| {
+            // Before the toolkit starts, so it needs no display: a release's check runs it on the tarball.
+            if options.contains("version") {
+                println!("{} {}", product::NAME, product::VERSION);
+                return std::ops::ControlFlow::Break(glib::ExitCode::SUCCESS);
+            }
             start_hidden.set(options.contains("background"));
             std::ops::ControlFlow::Continue(())
         }

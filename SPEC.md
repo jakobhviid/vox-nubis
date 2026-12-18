@@ -21,6 +21,7 @@ here; what is planned is in [ROADMAP.md](ROADMAP.md).
 | Its full name, in stores and package descriptions | Vox Nubis for Nextcloud Talk |
 | App identifier (desktop entry, D-Bus, icon, Mac bundle) | `dev.hviid.VoxNubis` |
 | The Linux program | `vox-nubis` |
+| The version, in the About window and from `vox-nubis --version` (`Vox Nubis 0.1.0`) | The release's, from its tag (AGENTS.md, "Versioning"); 0.0.0 in a build of one's own |
 | User agent, and so the app password's name on the server | `Vox Nubis (<platform>)`, such as `Vox Nubis (Linux)` |
 
 They live in `vox-core`'s `product` module, for every platform.

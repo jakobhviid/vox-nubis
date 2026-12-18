@@ -1622,7 +1622,7 @@ impl Window {
             .application_name(product::NAME)
             .application_icon(product::APP_ID)
             .developer_name("Jakob Hviid")
-            .version(env!("CARGO_PKG_VERSION"))
+            .version(product::VERSION)
             .website(env!("CARGO_PKG_REPOSITORY"))
             .issue_url(concat!(env!("CARGO_PKG_REPOSITORY"), "/issues"))
             .license_type(gtk::License::MitX11)
