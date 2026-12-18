@@ -436,9 +436,13 @@ mod verify {
                 CertificateError::NotValidForName | CertificateError::NotValidForNameContext { .. } => format!("it is not made for {host}"),
                 CertificateError::Revoked => "it was revoked".into(),
                 CertificateError::BadSignature => "its signature is wrong".into(),
-                other => format!("{other:?}"),
+                // webpki's own reasons come wrapped; the common one for a certificate made by hand is named.
+                CertificateError::Other(other) if format!("{other:?}").contains("CaUsedAsEndEntity") => {
+                    "it is an authority's certificate, used as the server's own".into()
+                }
+                _ => "the system cannot check it".into(),
             },
-            other => other.to_string(),
+            _ => "the system cannot check it".into(),
         }
     }
 

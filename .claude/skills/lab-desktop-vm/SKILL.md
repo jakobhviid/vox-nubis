@@ -64,6 +64,11 @@ calls start (ROADMAP.md, M4).
 
 ## Traps
 
+- **Never Sign Out in the VM while it uses the lab's shared app password:** Vox Nubis's Sign Out deletes the app
+  password on the server, and every contract test using that user then gets 401. To try the sign-in page, back up
+  `~/.config/vox-nubis` and sign in with a fresh app password (`core/getapppassword` with the user's password), or
+  make a new shared one afterwards and update `.env.local`.
+
 - **Fedora cloud VMs hang after their first kernel update** unless the boot entry is fixed. The image has no
   `grubby`, so `up.sh` fixes `/etc/kernel/cmdline` with `sed`.
 - **`incus file push` takes `<instance>/<path>`,** with `--project lab` as a flag.
