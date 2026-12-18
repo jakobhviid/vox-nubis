@@ -8,6 +8,7 @@
 //! which saves only with its Save button.
 
 use crate::conversation::ConversationView;
+use crate::people_picker::{Mode, Options, PeoplePicker};
 use crate::tasks;
 use crate::util;
 use crate::window::{Session, Window};
@@ -507,23 +508,22 @@ impl Details {
         if shape.moderator && (shape.is_group() || conversation.kind == ConversationType::OneToOne) {
             let add_group = adw::PreferencesGroup::new();
             let add = adw::ButtonRow::builder().title("Add People").start_icon_name("list-add-symbolic").build();
+            let participants = participants.to_vec();
             add.connect_activated(glib::clone!(
                 #[weak(rename_to = this)]
                 self,
                 #[weak]
                 toolbar,
                 move |_| {
-                    let page = add_people_page(this.client(), this.token.clone(), glib::clone!(
+                    let page = add_people_page(&this.session, &this.token, &participants, glib::clone!(
                         #[weak]
                         this,
                         #[weak]
                         toolbar,
-                        move |added: &str| {
-                            this.toast(&format!("Added {added}"));
+                        move || {
                             if let Some(window) = this.window.upgrade() {
                                 window.refresh();
                             }
-                            this.navigation.pop();
                             this.load_participants(&toolbar);
                         }
                     ));
@@ -1115,82 +1115,50 @@ impl Details {
     }
 }
 
-/// The Add People page: whom to add to the conversation, by user name, group or email address, as Conversation
-/// Settings asked before. The page is this one function on purpose: the people picker (`people_picker.rs`) takes its
-/// place when it is merged. `added` is called with the name added; failures are said here, on the page.
-fn add_people_page(client: Client, token: String, added: impl Fn(&str) + 'static) -> adw::NavigationPage {
-    const SOURCES: [(&str, &str, ParticipantSource); 3] = [("User", "User Name", ParticipantSource::Users), ("Group", "Group Name", ParticipantSource::Groups), ("Guest by Email", "Email Address", ParticipantSource::Emails)];
+/// The Add People page: the people picker (`people_picker.rs`), each pick added at once and said in a toast on the
+/// page, which stays for the next; the account and those already in are not offered. `added` follows each addition
+/// (the participants shown again).
+fn add_people_page(session: &Session, token: &str, participants: &[Participant], added: impl Fn() + 'static) -> adw::NavigationPage {
+    let client = session.client.clone();
+    let picker = PeoplePicker::new(client.clone(), &session.talk(), Options { item: token.to_string(), mode: Mode::AddAtOnce, suggest_when_empty: false, fill: false });
+    picker.hide_person(ParticipantSource::Users, &session.account.user_id);
+    for participant in participants {
+        if let Some(source) = ParticipantSource::from_actor_type(&participant.actor_type) {
+            // An email guest's id is a hash; the address is what the picker offers.
+            let id = participant.invited_actor_id.as_deref().filter(|_| source == ParticipantSource::Emails).unwrap_or(&participant.actor_id);
+            picker.hide_person(source, id);
+        }
+    }
     let page = adw::PreferencesPage::new();
-    let group = adw::PreferencesGroup::builder().description("Add a user by their user name, a whole group, or a guest by email address, who is sent an invitation.").build();
-    let labels: Vec<&str> = SOURCES.iter().map(|(label, _, _)| *label).collect();
-    let kind = adw::ComboRow::builder().title("Add").model(&gtk::StringList::new(&labels)).build();
-    group.add(&kind);
-    let entry = adw::EntryRow::builder().title(SOURCES[0].1).build();
-    group.add(&entry);
-    kind.connect_selected_notify(glib::clone!(
-        #[weak]
-        entry,
-        move |row| entry.set_title(SOURCES.get(row.selected() as usize).map_or(SOURCES[0].1, |(_, title, _)| *title))
-    ));
+    let group = adw::PreferencesGroup::new();
+    group.add(&picker.widget());
     page.add(&group);
-    let add = gtk::Button::builder().label("Add").css_classes(["suggested-action"]).sensitive(false).build();
-    entry.connect_changed(glib::clone!(
-        #[weak]
-        add,
-        move |entry| add.set_sensitive(!entry.text().trim().is_empty())
-    ));
-    let navigation_page = navigation_page_with("Add People", "add-people", &page, |header| header.pack_end(&add));
-    let added = Rc::new(added);
-    let submit = glib::clone!(
-        #[weak]
-        entry,
-        #[weak]
-        kind,
-        #[weak]
-        add,
+    let navigation_page = navigation_page("Add People", "add-people", &page);
+    let (token, added) = (token.to_string(), Rc::new(added));
+    picker.connect_picked(glib::clone!(
         #[weak]
         navigation_page,
-        move || {
-            let who = entry.text().trim().to_string();
-            if who.is_empty() {
-                return;
-            }
-            let source = SOURCES.get(kind.selected() as usize).map_or(ParticipantSource::Users, |(_, _, source)| *source);
-            let (client, token, added) = (client.clone(), token.clone(), added.clone());
-            add.set_sensitive(false);
-            let name = who.clone();
-            tasks::run(async move { client.add_participant(&token, &who, source).await }, glib::clone!(
-                #[weak]
-                add,
+        move |person| {
+            let (client, token, added, name) = (client.clone(), token.clone(), added.clone(), person.name.clone());
+            tasks::run(async move { client.add_participant(&token, &person.id, person.source).await }, glib::clone!(
                 #[weak]
                 navigation_page,
-                move |result| match result {
-                    Ok(_) => added(&name),
-                    Err(error) => {
-                        add.set_sensitive(true);
-                        let toast = adw::Toast::new(&error.to_string());
-                        if let Some(overlay) = navigation_page.child().and_downcast::<adw::ToastOverlay>() {
-                            overlay.add_toast(toast);
-                        }
+                move |result| {
+                    let said = match result {
+                        Ok(_) => format!("{name} added"),
+                        Err(error) => format!("Could not add {name}: {error}"),
+                    };
+                    if let Some(overlay) = navigation_page.child().and_downcast::<adw::ToastOverlay>() {
+                        overlay.add_toast(adw::Toast::new(&said));
                     }
+                    added();
                 }
             ));
         }
-    );
-    let submit = Rc::new(submit);
-    add.connect_clicked({
-        let submit = submit.clone();
-        move |_| submit()
-    });
-    entry.connect_entry_activated(move |_| submit());
-    // Opened to type a name: the name's field takes the focus.
-    navigation_page.connect_shown(glib::clone!(
-        #[weak]
-        entry,
-        move |_| {
-            entry.grab_focus();
-        }
     ));
+    // Opened to find someone: the search takes the focus. The picker's handlers hold it weakly, so the page keeps it
+    // while it lives.
+    navigation_page.connect_shown(move |_| picker.start());
     navigation_page
 }
 

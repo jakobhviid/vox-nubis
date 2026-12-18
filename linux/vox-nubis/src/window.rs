@@ -402,6 +402,25 @@ impl Window {
             }
         ));
         app.add_action(&attach);
+        let status_message = gio::SimpleAction::new("status-message", None);
+        status_message.connect_activate(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |_, _| {
+                let Some(session) = this.session() else { return };
+                let client = session.client.clone();
+                // The message as the server has it now, set elsewhere too.
+                tasks::run(async move { client.own_status().await.ok().flatten() }, glib::clone!(
+                    #[weak]
+                    this,
+                    move |status| {
+                        let (icon, message) = status.map(|status| (status.icon, status.message)).unwrap_or_default();
+                        crate::status_dialog::show(&this, icon, message);
+                    }
+                ));
+            }
+        ));
+        app.add_action(&status_message);
         let search = gio::SimpleAction::new("search-conversations", None);
         search.connect_activate(glib::clone!(
             #[weak(rename_to = this)]
@@ -507,6 +526,7 @@ impl Window {
         for (label, value) in [("Online", "online"), ("Away", "away"), ("Busy", "busy"), ("Do Not Disturb", "dnd"), ("Invisible", "invisible")] {
             status.append(Some(label), Some(&format!("app.status::{value}")));
         }
+        status.append(Some("Set Status Message…"), Some("app.status-message"));
         menu.append_section(Some("Status"), &status);
         let app_items = gio::Menu::new();
         app_items.append(Some("Preferences"), Some("app.preferences"));
@@ -828,7 +848,7 @@ impl Window {
 
     /// The account's status from the server, set elsewhere too (Talk's web client, a phone): the status menu shows
     /// it, and do not disturb silences the sounds that respect it.
-    fn refresh_own_status(self: &Rc<Self>) {
+    pub fn refresh_own_status(self: &Rc<Self>) {
         let Some(session) = self.session() else { return };
         let client = session.client.clone();
         tasks::run(async move { client.own_status().await }, glib::clone!(
@@ -1172,19 +1192,9 @@ impl Window {
             top.append(&gtk::Image::builder().icon_name("starred-symbolic").pixel_size(12).tooltip_text("Favorite").css_classes(["dim-label"]).build());
         }
         top.append(&time);
-        let preview_text = conversation
-            .last_message
-            .as_ref()
-            .map(|message| {
-                let text = vox_core::talk_api::rich::plain_text(&message.message, &message.message_parameters);
-                if conversation.kind == ConversationType::OneToOne || message.is_system() || message.actor_display_name.is_empty() {
-                    text
-                } else {
-                    format!("{}: {text}", message.actor_display_name)
-                }
-            })
-            .unwrap_or_default();
-        let preview = gtk::Label::builder().label(preview_text.replace('\n', " ")).xalign(0.0).ellipsize(gtk::pango::EllipsizeMode::End).hexpand(true).css_classes(["dim-label"]).build();
+        let own_user = self.session().map(|session| session.account.user_id.clone()).unwrap_or_default();
+        let preview_text = vox_core::conversations::last_message_preview(conversation, &own_user);
+        let preview = gtk::Label::builder().label(&preview_text).xalign(0.0).ellipsize(gtk::pango::EllipsizeMode::End).hexpand(true).css_classes(["dim-label"]).build();
         let bottom = gtk::Box::new(gtk::Orientation::Horizontal, 6);
         bottom.append(&preview);
         if conversation.unread_messages > 0 {
@@ -1421,45 +1431,7 @@ impl Window {
     }
 
     fn new_conversation(self: &Rc<Self>) {
-        let Some(session) = self.session() else { return };
-        let dialog = adw::AlertDialog::new(Some("New Conversation"), Some("A group conversation with a name, or a person's user name for a one-to-one."));
-        let entry = gtk::Entry::builder().placeholder_text("Name or user name").activates_default(true).build();
-        dialog.set_extra_child(Some(&entry));
-        dialog.add_responses(&[("cancel", "Cancel"), ("person", "Talk to Person"), ("group", "Create Group")]);
-        dialog.set_response_appearance("group", adw::ResponseAppearance::Suggested);
-        dialog.set_default_response(Some("group"));
-        dialog.connect_response(None, glib::clone!(
-            #[weak(rename_to = this)]
-            self,
-            #[weak]
-            entry,
-            move |_, response| {
-                let text = entry.text().trim().to_string();
-                if text.is_empty() || response == "cancel" {
-                    return;
-                }
-                let new = if response == "person" {
-                    vox_core::talk_api::conversations::NewConversation { room_type: ConversationType::OneToOne, invite: Some(text), room_name: None }
-                } else {
-                    vox_core::talk_api::conversations::NewConversation { room_type: ConversationType::Group, invite: None, room_name: Some(text) }
-                };
-                let client = session.client.clone();
-                tasks::run(async move { client.create_conversation(&new).await }, glib::clone!(
-                    #[weak]
-                    this,
-                    move |result| match result {
-                        Ok(conversation) => {
-                            let token = conversation.token.clone();
-                            this.state.borrow_mut().list.upsert(conversation);
-                            this.render_list();
-                            this.open_conversation(&token);
-                        }
-                        Err(error) => this.toast(&error.to_string()),
-                    }
-                ));
-            }
-        ));
-        dialog.present(Some(&self.window));
+        crate::new_conversation::show(self);
     }
 
     fn show_about(&self) {
@@ -1497,7 +1469,15 @@ impl Window {
 }
 
 fn empty_content() -> gtk::Widget {
-    adw::StatusPage::builder().icon_name("mail-unread-symbolic").title("No Conversation Open").description("Choose one from the list, or start a new one.").build().upcast()
+    // The app's own mark, and the way to begin, rather than a generic picture.
+    let new = gtk::Button::builder().label("New Conversation").action_name("app.new-conversation").halign(gtk::Align::Center).css_classes(["pill", "suggested-action"]).build();
+    adw::StatusPage::builder()
+        .icon_name("dev.hviid.VoxNubis-symbolic")
+        .title("No Conversation Open")
+        .description("Choose one from the list, or start a new one.")
+        .child(&new)
+        .build()
+        .upcast()
 }
 
 /// The app's own styles: unread badges, mentions, message bubbles.

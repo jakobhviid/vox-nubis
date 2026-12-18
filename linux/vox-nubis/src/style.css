@@ -161,3 +161,31 @@ menubutton.vox-account > button:active,
 menubutton.vox-account > button:checked {
   background-color: alpha(currentColor, 0.14);
 }
+
+/* "N more" beside a folded run of system messages: as quiet as the line it ends. */
+.system-more {
+  font-size: 0.85em;
+  min-height: 22px;
+  padding: 0 8px;
+}
+
+/* The line before the first unread message. */
+.new-messages {
+  color: var(--accent-color);
+}
+
+.new-messages separator {
+  background-color: alpha(var(--accent-color), 0.5);
+}
+
+/* The pinned message: a slim bar under the header, not a banner. */
+.pin-bar {
+  padding: 4px 8px 4px 16px;
+  border-bottom: 1px solid alpha(currentColor, 0.1);
+  background-color: alpha(currentColor, 0.03);
+}
+
+/* One's own tile in a corner of a two-person call, lifted over the other's. */
+.call-corner-tile {
+  box-shadow: 0 2px 12px alpha(black, 0.45);
+}

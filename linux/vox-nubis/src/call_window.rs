@@ -36,6 +36,8 @@ struct Tile {
 pub struct CallWindow {
     window: adw::Window,
     grid: gtk::FlowBox,
+    /// One's own tile in a corner, over the other's, while the call has one other tile (`arrange`).
+    corner: gtk::Box,
     status: gtk::Label,
     call: RefCell<Option<Arc<Call>>>,
     tiles: RefCell<HashMap<String, Tile>>,
@@ -113,13 +115,14 @@ impl CallWindow {
         if let Some(app) = parent.window.application() {
             window.set_application(Some(&app));
         }
-        let grid = gtk::FlowBox::builder().selection_mode(gtk::SelectionMode::None).homogeneous(true).min_children_per_line(1).max_children_per_line(4).row_spacing(8).column_spacing(8).margin_start(12).margin_end(12).margin_top(12).build();
+        let grid = gtk::FlowBox::builder().selection_mode(gtk::SelectionMode::None).homogeneous(true).min_children_per_line(1).max_children_per_line(1).row_spacing(8).column_spacing(8).margin_start(12).margin_end(12).margin_top(12).build();
         let status = gtk::Label::builder().label("Joining…").css_classes(["dim-label"]).build();
         let own_tile = tile(&format!("{} (you)", session.account.display_name), &session.account.display_name);
         grid.append(&own_tile.frame);
         let this = Rc::new(CallWindow {
             window,
             grid,
+            corner: gtk::Box::builder().halign(gtk::Align::End).valign(gtk::Align::End).margin_end(20).margin_bottom(12).css_classes(["call-corner"]).build(),
             status,
             call: RefCell::new(None),
             tiles: RefCell::new(HashMap::new()),
@@ -353,7 +356,9 @@ impl CallWindow {
         }
         let column = gtk::Box::new(gtk::Orientation::Vertical, 0);
         let scrolled = gtk::ScrolledWindow::builder().child(&self.grid).vexpand(true).build();
-        column.append(&scrolled);
+        let stage = gtk::Overlay::builder().child(&scrolled).vexpand(true).build();
+        stage.add_overlay(&self.corner);
+        column.append(&stage);
         column.append(&self.caption);
         column.append(&self.status);
         column.append(&controls);
@@ -666,6 +671,40 @@ impl CallWindow {
         }
     }
 
+    /// Two in the call (one other tile): the other fills the window and one's own tile is small in a corner, as video
+    /// calls show it. More: everyone in the grid, one's own first.
+    fn arrange(&self) {
+        let others = self.tiles.borrow().len();
+        let frame = &self.own_tile.frame;
+        let in_corner = frame.parent().is_some_and(|parent| parent == self.corner.clone().upcast::<gtk::Widget>());
+        if others == 1 && !in_corner {
+            if let Some(child) = frame.parent() {
+                self.grid.remove(&child);
+            }
+            if frame.parent().is_some() {
+                frame.unparent();
+            }
+            frame.set_size_request(240, 150);
+            frame.add_css_class("call-corner-tile");
+            self.corner.append(frame);
+        } else if others != 1 && in_corner {
+            self.corner.remove(frame);
+            frame.set_size_request(-1, -1);
+            frame.remove_css_class("call-corner-tile");
+            self.grid.insert(frame, 0);
+        }
+        // As many to a line as fill the window evenly: one alone, two side by side, then two, three or four across.
+        let in_grid = if others == 1 { 1 } else { others + 1 } as u32;
+        let across = match in_grid {
+            0 | 1 => 1,
+            2..=4 => 2,
+            5..=9 => 3,
+            _ => 4,
+        };
+        self.grid.set_min_children_per_line(across);
+        self.grid.set_max_children_per_line(across);
+    }
+
     fn update_tiles(self: &Rc<Self>, participants: Vec<Participant>) {
         let mut tiles = self.tiles.borrow_mut();
         let present: Vec<String> = participants.iter().map(|participant| participant.session_id.clone()).collect();
@@ -698,6 +737,8 @@ impl CallWindow {
                 tile.frame.remove_css_class("speaking");
             }
         }
+        drop(tiles);
+        self.arrange();
     }
 
     fn show_frame(self: &Rc<Self>, key: &PeerKey, frame: vox_call::video::I420Frame) {
@@ -715,6 +756,7 @@ impl CallWindow {
             let screen = tile(&format!("{owner}'s screen"), &owner);
             self.grid.append(&screen.frame);
             self.tiles.borrow_mut().insert(tile_key.clone(), screen);
+            self.arrange();
         }
         let tiles = self.tiles.borrow();
         let Some(tile) = tiles.get(&tile_key) else { return };

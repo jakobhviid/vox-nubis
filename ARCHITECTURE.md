@@ -121,7 +121,7 @@ turns it into what the apps show, as state machines with no network in them, so 
 | `talk_api::capabilities` | Talk's features by name and the settings the chat needs (`chat.max-length`, read privacy, `attachments`), and whether the server resolves links (`core => reference-api`) |
 | `talk_api::conversations` | The list (v4 `room`), with `X-Nextcloud-Talk-Hash` and `X-Nextcloud-Talk-Modified-Before`; one conversation, note to self, making one, open conversations to join, favourites, avatars, a conversation's own capabilities, a file's conversation; types, roles, notification levels, who may join, permission bits |
 | `talk_api::settings` | A conversation's settings (name, description, guests and password, read-only, who may join, lobby, default permissions, message expiration, `@all`, picture), the account's own in it (notification levels, archive, important, sensitive, tags) and its Talk settings (read and typing privacy, attachment folder) |
-| `talk_api::participants` | The participants with statuses, adding users, groups, teams, email guests and federated users, removing, leaving, promoting and demoting, per-attendee permissions, invitations sent again, bans |
+| `talk_api::participants` | The participants with statuses, finding whom to add (Nextcloud's autocomplete), adding users, groups, teams, email guests and federated users, removing, leaving, promoting and demoting, per-attendee permissions, invitations sent again, bans |
 | `talk_api::breakout` | Breakout rooms (v1, `breakout-rooms-v1`): configuring with a mode and an attendee map, removing, starting, stopping, broadcasting, applying assignments, asking for help and withdrawing it, switching rooms freely, listing the rooms and everyone in them; the modes and statuses on the conversation |
 | `talk_api::chat` | History, waiting, sending (into a thread too), editing, deleting, read and unread, the context around a message, mention suggestions, shared items, pins, clearing the history, sharing a location; the message model with its thread and pin |
 | `talk_api::threads`, `polls`, `reminders`, `scheduled` | Threads (recent, followed, one, its history, renaming, notifications); polls and drafts; reminders and the upcoming ones; messages scheduled for later |
@@ -137,6 +137,7 @@ turns it into what the apps show, as state machines with no network in them, so 
 | `vox_core::session` | A timeline driven against the server: loading, waiting, the outbox sent in order, attachments and voice messages, edits, reactions, pins, clearing, read marker, previews |
 | `vox_core::participants` | The participants in the apps' order, and what the account may do to each |
 | `vox_core::shared_items` | A conversation's shared items in sections by kind, in the apps' order, each item read off its message (a file, a link, a poll, a named object) |
+| `vox_core::people` | The people picker's state (searches numbered, answers cut down, what is chosen), what a choice makes, and starting it: a one-to-one, a group with everyone added, an open conversation joined |
 | `vox_core::breakout` | A parent's rooms and who is where, the moderator's draft and what applying it takes, what the account's place offers (the banner), and the calls that move when the rooms open and close |
 | `vox_core::pins`, `threads`, `polls` | The pinned list and the banner, a conversation's threads kept current, a poll's results and whether a choice is valid |
 | `vox_core::notifications` | Which notifications alert, which are withdrawn, and which to dismiss when a conversation is read |
@@ -144,6 +145,14 @@ turns it into what the apps show, as state machines with no network in them, so 
 | `vox_core::user_status` | Statuses as shown: cleared messages dropped, predefined messages filled in, when a predefined message clears |
 | `vox_core::drafts`, `vox_core::links` | Drafts per conversation behind a store trait; finding links and caching their previews |
 | `vox_core::account` | The sign-in flow and the key store trait |
+
+**Starting a conversation with people** (`vox_core::people`) makes it, then adds each person, group, team or address
+with the participant API, as two documented steps. Talk's newer way, everyone at once in the request that makes the
+conversation (`conversation-creation-all`), is not in its API documentation; one by one also lets the rest be added
+when one fails, and says who. Finding them is Nextcloud's autocomplete, as Talk's web client asks it
+(`itemType=call`, the conversation's token or `new`), since Talk's own `mentions` endpoint searches only a
+conversation's participants. An open conversation is joined by joining its session once (Talk then keeps the account
+as a participant) and leaving it, so the conversation's view joins its own as for any other.
 
 **The newest Nextcloud and Talk only** (the maintainer's choice, 2026-12): the code is written for and tested against
 the newest release (the lab's), with no fallbacks for older servers' endpoints or answers.

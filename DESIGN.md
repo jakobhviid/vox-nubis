@@ -49,7 +49,8 @@ small enough to stay in Rust until it grows).
 
 ### The main window
 
-An `AdwNavigationSplitView`: the sidebar holds the conversations, the content the open one. Narrow (a phone, a
+An `AdwNavigationSplitView`: the sidebar holds the conversations, the content the open one. With none open, the content
+shows the app's symbolic cloud, "No Conversation Open" and a New Conversation button. Narrow (a phone, a
 half-screen window), the split view collapses to one page at a time, with the back button libadwaita gives.
 
 - **The sidebar:** a header bar with Search at its start, the app's name, and Sort Conversations (a menu of the orders,
@@ -57,19 +58,22 @@ half-screen window), the split view collapses to one page at a time, with the ba
   or Ctrl+K shows it (Escape hides it and clears the filter), which filters the list by name; the list itself, favourites first under a "Favorites" heading (and the rest under "Conversations"), each with a
   small star, then in the chosen order (`vox_core::conversations`). Each row: the
   conversation's avatar (with the other person's status dot in a one-to-one), its name, the last message in one line
-  (`rich::plain_text`), the time, and the unread count as a badge, accented when one was mentioned. Archived
+  (`vox_core::conversations::last_message_preview`: "You: ..." for one's own, "Name: ..." in a group, people
+  named without the `@` in system messages, a telephone before a call's events), the time, and the unread count as a badge, accented when one was mentioned. Archived
   conversations sit behind a row at the foot. A row's menu: favourite, mark read or unread, notifications, archive,
   leave.
 - **The sidebar's foot** is the account, as Verso's: its picture, name, and status beneath (a dot in the status's
   colour, its name and message, as the server has them), with an arrow pointing up that says it opens a menu upward:
-  who is signed in (name, `login@server`), Status, Preferences, Keyboard Shortcuts, About, and Sign Out. It has no
+  who is signed in (name, `login@server`), Status with Set Status Message (an emoji and text of one's own, or
+  one of the server's suggestions, and when it clears), Preferences, Keyboard Shortcuts, About, and Sign Out. It has no
   panel at rest and lights up under the pointer, as a row does.
 - **The conversation:** a header bar with the name and a subtitle (the topic, or the other person's status, or the
   number of participants), the call buttons (audio, video; "Join" with the call's length while a call is on), the
   details button (the sidebar icon, "Conversation Details", F9) and a menu in sections: Conversation Details and
   Find in Conversation; Threads and Scheduled Messages; Breakout Rooms, for moderators; Mark as Unread and Add to (or
-  Remove from) Favorites. Below it the breakout room bar, a banner for a pinned message or a call in progress, the
-  timeline, and the composer; beside it, the details panel (below).
+  Remove from) Favorites. Below it the breakout room bar, a slim bar for a pinned message (a pin, the author in bold
+  and the text in one line; a click goes to the message, a small cross hides it), the timeline, and the composer;
+  beside it, the details panel (below).
 - **The timeline:** a `GtkListView` (only the rows on screen are built), newest at the foot, older pages loading as
   it scrolls up (`ChatSession::load_older`). Messages are bubbles, as Talk's own phone apps, GNOME's Chatty and the
   Mac's Messages show them (Talk's web client lists everyone on the left instead): one's own on the right in the
@@ -81,13 +85,17 @@ half-screen window), the split view collapses to one page at a time, with the ba
   videos large; a picture alone fills its bubble, and pictures one person sends one after another, each alone and
   within two minutes, share one bubble as tiles), the quoted message it replies to, and at its foot "edited", the
   time and, for one's own, the read mark. Reactions sit under the bubble as chips on its side (one's own
-  highlighted; click toggles). System messages are one quiet centred line. Pending messages are one's own bubble
+  highlighted; click toggles). System messages are one quiet centred line; three or more in a row (a call's
+  joins and leaves, people added) fold into one, the most telling of them (how a call ended, else the newest) with
+  "N more", which shows the rest in place. Opened with unread messages, the timeline has a "New Messages" line in the
+  accent colour before the first one someone else wrote, and opens there; scrolled up, a round button at the lower
+  right jumps back to the newest. Pending messages are one's own bubble
   faded, with a clock beside it; failed ones with an error icon and Retry and Discard.
 - **Link previews:** as other messengers show links: the page's image across the top of a card, its title and its
   site under it, the whole card opening the link. The server resolves them (`ChatSession::preview_for`, Nextcloud's
   reference API), so the app never visits a link to preview it. A message that is only a link becomes its card,
   filling the bubble; the link shows as text until the card is ready, and for good when the server has none.
-- **The composer:** one line to begin with, "Message <conversation>" dim in it while empty, growing with the text up
+- **The composer:** its send button dim until there is something to send; one line to begin with, "Message <conversation>" dim in it while empty, growing with the text up
   to 160 pixels and then scrolling (its scrollbar shows only then, as its height would make the empty composer
   taller); a text view (Enter sends, Shift+Enter breaks the line), the attach button (a paperclip that opens a small
   menu: File…, the file chooser portal, and Poll…, the new poll dialog) and drag and drop of files onto the
@@ -110,8 +118,8 @@ the next conversation. The panel is an `AdwNavigationView`, so each section push
   editable takes the focus when the panel opens, and nothing changes until Save). Then Notifications (Messages: All
   Messages, Mentions Only or Off; Calls, a switch), and rows that push Participants (with "5 people · 2 online"),
   Shared Items and Settings.
-- **Participants:** Add People at the top for moderators (a page with User, Group or Guest by Email and the name or
-  address), then everyone in `vox_core::participants`'s order: avatar, name, role, status or status message, "In
+- **Participants:** Add People at the top for moderators (a page with the people picker, below: each pick is added
+  at once and said in a toast; those already in are not offered), then everyone in `vox_core::participants`'s order: avatar, name, role, status or status message, "In
   the call" with a call icon. A moderator's menu on each row offers what Talk accepts: Make Moderator or Remove as
   Moderator, Permissions… (a page of switches, applied as turned, with Reset to Default), Send Invitation Again,
   Remove from Conversation and Ban… (an alert with a note for moderators). Banned people follow, with Unban.
@@ -123,6 +131,28 @@ the next conversation. The panel is an `AdwNavigationView`, so each section push
 - **Settings:** for moderators of a group or public conversation, Read-Only, Message Expiration, Lobby, Only
   Moderators Mention Everyone, and Permissions (what participants may do, the same page as a person's); Leave
   Conversation and Delete Conversation in red at the foot, each asking first.
+
+### New Conversation
+
+- **The dialog** (`AdwDialog` with a navigation view; New Conversation in the sidebar's header, or Ctrl+N) opens on the
+  people picker. Choosing exactly one person makes the header's button "Talk", which opens the one-to-one (made if
+  there is none); choosing more, or a group, a team or an email address, makes it "Next", to a page with the name
+  (the chosen names, joined by commas, to keep or change), who will be added, and Create Group.
+- **Other ways to start**, a boxed list above the suggestions while nothing is typed or chosen: Join an Open
+  Conversation (where the server lists them: its own page with a search and the conversations, each joined with a
+  click; Talk's word for listed conversations is "open") and New Group Without People (the name page alone).
+- **Done**, the dialog closes and the conversation opens in the window. A failure is a toast in the dialog, which
+  stays; someone who could not be added is a toast in the window, once the conversation is open.
+
+### The people picker
+
+A search entry that asks the server as one types (after a quarter of a second's pause), its results as a boxed list
+of rows: the avatar (a user's picture, or an icon for a group, a team or an address), the name, and a line under it
+(a user's id, or Group, Team, Email). What is chosen shows as chips above the results (a small avatar, the name, a
+button to take it back). It is keyboard first: Down goes into the results and Up from the first back to the search,
+Enter picks (in the search, the first result), Backspace in the empty search takes the last chip back, and Enter in
+the empty search is the page's main action. The same widget (`people_picker.rs`) adds participants on the details panel's
+Add People page, where a pick is added at once and said in a toast, and no suggestions show before something is typed.
 
 ### Search
 
@@ -182,7 +212,9 @@ for Everyone for moderators). The header shows "Recording" in the destructive co
 recorded; the latest line of live transcription sits centred above the status line. Where the server asks for
 recording consent, an alert ("This call may be recorded", Cancel and a suggested Agree and Join) comes before
 joining. Incoming calls
-ring as a notification with Answer and Decline (the notification portal).
+ring as a notification with Answer and Decline (the notification portal). With one other tile, it fills the window and
+one's own sits small in its lower right corner, lifted by a shadow, as video calls show it; with more, everyone is in
+the grid, one's own first.
 
 ### Sign-in and preferences
 

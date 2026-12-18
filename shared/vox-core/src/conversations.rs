@@ -51,6 +51,27 @@ impl SortOrder {
     }
 }
 
+/// The last message in one line, as the conversation list shows it under the name: "You: ..." for the account's own,
+/// "Name: ..." for someone else's in a group, the text alone in a one-to-one; a system message names people without
+/// the `@` of a mention, and a call's start, end or miss begins with a telephone.
+pub fn last_message_preview(conversation: &Conversation, own_user: &str) -> String {
+    use talk_api::conversations::ConversationType;
+    let Some(message) = conversation.last_message.as_ref() else { return String::new() };
+    let one_line = |text: String| text.split_whitespace().collect::<Vec<_>>().join(" ");
+    if message.is_system() {
+        let text = one_line(talk_api::rich::names_text(&message.message, &message.message_parameters));
+        return if message.system_message.starts_with("call_") { format!("\u{1F4DE} {text}") } else { text };
+    }
+    let text = one_line(talk_api::rich::plain_text(&message.message, &message.message_parameters));
+    if message.actor_id == own_user && message.actor_type == talk_api::chat::ActorType::Users {
+        format!("You: {text}")
+    } else if conversation.kind == ConversationType::OneToOne || message.actor_display_name.is_empty() {
+        text
+    } else {
+        format!("{}: {text}", message.actor_display_name)
+    }
+}
+
 /// The manual order after moving `moved` to just before `before` (or to the end), given the order shown: what is
 /// shown becomes the manual order, with the move applied.
 pub fn move_in_order(shown: &[String], moved: &str, before: Option<&str>) -> Vec<String> {
@@ -223,6 +244,27 @@ mod tests {
         // Placed ones in the person's order; one not placed yet goes first.
         let manual = vec!["alpha".to_string(), "Bravo".to_string()];
         assert_eq!(order(SortOrder::Manual, &manual), ["fav", "charlie", "alpha", "Bravo"]);
+    }
+
+    #[test]
+    fn the_last_message_reads_in_one_line() {
+        let with = |message: serde_json::Value, kind: i64| -> Conversation {
+            serde_json::from_value(serde_json::json!({
+                "id": 1, "token": "t", "type": kind, "displayName": "Group", "participantType": 3, "lastActivity": 1,
+                "lastMessage": message
+            }))
+            .unwrap()
+        };
+        let message = |actor: &str, name: &str, text: &str, system: &str| serde_json::json!({
+            "id": 5, "token": "t", "actorType": "users", "actorId": actor, "actorDisplayName": name, "timestamp": 1,
+            "message": text, "messageParameters": {"user1": {"type": "user", "id": "alice", "name": "Alice"}},
+            "systemMessage": system, "messageType": if system.is_empty() { "comment" } else { "system" }
+        });
+        assert_eq!(last_message_preview(&with(message("bob", "Bob", "Hello\nthere", ""), 2), "alice"), "Bob: Hello there");
+        assert_eq!(last_message_preview(&with(message("alice", "Alice", "Mine", ""), 2), "alice"), "You: Mine");
+        assert_eq!(last_message_preview(&with(message("bob", "Bob", "Hi", ""), 1), "alice"), "Hi");
+        assert_eq!(last_message_preview(&with(message("bob", "Bob", "Call with {user1} ended", "call_ended"), 2), "alice"), "\u{1F4DE} Call with Alice ended");
+        assert_eq!(last_message_preview(&with(message("bob", "Bob", "{user1} joined", "user_added"), 2), "alice"), "Alice joined");
     }
 
     #[test]

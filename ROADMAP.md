@@ -50,7 +50,9 @@ conversation details panel (participants with their moderation, shared items, no
 indicators, the pinned-message banner, the conversation row menu and archived conversations, one's status, search
 in a conversation, polls, the call window with GStreamer's microphone, speakers and camera, and preferences. Checked in the
 GNOME lab VM against the lab server, a call included. Then breakout rooms: the moderators' dialog, the bar in a
-room and in an open main conversation, and calls that follow the rooms.
+room and in an open main conversation, and calls that follow the rooms. Then New Conversation with a people picker (search
+by name, one-to-one or a named group with everyone added, a group without people, open conversations to join),
+the picker adding participants on the details panel too.
 
 Still open:
 - Alerts from the notification list (`vox_core::notifications`) rather than unread counts, so a notification read
@@ -62,8 +64,6 @@ Still open:
   search across all conversations, and jumping to a hit not yet loaded (the timeline has no gaps yet); the settings
   the details panel lacks (guests and a password, who may join, the lobby's timer, the conversation's picture,
   important and sensitive, clearing the history) and pinned messages among the shared items.
-- Add People: a search over the server's people (Nextcloud's autocomplete) in place of typing a user name, group or
-  address; the reusable people picker is to take the Add People page's place (`details::add_people_page`).
 - In the call window: the camera portal (a Flatpak); a layout for many participants (a speaker view).
 - Notifications and calls while the window is closed: the Background portal, or a separate service as Verso's tray
   has.
@@ -74,6 +74,8 @@ Still open:
 - Breakout rooms in the window: checked in the lab through the API and the call stack (a call following `switchto`
   into a room and back, with Talk's web client in it), not yet in the GNOME VM. Renaming a room, and a room more or
   less without configuring them again (Talk 25 refuses adding one), are not offered.
+- The people picker offers users, groups, teams and email addresses; not yet federated users (`federation-v1`,
+  the autocomplete's `remotes`) or phone numbers (SIP dial-out).
 - A setting to choose the app icon with the tile or without it (DESIGN.md, "The icon"), as Verso's Preferences choose
   its looks: both are drawn.
 

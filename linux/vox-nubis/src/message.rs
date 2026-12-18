@@ -6,6 +6,7 @@ use crate::tasks;
 use crate::util;
 use adw::prelude::*;
 use gtk::{gdk, glib};
+use std::cell::RefCell;
 use std::hash::{Hash, Hasher};
 use std::rc::Rc;
 use vox_core::links::{preview_links, PreviewState};
@@ -23,6 +24,9 @@ pub enum Item {
 
 /// Messages from one person this close together share one header.
 const GROUP_SECONDS: i64 = 300;
+/// This many system messages in a row, or more, fold into one line.
+const SYSTEM_RUN: usize = 3;
+
 /// Pictures sent alone this close together share one bubble.
 const PICTURE_RUN_SECONDS: i64 = 120;
 const QUICK_REACTIONS: [&str; 6] = ["👍", "❤️", "😂", "😮", "😢", "🎉"];
@@ -34,12 +38,25 @@ pub fn layout(view: &Rc<ConversationView>) -> Vec<gtk::Widget> {
     let mut rows = Vec::new();
     let mut previous: Option<(String, i64, bool)> = None;
     let mut last_day = None;
+    let unread_from = view.unread_from();
+    let mut line_drawn = false;
     let mut index = 0;
     while index < items.len() {
         let item = &items[index];
         index += 1;
         match item {
             Item::Message(message) => {
+                // "New messages" before the first message someone else wrote since the conversation was last read.
+                if !line_drawn && unread_from > 0 && message.id > unread_from && message.actor_id != view.own_user() {
+                    line_drawn = true;
+                    let widget = view.cached_row("new-messages", 1).unwrap_or_else(|| {
+                        let widget = new_messages_line();
+                        view.cache_row("new-messages".into(), 1, &widget);
+                        widget
+                    });
+                    rows.push(widget);
+                    previous = None;
+                }
                 let day = util::day_key(message.timestamp);
                 if last_day != Some(day) {
                     last_day = Some(day);
@@ -52,6 +69,40 @@ pub fn layout(view: &Rc<ConversationView>) -> Vec<gtk::Widget> {
                     !system && !was_system && *author == message.actor_id && message.timestamp - time < GROUP_SECONDS
                 });
                 previous = Some((message.actor_id.clone(), message.timestamp, system));
+                // System messages one after another (a call's joins and leaves, people added) fold into one line.
+                if system {
+                    let mut events = vec![message.as_ref()];
+                    while let Some(Item::Message(next)) = items.get(index) {
+                        if !(next.is_system() && next.poll_id().is_none()) || util::day_key(next.timestamp) != day {
+                            break;
+                        }
+                        events.push(next.as_ref());
+                        index += 1;
+                    }
+                    if events.len() >= SYSTEM_RUN {
+                        let mut hasher = std::collections::hash_map::DefaultHasher::new();
+                        for event in &events {
+                            event.id.hash(&mut hasher);
+                        }
+                        let fingerprint = hasher.finish();
+                        let key = format!("s{}", message.id);
+                        let widget = match view.cached_row(&key, fingerprint) {
+                            Some(widget) => widget,
+                            None => {
+                                let widget = system_run_row(&events);
+                                view.cache_row(key, fingerprint, &widget);
+                                for event in &events {
+                                    view.cache_row(format!("m{}", event.id), fingerprint, &widget);
+                                }
+                                widget
+                            }
+                        };
+                        rows.push(widget);
+                        continue;
+                    }
+                    // Too few to fold: each on its line, as before.
+                    index -= events.len() - 1;
+                }
                 let own = message.actor_id == view.own_user();
                 // Pictures sent one after another, each alone, share one bubble.
                 let mut run = vec![message.as_ref()];
@@ -124,6 +175,21 @@ pub fn layout(view: &Rc<ConversationView>) -> Vec<gtk::Widget> {
     rows
 }
 
+/// The line before the first unread message: "New messages" between two rules, in the accent colour.
+fn new_messages_line() -> gtk::Widget {
+    let line = gtk::Box::builder().spacing(10).margin_start(16).margin_end(16).margin_top(10).margin_bottom(4).css_classes(["new-messages"]).build();
+    line.append(&gtk::Separator::builder().hexpand(true).valign(gtk::Align::Center).build());
+    line.append(&gtk::Label::builder().label("New Messages").css_classes(["caption-heading"]).build());
+    line.append(&gtk::Separator::builder().hexpand(true).valign(gtk::Align::Center).build());
+    line.upcast()
+}
+
+/// Where the "New messages" line is among the rows, if it is drawn.
+pub fn new_messages_position(view: &ConversationView, rows: &[gtk::Widget]) -> Option<usize> {
+    let line = view.cached_row("new-messages", 1)?;
+    rows.iter().position(|row| *row == line)
+}
+
 fn fingerprint_message(message: &Message, grouped: bool, read: bool) -> u64 {
     let mut hasher = std::collections::hash_map::DefaultHasher::new();
     message.id.hash(&mut hasher);
@@ -140,9 +206,54 @@ fn day_separator(timestamp: i64) -> gtk::Widget {
     gtk::Label::builder().label(util::day(timestamp)).css_classes(["dim-label", "day-separator"]).margin_top(16).margin_bottom(8).build().upcast()
 }
 
-fn system_row(message: &Message) -> gtk::Widget {
-    // People by name, without the "@" a mention has in the chat.
-    let text: String = message
+thread_local! {
+    /// The folded runs the person opened, by their first message, so a redrawn timeline keeps them open.
+    static OPEN_RUNS: RefCell<std::collections::HashSet<i64>> = RefCell::new(std::collections::HashSet::new());
+}
+
+/// System messages one after another as one quiet line: the most telling of them (how a call ended, else the
+/// newest), and "N more", which shows the rest in place.
+fn system_run_row(events: &[&Message]) -> gtk::Widget {
+    let telling = events.iter().rev().find(|event| matches!(event.system_message.as_str(), "call_ended" | "call_ended_everyone" | "call_missed")).unwrap_or(&events[events.len() - 1]);
+    let first = events[0].id;
+    let column = gtk::Box::builder().orientation(gtk::Orientation::Vertical).margin_top(4).margin_bottom(4).build();
+    let line = gtk::Box::builder().spacing(6).halign(gtk::Align::Center).build();
+    line.append(&gtk::Label::builder().label(format!("{}  ·  {}", system_text(telling), util::clock(telling.timestamp))).wrap(true).justify(gtk::Justification::Center).css_classes(["dim-label", "system-message"]).build());
+    let more = gtk::ToggleButton::builder().label(format!("{} more", events.len() - 1)).css_classes(["flat", "system-more"]).valign(gtk::Align::Center).build();
+    line.append(&more);
+    column.append(&line);
+    let all = gtk::Box::builder().orientation(gtk::Orientation::Vertical).build();
+    for event in events {
+        all.append(&system_row(event));
+    }
+    let revealer = gtk::Revealer::builder().child(&all).transition_type(gtk::RevealerTransitionType::SlideDown).build();
+    column.append(&revealer);
+    let open = OPEN_RUNS.with(|runs| runs.borrow().contains(&first));
+    more.set_active(open);
+    revealer.set_reveal_child(open);
+    let hidden = events.len() - 1;
+    more.connect_toggled(move |button| {
+        let open = button.is_active();
+        revealer.set_reveal_child(open);
+        button.set_label(&if open { "Fewer".to_string() } else { format!("{hidden} more") });
+        OPEN_RUNS.with(|runs| {
+            let mut runs = runs.borrow_mut();
+            if open {
+                runs.insert(first);
+            } else {
+                runs.remove(&first);
+            }
+        });
+    });
+    if open {
+        more.set_label("Fewer");
+    }
+    column.upcast()
+}
+
+/// A system message's text, people by name (without the `@` of a mention).
+fn system_text(message: &Message) -> String {
+    message
         .segments()
         .into_iter()
         .map(|segment| match segment {
@@ -151,7 +262,11 @@ fn system_row(message: &Message) -> gtk::Widget {
             Segment::File(file) => file.name,
             Segment::Object(object) => object.name,
         })
-        .collect();
+        .collect()
+}
+
+fn system_row(message: &Message) -> gtk::Widget {
+    let text = system_text(message);
     gtk::Label::builder()
         .label(format!("{text}  ·  {}", util::clock(message.timestamp)))
         .wrap(true)

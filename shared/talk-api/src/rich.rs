@@ -178,6 +178,20 @@ pub fn plain_text(text: &str, parameters: &BTreeMap<String, RichParameter>) -> S
         .collect()
 }
 
+/// The text as plain text, people by name alone (no `@`): for system messages, which name people rather than
+/// mention them.
+pub fn names_text(text: &str, parameters: &BTreeMap<String, RichParameter>) -> String {
+    segments(text, parameters)
+        .into_iter()
+        .map(|segment| match segment {
+            Segment::Text(text) => text,
+            Segment::Mention(mention) => mention.name,
+            Segment::File(file) => file.name,
+            Segment::Object(object) => object.name,
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

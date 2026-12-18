@@ -95,6 +95,13 @@ DESIGN.md, "The GNOME interface", has the look; this is the behaviour.
 - **A conversation's row menu** (right click): favourite, read or unread, notification level, archive, and leave.
   Archived conversations sit behind a row at the foot of the list.
 - **The account menu** sets one's status: Online, Away, Do Not Disturb, Invisible.
+- **New Conversation** (Ctrl+N): search for people, groups, teams (where the server has `circles-support`) and email
+  addresses (groups and addresses where it has `invite-groups-and-mails`) by name, id or address; with nothing
+  typed, the server's first suggestions. One user chosen opens the one-to-one with them, the existing one if there is
+  one. Anything else makes a group conversation, named as typed or after the chosen ("Bob, Carol, Leon"), then adds
+  each; someone who cannot be added is said, and the rest are added. New Group Without People makes a named group
+  alone. Join an Open Conversation (where the server has `listable-rooms`) lists the conversations open to the account
+  and joins one for good. The new or joined conversation opens.
 - **The conversation menu,** in sections: Conversation Details and Find in Conversation (Nextcloud's search: a hit
   already loaded scrolls into view and is highlighted, an older one opens in Talk's web app); Threads (where the
   server has them: the recent threads, each opening its messages with a field to reply in it) and Scheduled
@@ -263,8 +270,17 @@ hidden system messages (edits, reactions, deletions) do not count.
   anyone but an owner, set a member's or guest's permissions, ban a member or guest (where the server has `ban-v1`),
   send an email guest's invitation again. Groups and teams can only be removed. A person's permissions are set
   whole (each permission shown, the rest kept as they were), or reset to the conversation's defaults.
-- Moderators add a user by user name, a group, or a guest by email address (whom Talk sends an invitation), and
-  see who is banned, with Unban.
+- Moderators add people through the people search (as New Conversation finds them; those already in are not
+  offered), each added as it is picked, and see who is banned, with Unban.
+
+### Choosing people
+
+- A search is sent as typed; an answer to a search replaced since is dropped, never shown.
+- The answers are shown once each (by kind and id: a user and a group of the same id are both shown), without the
+  account itself, those already in the conversation, or what is already chosen; taking a choice back offers it again.
+- Exactly one user chosen is a one-to-one; anything else is a group conversation. Its name, unless one is given, is
+  the chosen names joined by commas, at most 255 characters, cut where a name ends.
+- Joining an open conversation makes the account a participant for good.
 
 ### Updates
 
