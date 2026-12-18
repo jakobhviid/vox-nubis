@@ -348,6 +348,10 @@ hidden system messages (edits, reactions, deletions) do not count.
 
 ### Statuses
 
+- While signed in, the app tells the server the person is here, as Nextcloud's own clients do (`user_status`'s
+  heartbeat): every 5 minutes, and at once when the window is used again after a minute or more; "online" while the
+  window was in use in the last 5 minutes, "away" otherwise. A status set by hand (busy, do not disturb, invisible)
+  stays the server's. Without it, an account using only the app shows as offline to everyone.
 - A status message is not shown once its clearing time has passed, even before the server clears it.
 - Others see an invisible person as offline.
 - A predefined message shows its text and emoji, and clears after its period, or at the end of the person's day or

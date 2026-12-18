@@ -702,6 +702,7 @@ impl Window {
                     this.stack.set_visible_child_name("main");
                     this.refresh();
                     this.follow_updates();
+                    this.keep_status_alive();
                 }
                 Err(error) if error.untrusted_certificate().is_some() => {
                     // The server's certificate changed since it was trusted, or the system no longer trusts it:
@@ -842,6 +843,65 @@ impl Window {
                         }
                     }
                 }
+            }
+        ));
+    }
+
+    /// Tells the server, as Nextcloud's own clients do, that the person is here: every 5 minutes, and as soon as the
+    /// window is used again; "online" while the window was in use in the last 5 minutes, "away" otherwise. A status
+    /// set by hand (busy, do not disturb, invisible) is the server's to keep. Without it the account shows as offline
+    /// to everyone while it uses only Vox Nubis. Ends with the session.
+    fn keep_status_alive(self: &Rc<Self>) {
+        const EVERY: Duration = Duration::from_secs(300);
+        let last_used = Rc::new(std::cell::Cell::new(std::time::Instant::now()));
+        let beat = Rc::new(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            #[strong]
+            last_used,
+            move || {
+                let Some(session) = this.session() else { return };
+                if this.window.is_active() {
+                    last_used.set(std::time::Instant::now());
+                }
+                let active = last_used.get().elapsed() < EVERY;
+                let client = session.client.clone();
+                tasks::run(async move { client.status_heartbeat(active).await }, glib::clone!(
+                    #[weak]
+                    this,
+                    move |_| this.refresh_own_status()
+                ));
+            }
+        ));
+        beat();
+        let since_beat = Rc::new(std::cell::Cell::new(std::time::Instant::now()));
+        self.window.connect_is_active_notify(glib::clone!(
+            #[strong]
+            beat,
+            #[strong]
+            since_beat,
+            move |window| {
+                // Back after a while: say so at once rather than at the next beat.
+                if window.is_active() && since_beat.get().elapsed() > Duration::from_secs(60) {
+                    since_beat.set(std::time::Instant::now());
+                    beat();
+                }
+            }
+        ));
+        let session_key = self.session().map(|session| session.account.key());
+        glib::timeout_add_local(EVERY, glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            #[upgrade_or]
+            glib::ControlFlow::Break,
+            move || {
+                // Signed out, or signed in again (which starts its own): this one ends.
+                if this.session().map(|session| session.account.key()) != session_key {
+                    return glib::ControlFlow::Break;
+                }
+                since_beat.set(std::time::Instant::now());
+                beat();
+                glib::ControlFlow::Continue
             }
         ));
     }
