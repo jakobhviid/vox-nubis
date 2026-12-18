@@ -255,6 +255,15 @@ hidden system messages (edits, reactions, deletions) do not count.
   anyone but an owner, set a member's or guest's permissions, ban a member or guest (where the server has `ban-v1`),
   send an email guest's invitation again. Groups and teams can only be removed.
 
+### Choosing people
+
+- A search is sent as typed; an answer to a search replaced since is dropped, never shown.
+- The answers are shown once each (by kind and id: a user and a group of the same id are both shown), without the
+  account itself, those already in the conversation, or what is already chosen; taking a choice back offers it again.
+- Exactly one user chosen is a one-to-one; anything else is a group conversation. Its name, unless one is given, is
+  the chosen names joined by commas, at most 255 characters, cut where a name ends.
+- Joining an open conversation makes the account a participant for good.
+
 ### Updates
 
 - Where the server has Client Push (Nextcloud's `notify_push` app, named in its capabilities), the app keeps a
