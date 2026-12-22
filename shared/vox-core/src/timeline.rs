@@ -119,6 +119,15 @@ impl Timeline {
         self.newest_seen
     }
 
+    /// Where the read marker goes when the person has seen the timeline: the newest message it holds, its own sent
+    /// ones too. A send's answer adds the message without moving [`Timeline::newest_seen`] (waiting must still bring
+    /// what others wrote before it), and Talk has put the marker on one's own message as it took it, so marking
+    /// read at `newest_seen` alone would move the marker back and count one's own message as unread.
+    pub fn read_marker(&self) -> Option<i64> {
+        let newest_held = self.messages.keys().next_back().copied();
+        self.newest_seen.max(newest_held)
+    }
+
     /// Where older history continues, and whether there is more.
     pub fn older_offset(&self) -> Option<i64> {
         self.history_offset
@@ -140,9 +149,11 @@ impl Timeline {
 
     /// The read marker to send once the person has seen up to message `seen` (PRINCIPLES.md, 2): `seen` itself while
     /// newer messages are shown below it, and the newest the server gave once the newest shown is seen, so messages
-    /// the timeline does not show (reactions, edits) are read with it. `None` before the server has given anything.
+    /// the timeline does not show (reactions, edits) are read with it, and never behind one's own sent message
+    /// ([`Timeline::read_marker`]). `None` before the server has given anything.
     pub fn read_marker_for(&self, seen: i64) -> Option<i64> {
-        let newest = self.newest_seen?;
+        self.newest_seen?;
+        let newest = self.read_marker()?;
         let newest_shown = self.messages.keys().next_back().copied().unwrap_or(0);
         Some(if seen >= newest_shown { newest } else { seen.min(newest) })
     }
@@ -599,6 +610,21 @@ pub(crate) mod tests {
         assert_eq!(timeline.entries().len(), 1);
         // The same message again (the send's answer, then the wait) changes nothing.
         assert!(timeline.apply_new(page(vec![message(40, "hi")], Some(40))).is_empty());
+    }
+
+    #[test]
+    fn the_read_marker_never_falls_behind_ones_own_sent_message() {
+        let mut timeline = Timeline::new();
+        assert_eq!(timeline.read_marker(), None);
+        timeline.apply_new(page(vec![message(60, "theirs")], Some(60)));
+        // The send's answer: held, but waiting still continues from what was seen.
+        timeline.apply_message(message(61, "mine"));
+        assert_eq!(timeline.newest_seen(), Some(60));
+        assert_eq!(timeline.read_marker(), Some(61));
+        assert_eq!(timeline.read_marker_for(61), Some(61));
+        // Hidden messages seen while waiting (a reaction) move it on too.
+        timeline.apply_new(page(vec![], Some(63)));
+        assert_eq!(timeline.read_marker(), Some(63));
     }
 
     #[test]

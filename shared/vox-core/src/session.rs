@@ -345,9 +345,10 @@ impl ChatSession {
         Ok(self.timeline.apply_message(change))
     }
 
-    /// Moves the read marker to the newest message, as writing in a conversation reads it.
+    /// Moves the read marker to the newest message held, one's own sent ones too ([`Timeline::read_marker`]), as
+    /// writing in a conversation reads it.
     pub async fn mark_read(&mut self) -> talk_api::Result<Option<i64>> {
-        let Some(newest) = self.timeline.newest_seen() else { return Ok(None) };
+        let Some(newest) = self.timeline.read_marker() else { return Ok(None) };
         self.client.mark_read(&self.token, newest).await?;
         Ok(Some(newest))
     }

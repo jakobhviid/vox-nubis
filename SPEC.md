@@ -311,7 +311,8 @@ person has seen (`vox_core::timeline::ReadMarker`), and only forward:
 - Opened with unread messages, the timeline opens at the "New Messages" line, and what is below it is not read until
   it is seen.
 - The marker sent is the newest message seen, or, once the newest shown message is seen, the newest the server gave,
-  so hidden system messages after it are read too (`Timeline::read_marker_for`). It goes half a second after it
+  so hidden system messages after it are read too (`Timeline::read_marker_for`), and never one behind a message of
+  one's own just sent (`Timeline::read_marker`), so one's own messages never count as unread. It goes half a second after it
   settles, one request for a scroll rather than one per row; a failed one is sent again with what is seen next.
 - Sending a message reads the whole conversation, as the timeline jumps to its foot.
 
