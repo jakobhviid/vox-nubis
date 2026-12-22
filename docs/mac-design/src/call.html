@@ -26,6 +26,9 @@
   .reaction { position: absolute; display: flex; flex-direction: column; align-items: center; gap: 4px; }
   .reaction .e { font-size: 44px; line-height: 1; }
   .reaction .w { font-size: 11px; color: #fff; background: rgba(0,0,0,.45); border-radius: 9px; padding: 2px 8px; }
+  .mutedtip { position: absolute; left: 50%; bottom: 84px; transform: translateX(-50%); display: none; align-items: center; gap: 10px; height: 36px; padding: 0 6px 0 14px; border-radius: 18px; background: rgba(50,50,54,.92); border: 0.5px solid rgba(255,255,255,.14); box-shadow: 0 6px 20px rgba(0,0,0,.4); color: #fff; font-size: 13px; }
+  .mutedtip .i { width: 16px; height: 16px; }
+  .mutedtip .u { height: 26px; padding: 0 12px; border-radius: 13px; background: rgba(255,255,255,.16); display: inline-flex; align-items: center; font-weight: 600; }
   .slide { position: absolute; inset: 0; background: #1c1c1e; display: flex; align-items: center; justify-content: center; }
 </style></head>
 <body class="dark">
@@ -37,8 +40,9 @@
     <div class="capsule"><span class="btn"><i class="i" data-i="people"></i></span><span class="btn"><i class="i" data-i="bubble"></i></span></div>
   </div>
   <div class="stage" id="stage"></div>
+  <div class="mutedtip" id="mutedtip"><i class="i" data-i="micslash"></i>You are muted<span class="u">Unmute</span></div>
   <div class="controls">
-    <span class="cb split"><i class="i" data-i="mic"></i><i class="i chev" data-i="chevup"></i></span>
+    <span class="cb split" id="micbtn"><i class="i" data-i="mic"></i><i class="i chev" data-i="chevup"></i></span>
     <span class="cb split"><i class="i" data-i="video"></i><i class="i chev" data-i="chevup"></i></span>
     <span class="cb"><i class="i" data-i="screen"></i></span>
     <span class="cb"><i class="i" data-i="hand"></i></span>
@@ -69,22 +73,26 @@
   }
   const mic = '<i class="i" data-i="micslash"></i>';
   const people = [
-    { name: 'You', body: camera(210, '#e0b49a', '#2f4a6d', 0) },
+    { name: 'You', body: camera(210, '#e0b49a', '#2f4a6d', 0), muted: layout === 'grid' },
     { name: 'Carol Weber', body: camera(25, '#c98f6c', '#7d3c5a', -8), speaking: true },
-    { name: 'Leon Hartmann', body: camera(140, '#f0c8a8', '#2b5a3a', 6), muted: true },
+    { name: 'Leon Hartmann', body: camera(140, '#f0c8a8', '#2b5a3a', 6), muted: true, hand: 2 },
     { name: 'Bob Smith', body: avatarTile('BS', '#3a7bd5'), muted: true },
-    { name: 'Alice Martin', body: camera(280, '#8a5a40', '#c86a2a', -4), hand: true },
+    { name: 'Alice Martin', body: camera(280, '#8a5a40', '#c86a2a', -4), hand: 1 },
     { name: 'Dana Ortiz', body: camera(45, '#e8c0a0', '#444a55', 4), muted: true },
   ];
   const stage = document.getElementById('stage');
+  if (layout === 'grid') stage.style.bottom = '128px';
   const W = stage.clientWidth, H = stage.clientHeight, gap = 8;
   function tile(p, x, y, w, h, extra = '') {
     const name = `<div class="name">${p.muted ? mic : ''}${p.name}</div>`;
-    const hand = p.hand ? `<div class="hand"><i class="i" data-i="hand"></i>Raised hand</div>` : '';
+    const hand = p.hand ? `<div class="hand"><i class="i" data-i="hand"></i>${p.hand}</div>` : '';
     return `<div class="tile${p.speaking ? ' speaking' : ''}" style="left:${x}px;top:${y}px;width:${w}px;height:${h}px">${p.body}${name}${hand}${extra}</div>`;
   }
   let html = '';
   if (layout === 'grid') {
+    // Speaking while muted: the bubble over the controls, and the microphone button showing muted.
+    document.getElementById('mutedtip').style.display = 'flex';
+    const mb = document.getElementById('micbtn'); mb.classList.add('off'); mb.firstElementChild.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${ICONS.micslash}</svg>`;
     const cols = 3, rows = 2, w = (W - gap * (cols - 1)) / cols, h = (H - gap * (rows - 1)) / rows;
     people.forEach((p, n) => { html += tile(p, (n % cols) * (w + gap), Math.floor(n / cols) * (h + gap), w, h); });
     html += `<div class="reaction" style="left:${W / 3 + 40}px;top:${H - 210}px"><span class="e">🎉</span><span class="w">Leon</span></div>`;

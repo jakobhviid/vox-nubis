@@ -5,7 +5,7 @@
   .head { flex: none; padding-top: 12px; text-align: center; }
   .head .t { font-size: 13px; font-weight: 700; }
   .tabs { display: flex; justify-content: center; gap: 2px; margin: 8px 0 12px; }
-  .tab { width: 82px; height: 52px; border-radius: 12px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; font-size: 11px; color: var(--text2); }
+  .tab { width: 94px; height: 52px; border-radius: 12px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; font-size: 11px; color: var(--text2); }
   .tab .i { width: 22px; height: 22px; }
   .tab.on { background: var(--field); color: var(--accent); }
   .tab.on span { color: var(--text); }
@@ -15,6 +15,18 @@
   .ic .ring { width: 56px; height: 56px; border-radius: 15px; display: flex; align-items: center; justify-content: center; }
   .ic.on .ring { box-shadow: 0 0 0 2.5px var(--accent); }
   .ic.on { color: var(--text); }
+  .dim { opacity: 0.45; }
+  .acctlist { width: 200px; flex: none; display: flex; flex-direction: column; border-right: 0.5px solid var(--separator); }
+  .acctrow { display: flex; gap: 9px; align-items: center; padding: 8px 10px; margin: 6px 6px 0; border-radius: 8px; }
+  .acctrow.sel { background: var(--accent); color: #fff; }
+  .acctrow.sel .d { color: rgba(255,255,255,.85); }
+  .acctrow .d { font-size: 11px; color: var(--text2); }
+  .pm { display: flex; border-top: 0.5px solid var(--separator); margin-top: auto; }
+  .pm span { width: 28px; height: 24px; display: flex; align-items: center; justify-content: center; font-size: 15px; color: var(--text); border-right: 0.5px solid var(--separator); }
+  .meter { display: flex; gap: 2px; }
+  .meter b { width: 7px; height: 10px; border-radius: 2px; background: rgba(120,120,128,.25); }
+  .meter b.on { background: var(--green); }
+  .btnp { display: inline-flex; align-items: center; height: 24px; padding: 0 11px; border-radius: 7px; background: var(--box); box-shadow: 0 0 0 0.5px var(--glass-line), 0 1px 2px rgba(0,0,0,.08); font-size: 13px; white-space: nowrap; }
   .ic img { width: 52px; height: 52px; filter: drop-shadow(0 1px 2px rgba(0,0,0,.28)); }
 </style></head>
 <body class="light">
@@ -23,9 +35,9 @@
   <div class="head"><div class="t" id="title">General</div>
     <div class="tabs">
       <div class="tab" data-t="general"><i class="i" data-i="gear"></i><span>General</span></div>
-      <div class="tab" data-t="account"><i class="i" data-i="person"></i><span>Account</span></div>
+      <div class="tab" data-t="accounts"><i class="i" data-i="person"></i><span>Accounts</span></div>
       <div class="tab" data-t="notifications"><i class="i" data-i="bell"></i><span>Notifications</span></div>
-      <div class="tab" data-t="calls"><i class="i" data-i="phone"></i><span>Calls</span></div>
+      <div class="tab" data-t="audio"><i class="i" data-i="video"></i><span>Audio and Video</span></div>
       <div class="tab" data-t="appearance"><i class="i" data-i="palette"></i><span>Appearance</span></div>
       <div class="tab" data-t="privacy"><i class="i" data-i="hand"></i><span>Privacy</span></div>
     </div>
@@ -33,8 +45,8 @@
   <div class="content" id="general">
     <div class="boxhead">Background</div>
     <div class="box">
-      <div class="frow"><div class="lbl"><div class="t">Open at Login</div><div class="d">Vox Nubis starts with your Mac, without a window, so messages and calls reach you.</div></div><span class="switch on"></span></div>
-      <div class="frow"><div class="lbl"><div class="t">Stay in the Dock without a Window</div><div class="d">Off, Vox Nubis leaves the Dock when its last window closes and stays in the menu bar.</div></div><span class="switch on"></span></div>
+      <div class="frow"><div class="lbl"><div class="t">Open at Login</div><div class="d">Messages and calls reach this Mac only while Vox Nubis runs. It starts without a window.</div></div><span class="switch"></span></div>
+      <div class="frow"><div class="lbl"><div class="t dim">Stay in the Dock without a Window</div><div class="d">On while the menu bar icon is off, so Vox Nubis can always be found.</div></div><span class="switch on dim"></span></div>
     </div>
     <div class="boxhead">Messages</div>
     <div class="box">
@@ -58,8 +70,45 @@
     <div class="boxfoot" style="margin-top:-10px">The Dock and the app switcher show them while Vox Nubis runs, as the Mac is in light or dark mode. Finder and Launchpad keep the icon of the Mac's own appearance.</div>
     <div class="boxhead">Menu Bar Icon</div>
     <div class="box">
-      <div class="frow"><div class="lbl"><div class="t">Show in Menu Bar</div><div class="d">A call ringing, a call you are in and unread messages at a glance, with a menu to answer.</div></div><span class="switch on"></span></div>
-      <div class="frow"><div class="lbl"><div class="t">Show in Color</div><div class="d">The blue cloud, rather than the menu bar's own black or white.</div></div><span class="switch"></span></div>
+      <div class="frow"><div class="lbl"><div class="t">Show in Menu Bar</div><div class="d">A call ringing, a call you are in and unread messages at a glance, with a menu to answer. Then Vox Nubis can leave the Dock while it has no window.</div></div><span class="switch"></span></div>
+      <div class="frow"><div class="lbl"><div class="t dim">Show in Color</div><div class="d dim">The blue cloud, rather than the menu bar's own black or white.</div></div><span class="switch dim"></span></div>
+    </div>
+  </div>
+  <div class="content" id="accounts" style="display:none">
+    <div class="box" style="display:flex;min-height:330px">
+      <div class="acctlist">
+        <div class="acctrow sel"><span class="avatar" style="width:30px;height:30px;background:#5b6b7f;font-size:12px">JH</span><div><div style="font-weight:600">Jakob Hviid</div><div class="d">cloud.example.org</div></div></div>
+        <div class="pm"><span style="color:var(--text3)">+</span><span>−</span><span style="border:none"></span></div>
+      </div>
+      <div style="flex:1;padding:14px 4px 0">
+        <div style="display:flex;gap:12px;align-items:center;padding:0 12px 12px">
+          <span class="avatar" style="width:52px;height:52px;background:#5b6b7f;font-size:19px">JH<span class="dot" style="background:#30b350;width:14px;height:14px"></span></span>
+          <div><div style="font-size:15px;font-weight:700">Jakob Hviid</div><div style="font-size:12px;color:var(--text2)">jakob · cloud.example.org</div></div>
+        </div>
+        <div class="frow" style="border-top:0.5px solid var(--separator)"><div class="lbl"><div class="t">Status</div></div><span class="popup">Online<i class="i" data-i="updown"></i></span></div>
+        <div class="frow"><div class="lbl"><div class="t">Status Message</div></div><span style="color:var(--text2)">Working on the Mac app</span></div>
+        <div class="frow"><div class="lbl"><div class="t">Trusted Certificates</div><div class="d">None. A server with its own certificate asks once.</div></div><span class="btnp">Show…</span></div>
+        <div class="frow"><div class="lbl"><div class="t">Account Settings</div><div class="d">Picture, name, email and passwords are set in Talk.</div></div><span class="btnp">Open in Browser</span></div>
+      </div>
+    </div>
+    <div class="boxfoot" style="margin-top:-10px">− signs out of the chosen account, and asks first. + adds another account once Vox Nubis holds more than one.</div>
+  </div>
+  <div class="content" id="audio" style="display:none">
+    <div class="boxhead">Microphone</div>
+    <div class="box">
+      <div class="frow"><div class="lbl"><div class="t">Microphone</div></div><span class="popup">System Default (MacBook Pro Microphone)<i class="i" data-i="updown"></i></span></div>
+      <div class="frow"><div class="lbl"><div class="t">Level</div><div class="d">Speak to see it move.</div></div><span class="meter"><b class="on"></b><b class="on"></b><b class="on"></b><b class="on"></b><b class="on"></b><b class="on"></b><b></b><b></b><b></b><b></b><b></b><b></b></span></div>
+      <div class="frow"><div class="lbl"><div class="t">Noise Suppression</div><div class="d">macOS uses the Mic Mode chosen in Control Center.</div></div><span class="popup">macOS<i class="i" data-i="updown"></i></span></div>
+    </div>
+    <div class="boxhead">Speakers</div>
+    <div class="box">
+      <div class="frow"><div class="lbl"><div class="t">Speakers</div></div><span class="btnp">Play Test Sound</span><span class="popup">System Default (AirPods Pro)<i class="i" data-i="updown"></i></span></div>
+    </div>
+    <div class="boxhead">Camera</div>
+    <div class="box">
+      <div class="frow" style="align-items:flex-start;padding:12px 14px"><div class="lbl"><div class="t">Camera</div><div class="d" style="margin-bottom:10px">System Default follows the Mac: an iPhone docked as Continuity Camera is taken.</div><span class="popup">System Default (FaceTime HD Camera)<i class="i" data-i="updown"></i></span>
+        <div style="margin-top:12px"><span class="btnp">Video Effects…</span></div></div>
+        <div style="width:208px;height:117px;border-radius:10px;overflow:hidden;position:relative;background:radial-gradient(ellipse at 50% 120%,#7b5d4a 0,#7b5d4a 30%,transparent 31%),radial-gradient(circle at 50% 42%,#e2b892 0,#e2b892 17%,transparent 18%),linear-gradient(160deg,#c8d3dc,#8e9fae)"></div></div>
     </div>
   </div>
 </div>
@@ -70,6 +119,6 @@
   for (const img of document.querySelectorAll('img')) img.src = img.getAttribute('src').replace('ICONS/', 'file://' + base);
   for (const t of document.querySelectorAll('.tab')) if (t.dataset.t === page) t.classList.add('on');
   for (const c of document.querySelectorAll('.content')) c.style.display = c.id === page ? 'block' : 'none';
-  document.getElementById('title').textContent = page[0].toUpperCase() + page.slice(1);
+  document.getElementById('title').textContent = { general: 'General', accounts: 'Accounts', audio: 'Audio and Video', appearance: 'Appearance' }[page];
 </script>
 </body></html>

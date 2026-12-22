@@ -198,55 +198,67 @@ From inside out:
 
 ## M3. Chat on the Mac
 
-Not started. The design is `docs/mac-design.md` (first draft, December 2026, under review; its open questions are
-to be settled before the steps they touch). The steps, in order; each is checked on the macOS test VM against the lab
+Not started. The design is `docs/mac-design.md` (second draft, December 2026, after the UX review; its two open
+questions, the merged accounts and the ringtone, are to be settled before the steps they touch). The steps, in order; each is checked on the macOS test VM against the lab
 server before the next:
 
 1. **Verso's Mac setup brought over:** the uniffi bridge (`shared/vox-bridge`, built by `mac/build-rust.sh` into
    `mac/build/`), the XcodeGen project (`mac/project.yml`; the app, its `VoxCore` module and its checks), the Dev build
    (`dev.hviid.VoxNubis.Dev`, signed in from launch arguments for scripts), the `mac-dev` and `mac-test-vm` skills, and
-   CI's macOS job. Sandboxed from the start, with the entitlements the design lists.
+   CI's macOS job. Sandboxed from the start, with the entitlements the design lists; Sparkle's installer and the login
+   item helper measured inside the sandbox before this step is done.
 2. **The core made ready for a second app** (the design, "What the Mac needs from the core"): the account's running
    logic moved from `linux/vox-nubis/src/window.rs` into `vox-core` (refreshes, the connection, Client Push, which
    notifications alert and which calls ring, the status heartbeat, unconfirmed leaves, changes made here), Linux moved
    onto it first; the credential store, paths, network and picture decoding as platform traits; the outbox's files as
-   platform references (security-scoped bookmarks on the Mac).
-3. **Sign-in and the account:** Login Flow v2 in the default browser, the Keychain, the certificate sheet, sign out.
-4. **The main window and the sidebar:** the split view, the toolbar, the conversation list (sections, Archived folded,
-   badges, sorting with Manual by dragging, the row menu, swipes), the sidebar's search with message results, the
-   account foot, the connection banner, conversation windows.
-5. **The timeline** on `NSTableView` (after a short spike with SwiftUI's scroll APIs): bubbles, Markdown, pictures,
-   files with Quick Look and drags out, link cards, reactions, system messages, threads in place, the pin bar, "New
+   platform references (security-scoped bookmarks on the Mac); the draft in the list's rows, who reacted, and a gate
+   on joining a conversation opened in passing, after measuring what a join does to the account's other devices.
+3. **Sign-in and the account:** Login Flow v2 in the default browser, the Keychain, the certificate sheet, sign out,
+   and the Open at Login sheet after the first sign-in.
+4. **The main window and the sidebar:** the split view, the toolbar (Threads, the call group, Details), the
+   conversation list (sections, Archived folded, badges, drafts, sorting with Manual by dragging, the row menu,
+   swipes, the selection that opens after a rest), the sidebar's search with message results and tokens, Go to
+   Conversation (⌘K), the account foot, the connection banner, conversation windows.
+5. **The timeline** on `NSTableView` (after a short spike with SwiftUI's scroll APIs): tinted bubbles checked at AA
+   for every accent, Markdown, pictures, files with Quick Look, Save to Downloads and drags out, link cards, reactions
+   with who reacted, the reply swipe, system messages, threads in place, the pin bar, "New
    Messages", the jump button, the read marker, typing, going to an older message and the gap.
 6. **The composer** on `NSTextView`: replies, edits, mentions as tokens, the Character Viewer, attachments, the paste
    shelf, drag and drop, Send Later, drafts and the outbox's states.
 7. **The menu bar,** every menu and key of the design, the message menu, the hover bar, Undo for what Linux undoes in
-   a toast, Find in Conversation.
+   a toast, Find in Conversation, the help's page of keys.
 8. **The rest of M2's chat:** the details inspector (Info, People, Shared) with moderation and conversation settings,
    New Conversation and the people picker, Forward, polls, Scheduled Messages, the thread pane, breakout rooms.
 9. **The Mac's app icons** drawn on Apple's grid (Day and Night, an Icon Composer document with its light and dark
-   looks, a Dev variant), then **Settings:** the six tabs, App Icon among them.
-10. **Running in the background:** closing the last window, Stay in the Dock without a Window, the menu bar item and
-    its badges, the Dock badge, Open at Login with its helper, state restoration.
+   looks, a Dev variant), then **Settings:** the six tabs (General, Accounts, Notifications, Audio and Video,
+   Appearance, Privacy), App Icon among them, Accounts with + and −.
+10. **Running in the background:** closing the last window, ⌘Q's question during a call, Stay in the Dock without a
+    Window, the menu bar item (off by default) and its badges, the Dock badge, Open at Login with its helper, state
+    restoration.
 11. **Notifications:** communication notifications with Reply and Mark as Read, withdrawing, time-sensitive for
-    important conversations, missed calls, sounds with the Focus.
+    important conversations, missed calls, the notification's own sound, the ring with the Focus.
 12. **Calls on the Mac:** `vox-call`'s platform edges (audio frames, video frames, the codec factory with VideoToolbox
     and libvpx, the Mac's probe), Core Audio with voice processing, the camera with Continuity Camera, the call window
-    with M4's layouts, the incoming call panel, the call bar, ScreenCaptureKit's picker, the system's video effects,
-    the mini window.
+    with M4's layouts and its basics (the pre-join sheet, "You are muted", push to talk, numbered hands), the ⇧⌘ keys,
+    the incoming call panel, the call bar, ScreenCaptureKit's picker with the mini window while sharing, the system's
+    video effects, the mini window when the call window closes.
 13. **What the Mac adds:** the share extension, Spotlight's conversations, Handoff's link, Translate, drops on the Dock
     icon. App Intents with the Focus filter, and widgets, after the first release.
-14. **Accessibility,** heard with VoiceOver and driven with Full Keyboard Access on the VM, with Reduce Motion, Increase
-    Contrast and Reduce Transparency on.
+14. **Accessibility,** heard with VoiceOver (the chat, the ringing panel and a call) and driven with Full Keyboard
+    Access on the VM, with Reduce Motion, Increase Contrast and Reduce Transparency on.
 15. **The release,** joining Linux's as Verso's does (ARCHITECTURE.md, "Releases"): the signed and notarized disk image
     built in the release workflow and attached to the draft before `publish`, Sparkle's feed, an `on_macos` part in
     both casks that `ci/release.sh publish` moves, and a macOS section in the release's notes
     (`ci/release-notes.sh --platform mac`).
 
-Still open from the design's draft: everything it marks unverified, to be checked on the macOS test VM (it was off
-while the draft was written): CallKit's absence for native Mac apps in practice, a panel over full-screen apps, the
-screen picker without the Screen Recording permission, whether a launch at login can be told apart, the Dock badge and
-the system's Badges switch, `inspector` at narrow widths, and how Messages, FaceTime and Mail look on macOS 27.
+Still open from the design: everything it marks unverified, to be checked on the macOS test VM (it was off while the
+design was written): CallKit's absence for native Mac apps in practice, a panel over full-screen apps, the screen
+picker without the Screen Recording permission, whether a launch at login can be told apart, Sparkle and the login
+item helper in the sandbox, what `INFocusStatusCenter` reports to a Mac app and whether it asks for permission, the
+Dock badge and the system's Badges switch, `inspector` at narrow widths, context menus' icons on macOS 27, which
+Talk versions filter message search by person and conversation, whether Talk's push proxy could serve a third-party
+Mac app, and how Messages, FaceTime and Mail look on macOS 27. Decided by the maintainer and still to come: more
+than one account (M2) and the ringtone.
 
 ## M4. Calls
 
@@ -293,6 +305,17 @@ a shared screen, with the strip below the main tile. To build:
 - **Keyboard shortcuts** for the layout, pinning the speaker and going through the shares (in the shortcuts dialog).
 - Later, for their cost: background blur or replacement (battery), a small window while minimized (GNOME lets no app
   keep a window on top).
+
+### Call basics from Teams (both apps)
+
+From the Mac design's UX review (December 2026), for Linux and the Mac alike:
+- **A sheet before joining** when starting or joining a call, not when answering: the camera's preview, the
+  microphone's level, the devices, Join Muted and the camera on or off; the recording's consent as a line in it.
+- **"You are muted"** when speech is heard while muted, with Unmute.
+- **Raised hands numbered** in the order raised, on the tile and in the people list.
+- **While sharing,** the call shrinks out of the way (the Mac's mini window, saying "Sharing Keynote" with a red
+  Stop; on Linux, where no window stays on top, a smaller call window).
+- **Push to talk:** a held key unmutes while the call window is in front (⌥Space on the Mac).
 
 ### Video efficiency
 

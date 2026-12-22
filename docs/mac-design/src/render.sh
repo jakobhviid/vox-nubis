@@ -20,10 +20,12 @@ only=${1:-}
 run() { [ -z "$only" ] || [ "$only" = "$4" ] && shot "$@" || true; }
 
 run 'main.html' 1320 860 main-window-light
-run 'main.html?dark&insp&jump' 1320 860 main-window-dark
+run 'main.html?dark&insp&jump&accts' 1320 860 main-window-dark
 run 'message-menu.html' 940 640 message-menu
 run 'settings.html?general' 680 700 settings-general
-run 'settings.html?appearance' 680 590 settings-appearance
+run 'settings.html?appearance' 680 610 settings-appearance
+run 'settings.html?accounts' 680 550 settings-accounts
+run 'settings.html?audio' 680 640 settings-audio-video
 run 'menu-bar-extra.html' 900 440 menu-bar-extra
 run 'call.html?grid' 1320 860 call-grid
 run 'call.html?speaker' 1320 860 call-speaker

@@ -51,7 +51,7 @@
         <div class="bottom"><span class="preview">Carol: @Jakob joining?</span></div></div></div>
       <div class="row"><span class="avatar" style="width:36px;height:36px;background:#e0703a">AM<span class="dot" style="background:#30b350"></span></span>
         <div class="body"><div class="top"><span class="name">Alice Martin</span><span class="meta">13:05</span></div>
-        <div class="bottom"><span class="preview">You: See you at three, I'll bring the printouts.</span></div></div></div>
+        <div class="bottom"><span class="preview"><span class="draft">Draft:</span> Could you send the slides before</span></div></div></div>
       <div class="section">Conversations</div>
       <div class="row unread"><span class="avatar" style="width:36px;height:36px;background:#2f9e8f"><i class="i" data-i="people" style="width:19px;height:19px"></i></span>
         <div class="body"><div class="top"><span class="name">Release planning</span><span class="meta">12:48</span></div>
@@ -78,7 +78,7 @@
     </div>
     <div style="display:flex;align-items:center;gap:9px;padding:10px 12px 12px;border-top:0.5px solid var(--panel-line)">
       <span class="avatar" style="width:30px;height:30px;background:#5b6b7f;font-size:12px">JH<span class="dot" style="background:#30b350;width:10px;height:10px"></span></span>
-      <div style="flex:1"><div style="font-weight:600;font-size:12.5px">Jakob Hviid</div><div style="font-size:11px;color:var(--text2)">Online</div></div>
+      <div style="flex:1"><div style="font-weight:600;font-size:12.5px">Jakob Hviid</div><div style="font-size:11px;color:var(--text2)" id="footacct">Online</div></div>
       <i class="i" data-i="updown" style="width:13px;height:13px;color:var(--text2)"></i>
     </div>
   </div>
@@ -89,8 +89,8 @@
     <div class="toolbar">
       <div class="title"><div class="t">Design review</div><div class="s">5 people · 2 online</div></div>
       <div class="capsule"><span class="btn"><i class="i" data-i="threads"></i></span></div>
-      <div class="capsule" style="padding:0 4px 0 4px"><span class="pill green" style="height:28px"><i class="i" data-i="phone" style="width:14px;height:14px"></i>Join</span><span class="btn"><i class="i" data-i="video"></i></span></div>
-      <div class="capsule"><span class="btn"><i class="i" data-i="inspector"></i></span><span class="btn"><i class="i" data-i="ellipsis"></i></span></div>
+      <div class="capsule"><span class="btn"><i class="i" data-i="phone"></i></span><span class="btn"><i class="i" data-i="video"></i></span></div>
+      <div class="capsule"><span class="btn"><i class="i" data-i="inspector"></i></span></div>
     </div>
     <div class="bar"><i class="i" data-i="phone" style="color:var(--green)"></i><span><b>Call in progress</b> · 3 people</span><span style="margin-left:auto" class="pill green">Join<i class="i" data-i="chevdown" style="width:11px;height:11px"></i></span></div>
     <div class="bar" style="height:32px"><i class="i" data-i="pin" style="color:var(--text2)"></i><span><b>Carol Weber</b>&nbsp; The review moves to Thursday at 10:00, same room.</span><i class="i" data-i="xmark" style="margin-left:auto;margin-right:6px;color:var(--text2);width:13px;height:13px"></i></div>
@@ -107,9 +107,12 @@
         <div class="chips"><span class="chip mine">👍 2</span><span class="chip">❤️ 1</span></div></div></div>
       <div class="thread"><i class="i" data-i="chevright" style="width:12px;height:12px;color:var(--accent)"></i><b>4 replies</b><span style="color:var(--text2)">Last reply from Leon, 10:05</span><span style="color:var(--accent)">Reply</span></div>
       <div class="msg own"><div class="col"><div class="bubble">Looks great. Can we try the archived section collapsed by default?<div class="foot">10:14 <i class="i" data-i="checks"></i></div></div></div></div>
-      <div class="msg own"><div class="col" style="margin-top:2px"><div class="card" style="background:var(--own);color:#fff">
-        <div style="height:90px;background:linear-gradient(120deg,#5fa8ef,#2a5fb8);display:flex;align-items:center;justify-content:center"><i class="i" data-i="doc" style="width:34px;height:34px;color:rgba(255,255,255,.9)"></i></div>
-        <div style="padding:8px 12px 9px"><div style="font-weight:600">Chat API: Nextcloud Talk documentation</div><div style="font-size:11.5px;color:var(--own-meta);margin-top:2px">nextcloud-talk.readthedocs.io</div></div></div></div></div>
+      <div class="msg own"><div class="col" style="margin-top:2px"><div class="bubble" style="padding:4px 4px 6px">
+        <div style="padding:3px 8px 6px">The API page for it: <a style="text-decoration:none">nextcloud-talk.readthedocs.io/…/chat</a></div>
+        <div class="card" style="width:280px;background:var(--window)">
+        <div style="height:80px;background:linear-gradient(120deg,#5fa8ef,#2a5fb8);display:flex;align-items:center;justify-content:center"><i class="i" data-i="doc" style="width:32px;height:32px;color:rgba(255,255,255,.9)"></i></div>
+        <div style="padding:7px 11px 8px"><div style="font-weight:600">Chat API: Nextcloud Talk documentation</div><div style="font-size:11.5px;color:var(--text2);margin-top:2px">nextcloud-talk.readthedocs.io</div></div></div>
+        <div class="foot" style="padding:0 8px">10:15 <i class="i" data-i="checks"></i></div></div></div></div>
       <div class="newline">New Messages</div>
       <div class="author" style="margin-left:56px">Leon Hartmann</div>
       <div class="msg"><span style="width:36px"></span><div class="col"><div class="bubble">Sure, I'll mock it up after lunch.<div class="foot">14:20</div></div></div></div>
@@ -124,7 +127,7 @@
 
     <div class="composer">
       <span class="round"><i class="i" data-i="plus"></i></span>
-      <div class="field">Message Design review<i class="i emoji" data-i="smile"></i></div>
+      <div class="field"><span id="ph">Message Design review</span><i class="i emoji" data-i="smile"></i></div>
       <i class="i send" data-i="send"></i>
     </div>
   </div>
@@ -159,6 +162,16 @@
 <script>
   const q = new URLSearchParams(location.search);
   document.body.className = (q.has('dark') ? 'dark' : 'light') + (q.has('insp') ? ' insp' : '');
+  if (q.has('accts')) {
+    // Two accounts: a mark in each account's colour, and the composer naming the one that speaks.
+    const acme = '#f08c00', home = '#9b6bf2';
+    const marks = [acme, home, acme, home, acme, home, acme, home, acme];
+    document.querySelectorAll('.sidebar .row').forEach((r, n) => {
+      const m = document.createElement('span'); m.className = 'acct'; m.style.background = marks[n % marks.length]; r.prepend(m);
+    });
+    document.getElementById('ph').textContent = 'Message Design review as Jakob, Acme';
+    document.getElementById('footacct').textContent = 'Acme · Online';
+  }
   if (q.has('jump')) { document.getElementById('jump').style.display = 'flex'; document.querySelector('.typing').style.visibility = 'hidden'; }
 </script>
 </body></html>
