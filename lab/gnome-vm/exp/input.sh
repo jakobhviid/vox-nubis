@@ -68,7 +68,7 @@ type)
   printf '%s' "$2" | sed 's/./&\n/g' | while IFS= read -r c; do
     case "$c" in
       ' ') key space ;; .) key period ;; _) key underscore ;; -) key minus ;;
-      @) key at ;; :) key colon ;; /) key slash ;;
+      @) key at ;; :) key colon ;; /) key slash ;; +) key plus ;; '(') key parenleft ;; ')') key parenright ;;
       [A-Za-z0-9]) key "$c" ;;
       *) echo "input.sh: cannot type '$c'" >&2; exit 1 ;;
     esac

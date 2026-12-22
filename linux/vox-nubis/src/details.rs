@@ -1893,7 +1893,7 @@ fn add_people_page(session: &Session, token: &str, participants: &[Participant],
                 move |result| {
                     let said = match result {
                         Ok(_) => format!("{name} added"),
-                        Err(error) => format!("Could not add {name}: {error}"),
+                        Err(error) => format!("Could not add {name}: {}", vox_core::talk_api::participants::not_added_because(&error)),
                     };
                     if let Some(overlay) = navigation_page.child().and_downcast::<adw::ToastOverlay>() {
                         overlay.add_toast(adw::Toast::new(&said));

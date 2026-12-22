@@ -20,11 +20,19 @@ thread_local! {
 /// Shows a certificate and asks whether to trust it: `on_trust` runs if the person trusts it, `on_cancel` if not.
 /// While the same certificate is already being asked about, nothing is shown and neither runs.
 pub fn ask(window: &Rc<Window>, certificate: &PresentedCertificate, on_trust: impl FnOnce(&Rc<Window>) + 'static, on_cancel: impl FnOnce(&Rc<Window>) + 'static) {
-    ask_about(window, certificate, None, on_trust, on_cancel);
+    ask_about(window, certificate, None, None, on_trust, on_cancel);
 }
 
-/// [`ask`], saying what the host is for where it is not the server itself (`used_for`: "Updates (Client Push)").
-fn ask_about(window: &Rc<Window>, certificate: &PresentedCertificate, used_for: Option<&str>, on_trust: impl FnOnce(&Rc<Window>) + 'static, on_cancel: impl FnOnce(&Rc<Window>) + 'static) {
+/// [`ask`], saying what the host is for where it is not the server itself (`used_for`: "Updates (Client Push)"), over
+/// `over` where the question comes from another window than the main one (a call's).
+fn ask_about(
+    window: &Rc<Window>,
+    certificate: &PresentedCertificate,
+    used_for: Option<&str>,
+    over: Option<&gtk::Widget>,
+    on_trust: impl FnOnce(&Rc<Window>) + 'static,
+    on_cancel: impl FnOnce(&Rc<Window>) + 'static,
+) {
     let key = (certificate.host.clone(), certificate.sha256.clone());
     if !ASKING.with(|asking| asking.borrow_mut().insert(key.clone())) {
         return;
@@ -41,7 +49,7 @@ fn ask_about(window: &Rc<Window>, certificate: &PresentedCertificate, used_for: 
             on_cancel(&window);
         }
     });
-    dialog.present(Some(&window.window));
+    dialog.present(Some(over.unwrap_or(window.window.upcast_ref())));
 }
 
 /// The dialog: what the server presented, and two answers. Trusting is not the suggested answer, nor a destructive
@@ -102,17 +110,18 @@ fn date(seconds: i64) -> String {
 /// A request of the signed-in account was refused for the server's certificate: it changed, or the system stopped
 /// trusting it. Asks once; trusted, it applies to every connection at once and is kept with the account.
 pub fn refused_while_signed_in(window: &Rc<Window>, certificate: &PresentedCertificate) {
-    refused(window, certificate, None, |window| window.refresh());
+    refused(window, certificate, None, None, |window| window.refresh());
 }
 
 /// The push server or the High Performance Backend, on another host than the server, presented a certificate the
 /// system does not trust (`used_for` says which, in the dialog). Asked as the server's is: once, and trusted, kept
-/// with the account; `then` runs once it is trusted (connect again).
-pub fn refused_elsewhere(window: &Rc<Window>, certificate: &PresentedCertificate, used_for: &str, then: impl FnOnce(&Rc<Window>) + 'static) {
-    refused(window, certificate, Some(used_for), then);
+/// with the account; `then` runs once it is trusted (connect again). The dialog shows over `over` where the refusal
+/// came to another window (a call's), else over the main window.
+pub fn refused_elsewhere(window: &Rc<Window>, certificate: &PresentedCertificate, used_for: &str, over: Option<&gtk::Widget>, then: impl FnOnce(&Rc<Window>) + 'static) {
+    refused(window, certificate, Some(used_for), over, then);
 }
 
-fn refused(window: &Rc<Window>, certificate: &PresentedCertificate, used_for: Option<&str>, then: impl FnOnce(&Rc<Window>) + 'static) {
+fn refused(window: &Rc<Window>, certificate: &PresentedCertificate, used_for: Option<&str>, over: Option<&gtk::Widget>, then: impl FnOnce(&Rc<Window>) + 'static) {
     let key = (certificate.host.clone(), certificate.sha256.clone());
     if DECLINED.with(|declined| declined.borrow().contains(&key)) {
         return;
@@ -127,6 +136,7 @@ fn refused(window: &Rc<Window>, certificate: &PresentedCertificate, used_for: Op
         window,
         certificate,
         used_for,
+        over,
         move |window| {
             session.client.trust().trust(trusted);
             keep(window, &session.client);

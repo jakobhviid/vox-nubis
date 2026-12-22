@@ -102,9 +102,13 @@ pub async fn request_background(start_at_login: bool) -> Result<(), String> {
         .auto_start(start_at_login)
         .command(["vox-nubis", BACKGROUND_ARGUMENT])
         .dbus_activatable(false);
-    let answer = request.send().await.map_err(|error| error.to_string())?.response().map_err(|error| error.to_string())?;
+    const REFUSED: &str = "running in the background is not allowed (Settings, Apps)";
+    let answer = request.send().await.map_err(|error| error.to_string())?.response().map_err(|error| match error {
+        ashpd::Error::Response(_) => REFUSED.to_string(),
+        error => error.to_string(),
+    })?;
     if !answer.run_in_background() {
-        return Err("running in the background was not allowed".into());
+        return Err(REFUSED.into());
     }
     Ok(())
 }

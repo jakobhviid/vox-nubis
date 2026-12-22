@@ -66,24 +66,32 @@ pub fn sources(talk: &TalkCapabilities) -> Vec<ParticipantSource> {
     sources
 }
 
-/// The search's placeholder: what it finds, in the sources' words ("Search people, groups or email addresses").
+/// The longest placeholder the search shows whole in New Conversation's dialog.
+const PLACEHOLDER_FITS: usize = 47;
+
+/// The search's placeholder: what it finds, in the sources' words ("Search people, groups or email addresses"), or in
+/// short words where that would be cut ("Search people, groups, teams, emails or phones").
 fn placeholder(sources: &[ParticipantSource]) -> String {
-    let words: Vec<&str> = [
-        (ParticipantSource::Users, "people"),
-        (ParticipantSource::Groups, "groups"),
-        (ParticipantSource::Teams, "teams"),
-        (ParticipantSource::Emails, "email addresses"),
-        (ParticipantSource::Phones, "phone numbers"),
-    ]
-    .into_iter()
-    .filter(|(source, _)| sources.contains(source))
-    .map(|(_, word)| word)
-    .collect();
-    match words.split_last() {
-        Some((last, [])) => format!("Search {last}"),
-        Some((last, rest)) => format!("Search {} or {last}", rest.join(", ")),
-        None => "Search".into(),
-    }
+    let said = |short: bool| {
+        let words: Vec<&str> = [
+            (ParticipantSource::Users, "people", "people"),
+            (ParticipantSource::Groups, "groups", "groups"),
+            (ParticipantSource::Teams, "teams", "teams"),
+            (ParticipantSource::Emails, "email addresses", "emails"),
+            (ParticipantSource::Phones, "phone numbers", "phones"),
+        ]
+        .into_iter()
+        .filter(|(source, _, _)| sources.contains(source))
+        .map(|(_, long, brief)| if short { brief } else { long })
+        .collect();
+        match words.split_last() {
+            Some((last, [])) => format!("Search {last}"),
+            Some((last, rest)) => format!("Search {} or {last}", rest.join(", ")),
+            None => "Search".into(),
+        }
+    };
+    let long = said(false);
+    if long.chars().count() <= PLACEHOLDER_FITS { long } else { said(true) }
 }
 
 type Callback<T> = RefCell<Option<Box<dyn Fn(T)>>>;
@@ -449,5 +457,6 @@ mod tests {
         assert_eq!(placeholder(&[Users, Groups, Emails]), "Search people, groups or email addresses");
         assert_eq!(placeholder(&[Users, Groups, Emails, Teams, FederatedUsers]), "Search people, groups, teams or email addresses");
         assert_eq!(placeholder(&[Users, FederatedUsers, Phones]), "Search people or phone numbers");
+        assert_eq!(placeholder(&[Users, Groups, Emails, Teams, Phones]), "Search people, groups, teams, emails or phones");
     }
 }

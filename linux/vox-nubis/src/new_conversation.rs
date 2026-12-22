@@ -167,7 +167,7 @@ fn start(context: &Rc<Context>, plan: Plan, name: String, button: &gtk::Button) 
             Ok(started) => {
                 context.open(started.conversation);
                 for (person, error) in started.not_added {
-                    context.window.toast(&format!("Could not add {}: {error}", person.name));
+                    context.window.toast(&format!("Could not add {}: {}", person.name, vox_core::talk_api::participants::not_added_because(&error)));
                 }
             }
             Err(error) => {

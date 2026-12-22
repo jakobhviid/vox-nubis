@@ -470,7 +470,7 @@ impl CallWindow {
                     // asked about, and once trusted the call is joined again.
                     if let Some(certificate) = certificate {
                         let token = this.token.clone();
-                        crate::certificates::refused_elsewhere(&parent, &certificate, "The High Performance Backend (calls)", move |window| {
+                        crate::certificates::refused_elsewhere(&parent, &certificate, "The High Performance Backend (calls)", Some(this.window.upcast_ref()), move |window| {
                             window.join_call(&token, video);
                         });
                     }

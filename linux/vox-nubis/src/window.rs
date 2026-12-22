@@ -1272,7 +1272,7 @@ impl Window {
                 let Some(certificate) = untrusted.borrow_and_update().clone() else { continue };
                 let Some(this) = window.upgrade() else { break };
                 let again = again.clone();
-                crate::certificates::refused_elsewhere(&this, &certificate, "Client Push (updates as they happen)", move |_| again.connect_again());
+                crate::certificates::refused_elsewhere(&this, &certificate, "Client Push (updates as they happen)", None, move |_| again.connect_again());
             }
         });
         let watching = monitor.connect_network_changed(move |_, available| network.set_online(available));
