@@ -1,6 +1,6 @@
 //! Server certificates the system does not trust (DESIGN.md, "Sign-in and preferences"; SECURITY.md, "Certificates"): the
-//! dialog that shows one and asks, the certificate of a signed-in server that changed, and the trusted ones in
-//! Preferences.
+//! dialog that shows one and asks, the certificate of a signed-in server that changed, the certificate of the push
+//! server or the High Performance Backend where they run on another host, and the trusted ones in Preferences.
 
 use crate::window::Window;
 use adw::prelude::*;
@@ -20,11 +20,16 @@ thread_local! {
 /// Shows a certificate and asks whether to trust it: `on_trust` runs if the person trusts it, `on_cancel` if not.
 /// While the same certificate is already being asked about, nothing is shown and neither runs.
 pub fn ask(window: &Rc<Window>, certificate: &PresentedCertificate, on_trust: impl FnOnce(&Rc<Window>) + 'static, on_cancel: impl FnOnce(&Rc<Window>) + 'static) {
+    ask_about(window, certificate, None, on_trust, on_cancel);
+}
+
+/// [`ask`], saying what the host is for where it is not the server itself (`used_for`: "Updates (Client Push)").
+fn ask_about(window: &Rc<Window>, certificate: &PresentedCertificate, used_for: Option<&str>, on_trust: impl FnOnce(&Rc<Window>) + 'static, on_cancel: impl FnOnce(&Rc<Window>) + 'static) {
     let key = (certificate.host.clone(), certificate.sha256.clone());
     if !ASKING.with(|asking| asking.borrow_mut().insert(key.clone())) {
         return;
     }
-    let dialog = dialog(certificate);
+    let dialog = dialog(certificate, used_for);
     let window_reference = Rc::downgrade(window);
     let handlers = RefCell::new(Some((on_trust, on_cancel)));
     dialog.connect_response(None, move |_, response| {
@@ -41,7 +46,7 @@ pub fn ask(window: &Rc<Window>, certificate: &PresentedCertificate, on_trust: im
 
 /// The dialog: what the server presented, and two answers. Trusting is not the suggested answer, nor a destructive
 /// one: it is safe exactly when the fingerprint matches the one the server's administrator gave.
-fn dialog(certificate: &PresentedCertificate) -> adw::AlertDialog {
+fn dialog(certificate: &PresentedCertificate, used_for: Option<&str>) -> adw::AlertDialog {
     let host = &certificate.host;
     let (heading, first) = match &certificate.trusted_before {
         Some(_) => ("Certificate Changed", format!("The certificate of {host} is not the one you trusted for it before.")),
@@ -62,6 +67,9 @@ fn dialog(certificate: &PresentedCertificate) -> adw::AlertDialog {
         row
     };
     property("Server", host);
+    if let Some(used_for) = used_for {
+        property("Used For", used_for);
+    }
     property("Subject", &certificate.subject);
     property("Issuer", if certificate.is_self_signed() { "The certificate itself (self-signed)" } else { &certificate.issuer });
     property("Valid", &format!("From {} until {}", date(certificate.not_before), date(certificate.not_after)));
@@ -94,24 +102,39 @@ fn date(seconds: i64) -> String {
 /// A request of the signed-in account was refused for the server's certificate: it changed, or the system stopped
 /// trusting it. Asks once; trusted, it applies to every connection at once and is kept with the account.
 pub fn refused_while_signed_in(window: &Rc<Window>, certificate: &PresentedCertificate) {
+    refused(window, certificate, None, |window| window.refresh());
+}
+
+/// The push server or the High Performance Backend, on another host than the server, presented a certificate the
+/// system does not trust (`used_for` says which, in the dialog). Asked as the server's is: once, and trusted, kept
+/// with the account; `then` runs once it is trusted (connect again).
+pub fn refused_elsewhere(window: &Rc<Window>, certificate: &PresentedCertificate, used_for: &str, then: impl FnOnce(&Rc<Window>) + 'static) {
+    refused(window, certificate, Some(used_for), then);
+}
+
+fn refused(window: &Rc<Window>, certificate: &PresentedCertificate, used_for: Option<&str>, then: impl FnOnce(&Rc<Window>) + 'static) {
     let key = (certificate.host.clone(), certificate.sha256.clone());
     if DECLINED.with(|declined| declined.borrow().contains(&key)) {
         return;
     }
     let Some(session) = window.session() else { return };
     let trusted = certificate.to_trusted();
-    let host = certificate.host.clone();
-    ask(
+    let declined = match used_for {
+        None => format!("Not connected: the certificate of {} is not trusted", certificate.host),
+        Some(_) => format!("{} is not used: its certificate is not trusted", certificate.host),
+    };
+    ask_about(
         window,
         certificate,
+        used_for,
         move |window| {
             session.client.trust().trust(trusted);
             keep(window, &session.client);
-            window.refresh();
+            then(window);
         },
         move |window| {
             DECLINED.with(|declined| declined.borrow_mut().insert(key));
-            window.toast(&format!("Not connected: the certificate of {host} is not trusted"));
+            window.toast(&declined);
         },
     );
 }

@@ -106,8 +106,13 @@ trusted fingerprint per host. What is accepted, and why, is SECURITY.md's "Certi
 - **Kept with the account.** `Account::trusted_certificates` (in `account.json` on Linux) is what the account's
   client trusts. Sign-in takes the certificates trusted so far (`begin_sign_in`), stops with the refused one, and
   starts again once it is trusted; the account it makes keeps them.
-- **Where the HPB or Client Push runs on another host** with a certificate the system does not trust, its refusal
-  reaches the call or the update loop as that error; the window asks about the server's own certificate alone.
+- **Where the HPB or Client Push runs on another host** with a certificate the system does not trust, the window
+  asks about it too, with what the host is used for (`certificates::refused_elsewhere`). Client Push: the update
+  loop keeps polling, and hands the refused certificate over once (`Updates::untrusted_certificate`, a watch that
+  changes when another certificate is refused and clears when the push server connects); trusted, the push listener
+  tries again at once (`Network::connect_again`) rather than after its backoff. The HPB: joining a call fails with the
+  certificate in its error (`CallError::Api`); trusted, the call is joined again. Cancelled, it is not asked again
+  until Vox Nubis starts again, as for the server's own.
 - **In a Flatpak** nothing more is needed than the network. The system's roots are then the runtime's, so an
   authority of one's own installed on the host is not among them; trusting the server's certificate by its
   fingerprint works the same inside and out.
@@ -549,8 +554,10 @@ encode), the best path that works here. The candidates, best first:
 - GStreamer's `va` plugin: Intel through its iHD driver, AMD through Mesa. For encoding, the low-power variant first
   where the plugin offers it (`vah264lpenc`, `vavp9lpenc`, `vaav1lpenc`: Intel's VDEnc, the fixed-function encoder).
 - GStreamer's `nvcodec`: NVIDIA (`nvh264dec`, `nvh264enc`, `nvav1enc` and the rest).
-- Software: GStreamer's libvpx elements for VP9, dav1d or libaom for AV1, OpenH264 for H.264; for VP8, libvpx
-  linked into Vox Nubis, which is always there and always the last rung.
+- Software: GStreamer's libvpx elements for VP9, dav1d or libaom for AV1, OpenH264 for H.264 (and for decoding,
+  FFmpeg's `avdec_h264` where OpenH264 is missing, as in the Flatpak, whose runtime has FFmpeg through its
+  codecs-extra extension and no OpenH264, so it decodes H.264 and does not send it); for VP8, libvpx linked into Vox
+  Nubis, which is always there and always the last rung.
 
 An element can be installed and still fail (no render node, a driver without that profile, a context the driver
 refuses), so each candidate is tried on one frame: a decoder decodes a tiny keyframe of its codec kept in the code
@@ -893,9 +900,10 @@ Two crates, as Verso splits its own: `vox-linux` holds what Linux needs without 
     would be lost again.
   - **Flatpak:** `--talk-name=org.kde.StatusNotifierWatcher` for the top bar icon (the watcher calls back the item on
     the app's own connection, which needs no name of its own); the Background portal's leave to run with no window
-    open, asked at start and at each close while Run in Background is on (GNOME asks the person once; a refusal turns
-    the setting off, shows the window again and says closing quits), and its `SetStatus` for the quick settings'
-    line.
+    open, asked at start and at each close while Run in Background is on, before the window hides: xdg-desktop-portal
+    stops a sandboxed app that has no window and no leave at once, so hiding first would end it. GNOME 50 gives the
+    leave without asking, and Settings, Apps (Run in Background) takes it away; a refusal turns the setting off,
+    keeps the window and says closing quits. Its `SetStatus` sets the quick settings' line.
 
 **The desktop entry and AppStream metadata** are in `linux/packaging/` (`dev.hviid.VoxNubis.desktop`,
 `dev.hviid.VoxNubis.metainfo.xml`, both validated): GNOME shows an app's notifications under its desktop entry, and
@@ -1044,8 +1052,7 @@ rather than fetch nothing.
 ### Vox Nubis as a Flatpak
 
 `dev.hviid.VoxNubis` in a Flatpak is the same program as every other build, with nothing left out on purpose: every
-part that reaches outside the window has a portal (AGENTS.md, "Keep a Flatpak possible"); the camera's is the one
-not used yet (below). The manifest is
+part that reaches outside the window has a portal (AGENTS.md, "Keep a Flatpak possible"). The manifest is
 `linux/packaging/flatpak/dev.hviid.VoxNubis.yml`, built as WORKFLOWS.md, "The Flatpak" has it. It is the manifest for
 our own builds and testing; Flathub's rules (2026-11) want the maintainer to write the one submitted there, and
 forbid AI tools for it (ROADMAP.md, "First release").
@@ -1094,16 +1101,18 @@ forbid AI tools for it (ROADMAP.md, "First release").
 - **Starting at login and running in the background:** the Background portal writes the autostart entry
   (`autostart::set_sandboxed`) and gives the leave to run with no window open (`autostart::request_background`).
 - **Screen sharing:** the ScreenCast portal hands over a PipeWire stream, as outside.
+- **The camera:** the sandbox has no `/dev/video*`. The Camera portal asks for it as a call turns the camera on
+  (`media::camera_portal`; GNOME asks once, and Settings, Apps keeps the answer), and hands over a PipeWire remote
+  that shows the cameras alone. The camera menu lists them through PipeWire's device provider on that remote, and
+  the camera is a `pipewiresrc` on it (`fd`, with the chosen camera's `target-object`); the remote stays open while
+  the camera runs. Refused, the call goes on without it and its status says "The camera is not allowed for Vox
+  Nubis: Settings, Apps". `--device=all` would give the camera, and every other device with it.
 - **The network's state:** GLib's network monitor has a portal.
 - **The clock format** (12 or 24 hours) through the Settings portal (`org.gnome.desktop.interface clock-format`,
   read and followed by `util::follow_clock_format`), as the sandbox has no GSettings of the host's; outside it,
   GSettings itself. GTK and libadwaita do not offer it.
 - **The app's files** are under `~/.var/app/dev.hviid.VoxNubis/` (`config`, `data`, `cache`), which Flatpak sets the
   XDG folders to, so a Flatpak and another build keep their accounts apart.
-
-**What is not there yet: the camera.** The sandbox has no `/dev/video*`, and the Camera portal (which hands over a
-PipeWire stream of the camera, as ScreenCast does of the screen) is not used yet, so a video call in the Flatpak has
-no camera and says so (ROADMAP.md, M2). `--device=all` would give the camera, and every other device with it.
 
 ## The Mac
 

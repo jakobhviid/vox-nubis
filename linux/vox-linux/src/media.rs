@@ -21,6 +21,9 @@ pub enum MediaError {
     GStreamer(String),
     #[error("none found")]
     NoCamera,
+    /// The Camera portal refused: the person said no, now or before (Settings, Apps).
+    #[error("not allowed")]
+    CameraNotAllowed,
 }
 
 fn gst_error(error: impl std::fmt::Display) -> MediaError {
@@ -62,6 +65,9 @@ impl DeviceKind {
 
 fn monitor_devices(kind: DeviceKind) -> Result<Vec<gst::Device>, MediaError> {
     init()?;
+    if kind == DeviceKind::Camera && camera_through_portal() {
+        return Ok(portal_cameras());
+    }
     let monitor = gst::DeviceMonitor::new();
     monitor.add_filter(Some(kind.class()), None);
     monitor.start().map_err(gst_error)?;
@@ -131,6 +137,59 @@ pub struct Running {
     pipeline: gst::Pipeline,
     /// How it converts, for the log: the camera's `vapostproc` or `videoconvert`.
     path: &'static str,
+    /// The Camera portal's remote the camera comes from, kept open while it runs (dropped after the pipeline stops).
+    _remote: Option<std::sync::Arc<CameraRemote>>,
+}
+
+/// The Camera portal's PipeWire remote, where a sandbox finds the cameras ([`camera_portal`]).
+pub struct CameraRemote(std::os::fd::OwnedFd);
+
+/// The remote kept once the portal gave it, for listing the cameras (the camera menu) without asking again.
+static CAMERA_REMOTE: std::sync::Mutex<Option<std::os::fd::OwnedFd>> = std::sync::Mutex::new(None);
+
+/// Whether the camera comes through the Camera portal: in a Flatpak, which has no `/dev/video*` and none of
+/// PipeWire's cameras but those the portal hands over (ARCHITECTURE.md, "Vox Nubis as a Flatpak").
+pub fn camera_through_portal() -> bool {
+    crate::autostart::sandboxed()
+}
+
+/// Asks the Camera portal for the cameras: GNOME asks the person the first time, and keeps the answer (Settings,
+/// Apps). Then the PipeWire remote that holds the cameras, for [`camera_from`]. Called as the camera turns on, so the
+/// question comes when the person asked for the camera (PRINCIPLES.md, 6).
+pub async fn camera_portal() -> Result<CameraRemote, MediaError> {
+    use ashpd::desktop::camera::Camera;
+    let portal = Camera::new().await.map_err(gst_error)?;
+    if !portal.is_present().await.unwrap_or(true) {
+        return Err(MediaError::NoCamera);
+    }
+    let request = portal.request_access(Default::default()).await.map_err(gst_error)?;
+    match request.response() {
+        Ok(()) => {}
+        Err(ashpd::Error::Response(_)) => return Err(MediaError::CameraNotAllowed),
+        Err(error) => return Err(gst_error(error)),
+    }
+    let remote = portal.open_pipe_wire_remote(Default::default()).await.map_err(gst_error)?;
+    if let (Ok(kept), Ok(mut slot)) = (remote.try_clone(), CAMERA_REMOTE.lock()) {
+        *slot = Some(kept);
+    }
+    Ok(CameraRemote(remote))
+}
+
+/// The cameras on the portal's remote, by the name they show, once the portal gave one in this run; else none.
+fn portal_cameras() -> Vec<gst::Device> {
+    use std::os::fd::AsRawFd;
+    let Ok(slot) = CAMERA_REMOTE.lock() else { return Vec::new() };
+    let Some(remote) = slot.as_ref() else { return Vec::new() };
+    let Some(provider) = gst::DeviceProviderFactory::by_name("pipewiredeviceprovider") else { return Vec::new() };
+    if provider.has_property("fd") {
+        provider.set_property("fd", remote.as_raw_fd());
+    }
+    if provider.start().is_err() {
+        return Vec::new();
+    }
+    let cameras = provider.devices().into_iter().filter(|device| device.has_classes("Video/Source")).collect();
+    provider.stop();
+    cameras
 }
 
 impl Running {
@@ -181,7 +240,7 @@ pub fn microphone_from(source: Option<&str>, device: Option<&str>) -> Result<(Ru
             .build(),
     );
     pipeline.set_state(gst::State::Playing).map_err(gst_error)?;
-    Ok((Running { pipeline, path: "" }, receiver))
+    Ok((Running { pipeline, path: "", _remote: None }, receiver))
 }
 
 /// The speakers: push 10 ms frames as they come. `sink` replaces the system's speakers (`fakesink` in tests).
@@ -205,7 +264,7 @@ impl Speaker {
         };
         let source = pipeline.by_name("source").and_then(|element| element.downcast::<gst_app::AppSrc>().ok()).ok_or_else(|| MediaError::GStreamer("no source".into()))?;
         pipeline.set_state(gst::State::Playing).map_err(gst_error)?;
-        Ok(Self { _running: Running { pipeline, path: "" }, source, played: 0 })
+        Ok(Self { _running: Running { pipeline, path: "", _remote: None }, source, played: 0 })
     }
 
     pub fn push(&mut self, frame: &[f32]) -> Result<(), MediaError> {
@@ -233,7 +292,7 @@ pub struct CameraFrame {
 /// The camera, scaled to `height` at up to 30 frames a second, as wide as its own shape makes it (`width` by `height`
 /// is what it is asked for first). `source` replaces it (`videotestsrc`).
 pub fn camera(source: Option<&str>, width: u32, height: u32) -> Result<(Running, mpsc::Receiver<CameraFrame>), MediaError> {
-    camera_from(source, None, width, height)
+    camera_from(source, None, None, width, height)
 }
 
 /// The camera by name ([`devices`]), or the system's default.
@@ -242,8 +301,12 @@ pub fn camera(source: Option<&str>, width: u32, height: u32) -> Result<(Running,
 /// where it has them, conversion and scaling pass the picture through untouched; then for any format at that size,
 /// then for anything. Its picture is scaled to `height` with square pixels, so its width follows the camera's shape. What is left to do goes to `vapostproc` (the GPU) where the probe found it working, else to
 /// `videoconvert` and `videoscale`, and to them too when `vapostproc` refuses this camera.
-pub fn camera_from(source: Option<&str>, device: Option<&str>, width: u32, height: u32) -> Result<(Running, mpsc::Receiver<CameraFrame>), MediaError> {
-    capture(source, device, width, height, true)
+///
+/// `remote`, the Camera portal's ([`camera_portal`]), is where the camera is found in a sandbox: the chosen one on
+/// it, or the first. It stays open while the camera runs.
+pub fn camera_from(source: Option<&str>, device: Option<&str>, remote: Option<CameraRemote>, width: u32, height: u32) -> Result<(Running, mpsc::Receiver<CameraFrame>), MediaError> {
+    let remote = remote.map(std::sync::Arc::new);
+    capture(source, device, remote.as_ref(), width, height, true)
 }
 
 /// What the camera is asked for, best first, at the size sent.
@@ -257,30 +320,31 @@ fn camera_preferences(width: u32, height: u32) -> String {
 /// How long a pipeline through `vapostproc` has to give its first picture before the CPU's conversion takes over.
 const POSTPROC_TRIAL: std::time::Duration = std::time::Duration::from_secs(3);
 
-fn capture(source: Option<&str>, device: Option<&str>, width: u32, height: u32, prefer_size: bool) -> Result<(Running, mpsc::Receiver<CameraFrame>), MediaError> {
+fn capture(source: Option<&str>, device: Option<&str>, remote: Option<&std::sync::Arc<CameraRemote>>, width: u32, height: u32, prefer_size: bool) -> Result<(Running, mpsc::Receiver<CameraFrame>), MediaError> {
     init()?;
     let gpu = crate::probe::probe().postproc_works();
     if gpu {
-        match capture_through(source, device, width, height, prefer_size, true) {
+        match capture_through(source, device, remote, width, height, prefer_size, true) {
             Ok(Some(running)) => return Ok(running),
             Ok(None) => {}
             Err(MediaError::NoCamera) => return Err(MediaError::NoCamera),
             Err(_) => {}
         }
     }
-    capture_through(source, device, width, height, prefer_size, false)?.ok_or_else(|| MediaError::GStreamer("no picture".into()))
+    capture_through(source, device, remote, width, height, prefer_size, false)?.ok_or_else(|| MediaError::GStreamer("no picture".into()))
 }
 
 /// The capture through `vapostproc` (`gpu`) or `videoconvert`; through `vapostproc`, `None` when it gave no picture
 /// in its trial.
-fn capture_through(source: Option<&str>, device: Option<&str>, width: u32, height: u32, prefer_size: bool, gpu: bool) -> Result<Option<(Running, mpsc::Receiver<CameraFrame>)>, MediaError> {
+fn capture_through(source: Option<&str>, device: Option<&str>, remote: Option<&std::sync::Arc<CameraRemote>>, width: u32, height: u32, prefer_size: bool, gpu: bool) -> Result<Option<(Running, mpsc::Receiver<CameraFrame>)>, MediaError> {
     let prefer = if prefer_size { format!("capsfilter caps=\"{}\" ! ", camera_preferences(width, height)) } else { String::new() };
     let convert = if gpu { "vapostproc" } else { "videoconvert ! videoscale" };
     // The height is fixed and the pixels square: the scaler gives the width that keeps the picture's own shape.
     let rest = format!("{prefer}videorate ! {convert} ! video/x-raw,format=I420,height={height},pixel-aspect-ratio=1/1,framerate=30/1 ! appsink name=sink sync=false max-buffers=2 drop=true");
-    let pipeline = match source {
-        Some(source) => pipeline(&format!("{source} ! {rest}"))?,
-        None => pipeline_with(DeviceKind::Camera, device, "autovideosrc name=camera", &rest, true)?,
+    let pipeline = match (source, remote) {
+        (Some(source), _) => pipeline(&format!("{source} ! {rest}"))?,
+        (None, Some(remote)) => portal_pipeline(remote, device, &rest)?,
+        (None, None) => pipeline_with(DeviceKind::Camera, device, "autovideosrc name=camera", &rest, true)?,
     };
     if source.is_none() && test_picture_instead(&pipeline)? {
         return Err(MediaError::NoCamera);
@@ -302,7 +366,7 @@ fn capture_through(source: Option<&str>, device: Option<&str>, width: u32, heigh
             })
             .build(),
     );
-    let running = Running { pipeline, path: if gpu { "vapostproc" } else { "videoconvert" } };
+    let running = Running { pipeline, path: if gpu { "vapostproc" } else { "videoconvert" }, _remote: remote.cloned() };
     running.pipeline.set_state(gst::State::Playing).map_err(gst_error)?;
     if gpu {
         // An error before the first picture (a format the GPU's converter does not take) hands over to the CPU.
@@ -339,9 +403,26 @@ fn packed_i420(buffer: &gst::BufferRef, info: &gst_video::VideoInfo) -> Option<C
     Some(CameraFrame { width, height, data })
 }
 
+/// The camera on the Camera portal's remote: the one chosen by name where it is there, else the first PipeWire finds
+/// (`pipewiresrc` with no target).
+fn portal_pipeline(remote: &CameraRemote, device: Option<&str>, rest: &str) -> Result<gst::Pipeline, MediaError> {
+    use std::os::fd::AsRawFd;
+    let chosen = device.and_then(|name| portal_cameras().into_iter().find(|camera| camera.display_name() == name)).and_then(|camera| camera.create_element(None).ok());
+    let element = match chosen {
+        Some(element) => element,
+        None => gst::ElementFactory::make("pipewiresrc").build().map_err(gst_error)?,
+    };
+    element.set_property("fd", remote.0.as_raw_fd());
+    let pipeline = gst::Pipeline::new();
+    let bin = gst::parse::bin_from_description(rest, true).map_err(gst_error)?;
+    pipeline.add_many([&element, bin.upcast_ref()]).map_err(gst_error)?;
+    element.link(&bin).map_err(gst_error)?;
+    Ok(pipeline)
+}
+
 /// Whether `autovideosrc` (named `camera`) found no camera and fell back to its test picture, which would be sent
-/// to everyone as the person's camera. It chooses when it gets ready. A Flatpak, which sees no camera without the
-/// Camera portal, always gets the test picture.
+/// to everyone as the person's camera. It chooses when it gets ready. In a Flatpak the camera comes through the
+/// Camera portal instead ([`camera_portal`]).
 fn test_picture_instead(pipeline: &gst::Pipeline) -> Result<bool, MediaError> {
     let Some(camera) = pipeline.by_name("camera").and_then(|element| element.downcast::<gst::Bin>().ok()) else { return Ok(false) };
     pipeline.set_state(gst::State::Ready).map_err(gst_error)?;
@@ -403,7 +484,7 @@ pub fn screen_frames(share: &ScreenShare, width: u32, height: u32) -> Result<(Ru
     use std::os::fd::AsRawFd;
     let fd = share.fd.as_raw_fd();
     // The screen comes at its own size, and is scaled here: asked for the call's size, a compositor could crop it.
-    capture(Some(&format!("pipewiresrc fd={fd} path={} do-timestamp=true keepalive-time=1000", share.node)), None, width, height, false)
+    capture(Some(&format!("pipewiresrc fd={fd} path={} do-timestamp=true keepalive-time=1000", share.node)), None, None, width, height, false)
 }
 
 #[cfg(test)]

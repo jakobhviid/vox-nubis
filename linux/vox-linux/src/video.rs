@@ -161,9 +161,12 @@ impl GstDecoder {
         let (caps, parser) = encoded_caps(self.codec, size);
         let source = gst_app::AppSrc::builder().caps(&caps).format(gst::Format::Time).is_live(true).build();
         let decoder = gst::ElementFactory::make(&self.element).build().map_err(|e| error(&e))?;
-        // dav1d holds frames back for its threads unless told not to.
+        // dav1d holds frames back for its threads unless told not to, and FFmpeg's decoders do with frame threads.
         if decoder.find_property("max-frame-delay").is_some() {
             decoder.set_property_from_str("max-frame-delay", "1");
+        }
+        if decoder.find_property("thread-type").is_some() {
+            decoder.set_property_from_str("thread-type", "slice");
         }
         let mut chain: Vec<gst::Element> = vec![source.clone().upcast()];
         if let Some(parser) = parser.filter(|parser| gst::ElementFactory::find(parser).is_some()) {

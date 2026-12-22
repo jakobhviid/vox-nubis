@@ -58,7 +58,10 @@ DESIGN.md, "The GNOME interface", has the look; this is the behaviour.
   it, and the account keeps it. When a signed-in server's certificate is refused (it changed, "Certificate
   Changed"), connecting stops and the same dialog asks; trusted, it replaces the one trusted for that host and
   everything connects again, and cancelled, Vox Nubis stays unconnected and does not ask about that certificate
-  again until it starts again. Preferences lists the trusted certificates (host, subject, expiry, fingerprint),
+  again until it starts again. Client Push or the High Performance Backend on another host, with a certificate the
+  system does not trust, is asked about the same way, the dialog saying what the host is used for ("Used For");
+  trusted, Client Push connects again at once, or the call is joined again; cancelled, updates come by polling, or
+  the call is not joined, and a toast says the host is not used. Preferences lists the trusted certificates (host, subject, expiry, fingerprint),
   each with Remove.
 - **A revoked sign-in:** when the server refuses the app password, every loop stops and sign-in shows.
 - **The open conversation closes** (back to the empty view) when the list no longer has it: deleted, left, or
@@ -181,8 +184,10 @@ DESIGN.md, "The GNOME interface", has the look; this is the behaviour.
 - **Calls** open in a window of their own, its header counting the call's length from the first connection, with the
   microphone on (and the camera, for a video call). Noise
   suppression is as chosen in Preferences. One call at a time: starting or joining another conversation's call hangs
-  up the one this client is in. The camera runs only while it is on; with no camera (always, in a Flatpak, until
-  the Camera portal is used) the window says "No camera" and sends none. Where the server asks for recording consent,
+  up the one this client is in. The camera runs only while it is on; with no camera the window says "No camera"
+  and sends none. In a Flatpak the Camera portal asks for the camera the first time it turns on (GNOME asks once);
+  refused, the window says "The camera is not allowed for Vox Nubis: Settings, Apps" and the call goes on without
+  it. Where the server asks for recording consent,
   the window first asks "This call may be recorded" (Agree and Join, or Cancel, which closes it). The camera can be
   turned on in a call started as audio (the call publishes video, sent only while the camera is on). Muting,
   turning the camera on or off, or raising the hand while joining holds once the call is up. A camera that cannot start turns its button
@@ -432,10 +437,17 @@ timeline has not.
 
 ### Choosing people
 
+- What can be found: users; groups and email addresses (where the server has `invite-groups-and-mails`); teams
+  (`circles-support`); users of other servers by cloud id (`federation-v1`, with federation and its outgoing
+  invitations turned on); and phone numbers, where this account may dial out (`sip-support-dialout`, with SIP and
+  dial-out turned on and the account allowed SIP): a search that reads as a phone number (at least three digits, and
+  else spaces, dashes, dots, brackets and a leading `+`) is offered as one after the server's answer, and Talk puts it
+  in its standard form.
 - A search is sent as typed; an answer to a search replaced since is dropped, never shown.
 - The answers are shown once each (by kind and id: a user and a group of the same id are both shown), without the
   account itself, those already in the conversation, or what is already chosen; taking a choice back offers it again.
-- Exactly one user chosen is a one-to-one; anything else is a group conversation. Its name, unless one is given, is
+- Exactly one user chosen is a one-to-one; anything else (a user of another server or a phone number alone
+  included) is a group conversation. Its name, unless one is given, is
   the chosen names joined by commas, at most 255 characters, cut where a name ends.
 - Joining an open conversation makes the account a participant for good.
 
@@ -520,9 +532,9 @@ timeline has not.
   status (Online, Away, Busy, Do Not Disturb, Invisible), Preferences… and Quit Vox Nubis; a double click opens the
   window. Preferences, Appearance, Top Bar Icon: Show in Top Bar (`trayShow`, on) and Colour (`trayColour`, off).
 - In a Flatpak, running with no window open needs the Background portal's leave, asked when the app starts and when
-  the window is closed: GNOME asks once, and lists the app among the background apps in its quick settings ("Waiting
-  for messages and calls"). Refused, Run in Background and Start at Login turn off, the window shows again, and a
-  toast says closing it quits.
+  the window is closed, before it hides: GNOME gives it without asking (Settings, Apps, Run in Background takes it
+  away), and lists the app among the background apps in its quick settings ("Waiting for messages and calls").
+  Refused, Run in Background and Start at Login turn off, the window stays, and a toast says closing it quits.
 
 ### Starting at login
 

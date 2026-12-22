@@ -407,7 +407,15 @@ impl CallWindow {
             if let Ok(mut lines) = CALL_VIDEO.lock() {
                 lines.clear();
             }
-            let (call, mut events) = Call::start(client, &token, options).await.map_err(|error| error.to_string())?;
+            // A certificate refused (the HPB's, on another host) comes back to be asked about.
+            let refused = |error: vox_call::call::CallError| {
+                let certificate = match &error {
+                    vox_call::call::CallError::Api(api) => api.untrusted_certificate().cloned(),
+                    _ => None,
+                };
+                (error.to_string(), certificate)
+            };
+            let (call, mut events) = Call::start(client, &token, options).await.map_err(refused)?;
             if !video {
                 call.set_camera(false);
             }
@@ -418,7 +426,7 @@ impl CallWindow {
                     }
                 }
             });
-            Ok::<_, String>(Arc::new(call))
+            Ok::<_, (String, Option<vox_core::talk_api::PresentedCertificate>)>(Arc::new(call))
         }, glib::clone!(
             #[weak]
             parent,
@@ -448,12 +456,20 @@ impl CallWindow {
                     this.action("end-for-everyone").set_enabled(true);
                     this.start_media(call, &parent);
                 }
-                Err(error) => {
+                Err((error, certificate)) => {
                     if this.open.get() {
                         this.status.set_label(&format!("Could not join: {error}"));
                         this.title.set_subtitle("Could not join");
                     }
                     parent.call_failed(generation);
+                    // The High Performance Backend on another host, with a certificate the system does not trust:
+                    // asked about, and once trusted the call is joined again.
+                    if let Some(certificate) = certificate {
+                        let token = this.token.clone();
+                        crate::certificates::refused_elsewhere(&parent, &certificate, "The High Performance Backend (calls)", move |window| {
+                            window.join_call(&token, video);
+                        });
+                    }
                 }
             }
         ));
@@ -1017,7 +1033,13 @@ impl CallWindow {
                     if capture.is_none() {
                         let device = camera_device.lock().ok().and_then(|device| device.clone());
                         glib::g_info!("vox-nubis", "camera: starting {}", device.as_deref().unwrap_or("the system's default"));
-                        match vox_linux::media::camera_from(source.as_deref(), device.as_deref(), 640, 360) {
+                        // In a Flatpak the camera comes through the Camera portal, asked as the camera turns on
+                        // (GNOME asks the person once).
+                        let remote = match source.is_none() && vox_linux::media::camera_through_portal() {
+                            true => runtime.block_on(vox_linux::media::camera_portal()).map(Some),
+                            false => Ok(None),
+                        };
+                        match remote.and_then(|remote| vox_linux::media::camera_from(source.as_deref(), device.as_deref(), remote, 640, 360)) {
                             Ok(camera) => capture = Some(camera),
                             Err(error) => {
                                 // Off until the person turns it on again, or chooses another.
@@ -1065,7 +1087,12 @@ impl CallWindow {
                 // No camera after all: plain words in the window, and the button turns off rather than looking
                 // switched on; another camera can be chosen, or it can be tried again.
                 let no_camera = problem.starts_with("No camera");
-                this.status.set_label(if no_camera { "No camera found" } else { &problem });
+                let not_allowed = problem.ends_with(&vox_linux::media::MediaError::CameraNotAllowed.to_string());
+                this.status.set_label(match (no_camera, not_allowed) {
+                    (true, true) => "The camera is not allowed for Vox Nubis: Settings, Apps",
+                    (true, false) => "No camera found",
+                    _ => &problem,
+                });
                 if no_camera {
                     if let Some(camera) = this.camera_button.borrow().as_ref() {
                         camera.set_active(false);

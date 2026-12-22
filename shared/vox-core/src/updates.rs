@@ -21,12 +21,18 @@
 //! [`Schedule`] is these rules as a pure state machine. [`Updates`] drives it with a [`PushListener`] and the clock:
 //! the app calls [`Updates::next`] in a loop and fetches what it asks for, and says through [`Network`] whether the
 //! network is up.
+//!
+//! **A push server whose certificate the system does not trust** (on another host than the server, with a
+//! certificate of its own) is refused like any other host's: the refused certificate is offered through
+//! [`Updates::untrusted_certificate`], once per certificate, for the app to ask about, and polling goes on
+//! meanwhile. Trusted, [`Network::connect_again`] connects at once rather than after the backoff.
 
 use std::time::{Duration, Instant};
 use talk_api::capabilities::Capabilities;
+use std::sync::Arc;
 use talk_api::push::{ListenerEvent, PushEvent, PushListener};
-use talk_api::Client;
-use tokio::sync::watch;
+use talk_api::{Client, PresentedCertificate};
+use tokio::sync::{watch, Notify};
 
 /// How often to fetch the conversation list, and the notifications without Client Push.
 pub const POLL_INTERVAL: Duration = Duration::from_secs(30);
@@ -164,13 +170,22 @@ impl Schedule {
     }
 }
 
-/// Tells [`Updates`] whether the network is up (from the platform's network monitor). Cheap to clone.
+/// Tells [`Updates`] whether the network is up (from the platform's network monitor), and when to connect Client
+/// Push again at once. Cheap to clone.
 #[derive(Clone, Debug)]
-pub struct Network(watch::Sender<bool>);
+pub struct Network {
+    online: watch::Sender<bool>,
+    again: Arc<Notify>,
+}
 
 impl Network {
     pub fn set_online(&self, online: bool) {
-        self.0.send_if_modified(|current| std::mem::replace(current, online) != online);
+        self.online.send_if_modified(|current| std::mem::replace(current, online) != online);
+    }
+
+    /// Connects Client Push again now, without waiting out its backoff: its certificate was just trusted.
+    pub fn connect_again(&self) {
+        self.again.notify_one();
     }
 }
 
@@ -183,6 +198,8 @@ pub struct Updates {
     network_sender: Network,
     /// Whoever reported the network has gone: the network is taken as up from then on.
     network_gone: bool,
+    /// The certificate the push server presented and the system refused, until it connects.
+    untrusted: watch::Sender<Option<PresentedCertificate>>,
 }
 
 impl Updates {
@@ -193,9 +210,26 @@ impl Updates {
             schedule: Schedule::new(now()),
             listener: PushListener::new(client, capabilities),
             network,
-            network_sender: Network(sender),
+            network_sender: Network { online: sender, again: Arc::new(Notify::new()) },
             network_gone: false,
+            untrusted: watch::channel(None).0,
         }
+    }
+
+    /// The push server's certificate while the system refuses it, to ask the person about ([module docs](self)):
+    /// it changes when another certificate is refused and back to `None` once Client Push connects.
+    pub fn untrusted_certificate(&self) -> watch::Receiver<Option<PresentedCertificate>> {
+        self.untrusted.subscribe()
+    }
+
+    fn refused(&self, certificate: Option<&PresentedCertificate>) {
+        self.untrusted.send_if_modified(|current| {
+            let changed = current.as_ref().map(|known| &known.sha256) != certificate.map(|presented| &presented.sha256);
+            if changed {
+                *current = certificate.cloned();
+            }
+            changed
+        });
     }
 
     /// Whether the server has Client Push at all.
@@ -228,8 +262,10 @@ impl Updates {
                 }
             };
             let network = &mut self.network;
+            let again = self.network_sender.again.clone();
             let woke = tokio::select! {
                 _ = tokio::time::sleep_until(deadline) => Woke::Timer,
+                _ = again.notified() => Woke::Again,
                 changed = network.changed(), if !self.network_gone => match changed {
                     Ok(()) => Woke::Network(Some(*network.borrow_and_update())),
                     Err(_) => Woke::Network(None),
@@ -238,6 +274,12 @@ impl Updates {
             };
             let fetch = match woke {
                 Woke::Timer => Fetch::NOTHING,
+                Woke::Again => {
+                    if let Some(listener) = self.listener.as_mut() {
+                        listener.retry_now();
+                    }
+                    Fetch::NOTHING
+                }
                 Woke::Network(Some(online)) => {
                     if online {
                         if let Some(listener) = self.listener.as_mut() {
@@ -250,9 +292,17 @@ impl Updates {
                     self.network_gone = true;
                     self.schedule.set_online(true, now())
                 }
-                Woke::Push(ListenerEvent::Connected) => self.schedule.push_connected(now()),
+                Woke::Push(ListenerEvent::Connected) => {
+                    self.refused(None);
+                    self.schedule.push_connected(now())
+                }
                 Woke::Push(ListenerEvent::Event(event)) => self.schedule.push_event(&event, now()),
-                Woke::Push(ListenerEvent::Lost { .. }) => self.schedule.push_lost(now()),
+                Woke::Push(ListenerEvent::Lost { error, .. }) => {
+                    if let Some(certificate) = error.untrusted_certificate() {
+                        self.refused(Some(certificate));
+                    }
+                    self.schedule.push_lost(now())
+                }
             };
             if fetch.any() {
                 return fetch;
@@ -264,6 +314,8 @@ impl Updates {
 /// What ended a wait in [`Updates::next`].
 enum Woke {
     Timer,
+    /// Connect Client Push again now ([`Network::connect_again`]).
+    Again,
     /// The network went up or down; `None` when nobody reports it any more.
     Network(Option<bool>),
     Push(ListenerEvent),
@@ -338,6 +390,49 @@ mod tests {
         let client = Client::new("https://cloud.example.com", "test").unwrap();
         let server = talk_api::capabilities::ServerVersion { major: 35, minor: 0, micro: 0, string: "35.0.0".into() };
         (client, Capabilities { server, talk: None, reference_api: false, push: None })
+    }
+
+    fn presented(host: &str, sha256: &str) -> PresentedCertificate {
+        PresentedCertificate {
+            host: host.into(),
+            subject: format!("CN={host}"),
+            issuer: format!("CN={host}"),
+            not_before: 0,
+            not_after: 0,
+            names: vec![host.into()],
+            sha256: sha256.into(),
+            problem: Some("self-signed".into()),
+            trusted_before: None,
+        }
+    }
+
+    #[test]
+    fn a_refused_push_certificate_is_offered_once_until_it_connects() {
+        let (client, capabilities) = client_without_push();
+        let updates = Updates::new(client, &capabilities);
+        let mut untrusted = updates.untrusted_certificate();
+        assert_eq!(*untrusted.borrow_and_update(), None);
+        let push = presented("push.example.com", "aa");
+        updates.refused(Some(&push));
+        assert!(untrusted.has_changed().unwrap());
+        assert_eq!(untrusted.borrow_and_update().as_ref().map(|certificate| certificate.host.as_str()), Some("push.example.com"));
+        updates.refused(Some(&push));
+        assert!(!untrusted.has_changed().unwrap(), "each retry of the same certificate asks nothing more");
+        updates.refused(Some(&presented("push.example.com", "bb")));
+        assert!(untrusted.has_changed().unwrap(), "another certificate is asked about");
+        untrusted.borrow_and_update();
+        updates.refused(None);
+        assert_eq!(*untrusted.borrow_and_update(), None, "connected");
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn connecting_again_wakes_the_wait_without_a_fetch() {
+        let (client, capabilities) = client_without_push();
+        let mut updates = Updates::new(client, &capabilities);
+        updates.network().connect_again();
+        let started = tokio::time::Instant::now();
+        assert_eq!(updates.next().await, Fetch::BOTH);
+        assert_eq!(started.elapsed(), POLL_INTERVAL, "nothing fetched for it: the timer's fetch comes as before");
     }
 
     #[tokio::test(start_paused = true)]

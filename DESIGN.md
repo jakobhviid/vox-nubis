@@ -297,8 +297,9 @@ a page with a back button.
 ### The people picker
 
 A search entry that asks the server as one types (after a quarter of a second's pause), its results as a boxed list
-of rows: the avatar (a user's picture, or an icon for a group, a team or an address), the name, and a line under it
-(a user's id, or Group, Team, Email). What is chosen shows as chips above the results (a small avatar, the name, a
+of rows: the avatar (a user's picture, or an icon for a group, a team, an address, a user of another server or a
+phone number), the name, and a line under it (a user's id, or Group, Team, Email, the cloud id, Phone number). The
+search's placeholder names what it finds ("Search people, groups or email addresses", "... or phone numbers"). What is chosen shows as chips above the results (a small avatar, the name, a
 button to take it back). It is keyboard first: Down goes into the results and Up from the first back to the search,
 Enter picks (in the search, the first result), Backspace in the empty search takes the last chip back, and Enter in
 the empty search is the page's main action. The same widget (`people_picker.rs`) adds participants on the details panel's
@@ -320,9 +321,11 @@ Add People page, where a pick is added at once and said in a toast, and no sugge
 
 What a drag carries (ROADMAP.md, "Drag and drop", lists each case and whether it is checked):
 
-- **On the open conversation:** files are sent (pictures made smaller where that is on); a link or text goes into the
-  composer, never as a file; a picture dragged as image data, with no file, is sent as a picture. Text dropped on the
-  composer lands where it is dropped.
+- **On the open conversation:** files are sent, several at once as one dropped (pictures made smaller where that is
+  on); a link or text goes into the composer, never as a file; a picture dragged as image data, with no file, is
+  sent as a picture, and so is a picture from a browser, which offers its address and the picture both (the picture
+  wins over a file list with no file on this computer in it). Text dropped on the composer lands where it is
+  dropped.
 - **On a conversation's row:** the same, opening that conversation first; a file or picture from a timeline is
   shared there (from the account's files, as Talk has no forwarding); a message is posted there as "Forwarded from
   Name:" with its text quoted; a toast says where it went. A row dragged onto another, in Manual order, moves; only

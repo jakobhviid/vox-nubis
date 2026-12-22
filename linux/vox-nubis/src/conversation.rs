@@ -1003,8 +1003,8 @@ impl ConversationView {
         // Dropped on the conversation (ROADMAP.md, "Drag and drop"): files are sent; a link, or text, goes into the
         // composer, never as a file; a picture dragged as image data (no file) is sent as a picture. Text dropped on
         // the composer itself is GTK's text view's to insert where it lands.
-        let drop = gtk::DropTarget::new(glib::Type::INVALID, gdk::DragAction::COPY);
-        drop.set_types(&[gdk::FileList::static_type(), gdk::Texture::static_type(), glib::Type::STRING]);
+        let formats = gdk::ContentFormatsBuilder::new().add_type(gdk::FileList::static_type()).add_type(gdk::Texture::static_type()).add_type(glib::Type::STRING).build();
+        let drop = gtk::DropTargetAsync::new(Some(formats), gdk::DragAction::COPY);
         // A file, picture or message dragged out of this timeline and let go over it again is not sent again: the
         // app's own drags carry their type, and are only taken by another conversation's row.
         drop.connect_accept(|_, drop| {
@@ -1016,7 +1016,17 @@ impl ConversationView {
             self,
             #[upgrade_or]
             false,
-            move |_, value, _, _| this.take_drop(value)
+            move |_, drop, _, _| {
+                let (this, drop) = (this.clone(), drop.clone());
+                glib::spawn_future_local(async move {
+                    let taken = match read_drop(&drop).await {
+                        Some(value) => this.take_drop(&value),
+                        None => false,
+                    };
+                    drop.finish(if taken { gdk::DragAction::COPY } else { gdk::DragAction::empty() });
+                });
+                true
+            }
         ));
         self.root.add_controller(drop);
     }
@@ -2769,6 +2779,36 @@ struct Brought {
     files: Vec<(std::path::PathBuf, bool)>,
     text: Vec<String>,
     failed: bool,
+}
+
+/// What a drop from another app holds, as a value `ConversationView::take_drop` takes (on the conversation and on
+/// its row): files where it names files on this machine; the picture where a browser drags an image, which comes as
+/// its web address and as image data both, so it is sent as a picture rather than inserted as a link; else the
+/// addresses (a dragged link), the picture, or text. `None` when nothing could be read.
+pub async fn read_drop(drop: &gdk::Drop) -> Option<glib::Value> {
+    let formats = drop.formats();
+    let mut links = None;
+    if formats.contains_type(gdk::FileList::static_type()) {
+        if let Ok(value) = drop.read_value_future(gdk::FileList::static_type(), glib::Priority::DEFAULT).await {
+            let local = value.get::<gdk::FileList>().is_ok_and(|files| files.files().iter().any(|file| file.path().is_some()));
+            if local {
+                return Some(value);
+            }
+            links = Some(value);
+        }
+    }
+    if formats.contains_type(gdk::Texture::static_type()) {
+        if let Ok(value) = drop.read_value_future(gdk::Texture::static_type(), glib::Priority::DEFAULT).await {
+            return Some(value);
+        }
+    }
+    if links.is_some() {
+        return links;
+    }
+    if formats.contains_type(glib::Type::STRING) {
+        return drop.read_value_future(glib::Type::STRING, glib::Priority::DEFAULT).await.ok();
+    }
+    None
 }
 
 /// Files' (Nautilus's) list of copied or cut files: `copy` or `cut`, then a URI per line.

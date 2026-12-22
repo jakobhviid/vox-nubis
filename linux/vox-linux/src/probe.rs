@@ -99,7 +99,8 @@ pub fn candidates(codec: Codec, direction: Direction) -> &'static [(&'static str
         // Not SVT-AV1: its GStreamer element hangs in low delay with constant bit rate (GStreamer 1.28, SVT-AV1
         // 3.1), and holds frames back otherwise.
         (Codec::Av1, Direction::Encode) => &[("vaav1lpenc", VaLowPower), ("vaav1enc", Va), ("nvav1enc", NvCodec), ("av1enc", Software), ("rav1enc", Software)],
-        (Codec::H264, Direction::Decode) => &[("vah264dec", Va), ("nvh264dec", NvCodec), ("openh264dec", Software)],
+        // FFmpeg's decoder where there is no OpenH264: the Flatpak's runtime has it (its codecs-extra extension).
+        (Codec::H264, Direction::Decode) => &[("vah264dec", Va), ("nvh264dec", NvCodec), ("openh264dec", Software), ("avdec_h264", Software)],
         (Codec::H264, Direction::Encode) => &[("vah264lpenc", VaLowPower), ("vah264enc", Va), ("nvh264enc", NvCodec), ("openh264enc", Software)],
     }
 }

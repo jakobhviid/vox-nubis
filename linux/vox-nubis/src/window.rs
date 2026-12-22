@@ -178,7 +178,7 @@ impl Window {
         this.set_background(settings.run_in_background);
         crate::tray::start(&this);
         if settings.run_in_background && vox_linux::autostart::sandboxed() {
-            this.ask_to_run_in_background();
+            this.ask_to_run_in_background(|_| {});
         }
         // The entry follows the program, should it have moved since it was written.
         if settings.start_at_login && !vox_linux::autostart::sandboxed() {
@@ -210,6 +210,15 @@ impl Window {
                 }
                 let _ = this.store.save_settings(&settings);
                 // Running in the background, closing hides the window; the app stays for notifications and calls.
+                // In a Flatpak the Background portal is asked first, as the portal stops a sandboxed app without
+                // leave the moment its last window hides: refused, the window stays and says closing quits.
+                if settings.run_in_background && vox_linux::autostart::sandboxed() {
+                    this.ask_to_run_in_background(|this| {
+                        this.window.set_visible(false);
+                        this.closed_into_background();
+                    });
+                    return glib::Propagation::Stop;
+                }
                 if settings.run_in_background {
                     window.set_visible(false);
                     this.closed_into_background();
@@ -942,9 +951,6 @@ impl Window {
             *self.suspended.borrow_mut() = Some(token);
         }
         if vox_linux::autostart::sandboxed() {
-            // Asked again, as Run in Background may have been turned on since the start: the portal answers at once
-            // what was answered before.
-            self.ask_to_run_in_background();
             tasks::runtime().spawn(vox_linux::autostart::background_status("Waiting for messages and calls"));
         }
         let mut settings = self.store.settings();
@@ -966,14 +972,19 @@ impl Window {
         app.send_notification(Some("running-in-background"), &notification);
     }
 
-    /// In a Flatpak, asks the Background portal for leave to run with the window closed. Refused, closing the
-    /// window quits, and a toast in the window, shown again if it was closed, says so.
-    fn ask_to_run_in_background(self: &Rc<Self>) {
+    /// In a Flatpak, asks the Background portal for leave to run with the window closed, at the start and at each
+    /// close (the portal answers at once what was answered before, and the person may have changed it in Settings,
+    /// Apps since); `allowed` runs once it is given. Refused, closing the window quits, and a toast in the window,
+    /// shown again if it was hidden, says so.
+    fn ask_to_run_in_background(self: &Rc<Self>, allowed: impl FnOnce(&Rc<Self>) + 'static) {
         let start_at_login = self.store.settings().start_at_login;
         tasks::run(vox_linux::autostart::request_background(start_at_login), glib::clone!(
             #[weak(rename_to = this)]
             self,
             move |result| {
+                if result.is_ok() {
+                    allowed(&this);
+                }
                 if let Err(error) = result {
                     let mut settings = this.store.settings();
                     settings.run_in_background = false;
@@ -1251,6 +1262,19 @@ impl Window {
         let network = updates.network();
         let monitor = gio::NetworkMonitor::default();
         network.set_online(monitor.is_network_available());
+        // A push server on another host whose certificate the system does not trust: asked about as the server's is,
+        // and connected at once once trusted (ARCHITECTURE.md, "Certificates"). Ends with the updates.
+        let mut untrusted = updates.untrusted_certificate();
+        let window = Rc::downgrade(self);
+        let again = network.clone();
+        glib::spawn_future_local(async move {
+            while untrusted.changed().await.is_ok() {
+                let Some(certificate) = untrusted.borrow_and_update().clone() else { continue };
+                let Some(this) = window.upgrade() else { break };
+                let again = again.clone();
+                crate::certificates::refused_elsewhere(&this, &certificate, "Client Push (updates as they happen)", move |_| again.connect_again());
+            }
+        });
         let watching = monitor.connect_network_changed(move |_, available| network.set_online(available));
         let (sender, mut receiver) = tokio::sync::mpsc::channel(1);
         tasks::runtime().spawn(async move {
@@ -1771,16 +1795,14 @@ impl Window {
             }
             return if self.pass_on(&text, token) { DragAction::COPY } else { DragAction::empty() };
         }
-        for kind in [gtk::gdk::FileList::static_type(), gtk::gdk::Texture::static_type(), glib::Type::STRING] {
-            if !formats.contains_type(kind) {
-                continue;
-            }
-            let Ok(value) = drop.read_value_future(kind, glib::Priority::DEFAULT).await else { continue };
-            self.open_conversation(token);
-            let taken = self.open_view().is_some_and(|view| view.take_drop(&value));
-            return if taken { DragAction::COPY } else { DragAction::empty() };
+        let Some(value) = crate::conversation::read_drop(drop).await else { return DragAction::empty() };
+        self.open_conversation(token);
+        let taken = self.open_view().is_some_and(|view| view.take_drop(&value));
+        if taken {
+            DragAction::COPY
+        } else {
+            DragAction::empty()
         }
-        DragAction::empty()
     }
 
     /// A file or a message from a timeline passed on to another conversation (`message::passed`): the file shared

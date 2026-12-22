@@ -91,9 +91,9 @@ pub async fn set_sandboxed(enabled: bool) -> Result<(), String> {
     Ok(())
 }
 
-/// Asks the Background portal, in a Flatpak, to let the app run with no window open: GNOME's portal asks the person
-/// once, lists the app among the background apps in its quick settings, and stops a sandboxed app that runs windowless
-/// without leave. The autostart entry is kept as `start_at_login` says. An error when running in the background was
+/// Asks the Background portal, in a Flatpak, to let the app run with no window open: GNOME's portal gives it without
+/// asking (Settings, Apps takes it away), lists the app among the background apps in its quick settings, and stops a
+/// sandboxed app that runs windowless without leave, at once, so ask before the window hides. The autostart entry is kept as `start_at_login` says. An error when running in the background was
 /// refused.
 pub async fn request_background(start_at_login: bool) -> Result<(), String> {
     use ashpd::desktop::background::Background;
