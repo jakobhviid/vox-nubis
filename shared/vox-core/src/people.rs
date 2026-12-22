@@ -5,10 +5,14 @@
 //! is dropped, so a slow answer never overwrites a newer one. An answer is cut down to what can be added: each person,
 //! group, team or address once (a user and a group may share an id, `admin`, and are both kept), nothing of a source
 //! the apps do not know, nothing hidden (the account itself, those already in the conversation), and, among the
-//! results, nothing already chosen. Taking a choice back offers it among the results again.
+//! results, nothing already chosen. Taking a choice back offers it among the results again. Where the server lets the
+//! account add phone numbers ([`Picker::offer_phone_numbers`]), a search that reads as one (digits, with spaces,
+//! dashes, dots, brackets and a leading `+`) is offered as a phone number after the answer; the autocomplete knows
+//! none, and Talk puts the number in its standard form.
 //!
 //! **What a choice makes** ([`Plan`]): exactly one user is a one-to-one with them, which Talk answers with the one that
-//! exists, if there is one; anything else (several, or a group, a team or an email address) is a group conversation,
+//! exists, if there is one; anything else (several, or a group, a team, an email address, a user of another server or
+//! a phone number) is a group conversation,
 //! made and then each of them added. Its name is the person's, or else the chosen names joined by commas
 //! ([`group_name`]), at most 255 characters, as Talk allows.
 //!
@@ -58,13 +62,30 @@ impl Person {
                 }
                 if name == suggestion.id { "Email".into() } else { format!("Email · {}", suggestion.id) }
             }
-            ParticipantSource::FederatedUsers | ParticipantSource::Phones => suggestion.id.clone(),
+            ParticipantSource::FederatedUsers => suggestion.id.clone(),
+            ParticipantSource::Phones => "Phone number".into(),
         };
         Some(Person { source, id: suggestion.id, name, status: suggestion.status, detail })
     }
 
+    /// A phone number as typed, or `None` where `term` does not read as one: at least three digits, and else only
+    /// spaces, dashes, dots, brackets and a leading `+` ([module docs](self)).
+    pub fn phone_number(term: &str) -> Option<Self> {
+        let term = term.trim();
+        let digits = term.chars().filter(char::is_ascii_digit).count();
+        let rest = term.strip_prefix('+').unwrap_or(term);
+        let readable = rest.chars().all(|c| c.is_ascii_digit() || matches!(c, ' ' | '-' | '.' | '(' | ')' | '/'));
+        (digits >= 3 && readable).then(|| Person {
+            source: ParticipantSource::Phones,
+            id: term.to_string(),
+            name: term.to_string(),
+            status: None,
+            detail: "Phone number".into(),
+        })
+    }
+
     /// The line under the name: a user's id (or what else tells them apart), "Group", "Team", "Email" with the
-    /// address where the name is not the address, a federated user's cloud id.
+    /// address where the name is not the address, a federated user's cloud id, "Phone number".
     pub fn detail(&self) -> &str {
         &self.detail
     }
@@ -94,11 +115,20 @@ pub struct Picker {
     selected: Vec<Person>,
     hidden: HashSet<(ParticipantSource, String)>,
     searches: u64,
+    /// Whether a search that reads as a phone number is offered as one.
+    phones: bool,
+    /// The newest search's term.
+    term: String,
 }
 
 impl Picker {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// Offers a search that reads as a phone number as one ([module docs](self)).
+    pub fn offer_phone_numbers(&mut self) {
+        self.phones = true;
     }
 
     /// Never offers this one again: the account itself, or someone already in the conversation.
@@ -110,7 +140,8 @@ impl Picker {
     /// A new search, replacing any before it: their answers are dropped from now on.
     pub fn search(&mut self, term: &str) -> Search {
         self.searches += 1;
-        Search { number: self.searches, term: term.trim().to_string() }
+        self.term = term.trim().to_string();
+        Search { number: self.searches, term: self.term.clone() }
     }
 
     /// Whether search `number` is the newest, so its answer (or its failure) still counts.
@@ -127,6 +158,7 @@ impl Picker {
         self.found = suggestions
             .into_iter()
             .filter_map(Person::from_suggestion)
+            .chain(self.phones.then(|| Person::phone_number(&self.term)).flatten())
             .filter(|person| !self.hidden.contains(&(person.source, person.id.clone())))
             .filter(|person| seen.insert((person.source, person.id.clone())))
             .collect();
@@ -136,6 +168,7 @@ impl Picker {
     /// Forgets the last answer (the search was emptied, and nothing is to be suggested).
     pub fn clear_results(&mut self) {
         self.searches += 1;
+        self.term.clear();
         self.found.clear();
     }
 
@@ -325,6 +358,40 @@ mod tests {
         assert!(picker.answer(search.number, answer));
         assert_eq!(names(&picker.results()), ["users:bob", "groups:admin", "users:admin", "emails:leon@example.com"]);
         assert_eq!(picker.results()[0].name, "Bob", "the first of a person's answers is kept");
+    }
+
+    #[test]
+    fn a_search_that_reads_as_a_phone_number_is_offered_as_one_where_the_server_dials_out() {
+        for number in ["+45 12 34 56 78", "(030) 123-4567", "112", "+1.555.0100"] {
+            let phone = Person::phone_number(number).unwrap_or_else(|| panic!("{number} is a phone number"));
+            assert_eq!((phone.source, phone.id.as_str(), phone.detail()), (ParticipantSource::Phones, number, "Phone number"));
+        }
+        for not in ["12", "bob", "+45 bob", "1+2+3", "", "45+"] {
+            assert_eq!(Person::phone_number(not), None, "{not}");
+        }
+
+        let mut picker = Picker::new();
+        let search = picker.search("+45 1234");
+        assert!(picker.answer(search.number, Vec::new()));
+        assert!(picker.results().is_empty(), "not without dial-out");
+
+        picker.offer_phone_numbers();
+        let search = picker.search(" +45 1234 ");
+        assert!(picker.answer(search.number, vec![suggestion("users", "bob", "Bob")]));
+        assert_eq!(names(&picker.results()), ["users:bob", "phones:+45 1234"], "after the server's answer");
+        picker.pick(1);
+        assert_eq!(picker.plan(), Some(Plan::Group { members: vec![Person::phone_number("+45 1234").unwrap()] }), "a phone is a group");
+        let search = picker.search("bob");
+        assert!(picker.answer(search.number, vec![suggestion("users", "bob", "Bob")]));
+        assert_eq!(names(&picker.results()), ["users:bob"]);
+    }
+
+    #[test]
+    fn a_federated_user_is_read_by_cloud_id_and_makes_a_group() {
+        let alice = Person::from_suggestion(suggestion("remotes", "alice@other.example", "Alice")).unwrap();
+        assert_eq!((alice.source, alice.detail()), (ParticipantSource::FederatedUsers, "alice@other.example"));
+        assert!(!alice.is_user());
+        assert!(matches!(Plan::for_people(std::slice::from_ref(&alice)), Some(Plan::Group { .. })));
     }
 
     #[test]

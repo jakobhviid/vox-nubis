@@ -195,6 +195,24 @@ impl ParticipantSource {
     }
 }
 
+impl crate::capabilities::TalkCapabilities {
+    /// Whether users of other servers can be invited: the API (`federation-v1`) and the server's switches for
+    /// federation and for invitations going out (`config => federation => enabled`, `outgoing-enabled`), which are
+    /// off until an administrator turns them on.
+    pub fn invites_federated_users(&self) -> bool {
+        let on = |path: &str| self.config.pointer(path).and_then(serde_json::Value::as_bool).unwrap_or(false);
+        self.has("federation-v1") && on("/federation/enabled") && on("/federation/outgoing-enabled")
+    }
+
+    /// Whether this account can add phone numbers, to call them from a call: the API (`sip-support-dialout`), SIP set
+    /// up, dial-out turned on, and the account among those who may use SIP (`config => call => sip-enabled`,
+    /// `sip-dialout-enabled`, `can-enable-sip`).
+    pub fn adds_phone_numbers(&self) -> bool {
+        let on = |path: &str| self.config.pointer(path).and_then(serde_json::Value::as_bool).unwrap_or(false);
+        self.has("sip-support-dialout") && on("/call/sip-enabled") && on("/call/sip-dialout-enabled") && on("/call/can-enable-sip")
+    }
+}
+
 /// One answer of [`Client::people_search`].
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
@@ -372,6 +390,31 @@ mod tests {
         assert_eq!(ParticipantSource::from_autocomplete("lookup"), None);
         assert_eq!(ParticipantSource::from_actor_type("federated_users"), Some(ParticipantSource::FederatedUsers));
         assert_eq!(ParticipantSource::from_actor_type("guests"), None);
+    }
+
+    #[test]
+    fn federated_users_and_phone_numbers_need_the_server_switched_on() {
+        let talk = |features: &str, config: &str| {
+            let body = format!(r#"{{"features":[{features}],"config":{config}}}"#);
+            crate::capabilities::TalkCapabilities::from_talk_json(serde_json::from_str(&body).unwrap()).unwrap().unwrap()
+        };
+        let lab = talk(
+            r#""federation-v1","sip-support-dialout""#,
+            r#"{"federation":{"enabled":false,"outgoing-enabled":false},"call":{"sip-enabled":false,"sip-dialout-enabled":false,"can-enable-sip":true}}"#,
+        );
+        assert!(!lab.invites_federated_users() && !lab.adds_phone_numbers(), "the API alone is not enough");
+        let on = talk(
+            r#""federation-v1","sip-support-dialout""#,
+            r#"{"federation":{"enabled":true,"outgoing-enabled":true},"call":{"sip-enabled":true,"sip-dialout-enabled":true,"can-enable-sip":true}}"#,
+        );
+        assert!(on.invites_federated_users() && on.adds_phone_numbers());
+        let incoming_only = talk(r#""federation-v1""#, r#"{"federation":{"enabled":true,"outgoing-enabled":false}}"#);
+        assert!(!incoming_only.invites_federated_users());
+        let not_this_account = talk(
+            r#""sip-support-dialout""#,
+            r#"{"call":{"sip-enabled":true,"sip-dialout-enabled":true,"can-enable-sip":false}}"#,
+        );
+        assert!(!not_this_account.adds_phone_numbers());
     }
 
     #[test]

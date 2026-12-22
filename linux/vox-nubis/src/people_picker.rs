@@ -46,7 +46,9 @@ pub struct Options {
 }
 
 /// The sources the server lets a conversation have: users always; groups and email addresses with
-/// `invite-groups-and-mails`; teams with `circles-support`.
+/// `invite-groups-and-mails`; teams with `circles-support`; users of other servers where federation invites
+/// ([`TalkCapabilities::invites_federated_users`]); phone numbers where the account dials out
+/// ([`TalkCapabilities::adds_phone_numbers`]), which the picker offers as typed.
 pub fn sources(talk: &TalkCapabilities) -> Vec<ParticipantSource> {
     let mut sources = vec![ParticipantSource::Users];
     if talk.has("invite-groups-and-mails") {
@@ -55,7 +57,33 @@ pub fn sources(talk: &TalkCapabilities) -> Vec<ParticipantSource> {
     if talk.has("circles-support") {
         sources.push(ParticipantSource::Teams);
     }
+    if talk.invites_federated_users() {
+        sources.push(ParticipantSource::FederatedUsers);
+    }
+    if talk.adds_phone_numbers() {
+        sources.push(ParticipantSource::Phones);
+    }
     sources
+}
+
+/// The search's placeholder: what it finds, in the sources' words ("Search people, groups or email addresses").
+fn placeholder(sources: &[ParticipantSource]) -> String {
+    let words: Vec<&str> = [
+        (ParticipantSource::Users, "people"),
+        (ParticipantSource::Groups, "groups"),
+        (ParticipantSource::Teams, "teams"),
+        (ParticipantSource::Emails, "email addresses"),
+        (ParticipantSource::Phones, "phone numbers"),
+    ]
+    .into_iter()
+    .filter(|(source, _)| sources.contains(source))
+    .map(|(_, word)| word)
+    .collect();
+    match words.split_last() {
+        Some((last, [])) => format!("Search {last}"),
+        Some((last, rest)) => format!("Search {} or {last}", rest.join(", ")),
+        None => "Search".into(),
+    }
 }
 
 type Callback<T> = RefCell<Option<Box<dyn Fn(T)>>>;
@@ -82,14 +110,14 @@ pub struct PeoplePicker {
 impl PeoplePicker {
     pub fn new(client: Client, talk: &TalkCapabilities, options: Options) -> Rc<Self> {
         let sources = sources(talk);
-        let placeholder = match (sources.contains(&ParticipantSource::Groups), sources.contains(&ParticipantSource::Teams)) {
-            (true, true) => "Search people, groups, teams or email addresses",
-            (true, false) => "Search people, groups or email addresses",
-            _ => "Search people",
-        };
+        let placeholder = placeholder(&sources);
+        let mut state = Picker::new();
+        if sources.contains(&ParticipantSource::Phones) {
+            state.offer_phone_numbers();
+        }
         let this = Rc::new(PeoplePicker {
             root: gtk::Box::new(gtk::Orientation::Vertical, 12),
-            entry: gtk::SearchEntry::builder().placeholder_text(placeholder).search_delay(DELAY_MS).hexpand(true).build(),
+            entry: gtk::SearchEntry::builder().placeholder_text(&placeholder).search_delay(DELAY_MS).hexpand(true).build(),
             chips: adw::WrapBox::builder().child_spacing(6).line_spacing(6).visible(false).build(),
             extra: gtk::Box::builder().orientation(gtk::Orientation::Vertical).visible(false).build(),
             heading: gtk::Label::builder().label("People").xalign(0.0).css_classes(["heading"]).visible(false).build(),
@@ -98,7 +126,7 @@ impl PeoplePicker {
             client,
             sources,
             options,
-            state: RefCell::new(Picker::new()),
+            state: RefCell::new(state),
             avatars: RefCell::new(HashMap::new()),
             on_changed: RefCell::new(None),
             on_picked: RefCell::new(None),
@@ -372,7 +400,8 @@ impl PeoplePicker {
         content
     }
 
-    /// A user's picture (fetched once per picker), or an icon for a group, a team or an address.
+    /// A user's picture (fetched once per picker), or an icon for a group, a team, an address, a user of another
+    /// server or a phone number.
     pub fn avatar(self: &Rc<Self>, person: &Person, size: i32) -> adw::Avatar {
         let avatar = adw::Avatar::new(size, Some(&person.name), person.is_user());
         let icon = match person.source {
@@ -380,7 +409,8 @@ impl PeoplePicker {
             ParticipantSource::Groups => Some("system-users-symbolic"),
             ParticipantSource::Teams => Some("emoji-people-symbolic"),
             ParticipantSource::Emails => Some("mail-unread-symbolic"),
-            ParticipantSource::FederatedUsers | ParticipantSource::Phones => Some("avatar-default-symbolic"),
+            ParticipantSource::FederatedUsers => Some("avatar-default-symbolic"),
+            ParticipantSource::Phones => Some("call-start-symbolic"),
         };
         if let Some(icon) = icon {
             avatar.set_icon_name(Some(icon));
@@ -405,5 +435,19 @@ impl PeoplePicker {
             }
         ));
         avatar
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_placeholder_names_what_the_search_finds() {
+        use ParticipantSource::*;
+        assert_eq!(placeholder(&[Users]), "Search people");
+        assert_eq!(placeholder(&[Users, Groups, Emails]), "Search people, groups or email addresses");
+        assert_eq!(placeholder(&[Users, Groups, Emails, Teams, FederatedUsers]), "Search people, groups, teams or email addresses");
+        assert_eq!(placeholder(&[Users, FederatedUsers, Phones]), "Search people or phone numbers");
     }
 }
