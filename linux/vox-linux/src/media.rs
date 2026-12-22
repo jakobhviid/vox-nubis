@@ -146,9 +146,11 @@ pub struct CameraRemote(std::os::fd::OwnedFd);
 
 /// The cameras the portal's remote held when the camera last turned on, for the camera menu.
 ///
-/// They are listed once, on a remote of their own: GStreamer's PipeWire plugin shares one connection among the
-/// elements given the same remote, and its device provider stopping on the remote a running `pipewiresrc` uses
-/// crashes the process (seen opening the camera menu during a call, PipeWire 1.6 in the GNOME 51 runtime).
+/// They are listed once, on a remote of their own, by a device provider of their own: GStreamer's PipeWire plugin
+/// shares one connection among the elements given the same remote, and its device provider stopping on the remote a
+/// running `pipewiresrc` uses crashes the process (seen opening the camera menu during a call, PipeWire 1.6 in the
+/// GNOME 51 runtime); and the factory's provider is one per process, shared with every device monitor, which would
+/// keep the remote given to it and hang on it once it is closed.
 static PORTAL_CAMERAS: std::sync::Mutex<Vec<gst::Device>> = std::sync::Mutex::new(Vec::new());
 
 /// Whether the camera comes through the Camera portal: in a Flatpak, which has no `/dev/video*` and none of
@@ -184,13 +186,15 @@ pub async fn camera_portal() -> Result<CameraRemote, MediaError> {
     Ok(CameraRemote(remote))
 }
 
-/// The cameras on a remote of the portal's, with PipeWire's device provider started and stopped on it.
+/// The cameras on a remote of the portal's, with a PipeWire device provider of their own started and stopped on it
+/// (not the factory's, [`PORTAL_CAMERAS`]).
 fn list_cameras(remote: &std::os::fd::OwnedFd) -> Vec<gst::Device> {
     use std::os::fd::AsRawFd;
     if init().is_err() {
         return Vec::new();
     }
-    let Some(provider) = gst::DeviceProviderFactory::by_name("pipewiredeviceprovider") else { return Vec::new() };
+    let Some(factory) = gst::DeviceProviderFactory::find("pipewiredeviceprovider").and_then(|factory| factory.load().ok()) else { return Vec::new() };
+    let Ok(provider) = gst::glib::Object::with_type(factory.device_provider_type()).downcast::<gst::DeviceProvider>() else { return Vec::new() };
     if !provider.has_property("fd") {
         return Vec::new();
     }

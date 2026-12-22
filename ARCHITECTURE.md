@@ -1105,9 +1105,11 @@ forbid AI tools for it (ROADMAP.md, "First release").
   (`media::camera_portal`; GNOME asks once, and Settings, Apps keeps the answer), and hands over a PipeWire remote
   that shows the cameras alone. The camera is a `pipewiresrc` on it (`fd`, with the chosen camera's
   `target-object`), and the remote stays open while the camera runs. The camera menu lists the cameras found as the
-  camera last turned on, through PipeWire's device provider on a second remote: GStreamer's PipeWire plugin shares
-  one connection among the elements given the same remote, and its provider stopping on the one a running
-  `pipewiresrc` uses crashes the process. A camera plugged in later shows the next time the camera turns on. Refused, the call goes on without it and its status says "The camera is not allowed for Vox
+  camera last turned on, through a PipeWire device provider of their own on a second remote: GStreamer's PipeWire
+  plugin shares one connection among the elements given the same remote, and its provider stopping on the one a
+  running `pipewiresrc` uses crashes the process; the factory's provider is one per process, shared with the device
+  monitors, and would keep the remote after it closed. A camera plugged in later shows the next time the camera
+  turns on. Refused, the call goes on without it and its status says "The camera is not allowed for Vox
   Nubis: Settings, Apps". `--device=all` would give the camera, and every other device with it.
 - **The network's state:** GLib's network monitor has a portal.
 - **The clock format** (12 or 24 hours) through the Settings portal (`org.gnome.desktop.interface clock-format`,
