@@ -214,6 +214,10 @@ pub struct ConversationView {
     typing_label: gtk::Label,
     /// Whether the timeline follows its foot.
     stuck: std::cell::Cell<bool>,
+    /// The timeline's scroll position when it last moved, and when the person last scrolled, pressed or typed in
+    /// it: a move up lets go of the foot only when the person made it, not when rows change size under it.
+    scrolled_to: std::cell::Cell<f64>,
+    handled: std::cell::Cell<Option<std::time::Instant>>,
     /// Catching up: the newest message read when the conversation was opened, or before the one Mark Unread from
     /// Here was chosen on (the "New messages" line goes after it), and whether the timeline was scrolled to that line
     /// yet.
@@ -362,6 +366,8 @@ impl ConversationView {
                 mention_generation: 0,
             }),
             stuck: std::cell::Cell::new(true),
+            scrolled_to: std::cell::Cell::new(0.0),
+            handled: std::cell::Cell::new(None),
             unread: std::cell::Cell::new((unread_from, false)),
             unread_before: std::cell::Cell::new(None),
             jump_down: gtk::Button::builder().icon_name("go-down-symbolic").tooltip_text("Jump to the Newest").css_classes(["osd", "circular", "jump-down"]).build(),
@@ -828,12 +834,64 @@ impl ConversationView {
             #[weak(rename_to = this)]
             self,
             move |adjustment| {
+                // Back near the foot follows it again; only a move up the person made lets go, so the list
+                // settling its rows' heights under the foot (one's own picture, sent and drawn) does not.
                 let below = adjustment.upper() - adjustment.value() - adjustment.page_size();
-                this.stuck.set(below <= 40.0);
+                let up = adjustment.value() < this.scrolled_to.replace(adjustment.value());
+                let by_hand = this.handled.get().is_some_and(|at| at.elapsed() < std::time::Duration::from_millis(1500));
+                if below <= 40.0 {
+                    this.stuck.set(true);
+                } else if up && by_hand {
+                    this.stuck.set(false);
+                }
                 this.show_jump(below);
                 this.schedule_seen();
             }
         ));
+        // The person's hand on the timeline: a wheel or touchpad, a press (the scroll bar, a touch drag), a key.
+        let scroll = gtk::EventControllerScroll::new(gtk::EventControllerScrollFlags::BOTH_AXES | gtk::EventControllerScrollFlags::KINETIC);
+        scroll.set_propagation_phase(gtk::PropagationPhase::Capture);
+        scroll.connect_scroll(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            #[upgrade_or]
+            glib::Propagation::Proceed,
+            move |_, _, _| {
+                this.handled.set(Some(std::time::Instant::now()));
+                glib::Propagation::Proceed
+            }
+        ));
+        scroll.connect_decelerate(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |_, _, _| this.handled.set(Some(std::time::Instant::now()))
+        ));
+        self.scrolled.add_controller(scroll);
+        let press = gtk::GestureClick::builder().button(0).propagation_phase(gtk::PropagationPhase::Capture).build();
+        press.connect_pressed(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |_, _, _, _| this.handled.set(Some(std::time::Instant::now()))
+        ));
+        press.connect_update(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |_, _| this.handled.set(Some(std::time::Instant::now()))
+        ));
+        self.scrolled.add_controller(press);
+        let keys = gtk::EventControllerKey::new();
+        keys.set_propagation_phase(gtk::PropagationPhase::Capture);
+        keys.connect_key_pressed(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            #[upgrade_or]
+            glib::Propagation::Proceed,
+            move |_, _, _, _| {
+                this.handled.set(Some(std::time::Instant::now()));
+                glib::Propagation::Proceed
+            }
+        ));
+        self.scrolled.add_controller(keys);
         adjustment.connect_page_size_notify(glib::clone!(
             #[weak(rename_to = this)]
             self,
@@ -2170,10 +2228,15 @@ impl ConversationView {
         self.composer.grab_focus();
     }
 
+    /// Sends a file (chosen, dropped or pasted), and brings the view to the foot where it waits, as sending text does.
     fn send_file(self: &Rc<Self>, path: std::path::PathBuf) {
         let reply_to = self.state.borrow().reply_to.as_ref().map(|(id, _)| *id);
+        let into_open_thread = reply_to.is_some_and(|id| self.in_open_thread(id));
         self.send(Command::SendFile { path, reply_to });
         self.clear_context();
+        if !into_open_thread {
+            self.jump_to_foot();
+        }
     }
 
     // Mentions: `@` and a few letters ask the server who matches.
