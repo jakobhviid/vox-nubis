@@ -100,6 +100,10 @@ DESIGN.md, "The GNOME interface", has the look; this is the behaviour.
   `**bold**`, `*italic*`, `~~struck~~` and `` `code` `` (marks within a line), quotes (`> `), lists (`- `, `* `,
   numbered, nested by indent), headings (`# `), fenced code and tables; a reply's quote shows the quoted text without
   its Markdown.
+- **Pictures** show the server's preview. A HEIF picture (HEIC, a phone camera's, `image/heic` or `image/heif`, at
+  most 40 MB) the server has no preview of (Nextcloud previews HEIC only with an Imagick that reads HEIF) is fetched
+  into the cache and decoded on the computer, in the timeline, the picture viewer and Shared Items, where the
+  system decodes HEIC (ARCHITECTURE.md, "Pictures in HEIF"); elsewhere it is a file card that opens in the browser.
 - **The newest pinned message** shows as a banner above the timeline, with Hide (for this account only).
 - **Typing:** while a conversation is open, the window holds a signaling session in it (a Nextcloud session of its
   own) and shows who is typing ("Bob is typing…", cleared after 15 seconds without word), and tells the others when
@@ -244,7 +248,11 @@ What every app does with a conversation, as `vox-core` decides it. The apps' own
   JPEG, PNG, WebP or BMP wider or taller than 1600 pixels, or larger than 500 KiB, is scaled to fit 1600 pixels,
   turned the way its camera meant, and sent as a JPEG (a PNG where it has transparency), its name's extension
   changed to match, without its metadata. It is sent as it was when that would not save a tenth of its size, and
-  always for GIFs (they may move), HEIC and SVG. The smaller copy waits in the app's cache and is deleted once sent.
+  always for GIFs (they may move) and SVG. A HEIF still picture (HEIC, or AVIF; known by its `ftyp` brand, an image
+  sequence aside) is always sent as a JPEG (a PNG with transparency), scaled the same way, turned as its container
+  says and without its metadata, as many clients and servers cannot show HEIC; the platform decodes it
+  (`pictures::Decoded`), and where it cannot, it is sent as it is. The smaller copy waits in the app's cache and is
+  deleted once sent, as is a pasted or dropped picture the app wrote, once its smaller copy is made.
 
 ### Link previews
 

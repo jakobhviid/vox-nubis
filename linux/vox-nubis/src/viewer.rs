@@ -23,7 +23,7 @@ fn pictures(view: &ConversationView) -> Vec<(i64, FileRef)> {
             _ => None,
         })
         .flatten()
-        .filter(|(_, file)| file.is_image() && file.preview_available)
+        .filter(|(_, file)| file.is_image() && crate::heif::shows_as_picture(file))
         .collect()
 }
 
@@ -84,16 +84,16 @@ pub fn show_pictures(view: &Rc<ConversationView>, set: Vec<FileRef>, start: usiz
             picture.set_paintable(gdk::Paintable::NONE);
             spinner.set_visible(true);
             *showing.borrow_mut() = file.id.clone();
-            let client = view.session.client.clone();
-            let id = file.id.clone();
             let (picture, spinner, showing) = (picture.clone(), spinner.clone(), showing.clone());
-            // The server's preview at a screen's size: the picture as it is, for all but the largest.
-            tasks::run(async move { client.file_preview(&id, 2048, 2048).await.ok() }, move |bytes: Option<Vec<u8>>| {
-                if *showing.borrow() != file.id {
+            // The server's preview at a screen's size: the picture as it is, for all but the largest. A HEIF picture
+            // the server has no preview of is decoded here.
+            let id = file.id.clone();
+            crate::heif::load(&view, &file, 2048, 2048, move |texture: Option<gdk::Texture>| {
+                if *showing.borrow() != id {
                     return;
                 }
                 spinner.set_visible(false);
-                if let Some(texture) = bytes.and_then(|bytes| util::texture(&bytes)) {
+                if let Some(texture) = texture {
                     picture.set_paintable(Some(&texture));
                 }
             });

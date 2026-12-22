@@ -735,6 +735,39 @@ Two crates, as Verso splits its own: `vox-linux` holds what Linux needs without 
 `dev.hviid.VoxNubis.metainfo.xml`, both validated): GNOME shows an app's notifications under its desktop entry, and
 software centres read the metadata, which carries the non-affiliation notice. The icon is to draw (DESIGN.md).
 
+### Pictures in HEIF
+
+A phone's camera writes HEIC (HEVC pictures in a HEIF container), which Nextcloud previews only with an Imagick that
+reads HEIF, and which many clients cannot show. Vox Nubis decodes it **through the system's image loading,
+GdkPixbuf** (`vox-nubis`, `heif.rs`), and never with a library of its own:
+- **Shown:** a HEIF picture the server has no preview of (or whose preview fails) is fetched once into the cache,
+  where a drag out finds it too, and decoded off the main loop at the size it is shown (SPEC.md, "The window").
+- **Sent:** with Send Pictures Smaller on, a HEIF still picture becomes a JPEG (SPEC.md, "Attachments"). The core
+  does the scaling and encoding as for every picture (`vox_core::pictures::smaller`), and takes the decoding as a hook
+  that returns `pictures::Decoded`, pixels already turned, so `shared/` stays free of HEVC and of GTK; the Mac's
+  hook will be ImageIO.
+- **Whether the system decodes HEIC** is learned once per run, off the main loop as a conversation opens, by
+  decoding a 64-pixel HEIC made for it (`probe.heic`). Where it cannot, a HEIC stays a file card that opens in the
+  browser, and is sent as it is.
+
+GdkPixbuf hands HEIF to glycin's `glycin-heif` (GNOME 49 and newer) or to libheif's own GdkPixbuf loader (older
+systems), both over libheif, which decodes HEVC only with a plugin for it:
+- **Fedora 44 and 45** ship libheif with its AV1 decoders and an FFmpeg plugin, and an FFmpeg (`libavcodec-free`)
+  without HEVC, so HEIC decodes there only with RPM Fusion's `libheif-freeworld` (libde265) or
+  `libavcodec-freeworld`. AVIF in HEIF decodes without them.
+- **The Flatpak's runtime** (GNOME 51) has glycin's loaders and libheif, whose plugin folder is the
+  `org.freedesktop.Platform.codecs-extra` extension's, with libheif's libde265 plugin, so HEIC decodes there.
+- **Debian and Ubuntu** package the plugin as `libheif-plugin-libde265`.
+
+Why GdkPixbuf: GTK links it already, so nothing is added to the tarball's floor or the casks, and the codecs are the
+system's, chosen at run time. **Flatpak impact:** none; glycin runs its loaders in a sandbox of their own through
+the Flatpak portal, which every sandbox may reach.
+- **Not chosen: `libheif-rs` linked at build time:** the window would not start without `libheif.so.1`, and HEVC
+  would still need the system's plugin. **Built in (`embedded-libheif`, with libde265):** a codec under LGPL-3.0
+  and HEVC's patents inside the program, for what the system's plugin does. **libheif by `dlopen`:** the same
+  codecs as GdkPixbuf's route, through unsafe bindings of our own. **glycin's own crate:** it links libglycin, which
+  older systems lack. **A pure Rust HEVC decoder:** none is mature.
+
 ### Packaging
 
 Vox Nubis installs from two channels, as Verso does: the release tarball, which Homebrew's casks install, and the

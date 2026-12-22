@@ -1244,13 +1244,12 @@ impl Details {
             overlay.add_overlay(&gtk::Image::builder().icon_name("media-playback-start-symbolic").pixel_size(24).halign(gtk::Align::Center).valign(gtk::Align::Center).css_classes(["osd", "circular"]).build());
         }
         let button = gtk::Button::builder().child(&overlay).tooltip_text(&file.name).css_classes(["flat"]).build();
-        if file.preview_available {
-            let (client, id) = (self.client(), file.id.clone());
-            tasks::run(async move { client.file_preview(&id, 160, 160).await.ok() }, glib::clone!(
+        if let (true, Some(view)) = (crate::heif::shows_as_picture(file), self.view.upgrade()) {
+            crate::heif::load(&view, file, 160, 160, glib::clone!(
                 #[weak]
                 picture,
-                move |bytes: Option<Vec<u8>>| {
-                    if let Some(texture) = bytes.and_then(|bytes| util::texture(&bytes)) {
+                move |texture: Option<gdk::Texture>| {
+                    if let Some(texture) = texture {
                         picture.set_paintable(Some(&texture));
                     }
                 }
@@ -1262,7 +1261,7 @@ impl Details {
             self,
             move |_| {
                 // A picture opens in the viewer, among the others shown; a video in the browser, as in the timeline.
-                let (set, start) = shared_items::pictures(&items, index);
+                let (set, start) = shared_items::pictures(&items, index, crate::heif::shows_as_picture);
                 match (start, this.view.upgrade()) {
                     (Some(start), Some(view)) => crate::viewer::show_pictures(&view, set, start),
                     _ => {

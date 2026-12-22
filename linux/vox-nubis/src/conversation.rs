@@ -267,6 +267,7 @@ impl ConversationView {
                 glib::ControlFlow::Continue
             }
         ));
+        crate::heif::start_probe();
         this.build();
         this.restore_draft();
         // The view is looked up for each update, so the loop does not keep a closed view alive.
@@ -1694,6 +1695,13 @@ async fn run_commands(
                 let mut source = path;
                 if store.settings().send_smaller_pictures {
                     if let Some((smaller, smaller_name)) = smaller_picture(source.clone(), name.clone(), store.outgoing_folder()).await {
+                        // A pasted or dropped picture the app wrote is not needed once its smaller copy is made.
+                        if source.starts_with(store.outgoing_folder()) {
+                            let _ = std::fs::remove_file(&source);
+                            if let Some(folder) = source.parent() {
+                                let _ = std::fs::remove_dir(folder);
+                            }
+                        }
                         source = smaller;
                         name = smaller_name;
                     }
@@ -1879,7 +1887,8 @@ async fn smaller_picture(path: std::path::PathBuf, name: String, folder: std::pa
         if std::fs::metadata(&path).ok()?.len() > LARGEST {
             return None;
         }
-        let smaller = vox_core::pictures::smaller(&std::fs::read(&path).ok()?, &name)?;
+        // A HEIC is decoded by the system's image loading (`crate::heif`), the core turning it into a JPEG.
+        let smaller = vox_core::pictures::smaller(&std::fs::read(&path).ok()?, &name, |bytes| crate::heif::decode(bytes, None))?;
         let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).ok()?.as_nanos();
         let own = folder.join(format!("{stamp:x}"));
         std::fs::DirBuilder::new().recursive(true).mode(0o700).create(&own).ok()?;

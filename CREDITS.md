@@ -44,6 +44,10 @@ These are read to learn how Talk's API and signaling behave. Their licenses diff
 - **[yuvutils-rs](https://github.com/awxkee/yuvutils-rs)** (BSD-3-Clause OR Apache-2.0): I420 to RGB with SIMD, where
   GTK cannot take YUV.
 - **[gtk-rs](https://gtk-rs.org)** (MIT): GTK 4 and libadwaita for Rust.
+- **[GdkPixbuf](https://gitlab.gnome.org/GNOME/gdk-pixbuf)** (LGPL-2.1-or-later), with
+  **[glycin](https://gitlab.gnome.org/GNOME/glycin)** (MPL-2.0 OR LGPL-2.1-or-later) and
+  **[libheif](https://github.com/strukturag/libheif)** (LGPL-3.0-or-later) underneath, as the system has them:
+  HEIC pictures decoded on Linux (ARCHITECTURE.md, "Pictures in HEIF").
 - **[oo7](https://github.com/bilelmoussaoui/oo7)** (MIT): the keyring. **[ashpd](https://github.com/bilelmoussaoui/ashpd)**
   (MIT): the ScreenCast portal.
 - **[tokio-tungstenite](https://github.com/snapview/tokio-tungstenite)** (MIT): the HPB's and Client Push's

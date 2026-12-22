@@ -85,7 +85,8 @@ half-screen window), the split view collapses to one page at a time, with the ba
   wide. It holds the message's segments: text (Markdown where the message says so), mentions (accented, one's own as
   a pill; bold in one's own bubble, where the accent cannot show), files as cards with their preview (images and
   videos large; a picture alone fills its bubble, and pictures one person sends one after another, each alone and
-  within two minutes, share one bubble as tiles), the quoted message it replies to, and at its foot "edited", the
+  within two minutes, share one bubble as tiles; a HEIC the server has no preview of is decoded here where the
+  system can, else it is a file card), the quoted message it replies to, and at its foot "edited", the
   time and, for one's own, the read mark. Markdown is drawn as text marks: headings larger and bold, lists with
   bullets (nested ones indented), quotes behind a bar, code (inline and fenced) in monospace on a faint panel, tables
   in monospace columns with the header bold. The quote at the top of a reply is the quoted author on a line of their

@@ -614,7 +614,7 @@ fn message_row(view: &Rc<ConversationView>, message: &Message, grouped: bool, ow
         }
         text_label = label.clone();
         let files = message.files();
-        let media_only = label.is_none() && files.len() == 1 && files[0].preview_available && (files[0].is_image() || files[0].is_video());
+        let media_only = label.is_none() && files.len() == 1 && crate::heif::shows_as_picture(&files[0]);
         for file in files {
             bubble.append(&file_card(view, message.id, &file));
         }
@@ -681,7 +681,7 @@ fn is_lone_picture(message: &Message) -> bool {
         return false;
     }
     let files = message.files();
-    files.len() == 1 && files[0].preview_available && (files[0].is_image() || files[0].is_video()) && markup(message, "", false).is_empty()
+    files.len() == 1 && crate::heif::shows_as_picture(&files[0]) && markup(message, "", false).is_empty()
 }
 
 /// Pictures sent one after another, as tiles in one bubble; its menu is the last one's.
@@ -740,13 +740,11 @@ fn sized(picture: &gtk::Picture, width: i32, height: i32) -> gtk::Widget {
 /// A square tile of a picture or video, opening it on a click.
 fn picture_tile(view: &Rc<ConversationView>, message_id: i64, file: &FileRef, size: i32) -> gtk::Widget {
     let picture = gtk::Picture::builder().content_fit(gtk::ContentFit::Cover).width_request(size).height_request(size).can_shrink(true).tooltip_text(&file.name).build();
-    let client = view.session.client.clone();
-    let id = file.id.clone();
-    tasks::run(async move { client.file_preview(&id, (size * 2) as u32, (size * 2) as u32).await.ok() }, glib::clone!(
+    crate::heif::load(view, file, (size * 2) as u32, (size * 2) as u32, glib::clone!(
         #[weak]
         picture,
-        move |bytes: Option<Vec<u8>>| {
-            if let Some(texture) = bytes.and_then(|bytes| util::texture(&bytes)) {
+        move |texture: Option<gdk::Texture>| {
+            if let Some(texture) = texture {
                 picture.set_paintable(Some(&texture));
             }
         }
@@ -852,7 +850,7 @@ fn quote(view: &Rc<ConversationView>, parent: &Parent) -> gtk::Widget {
 
 fn file_card(view: &Rc<ConversationView>, message_id: i64, file: &FileRef) -> gtk::Widget {
     let link = file.link.clone();
-    if file.preview_available && (file.is_image() || file.is_video()) {
+    if crate::heif::shows_as_picture(file) {
         let (width, height) = match (file.width, file.height) {
             (Some(width), Some(height)) if width > 0 && height > 0 => {
                 let scale = (360.0 / width as f32).min(270.0 / height as f32).min(1.0);
@@ -864,13 +862,11 @@ fn file_card(view: &Rc<ConversationView>, message_id: i64, file: &FileRef) -> gt
         let (width, height) = (width.max(120), height.max(80));
         let picture = gtk::Picture::builder().content_fit(gtk::ContentFit::Cover).width_request(width).height_request(height).halign(gtk::Align::Start).css_classes(["card"]).tooltip_text(&file.name).build();
         picture.set_overflow(gtk::Overflow::Hidden);
-        let client = view.session.client.clone();
-        let id = file.id.clone();
-        tasks::run(async move { client.file_preview(&id, (width * 2) as u32, (height * 2) as u32).await.ok() }, glib::clone!(
+        crate::heif::load(view, file, (width * 2) as u32, (height * 2) as u32, glib::clone!(
             #[weak]
             picture,
-            move |bytes: Option<Vec<u8>>| {
-                if let Some(texture) = bytes.and_then(|bytes| util::texture(&bytes)) {
+            move |texture: Option<gdk::Texture>| {
+                if let Some(texture) = texture {
                     picture.set_paintable(Some(&texture));
                 }
             }

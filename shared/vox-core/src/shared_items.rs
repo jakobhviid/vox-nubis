@@ -121,13 +121,14 @@ fn contents(kind: SharedKind, message: &Message) -> Vec<Content> {
 }
 
 /// The pictures among a section's items, with the index of the one at `item` (when it is a picture), for a viewer
-/// that steps through them.
-pub fn pictures(items: &[Item], item: usize) -> (Vec<FileRef>, Option<usize>) {
+/// that steps through them. `shows` says whether the platform can show a picture (one the server has a preview of,
+/// or a HEIF picture it decodes itself).
+pub fn pictures(items: &[Item], item: usize, shows: impl Fn(&FileRef) -> bool) -> (Vec<FileRef>, Option<usize>) {
     let mut set = Vec::new();
     let mut start = None;
     for (index, candidate) in items.iter().enumerate() {
         if let Content::File(file) = &candidate.content {
-            if file.is_image() && file.preview_available {
+            if file.is_image() && shows(file) {
                 if index == item {
                     start = Some(set.len());
                 }
@@ -178,9 +179,11 @@ mod tests {
         let names: Vec<String> = list.iter().map(|item| match &item.content { Content::File(file) => file.name.clone(), other => panic!("{other:?}") }).collect();
         assert_eq!(names, vec!["c.png", "a.png", "b.pdf"]);
         assert_eq!((list[0].message_id, list[0].author.as_str()), (7, "Alice"));
-        let (set, start) = pictures(&list, 1);
+        let previewed = |file: &FileRef| file.preview_available;
+        let (set, start) = pictures(&list, 1, previewed);
         assert_eq!((set.len(), start), (2, Some(1)));
-        assert_eq!(pictures(&list, 2).1, None, "a PDF is not among the pictures");
+        assert_eq!(pictures(&list, 2, previewed).1, None, "a PDF is not among the pictures");
+        assert_eq!(pictures(&list, 1, |_| false), (Vec::new(), None), "nor a picture the platform cannot show");
     }
 
     #[test]

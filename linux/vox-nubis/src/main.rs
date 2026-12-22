@@ -6,6 +6,7 @@ mod call_window;
 mod certificates;
 mod conversation;
 mod details;
+mod heif;
 mod menus;
 mod message;
 mod new_conversation;
