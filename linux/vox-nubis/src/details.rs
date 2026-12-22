@@ -296,16 +296,28 @@ impl Details {
         ));
     }
 
-    /// After a change: says why when it failed; where the server answered the conversation (settings do), the
-    /// window takes it at once; then the list is fetched.
+    /// After a change: says why when it failed; the window takes the conversation as the change left it at once
+    /// (`Window::apply_conversation`): the server's answer where it is the conversation (settings), else the
+    /// conversation fetched again; then the list is fetched.
     fn settle(self: &Rc<Self>, result: vox_core::talk_api::Result<Box<dyn std::any::Any>>) {
         let window = self.window.upgrade();
         match result {
-            Ok(value) => {
-                if let (Ok(conversation), Some(window)) = (value.downcast::<Conversation>(), &window) {
-                    window.apply_conversation(*conversation);
+            Ok(value) => match (value.downcast::<Conversation>(), &window) {
+                (Ok(conversation), Some(window)) => window.apply_conversation(*conversation),
+                (Err(_), Some(window)) => {
+                    let (client, token) = (self.client(), self.token.clone());
+                    tasks::run(async move { client.conversation(&token).await }, glib::clone!(
+                        #[weak]
+                        window,
+                        move |result| {
+                            if let Ok(conversation) = result {
+                                window.apply_conversation(conversation);
+                            }
+                        }
+                    ));
                 }
-            }
+                _ => {}
+            },
             Err(error) => self.toast(&error.server_message().filter(|_| error.status() == Some(400)).map(str::to_string).unwrap_or_else(|| error.to_string())),
         }
         if let Some(window) = window {

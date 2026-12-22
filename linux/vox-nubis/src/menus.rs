@@ -32,6 +32,30 @@ pub fn show(popover: &gtk::PopoverMenu, at: Option<(f64, f64)>) {
     popover.popup();
 }
 
+/// Points a menu opened from the keyboard at the part of its parent that shows (a bubble in a scrolled timeline may
+/// be cut at the view's edges), below it, or above it where there is no room below. Where that part is taller than
+/// half the window, there may be room on neither side: it points at that part's top edge, the menu just under it, as
+/// pointing at the whole would leave GTK to squeeze the menu in at the window's edge, its arrow the wrong way.
+pub fn point_at_visible(popover: &gtk::PopoverMenu) {
+    let Some(parent) = popover.parent() else { return };
+    let Some(root) = parent.root().map(|root| root.upcast::<gtk::Widget>()) else { return };
+    let Some(bounds) = parent.compute_bounds(&root) else { return };
+    let (mut top, mut bottom) = (bounds.y(), bounds.y() + bounds.height());
+    if let Some(view) = parent.ancestor(gtk::ScrolledWindow::static_type()).and_then(|view| view.compute_bounds(&root)) {
+        top = top.max(view.y());
+        bottom = bottom.min(view.y() + view.height());
+    }
+    if bottom <= top {
+        return;
+    }
+    // A menu's height is not known before it shows (its model's items are built then): half the window is room
+    // enough for one on the larger side of the part that shows.
+    let fits = bottom - top <= root.height() as f32 / 2.0;
+    let (y, height) = if fits { (top - bounds.y(), bottom - top) } else { (top - bounds.y(), 1.0) };
+    popover.set_position(gtk::PositionType::Bottom);
+    popover.set_pointing_to(Some(&gdk::Rectangle::new(0, y as i32, bounds.width() as i32, height.max(1.0) as i32)));
+}
+
 /// Opens `open` as `widget`'s context menu: a right click (seen before the widget's children, so a selectable
 /// label's own menu does not take it, when `before_children`), a long press on a touch screen, and the Menu key or
 /// Shift+F10 while it or something in it has the focus. `open` gets the point, or `None` from the keyboard.

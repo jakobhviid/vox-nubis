@@ -126,7 +126,8 @@ half-screen window), the split view collapses to one page at a time, with the ba
   is not in, the audio one is the suggested Join Call; while joining or in the call, the audio one shows the call's
   window and a solid red Leave Call takes the video one's place), the
   details button (the sidebar icon, "Conversation Details", F9) and a menu in sections: Conversation Details and
-  Find in Conversation; Threads and Scheduled Messages; Breakout Rooms, for moderators; Mark as Unread and Favorite,
+  Find in Conversation; Threads and Scheduled Messages (a dialog of them by when they go, each with Cancel and a page
+  to change its text and its date and time, saved with Save); Breakout Rooms, for moderators; Mark as Unread and Favorite,
   a check item (GNOME's menus show an on or off state as a check, rather than a label that changes, and its state
   follows the conversation wherever it is changed). Below it the call bar while a call is on that this client is not
   in (a call icon in the accent, "Call in progress · 3 people", and a suggested Join split button whose menu has Join
@@ -148,8 +149,9 @@ half-screen window), the split view collapses to one page at a time, with the ba
   mentions read at WCAG AA (4.5:1) on both bubbles, in both styles, for each of GNOME's accent colours.
   Messages from one person within a few minutes are grouped under one avatar, and in a group conversation one name
   over the first bubble (a one-to-one needs none); days get a separator. The column has one inset, 12 pixels on both
-  sides: one's own bubbles end at it, others' start after the avatar's column, and the lines between messages (days,
-  system messages, "New Messages") and the jump button keep to it. A bubble is at most about 60 characters wide. A
+  sides: the lines between messages (days, system messages, "New Messages") and the jump button keep to it, others'
+  bubbles start after the avatar's column, and one's own end as far from the other side, so the jump button has a
+  lane of its own there and never covers a bubble's time. A bubble is at most about 60 characters wide. A
   message of one to three emoji and nothing else shows them large, without a bubble, its time and state under them.
   A bubble holds the message's segments: text (Markdown where the message says so), mentions in bold in the accent
   colour (the accent made darker in the light style and lighter in the dark one, as far as it takes to read at AA;
@@ -167,7 +169,8 @@ half-screen window), the split view collapses to one page at a time, with the ba
   ("Thumbs up, 2, including you"). System messages are one quiet centred line; three or more in a row (a call's
   joins and leaves, people added) fold into one, the most telling of them (how a call ended, else the newest) with
   "N more", which shows the rest in place. Opened with unread messages, the timeline has a "New Messages" line in the
-  accent colour before the first one someone else wrote, and opens there; after Mark Unread from Here it moves to
+  accent colour before the first one someone else wrote, and opens with it at the top of the view, the unread
+  messages under it; after Mark Unread from Here it moves to
   that message at once. Scrolled up, a round button with a down
   arrow at the lower end of the column, inside its inset, jumps back to the newest: it fades in once the newest
   message is further below than the button is tall (so it never covers it), with the number of messages from others
@@ -218,13 +221,15 @@ half-screen window), the split view collapses to one page at a time, with the ba
   takes it), a long press on a touch screen, and the Menu key or Shift+F10: at the top a row of quick reactions,
   the six the person used most in the loaded conversation and then Talk's usual ones (`vox_core::timeline::quick_reactions`),
   those already given shown pressed (choosing one again takes it back), and a final + for GTK's emoji chooser; then
-  Reply; Copy Text (the selection if there is one, else the whole message), Copy Link to Message and Open in
-  Browser; Save As… for each file; Edit (one's own) and Pin or Unpin (moderators); Mark Unread from Here (others'
+  Reply, Reply in Thread (a message in a thread: the thread's view, its reply field focused) and Forward… (a dialog
+  of the conversations, searched by name); Copy Text (the selection if there is one, else the whole message), Copy
+  Link to Message and Open in Browser; Save As… and Open With… for each file (GTK's app chooser); Edit (one's own) and Pin or Unpin (moderators); Mark Unread from Here (others'
   messages) and Remind Me (In an Hour, Tomorrow at 9:00, Next Week), the two that are for the person alone; and
   Delete… (one's own) last, which asks first, as it deletes for everyone. Mark Unread from Here moves the "New
   Messages" line to the message, the conversation's row takes Talk's count from there, and a toast says "Marked
-  unread" with Undo, as GNOME's apps offer Undo in a toast for what can be taken back at once. Forwarding is by
-  drag and drop (below).
+  unread" with Undo, as GNOME's apps offer Undo in a toast for what can be taken back at once. A message not sent
+  yet has a short menu of its own: Retry (failed), Edit (back into the composer, while it has not left), Copy Text,
+  and Discard last. Forwarding is also by drag and drop (below).
 
 ### Threads
 
@@ -254,7 +259,9 @@ them (`menus.rs`), never a popover of hand-made buttons:
 - A choice with a state is a stateful action: an on or off as a check item, one of several as radio items (a
   submenu when they are many), its state taken from the data each time the menu opens.
 - A context menu opens on a right click at the pointer with no arrow, on a long press (touch screens only; a slow
-  press with a mouse is a drag or a selection), and on the Menu key or Shift+F10, then pointing at what it acts on.
+  press with a mouse is a drag or a selection), and on the Menu key or Shift+F10, then pointing at what it acts on:
+  at the part of it that shows, below it or above it, and where neither has room (a bubble as tall as the window),
+  down at its top edge from just under it, so the arrow always points at it.
   A button's menu points at its button.
 - A custom widget, such as the quick reactions, is a `custom` item in the model, added with `add_child`.
 - Items that open a dialog end in an ellipsis; accelerators are shown where the action has one.

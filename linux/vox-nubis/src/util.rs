@@ -81,7 +81,7 @@ fn clock_of(time: &glib::DateTime) -> String {
     time.format(clock_pattern(twelve)).map(|text| text.trim().to_string()).unwrap_or_default()
 }
 
-/// Whether the desktop's clock is 12-hour, for what asks for a time (the lobby's start time).
+/// Whether the desktop's clock is 12-hour, for what asks for a time (the lobby's start time, a scheduled message's).
 pub fn twelve_hour() -> bool {
     TWELVE_HOUR.with(std::cell::Cell::get)
 }

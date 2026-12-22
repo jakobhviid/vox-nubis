@@ -506,13 +506,17 @@ fn fingerprint_message(message: &Message, grouped: bool) -> u64 {
     message.last_edit_timestamp.hash(&mut hasher);
     format!("{:?}{:?}", message.reactions, message.reactions_self).hash(&mut hasher);
     message.is_deleted().hash(&mut hasher);
+    message.pin().map(|pin| (pin.pinned_at, pin.until)).hash(&mut hasher);
     grouped.hash(&mut hasher);
     hasher.finish()
 }
 
-/// The timeline's one inset, on both sides of its column: bubbles, the lines between them and the jump button keep
-/// to it, others' bubbles after the avatar's column.
+/// The timeline's one inset, on both sides of its column: the lines between messages and the jump button keep to it,
+/// others' bubbles start after the avatar's column, and one's own end as far from the other side, so the jump button
+/// has a lane of its own there and never covers a bubble's time.
 pub const INSET: i32 = 12;
+/// Where one's own bubbles end, from the column's end: the inset and the avatar's column, as others' start.
+const OWN_END: i32 = INSET + AVATAR + AVATAR_GAP;
 /// The avatar beside others' messages, and the gap after it.
 const AVATAR: i32 = 32;
 const AVATAR_GAP: i32 = 8;
@@ -829,7 +833,7 @@ fn inline_line(line: &str) -> String {
 /// The start of a message's row: the author's avatar (a gap of its width when grouped), then the column the bubble
 /// and its reactions sit in, on the author's side.
 fn row_start(view: &Rc<ConversationView>, message: &Message, grouped: bool, own: bool) -> (gtk::Box, gtk::Box) {
-    let row = gtk::Box::builder().spacing(AVATAR_GAP).margin_start(INSET).margin_end(INSET).margin_top(if grouped { 2 } else { 10 }).css_classes(["message-row"]).build();
+    let row = gtk::Box::builder().spacing(AVATAR_GAP).margin_start(INSET).margin_end(if own { OWN_END } else { INSET }).margin_top(if grouped { 2 } else { 10 }).css_classes(["message-row"]).build();
     if !own {
         if grouped {
             row.append(&gtk::Box::builder().width_request(AVATAR).build());
@@ -875,12 +879,20 @@ pub fn set_status(image: &gtk::Image, read: bool) {
 
 /// What a screen reader says for a message: who and when, the text, what it carries, and its reactions. Its state
 /// (sent, read) is added where it is shown (`conversation.rs`).
+/// Whether a message's pin holds now.
+fn is_pinned(message: &Message) -> bool {
+    message.pin().is_some_and(|pin| pin.holds_at(vox_core::now_seconds()))
+}
+
 fn message_label(message: &Message, own: bool) -> String {
     let author = if own { "You".to_string() } else { author_name(message) };
     let mut parts = vec![format!("{author}, {}", util::clock(message.timestamp))];
     if message.is_deleted() {
         parts.push("Message deleted".into());
         return parts.join(". ");
+    }
+    if is_pinned(message) {
+        parts.push("Pinned".into());
     }
     if let Some(Parent::Message(parent)) = &message.parent {
         parts.push(format!("Replying to {}", if parent.actor_display_name.is_empty() { "Guest" } else { parent.actor_display_name.as_str() }));
@@ -996,10 +1008,13 @@ fn message_row(view: &Rc<ConversationView>, message: &Message, grouped: bool, ow
             bubble.add_css_class("media");
         }
     }
-    // The bubble's foot: edited, the time, and for one's own the state mark.
+    // The bubble's foot: edited, a pin while it is pinned, the time, and for one's own the state mark.
     let foot = gtk::Box::builder().spacing(4).halign(gtk::Align::End).css_classes(["bubble-foot"]).build();
     if message.last_edit_timestamp.is_some() && !message.is_deleted() {
         foot.append(&gtk::Label::builder().label("edited").css_classes(["message-time"]).build());
+    }
+    if is_pinned(message) {
+        foot.append(&gtk::Image::builder().icon_name("view-pin-symbolic").pixel_size(12).tooltip_text("Pinned").css_classes(["message-time"]).build());
     }
     foot.append(&gtk::Label::builder().label(util::clock(message.timestamp)).css_classes(["message-time"]).build());
     let status = own.then(|| (message.id, status_mark(view, &foot, message.id)));
@@ -1367,7 +1382,7 @@ pub fn fill_preview(view: &Rc<ConversationView>, slot: &gtk::Box, preview: &Link
 
 fn pending_row(view: &Rc<ConversationView>, outgoing: &Outgoing) -> gtk::Widget {
     // One's own bubble on the right, faded until the server has it; its state and actions to its left.
-    let row = gtk::Box::builder().spacing(6).margin_start(INSET).margin_end(INSET).margin_top(2).halign(gtk::Align::End).build();
+    let row = gtk::Box::builder().spacing(6).margin_start(INSET).margin_end(OWN_END).margin_top(2).halign(gtk::Align::End).build();
     let text = match &outgoing.content {
         OutgoingContent::Text(text) => text.clone(),
         OutgoingContent::File { name, .. } => format!("📎 {name}"),
@@ -1424,6 +1439,12 @@ fn pending_row(view: &Rc<ConversationView>, outgoing: &Outgoing) -> gtk::Widget 
         }
     }
     row.append(&ShrinkBin::aligned(&bubble, gtk::Align::Fill));
+    let (weak, row_weak, bubble_weak, pending) = (Rc::downgrade(view), row.downgrade(), bubble.downgrade(), outgoing.clone());
+    menus::attach(&row, true, move |at| {
+        let (Some(view), Some(row), Some(bubble)) = (weak.upgrade(), row_weak.upgrade(), bubble_weak.upgrade()) else { return };
+        let anchor: gtk::Widget = if at.is_some() { row.upcast() } else { bubble.upcast() };
+        pending_menu(&view, &anchor, &pending, at);
+    });
     let state = match &outgoing.state {
         OutgoingState::Failed { reason } => format!("Not sent: {reason}"),
         OutgoingState::Unconfirmed => "Not confirmed by the server yet".into(),
@@ -1432,6 +1453,63 @@ fn pending_row(view: &Rc<ConversationView>, outgoing: &Outgoing) -> gtk::Widget 
     };
     view.describe_row(&row, RowInfo::text(&format!("You: {text}. {state}")));
     row.upcast()
+}
+
+/// A pending or failed message's menu (DESIGN.md, "Menus"): Retry (failed), Edit (text that has not left: back into
+/// the composer, to send again), Copy Text, and Discard last.
+fn pending_menu(view: &Rc<ConversationView>, anchor: &gtk::Widget, outgoing: &Outgoing, at: Option<(f64, f64)>) {
+    let actions = gio::SimpleActionGroup::new();
+    let menu = gio::Menu::new();
+    let reference = outgoing.reference_id.clone();
+    let add = |name: &str, command: fn(String) -> Command| {
+        let action = gio::SimpleAction::new(name, None);
+        let (weak, reference) = (Rc::downgrade(view), reference.clone());
+        action.connect_activate(move |_, _| {
+            if let Some(view) = weak.upgrade() {
+                view.send(command(reference.clone()));
+            }
+        });
+        actions.add_action(&action);
+        action
+    };
+    let failed = matches!(outgoing.state, OutgoingState::Failed { .. });
+    let first = gio::Menu::new();
+    if failed {
+        first.append(Some("Retry"), Some("pending.retry"));
+        add("retry", |reference_id| Command::Retry { reference_id });
+    }
+    if outgoing.can_take_back() {
+        first.append(Some("Edit"), Some("pending.edit"));
+        // Not over something being written: the composer must be free for it.
+        add("edit", |reference_id| Command::TakeBack { reference_id }).set_enabled(view.composer_is_free());
+    }
+    if first.n_items() > 0 {
+        menu.append_section(None, &first);
+    }
+    if let OutgoingContent::Text(text) = &outgoing.content {
+        let copy = gio::Menu::new();
+        copy.append(Some("Copy Text"), Some("pending.copy"));
+        menu.append_section(None, &copy);
+        let action = gio::SimpleAction::new("copy", None);
+        let (clipboard, text) = (anchor.clipboard(), text.clone());
+        action.connect_activate(move |_, _| clipboard.set_text(&text));
+        actions.add_action(&action);
+    }
+    // While it is on its way, its outcome is not known yet: nothing to discard.
+    if outgoing.state != OutgoingState::Sending {
+        let last = gio::Menu::new();
+        last.append(Some("Discard"), Some("pending.discard"));
+        menu.append_section(None, &last);
+        add("discard", |reference_id| Command::Discard { reference_id });
+    }
+    if menu.n_items() == 0 {
+        return;
+    }
+    let popover = menus::popover(anchor, &menu, "pending", &actions);
+    if at.is_none() {
+        menus::point_at_visible(&popover);
+    }
+    menus::show(&popover, at);
 }
 
 fn load_user_avatar(view: &Rc<ConversationView>, actor_type: &vox_core::talk_api::chat::ActorType, actor_id: &str, avatar: &adw::Avatar) {
@@ -1563,6 +1641,29 @@ fn open_menu(view: &Rc<ConversationView>, anchor: &gtk::Widget, message: &Messag
                 }
             }), None);
         }
+        // Into the thread the message is in, from the composer (where the server has threads).
+        if let (Some(thread_id), false) = (message.thread(), deleted) {
+            if view.session.talk().has("threads") && view.can_chat() {
+                respond.append(Some("Reply in Thread"), Some("message.reply-in-thread"));
+                let (weak, title) = (weak.clone(), message.thread_title.clone());
+                add("reply-in-thread", Box::new(move |_| {
+                    if let Some(view) = weak.upgrade() {
+                        view.reply_in_thread(thread_id, title.as_deref());
+                    }
+                }), None);
+            }
+        }
+        // To another conversation: its files shared there, its text quoted as forwarded.
+        let forwarded = vox_core::forward::Forwarded::of(message);
+        if !deleted && !message.is_system() && !forwarded.is_empty() {
+            respond.append(Some("Forward…"), Some("message.forward"));
+            let (weak, author) = (weak.clone(), message.actor_display_name.clone());
+            add("forward", Box::new(move |_| {
+                if let Some(view) = weak.upgrade() {
+                    crate::forward_dialog::show(&view, &author, forwarded.clone());
+                }
+            }), None);
+        }
         if respond.n_items() > 0 {
             menu.append_section(None, &respond);
         }
@@ -1585,19 +1686,27 @@ fn open_menu(view: &Rc<ConversationView>, anchor: &gtk::Widget, message: &Messag
             menu.append_section(None, &copy);
         }
         let files_section = gio::Menu::new();
-        // Its files saved to this computer, each where the person picks.
+        // Its files saved to this computer, each where the person picks, or opened in an app the person picks.
         if !deleted {
             let files = message.files();
             let several = files.len() > 1;
             for (index, file) in files.iter().enumerate() {
-                let label = if several { format!("Save {}…", file.name) } else { "Save As…".to_string() };
-                files_section.append_item(&menus::item(&label, "message.save", Some(&(index as u32).to_variant())));
+                let (save, open) = if several { (format!("Save {}…", file.name), format!("Open {} With…", file.name)) } else { ("Save As…".to_string(), "Open With…".to_string()) };
+                files_section.append_item(&menus::item(&save, "message.save", Some(&(index as u32).to_variant())));
+                files_section.append_item(&menus::item(&open, "message.open-with", Some(&(index as u32).to_variant())));
             }
-            let weak = weak.clone();
+            let (saving, saved) = (weak.clone(), files.clone());
             add("save", Box::new(move |parameter| {
+                let (Some(view), Some(index)) = (saving.upgrade(), parameter.and_then(|parameter| parameter.get::<u32>())) else { return };
+                if let Some(file) = saved.get(index as usize) {
+                    crate::viewer::save_as(&view, file);
+                }
+            }), Some(glib::VariantTy::UINT32));
+            let weak = weak.clone();
+            add("open-with", Box::new(move |parameter| {
                 let (Some(view), Some(index)) = (weak.upgrade(), parameter.and_then(|parameter| parameter.get::<u32>())) else { return };
                 if let Some(file) = files.get(index as usize) {
-                    crate::viewer::save_as(&view, file);
+                    open_with(&view, file);
                 }
             }), Some(glib::VariantTy::UINT32));
         }
@@ -1615,9 +1724,9 @@ fn open_menu(view: &Rc<ConversationView>, anchor: &gtk::Widget, message: &Messag
                 }
             }), None);
         }
-        // Pinning is for moderators (Talk refuses the others).
-        if view.is_moderator() && !deleted {
-            let pinned = message.pin().is_some();
+        // Pinning is for moderators, and both people in a one-to-one, who own it (Talk refuses the others).
+        if view.is_moderator() && !deleted && view.session.talk().has("pinned-messages") {
+            let pinned = is_pinned(message);
             manage.append(Some(if pinned { "Unpin" } else { "Pin" }), Some("message.pin"));
             let weak = weak.clone();
             add("pin", Box::new(move |_| {
@@ -1701,8 +1810,60 @@ fn open_menu(view: &Rc<ConversationView>, anchor: &gtk::Widget, message: &Messag
     if !deleted {
         popover.add_child(&reaction_row(view, message), "reactions");
     }
+    // From the keyboard, at the bubble: at what shows of it (a hover button keeps its own place).
+    if at.is_none() && !anchor.is::<gtk::Button>() {
+        menus::point_at_visible(&popover);
+    }
     menus::show(&popover, at);
     popover
+}
+
+/// Fetches a file into the cache (where a drag out fetches it too), unless it is there already: its path there.
+async fn fetch_to_cache(client: vox_core::talk_api::Client, user: String, file: FileRef, folder: std::path::PathBuf) -> Result<std::path::PathBuf, String> {
+    let target = folder.join(&file.id).join(&file.name);
+    if target.exists() {
+        return Ok(target);
+    }
+    let parent = target.parent().map(|parent| parent.to_path_buf()).unwrap_or(folder);
+    tokio::fs::create_dir_all(&parent).await.map_err(|error| error.to_string())?;
+    let partial = target.with_extension("partial");
+    let mut writer = tokio::fs::File::create(&partial).await.map_err(|error| error.to_string())?;
+    client.download_to(&user, &file.path, &mut writer, |_| {}).await.map_err(|error| error.to_string())?;
+    tokio::io::AsyncWriteExt::flush(&mut writer).await.map_err(|error| error.to_string())?;
+    tokio::fs::rename(&partial, &target).await.map_err(|error| error.to_string())?;
+    Ok(target)
+}
+
+/// Open With…: the file fetched into the cache, then handed to the app the person picks (GTK's file launcher asks,
+/// through the OpenURI portal in a Flatpak).
+fn open_with(view: &Rc<ConversationView>, file: &FileRef) {
+    let (client, user, folder) = (view.session.client.clone(), view.own_user().to_string(), view.store.dragged_folder());
+    let name = file.name.clone();
+    view.toast(&format!("Opening {name}…"));
+    tasks::run(fetch_to_cache(client, user, file.clone(), folder), glib::clone!(
+        #[weak]
+        view,
+        move |result| match result {
+            Ok(path) => {
+                let launcher = gtk::FileLauncher::new(Some(&gio::File::for_path(&path)));
+                launcher.set_always_ask(true);
+                let parent = view.widget().root().and_downcast::<gtk::Window>();
+                launcher.launch(parent.as_ref(), gio::Cancellable::NONE, glib::clone!(
+                    #[weak]
+                    view,
+                    move |launched| {
+                        // Dismissing the app chooser is no error worth a toast.
+                        if let Err(error) = launched {
+                            if !error.matches(gtk::DialogError::Dismissed) && !error.matches(gtk::DialogError::Cancelled) {
+                                view.toast(&format!("Cannot open {name}: {}", error.message()));
+                            }
+                        }
+                    }
+                ));
+            }
+            Err(error) => view.toast(&format!("Cannot open {name}: {error}")),
+        }
+    ));
 }
 
 /// A message's context menu on its row: a right click anywhere on it (before the text, so a selectable label's own

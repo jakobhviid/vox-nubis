@@ -52,6 +52,13 @@ struct State {
     calls: HashMap<String, bool>,
     filter: String,
     refreshing: bool,
+    /// A refresh was asked for while one was on its way (which may have left before a change): it runs once that
+    /// one is back.
+    refresh_again: bool,
+    /// Lists asked for so far: a change made here notes the count, and a list asked for no later does not undo it.
+    lists_requested: u64,
+    /// Conversations as changes made here left them (the server's answer), by token, with `lists_requested` then.
+    changed_here: HashMap<String, (u64, Conversation)>,
     show_archived: bool,
     /// The account's status as last fetched: do not disturb silences the sounds that respect it.
     own_status: Option<vox_core::talk_api::user_status::StatusType>,
@@ -178,7 +185,7 @@ impl Window {
             leaves: RefCell::new(HashMap::new()),
             breakout: RefCell::new(Default::default()),
             suspended: RefCell::new(None),
-            state: RefCell::new(State { session: None, list: ConversationList::default(), open: None, avatars: HashMap::new(), inbox: Default::default(), fetching_notifications: false, notifications_again: false, calls: HashMap::new(), filter: String::new(), refreshing: false, show_archived: false, own_status: None, read_marks: HashMap::new(), followed: HashMap::new() }),
+            state: RefCell::new(State { session: None, list: ConversationList::default(), open: None, avatars: HashMap::new(), inbox: Default::default(), fetching_notifications: false, notifications_again: false, calls: HashMap::new(), filter: String::new(), refreshing: false, refresh_again: false, lists_requested: 0, changed_here: HashMap::new(), show_archived: false, own_status: None, read_marks: HashMap::new(), followed: HashMap::new() }),
             rows: RefCell::new(HashMap::new()),
             positions: Rc::new(RefCell::new(HashMap::new())),
             shown_order: RefCell::new(Vec::new()),
@@ -1718,13 +1725,16 @@ impl Window {
     /// Fetches the conversation list (incrementally, with a full list now and then) and redraws it.
     pub fn refresh(self: &Rc<Self>) {
         let Some(session) = self.session() else { return };
-        {
+        let request = {
             let mut state = self.state.borrow_mut();
             if state.refreshing {
+                state.refresh_again = true;
                 return;
             }
             state.refreshing = true;
-        }
+            state.lists_requested += 1;
+            state.lists_requested
+        };
         let now = vox_core::now_seconds();
         let since = self.state.borrow().list.next_since(now);
         let list = self.controls.borrow_mut().list_requested();
@@ -1734,11 +1744,19 @@ impl Window {
             self,
             move |result| {
                 this.state.borrow_mut().refreshing = false;
+                if std::mem::take(&mut this.state.borrow_mut().refresh_again) {
+                    glib::idle_add_local_once(glib::clone!(
+                        #[weak]
+                        this,
+                        move || this.refresh()
+                    ));
+                }
                 match result {
                     Ok(fetched) => {
                         this.server_answered();
                         let changes = this.state.borrow_mut().list.apply(fetched, since, now);
                         this.keep_read_marks();
+                        this.keep_changes_made_here(request);
                         if changes.capabilities_changed {
                             this.refresh_capabilities();
                         }
@@ -2444,30 +2462,44 @@ impl Window {
     /// A file or a message from a timeline passed on to another conversation (`message::passed`): the file shared
     /// there from the account's files, the message's text posted as forwarded. Whether it went.
     fn pass_on(self: &Rc<Self>, passed: &str, token: &str) -> bool {
-        let Some(session) = self.session() else { return false };
         let Some(passed) = crate::message::Passed::parse(passed) else { return false };
         if passed.source_conversation() == token {
             return false;
         }
+        let (author, forwarded) = match passed {
+            crate::message::Passed::File { path, name, .. } => {
+                let file = vox_core::talk_api::rich::FileRef { path, name, ..Default::default() };
+                (String::new(), vox_core::forward::Forwarded { files: vec![file], text: None })
+            }
+            crate::message::Passed::Message { author, text, .. } => (author, vox_core::forward::Forwarded { files: Vec::new(), text: Some(text) }),
+        };
+        self.forward(token, &author, forwarded)
+    }
+
+    /// Forwards a message to a conversation (SPEC.md, "Forwarding"): its files shared there from the account's files,
+    /// its text posted as forwarded from `author`; a toast says where it went, or why not. Whether it was sent off.
+    pub fn forward(self: &Rc<Self>, token: &str, author: &str, forwarded: vox_core::forward::Forwarded) -> bool {
+        let Some(session) = self.session() else { return false };
+        if forwarded.is_empty() {
+            return false;
+        }
         let name = self.state.borrow().list.get(token).map(|conversation| conversation.display_name.clone()).unwrap_or_default();
-        let (client, target) = (session.client.clone(), token.to_string());
-        let (done, failed) = match &passed {
-            crate::message::Passed::File { name: file, .. } => (format!("Shared {file} in {name}"), format!("Cannot share {file} in {name}")),
-            crate::message::Passed::Message { .. } => (format!("Forwarded to {name}"), format!("Cannot forward to {name}")),
+        let (client, target, author) = (session.client.clone(), token.to_string(), author.to_string());
+        let (done, failed) = match (forwarded.files.as_slice(), &forwarded.text) {
+            ([file], None) => (format!("Shared {} in {name}", file.name), format!("Cannot share {} in {name}", file.name)),
+            _ => (format!("Forwarded to {name}"), format!("Cannot forward to {name}")),
         };
         tasks::run(
             async move {
                 use vox_core::talk_api::files::AttachmentMeta;
-                match passed {
-                    crate::message::Passed::File { path, .. } => {
-                        client.share_existing_file(&target, &path, &AttachmentMeta { reference_id: vox_core::new_reference_id(), ..Default::default() }).await
-                    }
-                    crate::message::Passed::Message { author, text, .. } => {
-                        let quoted = text.lines().map(|line| format!("> {line}")).collect::<Vec<_>>().join("\n");
-                        let message = vox_core::talk_api::chat::SendMessage { message: format!("Forwarded from {author}:\n{quoted}"), reference_id: Some(vox_core::new_reference_id()), ..Default::default() };
-                        client.send_message(&target, &message).await.map(|_| ())
-                    }
+                for file in &forwarded.files {
+                    client.share_existing_file(&target, &file.path, &AttachmentMeta { reference_id: vox_core::new_reference_id(), ..Default::default() }).await?;
                 }
+                if let Some(text) = &forwarded.text {
+                    let message = vox_core::talk_api::chat::SendMessage { message: vox_core::forward::forwarded_text(&author, text), reference_id: Some(vox_core::new_reference_id()), ..Default::default() };
+                    client.send_message(&target, &message).await?;
+                }
+                Ok::<(), vox_core::talk_api::Error>(())
             },
             glib::clone!(
                 #[weak(rename_to = this)]
@@ -2908,7 +2940,12 @@ impl Window {
     /// list, as they were.
     pub fn apply_conversation(self: &Rc<Self>, conversation: Conversation) {
         let token = conversation.token.clone();
-        self.state.borrow_mut().list.upsert(conversation.clone());
+        {
+            let mut state = self.state.borrow_mut();
+            let requested = state.lists_requested;
+            state.changed_here.insert(token.clone(), (requested, conversation.clone()));
+            state.list.upsert(conversation.clone());
+        }
         self.render_list();
         let open = self.state.borrow().open.clone();
         if let Some((open_token, view)) = open {
@@ -2999,6 +3036,19 @@ impl Window {
     /// The person marked the conversation unread: its count is the server's again.
     pub fn forget_read_mark(&self, token: &str) {
         self.state.borrow_mut().read_marks.remove(token);
+    }
+
+    /// A list asked for before a change made here (`apply_conversation`) was answered after it: the conversation
+    /// stays as the change left it. A list asked for later is the server's word.
+    fn keep_changes_made_here(&self, request: u64) {
+        let mut state = self.state.borrow_mut();
+        let held: Vec<Conversation> = state.changed_here.values().filter(|(at, _)| *at >= request).map(|(_, conversation)| conversation.clone()).collect();
+        state.changed_here.retain(|_, (at, _)| *at >= request);
+        for conversation in held {
+            if state.list.get(&conversation.token).is_some() {
+                state.list.upsert(conversation);
+            }
+        }
     }
 
     /// A list may have been answered before the server took a read mark the open view set: where it has nothing

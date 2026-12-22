@@ -113,7 +113,9 @@ DESIGN.md, "The GNOME interface", has the look; this is the behaviour.
   mentions as `@id`, as typed), Escape drops pasted files, or ends a reply or an edit. A right click (or long press)
   on Send, or Schedule Message… in the Add menu (while there is text), offers Send in an Hour and Send Tomorrow at
   9:00: Talk sends the message then; if scheduling fails, the text stays in the composer. Scheduled Messages, in the
-  conversation menu, lists them with Cancel. `@` and letters show the mention suggestions (Tab or Enter picks one). Files are attached
+  conversation menu, lists them by when they go, each with Cancel and a page that changes its text and its time (a
+  date, and a time of day in the desktop's clock format), saved with Save; a time already past is refused there, and
+  a failed save keeps the page with what was typed. `@` and letters show the mention suggestions (Tab or Enter picks one). Files are attached
   with the Add button's File… (or Ctrl+O) or by dropping them on the conversation, and sent at once. Pasted into
   the composer (Ctrl+V, or Paste in its menu), files (a file list, `text/uri-list`, or Files'
   `x-special/gnome-copied-files`) and a picture as image data where the clipboard holds no text (written to a PNG in
@@ -129,11 +131,17 @@ DESIGN.md, "The GNOME interface", has the look; this is the behaviour.
 - **Messages' menu** (a right click anywhere on the message, a long press on a touch screen, the Menu key or
   Shift+F10, or More in the toolbar a message shows under the pointer): six quick reactions (those the person gave
   most in the loaded messages, then 👍 ❤️ 😂 😮 😢 🎉; one already given is taken back) and any other from the emoji
-  chooser; Reply; Copy Text (the selection, else the whole text), Copy Link to Message and Open in Browser (the
-  conversation's link with `#message_<id>`); Save As… per file; Edit (one's own); Pin or Unpin (moderators); Mark
+  chooser; Reply, Reply in Thread (a message in a thread, where the server has `threads`: the thread's messages with
+  their reply field focused) and Forward… ("Forwarding"); Copy Text (the selection, else the whole text), Copy Link
+  to Message and Open in Browser (the conversation's link with `#message_<id>`); Save As… and Open With… per file
+  (the file fetched into the cache, then opened in the app the person picks, through the OpenURI portal in a
+  Flatpak); Edit (one's own); Pin or Unpin (moderators); Mark
   Unread from Here (others' messages, where the server has `chat-read-marker`; "The read marker"); Remind Me in an
   Hour, Tomorrow or Next Week (at 9:00, next week on Monday; Talk notifies the account then); and Delete… (one's
-  own), which asks first. A click on a reaction chip adds or takes back that reaction. A click on a reply's quote
+  own), which asks first. A message not sent yet has a menu of its own (the same ways open it): Retry (failed), Edit
+  (a text that has not left, waiting or refused: it comes out of the outbox into the composer, replying to what it
+  replied to, and is sent as a new message; offered while the composer is empty), Copy Text, and Discard (not
+  while it is on its way). A click on a reaction chip adds or takes back that reaction. A click on a reply's quote
   goes to the quoted message. Messages Talk marks as Markdown show
   `**bold**`, `*italic*`, `~~struck~~` and `` `code` `` (marks within a line), quotes (`> `), lists (`- `, `* `,
   numbered, nested by indent), headings (`# `), fenced code and tables; a reply's quote shows the quoted text without
@@ -396,8 +404,9 @@ from Here, below):
   seen; scrolled up, the newest message whose row's foot is on screen (or whose row fills it).
 - Messages that arrive while the person has scrolled up stay unread until they come into view, or the person jumps
   to the newest; the jump button counts them (messages from others, system messages aside).
-- Opened with unread messages, the timeline opens at the "New Messages" line, and what is below it is not read until
-  it is seen.
+- Opened with unread messages, the timeline opens with the "New Messages" line at the top of the view, the unread
+  messages under it, and what is below the view is not read until it is seen. It gets there in two steps: the line
+  scrolled into view (at the view's foot, where nothing unread shows), then to the top once it is laid out.
 - The marker sent is the newest message seen, or, once the newest shown message is seen, the newest the server gave,
   so hidden system messages after it are read too (`Timeline::read_marker_for`), and never one behind a message of
   one's own just sent (`Timeline::read_marker`), so one's own messages never count as unread. It goes half a second after it
@@ -426,6 +435,15 @@ timeline has not.
 - The banner shows the newest pinned message whose pin still holds; a pin with an end time stops showing then.
 - A pin the person hid stays hidden until a newer message is pinned.
 - Pinning and unpinning are offered to moderators only, where the server has `pinned-messages`.
+
+### Forwarding
+
+Talk has no forwarding of its own (`vox_core::forward`). Forwarding a message (Forward… in its menu, or dragging it
+onto a conversation's row) shares its files into the other conversation from the account's files, each on its own,
+and posts its text there, mentions by name and the files' names left out, as a Markdown quote under "Forwarded from
+Name:". Forward… lists the conversations the account can write in, other than the message's own, favourites first,
+then by latest activity, archived ones last, filtered by name as one types; Enter takes the first. A toast says where
+it went, or why it could not.
 
 ### Threads
 
