@@ -812,6 +812,41 @@ Two crates, as Verso splits its own: `vox-linux` holds what Linux needs without 
 `dev.hviid.VoxNubis.metainfo.xml`, both validated): GNOME shows an app's notifications under its desktop entry, and
 software centres read the metadata, which carries the non-affiliation notice. The icon is to draw (DESIGN.md).
 
+### The app icon's choice
+
+Preferences, Appearance offers the app icon on its tile (`appIcon` `tile`, the default) or without it (`cloud`)
+(DESIGN.md, "The icon"). GNOME Shell shows an app's icon from its launcher entry, in the dash, the window switcher, the
+overview and the app grid, and knows the window by its app ID, `dev.hviid.VoxNubis`, as that entry's; on Wayland a
+window has no icon of its own. So the choice is made in the entry's `Icon` line (`vox_linux::app_icon`), as Verso
+names its looks (Verso's ARCHITECTURE.md, "The app icon's designs on Linux", where the alternatives below were
+weighed). One choice for both styles, where Verso has one for each: neither icon has a dark version.
+- **The install's entry in the user's folder** (the casks' `~/.local/share/applications/dev.hviid.VoxNubis.desktop`,
+  or one's own) has its `Icon` line changed and nothing else, through a file beside it renamed into place, so it is
+  never missing: Homebrew fails an upgrade whose entry is gone. The tile is named by the name every install puts in
+  the icon theme, `dev.hviid.VoxNubis`, so with the tile the entry is byte for byte as installed. The cloud is named
+  by the path of a copy of its drawing in the app's data folder (`~/.local/share/vox-nubis/icons/`), made from the one
+  the install carries in `share/vox-nubis/icons`, as the Caskroom's folder is one version's and goes at the next
+  upgrade. Signing out leaves that folder, as the entry may name it; the casks' `zap` removes it with the rest.
+- **An upgrade puts the cask's entry back,** with the tile. The window names the choice again each time it starts, so
+  the choice outlives upgrades.
+- **Over a system package's entry** (in `$XDG_DATA_DIRS`: Vox Nubis has no packages of its own, but a distribution
+  may), it writes an entry of its own under the same name in the user's folder, which comes first: the package's with
+  the `Icon` line changed, marked as Vox Nubis's by its first line, removed while the tile is chosen or once the
+  package's is gone.
+- **GNOME Shell keeps the icon of a running app,** and its app grid the icons it has drawn: a new choice shows at once
+  in a search, in the dash, the window switcher and the overview once Vox Nubis starts again, and in the app grid
+  from the next login (seen in GNOME 50), as Preferences says under App Icon.
+- **The window** shows the choice as its default icon (for X11), and in About and the sign-in page, by its name among
+  the app's own icons, turned at once.
+
+**Not chosen:** the cloud in the icon theme under the app icon's name (the casks' files, put back at an upgrade, and
+the icon cache the casks make hides a file changed further in); an app ID per icon (the app ID is the D-Bus name that
+keeps one instance and brings the sign-in back).
+
+**Flatpak impact:** no choice. A sandboxed app cannot change the entry its Flatpak exports, so the Flatpak hides App
+Icon (and Appearance with it, while that is its only group), shows the tile everywhere, and `app_icon::apply` does
+nothing there.
+
 ### Pictures in HEIF
 
 A phone's camera writes HEIC (HEVC pictures in a HEIF container), which Nextcloud previews only with an Imagick that

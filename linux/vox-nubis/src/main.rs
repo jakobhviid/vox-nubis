@@ -1,6 +1,7 @@
 //! Vox Nubis's window on GNOME (DESIGN.md, "The GNOME interface"): GTK 4 and libadwaita over `vox-core`,
 //! `vox-call` and `vox-linux`.
 
+mod app_icon;
 mod breakout_rooms;
 mod call_bar;
 mod call_window;
@@ -55,7 +56,7 @@ fn main() -> glib::ExitCode {
         vox_linux::probe::start();
         window::load_css();
         add_icon_folders();
-        gtk::Window::set_default_icon_name(product::APP_ID);
+        app_icon::start(&vox_linux::store::Store::new());
         app.set_accels_for_action("window.close", &["<Control>w"]);
         app.set_accels_for_action("app.quit", &["<Control>q"]);
         app.set_accels_for_action("app.preferences", &["<Control>comma"]);
@@ -88,13 +89,11 @@ fn main() -> glib::ExitCode {
 }
 
 /// The app's own icons (DESIGN.md, "The icon"), where the icon theme has none: in `share/vox-nubis/icons` beside the
-/// installed program, or, run from a checkout, in `linux/packaging/icons`.
+/// installed program, or, run from a checkout, in `linux/packaging/icons` (`vox_linux::app_icon::icon_folders`).
 fn add_icon_folders() {
     let Some(display) = gtk::gdk::Display::default() else { return };
-    let installed = std::env::current_exe().ok().and_then(|program| Some(program.parent()?.join("../share/vox-nubis/icons")));
-    let checkout = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../packaging/icons");
     let theme = gtk::IconTheme::for_display(&display);
-    for folder in installed.into_iter().chain([checkout]).filter(|folder| folder.is_dir()) {
+    for folder in vox_linux::app_icon::icon_folders() {
         theme.add_search_path(folder);
     }
 }

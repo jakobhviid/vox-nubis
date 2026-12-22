@@ -1889,11 +1889,11 @@ impl Window {
         outer.append(&clamp);
         outer.append(&notice);
         let page = adw::StatusPage::builder()
-            .icon_name(product::APP_ID)
             .title(format!("Welcome to {}", product::NAME))
             .description("Sign in to your Nextcloud to talk.")
             .child(&outer)
             .build();
+        crate::app_icon::show_in(&page);
         // Each sign-in attempt has a number; a flow whose attempt was cancelled or replaced is ignored when it ends.
         let attempt = Rc::new(std::cell::Cell::new(0u64));
         // Certificates the person trusted while signing in; the account keeps them.
@@ -2011,13 +2011,14 @@ impl Window {
             move |_, _| this.sign_out_now()
         ));
         // Over Preferences when it is open, else over the window.
-        let parent = self.window.visible_dialog().map(|dialog| dialog.upcast::<gtk::Widget>()).unwrap_or_else(|| self.window.clone().upcast());
+        let parent = crate::preferences::open_window().map(|preferences| preferences.upcast::<gtk::Widget>()).unwrap_or_else(|| self.window.clone().upcast());
         dialog.present(Some(&parent));
     }
 
     fn sign_out_now(self: &Rc<Self>) {
         let Some(session) = self.state.borrow_mut().session.take() else { return };
         // Preferences showed the account that is gone.
+        crate::preferences::close();
         while let Some(dialog) = self.window.visible_dialog() {
             if !dialog.close() {
                 break;
@@ -2066,7 +2067,7 @@ impl Window {
         }
         let about = adw::AboutDialog::builder()
             .application_name(product::NAME)
-            .application_icon(product::APP_ID)
+            .application_icon(crate::app_icon::name())
             .developer_name("Jakob Hviid")
             .version(product::VERSION)
             .website(env!("CARGO_PKG_REPOSITORY"))

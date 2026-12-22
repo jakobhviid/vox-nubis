@@ -1,10 +1,16 @@
-//! Preferences (DESIGN.md, "Sign-in and preferences"): the account, notifications, sounds, messages, calls and
-//! privacy. It opens with the focus on the first setting, never on Sign Out, which asks first (`Window::sign_out`).
+//! Preferences (DESIGN.md, "Sign-in and preferences"): a window with a sidebar of pages beside them, as Verso's and
+//! GNOME Settings have it: Account (the account and Sign Out, the trusted certificates), General (running in the
+//! background, messages), Notifications (with the sounds), Calls, Appearance (the app icon, and the top bar icon's
+//! group) and Privacy (the account's own Talk settings). A page with nothing to show in this build is left out of the
+//! sidebar. It opens on Account with the focus in the sidebar, never on Sign Out, which asks first
+//! (`Window::sign_out`). One at a time: asked again, the open one comes to the front.
 
 use crate::window::Window;
 use adw::prelude::*;
 use gtk::glib;
+use std::cell::RefCell;
 use std::rc::Rc;
+use vox_core::product::AppIcon;
 
 const SOUND_CHOICES: [(vox_core::sounds::SoundChoice, &str); 3] = [
     (vox_core::sounds::SoundChoice::Always, "Always"),
@@ -14,35 +20,180 @@ const SOUND_CHOICES: [(vox_core::sounds::SoundChoice, &str); 3] = [
 /// The noise suppressors, while noise suppression is on; off is `off` (`vox_linux::store::Settings`).
 const NOISE_CHOICES: [(&str, &str); 2] = [("rnnoise", "RNNoise"), ("webrtc", "WebRTC (with echo cancellation)")];
 
-pub fn show(window: &Rc<Window>) {
-    let dialog = adw::PreferencesDialog::new();
-    let page = adw::PreferencesPage::builder().title("General").icon_name("preferences-system-symbolic").build();
+thread_local! {
+    /// The Preferences window while it is open, and where its toasts show.
+    static OPEN: RefCell<glib::WeakRef<adw::Window>> = RefCell::new(glib::WeakRef::new());
+    static TOASTS: RefCell<glib::WeakRef<adw::ToastOverlay>> = RefCell::new(glib::WeakRef::new());
+}
 
-    let account = adw::PreferencesGroup::builder().title("Account").build();
-    if let Some(session) = window.session() {
-        let row = adw::ActionRow::builder().title(&session.account.display_name).subtitle(&session.account.server).build();
-        let sign_out = gtk::Button::builder().label("Sign Out…").valign(gtk::Align::Center).css_classes(["destructive-action"]).action_name("app.sign-out").build();
-        row.add_suffix(&sign_out);
-        account.add(&row);
+/// A brief message in the Preferences window while it is open, else in the main window.
+fn toast(window: &Window, message: &str) {
+    match TOASTS.with_borrow(glib::WeakRef::upgrade) {
+        Some(toasts) => toasts.add_toast(adw::Toast::new(message)),
+        None => window.toast(message),
+    }
+}
+
+/// A page in the sidebar: its id, title and icon.
+struct Entry {
+    id: &'static str,
+    title: &'static str,
+    icon: &'static str,
+}
+
+const ACCOUNT: Entry = Entry { id: "account", title: "Account", icon: "avatar-default-symbolic" };
+const GENERAL: Entry = Entry { id: "general", title: "General", icon: "preferences-system-symbolic" };
+const NOTIFICATIONS: Entry = Entry { id: "notifications", title: "Notifications", icon: "preferences-system-notifications-symbolic" };
+const CALLS: Entry = Entry { id: "calls", title: "Calls", icon: "call-start-symbolic" };
+const APPEARANCE: Entry = Entry { id: "appearance", title: "Appearance", icon: "preferences-desktop-appearance-symbolic" };
+const PRIVACY: Entry = Entry { id: "privacy", title: "Privacy", icon: "preferences-system-privacy-symbolic" };
+
+/// The Preferences window, while it is open: Sign Out asks over it.
+pub fn open_window() -> Option<adw::Window> {
+    OPEN.with_borrow(glib::WeakRef::upgrade)
+}
+
+/// Close the Preferences window, if open: signed out, it would show the account that is gone.
+pub fn close() {
+    if let Some(preferences) = open_window() {
+        preferences.close();
+    }
+}
+
+pub fn show(window: &Rc<Window>) {
+    if let Some(open) = open_window() {
+        open.present();
+        return;
+    }
+    let mut pages: Vec<(Entry, adw::PreferencesPage)> = vec![(ACCOUNT, account_page(window)), (GENERAL, general_page(window)), (NOTIFICATIONS, notifications_page(window)), (CALLS, calls_page(window))];
+    if let Some(page) = appearance_page(window) {
+        pages.push((APPEARANCE, page));
+    }
+    if let Some(page) = privacy_page(window) {
+        pages.push((PRIVACY, page));
+    }
+
+    let list = gtk::ListBox::builder().selection_mode(gtk::SelectionMode::Browse).css_classes(["navigation-sidebar"]).build();
+    let stack = gtk::Stack::builder().transition_type(gtk::StackTransitionType::Crossfade).build();
+    for (entry, page) in &pages {
+        let content = gtk::Box::builder().spacing(12).build();
+        content.append(&gtk::Image::from_icon_name(entry.icon));
+        content.append(&gtk::Label::builder().label(entry.title).xalign(0.0).build());
+        list.append(&gtk::ListBoxRow::builder().child(&content).name(entry.id).build());
+        stack.add_titled(page, Some(entry.id), entry.title);
+    }
+
+    let sidebar_toolbar = adw::ToolbarView::new();
+    sidebar_toolbar.add_top_bar(&adw::HeaderBar::new());
+    sidebar_toolbar.set_content(Some(&gtk::ScrolledWindow::builder().child(&list).hscrollbar_policy(gtk::PolicyType::Never).build()));
+    let sidebar = adw::NavigationPage::builder().title("Preferences").child(&sidebar_toolbar).build();
+    let content_toolbar = adw::ToolbarView::new();
+    content_toolbar.add_top_bar(&adw::HeaderBar::new());
+    content_toolbar.set_content(Some(&stack));
+    let content = adw::NavigationPage::builder().title(ACCOUNT.title).child(&content_toolbar).build();
+    let split = adw::NavigationSplitView::builder().sidebar(&sidebar).content(&content).min_sidebar_width(200.0).max_sidebar_width(260.0).build();
+    let toasts = adw::ToastOverlay::new();
+    toasts.set_child(Some(&split));
+    let preferences = adw::Window::builder()
+        .title("Preferences")
+        .default_width(860)
+        .default_height(640)
+        .transient_for(&window.window)
+        .destroy_with_parent(true)
+        .content(&toasts)
+        .build();
+    // The app's own window, so its actions (Sign Out…) and shortcuts (Ctrl+W, Ctrl+Q) reach it.
+    if let Some(app) = window.window.application() {
+        preferences.set_application(Some(&app));
+    }
+    let narrow = adw::Breakpoint::new(adw::BreakpointCondition::parse("max-width: 560sp").expect("a valid condition"));
+    narrow.add_setter(&split, "collapsed", Some(&true.to_value()));
+    preferences.add_breakpoint(narrow);
+    // Escape closes it, as it closes a dialog.
+    let escape = gtk::ShortcutController::new();
+    escape.add_shortcut(gtk::Shortcut::new(gtk::ShortcutTrigger::parse_string("Escape"), Some(gtk::CallbackAction::new(|widget, _| {
+        if let Some(preferences) = widget.downcast_ref::<adw::Window>() {
+            preferences.close();
+        }
+        glib::Propagation::Stop
+    }))));
+    preferences.add_controller(escape);
+
+    list.connect_row_selected(glib::clone!(
+        #[weak]
+        stack,
+        #[weak]
+        content,
+        #[weak]
+        split,
+        move |_, row| {
+            let Some(row) = row else { return };
+            let id = row.widget_name();
+            stack.set_visible_child_name(&id);
+            if let Some(title) = stack.child_by_name(&id).and_then(|page| stack.page(&page).title()) {
+                content.set_title(&title);
+            }
+            split.set_show_content(true);
+        }
+    ));
+    // Collapsed, the row already chosen opens its page again.
+    list.connect_row_activated(glib::clone!(
+        #[weak]
+        split,
+        move |_, _| split.set_show_content(true)
+    ));
+    // Opening, the content shows Account; collapsed, the sidebar shows first, as GNOME Settings opens.
+    if let Some(first) = list.row_at_index(0) {
+        list.select_row(Some(&first));
+        split.set_show_content(false);
+        gtk::prelude::GtkWindowExt::set_focus(&preferences, Some(&first));
+    }
+    OPEN.with_borrow_mut(|open| open.set(Some(&preferences)));
+    TOASTS.with_borrow_mut(|open| open.set(Some(&toasts)));
+    preferences.present();
+}
+
+/// Account: who is signed in, with Sign Out…, and the certificates trusted for the server.
+fn account_page(window: &Rc<Window>) -> adw::PreferencesPage {
+    let page = adw::PreferencesPage::new();
+    // The page's title says Account; its first group needs no heading of its own.
+    let account = adw::PreferencesGroup::new();
+    match window.session() {
+        Some(session) => {
+            let row = adw::ActionRow::builder().title(&session.account.display_name).subtitle(&session.account.server).build();
+            let sign_out = gtk::Button::builder().label("Sign Out…").valign(gtk::Align::Center).css_classes(["destructive-action"]).action_name("app.sign-out").build();
+            row.add_suffix(&sign_out);
+            account.add(&row);
+        }
+        None => account.add(&adw::ActionRow::builder().title("Not Signed In").build()),
     }
     page.add(&account);
     if let Some(certificates) = crate::certificates::preferences_group(window) {
         page.add(&certificates);
     }
+    page
+}
 
-    let settings = window.store.settings();
-    let notifications = adw::PreferencesGroup::builder().title("Notifications").build();
-    let notify = adw::SwitchRow::builder().title("Show Notifications").subtitle("For new messages in conversations you are not reading").active(settings.notifications).build();
-    notify.connect_active_notify(glib::clone!(
+/// A switch kept in the settings at once: `keep` writes its value into them.
+fn setting_switch(window: &Rc<Window>, title: &str, subtitle: &str, active: bool, keep: fn(&mut vox_linux::store::Settings, bool)) -> adw::SwitchRow {
+    let row = adw::SwitchRow::builder().title(title).subtitle(subtitle).active(active).build();
+    row.connect_active_notify(glib::clone!(
         #[weak]
         window,
         move |row| {
             let mut settings = window.store.settings();
-            settings.notifications = row.is_active();
+            keep(&mut settings, row.is_active());
             let _ = window.store.save_settings(&settings);
         }
     ));
-    notifications.add(&notify);
+    row
+}
+
+/// General: running in the background and at login, and how messages go out and show.
+fn general_page(window: &Rc<Window>) -> adw::PreferencesPage {
+    let page = adw::PreferencesPage::new();
+    let settings = window.store.settings();
+    let running = adw::PreferencesGroup::builder().title("Background").build();
     let background = adw::SwitchRow::builder().title("Run in Background").subtitle("Keep notifications and calls coming when the window is closed").active(settings.run_in_background).build();
     background.connect_active_notify(glib::clone!(
         #[weak]
@@ -54,7 +205,7 @@ pub fn show(window: &Rc<Window>) {
             window.set_background(row.is_active());
         }
     ));
-    notifications.add(&background);
+    running.add(&background);
     let login = adw::SwitchRow::builder().title("Start at Login").subtitle("In the background, with the window hidden").active(settings.start_at_login).build();
     login.connect_active_notify(glib::clone!(
         #[weak]
@@ -85,7 +236,34 @@ pub fn show(window: &Rc<Window>) {
             }
         }
     ));
-    notifications.add(&login);
+    running.add(&login);
+    page.add(&running);
+
+    let messages = adw::PreferencesGroup::builder().title("Messages").build();
+    messages.add(&setting_switch(
+        window,
+        "Send Pictures Smaller",
+        "Large photos are resized and sent without their location and other details",
+        settings.send_smaller_pictures,
+        |settings, on| settings.send_smaller_pictures = on,
+    ));
+    messages.add(&setting_switch(
+        window,
+        "Look Up Link Previews Here",
+        "Where the server has no preview, this computer visits the link to make one, without your account",
+        settings.local_link_previews,
+        |settings, on| settings.local_link_previews = on,
+    ));
+    page.add(&messages);
+    page
+}
+
+/// Notifications: whether they show, and the sounds for new messages and incoming calls.
+fn notifications_page(window: &Rc<Window>) -> adw::PreferencesPage {
+    let page = adw::PreferencesPage::new();
+    let settings = window.store.settings();
+    let notifications = adw::PreferencesGroup::new();
+    notifications.add(&setting_switch(window, "Show Notifications", "For new messages in conversations you are not reading", settings.notifications, |settings, on| settings.notifications = on));
     page.add(&notifications);
 
     let sounds = adw::PreferencesGroup::builder().title("Sounds").description("From the desktop's sound theme").build();
@@ -109,41 +287,14 @@ pub fn show(window: &Rc<Window>) {
         sounds.add(&row);
     }
     page.add(&sounds);
+    page
+}
 
-    let messages = adw::PreferencesGroup::builder().title("Messages").build();
-    let smaller = adw::SwitchRow::builder()
-        .title("Send Pictures Smaller")
-        .subtitle("Large photos are resized and sent without their location and other details")
-        .active(settings.send_smaller_pictures)
-        .build();
-    smaller.connect_active_notify(glib::clone!(
-        #[weak]
-        window,
-        move |row| {
-            let mut settings = window.store.settings();
-            settings.send_smaller_pictures = row.is_active();
-            let _ = window.store.save_settings(&settings);
-        }
-    ));
-    messages.add(&smaller);
-    let local = adw::SwitchRow::builder()
-        .title("Look Up Link Previews Here")
-        .subtitle("Where the server has no preview, this computer visits the link to make one, without your account")
-        .active(settings.local_link_previews)
-        .build();
-    local.connect_active_notify(glib::clone!(
-        #[weak]
-        window,
-        move |row| {
-            let mut settings = window.store.settings();
-            settings.local_link_previews = row.is_active();
-            let _ = window.store.save_settings(&settings);
-        }
-    ));
-    messages.add(&local);
-    page.add(&messages);
-
-    let calls = adw::PreferencesGroup::builder().title("Calls").build();
+/// Calls: noise suppression, and the microphone, speakers and camera, the same choice as the call window's menus.
+fn calls_page(window: &Rc<Window>) -> adw::PreferencesPage {
+    let page = adw::PreferencesPage::new();
+    let settings = window.store.settings();
+    let microphone = adw::PreferencesGroup::new();
     let suppressing = settings.noise_suppression_on();
     let noise = adw::SwitchRow::builder().title("Noise Suppression").subtitle("Cleans the microphone before it is sent").active(suppressing).build();
     let labels: Vec<&str> = NOISE_CHOICES.iter().map(|(_, label)| *label).collect();
@@ -171,8 +322,11 @@ pub fn show(window: &Rc<Window>) {
             let _ = window.store.save_settings(&settings);
         }
     ));
-    calls.add(&noise);
-    calls.add(&suppressor);
+    microphone.add(&noise);
+    microphone.add(&suppressor);
+    page.add(&microphone);
+
+    let devices = adw::PreferencesGroup::builder().title("Devices").build();
     use vox_linux::media::DeviceKind;
     for (title, kind) in [("Microphone", DeviceKind::Microphone), ("Speakers", DeviceKind::Speakers), ("Camera", DeviceKind::Camera)] {
         let names: Vec<String> = std::iter::once("System Default".to_string()).chain(vox_linux::media::devices(kind).into_iter().map(|device| device.name)).collect();
@@ -198,25 +352,82 @@ pub fn show(window: &Rc<Window>) {
                 let _ = window.store.save_settings(&settings);
             }
         ));
-        calls.add(&row);
+        devices.add(&row);
     }
-    page.add(&calls);
-    if let Some(privacy) = privacy_group(window) {
-        page.add(&privacy);
-    }
+    page.add(&devices);
+    page
+}
 
-    dialog.add(&page);
-    dialog.present(Some(&window.window));
-    // The first setting has the focus, so Space or Enter right away changes nothing that cannot be undone.
-    dialog.set_focus(Some(&notify));
+/// Appearance: the app icon (not in a Flatpak, which offers no choice) and the top bar icon. None with neither.
+fn appearance_page(window: &Rc<Window>) -> Option<adw::PreferencesPage> {
+    let groups: Vec<adw::PreferencesGroup> = [app_icon_group(window), top_bar_icon_group(window)].into_iter().flatten().collect();
+    if groups.is_empty() {
+        return None;
+    }
+    let page = adw::PreferencesPage::new();
+    for group in &groups {
+        page.add(group);
+    }
+    Some(page)
+}
+
+/// The top bar icon's settings, under App Icon: the "Top Bar Icon" group that the top bar icon's module builds (the
+/// StatusNotifierItem, from its own branch) goes here, returned as it is. None while the app has no top bar icon.
+fn top_bar_icon_group(_window: &Rc<Window>) -> Option<adw::PreferencesGroup> {
+    None
+}
+
+/// App Icon: each choice by its icon and its name, side by side, the chosen one ringed in the accent colour, as GNOME
+/// Settings shows its styles. A choice is named in the launcher entry at once (`crate::app_icon`); GNOME Shell keeps
+/// a running app's icon until it starts again, and the app grid its own until the next login. None in a Flatpak.
+fn app_icon_group(window: &Rc<Window>) -> Option<adw::PreferencesGroup> {
+    if !crate::app_icon::offered() {
+        return None;
+    }
+    let group = adw::PreferencesGroup::builder()
+        .title("App Icon")
+        .description("Vox Nubis's icon in the dash, the window switcher and the app grid. A new one shows there once Vox Nubis starts again, and in the app grid from the next login.")
+        .build();
+    let choices = gtk::Box::builder().spacing(12).homogeneous(true).halign(gtk::Align::Start).build();
+    let mut first: Option<gtk::ToggleButton> = None;
+    for icon in AppIcon::ALL {
+        let label = match icon {
+            AppIcon::Tile => "On a Tile",
+            AppIcon::Cloud => "Without a Tile",
+        };
+        let content = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(8).build();
+        content.append(&gtk::Image::builder().icon_name(icon.icon_name()).pixel_size(64).build());
+        content.append(&gtk::Label::new(Some(label)));
+        let button = gtk::ToggleButton::builder().child(&content).active(crate::app_icon::chosen() == icon).css_classes(["flat", "app-icon-choice"]).build();
+        button.update_property(&[gtk::accessible::Property::Label(&format!("App icon: {label}"))]);
+        match &first {
+            Some(first) => button.set_group(Some(first)),
+            None => first = Some(button.clone()),
+        }
+        button.connect_toggled(glib::clone!(
+            #[weak]
+            window,
+            move |button| {
+                if !button.is_active() || crate::app_icon::chosen() == icon {
+                    return;
+                }
+                if let Err(error) = crate::app_icon::choose(&window.store, icon) {
+                    toast(&window, &format!("Cannot keep the app icon: {error}"));
+                }
+            }
+        ));
+        choices.append(&button);
+    }
+    group.add(&choices);
+    Some(group)
 }
 
 /// Privacy: the account's own Talk settings, the same on every device, each both ways as Talk has it (sharing one's
-/// read status, or typing, is also seeing the others').
-fn privacy_group(window: &Rc<Window>) -> Option<adw::PreferencesGroup> {
+/// read status, or typing, is also seeing the others'). None where the server has neither, or none is signed in.
+fn privacy_page(window: &Rc<Window>) -> Option<adw::PreferencesPage> {
     use vox_core::talk_api::settings::TalkSetting;
     let talk = window.session()?.talk();
-    let group = adw::PreferencesGroup::builder().title("Privacy").build();
+    let group = adw::PreferencesGroup::builder().description("Your account's settings in Talk, the same on every device.").build();
     let mut any = false;
     for (feature, title, subtitle, private, setting) in [
         ("chat-read-status", "Share Read Status", "And see when others have read your messages", talk.chat.read_privacy_private, TalkSetting::ReadPrivacyPrivate as fn(bool) -> TalkSetting),
@@ -242,7 +453,7 @@ fn privacy_group(window: &Rc<Window>) -> Option<adw::PreferencesGroup> {
                         // The capabilities carry the setting: fetched again, so the app follows it.
                         window.refresh_capabilities();
                         if let Err(error) = result {
-                            window.toast(&format!("Cannot change this setting: {error}"));
+                            toast(&window, &format!("Cannot change this setting: {error}"));
                             row.set_active(!shared);
                         }
                     }
@@ -251,5 +462,10 @@ fn privacy_group(window: &Rc<Window>) -> Option<adw::PreferencesGroup> {
         ));
         group.add(&row);
     }
-    any.then_some(group)
+    if !any {
+        return None;
+    }
+    let page = adw::PreferencesPage::new();
+    page.add(&group);
+    Some(page)
 }

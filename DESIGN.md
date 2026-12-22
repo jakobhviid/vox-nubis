@@ -27,7 +27,9 @@ thin bars blurred into a grey band at 32 pixels and could not be cut out of a 16
 - `dev.hviid.VoxNubis.svg`, the app icon: the cloud on a light rounded-square tile. The same tile on GNOME and the
   Mac, as Verso's icons are.
 - `dev.hviid.VoxNubis-cloud.svg`: the same cloud without the tile, filling the square, for people who prefer
-  GNOME's tile-less icons. Nothing chooses it yet; a setting may, later, as Verso's Preferences choose its looks.
+  GNOME's tile-less icons. Preferences, Appearance, App Icon chooses between the two on Linux, outside the Flatpak
+  ("Sign-in and preferences"): for the dash, the window switcher, the app grid, About and the sign-in page.
+  One choice for both styles, as neither has a dark version and both read on a light and a dark background.
 - `dev.hviid.VoxNubis-symbolic.svg`: the cloud in one colour with the waveform cut out of it, for the top bar,
   notifications, menus and the empty conversation view.
 
@@ -377,13 +379,29 @@ ring.
   when it is not valid today, and the SHA-256 fingerprint in monospace, upper-case pairs, two lines of 16. Cancel is
   the default; Trust This Certificate has the default look, neither suggested nor destructive, as trusting is right
   exactly when the fingerprint matches.
-- **Preferences** (`AdwPreferencesDialog`): the account (signed in as, Sign Out…), Trusted Certificates when there are
-  any (host, subject, expiry and fingerprint, each with a trash button), Notifications (with Run in Background and
-  Start at Login), Sounds (New Messages and Incoming Calls: Always, Unless Do Not Disturb, Never), Messages (Send
-  Pictures Smaller, Look Up Link Previews Here), Calls (Noise Suppression, a switch, on by default, with Noise Suppressor below it, RNNoise or WebRTC's, greyed out
-  while it is off; microphone, speakers and camera, the same choice as the call window's device menus),
-  Privacy (Share Read Status, Share When You Are Typing: Talk shares each both ways, so each says "and see when
-  others have read your messages" or "are typing"; shown when the server has them). It opens with the focus on its
-  first setting. Sign Out asks first in an `AdwAlertDialog` ("Sign Out?": the app password is revoked on the
-  server, and the messages, drafts and unsent messages kept on this computer are removed), Cancel the default and
-  Sign Out destructive.
+- **Preferences:** a window of its own, a sidebar of pages beside them, as Verso's and GNOME Settings have it (an
+  `AdwNavigationSplitView`, one page at a time below 560 wide, the sidebar first):
+  - **Account:** signed in as, with Sign Out…; Trusted Certificates when there are any (host, subject, expiry and
+    fingerprint, each with a trash button).
+  - **General:** Background (Run in Background, Start at Login) and Messages (Send Pictures Smaller, Look Up Link
+    Previews Here).
+  - **Notifications:** Show Notifications, and Sounds (New Messages and Incoming Calls: Always, Unless Do Not Disturb,
+    Never).
+  - **Calls:** Noise Suppression, a switch, on by default, with Noise Suppressor below it, RNNoise or WebRTC's, greyed
+    out while it is off; and Devices (microphone, speakers and camera, the same choice as the call window's device
+    menus).
+  - **Appearance:** App Icon, and below it the top bar icon's group.
+  - **Privacy:** Share Read Status, Share When You Are Typing (Talk shares each both ways, so each says "and see when
+    others have read your messages" or "are typing"), under a line saying they are the account's settings in Talk, the
+    same on every device.
+
+  A page with nothing to show is left out of the sidebar: Privacy where the server has neither setting or nobody is
+  signed in, Appearance in the Flatpak until it has the top bar icon's group. It opens on Account with the focus on
+  Account in the sidebar, never on Sign Out; Escape closes it, and asked for again while open, it comes to the front.
+  Sign Out asks first in an `AdwAlertDialog` over it ("Sign Out?": the app password is revoked on the server, and the
+  messages, drafts and unsent messages kept on this computer are removed), Cancel the default and Sign Out
+  destructive.
+- **App Icon:** the two icons side by side at 64 pixels, each with its name under it (On a Tile, Without a Tile), the
+  chosen one ringed in the accent colour, as GNOME Settings marks its chosen style; the line under the heading says
+  where it shows and when a new one shows there (once Vox Nubis starts again, and in the app grid from the next
+  login). Not in the Flatpak (ARCHITECTURE.md, "The app icon's choice").

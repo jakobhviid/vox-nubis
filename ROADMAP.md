@@ -77,8 +77,14 @@ Still open:
   adding one), are not offered.
 - The people picker offers users, groups, teams and email addresses; not yet federated users (`federation-v1`,
   the autocomplete's `remotes`) or phone numbers (SIP dial-out).
-- A setting to choose the app icon with the tile or without it (DESIGN.md, "The icon"), as Verso's Preferences choose
-  its looks: both are drawn.
+- **The top bar icon's group on Appearance:** `preferences::top_bar_icon_group` returns None until the top bar icon
+  (its own branch) is merged; then it returns that module's "Top Bar Icon" group, and Appearance shows in the Flatpak
+  too.
+- **Preferences' sidebar icons** for Notifications, Appearance and Privacy are Adwaita's `legacy` ones (as Verso's
+  Appearance is), due to go: bring them with the app from GNOME's Icon Development Kit, as the other icons Adwaita
+  keeps only there are (DESIGN.md, "Symbolic icons").
+- **The App Icon choice and the Preferences window** not checked with Orca, nor in a Flatpak (where App Icon is
+  hidden), nor over a system package's entry (`vox_linux::app_icon` tests it with files only).
 - Accessibility: the window with Orca heard, not only its accessibility tree read (the rows, messages, chips and
   badges have names since the December 2026 UX round), and touch: long press and the hover actions on a touch screen
   (the lab VM has no touch input).
@@ -160,7 +166,8 @@ From inside out:
 
 Not started. Bring Verso's Mac setup over: the uniffi bridge (`vox-bridge`), the XcodeGen project, the Dev build,
 the `mac-dev` and `mac-test-vm` skills, and CI's macOS job; then the same chat as M2, in SwiftUI, with
-AVFoundation and ScreenCaptureKit for calls. Its release joins Linux's as Verso's does (ARCHITECTURE.md,
+AVFoundation and ScreenCaptureKit for calls. Its Settings has Linux's pages, App Icon among them (tile or cloud, for
+the Dock and the app switcher while it runs, as Verso's Mac does), once the Mac's icons are drawn. Its release joins Linux's as Verso's does (ARCHITECTURE.md,
 "Releases"): the signed and notarized disk image built in the release workflow and attached to the draft before
 `publish`, an `on_macos` part in both casks that `ci/release.sh publish` moves, and a macOS section in the release's
 notes (`ci/release-notes.sh --platform mac`).

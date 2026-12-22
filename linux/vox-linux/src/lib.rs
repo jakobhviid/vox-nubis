@@ -1,7 +1,8 @@
 //! Vox Nubis on Linux, without a toolkit (ARCHITECTURE.md, "Linux"): where the credential is kept (the keyring, or a
 //! file for sessions without one), and the files the app keeps (the account, drafts, the outbox, settings), under the
-//! XDG folders; and the call's microphone, speakers and camera through GStreamer (`media`); the desktop's sounds by name (`sounds`); starting at login (`autostart`). The window (`vox-nubis`) is GTK over this; nothing here loads a toolkit.
+//! XDG folders; and the call's microphone, speakers and camera through GStreamer (`media`); the desktop's sounds by name (`sounds`); starting at login (`autostart`); the app icon chosen, in the launcher entry (`app_icon`). The window (`vox-nubis`) is GTK over this; nothing here loads a toolkit.
 
+pub mod app_icon;
 pub mod autostart;
 pub mod encoder;
 pub mod keyring;

@@ -17,6 +17,9 @@ pub struct Store {
     cache: PathBuf,
 }
 
+/// The folder in the app's data that signing out leaves (`Store::icons_folder`).
+const ICONS: &str = "icons";
+
 /// How many of a conversation's newest messages the cache keeps.
 pub const CACHED_MESSAGES: usize = 100;
 
@@ -58,6 +61,8 @@ pub struct Settings {
     pub manual_order: std::collections::HashMap<String, Vec<String>>,
     /// Link previews the server does not give are looked up from this computer (`talk_api::pages`).
     pub local_link_previews: bool,
+    /// The app icon (`vox_core::product::AppIcon::key`): `tile`, the default, or `cloud` (`app_icon`).
+    pub app_icon: String,
 }
 
 impl Settings {
@@ -69,7 +74,7 @@ impl Settings {
 
 impl Default for Settings {
     fn default() -> Self {
-        Self { noise_suppression: "rnnoise".into(), notifications: true, send_typing: true, window_width: 0, window_height: 0, window_maximized: false, run_in_background: false, microphone: String::new(), speakers: String::new(), camera: String::new(), send_smaller_pictures: true, message_sound: "unless-dnd".into(), call_sound: "unless-dnd".into(), start_at_login: false, conversation_order: "latest".into(), manual_order: Default::default(), local_link_previews: false }
+        Self { noise_suppression: "rnnoise".into(), notifications: true, send_typing: true, window_width: 0, window_height: 0, window_maximized: false, run_in_background: false, microphone: String::new(), speakers: String::new(), camera: String::new(), send_smaller_pictures: true, message_sound: "unless-dnd".into(), call_sound: "unless-dnd".into(), start_at_login: false, conversation_order: "latest".into(), manual_order: Default::default(), local_link_previews: false, app_icon: "tile".into() }
     }
 }
 
@@ -116,14 +121,37 @@ impl Store {
         Self::write(&self.config.join("account.json"), account)
     }
 
-    /// Signing out: the account and everything kept for it go.
+    /// Signing out: the account and everything kept for it go. The app icon's copy (`icons_folder`) is the settings',
+    /// not the account's, and stays, as the launcher entry may name it.
     pub fn forget_account(&self) -> std::io::Result<()> {
         let _ = std::fs::remove_file(self.config.join("account.json"));
         let _ = std::fs::remove_dir_all(&self.cache);
-        match std::fs::remove_dir_all(&self.data) {
-            Err(error) if error.kind() != std::io::ErrorKind::NotFound => Err(error),
-            _ => Ok(()),
+        let listing = match std::fs::read_dir(&self.data) {
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+            listing => listing?,
+        };
+        for entry in listing {
+            let entry = entry?;
+            if entry.file_name() == ICONS {
+                continue;
+            }
+            if entry.file_type()?.is_dir() {
+                std::fs::remove_dir_all(entry.path())?;
+            } else {
+                std::fs::remove_file(entry.path())?;
+            }
         }
+        Ok(())
+    }
+
+    /// Where the app icon chosen in Preferences is copied to, for the launcher entry to name (`app_icon`).
+    pub fn icons_folder(&self) -> PathBuf {
+        self.data.join(ICONS)
+    }
+
+    /// The user's own folder of launcher entries, beside the app's data (`$XDG_DATA_HOME/applications`).
+    pub fn applications_folder(&self) -> PathBuf {
+        self.data.parent().unwrap_or(&self.data).join("applications")
     }
 
     pub fn settings(&self) -> Settings {
@@ -244,9 +272,15 @@ mod tests {
         store.cache_messages(&key, "abc", &vec![message; CACHED_MESSAGES + 5]).unwrap();
         assert_eq!(store.cached_messages(&key, "abc").len(), CACHED_MESSAGES);
 
+        std::fs::create_dir_all(store.icons_folder()).unwrap();
+        std::fs::write(store.icons_folder().join("dev.hviid.VoxNubis-cloud.svg"), "<svg/>").unwrap();
         store.forget_account().unwrap();
         assert!(store.cached_messages(&key, "abc").is_empty());
         assert!(store.account().is_none());
         assert!(DraftStore::load(&store, &key, "abc/../x").is_none());
+        assert!(store.icons_folder().join("dev.hviid.VoxNubis-cloud.svg").is_file(), "the app icon's copy is the settings'");
+        let left: Vec<_> = std::fs::read_dir(folder.path().join("data")).unwrap().flatten().map(|entry| entry.file_name()).collect();
+        assert_eq!(left, ["icons"]);
+        assert_eq!(store.applications_folder(), folder.path().join("applications"));
     }
 }
