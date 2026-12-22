@@ -4037,6 +4037,7 @@ name = "vox-linux"
 version = "0.0.0"
 dependencies = [
  "ashpd 0.14.3",
+ "futures-util",
  "gstreamer",
  "gstreamer-allocators",
  "gstreamer-app",
@@ -4051,6 +4052,7 @@ dependencies = [
  "vox-call",
  "vox-core",
  "yuvutils-rs",
+ "zbus 5.19.0",
 ]
 
 [[package]]

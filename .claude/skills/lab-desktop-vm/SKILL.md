@@ -138,6 +138,13 @@ two connect over their host candidates, without TURN.
   lab/gnome-vm/up.sh`, then `session.sh` with the same `GNOME_VM`).
 - **Notifications:** GNOME drops a notification whose `desktop-entry` hint names an app it did not come from, and
   shows no banner for the app that has focus; its message list (click the clock) shows what arrived.
+- **The top bar icon needs the AppIndicator extension,** which the VM lacks: `dnf -y install
+  gnome-shell-extension-appindicator` as root, then in the session `gsettings set org.gnome.shell enabled-extensions
+  "['appindicatorsupport@rgcjonas.gmail.com']"`, and `session.sh` again (the shell loads a newly installed
+  extension only when it starts; stop the app first, as the restart takes its display). Its log lines (`journalctl
+  --user | grep appindicator`) say when it cannot find an item's icon. The `fresh` snapshot does not have it.
+- **A banner GNOME is showing stays up** without pointer activity, and a newer notification waits behind it, even an
+  urgent one: open the message list (click the clock) to see what arrived.
 - **`pkill -f <name>` inside `in-session sh -c`** kills its own shell, whose command line holds the name; match the
   process name instead: `pkill -x vox-nubis`.
 - **`run-in-session.sh` without `-d` lacks the user manager's environment,** so `xdg-open` there does not know the

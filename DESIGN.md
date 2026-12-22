@@ -35,6 +35,11 @@ thin bars blurred into a grey band at 32 pixels and could not be cut out of a 16
   choosing a look for the light style and one for the dark style, as Verso's does (ROADMAP.md).
 - `dev.hviid.VoxNubis-symbolic.svg`: the cloud in one colour with the waveform cut out of it, for the top bar,
   notifications, menus and the empty conversation view.
+- `dev.hviid.VoxNubis-unread-symbolic.svg`, `-call-symbolic.svg` and `-ringing-symbolic.svg`: the top bar icon's
+  states, the symbolic cloud with a badge cut clear of it (a dot at the upper right; a handset at the lower right; the
+  handset cut out of a disc); and `dev.hviid.VoxNubis-tray.svg` with `-tray-unread`, `-tray-call` and
+  `-tray-ringing`, the same on the tile-less cloud in colour (a red dot, a green handset, a green disc with a white
+  handset), for a top bar icon in colour ("Running in the background").
 
 The window finds them in the icon theme, else in `share/vox-nubis/icons` beside the program, or, run from a checkout,
 in `linux/packaging/icons`. Still to draw: the Mac's in Apple's grid, with a Dev variant (ROADMAP.md, M3).
@@ -90,8 +95,8 @@ half-screen window), the split view collapses to one page at a time, with the ba
 - **The sidebar's foot** is the account, as Verso's: its picture, name, and status beneath (a dot in the status's
   colour, its name and message, as the server has them), with an arrow pointing up that says it opens a menu upward:
   who is signed in (name, `login@server`), Status with Set Status Message (an emoji and text of one's own, or
-  one of the server's suggestions, and when it clears), Preferences, Keyboard Shortcuts, About, and Sign Out… (which
-  asks first, below). It has no
+  one of the server's suggestions, and when it clears), Preferences, Keyboard Shortcuts, About, then Sign Out… (which
+  asks first, below) and Quit, as closing the window leaves the app running ("Running in the background"). It has no
   panel at rest and lights up under the pointer, as a row does.
 - **The conversation:** a header bar with the name and a subtitle: in a one-to-one, the other person's status
   ("Online", "Away", "Do not disturb"), their status message with its emoji and, when they are away or busy with a
@@ -361,13 +366,43 @@ the grid, one's own first, two to four across by how many there are, one to a li
 tile is sized by the window (160 by 90 below 600 points, 240 by 135, 320 by 180 from 1280), never by the camera's
 picture, which is drawn over a tile rather than sizing it.
 
-**An incoming call** rings as a notification with Join and Dismiss (the notification portal): "Bob is calling" in a
-one-to-one, "Call in Design review" with "Bob started a call." in a group, with the conversation's picture. While
+**An incoming call** rings as an urgent notification (the notification portal), which GNOME shows as a banner even
+on Do Not Disturb: "Bob is calling" in a one-to-one, with Decline and Answer; "Call in Design review" with "Bob started
+a call." in a group, with Dismiss and Join, as a group's call goes on without one. The conversation's picture is its
+icon. Answer opens the call's window alone when the main window is closed, as answering a phone shows the call. While
 Vox Nubis has the focus, where GNOME shows no banner, a dialog over the focused window says it too: an `AdwDialog`
 with the caller's picture (96 px), "Bob is calling" (or "Bob started a call" and the conversation's name under it),
-and three pill buttons, Dismiss, Join with Video and a suggested Join. Dismiss has the focus rather than Join, so a
-key typed for the composer never joins a call. Below 450 points wide they stack, Join on top. It lasts as long as the
-ring.
+and three pill buttons, Decline, Answer with Video and a suggested Answer (Dismiss, Join with Video and Join for a
+group's call). Decline has the focus rather than Answer, so a key typed for the composer never joins a call. Below 450
+points wide they stack, Answer on top. It lasts as long as the ring.
+
+### Running in the background
+
+Closing the window hides it, and Vox Nubis runs on, signed in, for notifications and calls (Run in Background, on by
+default). Quitting is explicit: Ctrl+Q, Quit in the account menu, or Quit Vox Nubis in the top bar icon's menu. The
+first close says so once, in a low-priority notification, "Vox Nubis is still running", with how to quit and a Quit
+button (a toast would go with the window). Opening the app again shows the window, with the conversation that was
+open.
+
+**The top bar icon**, as Verso's: the symbolic cloud, in the top bar's own colour, or the blue cloud (Colour). It shows
+the most pressing state with a badge cut clear of the cloud: a call ringing (a handset cut out of a disc; in colour,
+a green disc with a white handset), a call this client is in (a handset; green), unread messages that alert (a dot
+at the upper right; red). A ringing call also sets the item's `NeedsAttention`, which trays mark. A click shows its
+menu:
+- while a call rings, "Bob is calling" in grey, then Answer and Decline (Join and Dismiss for a group's call);
+- while in a call, "Call: Design review" in grey (the call window's title), then Show Call and Leave Call;
+- Open Vox Nubis (Sign In… while signed out, under "Not signed in");
+- the account's status as radio items: Online, Away, Busy, Do Not Disturb, Invisible, as the account menu has them;
+- Preferences… and Quit Vox Nubis.
+
+A double click opens the window. GNOME shows the icon only with the AppIndicator extension (Ubuntu and Bazzite ship
+it); without one, the app is reached the way GNOME's own are, from the app grid or the dash, and, in a Flatpak, among
+the background apps in the quick settings, with "Waiting for messages and calls" under its name.
+
+**Top Bar Icon** (Preferences, Appearance): "A click shows its menu. GNOME shows it with the AppIndicator
+extension.", then Show in Top Bar ("Hidden, Vox Nubis still runs; open it from the app grid") and Colour ("The blue
+cloud, rather than the top bar's own colour"), greyed out while it is hidden. Hidden, the item stays on the bus and
+says it is `Passive`, which GNOME's AppIndicator extension hides at once.
 
 ### Sign-in and preferences
 
@@ -393,13 +428,13 @@ ring.
   - **Calls:** Noise Suppression, a switch, on by default, with Noise Suppressor below it, RNNoise or WebRTC's, greyed
     out while it is off; and Devices (microphone, speakers and camera, the same choice as the call window's device
     menus).
-  - **Appearance:** App Icon, and below it the top bar icon's group.
+  - **Appearance:** App Icon, and below it Top Bar Icon ("Running in the background").
   - **Privacy:** Share Read Status, Share When You Are Typing (Talk shares each both ways, so each says "and see when
     others have read your messages" or "are typing"), under a line saying they are the account's settings in Talk, the
     same on every device.
 
   A page with nothing to show is left out of the sidebar: Privacy where the server has neither setting or nobody is
-  signed in, Appearance in the Flatpak until it has the top bar icon's group. It opens on Account with the focus on
+  signed in. It opens on Account with the focus on
   Account in the sidebar, never on Sign Out; Escape closes it, and asked for again while open, it comes to the front.
   Sign Out asks first in an `AdwAlertDialog` over it ("Sign Out?": the app password is revoked on the server, and the
   messages, drafts and unsent messages kept on this computer are removed), Cancel the default and Sign Out

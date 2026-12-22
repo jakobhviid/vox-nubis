@@ -21,6 +21,7 @@ finish-args:
   - --socket=fallback-x11
   - --device=dri
   - --socket=pulseaudio
+  - --talk-name=org.kde.StatusNotifierWatcher
 build-options:
   append-path: /usr/lib/sdk/rust-stable/bin
 modules:
@@ -53,6 +54,14 @@ modules:
       - appstreamcli validate --no-net /app/share/metainfo/dev.hviid.VoxNubis.metainfo.xml
       - install -Dm644 linux/packaging/icons/dev.hviid.VoxNubis.svg /app/share/icons/hicolor/scalable/apps/dev.hviid.VoxNubis.svg
       - install -Dm644 linux/packaging/icons/dev.hviid.VoxNubis-symbolic.svg /app/share/icons/hicolor/symbolic/apps/dev.hviid.VoxNubis-symbolic.svg
+      # The top bar icon's states (`tray.rs`), symbolic and in colour, exported for the desktop that draws the icon.
+      - install -Dm644 linux/packaging/icons/dev.hviid.VoxNubis-unread-symbolic.svg /app/share/icons/hicolor/symbolic/apps/dev.hviid.VoxNubis-unread-symbolic.svg
+      - install -Dm644 linux/packaging/icons/dev.hviid.VoxNubis-call-symbolic.svg /app/share/icons/hicolor/symbolic/apps/dev.hviid.VoxNubis-call-symbolic.svg
+      - install -Dm644 linux/packaging/icons/dev.hviid.VoxNubis-ringing-symbolic.svg /app/share/icons/hicolor/symbolic/apps/dev.hviid.VoxNubis-ringing-symbolic.svg
+      - install -Dm644 linux/packaging/icons/dev.hviid.VoxNubis-tray.svg /app/share/icons/hicolor/scalable/apps/dev.hviid.VoxNubis-tray.svg
+      - install -Dm644 linux/packaging/icons/dev.hviid.VoxNubis-tray-unread.svg /app/share/icons/hicolor/scalable/apps/dev.hviid.VoxNubis-tray-unread.svg
+      - install -Dm644 linux/packaging/icons/dev.hviid.VoxNubis-tray-call.svg /app/share/icons/hicolor/scalable/apps/dev.hviid.VoxNubis-tray-call.svg
+      - install -Dm644 linux/packaging/icons/dev.hviid.VoxNubis-tray-ringing.svg /app/share/icons/hicolor/scalable/apps/dev.hviid.VoxNubis-tray-ringing.svg
       # The tile-less cloud, in the app's own icon folder beside the program (`add_icon_folders` in main.rs).
       - install -Dm644 linux/packaging/icons/dev.hviid.VoxNubis-cloud.svg /app/share/vox-nubis/icons/dev.hviid.VoxNubis-cloud.svg
       - install -Dm644 linux/packaging/icons/dev.hviid.VoxNubis-night.svg /app/share/vox-nubis/icons/dev.hviid.VoxNubis-night.svg

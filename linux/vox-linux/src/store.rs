@@ -42,8 +42,16 @@ pub struct Settings {
     pub window_width: i32,
     pub window_height: i32,
     pub window_maximized: bool,
-    /// Closing the window keeps Vox Nubis running for notifications and calls.
+    /// Closing the window keeps Vox Nubis running for notifications and calls; on by default. Kept under a key of its
+    /// own: `runInBackground`, its earlier key, was written `false` into every settings file whether or not anyone
+    /// chose it, so it is not read.
+    #[serde(rename = "keepRunning")]
     pub run_in_background: bool,
+    /// The one-time notification that closing the window left the app running has been shown.
+    pub told_running_in_background: bool,
+    /// The top bar icon (`tray`): shown, and in colour rather than symbolic.
+    pub tray_show: bool,
+    pub tray_colour: bool,
     /// Devices by name; empty for the system's default.
     pub microphone: String,
     pub speakers: String,
@@ -74,7 +82,7 @@ impl Settings {
 
 impl Default for Settings {
     fn default() -> Self {
-        Self { noise_suppression: "rnnoise".into(), notifications: true, send_typing: true, window_width: 0, window_height: 0, window_maximized: false, run_in_background: false, microphone: String::new(), speakers: String::new(), camera: String::new(), send_smaller_pictures: true, message_sound: "unless-dnd".into(), call_sound: "unless-dnd".into(), start_at_login: false, conversation_order: "latest".into(), manual_order: Default::default(), local_link_previews: false, app_icon: "tile".into() }
+        Self { noise_suppression: "rnnoise".into(), notifications: true, send_typing: true, window_width: 0, window_height: 0, window_maximized: false, run_in_background: true, told_running_in_background: false, tray_show: true, tray_colour: false, microphone: String::new(), speakers: String::new(), camera: String::new(), send_smaller_pictures: true, message_sound: "unless-dnd".into(), call_sound: "unless-dnd".into(), start_at_login: false, conversation_order: "latest".into(), manual_order: Default::default(), local_link_previews: false, app_icon: "tile".into() }
     }
 }
 
@@ -233,6 +241,19 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_settings_file_from_before_keeps_the_app_running() {
+        let folder = tempfile::tempdir().unwrap();
+        let store = Store::at(folder.path());
+        std::fs::create_dir_all(folder.path().join("config")).unwrap();
+        std::fs::write(folder.path().join("config/settings.json"), r#"{"runInBackground": false, "notifications": false}"#).unwrap();
+        let settings = store.settings();
+        assert!(!settings.notifications, "the file is read");
+        assert!(settings.run_in_background, "the old key, false for everyone, is not");
+        std::fs::write(folder.path().join("config/settings.json"), r#"{"keepRunning": false}"#).unwrap();
+        assert!(!store.settings().run_in_background, "turned off by hand, it stays off");
+    }
+
+    #[test]
     fn keeps_the_account_settings_drafts_and_outbox() {
         let folder = tempfile::tempdir().unwrap();
         let store = Store::at(folder.path());
@@ -250,6 +271,8 @@ mod tests {
             settings.noise_suppression = value.into();
             assert_eq!(settings.noise_suppression_on(), on, "{value}");
         }
+        assert!(settings.run_in_background, "closing the window keeps the app running by default");
+        assert!(settings.tray_show && !settings.tray_colour);
         settings.noise_suppression = "rnnoise".into();
         settings.window_width = 1000;
         store.save_settings(&settings).unwrap();

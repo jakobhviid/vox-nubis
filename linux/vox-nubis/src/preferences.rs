@@ -371,10 +371,9 @@ fn appearance_page(window: &Rc<Window>) -> Option<adw::PreferencesPage> {
     Some(page)
 }
 
-/// The top bar icon's settings, under App Icon: the "Top Bar Icon" group that the top bar icon's module builds (the
-/// StatusNotifierItem, from its own branch) goes here, returned as it is. None while the app has no top bar icon.
-fn top_bar_icon_group(_window: &Rc<Window>) -> Option<adw::PreferencesGroup> {
-    None
+/// The top bar icon's settings, under App Icon: the "Top Bar Icon" group the top bar icon's module builds.
+fn top_bar_icon_group(window: &Rc<Window>) -> Option<adw::PreferencesGroup> {
+    Some(crate::tray::preferences_group(window))
 }
 
 /// App Icon: each choice by its icon and its name, side by side, the chosen one ringed in the accent colour, as GNOME

@@ -24,7 +24,11 @@ gstreamer-allocators = "0.25"
 yuvutils-rs = "0.8"
 # Screen sharing: the ScreenCast portal, which hands over a PipeWire stream.
 ashpd = { version = "0.14", default-features = false, features = ["tokio", "screencast", "background"] }
-tokio = { version = "1", features = ["sync"] }
+tokio = { version = "1", features = ["sync", "rt"] }
+# The top bar icon (`tray`): a StatusNotifierItem and its menu on the session bus, as Verso's, and the stream of the
+# bus's signals that says when a tray starts.
+zbus = { version = "5", default-features = false, features = ["tokio"] }
+futures-util = { version = "0.3", default-features = false }
 
 [dev-dependencies]
 tempfile = "3"

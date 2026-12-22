@@ -99,6 +99,9 @@ pub struct Window {
     leaves: RefCell<HashMap<Generation, Client>>,
     /// Moves calls when breakout rooms open and close, read off the list (`crate::breakout_rooms::follow`).
     pub breakout: RefCell<vox_core::breakout::Follower>,
+    /// The conversation that was open when the window was closed into the background: its view closes with the
+    /// window, so nothing waits on its messages or its typing for a window nobody sees, and opens again with it.
+    suspended: RefCell<Option<String>>,
 }
 
 impl Window {
@@ -136,6 +139,7 @@ impl Window {
             call: RefCell::new(None),
             leaves: RefCell::new(HashMap::new()),
             breakout: RefCell::new(Default::default()),
+            suspended: RefCell::new(None),
             state: RefCell::new(State { session: None, list: ConversationList::default(), open: None, avatars: HashMap::new(), notified: HashMap::new(), calls: HashMap::new(), filter: String::new(), refreshing: false, show_archived: false, own_status: None, read_marks: HashMap::new() }),
             rows: RefCell::new(HashMap::new()),
             positions: Rc::new(RefCell::new(HashMap::new())),
@@ -172,6 +176,10 @@ impl Window {
         ));
         this.start();
         this.set_background(settings.run_in_background);
+        crate::tray::start(&this);
+        if settings.run_in_background && vox_linux::autostart::sandboxed() {
+            this.ask_to_run_in_background();
+        }
         // The entry follows the program, should it have moved since it was written.
         if settings.start_at_login && !vox_linux::autostart::sandboxed() {
             let _ = vox_linux::autostart::set(true);
@@ -189,26 +197,46 @@ impl Window {
             }
         ));
         window.connect_close_request(glib::clone!(
-            #[weak(rename_to = window)]
-            this.window,
-            #[strong(rename_to = store)]
-            this.store,
+            #[weak(rename_to = this)]
+            this,
             #[upgrade_or]
             glib::Propagation::Proceed,
-            move |_| {
-                let mut settings = store.settings();
+            move |window| {
+                let mut settings = this.store.settings();
                 settings.window_maximized = window.is_maximized();
                 if !window.is_maximized() {
                     settings.window_width = window.default_width();
                     settings.window_height = window.default_height();
                 }
-                let _ = store.save_settings(&settings);
+                let _ = this.store.save_settings(&settings);
                 // Running in the background, closing hides the window; the app stays for notifications and calls.
                 if settings.run_in_background {
                     window.set_visible(false);
+                    this.closed_into_background();
                     return glib::Propagation::Stop;
                 }
                 glib::Propagation::Proceed
+            }
+        ));
+        // Shown again: the conversation that was open when it was closed opens again, unless what showed it (a
+        // notification) opened another.
+        window.connect_visible_notify(glib::clone!(
+            #[weak(rename_to = this)]
+            this,
+            move |window| {
+                if !window.is_visible() {
+                    return;
+                }
+                glib::idle_add_local_once(glib::clone!(
+                    #[weak]
+                    this,
+                    move || {
+                        let suspended = this.suspended.borrow_mut().take();
+                        if let Some(token) = suspended.filter(|_| this.state.borrow().open.is_none()) {
+                            this.open_conversation(&token);
+                        }
+                    }
+                ));
             }
         ));
         // The window keeps the controller alive for its lifetime.
@@ -517,14 +545,37 @@ impl Window {
 
     /// Joins a conversation's call by its token (an incoming call's Join, or Join with Video): opens the
     /// conversation and joins.
+    /// With the window closed into the background, the call's window opens alone, as answering a phone shows the
+    /// call rather than the app.
     pub fn join_call(self: &Rc<Self>, token: &str, video: bool) {
-        self.window.present();
+        let shown = self.window.is_visible();
         let (Some(session), Some(conversation)) = (self.session(), self.state.borrow().list.get(token).cloned()) else {
+            self.window.present();
             self.toast("The call's conversation is not in the list");
             return;
         };
-        self.open_conversation(token);
+        if shown {
+            self.window.present();
+            self.open_conversation(token);
+        }
         self.start_call(session, conversation, video);
+    }
+
+    /// Brings the call's window forward (the top bar icon's Show Call).
+    pub fn show_call(&self) {
+        let window = self.call.borrow().clone();
+        match window {
+            Some(window) => window.present(),
+            None => self.window.present(),
+        }
+    }
+
+    /// Leaves this client's call (the top bar icon's Leave Call).
+    pub fn leave_call(self: &Rc<Self>) {
+        let generation = self.controls.borrow().current().map(|(_, generation, _)| generation);
+        if let Some(generation) = generation {
+            self.hang_up(generation);
+        }
     }
 
     /// Dismisses an incoming call (its notification's or its dialog's Dismiss): that call stops ringing and its
@@ -742,6 +793,7 @@ impl Window {
         if let Some(view) = self.open_view() {
             view.update_call_buttons();
         }
+        self.update_tray();
     }
 
     /// What a conversation's call buttons show.
@@ -812,6 +864,7 @@ impl Window {
         self.content.set_child(Some(&empty_content()));
         self.stack.set_visible_child_name("sign-in");
         self.toast("The server no longer accepts this sign-in: sign in again");
+        self.update_tray();
     }
 
     /// Keeps the app running while its window is hidden (or lets it end with the window).
@@ -828,6 +881,103 @@ impl Window {
                 *hold = None;
             }
         });
+    }
+
+    /// What the top bar icon shows (`crate::tray`): who is signed in and their status, whether a conversation has
+    /// unread messages that alert, the call ringing and the call this client is in, and the icon's settings.
+    pub fn tray_view(&self) -> vox_linux::tray::View {
+        let settings = self.store.settings();
+        let state = self.state.borrow();
+        let ringing_tokens = crate::sounds::ringing();
+        let ringing = state.list.ordered().into_iter().find(|conversation| ringing_tokens.contains(&conversation.token)).map(|conversation| {
+            let announcement = vox_core::calls::announce(conversation);
+            let (answer, _, decline) = announcement.buttons();
+            vox_linux::tray::Ringing { token: conversation.token.clone(), title: announcement.notification_title(), answer: answer.into(), decline: decline.into() }
+        });
+        let call = self
+            .controls
+            .borrow()
+            .current()
+            .filter(|(_, _, phase)| phase.is_active())
+            .and_then(|(token, _, _)| state.list.get(token).map(|conversation| conversation.display_name.clone()));
+        use vox_core::talk_api::user_status::StatusType;
+        let status = match state.own_status {
+            Some(StatusType::Away) => "away",
+            Some(StatusType::Busy) => "busy",
+            Some(StatusType::Dnd) => "dnd",
+            Some(StatusType::Invisible) | Some(StatusType::Offline) => "invisible",
+            _ => "online",
+        };
+        vox_linux::tray::View {
+            signed_in: state.session.as_ref().map(|session| session.account.display_name.clone()),
+            status: status.into(),
+            unread: state.list.ordered().into_iter().any(|conversation| conversation.unread_messages > 0 && alerts(conversation)),
+            ringing,
+            call,
+            colour: settings.tray_colour,
+            shown: settings.tray_show,
+            icon_folder: crate::tray_icon_folder().unwrap_or_default(),
+        }
+    }
+
+    /// Brings the top bar icon up to date; it says nothing on the bus while nothing changed.
+    pub fn update_tray(&self) {
+        crate::tray::show(self.tray_view());
+    }
+
+    /// The window was closed while the app runs on: the open conversation's view closes until the window shows
+    /// again, and the first time, a notification says the app is still running and how to quit it, as the window
+    /// that would say it in a toast is gone.
+    fn closed_into_background(self: &Rc<Self>) {
+        let open = self.state.borrow().open.as_ref().map(|(token, _)| token.clone());
+        if let Some(token) = open {
+            self.close_conversation();
+            *self.suspended.borrow_mut() = Some(token);
+        }
+        if vox_linux::autostart::sandboxed() {
+            // Asked again, as Run in Background may have been turned on since the start: the portal answers at once
+            // what was answered before.
+            self.ask_to_run_in_background();
+            tasks::runtime().spawn(vox_linux::autostart::background_status("Waiting for messages and calls"));
+        }
+        let mut settings = self.store.settings();
+        if settings.told_running_in_background {
+            return;
+        }
+        settings.told_running_in_background = true;
+        let _ = self.store.save_settings(&settings);
+        let Some(app) = self.window.application() else { return };
+        let notification = gio::Notification::new(&format!("{} is still running", product::NAME));
+        let body = if crate::tray::is_shown() {
+            "Messages and calls still reach you. Quit from its top bar icon or with Ctrl+Q."
+        } else {
+            "Messages and calls still reach you. Quit from the account menu or with Ctrl+Q."
+        };
+        notification.set_body(Some(body));
+        notification.set_priority(gio::NotificationPriority::Low);
+        notification.add_button("Quit", "app.quit");
+        app.send_notification(Some("running-in-background"), &notification);
+    }
+
+    /// In a Flatpak, asks the Background portal for leave to run with the window closed. Refused, closing the
+    /// window quits, and a toast in the window, shown again if it was closed, says so.
+    fn ask_to_run_in_background(self: &Rc<Self>) {
+        let start_at_login = self.store.settings().start_at_login;
+        tasks::run(vox_linux::autostart::request_background(start_at_login), glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |result| {
+                if let Err(error) = result {
+                    let mut settings = this.store.settings();
+                    settings.run_in_background = false;
+                    settings.start_at_login = false;
+                    let _ = this.store.save_settings(&settings);
+                    this.set_background(false);
+                    this.window.present();
+                    this.toast(&format!("Closing the window quits Vox Nubis: {error}"));
+                }
+            }
+        ));
     }
 
     /// The account at the sidebar's foot, as Verso's: its picture, name and status, with an arrow that says it opens a
@@ -852,6 +1002,8 @@ impl Window {
         menu.append_section(None, &app_items);
         let leaving = gio::Menu::new();
         leaving.append(Some("Sign Out…"), Some("app.sign-out"));
+        // Closing the window leaves the app running in the background, so quitting has a place of its own.
+        leaving.append(Some("Quit"), Some("app.quit"));
         menu.append_section(None, &leaving);
 
         let labels = gtk::Box::builder().orientation(gtk::Orientation::Vertical).valign(gtk::Align::Center).hexpand(true).build();
@@ -1166,6 +1318,7 @@ impl Window {
                         this.check_call_against(list);
                         this.refresh_own_status();
                         this.render_list();
+                        this.update_tray();
                         crate::breakout_rooms::follow(&this);
                         let open = this.state.borrow().open.clone();
                         if let Some((token, view)) = open {
@@ -1275,6 +1428,7 @@ impl Window {
                 if let Some(action) = this.window.application().and_then(|app| app.lookup_action("status")) {
                     action.change_state(&key.to_variant());
                 }
+                this.update_tray();
             }
         ));
     }
@@ -1308,13 +1462,7 @@ impl Window {
         let mut important = false;
         for conversation in conversations {
             let previous = state.notified.insert(conversation.token.clone(), conversation.unread_messages).unwrap_or(0);
-            let alerting = match conversation.notification_level {
-                3 => false,
-                2 => conversation.unread_mention,
-                0 if conversation.kind != ConversationType::OneToOne => conversation.unread_mention,
-                _ => true,
-            };
-            if first_time || conversation.unread_messages <= previous || !alerting || focused_token.as_deref() == Some(&conversation.token) {
+            if first_time || conversation.unread_messages <= previous || !alerts(&conversation) || focused_token.as_deref() == Some(&conversation.token) {
                 continue;
             }
             let Some(app) = &app else { continue };
@@ -1377,8 +1525,10 @@ impl Window {
             if let Some(texture) = state.avatars.get(&format!("{}:{}", conversation.token, conversation.avatar_version)) {
                 notification.set_icon(&gio::BytesIcon::new(&texture.save_to_png_bytes()));
             }
-            notification.add_button_with_target_value("Join", "app.join-call", Some(&conversation.token.to_variant()));
-            notification.add_button_with_target_value("Dismiss", "app.dismiss-call", Some(&conversation.token.to_variant()));
+            // Not now first and the answer last, as the dialog and a phone have them.
+            let (answer, _, decline) = announcement.buttons();
+            notification.add_button_with_target_value(decline, "app.dismiss-call", Some(&conversation.token.to_variant()));
+            notification.add_button_with_target_value(answer, "app.join-call", Some(&conversation.token.to_variant()));
             notification.set_default_action_and_target_value("app.open-conversation", Some(&conversation.token.to_variant()));
             app.send_notification(Some(&id), &notification);
             let audible = vox_core::sounds::SoundChoice::parse(&self.store.settings().call_sound).plays(state.own_status);
@@ -1387,6 +1537,16 @@ impl Window {
             let client = session.filter(|_| asks).map(|session| session.client.clone());
             let (app, token, name) = (app.clone(), conversation.token.clone(), conversation.display_name.clone());
             crate::sounds::ring(&conversation.token, client, audible, move || missed_call(&app, &token, &name));
+            // The top bar icon shows the ring while it lasts (it shows it from the refresh that started it).
+            let weak = Rc::downgrade(self);
+            crate::sounds::when_stopped(&conversation.token, move || {
+                // Later, as a ring may stop while the list's state is borrowed.
+                glib::idle_add_local_once(move || {
+                    if let Some(this) = weak.upgrade() {
+                        this.update_tray();
+                    }
+                });
+            });
             announced.push(conversation);
         }
         drop(state);
@@ -2040,6 +2200,7 @@ impl Window {
         self.render_list();
         self.content.set_child(Some(&empty_content()));
         self.stack.set_visible_child_name("sign-in");
+        self.update_tray();
     }
 
     fn new_conversation(self: &Rc<Self>) {
@@ -2234,6 +2395,17 @@ pub fn load_css() {
 }
 
 /// A call that rang here and was answered by no one: its notification becomes a missed call.
+/// Whether new messages in a conversation alert, as its notification level allows: always, on mention, or never;
+/// one-to-ones always by default.
+fn alerts(conversation: &Conversation) -> bool {
+    match conversation.notification_level {
+        3 => false,
+        2 => conversation.unread_mention,
+        0 if conversation.kind != ConversationType::OneToOne => conversation.unread_mention,
+        _ => true,
+    }
+}
+
 fn missed_call(app: &gtk::Application, token: &str, name: &str) {
     app.withdraw_notification(&format!("call-{token}"));
     let missed = gio::Notification::new(&format!("Missed call in {name}"));

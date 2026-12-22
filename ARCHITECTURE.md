@@ -40,7 +40,7 @@ the same Rust the Linux window does, so the two behave alike and a fix lands onc
 | `talk-api` | every platform | lib | The Nextcloud client: sign-in, Talk's OCS endpoints (conversations, chat, participants and the rest, "Chat"), files over WebDAV, Client Push's WebSocket ("Chat"), call signaling (internal) and the High Performance Backend's WebSocket ("Calls") |
 | `vox-core` | every platform | lib | The model the apps share: the account and sign-in flow, the conversation list and its order, the message timeline, drafts and the send queue (PRINCIPLES.md, 1), participants, breakout rooms, pins, threads, polls, notifications, when to fetch them (`updates`), statuses, the product's names and notice (`product`) |
 | `vox-call` | every platform | lib | Calls: the controller, the WebRTC engine (webrtc-rs), the audio pipeline (RNNoise or Google's audio processing module, Opus) and VP8 video ("Calls") |
-| `vox-linux` | Linux | lib | What Linux needs without a toolkit: the keyring, the files kept, media through GStreamer, the video probe, and video's encoders and decoders on the GPU and in software ("Linux", "Video efficiency") |
+| `vox-linux` | Linux | lib | What Linux needs without a toolkit: the keyring, the files kept, media through GStreamer, the video probe, video's encoders and decoders on the GPU and in software, and the top bar icon on D-Bus ("Linux", "Video efficiency") |
 | `vox-nubis` | Linux (GNOME) | bin | The window, GTK 4 and libadwaita over `vox-core` |
 
 To come, as Verso has them: a bridge crate for the Mac (`vox-bridge`,
@@ -802,11 +802,40 @@ Two crates, as Verso splits its own: `vox-linux` holds what Linux needs without 
   by user), asked when someone in the call is not named yet, at most every 5 seconds: the call's own messages carry
   only the name a client tells, which a client that has not told yet, or tells its login, leaves wrong. No Flatpak
   impact.
-- **Notifications and calls while the window is closed:** with Run in Background, closing hides the window and the
-  app holds itself running (GApplication's hold), so its refresh keeps notifying. Off by default, as GNOME asks of
-  apps that stay. In a Flatpak this needs the Background portal's permission (ROADMAP.md).
-  - **Not chosen (yet): a separate service** as Verso's tray: Vox Nubis has no drive or tray to keep up, and one
-    process is simpler while the window can hide.
+- **Running in the background** (DESIGN.md, "Running in the background"): closing the window hides it, and the app
+  holds itself running (GApplication's hold), so its updates keep notifying and ringing. **On by default** (Run in
+  Background): a chat and call app that a window's close button quits loses the calls of everyone who closed it by
+  habit. Quitting stays explicit and easy (Ctrl+Q,
+  the account menu's Quit, the top bar icon's). The setting's key is `keepRunning`: the earlier `runInBackground` was
+  written `false` into every settings file as the default, whether or not anyone chose it, so it is not read.
+  - **Nothing runs for a window nobody sees** (PRINCIPLES.md, 14): the open conversation's view closes with the
+    window (its waiting for messages and its typing session end), and opens again when the window shows; what stays is
+    what notifications need, the list's updates (Client Push, or its timers) and the status heartbeat every 5 minutes.
+  - **Answering with the window closed:** the incoming call's notification is urgent, so GNOME shows it as a banner
+    even on Do Not Disturb, with the ring as before (`sounds`, silent where the person's choice and status say);
+    Answer opens the call's window alone (`Window::join_call`), and Decline stops that ring.
+  - **The top bar icon** (`vox_linux::tray`, `tray.rs`), as Verso's tray: a StatusNotifierItem with a
+    `com.canonical.dbusmenu` menu, D-Bus alone, served from the app's own process on a zbus connection of its own on
+    the runtime, registered with the desktop's tray and again whenever a tray starts. The window hands it a view
+    (who is signed in, the status, unread messages that alert, the call ringing, the call this client is in, the
+    icon's settings) through a watch channel, so views are coalesced and nothing goes over the bus while nothing
+    changes; its menu's commands come back to the window on GTK's loop. Each menu item keeps its id whatever else the
+    menu holds, and says all its properties each time: GNOME's AppIndicator extension merges what it is told into what
+    it knew of an id, and a reused id showed the old item's look. Its icons come from the app's own folder as files
+    (`IconThemePath`; the extension does not read a folder as an icon theme), and in a Flatpak from the exported
+    hicolor ones. **GNOME** shows it only with the AppIndicator extension; stock GNOME has no tray and its
+    guidelines want none, so there the app grid and the dash, and in a Flatpak the background apps in the quick
+    settings, are the way back. KDE Plasma shows it in its system tray.
+  - **Not chosen: a separate service** as Verso's tray has: Verso's tray belongs to its drive, which outlives the
+    window; Vox Nubis's background work is the window's own (its session, its call), and one process that hides its
+    window keeps it.
+  - **Not chosen: the window's own process with no hold** (quitting on close, as GNOME's guidelines lean): calls
+    would be lost again.
+  - **Flatpak:** `--talk-name=org.kde.StatusNotifierWatcher` for the top bar icon (the watcher calls back the item on
+    the app's own connection, which needs no name of its own); the Background portal's leave to run with no window
+    open, asked at start and at each close while Run in Background is on (GNOME asks the person once; a refusal turns
+    the setting off, shows the window again and says closing quits), and its `SetStatus` for the quick settings'
+    line.
 
 **The desktop entry and AppStream metadata** are in `linux/packaging/` (`dev.hviid.VoxNubis.desktop`,
 `dev.hviid.VoxNubis.metainfo.xml`, both validated): GNOME shows an app's notifications under its desktop entry, and
@@ -957,7 +986,9 @@ forbid AI tools for it (ROADMAP.md, "First release").
 - **Installed:** the program in `/app/bin`; the desktop entry and the AppStream metadata, both validated during the
   build (`desktop-file-validate`, `appstreamcli validate`); the app icon (hicolor scalable) and the symbolic one;
   and the tile-less cloud and the symbolic icons Adwaita lacks in `/app/share/vox-nubis/icons`, the folder beside the
-  program the window adds to the icon theme (`add_icon_folders`), as Flatpak exports only the icons a desktop shows.
+  program the window adds to the icon theme (`add_icon_folders`), as Flatpak exports only the icons a desktop shows;
+  the top bar icon's states in hicolor (symbolic and scalable), exported, as the desktop draws that icon. The release
+  tarball keeps those in `share/vox-nubis/icons` instead, the folder the item names to the desktop.
 
 **What the manifest grants** (`finish-args`), and why:
 
@@ -968,6 +999,7 @@ forbid AI tools for it (ROADMAP.md, "First release").
 | `--socket=wayland`, `--socket=fallback-x11` | The window: Wayland, and X11 only where there is no Wayland |
 | `--device=dri` | GTK's rendering on the GPU |
 | `--socket=pulseaudio` | The microphone and speakers in a call, the message sound and the ring, through the sound server (PipeWire's or PulseAudio's). PipeWire's own socket gives a sandbox only what a portal grants, and a call's audio has no portal |
+| `--talk-name=org.kde.StatusNotifierWatcher` | The top bar icon: registering it with the desktop's tray ("Running in the background"). There is no portal for it |
 
 **Nothing else is asked,** each because a portal does it:
 
@@ -980,7 +1012,8 @@ forbid AI tools for it (ROADMAP.md, "First release").
 - **Files:** no home access. Attach File and a conversation's picture come through the file chooser portal, Save
   As goes out through it, and a dropped file through the document portal.
 - **Links and signing in:** the browser opens through the OpenURI portal (`g_app_info_launch_default_for_uri`).
-- **Starting at login:** the Background portal writes the autostart entry (`autostart::set_sandboxed`).
+- **Starting at login and running in the background:** the Background portal writes the autostart entry
+  (`autostart::set_sandboxed`) and gives the leave to run with no window open (`autostart::request_background`).
 - **Screen sharing:** the ScreenCast portal hands over a PipeWire stream, as outside.
 - **The network's state:** GLib's network monitor has a portal.
 - **The clock format** (12 or 24 hours) through the Settings portal (`org.gnome.desktop.interface clock-format`,

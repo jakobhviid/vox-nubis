@@ -8,7 +8,8 @@
 #   share/applications/           the desktop entry, `Exec=vox-nubis`, which the cask writes its own path into
 #   share/metainfo/               the AppStream metadata
 #   share/icons/hicolor/          the app icon and the symbolic one, for the icon theme
-#   share/vox-nubis/icons/        the app's own icons, which the window looks for beside its folder (`add_icon_folders`)
+#   share/vox-nubis/icons/        the app's own icons, which the window looks for beside its folder (`add_icon_folders`),
+#                                 and the top bar icon's
 #   share/doc/vox-nubis/          the license, and every crate the window links with its license
 #
 # The sound theme is the system's (SPEC.md, "Sounds"), so none is carried. Run in the Fedora 44 toolbox, from the
@@ -66,6 +67,11 @@ install -D -m 0644 linux/packaging/icons/dev.hviid.VoxNubis-symbolic.svg \
     "$stage/share/icons/hicolor/symbolic/apps/dev.hviid.VoxNubis-symbolic.svg"
 for look in cloud night cloud-night; do
     install -D -m 0644 "linux/packaging/icons/dev.hviid.VoxNubis-$look.svg" "$stage/share/vox-nubis/icons/dev.hviid.VoxNubis-$look.svg"
+done
+# The top bar icon's (`tray.rs`), symbolic and in colour, in the app's own folder, which the icon names to the desktop:
+# the desktop looks for an item's icons there as files, not as an icon theme.
+for icon in symbolic unread-symbolic call-symbolic ringing-symbolic tray tray-unread tray-call tray-ringing; do
+    install -D -m 0644 "linux/packaging/icons/dev.hviid.VoxNubis-$icon.svg" "$stage/share/vox-nubis/icons/dev.hviid.VoxNubis-$icon.svg"
 done
 # Symbolic icons Adwaita does not ship (or keeps only in its legacy folder), from GNOME's Icon Development Kit (CC0).
 # And the app's own: the read mark's two ticks.

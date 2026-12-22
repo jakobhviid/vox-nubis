@@ -21,6 +21,8 @@ against Nextcloud 35 with Talk 25:
 - **Calls:** audio and video, with Talk's own web client too, over Talk's internal signaling and its High Performance
   Backend, through TURN when nothing else gets through; noise suppression (RNNoise, or WebRTC's audio processing with
   echo cancellation); screen sharing through GNOME's portal.
+- **In the background:** closing the window keeps Vox Nubis running for messages and calls, with an icon in the top
+  bar (where the desktop has a tray) and calls answered straight from their notification.
 - **The Mac** is next, on the same Rust core. [ROADMAP.md](ROADMAP.md) has the plan.
 
 ## Why

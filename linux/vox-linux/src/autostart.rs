@@ -1,6 +1,7 @@
 //! Starting at login, in the background (SPEC.md, "Starting at login"): an XDG autostart entry in
 //! `~/.config/autostart` that runs the program with `--background`, as Verso's AppImage starts its service. In a
-//! Flatpak, which cannot write there, the Background portal makes the entry instead.
+//! Flatpak, which cannot write there, the Background portal makes the entry instead, and gives the leave to run with
+//! no window open (SPEC.md, "Running in the background").
 
 use std::path::{Path, PathBuf};
 
@@ -88,6 +89,33 @@ pub async fn set_sandboxed(enabled: bool) -> Result<(), String> {
         return Err("starting at login was not allowed".into());
     }
     Ok(())
+}
+
+/// Asks the Background portal, in a Flatpak, to let the app run with no window open: GNOME's portal asks the person
+/// once, lists the app among the background apps in its quick settings, and stops a sandboxed app that runs windowless
+/// without leave. The autostart entry is kept as `start_at_login` says. An error when running in the background was
+/// refused.
+pub async fn request_background(start_at_login: bool) -> Result<(), String> {
+    use ashpd::desktop::background::Background;
+    let request = Background::request()
+        .reason("Keep notifications and calls coming when the window is closed")
+        .auto_start(start_at_login)
+        .command(["vox-nubis", BACKGROUND_ARGUMENT])
+        .dbus_activatable(false);
+    let answer = request.send().await.map_err(|error| error.to_string())?.response().map_err(|error| error.to_string())?;
+    if !answer.run_in_background() {
+        return Err("running in the background was not allowed".into());
+    }
+    Ok(())
+}
+
+/// What GNOME's quick settings say under the app among the background apps, in a Flatpak (the Background portal's
+/// `SetStatus`, version 2; nothing where the portal is older).
+pub async fn background_status(message: &str) {
+    use ashpd::desktop::background::{BackgroundProxy, SetStatusOptions};
+    if let Ok(proxy) = BackgroundProxy::new().await {
+        let _ = proxy.set_status(SetStatusOptions::default().set_message(message)).await;
+    }
 }
 
 #[cfg(test)]

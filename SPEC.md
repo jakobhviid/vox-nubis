@@ -75,14 +75,16 @@ DESIGN.md, "The GNOME interface", has the look; this is the behaviour.
   filters the list by name. A notification is shown for a conversation whose
   unread count grew (as its notification level allows: always, on mention, or never; one-to-ones always by
   default), unless it is the open one in a focused window; clicking it opens the conversation. A call starting in a
-  conversation rings as a notification with Join and Dismiss, unless this window started it or the conversation's
+  conversation rings as an urgent notification with Decline and Answer (Dismiss and Join for a group's call; Answer
+  opens the call's window alone when the main window is closed), unless this window started it or the conversation's
   calls are off (its details' Calls switch): in a one-to-one titled "Bob is calling", in a group "Call in Design
   review" with "Bob started a call." (who started it, from the conversation's last message; "A call has started."
   when that is something else), with the conversation's picture where it is loaded.
 - **An incoming call while Vox Nubis has the focus** (GNOME shows no banner for the app in front) also shows a
   dialog over the focused window: the caller's picture (in a group, theirs; in a one-to-one, the conversation's),
-  "Bob is calling" or "Bob started a call" with the conversation's name, and Dismiss, Join with Video and Join.
-  Dismiss has the focus, so Enter typed in the composer never joins a call; Dismiss, Escape and the dialog's close
+  "Bob is calling" or "Bob started a call" with the conversation's name, and Decline, Answer with Video and Answer
+  (Dismiss, Join with Video and Join for a group's call). Decline has the focus, so Enter typed in the composer never
+  joins a call; Decline, Escape and the dialog's close
   button stop that call's ring and withdraw its notification, and leave other calls ringing. It closes by itself
   when the call stops ringing (joined here, answered or declined elsewhere, ended, rung out). A call still ringing
   when the window comes to the front shows it then. One dialog at a time.
@@ -200,8 +202,8 @@ DESIGN.md, "The GNOME interface", has the look; this is the behaviour.
   asked for after joining that shows no call in the conversation ends it (within 10 seconds). A join that fails says why in the window ("Could not join"), and the buttons offer Start or Join
   again.
 - **Preferences:** the account and Sign Out (which asks first: it revokes the app password on the server and removes
-  the account's data on this computer); notifications on or off; Run in Background (off by default: closing the
-  window then hides it, and notifications and calls keep coming until Quit); Noise Suppression, on by default, and
+  the account's data on this computer); notifications on or off; Run in Background (on by default: closing the
+  window hides it, and notifications and calls keep coming until Quit; "Running in the background"); Noise Suppression, on by default, and
   which suppressor while it is on (RNNoise, or WebRTC's with echo cancellation); turned off, the microphone is sent
   as the system gives it (with the system's own processing, where it has any); the microphone, speakers and camera, by name, or the system's default
   (a device that is gone falls back to the default); read status and typing privacy, where the server has
@@ -471,6 +473,30 @@ timeline has not.
   seconds. With its sound off it rings silently, ending the same way (its dialog goes with it). Where the server has `call-notification-state-api`, the app asks every 5 seconds whether it should still
   ring: answered on another device, it stops; ended before anyone answered, it stops and the notification becomes
   "Missed call in ...". A call the list shows ended while it rang is a missed call too.
+
+### Running in the background
+
+- On by default (Run in Background, settings key `keepRunning`). Closing the window hides it; the app stays signed
+  in, and messages notify and calls ring as with the window open. The first time, a notification says "Vox Nubis is
+  still running", with how to quit and a Quit button; it is not shown again. Opening the app (the app grid, the dash,
+  running it again, a notification, the top bar icon) shows the window, with the conversation that was open; that
+  conversation's view is closed while the window is.
+- Quit ends it: Ctrl+Q, Quit in the account menu, Quit Vox Nubis in the top bar icon's menu, or the first-close
+  notification's Quit. Turned off, closing the window quits.
+- An incoming call while the window is closed is an urgent notification (shown on Do Not Disturb too) with Decline
+  and Answer, and rings as the person's sound setting and status allow ("Sounds"); Answer joins and opens the call's
+  window without the main one, Decline stops the ring. A call that ends while it rings is a missed call, as with the
+  window open.
+- **The top bar icon** (where the desktop has a tray; on GNOME, with the AppIndicator extension), shown by default:
+  the app's symbolic cloud, or the blue one (Colour), with a badge for a call ringing, a call this client is in, or
+  unread messages that alert, the first of those that holds. Its menu: the ringing call with Answer and Decline, the
+  call this client is in with Show Call and Leave Call, Open Vox Nubis (Sign In… while signed out), the account's
+  status (Online, Away, Busy, Do Not Disturb, Invisible), Preferences… and Quit Vox Nubis; a double click opens the
+  window. Preferences, Appearance, Top Bar Icon: Show in Top Bar (`trayShow`, on) and Colour (`trayColour`, off).
+- In a Flatpak, running with no window open needs the Background portal's leave, asked when the app starts and when
+  the window is closed: GNOME asks once, and lists the app among the background apps in its quick settings ("Waiting
+  for messages and calls"). Refused, Run in Background and Start at Login turn off, the window shows again, and a
+  toast says closing it quits.
 
 ### Starting at login
 

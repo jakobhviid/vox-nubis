@@ -23,6 +23,7 @@ mod sounds;
 mod status_dialog;
 mod tasks;
 mod thread_dialog;
+mod tray;
 mod util;
 mod video;
 mod viewer;
@@ -75,7 +76,10 @@ fn main() -> glib::ExitCode {
         app.add_action(&quit);
     });
     app.connect_activate(move |app| {
-        if let Some(window) = app.active_window().or_else(|| app.windows().into_iter().next()) {
+        // The main window, even when a call's window was the last in front, or the main one was closed into the
+        // background.
+        let windows = app.windows();
+        if let Some(window) = windows.iter().find(|window| window.is::<adw::ApplicationWindow>()).or(windows.first()) {
             window.present();
             return;
         }
@@ -96,4 +100,15 @@ fn add_icon_folders() {
     for folder in vox_linux::app_icon::icon_folders() {
         theme.add_search_path(folder);
     }
+}
+
+/// Where the desktop finds the top bar icon's icons, which its icon theme lacks (`crate::tray`): the app's own icon
+/// folder, as files (the desktop reads an item's folder for files, not as an icon theme). None in a Flatpak, whose
+/// icons the desktop's theme has from the Flatpak's exports, and whose own paths it cannot read.
+pub fn tray_icon_folder() -> Option<String> {
+    if vox_linux::autostart::sandboxed() {
+        return None;
+    }
+    let folder = vox_linux::app_icon::icon_folders().into_iter().find(|folder| folder.join("dev.hviid.VoxNubis-ringing-symbolic.svg").is_file())?;
+    Some(folder.canonicalize().ok()?.to_string_lossy().into_owned())
 }

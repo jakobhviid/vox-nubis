@@ -1,0 +1,147 @@
+//! The top bar icon on GNOME (DESIGN.md, "Running in the background"): `vox_linux::tray` serves it on the runtime, and
+//! this side hands it what the window shows and does what its menu asks. Its settings are a preferences group of their
+//! own, Top Bar Icon (`preferences_group`).
+
+use crate::tasks;
+use crate::window::Window;
+use adw::prelude::*;
+use gtk::glib;
+use std::cell::RefCell;
+use std::rc::Rc;
+use std::sync::{Arc, Mutex};
+use vox_linux::tray::{Command, Tray, View};
+
+thread_local! {
+    /// Where the window's views go: the task on the runtime that keeps the icon up to date.
+    static VIEWS: RefCell<Option<tokio::sync::watch::Sender<View>>> = const { RefCell::new(None) };
+}
+
+/// The icon, once it is on the bus: asked whether a tray shows it.
+static TRAY: Mutex<Option<Arc<Tray>>> = Mutex::new(None);
+
+/// Puts the icon on the session bus with the window's view, and does what its menu asks while the window lives. Its
+/// views are coalesced: the icon shows the latest, and nothing goes over the bus while nothing changes.
+pub fn start(window: &Rc<Window>) {
+    let (views, mut receiver) = tokio::sync::watch::channel(window.tray_view());
+    let (commands, mut asked) = tokio::sync::mpsc::unbounded_channel();
+    tasks::runtime().spawn(async move {
+        let first = receiver.borrow_and_update().clone();
+        let Some(tray) = Tray::start(first, commands).await.map(Arc::new) else { return };
+        *TRAY.lock().expect("tray lock") = Some(tray.clone());
+        while receiver.changed().await.is_ok() {
+            let view = receiver.borrow_and_update().clone();
+            tray.update(view).await;
+        }
+    });
+    VIEWS.with(|kept| *kept.borrow_mut() = Some(views));
+    let window = Rc::downgrade(window);
+    glib::spawn_future_local(async move {
+        while let Some(command) = asked.recv().await {
+            let Some(window) = window.upgrade() else { break };
+            run(&window, command);
+        }
+    });
+}
+
+/// Shows `view` in the icon.
+pub fn show(view: View) {
+    VIEWS.with(|kept| {
+        if let Some(views) = kept.borrow().as_ref() {
+            views.send_if_modified(|current| {
+                let changed = *current != view;
+                *current = view;
+                changed
+            });
+        }
+    });
+}
+
+/// Whether the top bar shows the icon: a tray took it (on GNOME, the AppIndicator extension), and it is not hidden.
+pub fn is_shown() -> bool {
+    TRAY.lock().expect("tray lock").as_ref().is_some_and(|tray| tray.is_shown())
+}
+
+fn run(window: &Rc<Window>, command: Command) {
+    let app = window.window.application();
+    match command {
+        Command::Open => window.window.present(),
+        Command::Preferences => {
+            // Over the window once the desktop shows it: a window closed into the background is placed only then, and
+            // Preferences, opened at once, was centred on nothing, half off the screen.
+            if window.window.is_active() {
+                crate::preferences::show(window);
+                return;
+            }
+            let handler: Rc<RefCell<Option<glib::SignalHandlerId>>> = Rc::default();
+            let id = window.window.connect_is_active_notify(glib::clone!(
+                #[weak]
+                window,
+                #[strong]
+                handler,
+                move |shown| {
+                    if !shown.is_active() {
+                        return;
+                    }
+                    if let Some(id) = handler.borrow_mut().take() {
+                        shown.disconnect(id);
+                    }
+                    crate::preferences::show(&window);
+                }
+            ));
+            *handler.borrow_mut() = Some(id);
+            window.window.present();
+        }
+        Command::Status(key) => {
+            if let Some(app) = app {
+                app.activate_action("status", Some(&key.to_variant()));
+            }
+        }
+        Command::Answer(token) => window.join_call(&token, false),
+        Command::Decline(token) => window.dismiss_call(&token),
+        Command::ShowCall => window.show_call(),
+        Command::LeaveCall => window.leave_call(),
+        Command::Quit => {
+            if let Some(app) = app {
+                app.quit();
+            }
+        }
+    }
+}
+
+/// The settings of the top bar icon: whether it shows, and in colour or in the top bar's own (DESIGN.md, "Running in
+/// the background"). A group of its own, for whichever page of Preferences holds it.
+pub fn preferences_group(window: &Rc<Window>) -> adw::PreferencesGroup {
+    let settings = window.store.settings();
+    let group = adw::PreferencesGroup::builder()
+        .title("Top Bar Icon")
+        .description("A click shows its menu. GNOME shows it with the AppIndicator extension.")
+        .build();
+    let shown = adw::SwitchRow::builder().title("Show in Top Bar").subtitle("Hidden, Vox Nubis still runs; open it from the app grid").active(settings.tray_show).build();
+    let colour = adw::SwitchRow::builder().title("Colour").subtitle("The blue cloud, rather than the top bar's own colour").active(settings.tray_colour).sensitive(settings.tray_show).build();
+    shown.connect_active_notify(glib::clone!(
+        #[weak]
+        window,
+        #[weak]
+        colour,
+        move |row| {
+            let mut settings = window.store.settings();
+            settings.tray_show = row.is_active();
+            let _ = window.store.save_settings(&settings);
+            colour.set_sensitive(row.is_active());
+            window.update_tray();
+        }
+    ));
+    colour.connect_active_notify(glib::clone!(
+        #[weak]
+        window,
+        move |row| {
+            let mut settings = window.store.settings();
+            settings.tray_colour = row.is_active();
+            let _ = window.store.save_settings(&settings);
+            window.update_tray();
+        }
+    ));
+    group.add(&shown);
+    group.add(&colour);
+    group
+}

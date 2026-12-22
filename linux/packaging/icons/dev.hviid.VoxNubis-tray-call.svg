@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <defs>
+    <linearGradient id="tile" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fbfbfa"/>
+      <stop offset="1" stop-color="#eceae8"/>
+    </linearGradient>
+    <linearGradient id="rim" gradientUnits="userSpaceOnUse" x1="40" y1="16" x2="80" y2="108">
+      <stop offset="0" stop-color="#38b0f7"/>
+      <stop offset="1" stop-color="#1d4fc4"/>
+    </linearGradient>
+    <linearGradient id="cloud" gradientUnits="userSpaceOnUse" x1="44" y1="18" x2="84" y2="104">
+      <stop offset="0" stop-color="#16aaf8"/>
+      <stop offset="0.5" stop-color="#0d5fd8"/>
+      <stop offset="1" stop-color="#0a2fa0"/>
+    </linearGradient>
+    <linearGradient id="wave" gradientUnits="userSpaceOnUse" x1="0" y1="43" x2="0" y2="77">
+      <stop offset="0" stop-color="#8fd6ff"/>
+      <stop offset="1" stop-color="#3aa0f5"/>
+    </linearGradient>
+    <filter id="shadow" x="-20%" y="-20%" width="140%" height="140%">
+      <feDropShadow dx="0" dy="1.5" stdDeviation="2" flood-color="#0b2a6e" flood-opacity="0.25"/>
+    </filter>
+    <filter id="inset" x="-10%" y="-10%" width="120%" height="120%">
+      <feMorphology in="SourceAlpha" operator="erode" radius="3.2" result="shrunk"/>
+      <feGaussianBlur in="shrunk" stdDeviation="0.6" result="soft"/>
+      <feComposite in="SourceGraphic" in2="soft" operator="in"/>
+    </filter>
+    <filter id="tile-shadow" x="-10%" y="-10%" width="120%" height="125%">
+      <feDropShadow dx="0" dy="2" stdDeviation="1.6" flood-color="#000000" flood-opacity="0.22"/>
+    </filter>
+<mask id="clear" maskUnits="userSpaceOnUse" x="0" y="0" width="128" height="128">
+      <rect width="128" height="128" fill="#ffffff"/>
+      <path fill="#000000" d="M 136.00 96.00 L 135.91 93.38 L 135.66 90.78 L 135.23 88.20 L 134.64 85.65 L 133.88 83.14 L 132.96 80.69 L 131.87 78.31 L 130.64 76.00 L 129.26 73.78 L 127.73 71.65 L 126.07 69.63 L 124.28 67.72 L 122.37 65.93 L 120.35 64.27 L 118.22 62.74 L 116.00 61.36 L 113.69 60.13 L 111.31 59.04 L 108.86 58.12 L 106.35 57.36 L 103.80 56.77 L 101.22 56.34 L 98.62 56.09 L 96.00 56.00 L 93.38 56.09 L 90.78 56.34 L 88.20 56.77 L 85.65 57.36 L 83.14 58.12 L 80.69 59.04 L 78.31 60.13 L 76.00 61.36 L 73.78 62.74 L 71.65 64.27 L 69.63 65.93 L 67.72 67.72 L 65.93 69.63 L 64.27 71.65 L 62.74 73.78 L 61.36 76.00 L 60.13 78.31 L 59.04 80.69 L 58.12 83.14 L 57.36 85.65 L 56.77 88.20 L 56.34 90.78 L 56.09 93.38 L 56.00 96.00 L 56.09 98.62 L 56.34 101.22 L 56.77 103.80 L 57.36 106.35 L 58.12 108.86 L 59.04 111.31 L 60.13 113.69 L 61.36 116.00 L 62.74 118.22 L 64.27 120.35 L 65.93 122.37 L 67.72 124.28 L 69.63 126.07 L 71.65 127.73 L 73.78 129.26 L 76.00 130.64 L 78.31 131.87 L 80.69 132.96 L 83.14 133.88 L 85.65 134.64 L 88.20 135.23 L 90.78 135.66 L 93.38 135.91 L 96.00 136.00 L 98.62 135.91 L 101.22 135.66 L 103.80 135.23 L 106.35 134.64 L 108.86 133.88 L 111.31 132.96 L 113.69 131.87 L 116.00 130.64 L 118.22 129.26 L 120.35 127.73 L 122.37 126.07 L 124.28 124.28 L 126.07 122.37 L 127.73 120.35 L 129.26 118.22 L 130.64 116.00 L 131.87 113.69 L 132.96 111.31 L 133.88 108.86 L 134.64 106.35 L 135.23 103.80 L 135.66 101.22 L 135.91 98.62 Z"/>
+    </mask>
+  </defs>
+  
+  <g mask="url(#clear)"><g transform="translate(64 64) scale(1.13) translate(-65 -62.5)">
+    <g filter="url(#shadow)">
+      <circle cx="35" cy="64" r="22" fill="url(#rim)"/>
+    <circle cx="60" cy="47" r="30" fill="url(#rim)"/>
+    <circle cx="89" cy="50" r="22" fill="url(#rim)"/>
+    <circle cx="100" cy="69" r="17" fill="url(#rim)"/>
+    <rect x="18" y="52" width="99" height="34" rx="17" fill="url(#rim)"/>
+    <path d="M 37 80 L 38 103 Q 38.5 108.5 43.5 105.5 L 74 82 Z" fill="url(#rim)" stroke-linejoin="round"/>
+    </g>
+    <g filter="url(#inset)">
+      <circle cx="35" cy="64" r="22" fill="url(#cloud)"/>
+    <circle cx="60" cy="47" r="30" fill="url(#cloud)"/>
+    <circle cx="89" cy="50" r="22" fill="url(#cloud)"/>
+    <circle cx="100" cy="69" r="17" fill="url(#cloud)"/>
+    <rect x="18" y="52" width="99" height="34" rx="17" fill="url(#cloud)"/>
+    <path d="M 37 80 L 38 103 Q 38.5 108.5 43.5 105.5 L 74 82 Z" fill="url(#cloud)" stroke-linejoin="round"/>
+    </g>
+    <rect x="29.26" y="56.50" width="6.24" height="7.00" rx="3.12" fill="#ffffff"/>
+    <rect x="39.80" y="50.00" width="6.24" height="20.00" rx="3.12" fill="#ffffff"/>
+    <rect x="50.34" y="43.00" width="6.24" height="34.00" rx="3.12" fill="#ffffff"/>
+    <rect x="60.88" y="53.75" width="6.24" height="12.50" rx="3.12" fill="#ffffff"/>
+    <rect x="71.42" y="47.00" width="6.24" height="26.00" rx="3.12" fill="#ffffff"/>
+    <rect x="81.96" y="56.88" width="6.24" height="6.24" rx="3.12" fill="#ffffff"/>
+    <rect x="92.50" y="54.00" width="6.24" height="12.00" rx="3.12" fill="#ffffff"/>
+  </g>
+</g>
+  <path fill="#2ec27e" fill-rule="evenodd" d="M 71.74 87.09 L 71.98 87.97 L 72.45 88.76 L 73.10 89.40 L 73.68 89.74 L 75.19 93.65 L 76.57 96.50 L 78.15 99.25 L 80.05 102.07 L 82.90 105.58 L 85.09 107.87 L 87.62 110.14 L 90.12 112.08 L 92.75 113.85 L 95.50 115.43 L 98.35 116.81 L 102.26 118.32 L 102.60 118.90 L 103.24 119.55 L 104.46 120.17 L 116.12 121.80 L 117.46 121.55 L 118.25 121.10 L 118.90 120.46 L 119.37 119.68 L 119.61 118.80 L 121.77 103.43 L 121.78 102.52 L 121.55 101.63 L 120.80 100.49 L 120.09 99.93 L 118.80 99.48 L 108.04 97.97 L 106.68 98.05 L 105.83 98.39 L 105.11 98.94 L 104.34 100.07 L 104.09 100.94 L 103.57 104.69 L 100.61 103.18 L 98.70 101.99 L 95.16 99.22 L 92.04 95.99 L 90.66 94.22 L 88.82 91.39 L 87.31 88.43 L 91.06 87.91 L 92.34 87.46 L 93.36 86.55 L 93.81 85.76 L 94.04 84.87 L 94.03 83.96 L 92.52 73.20 L 92.07 71.91 L 91.16 70.90 L 89.93 70.31 L 88.57 70.23 L 73.20 72.39 L 72.32 72.63 L 71.54 73.10 L 70.90 73.75 L 70.45 74.54 L 70.20 75.88 Z"/>
+</svg>

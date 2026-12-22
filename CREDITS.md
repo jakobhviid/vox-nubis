@@ -4,7 +4,8 @@
 
 - **[Verso](https://github.com/jakobhviid/verso)** by Jakob Hviid (MIT), a native Immich app for Linux and Apple's
   platforms: this repository's architecture (a portable Rust core under native apps), its rules, docs, versioning
-  and release tooling, lab (the GNOME VM) and Flatpak build are Verso's, carried over and adapted.
+  and release tooling, lab (the GNOME VM) and Flatpak build are Verso's, carried over and adapted, and so is the top
+  bar icon (its StatusNotifierItem and menu).
 
 ## Learned from, never copied
 
@@ -51,7 +52,8 @@ These are read to learn how Talk's API and signaling behave. Their licenses diff
   **[libheif](https://github.com/strukturag/libheif)** (LGPL-3.0-or-later) underneath, as the system has them:
   HEIC pictures decoded on Linux (ARCHITECTURE.md, "Pictures in HEIF").
 - **[oo7](https://github.com/bilelmoussaoui/oo7)** (MIT): the keyring. **[ashpd](https://github.com/bilelmoussaoui/ashpd)**
-  (MIT): the ScreenCast portal.
+  (MIT): the ScreenCast and Background portals. **[zbus](https://github.com/dbus2/zbus)** (MIT): D-Bus, for the top
+  bar icon.
 - **[tokio-tungstenite](https://github.com/snapview/tokio-tungstenite)** (MIT): the HPB's and Client Push's
   WebSockets.
 - **[rustls](https://github.com/rustls/rustls)** (Apache-2.0 OR MIT OR ISC): TLS, and the verifier that trusts a

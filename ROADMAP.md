@@ -68,8 +68,6 @@ Still open:
   message in Shared Items older than those loaded only says so.
 - In the call window: the Camera portal, without which the Flatpak has no camera (ARCHITECTURE.md, "Vox Nubis as a
   Flatpak"); a layout for many participants (a speaker view).
-- Notifications and calls while the window is closed: the Background portal, or a separate service as Verso's tray
-  has.
 - Certificates: asking about an untrusted certificate of the HPB or Client Push when they run on another host than
   the server (their refusal is an error today, ARCHITECTURE.md, "Certificates").
 - Breakout rooms checked in the GNOME VM (the lab checked them through the API and the call stack, with Talk's web
@@ -77,9 +75,18 @@ Still open:
   adding one), are not offered.
 - The people picker offers users, groups, teams and email addresses; not yet federated users (`federation-v1`,
   the autocomplete's `remotes`) or phone numbers (SIP dial-out).
-- **The top bar icon's group on Appearance:** `preferences::top_bar_icon_group` returns None until the top bar icon
-  (its own branch) is merged; then it returns that module's "Top Bar Icon" group, and Appearance shows in the Flatpak
-  too.
+- **Running in the background, left open** (DESIGN.md, "Running in the background"):
+  - Not checked in a Flatpak: the Background portal's question and its refusal, the quick settings' background apps
+    and their status line, and the top bar icon through the sandbox (`--talk-name=org.kde.StatusNotifierWatcher`,
+    the exported icons). Checked in the GNOME VM outside a sandbox, with and without the AppIndicator extension.
+  - Not checked on KDE Plasma's system tray, nor with a tray that starts after the app.
+  - A call is noticed by the conversation list's refresh: at once where Client Push reaches the app, else within the
+    list's 30-second timer, of Talk's 45 seconds of ringing (the lab's Client Push is on 127.0.0.1, so the VM polls).
+    Push notifications through Nextcloud's push proxy (M1) would ring a closed app sooner.
+  - The incoming call notification's Answer with Video: the notification has Answer only (GNOME shows two or three
+    buttons; video is the dialog's).
+  - The top bar icon and its menu are in English only, with the rest of the app (ARCHITECTURE.md, "Translations").
+  - The Mac's menu bar item and running with no window (M3; PRINCIPLES.md, 12).
 - **Preferences' sidebar icons** for Notifications, Appearance and Privacy are Adwaita's `legacy` ones (as Verso's
   Appearance is), due to go: bring them with the app from GNOME's Icon Development Kit, as the other icons Adwaita
   keeps only there are (DESIGN.md, "Symbolic icons").

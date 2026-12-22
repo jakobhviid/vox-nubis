@@ -316,6 +316,15 @@ impl Announcement {
     pub fn notification_body(&self) -> Option<String> {
         self.conversation.as_ref().map(|_| format!("{}.", self.heading))
     }
+
+    /// The words of the buttons, the way the call came: a person calling is answered or declined, as a phone call is;
+    /// a group's call goes on without one, so it is joined or dismissed. Each pair is (join, join with video, not now).
+    pub fn buttons(&self) -> (&'static str, &'static str, &'static str) {
+        match self.conversation {
+            None => ("Answer", "Answer with Video", "Decline"),
+            Some(_) => ("Join", "Join with Video", "Dismiss"),
+        }
+    }
 }
 
 /// How a call starting in `conversation` is announced.
@@ -392,6 +401,8 @@ mod tests {
         assert_eq!(direct.notification_title(), "Design review is calling");
         assert_eq!(direct.notification_body(), None);
         assert_eq!(direct.conversation, None);
+        assert_eq!(direct.buttons(), ("Answer", "Answer with Video", "Decline"), "a person calling");
+        assert_eq!(group.buttons(), ("Join", "Join with Video", "Dismiss"), "a group's call goes on without one");
     }
 
     #[test]

@@ -1,7 +1,8 @@
 //! An incoming call while Vox Nubis has the focus (DESIGN.md, "The call window"): GNOME shows no banner for the app
-//! in front, so the window shows a dialog of its own, with the caller's picture and name, the conversation, and Join,
-//! Join with Video and Dismiss. It lasts as long as the call rings (`sounds`): it goes when the call is joined here,
-//! answered or declined elsewhere, ends, or rings out. Dismiss stops that call's ringing, and only that call's.
+//! in front, so the window shows a dialog of its own, with the caller's picture and name, the conversation, and Answer,
+//! Answer with Video and Decline (Join, Join with Video and Dismiss for a group's call). It lasts as long as the call
+//! rings (`sounds`): it goes when the call is joined here, answered or declined elsewhere, ends, or rings out. Decline
+//! stops that call's ringing, and only that call's.
 
 use crate::tasks;
 use crate::window::Window;
@@ -58,9 +59,10 @@ pub fn show(window: &Rc<Window>, conversation: &Conversation, parent: &gtk::Wind
         column.append(&gtk::Label::builder().label(name).css_classes(["dim-label"]).wrap(true).justify(gtk::Justification::Center).build());
     }
     // Dismiss first, and focused: someone typing when the call comes in must not join it with Enter.
-    let dismiss = gtk::Button::builder().label("Dismiss").css_classes(["pill"]).build();
-    let video = gtk::Button::builder().label("Join with Video").css_classes(["pill"]).build();
-    let join = gtk::Button::builder().label("Join").css_classes(["pill", "suggested-action"]).build();
+    let (join_label, video_label, dismiss_label) = announcement.buttons();
+    let dismiss = gtk::Button::builder().label(dismiss_label).css_classes(["pill"]).build();
+    let video = gtk::Button::builder().label(video_label).css_classes(["pill"]).build();
+    let join = gtk::Button::builder().label(join_label).css_classes(["pill", "suggested-action"]).build();
     let buttons = gtk::Box::builder().spacing(12).homogeneous(true).margin_top(12).build();
     buttons.append(&dismiss);
     buttons.append(&video);
