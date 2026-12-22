@@ -6,10 +6,10 @@
 //! [`Call::send_reaction`], [`Call::set_typing`], [`Call::leave`]), and the [`CallEvent`]s.
 //!
 //! **Telling the others** (Talk's web client's rules): the microphone, the camera and the name go both as signaling
-//! (`mute`, `unmute`, `nickChanged`) and on the `status` data channel, speaking only on the channel. In a mesh, a
-//! participant is told the current state once the connection to them is up; with the media server, whose
-//! subscribers cannot be seen, it is told again and again after they join (at 0, 1, 2, 4, 8 and 16 seconds), as
-//! signaling to them and on the publisher's channel to everyone.
+//! (`mute`, `unmute`, `nickChanged`) and on the `status` data channel, speaking only on the channel, a raised hand
+//! only as signaling. In a mesh, a participant is told the current state once the connection to them is up; with
+//! the media server, whose subscribers cannot be seen, it is told again and again after they join (at 0, 1, 2, 4,
+//! 8 and 16 seconds), as signaling to them and on the publisher's channel to everyone.
 //!
 //! **A dropped HPB connection** is taken up again while media keeps flowing: the session resumed if the HPB still
 //! has it, or else a new session joins the room and the call again and the connections are made anew. Messages
@@ -115,6 +115,8 @@ pub enum CallEvent {
     Participants(Vec<Participant>),
     Connected(PeerKey),
     Disconnected(PeerKey),
+    /// A connection was closed on purpose: a participant stopped sharing their screen, or left.
+    Closed(PeerKey),
     /// The local speaking state changed (the talking indicator).
     Speaking(bool),
     /// A participant started or stopped speaking: as they tell on the status channel, or, for one who does not,
@@ -245,6 +247,12 @@ pub struct Call {
     tells_speaking: Arc<std::sync::Mutex<HashSet<String>>>,
     /// This client's speaking, from the microphone's level.
     speaking: Arc<AtomicBool>,
+    /// This client's raised hand: when it was raised (ms since the epoch), none while lowered. Told to everyone when
+    /// it changes, and with the current state to each participant who joins while it is up.
+    hand: Arc<std::sync::Mutex<Option<i64>>>,
+    /// Whether the call's signaling is the HPB, which takes this client's session out of the call itself once its
+    /// connection ends (`bye`, or the session's expiry), whether or not Talk hears the leave.
+    over_hpb: bool,
 }
 
 /// The most the camera and the screen are sent at, kbit/s: the screen more, for its text.
@@ -368,6 +376,8 @@ impl Call {
         let camera_off = Arc::new(AtomicBool::new(!video));
         let speaking = Arc::new(AtomicBool::new(false));
         let tells_speaking = Arc::new(std::sync::Mutex::new(HashSet::new()));
+        let hand = Arc::new(std::sync::Mutex::new(None));
+        let over_hpb = hpb_session.is_some();
         let _ = events_tx.send(CallEvent::Joined { session_id: own_session.clone(), mode });
         let _ = events_tx.send(CallEvent::Recording { status: joined.conversation.call_recording });
 
@@ -397,6 +407,7 @@ impl Call {
             camera_off: camera_off.clone(),
             speaking: speaking.clone(),
             tells_speaking: tells_speaking.clone(),
+            hand: hand.clone(),
             started: Instant::now(),
             told: HashMap::new(),
             state_told: HashSet::new(),
@@ -430,6 +441,8 @@ impl Call {
                 remote_speaking: Mutex::new(HashMap::new()),
                 tells_speaking,
                 speaking,
+                hand,
+                over_hpb,
                 #[cfg(feature = "video")]
                 camera: Mutex::new(crate::video::sender::VideoSource::new(CAMERA_KBPS, options.video_encoders.clone())),
                 #[cfg(feature = "video")]
@@ -613,9 +626,21 @@ impl Call {
         self.muted.load(std::sync::atomic::Ordering::Relaxed)
     }
 
+    /// Raises or lowers this client's hand: everyone in the call is told now, and anyone who joins while it is up is
+    /// told with the current state (module docs), so a hand raised while joining reaches those already in the call
+    /// too.
     pub fn raise_hand(&self, raised: bool) {
         let timestamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|elapsed| elapsed.as_millis() as i64).unwrap_or(0);
+        if let Ok(mut hand) = self.hand.lock() {
+            *hand = raised.then_some(timestamp);
+        }
         let _ = self.commands.send(Command::Broadcast(Box::new(move |to| PeerMessage::raise_hand(to, raised, timestamp))));
+    }
+
+    /// Whether the call's signaling is the HPB, which takes this client's session out of the call once its
+    /// connection ends, so a leave Talk did not hear is not left standing there.
+    pub fn over_hpb(&self) -> bool {
+        self.over_hpb
     }
 
     /// A reaction in the call (one of `config => call => supported-reactions`).
@@ -668,6 +693,8 @@ struct Driver {
     camera_off: Arc<AtomicBool>,
     speaking: Arc<AtomicBool>,
     tells_speaking: Arc<std::sync::Mutex<HashSet<String>>>,
+    /// This client's raised hand (`Call::raise_hand`), told to newcomers.
+    hand: Arc<std::sync::Mutex<Option<i64>>>,
     started: Instant,
     /// Participants already told this client's name, so a join is told once.
     told: HashMap<String, ()>,
@@ -1031,12 +1058,17 @@ impl Driver {
         self.publishing_video && !self.camera_off.load(Ordering::Relaxed)
     }
 
-    /// The microphone and camera as signaling, to one participant.
+    /// The microphone and camera as signaling, to one participant, and a raised hand (a lowered one is the
+    /// default, and is not told).
     async fn tell_media(&mut self, session: &str) {
         let audio = self.publishing && !self.muted.load(Ordering::Relaxed);
         let video = self.camera_on();
         self.send(&PeerMessage::media_state(session, "audio", audio)).await;
         self.send(&PeerMessage::media_state(session, "video", video)).await;
+        let raised = self.hand.lock().ok().and_then(|hand| *hand);
+        if let Some(timestamp) = raised {
+            self.send(&PeerMessage::raise_hand(session, true, timestamp)).await;
+        }
     }
 
     fn nick_status(&self) -> StatusMessage {
@@ -1296,6 +1328,7 @@ impl Driver {
                     if let Some(link) = self.links.write().await.remove(&key) {
                         link.close().await;
                     }
+                    let _ = self.events.send(CallEvent::Closed(key.clone()));
                     self.playback.lock().await.remove(&key);
                     // The media task forgets the link's decoder.
                     if let Some(media) = &self.media_tx {

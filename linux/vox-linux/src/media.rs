@@ -3,11 +3,13 @@
 //! system's default devices and its own echo cancellation, when set up, apply.
 //!
 //! The formats are the call's (`vox-call`): 48 kHz mono `f32` audio in 10 ms frames of 480 samples, and I420 video.
-//! The camera is asked for what is sent, and converted on the GPU where the probe found that working (`probe`).
+//! The camera is asked for what is sent, and converted on the GPU where the probe found that working (`probe`). Video
+//! is scaled to the height sent and keeps its own shape: a 4:3 camera gives 480x360, never a squashed 640x360.
 
 use gstreamer as gst;
 use gstreamer::prelude::*;
 use gstreamer_app as gst_app;
+use gstreamer_video as gst_video;
 use std::sync::mpsc;
 
 pub const SAMPLE_RATE: i32 = 48_000;
@@ -220,7 +222,7 @@ impl Speaker {
     }
 }
 
-/// A camera picture: I420, `width` by `height`.
+/// A camera picture: I420, `width` by `height` (both even), its planes packed without padding.
 #[derive(Clone, Debug)]
 pub struct CameraFrame {
     pub width: u32,
@@ -228,7 +230,8 @@ pub struct CameraFrame {
     pub data: Vec<u8>,
 }
 
-/// The camera, scaled to `width` by `height` at up to 30 frames a second. `source` replaces it (`videotestsrc`).
+/// The camera, scaled to `height` at up to 30 frames a second, as wide as its own shape makes it (`width` by `height`
+/// is what it is asked for first). `source` replaces it (`videotestsrc`).
 pub fn camera(source: Option<&str>, width: u32, height: u32) -> Result<(Running, mpsc::Receiver<CameraFrame>), MediaError> {
     camera_from(source, None, width, height)
 }
@@ -237,7 +240,7 @@ pub fn camera(source: Option<&str>, width: u32, height: u32) -> Result<(Running,
 ///
 /// The camera is asked first for I420 or NV12 at the size sent (ARCHITECTURE.md, "Video efficiency"), so that
 /// where it has them, conversion and scaling pass the picture through untouched; then for any format at that size,
-/// then for anything. What is left to do goes to `vapostproc` (the GPU) where the probe found it working, else to
+/// then for anything. Its picture is scaled to `height` with square pixels, so its width follows the camera's shape. What is left to do goes to `vapostproc` (the GPU) where the probe found it working, else to
 /// `videoconvert` and `videoscale`, and to them too when `vapostproc` refuses this camera.
 pub fn camera_from(source: Option<&str>, device: Option<&str>, width: u32, height: u32) -> Result<(Running, mpsc::Receiver<CameraFrame>), MediaError> {
     capture(source, device, width, height, true)
@@ -273,7 +276,8 @@ fn capture(source: Option<&str>, device: Option<&str>, width: u32, height: u32, 
 fn capture_through(source: Option<&str>, device: Option<&str>, width: u32, height: u32, prefer_size: bool, gpu: bool) -> Result<Option<(Running, mpsc::Receiver<CameraFrame>)>, MediaError> {
     let prefer = if prefer_size { format!("capsfilter caps=\"{}\" ! ", camera_preferences(width, height)) } else { String::new() };
     let convert = if gpu { "vapostproc" } else { "videoconvert ! videoscale" };
-    let rest = format!("{prefer}videorate ! {convert} ! video/x-raw,format=I420,width={width},height={height},framerate=30/1 ! appsink name=sink sync=false max-buffers=2 drop=true");
+    // The height is fixed and the pixels square: the scaler gives the width that keeps the picture's own shape.
+    let rest = format!("{prefer}videorate ! {convert} ! video/x-raw,format=I420,height={height},pixel-aspect-ratio=1/1,framerate=30/1 ! appsink name=sink sync=false max-buffers=2 drop=true");
     let pipeline = match source {
         Some(source) => pipeline(&format!("{source} ! {rest}"))?,
         None => pipeline_with(DeviceKind::Camera, device, "autovideosrc name=camera", &rest, true)?,
@@ -290,9 +294,10 @@ fn capture_through(source: Option<&str>, device: Option<&str>, width: u32, heigh
             .new_sample(move |sink| {
                 let sample = sink.pull_sample().map_err(|_| gst::FlowError::Eos)?;
                 let buffer = sample.buffer().ok_or(gst::FlowError::Error)?;
-                let map = buffer.map_readable().map_err(|_| gst::FlowError::Error)?;
+                let info = sample.caps().and_then(|caps| gst_video::VideoInfo::from_caps(caps).ok()).ok_or(gst::FlowError::NotNegotiated)?;
+                let frame = packed_i420(buffer, &info).ok_or(gst::FlowError::Error)?;
                 first.store(true, std::sync::atomic::Ordering::Relaxed);
-                let _ = sender.try_send(CameraFrame { width, height, data: map.as_slice().to_vec() });
+                let _ = sender.try_send(frame);
                 Ok(gst::FlowSuccess::Ok)
             })
             .build(),
@@ -310,6 +315,28 @@ fn capture_through(source: Option<&str>, device: Option<&str>, width: u32, heigh
         }
     }
     Ok(Some((running, receiver)))
+}
+
+/// An I420 picture with its planes packed and its size even, as the call takes it: GStreamer pads a plane's rows to
+/// four bytes (an odd width, a width whose half is odd), and a size the camera's shape makes odd loses its last row
+/// or column.
+fn packed_i420(buffer: &gst::BufferRef, info: &gst_video::VideoInfo) -> Option<CameraFrame> {
+    use gst_video::prelude::VideoFrameExt;
+    let frame = gst_video::VideoFrameRef::from_buffer_ref_readable(buffer, info).ok()?;
+    let (width, height) = (info.width() & !1, info.height() & !1);
+    if width == 0 || height == 0 {
+        return None;
+    }
+    let mut data = Vec::with_capacity((width * height * 3 / 2) as usize);
+    for plane in 0..3u32 {
+        let (columns, rows) = if plane == 0 { (width, height) } else { (width / 2, height / 2) };
+        let stride = *frame.plane_stride().get(plane as usize)? as usize;
+        let bytes = frame.plane_data(plane).ok()?;
+        for row in 0..rows as usize {
+            data.extend_from_slice(bytes.get(row * stride..row * stride + columns as usize)?);
+        }
+    }
+    Some(CameraFrame { width, height, data })
 }
 
 /// Whether `autovideosrc` (named `camera`) found no camera and fell back to its test picture, which would be sent
@@ -370,7 +397,8 @@ pub async fn choose_screen() -> Result<ScreenShare, MediaError> {
     Ok(ScreenShare { fd, node, stop: Some(stop) })
 }
 
-/// The shared screen's pictures, scaled to fit `width` by `height`, at up to 15 a second.
+/// The shared screen's pictures, scaled to `height` and as wide as the screen's shape makes it (`width` is the
+/// 16:9 width), at up to 15 a second.
 pub fn screen_frames(share: &ScreenShare, width: u32, height: u32) -> Result<(Running, mpsc::Receiver<CameraFrame>), MediaError> {
     use std::os::fd::AsRawFd;
     let fd = share.fd.as_raw_fd();
@@ -424,9 +452,25 @@ mod tests {
 
     #[test]
     fn a_test_camera_gives_i420_pictures() {
-        let (running, frames) = camera(Some("videotestsrc is-live=true"), 320, 240).unwrap();
+        let (running, frames) = camera(Some("videotestsrc is-live=true ! video/x-raw,width=320,height=180"), 640, 360).unwrap();
         let frame = frames.recv_timeout(Duration::from_secs(5)).expect("a picture");
-        assert_eq!(frame.data.len(), 320 * 240 * 3 / 2);
+        assert_eq!((frame.width, frame.height), (640, 360));
+        assert_eq!(frame.data.len(), 640 * 360 * 3 / 2);
         assert!(!running.path().is_empty());
+    }
+
+    #[test]
+    fn a_camera_keeps_its_shape() {
+        // 4:3 is narrower, not squashed into 16:9.
+        let (_running, frames) = camera(Some("videotestsrc is-live=true ! video/x-raw,width=640,height=480"), 640, 360).unwrap();
+        let frame = frames.recv_timeout(Duration::from_secs(5)).expect("a picture");
+        assert_eq!((frame.width, frame.height), (480, 360));
+        assert_eq!(frame.data.len(), 480 * 360 * 3 / 2);
+        // A shape whose width at that height is odd, or whose rows GStreamer pads, comes packed and even.
+        let (_running, frames) = camera(Some("videotestsrc is-live=true ! video/x-raw,width=301,height=200"), 640, 120).unwrap();
+        let frame = frames.recv_timeout(Duration::from_secs(5)).expect("a picture");
+        assert_eq!(frame.height, 120);
+        assert!(frame.width % 2 == 0 && (178..=182).contains(&frame.width), "{}", frame.width);
+        assert_eq!(frame.data.len(), (frame.width * frame.height * 3 / 2) as usize);
     }
 }

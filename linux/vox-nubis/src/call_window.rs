@@ -7,9 +7,14 @@
 //! joins only once the person agrees.
 //!
 //! The microphone, speakers and camera can be changed during the call (the menus beside the microphone's and the
-//! camera's buttons): only that device's pipeline starts again, and the call goes on. The camera is always scaled to
-//! the size sent, so a camera of another size changes nothing for the encoder and nothing is negotiated again. The
-//! choice is the one Preferences keeps, so the next call starts with it.
+//! camera's buttons): only that device's pipeline starts again, and the call goes on. The camera is scaled to the
+//! height sent and keeps its own shape; a camera of another shape gives the encoder a new size, which it takes
+//! without anything negotiated again. The choice is the one Preferences keeps, so the next call starts with it.
+//!
+//! The tiles' layout (`vox_core::calls::call_layout`): the conversation's picture while nobody else is in the call,
+//! one other filling the stage, then the grid or the speaker view (one large, the rest in a strip), switched in the
+//! header. Who spoke last comes from the speaking the call reports anyway, so the speaker view costs no audio work.
+//! Reactions float up over the stage, sent and received, for a few seconds.
 
 use crate::tasks;
 use crate::window::{Session, Window};
@@ -24,7 +29,7 @@ use std::time::Duration;
 use vox_call::audio::Processing;
 use vox_call::call::{Call, CallEvent, CallOptions, Participant};
 use vox_call::controller::PeerKey;
-use vox_core::calls::Generation;
+use vox_core::calls::{CallLayout, Generation, LayoutChoice};
 use vox_core::talk_api::conversations::Conversation;
 use vox_linux::media::DeviceKind;
 
@@ -43,6 +48,28 @@ fn note_call_video(key: String, line: String) {
     }
 }
 
+/// Talk's own reactions in a call, for a server that does not list them (`config => call => supported-reactions`).
+const DEFAULT_REACTIONS: [&str; 12] = ["❤️", "🎉", "👏", "👋", "👍", "👎", "🔥", "😂", "🤩", "🤔", "😲", "😥"];
+
+/// At most this many reactions float at once; more are not shown, so a burst cannot bury the stage.
+const MAX_FLOATING: usize = 12;
+
+/// How far one's own corner tile sits from the stage's sides.
+const CORNER_MARGIN_X: f64 = 20.0;
+const CORNER_MARGIN_Y: f64 = 12.0;
+
+/// Where a tile goes in the stage.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Place {
+    Grid,
+    /// The speaker view's large tile.
+    Main,
+    /// The speaker view's strip.
+    Strip,
+    /// Over the stage, in a corner (one's own).
+    Corner,
+}
+
 struct Tile {
     frame: gtk::Box,
     /// Drawn over the tile without being measured, so a picture's own size never sizes the tile: the layout does.
@@ -50,7 +77,7 @@ struct Tile {
     avatar: adw::Avatar,
     name: gtk::Label,
     muted: gtk::Image,
-    hand: gtk::Label,
+    hand: gtk::Image,
     /// The user whose picture the avatar shows, once fetched.
     user: RefCell<String>,
     /// Whether their camera is on, as they tell: off, the avatar shows, whatever frames still come (a camera
@@ -75,6 +102,30 @@ pub struct CallWindow {
     corner: gtk::Box,
     /// A narrow window: the grid stacks its tiles one to a line.
     narrow: std::cell::Cell<bool>,
+    /// The stage with what floats over it (one's own corner tile, reactions), to place the corner tile in.
+    stage_overlay: gtk::Overlay,
+    /// The corner tile's height, by the window's width (the breakpoints), and the camera's shape, which its width
+    /// follows, so one's own picture is never cut or squashed.
+    corner_height: std::cell::Cell<i32>,
+    own_aspect: std::cell::Cell<f64>,
+    /// The speaker view: the large tile, and the strip of the others under it.
+    speaker_main: gtk::Box,
+    strip: gtk::Box,
+    /// The tiles' keys in the order they came, for the grid's and the strip's order.
+    order: RefCell<Vec<String>>,
+    /// The layout the person chose, and the header's switch between the grid and the speaker view.
+    layout_choice: std::cell::Cell<LayoutChoice>,
+    layout_switch: adw::ToggleGroup,
+    /// Set while the switch is moved to follow the layout, so that is not taken for the person's choice.
+    following_layout: std::cell::Cell<bool>,
+    /// Of the others, who started speaking last: the speaker view's large tile.
+    last_speaker: RefCell<Option<String>>,
+    /// Reactions floating up over the stage, and their animations while they run.
+    reactions_layer: gtk::Fixed,
+    floating: RefCell<Vec<adw::TimedAnimation>>,
+    reactions_sent: std::cell::Cell<u32>,
+    /// The window's content, whose header hides in full screen.
+    view: adw::ToolbarView,
     status: gtk::Label,
     call: RefCell<Option<Arc<Call>>>,
     /// The call's own Nextcloud session, to tell the server this client left.
@@ -152,7 +203,7 @@ fn tile(name: &str, avatar_size: i32) -> Tile {
     avatar.set_valign(gtk::Align::Center);
     let label = gtk::Label::builder().label(name).ellipsize(gtk::pango::EllipsizeMode::End).build();
     let muted = gtk::Image::builder().icon_name("microphone-disabled-symbolic").visible(false).build();
-    let hand = gtk::Label::builder().label("✋").visible(false).build();
+    let hand = gtk::Image::builder().icon_name("vox-raise-hand-symbolic").tooltip_text("Hand raised").visible(false).build();
     let bar = gtk::Box::builder().spacing(6).halign(gtk::Align::Start).valign(gtk::Align::End).margin_start(8).margin_end(8).margin_bottom(8).css_classes(["osd", "call-tile-label"]).build();
     bar.append(&muted);
     bar.append(&label);
@@ -227,6 +278,20 @@ impl CallWindow {
             waiting_avatar: adw::Avatar::new(128, Some(&conversation.display_name), true),
             corner: gtk::Box::builder().halign(gtk::Align::End).valign(gtk::Align::End).margin_end(20).margin_bottom(12).width_request(240).height_request(135).css_classes(["call-corner"]).build(),
             narrow: std::cell::Cell::new(false),
+            stage_overlay: gtk::Overlay::builder().vexpand(true).build(),
+            corner_height: std::cell::Cell::new(135),
+            own_aspect: std::cell::Cell::new(16.0 / 9.0),
+            speaker_main: gtk::Box::builder().vexpand(true).hexpand(true).build(),
+            strip: gtk::Box::builder().spacing(8).halign(gtk::Align::Center).build(),
+            order: RefCell::new(Vec::new()),
+            layout_choice: std::cell::Cell::new(LayoutChoice::Auto),
+            layout_switch: adw::ToggleGroup::builder().visible(false).css_classes(["flat"]).build(),
+            following_layout: std::cell::Cell::new(false),
+            last_speaker: RefCell::new(None),
+            reactions_layer: gtk::Fixed::builder().can_target(false).build(),
+            floating: RefCell::new(Vec::new()),
+            reactions_sent: std::cell::Cell::new(0),
+            view: adw::ToolbarView::new(),
             status,
             call: RefCell::new(None),
             client: RefCell::new(None),
@@ -256,7 +321,7 @@ impl CallWindow {
             microphone_menu: gio::Menu::new(),
             camera_menu: gio::Menu::new(),
             actions: gio::SimpleActionGroup::new(),
-            hand_button: gtk::ToggleButton::builder().label("✋").css_classes(["circular"]).build(),
+            hand_button: gtk::ToggleButton::builder().icon_name("vox-raise-hand-symbolic").css_classes(["circular"]).build(),
             recording: gtk::Label::builder().label("Recording").css_classes(["recording-indicator"]).tooltip_text("This call is being recorded").visible(false).build(),
             caption: gtk::Label::builder().wrap(true).justify(gtk::Justification::Center).margin_start(12).margin_end(12).visible(false).build(),
             transcription_button: gtk::ToggleButton::builder().icon_name("media-view-subtitles-symbolic").tooltip_text("Live Transcription").css_classes(["circular"]).build(),
@@ -265,7 +330,15 @@ impl CallWindow {
             logged: RefCell::new(std::collections::HashSet::new()),
         });
         let talk = session.talk();
-        this.build(video, talk.config.pointer("/call/live-transcription").and_then(|value| value.as_bool()).unwrap_or(false));
+        // The reactions the server takes in a call, else Talk's own list.
+        let reactions: Vec<String> = talk
+            .config
+            .pointer("/call/supported-reactions")
+            .and_then(|value| value.as_array())
+            .map(|list| list.iter().filter_map(|emoji| emoji.as_str().map(str::to_string)).collect::<Vec<_>>())
+            .filter(|list| !list.is_empty())
+            .unwrap_or_else(|| DEFAULT_REACTIONS.iter().map(|emoji| emoji.to_string()).collect());
+        this.build(video, talk.config.pointer("/call/live-transcription").and_then(|value| value.as_bool()).unwrap_or(false), &reactions);
         parent.load_conversation_avatar(&conversation, &this.waiting_avatar);
         this.load_avatar(&this.own_tile, &session.account.user_id);
         this.arrange();
@@ -359,9 +432,13 @@ impl CallWindow {
                     }
                     *this.call.borrow_mut() = Some(call.clone());
                     *this.client.borrow_mut() = Some(leave_client);
-                    // What the person set while joining holds: muted stays muted, a camera turned off stays off.
+                    // What the person set while joining holds: muted stays muted, a camera turned off stays off, a
+                    // raised hand stays up.
                     if this.mute_button.is_active() {
                         call.set_muted(true);
+                    }
+                    if this.hand_button.is_active() {
+                        call.raise_hand(true);
                     }
                     if video && !this.camera_on.load(Ordering::Relaxed) {
                         call.set_camera(false);
@@ -427,7 +504,7 @@ impl CallWindow {
         Some((call, client))
     }
 
-    fn build(self: &Rc<Self>, video: bool, live_transcription: bool) {
+    fn build(self: &Rc<Self>, video: bool, live_transcription: bool, supported_reactions: &[String]) {
         let mute = self.mute_button.clone();
         mute.connect_toggled(glib::clone!(
             #[weak(rename_to = this)]
@@ -488,19 +565,22 @@ impl CallWindow {
                 }
             }
         ));
-        let reactions = gtk::Box::new(gtk::Orientation::Horizontal, 2);
-        for emoji in ["👍", "❤️", "😂", "👏", "🎉"] {
-            let button = gtk::Button::builder().label(emoji).css_classes(["flat"]).build();
+        // Six to a line, as Talk's own picker has them; a reaction sent floats up as received ones do.
+        let reactions = gtk::Grid::builder().row_spacing(2).column_spacing(2).build();
+        for (index, emoji) in supported_reactions.iter().enumerate() {
+            let button = gtk::Button::builder().label(emoji).tooltip_text(emoji).css_classes(["flat", "call-reaction-pick"]).build();
+            let emoji = emoji.clone();
             button.connect_clicked(glib::clone!(
                 #[weak(rename_to = this)]
                 self,
                 move |_| {
                     if let Some(call) = this.call.borrow().as_ref() {
-                        call.send_reaction(emoji);
+                        call.send_reaction(&emoji);
+                        this.float_reaction(&emoji, "You");
                     }
                 }
             ));
-            reactions.append(&button);
+            reactions.attach(&button, (index % 6) as i32, (index / 6) as i32, 1, 1);
         }
         let react = gtk::MenuButton::builder().icon_name("face-smile-symbolic").tooltip_text("React").popover(&gtk::Popover::builder().child(&reactions).build()).css_classes(["circular"]).build();
         let transcription = self.transcription_button.clone();
@@ -560,6 +640,11 @@ impl CallWindow {
         }
         let column = gtk::Box::new(gtk::Orientation::Vertical, 0);
         let scrolled = gtk::ScrolledWindow::builder().child(&self.grid).hscrollbar_policy(gtk::PolicyType::Never).vexpand(true).build();
+        // The speaker view: the large tile, the others in a strip that scrolls sideways when they do not fit.
+        let speaker = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(8).margin_start(12).margin_end(12).margin_top(12).margin_bottom(12).build();
+        self.speaker_main.set_overflow(gtk::Overflow::Hidden);
+        speaker.append(&self.speaker_main);
+        speaker.append(&gtk::ScrolledWindow::builder().child(&self.strip).vscrollbar_policy(gtk::PolicyType::Never).propagate_natural_height(true).build());
         // Nobody else in the call yet: the conversation's picture and name, rather than one's own tile filling it.
         let waiting = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(12).valign(gtk::Align::Center).halign(gtk::Align::Center).build();
         waiting.append(&self.waiting_avatar);
@@ -567,35 +652,56 @@ impl CallWindow {
         waiting.append(&gtk::Label::builder().label("Waiting for others to join").css_classes(["dim-label"]).build());
         self.stage.add_named(&waiting, Some("waiting"));
         self.stage.add_named(&scrolled, Some("grid"));
+        self.stage.add_named(&speaker, Some("speaker"));
         self.stage.set_visible_child_name("waiting");
-        let stage = gtk::Overlay::builder().child(&self.stage).vexpand(true).build();
+        let stage = self.stage_overlay.clone();
+        stage.set_child(Some(&self.stage));
         stage.add_overlay(&self.corner);
+        // Reactions float over everything, and let every click through.
+        stage.add_overlay(&self.reactions_layer);
+        stage.set_measure_overlay(&self.reactions_layer, false);
         self.own_tile.frame.add_css_class("call-corner-tile");
         self.corner.append(&self.own_tile.frame);
+        self.drag_corner();
         column.append(&stage);
         column.append(&self.caption);
         column.append(&self.status);
         column.append(&controls);
-        let view = adw::ToolbarView::new();
+        let view = self.view.clone();
         let header = adw::HeaderBar::builder().title_widget(&self.title).build();
         header.pack_start(&self.recording);
+        // The grid or the speaker view, while more than one other is in the call.
+        for (name, icon, tooltip) in [("grid", "view-grid-symbolic", "Grid"), ("speaker", "vox-speaker-view-symbolic", "Speaker View")] {
+            self.layout_switch.add(adw::Toggle::builder().name(name).icon_name(icon).tooltip(tooltip).build());
+        }
+        self.layout_switch.connect_active_name_notify(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |switch| {
+                if this.following_layout.get() {
+                    return;
+                }
+                this.layout_choice.set(if switch.active_name().as_deref() == Some("speaker") { LayoutChoice::Speaker } else { LayoutChoice::Grid });
+                this.arrange();
+            }
+        ));
+        header.pack_end(&self.layout_switch);
         view.add_top_bar(&header);
         view.set_content(Some(&column));
         self.window.set_content(Some(&view));
         self.window.insert_action_group("call", Some(&self.actions));
-        // One's own tile follows the window's size, and a narrow window stacks the tiles one to a line.
+        // One's own corner tile follows the window's size (its height; its width follows the camera's shape), and a
+        // narrow window stacks the tiles one to a line.
         let narrow = adw::Breakpoint::new(adw::BreakpointCondition::parse("max-width: 600sp").expect("a valid condition"));
-        narrow.add_setter(&self.corner, "width-request", Some(&160.to_value()));
-        narrow.add_setter(&self.corner, "height-request", Some(&90.to_value()));
         let wide = adw::Breakpoint::new(adw::BreakpointCondition::parse("min-width: 1280sp").expect("a valid condition"));
-        wide.add_setter(&self.corner, "width-request", Some(&320.to_value()));
-        wide.add_setter(&self.corner, "height-request", Some(&180.to_value()));
-        for (breakpoint, is_narrow) in [(&narrow, true), (&wide, false)] {
+        for (breakpoint, is_narrow, height) in [(&narrow, true, 90), (&wide, false, 180)] {
             breakpoint.connect_apply(glib::clone!(
                 #[weak(rename_to = this)]
                 self,
                 move |_| {
                     this.narrow.set(is_narrow);
+                    this.corner_height.set(height);
+                    this.size_corner();
                     this.arrange();
                 }
             ));
@@ -604,13 +710,21 @@ impl CallWindow {
                 self,
                 move |_| {
                     this.narrow.set(false);
+                    this.corner_height.set(135);
+                    this.size_corner();
                     this.arrange();
                 }
             ));
             self.window.add_breakpoint(breakpoint.clone());
         }
+        // Full screen (F11): the header goes, the stage and the controls stay.
+        self.window.connect_fullscreened_notify(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |window| this.view.set_reveal_top_bars(!window.is_fullscreen())
+        ));
         // Talk's own keys in a call: M mutes, V turns the camera on or off, R raises the hand. The call window has no
-        // text field, so single keys are safe here.
+        // text field, so single keys are safe here. F11 is full screen, as in GNOME's own apps; Escape leaves it.
         let keys = gtk::EventControllerKey::new();
         keys.connect_key_pressed(glib::clone!(
             #[weak]
@@ -619,11 +733,24 @@ impl CallWindow {
             camera,
             #[weak]
             hand,
+            #[weak(rename_to = window)]
+            self.window,
             #[upgrade_or]
             glib::Propagation::Proceed,
             move |_, key, _, modifiers| {
                 if modifiers.intersects(gtk::gdk::ModifierType::CONTROL_MASK | gtk::gdk::ModifierType::ALT_MASK | gtk::gdk::ModifierType::SUPER_MASK) {
                     return glib::Propagation::Proceed;
+                }
+                match key {
+                    gtk::gdk::Key::F11 => {
+                        window.set_fullscreened(!window.is_fullscreen());
+                        return glib::Propagation::Stop;
+                    }
+                    gtk::gdk::Key::Escape if window.is_fullscreen() => {
+                        window.unfullscreen();
+                        return glib::Propagation::Stop;
+                    }
+                    _ => {}
                 }
                 let button = match key.to_lower() {
                     gtk::gdk::Key::m => &mute,
@@ -914,6 +1041,12 @@ impl CallWindow {
                     let Some(this) = weak.upgrade() else { break };
                     // The camera's own picture is I420 already: drawn as received pictures are, without a second
                     // conversion where GTK takes YUV.
+                    // The corner tile takes the camera's shape.
+                    let aspect = f64::from(frame.width) / f64::from(frame.height.max(1));
+                    if (aspect - this.own_aspect.get()).abs() > 0.01 {
+                        this.own_aspect.set(aspect);
+                        this.size_corner();
+                    }
                     let (texture, rung) = this.video.i420_texture(vox_call::video::I420Frame { width: frame.width, height: frame.height, data: frame.data });
                     this.log_once(format!("video: own camera drawn with {}", rung.describe()));
                     this.own_tile.picture.set_paintable(Some(&texture));
@@ -1064,10 +1197,15 @@ impl CallWindow {
                         tile.frame.remove_css_class("speaking");
                     }
                 }
+                // Who started speaking last is the speaker view's large tile.
+                if speaking && self.last_speaker.borrow().as_deref() != Some(session_id.as_str()) {
+                    *self.last_speaker.borrow_mut() = Some(session_id);
+                    self.arrange();
+                }
             }
             CallEvent::Reaction { from, emoji } => {
-                let name = self.tiles.borrow().get(&from).map(|tile| tile.name.label().to_string()).unwrap_or_default();
-                self.status.set_label(&format!("{name} {emoji}"));
+                let name = self.tiles.borrow().get(&from).map(|tile| tile.name.label().to_string()).unwrap_or_else(|| "Someone".to_string());
+                self.float_reaction(&emoji, &name);
             }
             CallEvent::ForceMuted => {
                 self.status.set_label("A moderator muted you");
@@ -1075,6 +1213,17 @@ impl CallWindow {
                 self.mute_button.set_active(true);
             }
             CallEvent::VideoFrame { key, frame } => self.show_frame(&key, frame),
+            // A screen share that stopped takes its tile with it.
+            CallEvent::Closed(key) if key.room_type == "screen" => {
+                let tile_key = format!("screen:{}", key.session);
+                let removed = self.tiles.borrow_mut().remove(&tile_key);
+                if let Some(tile) = removed {
+                    self.detach(&tile.frame);
+                    self.order.borrow_mut().retain(|known| *known != tile_key);
+                    self.last_frame.borrow_mut().remove(&tile_key);
+                    self.arrange();
+                }
+            }
             CallEvent::VideoCodecs(plan) => {
                 let names = |codecs: &[vox_call::codecs::VideoCodec]| codecs.iter().map(|codec| codec.name()).collect::<Vec<_>>().join(", ");
                 let line = format!("offered: sending {}; receiving {}; through the HPB {}", names(&plan.send), names(&plan.receive), names(&plan.publish));
@@ -1122,44 +1271,245 @@ impl CallWindow {
         ));
     }
 
-    /// Where the tiles go. Nobody else yet: the conversation's picture fills the stage and one's own tile is in its
-    /// corner. One other: their tile fills the stage and one's own is small in the corner, as video calls show it.
-    /// More: everyone in the grid, one's own first. The corner tile's size is the window's (the breakpoints), never
-    /// the camera picture's.
+    /// Where the tiles go (`vox_core::calls::call_layout`). Nobody else yet: the conversation's picture fills the
+    /// stage and one's own tile is in its corner. One other: their tile fills the stage and one's own is small in the
+    /// corner, as video calls show it. More: the grid, one's own first, or the speaker view, one large and the rest
+    /// in a strip, one's own first. A tile already in its place stays, so its picture never blinks.
     fn arrange(&self) {
-        let others = self.tiles.borrow().len();
-        let frame = &self.own_tile.frame;
-        let in_corner = frame.parent().is_some_and(|parent| parent == self.corner.clone().upcast::<gtk::Widget>());
-        if others <= 1 && !in_corner {
-            if let Some(child) = frame.parent() {
-                self.grid.remove(&child);
-            }
-            if frame.parent().is_some() {
-                frame.unparent();
-            }
-            frame.add_css_class("call-corner-tile");
-            self.own_tile.avatar.set_size(48);
-            self.corner.append(frame);
-        } else if others > 1 && in_corner {
-            self.corner.remove(frame);
-            frame.remove_css_class("call-corner-tile");
-            self.own_tile.avatar.set_size(96);
-            self.grid.insert(frame, 0);
+        let layout = {
+            let tiles = self.tiles.borrow();
+            let order = self.order.borrow();
+            let others: Vec<(&str, bool)> = order.iter().filter(|key| tiles.contains_key(*key)).map(|key| (key.as_str(), key.starts_with("screen:"))).collect();
+            vox_core::calls::call_layout(&others, self.layout_choice.get(), self.last_speaker.borrow().as_deref(), self.narrow.get())
+        };
+        let own = &self.own_tile.frame;
+        match &layout {
+            CallLayout::Waiting | CallLayout::Solo => self.place(own, Place::Corner, 48),
+            CallLayout::Grid { .. } => self.place(own, Place::Grid, 96),
+            CallLayout::Speaker { .. } => self.place(own, Place::Strip, 48),
         }
-        self.corner.set_visible(others <= 1);
-        self.stage.set_visible_child_name(if others == 0 { "waiting" } else { "grid" });
-        // As many to a line as fill the window evenly: one alone, two side by side, then two, three or four across;
-        // one to a line in a narrow window.
-        let in_grid = if others <= 1 { others } else { others + 1 } as u32;
-        let across = match in_grid {
-            _ if self.narrow.get() => 1,
-            0 | 1 => 1,
-            2..=4 => 2,
-            5..=9 => 3,
-            _ => 4,
+        if matches!(layout, CallLayout::Waiting | CallLayout::Solo) {
+            own.add_css_class("call-corner-tile");
+        } else {
+            own.remove_css_class("call-corner-tile");
+        }
+        {
+            let tiles = self.tiles.borrow();
+            for key in self.order.borrow().iter() {
+                let Some(tile) = tiles.get(key) else { continue };
+                match &layout {
+                    CallLayout::Speaker { main } if main == key => self.place(&tile.frame, Place::Main, 96),
+                    CallLayout::Speaker { .. } => self.place(&tile.frame, Place::Strip, 48),
+                    _ => self.place(&tile.frame, Place::Grid, 96),
+                }
+                tile.avatar.set_size(if matches!(&layout, CallLayout::Speaker { main } if main != key) { 48 } else { 96 });
+            }
+            // The strip in the order they came, one's own first.
+            let mut previous: Option<gtk::Widget> = None;
+            for frame in std::iter::once(own.clone()).chain(self.order.borrow().iter().filter_map(|key| tiles.get(key).map(|tile| tile.frame.clone()))) {
+                if frame.parent().as_ref() == Some(self.strip.upcast_ref()) {
+                    self.strip.reorder_child_after(&frame, previous.as_ref());
+                    previous = Some(frame.upcast());
+                }
+            }
+        }
+        self.corner.set_visible(matches!(layout, CallLayout::Waiting | CallLayout::Solo));
+        self.stage.set_visible_child_name(match layout {
+            CallLayout::Waiting => "waiting",
+            CallLayout::Speaker { .. } => "speaker",
+            _ => "grid",
+        });
+        let across = match layout {
+            CallLayout::Grid { across } => across,
+            _ => 1,
         };
         self.grid.set_min_children_per_line(across);
         self.grid.set_max_children_per_line(across);
+        // The switch shows while there is a choice, on the layout shown.
+        let choosing = matches!(layout, CallLayout::Grid { .. } | CallLayout::Speaker { .. });
+        self.layout_switch.set_visible(choosing);
+        if choosing {
+            self.following_layout.set(true);
+            self.layout_switch.set_active_name(Some(if matches!(layout, CallLayout::Speaker { .. }) { "speaker" } else { "grid" }));
+            self.following_layout.set(false);
+        }
+    }
+
+    /// Puts a tile's frame in its place, unless it is there already, sized for it.
+    fn place(&self, frame: &gtk::Box, place: Place, avatar: i32) {
+        let parent = frame.parent();
+        let there = match place {
+            Place::Grid => parent.as_ref().and_then(|parent| parent.parent()).is_some_and(|grid| grid == *self.grid.upcast_ref::<gtk::Widget>()),
+            Place::Main => parent.as_ref() == Some(self.speaker_main.upcast_ref()),
+            Place::Strip => parent.as_ref() == Some(self.strip.upcast_ref()),
+            Place::Corner => parent.as_ref() == Some(self.corner.upcast_ref()),
+        };
+        // One's own tile goes first in the grid.
+        let own_misplaced = place == Place::Grid && *frame == self.own_tile.frame && parent.as_ref().and_then(|parent| parent.downcast_ref::<gtk::FlowBoxChild>().map(|child| child.index())).is_some_and(|index| index != 0);
+        if there && !own_misplaced {
+            return;
+        }
+        self.detach(frame);
+        // In the strip a tile keeps a small fixed size; elsewhere it fills what it is given.
+        let small = place == Place::Strip;
+        frame.set_hexpand(!small);
+        frame.set_vexpand(!small);
+        frame.set_size_request(160, 90);
+        if *frame == self.own_tile.frame {
+            self.own_tile.avatar.set_size(avatar);
+        }
+        match place {
+            Place::Grid if *frame == self.own_tile.frame => self.grid.insert(frame, 0),
+            Place::Grid => self.grid.append(frame),
+            Place::Main => self.speaker_main.append(frame),
+            Place::Strip => self.strip.append(frame),
+            Place::Corner => self.corner.append(frame),
+        }
+    }
+
+    /// Takes a tile's frame out of wherever it is (a grid's cell goes with it).
+    fn detach(&self, frame: &gtk::Box) {
+        let Some(parent) = frame.parent() else { return };
+        if let Some(cell) = parent.downcast_ref::<gtk::FlowBoxChild>() {
+            cell.set_child(None::<&gtk::Widget>);
+            self.grid.remove(cell);
+        } else if let Some(container) = parent.downcast_ref::<gtk::Box>() {
+            container.remove(frame);
+        }
+    }
+
+    /// The corner tile's size: its height by the window's width, its width by the camera's shape.
+    fn size_corner(&self) {
+        let height = self.corner_height.get();
+        let width = (f64::from(height) * self.own_aspect.get().clamp(0.5, 2.5)).round() as i32;
+        self.corner.set_size_request(width, height);
+    }
+
+    /// One's own corner tile can be dragged to another corner of the stage: it follows the pointer, and settles in the
+    /// corner nearest to where it is let go.
+    fn drag_corner(self: &Rc<Self>) {
+        let drag = gtk::GestureDrag::new();
+        let start = Rc::new(std::cell::Cell::new((0.0, 0.0)));
+        self.corner.set_cursor_from_name(Some("grab"));
+        drag.connect_drag_begin(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            #[strong]
+            start,
+            move |_, _, _| {
+                if let Some(bounds) = this.corner.compute_bounds(&this.stage_overlay) {
+                    start.set((f64::from(bounds.x()), f64::from(bounds.y())));
+                }
+                this.corner.set_cursor_from_name(Some("grabbing"));
+            }
+        ));
+        drag.connect_drag_update(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            #[strong]
+            start,
+            move |_, dx, dy| {
+                let (x, y) = this.corner_position(start.get(), dx, dy);
+                this.anchor_corner(gtk::Align::Start, gtk::Align::Start, x, y);
+            }
+        ));
+        drag.connect_drag_end(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            #[strong]
+            start,
+            move |_, dx, dy| {
+                let (x, y) = this.corner_position(start.get(), dx, dy);
+                let (stage_width, stage_height) = (f64::from(this.stage_overlay.width()), f64::from(this.stage_overlay.height()));
+                let (width, height) = (f64::from(this.corner.width()), f64::from(this.corner.height()));
+                let right = x + width / 2.0 > stage_width / 2.0;
+                let bottom = y + height / 2.0 > stage_height / 2.0;
+                let horizontal = if right { gtk::Align::End } else { gtk::Align::Start };
+                let vertical = if bottom { gtk::Align::End } else { gtk::Align::Start };
+                this.anchor_corner(horizontal, vertical, CORNER_MARGIN_X, CORNER_MARGIN_Y);
+                this.corner.set_cursor_from_name(Some("grab"));
+            }
+        ));
+        self.corner.add_controller(drag);
+    }
+
+    /// Where the dragged corner tile is, kept inside the stage.
+    fn corner_position(&self, start: (f64, f64), dx: f64, dy: f64) -> (f64, f64) {
+        let room_x = f64::from((self.stage_overlay.width() - self.corner.width()).max(0));
+        let room_y = f64::from((self.stage_overlay.height() - self.corner.height()).max(0));
+        ((start.0 + dx).clamp(0.0, room_x), (start.1 + dy).clamp(0.0, room_y))
+    }
+
+    /// Anchors the corner tile to a side of the stage at a distance from it (from the start or the end).
+    fn anchor_corner(&self, horizontal: gtk::Align, vertical: gtk::Align, x: f64, y: f64) {
+        let corner = &self.corner;
+        corner.set_halign(horizontal);
+        corner.set_valign(vertical);
+        let (x, y) = (x.round() as i32, y.round() as i32);
+        let start = horizontal == gtk::Align::Start;
+        corner.set_margin_start(if start { x } else { 0 });
+        corner.set_margin_end(if start { 0 } else { x });
+        let top = vertical == gtk::Align::Start;
+        corner.set_margin_top(if top { y } else { 0 });
+        corner.set_margin_bottom(if top { 0 } else { y });
+    }
+
+    /// A reaction floats up over the stage from its lower left, with who sent it, and fades: a few seconds of
+    /// animation for each, and none while there is none (with animations off, it shows still for as long).
+    fn float_reaction(&self, emoji: &str, name: &str) {
+        let layer = &self.reactions_layer;
+        let (width, height) = (f64::from(layer.width()), f64::from(layer.height()));
+        self.floating.borrow_mut().retain(|animation| animation.state() != adw::AnimationState::Finished);
+        if width < 1.0 || height < 1.0 || self.floating.borrow().len() >= MAX_FLOATING {
+            return;
+        }
+        let bubble = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(2).build();
+        bubble.append(&gtk::Label::builder().label(emoji).css_classes(["call-reaction"]).build());
+        // A GtkFixed gives its children their smallest size, so the name asks for its own width.
+        let chars = i32::try_from(name.chars().count().min(16)).unwrap_or(16);
+        bubble.append(
+            &gtk::Label::builder()
+                .label(name)
+                .ellipsize(gtk::pango::EllipsizeMode::End)
+                .width_chars(chars)
+                .max_width_chars(16)
+                .css_classes(["osd", "call-reaction-name"])
+                .build(),
+        );
+        // Spread across the stage's lower left, so several at once do not cover each other.
+        let sent = self.reactions_sent.get();
+        self.reactions_sent.set(sent.wrapping_add(1));
+        let x = 24.0 + f64::from(sent.wrapping_mul(53) % 160).min((width - 120.0).max(0.0));
+        let (_, natural, _, _) = bubble.measure(gtk::Orientation::Vertical, -1);
+        let bottom = (height - f64::from(natural) - 72.0).max(0.0);
+        layer.put(&bubble, x, bottom);
+        let remove = glib::clone!(
+            #[weak]
+            layer,
+            #[weak]
+            bubble,
+            move || layer.remove(&bubble)
+        );
+        if !adw::is_animations_enabled(&bubble) {
+            glib::timeout_add_seconds_local_once(3, remove);
+            return;
+        }
+        let rise = (height * 0.6).min(bottom);
+        let target = adw::CallbackAnimationTarget::new(glib::clone!(
+            #[weak]
+            layer,
+            #[weak]
+            bubble,
+            move |value| {
+                layer.move_(&bubble, x, bottom - rise * value);
+                bubble.set_opacity(if value < 0.7 { 1.0 } else { (1.0 - value) / 0.3 });
+            }
+        ));
+        let animation = adw::TimedAnimation::builder().widget(&bubble).value_from(0.0).value_to(1.0).duration(4000).easing(adw::Easing::EaseOutSine).target(&target).build();
+        // Kept until it is done (and dropped with the next reaction, or the window).
+        animation.connect_done(move |_| remove());
+        self.floating.borrow_mut().push(animation.clone());
+        animation.play();
     }
 
     /// A participant's name: the server's display name (never the login), else the name they told, else their user
@@ -1229,17 +1579,16 @@ impl CallWindow {
         let gone: Vec<String> = tiles.keys().filter(|key| !present.contains(&key.trim_start_matches("screen:").to_string())).cloned().collect();
         for session in gone {
             if let Some(tile) = tiles.remove(&session) {
-                if let Some(child) = tile.frame.parent() {
-                    self.grid.remove(&child);
-                }
+                self.detach(&tile.frame);
             }
+            self.order.borrow_mut().retain(|key| *key != session);
         }
         for participant in participants {
             let name = self.display_name(&participant);
             let tile = tiles.entry(participant.session_id.clone()).or_insert_with(|| {
-                let tile = tile(&name, 96);
-                self.grid.append(&tile.frame);
-                tile
+                // Placed by `arrange`, below.
+                self.order.borrow_mut().push(participant.session_id.clone());
+                tile(&name, 96)
             });
             tile.name.set_label(&name);
             tile.avatar.set_text(Some(&name));
@@ -1280,19 +1629,21 @@ impl CallWindow {
     fn show_frame(self: &Rc<Self>, key: &PeerKey, frame: vox_call::video::Picture) {
         // At most 20 pictures a second per tile: each picture drawn costs a frame of the window's, and on the
         // CPU rung a conversion, for little the eye gains past that.
+        // A screen share gets a tile of its own, beside the person's, and its own pace.
+        let tile_key = if key.room_type == "screen" { format!("screen:{}", key.session) } else { key.session.clone() };
         let now = std::time::Instant::now();
-        let due = self.last_frame.borrow().get(&key.session).is_none_or(|last| now.duration_since(*last) >= Duration::from_millis(50));
+        let due = self.last_frame.borrow().get(&tile_key).is_none_or(|last| now.duration_since(*last) >= Duration::from_millis(50));
         if !due {
             return;
         }
-        self.last_frame.borrow_mut().insert(key.session.clone(), now);
-        // A screen share gets a tile of its own, beside the person's.
-        let tile_key = if key.room_type == "screen" { format!("screen:{}", key.session) } else { key.session.clone() };
+        self.last_frame.borrow_mut().insert(tile_key.clone(), now);
         if key.room_type == "screen" && !self.tiles.borrow().contains_key(&tile_key) {
             let owner = self.tiles.borrow().get(&key.session).map(|tile| tile.name.label().to_string()).unwrap_or_default();
             let screen = tile(&format!("{owner}'s screen"), 96);
-            self.grid.append(&screen.frame);
+            // A screen is read, not filled: all of it shows.
+            screen.picture.set_content_fit(gtk::ContentFit::Contain);
             self.tiles.borrow_mut().insert(tile_key.clone(), screen);
+            self.order.borrow_mut().push(tile_key.clone());
             self.arrange();
         }
         let tiles = self.tiles.borrow();

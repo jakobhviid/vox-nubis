@@ -65,12 +65,14 @@ Still open:
   fetch it.
 - Editing a scheduled message.
 - In the call window: the Camera portal, without which the Flatpak has no camera (ARCHITECTURE.md, "Vox Nubis as a
-  Flatpak"); a layout for many participants (a speaker view).
+  Flatpak").
 - Certificates: asking about an untrusted certificate of the HPB or Client Push when they run on another host than
   the server (their refusal is an error today, ARCHITECTURE.md, "Certificates").
-- Breakout rooms checked in the GNOME VM (the lab checked them through the API and the call stack, with Talk's web
-  client in the call). Renaming a room, and a room more or less without configuring them again (Talk 25 refuses
-  adding one), are not offered.
+- Breakout rooms: a room more or less without configuring them again (Talk 25 refuses adding one) is not offered.
+  Checked in the GNOME VM on the internal signaling: the dialog, renaming a room, opening the rooms, joining one, and
+  a call there going back to the main room when they closed. Not checked there: a participant's call following into
+  their room as the rooms open, and the HPB's `switchto`. Once made a moderator, one sees Breakout Rooms in the
+  conversation menu only after opening the conversation again.
 - The people picker offers users, groups, teams and email addresses; not yet federated users (`federation-v1`,
   the autocomplete's `remotes`) or phone numbers (SIP dial-out).
 - **Running in the background, left open** (DESIGN.md, "Running in the background"):
@@ -81,8 +83,6 @@ Still open:
   - A call is noticed by the conversation list's refresh: at once where Client Push reaches the app, else within the
     list's 30-second timer, of Talk's 45 seconds of ringing (the lab's Client Push is on 127.0.0.1, so the VM polls).
     Push notifications through Nextcloud's push proxy (M1) would ring a closed app sooner.
-  - The incoming call notification's Answer with Video: the notification has Answer only (GNOME shows two or three
-    buttons; video is the dialog's).
   - The top bar icon and its menu are in English only, with the rest of the app (ARCHITECTURE.md, "Translations").
   - The Mac's menu bar item and running with no window (M3; PRINCIPLES.md, 12).
 - **Preferences' sidebar icons** for Notifications, Appearance and Privacy are Adwaita's `legacy` ones (as Verso's
@@ -135,13 +135,11 @@ first stable release.
 - **Header and details:** no "In a call" subtitle; no banner when the connection to the server is lost; Do Not
   Disturb counts as online in "3 people · 1 online"; the details panel's width changes between its pages; the lobby's
   start time is a 24-hour spin input whatever the clock format.
-- **Calls:** a hand raised while joining is not passed to the call (mute and camera are); after hanging up offline
-  through the HPB, the toast says the server has not heard the leave although the HPB's bye already removed the
-  session; a failed leave's toast carries the whole error with its URL. The call window lacks floating reactions, a
-  symbolic icon for Raise Hand, F11 for full screen and a corner tile that can be dragged; the missed-call
-  notification's body has no time. One's own camera preview looks squashed or zoomed for cameras that are not 16:9,
-  as the camera pipeline scales to a fixed 640x360. Not checked: the call window's own narrow layout, a grid of three
-  or more people, one's own avatar picture in the waiting tile.
+- **Calls:** not checked in the VM: the toast after hanging up offline (with or without the HPB), a hand raised in
+  the moment before the join completes (a peer joining later is told), the speaker view chosen by itself at seven
+  people or for a shared screen (it was checked switched by hand, with four), and a shared screen's tile going when
+  the sharing stops. The speaker view's main tile fills its space, so a picture of another shape is cropped. A
+  reaction floats up only with animations on; the lab VM has them off, where it stands still for three seconds.
 - **Not checked in a Flatpak:** pasting files (they come through the Documents portal), the HEIC decoding through the
   runtime's libheif, and the video ladders.
 - **The lab VM:** in a fresh GNOME VM the tester session's `graphical-session.target` is inactive, so

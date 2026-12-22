@@ -12,13 +12,16 @@
 //!
 //! Hanging up is local first: the call is over for the controls at once, whatever the server says. Telling the
 //! server is a leave in flight; one that fails or misses its deadline is unconfirmed, and tried again at the next
-//! refresh of the conversation list for as long as that conversation still has a call.
+//! refresh of the conversation list for as long as that conversation still has a call. The person is told once, in
+//! plain words ([`LeaveFailure`]), unless the call was over the HPB and the server could not be reached: the HPB
+//! takes the session out of the call itself once its connection ends.
 //!
 //! Pure: the apps feed it what happened and ask it what to show.
 //!
 //! Beside it, what the apps say about calls others are in: an incoming call's words ([`announce`]), the call bar's
-//! count of people ([`people_in_call`], [`call_bar_text`]), and who may end a call for everyone
-//! ([`can_end_for_everyone`]).
+//! count of people ([`people_in_call`], [`call_bar_text`]), who may end a call for everyone
+//! ([`can_end_for_everyone`]), a missed call's words ([`Announcement::missed_title`]), and how the call window lays
+//! out its tiles ([`call_layout`]).
 
 use talk_api::chat::ActorType;
 use talk_api::conversations::{Conversation, ConversationType};
@@ -100,6 +103,42 @@ struct Leave {
     /// Unconfirmed: failed or missed its deadline, and not being tried now.
     unconfirmed: bool,
     attempts: u32,
+    /// The call's signaling was the HPB, which takes the session out of the call itself once its connection ends.
+    over_hpb: bool,
+    /// The person was told the leave did not go through.
+    told: bool,
+}
+
+/// Why telling the server of a leave failed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LeaveFailure {
+    /// The server could not be reached.
+    Unreachable,
+    /// No answer within the deadline.
+    NoAnswer,
+    /// The server answered, with an error.
+    Refused,
+}
+
+impl LeaveFailure {
+    /// What kind of failure a request's error is.
+    pub fn of(error: &talk_api::Error) -> Self {
+        match error {
+            talk_api::Error::Network(error) if error.is_timeout() => LeaveFailure::NoAnswer,
+            talk_api::Error::Network(_) | talk_api::Error::UntrustedCertificate(_) => LeaveFailure::Unreachable,
+            _ => LeaveFailure::Refused,
+        }
+    }
+
+    /// What the person is told, in plain words: what happened and that it is tried again, never the request's
+    /// error with its address.
+    pub fn notice(self) -> &'static str {
+        match self {
+            LeaveFailure::Unreachable => "Cannot reach the server to leave the call. Trying again.",
+            LeaveFailure::NoAnswer => "The server did not answer when leaving the call. Trying again.",
+            LeaveFailure::Refused => "The server did not take you out of the call. Trying again.",
+        }
+    }
 }
 
 /// The account's own call and its leaves.
@@ -213,14 +252,15 @@ impl CallControls {
         self.hang_up(generation).map(|phase| (generation, phase))
     }
 
-    /// A leave of the call of `generation` in `token` went to the server.
-    pub fn leaving(&mut self, generation: Generation, token: &str) {
+    /// A leave of the call of `generation` in `token` went to the server; `over_hpb`: the call's signaling was the
+    /// HPB.
+    pub fn leaving(&mut self, generation: Generation, token: &str, over_hpb: bool) {
         match self.leaves.iter_mut().find(|leave| leave.generation == generation) {
             Some(leave) => {
                 leave.unconfirmed = false;
                 leave.attempts += 1;
             }
-            None => self.leaves.push(Leave { token: token.to_string(), generation, unconfirmed: false, attempts: 1 }),
+            None => self.leaves.push(Leave { token: token.to_string(), generation, unconfirmed: false, attempts: 1, over_hpb, told: false }),
         }
     }
 
@@ -229,16 +269,18 @@ impl CallControls {
         self.leaves.retain(|leave| leave.generation != generation);
     }
 
-    /// The leave failed or missed its deadline: unconfirmed, tried again at the next refresh. Returns how many
-    /// times it was tried.
-    pub fn leave_failed(&mut self, generation: Generation) -> u32 {
-        match self.leaves.iter_mut().find(|leave| leave.generation == generation) {
-            Some(leave) => {
-                leave.unconfirmed = true;
-                leave.attempts
-            }
-            None => 0,
+    /// The leave failed or missed its deadline: unconfirmed, tried again at the next refresh. Returns what to tell
+    /// the person, once per leave: nothing when the server could not be reached through the HPB, which takes the
+    /// session out of the call itself once its connection ends (its `bye`, or the session's expiry after 30
+    /// seconds), so the server does hear it, only not from this client; the retry then finds the session gone.
+    pub fn leave_failed(&mut self, generation: Generation, failure: LeaveFailure) -> Option<&'static str> {
+        let leave = self.leaves.iter_mut().find(|leave| leave.generation == generation)?;
+        leave.unconfirmed = true;
+        if leave.told || (leave.over_hpb && failure != LeaveFailure::Refused) {
+            return None;
         }
+        leave.told = true;
+        Some(failure.notice())
     }
 
     /// The leaves not yet confirmed (in flight or unconfirmed), by generation and conversation.
@@ -301,6 +343,8 @@ pub struct Announcement {
     pub heading: String,
     /// The group conversation it is in; none in a one-to-one, where the caller is the conversation.
     pub conversation: Option<String>,
+    /// The conversation's name: in a one-to-one, the other person's.
+    pub partner: String,
 }
 
 impl Announcement {
@@ -315,6 +359,23 @@ impl Announcement {
     /// The notification's body: in a group, who started it.
     pub fn notification_body(&self) -> Option<String> {
         self.conversation.as_ref().map(|_| format!("{}.", self.heading))
+    }
+
+    /// The missed call's notification title: who called in a one-to-one, the conversation in a group.
+    pub fn missed_title(&self) -> String {
+        match &self.conversation {
+            Some(name) => format!("Missed call in {name}"),
+            None => format!("Missed call from {}", self.partner),
+        }
+    }
+
+    /// The missed call's notification body: when it rang (`clock`, the time of day as the desktop shows it), and in
+    /// a group who started it.
+    pub fn missed_body(&self, clock: &str) -> String {
+        match (&self.conversation, &self.caller) {
+            (Some(_), Some((_, name))) => format!("{name} started it at {clock}"),
+            _ => format!("At {clock}"),
+        }
     }
 
     /// The words of the buttons, the way the call came: a person calling is answered or declined, as a phone call is;
@@ -335,13 +396,13 @@ pub fn announce(conversation: &Conversation) -> Announcement {
         .filter(|message| message.system_message == "call_started" && !message.actor_display_name.is_empty())
         .map(|message| ((message.actor_type == ActorType::Users).then(|| message.actor_id.clone()), message.actor_display_name.clone()));
     if matches!(conversation.kind, ConversationType::OneToOne | ConversationType::FormerOneToOne) {
-        return Announcement { caller, heading: format!("{} is calling", conversation.display_name), conversation: None };
+        return Announcement { caller, heading: format!("{} is calling", conversation.display_name), conversation: None, partner: conversation.display_name.clone() };
     }
     let heading = match &caller {
         Some((_, name)) => format!("{name} started a call"),
         None => "A call has started".to_string(),
     };
-    Announcement { caller, heading, conversation: Some(conversation.display_name.clone()) }
+    Announcement { caller, heading, conversation: Some(conversation.display_name.clone()), partner: conversation.display_name.clone() }
 }
 
 /// How many people are in a call, from its sessions' actors (`actor_type`, `actor_id`): one person on two devices
@@ -363,6 +424,67 @@ pub fn call_bar_text(people: Option<usize>) -> String {
 /// conversation (in a one-to-one both are owners, and leaving is what ending would be).
 pub fn can_end_for_everyone(conversation: &Conversation) -> bool {
     conversation.participant_type.is_moderator() && matches!(conversation.kind, ConversationType::Group | ConversationType::Public)
+}
+
+/// Which layout the person chose for the call window's tiles, while more than one other is in the call.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum LayoutChoice {
+    /// The grid while everyone fits in it readably, the speaker view from [`SPEAKER_VIEW_FROM`] tiles or while a
+    /// screen is shared.
+    #[default]
+    Auto,
+    Grid,
+    Speaker,
+}
+
+/// How the call window lays out its tiles (DESIGN.md, "The call window").
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum CallLayout {
+    /// Nobody else yet: the conversation's picture, one's own tile in a corner.
+    Waiting,
+    /// One other tile: it fills the stage, one's own in a corner.
+    Solo,
+    /// Everyone in a grid, one's own first, `across` tiles to a line.
+    Grid { across: u32 },
+    /// One tile large (`main`: a shared screen, else who spoke last), everyone else in a strip below it, one's own
+    /// first.
+    Speaker { main: String },
+}
+
+/// From this many tiles in the grid, one's own included, [`LayoutChoice::Auto`] is the speaker view: three across
+/// is the most at which a face stays readable on a laptop's screen.
+pub const SPEAKER_VIEW_FROM: usize = 7;
+
+/// The layout for the others' tiles (`others`, in the order they came: each tile's key and whether it is a shared
+/// screen), the person's `choice`, who spoke last of the others (`speaker`, from the speaking the call reports
+/// anyway) and whether the window is narrow.
+pub fn call_layout(others: &[(&str, bool)], choice: LayoutChoice, speaker: Option<&str>, narrow: bool) -> CallLayout {
+    match others.len() {
+        0 => return CallLayout::Waiting,
+        1 => return CallLayout::Solo,
+        _ => {}
+    }
+    let in_grid = others.len() + 1;
+    let screen = others.iter().find(|(_, screen)| *screen).map(|(key, _)| *key);
+    let speaker_view = match choice {
+        LayoutChoice::Grid => false,
+        LayoutChoice::Speaker => true,
+        LayoutChoice::Auto => in_grid >= SPEAKER_VIEW_FROM || screen.is_some(),
+    };
+    if speaker_view {
+        let spoke = speaker.filter(|speaker| others.iter().any(|(key, _)| key == speaker));
+        let main = screen.or(spoke).unwrap_or(others[0].0);
+        return CallLayout::Speaker { main: main.to_string() };
+    }
+    // As many to a line as fill the window evenly: two side by side up to four, then three, then four across; one
+    // to a line in a narrow window.
+    let across = match in_grid {
+        _ if narrow => 1,
+        0..=4 => 2,
+        5..=9 => 3,
+        _ => 4,
+    };
+    CallLayout::Grid { across }
 }
 
 #[cfg(test)]
@@ -567,17 +689,17 @@ mod tests {
         let generation = begin(&mut controls, "a");
         assert!(controls.joined(generation));
         assert_eq!(controls.hang_up(generation), Some(Phase::InCall));
-        controls.leaving(generation, "a");
+        controls.leaving(generation, "a", false);
         // In flight: a refresh leaves it alone.
         assert_eq!(controls.reconcile(|_| Some(true)), Reconcile::default());
-        assert_eq!(controls.leave_failed(generation), 1);
+        assert!(controls.leave_failed(generation, LeaveFailure::Unreachable).is_some());
         assert_eq!(controls.pending_leaves(), vec![(generation, "a")]);
         let outcome = controls.reconcile(|_| Some(true));
         assert_eq!(outcome.retry, vec![generation]);
         // Tried again, it is in flight, not retried twice.
         assert_eq!(controls.reconcile(|_| Some(true)), Reconcile::default());
-        assert_eq!(controls.leave_failed(generation), 2);
-        controls.leaving(generation, "a");
+        assert_eq!(controls.leave_failed(generation, LeaveFailure::Unreachable), None);
+        controls.leaving(generation, "a", false);
         controls.left(generation);
         assert!(controls.pending_leaves().is_empty());
     }
@@ -589,8 +711,8 @@ mod tests {
             let generation = begin(&mut controls, token);
             assert!(controls.joined(generation));
             assert_eq!(controls.hang_up(generation), Some(Phase::InCall));
-            controls.leaving(generation, token);
-            controls.leave_failed(generation);
+            controls.leaving(generation, token, false);
+            controls.leave_failed(generation, LeaveFailure::NoAnswer);
         }
         // "a" has no call any more, "b" is gone from the list.
         let outcome = controls.reconcile(|token| (token == "a").then_some(false));
@@ -605,11 +727,11 @@ mod tests {
         let old = begin(&mut controls, "a");
         assert!(controls.joined(old));
         assert_eq!(controls.hang_up(old), Some(Phase::InCall));
-        controls.leaving(old, "a");
+        controls.leaving(old, "a", false);
         let new = begin(&mut controls, "a");
         assert!(controls.joined(new));
         // The old leave's outcome touches only the old call.
-        controls.leave_failed(old);
+        controls.leave_failed(old, LeaveFailure::Refused);
         assert_eq!(controls.buttons("a", true, true), Buttons::InCall);
         controls.left(old);
         assert_eq!(controls.current(), Some(("a", new, Phase::InCall)));
@@ -642,6 +764,73 @@ mod tests {
         assert_eq!(controls.list_answered(list, |_| Some(false)), None);
         assert!(controls.joined(generation));
         assert_eq!(controls.list_answered(list, |_| Some(false)), None);
+    }
+
+    #[test]
+    fn the_layout_follows_who_is_in_the_call() {
+        use LayoutChoice::*;
+        assert_eq!(call_layout(&[], Auto, None, false), CallLayout::Waiting);
+        assert_eq!(call_layout(&[("bob", false)], Speaker, None, false), CallLayout::Solo);
+        let three = [("bob", false), ("carol", false)];
+        assert_eq!(call_layout(&three, Auto, Some("carol"), false), CallLayout::Grid { across: 2 });
+        assert_eq!(call_layout(&three, Auto, None, true), CallLayout::Grid { across: 1 });
+        // The person's choice holds, whoever spoke last.
+        assert_eq!(call_layout(&three, Speaker, Some("carol"), false), CallLayout::Speaker { main: "carol".into() });
+        assert_eq!(call_layout(&three, Speaker, None, false), CallLayout::Speaker { main: "bob".into() });
+        // One who left is no longer the speaker.
+        assert_eq!(call_layout(&three, Speaker, Some("dave"), false), CallLayout::Speaker { main: "bob".into() });
+        // Many: the speaker view, unless the grid was chosen.
+        let names = ["b", "c", "d", "e", "f", "g"];
+        let many: Vec<(&str, bool)> = names.iter().map(|name| (*name, false)).collect();
+        assert_eq!(call_layout(&many[..5], Auto, None, false), CallLayout::Grid { across: 3 });
+        assert_eq!(call_layout(&many, Auto, Some("e"), false), CallLayout::Speaker { main: "e".into() });
+        assert_eq!(call_layout(&many, Grid, Some("e"), false), CallLayout::Grid { across: 3 });
+        // A shared screen is the large tile, even over who speaks.
+        let sharing = [("bob", false), ("carol", false), ("screen:carol", true)];
+        assert_eq!(call_layout(&sharing, Auto, Some("bob"), false), CallLayout::Speaker { main: "screen:carol".into() });
+        assert_eq!(call_layout(&sharing, Grid, Some("bob"), false), CallLayout::Grid { across: 2 });
+    }
+
+    #[test]
+    fn a_failed_leave_is_told_in_plain_words_once() {
+        let mut controls = CallControls::default();
+        let generation = begin(&mut controls, "a");
+        assert!(controls.joined(generation));
+        assert_eq!(controls.hang_up(generation), Some(Phase::InCall));
+        controls.leaving(generation, "a", false);
+        let notice = controls.leave_failed(generation, LeaveFailure::Unreachable).expect("told");
+        assert!(!notice.contains("http") && notice.ends_with("Trying again."));
+        // Tried again and failed again: told once only.
+        controls.leaving(generation, "a", false);
+        assert_eq!(controls.leave_failed(generation, LeaveFailure::NoAnswer), None);
+    }
+
+    #[test]
+    fn through_the_hpb_an_unreachable_server_is_not_a_ghost() {
+        let mut controls = CallControls::default();
+        let generation = begin(&mut controls, "a");
+        assert!(controls.joined(generation));
+        assert_eq!(controls.hang_up(generation), Some(Phase::InCall));
+        controls.leaving(generation, "a", true);
+        // The HPB takes the session out itself: nothing to tell, and the leave is still tried again.
+        assert_eq!(controls.leave_failed(generation, LeaveFailure::Unreachable), None);
+        assert_eq!(controls.reconcile(|_| Some(true)).retry, vec![generation]);
+        assert_eq!(controls.leave_failed(generation, LeaveFailure::NoAnswer), None);
+        // The server answering with a refusal is told.
+        assert!(controls.reconcile(|_| Some(true)).retry.contains(&generation));
+        assert!(controls.leave_failed(generation, LeaveFailure::Refused).is_some());
+    }
+
+    #[test]
+    fn a_missed_call_says_when() {
+        let direct = announce(&conversation(1, 1, message("call_started")));
+        assert_eq!(direct.missed_title(), "Missed call from Design review");
+        assert_eq!(direct.missed_body("14:05"), "At 14:05");
+        let group = announce(&conversation(2, 3, message("call_started")));
+        assert_eq!(group.missed_title(), "Missed call in Design review");
+        assert_eq!(group.missed_body("2:05 PM"), "Bob started it at 2:05 PM");
+        let unnamed = announce(&conversation(2, 3, message("user_added")));
+        assert_eq!(unnamed.missed_body("14:05"), "At 14:05");
     }
 
     #[test]

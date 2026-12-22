@@ -259,7 +259,7 @@ button.jump-down {
   background-color: alpha(currentColor, 0.03);
 }
 
-/* One's own tile in a corner of a two-person call, lifted over the other's. */
+/* One's own tile in a corner of the stage (alone, or with one other), lifted over what is under it. */
 .call-corner-tile {
   box-shadow: 0 2px 12px alpha(black, 0.45);
 }
@@ -314,6 +314,25 @@ button.call-hang-up:active {
 .call-tile-label {
   border-radius: 999px;
   padding: 2px 10px;
+}
+
+/* A reaction floating up over the call's stage, with who sent it in a pill under it. */
+.call-reaction {
+  font-size: 36px;
+}
+
+.call-reaction-name {
+  border-radius: 999px;
+  padding: 1px 8px;
+  font-size: smaller;
+}
+
+/* The call's reaction picker: emoji large enough to aim at. */
+button.call-reaction-pick {
+  font-size: 20px;
+  min-width: 40px;
+  min-height: 40px;
+  padding: 0;
 }
 
 /* A call control and the arrow of its menu, joined into one rounded control. */

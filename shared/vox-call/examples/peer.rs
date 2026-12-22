@@ -11,13 +11,16 @@
 //! how its connections came back (`ice_restarts`, `ice_restarts_answered`, `connections_remade`); it logs each
 //! connection lost and up to stderr.
 //!
+//! With `--react N` it sends a reaction every N seconds; the line says who it saw raise a hand (`hands_raised`, by
+//! user) and the reactions it received (`reactions_received`).
+//!
 //! With `--video` it sends colour bars and says which codec each video stream used and what encoded or decoded it
 //! (`video_streams`), and how many pictures it received kept the bars' colours (`video_frames_with_bars`, and over
 //! the last 10 s `late_frames`), which another Vox Nubis's pictures should all do. `VOX_NUBIS_CODECS` limits and orders
 //! the codecs, as in the app. This peer has libvpx's VP8 and VP9 alone; vox-linux's `linux-peer` example is the same with
 //! the platform's encoders and decoders.
 //!
-//!   VOX_SERVER=... VOX_USER=bob VOX_APP_PASSWORD=... cargo run -p vox-call --example peer -- <token> [seconds] [--video] [--relay] [--typing] [--follow] [--toggle-mute N] [--consent]
+//!   VOX_SERVER=... VOX_USER=bob VOX_APP_PASSWORD=... cargo run -p vox-call --example peer -- <token> [seconds] [--video] [--relay] [--typing] [--follow] [--toggle-mute N] [--react N] [--consent]
 
 use std::collections::HashMap;
 use std::time::Duration;
@@ -38,7 +41,8 @@ pub async fn run(prepare: impl FnOnce(&mut CallOptions)) {
     let seconds: u64 = arguments.get(1).and_then(|text| text.parse().ok()).unwrap_or(20);
     let flag = |name: &str| arguments.iter().any(|argument| argument == name);
     let (video, relay_only, typing, follow, recording_consent) = (flag("--video"), flag("--relay"), flag("--typing"), flag("--follow"), flag("--consent"));
-    let toggle_mute: u64 = arguments.iter().position(|argument| argument == "--toggle-mute").and_then(|index| arguments.get(index + 1)).and_then(|text| text.parse().ok()).unwrap_or(0);
+    let number = |name: &str| arguments.iter().position(|argument| argument == name).and_then(|index| arguments.get(index + 1)).and_then(|text| text.parse::<u64>().ok()).unwrap_or(0);
+    let (toggle_mute, react) = (number("--toggle-mute"), number("--react"));
     let variable = |name: &str| std::env::var(name).unwrap_or_else(|_| panic!("{name} is not set"));
     let client = talk_api::Client::new(&variable("VOX_SERVER"), "Vox Nubis (lab peer)")
         .unwrap()
@@ -84,6 +88,9 @@ pub async fn run(prepare: impl FnOnce(&mut CallOptions)) {
     let mut typing_tick = tokio::time::interval(Duration::from_secs(3));
     let mut mute_tick = tokio::time::interval(Duration::from_secs(toggle_mute.max(1)));
     mute_tick.tick().await;
+    let mut react_tick = tokio::time::interval(Duration::from_secs(react.max(1)));
+    react_tick.tick().await;
+    let (mut hands_raised, mut reactions_received, mut reactions_sent) = (std::collections::BTreeSet::new(), Vec::new(), 0u32);
     let deadline = tokio::time::Instant::now() + Duration::from_secs(seconds);
     while tokio::time::Instant::now() < deadline {
         tokio::select! {
@@ -117,8 +124,15 @@ pub async fn run(prepare: impl FnOnce(&mut CallOptions)) {
                     streams.push(serde_json::json!({ "t": (elapsed() * 10.0).round() / 10.0, "sending": sending, "codec": codec.name(), "coder": coder, "hardware": hardware, "room_type": key.room_type.clone() }));
                 }
                 CallEvent::Warning(warning) => eprintln!("{:6.1}s warning: {warning}", elapsed()),
+                CallEvent::Reaction { from, emoji } => {
+                    eprintln!("{:6.1}s reaction {emoji} from {from}", elapsed());
+                    reactions_received.push(emoji);
+                }
                 CallEvent::Participants(participants) => {
                     for participant in participants {
+                        if participant.state.hand_raised && hands_raised.insert(participant.user_id.clone()) {
+                            eprintln!("{:6.1}s {} raised a hand", elapsed(), participant.user_id);
+                        }
                         let on = participant.microphone_on();
                         if microphones.insert(participant.session_id.clone(), on).is_some_and(|was| was != on) {
                             microphone_changes += 1;
@@ -186,6 +200,10 @@ pub async fn run(prepare: impl FnOnce(&mut CallOptions)) {
                 eprintln!("{:6.1}s {}", elapsed(), if muted { "muted" } else { "unmuted" });
             }
             _ = typing_tick.tick(), if typing => call.set_typing(true),
+            _ = react_tick.tick(), if react > 0 => {
+                call.send_reaction(["👍", "🎉", "❤️", "😂"][reactions_sent as usize % 4]);
+                reactions_sent += 1;
+            }
             _ = video_tick.tick(), if video => {
                 let _ = call.push_camera(&I420Frame::colour_bars(640, 360, index)).await;
                 index += 1;
@@ -223,6 +241,9 @@ pub async fn run(prepare: impl FnOnce(&mut CallOptions)) {
         "ice_restarts": stats.ice_restarts,
         "ice_restarts_answered": stats.ice_restarts_answered,
         "connections_remade": stats.connections_remade,
+        "hands_raised": hands_raised,
+        "reactions_received": reactions_received,
+        "reactions_sent": reactions_sent,
     });
     println!("{line}");
 }

@@ -70,8 +70,10 @@ modules:
       - install -Dm644 linux/packaging/icons/paper-plane-symbolic.svg /app/share/vox-nubis/icons/paper-plane-symbolic.svg
       - install -Dm644 linux/packaging/icons/system-users-symbolic.svg /app/share/vox-nubis/icons/system-users-symbolic.svg
       - install -Dm644 linux/packaging/icons/web-browser-symbolic.svg /app/share/vox-nubis/icons/web-browser-symbolic.svg
-      # The app's own: the read mark's two ticks.
+      # The app's own: the read mark's two ticks, a call's raised hand (the kit's hand) and speaker view.
       - install -Dm644 linux/packaging/icons/vox-read-symbolic.svg /app/share/vox-nubis/icons/vox-read-symbolic.svg
+      - install -Dm644 linux/packaging/icons/vox-raise-hand-symbolic.svg /app/share/vox-nubis/icons/vox-raise-hand-symbolic.svg
+      - install -Dm644 linux/packaging/icons/vox-speaker-view-symbolic.svg /app/share/vox-nubis/icons/vox-speaker-view-symbolic.svg
     sources:
       - type: archive
         path: vox-nubis-source.tar.gz

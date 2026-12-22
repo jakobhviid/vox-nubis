@@ -530,6 +530,14 @@ impl Dialog {
             if room.assistance_requested {
                 row.add_prefix(&gtk::Image::from_icon_name("dialog-question-symbolic"));
             }
+            let rename = gtk::Button::builder().icon_name("document-edit-symbolic").tooltip_text("Rename Room").valign(gtk::Align::Center).css_classes(["flat"]).build();
+            let (token, name) = (room.token.clone(), room.name.clone());
+            rename.connect_clicked(glib::clone!(
+                #[weak(rename_to = this)]
+                self,
+                move |_| this.rename(&token, &name)
+            ));
+            row.add_suffix(&rename);
             row.add_suffix(&self.join_button(&room.token));
             list.add(&row);
         }
@@ -579,6 +587,41 @@ impl Dialog {
             danger.add(&remove);
             page.add(&danger);
         }
+    }
+
+    /// Asks for a room's new name, and renames it (a breakout room is a conversation, renamed as any other).
+    fn rename(self: &Rc<Self>, token: &str, name: &str) {
+        let entry = gtk::Entry::builder().text(name).activates_default(true).build();
+        let dialog = adw::AlertDialog::builder().heading("Rename Room").extra_child(&entry).build();
+        dialog.add_responses(&[("cancel", "Cancel"), ("rename", "Rename")]);
+        dialog.set_response_appearance("rename", adw::ResponseAppearance::Suggested);
+        dialog.set_default_response(Some("rename"));
+        dialog.set_close_response("cancel");
+        // A name, and a new one.
+        let unchanged = name.to_string();
+        let check = glib::clone!(
+            #[weak]
+            dialog,
+            move |entry: &gtk::Entry| {
+                let text = entry.text();
+                dialog.set_response_enabled("rename", !text.trim().is_empty() && text.trim() != unchanged);
+            }
+        );
+        check(&entry);
+        entry.connect_changed(check);
+        let token = token.to_string();
+        dialog.connect_response(Some("rename"), glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            #[weak]
+            entry,
+            move |_, _| {
+                let (client, token, name) = (this.client.clone(), token.clone(), entry.text().trim().to_string());
+                this.act(async move { client.rename_conversation(&token, &name).await.map(|_| ()) }, None);
+            }
+        ));
+        dialog.present(Some(&self.dialog));
+        entry.grab_focus();
     }
 
     /// Joins a room as a moderator (they are in every room): the call moves along when it is open.

@@ -11,7 +11,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
 use vox_core::account::{self, Account};
-use vox_core::calls::{Buttons, CallControls, Generation, Start};
+use vox_core::calls::{Buttons, CallControls, Generation, LeaveFailure, Start};
 use vox_core::conversations::{ConversationList, SortOrder};
 use vox_core::product;
 use vox_core::talk_api::capabilities::{Capabilities, TalkCapabilities};
@@ -403,17 +403,20 @@ impl Window {
             }
         ));
         app.add_action(&open);
-        let join = gio::SimpleAction::new("join-call", Some(glib::VariantTy::STRING));
-        join.connect_activate(glib::clone!(
-            #[weak(rename_to = this)]
-            self,
-            move |_, parameter| {
-                if let Some(token) = parameter.and_then(|value| value.get::<String>()) {
-                    this.join_call(&token, false);
+        // An incoming call's Answer, and Answer with Video.
+        for (name, video) in [("join-call", false), ("join-call-video", true)] {
+            let join = gio::SimpleAction::new(name, Some(glib::VariantTy::STRING));
+            join.connect_activate(glib::clone!(
+                #[weak(rename_to = this)]
+                self,
+                move |_, parameter| {
+                    if let Some(token) = parameter.and_then(|value| value.get::<String>()) {
+                        this.join_call(&token, video);
+                    }
                 }
-            }
-        ));
-        app.add_action(&join);
+            ));
+            app.add_action(&join);
+        }
         let dismiss = gio::SimpleAction::new("dismiss-call", Some(glib::VariantTy::STRING));
         dismiss.connect_activate(glib::clone!(
             #[weak(rename_to = this)]
@@ -626,7 +629,7 @@ impl Window {
             return;
         }
         let token = window.token().to_string();
-        self.controls.borrow_mut().leaving(generation, &token);
+        self.controls.borrow_mut().leaving(generation, &token, call.over_hpb());
         self.leaves.borrow_mut().insert(generation, client.clone());
         tasks::run(async move {
             let ended = match tokio::time::timeout(LEAVE_DEADLINE, client.leave_call(&token, true)).await {
@@ -642,9 +645,11 @@ impl Window {
         }, glib::clone!(
             #[weak(rename_to = this)]
             self,
-            move |(ended, left): (Result<(), String>, Result<(), String>)| {
+            move |(ended, left): (Result<(), String>, Result<(), LeaveFailure>)| {
                 if let Err(error) = ended {
-                    this.toast(&format!("The call could not be ended for everyone ({error}). You left it; it goes on for the others."));
+                    // The words are plain; the request's error, with its address, goes to the log.
+                    glib::g_warning!("vox-nubis", "ending the call for everyone: {error}");
+                    this.toast("The call could not be ended for everyone. You left it; it goes on for the others.");
                 }
                 this.leave_answered(generation, left);
             }
@@ -714,7 +719,7 @@ impl Window {
     /// Tells the server this client left the call, within a deadline. The call's own session (`client`) is kept
     /// until the server confirms, so an unconfirmed leave can be told again at the next refresh.
     fn leave_on_server(self: &Rc<Self>, generation: Generation, token: String, call: Arc<vox_call::call::Call>, client: Client) {
-        self.controls.borrow_mut().leaving(generation, &token);
+        self.controls.borrow_mut().leaving(generation, &token, call.over_hpb());
         self.leaves.borrow_mut().insert(generation, client.clone());
         // The call leaves on its own as well (closing its connections and its session); this confirms it with a
         // deadline even when the call's task is busy.
@@ -730,16 +735,18 @@ impl Window {
         ));
     }
 
-    fn leave_answered(self: &Rc<Self>, generation: Generation, outcome: Result<(), String>) {
+    fn leave_answered(self: &Rc<Self>, generation: Generation, outcome: Result<(), LeaveFailure>) {
         match outcome {
             Ok(()) => {
                 self.controls.borrow_mut().left(generation);
                 self.leaves.borrow_mut().remove(&generation);
             }
-            Err(error) => {
-                // Told once; tried again at each refresh while the call is on.
-                if self.controls.borrow_mut().leave_failed(generation) == 1 {
-                    self.toast(&format!("The server has not heard that you left the call ({error}). Trying again."));
+            Err(failure) => {
+                // Told at most once, and not at all where the HPB takes the session out itself
+                // (`CallControls::leave_failed`); tried again at each refresh while the call is on.
+                let notice = self.controls.borrow_mut().leave_failed(generation, failure);
+                if let Some(notice) = notice {
+                    self.toast(notice);
                 }
             }
         }
@@ -1507,7 +1514,7 @@ impl Window {
                     app.withdraw_notification(&id);
                     // It ended while it rang: missed.
                     if crate::sounds::stop_ringing(&conversation.token) {
-                        missed_call(&app, &conversation.token, &conversation.display_name);
+                        missed_call(&app, &conversation.token);
                     }
                 }
                 continue;
@@ -1525,9 +1532,11 @@ impl Window {
             if let Some(texture) = state.avatars.get(&format!("{}:{}", conversation.token, conversation.avatar_version)) {
                 notification.set_icon(&gio::BytesIcon::new(&texture.save_to_png_bytes()));
             }
-            // Not now first and the answer last, as the dialog and a phone have them.
-            let (answer, _, decline) = announcement.buttons();
+            // Not now first and the answer last, as the dialog and a phone have them; with video between, as GNOME
+            // shows three buttons.
+            let (answer, with_video, decline) = announcement.buttons();
             notification.add_button_with_target_value(decline, "app.dismiss-call", Some(&conversation.token.to_variant()));
+            notification.add_button_with_target_value(with_video, "app.join-call-video", Some(&conversation.token.to_variant()));
             notification.add_button_with_target_value(answer, "app.join-call", Some(&conversation.token.to_variant()));
             notification.set_default_action_and_target_value("app.open-conversation", Some(&conversation.token.to_variant()));
             app.send_notification(Some(&id), &notification);
@@ -1535,8 +1544,11 @@ impl Window {
             let session = state.session.clone();
             let asks = session.as_ref().is_some_and(|session| session.talk().has("call-notification-state-api"));
             let client = session.filter(|_| asks).map(|session| session.client.clone());
-            let (app, token, name) = (app.clone(), conversation.token.clone(), conversation.display_name.clone());
-            crate::sounds::ring(&conversation.token, client, audible, move || missed_call(&app, &token, &name));
+            // A missed call says when it rang, and who started it, as it was announced.
+            let rang = util::clock(glib::DateTime::now_local().map(|now| now.to_unix()).unwrap_or_default());
+            MISSED.with(|missed| missed.borrow_mut().insert(conversation.token.clone(), (announcement.missed_title(), announcement.missed_body(&rang))));
+            let (app, token) = (app.clone(), conversation.token.clone());
+            crate::sounds::ring(&conversation.token, client, audible, move || missed_call(&app, &token));
             // The top bar icon shows the ring while it lasts (it shows it from the refresh that started it).
             let weak = Rc::downgrade(self);
             crate::sounds::when_stopped(&conversation.token, move || {
@@ -2395,7 +2407,6 @@ pub fn load_css() {
     }
 }
 
-/// A call that rang here and was answered by no one: its notification becomes a missed call.
 /// Whether new messages in a conversation alert, as its notification level allows: always, on mention, or never;
 /// one-to-ones always by default.
 fn alerts(conversation: &Conversation) -> bool {
@@ -2407,9 +2418,18 @@ fn alerts(conversation: &Conversation) -> bool {
     }
 }
 
-fn missed_call(app: &gtk::Application, token: &str, name: &str) {
+thread_local! {
+    /// A ringing call's missed-call words, by conversation, made when it starts to ring: who it was and when.
+    static MISSED: RefCell<HashMap<String, (String, String)>> = RefCell::new(HashMap::new());
+}
+
+/// A call that rang here and was answered by no one: its notification becomes a missed call, saying when it rang
+/// ("Missed call from Bob", "At 14:05").
+fn missed_call(app: &gtk::Application, token: &str) {
     app.withdraw_notification(&format!("call-{token}"));
-    let missed = gio::Notification::new(&format!("Missed call in {name}"));
+    let Some((title, body)) = MISSED.with(|missed| missed.borrow_mut().remove(token)) else { return };
+    let missed = gio::Notification::new(&title);
+    missed.set_body(Some(&body));
     missed.set_default_action_and_target_value("app.open-conversation", Some(&token.to_variant()));
     app.send_notification(Some(&format!("missed-{token}")), &missed);
 }
@@ -2579,11 +2599,14 @@ const LEAVE_DEADLINE: Duration = Duration::from_secs(8);
 
 /// A leave's answer: confirmed, or why not. The server no longer knowing the session (404) is as good as confirmed:
 /// it does not count this client in the call.
-fn leave_outcome(answer: Result<vox_core::talk_api::Result<()>, tokio::time::error::Elapsed>) -> Result<(), String> {
+fn leave_outcome(answer: Result<vox_core::talk_api::Result<()>, tokio::time::error::Elapsed>) -> Result<(), LeaveFailure> {
     match answer {
         Ok(Ok(())) => Ok(()),
         Ok(Err(error)) if error.status() == Some(404) => Ok(()),
-        Ok(Err(error)) => Err(error.to_string()),
-        Err(_) => Err(format!("no answer within {} seconds", LEAVE_DEADLINE.as_secs())),
+        Ok(Err(error)) => {
+            glib::g_info!("vox-nubis", "leaving the call: {error}");
+            Err(LeaveFailure::of(&error))
+        }
+        Err(_) => Err(LeaveFailure::NoAnswer),
     }
 }

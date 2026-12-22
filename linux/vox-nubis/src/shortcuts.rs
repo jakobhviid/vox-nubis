@@ -39,7 +39,7 @@ const SECTIONS: &[(&str, &[(&str, &str)])] = &[
             ("Insert Emoji", "<Control>period"),
         ],
     ),
-    ("In a Call", &[("Mute or Unmute", "m"), ("Camera On or Off", "v"), ("Raise or Lower Hand", "r")]),
+    ("In a Call", &[("Mute or Unmute", "m"), ("Camera On or Off", "v"), ("Raise or Lower Hand", "r"), ("Full Screen", "F11")]),
 ];
 
 /// The app-wide shortcuts, set on the application's actions.

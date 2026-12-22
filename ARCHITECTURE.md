@@ -400,7 +400,10 @@ name at once, which is all one who connects to nobody gets); with the media serv
 seen, at 0, 1, 2, 4, 8 and 16 seconds after each participant joins, as signaling to them and on the publisher's
 channel to all. What others tell is kept per participant (`ParticipantState`): until they tell, their call flags say
 whether they have a microphone and a camera. A participant who never tells their speaking (a phone, say) has it read
-from the level of their audio, so the ring still lights.
+from the level of their audio, so the ring still lights. A raised hand goes as signaling only (`raiseHand`, with
+when it was raised), at once to everyone and with the microphone and camera to each participant when the state is
+told to them, so a hand raised while joining, before anyone was known, still reaches everyone; a lowered hand is
+everyone's default, and is told only as a change.
 - **Not chosen: signaling alone,** as the state's only path: speaking has no signaling message, and Talk's web
   client in a mesh ignores a `mute` that arrives before the connection exists.
 
@@ -681,7 +684,11 @@ second: each drawn picture costs a frame of the window's.
   is pure Rust with the same runtime SIMD choice.
 
 **The camera:** it is asked first for I420 or NV12 at the size sent (640x360), then any format at that size, then
-anything, so a camera that has them is passed through without conversion or scaling. What is left to convert goes
+anything, so a camera that has them is passed through without conversion or scaling. It is scaled to 360 pixels high
+with square pixels, so its width follows its own shape (480 for 4:3), and its planes are packed without GStreamer's
+row padding, a size made even.
+- **Not chosen: a fixed 640x360,** which squashed a camera of another shape, and showed it squashed or cut in one's
+  own preview. What is left to convert goes
 to `vapostproc`, VA-API's scaler and converter, where the probe found it working, else to `videoconvert` and
 `videoscale` on the CPU, and to them too when `vapostproc` refuses the camera (no picture or an error in its first
 three seconds). One's own tile draws the camera's I420 through the same drawing ladder, so where GTK takes YUV the
@@ -731,8 +738,8 @@ Two crates, as Verso splits its own: `vox-linux` holds what Linux needs without 
 - **Media through GStreamer** (`vox_linux::media`): the microphone and speakers through GStreamer's `auto` elements,
   so PipeWire or PulseAudio, the system's default devices and its own echo cancellation where set up; devices by
   name from GStreamer's device monitor, a chosen microphone or speakers opened through the sound server by the
-  node's name (`pulsesrc`, `pulsesink`); the camera as I420 at 640x360, asked for that format and size and converted
-  on the GPU where that works ("Video efficiency"). A thread per call moves 10 ms frames between
+  node's name (`pulsesrc`, `pulsesink`); the camera as I420 360 pixels high in its own shape, asked for that format
+  and 640x360 first and converted on the GPU where that works ("Video efficiency"). A thread per call moves 10 ms frames between
   GStreamer and the call, paced by the microphone; GTK never carries audio. GStreamer is GNOME's own media stack,
   in every desktop install, and what a Flatpak's runtime has. Where `autovideosrc` finds no camera it falls back to
   a test picture, which would go to everyone as the person's camera, so that fallback is refused as "no camera"
@@ -790,7 +797,11 @@ Two crates, as Verso splits its own: `vox-linux` holds what Linux needs without 
   after the person hung up or started again is stale: a join that comes through then is left at once. Hanging up is
   local first (the media stops and the window closes at once), then the server is told with a deadline over the
   call's own Nextcloud session, kept until the server confirms; an unconfirmed leave is told again at each refresh of
-  the list while that conversation still has a call, and forgotten once it has none. The list also ends a call the
+  the list while that conversation still has a call, and forgotten once it has none. The person hears of it once, in
+  plain words by what failed (unreachable, no answer, refused; `vox_core::calls::LeaveFailure`), the request's error
+  going to the log, and not at all when the call was over the HPB and the server could not be reached or did not
+  answer: the HPB takes the session out of the call itself once its connection ends, by the call's goodbye or 30
+  seconds after it is lost (nextcloud-spreed-signaling tells Talk the session left), so the next try finds it gone. The list also ends a call the
   signaling did not: one asked for after the call came up that shows no call in its conversation (Talk's internal
   signaling does not tell a call ended for everyone, *verified* in the lab: the call's session is simply out of the
   call). No Flatpak impact.
@@ -801,8 +812,9 @@ Two crates, as Verso splits its own: `vox-linux` holds what Linux needs without 
 - **A device changes during a call by starting only its own pipeline again** (`call_window`): the microphone's
   capture or the speakers' playback is dropped and opened on the chosen device by the media thread between two 10 ms
   frames, and the camera's capture the same way by the camera's thread, while the call, its connections and its
-  encoders go on. The camera is always scaled to the size sent (640x360), so another camera, whatever its own size,
-  gives the encoder the same pictures and nothing is negotiated again. The lists come from GStreamer's device monitor,
+  encoders go on. The camera is scaled to the height sent in its own shape, so another camera of the same shape gives
+  the encoder the same size; one of another shape gives it a new size, which the sender takes by making its encoder
+  again (with a keyframe), and nothing is negotiated again. The lists come from GStreamer's device monitor,
   read off the window's thread each time a menu opens, and the choice is Preferences' setting, so the next call
   starts with it. Flatpak impact: the microphone and speakers are listed and opened through the sound server the
   sandbox already reaches (`--socket=pulseaudio`), nothing new; the camera, as before, needs the Camera portal, which
@@ -818,6 +830,19 @@ Two crates, as Verso splits its own: `vox-linux` holds what Linux needs without 
   sure to be there. The window closes first, as for Leave; when ending fails, the call is left the usual way and a
   toast says it goes on for the others. No Flatpak impact.
   - **Not chosen: ending it after leaving,** which would need a session the call no longer has.
+- **The call window's layout is chosen in the core** (`vox_core::calls::call_layout`, pure and unit-tested): waiting,
+  one other filling the stage, the grid, or the speaker view, from the others' tiles in the order they came, the
+  person's choice (Auto until they choose) and who started speaking last. That speaker comes from the speaking the
+  call reports anyway (the status channel, or the level the audio pipeline reads for those who do not tell it), so
+  the speaker view adds no audio work; a tile moves only when its place changes, and the strip's tiles draw their
+  pictures as the grid's do. Auto switches to the speaker view from seven tiles (three across stops being readable
+  on a laptop) and while a screen is shared (a screen in a grid's cell cannot be read). No Flatpak impact.
+  - **Not chosen: an active speaker from a level of the app's own** (a mixer reading every stream): more audio work
+    for what the speaking events already say.
+- **Reactions float as libadwaita animations** (`adw::TimedAnimation` on a `GtkFixed` over the stage, which lets
+  clicks through): each runs four seconds and is gone, at most twelve at once, so nothing is drawn while no
+  reaction floats, and an animation is skipped where animations are off (the reaction then shows still) or the window
+  is not shown. No Flatpak impact.
 - **An incoming call while Vox Nubis has the focus is a dialog of the window's own** (`incoming_call`), as GNOME shows
   no banner for the app in front, so the notification alone is a sound and a small icon in a row. It lives as long as
   the call rings (`sounds`, which rings silently when the sound is off so the end is the same), so whatever stops the
@@ -843,7 +868,12 @@ Two crates, as Verso splits its own: `vox-linux` holds what Linux needs without 
     what notifications need, the list's updates (Client Push, or its timers) and the status heartbeat every 5 minutes.
   - **Answering with the window closed:** the incoming call's notification is urgent, so GNOME shows it as a banner
     even on Do Not Disturb, with the ring as before (`sounds`, silent where the person's choice and status say);
-    Answer opens the call's window alone (`Window::join_call`), and Decline stops that ring.
+    Answer opens the call's window alone (`Window::join_call`), and Decline stops that ring. Answer with Video is a
+    button of the notification too, between them: GNOME Shell shows up to three buttons on a notification and drops
+    the rest (`MAX_NOTIFICATION_BUTTONS`, *verified* in GNOME Shell 50), so all three fit, and answering with the
+    camera on does not need the window.
+    - **Not chosen: Answer with Video in the top bar icon's menu or the dialog alone,** which a person answering from
+      the banner would not see.
   - **The top bar icon** (`vox_linux::tray`, `tray.rs`), as Verso's tray: a StatusNotifierItem with a
     `com.canonical.dbusmenu` menu, D-Bus alone, served from the app's own process on a zbus connection of its own on
     the runtime, registered with the desktop's tray and again whenever a tray starts. The window hands it a view

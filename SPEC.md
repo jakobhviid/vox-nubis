@@ -75,8 +75,8 @@ DESIGN.md, "The GNOME interface", has the look; this is the behaviour.
   filters the list by name. A notification is shown for a conversation whose
   unread count grew (as its notification level allows: always, on mention, or never; one-to-ones always by
   default), unless it is the open one in a focused window; clicking it opens the conversation. A call starting in a
-  conversation rings as an urgent notification with Decline and Answer (Dismiss and Join for a group's call; Answer
-  opens the call's window alone when the main window is closed), unless this window started it or the conversation's
+  conversation rings as an urgent notification with Decline, Answer with Video and Answer (Dismiss, Join with Video
+  and Join for a group's call; answering opens the call's window alone when the main window is closed), unless this window started it or the conversation's
   calls are off (its details' Calls switch): in a one-to-one titled "Bob is calling", in a group "Call in Design
   review" with "Bob started a call." (who started it, from the conversation's last message; "A call has started."
   when that is something else), with the conversation's picture where it is loaded.
@@ -184,22 +184,26 @@ DESIGN.md, "The GNOME interface", has the look; this is the behaviour.
   up the one this client is in. The camera runs only while it is on; with no camera (always, in a Flatpak, until
   the Camera portal is used) the window says "No camera" and sends none. Where the server asks for recording consent,
   the window first asks "This call may be recorded" (Agree and Join, or Cancel, which closes it). The camera can be
-  turned on in a call started as audio (the call publishes video, sent only while the camera is on). Muting or
-  turning the camera on or off while joining holds once the call is up. A camera that cannot start turns its button
+  turned on in a call started as audio (the call publishes video, sent only while the camera is on). Muting,
+  turning the camera on or off, or raising the hand while joining holds once the call is up. A camera that cannot start turns its button
   off and the window says "No camera found"; it can be tried again, or another chosen.
 - **Devices during a call:** the menus beside the microphone's button (Microphone and Speakers) and the camera's
   (Camera) list the system's devices by name, after System Default, the one in use chosen; the lists are read again
   each time a menu opens. Choosing one switches to it at once without leaving the call: only that device's capture
-  or playback starts again (a moment's gap in that direction), and the camera, scaled to the size sent whatever its
-  own, starts again only while it is on. The choice is Preferences' own setting, so it holds for the next call.
+  or playback starts again (a moment's gap in that direction), and the camera, scaled to the height sent in its own
+  shape, starts again only while it is on. The choice is Preferences' own setting, so it holds for the next call.
 - **End Call for Everyone…** (moderators of a group or public conversation, in the menu beside Leave Call, once in
   the call) asks first ("End the Call for Everyone?", Cancel or End Call), then ends the call for all: this client is
   out of the call at once, as hanging up is, and Talk is asked over the call's own session, within 8 seconds. Refused
   or unanswered, a toast says the call goes on for the others, and this client's leave goes on as any other.
 - **Hanging up** (Leave Call in the call window or the header, closing the window or Ctrl+W, while joining too, and
   Quit) takes effect here at once: the media stops and the window closes, then the server is told, within 8 seconds
-  (on Quit, 1.5). A leave the server did not confirm says so ("The server has not heard that you left the call") and
-  is told again at each refresh of the list while that conversation's call is on. A call that ends without this
+  (on Quit, 1.5). A leave the server did not confirm is told again at each refresh of the list while that
+  conversation's call is on, and says so once, in plain words: "Cannot reach the server to leave the call. Trying
+  again.", "The server did not answer when leaving the call. Trying again." or "The server did not take you out of
+  the call. Trying again." (the request's error goes to the log). Through the HPB an unreachable server or no answer
+  is not mentioned: the HPB takes the session out of the call itself once its connection ends (its goodbye, or 30
+  seconds after the connection is lost), and the next try finds it gone. A call that ends without this
   client leaving (a moderator ended it for everyone, the connection to it was lost) says why for two seconds, then
   its window closes. The internal signaling does not tell a call ended for everyone: there, a refresh of the list
   asked for after joining that shows no call in the conversation ends it (within 10 seconds). A join that fails says why in the window ("Could not join"), and the buttons offer Start or Join
@@ -222,17 +226,26 @@ DESIGN.md, "The GNOME interface", has the look; this is the behaviour.
   they speak (as they tell it), named by their display name from the conversation's participants (never their
   login; the name they tell until those come), with a muted microphone while theirs is off, in a pill at the tile's
   foot; a screen share gets a tile of its own beside them. While nobody else is in the call, the window shows the
-  conversation's picture and "Waiting for others to join"; with at most one other, one's own tile is small in the
-  lower right corner (240 by 135 pixels; 160 by 90 below 600 wide, 320 by 180 from 1280), whatever the camera's size; with more,
-  everyone is in the grid, one's own first, one to a line in a narrow window. The tooltips of Mute, the camera and
-  Raise Hand say what pressing does now (Unmute, Turn Camera On, Lower Hand). The header says "Recording" while the call is recorded ("Recording Soon" while it starts, "Recording
+  conversation's picture and "Waiting for others to join"; with one other tile, it fills the stage and one's own tile
+  is small in the lower right corner (135 pixels high; 90 below 600 wide, 180 from 1280; as wide as the camera's shape
+  makes it, 240 for 16:9, so one's own picture is never cut or squashed), and dragging it moves it to whichever corner
+  it is let go nearest. With more, the grid (one's own first, two to four across, one to a line in a narrow window)
+  or the speaker view (one tile large, a shared screen or else whoever started speaking last, and the others small
+  in a strip under it, one's own first); the header's switch (Grid, Speaker View) chooses while more than one other
+  is in the call, and until the person chooses, the speaker view is shown from seven tiles on (one's own included)
+  and while a screen is shared. A shared screen is shown whole, not cut to its tile. A raised hand shows a hand on
+  the tile. Reactions (the server's list, else Talk's twelve) float up over the stage from its lower left with who
+  sent them ("You" for one's own) and fade within four seconds, at most twelve at once (with animations off they
+  show still for three). F11 makes the window full screen, without its header; F11 or Escape leaves it. The
+  tooltips of Mute, the camera and Raise Hand say what a press does (Unmute, Turn Camera On, Lower Hand). The header says "Recording" while the call is recorded ("Recording Soon" while it starts, "Recording
   Failed"), and the window says "Reconnecting…" while the HPB connection is taken up again. Where the server has live
   transcription, Live Transcription turns it on for oneself and shows its latest line above the controls. Share Screen asks GNOME which screen or window to share (the ScreenCast
-  portal's own chooser) and sends it scaled to 1280x720; pressing it again, or leaving, stops it.
+  portal's own chooser) and sends it scaled to 720 pixels high in its own shape; pressing it again, or leaving, stops
+  it.
 - **Breakout rooms** (the conversation menu's Breakout Rooms, for moderators): without rooms, how many (1 to 20)
   and how they are filled (Automatic: spread evenly at random; Manual: the moderator places each person; Free: each
   picks one), then Create Rooms. With rooms: Open Rooms or Close Rooms; the rooms asking for help, each with Dismiss
-  and Join; every room with who is in it and Join; Message All Rooms (a message posted in each, in the moderator's
+  and Join; every room with who is in it, Rename (a new name, as any conversation is renamed) and Join; Message All Rooms (a message posted in each, in the moderator's
   name); who goes where, changed and applied at any time (taking someone out of a room removes them from it); and,
   while they are closed, Remove Breakout Rooms (after a confirmation). The dialog reads the rooms again every 10
   seconds while nothing in it is being edited. Join moves an open call in the main conversation to the room's call,
@@ -482,8 +495,10 @@ timeline has not.
 - A conversation marked important sounds through do not disturb too, unless sounds are off (Never).
 - A call rings while its notification shows, until the person joins it here, dismisses it, or it ends; at most 45
   seconds. With its sound off it rings silently, ending the same way (its dialog goes with it). Where the server has `call-notification-state-api`, the app asks every 5 seconds whether it should still
-  ring: answered on another device, it stops; ended before anyone answered, it stops and the notification becomes
-  "Missed call in ...". A call the list shows ended while it rang is a missed call too.
+  ring: answered on another device, it stops; ended before anyone answered, it stops and the notification becomes a
+  missed call, "Missed call from Bob" (in a group "Missed call in Design review") with when it rang, "At 14:05" (in a
+  group "Bob started it at 14:05"), in the desktop's clock format. A call the list shows ended while it rang is a
+  missed call too.
 
 ### Running in the background
 
@@ -494,9 +509,9 @@ timeline has not.
   conversation's view is closed while the window is.
 - Quit ends it: Ctrl+Q, Quit in the account menu, Quit Vox Nubis in the top bar icon's menu, or the first-close
   notification's Quit. Turned off, closing the window quits.
-- An incoming call while the window is closed is an urgent notification (shown on Do Not Disturb too) with Decline
-  and Answer, and rings as the person's sound setting and status allow ("Sounds"); Answer joins and opens the call's
-  window without the main one, Decline stops the ring. A call that ends while it rings is a missed call, as with the
+- An incoming call while the window is closed is an urgent notification (shown on Do Not Disturb too) with Decline,
+  Answer with Video and Answer, and rings as the person's sound setting and status allow ("Sounds"); either answer
+  joins (with the camera on, or off) and opens the call's window without the main one, Decline stops the ring. A call that ends while it rings is a missed call, as with the
   window open.
 - **The top bar icon** (where the desktop has a tray; on GNOME, with the AppIndicator extension), shown by default:
   the app's symbolic cloud, or the blue one (Colour), with a badge for a call ringing, a call this client is in, or
@@ -546,9 +561,9 @@ come (ROADMAP.md, M4).
   connection publishes this client's media and one receives each other publisher (an offer requested every 10 s
   until it comes).
 - **Telling the others:** whether the microphone and camera are on, whether this client is speaking, and the name,
-  as Talk's web client tells them: as signaling and on the `status` data channel (speaking on the channel only). A
-  participant who joins learns the name at once and the rest once the connection to them is up (internal
-  signaling), or again and again over their first 16 seconds (the HPB). Changes go to everyone in the call as they
+  as Talk's web client tells them: as signaling and on the `status` data channel (speaking on the channel only), and
+  a raised hand as signaling. A participant who joins learns the name at once and the rest (a raised hand included)
+  once the connection to them is up (internal signaling), or again and again over their first 16 seconds (the HPB). Changes go to everyone in the call as they
   happen. A moderator's force mute turns the microphone off, and the others are told.
 - **What others tell** is shown: their microphone (until they tell, their call flags decide), their camera, their
   speaking (off whenever their microphone is), their name and raised hand. One who never tells their speaking has it

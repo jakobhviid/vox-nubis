@@ -54,7 +54,9 @@ that is due to go (`paper-plane-symbolic`, `system-users-symbolic`, `web-browser
 its icon folder (`linux/packaging/icons`, installed in `share/vox-nubis/icons`), from GNOME's Icon Development Kit
 (CC0), their strokes outlined so that every GTK 4 colours them. GTK takes them only where the theme has none. One is
 the app's own, drawn the same way: `vox-read-symbolic`, two ticks, for a message read by everyone (Adwaita's single
-tick, `object-select-symbolic`, is a message the server has).
+tick, `object-select-symbolic`, is a message the server has). In a call, `vox-raise-hand-symbolic` is the kit's open
+hand, under a name of the app's own, as a theme's `hand` may be a pointer; `vox-speaker-view-symbolic`, the app's
+own, is one large tile over a strip of three small ones, beside Adwaita's `view-grid-symbolic`.
 
 ## Words
 
@@ -340,8 +342,9 @@ and next conversation in the list as shown, with Shift only those unread. In a c
 sends, Shift+Enter a new line, Up in an empty composer edits one's last message, Escape cancels pasted files, a reply or an edit,
 Ctrl+O attaches a file, Ctrl+. inserts an emoji (GTK's own), F9 shows or hides the conversation's details (GNOME's
 key for a window's side pane, as Files and gedit have it; Ctrl+I is italics in a text field, where a composer may
-want it). In a call: M mutes, V turns the camera on or off, R raises the hand, as in Talk's web client; the call window has no text field, so single keys are safe there, and the
-buttons' tooltips name them.
+want it). In a call: M mutes, V turns the camera on or off, R raises the hand, as in Talk's web client; the call
+window has no text field, so single keys are safe there, and the buttons' tooltips name them. F11 makes the call
+window full screen, as GNOME's own apps do, and F11 or Escape leaves it.
 
 ### The picture viewer
 
@@ -373,8 +376,10 @@ buttons' tooltips name them.
 A window of its own, so the chat stays usable beside it: a stage of tiles, one per participant (their video, or their
 picture with a ring that lights while they speak; their display name, a muted microphone and a raised hand in an
 `.osd` pill at the tile's foot, readable on a bright picture), and a bar of controls at the foot: microphone, camera,
-share screen, raise hand, reactions, live transcription (where the server has it), and Leave Call, solid red as GNOME
-Calls has it. The microphone and the camera each have a narrow arrow joined to their button, opening a menu upward:
+share screen, raise hand (a symbolic hand, as on the tiles), reactions, live transcription (where the server has it),
+and Leave Call, solid red as GNOME Calls has it. Reactions are a popover of the server's emoji, six to a line; one
+sent or received floats up from the stage's lower left, large, with who sent it in a small `.osd` pill under it,
+and fades out. The microphone and the camera each have a narrow arrow joined to their button, opening a menu upward:
 Microphone and Speakers (two sections), and Camera, each "System Default" then the devices by name as radio items.
 For moderators of a group or public conversation, Leave Call has such an arrow too, red as it is, whose menu holds
 End Call for Everyone…, which asks in an `AdwAlertDialog` ("End the Call for Everyone?", Cancel as the default, End
@@ -390,13 +395,22 @@ an alert ("This call may be recorded", Cancel and a suggested Agree and Join) co
 The layout: while nobody else is in the call, the stage shows the conversation's picture, large, its name and
 "Waiting for others to join", and one's own tile sits small in the lower right corner, lifted by a shadow; with one
 other, their tile fills the stage and one's own stays in the corner, as video calls show it; with more, everyone is in
-the grid, one's own first, two to four across by how many there are, one to a line below 600 points. One's own corner
-tile is sized by the window (160 by 90 below 600 points, 240 by 135, 320 by 180 from 1280), never by the camera's
-picture, which is drawn over a tile rather than sizing it.
+the grid, one's own first, two to four across by how many there are, one to a line below 600 points, or in the
+speaker view: one tile filling the stage (a shared screen, else whoever started speaking last) over a strip of small
+tiles (160 by 90), one's own first, that scrolls sideways when they do not fit. The header's end has the switch
+between them (an `AdwToggleGroup`, Grid and Speaker View, by icon), shown only while there is a choice; the
+speaker view comes by itself from seven tiles and while a screen is shared, until the person chooses. One's own
+corner tile is as high as the window allows (90 below 600 points, 135, 180 from 1280) and as wide as the camera's
+shape makes it, so a 4:3 camera's picture is narrower, never cut or squashed; the pictures size nothing else, being
+drawn over a tile rather than sizing it. The corner tile can be dragged (a grab cursor): it follows the pointer and
+settles in the nearest corner. F11 makes the window full screen: the header hides, the stage and the controls
+stay.
 
 **An incoming call** rings as an urgent notification (the notification portal), which GNOME shows as a banner even
-on Do Not Disturb: "Bob is calling" in a one-to-one, with Decline and Answer; "Call in Design review" with "Bob started
-a call." in a group, with Dismiss and Join, as a group's call goes on without one. The conversation's picture is its
+on Do Not Disturb: "Bob is calling" in a one-to-one, with Decline, Answer with Video and Answer; "Call in Design
+review" with "Bob started a call." in a group, with Dismiss, Join with Video and Join, as a group's call goes on
+without one. GNOME shows up to three buttons on a notification, so answering with the camera on is there too, between
+the two, as the dialog has it. A call missed is a notification of its own: "Missed call from Bob" with "At 14:05". The conversation's picture is its
 icon. Answer opens the call's window alone when the main window is closed, as answering a phone shows the call. While
 Vox Nubis has the focus, where GNOME shows no banner, a dialog over the focused window says it too: an `AdwDialog`
 with the caller's picture (96 px), "Bob is calling" (or "Bob started a call" and the conversation's name under it),

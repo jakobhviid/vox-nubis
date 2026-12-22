@@ -46,7 +46,8 @@ These are read to learn how Talk's API and signaling behave. Their licenses diff
   GTK cannot take YUV.
 - **[gtk-rs](https://gtk-rs.org)** (MIT): GTK 4 and libadwaita for Rust.
 - **[GNOME's Icon Development Kit](https://gitlab.gnome.org/Teams/Design/icon-development-kit)** by Jakub Steiner
-  (CC0-1.0): the symbolic icons Adwaita lacks (paper plane, people, web browser), their strokes outlined.
+  (CC0-1.0): the symbolic icons Adwaita lacks (paper plane, people, web browser, a raised hand), their strokes
+  outlined.
 - **[GdkPixbuf](https://gitlab.gnome.org/GNOME/gdk-pixbuf)** (LGPL-2.1-or-later), with
   **[glycin](https://gitlab.gnome.org/GNOME/glycin)** (MPL-2.0 OR LGPL-2.1-or-later) and
   **[libheif](https://github.com/strukturag/libheif)** (LGPL-3.0-or-later) underneath, as the system has them:
