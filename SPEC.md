@@ -621,7 +621,9 @@ it went, or why it could not.
   conversation read in the window takes the unread badge away at once). Its menu: the ringing call with Answer and Decline, the
   call this client is in with Show Call and Leave Call, Open Vox Nubis (Sign In… while signed out), the account's
   status (Online, Away, Busy, Do Not Disturb, Invisible), Preferences… and Quit Vox Nubis; a double click opens the
-  window. Preferences, Appearance, Top Bar Icon: Show in Top Bar (`trayShow`, on) and Colour (`trayColour`, off).
+  window. Preferences, Appearance, Top Bar Icon: Show in Top Bar (`trayShow`, on) and Colour (`trayColour`, off);
+  on KDE Plasma, System Tray Icon: Show in System Tray, and Colour, and the first close's notification says to quit
+  from the system tray icon.
 - In a Flatpak, running with no window open needs the Background portal's leave, asked when the app starts and when
   the window is closed, before it hides: GNOME gives it without asking (Settings, Apps, Run in Background takes it
   away), and lists the app among the background apps in its quick settings ("Waiting for messages and calls").

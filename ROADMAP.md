@@ -96,8 +96,9 @@ Still open:
     an icon from the item's `IconThemePath` with the palette it had when it first loaded it, and a new `NewIcon` does
     not change that. A session started dark shows it light. An icon the app installs in the hicolor theme and names
     without `IconThemePath` (Plasma's shared icon loader) may follow; not tried.
-  - "Vox Nubis is still running" says to quit from the "top bar icon": Plasma calls it the system tray.
   - Plasma's own 12 or 24-hour choice in its clock's settings, which overrides the region's, is not read.
+  - Preferences' App Icon names GNOME's places (the dash, the app grid), and its choice is not checked in Plasma's
+    launcher and task manager, which show the light style's icon.
   - Fedora KDE (the rpm edition) is not checked apart from Kinoite; the same Plasma and GLib, so the same results
     are expected.
 - **Preferences' sidebar icons** (Notifications, Appearance, Privacy) come with the app from GNOME's Icon

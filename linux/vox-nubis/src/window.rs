@@ -1140,7 +1140,9 @@ impl Window {
         let _ = self.store.save_settings(&settings);
         let Some(app) = self.window.application() else { return };
         let notification = gio::Notification::new(&format!("{} is still running", product::NAME));
-        let body = if crate::tray::is_shown() {
+        let body = if crate::tray::is_shown() && util::on_plasma() {
+            "Messages and calls still reach you. Quit from its system tray icon or with Ctrl+Q."
+        } else if crate::tray::is_shown() {
             "Messages and calls still reach you. Quit from its top bar icon or with Ctrl+Q."
         } else {
             "Messages and calls still reach you. Quit from the account menu or with Ctrl+Q."

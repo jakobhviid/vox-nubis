@@ -112,12 +112,15 @@ fn run(window: &Rc<Window>, command: Command) {
 /// the background"). A group of its own, for whichever page of Preferences holds it.
 pub fn preferences_group(window: &Rc<Window>) -> adw::PreferencesGroup {
     let settings = window.store.settings();
-    let group = adw::PreferencesGroup::builder()
-        .title("Top Bar Icon")
-        .description("A click shows its menu. GNOME shows it with the AppIndicator extension.")
-        .build();
-    let shown = adw::SwitchRow::builder().title("Show in Top Bar").subtitle("Hidden, Vox Nubis still runs; open it from the app grid").active(settings.tray_show).build();
-    let colour = adw::SwitchRow::builder().title("Colour").subtitle("The blue cloud, rather than the top bar's own colour").active(settings.tray_colour).sensitive(settings.tray_show).build();
+    // Named as each desktop names the place: KDE Plasma's is the system tray, in a panel.
+    let (title, description, show, hidden, own_colour) = if crate::util::on_plasma() {
+        ("System Tray Icon", "A click shows its menu.", "Show in System Tray", "Hidden, Vox Nubis still runs; open it from the application launcher", "The blue cloud, rather than the panel's own colour")
+    } else {
+        ("Top Bar Icon", "A click shows its menu. GNOME shows it with the AppIndicator extension.", "Show in Top Bar", "Hidden, Vox Nubis still runs; open it from the app grid", "The blue cloud, rather than the top bar's own colour")
+    };
+    let group = adw::PreferencesGroup::builder().title(title).description(description).build();
+    let shown = adw::SwitchRow::builder().title(show).subtitle(hidden).active(settings.tray_show).build();
+    let colour = adw::SwitchRow::builder().title("Colour").subtitle(own_colour).active(settings.tray_colour).sensitive(settings.tray_show).build();
     shown.connect_active_notify(glib::clone!(
         #[weak]
         window,
