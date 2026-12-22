@@ -50,12 +50,15 @@ in `linux/packaging/icons`. Still to draw: the Mac's in Apple's grid, with a Dev
 ## Symbolic icons
 
 The interface's icons are Adwaita's. The few the app uses that Adwaita lacks, or keeps only in its `legacy` folder
-that is due to go (`paper-plane-symbolic`, `system-users-symbolic`, `web-browser-symbolic`, and Preferences'
+that is due to go (`system-users-symbolic`, `web-browser-symbolic`, and Preferences'
 `preferences-system-notifications-symbolic`, `preferences-desktop-appearance-symbolic` and
 `preferences-system-privacy-symbolic`), come with the app in
 its icon folder (`linux/packaging/icons`, installed in `share/vox-nubis/icons`), from GNOME's Icon Development Kit
-(CC0), their strokes outlined so that every GTK 4 colours them. GTK takes them only where the theme has none. One is
-the app's own, drawn the same way: `vox-read-symbolic`, two ticks, for a message read by everyone (Adwaita's single
+(CC0), their strokes outlined so that every GTK 4 colours them. GTK takes them only where the theme has none. The
+program also carries them and writes them to its cache folder at start (`vox_linux::app_icon::EMBEDDED_ICONS`), so
+they show whatever the install's layout. The app's own drawings have names no theme has: `vox-send-symbolic`, the
+send button's paper plane flying right, filled, as Talk's own clients draw sending (an outlined plane pointing up and
+right reads as a location arrow at 16 pixels); `vox-read-symbolic`, two ticks, for a message read by everyone (Adwaita's single
 tick, `object-select-symbolic`, is a message the server has). In a call, `vox-raise-hand-symbolic` is the kit's open
 hand, under a name of the app's own, as a theme's `hand` may be a pointer; `vox-speaker-view-symbolic`, the app's
 own, is one large tile over a strip of three small ones, beside Adwaita's `view-grid-symbolic`.

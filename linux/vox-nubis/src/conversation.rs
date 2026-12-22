@@ -356,7 +356,7 @@ impl ConversationView {
             staged_label: gtk::Label::builder().xalign(0.0).hexpand(true).ellipsize(gtk::pango::EllipsizeMode::Middle).build(),
             // Flat until there is something to send (`update_send_button`): an insensitive suggested button draws as a
             // muddy half-strength accent.
-            send_button: gtk::Button::builder().icon_name("paper-plane-symbolic").tooltip_text("Send").css_classes(["flat", "circular"]).valign(gtk::Align::End).build(),
+            send_button: gtk::Button::builder().icon_name("vox-send-symbolic").tooltip_text("Send").css_classes(["flat", "circular"]).valign(gtk::Align::End).build(),
             schedule_action: std::cell::OnceCell::new(),
             mentions: gtk::Popover::builder().autohide(false).has_arrow(false).position(gtk::PositionType::Top).build(),
             mention_list: gtk::ListBox::builder().css_classes(["navigation-sidebar"]).build(),

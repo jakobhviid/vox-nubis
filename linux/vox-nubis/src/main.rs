@@ -94,11 +94,17 @@ fn main() -> glib::ExitCode {
     app.run()
 }
 
-/// The app's own icons (DESIGN.md, "The icon"), where the icon theme has none: in `share/vox-nubis/icons` beside the
+/// The app's own icons (DESIGN.md, "The icon" and "Symbolic icons"), where the icon theme has none: those the program
+/// carries, written to its cache folder, then `share/vox-nubis/icons` beside the
 /// installed program, or, run from a checkout, in `linux/packaging/icons` (`vox_linux::app_icon::icon_folders`).
 fn add_icon_folders() {
     let Some(display) = gtk::gdk::Display::default() else { return };
     let theme = gtk::IconTheme::for_display(&display);
+    // The interface's own, from the program itself: there even where the install's folder is not found.
+    let carried = gtk::glib::user_cache_dir().join("vox-nubis").join("icons");
+    if let Ok(folder) = vox_linux::app_icon::write_embedded_icons(&carried) {
+        theme.add_search_path(folder);
+    }
     for folder in vox_linux::app_icon::icon_folders() {
         theme.add_search_path(folder);
     }

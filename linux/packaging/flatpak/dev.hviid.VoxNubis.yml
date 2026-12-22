@@ -67,7 +67,7 @@ modules:
       - install -Dm644 linux/packaging/icons/dev.hviid.VoxNubis-night.svg /app/share/vox-nubis/icons/dev.hviid.VoxNubis-night.svg
       - install -Dm644 linux/packaging/icons/dev.hviid.VoxNubis-cloud-night.svg /app/share/vox-nubis/icons/dev.hviid.VoxNubis-cloud-night.svg
       # Symbolic icons Adwaita does not ship (or keeps only in its legacy folder), from GNOME's Icon Development Kit (CC0).
-      - install -Dm644 linux/packaging/icons/paper-plane-symbolic.svg /app/share/vox-nubis/icons/paper-plane-symbolic.svg
+      - install -Dm644 linux/packaging/icons/vox-send-symbolic.svg /app/share/vox-nubis/icons/vox-send-symbolic.svg
       - install -Dm644 linux/packaging/icons/system-users-symbolic.svg /app/share/vox-nubis/icons/system-users-symbolic.svg
       - install -Dm644 linux/packaging/icons/web-browser-symbolic.svg /app/share/vox-nubis/icons/web-browser-symbolic.svg
       - install -Dm644 linux/packaging/icons/preferences-system-notifications-symbolic.svg /app/share/vox-nubis/icons/preferences-system-notifications-symbolic.svg

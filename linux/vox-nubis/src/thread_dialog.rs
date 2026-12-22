@@ -72,7 +72,7 @@ type State = Rc<(Client, String, adw::NavigationView)>;
 fn open_thread(state: &State, thread_id: i64, title: &str) {
     let messages = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(10).margin_start(12).margin_end(12).margin_top(12).build();
     let entry = gtk::Entry::builder().placeholder_text("Reply in thread").hexpand(true).build();
-    let send = gtk::Button::builder().icon_name("paper-plane-symbolic").css_classes(["suggested-action", "circular"]).build();
+    let send = gtk::Button::builder().icon_name("vox-send-symbolic").css_classes(["suggested-action", "circular"]).build();
     let composer = gtk::Box::builder().spacing(6).margin_start(12).margin_end(12).margin_top(6).margin_bottom(12).build();
     composer.append(&entry);
     composer.append(&send);

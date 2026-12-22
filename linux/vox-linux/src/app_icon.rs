@@ -35,6 +35,33 @@ pub fn dark_style() -> bool {
 /// Nubis knows the entry for its own.
 const WRITTEN: &str = "# Written by Vox Nubis over the installed entry, for the app icon chosen in Preferences (appIcon).\n";
 
+/// The interface's symbolic icons that Adwaita lacks, carried in the program: [`write_embedded_icons`] puts them in a
+/// folder the window always finds, whatever the install's layout, under names no icon theme has (`vox-`) where they
+/// are the app's own drawing.
+pub const EMBEDDED_ICONS: &[(&str, &str)] = &[
+    ("vox-send-symbolic", include_str!("../../packaging/icons/vox-send-symbolic.svg")),
+    ("vox-read-symbolic", include_str!("../../packaging/icons/vox-read-symbolic.svg")),
+    ("vox-raise-hand-symbolic", include_str!("../../packaging/icons/vox-raise-hand-symbolic.svg")),
+    ("vox-speaker-view-symbolic", include_str!("../../packaging/icons/vox-speaker-view-symbolic.svg")),
+    ("system-users-symbolic", include_str!("../../packaging/icons/system-users-symbolic.svg")),
+    ("web-browser-symbolic", include_str!("../../packaging/icons/web-browser-symbolic.svg")),
+    ("preferences-system-notifications-symbolic", include_str!("../../packaging/icons/preferences-system-notifications-symbolic.svg")),
+    ("preferences-desktop-appearance-symbolic", include_str!("../../packaging/icons/preferences-desktop-appearance-symbolic.svg")),
+    ("preferences-system-privacy-symbolic", include_str!("../../packaging/icons/preferences-system-privacy-symbolic.svg")),
+];
+
+/// Writes [`EMBEDDED_ICONS`] into `folder`, each file only where it differs, and gives the folder back.
+pub fn write_embedded_icons(folder: &Path) -> std::io::Result<PathBuf> {
+    std::fs::create_dir_all(folder)?;
+    for (name, svg) in EMBEDDED_ICONS {
+        let path = folder.join(format!("{name}.svg"));
+        if std::fs::read_to_string(&path).ok().as_deref() != Some(*svg) {
+            std::fs::write(&path, svg)?;
+        }
+    }
+    Ok(folder.to_path_buf())
+}
+
 /// The folders the app's own icons are in: `share/vox-nubis/icons` beside the installed program (the tarball's
 /// `libexec/vox-nubis`, the Flatpak's `/app/bin/vox-nubis`), or, run from a checkout, `linux/packaging/icons`.
 pub fn icon_folders() -> Vec<PathBuf> {
