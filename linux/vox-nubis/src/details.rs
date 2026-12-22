@@ -374,10 +374,7 @@ impl Details {
             edit.connect_clicked(glib::clone!(
                 #[weak(rename_to = this)]
                 self,
-                move |_| {
-                    let page = this.edit_page();
-                    this.navigation.push(&page);
-                }
+                move |_| this.edit_dialog()
             ));
             about.append(&edit);
         }
@@ -883,8 +880,10 @@ impl Details {
         navigation_page
     }
 
-    /// The name and description, changed only by Save.
-    fn edit_page(self: &Rc<Self>) -> adw::NavigationPage {
+    /// The name and description in a dialog, as "Edit…" says (a row with an arrow slides in a page; a button with an
+    /// ellipsis asks in a dialog), changed only by Save. The dialog stays open, with what was typed, where the server
+    /// refuses, and says why there.
+    fn edit_dialog(self: &Rc<Self>) {
         let conversation = self.conversation.borrow().clone();
         let page = adw::PreferencesPage::new();
         let group = adw::PreferencesGroup::new();
@@ -898,24 +897,27 @@ impl Details {
         let frame = gtk::Frame::builder().child(&description).css_classes(["card"]).build();
         description_group.add(&frame);
         page.add(&description_group);
+        let cancel = gtk::Button::builder().label("Cancel").build();
         let save = gtk::Button::builder().label("Save").css_classes(["suggested-action"]).build();
-        let navigation_page = navigation_page_with("Edit", "edit", &page, |header| header.pack_end(&save));
-        // The navigation view focuses the name, selecting it, where one key would replace it: the cursor goes to its
-        // end instead, once the focus has settled.
-        navigation_page.connect_shown(glib::clone!(
+        let header = adw::HeaderBar::builder().show_start_title_buttons(false).show_end_title_buttons(false).build();
+        header.pack_start(&cancel);
+        header.pack_end(&save);
+        let toolbar = adw::ToolbarView::new();
+        toolbar.add_top_bar(&header);
+        toolbar.set_content(Some(&page));
+        let toasts = adw::ToastOverlay::new();
+        toasts.set_child(Some(&toolbar));
+        let dialog = adw::Dialog::builder().title("Edit Conversation").content_width(420).child(&toasts).default_widget(&save).build();
+        cancel.connect_clicked(glib::clone!(
             #[weak]
-            name,
+            dialog,
             move |_| {
-                glib::idle_add_local_once(glib::clone!(
-                    #[weak]
-                    name,
-                    move || {
-                        name.grab_focus_without_selecting();
-                        name.set_position(-1);
-                    }
-                ));
+                dialog.close();
             }
         ));
+        // The name has the focus as the dialog opens, selected as in GNOME's rename dialogs (a key replaces it, an
+        // arrow keeps it), rather than Cancel, the first button.
+        dialog.set_focus(Some(&name));
         save.connect_clicked(glib::clone!(
             #[weak(rename_to = this)]
             self,
@@ -923,13 +925,18 @@ impl Details {
             name,
             #[weak]
             description,
-            move |_| {
+            #[weak]
+            dialog,
+            #[weak]
+            toasts,
+            move |save| {
                 let new_name = name.text().trim().to_string();
                 let buffer = description.buffer();
                 let new_description = buffer.text(&buffer.start_iter(), &buffer.end_iter(), false).trim().to_string();
                 let (client, token) = (this.client(), this.token.clone());
                 let old = this.conversation.borrow().clone();
-                this.act(
+                save.set_sensitive(false);
+                tasks::run(
                     async move {
                         if !new_name.is_empty() && new_name != old.name {
                             client.rename_conversation(&token, &new_name).await?;
@@ -939,13 +946,27 @@ impl Details {
                         }
                         Ok::<(), vox_core::talk_api::Error>(())
                     },
-                    |this| {
-                        this.navigation.pop();
-                    },
+                    glib::clone!(
+                        #[weak]
+                        this,
+                        #[weak]
+                        save,
+                        move |result| match result {
+                            Ok(()) => {
+                                dialog.close();
+                                this.settle(Ok(Box::new(())));
+                            }
+                            Err(error) => {
+                                save.set_sensitive(true);
+                                let why = error.server_message().filter(|_| error.status() == Some(400)).map(str::to_string).unwrap_or_else(|| error.to_string());
+                                toasts.add_toast(adw::Toast::new(&why));
+                            }
+                        }
+                    ),
                 );
             }
         ));
-        navigation_page
+        dialog.present(self.parent().as_ref());
     }
 
     // Participants.

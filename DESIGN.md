@@ -287,9 +287,10 @@ a page with a back button. It is one width, 340 points, on every page, so the co
 as pages are pushed.
 
 - **The first page:** the conversation's avatar, large, its name and description, with Edit… under them
-  for moderators of a group or public conversation (a page with the name, the description and Save: nothing
-  editable takes the focus when the panel opens, the name is not selected when the page opens, and nothing changes
-  until Save). For them the avatar has a round edit button at its foot, as Fractal's room avatar has, with Choose
+  for moderators of a group or public conversation (a dialog, Edit Conversation, as a button with an ellipsis opens
+  one where the rows with an arrow slide in pages: the name, the description, Cancel and Save; nothing editable takes
+  the focus when the panel opens; the dialog opens with the name focused and selected, as GNOME's rename dialogs
+  have it; nothing changes until Save, and a refusal is said in the dialog, which stays open with what was typed). For them the avatar has a round edit button at its foot, as Fractal's room avatar has, with Choose
   Image… (GNOME's file chooser; the picture's middle square is uploaded), Choose Emoji… (a page: a large preview that
   opens GTK's emoji chooser, the background's colours under it, GNOME's accent colours and the default, and Set) and
   Remove Picture (while it has one); each changes the picture at once. A short description (one line) is centred
