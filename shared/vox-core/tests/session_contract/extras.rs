@@ -151,3 +151,40 @@ async fn threads_polls_participants_and_notifications_from_real_answers() {
     assert!(!notifications.iter().any(|notification| notification.notification_id == for_mention));
     alice.delete_conversation(&token).await.unwrap();
 }
+
+#[tokio::test]
+#[ignore]
+async fn a_jump_opens_a_run_whose_gap_fills_and_a_thread_opens_in_place() {
+    use vox_core::timeline::{Entry, GapEdge};
+    let alice = client("alice");
+    let token = group_with(&alice, "Gaps", &["bob"]).await;
+    let mut sent = Vec::new();
+    let root = alice.send_message(&token, &SendMessage { message: "Old topic".into(), thread_title: Some("Old topic".into()), ..Default::default() }).await.unwrap();
+    for number in 1..=40 {
+        let thread_id = (number <= 3).then_some(root.id);
+        sent.push(alice.send_message(&token, &SendMessage { message: format!("Gap {number}"), thread_id, ..Default::default() }).await.unwrap().id);
+    }
+    let (mut bob, _) = session("bob", &token).await;
+    bob.load_latest(10).await.unwrap();
+    assert!(bob.timeline().message(root.id).is_none());
+
+    // The thread's first message, older than those loaded: a run around it, and a gap to the newest.
+    bob.load_around(root.id, 5).await.unwrap().expect("the server has chat-get-context");
+    assert!(bob.timeline().message(root.id).is_some());
+    assert_eq!(bob.timeline().gaps().len(), 1);
+    // Its replies fold under it; opening it brings the one not held.
+    let Some(Entry::Thread(summary)) = bob.timeline().entries().into_iter().find(|entry| matches!(entry, Entry::Thread(_))) else { panic!("a summary") };
+    assert_eq!((summary.title.as_str(), summary.replies), ("Old topic", 3));
+    bob.set_thread_open(root.id, true).await.unwrap();
+    let replies = bob.timeline().entries().iter().filter(|entry| matches!(entry, Entry::ThreadReply(_))).count();
+    assert_eq!(replies, 3);
+
+    // Scrolling down into the gap fills it page by page until the runs meet.
+    for _ in 0..10 {
+        let Some(gap) = bob.timeline().gaps().first().copied() else { break };
+        bob.fill_gap(gap, GapEdge::Older, 8).await.unwrap();
+    }
+    assert!(bob.timeline().gaps().is_empty());
+    assert!(sent.iter().all(|id| bob.timeline().message(*id).is_some()));
+    alice.delete_conversation(&token).await.unwrap();
+}

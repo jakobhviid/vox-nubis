@@ -253,3 +253,30 @@ async fn messages_are_found_by_unified_search() {
     assert!(elsewhere.hits.is_empty(), "carol is not in the conversation");
     alice.delete_conversation(&token).await.unwrap();
 }
+
+#[tokio::test]
+#[ignore]
+async fn messages_are_given_around_one_and_after_one() {
+    let alice = client("alice");
+    let token = group_with(&alice, "Context", &["bob"]).await;
+    let mut sent = Vec::new();
+    for number in 1..=12 {
+        sent.push(alice.send_message(&token, &text(&format!("Context {number}"))).await.unwrap().id);
+    }
+    // Around the sixth, 3 each way: the 3 older counting itself, then 3 newer, oldest first.
+    let around = alice.message_context(&token, sent[5], 3).await.unwrap();
+    let ids: Vec<i64> = around.messages.iter().map(|message| message.id).collect();
+    assert_eq!(ids, sent[3..9].to_vec());
+    // Near the newest, the newer side has fewer than asked for.
+    let end = alice.message_context(&token, sent[10], 3).await.unwrap();
+    assert_eq!(end.messages.iter().filter(|message| message.id > sent[10]).count(), 1);
+
+    // After one, at once and oldest first, with the next offset.
+    let after = alice.messages_after(&token, sent[2], 4).await.unwrap();
+    assert_eq!(after.messages.iter().map(|message| message.id).collect::<Vec<_>>(), sent[3..7].to_vec());
+    assert_eq!(after.last_given, Some(sent[6]));
+    let started = std::time::Instant::now();
+    let none = alice.messages_after(&token, sent[11], 4).await.unwrap();
+    assert!(none.messages.is_empty() && started.elapsed() < Duration::from_secs(5), "answered without waiting");
+    alice.delete_conversation(&token).await.unwrap();
+}

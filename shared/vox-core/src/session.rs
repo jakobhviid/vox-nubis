@@ -6,7 +6,7 @@
 //! changed ([`Applied`]), so the app redraws only that.
 
 use crate::links::{preview_links, PreviewCache, PreviewState};
-use crate::timeline::{Applied, OutgoingContent, OutgoingState, Timeline};
+use crate::timeline::{Applied, Gap, GapEdge, OutgoingContent, OutgoingState, Timeline};
 use std::time::Duration;
 use talk_api::capabilities::TalkCapabilities;
 use talk_api::chat::{ChatPage, SendMessage};
@@ -88,6 +88,48 @@ impl ChatSession {
         }
         let page = self.client.history(&self.token, self.timeline.older_offset(), limit).await?;
         Ok(self.timeline.apply_history(page, limit as usize))
+    }
+
+    /// Opens the timeline around a message it does not hold (a search hit, a pinned message, a quote's original):
+    /// the newest messages first if none are loaded, then up to `limit` messages each side of it, as a run of their own
+    /// with a gap to the newer ones where they do not meet ([`Timeline::apply_context`]). `None` when the server cannot
+    /// (no `chat-get-context`); nothing to do when the message is held already.
+    pub async fn load_around(&mut self, message_id: i64, limit: u32) -> talk_api::Result<Option<Applied>> {
+        if !self.talk.has("chat-get-context") {
+            return Ok(None);
+        }
+        if self.timeline.newest_seen().is_none() {
+            self.load_latest(limit).await?;
+        }
+        if self.timeline.message(message_id).is_some() {
+            return Ok(Some(Applied::default()));
+        }
+        let limit = limit.min(talk_api::chat::MAX_CONTEXT);
+        let page = self.client.message_context(&self.token, message_id, limit).await?;
+        Ok(Some(self.timeline.apply_context(page, message_id, limit as usize)))
+    }
+
+    /// Fills a gap by a page from one side, as the person scrolls into it ([`Timeline::apply_gap`]). Nothing when it is
+    /// gone already.
+    pub async fn fill_gap(&mut self, gap: Gap, edge: GapEdge, limit: u32) -> talk_api::Result<Applied> {
+        if !self.timeline.gaps().contains(&gap) {
+            return Ok(Applied::default());
+        }
+        let page = match edge {
+            GapEdge::Older => self.client.messages_after(&self.token, gap.after, limit).await?,
+            GapEdge::Newer => self.client.history(&self.token, Some(gap.before), limit).await?,
+        };
+        Ok(self.timeline.apply_gap(page, gap, edge, limit as usize))
+    }
+
+    /// Opens a thread under its first message, fetching its replies when fewer are held than it has, or closes it.
+    pub async fn set_thread_open(&mut self, thread_id: i64, open: bool) -> talk_api::Result<Applied> {
+        self.timeline.set_thread_open(thread_id, open);
+        if !open || !self.timeline.thread_wants_replies(thread_id) {
+            return Ok(Applied::default());
+        }
+        let page = self.client.thread_history(&self.token, thread_id, None, crate::timeline::INLINE_REPLIES as u32 + 2).await?;
+        Ok(self.timeline.apply_thread(page))
     }
 
     /// Waits up to `wait` for new messages and applies them. Call it in a loop while the conversation is open.

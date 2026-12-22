@@ -30,6 +30,8 @@ pub(crate) const BASE: &str = "ocs/v2.php/apps/spreed/api/v1";
 
 /// The most messages one call returns.
 pub const MAX_LIMIT: u32 = 200;
+/// The most messages a side of [`Client::message_context`] gives.
+pub const MAX_CONTEXT: u32 = 100;
 /// The longest Talk holds a wait open.
 pub const MAX_WAIT: Duration = Duration::from_secs(60);
 
@@ -79,12 +81,30 @@ impl Client {
         self.receive(token, query, wait + Duration::from_secs(15), "new messages").await
     }
 
-    /// The messages around one, `limit` each way (capability `chat-get-context`), for jumping to a reply's
-    /// original or a search hit.
+    /// Newer messages after `after` (a message id), up to `limit`, answered at once rather than waited for: for
+    /// filling a gap in the history forwards. Oldest first; an empty page (`304`) when there are none.
+    pub async fn messages_after(&self, token: &str, after: i64, limit: u32) -> Result<ChatPage> {
+        let query = vec![
+            ("lookIntoFuture", "1".to_string()),
+            ("lastKnownMessageId", after.to_string()),
+            ("limit", limit.clamp(1, MAX_LIMIT).to_string()),
+            ("timeout", "0".to_string()),
+            ("setReadMarker", "0".to_string()),
+            ("markNotificationsAsRead", "0".to_string()),
+            ("noStatusUpdate", "1".to_string()),
+        ];
+        self.receive(token, query, crate::REQUEST_TIMEOUT, "newer messages").await
+    }
+
+    /// The messages around one (capability `chat-get-context`), oldest first, for jumping to a search hit, a pinned
+    /// message or a reply's original: up to `limit` older ones counting the message itself, then up to `limit` newer
+    /// ones (Talk 25 answers 2 before, the message and 3 after for a `limit` of 3). Fewer on a side means that side
+    /// reached the first or the newest message. `limit` is at most [`MAX_CONTEXT`].
     pub async fn message_context(&self, token: &str, message_id: i64, limit: u32) -> Result<ChatPage> {
+        self.require_credentials("message context")?;
         let request = self
             .request(reqwest::Method::GET, &format!("{BASE}/chat/{token}/{message_id}/context"))?
-            .query(&[("limit", limit.clamp(1, 100))]);
+            .query(&[("limit", limit.clamp(1, MAX_CONTEXT))]);
         page(ocs::send_allowing_not_modified(request, "message context").await?)
     }
 

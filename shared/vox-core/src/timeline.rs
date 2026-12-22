@@ -9,9 +9,16 @@
 //!   send's answer or from anyone's timeline, it replaces the pending one (PRINCIPLES.md, 1 and 2). A send whose
 //!   outcome is unknown (the connection dropped after the request left) is **unconfirmed**, never resent blindly:
 //!   it is resent only once the server's recent messages have been checked for its echo ([`Timeline::unconfirmed`]).
+//! - **Runs and gaps:** a jump to a message older than those loaded (a search hit, a pinned message, a quote) loads the
+//!   messages around it ([`Timeline::apply_context`]) as a run of their own. Between two runs is a [`Gap`], shown as
+//!   such, which pages fill from either side ([`Timeline::apply_gap`]) until the runs meet. The timeline knows which
+//!   stretches of ids it holds all of (its spans), so a page that reaches the next run closes the gap.
+//! - **Threads** (capability `threads`): a thread's replies are folded under its first message, as one summary
+//!   ([`Entry::Thread`]), and shown under it while the thread is open ([`Timeline::set_thread_open`]). A reply whose
+//!   first message is not held shows where it is, as itself.
 
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use talk_api::chat::{Change, ChatPage, Message};
 
 /// A message waiting to go, or that went and is not confirmed.
@@ -58,7 +65,67 @@ pub enum OutgoingState {
 #[derive(Clone, Debug)]
 pub enum Entry<'a> {
     Message(&'a Message),
+    /// A thread's summary, just after its first message.
+    Thread(ThreadSummary<'a>),
+    /// A reply shown under its thread's summary while the thread is open, oldest first.
+    ThreadReply(&'a Message),
+    /// Messages not loaded between two runs.
+    Gap(Gap),
     Pending(&'a Outgoing),
+    /// A reply being sent into an open thread, under the thread's replies, where it will show once it arrives.
+    ThreadPending(&'a Outgoing),
+}
+
+/// Messages the timeline does not hold between two runs it does: every message with an id after `after` and before
+/// `before`. It closes as pages fill it from either side.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct Gap {
+    pub after: i64,
+    pub before: i64,
+}
+
+/// The side of a gap a page fills it from.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GapEdge {
+    /// From the older run's end, forwards (scrolling down into it): newer messages after [`Gap::after`].
+    Older,
+    /// From the newer run's start, backwards (scrolling up into it): older messages before [`Gap::before`].
+    Newer,
+}
+
+/// The most replies shown under an open thread's summary in the timeline; a longer thread is read whole in the thread
+/// view (DESIGN.md, "Threads").
+pub const INLINE_REPLIES: usize = 10;
+
+/// A thread under its first message: what its summary says.
+#[derive(Clone, Debug)]
+pub struct ThreadSummary<'a> {
+    pub root: &'a Message,
+    pub title: String,
+    /// Its replies, as the server counts them (at least those held).
+    pub replies: u32,
+    /// The newest reply held.
+    pub last: Option<&'a Message>,
+    /// The replies held, oldest first: they count as unread like any message.
+    pub held: Vec<&'a Message>,
+    pub open: bool,
+    /// While open: replies not shown under it, read in the thread view.
+    pub not_shown: u32,
+}
+
+impl ThreadSummary<'_> {
+    /// The newest message the summary stands for: seeing it sees the thread's replies held.
+    pub fn newest(&self) -> i64 {
+        self.last.map_or(self.root.id, |last| last.id.max(self.root.id))
+    }
+}
+
+/// A stretch of ids the timeline holds every message of, both ends included; `i64::MIN` from the first message,
+/// `i64::MAX` to the newest (the run waiting continues).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Span {
+    from: i64,
+    to: i64,
 }
 
 /// What applying a page changed, for the app to refresh only that.
@@ -84,26 +151,115 @@ impl Applied {
 pub struct Timeline {
     messages: BTreeMap<i64, Message>,
     outbox: Vec<Outgoing>,
-    /// The offset for older history; `None` before the first page.
-    history_offset: Option<i64>,
-    has_older: bool,
+    /// What the timeline holds all of, oldest first, never touching; empty before the first page.
+    spans: Vec<Span>,
     /// The newest message id seen, shown or not: where waiting continues.
     newest_seen: Option<i64>,
     last_common_read: Option<i64>,
+    /// The threads shown open, by id.
+    open_threads: BTreeSet<i64>,
 }
 
 impl Timeline {
     pub fn new() -> Self {
-        Self { has_older: true, ..Self::default() }
+        Self::default()
     }
 
-    /// Server messages then pending ones: the order the app shows.
+    /// Server messages then pending ones, in the order the app shows them: a gap between runs, a thread's replies
+    /// folded into its summary under its first message (and shown under that while it is open).
     pub fn entries(&self) -> Vec<Entry<'_>> {
-        self.messages
-            .values()
-            .map(Entry::Message)
-            .chain(self.outbox.iter().map(Entry::Pending))
-            .collect()
+        let mut gaps = self.gaps().into_iter().peekable();
+        let mut entries = Vec::new();
+        let in_thread = |outgoing: &Outgoing| outgoing.reply_to.and_then(|reply_to| self.thread_for_reply(reply_to)).filter(|thread| self.open_threads.contains(thread));
+        for message in self.messages.values() {
+            while let Some(gap) = gaps.next_if(|gap| message.id >= gap.before) {
+                entries.push(Entry::Gap(gap));
+            }
+            if self.is_folded(message) {
+                continue;
+            }
+            entries.push(Entry::Message(message));
+            if let Some(summary) = self.thread_summary(message.id) {
+                let shown = if summary.open { summary.held.len().saturating_sub(INLINE_REPLIES)..summary.held.len() } else { 0..0 };
+                let replies: Vec<&Message> = summary.held[shown].to_vec();
+                let open = summary.open;
+                entries.push(Entry::Thread(summary));
+                entries.extend(replies.into_iter().map(Entry::ThreadReply));
+                if open {
+                    entries.extend(self.outbox.iter().filter(|outgoing| in_thread(outgoing) == Some(message.id)).map(Entry::ThreadPending));
+                }
+            }
+        }
+        entries.extend(gaps.map(Entry::Gap));
+        entries.extend(self.outbox.iter().filter(|outgoing| in_thread(outgoing).is_none()).map(Entry::Pending));
+        entries
+    }
+
+    /// The thread a reply to message `reply_to` goes into, when that thread's first message is held: Talk puts a reply
+    /// to any message of a thread into the thread.
+    pub fn thread_for_reply(&self, reply_to: i64) -> Option<i64> {
+        let message = self.messages.get(&reply_to)?;
+        let thread = if message.starts_thread() { message.id } else { message.thread()? };
+        self.messages.contains_key(&thread).then_some(thread)
+    }
+
+    /// The gaps between the runs held, oldest first.
+    pub fn gaps(&self) -> Vec<Gap> {
+        self.spans.windows(2).map(|pair| Gap { after: pair[0].to, before: pair[1].from }).collect()
+    }
+
+    /// The messages of the newest run, the one waiting continues: what is worth keeping to show first next time.
+    pub fn newest_run(&self) -> impl Iterator<Item = &Message> {
+        let from = if self.spans.len() > 1 { self.spans[self.spans.len() - 1].from } else { i64::MIN };
+        self.messages.range(from..).map(|(_, message)| message)
+    }
+
+    /// A reply in a thread whose first message is held: shown in the thread's summary rather than on its own.
+    fn is_folded(&self, message: &Message) -> bool {
+        message.thread().is_some_and(|thread| thread != message.id && self.messages.contains_key(&thread))
+    }
+
+    /// The summary of the thread `id` starts, when the message is held and starts one.
+    pub fn thread_summary(&self, id: i64) -> Option<ThreadSummary<'_>> {
+        let root = self.messages.get(&id).filter(|message| message.starts_thread())?;
+        let held: Vec<&Message> =
+            self.messages.range(id + 1..).map(|(_, message)| message).filter(|message| message.thread() == Some(id) && !message.is_system()).collect();
+        let counted = held.iter().chain(std::iter::once(&root)).filter_map(|message| message.thread_replies).max().unwrap_or(0);
+        let replies = counted.max(held.len() as u32);
+        let open = self.open_threads.contains(&id);
+        let shown = if open { held.len().min(INLINE_REPLIES) as u32 } else { 0 };
+        Some(ThreadSummary {
+            root,
+            title: root.thread_title.clone().unwrap_or_default(),
+            replies,
+            last: held.last().copied(),
+            not_shown: if open { replies - shown } else { 0 },
+            held,
+            open,
+        })
+    }
+
+    /// The thread whose summary message `id` is folded into, when it is held so.
+    pub fn folded_into(&self, id: i64) -> Option<i64> {
+        self.messages.get(&id).filter(|message| self.is_folded(message)).and_then(Message::thread)
+    }
+
+    /// Opens or closes a thread under its first message; whether that changed anything.
+    pub fn set_thread_open(&mut self, id: i64, open: bool) -> bool {
+        if open {
+            self.open_threads.insert(id)
+        } else {
+            self.open_threads.remove(&id)
+        }
+    }
+
+    pub fn is_thread_open(&self, id: i64) -> bool {
+        self.open_threads.contains(&id)
+    }
+
+    /// A thread's replies wanted under it and not held: its history is to be fetched.
+    pub fn thread_wants_replies(&self, id: i64) -> bool {
+        self.thread_summary(id).is_some_and(|summary| (summary.held.len() as u32) < summary.replies && summary.held.len() < INLINE_REPLIES)
     }
 
     pub fn message(&self, id: i64) -> Option<&Message> {
@@ -128,13 +284,45 @@ impl Timeline {
         self.newest_seen.max(newest_held)
     }
 
-    /// Where older history continues, and whether there is more.
+    /// Where older history continues (above the oldest run), and whether there is more.
     pub fn older_offset(&self) -> Option<i64> {
-        self.history_offset
+        self.spans.first().map(|span| span.from).filter(|from| *from != i64::MIN)
     }
 
     pub fn has_older(&self) -> bool {
-        self.has_older
+        self.spans.first().is_none_or(|span| span.from != i64::MIN)
+    }
+
+    /// Records that every message from `from` to `to` is held, joining the spans it meets or touches.
+    fn cover(&mut self, from: i64, to: i64) {
+        if from > to {
+            return;
+        }
+        let (mut from, mut to) = (from, to);
+        self.spans.retain(|span| {
+            let meets = span.from <= to.saturating_add(1) && from <= span.to.saturating_add(1);
+            if meets {
+                from = from.min(span.from);
+                to = to.max(span.to);
+            }
+            !meets
+        });
+        let at = self.spans.partition_point(|span| span.from < from);
+        self.spans.insert(at, Span { from, to });
+    }
+
+    /// Puts a page's shown messages in, as they are now (what changed them already applied by the server).
+    fn insert_page(&mut self, messages: Vec<Message>, applied: &mut Applied) {
+        for message in messages {
+            if !message.is_visible() {
+                continue;
+            }
+            self.confirm(&message, applied);
+            let id = message.id;
+            if self.messages.insert(id, message).is_none() {
+                applied.added.push(id);
+            }
+        }
     }
 
     /// The last message everyone with public read status has read: own messages up to it show as read.
@@ -172,26 +360,17 @@ impl Timeline {
         count_unread(self.messages.values(), after, own_user)
     }
 
-    /// An older page (newest first). `limit` is what was asked for: fewer means there is no more.
+    /// An older page (newest first), above the oldest run, or the newest messages as the first page. `limit` is
+    /// what was asked for: fewer means there is no more.
     pub fn apply_history(&mut self, page: ChatPage, limit: usize) -> Applied {
         let mut applied = Applied::default();
         let count = page.messages.len();
         let lowest = page.messages.iter().map(|message| message.id).min();
         let highest = page.messages.iter().map(|message| message.id).max();
-        for message in page.messages {
-            if !message.is_visible() {
-                continue;
-            }
-            self.confirm(&message, &mut applied);
-            let id = message.id;
-            if self.messages.insert(id, message).is_none() {
-                applied.added.push(id);
-            }
-        }
-        self.history_offset = page.last_given.or(lowest).or(self.history_offset);
-        if count < limit {
-            self.has_older = false;
-        }
+        let before = self.spans.first().map_or(i64::MAX, |span| span.from.saturating_sub(1));
+        self.insert_page(page.messages, &mut applied);
+        let from = if count < limit { i64::MIN } else { page.last_given.or(lowest).unwrap_or(i64::MIN) };
+        self.cover(from, before);
         if self.newest_seen.is_none() || highest > self.newest_seen {
             self.newest_seen = highest.or(self.newest_seen);
         }
@@ -199,9 +378,67 @@ impl Timeline {
         applied
     }
 
+    /// The messages around `target` ([`talk_api::Client::message_context`], oldest first), `limit` asked for: a run
+    /// of their own, with a gap to the runs they do not reach. A side with fewer than it could have reached the first
+    /// or the newest message.
+    pub fn apply_context(&mut self, page: ChatPage, target: i64, limit: usize) -> Applied {
+        let mut applied = Applied::default();
+        if page.messages.is_empty() {
+            return applied;
+        }
+        let older = page.messages.iter().filter(|message| message.id < target).count();
+        let newer = page.messages.iter().filter(|message| message.id > target).count();
+        let lowest = page.messages.iter().map(|message| message.id).min().unwrap_or(target);
+        let highest = page.messages.iter().map(|message| message.id).max().unwrap_or(target);
+        self.insert_page(page.messages, &mut applied);
+        let from = if older + 1 < limit { i64::MIN } else { lowest };
+        let to = if newer < limit { i64::MAX } else { highest };
+        self.cover(from, to);
+        self.update_common_read(page.last_common_read);
+        applied
+    }
+
+    /// A page into a gap: from its older side ([`talk_api::Client::messages_after`] from [`Gap::after`], oldest
+    /// first) or its newer side ([`talk_api::Client::history`] before [`Gap::before`], newest first). `limit` is what
+    /// was asked for: fewer means the page went as far as there is, so the gap closes.
+    pub fn apply_gap(&mut self, page: ChatPage, gap: Gap, edge: GapEdge, limit: usize) -> Applied {
+        let mut applied = Applied::default();
+        let count = page.messages.len();
+        let lowest = page.messages.iter().map(|message| message.id).min();
+        let highest = page.messages.iter().map(|message| message.id).max();
+        self.insert_page(page.messages, &mut applied);
+        match edge {
+            GapEdge::Older => {
+                let to = if count < limit { i64::MAX } else { page.last_given.or(highest).unwrap_or(gap.after) };
+                self.cover(gap.after.saturating_add(1), to);
+            }
+            GapEdge::Newer => {
+                let from = if count < limit { i64::MIN } else { page.last_given.or(lowest).unwrap_or(gap.before) };
+                self.cover(from, gap.before.saturating_sub(1));
+            }
+        }
+        self.update_common_read(page.last_common_read);
+        applied
+    }
+
+    /// A thread's messages ([`talk_api::Client::thread_history`]), for its summary and its open replies. They belong
+    /// to no run: shown under the thread's first message, not in the order of ids.
+    pub fn apply_thread(&mut self, page: ChatPage) -> Applied {
+        let mut applied = Applied::default();
+        self.insert_page(page.messages, &mut applied);
+        applied
+    }
+
     /// New messages (oldest first), from waiting or from the send's answer.
     pub fn apply_new(&mut self, page: ChatPage) -> Applied {
         let mut applied = Applied::default();
+        // New messages continue the newest run; a page of the recent ones (checking for an echo) may reach below its
+        // start, and is as unbroken.
+        if let (Some(lowest), Some(newest)) = (page.messages.iter().map(|message| message.id).min(), self.spans.last()) {
+            if lowest < newest.from {
+                self.cover(lowest, i64::MAX);
+            }
+        }
         for message in page.messages {
             self.newest_seen = Some(self.newest_seen.map_or(message.id, |seen| seen.max(message.id)));
             self.apply_one(message, &mut applied);
@@ -251,7 +488,8 @@ impl Timeline {
                     self.messages.remove(&id);
                     applied.removed.push(id);
                 }
-                self.has_older = false;
+                // Nothing before it is left to load.
+                self.cover(i64::MIN, message.id);
             }
             None => {}
         }
@@ -696,8 +934,162 @@ pub(crate) mod tests {
         assert_eq!((timeline.older_offset(), timeline.has_older(), timeline.newest_seen()), (Some(20), true, Some(30)));
         timeline.apply_history(page(vec![message(10, "a")], Some(10)), 2);
         assert!(!timeline.has_older());
-        let order: Vec<i64> = timeline.entries().iter().map(|entry| match entry { Entry::Message(message) => message.id, Entry::Pending(_) => 0 }).collect();
+        let order: Vec<i64> = timeline.entries().iter().map(|entry| match entry { Entry::Message(message) => message.id, _ => 0 }).collect();
         assert_eq!(order, vec![10, 20, 30]);
+    }
+
+    /// The entries as ids, a gap as `-1` and a thread's summary as `-2`.
+    fn shown(timeline: &Timeline) -> Vec<i64> {
+        timeline
+            .entries()
+            .iter()
+            .map(|entry| match entry {
+                Entry::Message(message) | Entry::ThreadReply(message) => message.id,
+                Entry::Gap(_) => -1,
+                Entry::Thread(_) => -2,
+                Entry::Pending(_) | Entry::ThreadPending(_) => 0,
+            })
+            .collect()
+    }
+
+    fn ascending(ids: std::ops::RangeInclusive<i64>) -> Vec<Message> {
+        ids.map(|id| message(id, "m")).collect()
+    }
+
+    #[test]
+    fn a_jump_opens_a_run_with_a_gap_that_fills_until_it_closes() {
+        let mut timeline = Timeline::new();
+        // The newest: 91 to 100.
+        timeline.apply_history(page(ascending(91..=100).into_iter().rev().collect(), Some(91)), 10);
+        // Around 40, 3 each way: 38, 39, 40 and 41, 42, 43.
+        let applied = timeline.apply_context(page(ascending(38..=43), Some(43)), 40, 3);
+        assert_eq!(applied.added, vec![38, 39, 40, 41, 42, 43]);
+        assert_eq!(timeline.gaps(), vec![Gap { after: 43, before: 91 }]);
+        assert_eq!(shown(&timeline), [ascending(38..=43), vec![message(-1, "")], ascending(91..=100)].concat().iter().map(|message| message.id).collect::<Vec<_>>());
+        // Above the jump, older history goes on from it; waiting goes on from the newest.
+        assert_eq!((timeline.older_offset(), timeline.has_older(), timeline.newest_seen()), (Some(38), true, Some(100)));
+        assert_eq!(timeline.newest_run().map(|message| message.id).collect::<Vec<_>>(), (91..=100).collect::<Vec<_>>());
+
+        // Scrolling down into it: 44 to 53.
+        let gap = timeline.gaps()[0];
+        timeline.apply_gap(page(ascending(44..=53), Some(53)), gap, GapEdge::Older, 10);
+        assert_eq!(timeline.gaps(), vec![Gap { after: 53, before: 91 }]);
+        // Scrolling up into it, past where the other side reached: it closes.
+        let gap = timeline.gaps()[0];
+        timeline.apply_gap(page(ascending(50..=90).into_iter().rev().collect(), Some(50)), gap, GapEdge::Newer, 41);
+        assert!(timeline.gaps().is_empty());
+        assert_eq!(timeline.newest_run().count(), 63, "one run again, from 38");
+        // A gap gone already is not filled twice.
+        assert!(timeline.apply_gap(page(vec![], None), gap, GapEdge::Newer, 10).is_empty());
+    }
+
+    #[test]
+    fn a_gap_closes_when_a_side_runs_out() {
+        let mut timeline = Timeline::new();
+        timeline.apply_history(page(ascending(91..=100).into_iter().rev().collect(), Some(91)), 10);
+        timeline.apply_context(page(ascending(38..=43), Some(43)), 40, 3);
+        let gap = timeline.gaps()[0];
+        // Fewer than asked for, forwards: the page reached the newest, so the runs meet.
+        timeline.apply_gap(page(ascending(44..=60), Some(60)), gap, GapEdge::Older, 50);
+        assert!(timeline.gaps().is_empty());
+
+        // A jump near the start: fewer before it than asked for, so there is nothing older.
+        let mut timeline = Timeline::new();
+        timeline.apply_history(page(ascending(91..=100).into_iter().rev().collect(), Some(91)), 10);
+        timeline.apply_context(page(ascending(1..=8), Some(8)), 3, 5);
+        assert!(!timeline.has_older() && timeline.older_offset().is_none());
+        assert_eq!(timeline.gaps(), vec![Gap { after: 8, before: 91 }]);
+    }
+
+    #[test]
+    fn a_jump_that_reaches_the_newest_leaves_no_gap() {
+        let mut timeline = Timeline::new();
+        timeline.apply_history(page(ascending(91..=100).into_iter().rev().collect(), Some(91)), 10);
+        // Around 88, 5 each way: only 89 and 90 are newer before the newest run... and the run itself.
+        timeline.apply_context(page(ascending(84..=93), Some(93)), 88, 5);
+        assert!(timeline.gaps().is_empty());
+        assert_eq!(timeline.older_offset(), Some(84));
+        // Fewer newer than asked for: it reached the newest.
+        let mut timeline = Timeline::new();
+        timeline.apply_history(page(ascending(91..=100).into_iter().rev().collect(), Some(91)), 10);
+        timeline.apply_context(page(ascending(60..=70), Some(70)), 65, 20);
+        assert!(timeline.gaps().is_empty(), "the newer side ran out, so nothing lies between");
+    }
+
+    #[test]
+    fn new_messages_and_a_cleared_history_keep_the_runs_right() {
+        let mut timeline = Timeline::new();
+        timeline.apply_history(page(ascending(91..=100).into_iter().rev().collect(), Some(91)), 10);
+        timeline.apply_context(page(ascending(38..=43), Some(43)), 40, 3);
+        timeline.apply_new(page(vec![message(101, "new")], Some(101)));
+        assert_eq!(timeline.gaps(), vec![Gap { after: 43, before: 91 }]);
+        // The recent messages, checking an echo, reach below the newest run: as unbroken.
+        let mut recent = ascending(80..=101);
+        recent.retain(|message| message.id != 85);
+        timeline.apply_new(page(recent, None));
+        assert_eq!(timeline.gaps(), vec![Gap { after: 43, before: 80 }]);
+        let applied = timeline.apply_new(page(vec![system(102, "history_cleared", None)], Some(102)));
+        assert!(applied.removed.contains(&40) && applied.removed.contains(&101));
+        assert!(timeline.gaps().is_empty() && !timeline.has_older());
+    }
+
+    fn in_thread(mut message: Message, root: i64, replies: u32) -> Message {
+        message.is_thread = true;
+        message.thread_id = Some(root);
+        message.thread_title = Some("Plans".into());
+        message.thread_replies = Some(replies);
+        message
+    }
+
+    #[test]
+    fn a_threads_replies_fold_under_its_first_message() {
+        let mut timeline = Timeline::new();
+        let mut messages = vec![in_thread(message(10, "root"), 10, 2), message(11, "between")];
+        let mut created = in_thread(system(12, "thread_created", None), 10, 2);
+        created.message_type = talk_api::chat::MessageType::System;
+        messages.push(created);
+        messages.push(in_thread(message(13, "first reply"), 10, 2));
+        messages.push(message(14, "after"));
+        messages.push(in_thread(message(15, "second reply"), 10, 2));
+        // A reply in a thread whose first message is not held shows as itself.
+        messages.push(in_thread(message(16, "elsewhere"), 3, 7));
+        timeline.apply_history(page(messages.into_iter().rev().collect(), Some(10)), 50);
+        assert_eq!(shown(&timeline), vec![10, -2, 11, 14, 16]);
+        let Entry::Thread(summary) = &timeline.entries()[1] else { panic!("a summary") };
+        assert_eq!((summary.title.as_str(), summary.replies, summary.newest(), summary.open), ("Plans", 2, 15, false));
+        assert_eq!(summary.held.iter().map(|message| message.id).collect::<Vec<_>>(), vec![13, 15], "its notice is not a reply");
+
+        // Open, its replies show under it.
+        assert!(timeline.set_thread_open(10, true));
+        assert_eq!(shown(&timeline), vec![10, -2, 13, 15, 11, 14, 16]);
+        assert!(!timeline.thread_wants_replies(10));
+        assert_eq!((timeline.folded_into(13), timeline.folded_into(16), timeline.folded_into(10)), (Some(10), None, None));
+        // A reply arrives: counted, shown in the thread, not at the foot.
+        timeline.apply_new(page(vec![in_thread(message(17, "third"), 10, 3)], Some(17)));
+        assert_eq!(shown(&timeline), vec![10, -2, 13, 15, 17, 11, 14, 16]);
+        // A reply on its way into the open thread waits under it, not at the foot.
+        timeline.queue(OutgoingContent::Text("mine".into()), Some(13), false, 0);
+        assert_eq!(timeline.thread_for_reply(13), Some(10));
+        assert!(matches!(timeline.entries()[5], Entry::ThreadPending(_)));
+        assert!(timeline.set_thread_open(10, false));
+        assert_eq!(shown(&timeline), vec![10, -2, 11, 14, 16, 0], "closed, at the foot as any");
+    }
+
+    #[test]
+    fn a_long_thread_shows_its_newest_replies_and_wants_the_rest() {
+        let mut timeline = Timeline::new();
+        let mut messages = vec![in_thread(message(1, "root"), 1, 30)];
+        messages.extend((20..=24).map(|id| in_thread(message(id, "reply"), 1, 30)));
+        timeline.apply_history(page(messages.into_iter().rev().collect(), Some(1)), 50);
+        timeline.set_thread_open(1, true);
+        assert!(timeline.thread_wants_replies(1), "5 of 30 held");
+        timeline.apply_thread(page((25..=40).rev().map(|id| in_thread(message(id, "reply"), 1, 30)).collect(), Some(25)));
+        assert!(!timeline.thread_wants_replies(1));
+        let entries = timeline.entries();
+        let Entry::Thread(summary) = &entries[1] else { panic!("a summary") };
+        assert_eq!((summary.replies, summary.not_shown), (30, 20));
+        assert_eq!(shown(&timeline)[2..], (31..=40).collect::<Vec<_>>()[..]);
+        assert!(timeline.gaps().is_empty(), "a thread's history belongs to no run");
     }
 
     #[test]
