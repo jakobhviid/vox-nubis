@@ -189,6 +189,7 @@ The procedures are skills in `.claude/skills/`; agents that do not load skills r
 | Environment | What it gives you | Skill |
 |---|---|---|
 | `lab/gnome-vm/` | A Fedora 44 VM with a headless GNOME 50 session, PipeWire, the portals and the keyring, that you can drive and screenshot | `lab-desktop-vm` |
+| `lab/kde-vm/` | A Fedora Kinoite VM with a headless KDE Plasma 6 session, its notifications and system tray, the portals with KDE's backend, Homebrew and Flathub, that you can drive and screenshot | `lab-kde-vm` |
 | `lab/nextcloud-server/` | A disposable Nextcloud with Talk, Postgres, Redis and coturn, seeded users, conversations and messages, with internal signaling or (`--hpb`) the High Performance Backend, a headless browser peer for calls, reached from this host through a tunnel | `lab-nextcloud-server` |
 
 Rules:

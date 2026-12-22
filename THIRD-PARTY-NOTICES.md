@@ -12,3 +12,9 @@ in the launcher entry (`linux/vox-linux/src/app_icon.rs`), the Preferences windo
 (`linux/vox-nubis/src/preferences.rs`) and the top bar icon (`linux/vox-linux/src/tray.rs`) are adapted from
 [Verso](https://github.com/jakobhviid/verso), by the same author, under the MIT license (the same as this
 project's, [LICENSE](LICENSE)).
+
+## Immich Mount
+
+The KDE lab VM's accessibility driver and input tool (`lab/kde-vm/act.py`, `lab/kde-vm/input.py`) and parts of its
+session script are adapted from [Immich Mount](https://github.com/jakobhviid/immich-mount)'s Plasma lab VM, by the
+same author, under the MIT license (the same as this project's, [LICENSE](LICENSE)).

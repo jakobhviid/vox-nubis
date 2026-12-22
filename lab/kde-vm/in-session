@@ -1,0 +1,24 @@
+#!/bin/bash
+# In-VM helper for the KDE VM (pushed to /usr/local/bin/in-session by up.sh). Run as root.
+#
+#   in-session <cmd …>      run <cmd> as tester, in the foreground, with the session's bus and display
+#   in-session -d <cmd …>   start <cmd> detached as a transient systemd --user unit, so it outlives the `incus exec`
+#                           that started it and has the user manager's environment, as an app a login started
+set -euo pipefail
+user=tester
+uid=$(id -u "$user")
+export XDG_RUNTIME_DIR=/run/user/$uid
+export DBUS_SESSION_BUS_ADDRESS=unix:path=$XDG_RUNTIME_DIR/bus  # the linger user bus
+export WAYLAND_DISPLAY=wayland-0                                 # made by kwin_wayland
+export XDG_SESSION_TYPE=wayland
+export XDG_CURRENT_DESKTOP=KDE
+# Kinoite's homes are under /var/home.
+HOME=$(getent passwd "$user" | cut -d: -f6)
+export HOME
+cd "$HOME"
+if [ "${1:-}" = -d ]; then
+  shift
+  # A shell wrapper expands ~ and $HOME in the arguments.
+  exec runuser -u "$user" -- systemd-run --user --collect --quiet -- bash -c 'exec "$@"' _ "$@"
+fi
+exec runuser -u "$user" -- "$@"
