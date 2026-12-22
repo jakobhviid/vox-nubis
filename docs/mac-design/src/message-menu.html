@@ -1,0 +1,71 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><link rel="stylesheet" href="mac.css">
+<style>
+  .win { left: 20px; top: 20px; width: 900px; height: 600px; }
+  .toolbar { height: 60px; display: flex; align-items: center; padding: 0 14px 0 18px; gap: 10px; }
+  .title { flex: 1; } .title .t { font-size: 15px; font-weight: 700; } .title .s { font-size: 11.5px; color: var(--text2); }
+  .timeline { position: absolute; left: 0; right: 0; top: 60px; bottom: 62px; padding: 0 22px 0 18px; display: flex; flex-direction: column; justify-content: flex-end; }
+  .composer { position: absolute; left: 0; right: 0; bottom: 0; display: flex; gap: 8px; padding: 10px 16px 14px; align-items: center; }
+  .round { width: 34px; height: 34px; border-radius: 17px; display: inline-flex; align-items: center; justify-content: center; background: var(--glass); border: 0.5px solid var(--glass-line); box-shadow: var(--glass-shadow); color: var(--text2); }
+  .round .i { width: 18px; height: 18px; }
+  .field { flex: 1; height: 34px; border-radius: 17px; background: var(--window); box-shadow: inset 0 0 0 0.5px var(--glass-line); display: flex; align-items: center; padding: 0 8px 0 14px; color: var(--text3); font-size: 13.5px; }
+  .target { box-shadow: 0 0 0 2.5px var(--accent); }
+  .hover { position: absolute; display: flex; gap: 0; }
+  .pointer { position: absolute; width: 0; height: 0; }
+</style></head>
+<body class="light">
+<div class="window win">
+  <div class="lights off" style="left: 20px; top: 24px;"><b></b><b></b><b></b></div>
+  <div class="toolbar" style="padding-left: 96px">
+    <div class="title"><div class="t">Design review</div><div class="s">5 people · 2 online</div></div>
+    <div class="capsule"><span class="btn"><i class="i" data-i="threads"></i></span></div>
+    <div class="capsule"><span class="btn"><i class="i" data-i="phone"></i></span><span class="btn"><i class="i" data-i="video"></i></span></div>
+    <div class="capsule"><span class="btn"><i class="i" data-i="inspector"></i></span><span class="btn"><i class="i" data-i="ellipsis"></i></span></div>
+  </div>
+  <div class="timeline">
+    <div class="msg own"><div class="col"><div class="bubble">Looks great. Can we try the archived section collapsed by default?<div class="foot">10:14 <i class="i" data-i="checks"></i></div></div></div></div>
+    <div class="newline">New Messages</div>
+    <div class="author" style="margin-left:56px">Leon Hartmann</div>
+    <div class="msg"><span style="width:36px"></span><div class="col"><div class="bubble">Sure, I'll mock it up after lunch. Here is the one from last week to compare.<div class="foot">14:20</div></div></div></div>
+    <div class="msg" style="position:relative"><span class="avatar" style="width:36px;height:36px;background:#2b8a3e">LH</span><div class="col"><div class="card filecard target">
+      <span style="width:30px;height:38px;border-radius:4px;background:#e5383b;color:#fff;font-size:9px;font-weight:700;display:flex;align-items:flex-end;justify-content:center;padding-bottom:4px">PDF</span>
+      <div style="flex:1"><div style="font-weight:600">sidebar-v3.pdf</div><div style="font-size:11.5px;color:var(--text2)">2.4 MB · 14:21</div></div></div></div>
+    </div>
+    <div class="sys"><i class="i" data-i="phone"></i>Carol started a call · 14:30</div>
+    <div class="msg"><span class="avatar" style="width:36px;height:36px;background:#b5568f">CW</span><div class="col"><div class="bubble"><span class="mention me">@Jakob</span> joining?<div class="foot">14:32</div></div></div></div>
+    <div style="height:18px"></div>
+  </div>
+  <div class="composer">
+    <span class="round"><i class="i" data-i="plus"></i></span>
+    <div class="field">Message Design review<i class="i" data-i="smile" style="margin-left:auto;width:19px;height:19px;color:var(--text2)"></i></div>
+    <i class="i" data-i="send" style="width:30px;height:30px;color:var(--text3);opacity:.55"></i>
+  </div>
+</div>
+
+<div class="menu" style="left: 318px; top: 136px; width: 300px;">
+  <div class="it"><i class="i" data-i="reply"></i>Reply<span class="k">⌘R</span></div>
+  <div class="it"><i class="i" data-i="threads"></i>Reply in Thread<span class="k">⇧⌘R</span></div>
+  <div class="it"><i class="i" data-i="forward"></i>Forward…<span class="k">⇧⌘F</span></div>
+  <div class="hr"></div>
+  <div class="it"><i class="i" data-i="smileplus"></i>Add Reaction…<span class="k">⌘T</span></div>
+  <div class="hr"></div>
+  <div class="it"><i class="i" data-i="eye"></i>Quick Look “sidebar-v3.pdf”<span class="k">⌘Y</span></div>
+  <div class="it"><i class="i" data-i="apps"></i>Open With<i class="i sub" data-i="chevright"></i></div>
+  <div class="it"><i class="i" data-i="save"></i>Save “sidebar-v3.pdf” As…<span class="k">⇧⌘S</span></div>
+  <div class="it"><i class="i" data-i="share"></i>Share<i class="i sub" data-i="chevright"></i></div>
+  <div class="hr"></div>
+  <div class="it"><i class="i" data-i="copy"></i>Copy<span class="k">⌘C</span></div>
+  <div class="it"><i class="i" data-i="link"></i>Copy Link to Message<span class="k">⌥⌘C</span></div>
+  <div class="it"><i class="i" data-i="globe"></i>Open in Browser</div>
+  <div class="hr"></div>
+  <div class="it"><i class="i" data-i="pin"></i>Pin for Everyone<span class="k">⌥⌘P</span></div>
+  <div class="it"><i class="i" data-i="unread"></i>Mark Unread from Here<span class="k">⌥⇧⌘U</span></div>
+  <div class="it hl"><i class="i" data-i="clock"></i>Remind Me<i class="i sub" data-i="chevright"></i></div>
+</div>
+<div class="menu" style="left: 612px; top: 498px; width: 210px;">
+  <div class="it">In an Hour</div>
+  <div class="it">Tomorrow at 9:00</div>
+  <div class="it">Next Monday at 9:00</div>
+</div>
+<script src="icons.js"></script>
+</body></html>

@@ -198,13 +198,55 @@ From inside out:
 
 ## M3. Chat on the Mac
 
-Not started. Bring Verso's Mac setup over: the uniffi bridge (`vox-bridge`), the XcodeGen project, the Dev build,
-the `mac-dev` and `mac-test-vm` skills, and CI's macOS job; then the same chat as M2, in SwiftUI, with
-AVFoundation and ScreenCaptureKit for calls. Its Settings has Linux's pages, App Icon among them (a drawing for the
-light appearance and one for the dark, for the Dock and the app switcher while it runs, as Verso's Mac does), once the Mac's icons are drawn. Its release joins Linux's as Verso's does (ARCHITECTURE.md,
-"Releases"): the signed and notarized disk image built in the release workflow and attached to the draft before
-`publish`, an `on_macos` part in both casks that `ci/release.sh publish` moves, and a macOS section in the release's
-notes (`ci/release-notes.sh --platform mac`).
+Not started. The design is `docs/mac-design.md` (first draft, December 2026, under review; its open questions are
+to be settled before the steps they touch). The steps, in order; each is checked on the macOS test VM against the lab
+server before the next:
+
+1. **Verso's Mac setup brought over:** the uniffi bridge (`shared/vox-bridge`, built by `mac/build-rust.sh` into
+   `mac/build/`), the XcodeGen project (`mac/project.yml`; the app, its `VoxCore` module and its checks), the Dev build
+   (`dev.hviid.VoxNubis.Dev`, signed in from launch arguments for scripts), the `mac-dev` and `mac-test-vm` skills, and
+   CI's macOS job. Sandboxed from the start, with the entitlements the design lists.
+2. **The core made ready for a second app** (the design, "What the Mac needs from the core"): the account's running
+   logic moved from `linux/vox-nubis/src/window.rs` into `vox-core` (refreshes, the connection, Client Push, which
+   notifications alert and which calls ring, the status heartbeat, unconfirmed leaves, changes made here), Linux moved
+   onto it first; the credential store, paths, network and picture decoding as platform traits; the outbox's files as
+   platform references (security-scoped bookmarks on the Mac).
+3. **Sign-in and the account:** Login Flow v2 in the default browser, the Keychain, the certificate sheet, sign out.
+4. **The main window and the sidebar:** the split view, the toolbar, the conversation list (sections, Archived folded,
+   badges, sorting with Manual by dragging, the row menu, swipes), the sidebar's search with message results, the
+   account foot, the connection banner, conversation windows.
+5. **The timeline** on `NSTableView` (after a short spike with SwiftUI's scroll APIs): bubbles, Markdown, pictures,
+   files with Quick Look and drags out, link cards, reactions, system messages, threads in place, the pin bar, "New
+   Messages", the jump button, the read marker, typing, going to an older message and the gap.
+6. **The composer** on `NSTextView`: replies, edits, mentions as tokens, the Character Viewer, attachments, the paste
+   shelf, drag and drop, Send Later, drafts and the outbox's states.
+7. **The menu bar,** every menu and key of the design, the message menu, the hover bar, Undo for what Linux undoes in
+   a toast, Find in Conversation.
+8. **The rest of M2's chat:** the details inspector (Info, People, Shared) with moderation and conversation settings,
+   New Conversation and the people picker, Forward, polls, Scheduled Messages, the thread pane, breakout rooms.
+9. **The Mac's app icons** drawn on Apple's grid (Day and Night, an Icon Composer document with its light and dark
+   looks, a Dev variant), then **Settings:** the six tabs, App Icon among them.
+10. **Running in the background:** closing the last window, Stay in the Dock without a Window, the menu bar item and
+    its badges, the Dock badge, Open at Login with its helper, state restoration.
+11. **Notifications:** communication notifications with Reply and Mark as Read, withdrawing, time-sensitive for
+    important conversations, missed calls, sounds with the Focus.
+12. **Calls on the Mac:** `vox-call`'s platform edges (audio frames, video frames, the codec factory with VideoToolbox
+    and libvpx, the Mac's probe), Core Audio with voice processing, the camera with Continuity Camera, the call window
+    with M4's layouts, the incoming call panel, the call bar, ScreenCaptureKit's picker, the system's video effects,
+    the mini window.
+13. **What the Mac adds:** the share extension, Spotlight's conversations, Handoff's link, Translate, drops on the Dock
+    icon. App Intents with the Focus filter, and widgets, after the first release.
+14. **Accessibility,** heard with VoiceOver and driven with Full Keyboard Access on the VM, with Reduce Motion, Increase
+    Contrast and Reduce Transparency on.
+15. **The release,** joining Linux's as Verso's does (ARCHITECTURE.md, "Releases"): the signed and notarized disk image
+    built in the release workflow and attached to the draft before `publish`, Sparkle's feed, an `on_macos` part in
+    both casks that `ci/release.sh publish` moves, and a macOS section in the release's notes
+    (`ci/release-notes.sh --platform mac`).
+
+Still open from the design's draft: everything it marks unverified, to be checked on the macOS test VM (it was off
+while the draft was written): CallKit's absence for native Mac apps in practice, a panel over full-screen apps, the
+screen picker without the Screen Recording permission, whether a launch at login can be told apart, the Dock badge and
+the system's Badges switch, `inspector` at narrow widths, and how Messages, FaceTime and Mail look on macOS 27.
 
 ## M4. Calls
 

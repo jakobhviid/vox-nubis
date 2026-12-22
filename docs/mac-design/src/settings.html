@@ -1,0 +1,75 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><link rel="stylesheet" href="mac.css">
+<style>
+  .win { left: 20px; top: 20px; width: 640px; bottom: 20px; display: flex; flex-direction: column; }
+  .head { flex: none; padding-top: 12px; text-align: center; }
+  .head .t { font-size: 13px; font-weight: 700; }
+  .tabs { display: flex; justify-content: center; gap: 2px; margin: 8px 0 12px; }
+  .tab { width: 82px; height: 52px; border-radius: 12px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; font-size: 11px; color: var(--text2); }
+  .tab .i { width: 22px; height: 22px; }
+  .tab.on { background: var(--field); color: var(--accent); }
+  .tab.on span { color: var(--text); }
+  .content { flex: 1; padding-top: 16px; overflow: hidden; }
+  .icons { display: flex; gap: 10px; }
+  .ic { display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 11px; color: var(--text2); width: 64px; }
+  .ic .ring { width: 56px; height: 56px; border-radius: 15px; display: flex; align-items: center; justify-content: center; }
+  .ic.on .ring { box-shadow: 0 0 0 2.5px var(--accent); }
+  .ic.on { color: var(--text); }
+  .ic img { width: 52px; height: 52px; filter: drop-shadow(0 1px 2px rgba(0,0,0,.28)); }
+</style></head>
+<body class="light">
+<div class="window win form">
+  <div class="lights" style="left: 20px; top: 18px;"><b></b><b></b><b></b></div>
+  <div class="head"><div class="t" id="title">General</div>
+    <div class="tabs">
+      <div class="tab" data-t="general"><i class="i" data-i="gear"></i><span>General</span></div>
+      <div class="tab" data-t="account"><i class="i" data-i="person"></i><span>Account</span></div>
+      <div class="tab" data-t="notifications"><i class="i" data-i="bell"></i><span>Notifications</span></div>
+      <div class="tab" data-t="calls"><i class="i" data-i="phone"></i><span>Calls</span></div>
+      <div class="tab" data-t="appearance"><i class="i" data-i="palette"></i><span>Appearance</span></div>
+      <div class="tab" data-t="privacy"><i class="i" data-i="hand"></i><span>Privacy</span></div>
+    </div>
+  </div>
+  <div class="content" id="general">
+    <div class="boxhead">Background</div>
+    <div class="box">
+      <div class="frow"><div class="lbl"><div class="t">Open at Login</div><div class="d">Vox Nubis starts with your Mac, without a window, so messages and calls reach you.</div></div><span class="switch on"></span></div>
+      <div class="frow"><div class="lbl"><div class="t">Stay in the Dock without a Window</div><div class="d">Off, Vox Nubis leaves the Dock when its last window closes and stays in the menu bar.</div></div><span class="switch on"></span></div>
+    </div>
+    <div class="boxhead">Messages</div>
+    <div class="box">
+      <div class="frow"><div class="lbl"><div class="t">Send Pictures Smaller</div><div class="d">Pictures over 1600 pixels are scaled down, and HEIC is sent as JPEG.</div></div><span class="switch on"></span></div>
+      <div class="frow"><div class="lbl"><div class="t">Look Up Link Previews Here</div><div class="d">Where the server has no preview, this Mac reads the page itself, without your account.</div></div><span class="switch"></span></div>
+    </div>
+    <div class="boxhead">Archived Conversations</div>
+    <div class="box">
+      <div class="frow"><div class="lbl"><div class="t">Unarchive on New Messages</div><div class="d">Your setting in Talk, the same on every device.</div></div><span class="popup">All Messages<i class="i" data-i="updown"></i></span></div>
+      <div class="frow"><div class="lbl"><div class="t">Count Every Unread Conversation</div><div class="d">Off, the Archived badge counts only mentions, one-to-ones and calls.</div></div><span class="switch"></span></div>
+    </div>
+  </div>
+  <div class="content" id="appearance" style="display:none">
+    <div class="boxhead">App Icon</div>
+    <div class="box">
+      <div class="frow" style="padding:12px 14px"><div class="lbl"><div class="t">Light Mode</div></div>
+        <div class="icons"><div class="ic on"><span class="ring"><img src="ICONS/dev.hviid.VoxNubis.svg"></span>Day</div><div class="ic"><span class="ring"><img src="ICONS/dev.hviid.VoxNubis-night.svg"></span>Night</div></div></div>
+      <div class="frow" style="padding:12px 14px"><div class="lbl"><div class="t">Dark Mode</div></div>
+        <div class="icons"><div class="ic"><span class="ring"><img src="ICONS/dev.hviid.VoxNubis.svg"></span>Day</div><div class="ic on"><span class="ring"><img src="ICONS/dev.hviid.VoxNubis-night.svg"></span>Night</div></div></div>
+    </div>
+    <div class="boxfoot" style="margin-top:-10px">The Dock and the app switcher show them while Vox Nubis runs, as the Mac is in light or dark mode. Finder and Launchpad keep the icon of the Mac's own appearance.</div>
+    <div class="boxhead">Menu Bar Icon</div>
+    <div class="box">
+      <div class="frow"><div class="lbl"><div class="t">Show in Menu Bar</div><div class="d">A call ringing, a call you are in and unread messages at a glance, with a menu to answer.</div></div><span class="switch on"></span></div>
+      <div class="frow"><div class="lbl"><div class="t">Show in Color</div><div class="d">The blue cloud, rather than the menu bar's own black or white.</div></div><span class="switch"></span></div>
+    </div>
+  </div>
+</div>
+<script src="icons.js"></script>
+<script>
+  const page = location.search.slice(1) || 'general';
+  const base = location.pathname.replace(/docs\/mac-design\/src\/settings\.html$/, '') + 'linux/packaging/icons/';
+  for (const img of document.querySelectorAll('img')) img.src = img.getAttribute('src').replace('ICONS/', 'file://' + base);
+  for (const t of document.querySelectorAll('.tab')) if (t.dataset.t === page) t.classList.add('on');
+  for (const c of document.querySelectorAll('.content')) c.style.display = c.id === page ? 'block' : 'none';
+  document.getElementById('title').textContent = page[0].toUpperCase() + page.slice(1);
+</script>
+</body></html>

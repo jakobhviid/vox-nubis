@@ -1,0 +1,49 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><link rel="stylesheet" href="mac.css">
+<style>
+  .mbar { position: absolute; left: 0; right: 0; top: 0; height: 30px; display: flex; align-items: center; padding: 0 10px; gap: 2px; font-size: 13px; color: #1d1d1f; background: rgba(255,255,255,0.32); backdrop-filter: blur(20px); }
+  .mbar .m { padding: 3px 9px; border-radius: 6px; }
+  .mbar .m.app { font-weight: 700; }
+  .mbar .r { margin-left: auto; display: flex; align-items: center; gap: 4px; }
+  .mbar .r .s { padding: 3px 7px; border-radius: 6px; display: flex; align-items: center; }
+  .mbar .r .s.on { background: rgba(0,0,0,0.12); }
+  .mbar .i { width: 17px; height: 17px; }
+  .mbar img { width: 18px; height: 18px; filter: brightness(0); }
+  .menu .it .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+</style></head>
+<body class="light">
+<div class="mbar">
+  <span class="m app">Vox Nubis</span><span class="m">File</span><span class="m">Edit</span><span class="m">Format</span><span class="m">View</span><span class="m">Conversation</span><span class="m">Message</span><span class="m">Call</span><span class="m">Window</span><span class="m">Help</span>
+  <span class="r">
+    <span class="s on"><img id="cloud" src=""></span>
+    <span class="s"><i class="i" data-i="wifi"></i></span>
+    <span class="s"><i class="i" data-i="battery" style="width:24px"></i></span>
+    <span class="s" style="font-variant-numeric: tabular-nums">Tue 22 Dec&nbsp;&nbsp;14:41</span>
+  </span>
+</div>
+<div class="menu" style="left: 560px; top: 34px; width: 268px;">
+  <div class="head">Call: Design review · 12:04</div>
+  <div class="it"><span class="tick"></span>Show Call</div>
+  <div class="it"><span class="tick"></span>Mute<span class="k">⇧⌘M</span></div>
+  <div class="it"><span class="tick"></span>Leave Call<span class="k">⇧⌘H</span></div>
+  <div class="hr"></div>
+  <div class="it"><span class="tick"></span>Open Vox Nubis</div>
+  <div class="it"><span class="tick"></span>New Messages in 3 Conversations</div>
+  <div class="hr"></div>
+  <div class="head">Status</div>
+  <div class="it hl"><span class="tick"><i class="i" data-i="check" style="width:13px;height:13px;color:#fff"></i></span><span class="dot" style="background:#30b350"></span>Online</div>
+  <div class="it"><span class="tick"></span><span class="dot" style="background:#e5a92a"></span>Away</div>
+  <div class="it"><span class="tick"></span><span class="dot" style="background:#e5383b"></span>Busy</div>
+  <div class="it"><span class="tick"></span><span class="dot" style="background:#e5383b;box-shadow:inset 0 0 0 2.5px #e5383b, inset 0 0 0 4px #fff"></span>Do Not Disturb</div>
+  <div class="it"><span class="tick"></span><span class="dot" style="border:1.5px solid #8e8e93"></span>Invisible</div>
+  <div class="it"><span class="tick"></span>Set Status Message…</div>
+  <div class="hr"></div>
+  <div class="it"><span class="tick"></span>Settings…<span class="k">⌘,</span></div>
+  <div class="it"><span class="tick"></span>Quit Vox Nubis<span class="k">⌘Q</span></div>
+</div>
+<script src="icons.js"></script>
+<script>
+  const base = location.pathname.replace(/docs\/mac-design\/src\/menu-bar-extra\.html$/, '') + 'linux/packaging/icons/';
+  document.getElementById('cloud').src = 'file://' + base + 'dev.hviid.VoxNubis-call-symbolic.svg';
+</script>
+</body></html>

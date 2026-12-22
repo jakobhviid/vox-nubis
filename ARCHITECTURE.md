@@ -1163,7 +1163,8 @@ forbid AI tools for it (ROADMAP.md, "First release").
 
 To come (ROADMAP.md, M3), the way Verso's Mac app is built: SwiftUI and AppKit, an XcodeGen project, the core
 through a uniffi bridge (`vox-bridge`) built by a script into `mac/build/`, and a Dev build with an identity of its
-own (`dev.hviid.VoxNubis.Dev`) so it runs beside a release.
+own (`dev.hviid.VoxNubis.Dev`) so it runs beside a release. Its design, with what it needs from the core, is
+`docs/mac-design.md`.
 
 ## Across the platforms
 
