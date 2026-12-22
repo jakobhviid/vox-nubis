@@ -41,6 +41,26 @@ wait_for "$P" "$VM" "org.gnome.Shell on the session bus" /usr/local/bin/in-sessi
 is systemctl --user set-environment WAYLAND_DISPLAY=wayland-0 XDG_SESSION_TYPE=wayland \
   XDG_SESSION_CLASS=user XDG_CURRENT_DESKTOP=GNOME
 
+# The portals (xdg-desktop-portal, its GNOME and GTK backends, the document portal) are Requisite= and PartOf=
+# graphical-session.target, which only a real login's gnome-session brings up: the target refuses a manual start
+# and stops when nothing needs it. A target of the lab's own binds it, so the portals start on demand as after a
+# login (the light and dark style, the Background, Camera, Documents and file chooser portals, a Flatpak's Secret
+# portal). Restarting the shell restarts the portals already running, so they reach the new display.
+step "the graphical session's target, for the portals"
+inc exec --project "$P" "$VM" -- sh -c 'mkdir -p /etc/systemd/user && cat > /etc/systemd/user/lab-session.target' <<'EOF'
+[Unit]
+Description=The lab's headless GNOME session (lab/gnome-vm/session.sh)
+BindsTo=graphical-session.target
+Before=graphical-session.target
+EOF
+is systemctl --user daemon-reload
+is systemctl --user start lab-session.target
+is systemctl --user try-restart xdg-desktop-portal.service xdg-desktop-portal-gnome.service \
+  xdg-desktop-portal-gtk.service xdg-document-portal.service
+wait_for "$P" "$VM" "xdg-desktop-portal on the session bus" /usr/local/bin/in-session \
+  gdbus call --session --dest org.freedesktop.portal.Desktop --object-path /org/freedesktop/portal/desktop \
+  --method org.freedesktop.DBus.Properties.Get org.freedesktop.portal.Settings version
+
 # GNOME starts in the overview; leave it so windows are visible. Eval is only
 # allowed with --unsafe-mode.
 out=$(is gdbus call --session --dest org.gnome.Shell --object-path /org/gnome/Shell \

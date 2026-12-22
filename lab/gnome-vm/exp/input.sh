@@ -8,6 +8,7 @@
 #   input.sh repeat <keysym-name> <count> <ms>   one key pressed and released <count> times, <ms> apart (a held key)
 #   input.sh type <text>         type ASCII text (letters, digits, space, . _ - @ : /)
 #   input.sh key <keysym-name>   one key, e.g. Return, Escape, BackSpace
+#   input.sh combo <modifier> <keysym-name>   a key with a modifier held, e.g. combo Control_L v
 #   input.sh scroll <x> <y> <steps> <dy> <ms>   a touchpad scroll, as below
 #   input.sh swipe <x> <y> <steps> <dx> <ms>    the same sideways (negative dx moves the content right)
 #
@@ -31,6 +32,11 @@ key() {
   ev "global._labKeyboard.notify_keyval(Clutter.CURRENT_TIME, Clutter.KEY_$1, Clutter.KeyState.RELEASED)"
 }
 case ${1:?click|type|key} in
+combo)
+  ev "global._labKeyboard.notify_keyval(Clutter.CURRENT_TIME, Clutter.KEY_$2, Clutter.KeyState.PRESSED)"
+  key "$3"
+  ev "global._labKeyboard.notify_keyval(Clutter.CURRENT_TIME, Clutter.KEY_$2, Clutter.KeyState.RELEASED)"
+  ;;
 click)
   ev "global._labPointer.notify_absolute_motion(Clutter.CURRENT_TIME, $2, $3)"
   ev "global._labPointer.notify_button(Clutter.CURRENT_TIME, Clutter.BUTTON_PRIMARY, Clutter.ButtonState.PRESSED)"
