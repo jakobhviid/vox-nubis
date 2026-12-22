@@ -490,7 +490,13 @@ impl Timeline {
         match message.change() {
             Some(Change::Replace(parent)) => {
                 if let Some(existing) = self.messages.get_mut(&parent.id).filter(|_| !keep.contains(&parent.id)) {
+                    // Talk sends the changed message without a parent of its own, so a reply that is edited or
+                    // reacted to keeps the quote it had.
+                    let quoted = existing.parent.take();
                     *existing = parent.clone();
+                    if existing.parent.is_none() {
+                        existing.parent = quoted;
+                    }
                     applied.changed.push(parent.id);
                 }
                 if message.system_message == "thread_renamed" {
@@ -1190,6 +1196,47 @@ pub(crate) mod tests {
         assert_eq!(timeline.newest_seen(), Some(51));
         // A change to a message not loaded is ignored, not shown.
         assert!(timeline.apply_new(page(vec![system(52, "reaction", Some(message(5, "old")))], None)).is_empty());
+    }
+
+    #[test]
+    fn a_reply_keeps_its_quote_when_it_changes() {
+        // A reply from Talk Desktop and the reaction to it, as Talk 25.0.10 sent them (trimmed): the reaction's
+        // parent is the reply without its own parent.
+        let reply: Message = serde_json::from_value(serde_json::json!({
+            "id": 1860, "token": "ksmt6bu9", "actorType": "users", "actorId": "bob", "actorDisplayName": "Bob",
+            "timestamp": 1_798_018_380, "message": "Talk Desktop replies to your Vox heading.", "messageParameters": [],
+            "systemMessage": "", "messageType": "comment", "isReplyable": true, "markdown": true,
+            "parent": {
+                "id": 1844, "token": "ksmt6bu9", "actorType": "users", "actorId": "alice", "actorDisplayName": "Alice",
+                "timestamp": 1_798_018_120, "message": "# Heading edited in Vox", "messageParameters": [],
+                "systemMessage": "", "messageType": "comment", "isReplyable": true, "markdown": true
+            }
+        }))
+        .unwrap();
+        let reaction: Message = serde_json::from_value(serde_json::json!({
+            "id": 1861, "token": "ksmt6bu9", "actorType": "users", "actorId": "alice", "actorDisplayName": "Alice",
+            "timestamp": 1_798_018_400, "message": "👍", "messageParameters": [], "systemMessage": "reaction",
+            "messageType": "system", "isReplyable": false, "markdown": false,
+            "parent": {
+                "id": 1860, "token": "ksmt6bu9", "actorType": "users", "actorId": "bob", "actorDisplayName": "Bob",
+                "timestamp": 1_798_018_380, "message": "Talk Desktop replies to your Vox heading.",
+                "messageParameters": [], "systemMessage": "", "messageType": "comment", "isReplyable": true,
+                "reactions": {"👍": 1}, "markdown": true, "reactionsSelf": ["👍"]
+            }
+        }))
+        .unwrap();
+        let mut timeline = Timeline::new();
+        timeline.apply_new(page(vec![reply], None));
+        let applied = timeline.apply_new(page(vec![reaction], None));
+        assert_eq!(applied.changed, vec![1860]);
+        let shown = timeline.message(1860).unwrap();
+        assert_eq!(shown.reactions.get("👍"), Some(&1));
+        assert_eq!(shown.parent.as_ref().map(talk_api::chat::Parent::id), Some(1844), "the quote stays");
+        // A change that does carry a parent takes it.
+        let mut edited = message(1860, "edited");
+        edited.parent = Some(talk_api::chat::Parent::Deleted { id: 1844, deleted: true });
+        timeline.apply_new(page(vec![system(1862, "message_edited", Some(edited))], None));
+        assert!(matches!(timeline.message(1860).unwrap().parent, Some(talk_api::chat::Parent::Deleted { id: 1844, .. })));
     }
 
     #[test]
