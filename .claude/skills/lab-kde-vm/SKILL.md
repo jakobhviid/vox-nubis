@@ -62,7 +62,9 @@ foreground, not with `-d`: `run-in-session.sh sh -c '. ~/.lab-signin.env; export
 VOX_NUBIS_APP_PASSWORD; VOX_NUBIS_CREDENTIAL_FILE=$HOME/.vox-credential timeout 20 <vox-nubis>'`. It keeps the
 credential in that file; then `run-in-session.sh systemctl --user set-environment
 VOX_NUBIS_CREDENTIAL_FILE=/var/home/tester/.vox-credential`, and later starts (`-d`, autostart) find it. The Flatpak
-keeps its credential through the Secret portal in KWallet instead.
+signs in the same way (`flatpak run` passes the three variables into the sandbox; run it in the background of that
+`sh -c` with `timeout 45`, as KWallet's first dialog has to be answered meanwhile), and keeps its credential through
+the Secret portal in KWallet (Traps).
 
 ## Driving Plasma
 
@@ -103,6 +105,17 @@ keeps its credential through the Secret portal in KWallet instead.
   item's `IconThemePath` with the palette it had when the icon was first loaded, so a switch to Breeze Dark leaves it
   dark on the dark panel until the session restarts (`session.sh`). Check the tray in a session started in the style
   you want to see.
+- **The credential file's variable reaches a Flatpak too:** `flatpak run` passes the user manager's environment
+  into the sandbox, where `/var/home/tester/.vox-credential` cannot be read, so a Flatpak started with `-d` shows the
+  sign-in page. `run-in-session.sh systemctl --user unset-environment VOX_NUBIS_CREDENTIAL_FILE` before the Flatpak,
+  and set it again for the cask.
+- **KWallet asks to make a wallet** the first time the Flatpak keeps its credential (no login made one): pick
+  Blowfish, Finish, and give it a password twice (`input.py type`, `Tab`, `type`, then OK). The Secret portal waits
+  for it.
+- **The Flatpak's notifications do not pass `org.freedesktop.Notifications`:** Plasma's portal backend
+  (`plasmanotify`) is plasmashell itself, so watch `interface=org.freedesktop.impl.portal.Notification` instead. Its
+  popups hide after a few seconds even for a ringing call: take the screenshot at once, or open the history (the
+  bell in the tray).
 - **The portals cannot name an app started with `run-in-session.sh -d`** (its unit is `run-*.service`, not
   `app-<id>@*.service`): the ScreenCast dialog then asks for "an unidentifiable application". Start it from the
   launcher as a person would (click the launcher at 34,869, `input.py type vox`, `input.py key Return`): Plasma runs it

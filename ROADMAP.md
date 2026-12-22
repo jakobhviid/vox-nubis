@@ -81,14 +81,20 @@ Still open:
   - The top bar icon and its menu are in English only, with the rest of the app (ARCHITECTURE.md, "Translations").
   - The Mac's menu bar item and running with no window (M3; PRINCIPLES.md, 12).
 - **KDE Plasma and Fedora's KDE editions** (the maintainer, 2026-12-22: there are KDE users, on Fedora KDE and
-  Kinoite among them). Checked from the Homebrew cask on Fedora Kinoite 45 (Plasma 6.8) in `lab/kde-vm/`:
-  notifications and their buttons with the window open and closed, the ringtone, the tray icon and its menu,
-  closing into the background, Start at Login, the dark style, the launcher and task manager, file choosers and drag
-  and drop with Dolphin, the clock format. Left:
-  - The Flatpak on Plasma: notifications through the portal (Plasma's own backend), the Background portal
-    (xdg-desktop-portal-kde), the Secret portal (KWallet), the tray, the sounds, the clock through
-    xdg-desktop-portal-gtk (which gives GSettings' translated default, so Canadian English shows 24 hours where
-    Plasma shows 12), the camera through the Camera portal.
+  Kinoite among them). Checked from the Homebrew cask on Fedora Kinoite 45 (Plasma 6.8) in `lab/kde-vm/`, and in
+  part from the Flatpak: notifications and their buttons with the window open and closed, the ringtone, the tray
+  icon and its menu, closing into the background, Start at Login, the dark style, the launcher and task manager,
+  file choosers and drag and drop with Dolphin, the clock format. Left:
+  - **In the Flatpak, a ringing call's popup hides after a few seconds** while the ring goes on for 45: Plasma's
+    notification portal (`plasmanotify` in plasmashell) shows an `urgent` notification as a normal one, with a
+    timeout and no critical stripe; it stays in the notification history with its buttons, which work. Outside a
+    sandbox it is critical and stays. Options: tell KDE; or, on Plasma in the sandbox, GLib's freedesktop.org
+    backend (`GNOTIFICATION_BACKEND=freedesktop`, with `--talk-name=org.freedesktop.Notifications` and the picture
+    as a file under `~/.var/app`), a sandbox hole to decide on. Checked in the Flatpak otherwise: the Secret portal
+    through KWallet (the sign-in survives a restart), running with the window closed, the tray icon, the ring, Answer
+    and Decline, the clock (12-hour in American English, through xdg-desktop-portal-gtk, which gives GSettings'
+    translated default, so Canadian English shows 24 hours where Plasma shows 12). Not checked there: Start at Login
+    through the Background portal, the camera through the Camera portal, file choosers.
   - Screen sharing's frames: Plasma's ScreenCast portal names the app, offers screens and windows, and the app
     links KWin's stream, but the lab's headless KWin gives no frames (its virtual output cannot allocate buffers
     there), so what a peer sees is not checked. The camera outside the sandbox is not checked on Plasma either.

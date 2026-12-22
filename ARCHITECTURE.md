@@ -1168,10 +1168,12 @@ forbid AI tools for it (ROADMAP.md, "First release").
 
 - **The keyring:** `oo7` sees the sandbox and keeps the credential in a keyring file of the app's own
   (`~/.var/app/dev.hviid.VoxNubis/data/keyrings/default.keyring`), encrypted with a secret the Secret portal hands out
-  (on GNOME, GNOME Keyring's). So no `--talk-name=org.freedesktop.secrets`: the host's Secret Service is out of
+  (on GNOME, GNOME Keyring's; on KDE Plasma, KWallet's, which asks to make a wallet the first time where no login
+  made one). So no `--talk-name=org.freedesktop.secrets`: the host's Secret Service is out of
   sight, and a Flatpak signs in afresh. A desktop without the Secret portal cannot keep the sign-in.
 - **Notifications:** `GNotification` goes through the Notification portal in a sandbox by itself, under the app's
-  ID, so no `--talk-name=org.freedesktop.Notifications`.
+  ID, so no `--talk-name=org.freedesktop.Notifications`. KDE Plasma's portal (6.8) shows an urgent one as a normal
+  popup that hides after a few seconds, into its notification history with its buttons (ROADMAP.md).
 - **Files:** no home access. Attach File and a conversation's picture come through the file chooser portal, Save
   As goes out through it, and a dropped file through the document portal.
 - **Links and signing in:** the browser opens through the OpenURI portal (`g_app_info_launch_default_for_uri`).
