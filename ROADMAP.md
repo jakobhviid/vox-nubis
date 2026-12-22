@@ -64,21 +64,20 @@ Still open:
   or dismissed elsewhere is withdrawn from the desktop (SPEC.md, "Notifications"): Client Push already says when to
   fetch it.
 - Editing a scheduled message.
-- In the call window: the Camera portal, without which the Flatpak has no camera (ARCHITECTURE.md, "Vox Nubis as a
-  Flatpak").
-- Certificates: asking about an untrusted certificate of the HPB or Client Push when they run on another host than
-  the server (their refusal is an error today, ARCHITECTURE.md, "Certificates").
+- In a Flatpak, a camera plugged in during a call shows in the camera menu only the next time the camera turns on
+  (the cameras are listed then, ARCHITECTURE.md, "Vox Nubis as a Flatpak").
 - Breakout rooms: a room more or less without configuring them again (Talk 25 refuses adding one) is not offered.
   Checked in the GNOME VM on the internal signaling: the dialog, renaming a room, opening the rooms, joining one, and
   a call there going back to the main room when they closed. Not checked there: a participant's call following into
   their room as the rooms open, and the HPB's `switchto`. Once made a moderator, one sees Breakout Rooms in the
   conversation menu only after opening the conversation again.
-- The people picker offers users, groups, teams and email addresses; not yet federated users (`federation-v1`,
-  the autocomplete's `remotes`) or phone numbers (SIP dial-out).
+- The people picker: a user of another server was offered, chosen and refused by that server in the lab
+  (`reach-remote`: the lab's servers do not federate), never added end to end; a phone number is added, but calling
+  it from a call (dial-out, `call/{token}/dialout/{attendeeId}`) is not offered, and needs a SIP bridge to check. On
+  the details panel's Add People page the search's placeholder and its toasts are cut short by the panel's width.
 - **Running in the background, left open** (DESIGN.md, "Running in the background"):
-  - Not checked in a Flatpak: the Background portal's question and its refusal, the quick settings' background apps
-    and their status line, and the top bar icon through the sandbox (`--talk-name=org.kde.StatusNotifierWatcher`,
-    the exported icons). Checked in the GNOME VM outside a sandbox, with and without the AppIndicator extension.
+  - In a Flatpak, Start at Login through the Background portal is not checked at a real login (the lab's session
+    has none), nor a left click on the top bar icon (its menu's Open was).
   - Not checked on KDE Plasma's system tray, nor with a tray that starts after the app.
 - **KDE Plasma and Fedora's KDE editions** (next; the maintainer, 2026-12-22: there are KDE users, on Fedora KDE and
   Kinoite among them): check and fix in a Plasma lab VM, both from the Homebrew cask (Kinoite is image based, so
@@ -97,14 +96,11 @@ Still open:
 - **Preferences' sidebar icons** for Notifications, Appearance and Privacy are Adwaita's `legacy` ones (as Verso's
   Appearance is), due to go: bring them with the app from GNOME's Icon Development Kit, as the other icons Adwaita
   keeps only there are (DESIGN.md, "Symbolic icons").
-- **The app icon's style while Vox Nubis is not running:** the launcher entry names the drawing of the style the
-  window last saw, so after a change of style while Vox Nubis is closed, the dash and the window switcher show the
-  other style's drawing for its next run, and the app grid until the login after that (ARCHITECTURE.md, "The app
-  icon's choice"). Verso's service watches the style for it; here Run in Background (on by default) with Start at
-  Login covers it, from login to Quit.
-- **The App Icon choice and the Preferences window** not checked with Orca, nor in a Flatpak (where App Icon is
-  hidden and the window shows the tile by day or by night), nor over a system package's entry (`vox_linux::app_icon`
-  tests it with files only).
+- **The app icon's style while Vox Nubis is not running** stays as the window last saw it, by decision
+  (ARCHITECTURE.md, "The app icon's choice"): nothing small enough keeps the launcher entry right without a resident
+  service. Run in Background (on by default) with Start at Login covers it, from login to Quit.
+- **The App Icon choice and the Preferences window** not checked with Orca, nor over a system package's entry
+  (`vox_linux::app_icon` tests it with files only).
 - Accessibility: the window with Orca heard, not only its accessibility tree read (the rows, messages, chips and
   badges have names since the December 2026 UX round), and touch: long press and the hover actions on a touch screen
   (the lab VM has no touch input).
@@ -151,18 +147,17 @@ first stable release.
   reaction floats up only with animations on; the lab VM has them off, where it stands still for three seconds.
   In the speaker view, floating reactions start below the main tile, over the strip, rather than over the call.
   With the window focused, a ringing call shows GNOME's notification and the app's own dialog at once: one is enough.
-- **Not checked in a Flatpak:** pasting files (they come through the Documents portal), the HEIC decoding through the
-  runtime's libheif, and the video ladders.
-- **The lab VM:** in a fresh GNOME VM the tester session's `graphical-session.target` is inactive, so
-  xdg-desktop-portal does not start and the app gets no live style or font changes; `lab/gnome-vm/session.sh` should
-  start the portals.
+- **The Flatpak sends no H.264:** its runtime decodes it (FFmpeg's `avdec_h264`, through codecs-extra) but has no
+  encoder the probe takes (no OpenH264), so a call there offers H.264 for receiving only.
+- **Sending files does not bring the timeline down to them:** after files dropped or pasted are sent, the timeline
+  stays where it was until scrolled (seen in the GNOME VM, outside a sandbox and in it).
 
 ### Drag and drop (GNOME)
 
-What should work, and how. Built, and checked in the GNOME VM with Files beside the app, all but 3 and 5, which were
-not tried with a browser or an image viewer: 3 shares its path with a link card dropped on a row (checked: the link
-went into the composer as text), 5 with a file dropped (checked). Still open: those two with real apps; a link
-dragged from a browser onto the timeline rather than the composer; dropping several files at once.
+What should work, and how. Built, and checked in the GNOME VM with Files, Epiphany and Loupe beside the app, in the
+Flatpak too: several files dropped at once, a link from Epiphany onto the timeline (into the composer), its picture
+(sent as a picture), and Loupe's (its file). Still open: drags from Firefox, whose drags carry no data in the lab VM
+(lab-desktop-vm's Traps).
 
 From outside in:
 1. Files from Files (or any app) dropped on the open conversation (its timeline or composer): each sent, as the
@@ -278,7 +273,8 @@ Still open:
 - **`svtav1enc`:** left out, as its low-delay mode hangs (ARCHITECTURE.md); worth trying again with a newer SVT-AV1.
 - **Pictures from Chromium's AV1 under heavy loss** arrive less smoothly than its VP8 or VP9 (about 60 to 90 % of
   them at 10 % loss in the lab, none garbled): to look into.
-- **The Flatpak's encoders and decoders,** expected from the runtime and its extensions, not yet checked.
+- **The Flatpak's encoders and decoders** were checked in a VM without a GPU (VP8 both ways, VP9 and AV1 in
+  software, H.264 decoding only); its VA-API path on a GPU was not.
 
 Open on Intel's hybrid chips:
 - **Runtime-dispatched AVX2 and AVX-VNNI** for our own hot loops (nnnoiseless, the audio level).

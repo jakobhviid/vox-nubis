@@ -930,9 +930,18 @@ desktop entry has one `Icon` and no icon per style.
   With Run in Background (on by default) it runs on hidden once the window is closed, so the entry follows the style
   all day. While Vox Nubis is not running
   the entry keeps the drawing of the style it last saw: Vox Nubis has no service of its own to watch the style, as
-  Verso's does (ROADMAP.md). GNOME Shell takes a running app's icon from the entry as it starts, before the window
+  Verso's does. GNOME Shell takes a running app's icon from the entry as it starts, before the window
   names the other style's drawing, so after a change of style while it was closed the dash and the window switcher
   show the other style's drawing until it starts again.
+- **Not chosen: keeping the entry right while Vox Nubis is closed** (PRINCIPLES.md, 14). Weighed, and each costs
+  more than a drawing for one run is worth:
+  - *A one-shot at login* (an XDG autostart entry naming the style's drawing, then exiting) covers only a change of
+    style between sessions, while a change during one is the usual case; Start at Login covers the login already;
+    and it is one more entry among the person's startup apps, left behind when the tarball's folder is deleted.
+  - *A systemd path unit on dconf's database* (`~/.config/dconf/user`) wakes at every setting any app writes, not
+    only the style, so it runs far more often than the style changes; it too stays behind a deleted tarball, failing
+    at each write.
+  - *A resident watcher,* as Verso's service, is one more process all day for a drawing.
 - **The install's entry in the user's folder** (the casks' `~/.local/share/applications/dev.hviid.VoxNubis.desktop`,
   or one's own) has its `Icon` line changed and nothing else, through a file beside it renamed into place, so it is
   never missing: Homebrew fails an upgrade whose entry is gone. The tile by day is named by the name every install
