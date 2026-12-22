@@ -266,7 +266,7 @@ DESIGN.md, "The GNOME interface", has the look; this is the behaviour.
   as the system gives it (with the system's own processing, where it has any); the microphone, speakers and camera, by name, or the system's default
   (a device that is gone falls back to the default); read status and typing privacy, where the server has
   `chat-read-status` and `typing-privacy`, each changing Talk's user setting (`read_status_privacy`,
-  `typing_privacy`) at once, put back with a toast if the server refuses; the app icon, one for the desktop's light style
+  `typing_privacy`) at once, put back with a toast if the server refuses; where a call's strip of people goes (`callStrip`: `auto`, `side` or `below`); the app icon, one for the desktop's light style
   (`appIcon`) and one for its dark style (`appIconDark`), each on its tile or without it, by day or by night (`tile`,
   `cloud`, `tile-night`, `cloud-night`; the tile by day and the tile by night unless chosen, and where only `appIcon`
   is set, its drawing by night for the dark style), the current style's drawing named in the launcher entry at once,
@@ -280,11 +280,30 @@ DESIGN.md, "The GNOME interface", has the look; this is the behaviour.
   conversation's picture and "Waiting for others to join"; with one other tile, it fills the stage and one's own tile
   is small in the lower right corner (135 pixels high; 90 below 600 wide, 180 from 1280; as wide as the camera's shape
   makes it, 240 for 16:9, so one's own picture is never cut or squashed), and dragging it moves it to whichever corner
-  it is let go nearest. With more, the grid (one's own first, two to four across, one to a line in a narrow window)
-  or the speaker view (one tile large, a shared screen or else whoever started speaking last, and the others small
-  in a strip under it, one's own first); the header's switch (Grid, Speaker View) chooses while more than one other
-  is in the call, and until the person chooses, the speaker view is shown from seven tiles on (one's own included)
-  and while a screen is shared. A shared screen is shown whole, not cut to its tile. A raised hand shows a hand on
+  it is let go nearest. With more, the layout chosen with the header's switch (Grid, Speaker View, or L) holds
+  whatever the number of people, and is kept per conversation for its next call (in `$XDG_DATA_HOME/vox-nubis/<account>/call-layout/`; Grid
+  before any choice): the grid
+  (the pinned person first, then one's own, two to four across, one to a line in a narrow window, at most 16 to a
+  page, the rest on further pages turned with the pill under it or Page Up and Page Down; the first page takes in
+  whoever speaks, then who spoke in the last 30 seconds, then a camera that is on, each in the place of one who is
+  none of these, and nobody else moves) or the speaker view (one tile large, the pinned person or else whoever
+  started speaking last, and the others small in a strip, one's own first). A shared screen takes the stage while it
+  is shared, in either layout, with the people in the strip, and the chosen layout comes back when it ends; with
+  several, the newest is on the stage, the others first in the strip, and S goes through them. The strip is at the
+  stage's side on a wide window and below it on a narrow one (whichever leaves a 16:9 picture the larger), or where
+  Preferences or the View menu fix it (Automatic, At the Side, Below). A click on a tile puts it on the stage (a
+  person instead of the shared screen too), and a click on it again, or Escape, takes it back. A tile's menu (its
+  button while the pointer is over it, a right click, a long press) has Put on Stage or Back to Layout, Pin for Me or
+  Unpin (for oneself: Talk has no spotlight for everyone; P pins whoever speaks, or unpins), Open in New Window for a
+  share, and Hide My Video on one's own. The View menu hides participants without video (kept per conversation; one
+  pinned or clicked onto the stage still shows) and one's own video, for oneself. A share in a window of its own is
+  shown there fitted, zoomed (its buttons, Ctrl and the wheel, a pinch, Ctrl+plus, Ctrl+minus, Ctrl+0 to fit) and
+  moved by dragging, and is off the call's stage until that window closes; the window closes when the share ends.
+  Through the HPB, each of the others' tiles asks the media server for the video its size needs where the sender
+  sends several layers (simulcast, as Talk's web client does): the stage's and a grid of up to four the largest, a
+  grid of up to nine the middle one, a fuller grid and the strip the smallest at fewer pictures a second; a tile not
+  shown (another page, hidden, a share in its own window aside) asks for no video, and for its layer again once
+  shown. A shared screen is shown whole, not cut to its tile. A raised hand shows a hand on
   the tile. Reactions (the server's list, else Talk's twelve) float up over the stage from its lower left with who
   sent them ("You" for one's own) and fade within four seconds, at most twelve at once (with animations off they
   show still for three). F11 makes the window full screen, without its header; F11 or Escape leaves it. The

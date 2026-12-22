@@ -19,6 +19,7 @@ mod poll_dialog;
 mod preferences;
 mod scheduled_dialog;
 mod search;
+mod share_window;
 mod shortcuts;
 mod shrink;
 mod sounds;

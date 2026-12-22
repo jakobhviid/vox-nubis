@@ -278,33 +278,28 @@ Still open:
   interface change (Wi-Fi to cable) or the other side's network changing.
 - Live transcription against a real transcription service: the lab has none, so the switch and the lines are built
   from Talk's API documentation only. Recording was checked with a stand-in recording server.
-- Screen sharing with Talk's web client (checked between Vox Nubis clients only); simulcast layers from the media
-  server (`selectStream`).
+- Sharing a screen to Talk's web client (receiving its share was checked in the GNOME VM, with the call layouts).
+- Simulcast layers from the media server (`selectStream`, ARCHITECTURE.md, "Calls"): built, and Janus shows
+  subscribers asking for the middle layer in a grid of sixteen, but not traced to Vox Nubis's own requests; pausing a
+  tile's video (`update-sdp`) for another page of the grid and resuming it is not checked. Vox Nubis's own publisher
+  sends one layer (below, "SVC and simulcast").
 - End-to-end encrypted calls (`call-end-to-end-encryption`, Olm and frame keys), HPB only.
 
-### Call layouts (next, Teams as the bar)
+### Call layouts
 
-The maintainer's choice (2026-12-22), from a comparison with Microsoft Teams' meeting views. Today: a grid of
-everyone with no cap, the speaker view, and Auto, which switches to the speaker view by itself from seven tiles or on
-a shared screen, with the strip below the main tile. To build:
-- **The chosen layout holds:** Grid or Speaker View as the person chose it, never switched by itself for the number
-  of people. Separate from it, a shared screen always takes the stage while it is shared, the people in a strip, and
-  the chosen layout comes back when the share ends (Grid stays Grid).
-- **The strip at the side** on a wide window, below on a narrow one, with a setting to force either.
-- **Click a tile to put it on the stage,** a person instead of the shared screen too, and back.
-- **Pin for oneself** (a tile's menu): the pinned person stays on the stage or first in the grid. Spotlight for
-  everyone is not possible (Talk has no such state).
-- **Big grids:** at most 16 a page (4 by 4), then a "+N" tile or pages; the visible tiles go first to cameras on and
-  recent speakers. Small tiles ask the media server for a smaller layer where it has simulcast (`selectStream`,
-  above), for the battery.
-- **Hide participants without video,** and **hide one's own video** for oneself.
-- **A shared screen in a window of its own,** and zoom and pan in a shared screen.
-- **Several screen shares at once** (Talk allows it, Teams does not): side by side, or one on the stage and the others
-  in the strip to click.
-- **The layout remembered per conversation.**
-- **Keyboard shortcuts** for the layout, pinning the speaker and going through the shares (in the shortcuts dialog).
-- Later, for their cost: background blur or replacement (battery), a small window while minimized (GNOME lets no app
-  keep a window on top).
+Built (ARCHITECTURE.md, "Calls"; DESIGN.md, "The call window"): the chosen layout holds, a shared screen takes the
+stage with the people in a strip beside it or under it, click to stage, pin for oneself, pages of sixteen, hiding
+those without video and one's own video, a shared screen in a window of its own with zoom and pan, several shares,
+the layout remembered per conversation, and the keys. Checked in the GNOME VM with 2, 5, 9 and 18 people, through
+the HPB with Talk's web client as the others. Still open:
+- Later, for their cost: background blur or replacement (battery), a small window while minimized (GNOME lets no
+  app keep a window on top).
+- The first page taking in a camera or a recent speaker was checked in the unit tests only: in the lab every
+  browser peer sends a tone, so everyone speaks at once.
+- A grid's last page sizes its tiles to the people on it (two people on page two get large tiles), where Teams keeps
+  the first page's size.
+- The share window's pinch and Ctrl and scroll zoom were not checked in the VM (the buttons and dragging were).
+- The speaker view's icon in the layout switch is faint beside the grid's.
 
 ### Call basics from Teams (both apps)
 

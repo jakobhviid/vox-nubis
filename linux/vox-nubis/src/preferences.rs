@@ -380,7 +380,8 @@ fn notifications_page(window: &Rc<Window>) -> adw::PreferencesPage {
     page
 }
 
-/// Calls: noise suppression, and the microphone, speakers and camera, the same choice as the call window's menus.
+/// Calls: noise suppression, the microphone, speakers and camera (the same choice as the call window's menus), and
+/// where the strip of people goes.
 fn calls_page(window: &Rc<Window>) -> adw::PreferencesPage {
     let page = adw::PreferencesPage::new();
     let settings = window.store.settings();
@@ -445,6 +446,28 @@ fn calls_page(window: &Rc<Window>) -> adw::PreferencesPage {
         devices.add(&row);
     }
     page.add(&devices);
+
+    // Where the strip of people goes while a share or a tile is on the stage: the call window's View menu sets it too.
+    let layout = adw::PreferencesGroup::builder().title("Layout").build();
+    let placements = [vox_core::call_layout::StripPlacement::Auto, vox_core::call_layout::StripPlacement::Side, vox_core::call_layout::StripPlacement::Below];
+    let strip = adw::ComboRow::builder()
+        .title("People Strip")
+        .subtitle("Beside or under a shared screen, on a wide window or a narrow one")
+        .model(&gtk::StringList::new(&["Automatic", "At the Side", "Below"]))
+        .build();
+    let current = vox_core::call_layout::StripPlacement::parse(&settings.call_strip);
+    strip.set_selected(placements.iter().position(|placement| *placement == current).unwrap_or(0) as u32);
+    strip.connect_selected_notify(glib::clone!(
+        #[weak]
+        window,
+        move |row| {
+            let mut settings = window.store.settings();
+            settings.call_strip = placements.get(row.selected() as usize).copied().unwrap_or_default().key().to_string();
+            let _ = window.store.save_settings(&settings);
+        }
+    ));
+    layout.add(&strip);
+    page.add(&layout);
     page
 }
 

@@ -310,6 +310,22 @@ button.call-hang-up:active {
   background-color: alpha(var(--accent-bg-color), 0.08);
 }
 
+/* A tile's menu button, shown while the pointer is over the tile. */
+.call-tile-menu {
+  transition: opacity 150ms ease-out;
+}
+
+/* The grid's pages: a pill at its foot. */
+.call-pager {
+  border-radius: 999px;
+  padding: 2px 6px;
+}
+
+/* A shared screen in a window of its own: dark around it, as a picture viewer has it. */
+.call-share-view {
+  background-color: black;
+}
+
 /* A tile's name, microphone and hand: a pill that stays readable on any picture. */
 .call-tile-label {
   border-radius: 999px;

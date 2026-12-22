@@ -869,15 +869,44 @@ Two crates, as Verso splits its own: `vox-linux` holds what Linux needs without 
   sure to be there. The window closes first, as for Leave; when ending fails, the call is left the usual way and a
   toast says it goes on for the others. No Flatpak impact.
   - **Not chosen: ending it after leaving,** which would need a session the call no longer has.
-- **The call window's layout is chosen in the core** (`vox_core::calls::call_layout`, pure and unit-tested): waiting,
-  one other filling the stage, the grid, or the speaker view, from the others' tiles in the order they came, the
-  person's choice (Auto until they choose) and who started speaking last. That speaker comes from the speaking the
-  call reports anyway (the status channel, or the level the audio pipeline reads for those who do not tell it), so
-  the speaker view adds no audio work; a tile moves only when its place changes, and the strip's tiles draw their
-  pictures as the grid's do. Auto switches to the speaker view from seven tiles (three across stops being readable
-  on a laptop) and while a screen is shared (a screen in a grid's cell cannot be read). No Flatpak impact.
-  - **Not chosen: an active speaker from a level of the app's own** (a mixer reading every stream): more audio work
-    for what the speaking events already say.
+- **The call window's layout is decided in the core** (`vox_core::call_layout`, pure and unit-tested), so the Mac's
+  window lays its tiles out by the same rules: what is on the stage, the order of the grid and the strip, the grid's
+  pages, what is hidden, where the strip goes, and the video layer each tile asks for. The apps keep a
+  `LayoutState` per call, tell it what the person does (a click, a pin, the next share, a page, a share in a window
+  of its own), feed it the tiles (their kind, camera, speaking, and when each last started speaking) and draw the
+  `Arrangement` it gives. Microsoft Teams' meeting views are the bar (the maintainer's choice, 2026-12):
+  - **The chosen layout holds** (Grid or Speaker View), whatever the number of people, and is kept per conversation
+    with the participants hidden (`Remembered`, a small file per conversation beside the drafts). A shared screen
+    takes the stage while it is shared without touching the choice, so the grid comes back when the share ends. A
+    tile clicked goes over everything, a share too, until clicked again.
+  - **Pages of sixteen,** four by four, past which a face cannot be read on a laptop. The grid's order is the one last
+    shown, and the first page changes only to take in someone more relevant than one on it (speaking, then spoke in
+    the last 30 seconds, then a camera on, over none of these), one swap at a time, so a call of twenty does not
+    reshuffle with every word.
+  - **The strip's side** is whichever leaves a 16:9 picture on the stage the larger, from the stage's size (a drawing
+    area over the stage reports it on GNOME), so a wide window puts it beside and a narrow one below, unless the
+    setting fixes it.
+  - **Several shares:** the newest on the stage, the others first in the strip, and a key to go through them.
+  - **Who speaks** comes from the speaking the call reports anyway (the status channel, or the level the audio
+    pipeline reads for those who do not tell it), so the layout adds no audio work, and a tile moves only when its
+    place changes, so its picture never blinks.
+  No Flatpak impact.
+  - **Not chosen: switching to the speaker view by itself** from a number of tiles or on a share (the layout before):
+    the person's choice was taken from under them, and coming back from a share left them in another layout than
+    they chose.
+  - **Not chosen: a "+N" tile** for those past the page: pages let everyone be reached, as a "+N" with a list would
+    not show their video.
+  - **Not chosen: shares side by side:** each half is too small to read on a laptop's screen; one on the stage and
+    the others a click or a key away reads better.
+  - **Not chosen: a spotlight for everyone:** Talk has no such state, so a pin is for oneself.
+- **Each tile asks the HPB's media server for the video its size needs** (`Call::receive`, Talk's `selectStream`
+  to the publisher's session with the receiving connection's sid): a simulcast layer where the HPB has `simulcast`
+  (the stage and a grid of up to four the largest, up to nine the middle one, the rest and the strip the smallest at
+  a lower picture rate), and no video at all for a tile not shown where it has `update-sdp` (another page of the grid,
+  a participant hidden). Talk's web client publishes three layers through the HPB, so a grid of sixteen decodes
+  sixteen small pictures rather than sixteen large ones (PRINCIPLES.md, 14). The
+  call remembers what each connection should bring and asks again when a connection is made anew; in a mesh there is
+  nothing to choose. Vox Nubis's own publisher sends one layer (ROADMAP.md, "SVC and simulcast"). No Flatpak impact.
 - **Reactions float as libadwaita animations** (`adw::TimedAnimation` on a `GtkFixed` over the stage, which lets
   clicks through): each runs four seconds and is gone, at most twelve at once, so nothing is drawn while no
   reaction floats, and an animation is skipped where animations are off (the reaction then shows still) or the window

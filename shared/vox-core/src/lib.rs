@@ -15,6 +15,8 @@
 //!   rooms opening and closing.
 //! - [`calls`]: the account's own call as the controls show it: joining, in the call, hung up, and leaves the server
 //!   has not confirmed.
+//! - [`call_layout`]: how a call's tiles are laid out: the stage, the grid's order and pages, the strip, what is
+//!   hidden, and the video layer each tile asks for.
 //! - [`pictures`]: large pictures made smaller before they are sent.
 //! - [`shared_items`]: a conversation's shared items in sections by kind: pictures, files, links, polls and the rest.
 //! - [`pins`], [`threads`], [`polls`]: pinned messages and the banner, a conversation's threads, and a poll's state.
@@ -27,6 +29,7 @@ pub use talk_api;
 
 pub mod account;
 pub mod breakout;
+pub mod call_layout;
 pub mod calls;
 pub mod conversations;
 pub mod drafts;

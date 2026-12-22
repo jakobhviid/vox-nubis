@@ -386,7 +386,10 @@ Ctrl+O attaches a file, Ctrl+. inserts an emoji (GTK's own), F9 shows or hides t
 key for a window's side pane, as Files and gedit have it; Ctrl+I is italics in a text field, where a composer may
 want it). In a call: M mutes, V turns the camera on or off, R raises the hand, as in Talk's web client; the call
 window has no text field, so single keys are safe there, and the buttons' tooltips name them. F11 makes the call
-window full screen, as GNOME's own apps do, and F11 or Escape leaves it.
+window full screen, as GNOME's own apps do, and F11 or Escape leaves it. The call's layout: L switches the grid and
+the speaker view, P pins whoever speaks (or unpins), S goes to the next shared screen, Escape takes a tile clicked
+onto the stage back, Page Up and Page Down turn the grid's pages; in a shared screen's own window, Ctrl+plus,
+Ctrl+minus and Ctrl+0 zoom in, out and to fit.
 
 ### The picture viewer
 
@@ -436,17 +439,41 @@ an alert ("This call may be recorded", Cancel and a suggested Agree and Join) co
 
 The layout: while nobody else is in the call, the stage shows the conversation's picture, large, its name and
 "Waiting for others to join", and one's own tile sits small in the lower right corner, lifted by a shadow; with one
-other, their tile fills the stage and one's own stays in the corner, as video calls show it; with more, everyone is in
-the grid, one's own first, two to four across by how many there are, one to a line below 600 points, or in the
-speaker view: one tile filling the stage (a shared screen, else whoever started speaking last) over a strip of small
-tiles (160 by 90), one's own first, that scrolls sideways when they do not fit. The header's end has the switch
-between them (an `AdwToggleGroup`, Grid and Speaker View, by icon), shown only while there is a choice; the
-speaker view comes by itself from seven tiles and while a screen is shared, until the person chooses. One's own
-corner tile is as high as the window allows (90 below 600 points, 135, 180 from 1280) and as wide as the camera's
-shape makes it, so a 4:3 camera's picture is narrower, never cut or squashed; the pictures size nothing else, being
-drawn over a tile rather than sizing it. The corner tile can be dragged (a grab cursor): it follows the pointer and
-settles in the nearest corner. F11 makes the window full screen: the header hides, the stage and the controls
-stay.
+other, their tile fills the stage and one's own stays in the corner, as video calls show it. One's own corner tile is
+as high as the window allows (90 below 600 points, 135, 180 from 1280) and as wide as the camera's shape makes it, so
+a 4:3 camera's picture is narrower, never cut or squashed; the pictures size nothing else, being drawn over a tile
+rather than sizing it. The corner tile can be dragged (a grab cursor): it follows the pointer and settles in the
+nearest corner.
+
+With more, the layout the person chose holds, whatever the number of people, as Microsoft Teams' meeting views do:
+- **The grid:** everyone, the pinned person first, then one's own, two to four across by how many are on the page,
+  one to a line below 600 points, at most sixteen to a page (four by four); more turn pages with a pill under the
+  grid (arrows and "1 of 2"). The avatars get smaller as a page fills (96, 64, 48). The first page takes in
+  whoever speaks, then who spoke in the last 30 seconds, then a camera that is on, each in the place of one who is
+  none of these; nobody else moves.
+- **The speaker view:** one tile on the stage (the pinned person, else whoever started speaking last) and the others
+  in a strip of small tiles (160 by 90), one's own first.
+
+The header's end has the switch between them (an `AdwToggleGroup`, Grid and Speaker View, by icon), shown while more
+than one other is in the call, and the View menu (`view-more-symbolic`): People Strip (Automatic, At the Side,
+Below, as radio items), Hide Participants Without Video and Hide My Video. The layout chosen and the participants
+hidden are kept for the conversation's next call. A shared screen takes the stage while it is shared, whatever the
+layout, with everyone in the strip, and the chosen layout comes back when it ends; with several, the newest is on
+the stage and the others come first in the strip. The strip is a column at the stage's right on a wide window and a
+row under it on a narrow one (whichever leaves a 16:9 picture on the stage the larger), unless the View menu or
+Preferences fix it. Clicking a tile puts it on the stage, a person instead of a shared screen too; clicking it again,
+or Escape, puts it back. Each tile has a menu: a round `.osd` button in its upper right corner while the pointer is
+over it, or a right click, or a long press. It has Put on Stage (Back to Layout while it is there; neither on the tile
+the layout itself puts there), and Pin for Me or Unpin for a person (a pin in the tile's pill while pinned), Open in New
+Window for a shared screen, and Hide My Video on one's own tile. With everyone hidden, the stage says "Nobody Shown".
+F11 makes the window full screen: the header hides, the stage and the controls stay.
+
+**A shared screen in a window of its own** shows it on black, fitted to the window, with the share's name as its
+title and the zoom at the header's end, linked: Zoom Out, the zoom as a percentage ("Fit" while fitted, a press fits
+again) and Zoom In. Ctrl and the scroll wheel, or a pinch, zoom about the pointer; dragging moves a zoomed screen
+about; F11 makes it full screen. It is a window of its own, not kept over the call's, so it can go to another
+screen. While it is open the share is not on the call's stage; closing it brings the share back, and it closes when
+the share ends.
 
 **An incoming call** rings as an urgent notification (the notification portal), which GNOME shows as a banner even
 on Do Not Disturb: "Bob is calling" in a one-to-one, with Decline, Answer with Video and Answer; "Call in Design
@@ -511,8 +538,9 @@ says it is `Passive`, which GNOME's AppIndicator extension hides at once.
   - **Notifications:** Show Notifications, and Sounds (New Messages and Incoming Calls: Always, Unless Do Not Disturb,
     Never).
   - **Calls:** Noise Suppression, a switch, on by default, with Noise Suppressor below it, RNNoise or WebRTC's, greyed
-    out while it is off; and Devices (microphone, speakers and camera, the same choice as the call window's device
-    menus).
+    out while it is off; Devices (microphone, speakers and camera, the same choice as the call window's device
+    menus); and Layout, with People Strip (Automatic, At the Side, Below: where the strip of people goes beside a
+    shared screen, the same choice as the call window's View menu).
   - **Appearance:** App Icon, and below it Top Bar Icon ("Running in the background").
   - **Privacy:** Share Read Status, Share When You Are Typing (Talk shares each both ways, so each says "and see when
     others have read your messages" or "are typing"), under a line saying they are the account's settings in Talk, the

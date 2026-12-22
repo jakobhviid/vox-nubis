@@ -20,8 +20,8 @@
 //!
 //! Beside it, what the apps say about calls others are in: an incoming call's words ([`announce`]), the call bar's
 //! count of people ([`people_in_call`], [`call_bar_text`]), who may end a call for everyone
-//! ([`can_end_for_everyone`]), a missed call's words ([`Announcement::missed_title`]), and how the call window lays
-//! out its tiles ([`call_layout`]).
+//! ([`can_end_for_everyone`]) and a missed call's words ([`Announcement::missed_title`]). How the call window lays
+//! out its tiles is [`crate::call_layout`]'s.
 
 use talk_api::chat::ActorType;
 use talk_api::conversations::{Conversation, ConversationType};
@@ -426,67 +426,6 @@ pub fn can_end_for_everyone(conversation: &Conversation) -> bool {
     conversation.participant_type.is_moderator() && matches!(conversation.kind, ConversationType::Group | ConversationType::Public)
 }
 
-/// Which layout the person chose for the call window's tiles, while more than one other is in the call.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum LayoutChoice {
-    /// The grid while everyone fits in it readably, the speaker view from [`SPEAKER_VIEW_FROM`] tiles or while a
-    /// screen is shared.
-    #[default]
-    Auto,
-    Grid,
-    Speaker,
-}
-
-/// How the call window lays out its tiles (DESIGN.md, "The call window").
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum CallLayout {
-    /// Nobody else yet: the conversation's picture, one's own tile in a corner.
-    Waiting,
-    /// One other tile: it fills the stage, one's own in a corner.
-    Solo,
-    /// Everyone in a grid, one's own first, `across` tiles to a line.
-    Grid { across: u32 },
-    /// One tile large (`main`: a shared screen, else who spoke last), everyone else in a strip below it, one's own
-    /// first.
-    Speaker { main: String },
-}
-
-/// From this many tiles in the grid, one's own included, [`LayoutChoice::Auto`] is the speaker view: three across
-/// is the most at which a face stays readable on a laptop's screen.
-pub const SPEAKER_VIEW_FROM: usize = 7;
-
-/// The layout for the others' tiles (`others`, in the order they came: each tile's key and whether it is a shared
-/// screen), the person's `choice`, who spoke last of the others (`speaker`, from the speaking the call reports
-/// anyway) and whether the window is narrow.
-pub fn call_layout(others: &[(&str, bool)], choice: LayoutChoice, speaker: Option<&str>, narrow: bool) -> CallLayout {
-    match others.len() {
-        0 => return CallLayout::Waiting,
-        1 => return CallLayout::Solo,
-        _ => {}
-    }
-    let in_grid = others.len() + 1;
-    let screen = others.iter().find(|(_, screen)| *screen).map(|(key, _)| *key);
-    let speaker_view = match choice {
-        LayoutChoice::Grid => false,
-        LayoutChoice::Speaker => true,
-        LayoutChoice::Auto => in_grid >= SPEAKER_VIEW_FROM || screen.is_some(),
-    };
-    if speaker_view {
-        let spoke = speaker.filter(|speaker| others.iter().any(|(key, _)| key == speaker));
-        let main = screen.or(spoke).unwrap_or(others[0].0);
-        return CallLayout::Speaker { main: main.to_string() };
-    }
-    // As many to a line as fill the window evenly: two side by side up to four, then three, then four across; one
-    // to a line in a narrow window.
-    let across = match in_grid {
-        _ if narrow => 1,
-        0..=4 => 2,
-        5..=9 => 3,
-        _ => 4,
-    };
-    CallLayout::Grid { across }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -764,31 +703,6 @@ mod tests {
         assert_eq!(controls.list_answered(list, |_| Some(false)), None);
         assert!(controls.joined(generation));
         assert_eq!(controls.list_answered(list, |_| Some(false)), None);
-    }
-
-    #[test]
-    fn the_layout_follows_who_is_in_the_call() {
-        use LayoutChoice::*;
-        assert_eq!(call_layout(&[], Auto, None, false), CallLayout::Waiting);
-        assert_eq!(call_layout(&[("bob", false)], Speaker, None, false), CallLayout::Solo);
-        let three = [("bob", false), ("carol", false)];
-        assert_eq!(call_layout(&three, Auto, Some("carol"), false), CallLayout::Grid { across: 2 });
-        assert_eq!(call_layout(&three, Auto, None, true), CallLayout::Grid { across: 1 });
-        // The person's choice holds, whoever spoke last.
-        assert_eq!(call_layout(&three, Speaker, Some("carol"), false), CallLayout::Speaker { main: "carol".into() });
-        assert_eq!(call_layout(&three, Speaker, None, false), CallLayout::Speaker { main: "bob".into() });
-        // One who left is no longer the speaker.
-        assert_eq!(call_layout(&three, Speaker, Some("dave"), false), CallLayout::Speaker { main: "bob".into() });
-        // Many: the speaker view, unless the grid was chosen.
-        let names = ["b", "c", "d", "e", "f", "g"];
-        let many: Vec<(&str, bool)> = names.iter().map(|name| (*name, false)).collect();
-        assert_eq!(call_layout(&many[..5], Auto, None, false), CallLayout::Grid { across: 3 });
-        assert_eq!(call_layout(&many, Auto, Some("e"), false), CallLayout::Speaker { main: "e".into() });
-        assert_eq!(call_layout(&many, Grid, Some("e"), false), CallLayout::Grid { across: 3 });
-        // A shared screen is the large tile, even over who speaks.
-        let sharing = [("bob", false), ("carol", false), ("screen:carol", true)];
-        assert_eq!(call_layout(&sharing, Auto, Some("bob"), false), CallLayout::Speaker { main: "screen:carol".into() });
-        assert_eq!(call_layout(&sharing, Grid, Some("bob"), false), CallLayout::Grid { across: 2 });
     }
 
     #[test]

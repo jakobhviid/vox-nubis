@@ -40,6 +40,19 @@ const SECTIONS: &[(&str, &[(&str, &str)])] = &[
         ],
     ),
     ("In a Call", &[("Mute or Unmute", "m"), ("Camera On or Off", "v"), ("Raise or Lower Hand", "r"), ("Full Screen", "F11")]),
+    (
+        "Call Layout",
+        &[
+            ("Grid or Speaker View", "l"),
+            ("Pin or Unpin Who Speaks", "p"),
+            ("Next Shared Screen", "s"),
+            ("Back to the Layout", "Escape"),
+            ("Previous Page", "Page_Up"),
+            ("Next Page", "Page_Down"),
+            ("Zoom a Shared Screen In or Out", "<Control>plus <Control>minus"),
+            ("Fit a Shared Screen", "<Control>0"),
+        ],
+    ),
 ];
 
 /// The app-wide shortcuts, set on the application's actions.

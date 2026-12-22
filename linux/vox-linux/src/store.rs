@@ -85,6 +85,8 @@ pub struct Settings {
     pub archived_before: Vec<String>,
     /// The person chose Unarchive on New Messages in Preferences, by account key: the first archive leaves it be.
     pub unarchive_chosen: Vec<String>,
+    /// Where a call's strip of people goes (`vox_core::call_layout::StripPlacement::key`): `auto`, `side` or `below`.
+    pub call_strip: String,
 }
 
 impl Settings {
@@ -105,7 +107,7 @@ impl Settings {
 
 impl Default for Settings {
     fn default() -> Self {
-        Self { noise_suppression: "rnnoise".into(), notifications: true, send_typing: true, window_width: 0, window_height: 0, window_maximized: false, run_in_background: true, told_running_in_background: false, tray_show: true, tray_colour: false, microphone: String::new(), speakers: String::new(), camera: String::new(), send_smaller_pictures: true, message_sound: "unless-dnd".into(), call_sound: "unless-dnd".into(), start_at_login: false, conversation_order: "latest".into(), manual_order: Default::default(), local_link_previews: false, app_icon: AppIcon::DEFAULT_LIGHT.key().into(), app_icon_dark: AppIcon::DEFAULT_DARK.key().into(), archived_badge_all: false, archived_before: Vec::new(), unarchive_chosen: Vec::new() }
+        Self { noise_suppression: "rnnoise".into(), notifications: true, send_typing: true, window_width: 0, window_height: 0, window_maximized: false, run_in_background: true, told_running_in_background: false, tray_show: true, tray_colour: false, microphone: String::new(), speakers: String::new(), camera: String::new(), send_smaller_pictures: true, message_sound: "unless-dnd".into(), call_sound: "unless-dnd".into(), start_at_login: false, conversation_order: "latest".into(), manual_order: Default::default(), local_link_previews: false, app_icon: AppIcon::DEFAULT_LIGHT.key().into(), app_icon_dark: AppIcon::DEFAULT_DARK.key().into(), archived_badge_all: false, archived_before: Vec::new(), unarchive_chosen: Vec::new(), call_strip: "auto".into() }
     }
 }
 
@@ -227,6 +229,15 @@ impl Store {
         Self::write(&self.file_under(&self.cache, "timeline", account, token), &messages[start..].to_vec())
     }
 
+    /// The layout a conversation's calls had last (`vox_core::call_layout::Remembered`); the default before any.
+    pub fn call_layout(&self, account: &str, token: &str) -> vox_core::call_layout::Remembered {
+        Self::read(&self.conversation_file("call-layout", account, token)).unwrap_or_default()
+    }
+
+    pub fn save_call_layout(&self, account: &str, token: &str, layout: &vox_core::call_layout::Remembered) -> std::io::Result<()> {
+        Self::write(&self.conversation_file("call-layout", account, token), layout)
+    }
+
     /// The messages not yet confirmed in a conversation, as the timeline's outbox has them.
     pub fn outbox(&self, account: &str, token: &str) -> Vec<Outgoing> {
         Self::read(&self.conversation_file("outbox", account, token)).unwrap_or_default()
@@ -278,6 +289,19 @@ mod tests {
         assert!(settings.run_in_background, "the old key, false for everyone, is not");
         std::fs::write(folder.path().join("config/settings.json"), r#"{"keepRunning": false}"#).unwrap();
         assert!(!store.settings().run_in_background, "turned off by hand, it stays off");
+    }
+
+    #[test]
+    fn keeps_each_conversations_call_layout() {
+        let folder = tempfile::tempdir().unwrap();
+        let store = Store::at(folder.path());
+        use vox_core::call_layout::{LayoutChoice, Remembered};
+        assert_eq!(store.call_layout("alice@cloud", "abc"), Remembered::default());
+        let speaker = Remembered { layout: LayoutChoice::Speaker, hide_without_video: true };
+        store.save_call_layout("alice@cloud", "abc", &speaker).unwrap();
+        assert_eq!(store.call_layout("alice@cloud", "abc"), speaker);
+        assert_eq!(store.call_layout("alice@cloud", "other"), Remembered::default(), "per conversation");
+        assert_eq!(store.settings().call_strip, "auto");
     }
 
     #[test]
