@@ -10,7 +10,10 @@ writes:
     dev.hviid.VoxNubis-cloud.svg      the same cloud without the tile, filling the square, for those who prefer it
     dev.hviid.VoxNubis-symbolic.svg   the one-colour icon, 16 by 16, for the top bar, notifications and menus
 
-Standard library only; rsvg-convert makes PNGs of them.
+The symbolic icon is one path, the waveform's bars holes in it (`fill-rule="evenodd"`): GTK draws symbolic icons with
+its own SVG renderer, which ignores masks, so a cut made with a mask shows as a plain cloud. Making that path needs
+shapely (`pip install shapely`, in a venv); the other two need the standard library only. rsvg-convert makes PNGs of
+them.
 """
 import sys
 from pathlib import Path
@@ -102,40 +105,46 @@ def app_icon(tile: bool = True) -> str:
 
 
 def symbolic_icon() -> str:
-    """The cloud-bubble filled in one colour, the waveform cut out of it, on a 16 grid."""
+    """The cloud-bubble filled in one colour, the waveform cut out of it, on a 16 grid, as a single path."""
+    from shapely.geometry import LineString, Point, Polygon, box
+    from shapely.ops import unary_union
+
     # The cloud spans x 13 to 117 and y 17 to 108 on the 128 grid: fitted into 15 pixels and centred.
     scale = 15 / 104
     offset = (0.5 - 13 * scale, (16 - 91 * scale) / 2 - 17 * scale)
 
-    def lobe(x, y, r):
-        return f'<circle cx="{x * scale + offset[0]:.2f}" cy="{y * scale + offset[1]:.2f}" r="{r * scale:.2f}" fill="#fff"/>'
+    def at(x, y):
+        return (x * scale + offset[0], y * scale + offset[1])
 
+    shapes = [Point(*at(x, y)).buffer(r * scale, quad_segs=24) for x, y, r in LOBES]
     x, y, width, height, radius = BODY
-    body = (
-        f'<rect x="{x * scale + offset[0]:.2f}" y="{y * scale + offset[1]:.2f}" width="{width * scale:.2f}" '
-        f'height="{height * scale:.2f}" rx="{radius * scale:.2f}" fill="#fff"/>'
-    )
-    tail = f'<path d="{TAIL}" fill="#fff" transform="translate({offset[0]:.2f} {offset[1]:.2f}) scale({scale:.4f})"/>'
+    left, top = at(x + radius, y + radius)
+    right, bottom = at(x + width - radius, y + height - radius)
+    shapes.append(box(left, top, right, bottom).buffer(radius * scale, quad_segs=24))
+    # The tail, its curve sampled: M 37 80 L 38 103 Q 38.5 108.5 43.5 105.5 L 74 82 Z.
+    curve = [((1 - t) ** 2 * 38 + 2 * (1 - t) * t * 38.5 + t * t * 43.5, (1 - t) ** 2 * 103 + 2 * (1 - t) * t * 108.5 + t * t * 105.5)
+             for t in (i / 12 for i in range(13))]
+    shapes.append(Polygon([at(37, 80)] + [at(*point) for point in curve] + [at(74, 82)]))
+    cloud = unary_union(shapes)
+
     # Fewer, wider bars, their heights in pixels: at 16 pixels ten would blur together.
     few = [2.4, 5.6, 3.0, 4.6, 2.4]
     bar_width, gap = 1.3, 1.0
     total = len(few) * bar_width + (len(few) - 1) * gap
-    centre_x, centre_y = WAVE_CENTRE[0] * scale + offset[0], WAVE_CENTRE[1] * scale + offset[1]
-    cut = []
-    for index, height in enumerate(few):
-        bar_height = height
-        bx = centre_x - total / 2 + index * (bar_width + gap)
-        cut.append(f'<rect x="{bx:.2f}" y="{centre_y - bar_height / 2:.2f}" width="{bar_width}" height="{bar_height:.2f}" rx="{bar_width / 2}" fill="#000"/>')
+    centre_x, centre_y = at(*WAVE_CENTRE)
+    for index, bar_height in enumerate(few):
+        bx = centre_x - total / 2 + index * (bar_width + gap) + bar_width / 2
+        half = bar_height / 2 - bar_width / 2
+        cloud = cloud.difference(LineString([(bx, centre_y - half), (bx, centre_y + half)]).buffer(bar_width / 2, quad_segs=12))
+    cloud = cloud.simplify(0.01)
+
+    def ring(coordinates):
+        points = list(coordinates)[:-1]
+        return "M " + " L ".join(f"{px:.2f} {py:.2f}" for px, py in points) + " Z"
+
+    path = " ".join([ring(cloud.exterior.coords)] + [ring(hole.coords) for hole in cloud.interiors])
     return f'''<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
-  <defs>
-    <mask id="voice">
-      {"".join(lobe(*l) for l in LOBES)}
-      {body}
-      {tail}
-      {"".join(cut)}
-    </mask>
-  </defs>
-  <rect width="16" height="16" fill="#2e3436" mask="url(#voice)"/>
+  <path fill="#2e3436" fill-rule="evenodd" d="{path}"/>
 </svg>
 '''
 
