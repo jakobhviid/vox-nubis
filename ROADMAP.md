@@ -124,8 +124,11 @@ first stable release.
   menu form.
 - **Sidebar:** rows can move under the pointer when the list reorders; the selection highlight is missing while the
   split view is collapsed; browsing by keyboard can leave the highlight on another row than the open one; the focus
-  ring stops being drawn after a refresh (the focus itself stays); emoji in previews; the search's empty state; the
-  archived list's title.
+  ring stops being drawn after a refresh (the focus itself stays); emoji in previews; the search's empty state.
+- **Archived conversations** (`docs/ux-archived-2026-12.md`): they never notify or ring, whatever their level, while
+  the server still notifies the other devices; the archive row shows no sign of a mention or call inside; search
+  skips them; the archive has no title or way back at its top; archiving has no Undo and is only in the row menu;
+  Talk's "Unarchive on New Messages" setting is not offered. Three choices there need the maintainer.
 - **Header and details:** no "In a call" subtitle; no banner when the connection to the server is lost; Do Not
   Disturb counts as online in "3 people · 1 online"; the details panel's width changes between its pages; the lobby's
   start time is a 24-hour spin input whatever the clock format.
