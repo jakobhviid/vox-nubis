@@ -1,0 +1,517 @@
+//! The account's own call, as the controls show it: which conversation's call this client is in, how far joining
+//! has come, and the leaves the server has not confirmed yet (SPEC.md, "The window (Linux)", calls).
+//!
+//! One call at a time: starting another conversation's call hangs up the one this client is in. Every call gets a
+//! generation, and whatever arrives for a call (joined, failed, ended, its window closed) names its generation, so
+//! a result that comes after the person moved on (hung up, started again) is recognised as stale rather than
+//! applied to the call that replaced it.
+//!
+//! The list is checked against the call, too: a list asked for after this client was in the call that says the
+//! conversation has no call means the call is over for this client (a moderator ended it for everyone, which the
+//! internal signaling does not tell, or this client's session was dropped).
+//!
+//! Hanging up is local first: the call is over for the controls at once, whatever the server says. Telling the
+//! server is a leave in flight; one that fails or misses its deadline is unconfirmed, and tried again at the next
+//! refresh of the conversation list for as long as that conversation still has a call.
+//!
+//! Pure: the apps feed it what happened and ask it what to show.
+
+/// A call of this client's, told apart from the ones before and after it.
+pub type Generation = u64;
+
+/// How far this client's call has come.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Phase {
+    /// Asking the person to agree to being recorded, before joining.
+    Consent,
+    /// Waiting for the server (the conversation's session, the signaling, the call) and for the media.
+    Joining,
+    /// In the call.
+    InCall,
+    /// Joining failed: not in the call, while the call window says why.
+    Failed,
+}
+
+impl Phase {
+    /// Whether the person is in the call or on the way in, so the controls offer leaving rather than starting.
+    pub fn is_active(self) -> bool {
+        matches!(self, Phase::Consent | Phase::Joining | Phase::InCall)
+    }
+
+    /// Whether the server may count this client in the call, so leaving must tell it. Joining counts: the
+    /// server may have taken the join before the answer arrives.
+    pub fn tells_server(self) -> bool {
+        matches!(self, Phase::Joining | Phase::InCall)
+    }
+}
+
+/// What starting a call in a conversation does.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Start {
+    /// This client is in that conversation's call (or joining it) already: its window comes forward.
+    Present(Generation),
+    /// A new call, with its generation. `replaces` is the call this client had (in this conversation or another)
+    /// with the phase it was in: hung up, and its window closed.
+    Begin { generation: Generation, replaces: Option<(String, Generation, Phase)> },
+}
+
+/// What a conversation's call buttons show.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Buttons {
+    /// No call: start one, if the account may.
+    Start { enabled: bool },
+    /// A call others are in: join it.
+    Join,
+    /// This client is joining: show the call, or leave (which cancels joining).
+    Joining,
+    /// This client is in the call: show it, or leave.
+    InCall,
+}
+
+/// What the conversation list says about unconfirmed leaves.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Reconcile {
+    /// Still a call there: tell the server again (each is in flight again).
+    pub retry: Vec<Generation>,
+    /// No call there any more, or no conversation: nothing is left to leave.
+    pub settled: Vec<Generation>,
+}
+
+#[derive(Clone, Debug)]
+struct Own {
+    token: String,
+    generation: Generation,
+    phase: Phase,
+    /// The last list asked for when the call came up: lists asked for later know of it.
+    joined_list: Option<u64>,
+}
+
+#[derive(Clone, Debug)]
+struct Leave {
+    token: String,
+    generation: Generation,
+    /// Unconfirmed: failed or missed its deadline, and not being tried now.
+    unconfirmed: bool,
+    attempts: u32,
+}
+
+/// The account's own call and its leaves.
+#[derive(Clone, Debug, Default)]
+pub struct CallControls {
+    own: Option<Own>,
+    last_generation: Generation,
+    leaves: Vec<Leave>,
+    /// How many conversation lists were asked for.
+    lists: u64,
+}
+
+impl CallControls {
+    /// Starting a call in `token` (the header's buttons, an incoming call's Join, a breakout room's move).
+    /// `consent`: the person is asked to agree to being recorded first.
+    pub fn start(&mut self, token: &str, consent: bool) -> Start {
+        if let Some(own) = &self.own {
+            if own.token == token && own.phase.is_active() {
+                return Start::Present(own.generation);
+            }
+        }
+        let replaces = self.own.take().map(|own| (own.token, own.generation, own.phase));
+        self.last_generation += 1;
+        let generation = self.last_generation;
+        self.own = Some(Own { token: token.to_string(), generation, phase: if consent { Phase::Consent } else { Phase::Joining }, joined_list: None });
+        Start::Begin { generation, replaces }
+    }
+
+    fn current_mut(&mut self, generation: Generation) -> Option<&mut Own> {
+        self.own.as_mut().filter(|own| own.generation == generation)
+    }
+
+    /// The person agreed to being recorded: joining goes on. False when that call is no longer the current one.
+    pub fn agreed(&mut self, generation: Generation) -> bool {
+        match self.current_mut(generation) {
+            Some(own) if own.phase == Phase::Consent => {
+                own.phase = Phase::Joining;
+                true
+            }
+            _ => false,
+        }
+    }
+
+    /// The server took the join and the call is up. False when the call was hung up or replaced meanwhile: the
+    /// call that arrived must then be left.
+    pub fn joined(&mut self, generation: Generation) -> bool {
+        let lists = self.lists;
+        match self.current_mut(generation) {
+            Some(own) if own.phase == Phase::Joining => {
+                own.phase = Phase::InCall;
+                own.joined_list = Some(lists);
+                true
+            }
+            _ => false,
+        }
+    }
+
+    /// A conversation list is asked for: the number to give [`CallControls::list_answered`] with its answer.
+    pub fn list_requested(&mut self) -> u64 {
+        self.lists += 1;
+        self.lists
+    }
+
+    /// The list asked for as `list` came, saying whether a conversation has a call (`None`: not in it). When it was
+    /// asked for after this client's call came up and says that conversation has no call, the call is over here:
+    /// its generation is returned, and the controls go back as [`CallControls::ended`] does.
+    pub fn list_answered(&mut self, list: u64, has_call: impl Fn(&str) -> Option<bool>) -> Option<Generation> {
+        let own = self.own.as_ref().filter(|own| own.phase == Phase::InCall)?;
+        if list <= own.joined_list? || has_call(&own.token) != Some(false) {
+            return None;
+        }
+        let generation = own.generation;
+        self.own = None;
+        Some(generation)
+    }
+
+    /// Joining failed. False when that call is no longer the current one.
+    pub fn failed(&mut self, generation: Generation) -> bool {
+        match self.current_mut(generation) {
+            Some(own) if matches!(own.phase, Phase::Consent | Phase::Joining) => {
+                own.phase = Phase::Failed;
+                true
+            }
+            _ => false,
+        }
+    }
+
+    /// The call ended without this client leaving: everyone else left, a moderator ended it for everyone, or the
+    /// signaling was lost. False when that call is no longer the current one.
+    pub fn ended(&mut self, generation: Generation) -> bool {
+        if self.current_mut(generation).is_some() {
+            self.own = None;
+            return true;
+        }
+        false
+    }
+
+    /// The person hung up the call of this generation (its window's Hang Up or close button, Ctrl+W). It is over
+    /// for the controls at once. The phase it was in says whether the server must be told
+    /// ([`Phase::tells_server`]); `None` when that call is no longer the current one (already hung up, ended or
+    /// replaced), so hanging up twice does nothing the second time.
+    pub fn hang_up(&mut self, generation: Generation) -> Option<Phase> {
+        self.current_mut(generation)?;
+        self.own.take().map(|own| own.phase)
+    }
+
+    /// The person hung up the call in `token` (the header's Leave, Quit): as [`CallControls::hang_up`], for
+    /// whichever generation is current there.
+    pub fn hang_up_in(&mut self, token: &str) -> Option<(Generation, Phase)> {
+        let generation = self.own.as_ref().filter(|own| own.token == token)?.generation;
+        self.hang_up(generation).map(|phase| (generation, phase))
+    }
+
+    /// A leave of the call of `generation` in `token` went to the server.
+    pub fn leaving(&mut self, generation: Generation, token: &str) {
+        match self.leaves.iter_mut().find(|leave| leave.generation == generation) {
+            Some(leave) => {
+                leave.unconfirmed = false;
+                leave.attempts += 1;
+            }
+            None => self.leaves.push(Leave { token: token.to_string(), generation, unconfirmed: false, attempts: 1 }),
+        }
+    }
+
+    /// The server confirmed the leave (or no longer knows the session, which is as good).
+    pub fn left(&mut self, generation: Generation) {
+        self.leaves.retain(|leave| leave.generation != generation);
+    }
+
+    /// The leave failed or missed its deadline: unconfirmed, tried again at the next refresh. Returns how many
+    /// times it was tried.
+    pub fn leave_failed(&mut self, generation: Generation) -> u32 {
+        match self.leaves.iter_mut().find(|leave| leave.generation == generation) {
+            Some(leave) => {
+                leave.unconfirmed = true;
+                leave.attempts
+            }
+            None => 0,
+        }
+    }
+
+    /// The leaves not yet confirmed (in flight or unconfirmed), by generation and conversation.
+    pub fn pending_leaves(&self) -> Vec<(Generation, &str)> {
+        self.leaves.iter().map(|leave| (leave.generation, leave.token.as_str())).collect()
+    }
+
+    /// At a refresh of the conversation list: `has_call` says whether a conversation has a call (`None`: not in
+    /// the list). An unconfirmed leave where a call is still on is tried again (in flight once more); where there
+    /// is none, or no conversation, there is nothing left to leave.
+    pub fn reconcile(&mut self, has_call: impl Fn(&str) -> Option<bool>) -> Reconcile {
+        let mut outcome = Reconcile::default();
+        self.leaves.retain_mut(|leave| {
+            if !leave.unconfirmed {
+                return true;
+            }
+            if has_call(&leave.token) == Some(true) {
+                leave.unconfirmed = false;
+                leave.attempts += 1;
+                outcome.retry.push(leave.generation);
+                true
+            } else {
+                outcome.settled.push(leave.generation);
+                false
+            }
+        });
+        outcome
+    }
+
+    /// This client's call: its conversation, generation and phase.
+    pub fn current(&self) -> Option<(&str, Generation, Phase)> {
+        self.own.as_ref().map(|own| (own.token.as_str(), own.generation, own.phase))
+    }
+
+    /// Whether this client is in `token`'s call or on the way in.
+    pub fn in_call(&self, token: &str) -> bool {
+        self.own.as_ref().is_some_and(|own| own.token == token && own.phase.is_active())
+    }
+
+    /// What `token`'s call buttons show: this client's own call first, then what the conversation list says
+    /// (`has_call`, `can_start`).
+    pub fn buttons(&self, token: &str, has_call: bool, can_start: bool) -> Buttons {
+        match self.own.as_ref().filter(|own| own.token == token).map(|own| own.phase) {
+            Some(Phase::Consent | Phase::Joining) => Buttons::Joining,
+            Some(Phase::InCall) => Buttons::InCall,
+            Some(Phase::Failed) | None if has_call => Buttons::Join,
+            Some(Phase::Failed) | None => Buttons::Start { enabled: can_start },
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn begin(controls: &mut CallControls, token: &str) -> Generation {
+        match controls.start(token, false) {
+            Start::Begin { generation, .. } => generation,
+            other => panic!("expected a new call, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn a_call_starts_joins_and_is_hung_up() {
+        let mut controls = CallControls::default();
+        assert_eq!(controls.buttons("a", false, true), Buttons::Start { enabled: true });
+        let generation = begin(&mut controls, "a");
+        assert_eq!(controls.buttons("a", false, true), Buttons::Joining);
+        assert!(controls.in_call("a"));
+        assert!(controls.joined(generation));
+        // The list says there is a call now (this client's): still in it, not Join.
+        assert_eq!(controls.buttons("a", true, true), Buttons::InCall);
+        assert_eq!(controls.hang_up(generation), Some(Phase::InCall));
+        assert!(!controls.in_call("a"));
+        // Others are still in it: Join, at once, before the server confirms the leave.
+        assert_eq!(controls.buttons("a", true, true), Buttons::Join);
+        assert_eq!(controls.buttons("a", false, true), Buttons::Start { enabled: true });
+    }
+
+    #[test]
+    fn starting_again_brings_the_call_forward() {
+        let mut controls = CallControls::default();
+        let generation = begin(&mut controls, "a");
+        // Pressed twice quickly, or Join on the notification while joining from the header.
+        assert_eq!(controls.start("a", false), Start::Present(generation));
+        assert!(controls.joined(generation));
+        assert_eq!(controls.start("a", false), Start::Present(generation));
+    }
+
+    #[test]
+    fn another_conversations_call_hangs_up_this_one() {
+        let mut controls = CallControls::default();
+        let first = begin(&mut controls, "a");
+        assert!(controls.joined(first));
+        match controls.start("b", false) {
+            Start::Begin { generation, replaces } => {
+                assert_ne!(generation, first);
+                assert_eq!(replaces, Some(("a".to_string(), first, Phase::InCall)));
+            }
+            other => panic!("expected a new call, got {other:?}"),
+        }
+        assert!(!controls.in_call("a"));
+        assert!(controls.in_call("b"));
+        assert_eq!(controls.buttons("a", true, true), Buttons::Join);
+        // The first call's window closing afterwards changes nothing.
+        assert_eq!(controls.hang_up(first), None);
+        assert!(controls.in_call("b"));
+    }
+
+    #[test]
+    fn a_join_that_answers_after_hanging_up_is_stale() {
+        let mut controls = CallControls::default();
+        let generation = begin(&mut controls, "a");
+        // Closed while waiting for the server: the server may have the join, so it is told.
+        assert_eq!(controls.hang_up(generation), Some(Phase::Joining));
+        assert!(Phase::Joining.tells_server());
+        assert!(!controls.joined(generation));
+        assert!(!controls.failed(generation));
+        assert_eq!(controls.buttons("a", false, true), Buttons::Start { enabled: true });
+    }
+
+    #[test]
+    fn a_join_that_answers_after_starting_again_is_stale() {
+        let mut controls = CallControls::default();
+        let old = begin(&mut controls, "a");
+        assert_eq!(controls.hang_up(old), Some(Phase::Joining));
+        let new = begin(&mut controls, "a");
+        // The first join's answer comes last: it does not make the new one in the call.
+        assert!(!controls.joined(old));
+        assert_eq!(controls.buttons("a", true, true), Buttons::Joining);
+        assert!(controls.joined(new));
+        assert_eq!(controls.buttons("a", true, true), Buttons::InCall);
+    }
+
+    #[test]
+    fn a_failed_join_is_not_a_call() {
+        let mut controls = CallControls::default();
+        let generation = begin(&mut controls, "a");
+        assert!(controls.failed(generation));
+        assert!(!controls.in_call("a"));
+        assert_eq!(controls.buttons("a", true, true), Buttons::Join);
+        // Starting again replaces the failed one, whose window closes; nothing to tell the server.
+        match controls.start("a", false) {
+            Start::Begin { replaces: Some((_, replaced, Phase::Failed)), .. } => assert_eq!(replaced, generation),
+            other => panic!("expected the failed call replaced, got {other:?}"),
+        }
+        assert!(!Phase::Failed.tells_server());
+    }
+
+    #[test]
+    fn consent_comes_before_joining() {
+        let mut controls = CallControls::default();
+        let generation = match controls.start("a", true) {
+            Start::Begin { generation, .. } => generation,
+            other => panic!("{other:?}"),
+        };
+        assert_eq!(controls.current(), Some(("a", generation, Phase::Consent)));
+        assert_eq!(controls.buttons("a", false, true), Buttons::Joining);
+        // Not joined before agreeing.
+        assert!(!controls.joined(generation));
+        assert!(controls.agreed(generation));
+        assert!(controls.joined(generation));
+        // Cancelling instead tells the server nothing.
+        let mut controls = CallControls::default();
+        let generation = match controls.start("a", true) {
+            Start::Begin { generation, .. } => generation,
+            other => panic!("{other:?}"),
+        };
+        assert_eq!(controls.hang_up(generation).map(Phase::tells_server), Some(false));
+    }
+
+    #[test]
+    fn ended_by_others_frees_the_buttons_and_closing_after_is_nothing() {
+        let mut controls = CallControls::default();
+        let generation = begin(&mut controls, "a");
+        assert!(controls.joined(generation));
+        assert!(controls.ended(generation));
+        assert_eq!(controls.buttons("a", false, true), Buttons::Start { enabled: true });
+        // The window closes a moment later: no second hang-up, no leave.
+        assert_eq!(controls.hang_up(generation), None);
+        assert!(!controls.ended(generation));
+    }
+
+    #[test]
+    fn the_header_hangs_up_whatever_call_is_current() {
+        let mut controls = CallControls::default();
+        assert_eq!(controls.hang_up_in("a"), None);
+        let generation = begin(&mut controls, "a");
+        assert_eq!(controls.hang_up_in("b"), None);
+        assert_eq!(controls.hang_up_in("a"), Some((generation, Phase::Joining)));
+        assert_eq!(controls.hang_up_in("a"), None);
+    }
+
+    #[test]
+    fn a_leave_the_server_never_confirmed_is_tried_again_while_the_call_is_on() {
+        let mut controls = CallControls::default();
+        let generation = begin(&mut controls, "a");
+        assert!(controls.joined(generation));
+        assert_eq!(controls.hang_up(generation), Some(Phase::InCall));
+        controls.leaving(generation, "a");
+        // In flight: a refresh leaves it alone.
+        assert_eq!(controls.reconcile(|_| Some(true)), Reconcile::default());
+        assert_eq!(controls.leave_failed(generation), 1);
+        assert_eq!(controls.pending_leaves(), vec![(generation, "a")]);
+        let outcome = controls.reconcile(|_| Some(true));
+        assert_eq!(outcome.retry, vec![generation]);
+        // Tried again, it is in flight, not retried twice.
+        assert_eq!(controls.reconcile(|_| Some(true)), Reconcile::default());
+        assert_eq!(controls.leave_failed(generation), 2);
+        controls.leaving(generation, "a");
+        controls.left(generation);
+        assert!(controls.pending_leaves().is_empty());
+    }
+
+    #[test]
+    fn an_unconfirmed_leave_settles_once_the_call_is_over() {
+        let mut controls = CallControls::default();
+        for token in ["a", "b"] {
+            let generation = begin(&mut controls, token);
+            assert!(controls.joined(generation));
+            assert_eq!(controls.hang_up(generation), Some(Phase::InCall));
+            controls.leaving(generation, token);
+            controls.leave_failed(generation);
+        }
+        // "a" has no call any more, "b" is gone from the list.
+        let outcome = controls.reconcile(|token| (token == "a").then_some(false));
+        assert_eq!(outcome.settled.len(), 2);
+        assert!(outcome.retry.is_empty());
+        assert!(controls.pending_leaves().is_empty());
+    }
+
+    #[test]
+    fn a_new_call_while_the_last_leave_is_pending() {
+        let mut controls = CallControls::default();
+        let old = begin(&mut controls, "a");
+        assert!(controls.joined(old));
+        assert_eq!(controls.hang_up(old), Some(Phase::InCall));
+        controls.leaving(old, "a");
+        let new = begin(&mut controls, "a");
+        assert!(controls.joined(new));
+        // The old leave's outcome touches only the old call.
+        controls.leave_failed(old);
+        assert_eq!(controls.buttons("a", true, true), Buttons::InCall);
+        controls.left(old);
+        assert_eq!(controls.current(), Some(("a", new, Phase::InCall)));
+    }
+
+    #[test]
+    fn a_list_asked_for_after_joining_that_has_no_call_ends_it() {
+        let mut controls = CallControls::default();
+        let generation = begin(&mut controls, "a");
+        let before = controls.list_requested();
+        assert!(controls.joined(generation));
+        // Asked for before the join came through: it cannot know of the call.
+        assert_eq!(controls.list_answered(before, |_| Some(false)), None);
+        assert!(controls.in_call("a"));
+        let after = controls.list_requested();
+        // A call on, or the conversation not in the list: nothing changes.
+        assert_eq!(controls.list_answered(after, |_| Some(true)), None);
+        assert_eq!(controls.list_answered(after, |_| None), None);
+        // No call any more (ended for everyone, without the signaling saying so).
+        assert_eq!(controls.list_answered(after, |_| Some(false)), Some(generation));
+        assert!(!controls.in_call("a"));
+        assert_eq!(controls.hang_up(generation), None);
+    }
+
+    #[test]
+    fn a_list_does_not_end_a_call_still_joining() {
+        let mut controls = CallControls::default();
+        let generation = begin(&mut controls, "a");
+        let list = controls.list_requested();
+        assert_eq!(controls.list_answered(list, |_| Some(false)), None);
+        assert!(controls.joined(generation));
+        assert_eq!(controls.list_answered(list, |_| Some(false)), None);
+    }
+
+    #[test]
+    fn starting_needs_the_permission_but_joining_does_not() {
+        let controls = CallControls::default();
+        assert_eq!(controls.buttons("a", false, false), Buttons::Start { enabled: false });
+        assert_eq!(controls.buttons("a", true, false), Buttons::Join);
+    }
+}

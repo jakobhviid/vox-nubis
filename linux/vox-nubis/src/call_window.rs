@@ -19,6 +19,7 @@ use std::time::Duration;
 use vox_call::audio::Processing;
 use vox_call::call::{Call, CallEvent, CallOptions, Participant};
 use vox_call::controller::PeerKey;
+use vox_core::calls::Generation;
 use vox_core::talk_api::conversations::Conversation;
 
 /// The latest call's video, for the About window's debug information: the codecs it offered, then a line per stream
@@ -55,10 +56,17 @@ pub struct CallWindow {
     corner: gtk::Box,
     status: gtk::Label,
     call: RefCell<Option<Arc<Call>>>,
+    /// The call's own Nextcloud session, to tell the server this client left.
+    client: RefCell<Option<vox_core::talk_api::Client>>,
+    /// Which of this client's calls this window is (`vox_core::calls`): what it reports names it.
+    generation: Generation,
     tiles: RefCell<HashMap<String, Tile>>,
     own_tile: Tile,
     running: Arc<AtomicBool>,
+    /// Torn down: media stopped, the call handed over to be left.
     open: std::cell::Cell<bool>,
+    /// The window is closed or closing.
+    closed: std::cell::Cell<bool>,
     last_frame: RefCell<HashMap<String, std::time::Instant>>,
     /// The screen being shared, and whether its frames still flow.
     screen: RefCell<Option<(vox_linux::media::ScreenShare, Arc<AtomicBool>)>>,
@@ -69,6 +77,8 @@ pub struct CallWindow {
     camera_button: RefCell<Option<gtk::ToggleButton>>,
     /// When the first connection came up: the call's length counts from there.
     connected_at: std::cell::Cell<Option<std::time::Instant>>,
+    /// While the HPB connection is taken up again: the subtitle says so rather than the call's length.
+    reconnecting: std::cell::Cell<bool>,
     /// The main window and the call's conversation, to follow a move to another call (breakout rooms).
     parent: std::rc::Weak<Window>,
     token: String,
@@ -131,8 +141,26 @@ fn recording_label(status: u8) -> Option<&'static str> {
     }
 }
 
+/// Whether joining the conversation's call asks the person to agree to being recorded first.
+pub fn needs_consent(session: &Session, conversation: &Conversation) -> bool {
+    let talk = session.talk();
+    let setting = talk.config.pointer("/call/recording-consent").and_then(|value| value.as_u64()).unwrap_or(0);
+    talk.has("recording-consent") && conversation.needs_recording_consent(setting)
+}
+
+/// What the call window says when a call ended without this client leaving (`CallEvent::Ended`).
+fn ended_label(reason: &str) -> String {
+    if reason == "ended for everyone" {
+        "A moderator ended the call for everyone".to_string()
+    } else if reason.starts_with("signaling") {
+        "The connection to the call was lost".to_string()
+    } else {
+        format!("The call ended ({reason})")
+    }
+}
+
 impl CallWindow {
-    pub fn start(parent: &Rc<Window>, session: Session, conversation: Conversation, video: bool) -> Rc<Self> {
+    pub fn start(parent: &Rc<Window>, generation: Generation, session: Session, conversation: Conversation, video: bool) -> Rc<Self> {
         let window = adw::Window::builder().title(format!("Call: {}", conversation.display_name)).default_width(900).default_height(620).build();
         if let Some(app) = parent.window.application() {
             window.set_application(Some(&app));
@@ -147,10 +175,13 @@ impl CallWindow {
             corner: gtk::Box::builder().halign(gtk::Align::End).valign(gtk::Align::End).margin_end(20).margin_bottom(12).css_classes(["call-corner"]).build(),
             status,
             call: RefCell::new(None),
+            client: RefCell::new(None),
+            generation,
             tiles: RefCell::new(HashMap::new()),
             own_tile,
             running: Arc::new(AtomicBool::new(true)),
             open: std::cell::Cell::new(true),
+            closed: std::cell::Cell::new(false),
             last_frame: RefCell::new(HashMap::new()),
             screen: RefCell::new(None),
             title: adw::WindowTitle::new(&conversation.display_name, "Joining"),
@@ -158,6 +189,7 @@ impl CallWindow {
             camera_button: RefCell::new(None),
             mute_button: gtk::ToggleButton::builder().icon_name("audio-input-microphone-symbolic").tooltip_text("Mute").css_classes(["circular"]).build(),
             connected_at: std::cell::Cell::new(None),
+            reconnecting: std::cell::Cell::new(false),
             parent: Rc::downgrade(parent),
             token: conversation.token.clone(),
             recording: gtk::Label::builder().label("Recording").css_classes(["recording-indicator"]).tooltip_text("This call is being recorded").visible(false).build(),
@@ -170,8 +202,7 @@ impl CallWindow {
         let talk = session.talk();
         this.build(video, talk.config.pointer("/call/live-transcription").and_then(|value| value.as_bool()).unwrap_or(false));
         this.window.present();
-        let consent_setting = talk.config.pointer("/call/recording-consent").and_then(|value| value.as_u64()).unwrap_or(0);
-        if talk.has("recording-consent") && conversation.needs_recording_consent(consent_setting) {
+        if needs_consent(&session, &conversation) {
             this.status.set_label("Waiting for your consent");
             let dialog = adw::AlertDialog::new(
                 Some("This call may be recorded"),
@@ -187,10 +218,10 @@ impl CallWindow {
                 #[weak]
                 parent,
                 move |_, response| {
-                    if response == "join" {
+                    if response == "join" && parent.call_agreed(this.generation) {
                         this.join(&parent, session.clone(), &conversation, video, true);
                     } else {
-                        this.window.close();
+                        this.close_window();
                     }
                 }
             ));
@@ -208,9 +239,11 @@ impl CallWindow {
         let settings = parent.store.settings();
         let chosen = |name: &str| (!name.is_empty()).then(|| name.to_string());
         let devices = (chosen(&settings.microphone), chosen(&settings.speakers), chosen(&settings.camera));
+        // The camera can be turned on in a call started as audio: the call sends video whenever the camera is on, and
+        // starts with it off (its capture runs only while it is on).
         let mut options = CallOptions {
             audio: true,
-            video,
+            video: true,
             nick: session.account.display_name.clone(),
             silent: false,
             processing: processing(&settings.noise_suppression),
@@ -218,9 +251,11 @@ impl CallWindow {
             ..Default::default()
         };
         let decoder_plan = this.video.decoder_plan();
-        // A Nextcloud session of the call's own (talk-api, `Client::fresh_session`).
+        // A Nextcloud session of the call's own (talk-api, `Client::fresh_session`); a clone shares it, to leave with.
         let client = session.client.fresh_session();
+        let leave_client = client.clone();
         let token = conversation.token.clone();
+        let generation = this.generation;
         let (events_tx, events_rx) = async_channel::unbounded::<CallEvent>();
         tasks::run(async move {
             // The probe may still be running: waited for off the window's thread.
@@ -234,6 +269,9 @@ impl CallWindow {
                 lines.clear();
             }
             let (call, mut events) = Call::start(client, &token, options).await.map_err(|error| error.to_string())?;
+            if !video {
+                call.set_camera(false);
+            }
             tasks::runtime().spawn(async move {
                 while let Some(event) = events.recv().await {
                     if events_tx.send(event).await.is_err() {
@@ -244,19 +282,34 @@ impl CallWindow {
             Ok::<_, String>(Arc::new(call))
         }, glib::clone!(
             #[weak]
+            parent,
+            #[strong]
             this,
             move |result| match result {
                 Ok(call) => {
-                    // Closed while joining: leave at once rather than stay in the call unseen.
-                    if !this.open.get() {
-                        call.leave(false);
+                    // Hung up, or replaced, while joining: the main window leaves the call that arrived.
+                    if !parent.call_joined(generation, &this.token, call.clone(), leave_client.clone()) {
                         return;
                     }
                     *this.call.borrow_mut() = Some(call.clone());
-                    this.start_media(call, video, devices);
+                    *this.client.borrow_mut() = Some(leave_client);
+                    // What the person set while joining holds: muted stays muted, a camera turned off stays off.
+                    if this.mute_button.is_active() {
+                        call.set_muted(true);
+                    }
+                    if video && !this.camera_on.load(Ordering::Relaxed) {
+                        call.set_camera(false);
+                    } else if !video && this.camera_on.load(Ordering::Relaxed) {
+                        call.set_camera(true);
+                    }
+                    this.start_media(call, devices);
                 }
                 Err(error) => {
-                    this.status.set_label(&format!("Could not join: {error}"));
+                    if this.open.get() {
+                        this.status.set_label(&format!("Could not join: {error}"));
+                        this.title.set_subtitle("Could not join");
+                    }
+                    parent.call_failed(generation);
                 }
             }
         ));
@@ -270,17 +323,23 @@ impl CallWindow {
         });
     }
 
-    pub fn is_open(&self) -> bool {
-        self.open.get()
+    pub fn generation(&self) -> Generation {
+        self.generation
+    }
+
+    pub fn token(&self) -> &str {
+        &self.token
     }
 
     pub fn present(&self) {
         self.window.present();
     }
 
-    /// Closes the window, which leaves the call.
-    pub fn close(&self) {
-        self.window.close();
+    /// Closes the window (once), which hangs the call up.
+    pub fn close_window(&self) {
+        if !self.closed.replace(true) {
+            self.window.close();
+        }
     }
 
     /// Whether the camera is on, so a moved call keeps it.
@@ -288,14 +347,17 @@ impl CallWindow {
         self.camera_on.load(Ordering::Relaxed)
     }
 
-    /// Leaves the call (on Quit), as closing the window does.
-    pub fn leave(&self) {
-        self.open.set(false);
+    /// Hanging up, here: the media stops at once, and the call with its session is handed over to be left (the
+    /// main window tells the server). Only the first time; `None` when joining has not brought a call yet.
+    pub fn tear_down(&self) -> Option<(Arc<Call>, vox_core::talk_api::Client)> {
+        if !self.open.replace(false) {
+            return None;
+        }
         self.running.store(false, Ordering::Relaxed);
         self.stop_screen_share();
-        if let Some(call) = self.call.borrow().as_ref() {
-            call.leave(false);
-        }
+        let call = self.call.borrow_mut().take()?;
+        let client = self.client.borrow_mut().take()?;
+        Some((call, client))
     }
 
     fn build(self: &Rc<Self>, video: bool, live_transcription: bool) {
@@ -312,7 +374,7 @@ impl CallWindow {
                 }
             }
         ));
-        let camera = gtk::ToggleButton::builder().icon_name(if video { "camera-video-symbolic" } else { "camera-disabled-symbolic" }).active(video).tooltip_text("Camera").css_classes(["circular"]).sensitive(video).build();
+        let camera = gtk::ToggleButton::builder().icon_name(if video { "camera-video-symbolic" } else { "camera-disabled-symbolic" }).active(video).tooltip_text("Camera").css_classes(["circular"]).build();
         camera.connect_toggled(glib::clone!(
             #[weak(rename_to = this)]
             self,
@@ -320,8 +382,11 @@ impl CallWindow {
                 let on = button.is_active();
                 button.set_icon_name(if on { "camera-video-symbolic" } else { "camera-disabled-symbolic" });
                 this.camera_on.store(on, Ordering::Relaxed);
-                this.own_tile.picture.set_visible(on);
-                this.own_tile.avatar.set_visible(!on);
+                // One's own tile shows the avatar while the camera is off, and until its first picture once on.
+                this.own_tile.picture.set_visible(false);
+                if !on {
+                    this.own_tile.avatar.set_visible(true);
+                }
                 if let Some(call) = this.call.borrow().as_ref() {
                     call.set_camera(on);
                 }
@@ -380,11 +445,11 @@ impl CallWindow {
                 }
             }
         ));
-        let leave = gtk::Button::builder().icon_name("call-stop-symbolic").tooltip_text("Leave Call").css_classes(["circular", "destructive-action"]).build();
+        let leave = gtk::Button::builder().icon_name("call-stop-symbolic").tooltip_text("Leave Call").css_classes(["circular", "call-hang-up"]).build();
         leave.connect_clicked(glib::clone!(
             #[weak(rename_to = this)]
             self,
-            move |_| this.window.close()
+            move |_| this.close_window()
         ));
         let controls = gtk::Box::builder().spacing(12).halign(gtk::Align::Center).margin_top(12).margin_bottom(12).build();
         for control in [mute.upcast_ref::<gtk::Widget>(), camera.upcast_ref(), share.upcast_ref(), hand.upcast_ref(), react.upcast_ref(), transcription.upcast_ref(), leave.upcast_ref()] {
@@ -441,7 +506,8 @@ impl CallWindow {
             #[upgrade_or]
             glib::ControlFlow::Break,
             move || {
-                if let Some(since) = this.connected_at.get() {
+                // Ended, the subtitle says so rather than counting on.
+                if let (Some(since), true, false) = (this.connected_at.get(), this.running.load(Ordering::Relaxed), this.reconnecting.get()) {
                     let seconds = since.elapsed().as_secs();
                     let length = if seconds >= 3600 { format!("{}:{:02}:{:02}", seconds / 3600, seconds / 60 % 60, seconds % 60) } else { format!("{}:{:02}", seconds / 60, seconds % 60) };
                     this.title.set_subtitle(&length);
@@ -449,17 +515,22 @@ impl CallWindow {
                 glib::ControlFlow::Continue
             }
         ));
+        // However the window closes (Leave Call, its close button, Ctrl+W, the main window replacing it), the call
+        // is hung up: at once here, then the server is told.
         self.window.connect_close_request(glib::clone!(
             #[weak(rename_to = this)]
             self,
             #[upgrade_or]
             glib::Propagation::Proceed,
             move |_| {
-                this.open.set(false);
-                this.running.store(false, Ordering::Relaxed);
-                this.stop_screen_share();
-                if let Some(call) = this.call.borrow().as_ref() {
-                    call.leave(false);
+                this.closed.set(true);
+                match this.parent.upgrade() {
+                    Some(parent) => parent.hang_up(this.generation),
+                    None => {
+                        if let Some((call, _)) = this.tear_down() {
+                            call.leave(false);
+                        }
+                    }
                 }
                 glib::Propagation::Proceed
             }
@@ -467,7 +538,7 @@ impl CallWindow {
     }
 
     /// The media thread: microphone frames to the call, mixed speaker frames back, and the camera.
-    fn start_media(self: &Rc<Self>, call: Arc<Call>, video: bool, devices: (Option<String>, Option<String>, Option<String>)) {
+    fn start_media(self: &Rc<Self>, call: Arc<Call>, devices: (Option<String>, Option<String>, Option<String>)) {
         let (microphone_device, speakers_device, camera_device) = devices;
         let running = self.running.clone();
         let audio_call = call.clone();
@@ -508,7 +579,7 @@ impl CallWindow {
                 }
             }
         });
-        if video {
+        {
             let running = self.running.clone();
             let camera_on = self.camera_on.clone();
             let (own_tx, own_rx) = async_channel::bounded::<vox_linux::media::CameraFrame>(1);
@@ -541,7 +612,6 @@ impl CallWindow {
                     let _ = own_tx.try_send(frame);
                 }
             });
-            self.own_tile.picture.set_visible(true);
             let weak = Rc::downgrade(self);
             glib::spawn_future_local(async move {
                 while let Ok(frame) = own_rx.recv().await {
@@ -551,7 +621,11 @@ impl CallWindow {
                     let (texture, rung) = this.video.i420_texture(vox_call::video::I420Frame { width: frame.width, height: frame.height, data: frame.data });
                     this.log_once(format!("video: own camera drawn with {}", rung.describe()));
                     this.own_tile.picture.set_paintable(Some(&texture));
-                    this.own_tile.avatar.set_visible(false);
+                    // A picture still queued when the camera went off is not shown.
+                    if this.camera_on.load(Ordering::Relaxed) {
+                        this.own_tile.picture.set_visible(true);
+                        this.own_tile.avatar.set_visible(false);
+                    }
                 }
             });
         }
@@ -584,7 +658,10 @@ impl CallWindow {
             move |result| {
                 let share = match result {
                     // Chosen after the window closed: dropped, which ends the portal's session.
-                    Ok(_) if !this.open.get() => return,
+                    Ok(_) if !this.open.get() => {
+                        button.set_active(false);
+                        return;
+                    }
                     Ok(share) => share,
                     Err(error) => {
                         this.status.set_label(&format!("Screen sharing: {error}"));
@@ -635,15 +712,19 @@ impl CallWindow {
         match event {
             CallEvent::Joined { session_id, .. } => {
                 *self.own_session.borrow_mut() = session_id;
-                if self.tiles.borrow().is_empty() {
-                    self.status.set_label("Waiting for others to join");
-                }
+                self.status.set_label("");
+                self.show_progress();
             }
             CallEvent::Reconnecting => {
+                self.reconnecting.set(true);
                 self.status.set_label("Reconnecting…");
                 self.title.set_subtitle("Reconnecting");
             }
-            CallEvent::Reconnected { .. } => self.status.set_label(""),
+            CallEvent::Reconnected { .. } => {
+                self.reconnecting.set(false);
+                self.status.set_label("");
+                self.show_progress();
+            }
             CallEvent::Recording { status } => {
                 self.recording.set_visible(recording_label(status).is_some());
                 if let Some(label) = recording_label(status) {
@@ -721,20 +802,30 @@ impl CallWindow {
                     crate::breakout_rooms::switch_call(&window, &self.token, &token);
                 }
             }
+            // This client's own leave ends it as "left": the window is gone already.
+            CallEvent::Ended { reason } if reason == "left" => {}
             CallEvent::Ended { reason } => {
-                self.status.set_label(&format!("The call ended ({reason})"));
-                self.running.store(false, Ordering::Relaxed);
-                if reason != "left" {
-                    glib::timeout_add_seconds_local_once(2, glib::clone!(
-                        #[weak(rename_to = this)]
-                        self,
-                        move || this.window.close()
-                    ));
+                if let Some(parent) = self.parent.upgrade() {
+                    parent.call_ended(self.generation);
                 }
+                self.ended(&ended_label(&reason));
             }
             CallEvent::Warning(warning) => eprintln!("call: {warning}"),
             _ => {}
         }
+    }
+
+    /// The call ended without this client leaving: the window says why for a moment, then goes (and with it the
+    /// call's media and objects, which leave the conversation's session).
+    pub fn ended(self: &Rc<Self>, why: &str) {
+        self.status.set_label(why);
+        self.title.set_subtitle("Ended");
+        self.running.store(false, Ordering::Relaxed);
+        glib::timeout_add_seconds_local_once(2, glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move || this.close_window()
+        ));
     }
 
     /// Two in the call (one other tile): the other fills the window and one's own tile is small in a corner, as video
@@ -805,6 +896,16 @@ impl CallWindow {
         }
         drop(tiles);
         self.arrange();
+        self.show_progress();
+    }
+
+    /// The subtitle before the call's length counts (from the first connection): in the call, and alone in it or
+    /// connecting to the others. One state, said once: the status line stays for what happens in the call.
+    fn show_progress(&self) {
+        if self.connected_at.get().is_some() || self.own_session.borrow().is_empty() {
+            return;
+        }
+        self.title.set_subtitle(if self.tiles.borrow().is_empty() { "Waiting for Others" } else { "Connecting" });
     }
 
     /// Logs a line at info level (`G_MESSAGES_DEBUG=vox-nubis`), once per call.

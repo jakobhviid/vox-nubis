@@ -154,13 +154,28 @@ DESIGN.md, "The GNOME interface", has the look; this is the behaviour.
   results when Talk shows them (to voters in a public poll, to everyone once it ends); its author and moderators
   can end it. A new poll has a question, two or more options, one or several choices, and results shown as votes
   come or only when it ends.
-- **A call on** in the open conversation makes its call button the suggested one, "Join Call".
+- **A call on** in the open conversation that this client is not in makes its call button the suggested one, "Join
+  Call" (the video button joins with the camera on). Without the permission to start a call, the buttons are greyed
+  out until a call is on.
+- **The call buttons follow this client's own call at once,** not only the list: while it joins the conversation's
+  call or is in it, the audio button brings the call's window forward ("Show Call") and Leave Call takes the video
+  button's place; hung up, ended or failed, they go back to Start or Join straight away.
 - **Calls** open in a window of their own, its header counting the call's length from the first connection, with the
   microphone on (and the camera, for a video call). Noise
-  suppression is as chosen in Preferences. Closing the window leaves the call (while
-  joining too), and so does Quit. The camera runs only while it is on; with no camera (always, in a Flatpak, until
+  suppression is as chosen in Preferences. One call at a time: starting or joining another conversation's call hangs
+  up the one this client is in. The camera runs only while it is on; with no camera (always, in a Flatpak, until
   the Camera portal is used) the window says "No camera" and sends none. Where the server asks for recording consent,
-  the window first asks "This call may be recorded" (Agree and Join, or Cancel, which closes it).
+  the window first asks "This call may be recorded" (Agree and Join, or Cancel, which closes it). The camera can be
+  turned on in a call started as audio (the call publishes video, sent only while the camera is on). Muting or
+  turning the camera on or off while joining holds once the call is up.
+- **Hanging up** (Leave Call in the call window or the header, closing the window or Ctrl+W, while joining too, and
+  Quit) takes effect here at once: the media stops and the window closes, then the server is told, within 8 seconds
+  (on Quit, 1.5). A leave the server did not confirm says so ("The server has not heard that you left the call") and
+  is told again at each refresh of the list while that conversation's call is on. A call that ends without this
+  client leaving (a moderator ended it for everyone, the connection to it was lost) says why for two seconds, then
+  its window closes. The internal signaling does not tell a call ended for everyone: there, a refresh of the list
+  asked for after joining that shows no call in the conversation ends it (within 10 seconds). A join that fails says why in the window ("Could not join"), and the buttons offer Start or Join
+  again.
 - **Preferences:** the account and Sign Out; notifications on or off; Run in Background (off by default: closing the
   window then hides it, and notifications and calls keep coming until Quit); Noise Suppression, on by default, and
   which suppressor while it is on (RNNoise, or WebRTC's with echo cancellation); turned off, the microphone is sent

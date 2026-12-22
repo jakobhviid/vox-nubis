@@ -67,7 +67,8 @@ Still open:
   to a search hit older than the messages loaded (it opens in the browser; the timeline has no gaps yet); a pinned
   message in Shared Items older than those loaded only says so.
 - In the call window: the Camera portal, without which the Flatpak has no camera (ARCHITECTURE.md, "Vox Nubis as a
-  Flatpak"); a layout for many participants (a speaker view).
+  Flatpak"); a layout for many participants (a speaker view); End Call for Everyone, for moderators (the call stack
+  has it, `Call::leave(true)`).
 - Notifications and calls while the window is closed: the Background portal, or a separate service as Verso's tray
   has.
 - Certificates: asking about an untrusted certificate of the HPB or Client Push when they run on another host than

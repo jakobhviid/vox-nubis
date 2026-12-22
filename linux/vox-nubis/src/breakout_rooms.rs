@@ -57,7 +57,7 @@ pub fn switch_call(window: &Rc<Window>, from: &str, to: &str) {
     }
     let (Some(call), Some(session)) = (window.call_window(from), window.session()) else { return };
     let video = call.camera_on();
-    call.close();
+    window.hang_up_in(from);
     open(window, session, to, Some(video));
 }
 

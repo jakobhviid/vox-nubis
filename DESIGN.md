@@ -76,7 +76,9 @@ half-screen window), the split view collapses to one page at a time, with the ba
   one of the server's suggestions, and when it clears), Preferences, Keyboard Shortcuts, About, and Sign Out. It has no
   panel at rest and lights up under the pointer, as a row does.
 - **The conversation:** a header bar with the name and a subtitle (the topic, or the other person's status, or the
-  number of participants), the call buttons (audio, video; "Join" with the call's length while a call is on), the
+  number of participants), the call buttons (Start Audio Call and Start Video Call; with a call on that this client
+  is not in, the audio one is the suggested Join Call; while joining or in the call, the audio one shows the call's
+  window and a solid red Leave Call takes the video one's place), the
   details button (the sidebar icon, "Conversation Details", F9) and a menu in sections: Conversation Details and
   Find in Conversation; Threads and Scheduled Messages; Breakout Rooms, for moderators; Mark as Unread and Favorite,
   a check item (GNOME's menus show an on or off state as a check, rather than a label that changes, and its state
@@ -285,12 +287,14 @@ buttons' tooltips name them.
 
 A window of its own, so the chat stays usable beside it: a grid of tiles, one per participant (their video, or their
 avatar with a ring that lights while they speak, their name, a muted microphone, a raised hand), and a bar of controls
-at the foot: microphone, camera, raise hand, reactions, live transcription (where the server has it), Leave (and End
-for Everyone for moderators). The header shows "Recording" in the destructive colour, at its start, while the call is
+at the foot: microphone, camera, raise hand, reactions, live transcription (where the server has it), and Leave Call,
+solid red as GNOME Calls has it. Its header's subtitle says one state: Joining, Waiting for Others, Connecting, then
+the call's length (Reconnecting while the HPB is taken up again), Could not join or Ended; the status line under the
+tiles says why, and what happens in the call. The header shows "Recording" in the destructive colour, at its start, while the call is
 recorded; the latest line of live transcription sits centred above the status line. Where the server asks for
 recording consent, an alert ("This call may be recorded", Cancel and a suggested Agree and Join) comes before
 joining. Incoming calls
-ring as a notification with Answer and Decline (the notification portal). With one other tile, it fills the window and
+ring as a notification with Join and Dismiss (the notification portal). With one other tile, it fills the window and
 one's own sits small in its lower right corner, lifted by a shadow, as video calls show it; with more, everyone is in
 the grid, one's own first.
 

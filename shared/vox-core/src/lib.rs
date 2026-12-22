@@ -13,6 +13,8 @@
 //! - [`people`]: choosing people to start a conversation with or to add to one, and starting it.
 //! - [`breakout`]: a conversation's breakout rooms: who is where, the moderator's draft, and calls that follow the
 //!   rooms opening and closing.
+//! - [`calls`]: the account's own call as the controls show it: joining, in the call, hung up, and leaves the server
+//!   has not confirmed.
 //! - [`pictures`]: large pictures made smaller before they are sent.
 //! - [`shared_items`]: a conversation's shared items in sections by kind: pictures, files, links, polls and the rest.
 //! - [`pins`], [`threads`], [`polls`]: pinned messages and the banner, a conversation's threads, and a poll's state.
@@ -25,6 +27,7 @@ pub use talk_api;
 
 pub mod account;
 pub mod breakout;
+pub mod calls;
 pub mod conversations;
 pub mod drafts;
 pub mod links;

@@ -231,3 +231,17 @@ menubutton.vox-account > button:checked {
 .call-corner-tile {
   box-shadow: 0 2px 12px alpha(black, 0.45);
 }
+
+/* Hanging up: solid red, as GNOME Calls has it, rather than the tinted destructive style. */
+button.call-hang-up {
+  background-color: var(--destructive-bg-color);
+  color: var(--destructive-fg-color);
+}
+
+button.call-hang-up:hover {
+  background-image: image(alpha(currentColor, 0.1));
+}
+
+button.call-hang-up:active {
+  background-image: image(rgb(0 0 6 / 20%));
+}

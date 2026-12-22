@@ -8,8 +8,10 @@ use gtk::{gio, glib};
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
+use std::sync::Arc;
 use std::time::Duration;
 use vox_core::account::{self, Account};
+use vox_core::calls::{Buttons, CallControls, Generation, Start};
 use vox_core::conversations::{ConversationList, SortOrder};
 use vox_core::product;
 use vox_core::talk_api::capabilities::{Capabilities, TalkCapabilities};
@@ -70,8 +72,12 @@ pub struct Window {
     toasts: adw::ToastOverlay,
     pub store: Store,
     state: RefCell<State>,
-    /// Call windows by conversation: one call per conversation, whichever view started it.
-    calls: RefCell<HashMap<String, Rc<crate::call_window::CallWindow>>>,
+    /// This client's call, as the controls show it (`vox_core::calls`): one at a time, whichever view started it.
+    controls: RefCell<CallControls>,
+    /// The call's window: the current call's, or the last one's while it says how it ended or why it failed.
+    call: RefCell<Option<Rc<crate::call_window::CallWindow>>>,
+    /// The call sessions of leaves the server has not confirmed, by generation, to tell it again.
+    leaves: RefCell<HashMap<Generation, Client>>,
     /// Moves calls when breakout rooms open and close, read off the list (`crate::breakout_rooms::follow`).
     pub breakout: RefCell<vox_core::breakout::Follower>,
 }
@@ -107,7 +113,9 @@ impl Window {
             search_entry: gtk::SearchEntry::builder().placeholder_text("Search conversations").hexpand(true).build(),
             toasts,
             store,
-            calls: RefCell::new(HashMap::new()),
+            controls: RefCell::new(CallControls::default()),
+            call: RefCell::new(None),
+            leaves: RefCell::new(HashMap::new()),
             breakout: RefCell::new(Default::default()),
             state: RefCell::new(State { session: None, list: ConversationList::default(), open: None, avatars: HashMap::new(), notified: HashMap::new(), calls: HashMap::new(), filter: String::new(), refreshing: false, show_archived: false, own_status: None }),
         });
@@ -119,20 +127,16 @@ impl Window {
         if settings.start_at_login && !vox_linux::autostart::sandboxed() {
             let _ = vox_linux::autostart::set(true);
         }
-        // Quitting leaves open calls, so nobody is left waiting on a participant who is gone.
+        // Quitting leaves the call, so nobody is left waiting on a participant who is gone: a moment for the server to
+        // hear it, and no longer.
         app.connect_shutdown(glib::clone!(
             #[weak(rename_to = this)]
             this,
             move |_| {
-                let calls: Vec<_> = this.calls.borrow().values().filter(|call| call.is_open()).cloned().collect();
-                if calls.is_empty() {
-                    return;
-                }
-                for call in &calls {
-                    call.leave();
-                }
-                // A moment for the leave requests to go out.
-                tasks::runtime().block_on(tokio::time::sleep(Duration::from_millis(1500)));
+                let Some(leave) = this.hang_up_for_quit() else { return };
+                tasks::runtime().block_on(async move {
+                    let _ = tokio::time::timeout(Duration::from_millis(1500), leave).await;
+                });
             }
         ));
         window.connect_close_request(glib::clone!(
@@ -321,11 +325,7 @@ impl Window {
             self,
             move |_, parameter| {
                 if let Some(token) = parameter.and_then(|value| value.get::<String>()) {
-                    this.window.present();
-                    this.open_conversation(&token);
-                    if let Some((_, view)) = this.state.borrow().open.as_ref() {
-                        view.join_call();
-                    }
+                    this.join_call(&token);
                 }
             }
         ));
@@ -430,36 +430,235 @@ impl Window {
         app.add_action(&search);
     }
 
-    /// Opens the conversation's call window, or brings the open one forward.
+    /// Starts or joins the conversation's call, or brings its window forward when this client is in it already.
+    /// A call this client is in elsewhere is hung up first: one call at a time.
     pub fn start_call(self: &Rc<Self>, session: Session, conversation: Conversation, video: bool) {
         let token = conversation.token.clone();
         let _ = crate::sounds::stop_ringing(&token);
         if let Some(app) = self.window.application() {
             app.withdraw_notification(&format!("call-{token}"));
         }
-        if let Some(call) = self.calls.borrow().get(&token) {
-            if call.is_open() {
-                call.present();
-                return;
+        let consent = crate::call_window::needs_consent(&session, &conversation);
+        let start = self.controls.borrow_mut().start(&token, consent);
+        match start {
+            Start::Present(_) => {
+                let window = self.call.borrow().clone();
+                if let Some(window) = window {
+                    window.present();
+                }
+            }
+            Start::Begin { generation, replaces } => {
+                // The call this replaces (here or elsewhere, joining, in it, or failed) is hung up and its window
+                // closed; one that ended already only closes.
+                let previous = self.call.borrow_mut().take();
+                if let Some(previous) = previous {
+                    let tells_server = replaces.as_ref().is_some_and(|(_, replaced, phase)| *replaced == previous.generation() && phase.tells_server());
+                    self.tear_down(&previous, tells_server);
+                }
+                let window = crate::call_window::CallWindow::start(self, generation, session, conversation, video);
+                *self.call.borrow_mut() = Some(window);
             }
         }
-        let call = crate::call_window::CallWindow::start(self, session, conversation, video);
-        self.calls.borrow_mut().insert(token, call);
+        self.refresh_call_buttons();
     }
 
-    /// Whether this window has the conversation's call open.
+    /// Joins a conversation's call by its token (an incoming call's Join): opens the conversation and joins.
+    fn join_call(self: &Rc<Self>, token: &str) {
+        self.window.present();
+        let (Some(session), Some(conversation)) = (self.session(), self.state.borrow().list.get(token).cloned()) else {
+            self.toast("The call's conversation is not in the list");
+            return;
+        };
+        self.open_conversation(token);
+        self.start_call(session, conversation, false);
+    }
+
+    /// Hangs up the call of `generation` (its window's Hang Up or close button, Ctrl+W): over here at once, the
+    /// media stopped and the window closed, then the server is told. Hanging up a call that is no longer the
+    /// current one (it ended, or another replaced it) only closes its window.
+    pub fn hang_up(self: &Rc<Self>, generation: Generation) {
+        let phase = self.controls.borrow_mut().hang_up(generation);
+        let window = self.call.borrow().clone().filter(|window| window.generation() == generation);
+        if let Some(window) = window {
+            self.call.borrow_mut().take();
+            self.tear_down(&window, phase.is_some_and(|phase| phase.tells_server()));
+        }
+        self.refresh_call_buttons();
+    }
+
+    /// Hangs up whatever call this client has in `token` (the conversation header's Leave).
+    pub fn hang_up_in(self: &Rc<Self>, token: &str) {
+        let generation = self.controls.borrow().current().filter(|(current, _, _)| *current == token).map(|(_, generation, _)| generation);
+        if let Some(generation) = generation {
+            self.hang_up(generation);
+        }
+    }
+
+    /// Stops a call window's media and closes it; with `tells_server`, the server hears that this client left.
+    fn tear_down(self: &Rc<Self>, window: &Rc<crate::call_window::CallWindow>, tells_server: bool) {
+        let leaving = window.tear_down();
+        window.close_window();
+        if let (true, Some((call, client))) = (tells_server, leaving) {
+            self.leave_on_server(window.generation(), window.token().to_string(), call, client);
+        }
+    }
+
+    /// On Quit: the call hung up, and its leave, for the shutdown to wait on briefly.
+    fn hang_up_for_quit(self: &Rc<Self>) -> Option<impl std::future::Future<Output = ()>> {
+        let (_, generation, phase) = self.controls.borrow().current().map(|(token, generation, phase)| (token.to_string(), generation, phase))?;
+        self.controls.borrow_mut().hang_up(generation);
+        let window = self.call.borrow_mut().take()?;
+        let (call, client) = window.tear_down()?;
+        let token = window.token().to_string();
+        if !phase.tells_server() {
+            return None;
+        }
+        call.leave(false);
+        Some(async move {
+            let _ = client.leave_call(&token, false).await;
+            drop(call);
+        })
+    }
+
+    /// The person agreed to being recorded: joining the call of `generation` goes on, unless it was hung up.
+    pub fn call_agreed(self: &Rc<Self>, generation: Generation) -> bool {
+        let current = self.controls.borrow_mut().agreed(generation);
+        self.refresh_call_buttons();
+        current
+    }
+
+    /// The join of `generation` came through with `call`. False when the person hung up or moved on meanwhile:
+    /// the call that arrived is left at once, rather than stay in it unseen.
+    pub fn call_joined(self: &Rc<Self>, generation: Generation, token: &str, call: Arc<vox_call::call::Call>, client: Client) -> bool {
+        let current = self.controls.borrow_mut().joined(generation);
+        if current {
+            self.refresh_call_buttons();
+        } else {
+            self.leave_on_server(generation, token.to_string(), call, client);
+        }
+        current
+    }
+
+    /// Joining the call of `generation` failed (the window says why).
+    pub fn call_failed(self: &Rc<Self>, generation: Generation) {
+        if self.controls.borrow_mut().failed(generation) {
+            self.refresh_call_buttons();
+        }
+    }
+
+    /// The call of `generation` ended without this client leaving: everyone else left, a moderator ended it for
+    /// everyone, or the signaling was lost.
+    pub fn call_ended(self: &Rc<Self>, generation: Generation) {
+        if self.controls.borrow_mut().ended(generation) {
+            self.refresh_call_buttons();
+        }
+    }
+
+    /// Tells the server this client left the call, within a deadline. The call's own session (`client`) is kept
+    /// until the server confirms, so an unconfirmed leave can be told again at the next refresh.
+    fn leave_on_server(self: &Rc<Self>, generation: Generation, token: String, call: Arc<vox_call::call::Call>, client: Client) {
+        self.controls.borrow_mut().leaving(generation, &token);
+        self.leaves.borrow_mut().insert(generation, client.clone());
+        // The call leaves on its own as well (closing its connections and its session); this confirms it with a
+        // deadline even when the call's task is busy.
+        call.leave(false);
+        tasks::run(async move {
+            let answer = tokio::time::timeout(LEAVE_DEADLINE, client.leave_call(&token, false)).await;
+            drop(call);
+            leave_outcome(answer)
+        }, glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |outcome| this.leave_answered(generation, outcome)
+        ));
+    }
+
+    fn leave_answered(self: &Rc<Self>, generation: Generation, outcome: Result<(), String>) {
+        match outcome {
+            Ok(()) => {
+                self.controls.borrow_mut().left(generation);
+                self.leaves.borrow_mut().remove(&generation);
+            }
+            Err(error) => {
+                // Told once; tried again at each refresh while the call is on.
+                if self.controls.borrow_mut().leave_failed(generation) == 1 {
+                    self.toast(&format!("The server has not heard that you left the call ({error}). Trying again."));
+                }
+            }
+        }
+    }
+
+    /// A list asked for after the call came up that says its conversation has no call: the call is over here too,
+    /// whether or not the signaling said so (the internal signaling does not tell a call ended for everyone).
+    fn check_call_against(self: &Rc<Self>, list: u64) {
+        let over = {
+            let state = self.state.borrow();
+            self.controls.borrow_mut().list_answered(list, |token| state.list.get(token).map(|conversation| conversation.has_call))
+        };
+        let Some(generation) = over else { return };
+        let window = self.call.borrow().clone().filter(|window| window.generation() == generation);
+        if let Some(window) = window {
+            window.ended("The call has ended");
+        }
+        self.refresh_call_buttons();
+    }
+
+    /// At each refresh of the list: unconfirmed leaves are told again where the call is still on, and forgotten
+    /// where it is over.
+    fn reconcile_leaves(self: &Rc<Self>) {
+        let outcome = {
+            let state = self.state.borrow();
+            self.controls.borrow_mut().reconcile(|token| state.list.get(token).map(|conversation| conversation.has_call))
+        };
+        for generation in outcome.settled {
+            self.leaves.borrow_mut().remove(&generation);
+        }
+        for generation in outcome.retry {
+            let token = self.controls.borrow().pending_leaves().into_iter().find(|(pending, _)| *pending == generation).map(|(_, token)| token.to_string());
+            let (Some(token), Some(client)) = (token, self.leaves.borrow().get(&generation).cloned()) else { continue };
+            tasks::run(async move {
+                let answer = tokio::time::timeout(LEAVE_DEADLINE, client.leave_call(&token, false)).await;
+                let outcome = leave_outcome(answer);
+                if outcome.is_ok() {
+                    let _ = tokio::time::timeout(LEAVE_DEADLINE, client.leave_conversation(&token)).await;
+                }
+                outcome
+            }, glib::clone!(
+                #[weak(rename_to = this)]
+                self,
+                move |outcome| this.leave_answered(generation, outcome)
+            ));
+        }
+    }
+
+    /// Redraws the open conversation's call buttons from the call's state.
+    fn refresh_call_buttons(&self) {
+        if let Some(view) = self.open_view() {
+            view.update_call_buttons();
+        }
+    }
+
+    /// What a conversation's call buttons show.
+    pub fn call_buttons(&self, token: &str, has_call: bool, can_start: bool) -> Buttons {
+        self.controls.borrow().buttons(token, has_call, can_start)
+    }
+
+    /// Whether this client is in the conversation's call, or joining it.
     pub fn in_call(&self, token: &str) -> bool {
-        self.calls.borrow().get(token).is_some_and(|call| call.is_open())
+        self.controls.borrow().in_call(token)
     }
 
-    /// The conversation's call window, while it is open.
+    /// The conversation's call window, while this client is in its call.
     pub fn call_window(&self, token: &str) -> Option<Rc<crate::call_window::CallWindow>> {
-        self.calls.borrow().get(token).filter(|call| call.is_open()).cloned()
+        if !self.in_call(token) {
+            return None;
+        }
+        self.call.borrow().clone()
     }
 
-    /// The conversations whose call is open here.
+    /// The conversations whose call this client is in (at most one).
     pub fn open_calls(&self) -> Vec<String> {
-        self.calls.borrow().iter().filter(|(_, call)| call.is_open()).map(|(token, _)| token.clone()).collect()
+        self.controls.borrow().current().filter(|(_, _, phase)| phase.is_active()).map(|(token, _, _)| token.to_string()).into_iter().collect()
     }
 
     /// Every conversation in the list, archived or not.
@@ -824,6 +1023,7 @@ impl Window {
         }
         let now = vox_core::now_seconds();
         let since = self.state.borrow().list.next_since(now);
+        let list = self.controls.borrow_mut().list_requested();
         let client = session.client.clone();
         tasks::run(async move { client.conversations(since).await }, glib::clone!(
             #[weak(rename_to = this)]
@@ -843,6 +1043,8 @@ impl Window {
                         }
                         this.notify_unread();
                         this.notify_calls();
+                        this.reconcile_leaves();
+                        this.check_call_against(list);
                         this.refresh_own_status();
                         this.render_list();
                         crate::breakout_rooms::follow(&this);
@@ -1017,7 +1219,7 @@ impl Window {
     /// A notification with Join when a call starts in a conversation (not one this client started).
     fn notify_calls(self: &Rc<Self>) {
         let Some(app) = self.window.application() else { return };
-        let calling = self.state.borrow().open.as_ref().filter(|(_, view)| view.has_open_call()).map(|(token, _)| token.clone());
+        let calling = self.open_calls().into_iter().next();
         let mut state = self.state.borrow_mut();
         let first_time = state.calls.is_empty();
         let conversations: Vec<Conversation> = state.list.ordered().into_iter().cloned().collect();
@@ -1775,4 +1977,18 @@ fn with_bare_header(page: &impl IsA<gtk::Widget>) -> gtk::Widget {
     view.add_top_bar(&adw::HeaderBar::builder().show_title(false).build());
     view.set_content(Some(page));
     view.upcast()
+}
+
+/// How long telling the server that this client left a call may take before it counts as unconfirmed.
+const LEAVE_DEADLINE: Duration = Duration::from_secs(8);
+
+/// A leave's answer: confirmed, or why not. The server no longer knowing the session (404) is as good as confirmed:
+/// it does not count this client in the call.
+fn leave_outcome(answer: Result<vox_core::talk_api::Result<()>, tokio::time::error::Elapsed>) -> Result<(), String> {
+    match answer {
+        Ok(Ok(())) => Ok(()),
+        Ok(Err(error)) if error.status() == Some(404) => Ok(()),
+        Ok(Err(error)) => Err(error.to_string()),
+        Err(_) => Err(format!("no answer within {} seconds", LEAVE_DEADLINE.as_secs())),
+    }
 }

@@ -725,6 +725,23 @@ Two crates, as Verso splits its own: `vox-linux` holds what Linux needs without 
   counts, so a notification event refreshes the list). A refresh already on its way when an event comes is followed
   by another a second later, as it may have left before the change. `GNetworkMonitor` says when the network is down
   or back. Signing out, or the server refusing the sign-in, ends the task at its next fetch.
+- **The call controls follow this client's own call** (`vox_core::calls::CallControls`, pure and unit-tested), not
+  the conversation list: the list's `hasCall` comes every 10 seconds and says whether anyone is in a call, not
+  whether this client is, nor how far its joining has come. The header's buttons, the call window and an incoming
+  call's Join all go through one state, with one call at a time (starting another conversation's call hangs this one
+  up, as two calls would fight over the microphone and the speakers). Every call has a generation, and what arrives
+  later (the join's answer, its failure, its end, its window closing) names its generation, so an answer that comes
+  after the person hung up or started again is stale: a join that comes through then is left at once. Hanging up is
+  local first (the media stops and the window closes at once), then the server is told with a deadline over the
+  call's own Nextcloud session, kept until the server confirms; an unconfirmed leave is told again at each refresh of
+  the list while that conversation still has a call, and forgotten once it has none. The list also ends a call the
+  signaling did not: one asked for after the call came up that shows no call in its conversation (Talk's internal
+  signaling does not tell a call ended for everyone, *verified* in the lab: the call's session is simply out of the
+  call). No Flatpak impact.
+  - **Not chosen: the buttons from the list alone,** as they were: they showed a snapshot (Start while in the call,
+    a failed join counted as in it until its window closed) and offered no way to leave from the conversation.
+  - **Not chosen: waiting for the server before closing,** which would leave the person in a call they asked to
+    leave for as long as the network takes (PRINCIPLES.md, 3).
 - **Notifications and calls while the window is closed:** with Run in Background, closing hides the window and the
   app holds itself running (GApplication's hold), so its refresh keeps notifying. Off by default, as GNOME asks of
   apps that stay. In a Flatpak this needs the Background portal's permission (ROADMAP.md).

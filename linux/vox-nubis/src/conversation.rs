@@ -15,6 +15,7 @@ use std::rc::{Rc, Weak};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
+use vox_core::calls::Buttons;
 use vox_core::drafts::{Draft, DraftStore};
 use vox_core::links::PreviewState;
 use vox_core::session::ChatSession;
@@ -123,7 +124,10 @@ pub struct ConversationView {
     mention_list: gtk::ListBox,
     pub store: Store,
     state: RefCell<ViewState>,
+    /// The header's call buttons: audio (start, join, or show the call this client is in), video, and Leave Call.
     call_button: gtk::Button,
+    video_button: gtk::Button,
+    leave_button: gtk::Button,
     typing_label: gtk::Label,
     /// Whether the timeline follows its foot.
     stuck: std::cell::Cell<bool>,
@@ -240,6 +244,8 @@ impl ConversationView {
             pinned_shown: std::cell::Cell::new(0),
             breakout_banner,
             call_button: gtk::Button::builder().icon_name("call-start-symbolic").tooltip_text("Start Audio Call").build(),
+            video_button: gtk::Button::builder().icon_name("camera-video-symbolic").tooltip_text("Start Video Call").build(),
+            leave_button: gtk::Button::builder().icon_name("call-stop-symbolic").tooltip_text("Leave Call").css_classes(["call-hang-up"]).visible(false).build(),
             typing_label: gtk::Label::builder().xalign(0.0).css_classes(["dim-label", "caption"]).margin_start(16).visible(false).build(),
             typing: RefCell::new(HashMap::new()),
             own_typing: RefCell::new((None, false)),
@@ -357,8 +363,10 @@ impl ConversationView {
         let header = adw::HeaderBar::builder().title_widget(&self.title).build();
 
         let audio = self.call_button.clone();
-        self.update_call_button(conversation.has_call);
-        let video = gtk::Button::builder().icon_name("camera-video-symbolic").tooltip_text("Start Video Call").build();
+        let video = self.video_button.clone();
+        let leave = self.leave_button.clone();
+        self.update_call_buttons();
+        // In the call already, the audio button brings its window forward (the window decides: `Window::start_call`).
         audio.connect_clicked(glib::clone!(
             #[weak(rename_to = this)]
             self,
@@ -368,6 +376,15 @@ impl ConversationView {
             #[weak(rename_to = this)]
             self,
             move |_| this.start_call(true)
+        ));
+        leave.connect_clicked(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |_| {
+                if let Some(window) = this.window.upgrade() {
+                    window.hang_up_in(&this.token);
+                }
+            }
         ));
         let details = crate::details::Details::new(self, self.window.clone(), &conversation, &self.root);
         let details_button = gtk::ToggleButton::builder().icon_name("sidebar-show-right-symbolic").tooltip_text("Conversation Details").build();
@@ -397,7 +414,10 @@ impl ConversationView {
         header.pack_end(&menu_button);
         header.pack_end(&details_button);
         if conversation.kind != ConversationType::NoteToSelf && conversation.kind != ConversationType::Changelog {
+            // Leave Call takes the video button's place, so the audio button stays where it was: pressed twice
+            // quickly, the second press shows the call rather than hanging it up.
             header.pack_end(&video);
+            header.pack_end(&leave);
             header.pack_end(&audio);
         }
         self.add_actions();
@@ -1513,7 +1533,6 @@ impl ConversationView {
     pub fn update_conversation(self: &Rc<Self>, conversation: Conversation) {
         self.title.set_title(&conversation.display_name);
         self.title.set_subtitle(&subtitle(&conversation));
-        self.update_call_button(conversation.has_call);
         let pinned = conversation.pinned_to_show();
         self.breakout_banner.update(&conversation);
         if let Some(details) = self.details.get() {
@@ -1523,6 +1542,7 @@ impl ConversationView {
             favorite.set_state(&conversation.is_favorite.to_variant());
         }
         *self.conversation.borrow_mut() = conversation;
+        self.update_call_buttons();
         self.show_pin(pinned);
     }
 
@@ -1603,15 +1623,40 @@ impl ConversationView {
         ));
     }
 
-    fn update_call_button(&self, has_call: bool) {
-        // In the call already (this window's): no "Join".
-        if has_call && !self.has_open_call() {
-            self.call_button.add_css_class("suggested-action");
-            self.call_button.set_tooltip_text(Some("Join Call"));
-        } else {
-            self.call_button.remove_css_class("suggested-action");
-            self.call_button.set_tooltip_text(Some("Start Audio Call"));
+    /// The call buttons, from this client's own call first and the conversation as the list last said
+    /// (`vox_core::calls::CallControls::buttons`). Called whenever either changes.
+    pub fn update_call_buttons(&self) {
+        let Some(window) = self.window.upgrade() else { return };
+        let (has_call, can_start) = {
+            let conversation = self.conversation.borrow();
+            (conversation.has_call, conversation.can_start_call)
+        };
+        let buttons = window.call_buttons(&self.token, has_call, can_start);
+        let (audio, video) = (&self.call_button, &self.video_button);
+        match buttons {
+            Buttons::Start { enabled } => {
+                audio.remove_css_class("suggested-action");
+                audio.set_tooltip_text(Some(if enabled { "Start Audio Call" } else { "You cannot start a call here" }));
+                video.set_tooltip_text(Some(if enabled { "Start Video Call" } else { "You cannot start a call here" }));
+                audio.set_sensitive(enabled);
+                video.set_sensitive(enabled);
+            }
+            Buttons::Join => {
+                audio.add_css_class("suggested-action");
+                audio.set_tooltip_text(Some("Join Call"));
+                video.set_tooltip_text(Some("Join Call with Video"));
+                audio.set_sensitive(true);
+                video.set_sensitive(true);
+            }
+            Buttons::Joining | Buttons::InCall => {
+                audio.remove_css_class("suggested-action");
+                audio.set_tooltip_text(Some(if buttons == Buttons::Joining { "Show Call (Joining)" } else { "Show Call" }));
+                audio.set_sensitive(true);
+            }
         }
+        let in_call = matches!(buttons, Buttons::Joining | Buttons::InCall);
+        video.set_visible(!in_call);
+        self.leave_button.set_visible(in_call);
     }
 
     // Typing: told to everyone in the conversation, when the person's typing privacy is public.
@@ -1860,20 +1905,9 @@ impl ConversationView {
 
     // Calls.
 
-    /// Whether this view's call window is open.
-    pub fn has_open_call(&self) -> bool {
-        self.window.upgrade().is_some_and(|window| window.in_call(&self.token))
-    }
-
-    /// Joins the call (from an incoming call's notification).
-    pub fn join_call(self: &Rc<Self>) {
-        self.start_call(false);
-    }
-
     fn start_call(self: &Rc<Self>, video: bool) {
         let Some(window) = self.window.upgrade() else { return };
         window.start_call(self.session.clone(), self.conversation.borrow().clone(), video);
-        self.update_call_button(self.conversation.borrow().has_call);
     }
 }
 
