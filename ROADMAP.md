@@ -140,6 +140,8 @@ first stable release.
   people or for a shared screen (it was checked switched by hand, with four), and a shared screen's tile going when
   the sharing stops. The speaker view's main tile fills its space, so a picture of another shape is cropped. A
   reaction floats up only with animations on; the lab VM has them off, where it stands still for three seconds.
+  In the speaker view, floating reactions start below the main tile, over the strip, rather than over the call.
+  With the window focused, a ringing call shows GNOME's notification and the app's own dialog at once: one is enough.
 - **Not checked in a Flatpak:** pasting files (they come through the Documents portal), the HEIC decoding through the
   runtime's libheif, and the video ladders.
 - **The lab VM:** in a fresh GNOME VM the tester session's `graphical-session.target` is inactive, so
