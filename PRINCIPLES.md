@@ -52,3 +52,11 @@ marked so.
 13. **Stable is what beta tested** (from Verso). Three stages, one version line: internal testing, a beta from
     `develop`, and stable from `main`. A stable release promotes what its beta tested, the same commit and, where a
     store allows it, the same build.
+
+14. **Kind to the battery.** Vox Nubis mostly runs on laptops, open all day, where battery is a real cost. Every
+    piece of work keeps that in mind and takes the savings where they present themselves: the hardware the machine
+    has (video decoding, encoding and drawing on the GPU) with a fallback that works everywhere, waiting on the
+    server's push rather than polling, timers few and coalesced so the processor can sleep, nothing done for a window
+    nobody sees, background work at low priority. It never costs the person a feature or a worse experience: battery
+    is a consideration in how something is built, not a reason to build less. Where a saving is claimed, it is
+    measured (principle 8; ARCHITECTURE.md, "Video efficiency").
