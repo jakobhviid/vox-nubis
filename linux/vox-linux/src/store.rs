@@ -31,7 +31,8 @@ fn xdg(variable: &str, fallback: &str) -> PathBuf {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Settings {
-    /// `rnnoise`, `webrtc` or `platform`.
+    /// `rnnoise` (the default), `webrtc`, or `off`, which leaves the microphone as the system gives it (`platform`,
+    /// an older name for it, reads the same).
     pub noise_suppression: String,
     pub notifications: bool,
     pub send_typing: bool,
@@ -57,6 +58,13 @@ pub struct Settings {
     pub manual_order: std::collections::HashMap<String, Vec<String>>,
     /// Link previews the server does not give are looked up from this computer (`talk_api::pages`).
     pub local_link_previews: bool,
+}
+
+impl Settings {
+    /// Whether noise suppression is on (Preferences: on by default).
+    pub fn noise_suppression_on(&self) -> bool {
+        !matches!(self.noise_suppression.as_str(), "off" | "platform")
+    }
 }
 
 impl Default for Settings {
@@ -209,6 +217,12 @@ mod tests {
 
         let mut settings = store.settings();
         assert_eq!(settings.noise_suppression, "rnnoise");
+        assert!(settings.noise_suppression_on());
+        for (value, on) in [("webrtc", true), ("off", false), ("platform", false)] {
+            settings.noise_suppression = value.into();
+            assert_eq!(settings.noise_suppression_on(), on, "{value}");
+        }
+        settings.noise_suppression = "rnnoise".into();
         settings.window_width = 1000;
         store.save_settings(&settings).unwrap();
         assert_eq!(store.settings().window_width, 1000);

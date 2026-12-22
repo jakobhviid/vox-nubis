@@ -260,5 +260,6 @@ the grid, one's own first.
 - **Preferences** (`AdwPreferencesDialog`): the account (signed in as, Sign Out), Trusted Certificates when there are
   any (host, subject, expiry and fingerprint, each with a trash button), Notifications (with Run in Background and
   Start at Login), Sounds (New Messages and Incoming Calls: Always, Unless Do Not Disturb, Never), Messages (Send
-  Pictures Smaller, Look Up Link Previews Here), Calls (microphone, camera and speakers; noise suppression: RNNoise, WebRTC's, or the system's),
+  Pictures Smaller, Look Up Link Previews Here), Calls (Noise Suppression, a switch, on by default, with Noise Suppressor below it, RNNoise or WebRTC's, greyed out
+  while it is off; microphone, speakers and camera),
   Privacy (read status, typing). A call's notification has Join and Dismiss.

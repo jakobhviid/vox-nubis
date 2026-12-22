@@ -135,13 +135,14 @@ DESIGN.md, "The GNOME interface", has the look; this is the behaviour.
 - **A call on** in the open conversation makes its call button the suggested one, "Join Call".
 - **Calls** open in a window of their own, its header counting the call's length from the first connection, with the
   microphone on (and the camera, for a video call). Noise
-  suppression is the one chosen in Preferences. Closing the window leaves the call (while
+  suppression is as chosen in Preferences. Closing the window leaves the call (while
   joining too), and so does Quit. The camera runs only while it is on; with no camera (always, in a Flatpak, until
   the Camera portal is used) the window says "No camera" and sends none. Where the server asks for recording consent,
   the window first asks "This call may be recorded" (Agree and Join, or Cancel, which closes it).
 - **Preferences:** the account and Sign Out; notifications on or off; Run in Background (off by default: closing the
-  window then hides it, and notifications and calls keep coming until Quit); noise suppression (RNNoise, WebRTC's
-  with echo cancellation, or the system's); the microphone, speakers and camera, by name, or the system's default
+  window then hides it, and notifications and calls keep coming until Quit); Noise Suppression, on by default, and
+  which suppressor while it is on (RNNoise, or WebRTC's with echo cancellation); turned off, the microphone is sent
+  as the system gives it (with the system's own processing, where it has any); the microphone, speakers and camera, by name, or the system's default
   (a device that is gone falls back to the default).
 - **In a call,** each participant has a tile (their camera, or their avatar while their camera is off), lit while
   they speak (as they tell it), with a muted microphone while theirs is off; a screen share gets a tile of its own
@@ -400,7 +401,7 @@ come (ROADMAP.md, M4).
 - **Typing** goes to every session in the conversation, not only the call; the app sends it only where the person's
   typing privacy is public (`config => chat => typing-privacy` is 0).
 - **Audio:** 48 kHz mono Opus, 20 ms packets, with in-band error correction. Noise suppression is RNNoise unless the
-  person chose Google's audio processing module or the platform's own. Speaking is read from the level of what is sent:
+  person chose Google's audio processing module, or turned it off (the platform's own processing, or none). Speaking is read from the level of what is sent:
   on after 100 ms at or above -45 dBFS, off after a second below -55 dBFS, and off at once when muted.
 - **Video:** VP8, 800 kbit/s, a keyframe at least every two seconds; a picture that cannot be decoded asks the
   sender for a keyframe, at most once a second.

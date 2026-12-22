@@ -66,10 +66,11 @@ pub struct CallWindow {
     own_session: RefCell<String>,
 }
 
+/// The processing for the setting: off leaves the microphone as the system gives it (its own processing, if any).
 fn processing(name: &str) -> Processing {
     match name {
         "webrtc" => Processing::WebRtc,
-        "platform" => Processing::Platform,
+        "off" | "platform" => Processing::Platform,
         _ => Processing::RnNoise,
     }
 }

@@ -10,7 +10,8 @@ const SOUND_CHOICES: [(vox_core::sounds::SoundChoice, &str); 3] = [
     (vox_core::sounds::SoundChoice::UnlessDoNotDisturb, "Unless Do Not Disturb"),
     (vox_core::sounds::SoundChoice::Never, "Never"),
 ];
-const NOISE_CHOICES: [(&str, &str); 3] = [("rnnoise", "RNNoise"), ("webrtc", "WebRTC (with echo cancellation)"), ("platform", "The system's own")];
+/// The noise suppressors, while noise suppression is on; off is `off` (`vox_linux::store::Settings`).
+const NOISE_CHOICES: [(&str, &str); 2] = [("rnnoise", "RNNoise"), ("webrtc", "WebRTC (with echo cancellation)")];
 
 pub fn show(window: &Rc<Window>) {
     let dialog = adw::PreferencesDialog::new();
@@ -142,19 +143,35 @@ pub fn show(window: &Rc<Window>) {
     page.add(&messages);
 
     let calls = adw::PreferencesGroup::builder().title("Calls").build();
+    let suppressing = settings.noise_suppression_on();
+    let noise = adw::SwitchRow::builder().title("Noise Suppression").subtitle("Cleans the microphone before it is sent").active(suppressing).build();
     let labels: Vec<&str> = NOISE_CHOICES.iter().map(|(_, label)| *label).collect();
-    let noise = adw::ComboRow::builder().title("Noise Suppression").subtitle("Cleans the microphone before it is sent").model(&gtk::StringList::new(&labels)).build();
-    noise.set_selected(NOISE_CHOICES.iter().position(|(key, _)| *key == settings.noise_suppression).unwrap_or(0) as u32);
-    noise.connect_selected_notify(glib::clone!(
+    let suppressor = adw::ComboRow::builder().title("Noise Suppressor").model(&gtk::StringList::new(&labels)).sensitive(suppressing).build();
+    suppressor.set_selected(NOISE_CHOICES.iter().position(|(key, _)| *key == settings.noise_suppression).unwrap_or(0) as u32);
+    let chosen = |row: &adw::ComboRow| NOISE_CHOICES.get(row.selected() as usize).map(|(key, _)| key.to_string()).unwrap_or_else(|| "rnnoise".into());
+    noise.connect_active_notify(glib::clone!(
+        #[weak]
+        window,
+        #[weak]
+        suppressor,
+        move |row| {
+            suppressor.set_sensitive(row.is_active());
+            let mut settings = window.store.settings();
+            settings.noise_suppression = if row.is_active() { chosen(&suppressor) } else { "off".into() };
+            let _ = window.store.save_settings(&settings);
+        }
+    ));
+    suppressor.connect_selected_notify(glib::clone!(
         #[weak]
         window,
         move |row| {
             let mut settings = window.store.settings();
-            settings.noise_suppression = NOISE_CHOICES.get(row.selected() as usize).map(|(key, _)| key.to_string()).unwrap_or_else(|| "rnnoise".into());
+            settings.noise_suppression = chosen(row);
             let _ = window.store.save_settings(&settings);
         }
     ));
     calls.add(&noise);
+    calls.add(&suppressor);
     use vox_linux::media::DeviceKind;
     for (title, kind) in [("Microphone", DeviceKind::Microphone), ("Speakers", DeviceKind::Speakers), ("Camera", DeviceKind::Camera)] {
         let names: Vec<String> = std::iter::once("System Default".to_string()).chain(vox_linux::media::devices(kind).into_iter().map(|device| device.name)).collect();
