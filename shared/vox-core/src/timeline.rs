@@ -146,11 +146,14 @@ pub struct Applied {
     pub confirmed: Vec<String>,
     /// Messages dropped (a cleared history).
     pub removed: Vec<i64>,
+    /// Everyone read further ([`Timeline::last_common_read`] moved): one's own messages' marks change. A page can
+    /// bring this alone, with no message in it.
+    pub read: bool,
 }
 
 impl Applied {
     pub fn is_empty(&self) -> bool {
-        self.added.is_empty() && self.changed.is_empty() && self.confirmed.is_empty() && self.removed.is_empty()
+        self.added.is_empty() && self.changed.is_empty() && self.confirmed.is_empty() && self.removed.is_empty() && !self.read
     }
 }
 
@@ -381,7 +384,7 @@ impl Timeline {
         if self.newest_seen.is_none() || highest > self.newest_seen {
             self.newest_seen = highest.or(self.newest_seen);
         }
-        self.update_common_read(page.last_common_read);
+        applied.read = self.update_common_read(page.last_common_read);
         applied
     }
 
@@ -401,7 +404,7 @@ impl Timeline {
         let from = if older + 1 < limit { i64::MIN } else { lowest };
         let to = if newer < limit { i64::MAX } else { highest };
         self.cover(from, to);
-        self.update_common_read(page.last_common_read);
+        applied.read = self.update_common_read(page.last_common_read);
         applied
     }
 
@@ -424,7 +427,7 @@ impl Timeline {
                 self.cover(from, gap.before.saturating_sub(1));
             }
         }
-        self.update_common_read(page.last_common_read);
+        applied.read = self.update_common_read(page.last_common_read);
         applied
     }
 
@@ -461,7 +464,7 @@ impl Timeline {
         if let Some(given) = page.last_given {
             self.newest_seen = Some(self.newest_seen.map_or(given, |seen| seen.max(given)));
         }
-        self.update_common_read(page.last_common_read);
+        applied.read = self.update_common_read(page.last_common_read);
         applied
     }
 
@@ -559,10 +562,12 @@ impl Timeline {
         }
     }
 
-    fn update_common_read(&mut self, read: Option<i64>) {
-        if let Some(read) = read {
-            self.last_common_read = Some(self.last_common_read.map_or(read, |known| known.max(read)));
-        }
+    /// Takes a common read from the server, only forward; whether it moved.
+    fn update_common_read(&mut self, read: Option<i64>) -> bool {
+        let Some(read) = read else { return false };
+        let before = self.last_common_read;
+        self.last_common_read = Some(before.map_or(read, |known| known.max(read)));
+        self.last_common_read != before
     }
 
     /// Drops messages that have expired (a conversation's message expiration), as Talk asks: without a word.
@@ -1371,8 +1376,12 @@ pub(crate) mod tests {
     #[test]
     fn read_marks_only_move_forward() {
         let mut timeline = Timeline::new();
-        timeline.apply_new(ChatPage { messages: vec![], last_given: None, last_common_read: Some(10) });
-        timeline.apply_new(ChatPage { messages: vec![], last_given: None, last_common_read: Some(5) });
+        // A wait's answer with no message, only the header (another participant read further): it is a change.
+        let applied = timeline.apply_new(ChatPage { messages: vec![], last_given: None, last_common_read: Some(10) });
+        assert!(applied.read && !applied.is_empty());
+        let applied = timeline.apply_new(ChatPage { messages: vec![], last_given: None, last_common_read: Some(5) });
+        assert!(applied.is_empty(), "an older common read changes nothing");
+        assert!(timeline.apply_new(ChatPage { messages: vec![], last_given: None, last_common_read: Some(10) }).is_empty());
         assert!(timeline.is_read_by_all(10) && !timeline.is_read_by_all(11));
     }
 }
