@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Draws Vox Nubis's icons (DESIGN.md, "The icon") from the chosen drafts in drafts/: a blue cloud that is a speech
-bubble, with a voice's waveform in white, on a light rounded-square tile (the same tile on GNOME and the Mac, as
-Verso's icons are).
+bubble, with a voice's waveform in white (the same seven bars in every version), on a light rounded-square tile (the
+same tile on GNOME and the Mac, as Verso's icons are).
 
     linux/packaging/icons/draw.py [OUT_DIR]     (default: this folder)
 
@@ -23,11 +23,22 @@ from pathlib import Path
 LOBES = [(35, 62, 22), (60, 47, 30), (89, 50, 22), (100, 67, 17)]
 BODY = (13, 52, 104, 34, 17)  # x, y, width, height, corner radius
 TAIL = "M 37 80 L 38 103 Q 38.5 108.5 43.5 105.5 L 74 82 Z"
-# The waveform: bar heights, centred in the cloud, kept well inside it.
-BARS = [7, 5.5, 20, 34, 9, 12.5, 15, 26, 5.5, 12]
-BAR_WIDTH = 3.6
-BAR_GAP = 3.1
+# The waveform, one for every version of the icon so they read as one mark: seven bars centred in the cloud, in this
+# order a dot, a middle bar, the tallest peak, a short bar, the second peak, a dot, a short bar. Bold enough to stay
+# apart at 32 pixels and in the 16 pixel symbolic icon (thinner bars blur into a grey band there). A bar shorter than
+# it is wide is a round dot.
+BARS = [7, 20, 34, 12.5, 26, 5.5, 12]
+BAR_WIDTH = 6.24
+BAR_GAP = 4.3
 WAVE_CENTRE = (64, 60)
+
+
+def bar_lines() -> list:
+    """Each bar as its centre line, (x, top, bottom) on the 128 grid, to be drawn with round caps BAR_WIDTH wide."""
+    total = len(BARS) * BAR_WIDTH + (len(BARS) - 1) * BAR_GAP
+    left = WAVE_CENTRE[0] - total / 2 + BAR_WIDTH / 2
+    half = [max(height, BAR_WIDTH) / 2 - BAR_WIDTH / 2 for height in BARS]
+    return [(left + index * (BAR_WIDTH + BAR_GAP), WAVE_CENTRE[1] - h, WAVE_CENTRE[1] + h) for index, h in enumerate(half)]
 
 
 def cloud_shapes(fill: str, extra: str = "") -> str:
@@ -38,16 +49,13 @@ def cloud_shapes(fill: str, extra: str = "") -> str:
     return "\n    ".join(shapes)
 
 
-def bars(fill: str, scale: float = 1.0, offset: tuple = (0.0, 0.0)) -> str:
-    total = len(BARS) * BAR_WIDTH + (len(BARS) - 1) * BAR_GAP
-    left = WAVE_CENTRE[0] - total / 2
+def bars(fill: str) -> str:
     out = []
-    for index, height in enumerate(BARS):
-        x = left + index * (BAR_WIDTH + BAR_GAP)
-        y = WAVE_CENTRE[1] - height / 2
+    for x, top, bottom in bar_lines():
+        r = BAR_WIDTH / 2
         out.append(
-            f'<rect x="{(x * scale + offset[0]):.2f}" y="{(y * scale + offset[1]):.2f}" width="{BAR_WIDTH * scale:.2f}" '
-            f'height="{height * scale:.2f}" rx="{BAR_WIDTH * scale / 2:.2f}" fill="{fill}"/>'
+            f'<rect x="{x - r:.2f}" y="{top - r:.2f}" width="{BAR_WIDTH:.2f}" height="{bottom - top + BAR_WIDTH:.2f}" '
+            f'rx="{r:.2f}" fill="{fill}"/>'
         )
     return "\n    ".join(out)
 
@@ -127,15 +135,10 @@ def symbolic_icon() -> str:
     shapes.append(Polygon([at(37, 80)] + [at(*point) for point in curve] + [at(74, 82)]))
     cloud = unary_union(shapes)
 
-    # Fewer, wider bars, their heights in pixels: at 16 pixels ten would blur together.
-    few = [2.4, 5.6, 3.0, 4.6, 2.4]
-    bar_width, gap = 1.3, 1.0
-    total = len(few) * bar_width + (len(few) - 1) * gap
-    centre_x, centre_y = at(*WAVE_CENTRE)
-    for index, bar_height in enumerate(few):
-        bx = centre_x - total / 2 + index * (bar_width + gap) + bar_width / 2
-        half = bar_height / 2 - bar_width / 2
-        cloud = cloud.difference(LineString([(bx, centre_y - half), (bx, centre_y + half)]).buffer(bar_width / 2, quad_segs=12))
+    # The same waveform as the app icon, cut out.
+    for x, top, bottom in bar_lines():
+        (bx, by_top), (_, by_bottom) = at(x, top), at(x, bottom)
+        cloud = cloud.difference(LineString([(bx, by_top), (bx, by_bottom)]).buffer(BAR_WIDTH * scale / 2, quad_segs=12))
     cloud = cloud.simplify(0.01)
 
     def ring(coordinates):

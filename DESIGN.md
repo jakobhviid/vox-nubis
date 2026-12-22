@@ -20,15 +20,16 @@ govern everything this file does not.
 
 A blue cloud that is a speech bubble, its tail at the lower left, with a voice's sound wave in white bars. The cloud
 has one gradient, light blue at the top to deep blue at the bottom, and a lighter rim, as the two drafts the
-maintainer chose have (`linux/packaging/icons/drafts/`). `linux/packaging/icons/draw.py` draws the icons from them,
-with nothing outside Python's standard library:
+maintainer chose have (`linux/packaging/icons/drafts/`). `linux/packaging/icons/draw.py` draws the icons from them.
+Every version has the same cloud and the same waveform, seven bold bars, so they read as one mark: the drafts' ten
+thin bars blurred into a grey band at 32 pixels and could not be cut out of a 16 pixel icon.
 
 - `dev.hviid.VoxNubis.svg`, the app icon: the cloud on a light rounded-square tile. The same tile on GNOME and the
   Mac, as Verso's icons are.
 - `dev.hviid.VoxNubis-cloud.svg`: the same cloud without the tile, filling the square, for people who prefer
   GNOME's tile-less icons. Nothing chooses it yet; a setting may, later, as Verso's Preferences choose its looks.
-- `dev.hviid.VoxNubis-symbolic.svg`: the cloud in one colour with five bars cut out of it, for the top bar,
-  notifications and menus.
+- `dev.hviid.VoxNubis-symbolic.svg`: the cloud in one colour with the waveform cut out of it, for the top bar,
+  notifications, menus and the empty conversation view.
 
 The window finds them in the icon theme, else in `share/vox-nubis/icons` beside the program, or, run from a checkout,
 in `linux/packaging/icons`. Still to draw: the Mac's in Apple's grid, with a Dev variant (ROADMAP.md, M3).
