@@ -165,6 +165,7 @@ pub fn camera_through_portal() -> bool {
 /// (PRINCIPLES.md, 6).
 pub async fn camera_portal() -> Result<CameraRemote, MediaError> {
     use ashpd::desktop::camera::Camera;
+    crate::portal::introduce().await;
     let portal = Camera::new().await.map_err(gst_error)?;
     if !portal.is_present().await.unwrap_or(true) {
         return Err(MediaError::NoCamera);
@@ -489,6 +490,7 @@ impl Drop for ScreenShare {
 pub async fn choose_screen() -> Result<ScreenShare, MediaError> {
     use ashpd::desktop::screencast::{CursorMode, Screencast, SelectSourcesOptions, SourceType};
     use ashpd::desktop::PersistMode;
+    crate::portal::introduce().await;
     let proxy = Screencast::new().await.map_err(gst_error)?;
     let session = proxy.create_session(Default::default()).await.map_err(gst_error)?;
     proxy

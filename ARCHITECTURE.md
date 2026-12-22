@@ -949,6 +949,12 @@ Two crates, as Verso splits its own: `vox-linux` holds what Linux needs without 
     window itself gets small (400 by 400) and comes back to its size, maximized or full screen as it was. The
     ScreenCast portal's stream says whether a monitor or a window is shared, not which window; the session's
     `Closed` signal tells when GNOME's own stop in the top bar ended it. No new portal or permission.
+  - **The portal names the app** (`vox_linux::portal`): outside a sandbox the portal knows a program's app ID only
+    from a systemd scope named for it, which GNOME's launcher makes and a terminal does not, so its dialog said "An
+    app wants to share your screen", even with the desktop file installed. The app registers its ID with
+    `org.freedesktop.host.portal.Registry` (xdg-desktop-portal 1.19 and later, through `ashpd`) before its first
+    portal call, which must come first on the connection; GNOME then names it from the desktop file. In a Flatpak,
+    and where the portal is older, it does nothing.
   - **Not chosen: a window kept on top while sharing** (the Mac's mini window): Wayland gives an app no such window
     on GNOME.
   - **Not chosen: remembering Join Muted:** a call that starts muted because the last one did is a surprise, and

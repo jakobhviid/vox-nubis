@@ -79,6 +79,7 @@ pub fn set(enabled: bool) -> std::io::Result<()> {
 /// Starts the app at login, or no longer, in a Flatpak: the Background portal keeps the entry.
 pub async fn set_sandboxed(enabled: bool) -> Result<(), String> {
     use ashpd::desktop::background::Background;
+    crate::portal::introduce().await;
     let request = Background::request()
         .reason("Start Vox Nubis at login, for notifications and calls")
         .auto_start(enabled)
@@ -97,6 +98,7 @@ pub async fn set_sandboxed(enabled: bool) -> Result<(), String> {
 /// refused.
 pub async fn request_background(start_at_login: bool) -> Result<(), String> {
     use ashpd::desktop::background::Background;
+    crate::portal::introduce().await;
     let request = Background::request()
         .reason("Keep notifications and calls coming when the window is closed")
         .auto_start(start_at_login)
@@ -117,6 +119,7 @@ pub async fn request_background(start_at_login: bool) -> Result<(), String> {
 /// `SetStatus`, version 2; nothing where the portal is older).
 pub async fn background_status(message: &str) {
     use ashpd::desktop::background::{BackgroundProxy, SetStatusOptions};
+    crate::portal::introduce().await;
     if let Ok(proxy) = BackgroundProxy::new().await {
         let _ = proxy.set_status(SetStatusOptions::default().set_message(message)).await;
     }
