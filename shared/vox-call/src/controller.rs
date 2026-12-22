@@ -241,6 +241,16 @@ impl Controller {
         self.sharing_screen
     }
 
+    /// A message on `key`'s connection as it goes out. Those of this client's own screen carry it as the
+    /// `broadcaster`, as Talk's web client sends them: without it, the web client takes the offer for a request
+    /// to share its own screen, and shows nothing.
+    pub fn outgoing(&self, key: &PeerKey, mut message: PeerMessage) -> PeerMessage {
+        if key.is_screen_out() {
+            message.broadcaster = Some(self.own_session.clone());
+        }
+        message
+    }
+
     /// Starts sharing the screen: a screen connection to everyone else in the call (mesh), or a screen publisher to
     /// the media server and an offer of it to everyone else (HPB).
     pub fn start_screen_share(&mut self, now: u64) -> Vec<Action> {
@@ -851,6 +861,17 @@ mod tests {
         let stopped = controller.stop_screen_share();
         assert_eq!(stopped.iter().filter(|action| matches!(action, Action::Close { .. })).count(), 2);
         assert!(stopped.iter().any(|action| matches!(action, Action::Send(message) if message.kind == "unshareScreen" && message.broadcaster.as_deref() == Some("m"))));
+    }
+
+    #[test]
+    fn the_own_screen_goes_out_with_its_broadcaster() {
+        let controller = Controller::new(Mode::Mesh, "m", true);
+        let offer = controller.outgoing(&PeerKey::screen_out("a"), PeerMessage::offer("a", "1", ROOM_SCREEN, "v=0", "M"));
+        assert_eq!(offer.broadcaster.as_deref(), Some("m"));
+        // Answers to the others' screens and the camera's messages carry none, as the web client's.
+        let answer = controller.outgoing(&PeerKey::screen("a"), PeerMessage::answer("a", "2", ROOM_SCREEN, "v=0", "M"));
+        let camera = controller.outgoing(&PeerKey::video("a"), PeerMessage::offer("a", "3", ROOM_VIDEO, "v=0", "M"));
+        assert_eq!((answer.broadcaster, camera.broadcaster), (None, None));
     }
 
     #[test]

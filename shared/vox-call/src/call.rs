@@ -1264,7 +1264,7 @@ impl Driver {
             LinkEvent::Candidate { key, link, .. } | LinkEvent::State { key, link, .. } if !self.current(&key, link).await => {}
             LinkEvent::Candidate { key, candidate, .. } => {
                 if let Some(sid) = self.controller.sid(&key).map(str::to_string) {
-                    self.send(&PeerMessage::candidate(&key.session, &sid, key.wire_room_type(), &candidate)).await;
+                    self.send(&self.controller.outgoing(&key, PeerMessage::candidate(&key.session, &sid, key.wire_room_type(), &candidate))).await;
                 }
             }
             // Not sent: optional, and Talk's web client fails on its own form of it (`addIceCandidate` refuses
@@ -1344,7 +1344,7 @@ impl Driver {
                         Ok(link) => match link.create_offer().await {
                             Ok(sdp) => {
                                 self.links.write().await.insert(key.clone(), Arc::new(link));
-                                let mut offer = PeerMessage::offer(&key.session, &sid, key.wire_room_type(), &sdp, &self.nick);
+                                let mut offer = self.controller.outgoing(&key, PeerMessage::offer(&key.session, &sid, key.wire_room_type(), &sdp, &self.nick));
                                 offer.videocodec = self.publisher_codecs(video);
                                 self.send(&offer).await;
                             }
@@ -1359,7 +1359,7 @@ impl Driver {
                     match link.restart_ice().await {
                         Ok(sdp) => {
                             self.stats.lock().await.ice_restarts += 1;
-                            self.send(&PeerMessage::offer(&key.session, &sid, key.wire_room_type(), &sdp, &self.nick)).await;
+                            self.send(&self.controller.outgoing(&key, PeerMessage::offer(&key.session, &sid, key.wire_room_type(), &sdp, &self.nick))).await;
                         }
                         Err(error) => self.warn(&key, error),
                     }
@@ -1376,7 +1376,7 @@ impl Driver {
                     match link.accept_offer(&sdp).await {
                         Ok(answer) => {
                             self.stats.lock().await.ice_restarts_answered += 1;
-                            self.send(&PeerMessage::answer(&key.session, &sid, key.wire_room_type(), &answer, &self.nick)).await;
+                            self.send(&self.controller.outgoing(&key, PeerMessage::answer(&key.session, &sid, key.wire_room_type(), &answer, &self.nick))).await;
                         }
                         Err(error) => self.warn(&key, error),
                     }
@@ -1418,7 +1418,7 @@ impl Driver {
             Ok(link) => match link.accept_offer(&sdp).await {
                 Ok(answer) => {
                     self.links.write().await.insert(key.clone(), Arc::new(link));
-                    self.send(&PeerMessage::answer(&key.session, &sid, key.wire_room_type(), &answer, &self.nick)).await;
+                    self.send(&self.controller.outgoing(&key, PeerMessage::answer(&key.session, &sid, key.wire_room_type(), &answer, &self.nick))).await;
                 }
                 Err(error) => self.warn(&key, error),
             },

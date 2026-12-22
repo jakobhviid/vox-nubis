@@ -523,10 +523,13 @@ participant's playback stream for the app to pull, mixed, every 10 ms. Only nego
   own build).
 - **Screen sharing** is a stream of its own (`roomType` `screen`), at 1500 kbit/s for text: in a mesh, a screen
   connection offered to each participant (and to each who joins while it lasts); with the HPB, a screen publisher to
-  the media server and a `sendoffer` asking it to offer the screen to each participant. Stopping sends
-  `unshareScreen` as Talk's web client does. Received screens arrive on their own connections and as their own
+  the media server and a `sendoffer` asking it to offer the screen to each participant. Every message of this
+  client's own screen carries it as the `broadcaster`: without it, Talk's web client takes a screen offer for a
+  request to share its own screen and shows nothing. Stopping sends `unshareScreen` as Talk's web client does. Received screens arrive on their own connections and as their own
   pictures. This client's own screen connections have keys of their own (`screen-out`), so two people sharing at
-  once in a mesh keep both (*verified* each way between two Vox Nubis clients, mesh and HPB).
+  once in a mesh keep both (*verified* each way between two Vox Nubis clients, mesh and HPB, and to Talk Desktop
+  in a mesh). GNOME's screencast says its pixels are 1/2147483647 wide; the capture sets them square before
+  scaling, which otherwise overflows and stops the stream.
 
 ### Audio
 
