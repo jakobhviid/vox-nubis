@@ -113,6 +113,11 @@ two connect over their host candidates, without TURN.
   VOX_NUBIS_CREDENTIAL_FILE=...` with a copy of `~/.config/vox-nubis`; its window's class is `vox-nubis`, not the app
   id, and it has no D-Bus actions, so drive it by keys and clicks. The other agent's `pkill -x vox-nubis` stops it
   too, and input goes to whichever window has the focus: check both before typing.
+
+- **`run-in-session.sh -d` writes the whole command line to the journal:** it starts the app through `systemd-run`,
+  which logs the command with its environment's values in the user's journal. Never pass a password in the
+  environment there (`VOX_NUBIS_APP_PASSWORD`): use `VOX_NUBIS_CREDENTIAL_FILE` with a file made beforehand, and do not
+  print the journal of a run that had one.
 - **Fedora cloud VMs hang after their first kernel update** unless the boot entry is fixed. The image has no
   `grubby`, so `up.sh` fixes `/etc/kernel/cmdline` with `sed`.
 - **`incus file push` takes `<instance>/<path>`,** with `--project lab` as a flag.
