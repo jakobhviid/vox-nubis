@@ -103,7 +103,10 @@ DESIGN.md, "The GNOME interface", has the look; this is the behaviour.
   5 minutes, at once when the network comes back, and on Retry.
 - **A conversation** shows its newest messages as last seen at once (up to 100, from `$XDG_CACHE_HOME/vox-nubis`),
   then opens on its newest 60 from the server; scrolling to the top loads the 60 before. What the person sees marks
-  it read ("The read marker"); sending in it reads it all. Closing it ends its tasks.
+  it read ("The read marker"); sending in it reads it all. At its foot the timeline follows it as messages come and
+  rows grow (pictures drawn); only a move up the person makes (a wheel, a touchpad, a drag, the keyboard) lets go.
+  Sending a message or a file (chosen, dropped or pasted) brings it to the foot, except a reply into a thread open in
+  place, which waits under the thread. Closing it ends its tasks.
 - **Going to a message** that is not loaded (a quote, a pin, a match of the find bar or of the search across
   conversations, an "In thread" link) loads the messages around it, 30 on each side (where the server has
   `chat-get-context`; else a match opens in Talk's web app, and a quote or a pin says it is older), and scrolls to
@@ -112,7 +115,7 @@ DESIGN.md, "The GNOME interface", has the look; this is the behaviour.
 - **Sending:** Enter sends, Shift+Enter breaks the line, Up in an empty composer edits one's last message (its
   mentions as `@id`, as typed), Escape drops pasted files, or ends a reply or an edit. A right click (or long press)
   on Send, or Schedule Message… in the Add menu (while there is text), offers Send in an Hour and Send Tomorrow at
-  9:00: Talk sends the message then; if scheduling fails, the text stays in the composer. Scheduled Messages, in the
+  9:00: Talk sends the message then, and a toast says when; if scheduling fails, the text stays in the composer. Scheduled Messages, in the
   conversation menu, lists them by when they go, each with Cancel and a page that changes its text and its time (a
   date, and a time of day in the desktop's clock format), saved with Save; a time already past is refused there, and
   a failed save keeps the page with what was typed. `@` and letters show the mention suggestions (Tab or Enter picks one). Files are attached
@@ -131,11 +134,11 @@ DESIGN.md, "The GNOME interface", has the look; this is the behaviour.
 - **Messages' menu** (a right click anywhere on the message, a long press on a touch screen, the Menu key or
   Shift+F10, or More in the toolbar a message shows under the pointer): six quick reactions (those the person gave
   most in the loaded messages, then 👍 ❤️ 😂 😮 😢 🎉; one already given is taken back) and any other from the emoji
-  chooser; Reply, Reply in Thread (a message in a thread, where the server has `threads`: the thread's messages with
-  their reply field focused) and Forward… ("Forwarding"); Copy Text (the selection, else the whole text), Copy Link
+  chooser; Reply, Reply in Thread (a message in a thread, where the server has `threads`: the composer replies into the
+  thread, "Replying in thread", and the thread opens in place) and Forward… ("Forwarding"); Copy Text (the selection, else the whole text), Copy Link
   to Message and Open in Browser (the conversation's link with `#message_<id>`); Save As… and Open With… per file
   (the file fetched into the cache, then opened in the app the person picks, through the OpenURI portal in a
-  Flatpak); Edit (one's own); Pin or Unpin (moderators); Mark
+  Flatpak); Edit (one's own); Pin or Unpin ("Pinned messages"); Mark
   Unread from Here (others' messages, where the server has `chat-read-marker`; "The read marker"); Remind Me in an
   Hour, Tomorrow or Next Week (at 9:00, next week on Monday; Talk notifies the account then); and Delete… (one's
   own), which asks first. A message not sent yet has a menu of its own (the same ways open it): Retry (failed), Edit
@@ -197,13 +200,17 @@ DESIGN.md, "The GNOME interface", has the look; this is the behaviour.
   join without an invitation, what participants may do, and guests: allowing them with the conversation's link, and
   its password, set, changed or removed and never shown), with Clear History (for moderators, where the server has
   `clear-history`), Leave Conversation (where Talk allows it) and Delete Conversation (where it is the account's to
-  delete), each asked first. A setting changes on the server as it is turned, and the panel follows the
-  conversation list. Where the server forces passwords (`force-passwords`), allowing guests asks for one first, and
+  delete), each asked first. A setting changes on the server as it is turned, and the panel, the header and the list
+  show it at once: from the server's answer, which is the conversation for settings, else from the conversation
+  fetched again (the important and sensitive switches); refused, a toast says why and the list puts it back. A list
+  asked for before a change made here and answered after it does not undo it: the conversation stays as the change
+  left it until a list asked for later (`Window::apply_conversation`). Where the server forces passwords (`force-passwords`), allowing guests asks for one first, and
   it cannot be removed. A refused password shows the server's password policy's own words. The link is the server's
   `index.php/call/<token>`, which every server answers.
 - **Polls** show as a card; it opens the poll, to vote (one or several choices, as the poll allows) and to see the
   results when Talk shows them (to voters in a public poll, to everyone once it ends); its author and moderators
-  can end it. A new poll has a question, two or more options, one or several choices, and results shown as votes
+  can end it. A vote or the end shows in the poll at once, from the server's answer; refused, the poll as it is
+  with why under it. A new poll has a question, two or more options, one or several choices, and results shown as votes
   come or only when it ends.
 - **A call on** in the open conversation that this client is not in makes its call button the suggested one, "Join
   Call" (the video button joins with the camera on), and shows the call bar at the top of the conversation: "Call in
@@ -434,7 +441,13 @@ timeline has not.
 
 - The banner shows the newest pinned message whose pin still holds; a pin with an end time stops showing then.
 - A pin the person hid stays hidden until a newer message is pinned.
-- Pinning and unpinning are offered to moderators only, where the server has `pinned-messages`.
+- Pinning and unpinning are offered to moderators, and to both people in a one-to-one, where the server has
+  `pinned-messages`. The menu says Pin or Unpin by whether the message is pinned.
+- The pins are fetched once as the conversation opens (none when the conversation names no pin), then follow the
+  pin and unpin notices as they arrive, one's own coming back as the server's answer: the banner, a small pin by the
+  time of each pinned message and the menu's Pin or Unpin change at once, here and for a pin made elsewhere. A toast
+  says "Pinned for everyone" or "Unpinned". A list fetched from before a pin does not undo it.
+- Hiding the banner takes it away at once; refused, it comes back with why.
 
 ### Forwarding
 

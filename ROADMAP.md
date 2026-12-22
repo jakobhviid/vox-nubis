@@ -60,7 +60,6 @@ match) by loading around it with a gap that fills as it is scrolled to, and thre
 message. Checked in the GNOME lab VM against the lab server, calls included.
 
 Still open:
-- Editing a scheduled message.
 - In a Flatpak, a camera plugged in during a call shows in the camera menu only the next time the camera turns on
   (the cameras are listed then, ARCHITECTURE.md, "Vox Nubis as a Flatpak").
 - Breakout rooms: a room more or less without configuring them again (Talk 25 refuses adding one) is not offered.
@@ -115,18 +114,15 @@ What the review (`docs/ux-review-2026-12.md`) and the rounds that followed it di
 The review's other "should fix" and "polish" items not listed here are still open too: go through it again before the
 first stable release.
 
-- **Timeline:** when a conversation opens, the "New Messages" line sits at the bottom of the view rather than the top
-  (moving it needs a two-step scroll that must not mark messages read early); while scrolled up, the jump button can
-  cover an older bubble's time; a menu GTK flips above a tall row points its arrow the wrong way; after the menu opens
-  with the focus on its first emoji, check the Down key still reaches the items.
 - **Threads and older messages in the timeline:** a thread's summary sits on the left even under one's own first
   message; opening a thread in place shifts the view by about 30 pixels; a message gone to lands at the view's edge
   rather than its middle; a run around an older message is not kept in the cache, so reopening the conversation
   shows the newest run alone. Not checked in
   the VM: a thread renamed while open in place, and going to a message on a server without `chat-get-context`.
-- **The message menu lacks:** Reply in Thread, Forward… (forwarding is drag and drop only), Open With…, and a menu on
-  pending or failed messages. Not checked in the VM: the Send Later menu and the breakout room chooser in their new
-  menu form.
+- **Message menu and polls:** Open With… needs the OpenURI portal; where it does not run (the lab VM's
+  xdg-desktop-portal fails to start by itself) nothing opens and nothing says why. A poll's card in the timeline
+  still says it is open to vote after the poll has ended. The scheduled message's time picker and the lobby's are
+  two of the same kind, to be one.
 - **Sidebar:** the focus ring fades a few seconds after the last key press, refresh or not: GTK's own timeout for
   `focus-visible`, left as GTK has it. A conversation whose unread messages are a call's system messages keeps its
   badge after it is read until the next full list (the open view's read mark does not lower it there). The
@@ -135,7 +131,8 @@ first stable release.
 - **Archived conversations:** not checked with a server older than Talk 25.0.6 (Unarchive on New Messages hidden,
   the first archive's toast plain), nor with Orca on the Archived page.
 - **Header and details:** a conversation's picture changed from the details panel was not checked in the VM (it
-  takes the same path as the name, which was).
+  takes the same path as the name, which was). Read-only set from another client was seen not to hide the
+  composer at once (seen once in the VM, not looked into).
 - **Calls:** not checked in the VM: the toast after hanging up offline (with or without the HPB), a hand raised in
   the moment before the join completes (a peer joining later is told), the speaker view chosen by itself at seven
   people or for a shared screen (it was checked switched by hand, with four), and a shared screen's tile going when
@@ -148,8 +145,6 @@ first stable release.
   could leave out one's own session, or the leave be sent again when the connection returns.
 - **The Flatpak sends no H.264:** its runtime decodes it (FFmpeg's `avdec_h264`, through codecs-extra) but has no
   encoder the probe takes (no OpenH264), so a call there offers H.264 for receiving only.
-- **Sending files does not bring the timeline down to them:** after files dropped or pasted are sent, the timeline
-  stays where it was until scrolled (seen in the GNOME VM, outside a sandbox and in it).
 
 ### Drag and drop (GNOME)
 

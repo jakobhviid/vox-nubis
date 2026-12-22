@@ -146,6 +146,7 @@ turns it into what the apps show, as state machines with no network in them, so 
 | `vox_core::people` | The people picker's state (searches numbered, answers cut down, what is chosen), what a choice makes, and starting it: a one-to-one, a group with everyone added, an open conversation joined |
 | `vox_core::breakout` | A parent's rooms and who is where, the moderator's draft and what applying it takes, what the account's place offers (the banner), and the calls that move when the rooms open and close |
 | `vox_core::pins`, `threads`, `polls` | The pinned list and the banner, a conversation's threads kept current, a poll's results and whether a choice is valid |
+| `vox_core::forward` | What forwarding a message posts (its files shared again, its text quoted under its author) and the conversations it can go to |
 | `vox_core::notifications` | Which notifications alert, which are withdrawn, and which to dismiss when a conversation is read |
 | `vox_core::updates` | When to fetch the conversation list and the notifications: on Client Push's events, on timers, slower while the network is down |
 | `vox_core::user_status` | Statuses as shown: cleared messages dropped, predefined messages filled in, when a predefined message clears |
@@ -263,7 +264,9 @@ carry their message as it is now in `parent`, like an edit, but are shown as wel
 person reads. A message's pin is in its `metaData` (who, when, until when); the conversation names the newest pin
 (`lastPinnedId`) and the one the account hid (`hiddenPinnedId`), and the pinned messages are a shared-items kind of
 their own (`pinned`). A pin with an end stops showing at that time in `vox_core::pins`, whether or not the server has
-noticed. Every message has a `threadId`, its own id when it is in no thread, so `isThread` decides; a message in a
+noticed. The GNOME view fetches the pinned list once a conversation opens (and again when `lastPinnedId` names one
+it does not hold) and then follows the notices as they arrive, its own pin or unpin showing as soon as the server
+answers. Every message has a `threadId`, its own id when it is in no thread, so `isThread` decides; a message in a
 thread has the thread's first message as `parent` in history even when it was not sent as a reply (*verified*), so
 the apps tell a quote from a thread by `isThread`. Thread messages stay in the conversation's history; a thread's
 own history is the same endpoint with `threadId`. The timeline folds a thread's replies under its first message
@@ -783,12 +786,17 @@ Two crates, as Verso splits its own: `vox-linux` holds what Linux needs without 
   depends on a height. GTK gives a widget that is not `Fill` its natural width for the height it is allocated, and a
   box's minimum height for a width counts on its children taking all that width, while a list view's rows get their
   minimum height by default; either way a bubble was laid out narrower than it was measured, its text wrapped into
-  more lines, and it drew over the next row.
+  more lines, and it drew over the next row. The view follows the foot while it is there (within 40 pixels): the
+  list settling its rows' heights can lower the scroll value, so only a move up within moments of the person's own
+  scrolling, click or key on the timeline lets go. Sending a message or a file brings it to the foot.
 - **A conversation's details live in a panel beside it** (`details.rs`, DESIGN.md, "The conversation details"):
   its participants, shared items and settings, in one `AdwNavigationView` inside an `AdwOverlaySplitView` that the
   conversation's view owns, so the view's actions (the picture viewer, a poll) and the conversation list's refresh
-  reach it the way they reach the timeline. Each setting is sent as it changes and the panel shows what the next
-  list refresh says, as the list is where every other part of the window learns of a change. The panel's breakpoint
+  reach it the way they reach the timeline. Each setting is sent as it changes, and the conversation the server
+  answers with (or fetches after it, where the answer is not one) goes into the window's list at once
+  (`Window::apply_conversation`), as the list is where every other part of the window learns of a change. A list
+  asked for before that change is applied with the conversation changed here kept, so a refresh already on its
+  way does not undo it; a refresh asked for while one runs follows it. The panel's breakpoint
   is its own (an `AdwBreakpointBin` around the split view), as its width depends on the conversation's, not the
   window's. No Flatpak impact.
   - **Not chosen: dialogs** for participants and for settings: the same list lived in both, shared

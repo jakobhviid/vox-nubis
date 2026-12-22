@@ -132,7 +132,7 @@ half-screen window), the split view collapses to one page at a time, with the ba
   follows the conversation wherever it is changed). Below it the call bar while a call is on that this client is not
   in (a call icon in the accent, "Call in progress · 3 people", and a suggested Join split button whose menu has Join
   with Video; a faint accent tint, so it reads as live, slim as the pin bar), the breakout room bar, a slim bar for a pinned message (a pin, the author in bold
-  and the text in one line; a click goes to the message, a small cross hides it), the timeline, and the composer;
+  and the text in one line; a click goes to the message, a small cross hides it; it changes as pins come, one's own at once), the timeline, and the composer;
   beside it, the details panel (below). Narrower than 450 points (a phone at 360), Start Video Call (or Join Call
   with Video) moves from the header into the top of the menu, so the name, the call button, the details button and
   the menu all fit.
@@ -158,8 +158,8 @@ half-screen window), the split view collapses to one page at a time, with the ba
   links take the same colour), a mention of the person on a faint tint of it, files as cards with their preview (images and
   videos large; a picture alone fills its bubble, and pictures one person sends one after another, each alone and
   within two minutes, share one bubble as tiles; a HEIC the server has no preview of is decoded here where the
-  system can, else it is a file card), the quoted message it replies to, and at its foot "edited", the
-  time and, for one's own, the read mark. Markdown is drawn as text marks: headings larger and bold, lists with
+  system can, else it is a file card), the quoted message it replies to, and at its foot "edited", a small
+  pin while it is pinned, the time and, for one's own, the read mark. Markdown is drawn as text marks: headings larger and bold, lists with
   bullets (nested ones indented), quotes behind a bar, code (inline and fenced) in monospace on a faint panel, tables
   in monospace columns with the header bold. The quote at the top of a reply is the quoted author on a line of their
   own, then the quoted text as plain text (no Markdown marks), at most two lines and ellipsized, with an accent bar
@@ -221,9 +221,9 @@ half-screen window), the split view collapses to one page at a time, with the ba
   takes it), a long press on a touch screen, and the Menu key or Shift+F10: at the top a row of quick reactions,
   the six the person used most in the loaded conversation and then Talk's usual ones (`vox_core::timeline::quick_reactions`),
   those already given shown pressed (choosing one again takes it back), and a final + for GTK's emoji chooser; then
-  Reply, Reply in Thread (a message in a thread: the thread's view, its reply field focused) and Forward… (a dialog
+  Reply, Reply in Thread (a message in a thread: the composer replies into it, the thread opening in place) and Forward… (a dialog
   of the conversations, searched by name); Copy Text (the selection if there is one, else the whole message), Copy
-  Link to Message and Open in Browser; Save As… and Open With… for each file (GTK's app chooser); Edit (one's own) and Pin or Unpin (moderators); Mark Unread from Here (others'
+  Link to Message and Open in Browser; Save As… and Open With… for each file (GTK's app chooser); Edit (one's own) and Pin or Unpin (moderators, and both people in a one-to-one); Mark Unread from Here (others'
   messages) and Remind Me (In an Hour, Tomorrow at 9:00, Next Week), the two that are for the person alone; and
   Delete… (one's own) last, which asks first, as it deletes for everyone. Mark Unread from Here moves the "New
   Messages" line to the message, the conversation's row takes Talk's count from there, and a toast says "Marked
