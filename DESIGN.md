@@ -205,8 +205,9 @@ Add People page, where a pick is added at once and said in a toast, and no sugge
 ### Search
 
 - **Find in the conversation** (Ctrl+F, or Find in Conversation in its menu): a search bar under the conversation's
-  header, as GNOME's apps have, with the term, "3 of 12" and the previous and next match. Enter goes to the next
-  (older) match, Shift+Enter to the previous, Escape closes it. The server finds the messages; a match that is loaded
+  header, as GNOME's apps have (`GtkSearchBar`), with the term, "3 of 12", the previous and next match, and its
+  close button at the end ("Close (Escape)"). Enter goes to the next (older) match, Shift+Enter to the previous,
+  Escape or the button closes it, and the composer has the focus again. The server finds the messages; a match that is loaded
   is scrolled to and highlighted, an older one opens in the browser.
 - **Search all conversations** (Ctrl+Shift+F, or the last row of the conversation list while its search filters
   names: "Search messages for ..."): a dialog with the term in its header, the matches as rows (the conversation's

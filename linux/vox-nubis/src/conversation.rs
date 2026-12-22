@@ -1441,8 +1441,9 @@ impl ConversationView {
         self.find_entry.grab_focus();
     }
 
-    /// The find bar, as GNOME's apps have one: the term, "3 of 12", and the previous and next hits. Enter goes to the
-    /// next (older) hit, Shift+Enter to the previous; Escape closes it. The server finds the messages (Talk's message
+    /// The find bar, as GNOME's apps have one: the term, "3 of 12", the previous and next hits, and a close button.
+    /// Enter goes to the next (older) hit, Shift+Enter to the previous; Escape or the button closes it, and the
+    /// composer has the focus again. The server finds the messages (Talk's message
     /// search); a hit that is loaded is scrolled to and highlighted, an older one opens in the browser.
     fn build_find_bar(self: &Rc<Self>) -> gtk::Widget {
         let previous = gtk::Button::builder().icon_name("go-up-symbolic").tooltip_text("Previous Match (Shift+Enter)").css_classes(["flat"]).build();
@@ -1455,6 +1456,21 @@ impl ConversationView {
         let clamp = adw::Clamp::builder().maximum_size(560).child(&row).build();
         self.find_bar.set_child(Some(&clamp));
         self.find_bar.connect_entry(&self.find_entry);
+        // GtkSearchBar's close button at its end, as GNOME's in-content search bars have; it has no tooltip of its own.
+        self.find_bar.set_show_close_button(true);
+        if let Some(close) = close_button(self.find_bar.upcast_ref()) {
+            close.set_tooltip_text(Some("Close (Escape)"));
+        }
+        // Closed by its button or by Escape, the bar gives the focus back to the composer.
+        self.find_bar.connect_search_mode_enabled_notify(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |bar| {
+                if !bar.is_search_mode() {
+                    this.composer.grab_focus();
+                }
+            }
+        ));
         previous.connect_clicked(glib::clone!(
             #[weak(rename_to = this)]
             self,
@@ -1630,6 +1646,23 @@ impl ConversationView {
     pub fn cache_row(&self, key: String, fingerprint: u64, widget: &gtk::Widget) {
         self.state.borrow_mut().rows.insert(key, (fingerprint, widget.clone()));
     }
+}
+
+/// A GtkSearchBar's close button, found among its children (GTK gives it the `close` style class).
+fn close_button(widget: &gtk::Widget) -> Option<gtk::Button> {
+    let mut child = widget.first_child();
+    while let Some(current) = child {
+        if let Some(button) = current.downcast_ref::<gtk::Button>() {
+            if button.has_css_class("close") || button.icon_name().as_deref() == Some("window-close-symbolic") {
+                return Some(button.clone());
+            }
+        }
+        if let Some(found) = close_button(&current) {
+            return Some(found);
+        }
+        child = current.next_sibling();
+    }
+    None
 }
 
 fn subtitle(conversation: &Conversation) -> String {

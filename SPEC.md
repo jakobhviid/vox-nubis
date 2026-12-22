@@ -121,7 +121,8 @@ DESIGN.md, "The GNOME interface", has the look; this is the behaviour.
   alone. Join an Open Conversation (where the server has `listable-rooms`) lists the conversations open to the account
   and joins one for good. The new or joined conversation opens.
 - **The conversation menu,** in sections: Conversation Details and Find in Conversation (Nextcloud's search: a hit
-  already loaded scrolls into view and is highlighted, an older one opens in Talk's web app); Threads (where the
+  already loaded scrolls into view and is highlighted, an older one opens in Talk's web app; closing the find bar
+  gives the composer the focus); Threads (where the
   server has them: the recent threads, each opening its messages with a field to reply in it) and Scheduled
   Messages; Breakout Rooms (for moderators of a group or public conversation that is not a breakout room, where the
   server has them on); Mark as Unread and favourites. A new poll comes from the attach button's Poll….
