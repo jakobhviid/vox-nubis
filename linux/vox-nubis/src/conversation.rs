@@ -2708,7 +2708,7 @@ async fn run_commands(
             }
             Command::Edit { id, text } => chat.edit(id, &text).await.map(|_| ()).map_err(|error| error.to_string()),
             Command::Delete { id } => chat.delete(id).await.map(|_| ()).map_err(|error| error.to_string()),
-            Command::React { id, emoji } => chat.toggle_reaction(id, &emoji).await.map_err(|error| error.to_string()),
+            Command::React { id, emoji } => chat.toggle_reaction(id, &emoji).await.map(|_| ()).map_err(|error| error.to_string()),
             Command::Pin { id, pinned } => {
                 let result = if pinned { chat.pin(id, None).await } else { chat.unpin(id).await };
                 result.map(|_| ()).map_err(|error| error.to_string())

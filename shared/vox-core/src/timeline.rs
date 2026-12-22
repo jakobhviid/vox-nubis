@@ -213,6 +213,20 @@ impl Timeline {
         applied
     }
 
+    /// A message's reactions as the server's answer to reacting gives them, all of them: each emoji's count, and those
+    /// that are one's own. Shown at once, as the reaction's system message comes only with the next wait.
+    pub fn set_reactions(&mut self, message_id: i64, reactions: std::collections::BTreeMap<String, u32>, own: Vec<String>) -> Applied {
+        let mut applied = Applied::default();
+        if let Some(message) = self.messages.get_mut(&message_id) {
+            if message.reactions != reactions || message.reactions_self != own {
+                message.reactions = reactions;
+                message.reactions_self = own;
+                applied.changed.push(message_id);
+            }
+        }
+        applied
+    }
+
     /// One message from the server that is not part of a page: the answer to a send, an edit or a deletion.
     pub fn apply_message(&mut self, message: Message) -> Applied {
         let mut applied = Applied::default();
@@ -727,6 +741,19 @@ pub(crate) mod tests {
         assert_eq!(timeline.newest_seen(), Some(51));
         // A change to a message not loaded is ignored, not shown.
         assert!(timeline.apply_new(page(vec![system(52, "reaction", Some(message(5, "old")))], None)).is_empty());
+    }
+
+    #[test]
+    fn a_reaction_shows_at_once_from_the_answer() {
+        let mut timeline = Timeline::new();
+        timeline.apply_new(page(vec![message(50, "hello")], None));
+        let reactions = std::collections::BTreeMap::from([("👍".to_string(), 2)]);
+        let applied = timeline.set_reactions(50, reactions.clone(), vec!["👍".into()]);
+        assert_eq!(applied.changed, vec![50]);
+        assert_eq!(timeline.message(50).unwrap().reactions, reactions);
+        assert_eq!(timeline.message(50).unwrap().reactions_self, vec!["👍".to_string()]);
+        assert!(timeline.set_reactions(50, reactions, vec!["👍".into()]).is_empty(), "nothing changed");
+        assert!(timeline.set_reactions(7, Default::default(), vec![]).is_empty(), "a message not loaded");
     }
 
     #[test]

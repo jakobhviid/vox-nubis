@@ -315,16 +315,17 @@ impl ChatSession {
         Ok(self.timeline.apply_message(change))
     }
 
-    /// Adds or takes back one's reaction. The timeline's counts follow from the reaction's system message, which
-    /// waiting brings.
-    pub async fn toggle_reaction(&mut self, message_id: i64, emoji: &str) -> talk_api::Result<()> {
+    /// Adds or takes back one's reaction. The timeline shows the message's reactions from the server's answer at
+    /// once; the reaction's system message, which waiting brings, says the same again.
+    pub async fn toggle_reaction(&mut self, message_id: i64, emoji: &str) -> talk_api::Result<Applied> {
         let mine = self.timeline.message(message_id).is_some_and(|message| message.reactions_self.iter().any(|own| own == emoji));
-        if mine {
-            self.client.unreact(&self.token, message_id, emoji).await?;
+        let answer = if mine {
+            self.client.unreact(&self.token, message_id, emoji).await?
         } else {
-            self.client.react(&self.token, message_id, emoji).await?;
-        }
-        Ok(())
+            self.client.react(&self.token, message_id, emoji).await?
+        };
+        let (reactions, own) = reaction_counts(&answer, &self.user_id);
+        Ok(self.timeline.set_reactions(message_id, reactions, own))
     }
 
     /// Pins a message for everyone, until `until` or for good (moderators; capability `pinned-messages`). The
@@ -415,5 +416,39 @@ impl ChatSession {
             self.previews.put(&link, completed);
         }
         Ok(self.previews.get(&link).cloned())
+    }
+}
+
+/// Each emoji's count, and those among them that are `user_id`'s own, from who reacted with what.
+fn reaction_counts(reactions: &talk_api::reactions::Reactions, user_id: &str) -> (std::collections::BTreeMap<String, u32>, Vec<String>) {
+    let counts = reactions.0.iter().map(|(emoji, reactors)| (emoji.clone(), reactors.len() as u32)).filter(|(_, count)| *count > 0).collect();
+    let own = reactions
+        .0
+        .iter()
+        .filter(|(_, reactors)| reactors.iter().any(|reactor| reactor.actor_type == "users" && reactor.actor_id == user_id))
+        .map(|(emoji, _)| emoji.clone())
+        .collect();
+    (counts, own)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use talk_api::reactions::{Reactions, Reactor};
+
+    fn reactor(actor_type: &str, actor_id: &str) -> Reactor {
+        Reactor { actor_type: actor_type.into(), actor_id: actor_id.into(), actor_display_name: String::new(), timestamp: 0 }
+    }
+
+    #[test]
+    fn reaction_counts_find_ones_own() {
+        let answer = Reactions(std::collections::BTreeMap::from([
+            ("👍".to_string(), vec![reactor("users", "alice"), reactor("users", "bob")]),
+            ("🎉".to_string(), vec![reactor("guests", "bob")]),
+            ("😮".to_string(), vec![]),
+        ]));
+        let (counts, own) = reaction_counts(&answer, "bob");
+        assert_eq!(counts, std::collections::BTreeMap::from([("👍".to_string(), 2), ("🎉".to_string(), 1)]));
+        assert_eq!(own, vec!["👍".to_string()], "a guest with the same id is someone else");
     }
 }
