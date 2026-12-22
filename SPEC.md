@@ -375,7 +375,8 @@ What every app does with a conversation, as `vox-core` decides it. The apps' own
   A renamed thread's messages all take the new title.
 - A message whose conversation expires messages disappears at its expiration time, without a note.
 - One's own message shows as sent (one tick) once the server has it, and as read by everyone (two) once the
-  conversation's last common read message reaches it; the second is shown only where the person shares their own
+  conversation's last common read message reaches it, within about 10 s while the window shows (30 s while it is
+  hidden, and at once when it shows again; ARCHITECTURE.md, "Waiting, not polling on a timer"); the second is shown only where the person shares their own
   read status (`config => chat => read-privacy` is 0). Pending and failed messages show their state from the outbox
   ("Sending").
 - A message of one to three emoji and nothing else (no reply, file or poll) shows them large, without a bubble.

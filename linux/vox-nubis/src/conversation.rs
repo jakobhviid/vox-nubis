@@ -326,7 +326,10 @@ impl ConversationView {
         let mut chat = ChatSession::new(session.client.clone(), session.talk(), session.capabilities.reference_api, &session.account.user_id, &token);
         chat.set_local_previews(window.store.settings().local_link_previews);
         tasks::runtime().spawn(run_commands(chat, receiver, updates.clone(), cursor.clone(), store.clone(), session.account.key()));
-        tasks::runtime().spawn(wait_for_messages(session.client.clone(), token.clone(), commands.clone(), cursor, alive.clone()));
+        let shown = window.window.is_visible() && !window.window.is_suspended();
+        let chat_wait = Arc::new(Mutex::new(vox_core::updates::ChatWait::new(shown)));
+        let wake = Arc::new(tokio::sync::Notify::new());
+        tasks::runtime().spawn(wait_for_messages(session.client.clone(), token.clone(), commands.clone(), cursor, alive.clone(), chat_wait.clone(), wake.clone()));
 
         let session_client_fresh = session.client.fresh_session();
         let unread_from = if conversation.unread_messages > 0 { conversation.last_read_message } else { 0 };
@@ -429,6 +432,22 @@ impl ConversationView {
             video_menu: gio::Menu::new(),
             video_action: std::cell::OnceCell::new(),
         });
+        {
+            // The wait for new messages is shorter while the window shows, and gives up when it shows again
+            // (`vox_core::updates::ChatWait`).
+            let window = window.window.clone();
+            let follow = move |window: &adw::ApplicationWindow| {
+                if chat_wait.lock().expect("not poisoned").set_shown(window.is_visible() && !window.is_suspended()) {
+                    wake.notify_waiters();
+                }
+            };
+            let handlers = RefCell::new(vec![window.connect_suspended_notify(follow.clone()), window.connect_visible_notify(follow)]);
+            this.root.connect_destroy(move |_| {
+                for handler in handlers.take() {
+                    window.disconnect(handler);
+                }
+            });
+        }
         if this.session.talk().has("session-state") {
             // Clones of the signaling client share its cookies, and so its Nextcloud session and Talk session.
             tasks::runtime().spawn(session_state(session_client_fresh.clone(), this.token.clone(), this.alive.clone(), this.signaling.clone()));
@@ -3631,6 +3650,8 @@ async fn wait_for_messages(
     commands: tokio::sync::mpsc::UnboundedSender<Command>,
     cursor: Arc<Mutex<(Option<i64>, Option<i64>)>>,
     alive: Arc<AtomicBool>,
+    chat_wait: Arc<Mutex<vox_core::updates::ChatWait>>,
+    wake: Arc<tokio::sync::Notify>,
 ) {
     while alive.load(Ordering::Relaxed) {
         let (after, read) = *cursor.lock().expect("not poisoned");
@@ -3638,7 +3659,13 @@ async fn wait_for_messages(
             tokio::time::sleep(Duration::from_millis(500)).await;
             continue;
         };
-        match client.wait_for_messages(&token, after, read, Duration::from_secs(30), 100).await {
+        let wait = chat_wait.lock().expect("not poisoned").take_next();
+        let answer = tokio::select! {
+            answer = client.wait_for_messages(&token, after, read, wait, 100) => answer,
+            // The window showed again: this wait is given up for one that answers at once.
+            _ = wake.notified() => continue,
+        };
+        match answer {
             Ok(page) => {
                 let empty = page.messages.is_empty() && page.last_common_read.is_none();
                 // The cursor moves here too, so a busy session task (an upload) does not make this ask again for

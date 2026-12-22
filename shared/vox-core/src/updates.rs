@@ -326,6 +326,53 @@ fn now() -> Instant {
     tokio::time::Instant::now().into_std()
 }
 
+/// How long the open conversation's wait for new messages lasts while its window shows.
+pub const CHAT_WAIT_SHOWN: Duration = Duration::from_secs(10);
+/// How long it lasts while the window is minimised or hidden.
+pub const CHAT_WAIT_HIDDEN: Duration = Duration::from_secs(30);
+
+/// How long each wait for new messages in the open conversation lasts (`Client::wait_for_messages`).
+///
+/// Talk ends a wait at once for a new message, an edit, a deletion or a reaction taken back, but not for the
+/// others reading further: the wait's answer brings the new common read only when it ends. So the read marks on
+/// one's own messages follow the others within one wait: 10 seconds while the window shows, 30 (as Talk's own
+/// clients wait) while it is minimised or hidden, where nobody sees them. When the window shows again, the wait in
+/// flight is given up and one that answers at once catches up.
+///
+/// A reaction added ends no wait either, and the answer of a wait that ends does not bring it: Talk remembers for
+/// 30 seconds that a conversation has nothing newer, and a reaction does not clear that. It reaches every client
+/// when that runs out, however long they wait.
+#[derive(Clone, Copy, Debug)]
+pub struct ChatWait {
+    shown: bool,
+    catch_up: bool,
+}
+
+impl ChatWait {
+    pub fn new(shown: bool) -> Self {
+        Self { shown, catch_up: false }
+    }
+
+    /// The window was shown or hidden. Answers whether the wait in flight should be given up: it was shown again.
+    pub fn set_shown(&mut self, shown: bool) -> bool {
+        let again = shown && !self.shown;
+        self.shown = shown;
+        self.catch_up |= again;
+        again
+    }
+
+    /// How long the next wait lasts: none once after the window showed again, then the wait for how it is.
+    pub fn take_next(&mut self) -> Duration {
+        if std::mem::take(&mut self.catch_up) {
+            Duration::ZERO
+        } else if self.shown {
+            CHAT_WAIT_SHOWN
+        } else {
+            CHAT_WAIT_HIDDEN
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -460,5 +507,21 @@ mod tests {
         let (fetch, _updates) = task.await.unwrap();
         assert_eq!(fetch, Fetch::BOTH);
         assert_eq!(back.elapsed(), Duration::ZERO, "at once when the network comes back");
+    }
+
+    #[test]
+    fn the_chat_waits_short_while_shown_and_catches_up_when_shown_again() {
+        let mut wait = ChatWait::new(true);
+        assert_eq!(wait.take_next(), CHAT_WAIT_SHOWN);
+        assert!(!wait.set_shown(false), "hiding gives up nothing");
+        assert_eq!(wait.take_next(), CHAT_WAIT_HIDDEN, "as long as Talk's own clients wait, while nobody sees it");
+        assert!(!wait.set_shown(false));
+        assert!(wait.set_shown(true), "shown again: the wait in flight ends");
+        assert_eq!(wait.take_next(), Duration::ZERO, "one that answers at once catches up");
+        assert_eq!(wait.take_next(), CHAT_WAIT_SHOWN);
+        assert!(!wait.set_shown(true), "already shown");
+        assert_eq!(wait.take_next(), CHAT_WAIT_SHOWN);
+        let mut hidden = ChatWait::new(false);
+        assert_eq!(hidden.take_next(), CHAT_WAIT_HIDDEN);
     }
 }

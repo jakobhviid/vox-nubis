@@ -170,7 +170,16 @@ Talk's change while it runs; the conversation list's `X-Nextcloud-Talk-Hash` cha
 
 **Waiting, not polling on a timer.** New messages come by a request the server holds open until something arrives
 (`lookIntoFuture=1`, up to 60 s), as Talk's own clients do. The request's own deadline is the wait plus a margin, so a
-dropped connection is noticed rather than waited on (PRINCIPLES.md, 3). History and waiting never move the read
+dropped connection is noticed rather than waited on (PRINCIPLES.md, 3). Each wait lasts 10 s while the window shows
+and 30 s while it is minimised or hidden (`vox_core::updates::ChatWait`); when the window shows again, the wait in
+flight is given up for one that answers at once. Talk ends a wait at once for a new message, an edit, a deletion or
+a reaction taken back, but not when the others read further: the new common read comes only with the wait's end
+(*verified*, Talk 25). Talk's web client waits 30 s and learns of reads from its conversation list, which it fetches
+whole every 30 s; this app fetches only what changed, which leaves reads out. So the read marks on one's own
+messages follow within one wait. The cost is a request every 10 s while a conversation is open and the window shows
+(an empty answer when nothing changed), and none more while the window is hidden. A reaction
+added ends no wait either, and an answer does not bring it until Talk forgets, after about 30 s, that the
+conversation had nothing newer (*verified*, Talk 25): it reaches every client then, however long they wait. History and waiting never move the read
 marker (`setReadMarker=0`) nor mark notifications read: the app moves it as far as the person has seen the
 messages on screen (SPEC.md, "The read marker"), so an open but unseen window, or a timeline scrolled up while
 messages arrive, does not swallow them (PRINCIPLES.md, 2). Talk puts the marker on the newest shown message at or before the
