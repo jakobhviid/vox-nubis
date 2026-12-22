@@ -107,6 +107,13 @@ impl CallBar {
         ));
     }
 
+    /// Counts again now, whatever the last count's age: after this client left the call, which the count taken as it
+    /// hung up still included.
+    pub fn recount(self: &Rc<Self>, buttons: Buttons) {
+        self.counted.set(None);
+        self.update(buttons);
+    }
+
     fn show_count(&self) {
         self.label.set_label(&vox_core::calls::call_bar_text(self.people.get()));
     }

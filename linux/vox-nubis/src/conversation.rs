@@ -2388,6 +2388,16 @@ impl ConversationView {
 
     /// The call buttons, from this client's own call first and the conversation as the list last said
     /// (`vox_core::calls::CallControls::buttons`). Called whenever either changes.
+    /// The call bar's count taken again: this client's leave was answered, so the server no longer counts it.
+    pub fn recount_call(&self) {
+        let Some(window) = self.window.upgrade() else { return };
+        let (has_call, can_start) = {
+            let conversation = self.conversation.borrow();
+            (conversation.has_call, conversation.can_start_call)
+        };
+        self.call_bar.recount(window.call_buttons(&self.token, has_call, can_start));
+    }
+
     pub fn update_call_buttons(&self) {
         let Some(window) = self.window.upgrade() else { return };
         let (has_call, can_start) = {

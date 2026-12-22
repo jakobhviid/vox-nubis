@@ -906,7 +906,11 @@ impl Window {
             }
         }
         // The conversation's call as the server has it now (over when this client was the last in it, or ended for
-        // everyone), at once rather than at the list's next refresh: the header, the call bar and the row follow it.
+        // everyone), at once rather than at the list's next refresh: the header, the call bar and the row follow it,
+        // and the call bar's count of those still in it no longer includes this client.
+        if let Some(view) = self.open_view() {
+            view.recount_call();
+        }
         self.refresh();
     }
 
