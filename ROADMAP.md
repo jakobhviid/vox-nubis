@@ -142,6 +142,8 @@ first stable release.
   reaction floats up only with animations on; the lab VM has them off, where it stands still for three seconds.
   In the speaker view, floating reactions start below the main tile, over the strip, rather than over the call.
   With the window focused, a ringing call shows GNOME's notification and the app's own dialog at once: one is enough.
+  After hanging up, the header can say "Call in progress · 1 person" for up to 40 seconds (it waits for the list's
+  refresh rather than following the hang-up at once).
 - **The Flatpak sends no H.264:** its runtime decodes it (FFmpeg's `avdec_h264`, through codecs-extra) but has no
   encoder the probe takes (no OpenH264), so a call there offers H.264 for receiving only.
 - **Sending files does not bring the timeline down to them:** after files dropped or pasted are sent, the timeline
