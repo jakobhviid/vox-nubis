@@ -1,22 +1,37 @@
-//! The app icon chosen in Preferences, Appearance (`appIcon`; ARCHITECTURE.md, "The app icon's choice"): the cloud on
-//! its tile, the default, or the cloud alone. GNOME Shell shows an app's icon from the launcher entry its window's app
-//! ID names (`dev.hviid.VoxNubis.desktop`), in the app grid, the dash and the window switcher, so the choice is made in
-//! that entry's `Icon` line, as Verso names its looks: the tile by the name every install puts in the icon theme, the
-//! cloud by the path of a copy of its drawing in the app's data folder (`Store::icons_folder`), made from the one the
-//! install carries among the app's own icons. The window puts the entry right as it starts (an upgrade puts the
-//! install's back) and whenever the choice changes. Nothing in a Flatpak, which offers no choice. Adapted from Verso's
-//! `verso_linux::app_icon` (THIRD-PARTY-NOTICES.md).
+//! The app icon chosen in Preferences, Appearance, one for the desktop's light style (`appIcon`) and one for its dark
+//! style (`appIconDark`) (ARCHITECTURE.md, "The app icon's choice"), each any of the four drawings. GNOME Shell shows
+//! an app's icon from the launcher entry its window's app ID names (`dev.hviid.VoxNubis.desktop`), in the app grid,
+//! the dash and the window switcher, so the drawing of the desktop's style now is named in that entry's `Icon` line,
+//! as Verso names its looks: the tile by day by the name every install puts in the icon theme, another drawing by the
+//! path of a copy in the app's data folder (`Store::icons_folder`), made from the one the install carries among the
+//! app's own icons. The window puts the entry right as it starts (an upgrade puts the install's back), whenever the
+//! desktop's style turns light or dark, and whenever the choice changes. Nothing in a Flatpak, which offers no choice.
+//! Adapted from Verso's `verso_linux::app_icon` (THIRD-PARTY-NOTICES.md).
 
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use vox_core::product::{AppIcon, APP_ID};
 
 use crate::store::Store;
 
+/// Whether the desktop's style is dark, as the window last heard it: [`apply`] names that style's drawing.
+static DARK: AtomicBool = AtomicBool::new(false);
+
+/// Say whether the desktop's style is dark, as the window sees it (libadwaita's style), for the next [`apply`].
+pub fn set_dark_style(dark_style: bool) {
+    DARK.store(dark_style, Ordering::Relaxed);
+}
+
+/// Whether the desktop's style was dark, as last said.
+pub fn dark_style() -> bool {
+    DARK.load(Ordering::Relaxed)
+}
+
 /// The first line of an entry Vox Nubis writes in the user's folder over a system package's own, in
 /// `$XDG_DATA_DIRS`: written again from the package's at each start, so it follows the package's changes, and removed
-/// while the tile is chosen, or once the package's entry is gone. Its words stay as they are, as they are how Vox
+/// while the tile by day is named, or once the package's entry is gone. Its words stay as they are, as they are how Vox
 /// Nubis knows the entry for its own.
 const WRITTEN: &str = "# Written by Vox Nubis over the installed entry, for the app icon chosen in Preferences (appIcon).\n";
 
@@ -34,53 +49,62 @@ fn application_folders(store: &Store) -> Vec<PathBuf> {
     std::iter::once(store.applications_folder()).chain(system.split(':').filter(|folder| !folder.is_empty()).map(|folder| Path::new(folder).join("applications"))).collect()
 }
 
-/// Name `chosen` in the app's launcher entry, with its drawing copied where it is not the install's own. Nothing in
-/// a Flatpak, whose exported entry the sandbox cannot change. Off the window's thread: it reads and writes files.
-pub fn apply(store: &Store, chosen: AppIcon) {
+/// Name the drawing chosen for the desktop's style in the app's launcher entry: `appIcon`'s in the light style,
+/// `appIconDark`'s in the dark ([`dark_style`]), both read now, with a copy of each kept where it is not the install's
+/// own. Nothing in a Flatpak, whose exported entry the sandbox cannot change. Off the window's thread: it reads and
+/// writes files.
+pub fn apply(store: &Store) {
     if crate::autostart::sandboxed() {
         return;
     }
-    // One at a time: a choice changed as the window starts writes the same files.
+    // One at a time, each with the choice and the style as they are once it runs: a choice changed, or the style
+    // turned, while another writes the same files leaves the entry as the last says.
     static APPLYING: std::sync::Mutex<()> = std::sync::Mutex::new(());
     let _applying = APPLYING.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-    let Some(icon) = icon_for(&store.icons_folder(), &icon_folders(), chosen) else { return };
-    match name_icon(&application_folders(store), APP_ID, &icon) {
-        Ok(_) => {}
-        Err(error) => eprintln!("vox-nubis: could not give the launcher entry the app icon {}: {error}", chosen.key()),
+    let settings = store.settings();
+    let chosen = [settings.app_icon(false), settings.app_icon(true)];
+    let [light, dark] = icons_for(&store.icons_folder(), &icon_folders(), chosen);
+    let (look, icon) = if dark_style() { (chosen[1], dark) } else { (chosen[0], light) };
+    let Some(icon) = icon else { return };
+    if let Err(error) = name_icon(&application_folders(store), APP_ID, &icon) {
+        eprintln!("vox-nubis: could not give the launcher entry the app icon {}: {error}", look.key());
     }
 }
 
-/// What the entry's `Icon` says for `chosen`: the app's ID for the tile, which every install puts in the icon theme;
-/// for the cloud, the path of a copy of its drawing in `copies`, as an install's own folder may be one version's
-/// (Homebrew's Caskroom). The copy goes again while the tile is chosen. None where the install has no drawing of it,
+/// What the entry's `Icon` says for each of `chosen`, the light style's and the dark style's: the app's ID for the
+/// tile by day, which every install puts in the icon theme; for another drawing, the path of a copy of it in
+/// `copies`, as an install's own folder may be one version's (Homebrew's Caskroom). The copies of both stay, so a
+/// change of style needs only the `Icon` line; any other copy goes. None for a drawing the install does not have,
 /// which leaves the entry as it is.
-fn icon_for(copies: &Path, drawings: &[PathBuf], chosen: AppIcon) -> Option<String> {
-    if chosen == AppIcon::Tile {
-        for other in AppIcon::ALL.into_iter().filter(|icon| *icon != AppIcon::Tile) {
-            let _ = std::fs::remove_file(copies.join(format!("{}.svg", other.icon_name())));
+fn icons_for(copies: &Path, drawings: &[PathBuf], chosen: [AppIcon; 2]) -> [Option<String>; 2] {
+    for other in AppIcon::ALL.into_iter().filter(|icon| *icon != AppIcon::Tile && !chosen.contains(icon)) {
+        let _ = std::fs::remove_file(copies.join(format!("{}.svg", other.icon_name())));
+    }
+    chosen.map(|icon| {
+        if icon == AppIcon::Tile {
+            return Some(APP_ID.to_owned());
         }
-        return Some(APP_ID.to_owned());
-    }
-    let file_name = format!("{}.svg", chosen.icon_name());
-    let Some(drawing) = drawings.iter().find_map(|folder| std::fs::read(folder.join(&file_name)).ok()) else {
-        eprintln!("vox-nubis: this install has no drawing of the app icon {} ({file_name})", chosen.key());
-        return None;
-    };
-    let copy = copies.join(&file_name);
-    // Private, as the app's other folders are (`Store`).
-    use std::os::unix::fs::DirBuilderExt;
-    let made = std::fs::DirBuilder::new().recursive(true).mode(0o700).create(copies);
-    if let Err(error) = made.and_then(|()| replace_if_changed(&copy, &drawing)) {
-        eprintln!("vox-nubis: could not keep the app icon in {}: {error}", copies.display());
-        return None;
-    }
-    copy.to_str().map(str::to_owned)
+        let file_name = format!("{}.svg", icon.icon_name());
+        let Some(drawing) = drawings.iter().find_map(|folder| std::fs::read(folder.join(&file_name)).ok()) else {
+            eprintln!("vox-nubis: this install has no drawing of the app icon {} ({file_name})", icon.key());
+            return None;
+        };
+        let copy = copies.join(&file_name);
+        // Private, as the app's other folders are (`Store`).
+        use std::os::unix::fs::DirBuilderExt;
+        let made = std::fs::DirBuilder::new().recursive(true).mode(0o700).create(copies);
+        if let Err(error) = made.and_then(|()| replace_if_changed(&copy, &drawing)) {
+            eprintln!("vox-nubis: could not keep the app icon in {}: {error}", copies.display());
+            return None;
+        }
+        copy.to_str().map(str::to_owned)
+    })
 }
 
 /// Name `icon` in the launcher entry `<id>.desktop`, in the first of `folders` (the user's own) or after it. The
 /// install's entry in the user's folder (Homebrew's cask, a build of one's own) has its `Icon` line changed and nothing
-/// else; over a system package's entry, Vox Nubis writes one of its own in the user's folder while the cloud is
-/// chosen. Whether anything changed.
+/// else; over a system package's entry, Vox Nubis writes one of its own in the user's folder while it names another
+/// drawing than the tile by day. Whether anything changed.
 fn name_icon(folders: &[PathBuf], id: &str, icon: &str) -> std::io::Result<bool> {
     let Some((own_folder, others)) = folders.split_first() else { return Ok(false) };
     let file_name = format!("{id}.desktop");
@@ -217,16 +241,42 @@ mod tests {
     }
 
     #[test]
-    fn the_cloud_is_named_by_its_copy_and_the_tile_by_its_name() {
+    fn a_drawing_is_named_by_its_copy_and_the_tile_by_day_by_its_name() {
         let root = tempfile::tempdir().unwrap();
         let copies = root.path().join("icons");
         let drawings = [Path::new(env!("CARGO_MANIFEST_DIR")).join("../packaging/icons")];
-        let cloud = icon_for(&copies, &drawings, AppIcon::Cloud).expect("the checkout has the cloud's drawing");
+        let [cloud, cloud_night] = icons_for(&copies, &drawings, [AppIcon::Cloud, AppIcon::CloudNight]).map(|icon| icon.expect("the checkout has the drawings"));
         assert_eq!(PathBuf::from(&cloud), copies.join("dev.hviid.VoxNubis-cloud.svg"));
+        assert_eq!(PathBuf::from(&cloud_night), copies.join("dev.hviid.VoxNubis-cloud-night.svg"));
         assert!(std::fs::read_to_string(&cloud).unwrap().contains("<svg"));
-        assert_eq!(icon_for(&copies, &drawings, AppIcon::Tile).as_deref(), Some(APP_ID));
-        assert!(!PathBuf::from(&cloud).exists(), "no copy while the tile is chosen");
-        assert_eq!(icon_for(&copies, &[root.path().join("nowhere")], AppIcon::Cloud), None, "no drawing: the entry as it is");
+        let [tile, tile_night] = icons_for(&copies, &drawings, [AppIcon::Tile, AppIcon::TileNight]);
+        assert_eq!(tile.as_deref(), Some(APP_ID));
+        assert_eq!(tile_night.map(PathBuf::from), Some(copies.join("dev.hviid.VoxNubis-night.svg")));
+        assert!(!PathBuf::from(&cloud).exists() && !PathBuf::from(&cloud_night).exists(), "only the copies of the drawings chosen stay");
+        let [missing, _] = icons_for(&copies, &[root.path().join("nowhere")], [AppIcon::Cloud, AppIcon::Tile]);
+        assert_eq!(missing, None, "no drawing: the entry as it is");
+    }
+
+    #[test]
+    fn the_entry_names_the_drawing_of_the_style() {
+        let root = tempfile::tempdir().unwrap();
+        let store = Store::at(root.path());
+        let entry = store.applications_folder().join("dev.hviid.VoxNubis.desktop");
+        write(&entry, ENTRY);
+        let mut settings = store.settings();
+        settings.app_icon = AppIcon::Cloud.key().into();
+        store.save_settings(&settings).unwrap();
+        let icon_line = || std::fs::read_to_string(&entry).unwrap().lines().find(|line| line.starts_with("Icon=")).unwrap().to_owned();
+        set_dark_style(true);
+        apply(&store);
+        assert!(icon_line().ends_with("/dev.hviid.VoxNubis-night.svg"), "dark: the tile by night, the default");
+        set_dark_style(false);
+        apply(&store);
+        assert!(icon_line().ends_with("/dev.hviid.VoxNubis-cloud.svg"), "light: the cloud chosen");
+        settings.app_icon = AppIcon::Tile.key().into();
+        store.save_settings(&settings).unwrap();
+        apply(&store);
+        assert_eq!(std::fs::read_to_string(&entry).unwrap(), ENTRY, "the tile by day: the entry as installed");
     }
 
     #[test]

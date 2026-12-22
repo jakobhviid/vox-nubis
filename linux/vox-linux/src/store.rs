@@ -6,6 +6,7 @@
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use vox_core::account::Account;
+use vox_core::product::AppIcon;
 use vox_core::drafts::{Draft, DraftStore};
 use vox_core::timeline::Outgoing;
 
@@ -69,8 +70,13 @@ pub struct Settings {
     pub manual_order: std::collections::HashMap<String, Vec<String>>,
     /// Link previews the server does not give are looked up from this computer (`talk_api::pages`).
     pub local_link_previews: bool,
-    /// The app icon (`vox_core::product::AppIcon::key`): `tile`, the default, or `cloud` (`app_icon`).
+    /// The app icon in the desktop's light style (`vox_core::product::AppIcon::key`, the tile by day by default),
+    /// and in its dark style (the tile by night by default), named in the launcher entry by style (`app_icon`).
     pub app_icon: String,
+    /// Empty in settings written before there was one for each style: read as the light style's drawing by night
+    /// (`Store::settings`), so the cloud chosen then stays the cloud.
+    #[serde(default)]
+    pub app_icon_dark: String,
 }
 
 impl Settings {
@@ -78,11 +84,20 @@ impl Settings {
     pub fn noise_suppression_on(&self) -> bool {
         !matches!(self.noise_suppression.as_str(), "off" | "platform")
     }
+
+    /// The app icon chosen for the desktop's dark style (`dark`) or its light style; the default for anything else.
+    pub fn app_icon(&self, dark: bool) -> AppIcon {
+        if dark {
+            AppIcon::parse(&self.app_icon_dark).unwrap_or(AppIcon::DEFAULT_DARK)
+        } else {
+            AppIcon::parse(&self.app_icon).unwrap_or(AppIcon::DEFAULT_LIGHT)
+        }
+    }
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Self { noise_suppression: "rnnoise".into(), notifications: true, send_typing: true, window_width: 0, window_height: 0, window_maximized: false, run_in_background: true, told_running_in_background: false, tray_show: true, tray_colour: false, microphone: String::new(), speakers: String::new(), camera: String::new(), send_smaller_pictures: true, message_sound: "unless-dnd".into(), call_sound: "unless-dnd".into(), start_at_login: false, conversation_order: "latest".into(), manual_order: Default::default(), local_link_previews: false, app_icon: "tile".into() }
+        Self { noise_suppression: "rnnoise".into(), notifications: true, send_typing: true, window_width: 0, window_height: 0, window_maximized: false, run_in_background: true, told_running_in_background: false, tray_show: true, tray_colour: false, microphone: String::new(), speakers: String::new(), camera: String::new(), send_smaller_pictures: true, message_sound: "unless-dnd".into(), call_sound: "unless-dnd".into(), start_at_login: false, conversation_order: "latest".into(), manual_order: Default::default(), local_link_previews: false, app_icon: AppIcon::DEFAULT_LIGHT.key().into(), app_icon_dark: AppIcon::DEFAULT_DARK.key().into() }
     }
 }
 
@@ -163,7 +178,11 @@ impl Store {
     }
 
     pub fn settings(&self) -> Settings {
-        Self::read(&self.config.join("settings.json")).unwrap_or_default()
+        let mut settings: Settings = Self::read(&self.config.join("settings.json")).unwrap_or_default();
+        if settings.app_icon_dark.is_empty() {
+            settings.app_icon_dark = settings.app_icon(false).by_night().key().to_owned();
+        }
+        settings
     }
 
     pub fn save_settings(&self, settings: &Settings) -> std::io::Result<()> {
@@ -305,5 +324,24 @@ mod tests {
         let left: Vec<_> = std::fs::read_dir(folder.path().join("data")).unwrap().flatten().map(|entry| entry.file_name()).collect();
         assert_eq!(left, ["icons"]);
         assert_eq!(store.applications_folder(), folder.path().join("applications"));
+    }
+
+    #[test]
+    fn the_app_icon_of_each_style_and_the_one_choice_of_before() {
+        let folder = tempfile::tempdir().unwrap();
+        let store = Store::at(folder.path());
+        let fresh = store.settings();
+        assert_eq!((fresh.app_icon(false), fresh.app_icon(true)), (AppIcon::Tile, AppIcon::TileNight));
+        std::fs::create_dir_all(folder.path().join("config")).unwrap();
+        for (before, dark) in [("cloud", AppIcon::CloudNight), ("tile", AppIcon::TileNight), ("sand", AppIcon::TileNight)] {
+            std::fs::write(folder.path().join("config/settings.json"), format!("{{\"appIcon\": \"{before}\"}}")).unwrap();
+            assert_eq!(store.settings().app_icon(true), dark, "{before} chosen for both styles before");
+        }
+        let mut chosen = store.settings();
+        chosen.app_icon = AppIcon::TileNight.key().into();
+        chosen.app_icon_dark = AppIcon::Cloud.key().into();
+        store.save_settings(&chosen).unwrap();
+        let kept = store.settings();
+        assert_eq!((kept.app_icon(false), kept.app_icon(true)), (AppIcon::TileNight, AppIcon::Cloud), "any drawing for either style");
     }
 }

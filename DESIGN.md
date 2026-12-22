@@ -27,12 +27,10 @@ thin bars blurred into a grey band at 32 pixels and could not be cut out of a 16
 - `dev.hviid.VoxNubis.svg`, the app icon: the cloud on a light rounded-square tile. The same tile on GNOME and the
   Mac, as Verso's icons are.
 - `dev.hviid.VoxNubis-cloud.svg`: the same cloud without the tile, filling the square, for people who prefer
-  GNOME's tile-less icons. Preferences, Appearance, App Icon chooses between the two on Linux, outside the Flatpak
-  ("Sign-in and preferences"): for the dash, the window switcher, the app grid, About and the sign-in page.
+  GNOME's tile-less icons.
 - `dev.hviid.VoxNubis-night.svg` and `dev.hviid.VoxNubis-cloud-night.svg`: each by night, for the desktop's dark
   style. On the tile, the tile goes charcoal and the cloud stays blue, as an iOS dark icon keeps its colour; without
-  the tile, the cloud itself goes deep navy inside its blue rim, its waveform light blue. Still to do: App Icon
-  choosing a look for the light style and one for the dark style, as Verso's does (ROADMAP.md).
+  the tile, the cloud itself goes deep navy inside its blue rim, its waveform light blue.
 - `dev.hviid.VoxNubis-symbolic.svg`: the cloud in one colour with the waveform cut out of it, for the top bar,
   notifications, menus and the empty conversation view.
 - `dev.hviid.VoxNubis-unread-symbolic.svg`, `-call-symbolic.svg` and `-ringing-symbolic.svg`: the top bar icon's
@@ -40,6 +38,11 @@ thin bars blurred into a grey band at 32 pixels and could not be cut out of a 16
   handset cut out of a disc); and `dev.hviid.VoxNubis-tray.svg` with `-tray-unread`, `-tray-call` and
   `-tray-ringing`, the same on the tile-less cloud in colour (a red dot, a green handset, a green disc with a white
   handset), for a top bar icon in colour ("Running in the background").
+
+Preferences, Appearance, App Icon chooses one of the four app icons for the desktop's light style (the tile by day,
+unless chosen) and one for its dark style (the tile by night), as Verso's does, on Linux, outside the Flatpak
+("Sign-in and preferences"): for the dash, the window switcher, the app grid, About and the sign-in page, turning as
+the style does. The Flatpak shows the tile, by night in the dark style.
 
 The window finds them in the icon theme, else in `share/vox-nubis/icons` beside the program, or, run from a checkout,
 in `linux/packaging/icons`. Still to draw: the Mac's in Apple's grid, with a Dev variant (ROADMAP.md, M3).
@@ -439,7 +442,9 @@ says it is `Passive`, which GNOME's AppIndicator extension hides at once.
   Sign Out asks first in an `AdwAlertDialog` over it ("Sign Out?": the app password is revoked on the server, and the
   messages, drafts and unsent messages kept on this computer are removed), Cancel the default and Sign Out
   destructive.
-- **App Icon:** the two icons side by side at 64 pixels, each with its name under it (On a Tile, Without a Tile), the
-  chosen one ringed in the accent colour, as GNOME Settings marks its chosen style; the line under the heading says
-  where it shows and when a new one shows there (once Vox Nubis starts again, and in the app grid from the next
-  login). Not in the Flatpak (ARCHITECTURE.md, "The app icon's choice").
+- **App Icon:** two choices under their headings, Light Style and Dark Style, each the four drawings side by side at
+  64 pixels (two by two in a narrow window), each with its name and its time under it (On a Tile or Without a Tile,
+  By Day or By Night), the chosen one ringed in the accent colour, as GNOME Settings marks its chosen style; the line
+  under the group's heading says where it shows and when a new one shows there (in the dash and the window switcher
+  once Vox Nubis starts again, and in the app grid from the next login). Not in the Flatpak (ARCHITECTURE.md, "The app
+  icon's choice").

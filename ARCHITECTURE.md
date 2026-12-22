@@ -843,38 +843,57 @@ software centres read the metadata, which carries the non-affiliation notice. Th
 
 ### The app icon's choice
 
-Preferences, Appearance offers the app icon on its tile (`appIcon` `tile`, the default) or without it (`cloud`)
-(DESIGN.md, "The icon"). GNOME Shell shows an app's icon from its launcher entry, in the dash, the window switcher, the
-overview and the app grid, and knows the window by its app ID, `dev.hviid.VoxNubis`, as that entry's; on Wayland a
-window has no icon of its own. So the choice is made in the entry's `Icon` line (`vox_linux::app_icon`), as Verso
-names its looks (Verso's ARCHITECTURE.md, "The app icon's designs on Linux", where the alternatives below were
-weighed). One choice for both styles, where Verso has one for each: neither icon has a dark version.
+Preferences, Appearance offers one of the app icon's four drawings for the desktop's light style (`appIcon`, `tile`
+by default) and one for its dark style (`appIconDark`, `tile-night`), freely: on its tile or without it (`cloud`), by
+day or by night (`-night`) (DESIGN.md, "The icon"), as Verso's App Icon offers a look for each style (Verso's
+ARCHITECTURE.md, "The app icon's designs on Linux", where the alternatives below were weighed). GNOME Shell shows an
+app's icon from its launcher entry, in the dash, the window switcher, the overview and the app grid, and knows the
+window by its app ID, `dev.hviid.VoxNubis`, as that entry's; on Wayland a window has no icon of its own. So the choice
+is made in the entry's `Icon` line (`vox_linux::app_icon`), which names the drawing of the desktop's current style: a
+desktop entry has one `Icon` and no icon per style.
+- **Two keys, a drawing each,** as Verso's `app.icon` and `app.icon_dark`: `appIcon` keeps the name and the values
+  it had when one choice served both styles, and settings written then, without `appIconDark`, read it as the light
+  style's drawing by night (`Store::settings`), so a person who chose the cloud keeps the cloud, deep navy in the dark
+  style, and the tile stays the tile. Verso's new key started at its own default instead (Mist Night whatever look was
+  chosen); here the choice was the shape, on a tile or not, which the night drawing of it keeps.
+- **Following the style:** the window follows libadwaita's style (`adw::StyleManager`'s `dark`, which follows the
+  desktop's colour scheme through the portal), and names that style's drawing in the entry as it starts and at each
+  change, reading the choice again each time; its default icon, About and the sign-in page turn with it while open.
+  With Run in Background (on by default) it runs on hidden once the window is closed, so the entry follows the style
+  all day. While Vox Nubis is not running
+  the entry keeps the drawing of the style it last saw: Vox Nubis has no service of its own to watch the style, as
+  Verso's does (ROADMAP.md). GNOME Shell takes a running app's icon from the entry as it starts, before the window
+  names the other style's drawing, so after a change of style while it was closed the dash and the window switcher
+  show the other style's drawing until it starts again.
 - **The install's entry in the user's folder** (the casks' `~/.local/share/applications/dev.hviid.VoxNubis.desktop`,
   or one's own) has its `Icon` line changed and nothing else, through a file beside it renamed into place, so it is
-  never missing: Homebrew fails an upgrade whose entry is gone. The tile is named by the name every install puts in
-  the icon theme, `dev.hviid.VoxNubis`, so with the tile the entry is byte for byte as installed. The cloud is named
-  by the path of a copy of its drawing in the app's data folder (`~/.local/share/vox-nubis/icons/`), made from the one
+  never missing: Homebrew fails an upgrade whose entry is gone. The tile by day is named by the name every install
+  puts in the icon theme, `dev.hviid.VoxNubis`, so with it the entry is byte for byte as installed. Another drawing
+  is named by the path of a copy of it in the app's data folder (`~/.local/share/vox-nubis/icons/`), made from the one
   the install carries in `share/vox-nubis/icons`, as the Caskroom's folder is one version's and goes at the next
-  upgrade. Signing out leaves that folder, as the entry may name it; the casks' `zap` removes it with the rest.
+  upgrade. The folder keeps the copies of both drawings chosen, so a change of style needs only the `Icon` line.
+  Signing out leaves that folder, as the entry may name it; the casks' `zap` removes it with the rest.
 - **An upgrade puts the cask's entry back,** with the tile. The window names the choice again each time it starts, so
   the choice outlives upgrades.
 - **Over a system package's entry** (in `$XDG_DATA_DIRS`: Vox Nubis has no packages of its own, but a distribution
   may), it writes an entry of its own under the same name in the user's folder, which comes first: the package's with
-  the `Icon` line changed, marked as Vox Nubis's by its first line, removed while the tile is chosen or once the
+  the `Icon` line changed, marked as Vox Nubis's by its first line, removed while it names the tile by day or once the
   package's is gone.
-- **GNOME Shell keeps the icon of a running app,** and its app grid the icons it has drawn: a new choice shows at once
-  in a search, in the dash, the window switcher and the overview once Vox Nubis starts again, and in the app grid
-  from the next login (seen in GNOME 50), as Preferences says under App Icon.
-- **The window** shows the choice as its default icon (for X11), and in About and the sign-in page, by its name among
-  the app's own icons, turned at once.
+- **GNOME Shell keeps the icon of a running app,** and its app grid the icons it has drawn: a new choice, or a change
+  of style, shows at once in a search, in the dash, the window switcher and the overview once Vox Nubis starts again,
+  and in the app grid from the next login (seen in GNOME 50), as Preferences says under App Icon.
+- **The window** shows the drawing of its style as its default icon (for X11), and in About and the sign-in page, by
+  its name among the app's own icons, turned at once.
 
-**Not chosen:** the cloud in the icon theme under the app icon's name (the casks' files, put back at an upgrade, and
-the icon cache the casks make hides a file changed further in); an app ID per icon (the app ID is the D-Bus name that
-keeps one instance and brings the sign-in back).
+**Not chosen:** the drawings in the icon theme under the app icon's name, or names of their own (the casks' files,
+put back at an upgrade, and the icon cache the casks make hides a file changed or added further in); an app ID per
+icon (the app ID is the D-Bus name that keeps one instance and brings the sign-in back).
 
 **Flatpak impact:** no choice. A sandboxed app cannot change the entry its Flatpak exports, so the Flatpak hides App
-Icon (and Appearance with it, while that is its only group), shows the tile everywhere, and `app_icon::apply` does
-nothing there.
+Icon (Appearance shows Top Bar Icon alone there), reads both choices as their defaults, and
+`app_icon::apply` does nothing there. Its window, About and sign-in page show the tile, and the tile by night in the
+dark style, as Verso's Flatpak shows its default look of each style: the Flatpak carries the night drawing among the
+app's own icons (`/app/share/vox-nubis/icons`), and exports the tile as its icon.
 
 ### Pictures in HEIF
 

@@ -376,49 +376,81 @@ fn top_bar_icon_group(window: &Rc<Window>) -> Option<adw::PreferencesGroup> {
     Some(crate::tray::preferences_group(window))
 }
 
-/// App Icon: each choice by its icon and its name, side by side, the chosen one ringed in the accent colour, as GNOME
-/// Settings shows its styles. A choice is named in the launcher entry at once (`crate::app_icon`); GNOME Shell keeps
-/// a running app's icon until it starts again, and the app grid its own until the next login. None in a Flatpak.
+/// App Icon: a choice for the desktop's light style and one for its dark style, as Verso's App Icon has them, each of
+/// the four drawings by its icon and its name, side by side (two by two where the window is narrow: by day over by
+/// night), the chosen one ringed in the accent colour, as GNOME Settings shows its styles. A choice is named in the
+/// launcher entry at once where its style is the desktop's (`crate::app_icon`); GNOME Shell keeps a running app's icon
+/// until it starts again, and the app grid its own until the next login. None in a Flatpak.
 fn app_icon_group(window: &Rc<Window>) -> Option<adw::PreferencesGroup> {
     if !crate::app_icon::offered() {
         return None;
     }
     let group = adw::PreferencesGroup::builder()
         .title("App Icon")
-        .description("Vox Nubis's icon in the dash, the window switcher and the app grid. A new one shows there once Vox Nubis starts again, and in the app grid from the next login.")
+        .description("Vox Nubis's icon in the dash, the window switcher, the app grid and its windows, one for the desktop's light style and one for its dark style. A new one shows in the dash and the window switcher once Vox Nubis starts again, and in the app grid from the next login.")
         .build();
-    let choices = gtk::Box::builder().spacing(12).homogeneous(true).halign(gtk::Align::Start).build();
-    let mut first: Option<gtk::ToggleButton> = None;
-    for icon in AppIcon::ALL {
-        let label = match icon {
-            AppIcon::Tile => "On a Tile",
-            AppIcon::Cloud => "Without a Tile",
-        };
-        let content = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(8).build();
-        content.append(&gtk::Image::builder().icon_name(icon.icon_name()).pixel_size(64).build());
-        content.append(&gtk::Label::new(Some(label)));
-        let button = gtk::ToggleButton::builder().child(&content).active(crate::app_icon::chosen() == icon).css_classes(["flat", "app-icon-choice"]).build();
-        button.update_property(&[gtk::accessible::Property::Label(&format!("App icon: {label}"))]);
-        match &first {
-            Some(first) => button.set_group(Some(first)),
-            None => first = Some(button.clone()),
-        }
-        button.connect_toggled(glib::clone!(
-            #[weak]
-            window,
-            move |button| {
-                if !button.is_active() || crate::app_icon::chosen() == icon {
-                    return;
+    let styles = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(18).build();
+    for (dark, style) in [(false, "Light Style"), (true, "Dark Style")] {
+        let heading = gtk::Label::builder().label(style).xalign(0.0).css_classes(["heading"]).build();
+        // By day and by night, a pair each, side by side or, where the window is narrow, one over the other.
+        let choices = gtk::FlowBox::builder()
+            .selection_mode(gtk::SelectionMode::None)
+            .homogeneous(true)
+            .min_children_per_line(1)
+            .max_children_per_line(2)
+            .column_spacing(6)
+            .row_spacing(6)
+            .build();
+        let mut first: Option<gtk::ToggleButton> = None;
+        for pair in AppIcon::ALL.chunks(2) {
+            let pair_box = gtk::Box::builder().spacing(6).homogeneous(true).build();
+            for &icon in pair {
+                let (name, time) = app_icon_label(icon);
+                let content = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(4).build();
+                content.append(&gtk::Image::builder().icon_name(icon.icon_name()).pixel_size(64).margin_bottom(4).build());
+                content.append(&gtk::Label::new(Some(name)));
+                content.append(&gtk::Label::builder().label(time).css_classes(["caption", "dim-label"]).build());
+                let button = gtk::ToggleButton::builder().child(&content).active(crate::app_icon::chosen(dark) == icon).css_classes(["flat", "app-icon-choice"]).build();
+                button.update_property(&[gtk::accessible::Property::Label(&format!("{style}: {name}, {time}"))]);
+                match &first {
+                    Some(first) => button.set_group(Some(first)),
+                    None => first = Some(button.clone()),
                 }
-                if let Err(error) = crate::app_icon::choose(&window.store, icon) {
-                    toast(&window, &format!("Cannot keep the app icon: {error}"));
-                }
+                button.connect_toggled(glib::clone!(
+                    #[weak]
+                    window,
+                    move |button| {
+                        if !button.is_active() || crate::app_icon::chosen(dark) == icon {
+                            return;
+                        }
+                        if let Err(error) = crate::app_icon::choose(&window.store, dark, icon) {
+                            toast(&window, &format!("Cannot keep the app icon: {error}"));
+                        }
+                    }
+                ));
+                pair_box.append(&button);
             }
-        ));
-        choices.append(&button);
+            // The buttons take the focus, not the box's child around them.
+            let child = gtk::FlowBoxChild::builder().child(&pair_box).focusable(false).build();
+            choices.append(&child);
+        }
+        let style_box = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(6).build();
+        style_box.append(&heading);
+        style_box.append(&choices);
+        styles.append(&style_box);
     }
-    group.add(&choices);
+    group.add(&styles);
     Some(group)
+}
+
+/// A drawing's name in App Icon, and the time of day it is drawn for.
+fn app_icon_label(icon: AppIcon) -> (&'static str, &'static str) {
+    match icon {
+        AppIcon::Tile => ("On a Tile", "By Day"),
+        AppIcon::Cloud => ("Without a Tile", "By Day"),
+        AppIcon::TileNight => ("On a Tile", "By Night"),
+        AppIcon::CloudNight => ("Without a Tile", "By Night"),
+    }
 }
 
 /// Privacy: the account's own Talk settings, the same on every device, each both ways as Talk has it (sharing one's

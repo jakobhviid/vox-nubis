@@ -208,9 +208,12 @@ DESIGN.md, "The GNOME interface", has the look; this is the behaviour.
   as the system gives it (with the system's own processing, where it has any); the microphone, speakers and camera, by name, or the system's default
   (a device that is gone falls back to the default); read status and typing privacy, where the server has
   `chat-read-status` and `typing-privacy`, each changing Talk's user setting (`read_status_privacy`,
-  `typing_privacy`) at once, put back with a toast if the server refuses; the app icon, on its tile (the default) or
-  without it (`appIcon`, `tile` or `cloud`), named in the launcher entry at once and again each time the window starts,
-  not offered in the Flatpak (ARCHITECTURE.md, "The app icon's choice"). Its pages are DESIGN.md's ("Sign-in and
+  `typing_privacy`) at once, put back with a toast if the server refuses; the app icon, one for the desktop's light style
+  (`appIcon`) and one for its dark style (`appIconDark`), each on its tile or without it, by day or by night (`tile`,
+  `cloud`, `tile-night`, `cloud-night`; the tile by day and the tile by night unless chosen, and where only `appIcon`
+  is set, its drawing by night for the dark style), the current style's drawing named in the launcher entry at once,
+  again each time the window starts and whenever the style changes while it runs, not offered in the Flatpak, which
+  shows the tile by day or by night (ARCHITECTURE.md, "The app icon's choice"). Its pages are DESIGN.md's ("Sign-in and
   preferences").
 - **In a call,** each participant has a tile (their camera, or their picture while their camera is off), lit while
   they speak (as they tell it), named by their display name from the conversation's participants (never their

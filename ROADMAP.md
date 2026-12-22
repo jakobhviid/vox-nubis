@@ -90,11 +90,14 @@ Still open:
 - **Preferences' sidebar icons** for Notifications, Appearance and Privacy are Adwaita's `legacy` ones (as Verso's
   Appearance is), due to go: bring them with the app from GNOME's Icon Development Kit, as the other icons Adwaita
   keeps only there are (DESIGN.md, "Symbolic icons").
-- **App Icon by style:** a look for the desktop's light style and one for its dark style, each any of the four
-  (on a tile or without, by day or by night), followed as the style changes, as Verso's App Icon does. The night
-  drawings exist (DESIGN.md, "The icon"); the setting chooses one look for both styles today.
+- **The app icon's style while Vox Nubis is not running:** the launcher entry names the drawing of the style the
+  window last saw, so after a change of style while Vox Nubis is closed, the dash and the window switcher show the
+  other style's drawing for its next run, and the app grid until the login after that (ARCHITECTURE.md, "The app
+  icon's choice"). Verso's service watches the style for it; here Run in Background (on by default) with Start at
+  Login covers it, from login to Quit.
 - **The App Icon choice and the Preferences window** not checked with Orca, nor in a Flatpak (where App Icon is
-  hidden), nor over a system package's entry (`vox_linux::app_icon` tests it with files only).
+  hidden and the window shows the tile by day or by night), nor over a system package's entry (`vox_linux::app_icon`
+  tests it with files only).
 - Accessibility: the window with Orca heard, not only its accessibility tree read (the rows, messages, chips and
   badges have names since the December 2026 UX round), and touch: long press and the hover actions on a touch screen
   (the lab VM has no touch input).
@@ -176,8 +179,8 @@ From inside out:
 
 Not started. Bring Verso's Mac setup over: the uniffi bridge (`vox-bridge`), the XcodeGen project, the Dev build,
 the `mac-dev` and `mac-test-vm` skills, and CI's macOS job; then the same chat as M2, in SwiftUI, with
-AVFoundation and ScreenCaptureKit for calls. Its Settings has Linux's pages, App Icon among them (tile or cloud, for
-the Dock and the app switcher while it runs, as Verso's Mac does), once the Mac's icons are drawn. Its release joins Linux's as Verso's does (ARCHITECTURE.md,
+AVFoundation and ScreenCaptureKit for calls. Its Settings has Linux's pages, App Icon among them (a drawing for the
+light appearance and one for the dark, for the Dock and the app switcher while it runs, as Verso's Mac does), once the Mac's icons are drawn. Its release joins Linux's as Verso's does (ARCHITECTURE.md,
 "Releases"): the signed and notarized disk image built in the release workflow and attached to the draft before
 `publish`, an `on_macos` part in both casks that `ci/release.sh publish` moves, and a macOS section in the release's
 notes (`ci/release-notes.sh --platform mac`).

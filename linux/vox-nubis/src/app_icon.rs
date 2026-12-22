@@ -1,17 +1,22 @@
-//! The app icon chosen in Preferences, Appearance (DESIGN.md, "The icon"): the window's own icon, About's and the
-//! sign-in page's, by its name among the app's own icons, and the launcher entry's, which the dash, the window switcher
-//! and the app grid show (`vox_linux::app_icon`). The Flatpak offers no choice and shows the tile.
+//! The app icon chosen in Preferences, Appearance, one for the desktop's light style and one for its dark style
+//! (DESIGN.md, "The icon"): the window's own icon, About's and the sign-in page's, by its name among the app's own
+//! icons, and the launcher entry's, which the dash, the window switcher and the app grid show
+//! (`vox_linux::app_icon`). Both follow libadwaita's style as it turns light or dark while the app runs. The Flatpak
+//! offers no choice and shows the tile, by night in the dark style.
 
 use adw::prelude::*;
-use gtk::glib;
 use std::cell::{Cell, RefCell};
 use vox_core::product::AppIcon;
 use vox_linux::store::Store;
 
+/// What shows the app icon besides the window's default icon (the sign-in page, an open About), told each new name;
+/// false once it is gone, which drops it.
+type Follower = Box<dyn Fn(&'static str) -> bool>;
+
 thread_local! {
-    static CHOSEN: Cell<AppIcon> = const { Cell::new(AppIcon::Tile) };
-    /// The pages that show the app icon (the sign-in page), turned with the choice.
-    static SHOWN_IN: RefCell<Vec<glib::WeakRef<adw::StatusPage>>> = const { RefCell::new(Vec::new()) };
+    /// The drawings chosen, the light style's and the dark style's.
+    static CHOSEN: Cell<[AppIcon; 2]> = const { Cell::new([AppIcon::DEFAULT_LIGHT, AppIcon::DEFAULT_DARK]) };
+    static FOLLOWERS: RefCell<Vec<Follower>> = const { RefCell::new(Vec::new()) };
 }
 
 /// Whether this build offers the choice: not the Flatpak, whose exported launcher entry the sandbox cannot change.
@@ -19,57 +24,90 @@ pub fn offered() -> bool {
     !vox_linux::autostart::sandboxed()
 }
 
-/// The choice the settings hold, as this build shows it.
-fn kept(store: &Store) -> AppIcon {
-    if offered() { AppIcon::parse(&store.settings().app_icon) } else { AppIcon::Tile }
+/// The choices the settings hold, as this build shows them: the defaults in the Flatpak.
+fn kept(store: &Store) -> [AppIcon; 2] {
+    if offered() {
+        let settings = store.settings();
+        [settings.app_icon(false), settings.app_icon(true)]
+    } else {
+        [AppIcon::DEFAULT_LIGHT, AppIcon::DEFAULT_DARK]
+    }
 }
 
-/// As the app starts: the window shows the icon chosen, and the launcher entry names it again, as an upgrade puts the
-/// install's entry back.
+fn dark() -> bool {
+    adw::StyleManager::default().is_dark()
+}
+
+/// As the app starts: the window shows the icon chosen for the style, and the launcher entry names it again, as an
+/// upgrade puts the install's entry back; both again whenever libadwaita's style turns light or dark, which it does
+/// with the desktop's, while the window is hidden too.
 pub fn start(store: &Store) {
-    show(kept(store));
-    name_in_entry(store, kept(store));
+    CHOSEN.set(kept(store));
+    style_changed(store);
+    let store = store.clone();
+    adw::StyleManager::default().connect_dark_notify(move |_| style_changed(&store));
 }
 
-/// The icon chosen.
-pub fn chosen() -> AppIcon {
-    CHOSEN.get()
+fn style_changed(store: &Store) {
+    vox_linux::app_icon::set_dark_style(dark());
+    show();
+    name_in_entry(store);
 }
 
-/// The chosen icon's name, for an icon or an About window.
+/// The drawing chosen for the desktop's dark style (`dark`) or its light style.
+pub fn chosen(dark: bool) -> AppIcon {
+    CHOSEN.get()[usize::from(dark)]
+}
+
+/// The icon of the style now, by its name, for an icon or an About window.
 pub fn name() -> &'static str {
-    chosen().icon_name()
+    chosen(dark()).icon_name()
 }
 
-/// Show the chosen icon on `page`, and keep it turned with the choice.
+/// Show the icon on `page`, and keep it turned with the style and the choice.
 pub fn show_in(page: &adw::StatusPage) {
     page.set_icon_name(Some(name()));
-    SHOWN_IN.with_borrow_mut(|pages| pages.push(page.downgrade()));
+    let page = page.downgrade();
+    follow(move |name| page.upgrade().inspect(|page| page.set_icon_name(Some(name))).is_some());
 }
 
-/// Keep a new choice and show it everywhere at once.
-pub fn choose(store: &Store, icon: AppIcon) -> std::io::Result<()> {
+/// Show the icon in `about`, and keep it turned with the style and the choice while it is open.
+pub fn show_in_about(about: &adw::AboutDialog) {
+    about.set_application_icon(name());
+    let about = about.downgrade();
+    follow(move |name| about.upgrade().inspect(|about| about.set_application_icon(name)).is_some());
+}
+
+fn follow(follower: impl Fn(&'static str) -> bool + 'static) {
+    FOLLOWERS.with_borrow_mut(|followers| followers.push(Box::new(follower)));
+}
+
+/// Keep a new choice for the dark style (`dark`) or the light style, and show it at once where that style is the
+/// desktop's.
+pub fn choose(store: &Store, dark: bool, icon: AppIcon) -> std::io::Result<()> {
     let mut settings = store.settings();
-    settings.app_icon = icon.key().to_string();
+    if dark {
+        settings.app_icon_dark = icon.key().to_owned();
+    } else {
+        settings.app_icon = icon.key().to_owned();
+    }
     store.save_settings(&settings)?;
-    show(icon);
-    name_in_entry(store, icon);
+    let mut chosen = CHOSEN.get();
+    chosen[usize::from(dark)] = icon;
+    CHOSEN.set(chosen);
+    show();
+    name_in_entry(store);
     Ok(())
 }
 
-fn show(icon: AppIcon) {
-    CHOSEN.set(icon);
-    gtk::Window::set_default_icon_name(icon.icon_name());
-    SHOWN_IN.with_borrow_mut(|pages| {
-        pages.retain(|page| page.upgrade().is_some());
-        for page in pages.iter().filter_map(glib::WeakRef::upgrade) {
-            page.set_icon_name(Some(icon.icon_name()));
-        }
-    });
+fn show() {
+    let name = name();
+    gtk::Window::set_default_icon_name(name);
+    FOLLOWERS.with_borrow_mut(|followers| followers.retain(|follower| follower(name)));
 }
 
 /// The launcher entry, off the window's thread, as it reads and writes files.
-fn name_in_entry(store: &Store, icon: AppIcon) {
+fn name_in_entry(store: &Store) {
     let store = store.clone();
-    std::thread::spawn(move || vox_linux::app_icon::apply(&store, icon));
+    std::thread::spawn(move || vox_linux::app_icon::apply(&store));
 }

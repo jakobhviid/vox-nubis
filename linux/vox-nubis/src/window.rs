@@ -2228,7 +2228,6 @@ impl Window {
         }
         let about = adw::AboutDialog::builder()
             .application_name(product::NAME)
-            .application_icon(crate::app_icon::name())
             .developer_name("Jakob Hviid")
             .version(product::VERSION)
             .website(env!("CARGO_PKG_REPOSITORY"))
@@ -2238,6 +2237,8 @@ impl Window {
             .debug_info(debug_info())
             .debug_info_filename("vox-nubis-debug-info.txt")
             .build();
+        // Its icon follows the style while it is open.
+        crate::app_icon::show_in_about(&about);
         about.present(Some(&self.window));
     }
 

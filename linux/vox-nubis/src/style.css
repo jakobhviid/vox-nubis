@@ -337,10 +337,10 @@ menubutton.call-hang-up > button {
   box-shadow: inset 1px 0 alpha(black, 0.15);
 }
 
-/* Preferences, Appearance: each app icon a choice by its picture and its name, the chosen one ringed in the accent
-   colour, as GNOME Settings marks its chosen style. */
+/* Preferences, Appearance: each app icon a choice by its picture, its name and its time, the chosen one ringed in the
+   accent colour, as GNOME Settings marks its chosen style. Narrow at the sides, so four fit side by side. */
 .app-icon-choice {
-  padding: 12px 18px;
+  padding: 12px 8px;
   border-radius: 12px;
 }
 
