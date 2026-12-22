@@ -20,7 +20,7 @@
 use crate::conversations::Conversation;
 use crate::ocs::{self, header_i64, Outcome};
 use crate::rich::{self, RichParameter, Segment};
-use crate::serde_lenient::{map_or_empty, non_empty_string, object_or_empty};
+use crate::serde_lenient::{map_or_empty, non_empty_string, object_or_empty, EachOrSkip};
 use crate::{Client, Error, Result};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -268,11 +268,11 @@ impl Client {
     }
 }
 
-fn page(outcome: Outcome<Vec<Message>>) -> Result<ChatPage> {
+fn page(outcome: Outcome<EachOrSkip<Message>>) -> Result<ChatPage> {
     Ok(match outcome {
         Outcome::NotModified { headers } => ChatPage::empty(&headers),
         Outcome::Answer(answer) => ChatPage {
-            messages: answer.data,
+            messages: answer.data.0,
             last_given: header_i64(&answer.headers, "X-Chat-Last-Given"),
             last_common_read: header_i64(&answer.headers, "X-Chat-Last-Common-Read"),
         },

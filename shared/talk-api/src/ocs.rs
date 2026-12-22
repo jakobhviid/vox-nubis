@@ -84,9 +84,8 @@ pub(crate) async fn send_allowing_not_modified<T: DeserializeOwned>(
     if !status.is_success() {
         return Err(Error::Status { what, status: status.as_u16(), message: error_message(&body) });
     }
-    let envelope: Envelope<T> =
-        serde_json::from_slice(&body).map_err(|error| Error::Protocol { what, detail: error.to_string() })?;
-    Ok(Outcome::Answer(Answer { data: envelope.ocs.data, headers }))
+    let data = read_data(&body, what)?;
+    Ok(Outcome::Answer(Answer { data, headers }))
 }
 
 /// Sends an OCS request whose answer may be `204 No Content`: `None` then.
@@ -103,9 +102,14 @@ pub(crate) async fn send_optional<T: DeserializeOwned>(request: reqwest::Request
     if !status.is_success() {
         return Err(Error::Status { what, status: status.as_u16(), message: error_message(&body) });
     }
-    let envelope: Envelope<T> =
-        serde_json::from_slice(&body).map_err(|error| Error::Protocol { what, detail: error.to_string() })?;
-    Ok(Some(envelope.ocs.data))
+    read_data(&body, what).map(Some)
+}
+
+/// The data in an answer's envelope, read leniently (`serde_lenient::from_value`).
+fn read_data<T: DeserializeOwned>(body: &[u8], what: &'static str) -> Result<T> {
+    let protocol = |error: serde_json::Error| Error::Protocol { what, detail: error.to_string() };
+    let envelope: Envelope<serde_json::Value> = serde_json::from_slice(body).map_err(protocol)?;
+    crate::serde_lenient::from_value(envelope.ocs.data).map_err(protocol)
 }
 
 /// The most telling text in an error's envelope: `data.message` where Talk words the reason (a password the policy

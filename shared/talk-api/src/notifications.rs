@@ -8,7 +8,7 @@
 
 use crate::ocs::{self, header_string, Outcome};
 use crate::rich::{self, RichParameter, Segment};
-use crate::serde_lenient::map_or_empty;
+use crate::serde_lenient::{each_or_skip, map_or_empty, EachOrSkip};
 use crate::{Client, Result};
 use serde::Deserialize;
 use std::collections::BTreeMap;
@@ -24,11 +24,11 @@ impl Client {
         if let Some(etag) = etag {
             request = request.header(reqwest::header::IF_NONE_MATCH, etag);
         }
-        match ocs::send_allowing_not_modified::<Vec<Notification>>(request, "notifications").await? {
+        match ocs::send_allowing_not_modified::<EachOrSkip<Notification>>(request, "notifications").await? {
             Outcome::NotModified { .. } => Ok(NotificationsPage::Unchanged),
             Outcome::Answer(answer) => Ok(NotificationsPage::Changed {
                 etag: header_string(&answer.headers, "ETag"),
-                notifications: answer.data,
+                notifications: answer.data.0,
             }),
         }
     }
@@ -99,7 +99,7 @@ pub struct Notification {
     /// Whether to alert (a sound, a banner) rather than only list it.
     #[serde(rename = "shouldNotify", default = "yes")]
     pub should_notify: bool,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "each_or_skip")]
     pub actions: Vec<NotificationAction>,
 }
 

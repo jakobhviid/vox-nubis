@@ -359,6 +359,12 @@ disturb, busy and invisible set by hand, and then answers `204` (*verified*).
 **PHP's JSON** sends an empty map as `[]`, some ids as numbers, a file's size and dimensions as strings, and the
 account's display name twice (`displayname`, `display-name`); `talk-api` reads both
 (`serde_lenient`), so a conversation without a last message or a message without reactions does not fail to parse.
+Every answer whose reading fails is read again with its `null` values left out, so a key Talk sends as `null` in one
+answer and leaves out in another takes its default either way; and a list (conversations, participants,
+notifications, messages, a call's participants, bans, threads, scheduled messages, reminders) is read item by item,
+an item that still cannot be read left out (`EachOrSkip`), so one conversation or message of a shape not foreseen
+does not lose the whole list. The chat's offsets come from its headers, not from the messages, so a message left out
+leaves no gap behind it.
 
 **A cache, not a store** (PRINCIPLES.md, 5): a conversation's newest 100 messages (of its newest run) are kept in the user's cache folder
 (as `talk-api`'s own JSON) and shown the moment it opens, so it opens at once and reads offline; the server's answer

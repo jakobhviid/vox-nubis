@@ -13,6 +13,7 @@
 //! starting and stopping from the conversations themselves ([`crate::breakout`]).
 
 use crate::conversations::{Conversation, BASE as V4};
+use crate::serde_lenient::EachOrSkip;
 use crate::ocs::{self, OcsRequest};
 use crate::{Client, Error, Result};
 use serde::{Deserialize, Serialize};
@@ -122,7 +123,7 @@ impl Client {
     /// Who is in the call now.
     pub async fn call_participants(&self, token: &str) -> Result<Vec<CallPeer>> {
         let request = self.request(reqwest::Method::GET, &format!("{V4}/call/{token}"))?;
-        Ok(ocs::send(request, "call participants").await?.data)
+        Ok(ocs::send::<EachOrSkip<_>>(request, "call participants").await?.data.0)
     }
 
     /// Rings a participant who is not in the call (by attendee id), as a moderator.

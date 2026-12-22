@@ -6,7 +6,7 @@ use crate::breakout::{BreakoutRoomMode, BreakoutRoomStatus};
 use crate::capabilities::TalkCapabilities;
 use crate::chat::{Message, BASE as V1};
 use crate::ocs::{self, header_i64, header_string, OcsRequest};
-use crate::serde_lenient::object_or_empty;
+use crate::serde_lenient::{object_or_empty, EachOrSkip};
 use crate::{Client, Result};
 use serde::{Deserialize, Serialize};
 
@@ -24,9 +24,9 @@ impl Client {
         if let Some(since) = modified_since {
             request = request.query(&[("modifiedSince", since)]);
         }
-        let answer = ocs::send::<Vec<Conversation>>(request, "the conversation list").await?;
+        let answer = ocs::send::<EachOrSkip<Conversation>>(request, "the conversation list").await?;
         Ok(ConversationList {
-            conversations: answer.data,
+            conversations: answer.data.0,
             talk_hash: header_string(&answer.headers, "X-Nextcloud-Talk-Hash"),
             modified_before: header_i64(&answer.headers, "X-Nextcloud-Talk-Modified-Before"),
         })
@@ -80,7 +80,7 @@ impl Client {
     /// `search` when given.
     pub async fn open_conversations(&self, search: &str) -> Result<Vec<Conversation>> {
         let request = self.request(reqwest::Method::GET, &format!("{BASE}/listed-room"))?.query(&[("searchTerm", search)]);
-        Ok(ocs::send(request, "open conversations").await?.data)
+        Ok(ocs::send::<EachOrSkip<_>>(request, "open conversations").await?.data.0)
     }
 
     /// The conversation's own Talk capabilities (capability `federation-v1`): the server's, or for a conversation
@@ -559,6 +559,38 @@ mod tests {
         assert_eq!(NotificationLevel::Default.effective(ConversationType::OneToOne), NotificationLevel::Always);
         assert_eq!(NotificationLevel::Default.effective(ConversationType::Group), NotificationLevel::Mention);
         assert_eq!(NotificationLevel::Never.effective(ConversationType::OneToOne), NotificationLevel::Never);
+    }
+
+    /// A one-to-one as Talk 25 lists it (the lab's), statuses `null` and the last message a call missed.
+    const TALK_25_ONE_TO_ONE: &str = r#"{"id":11,"token":"rwnyzu5q","type":1,"name":"bob","displayName":"Bob","objectType":"","objectId":"","participantType":1,"participantFlags":0,"readOnly":0,"hasPassword":false,"hasCall":false,"callStartTime":0,"callRecording":0,"canStartCall":true,"lastActivity":1797930743,"lastReadMessage":272,"unreadMessages":0,"unreadMention":false,"unreadMentionDirect":false,"isFavorite":false,"canLeaveConversation":true,"canDeleteConversation":false,"notificationLevel":1,"notificationCalls":1,"lobbyState":0,"lobbyTimer":0,"lastPing":0,"sessionId":"0","sipEnabled":0,"actorType":"users","actorId":"alice","attendeeId":13,"permissions":510,"attendeePermissions":0,"callPermissions":0,"defaultPermissions":0,"canEnableSIP":false,"attendeePin":"","description":"","lastCommonReadMessage":272,"listable":0,"callFlag":0,"messageExpiration":0,"avatarVersion":"5bddd461","isCustomAvatar":false,"breakoutRoomMode":0,"breakoutRoomStatus":0,"recordingConsent":0,"mentionPermissions":0,"liveTranscriptionLanguageId":"","lastPinnedId":0,"hiddenPinnedId":0,"isArchived":false,"isImportant":false,"isSensitive":false,"tagIds":[],"hasScheduledMessages":0,"attributes":0,"status":"online","statusIcon":null,"statusMessage":null,"statusClearAt":null,"lastMessage":{"id":272,"token":"rwnyzu5q","actorType":"users","actorId":"bob","actorDisplayName":"Bob","timestamp":1797930743,"message":"Missed call","messageParameters":{"user":{"type":"user","id":"bob","name":"Bob","mention-id":"bob"}},"systemMessage":"call_missed","messageType":"system","isReplyable":false,"referenceId":"","reactions":{},"expirationTimestamp":0,"markdown":false,"threadId":272}}"#;
+
+    #[test]
+    fn reads_a_talk_25_one_to_one() {
+        let conversation: Conversation = crate::serde_lenient::from_value(serde_json::from_str(TALK_25_ONE_TO_ONE).unwrap()).unwrap();
+        assert_eq!((conversation.kind, conversation.display_name.as_str()), (ConversationType::OneToOne, "Bob"));
+        assert_eq!(conversation.status.as_deref(), Some("online"));
+        assert!(conversation.status_message.is_none());
+        assert_eq!(conversation.last_message.map(|message| message.id), Some(272));
+    }
+
+    #[test]
+    fn one_conversation_of_an_unforeseen_shape_does_not_lose_the_list() {
+        let mut odd: serde_json::Value = serde_json::from_str(TALK_25_ONE_TO_ONE).unwrap();
+        // A string where a number belongs: that conversation alone is left out.
+        odd["token"] = "odd".into();
+        odd["lastActivity"] = "yesterday".into();
+        // `null` where a string or a number has a default: read as missing.
+        let mut nulls: serde_json::Value = serde_json::from_str(TALK_25_ONE_TO_ONE).unwrap();
+        nulls["token"] = "nulls".into();
+        for key in ["description", "name", "avatarVersion", "notificationLevel", "objectType", "tagIds"] {
+            nulls[key] = serde_json::Value::Null;
+        }
+        let body = serde_json::json!([serde_json::from_str::<serde_json::Value>(TALK_25_ONE_TO_ONE).unwrap(), odd, nulls]);
+        let list: crate::serde_lenient::EachOrSkip<Conversation> = crate::serde_lenient::from_value(body).unwrap();
+        let tokens: Vec<&str> = list.0.iter().map(|conversation| conversation.token.as_str()).collect();
+        assert_eq!(tokens, vec!["rwnyzu5q", "nulls"]);
+        assert_eq!(list.0[1].description, "");
+        assert_eq!(list.0[1].notifications(), NotificationLevel::Default);
     }
 
     #[test]

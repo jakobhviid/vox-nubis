@@ -16,6 +16,7 @@
 //! `emails` suggestion of its own.
 
 use crate::conversations::{ParticipantType, BASE};
+use crate::serde_lenient::EachOrSkip;
 use crate::chat::BASE as V1;
 use crate::ocs;
 use crate::{Client, Result};
@@ -28,7 +29,7 @@ impl Client {
         let request = self
             .request(reqwest::Method::GET, &format!("{BASE}/room/{token}/participants"))?
             .query(&[("includeStatus", include_status)]);
-        Ok(ocs::send(request, "the participants").await?.data)
+        Ok(ocs::send::<EachOrSkip<_>>(request, "the participants").await?.data.0)
     }
 
     /// Adds a user, a group, an email guest, a team or a federated user (moderators only). Answers the
@@ -48,7 +49,7 @@ impl Client {
         let mut query = vec![("search", search.to_string()), ("itemType", "call".into()), ("itemId", item.to_string()), ("limit", limit.to_string())];
         query.extend(sources.iter().filter_map(|source| source.share_type()).map(|share_type| ("shareTypes[]", share_type.to_string())));
         let request = self.request(reqwest::Method::GET, "ocs/v2.php/core/autocomplete/get")?.query(&query);
-        Ok(ocs::send(request, "finding people").await?.data)
+        Ok(ocs::send::<EachOrSkip<_>>(request, "finding people").await?.data.0)
     }
 
     /// Removes an attendee (moderators only; an owner cannot be removed, nor the last moderator).
@@ -110,7 +111,7 @@ impl Client {
     /// Who is banned from the conversation (capability `ban-v1`; moderators only).
     pub async fn bans(&self, token: &str) -> Result<Vec<Ban>> {
         let request = self.request(reqwest::Method::GET, &format!("{V1}/ban/{token}"))?;
-        Ok(ocs::send(request, "the bans").await?.data)
+        Ok(ocs::send::<EachOrSkip<_>>(request, "the bans").await?.data.0)
     }
 
     /// Bans an actor (`users`, `guests`, `emails`, or `ip` with an address) and removes them; `note` is for the
@@ -459,5 +460,19 @@ mod tests {
         assert_eq!(list[2].participant_source(), Some(ParticipantSource::Groups));
         assert_eq!(list[3].participant_source(), Some(ParticipantSource::Emails));
         assert_eq!((list[4].id.as_str(), list[4].participant_source()), ("42", Some(ParticipantSource::Teams)));
+    }
+
+    #[test]
+    fn reads_talk_25s_participants_with_a_null_name() {
+        // As the lab's Talk 25 lists them (the session shortened); a guest's `displayName` may be `null`.
+        let body = r#"[{"roomToken":"64ud3q23","inCall":0,"lastPing":1797963371,"sessionIds":["lhwgjklx"],"participantType":3,
+            "attendeeId":11,"actorId":"bob","actorType":"users","displayName":"Bob","permissions":502,"attendeePermissions":0,
+            "attendeePin":"","phoneNumber":"","callId":"","status":"online","statusIcon":null,"statusMessage":null,"statusClearAt":null},
+            {"inCall":0,"lastPing":0,"sessionIds":[],"participantType":4,"attendeeId":12,"actorId":"a1b2","actorType":"guests",
+            "displayName":null,"permissions":0,"attendeePermissions":0}]"#;
+        let list: crate::serde_lenient::EachOrSkip<Participant> = serde_json::from_str(body).unwrap();
+        assert_eq!(list.0.len(), 2);
+        assert_eq!(list.0[0].status.as_deref(), Some("online"));
+        assert_eq!(list.0[1].display_name, "");
     }
 }

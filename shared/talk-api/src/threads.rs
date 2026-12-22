@@ -7,6 +7,7 @@
 //! `parent`; [`Client::thread_history`] reads the thread alone.
 
 use crate::chat::{ChatPage, Message, BASE, MAX_LIMIT};
+use crate::serde_lenient::EachOrSkip;
 use crate::conversations::NotificationLevel;
 use crate::ocs;
 use crate::{Client, Result};
@@ -18,7 +19,7 @@ impl Client {
         let request = self
             .request(reqwest::Method::GET, &format!("{BASE}/chat/{token}/threads/recent"))?
             .query(&[("limit", limit.clamp(1, 50))]);
-        Ok(ocs::send(request, "recent threads").await?.data)
+        Ok(ocs::send::<EachOrSkip<_>>(request, "recent threads").await?.data.0)
     }
 
     /// The threads the account follows, in every conversation: those it started, replied in, or subscribed to.
@@ -26,7 +27,7 @@ impl Client {
         let request = self
             .request(reqwest::Method::GET, &format!("{BASE}/chat/subscribed-threads"))?
             .query(&[("limit", limit.clamp(1, 100)), ("offset", offset)]);
-        Ok(ocs::send(request, "followed threads").await?.data)
+        Ok(ocs::send::<EachOrSkip<_>>(request, "followed threads").await?.data.0)
     }
 
     pub async fn thread(&self, token: &str, thread_id: i64) -> Result<ThreadInfo> {

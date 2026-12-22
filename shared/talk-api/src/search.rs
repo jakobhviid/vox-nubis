@@ -90,7 +90,7 @@ pub struct SearchHit {
 struct RawPage {
     #[serde(default)]
     is_paginated: bool,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "crate::serde_lenient::each_or_skip")]
     entries: Vec<RawEntry>,
     #[serde(default)]
     cursor: Option<serde_json::Value>,

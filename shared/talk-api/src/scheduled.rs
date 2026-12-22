@@ -4,7 +4,7 @@
 
 use crate::chat::{Message, BASE};
 use crate::ocs;
-use crate::serde_lenient::string_or_number;
+use crate::serde_lenient::{string_or_number, EachOrSkip};
 use crate::{Client, Result};
 use serde::{Deserialize, Serialize};
 
@@ -12,7 +12,7 @@ impl Client {
     /// The account's scheduled messages in a conversation.
     pub async fn scheduled_messages(&self, token: &str) -> Result<Vec<ScheduledMessage>> {
         let request = self.request(reqwest::Method::GET, &format!("{BASE}/chat/{token}/schedule"))?;
-        Ok(ocs::send(request, "scheduled messages").await?.data)
+        Ok(ocs::send::<EachOrSkip<_>>(request, "scheduled messages").await?.data.0)
     }
 
     /// Schedules a message. A time in the past is refused (400, `send-at`).

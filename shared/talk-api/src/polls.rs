@@ -10,7 +10,7 @@
 
 use crate::chat::BASE;
 use crate::ocs;
-use crate::serde_lenient::map_or_empty;
+use crate::serde_lenient::{map_or_empty, EachOrSkip};
 use crate::{Client, Result};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -31,7 +31,7 @@ impl Client {
     /// The conversation's draft polls (moderators').
     pub async fn draft_polls(&self, token: &str) -> Result<Vec<Poll>> {
         let request = self.request(reqwest::Method::GET, &format!("{BASE}/poll/{token}/drafts"))?;
-        Ok(ocs::send(request, "draft polls").await?.data)
+        Ok(ocs::send::<EachOrSkip<_>>(request, "draft polls").await?.data.0)
     }
 
     /// A poll as the account may see it now.

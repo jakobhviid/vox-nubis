@@ -22,6 +22,7 @@
 //! `object-type`); the number of rooms changes by removing them and configuring again.
 
 use crate::capabilities::TalkCapabilities;
+use crate::serde_lenient::EachOrSkip;
 use crate::chat::BASE as V1;
 use crate::conversations::{Conversation, BASE as V4};
 use crate::ocs;
@@ -55,7 +56,7 @@ impl Client {
         let request = self
             .request(reqwest::Method::POST, &format!("{V1}/breakout-rooms/{token}"))?
             .json(&serde_json::json!({ "mode": u8::from(mode), "amount": amount, "attendeeMap": attendee_map_json(attendee_map) }));
-        Ok(ocs::send(request, "configuring breakout rooms").await?.data)
+        Ok(ocs::send::<EachOrSkip<_>>(request, "configuring breakout rooms").await?.data.0)
     }
 
     /// Deletes the breakout rooms and their configuration (moderators only). Answers the parent.
@@ -67,13 +68,13 @@ impl Client {
     /// Opens the breakout rooms (moderators only): their lobbies go, and with the HPB their participants are moved.
     pub async fn start_breakout_rooms(&self, token: &str) -> Result<Vec<Conversation>> {
         let request = self.request(reqwest::Method::POST, &format!("{V1}/breakout-rooms/{token}/rooms"))?;
-        Ok(ocs::send(request, "starting breakout rooms").await?.data)
+        Ok(ocs::send::<EachOrSkip<_>>(request, "starting breakout rooms").await?.data.0)
     }
 
     /// Closes the breakout rooms (moderators only): their lobbies come back, and with the HPB everyone is moved back.
     pub async fn stop_breakout_rooms(&self, token: &str) -> Result<Vec<Conversation>> {
         let request = self.request(reqwest::Method::DELETE, &format!("{V1}/breakout-rooms/{token}/rooms"))?;
-        Ok(ocs::send(request, "stopping breakout rooms").await?.data)
+        Ok(ocs::send::<EachOrSkip<_>>(request, "stopping breakout rooms").await?.data.0)
     }
 
     /// Posts a message in every breakout room, as the moderator (moderators only; `config => chat => max-length`).
@@ -81,7 +82,7 @@ impl Client {
         let request = self
             .request(reqwest::Method::POST, &format!("{V1}/breakout-rooms/{token}/broadcast"))?
             .json(&serde_json::json!({ "message": message }));
-        Ok(ocs::send(request, "broadcasting to breakout rooms").await?.data)
+        Ok(ocs::send::<EachOrSkip<_>>(request, "broadcasting to breakout rooms").await?.data.0)
     }
 
     /// Moves the attendees the map names to those rooms, in any mode, started or not (moderators only). Naming a
@@ -90,7 +91,7 @@ impl Client {
         let request = self
             .request(reqwest::Method::POST, &format!("{V1}/breakout-rooms/{token}/attendees"))?
             .json(&serde_json::json!({ "attendeeMap": attendee_map_json(attendee_map) }));
-        Ok(ocs::send(request, "assigning breakout rooms").await?.data)
+        Ok(ocs::send::<EachOrSkip<_>>(request, "assigning breakout rooms").await?.data.0)
     }
 
     /// Asks the moderators for help in a started breakout room (its token, not the parent's). Answers the room,
@@ -120,14 +121,14 @@ impl Client {
     /// own. Refused (400) when none are configured, or to a participant while they are stopped.
     pub async fn breakout_rooms(&self, parent: &str) -> Result<Vec<Conversation>> {
         let request = self.request(reqwest::Method::GET, &format!("{V4}/room/{parent}/breakout-rooms"))?;
-        Ok(ocs::send(request, "the breakout rooms").await?.data)
+        Ok(ocs::send::<EachOrSkip<_>>(request, "the breakout rooms").await?.data.0)
     }
 
     /// Everyone in the parent and in its breakout rooms, one entry per attendee in each, with the conversation's
     /// token as [`Participant::room_token`]. Moderators always; participants once the rooms are started.
     pub async fn breakout_room_participants(&self, parent: &str) -> Result<Vec<Participant>> {
         let request = self.request(reqwest::Method::GET, &format!("{V4}/room/{parent}/breakout-rooms/participants"))?;
-        Ok(ocs::send(request, "the breakout rooms' participants").await?.data)
+        Ok(ocs::send::<EachOrSkip<_>>(request, "the breakout rooms' participants").await?.data.0)
     }
 }
 

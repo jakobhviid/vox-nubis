@@ -5,7 +5,7 @@
 use crate::chat::BASE;
 use crate::ocs;
 use crate::rich::RichParameter;
-use crate::serde_lenient::map_or_empty;
+use crate::serde_lenient::{map_or_empty, EachOrSkip};
 use crate::{Client, Error, Result};
 use serde::Deserialize;
 use std::collections::BTreeMap;
@@ -37,7 +37,7 @@ impl Client {
     /// The account's reminders still to come, in every conversation, with each message's text.
     pub async fn upcoming_reminders(&self) -> Result<Vec<UpcomingReminder>> {
         let request = self.request(reqwest::Method::GET, &format!("{BASE}/chat/upcoming-reminders"))?;
-        Ok(ocs::send(request, "upcoming reminders").await?.data)
+        Ok(ocs::send::<EachOrSkip<_>>(request, "upcoming reminders").await?.data.0)
     }
 }
 
