@@ -220,6 +220,7 @@ half-screen window), the split view collapses to one page at a time, with the ba
   opens on a right click anywhere on the message (claimed before the text, so a selectable label's own menu never
   takes it), a long press on a touch screen, and the Menu key or Shift+F10: at the top a row of quick reactions,
   the six the person used most in the loaded conversation and then Talk's usual ones (`vox_core::timeline::quick_reactions`),
+  in the order first shown while the conversation is open, so a button stays where it was between two reactions,
   those already given shown pressed (choosing one again takes it back), and a final + for GTK's emoji chooser; then
   Reply, Reply in Thread (a message in a thread: the composer replies into it, the thread opening in place) and Forward… (a dialog
   of the conversations, searched by name); Copy Text (the selection if there is one, else the whole message), Copy

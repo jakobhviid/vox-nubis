@@ -648,6 +648,17 @@ impl SharedKind {
 mod tests {
     use super::*;
 
+    /// A reaction taken back, as Talk 25 sends it: its parent's `reactionsSelf` is null once none is left.
+    const REVOKED: &str = r#"{"id":1504,"token":"aog27c7j","actorType":"users","actorId":"alice","actorDisplayName":"Alice","timestamp":1797960561,"message":"You deleted a reaction","messageParameters":{"actor":{"type":"user","id":"alice","name":"Alice","mention-id":"alice"}},"systemMessage":"reaction_revoked","messageType":"system","isReplyable":false,"referenceId":"","reactions":{},"expirationTimestamp":0,"markdown":false,"threadId":1502,"parent":{"id":1502,"token":"aog27c7j","actorType":"users","actorId":"alice","actorDisplayName":"Alice","timestamp":1797960549,"message":"reaction probe","messageParameters":[],"systemMessage":"","messageType":"comment","isReplyable":true,"referenceId":"","reactions":{},"expirationTimestamp":0,"markdown":true,"threadId":1502}}"#;
+
+    #[test]
+    fn a_reaction_taken_back_reads_with_a_null_reactions_self() {
+        let message: Message = serde_json::from_str(REVOKED).unwrap();
+        let Some(Change::Replace(parent)) = message.change() else { panic!("not a change") };
+        assert!(parent.reactions.is_empty());
+        assert!(parent.reactions_self.is_empty());
+    }
+
     const EDITED: &str = r#"{"id":120,"token":"abc","actorType":"users","actorId":"alice","actorDisplayName":"Alice",
         "timestamp":1765990100,"systemMessage":"message_edited","messageType":"system","isReplyable":false,
         "referenceId":"","message":"You edited a message","messageParameters":{"actor":{"type":"user","id":"alice","name":"Alice"}},

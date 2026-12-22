@@ -133,7 +133,8 @@ DESIGN.md, "The GNOME interface", has the look; this is the behaviour.
   a restart.
 - **Messages' menu** (a right click anywhere on the message, a long press on a touch screen, the Menu key or
   Shift+F10, or More in the toolbar a message shows under the pointer): six quick reactions (those the person gave
-  most in the loaded messages, then 👍 ❤️ 😂 😮 😢 🎉; one already given is taken back) and any other from the emoji
+  most in the loaded messages, then 👍 ❤️ 😂 😮 😢 🎉, their order kept while the conversation is open; one already
+  given is taken back) and any other from the emoji
   chooser; Reply, Reply in Thread (a message in a thread, where the server has `threads`: the composer replies into the
   thread, "Replying in thread", and the thread opens in place) and Forward… ("Forwarding"); Copy Text (the selection, else the whole text), Copy Link
   to Message and Open in Browser (the conversation's link with `#message_<id>`); Save As… and Open With… per file

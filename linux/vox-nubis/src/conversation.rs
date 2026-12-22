@@ -214,6 +214,15 @@ pub struct ConversationView {
     typing_label: gtk::Label,
     /// Whether the timeline follows its foot.
     stuck: std::cell::Cell<bool>,
+    /// The quick reactions in a message's menu, in the order first shown while the conversation is open: reacting
+    /// changes which are used most, and the buttons would otherwise move under the pointer between two clicks.
+    pub quick_reactions: std::cell::OnceCell<Vec<String>>,
+    /// Rows whose message changed, kept as the same item in the list with their old widget, to be made again in place
+    /// once the list has its new rows (`message::kept`).
+    remade: RefCell<Vec<(RowObject, gtk::Widget)>>,
+    /// Each message's reaction chips in the order they were first shown: a new reaction comes at the end, so a chip
+    /// stays where it was between two clicks.
+    chip_order: RefCell<HashMap<i64, Vec<String>>>,
     /// The timeline's scroll position when it last moved, and when the person last scrolled, pressed or typed in
     /// it: a move up lets go of the foot only when the person made it, not when rows change size under it.
     scrolled_to: std::cell::Cell<f64>,
@@ -366,6 +375,9 @@ impl ConversationView {
                 mention_generation: 0,
             }),
             stuck: std::cell::Cell::new(true),
+            quick_reactions: std::cell::OnceCell::new(),
+            remade: RefCell::new(Vec::new()),
+            chip_order: RefCell::new(HashMap::new()),
             scrolled_to: std::cell::Cell::new(0.0),
             handled: std::cell::Cell::new(None),
             unread: std::cell::Cell::new((unread_from, false)),
@@ -1417,6 +1429,7 @@ impl ConversationView {
         for splice in vox_core::timeline::splices(&old, &rows) {
             self.rows_model.splice(splice.position as u32, splice.removed as u32, &rows[splice.added]);
         }
+        self.remake_in_place();
         {
             // What is no longer shown is forgotten.
             let shown: std::collections::HashSet<&RowObject> = rows.iter().collect();
@@ -2991,6 +3004,52 @@ impl ConversationView {
 
     pub fn cache_row(&self, key: String, fingerprint: u64, row: &RowObject) {
         self.state.borrow_mut().rows.insert(key, (fingerprint, row.clone()));
+    }
+
+    /// A message's reactions in the order its chips show them: as first shown, new ones at the end.
+    pub fn chip_order<'a>(&self, id: i64, present: impl Iterator<Item = &'a String>) -> Vec<String> {
+        let present: Vec<&String> = present.collect();
+        let mut orders = self.chip_order.borrow_mut();
+        let order = orders.entry(id).or_default();
+        order.retain(|emoji| present.contains(&emoji));
+        for emoji in present {
+            if !order.contains(emoji) {
+                order.push(emoji.clone());
+            }
+        }
+        order.clone()
+    }
+
+    /// The row cached under a key, whatever it shows.
+    pub fn cached_row_any(&self, key: &str) -> Option<RowObject> {
+        self.state.borrow().rows.get(key).map(|(_, row)| row.clone())
+    }
+
+    /// A row to be made again in place, its old widget given (`message::kept`).
+    pub fn remake(&self, row: &RowObject, old: gtk::Widget) {
+        self.remade.borrow_mut().push((row.clone(), old));
+    }
+
+    /// The rows whose message changed get their new widget in the list item that shows them, the item staying: the
+    /// list keeps its place, where a new item would make it lose it by about the row's height. A row not in view is
+    /// built as it comes into view.
+    fn remake_in_place(self: &Rc<Self>) {
+        let remade = std::mem::take(&mut *self.remade.borrow_mut());
+        for (row, old) in remade {
+            let item = self.state.borrow_mut().bound.remove(&old).and_then(|item| item.upgrade());
+            let Some(item) = item else { continue };
+            let Some(container) = item.child().and_downcast::<gtk::Box>() else { continue };
+            if old.parent().as_ref() == Some(container.upcast_ref()) {
+                container.remove(&old);
+            }
+            let widget = message::widget(self, &row);
+            container.append(&widget);
+            let mut state = self.state.borrow_mut();
+            if let Some(info) = state.info.get(&widget) {
+                item.set_accessible_label(&info.spoken());
+            }
+            state.bound.insert(widget, item.downgrade());
+        }
     }
 }
 

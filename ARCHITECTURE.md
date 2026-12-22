@@ -773,7 +773,9 @@ Two crates, as Verso splits its own: `vox-linux` holds what Linux needs without 
   first time a list item binds it and kept with the row, the list item moving it into a box of its own, so only the
   rows that come into view are built, measured and drawn, and a picture's or a link's preview is fetched only for a
   row built (PRINCIPLES.md, 14). Rows are looked up by a key and a fingerprint of what they show, so an unchanged row
-  keeps its object, its widget and its item across snapshots. A gap's row asks for its page when it comes within
+  keeps its object, its widget and its item across snapshots; a row whose message changed (a reaction, an edit)
+  keeps its object and its item too, its widget made again inside the item, so the list keeps its place (a new item
+  there made the view move by about the row's height). A gap's row asks for its page when it comes within
   half a view: a gap in the view's upper half fills from the run below it, one in the lower half from the run above,
   and the view keeps the distance from the scroll range's other end (its foot or its top) through the page, so the
   messages being read stay still. A snapshot changes the model only where rows differ (`vox_core::timeline::splices`:

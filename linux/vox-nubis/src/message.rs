@@ -195,7 +195,10 @@ const PICTURE_RUN_SECONDS: i64 = 120;
 /// ([`widget`]). The list's model holds these, so a page of messages costs a plan per row, not a widget tree; rows
 /// that never come into view are never built.
 pub struct Row {
-    plan: Plan,
+    /// The key it was made under (`kept`): a row reached under another key (a picture in a group) is not changed
+    /// in place for it.
+    key: String,
+    plan: RefCell<Plan>,
     widget: RefCell<Option<gtk::Widget>>,
 }
 
@@ -216,8 +219,8 @@ enum Plan {
 /// A row of the timeline in the list's model.
 pub type RowObject = glib::BoxedAnyObject;
 
-fn row_object(plan: Plan) -> RowObject {
-    glib::BoxedAnyObject::new(Row { plan, widget: RefCell::new(None) })
+fn row_object(key: String, plan: Plan) -> RowObject {
+    glib::BoxedAnyObject::new(Row { key, plan: RefCell::new(plan), widget: RefCell::new(None) })
 }
 
 /// The row's widget, built now if it was not yet (as the list view binds it, or a jump goes to it).
@@ -226,7 +229,7 @@ pub fn widget(view: &Rc<ConversationView>, row: &RowObject) -> gtk::Widget {
     if let Some(widget) = row.widget.borrow().as_ref() {
         return widget.clone();
     }
-    let widget = build(view, &row.plan);
+    let widget = build(view, &row.plan.borrow());
     row.widget.replace(Some(widget.clone()));
     widget
 }
@@ -280,13 +283,27 @@ fn build(view: &Rc<ConversationView>, plan: &Plan) -> gtk::Widget {
     }
 }
 
-/// A row from the cache while it shows the same (its fingerprint), else a new one, kept under `key`.
+/// A row from the cache while it shows the same (its fingerprint); the same row shown anew where what it shows changed
+/// (a reaction, an edit), so the list keeps its item and its place; else a new one, kept under `key`.
 fn kept(view: &ConversationView, key: String, fingerprint: u64, plan: impl FnOnce() -> Plan) -> RowObject {
-    view.cached_row(&key, fingerprint).unwrap_or_else(|| {
-        let row = row_object(plan());
+    if let Some(row) = view.cached_row(&key, fingerprint) {
+        return row;
+    }
+    if let Some(row) = view.cached_row_any(&key).filter(|row| row.borrow::<Row>().key == key) {
+        let old = {
+            let inner = row.borrow::<Row>();
+            inner.plan.replace(plan());
+            inner.widget.take()
+        };
+        if let Some(old) = old {
+            view.remake(&row, old);
+        }
         view.cache_row(key, fingerprint, &row);
-        row
-    })
+        return row;
+    }
+    let row = row_object(key.clone(), plan());
+    view.cache_row(key, fingerprint, &row);
+    row
 }
 
 /// The rows for the view's items, reusing those whose message did not change. No widget is built here: the list view
@@ -1039,14 +1056,14 @@ fn reaction_chips(view: &Rc<ConversationView>, message: &Message, own: bool) -> 
     if own {
         reactions.set_align(1.0);
     }
-    for (emoji, count) in &message.reactions {
-        let mine = message.reactions_self.iter().any(|own| own == emoji);
+    for emoji in view.chip_order(message.id, message.reactions.keys()) {
+        let count = message.reactions[&emoji];
+        let mine = message.reactions_self.contains(&emoji);
         let chip = gtk::ToggleButton::builder().label(format!("{emoji} {count}")).active(mine).css_classes(["reaction-chip"]).build();
-        let name = reaction_label(emoji, *count, mine);
+        let name = reaction_label(&emoji, count, mine);
         chip.set_tooltip_text(Some(&name));
         chip.update_property(&[gtk::accessible::Property::Label(&name)]);
         let id = message.id;
-        let emoji = emoji.clone();
         chip.connect_clicked(glib::clone!(
             #[weak]
             view,
@@ -1533,8 +1550,12 @@ fn load_user_avatar(view: &Rc<ConversationView>, actor_type: &vox_core::talk_api
 /// The emoji to offer first in a message's menu: those the person used most in this conversation, then Talk's usual
 /// ones.
 fn quick_reactions(view: &ConversationView) -> Vec<String> {
-    let items = view.items();
-    vox_core::timeline::quick_reactions(held_messages(&items), &vox_core::timeline::DEFAULT_REACTIONS, 6)
+    view.quick_reactions
+        .get_or_init(|| {
+            let items = view.items();
+            vox_core::timeline::quick_reactions(held_messages(&items), &vox_core::timeline::DEFAULT_REACTIONS, 6)
+        })
+        .clone()
 }
 
 /// The quick reactions as a row of emoji, those already given marked (choosing one again takes it back).
