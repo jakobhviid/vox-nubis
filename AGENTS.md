@@ -43,7 +43,7 @@ a pure CLI, the adaptation is written down in ARCHITECTURE.md, "Note for the hou
 - **Mind the battery** (PRINCIPLES.md, 14). Vox Nubis mostly runs on laptops, open all day. In every change, take
   the savings that present themselves (the GPU where the machine has one, with a fallback; push over polling; few,
   coalesced timers; no work for what nobody sees; background work at low priority), never at the cost of a feature or
-  the person's experience, and measure a saving before claiming it.
+  the person's experience.
 
 ## The docs, and which one to change
 

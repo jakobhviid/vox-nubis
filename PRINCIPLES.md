@@ -58,5 +58,5 @@ marked so.
     has (video decoding, encoding and drawing on the GPU) with a fallback that works everywhere, waiting on the
     server's push rather than polling, timers few and coalesced so the processor can sleep, nothing done for a window
     nobody sees, background work at low priority. It never costs the person a feature or a worse experience: battery
-    is a consideration in how something is built, not a reason to build less. Where a saving is claimed, it is
-    measured (principle 8; ARCHITECTURE.md, "Video efficiency").
+    is a consideration in how something is built, not a reason to build less. Known savings (hardware video over
+    software) are taken without measuring them first.
