@@ -36,9 +36,11 @@ pub fn dark_style() -> bool {
 const WRITTEN: &str = "# Written by Vox Nubis over the installed entry, for the app icon chosen in Preferences (appIcon).\n";
 
 /// The interface's symbolic icons that Adwaita lacks, carried in the program: [`write_embedded_icons`] puts them in a
-/// folder the window always finds, whatever the install's layout, under names no icon theme has (`vox-`) where they
-/// are the app's own drawing.
+/// folder the window always finds, whatever the install's layout, under names no icon theme has (`vox-`, or the app's
+/// ID) where they are the app's own drawing. The app's symbolic icon is among them for the empty conversation pane,
+/// so a program run without an install (the lab's) shows it too, not a missing image.
 pub const EMBEDDED_ICONS: &[(&str, &str)] = &[
+    ("dev.hviid.VoxNubis-symbolic", include_str!("../../packaging/icons/dev.hviid.VoxNubis-symbolic.svg")),
     ("vox-send-symbolic", include_str!("../../packaging/icons/vox-send-symbolic.svg")),
     ("vox-read-symbolic", include_str!("../../packaging/icons/vox-read-symbolic.svg")),
     ("vox-raise-hand-symbolic", include_str!("../../packaging/icons/vox-raise-hand-symbolic.svg")),

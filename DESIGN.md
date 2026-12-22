@@ -61,7 +61,9 @@ send button's paper plane flying right, filled, as Talk's own clients draw sendi
 right reads as a location arrow at 16 pixels); `vox-read-symbolic`, two ticks, for a message read by everyone (Adwaita's single
 tick, `object-select-symbolic`, is a message the server has). In a call, `vox-raise-hand-symbolic` is the kit's open
 hand, under a name of the app's own, as a theme's `hand` may be a pointer; `vox-speaker-view-symbolic`, the app's
-own, is one large tile over a strip of three small ones, beside Adwaita's `view-grid-symbolic`.
+own, is one large tile over a strip of three small ones, beside Adwaita's `view-grid-symbolic`. The program carries the app's symbolic
+cloud too, `dev.hviid.VoxNubis-symbolic`, which "No Conversation Open" shows: a program run without an install has
+no icon theme entry for it.
 
 ## Words
 
