@@ -170,12 +170,17 @@ two connect over their host candidates, without TURN.
 - **A camera for the Camera portal:** a `pipewiresink mode=provide` with `media.class=Video/Source` and
   `media.role=Camera` in its `stream-properties` is one (a `videotestsrc is-live=true` before it); start it from a
   script with `run-in-session.sh -d`, as the quoting does not survive the command line. `wpctl status` lists it under
-  Video, Sources. GNOME asks for the camera once per app; `flatpak permission-reset dev.hviid.VoxNubis` forgets the
-  answer.
+  Video, Sources. GNOME asks for the camera once per app; `flatpak permission-remove devices camera
+  dev.hviid.VoxNubis` forgets the answer (`permission-reset` forgets the Background portal's too).
 - **Drags from Firefox carry no data in the VM:** the drag starts and the target is offered the types, but reading
   them gets nothing (Files makes an empty "Dropped Text.txt"). Epiphany's drags work: use it for links and pictures
   from a browser (`dnf install epiphany`), on a page served from the VM (`python3 -m http.server`). Firefox's long
   press also opens its link preview, which `browser.ml.linkPreview.enabled` false in `user.js` turns off.
+- **A lab server of one's own** for what the shared ones lack (federation, SIP dial-out, push or the HPB behind TLS
+  on another host): `NC_INSTANCE=ind-vox-nc-<name> NC_PORT=<free port> lab/nextcloud-server/up.sh --hpb`, then
+  `seed.sh --hpb` with the same environment (a few minutes), and `down.sh --hpb` after. Its signaling server takes
+  only the backend `http://127.0.0.1:<port>`, so in the VM forward that port to the instance (`socat`) and sign in
+  there.
 - **A drag left half done** (the pointer released where nothing took it) keeps the target's highlight and eats the
   next drag: press Escape first.
 
