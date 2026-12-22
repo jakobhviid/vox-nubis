@@ -905,6 +905,9 @@ impl Window {
                 }
             }
         }
+        // The conversation's call as the server has it now (over when this client was the last in it, or ended for
+        // everyone), at once rather than at the list's next refresh: the header, the call bar and the row follow it.
+        self.refresh();
     }
 
     /// A list asked for after the call came up that says its conversation has no call: the call is over here too,
