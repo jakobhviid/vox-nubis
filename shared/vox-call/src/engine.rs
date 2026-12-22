@@ -722,7 +722,7 @@ mod tests {
         }
         assert!(connected);
         assert!(pictures.len() >= 20, "pictures decoded: {}", pictures.len());
-        assert_eq!((pictures[0].width, pictures[0].height), (320, 240));
+        assert_eq!((pictures[0].width(), pictures[0].height()), (320, 240));
         offerer.close().await;
         answerer.close().await;
     }

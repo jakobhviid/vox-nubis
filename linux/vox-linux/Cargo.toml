@@ -15,6 +15,11 @@ thiserror = "2"
 # Calls' microphone, speakers and camera: GStreamer (PipeWire or Pulse underneath, as the system has it).
 gstreamer = "0.25"
 gstreamer-app = "0.25"
+# Video's frames: their layout (video meta, dmabuf formats) and the dmabufs a hardware decoder hands over.
+gstreamer-video = { version = "0.25", features = ["v1_24"] }
+gstreamer-allocators = "0.25"
+# I420 to RGB where the GPU cannot take YUV: SIMD, chosen at run time (AVX2, SSE4.1, NEON).
+yuvutils-rs = "0.8"
 # Screen sharing: the ScreenCast portal, which hands over a PipeWire stream.
 ashpd = { version = "0.14", default-features = false, features = ["tokio", "screencast", "background"] }
 tokio = { version = "1", features = ["sync"] }

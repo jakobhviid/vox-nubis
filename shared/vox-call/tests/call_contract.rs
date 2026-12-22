@@ -170,7 +170,7 @@ async fn video_goes_from_one_camera_to_the_other() {
             Some(event) = bob_events.recv() => {
                 if let CallEvent::VideoFrame { frame, .. } = event {
                     pictures += 1;
-                    size = (frame.width, frame.height);
+                    size = (frame.width(), frame.height());
                 }
             }
             _ = ticker.tick() => {
@@ -213,7 +213,7 @@ async fn a_shared_screen_reaches_the_other_side() {
                 if let CallEvent::VideoFrame { key, frame } = event {
                     if key.room_type == "screen" {
                         screen_pictures += 1;
-                        assert_eq!((frame.width, frame.height), (1280, 720));
+                        assert_eq!((frame.width(), frame.height()), (1280, 720));
                     }
                 }
             }

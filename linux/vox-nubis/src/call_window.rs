@@ -64,6 +64,10 @@ pub struct CallWindow {
     transcription_button: gtk::ToggleButton,
     /// This client's session in the call, to name its own lines of transcription.
     own_session: RefCell<String>,
+    /// How pictures are drawn here (`video`).
+    video: crate::video::VideoDisplay,
+    /// Lines already logged in this call, so each video path is logged once.
+    logged: RefCell<std::collections::HashSet<String>>,
 }
 
 /// The processing for the setting: off leaves the microphone as the system gives it (its own processing, if any).
@@ -145,6 +149,8 @@ impl CallWindow {
             caption: gtk::Label::builder().wrap(true).justify(gtk::Justification::Center).margin_start(12).margin_end(12).visible(false).build(),
             transcription_button: gtk::ToggleButton::builder().icon_name("media-view-subtitles-symbolic").tooltip_text("Live Transcription").css_classes(["circular"]).build(),
             own_session: RefCell::new(String::new()),
+            video: crate::video::VideoDisplay::new(&gtk::prelude::WidgetExt::display(&parent.window)),
+            logged: RefCell::new(std::collections::HashSet::new()),
         });
         let talk = session.talk();
         this.build(video, talk.config.pointer("/call/live-transcription").and_then(|value| value.as_bool()).unwrap_or(false));
@@ -187,7 +193,7 @@ impl CallWindow {
         let settings = parent.store.settings();
         let chosen = |name: &str| (!name.is_empty()).then(|| name.to_string());
         let devices = (chosen(&settings.microphone), chosen(&settings.speakers), chosen(&settings.camera));
-        let options = CallOptions {
+        let mut options = CallOptions {
             audio: true,
             video,
             nick: session.account.display_name.clone(),
@@ -196,11 +202,14 @@ impl CallWindow {
             recording_consent,
             ..Default::default()
         };
+        let decoder_plan = this.video.decoder_plan();
         // A Nextcloud session of the call's own (talk-api, `Client::fresh_session`).
         let client = session.client.fresh_session();
         let token = conversation.token.clone();
         let (events_tx, events_rx) = async_channel::unbounded::<CallEvent>();
         tasks::run(async move {
+            // The probe may still be running: waited for off the window's thread.
+            options.video_decoder = tokio::task::spawn_blocking(move || decoder_plan.factory()).await.ok().flatten();
             let (call, mut events) = Call::start(client, &token, options).await.map_err(|error| error.to_string())?;
             tasks::runtime().spawn(async move {
                 while let Some(event) = events.recv().await {
@@ -514,8 +523,11 @@ impl CallWindow {
             glib::spawn_future_local(async move {
                 while let Ok(frame) = own_rx.recv().await {
                     let Some(this) = weak.upgrade() else { break };
-                    let rgb = vox_linux::media::i420_to_rgb(frame.width, frame.height, &frame.data);
-                    this.own_tile.picture.set_paintable(Some(&crate::util::rgb_texture(frame.width, frame.height, rgb)));
+                    // The camera's own picture is I420 already: drawn as received pictures are, without a second
+                    // conversion where GTK takes YUV.
+                    let (texture, rung) = this.video.i420_texture(vox_call::video::I420Frame { width: frame.width, height: frame.height, data: frame.data });
+                    this.log_once(format!("video: own camera drawn with {}", rung.describe()));
+                    this.own_tile.picture.set_paintable(Some(&texture));
                     this.own_tile.avatar.set_visible(false);
                 }
             });
@@ -665,6 +677,7 @@ impl CallWindow {
                 self.mute_button.set_active(true);
             }
             CallEvent::VideoFrame { key, frame } => self.show_frame(&key, frame),
+            CallEvent::VideoDecoder { decoder, .. } => self.log_once(format!("video: received VP8 decoded by {decoder}")),
             CallEvent::SwitchTo { token } => {
                 if let Some(window) = self.parent.upgrade() {
                     crate::breakout_rooms::switch_call(&window, &self.token, &token);
@@ -756,8 +769,16 @@ impl CallWindow {
         self.arrange();
     }
 
-    fn show_frame(self: &Rc<Self>, key: &PeerKey, frame: vox_call::video::I420Frame) {
-        // At most 20 pictures a second per tile: converting costs more than the eye gains past that.
+    /// Logs a line at info level (`G_MESSAGES_DEBUG=vox-nubis`), once per call.
+    fn log_once(&self, line: String) {
+        if self.logged.borrow_mut().insert(line.clone()) {
+            glib::g_info!("vox-nubis", "{line}");
+        }
+    }
+
+    fn show_frame(self: &Rc<Self>, key: &PeerKey, frame: vox_call::video::Picture) {
+        // At most 20 pictures a second per tile: each picture drawn costs a frame of the window's, and on the
+        // CPU rung a conversion, for little the eye gains past that.
         let now = std::time::Instant::now();
         let due = self.last_frame.borrow().get(&key.session).is_none_or(|last| now.duration_since(*last) >= Duration::from_millis(50));
         if !due {
@@ -778,8 +799,12 @@ impl CallWindow {
         if !tile.camera_on.get() {
             return;
         }
-        let rgb = vox_linux::media::i420_to_rgb(frame.width, frame.height, &frame.data);
-        tile.picture.set_paintable(Some(&crate::util::rgb_texture(frame.width, frame.height, rgb)));
+        let Some((texture, rung)) = self.video.texture(frame) else { return };
+        tile.picture.set_paintable(Some(&texture));
+        drop(tiles);
+        self.log_once(format!("video: received pictures drawn with {}", rung.describe()));
+        let tiles = self.tiles.borrow();
+        let Some(tile) = tiles.get(&tile_key) else { return };
         tile.picture.set_visible(true);
         tile.avatar.set_visible(false);
     }

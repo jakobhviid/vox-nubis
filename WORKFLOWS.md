@@ -12,6 +12,11 @@ sudo dnf install gcc gcc-c++ cmake cargo rust clippy gtk4-devel libadwaita-devel
 cargo run -p vox-nubis
 ```
 
+Video decoded and the camera converted on the GPU need GStreamer's `va` plugin and a VA-API driver
+(`gstreamer1-plugins-bad-free`, and `libva-intel-media-driver` for Intel or `mesa-va-drivers` for AMD); without them
+the CPU does it (ARCHITECTURE.md, "Video efficiency"). `cargo run -p vox-linux --example video-probe` prints what this
+machine offers, codec by codec.
+
 Notifications show under the app's name once its desktop entry is installed for the user:
 
 ```sh

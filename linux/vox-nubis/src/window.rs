@@ -1618,6 +1618,13 @@ impl Window {
     }
 
     fn show_about(&self) {
+        fn debug_info() -> String {
+            let video = match vox_linux::probe::probed() {
+                Some(probe) => probe.summary(),
+                None => "still being found out".to_string(),
+            };
+            format!("{} {}\nGTK {}.{}.{}\n\nVideo (best path per codec and direction):\n{video}\n", product::NAME, product::VERSION, gtk::major_version(), gtk::minor_version(), gtk::micro_version())
+        }
         let about = adw::AboutDialog::builder()
             .application_name(product::NAME)
             .application_icon(product::APP_ID)
@@ -1627,6 +1634,8 @@ impl Window {
             .issue_url(concat!(env!("CARGO_PKG_REPOSITORY"), "/issues"))
             .license_type(gtk::License::MitX11)
             .comments(product::NOTICE)
+            .debug_info(debug_info())
+            .debug_info_filename("vox-nubis-debug-info.txt")
             .build();
         about.present(Some(&self.window));
     }

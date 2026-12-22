@@ -37,13 +37,6 @@ fn emoji_texture(avatar: &vox_core::pictures::EmojiAvatar) -> Option<gdk::Textur
     Some(texture)
 }
 
-/// A texture from RGB pixels.
-pub fn rgb_texture(width: u32, height: u32, rgb: Vec<u8>) -> gdk::Texture {
-    gdk::MemoryTexture::new(width as i32, height as i32, gdk::MemoryFormat::R8g8b8, &glib::Bytes::from_owned(rgb), (width * 3) as usize).upcast()
-}
-
-use gtk::prelude::Cast;
-
 /// A message's time: the time of day today, the weekday this week, the date otherwise.
 pub fn short_time(timestamp: i64) -> String {
     let Ok(time) = glib::DateTime::from_unix_local(timestamp) else { return String::new() };

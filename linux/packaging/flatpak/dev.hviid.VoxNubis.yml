@@ -35,7 +35,8 @@ modules:
       - type: archive
         url: https://people.freedesktop.org/~mccann/dist/sound-theme-freedesktop-0.8.tar.bz2
         sha256: cb518b20eef05ec2e82dda1fa89a292c1760dc023aba91b8aa69bafac85e8a14
-  # libvpx (VP8), GStreamer and webrtc-audio-processing are the runtime's: no module of their own.
+  # libvpx (VP8), GStreamer (its va plugin for video on the GPU among them) and webrtc-audio-processing are the
+  # runtime's: no module of their own. VA-API's drivers come from the runtime's extensions.
   - name: vox-nubis
     buildsystem: simple
     build-options:

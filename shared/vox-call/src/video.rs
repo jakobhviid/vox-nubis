@@ -3,12 +3,18 @@
 //!
 //! Frames are I420 (planar YUV 4:2:0), what cameras on both platforms give or convert to cheaply, and what VP8
 //! takes. The platform captures the camera and shows the frames; this module encodes and decodes them.
+//!
+//! A platform can decode received VP8 itself, on its GPU ([`DecoderFactory`], ARCHITECTURE.md, "Video efficiency"):
+//! its pictures stay in GPU memory ([`Picture::Native`]) for it to draw, and libvpx takes over a stream whose
+//! hardware decoder fails.
 
 use bytes::Bytes;
 use rtc::media::io::sample_builder::SampleBuilder;
 use rtc::rtp::codec::vp8::Vp8Packet;
+use std::any::Any;
 use std::mem::MaybeUninit;
 use std::ptr;
+use std::sync::Arc;
 use std::time::Instant;
 use vpx_sys as vpx;
 
@@ -57,6 +63,73 @@ impl I420Frame {
     pub fn mean_luma(&self) -> f32 {
         let luma = &self.data[..(self.width * self.height) as usize];
         luma.iter().map(|value| *value as f32).sum::<f32>() / luma.len() as f32
+    }
+}
+
+/// A decoded picture: I420 in memory, or the platform's own (a GPU buffer from its hardware decoder), which only the
+/// platform that made it reads.
+#[derive(Clone, Debug)]
+pub enum Picture {
+    I420(I420Frame),
+    Native(NativePicture),
+}
+
+impl Picture {
+    pub fn width(&self) -> u32 {
+        match self {
+            Picture::I420(frame) => frame.width,
+            Picture::Native(picture) => picture.width,
+        }
+    }
+
+    pub fn height(&self) -> u32 {
+        match self {
+            Picture::I420(frame) => frame.height,
+            Picture::Native(picture) => picture.height,
+        }
+    }
+}
+
+/// A platform's picture, held for it: it downcasts `inner` to its own type.
+#[derive(Clone)]
+pub struct NativePicture {
+    pub width: u32,
+    pub height: u32,
+    pub inner: Arc<dyn Any + Send + Sync>,
+}
+
+impl std::fmt::Debug for NativePicture {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(formatter, "NativePicture({}x{})", self.width, self.height)
+    }
+}
+
+/// A VP8 decoder: libvpx ([`Vp8Decoder`]), or a platform's.
+pub trait Vp8Decode: Send {
+    /// What decodes, for the log: `libvpx`, or the platform's element (`vavp8dec`).
+    fn name(&self) -> &str;
+    /// Decodes one encoded frame into the pictures it holds (usually one; none for a frame that is not shown).
+    fn decode(&mut self, data: &[u8]) -> Result<Vec<Picture>, VideoError>;
+}
+
+/// Makes a platform's VP8 decoder for each received stream, or `None` where it has none that works (then libvpx).
+#[derive(Clone)]
+pub struct DecoderFactory(Arc<dyn Fn() -> Option<Box<dyn Vp8Decode>> + Send + Sync>);
+
+impl DecoderFactory {
+    pub fn new(make: impl Fn() -> Option<Box<dyn Vp8Decode>> + Send + Sync + 'static) -> Self {
+        Self(Arc::new(make))
+    }
+
+    /// A decoder, or `None` where the platform has none that works.
+    pub fn make(&self) -> Option<Box<dyn Vp8Decode>> {
+        (self.0)()
+    }
+}
+
+impl std::fmt::Debug for DecoderFactory {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str("DecoderFactory")
     }
 }
 
@@ -201,6 +274,16 @@ impl Vp8Decoder {
     }
 }
 
+impl Vp8Decode for Vp8Decoder {
+    fn name(&self) -> &str {
+        "libvpx"
+    }
+
+    fn decode(&mut self, data: &[u8]) -> Result<Vec<Picture>, VideoError> {
+        Ok(Vp8Decoder::decode(self, data)?.into_iter().map(Picture::I420).collect())
+    }
+}
+
 impl Drop for Vp8Decoder {
     fn drop(&mut self) {
         unsafe {
@@ -209,16 +292,37 @@ impl Drop for Vp8Decoder {
     }
 }
 
+/// Failures of a platform's decoder on one stream before libvpx takes the stream over.
+const PLATFORM_FAILURES: u32 = 3;
+
 /// One remote video stream: RTP packets in, pictures out.
 pub struct VideoReceiver {
     builder: SampleBuilder<Vp8Packet>,
-    decoder: Vp8Decoder,
+    decoder: Box<dyn Vp8Decode>,
+    /// Whether the decoder is the platform's, and how often it failed.
+    platform: bool,
+    failures: u32,
     waiting_for_keyframe: bool,
 }
 
 impl VideoReceiver {
+    /// A stream decoded by libvpx.
     pub fn new() -> Result<Self, VideoError> {
-        Ok(Self { builder: SampleBuilder::new(128, Vp8Packet::default(), 90_000), decoder: Vp8Decoder::new()?, waiting_for_keyframe: true })
+        Self::with_decoder(None)
+    }
+
+    /// A stream decoded by the platform's decoder where `factory` makes one, else by libvpx.
+    pub fn with_decoder(factory: Option<&DecoderFactory>) -> Result<Self, VideoError> {
+        let (decoder, platform): (Box<dyn Vp8Decode>, bool) = match factory.and_then(DecoderFactory::make) {
+            Some(decoder) => (decoder, true),
+            None => (Box::new(Vp8Decoder::new()?), false),
+        };
+        Ok(Self { builder: SampleBuilder::new(128, Vp8Packet::default(), 90_000), decoder, platform, failures: 0, waiting_for_keyframe: true })
+    }
+
+    /// What decodes this stream (`libvpx`, or the platform's element).
+    pub fn decoder_name(&self) -> &str {
+        self.decoder.name()
     }
 
     /// Whether a keyframe is wanted (none decoded yet, or decoding failed): the runtime asks the sender for one.
@@ -227,7 +331,7 @@ impl VideoReceiver {
     }
 
     /// An RTP packet; the pictures it completes.
-    pub fn push(&mut self, packet: rtc::rtp::Packet) -> Vec<I420Frame> {
+    pub fn push(&mut self, packet: rtc::rtp::Packet) -> Vec<Picture> {
         let now = Instant::now();
         self.builder.push(now, packet);
         let mut pictures = Vec::new();
@@ -243,10 +347,27 @@ impl VideoReceiver {
                     self.waiting_for_keyframe = false;
                     pictures.extend(decoded);
                 }
-                Err(_) => self.waiting_for_keyframe = true,
+                Err(_) => {
+                    self.waiting_for_keyframe = true;
+                    self.platform_failed();
+                }
             }
         }
         pictures
+    }
+
+    /// A platform's decoder that keeps failing gives the stream to libvpx, from the next keyframe.
+    fn platform_failed(&mut self) {
+        if !self.platform {
+            return;
+        }
+        self.failures += 1;
+        if self.failures >= PLATFORM_FAILURES {
+            if let Ok(decoder) = Vp8Decoder::new() {
+                self.decoder = Box::new(decoder);
+                self.platform = false;
+            }
+        }
     }
 }
 
@@ -273,6 +394,32 @@ mod tests {
         assert_eq!((last.width, last.height), (320, 240));
         let original = I420Frame::test_pattern(320, 240, 29).mean_luma();
         assert!((last.mean_luma() - original).abs() < 12.0, "the picture is close: {} vs {original}", last.mean_luma());
+    }
+
+    /// A platform decoder that fails every frame.
+    struct Failing;
+
+    impl Vp8Decode for Failing {
+        fn name(&self) -> &str {
+            "failing"
+        }
+
+        fn decode(&mut self, _: &[u8]) -> Result<Vec<Picture>, VideoError> {
+            Err(VideoError::Codec("no".into()))
+        }
+    }
+
+    #[test]
+    fn libvpx_takes_over_from_a_platform_decoder_that_keeps_failing() {
+        let factory = DecoderFactory::new(|| Some(Box::new(Failing)));
+        let mut receiver = VideoReceiver::with_decoder(Some(&factory)).unwrap();
+        assert_eq!(receiver.decoder_name(), "failing");
+        for _ in 0..PLATFORM_FAILURES {
+            assert_eq!(receiver.decoder_name(), "failing");
+            receiver.platform_failed();
+        }
+        assert_eq!(receiver.decoder_name(), "libvpx");
+        assert!(VideoReceiver::with_decoder(Some(&DecoderFactory::new(|| None))).unwrap().decoder_name() == "libvpx");
     }
 
     #[test]

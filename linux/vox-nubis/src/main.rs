@@ -18,6 +18,7 @@ mod status_dialog;
 mod tasks;
 mod thread_dialog;
 mod util;
+mod video;
 mod viewer;
 mod window;
 
@@ -45,6 +46,8 @@ fn main() -> glib::ExitCode {
         }
     ));
     app.connect_startup(|app| {
+        // What this machine can do with video, found once while the window starts (`vox_linux::probe`).
+        vox_linux::probe::start();
         window::load_css();
         add_icon_folders();
         gtk::Window::set_default_icon_name(product::APP_ID);

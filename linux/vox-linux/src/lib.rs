@@ -5,5 +5,7 @@
 pub mod autostart;
 pub mod keyring;
 pub mod media;
+pub mod probe;
 pub mod sounds;
 pub mod store;
+pub mod video;

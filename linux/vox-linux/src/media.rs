@@ -3,6 +3,7 @@
 //! system's default devices and its own echo cancellation, when set up, apply.
 //!
 //! The formats are the call's (`vox-call`): 48 kHz mono `f32` audio in 10 ms frames of 480 samples, and I420 video.
+//! The camera is asked for what is sent, and converted on the GPU where the probe found that working (`probe`).
 
 use gstreamer as gst;
 use gstreamer::prelude::*;
@@ -99,6 +100,16 @@ fn pipeline_with(kind: DeviceKind, name: Option<&str>, fallback: &str, rest: &st
 /// A running pipeline; stopped when dropped.
 pub struct Running {
     pipeline: gst::Pipeline,
+    /// How it converts, for the log: the camera's `vapostproc` or `videoconvert`.
+    path: &'static str,
+}
+
+impl Running {
+    /// How the pipeline converts and scales (the camera's and a shared screen's: `vapostproc`, the GPU, or
+    /// `videoconvert`, the CPU); empty for audio.
+    pub fn path(&self) -> &'static str {
+        self.path
+    }
 }
 
 impl Drop for Running {
@@ -141,7 +152,7 @@ pub fn microphone_from(source: Option<&str>, device: Option<&str>) -> Result<(Ru
             .build(),
     );
     pipeline.set_state(gst::State::Playing).map_err(gst_error)?;
-    Ok((Running { pipeline }, receiver))
+    Ok((Running { pipeline, path: "" }, receiver))
 }
 
 /// The speakers: push 10 ms frames as they come. `sink` replaces the system's speakers (`fakesink` in tests).
@@ -165,7 +176,7 @@ impl Speaker {
         };
         let source = pipeline.by_name("source").and_then(|element| element.downcast::<gst_app::AppSrc>().ok()).ok_or_else(|| MediaError::GStreamer("no source".into()))?;
         pipeline.set_state(gst::State::Playing).map_err(gst_error)?;
-        Ok(Self { _running: Running { pipeline }, source, played: 0 })
+        Ok(Self { _running: Running { pipeline, path: "" }, source, played: 0 })
     }
 
     pub fn push(&mut self, frame: &[f32]) -> Result<(), MediaError> {
@@ -196,8 +207,46 @@ pub fn camera(source: Option<&str>, width: u32, height: u32) -> Result<(Running,
 }
 
 /// The camera by name ([`devices`]), or the system's default.
+///
+/// The camera is asked first for I420 or NV12 at the size sent (ARCHITECTURE.md, "Video efficiency"), so that
+/// where it has them, conversion and scaling pass the picture through untouched; then for any format at that size,
+/// then for anything. What is left to do goes to `vapostproc` (the GPU) where the probe found it working, else to
+/// `videoconvert` and `videoscale`, and to them too when `vapostproc` refuses this camera.
 pub fn camera_from(source: Option<&str>, device: Option<&str>, width: u32, height: u32) -> Result<(Running, mpsc::Receiver<CameraFrame>), MediaError> {
-    let rest = format!("videoconvert ! videoscale ! videorate ! video/x-raw,format=I420,width={width},height={height},framerate=30/1 ! appsink name=sink sync=false max-buffers=2 drop=true");
+    capture(source, device, width, height, true)
+}
+
+/// What the camera is asked for, best first, at the size sent.
+fn camera_preferences(width: u32, height: u32) -> String {
+    format!(
+        "video/x-raw,format=I420,width={width},height={height}; video/x-raw,format=NV12,width={width},height={height}; \
+         video/x-raw,width={width},height={height}; video/x-raw,format=I420; video/x-raw,format=NV12; video/x-raw"
+    )
+}
+
+/// How long a pipeline through `vapostproc` has to give its first picture before the CPU's conversion takes over.
+const POSTPROC_TRIAL: std::time::Duration = std::time::Duration::from_secs(3);
+
+fn capture(source: Option<&str>, device: Option<&str>, width: u32, height: u32, prefer_size: bool) -> Result<(Running, mpsc::Receiver<CameraFrame>), MediaError> {
+    init()?;
+    let gpu = crate::probe::probe().postproc_works();
+    if gpu {
+        match capture_through(source, device, width, height, prefer_size, true) {
+            Ok(Some(running)) => return Ok(running),
+            Ok(None) => {}
+            Err(MediaError::NoCamera) => return Err(MediaError::NoCamera),
+            Err(_) => {}
+        }
+    }
+    capture_through(source, device, width, height, prefer_size, false)?.ok_or_else(|| MediaError::GStreamer("no picture".into()))
+}
+
+/// The capture through `vapostproc` (`gpu`) or `videoconvert`; through `vapostproc`, `None` when it gave no picture
+/// in its trial.
+fn capture_through(source: Option<&str>, device: Option<&str>, width: u32, height: u32, prefer_size: bool, gpu: bool) -> Result<Option<(Running, mpsc::Receiver<CameraFrame>)>, MediaError> {
+    let prefer = if prefer_size { format!("capsfilter caps=\"{}\" ! ", camera_preferences(width, height)) } else { String::new() };
+    let convert = if gpu { "vapostproc" } else { "videoconvert ! videoscale" };
+    let rest = format!("{prefer}videorate ! {convert} ! video/x-raw,format=I420,width={width},height={height},framerate=30/1 ! appsink name=sink sync=false max-buffers=2 drop=true");
     let pipeline = match source {
         Some(source) => pipeline(&format!("{source} ! {rest}"))?,
         None => pipeline_with(DeviceKind::Camera, device, "autovideosrc name=camera", &rest, true)?,
@@ -207,19 +256,33 @@ pub fn camera_from(source: Option<&str>, device: Option<&str>, width: u32, heigh
     }
     let sink = pipeline.by_name("sink").and_then(|element| element.downcast::<gst_app::AppSink>().ok()).ok_or_else(|| MediaError::GStreamer("no sink".into()))?;
     let (sender, receiver) = mpsc::sync_channel::<CameraFrame>(4);
+    let pictured = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let first = pictured.clone();
     sink.set_callbacks(
         gst_app::AppSinkCallbacks::builder()
             .new_sample(move |sink| {
                 let sample = sink.pull_sample().map_err(|_| gst::FlowError::Eos)?;
                 let buffer = sample.buffer().ok_or(gst::FlowError::Error)?;
                 let map = buffer.map_readable().map_err(|_| gst::FlowError::Error)?;
+                first.store(true, std::sync::atomic::Ordering::Relaxed);
                 let _ = sender.try_send(CameraFrame { width, height, data: map.as_slice().to_vec() });
                 Ok(gst::FlowSuccess::Ok)
             })
             .build(),
     );
-    pipeline.set_state(gst::State::Playing).map_err(gst_error)?;
-    Ok((Running { pipeline }, receiver))
+    let running = Running { pipeline, path: if gpu { "vapostproc" } else { "videoconvert" } };
+    running.pipeline.set_state(gst::State::Playing).map_err(gst_error)?;
+    if gpu {
+        // An error before the first picture (a format the GPU's converter does not take) hands over to the CPU.
+        let bus = running.pipeline.bus().ok_or_else(|| MediaError::GStreamer("no bus".into()))?;
+        let started = std::time::Instant::now();
+        while !pictured.load(std::sync::atomic::Ordering::Relaxed) {
+            if started.elapsed() > POSTPROC_TRIAL || bus.timed_pop_filtered(gst::ClockTime::from_mseconds(50), &[gst::MessageType::Error]).is_some() {
+                return Ok(None);
+            }
+        }
+    }
+    Ok(Some((running, receiver)))
 }
 
 /// Whether `autovideosrc` (named `camera`) found no camera and fell back to its test picture, which would be sent
@@ -284,28 +347,8 @@ pub async fn choose_screen() -> Result<ScreenShare, MediaError> {
 pub fn screen_frames(share: &ScreenShare, width: u32, height: u32) -> Result<(Running, mpsc::Receiver<CameraFrame>), MediaError> {
     use std::os::fd::AsRawFd;
     let fd = share.fd.as_raw_fd();
-    camera_from(Some(&format!("pipewiresrc fd={fd} path={} do-timestamp=true keepalive-time=1000", share.node)), None, width, height)
-}
-
-/// I420 to RGB (BT.601, limited range), for showing a picture.
-pub fn i420_to_rgb(width: u32, height: u32, data: &[u8]) -> Vec<u8> {
-    let (width, height) = (width as usize, height as usize);
-    let luma = width * height;
-    let chroma_width = width / 2;
-    let mut rgb = vec![0u8; luma * 3];
-    for row in 0..height {
-        for column in 0..width {
-            let y = data[row * width + column] as f32 - 16.0;
-            let index = (row / 2) * chroma_width + column / 2;
-            let u = data.get(luma + index).copied().unwrap_or(128) as f32 - 128.0;
-            let v = data.get(luma + luma / 4 + index).copied().unwrap_or(128) as f32 - 128.0;
-            let out = (row * width + column) * 3;
-            rgb[out] = (1.164 * y + 1.596 * v).clamp(0.0, 255.0) as u8;
-            rgb[out + 1] = (1.164 * y - 0.392 * u - 0.813 * v).clamp(0.0, 255.0) as u8;
-            rgb[out + 2] = (1.164 * y + 2.017 * u).clamp(0.0, 255.0) as u8;
-        }
-    }
-    rgb
+    // The screen comes at its own size, and is scaled here: asked for the call's size, a compositor could crop it.
+    capture(Some(&format!("pipewiresrc fd={fd} path={} do-timestamp=true keepalive-time=1000", share.node)), None, width, height, false)
 }
 
 #[cfg(test)]
@@ -354,9 +397,9 @@ mod tests {
 
     #[test]
     fn a_test_camera_gives_i420_pictures() {
-        let (_running, frames) = camera(Some("videotestsrc is-live=true"), 320, 240).unwrap();
+        let (running, frames) = camera(Some("videotestsrc is-live=true"), 320, 240).unwrap();
         let frame = frames.recv_timeout(Duration::from_secs(5)).expect("a picture");
         assert_eq!(frame.data.len(), 320 * 240 * 3 / 2);
-        assert_eq!(i420_to_rgb(320, 240, &frame.data).len(), 320 * 240 * 3);
+        assert!(!running.path().is_empty());
     }
 }

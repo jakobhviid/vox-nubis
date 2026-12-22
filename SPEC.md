@@ -175,7 +175,10 @@ DESIGN.md, "The GNOME interface", has the look; this is the behaviour.
 
 For the lab, `VOX_NUBIS_SERVER`, `VOX_NUBIS_LOGIN` and `VOX_NUBIS_APP_PASSWORD` sign in without the browser, and
 `VOX_NUBIS_MICROPHONE`, `VOX_NUBIS_SPEAKER` and `VOX_NUBIS_CAMERA` replace the devices with GStreamer elements
-(`audiotestsrc`, `fakesink`, `videotestsrc`).
+(`audiotestsrc`, `fakesink`, `videotestsrc`). `VOX_NUBIS_VIDEO=software` leaves the GPU's video decoding and camera
+conversion out, and `VOX_NUBIS_VIDEO=cpu` also GTK's YUV textures, to check the lower rungs (ARCHITECTURE.md, "Video
+efficiency"); with `G_MESSAGES_DEBUG=vox-nubis` the window logs which it took. The About window's Troubleshooting
+section has the video paths this machine offers.
 
 ## Chat (the shared core)
 
@@ -404,7 +407,8 @@ come (ROADMAP.md, M4).
   person chose Google's audio processing module, or turned it off (the platform's own processing, or none). Speaking is read from the level of what is sent:
   on after 100 ms at or above -45 dBFS, off after a second below -55 dBFS, and off at once when muted.
 - **Video:** VP8, 800 kbit/s, a keyframe at least every two seconds; a picture that cannot be decoded asks the
-  sender for a keyframe, at most once a second.
+  sender for a keyframe, at most once a second. The platform may decode received video itself, on the GPU; a
+  stream its decoder keeps failing on goes to libvpx, from the next keyframe.
 - **A lost connection** (the network changed) is restarted on itself, an ICE restart that keeps its media and its
   data channel: the side that offered it restarts 2.5 seconds after it is reported lost (5 seconds without a packet),
   or at once when it fails, and again after 8 seconds if that did not bring it back; after two restarts it is made

@@ -152,7 +152,9 @@ Build on Fedora 44, or in a Fedora 44 toolbox (the easy way on an immutable host
 `toolbox create -r 44 vox-nubis`).
 - **Packages:** `gcc`, `gcc-c++`, `cmake`, `cargo`, `rust`, `clippy` and `rustfmt`. Calls need `libvpx-devel` (VP8;
   libopus is built from source with `cmake`), and the `apm` feature `webrtc-audio-processing-devel`. The window also
-  needs `gtk4-devel` and `libadwaita-devel`.
+  needs `gtk4-devel` and `libadwaita-devel`. The hardware video paths are exercised only with GStreamer's `va` plugin
+  and a VA-API driver (`gstreamer1-plugins-bad-free`, `libva-intel-media-driver`); without them, their tests check
+  the fallbacks.
 - **A global cargo linker the toolbox lacks** (zig through `cargo-zigbuild`, say) is overridden with the environment,
   rather than by editing the global config:
 

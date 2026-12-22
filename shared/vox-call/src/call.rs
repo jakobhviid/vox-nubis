@@ -67,6 +67,9 @@ pub struct CallOptions {
     /// The person agreed to being recorded: sent with joining the call, where the conversation asks for it
     /// (`Conversation::needs_recording_consent`).
     pub recording_consent: bool,
+    /// The platform's VP8 decoder for received video, where it has one that works (else libvpx).
+    #[cfg(feature = "video")]
+    pub video_decoder: Option<crate::video::DecoderFactory>,
 }
 
 impl Default for CallOptions {
@@ -81,6 +84,8 @@ impl Default for CallOptions {
             ice_servers: None,
             signaling_url: None,
             recording_consent: false,
+            #[cfg(feature = "video")]
+            video_decoder: None,
         }
     }
 }
@@ -105,7 +110,11 @@ pub enum CallEvent {
     ForceMuted,
     /// A picture from a participant's camera or screen (feature `video`).
     #[cfg(feature = "video")]
-    VideoFrame { key: PeerKey, frame: crate::video::I420Frame },
+    VideoFrame { key: PeerKey, frame: crate::video::Picture },
+    /// What decodes a received video stream (`libvpx`, or the platform's decoder): when it starts, and when libvpx
+    /// takes over from a platform's decoder that kept failing.
+    #[cfg(feature = "video")]
+    VideoDecoder { key: PeerKey, decoder: String },
     /// Talk asks to move to another conversation's call (the HPB's `switchto`): breakout rooms started or
     /// stopped. The call goes on until the app leaves it; the app follows by leaving and joining `token`'s call.
     SwitchTo { token: String },
@@ -371,6 +380,8 @@ impl Call {
             generation: 0,
             reconnecting: false,
             outbox: Vec::new(),
+            #[cfg(feature = "video")]
+            video_decoder: options.video_decoder.clone(),
         };
         tokio::spawn(driver.run(commands_rx, incoming_rx));
         Ok((
@@ -577,6 +588,8 @@ impl Call {
 }
 
 struct Driver {
+    #[cfg(feature = "video")]
+    video_decoder: Option<crate::video::DecoderFactory>,
     client: Client,
     token: String,
     transport: Transport,
@@ -735,7 +748,11 @@ impl Driver {
         let (media_tx, media_rx) = mpsc::unbounded_channel::<LinkEvent>();
         self.link_tx = Some(link_tx.clone());
         self.media_tx = Some(media_tx.clone());
-        let media = tokio::spawn(run_media(media_rx, self.links.clone(), self.playback.clone(), self.stats.clone(), self.events.clone()));
+        #[cfg(feature = "video")]
+        let decoder = self.video_decoder.clone();
+        #[cfg(not(feature = "video"))]
+        let decoder = None;
+        let media = tokio::spawn(run_media(media_rx, self.links.clone(), self.playback.clone(), self.stats.clone(), self.events.clone(), decoder));
         let actions = self.controller.start(now_ms(self.started));
         self.execute(actions, &link_tx).await;
         let mut ticker = tokio::time::interval(Duration::from_secs(1));
@@ -1249,6 +1266,11 @@ impl Driver {
     }
 }
 
+#[cfg(feature = "video")]
+type VideoDecoderFactory = crate::video::DecoderFactory;
+#[cfg(not(feature = "video"))]
+type VideoDecoderFactory = ();
+
 /// The media task: decodes what the links receive, apart from negotiation (PRINCIPLES.md, 4). Audio goes to each
 /// participant's playback stream; video is decoded into pictures for the app, asking for a keyframe while a stream
 /// has none.
@@ -1258,7 +1280,9 @@ async fn run_media(
     playback: Playback,
     stats: Arc<Mutex<CallStats>>,
     events: mpsc::UnboundedSender<CallEvent>,
+    decoder: Option<VideoDecoderFactory>,
 ) {
+    let _ = &decoder;
     #[cfg(feature = "video")]
     let mut receivers: HashMap<PeerKey, crate::video::VideoReceiver> = HashMap::new();
     let mut keyframe_asked: HashMap<PeerKey, Instant> = HashMap::new();
@@ -1286,13 +1310,20 @@ async fn run_media(
                 {
                     let receiver = match receivers.entry(key.clone()) {
                         std::collections::hash_map::Entry::Occupied(entry) => entry.into_mut(),
-                        std::collections::hash_map::Entry::Vacant(entry) => match crate::video::VideoReceiver::new() {
-                            Ok(receiver) => entry.insert(receiver),
+                        std::collections::hash_map::Entry::Vacant(entry) => match crate::video::VideoReceiver::with_decoder(decoder.as_ref()) {
+                            Ok(receiver) => {
+                                let _ = events.send(CallEvent::VideoDecoder { key: key.clone(), decoder: receiver.decoder_name().to_string() });
+                                entry.insert(receiver)
+                            }
                             Err(_) => continue,
                         },
                     };
+                    let before = receiver.decoder_name().to_string();
                     for frame in receiver.push(*packet) {
                         let _ = events.send(CallEvent::VideoFrame { key: key.clone(), frame });
+                    }
+                    if receiver.decoder_name() != before {
+                        let _ = events.send(CallEvent::VideoDecoder { key: key.clone(), decoder: receiver.decoder_name().to_string() });
                     }
                     if receiver.wants_keyframe() && keyframe_asked.get(&key).is_none_or(|asked| asked.elapsed() > Duration::from_secs(1)) {
                         keyframe_asked.insert(key.clone(), Instant::now());

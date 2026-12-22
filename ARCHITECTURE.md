@@ -40,6 +40,7 @@ the same Rust the Linux window does, so the two behave alike and a fix lands onc
 | `talk-api` | every platform | lib | The Nextcloud client: sign-in, Talk's OCS endpoints (conversations, chat, participants and the rest, "Chat"), files over WebDAV, Client Push's WebSocket ("Chat"), call signaling (internal) and the High Performance Backend's WebSocket ("Calls") |
 | `vox-core` | every platform | lib | The model the apps share: the account and sign-in flow, the conversation list and its order, the message timeline, drafts and the send queue (PRINCIPLES.md, 1), participants, breakout rooms, pins, threads, polls, notifications, when to fetch them (`updates`), statuses, the product's names and notice (`product`) |
 | `vox-call` | every platform | lib | Calls: the controller, the WebRTC engine (webrtc-rs), the audio pipeline (RNNoise or Google's audio processing module, Opus) and VP8 video ("Calls") |
+| `vox-linux` | Linux | lib | What Linux needs without a toolkit: the keyring, the files kept, media through GStreamer, the video probe and the GPU's VP8 decoding ("Linux", "Video efficiency") |
 | `vox-nubis` | Linux (GNOME) | bin | The window, GTK 4 and libadwaita over `vox-core` |
 
 To come, as Verso has them: a bridge crate for the Mac (`vox-bridge`,
@@ -60,7 +61,7 @@ through uniffi), and on Linux, if the window and a background part need splittin
 |---|---|
 | Core | `reqwest` (rustls with the system's root certificates, no OpenSSL; `multipart` for a conversation's picture), `serde`, `thiserror`, `url`, `tokio` (timers, channels, and the I/O traits streamed files go through), `tokio-tungstenite` (Client Push's WebSocket), `getrandom` (reference ids), `rustls`, `rustls-native-certs`, `tokio-rustls`, `x509-parser` and `sha2` (trusted certificates: "Certificates") |
 | Calls | `webrtc` and `rtc` (webrtc-rs 0.21), `tokio-tungstenite` (the HPB), `opus` (libopus), `nnnoiseless`, `libvpx-native-sys` (libvpx), and with `apm` `webrtc-audio-processing` |
-| Window | `gtk4`, `libadwaita` |
+| Window | `gtk4`, `libadwaita`; for media `gstreamer` with its `app`, `video` and `allocators` crates, and `yuvutils-rs` (I420 to RGB with SIMD) |
 | Mac bridge (to come) | `uniffi` |
 
 **Error types:** the core uses typed errors (`thiserror`), so each app can tell offline from signed out from a
@@ -459,7 +460,8 @@ participant's playback stream for the app to pull, mixed, every 10 ms. Only nego
   bindings follow libvpx's versions). VP8 is royalty-free and what Talk's web client and Janus use; H.264 was not
   chosen, as OpenH264 built from source is not covered by Cisco's patent licence. Real time, constant bit rate
   (800 kbit/s), error resilient, a keyframe at least every two seconds; a receiver asks for a keyframe (a picture
-  loss indication) while it has none, at most once a second.
+  loss indication) while it has none, at most once a second. Received VP8 is decoded on the GPU where the platform
+  has a decoder that works ("Video efficiency").
 - **Screen sharing** is a stream of its own (`roomType` `screen`), at 1500 kbit/s for text: in a mesh, a screen
   connection offered to each participant (and to each who joins while it lasts); with the HPB, a screen publisher to
   the media server and a `sendoffer` asking it to offer the screen to each participant. Stopping sends
@@ -492,6 +494,101 @@ microphone is muted. Others are told each change. It works alike whichever proce
 - **Not chosen: RNNoise's voice probability:** it exists only with RNNoise, and a tone (the lab's stand-in for a
   voice) never counts as speech.
 
+### Video efficiency
+
+A call's video costs the CPU four times over: decoding what arrives, turning it to RGB to draw it, converting and
+scaling the camera, and encoding what is sent. Each of the first three is a ladder: the best path this machine
+really offers is decided at run time, each rung falls back to the next without the person noticing, and the rung
+taken is logged once per call (at info level, domain `vox-nubis`: `G_MESSAGES_DEBUG=vox-nubis`). The last rung of
+every ladder needs nothing but the CPU (libvpx, the CPU's conversion), so every machine has a working call.
+Encoding stays VP8 in libvpx, and which codecs are negotiated is unchanged: other codecs and hardware encoding are the next stage
+(ROADMAP.md, M4, "Video efficiency").
+
+**The capability probe** (`vox_linux::probe`, Linux) finds, per codec (VP8, VP9, AV1, H.264) and direction (decode,
+encode), the best path that works here. The candidates, best first:
+- GStreamer's `va` plugin: Intel through its iHD driver, AMD through Mesa. For encoding, the low-power variant first
+  where the plugin offers it (`vah264lpenc`, `vavp9lpenc`, `vaav1lpenc`: Intel's VDEnc, the fixed-function encoder).
+- GStreamer's `nvcodec`: NVIDIA (`nvh264dec`, `nvh264enc`, `nvav1enc` and the rest).
+- Software: GStreamer's libvpx elements for VP9, dav1d or libaom for AV1, OpenH264 for H.264; for VP8, libvpx
+  linked into Vox Nubis, which is always there and always the last rung.
+
+An element can be installed and still fail (no render node, a driver without that profile, a context the driver
+refuses), so each candidate is tried on one frame: a decoder decodes a tiny keyframe of its codec kept in the code
+(128x96, black), an encoder encodes a test picture. Nothing is chosen by CPU model or vendor: the same chip offers
+different codecs on different distributions. The probe runs once per process, on a thread of its own as the window
+starts (well under a second); its table is logged and shown in the About window's debugging information. A decoder
+that works also says what it hands over: dmabufs in a DRM format (`NV12:0x0100000000000009`, Intel's tile 4), or
+system memory. `VOX_NUBIS_VIDEO=software` leaves the hardware out of the probe, to check the software rungs on a
+machine that has hardware; `VOX_NUBIS_VIDEO=cpu` also leaves out GTK's YUV textures, so every picture takes the last drawing rung. The first
+stage uses only VP8's decode row and the camera's converter; the rest is for the next stage, which picks codecs
+from it (AV1, then VP9, then H.264, then VP8, where both sides support it and we can encode it in hardware).
+
+**Decoding received VP8:**
+1. **The GPU,** through the probe's VP8 decoder (`vavp8dec`), when it hands over dmabufs in a format GTK imports
+   (`gdk::Display::dmabuf_formats`). webrtc-rs still depacketizes RTP; each VP8 frame goes into an `appsrc` and its
+   picture comes out of an `appsink` as a dmabuf (`vox_linux::video::Vp8HardwareDecoder`). The platform plugs this
+   into the shared core through `vox_call::video::DecoderFactory`, and its pictures cross the core as
+   `Picture::Native`, opaque to it, so `vox-call` stays free of GStreamer. Decoding is synchronous (the frame in,
+   its picture waited for), so a failure is known at once: the stream waits for a keyframe and asks for one as with
+   libvpx, the pipeline is made again on the next keyframe, and after three failures libvpx takes the stream over.
+   A keyframe's size (in its first ten bytes) sets the decoder's caps, as GStreamer's VP8 decoders want them.
+2. **libvpx,** to I420 in memory. NVIDIA's decoders hand over CUDA or system memory rather than dmabufs,
+   so there VP8 stays in libvpx: decoding VP8 is cheap, and copying the picture back would cost what it saves.
+
+**Drawing a picture** (`vox-nubis`, `video.rs`), per picture:
+1. **A dmabuf texture** (`gdk::DmabufTexture`, GTK 4.14): a hardware-decoded picture goes to GTK as it is and never
+   comes back to the CPU (zero copy). GStreamer's buffer is kept until GTK releases the texture.
+2. **A YUV texture** (GTK 4.20 and newer): an I420 picture (libvpx's, or the camera's) goes to GTK in the planar
+   `GDK_MEMORY_G8_B8_R8_420` format, and GTK converts it to RGB on the GPU. GTK 4.20 added the YUV memory formats
+   and the per-plane layout calls (`gdk_memory_texture_builder_set_stride_for_plane`, `_set_offset`); 4.18, the
+   tarball's floor, has neither, so the window checks the running GTK's version and looks the two calls up at run
+   time rather than linking them (a Rust program binds every symbol as it loads, "Packaging").
+3. **RGB from the CPU:** I420 to RGBX with SIMD (`yuvutils-rs`, which picks AVX2, SSE4.1 or NEON at run time), four
+   bytes a pixel, which every renderer uploads without a second conversion (three-byte RGB is rarely a format Vulkan
+   drivers sample, and GTK would convert it again).
+
+All three draw BT.601 limited range, VP8's colours (RFC 6386), with the colour state given to GTK (CICP: BT.709
+primaries, sRGB transfer, BT.601 matrix, narrow range), so the rungs look alike; a test draws colour bars through
+each rung GTK and the machine have with GTK's GL renderer and compares them. Tiles take at most 20 pictures a
+second: each drawn picture costs a frame of the window's.
+- **Not chosen: GStreamer's `gtk4paintablesink`** (gst-plugins-rs), which does the dmabuf import itself: the decoded
+  pictures would have to stay inside a GStreamer pipeline per tile, around the core's decoding and keyframe
+  requests, and it is not packaged everywhere the tarball runs.
+- **Not chosen: libyuv,** Google's C++ library, as a system library the tarball would need or carry; `yuvutils-rs`
+  is pure Rust with the same runtime SIMD choice.
+
+**The camera:** it is asked first for I420 or NV12 at the size sent (640x360), then any format at that size, then
+anything, so a camera that has them is passed through without conversion or scaling. What is left to convert goes
+to `vapostproc`, VA-API's scaler and converter, where the probe found it working, else to `videoconvert` and
+`videoscale` on the CPU, and to them too when `vapostproc` refuses the camera (no picture or an error in its first
+three seconds). One's own tile draws the camera's I420 through the same drawing ladder, so where GTK takes YUV the
+preview costs no second conversion. A shared screen is scaled the same way, without the size preference (a
+compositor asked for another size could crop it).
+
+**The observed case: Intel Core Ultra 5 235 (Arrow Lake), Fedora 45's iHD driver 26.3.5** (`libva-intel-media-driver`;
+the same driver in the Fedora 44 toolbox), GStreamer 1.28. VA-API offers VP8 decode; VP9 and AV1 decode and encode;
+no H.264 or HEVC, which Fedora's build of the driver leaves out (and Fedora's Mesa leaves H.264 out for AMD). The
+probe there: VP8, VP9 and AV1 decode on the GPU to dmabufs in `NV12:0x0100000000000009`, which GTK imports; VP9 and
+AV1 encode on the GPU (`vavp9enc`, `vaav1enc`; the plugin has no low-power VP9 or AV1 encoder for it); H.264 in
+OpenH264 where installed; `vapostproc` fails to open (`vaCreateContext` refused), so the camera converts on the CPU.
+So received VP8 is decoded by `vavp8dec` and drawn as dmabuf textures. The GNOME lab VM, with no GPU, is the
+no-hardware case: libvpx, YUV textures (its GTK is 4.22), the CPU's camera conversion.
+
+**Expected elsewhere** (expected from what the drivers advertise, not checked here): Intel Core Ultra Series 3
+(Panther Lake, Xe3), Series 2 (Lunar Lake's Xe2, Arrow Lake) and Series 1 (Meteor Lake): AV1, VP9 and H.264 decode
+and encode in hardware where the driver allows, VP8 decode. Intel's 11th to 14th generations (Tiger Lake to Raptor
+Lake): AV1 decode only, VP9 and H.264 both ways. AMD RDNA3 and newer: AV1 encode too. NVIDIA: through `nvcodec`.
+Anything else: software.
+
+**What it needs, and the Flatpak:** the hardware rungs need GStreamer's `va` plugin (Fedora's
+`gstreamer1-plugins-bad-free`, Debian's and Ubuntu's `gstreamer1.0-plugins-bad`) and a VA-API driver (Intel's
+`libva-intel-media-driver`, Mesa's for AMD), GTK 4.14 for dmabuf textures and 4.20 for YUV ones. None is linked: the
+tarball and the casks depend on none, and a system without them takes the lower rungs. The window links
+`gstreamer-video` and `gstreamer-allocators` (GStreamer 1.24 for DMA_DRM caps; GStreamer's base plugins, already
+needed for the camera). **Flatpak impact:** none to the manifest. The GNOME runtime's GStreamer has the `va` plugin,
+`--device=dri` is already granted, and the drivers come from the runtime's extensions (Intel's in
+`org.freedesktop.Platform.VAAPI.Intel`, Mesa's in the GL extension); not yet checked in a Flatpak.
+
 ## Linux
 
 Two crates, as Verso splits its own: `vox-linux` holds what Linux needs without a toolkit, and `vox-nubis` is the GTK
@@ -504,7 +601,8 @@ Two crates, as Verso splits its own: `vox-linux` holds what Linux needs without 
   outbox per conversation (PRINCIPLES.md, 1).
 - **Media through GStreamer** (`vox_linux::media`): the microphone and speakers through GStreamer's `auto` elements,
   so PipeWire or PulseAudio, the system's default devices and its own echo cancellation where set up; devices by
-  name from GStreamer's device monitor; the camera as I420 at 640x360. A thread per call moves 10 ms frames between
+  name from GStreamer's device monitor; the camera as I420 at 640x360, asked for that format and size and converted
+  on the GPU where that works ("Video efficiency"). A thread per call moves 10 ms frames between
   GStreamer and the call, paced by the microphone; GTK never carries audio. GStreamer is GNOME's own media stack,
   in every desktop install, and what a Flatpak's runtime has. Where `autovideosrc` finds no camera it falls back to
   a test picture, which would go to everyone as the person's camera, so that fallback is refused as "no camera"
@@ -563,8 +661,10 @@ The script checks that the window finds every library, takes the libvpx it carri
 built as (`--version`, through the launcher). `ci/release.sh layout` holds its files to the Flatpak's manifest and the
 casks (`linux/packaging/layout-check.py`), so a file one of them lacks fails before a tag.
 
-**The window links the system's libraries: glibc 2.43, libadwaita 1.8 and GTK 4.18 or newer** (the `v1_8` and `v4_18`
-features; glibc 2.43 because Fedora 44 links `log10f` at that version, which nnnoiseless and the audio level take).
+**The window links the system's libraries: glibc 2.43, libadwaita 1.8, GTK 4.18 and GStreamer 1.24 or newer** (the
+`v1_8`, `v4_18` and `v1_24` features; glibc 2.43 because Fedora 44 links `log10f` at that version, which nnnoiseless
+and the audio level take). Newer GTK's calls the window uses where present are looked up at run time ("Video
+efficiency").
 So the tarball runs on Fedora 44 and newer, Ubuntu 26.04 LTS and newer, and the rolling distributions; the Flatpak
 runs where it does not.
 
@@ -602,7 +702,7 @@ our own builds and testing; Flathub's rules (2026-11) want the maintainer to wri
 forbid AI tools for it (ROADMAP.md, "First release").
 
 - **The runtime is GNOME's** (`org.gnome.Platform` 51) with the `rust-stable` SDK extension: it has GTK 4.24,
-  libadwaita 1.10, GStreamer with its PipeWire, PulseAudio and VP8 plugins, libvpx 1.17 (which `libvpx-native-sys` has
+  libadwaita 1.10, GStreamer with its PipeWire, PulseAudio, VP8 and VA-API plugins, libvpx 1.17 (which `libvpx-native-sys` has
   bindings for), libopus and webrtc-audio-processing 2, so no library is built as a module of the Flatpak's own.
 - **The `apm` feature is off,** as in the default build: RNNoise is the default noise suppression, and the Flatpak
   is the default build. The runtime has the library `apm` links, so turning it on later needs no module.

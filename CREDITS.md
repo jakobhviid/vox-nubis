@@ -36,7 +36,9 @@ These are read to learn how Talk's API and signaling behave. Their licenses diff
   echo cancellation, noise suppression and gain control, behind the `apm` feature.
 - **[GStreamer](https://gstreamer.freedesktop.org)** (LGPL-2.1, linked) through
   [gstreamer-rs](https://gitlab.freedesktop.org/gstreamer/gstreamer-rs) (MIT OR Apache-2.0): microphone, speakers,
-  camera and the shared screen on Linux.
+  camera and the shared screen on Linux, and video decoded on the GPU through its `va` plugin.
+- **[yuvutils-rs](https://github.com/awxkee/yuvutils-rs)** (BSD-3-Clause OR Apache-2.0): I420 to RGB with SIMD, where
+  GTK cannot take YUV.
 - **[gtk-rs](https://gtk-rs.org)** (MIT): GTK 4 and libadwaita for Rust.
 - **[oo7](https://github.com/bilelmoussaoui/oo7)** (MIT): the keyring. **[ashpd](https://github.com/bilelmoussaoui/ashpd)**
   (MIT): the ScreenCast portal.

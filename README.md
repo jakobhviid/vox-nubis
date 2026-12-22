@@ -62,6 +62,9 @@ sudo dnf install gcc gcc-c++ cmake cargo rust gtk4-devel libadwaita-devel libvpx
 cargo run -p vox-nubis
 ```
 
+For video on the GPU, add `gstreamer1-plugins-bad-free` and a VA-API driver (`libva-intel-media-driver`, or
+`mesa-va-drivers`); without them the CPU does the work.
+
 [AGENTS.md](AGENTS.md), "Development environment" and "The green gate", has the rest.
 
 ## How it is built

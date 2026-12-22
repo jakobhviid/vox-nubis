@@ -147,6 +147,32 @@ Still open:
   server (`selectStream`).
 - End-to-end encrypted calls (`call-end-to-end-encryption`, Olm and frame keys), HPB only.
 
+### Video efficiency
+
+Stage 1 built (ARCHITECTURE.md, "Video efficiency"): the capability probe (each codec's best working path both
+ways, on one test frame: `va`, `nvcodec`, software), received VP8 decoded on the GPU and drawn as dmabuf textures
+where that works, YUV textures that GTK 4.20 and newer convert on the GPU, RGB with SIMD otherwise, the camera asked
+for what is sent and converted by `vapostproc` where it works, and noise suppression as a setting that can be
+turned off. Checked on an Arrow Lake workstation (the GPU's path) and in the GNOME VM (no GPU).
+
+Stage 2, open: codecs beyond VP8, chosen from the probe's table (AV1, then VP9, then H.264, then VP8, where both
+sides have it and we can encode it in hardware).
+- **VP9 and AV1 hardware encoding first,** as Fedora's drivers offer them and not H.264 (Intel's iHD and AMD's Mesa
+  both leave H.264 out on Fedora).
+- **H.264 in hardware** where the driver offers it.
+- **VP8 in software always kept,** Talk's baseline: every Talk client has it.
+- **Negotiation with Talk's web client** in a mesh, and with the HPB's Janus, whose allowed codecs are the server's
+  configuration (a codec the media server does not allow cannot be offered to it).
+- **Low-power encoders** (Intel's VDEnc, the `lp` elements) where offered.
+- **The camera to the encoder without a copy:** dmabufs from the camera or `vapostproc` straight into a hardware
+  encoder, rather than I420 in memory.
+
+Open on Intel's hybrid chips:
+- **Runtime-dispatched AVX2 and AVX-VNNI** for our own hot loops (nnnoiseless, the audio level).
+- **Fewer timer wakeups,** so the package reaches its deep idle states between frames (the hybrid and low-power
+  E-cores).
+- **The audio thread realtime through rtkit,** and background work at low priority.
+
 ## M5. Audio processing
 
 Built: Google's audio processing module (AEC3, noise suppression, gain control) behind the `apm` feature, beside
@@ -182,6 +208,8 @@ Still open:
   an iPad edition nearly free.
 - **A Plasma interface:** a Kirigami frontend over the same core, if a maintainer who uses Plasma comes.
 - **Windows.**
+- **Noise suppression on the NPU** (Intel's Core Ultra): RNNoise costs little on the CPU, and the NPU's runtimes
+  (OpenVINO, Level Zero) would be a large dependency for it.
 - **Administration Talk's web client does well:** bots, Matterbridge, conversation presets, importing participants
   from emails or CSV, dial-out, and policies set by an administrator. An "Open in Browser" item reaches them where it
   helps.
