@@ -29,6 +29,9 @@ pub struct CallBar {
     counted: Cell<Option<Instant>>,
     /// The last count, while the bar shows.
     people: Cell<Option<usize>>,
+    /// Counts asked for so far: only the latest answer is shown, so a count asked for before this client left the
+    /// call, answered after the count asked for since, does not put it back among the people.
+    asked: Cell<u64>,
 }
 
 impl CallBar {
@@ -51,6 +54,7 @@ impl CallBar {
             token: token.to_string(),
             counted: Cell::new(None),
             people: Cell::new(None),
+            asked: Cell::new(0),
         });
         let actions = gio::SimpleActionGroup::new();
         for (name, video) in [("join", false), ("join-video", true)] {
@@ -80,6 +84,7 @@ impl CallBar {
         let shown = buttons == Buttons::Join;
         self.revealer.set_reveal_child(shown);
         if !shown {
+            self.asked.set(self.asked.get() + 1);
             self.counted.set(None);
             self.people.set(None);
             self.show_count();
@@ -89,13 +94,15 @@ impl CallBar {
             return;
         }
         self.counted.set(Some(Instant::now()));
+        let asked = self.asked.get() + 1;
+        self.asked.set(asked);
         let (client, token) = (self.client.clone(), self.token.clone());
         tasks::run(async move { client.call_participants(&token).await }, glib::clone!(
             #[weak(rename_to = this)]
             self,
             move |result| {
-                // Hidden meanwhile: the count is for the next time.
-                if this.counted.get().is_none() {
+                // Hidden meanwhile, or counted again since: this count is out of date.
+                if this.asked.get() != asked {
                     return;
                 }
                 if let Ok(peers) = result {

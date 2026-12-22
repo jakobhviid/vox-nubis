@@ -147,6 +147,9 @@ pub struct Details {
     filling: Cell<bool>,
     /// The participants' avatars shown, with whose they are, loaded again when the style turns light or dark.
     participant_avatars: RefCell<Vec<(glib::WeakRef<adw::Avatar>, String)>>,
+    /// The participants asked for so far: only the latest answer is shown, so one asked for before a change and
+    /// answered after it does not undo it.
+    participants_asked: Cell<u64>,
 }
 
 /// The panel's width on every page: room for Shared Items' three thumbnails across.
@@ -189,6 +192,7 @@ impl Details {
             rows: RefCell::new(Rows::default()),
             filling: Cell::new(false),
             participant_avatars: RefCell::new(Vec::new()),
+            participants_asked: Cell::new(0),
         });
         this.rebuild();
 
@@ -609,11 +613,16 @@ impl Details {
             return;
         }
         let (client, token) = (self.client(), self.token.clone());
+        // The participants' page asked for them after this: its answer is the newer.
+        let asked = self.participants_asked.get();
         tasks::run(async move { client.participants(&token, true).await }, glib::clone!(
             #[weak(rename_to = this)]
             self,
             move |result| {
                 let Ok(participants) = result else { return };
+                if this.participants_asked.get() != asked {
+                    return;
+                }
                 this.participants_known(&participants);
             }
         ));
@@ -954,6 +963,8 @@ impl Details {
         let (client, token) = (self.client(), self.token.clone());
         let moderator = self.conversation.borrow().participant_type.is_moderator();
         let bans = moderator && self.session.talk().has("ban-v1");
+        let asked = self.participants_asked.get() + 1;
+        self.participants_asked.set(asked);
         tasks::run(
             async move {
                 let participants = client.participants(&token, true).await?;
@@ -966,9 +977,20 @@ impl Details {
                 #[weak]
                 toolbar,
                 move |result| match result {
+                    _ if this.participants_asked.get() != asked => {}
                     Ok((participants, bans)) => {
                         this.participants_known(&participants);
-                        toolbar.set_content(Some(&this.participants_content(&toolbar, &participants, bans.as_deref())));
+                        // Shown again after a change, the page keeps its place.
+                        let offset = toolbar.content().and_downcast::<adw::PreferencesPage>().map(|old| scroll_offset(&old));
+                        let page = this.participants_content(&toolbar, &participants, bans.as_deref());
+                        toolbar.set_content(Some(&page));
+                        if let Some(offset) = offset {
+                            glib::idle_add_local_once(glib::clone!(
+                                #[weak]
+                                page,
+                                move || set_scroll_offset(&page, offset)
+                            ));
+                        }
                     }
                     Err(error) => toolbar.set_content(Some(&adw::StatusPage::builder().icon_name("dialog-error-symbolic").title("Cannot Show the Participants").description(glib::markup_escape_text(&error.to_string())).build())),
                 }
@@ -1629,7 +1651,7 @@ impl Details {
                 clear.connect_activated(glib::clone!(
                     #[weak(rename_to = this)]
                     self,
-                    move |_| this.confirm("Clear History?", "Every message is deleted for everyone. This cannot be undone.", "Clear", |client: Client, token: String| -> Work { Box::pin(async move { client.clear_history(&token).await.map(|_| ()) }) })
+                    move |_| this.confirm("Clear History?", "Every message is deleted for everyone. This cannot be undone.", "Clear", false, |client: Client, token: String| -> Work { Box::pin(async move { client.clear_history(&token).await.map(|_| ()) }) })
                 ));
                 danger.add(&clear);
             }
@@ -1651,7 +1673,7 @@ impl Details {
                 delete.connect_activated(glib::clone!(
                     #[weak(rename_to = this)]
                     self,
-                    move |_| this.confirm("Delete Conversation?", "It is deleted for everyone, with its messages.", "Delete", |client: Client, token: String| -> Work { Box::pin(async move { client.delete_conversation(&token).await }) })
+                    move |_| this.confirm("Delete Conversation?", "It is deleted for everyone, with its messages.", "Delete", true, |client: Client, token: String| -> Work { Box::pin(async move { client.delete_conversation(&token).await }) })
                 ));
                 danger.add(&delete);
             }
@@ -1907,9 +1929,9 @@ impl Details {
         entry.grab_focus();
     }
 
-    /// Asks before something that cannot be undone (leaving, deleting), then does it and fetches the whole list, so
-    /// the conversation goes from it.
-    fn confirm(self: &Rc<Self>, heading: &str, body: &str, verb: &str, work: impl FnOnce(Client, String) -> Work + 'static) {
+    /// Asks before something that cannot be undone (clearing, deleting), then does it and fetches the whole list.
+    /// With `gone` (deleting), the conversation leaves the list and closes as soon as the server says it is done.
+    fn confirm(self: &Rc<Self>, heading: &str, body: &str, verb: &str, gone: bool, work: impl FnOnce(Client, String) -> Work + 'static) {
         let dialog = adw::AlertDialog::new(Some(heading), Some(body));
         dialog.add_responses(&[("cancel", "Cancel"), ("confirm", verb)]);
         dialog.set_response_appearance("confirm", adw::ResponseAppearance::Destructive);
@@ -1924,12 +1946,13 @@ impl Details {
                     #[weak]
                     this,
                     move |result| {
-                        if let Err(error) = result {
-                            this.toast(&error.to_string());
+                        let Some(window) = this.window.upgrade() else { return };
+                        match result {
+                            Ok(()) if gone => window.conversation_gone(&this.token),
+                            Ok(()) => {}
+                            Err(error) => this.toast(&error.to_string()),
                         }
-                        if let Some(window) = this.window.upgrade() {
-                            window.refresh_fully();
-                        }
+                        window.refresh_fully();
                     }
                 ));
             }

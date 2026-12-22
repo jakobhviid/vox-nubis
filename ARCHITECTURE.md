@@ -804,7 +804,11 @@ Two crates, as Verso splits its own: `vox-linux` holds what Linux needs without 
   answers with (or fetches after it, where the answer is not one) goes into the window's list at once
   (`Window::apply_conversation`), as the list is where every other part of the window learns of a change. A list
   asked for before that change is applied with the conversation changed here kept, so a refresh already on its
-  way does not undo it; a refresh asked for while one runs follows it. The panel's breakpoint
+  way does not undo it; a refresh asked for while one runs follows it. The same holds for every change made in the
+  window: a conversation made here stays in the list (and open), one left or deleted here stays out of it, and one
+  marked read or unread keeps that count. Within the panel, the participants and the call bar's count show only
+  the answer last asked for, and so do the account's status and the capabilities, so an answer that left before a
+  change and arrives after it does not put the old state back. The panel's breakpoint
   is its own (an `AdwBreakpointBin` around the split view), as its width depends on the conversation's, not the
   window's. No Flatpak impact.
   - **Not chosen: dialogs** for participants and for settings: the same list lived in both, shared

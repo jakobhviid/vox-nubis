@@ -59,9 +59,18 @@ struct State {
     lists_requested: u64,
     /// Conversations as changes made here left them (the server's answer), by token, with `lists_requested` then.
     changed_here: HashMap<String, (u64, Conversation)>,
+    /// Conversations left or deleted here, by token, with `lists_requested` then: a list asked for no later does not
+    /// bring them back.
+    gone_here: HashMap<String, u64>,
     show_archived: bool,
     /// The account's status as last fetched: do not disturb silences the sounds that respect it.
     own_status: Option<vox_core::talk_api::user_status::StatusType>,
+    /// The account's status asked for so far, a change of it counting as one: only the latest answer is shown, so a
+    /// status fetched before the person changed it does not put the old one back.
+    status_asked: u64,
+    /// The capabilities asked for so far: only the latest answer is kept, so capabilities fetched before a setting
+    /// changed (Preferences) do not put the old setting back.
+    capabilities_asked: u64,
     /// The newest message the open view marked read, by token: a list fetched before the mark landed shows it read
     /// all the same, so its badge does not come back for messages already read (or one's own).
     read_marks: HashMap<String, ReadMark>,
@@ -82,6 +91,8 @@ pub struct Window {
     /// Where each row goes in the list, by its widget's name: the list box sorts by it, so rows move without being
     /// taken out.
     positions: Rc<RefCell<HashMap<String, usize>>>,
+    /// Where each row is to go, put into `positions` when the rows are sorted (`sort_rows`).
+    wanted_positions: RefCell<HashMap<String, usize>>,
     /// The rows' names in the order last shown, to sort again only when it changed.
     shown_order: RefCell<Vec<String>>,
     /// While the selection is being put on the open conversation's row (`sync_selection`).
@@ -185,9 +196,10 @@ impl Window {
             leaves: RefCell::new(HashMap::new()),
             breakout: RefCell::new(Default::default()),
             suspended: RefCell::new(None),
-            state: RefCell::new(State { session: None, list: ConversationList::default(), open: None, avatars: HashMap::new(), inbox: Default::default(), fetching_notifications: false, notifications_again: false, calls: HashMap::new(), filter: String::new(), refreshing: false, refresh_again: false, lists_requested: 0, changed_here: HashMap::new(), show_archived: false, own_status: None, read_marks: HashMap::new(), followed: HashMap::new() }),
+            state: RefCell::new(State { session: None, list: ConversationList::default(), open: None, avatars: HashMap::new(), inbox: Default::default(), fetching_notifications: false, notifications_again: false, calls: HashMap::new(), filter: String::new(), refreshing: false, refresh_again: false, lists_requested: 0, changed_here: HashMap::new(), gone_here: HashMap::new(), show_archived: false, own_status: None, status_asked: 0, capabilities_asked: 0, read_marks: HashMap::new(), followed: HashMap::new() }),
             rows: RefCell::new(HashMap::new()),
             positions: Rc::new(RefCell::new(HashMap::new())),
+            wanted_positions: RefCell::new(HashMap::new()),
             shown_order: RefCell::new(Vec::new()),
             syncing_selection: Cell::new(false),
             pointer_in_list: Cell::new(false),
@@ -522,6 +534,8 @@ impl Window {
                     "invisible" => StatusType::Invisible,
                     _ => StatusType::Online,
                 };
+                // A status already on its way was asked for before this change.
+                this.state.borrow_mut().status_asked += 1;
                 let client = session.client.clone();
                 tasks::run(async move { client.set_status(status).await.map(|_| ()) }, glib::clone!(
                     #[weak]
@@ -1021,7 +1035,7 @@ impl Window {
     /// open.
     pub fn show_conversation(self: &Rc<Self>, conversation: Conversation) {
         let token = conversation.token.clone();
-        self.state.borrow_mut().list.upsert(conversation);
+        self.hold_change(conversation);
         self.render_list();
         self.open_conversation(&token);
     }
@@ -1283,6 +1297,11 @@ impl Window {
         let Some(session) = self.session() else { return };
         let Some(last) = self.state.borrow().list.get(token).and_then(|conversation| conversation.last_message.as_ref().map(|message| message.id)) else { return };
         self.conversation_read(token, ReadMark { marker: last, left: 0, newest: last });
+        // Held like a change answered, as the read marks hold only the open conversation's.
+        let read = self.state.borrow().list.get(token).cloned();
+        if let Some(read) = read {
+            self.hold_change(read);
+        }
         let (client, asked) = (session.client.clone(), token.to_string());
         tasks::run(async move { client.mark_read(&asked, last).await }, glib::clone!(
             #[weak(rename_to = this)]
@@ -1473,9 +1492,16 @@ impl Window {
         dialog.present(Some(&self.window));
     }
 
-    /// A conversation the account is no longer in (left here): out of the list, and closed if open.
-    fn conversation_gone(self: &Rc<Self>, token: &str) {
-        self.state.borrow_mut().list.remove(token);
+    /// A conversation the account is no longer in (left or deleted here): out of the list, and closed if open. A list
+    /// asked for before it went, and answered after, leaves it out too (`keep_changes_made_here`).
+    pub fn conversation_gone(self: &Rc<Self>, token: &str) {
+        {
+            let mut state = self.state.borrow_mut();
+            let requested = state.lists_requested;
+            state.gone_here.insert(token.to_string(), requested);
+            state.changed_here.remove(token);
+            state.list.remove(token);
+        }
         let open = self.state.borrow().open.as_ref().is_some_and(|(open, _)| open == token);
         if open {
             self.close_conversation();
@@ -1754,9 +1780,11 @@ impl Window {
                 match result {
                     Ok(fetched) => {
                         this.server_answered();
-                        let changes = this.state.borrow_mut().list.apply(fetched, since, now);
+                        let mut changes = this.state.borrow_mut().list.apply(fetched, since, now);
                         this.keep_read_marks();
                         this.keep_changes_made_here(request);
+                        // One made here after the list was asked for (a new conversation) is not gone.
+                        changes.removed.retain(|token| this.state.borrow().list.get(token).is_none());
                         if changes.capabilities_changed {
                             this.refresh_capabilities();
                         }
@@ -1922,10 +1950,18 @@ impl Window {
     pub fn refresh_own_status(self: &Rc<Self>) {
         let Some(session) = self.session() else { return };
         let client = session.client.clone();
+        let asked = {
+            let mut state = self.state.borrow_mut();
+            state.status_asked += 1;
+            state.status_asked
+        };
         tasks::run(async move { client.own_status().await }, glib::clone!(
             #[weak(rename_to = this)]
             self,
             move |result| {
+                if this.state.borrow().status_asked != asked {
+                    return;
+                }
                 let Ok(status) = result else { return };
                 use vox_core::talk_api::user_status::StatusType;
                 let message = status.as_ref().and_then(|status| status.message.clone());
@@ -1950,10 +1986,18 @@ impl Window {
     pub fn refresh_capabilities(self: &Rc<Self>) {
         let Some(session) = self.session() else { return };
         let client = session.client.clone();
+        let asked = {
+            let mut state = self.state.borrow_mut();
+            state.capabilities_asked += 1;
+            state.capabilities_asked
+        };
         tasks::run(async move { client.capabilities().await }, glib::clone!(
             #[weak(rename_to = this)]
             self,
             move |result| {
+                if this.state.borrow().capabilities_asked != asked {
+                    return;
+                }
                 if let (Ok(capabilities), Some(session)) = (result, this.state.borrow_mut().session.as_mut()) {
                     session.capabilities = capabilities;
                 }
@@ -2252,7 +2296,24 @@ impl Window {
                 }
             }
         }
-        *self.positions.borrow_mut() = names.iter().enumerate().map(|(place, name)| (name.clone(), place)).collect();
+        let wanted_positions: HashMap<String, usize> = names.iter().enumerate().map(|(place, name)| (name.clone(), place)).collect();
+        {
+            let mut positions = self.positions.borrow_mut();
+            if self.pointer_busy() {
+                // The rows shown keep their places until the sort, and new ones (a conversation someone added the
+                // account to) come in below them, so nothing under the pointer moves down.
+                let mut next = positions.values().copied().max().map_or(0, |last| last + 1);
+                for name in &names {
+                    if !positions.contains_key(name) {
+                        positions.insert(name.clone(), next);
+                        next += 1;
+                    }
+                }
+            } else {
+                *positions = wanted_positions.clone();
+            }
+        }
+        *self.wanted_positions.borrow_mut() = wanted_positions;
         for row in &wanted {
             if row.parent().is_none() {
                 self.list_box.append(row);
@@ -2263,6 +2324,9 @@ impl Window {
             self.sort_rows();
         }
         self.sync_selection();
+        // The top bar icon's unread mark follows the list at once (a conversation read here, marked unread, left),
+        // not at the next refresh; views that do not change go nowhere.
+        self.update_tray();
     }
 
     /// Puts the rows in the order of `positions`, unless the pointer is in use over the list: then once it leaves,
@@ -2270,6 +2334,7 @@ impl Window {
     fn sort_rows(self: &Rc<Self>) {
         if !self.pointer_busy() {
             self.sort_pending.set(false);
+            *self.positions.borrow_mut() = self.wanted_positions.borrow().clone();
             self.list_box.invalidate_sort();
             return;
         }
@@ -2306,6 +2371,7 @@ impl Window {
 
     fn apply_pending_sort(&self) {
         if self.sort_pending.replace(false) {
+            *self.positions.borrow_mut() = self.wanted_positions.borrow().clone();
             self.list_box.invalidate_sort();
         }
     }
@@ -2940,12 +3006,7 @@ impl Window {
     /// list, as they were.
     pub fn apply_conversation(self: &Rc<Self>, conversation: Conversation) {
         let token = conversation.token.clone();
-        {
-            let mut state = self.state.borrow_mut();
-            let requested = state.lists_requested;
-            state.changed_here.insert(token.clone(), (requested, conversation.clone()));
-            state.list.upsert(conversation.clone());
-        }
+        self.hold_change(conversation.clone());
         self.render_list();
         let open = self.state.borrow().open.clone();
         if let Some((open_token, view)) = open {
@@ -3009,9 +3070,7 @@ impl Window {
             self.refresh_fully();
             return;
         };
-        {
-            self.state.borrow_mut().list.upsert(conversation);
-        }
+        self.hold_change(conversation);
         self.render_list();
     }
 
@@ -3038,16 +3097,30 @@ impl Window {
         self.state.borrow_mut().read_marks.remove(token);
     }
 
-    /// A list asked for before a change made here (`apply_conversation`) was answered after it: the conversation
-    /// stays as the change left it. A list asked for later is the server's word.
+    /// A conversation as a change made here left it, into the list, and held there against lists asked for before
+    /// it (`keep_changes_made_here`).
+    fn hold_change(&self, conversation: Conversation) {
+        let mut state = self.state.borrow_mut();
+        let requested = state.lists_requested;
+        state.gone_here.remove(&conversation.token);
+        state.changed_here.insert(conversation.token.clone(), (requested, conversation.clone()));
+        state.list.upsert(conversation);
+    }
+
+    /// A list asked for before a change made here (`apply_conversation`, `conversation_gone`) was answered after it:
+    /// the conversation stays as the change left it, a new one made here stays in the list, and one left here stays
+    /// out. A list asked for later is the server's word.
     fn keep_changes_made_here(&self, request: u64) {
         let mut state = self.state.borrow_mut();
         let held: Vec<Conversation> = state.changed_here.values().filter(|(at, _)| *at >= request).map(|(_, conversation)| conversation.clone()).collect();
         state.changed_here.retain(|_, (at, _)| *at >= request);
         for conversation in held {
-            if state.list.get(&conversation.token).is_some() {
-                state.list.upsert(conversation);
-            }
+            state.list.upsert(conversation);
+        }
+        let gone: Vec<String> = state.gone_here.iter().filter(|(_, at)| **at >= request).map(|(token, _)| token.clone()).collect();
+        state.gone_here.retain(|_, at| *at >= request);
+        for token in gone {
+            state.list.remove(&token);
         }
     }
 

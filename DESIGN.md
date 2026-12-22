@@ -97,7 +97,8 @@ half-screen window), the split view collapses to one page at a time, with the ba
   (name, time, last message, "4 unread messages, mentioned", "A call is on"). The list changes in place when the
   server reports news: rows move and change without being rebuilt, so the selection, the keyboard's focus, the scroll
   position and an open row menu stay; and rows do not move under a pointer in use (they wait while it is over the
-  list and has moved in the last 4 seconds), so a click aimed at one row never opens another. The open
+  list and has moved in the last 4 seconds, a new conversation coming in at the foot meanwhile), so a click aimed at
+  one row never opens another. The open
   conversation's row is the selected one, in the accent's highlight; browsing the list with the keyboard moves the
   focus ring and leaves the highlight on the open conversation, and Enter opens the row with the focus. Collapsed to
   one page at a time, no row shows as selected (the HIG's sidebars). A search that matches no name shows a quiet

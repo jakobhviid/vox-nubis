@@ -134,7 +134,12 @@ first stable release.
 - **Header and details:** a conversation's picture changed from the details panel was not checked in the VM (it
   takes the same path as the name, which was). Read-only set from another client was seen not to hide the
   composer at once (seen once in the VM, not looked into). The details panel's dropdowns were seen showing "…" as
-  their value.
+  their value; not seen again in the lab VM (Message Expiration, Open Conversation and Messages, each changed, in
+  a maximised window, at 1000 points with the panel over the conversation, and at 360), so the case that shows it
+  is still to be found.
+- **Updates:** a conversation the account was added to came into the list up to about 30 seconds later in the lab,
+  as if with the next timed refresh rather than through Client Push (not looked into). A message search's "more" is counted from the hits read, so a hit
+  left out as unreadable can end the paging one page early.
 - **Calls:** not checked in the VM: the toast after hanging up offline (with or without the HPB), a hand raised in
   the moment before the join completes (a peer joining later is told), the speaker view chosen by itself at seven
   people or for a shared screen (it was checked switched by hand, with four), and a shared screen's tile going when

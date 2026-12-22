@@ -76,7 +76,9 @@ DESIGN.md, "The GNOME interface", has the look; this is the behaviour.
   list as shown becoming the order; choosing Manual starts from the order shown; a conversation not placed yet comes
   first. Dragging works over the whole list only, not a search's part of it, nor the archived ones. While the
   pointer is over the list and has moved there in the last 4 seconds, rows keep their places, and move once it
-  leaves or rests. The search filters the list by name, archived conversations included (marked with a folder);
+  leaves or rests; a conversation that comes meanwhile (someone added the account) comes in at the list's foot
+  until then, so nothing under the pointer moves down. Deleting a conversation, as leaving it, takes it out of the
+  list and closes it as soon as the server says it is done. The search filters the list by name, archived conversations included (marked with a folder);
   when no name matches it says "No Conversations Found", above Search Messages. The open conversation's row is the
   selected one, also while the keyboard moves through the list (Enter opens the row with the focus); collapsed to
   one page at a time, no row is selected. Notifications come from the account's notification list
@@ -592,7 +594,8 @@ it went, or why it could not.
   window open.
 - **The top bar icon** (where the desktop has a tray; on GNOME, with the AppIndicator extension), shown by default:
   the app's symbolic cloud, or the blue one (Colour), with a badge for a call ringing, a call this client is in, or
-  unread messages that alert, the first of those that holds. Its menu: the ringing call with Answer and Decline, the
+  unread messages that alert, the first of those that holds, following the conversation list as it changes (a
+  conversation read in the window takes the unread badge away at once). Its menu: the ringing call with Answer and Decline, the
   call this client is in with Show Call and Leave Call, Open Vox Nubis (Sign In… while signed out), the account's
   status (Online, Away, Busy, Do Not Disturb, Invisible), Preferences… and Quit Vox Nubis; a double click opens the
   window. Preferences, Appearance, Top Bar Icon: Show in Top Bar (`trayShow`, on) and Colour (`trayColour`, off).
