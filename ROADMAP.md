@@ -86,9 +86,10 @@ Still open:
 - **More than one account, merged** (the maintainer's direction, 2026-12-22; they have ideas on how, to be discussed
   before it is designed): several accounts signed in at once, their conversations in one list rather than a switcher
   between accounts. One is signed in at a time today.
-- **The account menu's heading:** the person's name alone, without `login@server` (today it reads
-  "jakob@hviid.phd@drive.hviid.cloud", as the login is an email address); with more than one account, each named with
-  its server in parentheses, "Jakob Hviid (drive.hviid.cloud)".
+- **The account menu's heading:** with one account, the person's name alone; the server does not matter and is not
+  shown (today it reads "jakob@hviid.phd@drive.hviid.cloud", as the login is an email address). With more than one,
+  the accounts must be told apart, but how is a design question: a UX-minded design pass decides it as part of the
+  merged accounts' design (not simply the server in parentheses).
 
 ### Left open from the December 2026 UX rounds
 
