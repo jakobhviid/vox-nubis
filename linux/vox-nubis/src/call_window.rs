@@ -231,6 +231,10 @@ fn paired(button: &gtk::Widget, menu: &gtk::MenuButton, class: &str) -> gtk::Box
     pair
 }
 
+/// What the status line says when the camera did not start; it goes once the camera's pictures come.
+const NO_CAMERA_FOUND: &str = "No camera found";
+const CAMERA_NOT_ALLOWED: &str = "The camera is not allowed for Vox Nubis: Settings, Apps";
+
 /// What the header says of the call's recording (`talk_api::signaling::recording`), if anything.
 fn recording_label(status: u8) -> Option<&'static str> {
     use vox_core::talk_api::signaling::recording;
@@ -1077,6 +1081,9 @@ impl CallWindow {
                         this.own_tile.picture.set_visible(true);
                         this.own_tile.avatar.set_visible(false);
                     }
+                    if [NO_CAMERA_FOUND, CAMERA_NOT_ALLOWED].contains(&this.status.label().as_str()) {
+                        this.status.set_label("");
+                    }
                 }
             });
         }
@@ -1089,8 +1096,8 @@ impl CallWindow {
                 let no_camera = problem.starts_with("No camera");
                 let not_allowed = problem.ends_with(&vox_linux::media::MediaError::CameraNotAllowed.to_string());
                 this.status.set_label(match (no_camera, not_allowed) {
-                    (true, true) => "The camera is not allowed for Vox Nubis: Settings, Apps",
-                    (true, false) => "No camera found",
+                    (true, true) => CAMERA_NOT_ALLOWED,
+                    (true, false) => NO_CAMERA_FOUND,
                     _ => &problem,
                 });
                 if no_camera {

@@ -144,8 +144,12 @@ pub struct Running {
 /// The Camera portal's PipeWire remote, where a sandbox finds the cameras ([`camera_portal`]).
 pub struct CameraRemote(std::os::fd::OwnedFd);
 
-/// The remote kept once the portal gave it, for listing the cameras (the camera menu) without asking again.
-static CAMERA_REMOTE: std::sync::Mutex<Option<std::os::fd::OwnedFd>> = std::sync::Mutex::new(None);
+/// The cameras the portal's remote held when the camera last turned on, for the camera menu.
+///
+/// They are listed once, on a remote of their own: GStreamer's PipeWire plugin shares one connection among the
+/// elements given the same remote, and its device provider stopping on the remote a running `pipewiresrc` uses
+/// crashes the process (seen opening the camera menu during a call, PipeWire 1.6 in the GNOME 51 runtime).
+static PORTAL_CAMERAS: std::sync::Mutex<Vec<gst::Device>> = std::sync::Mutex::new(Vec::new());
 
 /// Whether the camera comes through the Camera portal: in a Flatpak, which has no `/dev/video*` and none of
 /// PipeWire's cameras but those the portal hands over (ARCHITECTURE.md, "Vox Nubis as a Flatpak").
@@ -154,8 +158,9 @@ pub fn camera_through_portal() -> bool {
 }
 
 /// Asks the Camera portal for the cameras: GNOME asks the person the first time, and keeps the answer (Settings,
-/// Apps). Then the PipeWire remote that holds the cameras, for [`camera_from`]. Called as the camera turns on, so the
-/// question comes when the person asked for the camera (PRINCIPLES.md, 6).
+/// Apps). Then the PipeWire remote that holds the cameras, for [`camera_from`], and the cameras listed on another
+/// ([`PORTAL_CAMERAS`]). Called as the camera turns on, so the question comes when the person asked for the camera
+/// (PRINCIPLES.md, 6).
 pub async fn camera_portal() -> Result<CameraRemote, MediaError> {
     use ashpd::desktop::camera::Camera;
     let portal = Camera::new().await.map_err(gst_error)?;
@@ -169,27 +174,38 @@ pub async fn camera_portal() -> Result<CameraRemote, MediaError> {
         Err(error) => return Err(gst_error(error)),
     }
     let remote = portal.open_pipe_wire_remote(Default::default()).await.map_err(gst_error)?;
-    if let (Ok(kept), Ok(mut slot)) = (remote.try_clone(), CAMERA_REMOTE.lock()) {
-        *slot = Some(kept);
+    // Opened while the camera's remote is open, so its number is another one even once closed.
+    if let Ok(listing) = portal.open_pipe_wire_remote(Default::default()).await {
+        let cameras = list_cameras(&listing);
+        if let Ok(mut kept) = PORTAL_CAMERAS.lock() {
+            *kept = cameras;
+        }
     }
     Ok(CameraRemote(remote))
 }
 
-/// The cameras on the portal's remote, by the name they show, once the portal gave one in this run; else none.
-fn portal_cameras() -> Vec<gst::Device> {
+/// The cameras on a remote of the portal's, with PipeWire's device provider started and stopped on it.
+fn list_cameras(remote: &std::os::fd::OwnedFd) -> Vec<gst::Device> {
     use std::os::fd::AsRawFd;
-    let Ok(slot) = CAMERA_REMOTE.lock() else { return Vec::new() };
-    let Some(remote) = slot.as_ref() else { return Vec::new() };
-    let Some(provider) = gst::DeviceProviderFactory::by_name("pipewiredeviceprovider") else { return Vec::new() };
-    if provider.has_property("fd") {
-        provider.set_property("fd", remote.as_raw_fd());
+    if init().is_err() {
+        return Vec::new();
     }
+    let Some(provider) = gst::DeviceProviderFactory::by_name("pipewiredeviceprovider") else { return Vec::new() };
+    if !provider.has_property("fd") {
+        return Vec::new();
+    }
+    provider.set_property("fd", remote.as_raw_fd());
     if provider.start().is_err() {
         return Vec::new();
     }
     let cameras = provider.devices().into_iter().filter(|device| device.has_classes("Video/Source")).collect();
     provider.stop();
     cameras
+}
+
+/// The cameras listed when the camera last turned on in this run ([`PORTAL_CAMERAS`]); none before.
+fn portal_cameras() -> Vec<gst::Device> {
+    PORTAL_CAMERAS.lock().map(|cameras| cameras.clone()).unwrap_or_default()
 }
 
 impl Running {

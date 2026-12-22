@@ -1103,9 +1103,11 @@ forbid AI tools for it (ROADMAP.md, "First release").
 - **Screen sharing:** the ScreenCast portal hands over a PipeWire stream, as outside.
 - **The camera:** the sandbox has no `/dev/video*`. The Camera portal asks for it as a call turns the camera on
   (`media::camera_portal`; GNOME asks once, and Settings, Apps keeps the answer), and hands over a PipeWire remote
-  that shows the cameras alone. The camera menu lists them through PipeWire's device provider on that remote, and
-  the camera is a `pipewiresrc` on it (`fd`, with the chosen camera's `target-object`); the remote stays open while
-  the camera runs. Refused, the call goes on without it and its status says "The camera is not allowed for Vox
+  that shows the cameras alone. The camera is a `pipewiresrc` on it (`fd`, with the chosen camera's
+  `target-object`), and the remote stays open while the camera runs. The camera menu lists the cameras found as the
+  camera last turned on, through PipeWire's device provider on a second remote: GStreamer's PipeWire plugin shares
+  one connection among the elements given the same remote, and its provider stopping on the one a running
+  `pipewiresrc` uses crashes the process. A camera plugged in later shows the next time the camera turns on. Refused, the call goes on without it and its status says "The camera is not allowed for Vox
   Nubis: Settings, Apps". `--device=all` would give the camera, and every other device with it.
 - **The network's state:** GLib's network monitor has a portal.
 - **The clock format** (12 or 24 hours) through the Settings portal (`org.gnome.desktop.interface clock-format`,

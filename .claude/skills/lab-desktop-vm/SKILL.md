@@ -75,7 +75,8 @@ tests use. A Flatpak signed in that way has its own app password, so its Sign Ou
 
 `exp/input.sh` runs as root in the VM (`"$EREBUS_DIR/bin/incus" exec --project lab ind-vox-gnome-1 --
 /opt/exp/input.sh key Return`), not through `run-in-session.sh`, and reaches the session by itself. It has `click`,
-`rclick`, `drag`, `type`, `key`, `repeat`, `scroll` and `swipe`; its header says each one's arguments. It often drops
+`rclick`, `drag`, `type`, `key`, `combo` (a modifier held around a key: `combo Control_L v`), `repeat`, `scroll` and
+`swipe`; its header says each one's arguments. It often drops
 the first event it sends, so check typed text on a screenshot. `exp/windows.sh` lists the windows as
 `<wm_class>|<title>`.
 
@@ -156,11 +157,27 @@ two connect over their host candidates, without TURN.
   org.gtk.Actions.Activate about '[]' '{}'`.
 - **The VM runs under `LANG=C.UTF-8`,** where gettext's rules ignore `LANGUAGE`. To see another language, install its
   langpack (`glibc-langpack-da`) and start the app with `LANG=da_DK.UTF-8`.
-- **The light and dark style need the portal,** which does not start there: start it by hand in the session,
-  `run-in-session.sh -d /usr/libexec/xdg-desktop-portal-gnome` then `run-in-session.sh -d
-  /usr/libexec/xdg-desktop-portal --replace`, before the app; a window started earlier keeps its style.
-- **Harmless noise:** "Error registering session with GDM", and `xdg-desktop-portal` failing because
-  `graphical-session.target` is inactive.
+- **The portals are bound to `graphical-session.target`,** which nothing starts in a session without a login (and
+  which refuses a manual start): `session.sh` starts `lab-session.target`, which binds it, and then the portals. A
+  window started before them keeps its style.
+- **Harmless noise:** "Error registering session with GDM".
+- **Install flatpak before the shell starts, or run `session.sh` again after:** the shell reads `XDG_DATA_DIRS` as it
+  starts, and without Flatpak's exports in it a Flatpak's notifications are named by its app ID and its icons are
+  missing.
+- **GNOME 50's Background portal gives the leave without asking,** so there is no dialog to see. Refuse it with
+  `flatpak permission-set background background dev.hviid.VoxNubis no` (and `yes` to give it back), then start the
+  app again; `flatpak permission-show dev.hviid.VoxNubis` shows it.
+- **A camera for the Camera portal:** a `pipewiresink mode=provide` with `media.class=Video/Source` and
+  `media.role=Camera` in its `stream-properties` is one (a `videotestsrc is-live=true` before it); start it from a
+  script with `run-in-session.sh -d`, as the quoting does not survive the command line. `wpctl status` lists it under
+  Video, Sources. GNOME asks for the camera once per app; `flatpak permission-reset dev.hviid.VoxNubis` forgets the
+  answer.
+- **Drags from Firefox carry no data in the VM:** the drag starts and the target is offered the types, but reading
+  them gets nothing (Files makes an empty "Dropped Text.txt"). Epiphany's drags work: use it for links and pictures
+  from a browser (`dnf install epiphany`), on a page served from the VM (`python3 -m http.server`). Firefox's long
+  press also opens its link preview, which `browser.ml.linkPreview.enabled` false in `user.js` turns off.
+- **A drag left half done** (the pointer released where nothing took it) keeps the target's highlight and eats the
+  next drag: press Escape first.
 
 ## Screenshots
 
