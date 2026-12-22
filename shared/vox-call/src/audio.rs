@@ -221,6 +221,8 @@ pub struct Encoded {
     pub packet: Vec<u8>,
     /// Changed speaking state, when it changed.
     pub speaking: Option<bool>,
+    /// Speech heard while muted started or stopped (not sent: for "You are muted").
+    pub muted_speech: Option<bool>,
 }
 
 /// The microphone's side: frames in, Opus packets out.
@@ -231,8 +233,11 @@ pub struct CapturePipeline {
     out: Vec<u8>,
     muted: bool,
     speaking: SpeakingDetector,
-    /// A speaking change in a packet's first frame, reported with the packet.
+    /// Speech while muted, read the same way from what would be sent.
+    muted_speech: SpeakingDetector,
+    /// A speaking change in a packet's first frame, reported with the packet; and one of the speech while muted.
     unreported: Option<bool>,
+    unreported_muted: Option<bool>,
 }
 
 impl CapturePipeline {
@@ -242,7 +247,17 @@ impl CapturePipeline {
         // In-band forward error correction: a lost packet can be rebuilt from the next.
         encoder.set_inband_fec(true)?;
         encoder.set_packet_loss_perc(10)?;
-        Ok(Self { processor, encoder, pending: Vec::with_capacity(PACKET_SAMPLES), out: vec![0; 4000], muted: false, speaking: SpeakingDetector::default(), unreported: None })
+        Ok(Self {
+            processor,
+            encoder,
+            pending: Vec::with_capacity(PACKET_SAMPLES),
+            out: vec![0; 4000],
+            muted: false,
+            speaking: SpeakingDetector::default(),
+            muted_speech: SpeakingDetector::default(),
+            unreported: None,
+            unreported_muted: None,
+        })
     }
 
     pub fn processor_name(&self) -> &'static str {
@@ -264,20 +279,25 @@ impl CapturePipeline {
         debug_assert_eq!(frame.len(), FRAME);
         let mut working = frame.to_vec();
         self.processor.process_capture(&mut working);
-        let mut speaking = if self.muted { self.speaking.stop() } else { self.speaking.update(level_dbfs(&working)) };
+        // Muted, the level is still read, for "You are muted"; what is sent is silence.
+        let level = level_dbfs(&working);
+        let mut speaking = if self.muted { self.speaking.stop() } else { self.speaking.update(level) };
+        let mut muted_speech = if self.muted { self.muted_speech.update(level) } else { self.muted_speech.stop() };
         if self.muted {
             working.iter_mut().for_each(|sample| *sample = 0.0);
         }
         self.pending.extend_from_slice(&working);
         if self.pending.len() < PACKET_SAMPLES {
             self.unreported = self.unreported.or(speaking);
+            self.unreported_muted = self.unreported_muted.or(muted_speech);
             return Ok(None);
         }
         let length = self.encoder.encode_float(&self.pending, &mut self.out)?;
         self.pending.clear();
         // A change in the first frame of the packet is reported with it too.
         speaking = speaking.or(self.unreported.take());
-        Ok(Some(Encoded { packet: self.out[..length].to_vec(), speaking }))
+        muted_speech = muted_speech.or(self.unreported_muted.take());
+        Ok(Some(Encoded { packet: self.out[..length].to_vec(), speaking, muted_speech }))
     }
 }
 
@@ -430,6 +450,32 @@ mod tests {
         while let Some(frame) = playback.pop() {
             assert!(level_dbfs(&frame) < -60.0);
         }
+    }
+
+    #[test]
+    fn speech_while_muted_is_heard_but_not_sent() {
+        let mut capture = CapturePipeline::new(Box::new(Passthrough)).unwrap();
+        let mut tone = Tone::new(440.0, 0.5);
+        let mut changes = Vec::new();
+        capture.set_muted(true);
+        for _ in 0..20 {
+            let encoded = capture.push(&tone.next_frame()).unwrap();
+            if let Some(Encoded { speaking, muted_speech, .. }) = encoded {
+                changes.extend(speaking.map(|on| ("speaking", on)));
+                changes.extend(muted_speech.map(|on| ("muted", on)));
+            }
+        }
+        assert_eq!(changes, [("muted", true)], "heard after 100 ms, and nobody is told of speaking");
+        // Unmuted, it is speaking as ever, and the muted speech stops.
+        capture.set_muted(false);
+        changes.clear();
+        for _ in 0..20 {
+            if let Some(Encoded { speaking, muted_speech, .. }) = capture.push(&tone.next_frame()).unwrap() {
+                changes.extend(speaking.map(|on| ("speaking", on)));
+                changes.extend(muted_speech.map(|on| ("muted", on)));
+            }
+        }
+        assert_eq!(changes, [("muted", false), ("speaking", true)]);
     }
 
     /// Average level before and after, over the last 100 of 300 frames of white noise.

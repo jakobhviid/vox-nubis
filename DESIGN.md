@@ -386,7 +386,10 @@ sends, Shift+Enter a new line, Up in an empty composer edits one's last message,
 Ctrl+O attaches a file, Ctrl+. inserts an emoji (GTK's own), F9 shows or hides the conversation's details (GNOME's
 key for a window's side pane, as Files and gedit have it; Ctrl+I is italics in a text field, where a composer may
 want it). In a call: M mutes, V turns the camera on or off, R raises the hand, as in Talk's web client; the call
-window has no text field, so single keys are safe there, and the buttons' tooltips name them. F11 makes the call
+window has no text field, so single keys are safe there, and the buttons' tooltips name them. Space held is push to
+talk, as in Talk's web client: while it is down in the call window, a muted microphone is on, and it is muted again
+when Space is let go or the window loses the focus (Enter still presses a focused button there; Preferences can turn
+it off). In the sheet before joining, Enter joins. F11 makes the call
 window full screen, as GNOME's own apps do, and F11 or Escape leaves it. The call's layout: L switches the grid and
 the speaker view, P pins whoever speaks (or unpins), S goes to the next shared screen, Escape takes a tile clicked
 onto the stage back, Page Up and Page Down turn the grid's pages; in a shared screen's own window, Ctrl+plus,
@@ -421,7 +424,8 @@ Ctrl+minus and Ctrl+0 zoom in, out and to fit.
 
 A window of its own, so the chat stays usable beside it: a stage of tiles, one per participant (their video, or their
 picture with a ring that lights while they speak; their display name, a muted microphone and a raised hand in an
-`.osd` pill at the tile's foot, readable on a bright picture), and a bar of controls at the foot: microphone, camera,
+`.osd` pill at the tile's foot, readable on a bright picture; a raised hand has its number beside it, in the order
+the hands went up, as Teams numbers them), and a bar of controls at the foot: microphone, camera,
 share screen, raise hand (a symbolic hand, as on the tiles), reactions, live transcription (where the server has it),
 and Leave Call, solid red as GNOME Calls has it. Reactions are a popover of the server's emoji, six to a line; one
 sent or received floats up from the stage's lower left, large, with who sent it in a small `.osd` pill under it,
@@ -435,8 +439,28 @@ does now and its key (Mute (M) or Unmute (M), Turn Camera On (V), Raise Hand (R)
 Its header's subtitle says one state: Joining, Waiting for Others, Connecting, then the call's length (Reconnecting
 while the HPB is taken up again), Could not join or Ended; the status line under the tiles says why, and what happens
 in the call. The header shows "Recording" in the destructive colour, at its start, while the call is recorded; the
-latest line of live transcription sits centred above the status line. Where the server asks for recording consent,
-an alert ("This call may be recorded", Cancel and a suggested Agree and Join) comes before joining.
+latest line of live transcription sits centred above the status line.
+
+**Before joining**, when one starts or joins a call (not when answering one that rings, as the caller is waiting),
+a sheet over the call window (`AdwDialog`, "Join Call" with the conversation's name; the window says "Not
+Joined Yet") shows one's own tile as a preview (the camera's picture, or one's avatar), with round microphone and
+camera buttons at its foot as in the call, the microphone's level under it, then Microphone, Speakers and Camera as
+combo rows, and a suggested Join pill that has the focus, so Enter joins. Escape or its close button closes the
+call window without joining. The camera starts as the button pressed (on for Start with Video), the microphone on.
+The devices chosen are kept, the same setting as Preferences and the call's device menus, as GNOME apps keep a device
+once picked; muted and the camera are for this call only, so a call never starts muted because the last one did.
+Where the server asks for recording consent, the sheet says "This call may be recorded. Join only if you agree to
+being recorded." above the button, which reads Agree and Join; then it comes even when answering.
+
+**"You are muted"**: when the microphone hears speech for two seconds while muted (not in the first three seconds
+after muting), a toast says "You are muted" with Unmute. It goes four seconds after the speech stops. It comes back at
+most once a minute, and not for five minutes after it is closed with its X.
+
+**While sharing** one's screen or a window, the call window gets out of the way: it shrinks to 400 by 400 and shows one
+tile (the tile on the stage, else whoever speaks), and its bar keeps the microphone, a line saying what is shared
+("Sharing Your Screen", or "Sharing a Window", as GNOME's portal does not name the window), a red Stop pill and Leave
+Call. A window cannot stay on top on GNOME, so it is a small window rather than a floating one. Stop, or GNOME's own
+stop in the top bar, ends the share and gives the window back its size, maximized or full screen as it was.
 
 The layout: while nobody else is in the call, the stage shows the conversation's picture, large, its name and
 "Waiting for others to join", and one's own tile sits small in the lower right corner, lifted by a shadow; with one
@@ -542,8 +566,9 @@ says it is `Passive`, which GNOME's AppIndicator extension hides at once.
   - **Notifications:** Show Notifications, and Sounds (New Messages and Incoming Calls: Always, Unless Do Not Disturb,
     Never).
   - **Calls:** Noise Suppression, a switch, on by default, with Noise Suppressor below it, RNNoise or WebRTC's, greyed
-    out while it is off; Devices (microphone, speakers and camera, the same choice as the call window's device
-    menus); and Layout, with People Strip (Automatic, At the Side, Below: where the strip of people goes beside a
+    out while it is off, and Push to Talk, a switch, on by default ("Hold Space in the call's window to talk while
+    muted"); Devices (microphone, speakers and camera, the same choice as the call window's device menus and the
+    sheet before joining); and Layout, with People Strip (Automatic, At the Side, Below: where the strip of people goes beside a
     shared screen, the same choice as the call window's View menu).
   - **Appearance:** App Icon, and below it Top Bar Icon ("Running in the background").
   - **Privacy:** Share Read Status, Share When You Are Typing (Talk shares each both ways, so each says "and see when

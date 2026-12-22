@@ -579,7 +579,7 @@ impl Window {
             }
         ));
         app.add_action(&open);
-        // An incoming call's Answer, and Answer with Video.
+        // An incoming call's Answer, and Answer with Video: answering joins at once, without the sheet before joining.
         for (name, video) in [("join-call", false), ("join-call-video", true)] {
             let join = gio::SimpleAction::new(name, Some(glib::VariantTy::STRING));
             join.connect_activate(glib::clone!(
@@ -587,7 +587,7 @@ impl Window {
                 self,
                 move |_, parameter| {
                     if let Some(token) = parameter.and_then(|value| value.get::<String>()) {
-                        this.join_call(&token, video);
+                        this.join_call(&token, video, vox_core::call_basics::Entry::Answer);
                     }
                 }
             ));
@@ -691,15 +691,16 @@ impl Window {
     }
 
     /// Starts or joins the conversation's call, or brings its window forward when this client is in it already.
-    /// A call this client is in elsewhere is hung up first: one call at a time.
-    pub fn start_call(self: &Rc<Self>, session: Session, conversation: Conversation, video: bool) {
+    /// A call this client is in elsewhere is hung up first: one call at a time. How it is entered (`entry`) says
+    /// whether the sheet before joining comes first (`vox_core::call_basics::shows_sheet`).
+    pub fn start_call(self: &Rc<Self>, session: Session, conversation: Conversation, video: bool, entry: vox_core::call_basics::Entry) {
         let token = conversation.token.clone();
         let _ = crate::sounds::stop_ringing(&token);
         if let Some(app) = self.window.application() {
             app.withdraw_notification(&format!("call-{token}"));
         }
-        let consent = crate::call_window::needs_consent(&session, &conversation);
-        let start = self.controls.borrow_mut().start(&token, consent);
+        let sheet = vox_core::call_basics::shows_sheet(entry, crate::call_window::needs_consent(&session, &conversation));
+        let start = self.controls.borrow_mut().start(&token, sheet);
         match start {
             Start::Present(_) => {
                 let window = self.call.borrow().clone();
@@ -715,18 +716,18 @@ impl Window {
                     let tells_server = replaces.as_ref().is_some_and(|(_, replaced, phase)| *replaced == previous.generation() && phase.tells_server());
                     self.tear_down(&previous, tells_server);
                 }
-                let window = crate::call_window::CallWindow::start(self, generation, session, conversation, video);
+                let window = crate::call_window::CallWindow::start(self, generation, session, conversation, video, sheet);
                 *self.call.borrow_mut() = Some(window);
             }
         }
         self.refresh_call_buttons();
     }
 
-    /// Joins a conversation's call by its token (an incoming call's Join, or Join with Video): opens the
-    /// conversation and joins.
+    /// Joins a conversation's call by its token (an incoming call's Join, or Join with Video; the call bar's Join):
+    /// opens the conversation and joins.
     /// With the window closed into the background, the call's window opens alone, as answering a phone shows the
     /// call rather than the app.
-    pub fn join_call(self: &Rc<Self>, token: &str, video: bool) {
+    pub fn join_call(self: &Rc<Self>, token: &str, video: bool, entry: vox_core::call_basics::Entry) {
         let shown = self.window.is_visible();
         let (Some(session), Some(conversation)) = (self.session(), self.state.borrow().list.get(token).cloned()) else {
             self.window.present();
@@ -737,7 +738,7 @@ impl Window {
             self.window.present();
             self.open_conversation(token);
         }
-        self.start_call(session, conversation, video);
+        self.start_call(session, conversation, video, entry);
     }
 
     /// Brings the call's window forward (the top bar icon's Show Call).
@@ -858,9 +859,10 @@ impl Window {
         })
     }
 
-    /// The person agreed to being recorded: joining the call of `generation` goes on, unless it was hung up.
-    pub fn call_agreed(self: &Rc<Self>, generation: Generation) -> bool {
-        let current = self.controls.borrow_mut().agreed(generation);
+    /// The person chose to join in the sheet before joining: joining the call of `generation` goes on, unless it was
+    /// hung up.
+    pub fn call_ready(self: &Rc<Self>, generation: Generation) -> bool {
+        let current = self.controls.borrow_mut().ready(generation);
         self.refresh_call_buttons();
         current
     }
@@ -1002,6 +1004,18 @@ impl Window {
             return None;
         }
         self.call.borrow().clone()
+    }
+
+    /// The raised hands in the call in `token` changed: the conversation's people list follows, where it is open.
+    pub fn call_hands_changed(&self, token: &str) {
+        if let Some(view) = self.open_view().filter(|view| view.token == token) {
+            view.show_call_hands();
+        }
+    }
+
+    /// The raised hands of this client's call in `token`, by Talk session: each one's place and how many are up.
+    pub fn call_hands(&self, token: &str) -> HashMap<String, (usize, usize)> {
+        self.call_window(token).map(|window| window.hand_positions()).unwrap_or_default()
     }
 
     /// The conversations whose call this client is in (at most one).

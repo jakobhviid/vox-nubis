@@ -64,7 +64,7 @@ impl CallBar {
                 this,
                 move |_, _| {
                     if let Some(window) = this.window.upgrade() {
-                        window.join_call(&this.token, video);
+                        window.join_call(&this.token, video, vox_core::call_basics::Entry::Start);
                     }
                 }
             ));

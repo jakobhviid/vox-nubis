@@ -150,6 +150,9 @@ pub struct Details {
     /// The participants asked for so far: only the latest answer is shown, so one asked for before a change and
     /// answered after it does not undo it.
     participants_asked: Cell<u64>,
+    /// The participants in the call shown, by their sessions, with a raised hand and its number in the order raised
+    /// (this client's call's, `CallWindow::hand_positions`).
+    hand_marks: RefCell<Vec<(Vec<String>, gtk::Box, gtk::Label)>>,
 }
 
 /// The panel's width on every page: room for Shared Items' three thumbnails across.
@@ -193,6 +196,7 @@ impl Details {
             filling: Cell::new(false),
             participant_avatars: RefCell::new(Vec::new()),
             participants_asked: Cell::new(0),
+            hand_marks: RefCell::new(Vec::new()),
         });
         this.rebuild();
 
@@ -1003,8 +1007,10 @@ impl Details {
                         this.participants_known(&participants);
                         // Shown again after a change, the page keeps its place.
                         let offset = toolbar.content().and_downcast::<adw::PreferencesPage>().map(|old| scroll_offset(&old));
+                        this.hand_marks.borrow_mut().clear();
                         let page = this.participants_content(&toolbar, &participants, bans.as_deref());
                         toolbar.set_content(Some(&page));
+                        this.show_call_hands();
                         if let Some(offset) = offset {
                             glib::idle_add_local_once(glib::clone!(
                                 #[weak]
@@ -1102,6 +1108,22 @@ impl Details {
         ));
     }
 
+    /// The raised hands of this client's call in the conversation, on the people list: the first of a person's
+    /// sessions that has one.
+    pub fn show_call_hands(&self) {
+        let hands = self.window.upgrade().map(|window| window.call_hands(&self.token)).unwrap_or_default();
+        for (sessions, hand, number) in self.hand_marks.borrow().iter() {
+            match sessions.iter().filter_map(|session| hands.get(session)).min() {
+                Some(&(position, count)) => {
+                    number.set_label(&position.to_string());
+                    hand.set_tooltip_text(Some(&vox_core::call_basics::hand_tooltip(position, count)));
+                    hand.set_visible(true);
+                }
+                None => hand.set_visible(false),
+            }
+        }
+    }
+
     /// The style turned light or dark: the pictures are loaded again in it (the window has dropped its own).
     pub fn restyle(self: &Rc<Self>) {
         self.fill();
@@ -1126,6 +1148,13 @@ impl Details {
         util::show_status(&dot, participant.status.as_deref().filter(|_| !participant.is_collective()));
         row.add_prefix(&avatar_overlay);
         if participant.in_call() {
+            // A raised hand, numbered in the order raised, where this client is in the call too.
+            let hand = gtk::Box::builder().spacing(4).valign(gtk::Align::Center).visible(false).build();
+            let number = gtk::Label::builder().css_classes(["numeric"]).build();
+            hand.append(&gtk::Image::from_icon_name("vox-raise-hand-symbolic"));
+            hand.append(&number);
+            row.add_suffix(&hand);
+            self.hand_marks.borrow_mut().push((participant.session_ids.clone(), hand, number));
             row.add_suffix(&gtk::Image::builder().icon_name("call-start-symbolic").tooltip_text("In the Call").build());
         }
         if !actions.any() {

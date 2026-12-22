@@ -129,6 +129,9 @@ pub enum CallEvent {
     Closed(PeerKey),
     /// The local speaking state changed (the talking indicator).
     Speaking(bool),
+    /// The microphone, muted, hears speech, or stopped hearing it: read as speaking is, and sent to nobody (for "You
+    /// are muted", `vox_core::call_basics::MutedNotice`).
+    SpeakingWhileMuted(bool),
     /// A participant started or stopped speaking: as they tell on the status channel, or, for one who does not,
     /// from the level of what arrives from them.
     RemoteSpeaking { session_id: String, speaking: bool },
@@ -480,6 +483,9 @@ impl Call {
             let _ = self.events.send(CallEvent::Speaking(speaking));
             let message = if speaking { StatusMessage::Speaking } else { StatusMessage::StoppedSpeaking };
             let _ = self.commands.send(Command::Status(message));
+        }
+        if let Some(heard) = encoded.muted_speech {
+            let _ = self.events.send(CallEvent::SpeakingWhileMuted(heard));
         }
         let links: Vec<Arc<PeerLink>> = self.links.read().await.values().filter(|link| link.sends_audio()).cloned().collect();
         for link in &links {

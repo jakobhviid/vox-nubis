@@ -380,8 +380,8 @@ fn notifications_page(window: &Rc<Window>) -> adw::PreferencesPage {
     page
 }
 
-/// Calls: noise suppression, the microphone, speakers and camera (the same choice as the call window's menus), and
-/// where the strip of people goes.
+/// Calls: noise suppression and push to talk, the microphone, speakers and camera (the same choice as the call
+/// window's menus and the sheet before joining), and where the strip of people goes.
 fn calls_page(window: &Rc<Window>) -> adw::PreferencesPage {
     let page = adw::PreferencesPage::new();
     let settings = window.store.settings();
@@ -415,6 +415,8 @@ fn calls_page(window: &Rc<Window>) -> adw::PreferencesPage {
     ));
     microphone.add(&noise);
     microphone.add(&suppressor);
+    // Push to talk: Space, as in Talk's web client. Off, Space presses the focused button, as anywhere in GNOME.
+    microphone.add(&setting_switch(window, "Push to Talk", "Hold Space in the call's window to talk while muted", settings.push_to_talk, |settings, on| settings.push_to_talk = on));
     page.add(&microphone);
 
     let devices = adw::PreferencesGroup::builder().title("Devices").build();

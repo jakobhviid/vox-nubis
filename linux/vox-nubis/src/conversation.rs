@@ -1525,6 +1525,13 @@ impl ConversationView {
         }
     }
 
+    /// The raised hands in this conversation's call changed: the details' people list numbers them.
+    pub fn show_call_hands(&self) {
+        if let Some(details) = self.details.get() {
+            details.show_call_hands();
+        }
+    }
+
     /// The style turned light or dark: the details panel's pictures are loaded again in it.
     pub fn restyle_details(&self) {
         if let Some(details) = self.details.get() {
@@ -3048,7 +3055,7 @@ impl ConversationView {
 
     fn start_call(self: &Rc<Self>, video: bool) {
         let Some(window) = self.window.upgrade() else { return };
-        window.start_call(self.session.clone(), self.conversation.borrow().clone(), video);
+        window.start_call(self.session.clone(), self.conversation.borrow().clone(), video, vox_core::call_basics::Entry::Start);
     }
 }
 

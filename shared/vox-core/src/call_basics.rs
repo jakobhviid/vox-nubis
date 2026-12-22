@@ -1,0 +1,417 @@
+//! The call basics from Teams (ROADMAP.md, M4), as pure rules every app shares: when the sheet before joining shows
+//! and what it carries into the join, when "You are muted" shows, the order of raised hands, push to talk, and what
+//! the call says while this client shares.
+//!
+//! - **The sheet before joining** ([`shows_sheet`], [`JoinChoices`]): when the person starts or joins a call, not
+//!   when answering one that rings (the caller waits), nor when the call moves by itself (breakout rooms); but
+//!   always where the server asks for the recording's consent, which is a line in it rather than a step of its own.
+//! - **"You are muted"** ([`MutedNotice`]): speech heard while muted, for a while, shows it; not at once after
+//!   muting, not for a cough, and not again for a while after it went by itself or was dismissed.
+//! - **Raised hands in order** ([`RaisedHands`]): by when each was raised, as the raiser's own clock told it (Talk's
+//!   `raiseHand` carries it), else when this client first saw it.
+//! - **Push to talk** ([`PushToTalk`]): a held key unmutes, and letting go mutes again.
+//! - **Sharing** ([`Shared::title`]): what the call says while this client shares.
+//!
+//! The apps feed them what happened, with the time in milliseconds of a clock of their own, and show what they say.
+
+/// How a call is entered.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Entry {
+    /// The person starts or joins it (a conversation's call buttons, the call bar's Join).
+    Start,
+    /// The person answers a call that rings (its notification, its dialog, the top bar icon).
+    Answer,
+    /// The call moves by itself (breakout rooms opening or closing), or is joined again after a refusal.
+    Move,
+}
+
+/// Whether the sheet before joining shows: when starting or joining, and wherever the server asks for the recording's
+/// consent (`consent`), as the sheet is where it is asked.
+pub fn shows_sheet(entry: Entry, consent: bool) -> bool {
+    entry == Entry::Start || consent
+}
+
+/// What the person chose in the sheet before joining, carried into the join. Devices are the platform's names,
+/// `None` for the system's default; they are the same settings the app keeps for every call.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct JoinChoices {
+    pub muted: bool,
+    pub camera: bool,
+    pub microphone: Option<String>,
+    pub speakers: Option<String>,
+    pub camera_device: Option<String>,
+}
+
+impl JoinChoices {
+    /// The sheet's choices as it opens: the microphone on, and the camera as the button pressed asked (a video call
+    /// or not). Joining muted is not remembered from one call to the next: a call joined muted by a choice made
+    /// last week would go unnoticed, while the devices are kept, as the app's settings.
+    pub fn new(video: bool, microphone: Option<String>, speakers: Option<String>, camera_device: Option<String>) -> Self {
+        JoinChoices { muted: false, camera: video, microphone, speakers, camera_device }
+    }
+}
+
+/// The sheet's button: Join, or Agree and Join where the call may be recorded, so agreeing is the person's own act.
+pub fn join_label(consent: bool) -> &'static str {
+    if consent { "Agree and Join" } else { "Join" }
+}
+
+/// The sheet's line about the recording, where the server asks for consent.
+pub const RECORDING_LINE: &str = "This call may be recorded. Join only if you agree to being recorded.";
+
+/// Speech heard while muted shows the notice once it has gone on this long (milliseconds of the speaking state,
+/// which lasts a second past the last loud frame): a cough or a word does not.
+pub const MUTED_SPEECH_HOLD_MS: u64 = 2_000;
+/// Not within this long of muting: finishing a sentence after pressing Mute is not a mistake.
+pub const MUTED_GRACE_MS: u64 = 3_000;
+/// Shown, it goes this long after the speech stopped.
+pub const MUTED_HIDE_AFTER_MS: u64 = 4_000;
+/// After it went by itself, not again for this long.
+pub const MUTED_AGAIN_MS: u64 = 60_000;
+/// After the person dismissed it, not again for this long: they know, and may be talking to someone in the room.
+pub const MUTED_DISMISSED_MS: u64 = 300_000;
+
+/// "You are muted", when speech is heard while the microphone is muted. Each call returns the notice's new
+/// visibility when it changed. The app calls [`MutedNotice::tick`] now and then (once a second is enough) while
+/// speech goes on or the notice shows.
+#[derive(Clone, Debug, Default)]
+pub struct MutedNotice {
+    muted_since: Option<u64>,
+    speech_since: Option<u64>,
+    speech_ended: Option<u64>,
+    shown: bool,
+    quiet_until: u64,
+}
+
+impl MutedNotice {
+    pub fn is_shown(&self) -> bool {
+        self.shown
+    }
+
+    /// The microphone was muted or unmuted. Unmuted, the notice goes, and the hold-off with it: the person acted.
+    pub fn muted(&mut self, muted: bool, now_ms: u64) -> Option<bool> {
+        match (muted, self.muted_since) {
+            (true, None) => {
+                self.muted_since = Some(now_ms);
+                None
+            }
+            (false, Some(_)) => {
+                self.muted_since = None;
+                self.speech_since = None;
+                self.speech_ended = None;
+                self.quiet_until = 0;
+                self.set_shown(false)
+            }
+            _ => None,
+        }
+    }
+
+    /// The microphone, muted, heard speech start or stop (the call's speaking state of what it would send).
+    pub fn speech(&mut self, speaking: bool, now_ms: u64) -> Option<bool> {
+        if speaking {
+            if self.speech_since.is_none() || self.speech_ended.is_some() {
+                self.speech_since = Some(now_ms);
+            }
+            self.speech_ended = None;
+        } else if self.speech_since.is_some() && self.speech_ended.is_none() {
+            self.speech_ended = Some(now_ms);
+        }
+        self.tick(now_ms)
+    }
+
+    /// The person closed the notice: not again for a good while.
+    pub fn dismissed(&mut self, now_ms: u64) -> Option<bool> {
+        self.quiet_until = now_ms + MUTED_DISMISSED_MS;
+        self.set_shown(false)
+    }
+
+    /// Time passed: the notice shows once speech has gone on long enough, and goes a while after it stopped.
+    pub fn tick(&mut self, now_ms: u64) -> Option<bool> {
+        let Some(muted_since) = self.muted_since else { return self.set_shown(false) };
+        if self.shown {
+            if self.speech_ended.is_some_and(|ended| now_ms.saturating_sub(ended) >= MUTED_HIDE_AFTER_MS) {
+                self.quiet_until = now_ms + MUTED_AGAIN_MS;
+                self.speech_since = None;
+                self.speech_ended = None;
+                return self.set_shown(false);
+            }
+            return None;
+        }
+        let since = self.speech_since.filter(|_| self.speech_ended.is_none())?;
+        let long_enough = now_ms.saturating_sub(since) >= MUTED_SPEECH_HOLD_MS;
+        let after_grace = now_ms.saturating_sub(muted_since) >= MUTED_GRACE_MS;
+        if long_enough && after_grace && now_ms >= self.quiet_until {
+            return self.set_shown(true);
+        }
+        None
+    }
+
+    fn set_shown(&mut self, shown: bool) -> Option<bool> {
+        (self.shown != shown).then(|| {
+            self.shown = shown;
+            shown
+        })
+    }
+}
+
+/// The raised hands of a call, in the order they were raised: by the time each raiser's client told (milliseconds
+/// since the epoch, Talk's `raiseHand` `timestamp`), else when this client first saw the hand, the earlier first;
+/// hands raised at the same moment in the order seen. A hand that stays up keeps its first time, whatever is told
+/// again. The raisers' clocks may differ a little, as with Talk's web client, which orders them the same way.
+#[derive(Clone, Debug, Default)]
+pub struct RaisedHands {
+    /// Who, when raised, and the order seen.
+    hands: Vec<(String, i64, u64)>,
+    seen: u64,
+}
+
+impl RaisedHands {
+    /// Raises `key`'s hand (`raised_at`: as told, `None` or 0 when not told, then `now_ms`) or lowers it (`raised`
+    /// false). Whether the order changed.
+    pub fn set(&mut self, key: &str, raised: bool, raised_at: Option<i64>, now_ms: i64) -> bool {
+        let known = self.hands.iter().position(|(hand, ..)| hand == key);
+        match (raised, known) {
+            (true, None) => {
+                self.seen += 1;
+                let at = raised_at.filter(|at| *at > 0).unwrap_or(now_ms);
+                self.hands.push((key.to_string(), at, self.seen));
+                self.hands.sort_by_key(|(_, at, seen)| (*at, *seen));
+                true
+            }
+            (false, Some(index)) => {
+                self.hands.remove(index);
+                true
+            }
+            _ => false,
+        }
+    }
+
+    /// The hands as a call's participants tell them now (`raised`: each key whose hand is up, with its time as told):
+    /// new ones added, lowered ones and those who left taken out. Whether the order changed.
+    pub fn sync<'a>(&mut self, raised: impl IntoIterator<Item = (&'a str, Option<i64>)>, keep: impl Fn(&str) -> bool, now_ms: i64) -> bool {
+        let raised: Vec<(&str, Option<i64>)> = raised.into_iter().collect();
+        let before = self.hands.len();
+        self.hands.retain(|(hand, ..)| keep(hand) || raised.iter().any(|(key, _)| key == hand));
+        let mut changed = self.hands.len() != before;
+        for (key, at) in raised {
+            changed |= self.set(key, true, at, now_ms);
+        }
+        changed
+    }
+
+    /// `key`'s place in the order, from 1, and how many hands are up.
+    pub fn position(&self, key: &str) -> Option<(usize, usize)> {
+        self.hands.iter().position(|(hand, ..)| hand == key).map(|index| (index + 1, self.hands.len()))
+    }
+
+    /// The keys with a hand up, first raised first.
+    pub fn order(&self) -> Vec<&str> {
+        self.hands.iter().map(|(hand, ..)| hand.as_str()).collect()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.hands.is_empty()
+    }
+}
+
+/// A raised hand's words beside its number: "Hand 2 of 3", or "Hand raised" when it is the only one.
+pub fn hand_tooltip(position: usize, count: usize) -> String {
+    if count <= 1 { "Hand raised".to_string() } else { format!("Hand {position} of {count}") }
+}
+
+/// Push to talk: while a key is held in the call's window, a muted microphone is on, and letting go (or the window
+/// losing the focus) mutes it again. A key held while the microphone is on does nothing, and the key repeating
+/// while held is one press.
+#[derive(Clone, Debug, Default)]
+pub struct PushToTalk {
+    held: bool,
+}
+
+impl PushToTalk {
+    /// The key went down; true when the microphone is to be turned on now.
+    pub fn press(&mut self, muted: bool) -> bool {
+        if self.held || !muted {
+            return false;
+        }
+        self.held = true;
+        true
+    }
+
+    /// The key came up, or the window lost the focus; true when the microphone is to be muted again.
+    pub fn release(&mut self) -> bool {
+        std::mem::take(&mut self.held)
+    }
+
+    pub fn is_held(&self) -> bool {
+        self.held
+    }
+}
+
+/// What this client shares, as far as the platform tells.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Shared {
+    /// A whole screen.
+    Screen,
+    /// A window, by its app's name or its title where the platform tells it.
+    Window(Option<String>),
+}
+
+impl Shared {
+    /// What the call says while sharing: "Sharing Your Screen", "Sharing Keynote", "Sharing a Window".
+    pub fn title(&self) -> String {
+        match self {
+            Shared::Screen => "Sharing Your Screen".to_string(),
+            Shared::Window(Some(name)) if !name.trim().is_empty() => format!("Sharing {}", name.trim()),
+            Shared::Window(_) => "Sharing a Window".to_string(),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_sheet_shows_when_starting_or_where_consent_is_asked() {
+        assert!(shows_sheet(Entry::Start, false));
+        assert!(!shows_sheet(Entry::Answer, false));
+        assert!(!shows_sheet(Entry::Move, false));
+        assert!(shows_sheet(Entry::Answer, true));
+        assert!(shows_sheet(Entry::Move, true));
+        assert_eq!(join_label(true), "Agree and Join");
+        assert_eq!(join_label(false), "Join");
+        let choices = JoinChoices::new(true, None, Some("Headset".into()), None);
+        assert!(!choices.muted && choices.camera);
+        assert!(!JoinChoices::new(false, None, None, None).camera);
+    }
+
+    /// Muted at 0, then speech from `start` for `length` ms, ticking every second until `until`; when it showed and
+    /// went.
+    fn run(notice: &mut MutedNotice, start: u64, length: u64, until: u64) -> Vec<(u64, bool)> {
+        let mut changes = Vec::new();
+        let mut now = start;
+        if let Some(shown) = notice.speech(true, now) {
+            changes.push((now, shown));
+        }
+        while now < until {
+            now += 100;
+            let change = if now == start + length { notice.speech(false, now) } else if now.is_multiple_of(1000) { notice.tick(now) } else { None };
+            if let Some(shown) = change {
+                changes.push((now, shown));
+            }
+        }
+        changes
+    }
+
+    #[test]
+    fn speech_while_muted_shows_after_a_hold_off_and_goes_after() {
+        let mut notice = MutedNotice::default();
+        assert_eq!(notice.muted(true, 0), None);
+        // Talking for six seconds, from ten seconds in: shown two seconds in, gone four after it stopped.
+        assert_eq!(run(&mut notice, 10_000, 6_000, 30_000), vec![(12_000, true), (20_000, false)]);
+    }
+
+    #[test]
+    fn a_cough_does_not_count() {
+        let mut notice = MutedNotice::default();
+        notice.muted(true, 0);
+        // The speaking state of a cough lasts about a second.
+        assert_eq!(run(&mut notice, 10_000, 1_100, 20_000), vec![]);
+    }
+
+    #[test]
+    fn not_at_once_after_muting() {
+        let mut notice = MutedNotice::default();
+        notice.muted(true, 0);
+        // Still talking as Mute is pressed: nothing until three seconds after muting.
+        assert_eq!(run(&mut notice, 0, 5_000, 5_000), vec![(3_000, true)]);
+    }
+
+    #[test]
+    fn not_again_for_a_while() {
+        let mut notice = MutedNotice::default();
+        notice.muted(true, 0);
+        assert_eq!(run(&mut notice, 10_000, 3_000, 20_000), vec![(12_000, true), (17_000, false)]);
+        // Gone by itself: not within a minute of going.
+        assert_eq!(run(&mut notice, 30_000, 10_000, 45_000), vec![]);
+        assert_eq!(run(&mut notice, 80_000, 3_000, 90_000), vec![(82_000, true), (87_000, false)]);
+        // Dismissed: not for five minutes.
+        assert_eq!(run(&mut notice, 150_000, 3_000, 152_000), vec![(152_000, true)]);
+        assert_eq!(notice.dismissed(152_000), Some(false));
+        assert_eq!(run(&mut notice, 200_000, 10_000, 215_000), vec![]);
+        assert_eq!(run(&mut notice, 460_000, 3_000, 470_000), vec![(462_000, true), (467_000, false)]);
+    }
+
+    #[test]
+    fn unmuting_hides_it_and_ends_the_hold_off() {
+        let mut notice = MutedNotice::default();
+        notice.muted(true, 0);
+        assert_eq!(run(&mut notice, 10_000, 3_000, 12_000), vec![(12_000, true)]);
+        assert_eq!(notice.dismissed(12_500), Some(false));
+        assert_eq!(notice.muted(false, 13_000), None);
+        notice.muted(true, 20_000);
+        assert_eq!(run(&mut notice, 30_000, 3_000, 32_000), vec![(32_000, true)]);
+        assert_eq!(notice.muted(false, 32_500), Some(false));
+        // Unmuted, speech does nothing.
+        assert_eq!(run(&mut notice, 40_000, 5_000, 50_000), vec![]);
+    }
+
+    #[test]
+    fn hands_are_ordered_by_when_they_went_up() {
+        let mut hands = RaisedHands::default();
+        assert!(hands.set("carol", true, Some(3_000), 10_000));
+        assert!(hands.set("alice", true, Some(1_000), 10_000));
+        // Not told: when it was seen.
+        assert!(hands.set("bob", true, None, 2_000));
+        assert_eq!(hands.order(), ["alice", "bob", "carol"]);
+        assert_eq!(hands.position("carol"), Some((3, 3)));
+        // Told again (to a newcomer, say) keeps the first time.
+        assert!(!hands.set("alice", true, Some(9_000), 10_000));
+        assert_eq!(hands.position("alice"), Some((1, 3)));
+        // Lowered: the others move up.
+        assert!(hands.set("alice", false, None, 10_000));
+        assert_eq!(hands.position("bob"), Some((1, 2)));
+        assert_eq!(hands.position("alice"), None);
+        // Raised again: last.
+        assert!(hands.set("alice", true, Some(11_000), 11_000));
+        assert_eq!(hands.order(), ["bob", "carol", "alice"]);
+        assert_eq!(hand_tooltip(1, 1), "Hand raised");
+        assert_eq!(hand_tooltip(2, 3), "Hand 2 of 3");
+    }
+
+    #[test]
+    fn hands_follow_the_participants() {
+        let mut hands = RaisedHands::default();
+        assert!(hands.sync([("a", Some(1)), ("b", Some(2))], |_| false, 0));
+        assert!(!hands.sync([("a", Some(1)), ("b", Some(2))], |_| false, 0));
+        // B lowered, own kept outside the list.
+        assert!(hands.set("own", true, Some(5), 5));
+        assert!(hands.sync([("a", Some(1))], |key| key == "own", 6));
+        assert_eq!(hands.order(), ["a", "own"]);
+        assert!(hands.sync([], |key| key == "own", 7));
+        assert_eq!(hands.order(), ["own"]);
+        assert!(!hands.is_empty());
+    }
+
+    #[test]
+    fn push_to_talk_unmutes_while_held() {
+        let mut talk = PushToTalk::default();
+        assert!(talk.press(true));
+        // The key repeats while held.
+        assert!(!talk.press(false));
+        assert!(talk.is_held());
+        assert!(talk.release());
+        assert!(!talk.release());
+        // Not muted: the key does nothing.
+        assert!(!talk.press(false));
+        assert!(!talk.release());
+    }
+
+    #[test]
+    fn what_is_shared_is_said() {
+        assert_eq!(Shared::Screen.title(), "Sharing Your Screen");
+        assert_eq!(Shared::Window(Some("Keynote".into())).title(), "Sharing Keynote");
+        assert_eq!(Shared::Window(None).title(), "Sharing a Window");
+        assert_eq!(Shared::Window(Some(" ".into())).title(), "Sharing a Window");
+    }
+}

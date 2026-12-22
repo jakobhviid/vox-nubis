@@ -3,8 +3,13 @@
 //! The call itself is `vox-call`'s; the microphone, speakers and camera are GStreamer's (`vox_linux::media`), on a
 //! thread of their own that moves 10 ms frames between them and the call, so the window never carries audio.
 //!
-//! Where the conversation asks for recording consent, the window asks first ("This call may be recorded") and
-//! joins only once the person agrees.
+//! Starting or joining a call, the sheet before joining comes first (`prejoin`): the preview, the devices, joining
+//! muted or with the camera off, and the recording's consent where the conversation asks for it. Answering a call
+//! that rings joins at once, unless the consent is asked.
+//!
+//! The call basics from Teams are the core's (`vox_core::call_basics`): "You are muted" as a toast with Unmute when
+//! the muted microphone hears speech for a while, raised hands numbered in the order raised, push to talk on Space,
+//! and, while this client shares its screen, a small window out of the way that says what is shared, with Stop.
 //!
 //! The microphone, speakers and camera can be changed during the call (the menus beside the microphone's and the
 //! camera's buttons): only that device's pipeline starts again, and the call goes on. The camera is scaled to the
@@ -32,6 +37,7 @@ use std::time::Duration;
 use vox_call::audio::Processing;
 use vox_call::call::{Call, CallEvent, CallOptions, Participant, Receive};
 use vox_call::controller::PeerKey;
+use vox_core::call_basics::{self, MutedNotice, PushToTalk, RaisedHands};
 use vox_core::call_layout::{self, Arrangement, LayoutChoice, LayoutState, StripPlacement, StripSide, TileKind};
 use vox_core::calls::Generation;
 use vox_core::talk_api::conversations::Conversation;
@@ -61,6 +67,20 @@ const MAX_FLOATING: usize = 12;
 /// One's own tile's key, beside the others' (their session ids, and `screen:` and a session id for a share).
 const OWN: &str = "own";
 
+/// The call's window while this client shares its screen: small, out of the way of what is shown, and high enough
+/// for one tile, the line saying what is shared and the controls.
+const SHARING_WIDTH: i32 = 400;
+const SHARING_HEIGHT: i32 = 400;
+
+/// The window's size before it shrank for sharing, to go back to.
+#[derive(Clone, Copy)]
+struct SavedSize {
+    width: i32,
+    height: i32,
+    maximized: bool,
+    fullscreen: bool,
+}
+
 /// How far one's own corner tile sits from the stage's sides.
 const CORNER_MARGIN_X: f64 = 20.0;
 const CORNER_MARGIN_Y: f64 = 12.0;
@@ -86,6 +106,8 @@ struct Tile {
     name: gtk::Label,
     muted: gtk::Image,
     hand: gtk::Image,
+    /// The hand's place in the order raised.
+    hand_number: gtk::Label,
     /// Shown while the tile is pinned.
     pin: gtk::Image,
     /// The tile's menu, in its corner while the pointer is over it, and on a right click or a long press.
@@ -221,6 +243,25 @@ pub struct CallWindow {
     video: crate::video::VideoDisplay,
     /// Lines already logged in this call, so each video path is logged once.
     logged: RefCell<std::collections::HashSet<String>>,
+    /// The sheet before joining, while it is open.
+    prejoin: RefCell<Option<Rc<crate::prejoin::Prejoin>>>,
+    /// Toasts over the stage: "You are muted".
+    toasts: adw::ToastOverlay,
+    muted_notice: RefCell<MutedNotice>,
+    muted_toast: RefCell<Option<adw::Toast>>,
+    /// Set while the window takes the toast away itself, so that is not taken for the person's dismissing it.
+    hiding_toast: std::cell::Cell<bool>,
+    /// The raised hands in the order raised: the others' by session, one's own as [`OWN`].
+    hands: RefCell<RaisedHands>,
+    push_to_talk: RefCell<PushToTalk>,
+    /// While sharing: the size to go back to, what is shared, and the controls hidden meanwhile with whether each
+    /// showed.
+    shrunk: std::cell::Cell<Option<SavedSize>>,
+    sharing_label: gtk::Label,
+    stop_sharing: gtk::Button,
+    share_button: RefCell<Option<gtk::ToggleButton>>,
+    while_sharing_hidden: RefCell<Vec<(gtk::Widget, bool)>>,
+    view_button: gtk::MenuButton,
 }
 
 /// The processing for the setting: off leaves the microphone as the system gives it (its own processing, if any).
@@ -243,12 +284,14 @@ fn tile(key: &str, name: &str, avatar_size: i32) -> Tile {
     let label = gtk::Label::builder().label(name).ellipsize(gtk::pango::EllipsizeMode::End).build();
     let muted = gtk::Image::builder().icon_name("microphone-disabled-symbolic").visible(false).build();
     let hand = gtk::Image::builder().icon_name("vox-raise-hand-symbolic").tooltip_text("Hand raised").visible(false).build();
+    let hand_number = gtk::Label::builder().css_classes(["numeric", "call-hand-number"]).visible(false).build();
     let pin = gtk::Image::builder().icon_name("view-pin-symbolic").tooltip_text("Pinned for you").visible(false).build();
     let bar = gtk::Box::builder().spacing(6).halign(gtk::Align::Start).valign(gtk::Align::End).margin_start(8).margin_end(8).margin_bottom(8).css_classes(["osd", "call-tile-label"]).build();
     bar.append(&pin);
     bar.append(&muted);
     bar.append(&label);
     bar.append(&hand);
+    bar.append(&hand_number);
     let overlay = gtk::Overlay::builder().child(&avatar).hexpand(true).vexpand(true).build();
     overlay.add_overlay(&picture);
     overlay.add_overlay(&bar);
@@ -288,6 +331,7 @@ fn tile(key: &str, name: &str, avatar_size: i32) -> Tile {
         name: label,
         muted,
         hand,
+        hand_number,
         pin,
         menu,
         speaking: std::cell::Cell::new(false),
@@ -333,6 +377,11 @@ pub fn needs_consent(session: &Session, conversation: &Conversation) -> bool {
     talk.has("recording-consent") && conversation.needs_recording_consent(setting)
 }
 
+/// Now, in milliseconds since the epoch: when one's own hand went up, as Talk's `raiseHand` tells it.
+fn epoch_ms() -> i64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |elapsed| i64::try_from(elapsed.as_millis()).unwrap_or(i64::MAX))
+}
+
 /// What the call window says when a call ended without this client leaving (`CallEvent::Ended`).
 fn ended_label(reason: &str) -> String {
     if reason == "ended for everyone" {
@@ -345,7 +394,9 @@ fn ended_label(reason: &str) -> String {
 }
 
 impl CallWindow {
-    pub fn start(parent: &Rc<Window>, generation: Generation, session: Session, conversation: Conversation, video: bool) -> Rc<Self> {
+    /// Opens the call's window and joins, after the sheet before joining where `sheet` says
+    /// (`vox_core::call_basics::shows_sheet`).
+    pub fn start(parent: &Rc<Window>, generation: Generation, session: Session, conversation: Conversation, video: bool, sheet: bool) -> Rc<Self> {
         let window = adw::Window::builder().title(format!("Call: {}", conversation.display_name)).default_width(900).default_height(620).build();
         if let Some(app) = parent.window.application() {
             window.set_application(Some(&app));
@@ -427,6 +478,19 @@ impl CallWindow {
             own_session: RefCell::new(String::new()),
             video: crate::video::VideoDisplay::new(&gtk::prelude::WidgetExt::display(&parent.window)),
             logged: RefCell::new(std::collections::HashSet::new()),
+            prejoin: RefCell::new(None),
+            toasts: adw::ToastOverlay::new(),
+            muted_notice: RefCell::new(MutedNotice::default()),
+            muted_toast: RefCell::new(None),
+            hiding_toast: std::cell::Cell::new(false),
+            hands: RefCell::new(RaisedHands::default()),
+            push_to_talk: RefCell::new(PushToTalk::default()),
+            shrunk: std::cell::Cell::new(None),
+            sharing_label: gtk::Label::builder().css_classes(["heading"]).ellipsize(gtk::pango::EllipsizeMode::End).margin_top(6).visible(false).build(),
+            stop_sharing: gtk::Button::builder().label("Stop").tooltip_text("Stop Sharing").css_classes(["pill", "destructive-action"]).visible(false).build(),
+            share_button: RefCell::new(None),
+            while_sharing_hidden: RefCell::new(Vec::new()),
+            view_button: gtk::MenuButton::builder().icon_name("view-more-symbolic").tooltip_text("View").build(),
         });
         let talk = session.talk();
         // The reactions the server takes in a call, else Talk's own list.
@@ -443,32 +507,36 @@ impl CallWindow {
         this.load_avatar(&this.own_tile, &session.account.user_id);
         this.arrange();
         this.window.present();
-        if needs_consent(&session, &conversation) {
-            this.status.set_label("Waiting for your consent");
-            let dialog = adw::AlertDialog::new(
-                Some("This call may be recorded"),
-                Some("Moderators can record this conversation's calls. Join only if you agree to being recorded."),
-            );
-            dialog.add_responses(&[("cancel", "Cancel"), ("join", "Agree and Join")]);
-            dialog.set_response_appearance("join", adw::ResponseAppearance::Suggested);
-            dialog.set_default_response(Some("join"));
-            dialog.set_close_response("cancel");
-            dialog.connect_response(None, glib::clone!(
+        let consent = needs_consent(&session, &conversation);
+        if sheet {
+            this.title.set_subtitle("Not Joined Yet");
+            this.status.set_label("");
+            let name = conversation.display_name.clone();
+            let prejoin = crate::prejoin::Prejoin::show(&this.window, &parent.store, &name, &this.own_tile.avatar, video, consent, glib::clone!(
                 #[weak]
                 this,
                 #[weak]
                 parent,
-                move |_, response| {
-                    if response == "join" && parent.call_agreed(this.generation) {
-                        this.join(&parent, session.clone(), &conversation, video, true);
-                    } else {
+                move |choices| {
+                    this.prejoin.borrow_mut().take();
+                    let Some(choices) = choices.filter(|_| parent.call_ready(this.generation)) else {
                         this.close_window();
+                        return;
+                    };
+                    // What was chosen holds in the call: muted, the camera on or off (the devices are the settings).
+                    if let Ok(mut camera) = this.camera_device.lock() {
+                        *camera = choices.camera_device.clone();
                     }
+                    this.mute_button.set_active(choices.muted);
+                    if let Some(camera) = this.camera_button.borrow().as_ref() {
+                        camera.set_active(choices.camera);
+                    }
+                    this.join(&parent, session.clone(), &conversation, video, consent);
                 }
             ));
-            dialog.present(Some(&this.window));
+            *this.prejoin.borrow_mut() = Some(prejoin);
         } else {
-            this.join(parent, session, &conversation, video, false);
+            this.join(parent, session, &conversation, video, consent);
         }
         this
     }
@@ -567,7 +635,7 @@ impl CallWindow {
                     if let Some(certificate) = certificate {
                         let token = this.token.clone();
                         crate::certificates::refused_elsewhere(&parent, &certificate, "The High Performance Backend (calls)", Some(this.window.upcast_ref()), move |window| {
-                            window.join_call(&token, video);
+                            window.join_call(&token, video, call_basics::Entry::Move);
                         });
                     }
                 }
@@ -633,6 +701,8 @@ impl CallWindow {
                 if let Some(call) = this.call.borrow().as_ref() {
                     call.set_muted(muted);
                 }
+                let change = this.muted_notice.borrow_mut().muted(muted, this.now_ms());
+                this.show_muted_notice(change);
             }
         ));
         let camera = gtk::ToggleButton::builder().icon_name(if video { "camera-video-symbolic" } else { "camera-disabled-symbolic" }).active(video).css_classes(["circular"]).build();
@@ -663,13 +733,22 @@ impl CallWindow {
             self,
             move |button| {
                 toggle_tooltip(button, "Lower Hand (R)", "Raise Hand (R)");
-                this.own_tile.hand.set_visible(button.is_active());
                 if let Some(call) = this.call.borrow().as_ref() {
                     call.raise_hand(button.is_active());
+                }
+                if this.hands.borrow_mut().set(OWN, button.is_active(), None, epoch_ms()) {
+                    this.show_hands(true);
                 }
             }
         ));
         let share = gtk::ToggleButton::builder().icon_name("video-display-symbolic").tooltip_text("Share Screen").css_classes(["circular"]).build();
+        *self.share_button.borrow_mut() = Some(share.clone());
+        // While sharing, the small window's Stop.
+        self.stop_sharing.connect_clicked(glib::clone!(
+            #[weak]
+            share,
+            move |_| share.set_active(false)
+        ));
         share.connect_toggled(glib::clone!(
             #[weak(rename_to = this)]
             self,
@@ -747,10 +826,12 @@ impl CallWindow {
         };
         self.list_devices();
         let controls = gtk::Box::builder().spacing(12).halign(gtk::Align::Center).margin_top(12).margin_bottom(12).build();
-        for control in [microphone_pair.upcast_ref::<gtk::Widget>(), camera_pair.upcast_ref(), share.upcast_ref(), hand.upcast_ref(), react.upcast_ref(), transcription.upcast_ref(), &leave_control] {
+        for control in [microphone_pair.upcast_ref::<gtk::Widget>(), camera_pair.upcast_ref(), share.upcast_ref(), self.stop_sharing.upcast_ref(), hand.upcast_ref(), react.upcast_ref(), transcription.upcast_ref(), &leave_control] {
             control.set_height_request(48);
             controls.append(control);
         }
+        // While sharing, the small window keeps the microphone, Stop and Leave.
+        *self.while_sharing_hidden.borrow_mut() = [camera_pair.upcast_ref::<gtk::Widget>(), share.upcast_ref(), hand.upcast_ref(), react.upcast_ref(), transcription.upcast_ref()].into_iter().map(|widget| (widget.clone(), false)).collect();
         for single in [mute.upcast_ref::<gtk::Widget>(), camera.upcast_ref(), share.upcast_ref(), hand.upcast_ref(), react.upcast_ref(), transcription.upcast_ref(), leave.upcast_ref()] {
             single.set_size_request(48, 48);
         }
@@ -791,6 +872,8 @@ impl CallWindow {
         self.stage.set_visible_child_name("waiting");
         let stage = self.stage_overlay.clone();
         stage.set_child(Some(&self.stage));
+        // "You are muted" sits over the stage's foot, above the controls.
+        self.toasts.set_child(Some(&stage));
         stage.add_overlay(&self.corner);
         // Reactions float over everything, and let every click through.
         stage.add_overlay(&self.reactions_layer);
@@ -807,9 +890,10 @@ impl CallWindow {
         self.own_tile.frame.add_css_class("call-corner-tile");
         self.corner.append(&self.own_tile.frame);
         self.drag_corner();
-        column.append(&stage);
+        column.append(&self.toasts);
         column.append(&self.caption);
         column.append(&self.status);
+        column.append(&self.sharing_label);
         column.append(&controls);
         let view = self.view.clone();
         let header = adw::HeaderBar::builder().title_widget(&self.title).build();
@@ -825,7 +909,8 @@ impl CallWindow {
         hide.append(Some("Hide Participants Without Video"), Some("call.hide-without-video"));
         hide.append(Some("Hide My Video"), Some("call.hide-own"));
         view_menu.append_section(None, &hide);
-        header.pack_end(&gtk::MenuButton::builder().icon_name("view-more-symbolic").tooltip_text("View").menu_model(&view_menu).build());
+        self.view_button.set_menu_model(Some(&view_menu));
+        header.pack_end(&self.view_button);
         // The grid or the speaker view, while more than one other is in the call: the choice holds, and is kept for
         // the conversation's next call.
         for (name, icon, tooltip) in [("grid", "view-grid-symbolic", "Grid (L)"), ("speaker", "vox-speaker-view-symbolic", "Speaker View (L)")] {
@@ -977,6 +1062,7 @@ impl CallWindow {
             }
         ));
         self.window.add_controller(pages);
+        self.push_to_talk_keys();
         glib::timeout_add_seconds_local(1, glib::clone!(
             #[weak(rename_to = this)]
             self,
@@ -989,6 +1075,8 @@ impl CallWindow {
                     let length = if seconds >= 3600 { format!("{}:{:02}:{:02}", seconds / 3600, seconds / 60 % 60, seconds % 60) } else { format!("{}:{:02}", seconds / 60, seconds % 60) };
                     this.title.set_subtitle(&length);
                 }
+                let change = this.muted_notice.borrow_mut().tick(this.now_ms());
+                this.show_muted_notice(change);
                 glib::ControlFlow::Continue
             }
         ));
@@ -1001,6 +1089,9 @@ impl CallWindow {
             glib::Propagation::Proceed,
             move |_| {
                 this.closed.set(true);
+                if let Some(prejoin) = this.prejoin.borrow_mut().take() {
+                    prejoin.close();
+                }
                 let windows: Vec<_> = this.share_windows.borrow_mut().drain().map(|(_, window)| window).collect();
                 for window in windows {
                     window.close();
@@ -1422,8 +1513,25 @@ impl CallWindow {
                         }
                     }
                 });
+                // GNOME's own Stop (its top bar's sharing indicator) ends the share as ours does.
+                let mut share = share;
+                if let Some(closed) = share.take_closed() {
+                    tasks::run(async move { closed.await.is_ok() }, glib::clone!(
+                        #[weak]
+                        button,
+                        move |ended_by_system| {
+                            if ended_by_system {
+                                button.set_active(false);
+                            }
+                        }
+                    ));
+                }
+                let shared = match share.source {
+                    vox_linux::media::SharedSource::Screen => call_basics::Shared::Screen,
+                    vox_linux::media::SharedSource::Window => call_basics::Shared::Window(None),
+                };
                 *this.screen.borrow_mut() = Some((share, flowing));
-                this.status.set_label("Sharing your screen");
+                this.shrink_for_sharing(&shared);
             }
         ));
     }
@@ -1436,7 +1544,199 @@ impl CallWindow {
         if let Some(call) = self.call.borrow().as_ref() {
             call.set_screen_share(false);
         }
-        self.status.set_label("");
+        self.grow_after_sharing();
+    }
+
+    /// Sharing: the window gets small and out of the way, saying what is shared, with the microphone, Stop and Leave;
+    /// the stage shows one tile (`call_layout`'s compact). GNOME lets no app keep a window on top, so it is only
+    /// smaller, wherever the person puts it.
+    fn shrink_for_sharing(&self, shared: &call_basics::Shared) {
+        if self.shrunk.get().is_some() || self.closed.get() {
+            return;
+        }
+        let window = &self.window;
+        self.shrunk.set(Some(SavedSize { width: window.width(), height: window.height(), maximized: window.is_maximized(), fullscreen: window.is_fullscreen() }));
+        for (widget, was_visible) in self.while_sharing_hidden.borrow_mut().iter_mut() {
+            *was_visible = widget.is_visible();
+            widget.set_visible(false);
+        }
+        self.sharing_label.set_label(&shared.title());
+        self.sharing_label.set_visible(true);
+        self.stop_sharing.set_visible(true);
+        self.view_button.set_visible(false);
+        self.layout.borrow_mut().compact = true;
+        self.arrange();
+        if window.is_fullscreen() {
+            window.unfullscreen();
+        }
+        if window.is_maximized() {
+            window.unmaximize();
+        }
+        window.set_default_size(SHARING_WIDTH, SHARING_HEIGHT);
+    }
+
+    /// Sharing stopped: the window goes back to its size, and the controls come back.
+    fn grow_after_sharing(&self) {
+        let Some(saved) = self.shrunk.take() else { return };
+        for (widget, was_visible) in self.while_sharing_hidden.borrow().iter() {
+            widget.set_visible(*was_visible);
+        }
+        self.sharing_label.set_visible(false);
+        self.stop_sharing.set_visible(false);
+        self.view_button.set_visible(true);
+        self.layout.borrow_mut().compact = false;
+        if self.closed.get() {
+            return;
+        }
+        self.arrange();
+        self.window.set_default_size(saved.width, saved.height);
+        if saved.maximized {
+            self.window.maximize();
+        }
+        if saved.fullscreen {
+            self.window.fullscreen();
+        }
+    }
+
+    /// "You are muted" shows or goes (`MutedNotice`'s change): a toast over the stage's foot with Unmute, which stays
+    /// until the speech has stopped a while, or the person closes it.
+    fn show_muted_notice(self: &Rc<Self>, change: Option<bool>) {
+        match change {
+            Some(true) => {
+                let toast = adw::Toast::builder().title("You are muted").button_label("Unmute").timeout(0).priority(adw::ToastPriority::High).build();
+                toast.connect_button_clicked(glib::clone!(
+                    #[weak(rename_to = this)]
+                    self,
+                    move |_| this.mute_button.set_active(false)
+                ));
+                toast.connect_dismissed(glib::clone!(
+                    #[weak(rename_to = this)]
+                    self,
+                    move |toast| {
+                        let ours = this.muted_toast.borrow().as_ref() == Some(toast);
+                        if ours {
+                            this.muted_toast.borrow_mut().take();
+                        }
+                        // Closed by the person (not by Unmute, which unmuted, nor by the window): not again for a while.
+                        if ours && !this.hiding_toast.get() && this.mute_button.is_active() {
+                            let _ = this.muted_notice.borrow_mut().dismissed(this.now_ms());
+                        }
+                    }
+                ));
+                self.toasts.add_toast(toast.clone());
+                *self.muted_toast.borrow_mut() = Some(toast);
+            }
+            Some(false) => {
+                let toast = self.muted_toast.borrow_mut().take();
+                if let Some(toast) = toast {
+                    self.hiding_toast.set(true);
+                    toast.dismiss();
+                    self.hiding_toast.set(false);
+                }
+            }
+            None => {}
+        }
+    }
+
+    /// Push to talk: Space held while the call's window has the focus unmutes, letting go mutes again; the window
+    /// losing the focus counts as letting go. Space is taken before the focused widget sees it, so it never presses
+    /// a focused button (Leave Call, say) by habit; Enter still does. Not in the sheet before joining or another
+    /// dialog over the window, nor in a menu or a popover, and not at all when Preferences turn it off.
+    fn push_to_talk_keys(self: &Rc<Self>) {
+        let keys = gtk::EventControllerKey::new();
+        keys.set_propagation_phase(gtk::PropagationPhase::Capture);
+        let held_space = |key: gtk::gdk::Key, modifiers: gtk::gdk::ModifierType| key == gtk::gdk::Key::space && !modifiers.intersects(gtk::gdk::ModifierType::CONTROL_MASK | gtk::gdk::ModifierType::ALT_MASK | gtk::gdk::ModifierType::SUPER_MASK | gtk::gdk::ModifierType::SHIFT_MASK);
+        keys.connect_key_pressed(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            #[upgrade_or]
+            glib::Propagation::Proceed,
+            move |controller, key, _, modifiers| {
+                if !held_space(key, modifiers) {
+                    return glib::Propagation::Proceed;
+                }
+                if this.push_to_talk.borrow().is_held() {
+                    return glib::Propagation::Stop;
+                }
+                // Only for the window itself: a dialog over it, or a popover's own surface, keeps its Space.
+                let own_surface = controller.current_event().and_then(|event| event.surface()) == this.window.surface();
+                let enabled = this.parent.upgrade().is_some_and(|parent| parent.store.settings().push_to_talk);
+                if !enabled || !own_surface || this.window.visible_dialog().is_some() || this.call.borrow().is_none() {
+                    return glib::Propagation::Proceed;
+                }
+                if this.push_to_talk.borrow_mut().press(this.mute_button.is_active()) {
+                    this.mute_button.set_active(false);
+                }
+                glib::Propagation::Stop
+            }
+        ));
+        keys.connect_key_released(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |_, key, _, _| {
+                if key == gtk::gdk::Key::space {
+                    this.end_push_to_talk();
+                }
+            }
+        ));
+        self.window.add_controller(keys);
+        self.window.connect_is_active_notify(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |window| {
+                if !window.is_active() {
+                    this.end_push_to_talk();
+                }
+            }
+        ));
+    }
+
+    /// Space let go, or the window lost the focus: muted again, if push to talk unmuted it.
+    fn end_push_to_talk(&self) {
+        if self.push_to_talk.borrow_mut().release() {
+            self.mute_button.set_active(true);
+        }
+    }
+
+    /// Each tile's raised hand and its number in the order raised; with `changed`, the conversation's people list
+    /// follows.
+    fn show_hands(&self, changed: bool) {
+        let hands = self.hands.borrow();
+        let show = |tile: &Tile| match hands.position(&tile.key) {
+            Some((position, count)) => {
+                tile.hand.set_visible(true);
+                tile.hand.set_tooltip_text(Some(&call_basics::hand_tooltip(position, count)));
+                tile.hand_number.set_label(&position.to_string());
+                tile.hand_number.set_tooltip_text(Some(&call_basics::hand_tooltip(position, count)));
+                tile.hand_number.set_visible(true);
+            }
+            None => {
+                tile.hand.set_visible(false);
+                tile.hand_number.set_visible(false);
+            }
+        };
+        show(&self.own_tile);
+        for tile in self.tiles.borrow().values() {
+            show(tile);
+        }
+        drop(hands);
+        if let (true, Some(parent)) = (changed, self.parent.upgrade()) {
+            parent.call_hands_changed(&self.token);
+        }
+    }
+
+    /// The raised hands by Talk session (one's own by the call's own), each with its place and how many are up.
+    pub fn hand_positions(&self) -> HashMap<String, (usize, usize)> {
+        let hands = self.hands.borrow();
+        let own = self.own_session.borrow().clone();
+        hands
+            .order()
+            .into_iter()
+            .filter_map(|key| {
+                let session = if key == OWN { own.clone() } else { key.to_string() };
+                Some((session, hands.position(key)?)).filter(|(session, _)| !session.is_empty())
+            })
+            .collect()
     }
 
     fn on_event(self: &Rc<Self>, event: CallEvent) {
@@ -1487,6 +1787,10 @@ impl CallWindow {
                 }
             }
             CallEvent::Speaking(speaking) => self.spoke(&self.own_tile, speaking),
+            CallEvent::SpeakingWhileMuted(heard) => {
+                let change = self.muted_notice.borrow_mut().speech(heard, self.now_ms());
+                self.show_muted_notice(change);
+            }
             CallEvent::RemoteSpeaking { session_id, speaking } => {
                 let changed = match self.tiles.borrow().get(&session_id) {
                     Some(tile) if tile.speaking.get() != speaking => {
@@ -1707,8 +2011,9 @@ impl CallWindow {
         self.page_label.set_label(&format!("{} of {pages}", page + 1));
         self.page_previous.set_sensitive(page > 0);
         self.page_next.set_sensitive(page + 1 < pages);
-        // The switch shows while there is a choice.
-        self.layout_switch.set_visible(tiles.iter().filter(|tile| tile.kind == TileKind::Person).count() >= 2);
+        // The switch shows while there is a choice (none in the small window while sharing).
+        let compact = self.layout.borrow().compact;
+        self.layout_switch.set_visible(!compact && tiles.iter().filter(|tile| tile.kind == TileKind::Person).count() >= 2);
         self.ask_layers(&arrangement);
         *self.arranged.borrow_mut() = Some(arrangement);
     }
@@ -2124,6 +2429,9 @@ impl CallWindow {
 
     fn update_tiles(self: &Rc<Self>, participants: Vec<Participant>) {
         self.ask_names(&participants);
+        // The hands in the order raised: by when each went up, as told, else as seen; one's own is kept here.
+        let raised = participants.iter().filter(|participant| participant.state.hand_raised).map(|participant| (participant.session_id.as_str(), participant.state.hand_raised_at));
+        let hands_changed = self.hands.borrow_mut().sync(raised, |key| key == OWN, epoch_ms());
         let mut tiles = self.tiles.borrow_mut();
         let present: Vec<String> = participants.iter().map(|participant| participant.session_id.clone()).collect();
         let gone: Vec<String> = tiles.keys().filter(|key| !present.contains(&key.trim_start_matches("screen:").to_string())).cloned().collect();
@@ -2145,7 +2453,6 @@ impl CallWindow {
             tile.avatar.set_text(Some(&name));
             self.load_avatar(tile, &participant.user_id);
             tile.muted.set_visible(!participant.microphone_on());
-            tile.hand.set_visible(participant.state.hand_raised);
             tile.camera_on.set(participant.camera_on());
             if !participant.camera_on() {
                 tile.picture.set_visible(false);
@@ -2158,6 +2465,8 @@ impl CallWindow {
             }
         }
         drop(tiles);
+        // New tiles show their hands too, so this runs whenever the participants change.
+        self.show_hands(hands_changed);
         self.arrange();
         self.show_progress();
     }

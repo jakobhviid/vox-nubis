@@ -320,14 +320,28 @@ the HPB with Talk's web client as the others. Still open:
 
 ### Call basics from Teams (both apps)
 
-From the Mac design's UX review (December 2026), for Linux and the Mac alike:
-- **A sheet before joining** when starting or joining a call, not when answering: the camera's preview, the
-  microphone's level, the devices, Join Muted and the camera on or off; the recording's consent as a line in it.
-- **"You are muted"** when speech is heard while muted, with Unmute.
-- **Raised hands numbered** in the order raised, on the tile and in the people list.
-- **While sharing,** the call shrinks out of the way (the Mac's mini window, saying "Sharing Keynote" with a red
-  Stop; on Linux, where no window stays on top, a smaller call window).
-- **Push to talk:** a held key unmutes while the call window is in front (⌥Space on the Mac).
+From the Mac design's UX review (December 2026). Built for GNOME (ARCHITECTURE.md, "Calls"; DESIGN.md, "The call
+window"), with the rules in `vox_core::call_basics` for the Mac to share: the sheet before joining (preview, level,
+devices, mute and camera, Enter joins, the recording's consent as a line in it), "You are muted" with Unmute, raised
+hands numbered on the tiles and in the participants, the call window shrinking to one tile, "Sharing Your Screen"
+and a red Stop while sharing, and Space held as push to talk (a preference, in the shortcuts dialog). Checked in
+the GNOME VM against the plain lab server, with Talk's web client as the others: the sheet from Start and from Join
+(level moving with speech, camera preview, muted carried into the call, Enter after clicking its buttons, Escape
+leaving without joining), answering a ring without it; the toast after two seconds of speech fed to the VM's
+microphone, not again within the minute, Unmute, and not after its X; four hands raised in a known order (three
+peers and one's own), numbered alike on the tiles and in the participants, after 40 s, and renumbered as they were
+lowered; Space held and let go, and ignored in the main window; sharing the screen, stopped by Stop and by GNOME's
+own stop in the top bar, the window back at its size each time. Still open:
+- The Mac: all five, with the same core (the mini window saying "Sharing Keynote", and ⌥Space).
+- The recording's consent line was not seen in the lab: Talk asks for consent only where recording is set up (the
+  HPB and a recording server), and neither lab server has it on. Built from Talk's API and unit-tested.
+- GNOME's ScreenCast portal does not say which window is shared, so the small window says "Sharing a Window"
+  rather than its name. Sharing a window was not checked in the VM (the screen was).
+- A device chosen in the sheet leaves the focus on its row, so Enter opens that row again rather than joining;
+  Join is a Tab away.
+- While push to talk is on, Space does not press a focused button in the call window (Enter does).
+- Not checked: the toast's hold-off in its first three seconds after muting, and the five minutes after its X running
+  out (unit tests only); the hand order by Talk's timestamp against another client's clock that is off.
 
 ### Video efficiency
 

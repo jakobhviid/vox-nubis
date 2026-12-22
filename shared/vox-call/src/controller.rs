@@ -147,6 +147,9 @@ pub struct ParticipantState {
     /// Their camera, alike.
     pub video_on: Option<bool>,
     pub hand_raised: bool,
+    /// When the hand went up, as the raiser's client told it (ms since the epoch; `raiseHand`'s `timestamp`), kept
+    /// while it stays up whatever is told again; `None` while lowered or when not told.
+    pub hand_raised_at: Option<i64>,
     /// Speaking, as they tell on the status channel (off whenever their microphone is).
     pub speaking: bool,
     /// Whether they told speaking at all: those who do not get it read from the level of their audio.
@@ -510,8 +513,14 @@ impl Controller {
                 self.participants.entry(from).or_default().nick = Some(nick);
                 Vec::new()
             }
-            Signal::RaiseHand { raised, .. } => {
-                self.participants.entry(from).or_default().hand_raised = raised;
+            Signal::RaiseHand { raised, timestamp } => {
+                let state = self.participants.entry(from).or_default();
+                if !raised {
+                    state.hand_raised_at = None;
+                } else if !state.hand_raised {
+                    state.hand_raised_at = (timestamp > 0).then_some(timestamp);
+                }
+                state.hand_raised = raised;
                 Vec::new()
             }
             Signal::UnshareScreen => {
@@ -805,6 +814,12 @@ mod tests {
         controller.handle(&from("a", PeerMessage::raise_hand("m", true, 1)), 1);
         let state = &controller.in_call()[0].1;
         assert!(state.audio_on == Some(true) && state.hand_raised);
+        assert_eq!(state.hand_raised_at, Some(1));
+        // Told again while up (to a newcomer), the hand keeps when it went up; lowered, it has none.
+        controller.handle(&from("a", PeerMessage::raise_hand("m", true, 9)), 2);
+        assert_eq!(controller.in_call()[0].1.hand_raised_at, Some(1));
+        controller.handle(&from("a", PeerMessage::raise_hand("m", false, 10)), 2);
+        assert_eq!(controller.in_call()[0].1.hand_raised_at, None);
         controller.handle(&from("a", PeerMessage::media_state("m", "audio", false)), 2);
         assert_eq!(controller.in_call()[0].1.audio_on, Some(false));
     }

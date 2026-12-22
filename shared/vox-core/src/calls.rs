@@ -32,8 +32,9 @@ pub type Generation = u64;
 /// How far this client's call has come.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Phase {
-    /// Asking the person to agree to being recorded, before joining.
-    Consent,
+    /// Before joining: the person chooses how to join (the sheet before joining, with the recording's consent where
+    /// the server asks it).
+    BeforeJoining,
     /// Waiting for the server (the conversation's session, the signaling, the call) and for the media.
     Joining,
     /// In the call.
@@ -45,7 +46,7 @@ pub enum Phase {
 impl Phase {
     /// Whether the person is in the call or on the way in, so the controls offer leaving rather than starting.
     pub fn is_active(self) -> bool {
-        matches!(self, Phase::Consent | Phase::Joining | Phase::InCall)
+        matches!(self, Phase::BeforeJoining | Phase::Joining | Phase::InCall)
     }
 
     /// Whether the server may count this client in the call, so leaving must tell it. Joining counts: the
@@ -153,8 +154,8 @@ pub struct CallControls {
 
 impl CallControls {
     /// Starting a call in `token` (the header's buttons, an incoming call's Join, a breakout room's move).
-    /// `consent`: the person is asked to agree to being recorded first.
-    pub fn start(&mut self, token: &str, consent: bool) -> Start {
+    /// `before_joining`: the person chooses how to join first ([`crate::call_basics::shows_sheet`]).
+    pub fn start(&mut self, token: &str, before_joining: bool) -> Start {
         if let Some(own) = &self.own {
             if own.token == token && own.phase.is_active() {
                 return Start::Present(own.generation);
@@ -163,7 +164,7 @@ impl CallControls {
         let replaces = self.own.take().map(|own| (own.token, own.generation, own.phase));
         self.last_generation += 1;
         let generation = self.last_generation;
-        self.own = Some(Own { token: token.to_string(), generation, phase: if consent { Phase::Consent } else { Phase::Joining }, joined_list: None });
+        self.own = Some(Own { token: token.to_string(), generation, phase: if before_joining { Phase::BeforeJoining } else { Phase::Joining }, joined_list: None });
         Start::Begin { generation, replaces }
     }
 
@@ -171,10 +172,11 @@ impl CallControls {
         self.own.as_mut().filter(|own| own.generation == generation)
     }
 
-    /// The person agreed to being recorded: joining goes on. False when that call is no longer the current one.
-    pub fn agreed(&mut self, generation: Generation) -> bool {
+    /// The person chose to join (and agreed to being recorded, where asked): joining goes on. False when that call is
+    /// no longer the current one.
+    pub fn ready(&mut self, generation: Generation) -> bool {
         match self.current_mut(generation) {
-            Some(own) if own.phase == Phase::Consent => {
+            Some(own) if own.phase == Phase::BeforeJoining => {
                 own.phase = Phase::Joining;
                 true
             }
@@ -218,7 +220,7 @@ impl CallControls {
     /// Joining failed. False when that call is no longer the current one.
     pub fn failed(&mut self, generation: Generation) -> bool {
         match self.current_mut(generation) {
-            Some(own) if matches!(own.phase, Phase::Consent | Phase::Joining) => {
+            Some(own) if matches!(own.phase, Phase::BeforeJoining | Phase::Joining) => {
                 own.phase = Phase::Failed;
                 true
             }
@@ -324,7 +326,7 @@ impl CallControls {
     /// (`has_call`, `can_start`).
     pub fn buttons(&self, token: &str, has_call: bool, can_start: bool) -> Buttons {
         match self.own.as_ref().filter(|own| own.token == token).map(|own| own.phase) {
-            Some(Phase::Consent | Phase::Joining) => Buttons::Joining,
+            Some(Phase::BeforeJoining | Phase::Joining) => Buttons::Joining,
             Some(Phase::InCall) => Buttons::InCall,
             Some(Phase::Failed) | None if has_call => Buttons::Join,
             Some(Phase::Failed) | None => Buttons::Start { enabled: can_start },
@@ -579,17 +581,17 @@ mod tests {
     }
 
     #[test]
-    fn consent_comes_before_joining() {
+    fn the_choices_come_before_joining() {
         let mut controls = CallControls::default();
         let generation = match controls.start("a", true) {
             Start::Begin { generation, .. } => generation,
             other => panic!("{other:?}"),
         };
-        assert_eq!(controls.current(), Some(("a", generation, Phase::Consent)));
+        assert_eq!(controls.current(), Some(("a", generation, Phase::BeforeJoining)));
         assert_eq!(controls.buttons("a", false, true), Buttons::Joining);
-        // Not joined before agreeing.
+        // Not joined before choosing to join.
         assert!(!controls.joined(generation));
-        assert!(controls.agreed(generation));
+        assert!(controls.ready(generation));
         assert!(controls.joined(generation));
         // Cancelling instead tells the server nothing.
         let mut controls = CallControls::default();

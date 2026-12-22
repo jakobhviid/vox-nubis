@@ -16,6 +16,7 @@ mod message;
 mod new_conversation;
 mod people_picker;
 mod poll_dialog;
+mod prejoin;
 mod preferences;
 mod scheduled_dialog;
 mod search;

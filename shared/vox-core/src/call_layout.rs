@@ -15,6 +15,8 @@
 //!   or to go through ([`LayoutState::next_share`]).
 //! - **Hidden:** participants without video, and one's own tile, each where the person asked; a share shown in a
 //!   window of its own leaves the stage.
+//! - **Compact** (while this client shares its screen, the call's window is small): one tile alone, the one clicked,
+//!   else a share, else the pinned person, else who spoke last, and nobody else, one's own included.
 //!
 //! The apps feed [`LayoutState::arrange`] the tiles as they are and draw the [`Arrangement`] it gives.
 
@@ -211,6 +213,8 @@ pub struct LayoutState {
     pub hide_without_video: bool,
     /// One's own tile is not shown, to oneself.
     pub hide_own: bool,
+    /// The window is small, out of the way while this client shares: one tile, nobody in a strip or a corner.
+    pub compact: bool,
     /// The tile clicked onto the stage, over anything else, until it is clicked again.
     focused: Option<String>,
     pinned: Option<String>,
@@ -365,6 +369,18 @@ impl LayoutState {
         self.promote(&people, pinned.as_deref(), slots, now_ms);
         let ordered: Vec<String> = self.order.iter().filter(|key| people.iter().any(|tile| tile.key == **key) && pinned.as_deref() != Some(key.as_str())).cloned().collect();
 
+        if self.compact {
+            let one = self
+                .focused
+                .clone()
+                .or_else(|| self.current_share(&shares).map(str::to_string))
+                .or_else(|| pinned.clone())
+                .or_else(|| speaker(people.iter().copied()).map(|tile| tile.key.clone()))
+                .or_else(|| ordered.first().cloned());
+            if let Some(other) = one {
+                return Arrangement::Solo { other, own: None };
+            }
+        }
         let stage = self.focused.clone().or_else(|| self.current_share(&shares).map(str::to_string)).or_else(|| match self.choice {
             LayoutChoice::Speaker if people.len() >= 2 => pinned.clone().or_else(|| speaker(people.iter().copied()).map(|tile| tile.key.clone())).or_else(|| ordered.first().cloned()),
             _ => None,
@@ -435,7 +451,7 @@ impl LayoutState {
             return Layer::High;
         }
         match arrangement {
-            Arrangement::Solo { other, .. } if other == key => Layer::High,
+            Arrangement::Solo { other, .. } if other == key => if self.compact { Layer::Medium } else { Layer::High },
             Arrangement::Grid { tiles, .. } if tiles.iter().any(|tile| tile == key) => match tiles.len() {
                 0..=4 => Layer::High,
                 5..=9 => Layer::Medium,
@@ -750,6 +766,26 @@ mod tests {
         assert_eq!(Layer::High.simulcast(), Some((2, 2)));
         assert_eq!(Layer::Paused.simulcast(), None);
         assert!(arrangement.shows("own") && arrangement.shows("p20") && !arrangement.shows("nobody"));
+    }
+
+    #[test]
+    fn compact_shows_one_tile() {
+        let mut state = LayoutState { compact: true, ..Default::default() };
+        let mut tiles = people(4);
+        assert_eq!(arrange(&mut state, &tiles), Arrangement::Solo { other: "p01".into(), own: None });
+        tiles[3].last_spoke_ms = Some(5);
+        assert_eq!(arrange(&mut state, &tiles), Arrangement::Solo { other: "p03".into(), own: None });
+        state.toggle_pin("p02");
+        assert_eq!(arrange(&mut state, &tiles), Arrangement::Solo { other: "p02".into(), own: None });
+        tiles.push(screen("screen:p01"));
+        assert_eq!(arrange(&mut state, &tiles), Arrangement::Solo { other: "screen:p01".into(), own: None });
+        let arrangement = arrange(&mut state, &tiles);
+        assert_eq!(state.layer(&arrangement, "screen:p01"), Layer::Medium);
+        state.compact = false;
+        assert!(matches!(arrange(&mut state, &tiles), Arrangement::Stage { .. }));
+        // Nobody else: waiting, as ever.
+        state.compact = true;
+        assert_eq!(arrange(&mut state, &[own()]), Arrangement::Waiting { own: Some("own".into()) });
     }
 
     #[test]

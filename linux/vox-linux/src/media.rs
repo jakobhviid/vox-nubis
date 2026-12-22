@@ -458,6 +458,23 @@ pub struct ScreenShare {
     fd: std::os::fd::OwnedFd,
     node: u32,
     stop: Option<tokio::sync::oneshot::Sender<()>>,
+    /// A whole screen or a window, as the portal tells (GNOME names neither the screen nor the window).
+    pub source: SharedSource,
+    closed: Option<tokio::sync::oneshot::Receiver<()>>,
+}
+
+/// What the person chose to share in the portal's chooser.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SharedSource {
+    Screen,
+    Window,
+}
+
+impl ScreenShare {
+    /// Resolves when the system ended the share by itself (GNOME's Stop in its top bar's sharing indicator), once.
+    pub fn take_closed(&mut self) -> Option<tokio::sync::oneshot::Receiver<()>> {
+        self.closed.take()
+    }
 }
 
 impl Drop for ScreenShare {
@@ -486,16 +503,36 @@ pub async fn choose_screen() -> Result<ScreenShare, MediaError> {
         .await
         .map_err(gst_error)?;
     let response = proxy.start(&session, None, Default::default()).await.map_err(gst_error)?.response().map_err(gst_error)?;
-    let node = response.streams().first().map(|stream| stream.pipe_wire_node_id()).ok_or_else(|| MediaError::GStreamer("no stream chosen".into()))?;
+    let stream = response.streams().first().ok_or_else(|| MediaError::GStreamer("no stream chosen".into()))?;
+    let node = stream.pipe_wire_node_id();
+    let source = if stream.source_type() == Some(SourceType::WINDOW) { SharedSource::Window } else { SharedSource::Screen };
     let fd = proxy.open_pipe_wire_remote(&session, Default::default()).await.map_err(gst_error)?;
-    // The portal's session lasts while its task waits; dropping the share ends it.
+    // The portal's session lasts while its task waits; dropping the share ends it. The system may end it too (its
+    // Closed signal), which the share's owner hears.
     let (stop, stopped) = tokio::sync::oneshot::channel::<()>();
+    let (tell_closed, closed) = tokio::sync::oneshot::channel::<()>();
     tokio::spawn(async move {
-        let _ = stopped.await;
-        let _ = session.close().await;
+        use futures_util::StreamExt;
+        let ended_by_system = async {
+            match session.receive_closed().await {
+                Ok(signals) => {
+                    let mut signals = std::pin::pin!(signals);
+                    signals.next().await;
+                }
+                Err(_) => std::future::pending::<()>().await,
+            }
+        };
+        tokio::select! {
+            _ = stopped => {
+                let _ = session.close().await;
+            }
+            _ = ended_by_system => {
+                let _ = tell_closed.send(());
+            }
+        }
         drop(proxy);
     });
-    Ok(ScreenShare { fd, node, stop: Some(stop) })
+    Ok(ScreenShare { fd, node, stop: Some(stop), source, closed: Some(closed) })
 }
 
 /// The shared screen's pictures, scaled to `height` and as wide as the screen's shape makes it (`width` is the

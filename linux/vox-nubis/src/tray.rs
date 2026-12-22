@@ -96,7 +96,7 @@ fn run(window: &Rc<Window>, command: Command) {
                 app.activate_action("status", Some(&key.to_variant()));
             }
         }
-        Command::Answer(token) => window.join_call(&token, false),
+        Command::Answer(token) => window.join_call(&token, false, vox_core::call_basics::Entry::Answer),
         Command::Decline(token) => window.dismiss_call(&token),
         Command::ShowCall => window.show_call(),
         Command::LeaveCall => window.leave_call(),

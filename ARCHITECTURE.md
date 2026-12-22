@@ -429,7 +429,8 @@ everyone's default, and is told only as a change.
 recording server, so the call reads the state from the conversation when it joins (`callRecording`) and from the
 HPB's `recording` room messages after, and shows it; starting and stopping stays in Talk's web client. Where the
 server asks for consent (`config => call => recording-consent` 1, or 2 and the conversation's `recordingConsent`
-1), the app asks the person before joining and the join says so (`recordingConsent`); Talk refuses a join without
+1), the app asks the person before joining (a line in its sheet before joining, whose button is Agree and Join) and
+the join says so (`recordingConsent`); Talk refuses a join without
 it (400, *verified*). **Live transcription is per participant:** each turns it on for themselves
 (`/live-transcription/{token}`), and Talk's transcription service then sends that session `transcript` messages
 over the HPB, so there is no call-wide state to show. The app offers the switch where the server has it
@@ -899,6 +900,37 @@ Two crates, as Verso splits its own: `vox-linux` holds what Linux needs without 
   - **Not chosen: shares side by side:** each half is too small to read on a laptop's screen; one on the stage and
     the others a click or a key away reads better.
   - **Not chosen: a spotlight for everyone:** Talk has no such state, so a pin is for oneself.
+- **The call basics from Teams are decided in the core** (`vox_core::call_basics`, pure and unit-tested), so the Mac
+  follows the same rules; the apps draw them and feed them the time.
+  - **The sheet before joining** (`shows_sheet`, `JoinChoices`): when starting or joining, not when answering a ring
+    (the caller waits, and the ring already asked) nor when breakout rooms move the call; always where consent is
+    asked. `vox_core::calls` has its phase (`Phase::BeforeJoining`), so a second Start brings the open window
+    forward rather than a second sheet. The devices are the app's settings (shared with Preferences and the call's
+    menus); muted and the camera are for one call. The preview's microphone and camera run in the app (GStreamer on
+    Linux) only while the sheet is open, and stop as it closes. In a Flatpak the preview asks the
+    Camera portal, as the call would; no new permission.
+  - **"You are muted"** (`MutedNotice`): the capture pipeline still reads the level while muted (nothing is encoded
+    or sent from it) and runs a second `SpeakingDetector` on it; the call reports `CallEvent::SpeakingWhileMuted`.
+    The notice shows after 2 s of speech, not within 3 s of muting, hides 4 s after the speech, comes back at most
+    once a minute and not for five minutes after it is dismissed: a cough or a word to someone in the room does not
+    bring it.
+  - **Raised hands in order** (`RaisedHands`): Talk's `raiseHand` signaling carries `timestamp` (the raiser's
+    `Date.now()`); `vox-call` keeps the first one while the hand stays up (Talk's clients send it again to latecomers)
+    and the order is by it, else by when this client saw the hand. Clocks that differ between machines can swap two
+    hands raised within the same second; the order seen would be no better.
+  - **Push to talk** (`PushToTalk`): Space held unmutes only what was muted, and lets go mutes again; a key up lost
+    to another window is covered by letting go when the window loses the focus. Space, as Talk's web client has it:
+    not one of the call's other keys, and no text field in the call window takes it. Its key controller runs in the
+    capture phase, so a focused button does not take Space while it is on; a preference turns it off.
+  - **While sharing, the call shrinks** (`Shared`, and `LayoutState::compact`, which shows one tile: the one on the
+    stage, else a share, the pinned or whoever speaks): GNOME keeps no window above others for an app, so the call
+    window itself gets small (400 by 400) and comes back to its size, maximized or full screen as it was. The
+    ScreenCast portal's stream says whether a monitor or a window is shared, not which window; the session's
+    `Closed` signal tells when GNOME's own stop in the top bar ended it. No new portal or permission.
+  - **Not chosen: a window kept on top while sharing** (the Mac's mini window): Wayland gives an app no such window
+    on GNOME.
+  - **Not chosen: remembering Join Muted:** a call that starts muted because the last one did is a surprise, and
+    GNOME keeps such choices in Preferences rather than as hidden state.
 - **Each tile asks the HPB's media server for the video its size needs** (`Call::receive`, Talk's `selectStream`
   to the publisher's session with the receiving connection's sid): a simulcast layer where the HPB has `simulcast`
   (the stage and a grid of up to four the largest, up to nine the middle one, the rest and the strip the smallest at

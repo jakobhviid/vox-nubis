@@ -591,7 +591,8 @@ impl PeerMessage {
             "nickChanged" => text("name").map_or(Signal::Other, Signal::NickChanged),
             "raiseHand" => Signal::RaiseHand {
                 raised: payload.and_then(|value| value.get("state")).and_then(|value| value.as_bool()).unwrap_or(false),
-                timestamp: payload.and_then(|value| value.get("timestamp")).and_then(|value| value.as_i64()).unwrap_or(0),
+                // Milliseconds since the epoch (JavaScript's `Date.now()`), which a client may send as a float.
+                timestamp: payload.and_then(|value| value.get("timestamp")).and_then(|value| value.as_i64().or_else(|| value.as_f64().map(|float| float as i64))).unwrap_or(0),
             },
             "reaction" => text("reaction").map_or(Signal::Other, Signal::Reaction),
             "unshareScreen" => Signal::UnshareScreen,

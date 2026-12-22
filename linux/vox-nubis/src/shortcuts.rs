@@ -39,7 +39,17 @@ const SECTIONS: &[(&str, &[(&str, &str)])] = &[
             ("Insert Emoji", "<Control>period"),
         ],
     ),
-    ("In a Call", &[("Mute or Unmute", "m"), ("Camera On or Off", "v"), ("Raise or Lower Hand", "r"), ("Full Screen", "F11")]),
+    (
+        "In a Call",
+        &[
+            ("Join (Before Joining)", "Return"),
+            ("Mute or Unmute", "m"),
+            ("Push to Talk (Hold)", "space"),
+            ("Camera On or Off", "v"),
+            ("Raise or Lower Hand", "r"),
+            ("Full Screen", "F11"),
+        ],
+    ),
     (
         "Call Layout",
         &[

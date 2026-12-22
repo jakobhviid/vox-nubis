@@ -73,7 +73,7 @@ fn open(window: &Rc<Window>, session: Session, token: &str, call: Option<bool>) 
             Ok(conversation) => {
                 window.show_conversation(conversation.clone());
                 if let Some(video) = call {
-                    window.start_call(session, conversation, video);
+                    window.start_call(session, conversation, video, vox_core::call_basics::Entry::Move);
                 }
             }
             Err(error) => window.toast(&format!("Cannot open the conversation: {error}")),

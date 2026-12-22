@@ -232,8 +232,15 @@ DESIGN.md, "The GNOME interface", has the look; this is the behaviour.
   up the one this client is in. The camera runs only while it is on; with no camera the window says "No camera"
   and sends none. In a Flatpak the Camera portal asks for the camera the first time it turns on (GNOME asks once);
   refused, the window says "The camera is not allowed for Vox Nubis: Settings, Apps" and the call goes on without
-  it. Where the server asks for recording consent,
-  the window first asks "This call may be recorded" (Agree and Join, or Cancel, which closes it). The camera can be
+  it. Starting or joining a call (not answering one that rings, nor moving with breakout rooms) first shows a sheet
+  in the call's window: one's own
+  preview (the camera's picture while it is on, else one's avatar), the microphone's level, Mute and the camera's
+  button, and Microphone, Speakers and Camera; Join (or Enter) joins with what was chosen, Escape or closing the sheet
+  closes the window without joining. The camera starts as asked (on for Start with Video), the microphone on; the
+  devices chosen there are Preferences' own settings, muted and the camera are not kept. In a Flatpak the camera's
+  preview asks the Camera portal as the call would. Where the server asks for recording consent, the sheet comes
+  when answering too, says "This call may be recorded. Join only if you agree to being recorded." and its button is
+  Agree and Join. The camera can be
   turned on in a call started as audio (the call publishes video, sent only while the camera is on). Muting,
   turning the camera on or off, or raising the hand while joining holds once the call is up. A camera that cannot start turns its button
   off and the window says "No camera found"; it can be tried again, or another chosen.
@@ -266,7 +273,7 @@ DESIGN.md, "The GNOME interface", has the look; this is the behaviour.
   as the system gives it (with the system's own processing, where it has any); the microphone, speakers and camera, by name, or the system's default
   (a device that is gone falls back to the default); read status and typing privacy, where the server has
   `chat-read-status` and `typing-privacy`, each changing Talk's user setting (`read_status_privacy`,
-  `typing_privacy`) at once, put back with a toast if the server refuses; where a call's strip of people goes (`callStrip`: `auto`, `side` or `below`); the app icon, one for the desktop's light style
+  `typing_privacy`) at once, put back with a toast if the server refuses; where a call's strip of people goes (`callStrip`: `auto`, `side` or `below`); push to talk (`pushToTalk`, on by default); the app icon, one for the desktop's light style
   (`appIcon`) and one for its dark style (`appIconDark`), each on its tile or without it, by day or by night (`tile`,
   `cloud`, `tile-night`, `cloud-night`; the tile by day and the tile by night unless chosen, and where only `appIcon`
   is set, its drawing by night for the dark style), the current style's drawing named in the launcher entry at once,
@@ -304,14 +311,21 @@ DESIGN.md, "The GNOME interface", has the look; this is the behaviour.
   grid of up to nine the middle one, a fuller grid and the strip the smallest at fewer pictures a second; a tile not
   shown (another page, hidden, a share in its own window aside) asks for no video, and for its layer again once
   shown. A shared screen is shown whole, not cut to its tile. A raised hand shows a hand on
-  the tile. Reactions (the server's list, else Talk's twelve) float up over the stage from its lower left with who
+  the tile and in the conversation details' participants, with its place in the order the hands went up (1, 2, 3;
+  by the time Talk's signaling gives, else the order this client saw them; lowered, the others move up). While
+  muted, speech heard by the microphone for two seconds (not within three seconds of muting) shows the toast "You
+  are muted" with Unmute; it goes four seconds after the speech, comes at most once a minute, and not for five
+  minutes once closed. Holding Space in the call's window unmutes until it is let go or the window loses the focus
+  (push to talk, a preference, on by default). Reactions (the server's list, else Talk's twelve) float up over the stage from its lower left with who
   sent them ("You" for one's own) and fade within four seconds, at most twelve at once (with animations off they
   show still for three). F11 makes the window full screen, without its header; F11 or Escape leaves it. The
   tooltips of Mute, the camera and Raise Hand say what a press does (Unmute, Turn Camera On, Lower Hand). The header says "Recording" while the call is recorded ("Recording Soon" while it starts, "Recording
   Failed"), and the window says "Reconnecting…" while the HPB connection is taken up again. Where the server has live
   transcription, Live Transcription turns it on for oneself and shows its latest line above the controls. Share Screen asks GNOME which screen or window to share (the ScreenCast
   portal's own chooser) and sends it scaled to 720 pixels high in its own shape; pressing it again, or leaving, stops
-  it.
+  it. While it is shared the window shrinks to 400 by 400, showing one tile (the stage's, else whoever speaks), the
+  microphone, "Sharing Your Screen" or "Sharing a Window", a red Stop and Leave Call; Stop, or GNOME's own stop in
+  the top bar, ends the share and gives the window back its size, maximized or full screen as it was.
 - **Breakout rooms** (the conversation menu's Breakout Rooms, for moderators): without rooms, how many (1 to 20)
   and how they are filled (Automatic: spread evenly at random; Manual: the moderator places each person; Free: each
   picks one), then Create Rooms. With rooms: Open Rooms or Close Rooms; the rooms asking for help, each with Dismiss
@@ -660,7 +674,7 @@ come (ROADMAP.md, M4).
 
 - **Joining** takes over this account's earlier session in the conversation when Talk reports one (`409`), joins
   the call with the microphone's flag (and the camera's when it is on), and starts silent when asked. Where the
-  server asks for recording consent, the join says the person agreed (the app asks first).
+  server asks for recording consent, the join says the person agreed (the app asks first, in its sheet before joining).
 - **Who connects:** with the internal signaling, every participant in the call who sends or receives media (the
   larger session id offers; the other offers after 10 s without an offer). With the HPB's media server, one
   connection publishes this client's media and one receives each other publisher (an offer requested every 10 s
@@ -671,14 +685,17 @@ come (ROADMAP.md, M4).
   once the connection to them is up (internal signaling), or again and again over their first 16 seconds (the HPB). Changes go to everyone in the call as they
   happen. A moderator's force mute turns the microphone off, and the others are told.
 - **What others tell** is shown: their microphone (until they tell, their call flags decide), their camera, their
-  speaking (off whenever their microphone is), their name and raised hand. One who never tells their speaking has it
-  read from the level of their audio.
+  speaking (off whenever their microphone is), their name and raised hand, with the time it went up where the
+  signaling gives one (kept while it stays up). One who never tells their speaking has it read from the level of
+  their audio.
 - **Muted,** silence is still sent, so the stream keeps its timing.
 - **Typing** goes to every session in the conversation, not only the call; the app sends it only where the person's
   typing privacy is public (`config => chat => typing-privacy` is 0).
 - **Audio:** 48 kHz mono Opus, 20 ms packets, with in-band error correction. Noise suppression is RNNoise unless the
   person chose Google's audio processing module, or turned it off (the platform's own processing, or none). Speaking is read from the level of what is sent:
-  on after 100 ms at or above -45 dBFS, off after a second below -55 dBFS, and off at once when muted.
+  on after 100 ms at or above -45 dBFS, off after a second below -55 dBFS, and off at once when muted. While muted
+  the microphone's level is still read, never sent, and speech by the same measure is reported to the app (for "You
+  are muted").
 - **Video:** AV1, VP9 or H.264 where both sides have it and this machine encodes it on the GPU, else VP8 (libvpx),
   which every Talk client has; each side sends the best codec it encodes that the other side takes, so the two
   directions may differ. Through the HPB the call publishes VP8, as Talk's own clients do, and receives whatever

@@ -114,7 +114,7 @@ pub fn show(window: &Rc<Window>, conversation: &Conversation, parent: &gtk::Wind
             move |_| {
                 joining.set(true);
                 dialog.close();
-                window.join_call(&token, with_video);
+                window.join_call(&token, with_video, vox_core::call_basics::Entry::Answer);
             }
         ));
     }
