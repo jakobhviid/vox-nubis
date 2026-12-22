@@ -840,9 +840,10 @@ fn linkify(text: &str, markdown: bool) -> String {
 const CODE_OPEN: &str = "<span font_family=\"monospace\" bgcolor=\"#808080\" bgalpha=\"20%\">";
 const CODE_CLOSE: &str = "</span>";
 
-/// The inline Markdown Talk's messages use, on already escaped text, line by line: `**bold**`, `*italic*`,
-/// `~~struck~~` and `` `code` ``. A mark never spans lines, a delimiter without its closing partner stays as written,
-/// and fenced code (its fences and the lines between them) is left for [`block_markdown`].
+/// The inline Markdown Talk's messages use, on already escaped text, line by line: `**bold**`, `__bold__`, `*italic*`,
+/// `_italic_`, `~~struck~~` and `` `code` ``. A mark never spans lines, a delimiter without its closing partner stays
+/// as written, an underscore inside a word (`snake_case`) is no mark, as in Talk's web client, and fenced code (its
+/// fences and the lines between them) is left for [`block_markdown`].
 pub fn inline_markdown(escaped: &str) -> String {
     let mut in_code = false;
     escaped
@@ -859,22 +860,43 @@ pub fn inline_markdown(escaped: &str) -> String {
 }
 
 fn inline_line(line: &str) -> String {
-    let rules: [(&str, &str, &str); 4] = [("`", CODE_OPEN, CODE_CLOSE), ("**", "<b>", "</b>"), ("~~", "<s>", "</s>"), ("*", "<i>", "</i>")];
+    // The underscores mark only at a word's edge: the opening one not after a letter or digit, the closing one not
+    // before one. That also keeps them off the tags made before them (`font_family`).
+    let rules: [(&str, &str, &str, bool); 6] = [
+        ("`", CODE_OPEN, CODE_CLOSE, false),
+        ("**", "<b>", "</b>", false),
+        ("__", "<b>", "</b>", true),
+        ("~~", "<s>", "</s>", false),
+        ("*", "<i>", "</i>", false),
+        ("_", "<i>", "</i>", true),
+    ];
+    let word = |character: Option<char>| character.is_some_and(char::is_alphanumeric);
     let mut text = line.to_string();
-    for (delimiter, open, close) in rules {
+    for (delimiter, open, close, at_word_edge) in rules {
         let mut out = String::new();
         let mut rest = text.as_str();
         while let Some(start) = rest.find(delimiter) {
             let after = &rest[start + delimiter.len()..];
-            match after.find(delimiter) {
-                Some(end) if end > 0 && !after[..end].starts_with(' ') && !after[..end].ends_with(' ') => {
+            let before = out.chars().last().filter(|_| start == 0).or_else(|| rest[..start].chars().last());
+            let end = if at_word_edge && word(before) {
+                None
+            } else {
+                after.match_indices(delimiter).map(|(end, _)| end).find(|&end| {
+                    end > 0
+                        && !after[..end].starts_with(' ')
+                        && !after[..end].ends_with(' ')
+                        && !(at_word_edge && word(after[end + delimiter.len()..].chars().next()))
+                })
+            };
+            match end {
+                Some(end) => {
                     out.push_str(&rest[..start]);
                     out.push_str(open);
                     out.push_str(&after[..end]);
                     out.push_str(close);
                     rest = &after[end + delimiter.len()..];
                 }
-                _ => {
+                None => {
                     out.push_str(&rest[..start + delimiter.len()]);
                     rest = after;
                 }
@@ -2053,5 +2075,17 @@ mod tests {
         assert_eq!(inline_markdown("```\nlet *x* = 1;\n```\n*a\nb*"), "```\nlet *x* = 1;\n```\n*a\nb*");
         assert_eq!(inline_markdown("2 * 3 * 4"), "2 * 3 * 4");
         assert_eq!(inline_markdown("~~gone~~ **open"), "<s>gone</s> **open");
+    }
+
+    #[test]
+    fn inline_markdown_takes_underscores_at_word_edges() {
+        // Talk's web client sends and shows these as Markdown too (a message from Talk Desktop 2.3.7).
+        assert_eq!(inline_markdown("Some _italic_ and __bold__ text."), "Some <i>italic</i> and <b>bold</b> text.");
+        // Not inside a word, nor around a space, nor without its partner.
+        assert_eq!(inline_markdown("snake_case_name and file_1.txt"), "snake_case_name and file_1.txt");
+        assert_eq!(inline_markdown("a _ b _ c and _open"), "a _ b _ c and _open");
+        // Beside code, whose span's tag has an underscore of its own, and inside it.
+        assert_eq!(inline_markdown("_it_ `snake_case`"), format!("<i>it</i> {CODE_OPEN}snake_case{CODE_CLOSE}"));
+        assert_eq!(inline_markdown("_a `b` c_"), format!("<i>a {CODE_OPEN}b{CODE_CLOSE} c</i>"));
     }
 }

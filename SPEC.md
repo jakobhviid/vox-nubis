@@ -150,7 +150,7 @@ DESIGN.md, "The GNOME interface", has the look; this is the behaviour.
   replied to, and is sent as a new message; offered while the composer is empty), Copy Text, and Discard (not
   while it is on its way). A click on a reaction chip adds or takes back that reaction. A click on a reply's quote
   goes to the quoted message. Messages Talk marks as Markdown show
-  `**bold**`, `*italic*`, `~~struck~~` and `` `code` `` (marks within a line), quotes (`> `), lists (`- `, `* `,
+  `**bold**`, `__bold__`, `*italic*`, `_italic_`, `~~struck~~` and `` `code` `` (marks within a line; underscores at a word's edges only, so `snake_case` stays as written), quotes (`> `), lists (`- `, `* `,
   numbered, nested by indent), headings (`# `), fenced code and tables; a reply's quote shows the quoted text without
   its Markdown.
 - **Pictures** show the server's preview. A HEIF picture (HEIC, a phone camera's, `image/heic` or `image/heif`, at
