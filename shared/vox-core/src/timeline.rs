@@ -158,6 +158,14 @@ impl Timeline {
         Some(if seen >= newest_shown { newest } else { seen.min(newest) })
     }
 
+    /// Where the read marker goes when the person marks the conversation unread from message `id` (Mark Unread from
+    /// Here): the message the timeline holds before it, or the id just below it when none is loaded before it (Talk
+    /// counts what comes after the marker by id, and takes any id up to the newest). `None` for a message it does not
+    /// hold.
+    pub fn marker_before(&self, id: i64) -> Option<i64> {
+        self.messages.contains_key(&id).then(|| self.messages.range(..id).next_back().map_or(id - 1, |(before, _)| *before))
+    }
+
     /// How many messages after `after` someone else wrote: what the person has not seen yet. One's own messages and
     /// system messages do not count.
     pub fn unread_after(&self, after: i64, own_user: &str) -> usize {
@@ -371,19 +379,54 @@ pub fn count_unread<'a>(messages: impl IntoIterator<Item = &'a Message>, after: 
     messages.into_iter().filter(|message| message.id > after && message.actor_id != own_user && !message.is_system()).count()
 }
 
-/// What the person has seen of a conversation, and what the server was told (PRINCIPLES.md, 2): the marker only
-/// moves forward, and only as far as the person has looked. The app says what came into view ([`ReadMarker::see`]);
-/// the marker to send is what was seen and not yet confirmed.
+/// Whether Mark Unread from Here is offered on a message: one someone else wrote, not deleted. One's own messages
+/// never count as unread in the app, so the "New Messages" line, which goes before the first message from someone
+/// else, could not stand on one; a system message or a deleted one is not counted by Talk either.
+pub fn offers_unread_from_here(message: &Message, own_user: &str) -> bool {
+    message.actor_id != own_user && !message.is_system() && !message.is_deleted()
+}
+
+/// What the person has seen of a conversation, and what the server was told (PRINCIPLES.md, 2): the marker moves
+/// forward only as far as the person has looked. The app says what came into view ([`ReadMarker::see`]); the marker
+/// to send is what was seen and not yet confirmed.
+///
+/// The person may put it back themselves (Mark Unread from Here, [`ReadMarker::hold`]). Then it is held where they
+/// put it, as Slack holds it: what is on screen, and what arrives and is seen, does not read the conversation again
+/// until the person leaves it and comes back (a new `ReadMarker`, or [`ReadMarker::release`] where the view stays), or
+/// writes in it. Jumping to the newest does not release it either: it is a scroll like any other.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct ReadMarker {
     seen: i64,
     confirmed: i64,
+    held: bool,
 }
 
 impl ReadMarker {
     /// Starting from the server's read marker for the account.
     pub fn new(server: i64) -> Self {
-        Self { seen: server, confirmed: server }
+        Self { seen: server, confirmed: server, held: false }
+    }
+
+    /// The person marked the conversation unread from a message: nothing is sent until [`ReadMarker::release`]. The
+    /// marker the server had, for Undo.
+    pub fn hold(&mut self) -> i64 {
+        self.held = true;
+        self.confirmed
+    }
+
+    /// The server took the marker the person put back, behind what was seen.
+    pub fn moved_back(&mut self, id: i64) {
+        self.confirmed = id;
+    }
+
+    /// The person left the conversation and came back, wrote in it, or took Mark Unread from Here back: what they
+    /// see reads it again.
+    pub fn release(&mut self) {
+        self.held = false;
+    }
+
+    pub fn is_held(&self) -> bool {
+        self.held
     }
 
     /// The newest message the person has seen; whether that moved the marker.
@@ -400,9 +443,9 @@ impl ReadMarker {
         self.seen
     }
 
-    /// What to send: the newest seen, while the server has an older marker.
+    /// What to send: the newest seen, while the server has an older marker and the person has not held it back.
     pub fn to_send(&self) -> Option<i64> {
-        (self.seen > self.confirmed).then_some(self.seen)
+        (!self.held && self.seen > self.confirmed).then_some(self.seen)
     }
 
     /// The server took a marker (it may be past what was seen: messages the timeline does not show).
@@ -544,6 +587,50 @@ pub(crate) mod tests {
         marker.see(14);
         marker.confirmed(16);
         assert_eq!((marker.seen(), marker.to_send()), (16, None));
+    }
+
+    #[test]
+    fn marked_unread_from_a_message_stays_unread_until_released() {
+        let mut marker = ReadMarker::new(10);
+        marker.see(40);
+        marker.confirmed(40);
+        marker.see(45);
+        // Mark Unread from Here on 25: the server had 40, and takes 20, the message before 25. The answer to the
+        // marker sent before it (45) comes first, and does not release it.
+        assert_eq!(marker.hold(), 40);
+        marker.confirmed(45);
+        marker.moved_back(20);
+        assert!(marker.is_held());
+        // What is on screen, a scroll, new messages seen, a jump to the newest: nothing goes.
+        marker.see(40);
+        marker.see(55);
+        assert_eq!(marker.to_send(), None);
+        // Coming back (or writing, or Undo): what was seen is read.
+        marker.release();
+        assert_eq!(marker.to_send(), Some(55));
+        // Leaving makes a new marker from the server's, which holds nothing.
+        assert!(!ReadMarker::new(20).is_held());
+    }
+
+    #[test]
+    fn unread_from_here_goes_before_the_chosen_message() {
+        let mut timeline = Timeline::new();
+        let mut theirs = message(30, "c");
+        theirs.actor_id = "bob".into();
+        timeline.apply_new(page(vec![message(10, "a"), message(20, "b"), theirs.clone()], None));
+        assert_eq!(timeline.marker_before(30), Some(20));
+        // The oldest loaded: the id below it, as Talk counts by id.
+        assert_eq!(timeline.marker_before(10), Some(9));
+        assert_eq!(timeline.marker_before(25), None);
+        // Offered on others' messages only, not deleted ones or system messages.
+        assert!(offers_unread_from_here(&theirs, "alice"));
+        assert!(!offers_unread_from_here(&message(20, "b"), "alice"));
+        let mut deleted = theirs.clone();
+        deleted.message_type = talk_api::chat::MessageType::CommentDeleted;
+        assert!(!offers_unread_from_here(&deleted, "alice"));
+        let mut joined = system(40, "user_added", None);
+        joined.actor_id = "bob".into();
+        assert!(!offers_unread_from_here(&joined, "alice"));
     }
 
     #[test]

@@ -930,6 +930,18 @@ impl Window {
         self.toasts.add_toast(adw::Toast::new(text));
     }
 
+    /// A toast with Undo, for an action the person may take back at once.
+    pub fn toast_with_undo(self: &Rc<Self>, text: &str, undo: impl Fn(&Rc<Self>) + 'static) {
+        let toast = adw::Toast::builder().title(text).button_label("Undo").build();
+        let weak = Rc::downgrade(self);
+        toast.connect_button_clicked(move |_| {
+            if let Some(this) = weak.upgrade() {
+                undo(&this);
+            }
+        });
+        self.toasts.add_toast(toast);
+    }
+
     pub fn session(&self) -> Option<Session> {
         self.state.borrow().session.clone()
     }
@@ -1823,6 +1835,10 @@ impl Window {
         let Some(conversation) = self.state.borrow().list.get(token).cloned() else { return };
         if let Some((open, view)) = self.state.borrow().open.as_ref() {
             if open == token {
+                // Back to the list in a narrow window and in again: the person left and came back.
+                if self.split.is_collapsed() && !self.split.shows_content() {
+                    view.came_back();
+                }
                 self.split.set_show_content(true);
                 view.focus_composer();
                 return;
@@ -2108,6 +2124,41 @@ impl Window {
         if updated {
             self.render_list();
         }
+    }
+
+    /// Mark Unread from Here put the open view's read marker back: its row shows the server's count from there
+    /// (one's own messages after it included, as Talk counts them), and no notification comes for it. Without the
+    /// conversation in the answer (servers without `federation-v1`), the list is fetched again.
+    pub fn conversation_marked_unread(self: &Rc<Self>, token: &str, conversation: Option<Conversation>) {
+        self.forget_read_mark(token);
+        let Some(conversation) = conversation else {
+            self.refresh_fully();
+            return;
+        };
+        {
+            let mut state = self.state.borrow_mut();
+            state.notified.insert(token.to_string(), conversation.unread_messages);
+            state.list.upsert(conversation);
+        }
+        self.render_list();
+    }
+
+    /// Puts a conversation's read marker at `marker` (Undo after Mark Unread from Here, once its view has closed).
+    pub fn move_read_marker(self: &Rc<Self>, token: &str, marker: i64) {
+        let Some(session) = self.session() else { return };
+        let (client, token) = (session.client.clone(), token.to_string());
+        tasks::run(async move { client.mark_read(&token, marker).await }, glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |result| match result {
+                Ok(Some(conversation)) => {
+                    let token = conversation.token.clone();
+                    this.conversation_marked_unread(&token, Some(conversation));
+                }
+                Ok(None) => this.refresh_fully(),
+                Err(error) => this.toast(&error.to_string()),
+            }
+        ));
     }
 
     /// The person marked the conversation unread: its count is the server's again.

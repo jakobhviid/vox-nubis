@@ -52,7 +52,7 @@ and clearing the history), typing indicators, the pinned-message banner, the con
 conversations, one's status, search in a conversation, polls, the call window with GStreamer's microphone, speakers
 and camera, and preferences. Then breakout rooms (the moderators' dialog, the bar in a room, calls that follow the
 rooms) and New Conversation with a people picker. Then message bubbles, link cards and picture groups, the picture
-viewer, the "New Messages" line and folded system messages; the account and its status at the sidebar's foot,
+viewer, the "New Messages" line, Mark Unread from Here and folded system messages; the account and its status at the sidebar's foot,
 favourites and the conversation list's sort orders (Manual by dragging); search across all conversations
 (Ctrl+Shift+F) and the find bar (Ctrl+F); sounds, the keyboard shortcuts and their dialog, start at login; and drag
 and drop (below). Checked in the GNOME lab VM against the lab server, calls included.

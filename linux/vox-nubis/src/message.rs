@@ -1326,8 +1326,9 @@ fn selected_text(label: Option<&gtk::Label>) -> Option<String> {
 /// What a menu item does, given its target.
 type ActionRun = Box<dyn Fn(Option<&glib::Variant>)>;
 
-/// A message's menu (DESIGN.md, "Menus"): the quick reactions and More Reactions; Reply, Copy, Save; Edit, Pin,
-/// Remind Me, Open in Browser; Delete last. With `reactions_only`, the first section alone, for the hover button.
+/// A message's menu (DESIGN.md, "Menus"): the quick reactions and More Reactions; Reply; Copy and Open in Browser;
+/// Save; Edit and Pin; Mark Unread from Here and Remind Me; Delete last. With `reactions_only`, the first section
+/// alone, for the hover button.
 fn open_menu(view: &Rc<ConversationView>, anchor: &gtk::Widget, message: &Message, own: bool, label: Option<&gtk::Label>, at: Option<(f64, f64)>, reactions_only: bool) -> gtk::PopoverMenu {
     let actions = gio::SimpleActionGroup::new();
     let add = |name: &str, run: ActionRun, target: Option<&glib::VariantTy>| {
@@ -1424,13 +1425,28 @@ fn open_menu(view: &Rc<ConversationView>, anchor: &gtk::Widget, message: &Messag
                 }
             }), None);
         }
+        if manage.n_items() > 0 {
+            menu.append_section(None, &manage);
+        }
+
+        // For the person alone: coming back to the message later.
+        let later = gio::Menu::new();
+        if vox_core::timeline::offers_unread_from_here(message, view.own_user()) && view.session.talk().has("chat-read-marker") {
+            later.append(Some("Mark Unread from Here"), Some("message.unread-from-here"));
+            let weak = weak.clone();
+            add("unread-from-here", Box::new(move |_| {
+                if let Some(view) = weak.upgrade() {
+                    view.mark_unread_from(id);
+                }
+            }), None);
+        }
         // Reminders: Talk notifies the account about the message at the time chosen.
         if !deleted {
             let remind = gio::Menu::new();
             remind.append_item(&menus::item("In an Hour", "message.remind", Some(&"hour".to_variant())));
             remind.append_item(&menus::item("Tomorrow at 9:00", "message.remind", Some(&"tomorrow".to_variant())));
             remind.append_item(&menus::item("Next Week", "message.remind", Some(&"week".to_variant())));
-            manage.append_submenu(Some("Remind Me"), &remind);
+            later.append_submenu(Some("Remind Me"), &remind);
             let weak = weak.clone();
             add("remind", Box::new(move |parameter| {
                 let Some(view) = weak.upgrade() else { return };
@@ -1460,8 +1476,8 @@ fn open_menu(view: &Rc<ConversationView>, anchor: &gtk::Widget, message: &Messag
                 ));
             }), Some(glib::VariantTy::STRING));
         }
-        if manage.n_items() > 0 {
-            menu.append_section(None, &manage);
+        if later.n_items() > 0 {
+            menu.append_section(None, &later);
         }
 
         if own && !deleted {

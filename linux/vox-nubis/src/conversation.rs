@@ -37,6 +37,10 @@ pub enum Command {
     Pin { id: i64, pinned: bool },
     /// The person has seen the messages up to this one (PRINCIPLES.md, 2).
     MarkRead { up_to: i64 },
+    /// Mark Unread from Here: the read marker goes back to before this message.
+    MarkUnreadFrom { id: i64 },
+    /// Undo after Mark Unread from Here: the read marker goes back to where it was.
+    MoveReadMarker { to: i64 },
     Retry { reference_id: String },
     Discard { reference_id: String },
     Preview { id: i64 },
@@ -53,6 +57,11 @@ enum Update {
     Problem(String),
     /// The server took a read marker.
     Read { marker: i64 },
+    /// The server took the marker Mark Unread from Here put back, and has the conversation so after (with
+    /// `federation-v1`).
+    MarkedUnread { marker: i64, conversation: Option<Box<Conversation>> },
+    /// Mark Unread from Here failed (a problem says why): the view takes it back.
+    MarkUnreadFailed,
     /// The server refused the credential.
     SignedOut,
     /// An upload's progress: bytes sent of the whole.
@@ -164,9 +173,12 @@ pub struct ConversationView {
     typing_label: gtk::Label,
     /// Whether the timeline follows its foot.
     stuck: std::cell::Cell<bool>,
-    /// Catching up: the newest message read when the conversation was opened (the "New messages" line goes after
-    /// it), and whether the timeline was scrolled to that line yet.
+    /// Catching up: the newest message read when the conversation was opened, or before the one Mark Unread from
+    /// Here was chosen on (the "New messages" line goes after it), and whether the timeline was scrolled to that line
+    /// yet.
     unread: std::cell::Cell<(i64, bool)>,
+    /// After Mark Unread from Here, for Undo or a failure: the server's read marker and the line as they were.
+    unread_before: std::cell::Cell<Option<(i64, i64)>>,
     /// Back to the newest, shown while the person has scrolled up, with the number of unread messages below it.
     jump_down: gtk::Button,
     jump_revealer: gtk::Revealer,
@@ -295,6 +307,7 @@ impl ConversationView {
             }),
             stuck: std::cell::Cell::new(true),
             unread: std::cell::Cell::new((unread_from, false)),
+            unread_before: std::cell::Cell::new(None),
             jump_down: gtk::Button::builder().icon_name("go-down-symbolic").tooltip_text("Jump to the Newest").css_classes(["osd", "circular", "jump-down"]).build(),
             jump_revealer: gtk::Revealer::builder().transition_type(gtk::RevealerTransitionType::Crossfade).transition_duration(150).visible(false).build(),
             jump_badge: gtk::Label::builder().css_classes(["jump-badge", "numeric"]).halign(gtk::Align::Center).valign(gtk::Align::Start).visible(false).can_target(false).accessible_role(gtk::AccessibleRole::Presentation).build(),
@@ -416,6 +429,10 @@ impl ConversationView {
     }
 
     pub fn send(&self, command: Command) {
+        // Writing in the conversation reads it, after Mark Unread from Here too (`ReadMarker::release`).
+        if matches!(command, Command::SendText { .. } | Command::SendFile { .. }) {
+            self.release_read_hold();
+        }
         let _ = self.commands.send(command);
     }
 
@@ -433,6 +450,88 @@ impl ConversationView {
     /// The newest message read when the conversation was opened, while there were unread ones; 0 otherwise.
     pub fn unread_from(&self) -> i64 {
         self.unread.get().0
+    }
+
+    /// Mark Unread from Here (SPEC.md, "The read marker"): the "New Messages" line moves to the message at once, the
+    /// read marker goes back to the message before it, and what is on screen does not read it again until the person
+    /// leaves the conversation and comes back, or writes in it (`ReadMarker::hold`).
+    pub fn mark_unread_from(self: &Rc<Self>, id: i64) {
+        let mut read = self.read.get();
+        let marker = read.hold();
+        self.read.set(read);
+        let (line, _) = self.unread.get();
+        // Of an earlier one not yet answered or undone, the first is what Undo goes back to.
+        if self.unread_before.get().is_none() {
+            self.unread_before.set(Some((marker, line)));
+        }
+        // The line goes before the first message from someone else after this; the message is one.
+        self.unread.set((id - 1, true));
+        self.move_line();
+        self.send(Command::MarkUnreadFrom { id });
+    }
+
+    /// The server took the marker Mark Unread from Here put back: the conversation's row shows the server's count,
+    /// and a toast says so, with Undo.
+    fn marked_unread(self: &Rc<Self>, marker: i64, conversation: Option<Conversation>) {
+        let mut read = self.read.get();
+        read.moved_back(marker);
+        self.read.set(read);
+        let Some(window) = self.window.upgrade() else { return };
+        window.conversation_marked_unread(&self.token, conversation);
+        let Some((before, _)) = self.unread_before.get() else { return };
+        let (weak, token) = (Rc::downgrade(self), self.token.clone());
+        window.toast_with_undo("Marked unread", move |window| match weak.upgrade().filter(|view| view.alive.load(Ordering::Relaxed)) {
+            Some(view) => view.undo_unread(),
+            // Closed since: the marker goes back without it.
+            None => window.move_read_marker(&token, before),
+        });
+    }
+
+    /// Undo after Mark Unread from Here, or its request failed: the line and the hold as they were, and (`undo`) the
+    /// read marker where the server had it.
+    fn take_back_unread(self: &Rc<Self>, undo: bool) {
+        let Some((marker, line)) = self.unread_before.take() else { return };
+        self.unread.set((line, true));
+        self.move_line();
+        self.release_read_hold();
+        if undo {
+            self.send(Command::MoveReadMarker { to: marker });
+        }
+        self.schedule_seen();
+    }
+
+    /// Draws the "New Messages" line where it goes, staying at the foot when the timeline was there (the rows
+    /// above grow by the line, and the message after it takes its author's name again).
+    fn move_line(self: &Rc<Self>) {
+        let stuck = self.stuck.get();
+        let count = self.redraw().len() as u32;
+        if stuck && count > 0 {
+            glib::idle_add_local_once(glib::clone!(
+                #[weak(rename_to = this)]
+                self,
+                move || this.scroll_rows(count - 1)
+            ));
+        }
+    }
+
+    fn undo_unread(self: &Rc<Self>) {
+        self.take_back_unread(true);
+    }
+
+    /// The person came back to the conversation, which stayed open (a phone-narrow window, back to the list and in
+    /// again): what they see reads it again.
+    pub fn came_back(self: &Rc<Self>) {
+        if self.read.get().is_held() {
+            self.release_read_hold();
+            self.schedule_seen();
+        }
+    }
+
+    fn release_read_hold(&self) {
+        let mut read = self.read.get();
+        read.release();
+        self.read.set(read);
+        self.unread_before.set(None);
     }
 
     pub fn is_moderator(&self) -> bool {
@@ -1051,6 +1150,8 @@ impl ConversationView {
                 }
                 self.show_typing();
             }
+            Update::MarkedUnread { marker, conversation } => self.marked_unread(marker, conversation.map(|conversation| *conversation)),
+            Update::MarkUnreadFailed => self.take_back_unread(false),
             Update::Read { marker } => {
                 let mut read = self.read.get();
                 read.confirmed(marker);
@@ -2620,6 +2721,29 @@ async fn run_commands(
                     let _ = updates.send(Update::Read { marker }).await;
                 }
                 Ok(())
+            }
+            Command::MarkUnreadFrom { id } => {
+                changed = false;
+                match chat.mark_unread_from(id).await {
+                    Ok(Some((marker, conversation))) => {
+                        let _ = updates.send(Update::MarkedUnread { marker, conversation: conversation.map(Box::new) }).await;
+                        Ok(())
+                    }
+                    failed => {
+                        let _ = updates.send(Update::MarkUnreadFailed).await;
+                        Err(failed.err().map_or_else(|| "The message is gone from the conversation".to_string(), |error| error.to_string()))
+                    }
+                }
+            }
+            Command::MoveReadMarker { to } => {
+                changed = false;
+                match chat.move_read_marker(to).await {
+                    Ok(_) => {
+                        let _ = updates.send(Update::Read { marker: to }).await;
+                        Ok(())
+                    }
+                    Err(error) => Err(error.to_string()),
+                }
             }
             Command::Retry { reference_id } => {
                 chat.timeline_mut().retry(&reference_id);

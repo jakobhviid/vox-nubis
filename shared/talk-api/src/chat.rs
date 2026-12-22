@@ -125,7 +125,9 @@ impl Client {
 
     /// Moves the read marker to `last_read` (capability `chat-read-marker`; without `chat-read-last`, it is
     /// required). Talk puts it on the newest shown message at or before it: hidden system messages (edits,
-    /// reactions, deletions) do not count. Answers the conversation as it is after, on servers with `federation-v1`.
+    /// reactions, deletions) do not count. Any id up to that is taken as given, behind where the marker was too (Mark
+    /// Unread from Here), and the unread count is the messages after it, one's own included. Answers the conversation
+    /// as it is after, on servers with `federation-v1`.
     pub async fn mark_read(&self, token: &str, last_read: i64) -> Result<Option<Conversation>> {
         let request = self
             .request(reqwest::Method::POST, &format!("{BASE}/chat/{token}/read"))?

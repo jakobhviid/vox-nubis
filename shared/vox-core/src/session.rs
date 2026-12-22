@@ -10,6 +10,7 @@ use crate::timeline::{Applied, OutgoingContent, OutgoingState, Timeline};
 use std::time::Duration;
 use talk_api::capabilities::TalkCapabilities;
 use talk_api::chat::{ChatPage, SendMessage};
+use talk_api::conversations::Conversation;
 use talk_api::files::{AttachTarget, AttachmentMeta};
 use talk_api::Client;
 
@@ -359,6 +360,20 @@ impl ChatSession {
         let Some(marker) = self.timeline.read_marker_for(seen) else { return Ok(None) };
         self.client.mark_read(&self.token, marker).await?;
         Ok(Some(marker))
+    }
+
+    /// Marks the conversation unread from message `id` (Mark Unread from Here): the read marker goes back to the
+    /// message before it ([`Timeline::marker_before`]), which Talk takes behind where it was. The marker sent and the
+    /// conversation as the server has it after (servers with `federation-v1`); `None` for a message not held.
+    pub async fn mark_unread_from(&mut self, id: i64) -> talk_api::Result<Option<(i64, Option<Conversation>)>> {
+        let Some(marker) = self.timeline.marker_before(id) else { return Ok(None) };
+        let conversation = self.client.mark_read(&self.token, marker).await?;
+        Ok(Some((marker, conversation)))
+    }
+
+    /// Puts the read marker at `marker` exactly, behind or ahead of where it is (Undo after Mark Unread from Here).
+    pub async fn move_read_marker(&mut self, marker: i64) -> talk_api::Result<Option<Conversation>> {
+        self.client.mark_read(&self.token, marker).await
     }
 
     /// The preview card for a message's link, resolving it on first ask. `None` for a message without one, or

@@ -73,8 +73,9 @@ half-screen window), the split view collapses to one page at a time, with the ba
   conversation's avatar (with the other person's status dot in a one-to-one), its name (bold while it has unread
   messages), the last message in one line
   (`vox_core::conversations::last_message_preview`: "You: ..." for one's own, "Name: ..." in a group, people
-  named without the `@` in system messages, a telephone before a call's events), the time, and the unread count as a badge, accented when one was mentioned. One's own messages are never unread,
-  and the open conversation's count follows what its timeline has shown. A screen reader reads a row as one line
+  named without the `@` in system messages, a telephone before a call's events), the time, and the unread count as a badge, accented when one was mentioned. One's own messages are never unread (except
+  after Mark Unread from Here, below, as Talk counts every message after the marker), and the open conversation's
+  count follows what its timeline has shown. A screen reader reads a row as one line
   (name, time, last message, "4 unread messages, mentioned", "A call is on"). The list changes in place when the
   server reports news: rows move and change without being rebuilt, so the selection, the keyboard's focus, the scroll
   position and an open row menu stay. Archived
@@ -133,7 +134,8 @@ half-screen window), the split view collapses to one page at a time, with the ba
   ("Thumbs up, 2, including you"). System messages are one quiet centred line; three or more in a row (a call's
   joins and leaves, people added) fold into one, the most telling of them (how a call ended, else the newest) with
   "N more", which shows the rest in place. Opened with unread messages, the timeline has a "New Messages" line in the
-  accent colour before the first one someone else wrote, and opens there. Scrolled up, a round button with a down
+  accent colour before the first one someone else wrote, and opens there; after Mark Unread from Here it moves to
+  that message at once. Scrolled up, a round button with a down
   arrow at the lower end of the column, inside its inset, jumps back to the newest: it fades in once the newest
   message is further below than the button is tall (so it never covers it), with the number of messages from others
   below that the person has not seen on it, in a small accent badge. One's own message's foot has its state: a clock
@@ -176,8 +178,11 @@ half-screen window), the split view collapses to one page at a time, with the ba
   the six the person used most in the loaded conversation and then Talk's usual ones (`vox_core::timeline::quick_reactions`),
   those already given shown pressed (choosing one again takes it back), and a final + for GTK's emoji chooser; then
   Reply; Copy Text (the selection if there is one, else the whole message), Copy Link to Message and Open in
-  Browser; Save As… for each file; Edit (one's own), Pin or Unpin (moderators) and Remind Me (In an Hour, Tomorrow
-  at 9:00, Next Week); and Delete… (one's own) last, which asks first, as it deletes for everyone. Forwarding is by
+  Browser; Save As… for each file; Edit (one's own) and Pin or Unpin (moderators); Mark Unread from Here (others'
+  messages) and Remind Me (In an Hour, Tomorrow at 9:00, Next Week), the two that are for the person alone; and
+  Delete… (one's own) last, which asks first, as it deletes for everyone. Mark Unread from Here moves the "New
+  Messages" line to the message, the conversation's row takes Talk's count from there, and a toast says "Marked
+  unread" with Undo, as GNOME's apps offer Undo in a toast for what can be taken back at once. Forwarding is by
   drag and drop (below).
 
 ### Menus

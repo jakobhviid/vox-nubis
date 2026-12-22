@@ -110,8 +110,9 @@ DESIGN.md, "The GNOME interface", has the look; this is the behaviour.
   Shift+F10, or More in the toolbar a message shows under the pointer): six quick reactions (those the person gave
   most in the loaded messages, then 👍 ❤️ 😂 😮 😢 🎉; one already given is taken back) and any other from the emoji
   chooser; Reply; Copy Text (the selection, else the whole text), Copy Link to Message and Open in Browser (the
-  conversation's link with `#message_<id>`); Save As… per file; Edit (one's own); Pin or Unpin (moderators); Remind Me
-  in an Hour, Tomorrow or Next Week (at 9:00, next week on Monday; Talk notifies the account then); and Delete… (one's
+  conversation's link with `#message_<id>`); Save As… per file; Edit (one's own); Pin or Unpin (moderators); Mark
+  Unread from Here (others' messages, where the server has `chat-read-marker`; "The read marker"); Remind Me in an
+  Hour, Tomorrow or Next Week (at 9:00, next week on Monday; Talk notifies the account then); and Delete… (one's
   own), which asks first. A click on a reaction chip adds or takes back that reaction. A click on a reply's quote
   scrolls to the quoted message where it is loaded, else says it is older. Messages Talk marks as Markdown show
   `**bold**`, `*italic*`, `~~struck~~` and `` `code` `` (marks within a line), quotes (`> `), lists (`- `, `* `,
@@ -333,7 +334,8 @@ What every app does with a conversation, as `vox-core` decides it. The apps' own
 ### The read marker
 
 History and waiting never move the read marker or mark notifications read. The app moves the marker as far as the
-person has seen (`vox_core::timeline::ReadMarker`), and only forward:
+person has seen (`vox_core::timeline::ReadMarker`), and only forward, unless the person puts it back (Mark Unread
+from Here, below):
 
 - Only while the window is the active one and the conversation shows. At the foot of the timeline every message is
   seen; scrolled up, the newest message whose row's foot is on screen (or whose row fills it).
@@ -346,9 +348,21 @@ person has seen (`vox_core::timeline::ReadMarker`), and only forward:
   one's own just sent (`Timeline::read_marker`), so one's own messages never count as unread. It goes half a second after it
   settles, one request for a scroll rather than one per row; a failed one is sent again with what is seen next.
 - Sending a message reads the whole conversation, as the timeline jumps to its foot.
+- **Mark Unread from Here,** in a message's menu, puts the marker on the message before it (the one the timeline
+  holds before it, or the id below it when it is the oldest loaded: `Timeline::marker_before`). The "New Messages"
+  line moves to the message at once, the conversation's row shows the count the server answers (with
+  `federation-v1`; else the list is fetched again), without a notification, and a toast says "Marked unread", with
+  Undo, which puts the marker back where the server had it. The message and those after it stay unread while they
+  are on screen: scrolling, jumping to the newest and new messages seen do not read the conversation again until the
+  person leaves it and comes back (another conversation opened and this one again, or, in a narrow window, back to
+  the list and in again), or writes in it (`ReadMarker::hold`). Coming back, the timeline opens at the line as for
+  any unread conversation. It is offered on others' messages only: the line goes before a message someone else
+  wrote, and one's own messages are not counted unread in the timeline. If the server refuses, the line and the
+  marker stay as they were, and the error is said.
 
 Talk puts the marker on the newest shown message at or before the one given, as hidden system messages (edits,
-reactions, deletions) do not count. Each time the server takes a marker, the conversation list's count for the open conversation is what the timeline
+reactions, deletions) do not count; any id up to that it takes as given, behind where the marker was too, and its
+unread count is the messages after the marker (one's own included, system messages not). Each time the server takes a marker, the conversation list's count for the open conversation is what the timeline
 still has unread after it (messages from others), until the server's list has taken the marker or has messages the
 timeline has not.
 

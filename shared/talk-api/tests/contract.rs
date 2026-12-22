@@ -183,6 +183,25 @@ async fn read_markers_and_mentions() {
 
 #[tokio::test]
 #[ignore]
+async fn the_read_marker_goes_back_where_it_is_put() {
+    let (alice, bob) = (client("alice"), client("bob"));
+    let token = env("NC_ROOM_GROUP");
+    let mut sent = Vec::new();
+    for text in ["Unread from here, one", "two", "three"] {
+        let message = SendMessage { message: text.into(), reference_id: Some(reference()), ..Default::default() };
+        sent.push(alice.send_message(&token, &message).await.unwrap().id);
+    }
+    bob.mark_read(&token, sent[2]).await.unwrap();
+    // Mark Unread from Here on the second: the marker goes behind it, and Talk counts what comes after it.
+    let after = bob.mark_read(&token, sent[0]).await.unwrap().expect("the conversation, with federation-v1");
+    assert_eq!((after.last_read_message, after.unread_messages), (sent[0], 2));
+    let listed = bob.conversation(&token).await.unwrap();
+    assert_eq!((listed.last_read_message, listed.unread_messages), (sent[0], 2));
+    bob.mark_read(&token, sent[2]).await.unwrap();
+}
+
+#[tokio::test]
+#[ignore]
 async fn a_file_is_attached_and_bob_can_open_it() {
     let (alice, bob) = (client("alice"), client("bob"));
     let token = env("NC_ROOM_GROUP");

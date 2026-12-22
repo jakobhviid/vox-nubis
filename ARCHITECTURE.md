@@ -170,6 +170,21 @@ messages on screen (SPEC.md, "The read marker"), so an open but unseen window, o
 messages arrive, does not swallow them (PRINCIPLES.md, 2). Talk puts the marker on the newest shown message at or before the
 one given: hidden system messages do not count (*verified*, Talk 25).
 
+**Mark Unread from Here holds the marker until the person leaves.** Talk takes a marker behind where it was and
+counts the messages after it (*verified*, Talk 25), so Mark Unread from Here is one `POST /chat/{token}/read`. The
+hard part is the timeline, which reads what is on screen: right after the request, the chosen message is still on
+screen and would be read again at once. So `ReadMarker::hold` keeps the marker where the person put it until they
+leave the conversation and come back, or write in it, as Slack does; Signal and Telegram mark only a whole
+conversation unread, and Slack is where people learnt marking from a message. Alternatives that lost: releasing it
+when new messages arrive and are seen, or on a jump to the newest, would read the conversation again while the person
+is still in it, which is what they asked not to happen; holding it until the next time the app starts would leave a
+conversation the person came back to and read counted unread. Writing releases it because writing reads a
+conversation anyway ("Sending a message reads the whole conversation"). It is offered on others' messages only: the
+timeline never counts one's own messages unread, so a line on one would sit at the next message from someone else,
+and the menu would say something the timeline does not show. The row's count is then the server's answer rather
+than the timeline's, as only the server knows what lies beyond the loaded messages; it counts one's own messages
+after the marker too.
+
 **Changes arrive as messages.** An edit, a deletion or a reaction is a system message (`message_edited`,
 `message_deleted`, `reaction`, `reaction_revoked`) whose `parent` is the changed message as it is now; the timeline
 replaces the message with it and does not show the system message. `history_cleared` drops everything before it and
