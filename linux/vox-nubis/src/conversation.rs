@@ -266,6 +266,8 @@ pub struct ConversationView {
     favorite: std::cell::OnceCell<gio::SimpleAction>,
     /// The menu's Archive and Unarchive, one enabled (and shown) as the conversation is (`update_conversation`).
     archiving: std::cell::OnceCell<(gio::SimpleAction, gio::SimpleAction)>,
+    /// The empty composer's hint, which names the conversation.
+    composer_hint: std::cell::OnceCell<gtk::Label>,
     /// A group's participants as last fetched, for the header's "4 people · 1 online": the line, when it was fetched,
     /// and the newest message that changed who is in it, to fetch again after the next one.
     participants: RefCell<Option<(String, std::time::Instant)>>,
@@ -393,6 +395,7 @@ impl ConversationView {
             details: std::cell::OnceCell::new(),
             favorite: std::cell::OnceCell::new(),
             archiving: std::cell::OnceCell::new(),
+            composer_hint: std::cell::OnceCell::new(),
             participants: RefCell::new(None),
             membership_seen: std::cell::Cell::new(0),
             header_narrow: std::cell::Cell::new(false),
@@ -889,6 +892,7 @@ impl ConversationView {
         ));
         // The placeholder is a label drawn over the text view, so the text view is named for screen readers itself.
         self.composer.update_property(&[gtk::accessible::Property::Label(&format!("Message {}", self.conversation.borrow().display_name))]);
+        let _ = self.composer_hint.set(placeholder.clone());
         let composer_scroll = gtk::ScrolledWindow::builder()
             .child(&self.composer)
             .hexpand(true)
@@ -1795,7 +1799,7 @@ impl ConversationView {
                     this.composer.buffer().set_text("");
                     this.clear_context();
                     this.save_draft();
-                    this.toast(&format!("Scheduled for {}", crate::util::short_time(at)));
+                    this.toast(&format!("Scheduled for {}", crate::util::date_and_time(at)));
                 }
                 // The text stays in the composer, so nothing typed is lost.
                 Err(error) => this.toast(&error.to_string()),
@@ -2253,6 +2257,13 @@ impl ConversationView {
     /// The open conversation changed on the server (the list's refresh): its name, status, call and pin.
     pub fn update_conversation(self: &Rc<Self>, conversation: Conversation) {
         self.title.set_title(&conversation.display_name);
+        if conversation.display_name != self.conversation.borrow().display_name {
+            let hint = format!("Message {}", conversation.display_name);
+            if let Some(label) = self.composer_hint.get() {
+                label.set_label(&hint);
+            }
+            self.composer.update_property(&[gtk::accessible::Property::Label(&hint)]);
+        }
         // A group's participants are fetched again when someone joined or left (a system message says so), or, at
         // a refresh while the window is in use, when the count is older than a few minutes, for who is online.
         let newest = conversation.last_message.as_ref().map_or(0, |message| message.id);

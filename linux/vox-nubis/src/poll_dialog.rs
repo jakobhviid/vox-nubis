@@ -37,6 +37,23 @@ fn load(state: &State) {
     ));
 }
 
+/// The poll fetched again, with why a change was refused under it.
+fn refused(state: &State, why: &str) {
+    let (client, token, poll_id, why) = (state.0.clone(), state.1.clone(), state.2, why.to_string());
+    tasks::run(async move { client.poll(&token, poll_id).await }, glib::clone!(
+        #[strong]
+        state,
+        move |result| {
+            if let Ok(poll) = result {
+                draw(&state, &poll);
+            } else {
+                clear(&state.5);
+            }
+            state.5.append(&gtk::Label::builder().label(&why).wrap(true).xalign(0.0).css_classes(["error"]).build());
+        }
+    ));
+}
+
 fn clear(column: &gtk::Box) {
     while let Some(child) = column.first_child() {
         column.remove(&child);
@@ -90,10 +107,15 @@ fn draw(state: &State, poll: &Poll) {
             state,
             move |_| {
                 let (client, token, poll_id) = (state.0.clone(), state.1.clone(), state.2);
+                // The ended poll from the server's answer at once; refused, why, the poll as it is.
                 tasks::run(async move { client.close_poll(&token, poll_id).await }, glib::clone!(
                     #[strong]
                     state,
-                    move |_| load(&state)
+                    move |result| match result {
+                        Ok(Some(poll)) => draw(&state, &poll),
+                        Ok(None) => load(&state),
+                        Err(error) => refused(&state, &format!("Cannot end the poll: {error}")),
+                    }
                 ));
             }
         ));
@@ -117,7 +139,7 @@ fn draw(state: &State, poll: &Poll) {
                     state,
                     move |result| match result {
                         Ok(poll) => draw(&state, &poll),
-                        Err(_) => load(&state),
+                        Err(error) => refused(&state, &format!("Cannot vote: {error}")),
                     }
                 ));
             }

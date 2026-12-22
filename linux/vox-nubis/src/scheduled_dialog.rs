@@ -156,7 +156,7 @@ fn edit(view: &Rc<ConversationView>, list: &gtk::ListBox, navigation: &adw::Navi
                 save,
                 move |result| match result {
                     Ok(changed) => {
-                        view.toast(&format!("Scheduled for {}", util::short_time(changed.send_at)));
+                        view.toast(&format!("Scheduled for {}", util::date_and_time(changed.send_at)));
                         navigation.pop();
                         load(&view, &list, &navigation);
                     }
