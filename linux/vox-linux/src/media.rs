@@ -541,8 +541,13 @@ pub fn screen_frames(share: &ScreenShare, width: u32, height: u32) -> Result<(Ru
     use std::os::fd::AsRawFd;
     let fd = share.fd.as_raw_fd();
     // The screen comes at its own size, and is scaled here: asked for the call's size, a compositor could crop it.
-    capture(Some(&format!("pipewiresrc fd={fd} path={} do-timestamp=true keepalive-time=1000", share.node)), None, None, width, height, false)
+    capture(Some(&format!("pipewiresrc fd={fd} path={} do-timestamp=true keepalive-time=1000 ! {SQUARE_PIXELS}", share.node)), None, None, width, height, false)
 }
+
+/// A screen's pixels are square. GNOME's screencast says 1/2147483647, which the scaler cannot work with (an integer
+/// overflow), so no picture came. The converter in front (passing the pictures through) keeps the setter out of the
+/// format pipewiresrc asks the compositor for: asked straight, it found no stream ("target not found").
+const SQUARE_PIXELS: &str = "videoconvert ! capssetter caps=\"video/x-raw,pixel-aspect-ratio=1/1\"";
 
 #[cfg(test)]
 mod tests {
@@ -595,6 +600,15 @@ mod tests {
         assert_eq!((frame.width, frame.height), (640, 360));
         assert_eq!(frame.data.len(), 640 * 360 * 3 / 2);
         assert!(!running.path().is_empty());
+    }
+
+    #[test]
+    fn a_screen_with_gnomes_pixel_shape_gives_pictures() {
+        // GNOME 50's screencast, as it came in the lab VM.
+        let gnome = format!("videotestsrc is-live=true ! video/x-raw,format=BGRx,width=1920,height=1080,pixel-aspect-ratio=1/2147483647 ! {SQUARE_PIXELS}");
+        let (_running, frames) = capture(Some(&gnome), None, None, 1280, 720, false).unwrap();
+        let frame = frames.recv_timeout(Duration::from_secs(5)).expect("a picture");
+        assert_eq!((frame.width, frame.height), (1280, 720));
     }
 
     #[test]
