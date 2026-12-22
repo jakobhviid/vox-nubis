@@ -2,7 +2,7 @@
 //! machine allow, without the person noticing which.
 //!
 //! 1. **A dmabuf texture:** a picture the GPU decoded (`vox_linux::video::DmabufFrame`) is handed to GTK as it is,
-//!    so it never comes back to the CPU. The hardware decoder is used only where GTK can import its format.
+//!    so it never comes back to the CPU, where GTK can import its format (`vox_linux::video::decoder_factory`).
 //! 2. **A YUV texture** (GTK 4.20 and newer): an I420 picture (libvpx's, or the camera's) goes to GTK as YUV, which
 //!    GTK converts to RGB on the GPU. GTK 4.18, the tarball's floor, has no YUV memory formats, so the two calls
 //!    this needs are looked up when the window runs rather than linked.
@@ -15,9 +15,8 @@ use gtk::glib::translate::ToGlibPtr;
 use gtk::prelude::*;
 use gtk::{gdk, glib};
 use std::sync::Arc;
-use vox_call::video::{DecoderFactory, I420Frame, NativePicture, Picture, VideoError, Vp8Decode};
-use vox_linux::probe::{Codec, Direction};
-use vox_linux::video::{DmabufFrame, Vp8HardwareDecoder};
+use vox_call::video::{DecoderFactory, I420Frame, Picture};
+use vox_linux::video::DmabufFrame;
 
 /// Which rung drew a picture.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -159,41 +158,17 @@ impl VideoDisplay {
     }
 }
 
-/// The window's side of choosing the VP8 decoder: the dmabuf formats GTK imports.
+/// The window's side of choosing the decoders: the dmabuf formats GTK imports.
 pub struct DecoderPlan {
     dmabuf_formats: Vec<(u32, u64)>,
     cpu_only: bool,
 }
 
 impl DecoderPlan {
-    /// The hardware VP8 decoder for received streams, where the probe found one handing over dmabufs that GTK can
-    /// import; `None` leaves decoding to libvpx.
-    pub fn factory(self) -> Option<DecoderFactory> {
-        if self.cpu_only {
-            return None;
-        }
-        let path = vox_linux::probe::probe().best(Codec::Vp8, Direction::Decode)?;
-        let format = vox_linux::video::drm_format_from_name(path.dmabuf.as_deref()?)?;
-        if !path.backend.is_hardware() || !self.dmabuf_formats.contains(&format) {
-            return None;
-        }
-        let element = path.element.clone();
-        let formats = self.dmabuf_formats;
-        Some(DecoderFactory::new(move || Vp8HardwareDecoder::new(&element, &formats).ok().map(|decoder| Box::new(HardwareVp8(decoder)) as Box<dyn Vp8Decode>)))
-    }
-}
-
-/// `vox_linux`'s hardware decoder as a call's VP8 decoder: its pictures stay dmabufs.
-struct HardwareVp8(Vp8HardwareDecoder);
-
-impl Vp8Decode for HardwareVp8 {
-    fn name(&self) -> &str {
-        self.0.element()
-    }
-
-    fn decode(&mut self, data: &[u8]) -> Result<Vec<Picture>, VideoError> {
-        let frames = self.0.decode(data).map_err(|error| VideoError::Codec(error.to_string()))?;
-        Ok(frames.into_iter().map(|frame| Picture::Native(NativePicture { width: frame.width, height: frame.height, inner: Arc::new(frame) })).collect())
+    /// The decoders for received streams, from the probe (it waits for it): the GPU's where they work, handing over
+    /// dmabufs where GTK imports their format.
+    pub fn factory(self) -> DecoderFactory {
+        vox_linux::video::decoder_factory(vox_linux::probe::probe(), Some(self.dmabuf_formats), self.cpu_only)
     }
 }
 
@@ -201,7 +176,8 @@ impl Vp8Decode for HardwareVp8 {
 mod tests {
     use super::*;
     use gtk::{graphene, gsk};
-    use vox_call::video::{Vp8Decoder, Vp8Encoder};
+    use vox_call::codecs::VideoCodec;
+    use vox_call::video::{VpxDecoder, VpxEncoder};
 
     /// Eight bars in limited-range BT.601: white, yellow, cyan, green, magenta, red, blue, black, as (Y, U, V), with
     /// the sRGB each should come out as.
@@ -271,9 +247,9 @@ mod tests {
         let Some(display) = gdk::Display::default() else { return };
         let video = VideoDisplay::new(&display);
         let (width, height) = (320, 240);
-        let mut encoder = Vp8Encoder::new(width, height, 4000, 30).unwrap();
+        let mut encoder = VpxEncoder::vp8(width, height, 4000, 30).unwrap();
         let keyframe = encoder.encode(&bars(width, height), true).unwrap().remove(0).data;
-        let decoded = Vp8Decoder::new().unwrap().decode(&keyframe).unwrap().remove(0);
+        let decoded = VpxDecoder::vp8().unwrap().decode(&keyframe).unwrap().remove(0);
         let cpu = VideoDisplay { yuv: None, ..VideoDisplay::new(&display) };
         let (texture, rung) = cpu.i420_texture(decoded.clone());
         assert_eq!(rung, Rung::CpuRgb);
@@ -285,11 +261,10 @@ mod tests {
             assert_close("a YUV texture", &drawn_bars(&display, &texture), &reference, 6);
             checked.push(rung);
         }
-        let Some(factory) = video.decoder_plan().factory() else {
+        let Some(mut decoder) = video.decoder_plan().factory().make(VideoCodec::Vp8, vox_call::codecs::Rung::Hardware) else {
             eprintln!("rungs checked: {checked:?}");
             return;
         };
-        let mut decoder = factory.make().expect("the hardware decoder");
         let pictures = decoder.decode(&keyframe).unwrap();
         let (texture, rung) = video.texture(pictures.into_iter().next().expect("a picture")).expect("a texture");
         assert_eq!(rung, Rung::Dmabuf);

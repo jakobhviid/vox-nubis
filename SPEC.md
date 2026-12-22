@@ -186,8 +186,11 @@ For the lab, `VOX_NUBIS_SERVER`, `VOX_NUBIS_LOGIN` and `VOX_NUBIS_APP_PASSWORD` 
 `VOX_NUBIS_MICROPHONE`, `VOX_NUBIS_SPEAKER` and `VOX_NUBIS_CAMERA` replace the devices with GStreamer elements
 (`audiotestsrc`, `fakesink`, `videotestsrc`). `VOX_NUBIS_VIDEO=software` leaves the GPU's video decoding and camera
 conversion out, and `VOX_NUBIS_VIDEO=cpu` also GTK's YUV textures, to check the lower rungs (ARCHITECTURE.md, "Video
-efficiency"); with `G_MESSAGES_DEBUG=vox-nubis` the window logs which it took. The About window's Troubleshooting
-section has the video paths this machine offers.
+efficiency"); with `G_MESSAGES_DEBUG=vox-nubis` the window logs which it took, and each call's codecs and each
+stream's encoder or decoder. `VOX_NUBIS_CODECS` (`vp9,vp8`, `av1`, `h264`) forces the video codecs offered for
+sending, software included, and `VOX_NUBIS_FAIL_HARDWARE_ENCODER=<seconds>` makes the GPU's encoders fail that long
+into a call, to check the fallback. The About window's Troubleshooting section has the video paths this machine
+offers, and the latest call's codecs.
 
 ## Chat (the shared core)
 
@@ -415,9 +418,15 @@ come (ROADMAP.md, M4).
 - **Audio:** 48 kHz mono Opus, 20 ms packets, with in-band error correction. Noise suppression is RNNoise unless the
   person chose Google's audio processing module, or turned it off (the platform's own processing, or none). Speaking is read from the level of what is sent:
   on after 100 ms at or above -45 dBFS, off after a second below -55 dBFS, and off at once when muted.
-- **Video:** VP8, 800 kbit/s, a keyframe at least every two seconds; a picture that cannot be decoded asks the
-  sender for a keyframe, at most once a second. The platform may decode received video itself, on the GPU; a
-  stream its decoder keeps failing on goes to libvpx, from the next keyframe.
+- **Video:** AV1, VP9 or H.264 where both sides have it and this machine encodes it on the GPU, else VP8 (libvpx),
+  which every Talk client has; each side sends the best codec it encodes that the other side takes, so the two
+  directions may differ. Through the HPB the call publishes VP8, as Talk's own clients do, and receives whatever
+  the others publish that it can decode (AV1, VP9, H.264, VP8). At most 800 kbit/s (1500 for a screen), less when
+  the other side reports loss or a lower estimate; a keyframe at least every two seconds and whenever another side
+  asks; a picture that cannot be decoded asks the sender for a keyframe, at most once a second, and nothing after a
+  lost frame is shown until it comes. An encoder that fails mid-call is replaced without a break: in a mesh by VP8,
+  through the HPB by the same codec in software. The platform may decode received video itself, on the GPU; a
+  stream its decoder keeps failing on goes to the software decoder, from the next keyframe.
 - **A lost connection** (the network changed) is restarted on itself, an ICE restart that keeps its media and its
   data channel: the side that offered it restarts 2.5 seconds after it is reported lost (5 seconds without a packet),
   or at once when it fails, and again after 8 seconds if that did not bring it back; after two restarts it is made

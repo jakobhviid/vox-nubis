@@ -155,17 +155,31 @@ where that works, YUV textures that GTK 4.20 and newer convert on the GPU, RGB w
 for what is sent and converted by `vapostproc` where it works, and noise suppression as a setting that can be
 turned off. Checked on an Arrow Lake workstation (the GPU's path) and in the GNOME VM (no GPU).
 
-Stage 2, open: codecs beyond VP8, chosen from the probe's table (AV1, then VP9, then H.264, then VP8, where both
-sides have it and we can encode it in hardware).
-- **VP9 and AV1 hardware encoding first,** as Fedora's drivers offer them and not H.264 (Intel's iHD and AMD's Mesa
-  both leave H.264 out on Fedora).
-- **H.264 in hardware** where the driver offers it.
-- **VP8 in software always kept,** Talk's baseline: every Talk client has it.
-- **Negotiation with Talk's web client** in a mesh, and with the HPB's Janus, whose allowed codecs are the server's
-  configuration (a codec the media server does not allow cannot be offered to it).
-- **Low-power encoders** (Intel's VDEnc, the `lp` elements) where offered.
+Stage 2 built (ARCHITECTURE.md, "Video efficiency"): AV1, VP9 and H.264 beside VP8, offered for sending only where
+this machine encodes them on the GPU (VP8 in libvpx always, last), received wherever it decodes them; the probe's
+encoder rows (profiles, largest size, dmabuf or VAMemory input, live bit rate, keyframes on request); GStreamer's
+encoders behind a factory in vox-call, with our own VP9 payloader; keyframes on PLI and FIR, the bit rate from REMB
+and loss; a failing encoder replaced mid-call (VP8 in a mesh, the same codec in software through the HPB); every
+codec decoded through the probe's best decoder into stage 1's drawing ladder; `VOX_NUBIS_CODECS` to force a list.
+Through the HPB the call publishes VP8 by default (Janus's and Talk's default) and asks for more only with the
+override; the lab's browser peer can ask too. Checked against Talk's web client and between two Vox Nubis, in a
+mesh and through the HPB, each codec forced in turn, on the Arrow Lake (AV1 and VP9 on the GPU) and in the lab
+without a GPU (VP8 sent, software decoding), with a faked GPU failure and with 5 to 20 % packet loss.
+
+Still open:
 - **The camera to the encoder without a copy:** dmabufs from the camera or `vapostproc` straight into a hardware
-  encoder, rather than I420 in memory.
+  encoder (which takes `DMABuf` and `VAMemory`), rather than I420 in memory through `videoconvert`.
+- **Publishing more than VP8 through the HPB by default,** once Talk's other clients decode AV1 or VP9 (a
+  publisher's one codec is what every subscriber gets, and Talk's mobile clients were not checked).
+- **H.264 in hardware:** written for (`vah264enc`, `vah264lpenc`, `nvh264enc`) but untested, as Fedora's drivers
+  leave H.264 out; OpenH264 sends only when forced.
+- **AMD and NVIDIA** (`va` through Mesa, `nvcodec`): the tuning for NVIDIA's encoders is a guess, and neither was
+  checked; nor were the low-power `lp` encoders, which the Arrow Lake does not offer for VP9 or AV1.
+- **SVC and simulcast:** one stream per codec; a receiver on a poor link lowers everyone's bit rate on that encoder.
+- **`svtav1enc`:** left out, as its low-delay mode hangs (ARCHITECTURE.md); worth trying again with a newer SVT-AV1.
+- **Pictures from Chromium's AV1 under heavy loss** arrive less smoothly than its VP8 or VP9 (about 60 to 90 % of
+  them at 10 % loss in the lab, none garbled): to look into.
+- **The Flatpak's encoders and decoders,** expected from the runtime and its extensions, not yet checked.
 
 Open on Intel's hybrid chips:
 - **Runtime-dispatched AVX2 and AVX-VNNI** for our own hot loops (nnnoiseless, the audio level).

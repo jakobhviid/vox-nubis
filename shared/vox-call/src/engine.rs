@@ -1,30 +1,46 @@
 //! The media engine: one WebRTC peer connection per [`PeerKey`], on webrtc-rs (ARCHITECTURE.md, "Calls").
 //!
-//! A link sends this client's Opus audio and VP8 video when it publishes, and receives whatever the other side
-//! sends, handed on as RTP packets for decoding. What a link notices arrives as [`LinkEvent`]s on two channels: ICE
+//! A link sends this client's Opus audio and video when it publishes, and receives whatever the other side sends,
+//! handed on as RTP packets for decoding. What a link notices arrives as [`LinkEvent`]s on two channels: ICE
 //! candidates and state changes on one, which the call's signaling task reads, and media on another, which a media
 //! task of its own decodes, so negotiation never holds back a frame.
+//!
+//! **Video codecs** (ARCHITECTURE.md, "Video efficiency"): each link is made with its list of codecs, best first
+//! ([`crate::codecs::CodecPlan`]), and offers them in that order; an answer keeps the order of the offer it answers.
+//! Once negotiated, a link sends the first codec of its list that both sides took ([`PeerLink::video_sending`]),
+//! packetized here, and can move to another of them without renegotiating when its encoder fails
+//! ([`PeerLink::give_up_video_codec`]). What the other side's receiver reports about it (keyframe requests, losses,
+//! the media server's bandwidth estimate) is read with each frame ([`PeerLink::take_video_feedback`]).
 //!
 //! A camera and microphone connection also carries the `status` data channel, on which participants tell their
 //! microphone, camera, speaking and name (Talk's web client). Each side opens one (the offerer before its offer, so
 //! the offer has a data section), and a link speaks on the first it has, its own or the other side's; what arrives
 //! on any data channel comes as [`LinkEvent::Status`].
 
+use crate::codecs::{video_formats, VideoCodec};
 use crate::controller::PeerKey;
 use bytes::Bytes;
+use rtc::interceptor::{Interceptor, Packet, Slot, StreamInfo, TaggedPacket};
 use rtc::media::Sample;
 use rtc::media_stream::MediaStreamTrack;
-use rtc::peer_connection::configuration::media_engine::{MediaEngine, MIME_TYPE_OPUS, MIME_TYPE_VP8};
+use rtc::peer_connection::configuration::media_engine::{MediaEngine, MIME_TYPE_OPUS};
 use rtc::peer_connection::configuration::RTCOfferOptions;
-use rtc::rtp_transceiver::rtp_sender::{RTCRtpCodec, RTCRtpCodecParameters, RTCRtpCodingParameters, RTCRtpEncodingParameters, RtpCodecKind};
+use rtc::rtcp::payload_feedbacks::full_intra_request::FullIntraRequest;
+use rtc::rtcp::payload_feedbacks::picture_loss_indication::PictureLossIndication;
+use rtc::rtcp::payload_feedbacks::receiver_estimated_maximum_bitrate::ReceiverEstimatedMaximumBitrate;
+use rtc::rtcp::receiver_report::ReceiverReport;
+use rtc::rtcp::sender_report::SenderReport;
+use rtc::rtp::packetizer::Payloader;
+use rtc::rtp_transceiver::rtp_sender::{RTCPFeedback, RTCRtpCodec, RTCRtpCodecParameters, RTCRtpCodingParameters, RTCRtpEncodingParameters, RtpCodecKind};
 use rtc::rtp_transceiver::{RTCRtpTransceiverDirection, RTCRtpTransceiverInit};
-use std::collections::VecDeque;
+use std::collections::{HashMap, VecDeque};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::Instant;
 use talk_api::signaling::{Candidate, IceServer, StatusMessage, STATUS_CHANNEL};
 use tokio::sync::{mpsc, Mutex};
 use webrtc::data_channel::{DataChannel, DataChannelEvent};
+use webrtc::media_stream::track_local::static_rtp::TrackLocalStaticRTP;
 use webrtc::media_stream::track_local::static_sample::TrackLocalStaticSample;
 use webrtc::media_stream::track_local::TrackLocal;
 use webrtc::media_stream::track_remote::{TrackRemote, TrackRemoteEvent};
@@ -38,7 +54,8 @@ use webrtc::rtp_transceiver::RtpSender;
 /// Opus as browsers offer it: 48 kHz, two channels in SDP (Opus's convention, even for mono), with in-band error
 /// correction.
 const OPUS_PAYLOAD_TYPE: u8 = 111;
-const VP8_PAYLOAD_TYPE: u8 = 96;
+/// The largest RTP packet sent: room for SRTP, TURN and VPN headers within a 1500-byte MTU.
+const RTP_MTU: usize = 1200;
 
 #[derive(Debug, thiserror::Error)]
 pub enum EngineError {
@@ -70,8 +87,9 @@ pub enum LinkEvent {
     State { key: PeerKey, link: u64, state: LinkState },
     /// An Opus packet from the other side.
     Audio { key: PeerKey, sequence: u16, payload: Bytes },
-    /// A video RTP packet from the other side, for [`crate::video::VideoReceiver`].
-    Video { key: PeerKey, packet: Box<rtc::rtp::Packet> },
+    /// A video RTP packet from the other side, for [`crate::video::VideoReceiver`]: of `codec`, by its payload
+    /// type, or of none this client takes.
+    Video { key: PeerKey, codec: Option<VideoCodec>, packet: Box<rtc::rtp::Packet> },
     /// A text message on a data channel (the `status` channel's [`StatusMessage`]s).
     Status { key: PeerKey, text: String },
 }
@@ -169,6 +187,8 @@ struct Handler {
     media: mpsc::UnboundedSender<LinkEvent>,
     /// The incoming video tracks, to ask their senders for keyframes.
     video_tracks: Arc<Mutex<Vec<Arc<dyn TrackRemote>>>>,
+    /// Each negotiated video payload type's codec.
+    video_formats: Arc<std::sync::Mutex<HashMap<u8, VideoCodec>>>,
     status: Arc<StatusChannel>,
 }
 
@@ -215,6 +235,7 @@ impl PeerConnectionEventHandler for Handler {
         }
         let key = self.key.clone();
         let events = self.media.clone();
+        let formats = self.video_formats.clone();
         tokio::spawn(async move {
             while let Some(event) = track.poll().await {
                 match event {
@@ -222,7 +243,8 @@ impl PeerConnectionEventHandler for Handler {
                         let sent = if kind == RtpCodecKind::Audio {
                             events.send(LinkEvent::Audio { key: key.clone(), sequence: packet.header.sequence_number, payload: packet.payload })
                         } else {
-                            events.send(LinkEvent::Video { key: key.clone(), packet: Box::new(packet) })
+                            let codec = formats.lock().ok().and_then(|formats| formats.get(&packet.header.payload_type).copied());
+                            events.send(LinkEvent::Video { key: key.clone(), codec, packet: Box::new(packet) })
                         };
                         if sent.is_err() {
                             break;
@@ -249,10 +271,125 @@ fn opus_codec() -> RTCRtpCodecParameters {
     }
 }
 
-fn vp8_codec() -> RTCRtpCodecParameters {
-    RTCRtpCodecParameters {
-        rtp_codec: RTCRtpCodec { mime_type: MIME_TYPE_VP8.to_owned(), clock_rate: 90_000, channels: 0, sdp_fmtp_line: String::new(), rtcp_feedback: vec![] },
-        payload_type: VP8_PAYLOAD_TYPE,
+/// What the other side's receiver said about the video a link sends, since it was last read.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct VideoFeedback {
+    /// It asked for a keyframe (a picture loss indication, or a full intra request).
+    pub keyframe: bool,
+    /// Its estimate of what it can take (REMB, which the media server sends), in kbit/s.
+    pub remb_kbps: Option<u32>,
+    /// The fraction of packets it lost, in its latest report.
+    pub loss: Option<f32>,
+}
+
+/// Reads the RTCP that arrives for the video a link sends (`ssrc`) into its [`VideoFeedback`], and passes every
+/// packet on unchanged to the interceptors that act on them (NACK, reports).
+struct FeedbackInterceptor {
+    ssrc: u32,
+    feedback: Arc<std::sync::Mutex<VideoFeedback>>,
+    reads: VecDeque<TaggedPacket>,
+    writes: VecDeque<TaggedPacket>,
+}
+
+impl FeedbackInterceptor {
+    fn read(&self, packets: &[Box<dyn rtc::rtcp::Packet>]) {
+        let Ok(mut feedback) = self.feedback.lock() else { return };
+        for packet in packets {
+            let packet = packet.as_any();
+            if let Some(pli) = packet.downcast_ref::<PictureLossIndication>() {
+                feedback.keyframe |= pli.media_ssrc == self.ssrc;
+            } else if let Some(fir) = packet.downcast_ref::<FullIntraRequest>() {
+                feedback.keyframe |= fir.fir.iter().any(|entry| entry.ssrc == self.ssrc);
+            } else if let Some(remb) = packet.downcast_ref::<ReceiverEstimatedMaximumBitrate>() {
+                // One estimate for the whole connection, whichever streams it names.
+                feedback.remb_kbps = Some((remb.bitrate / 1000.0) as u32);
+            } else {
+                let reports = match (packet.downcast_ref::<ReceiverReport>(), packet.downcast_ref::<SenderReport>()) {
+                    (Some(report), _) => &report.reports,
+                    (_, Some(report)) => &report.reports,
+                    _ => continue,
+                };
+                if let Some(report) = reports.iter().find(|report| report.ssrc == self.ssrc) {
+                    feedback.loss = Some(report.fraction_lost as f32 / 256.0);
+                }
+            }
+        }
+    }
+}
+
+impl rtc::sansio::Protocol<TaggedPacket, TaggedPacket, ()> for FeedbackInterceptor {
+    type Rout = TaggedPacket;
+    type Wout = TaggedPacket;
+    type Eout = ();
+    type Error = rtc::shared::error::Error;
+    type Time = Instant;
+
+    fn handle_read(&mut self, message: TaggedPacket) -> Result<(), Self::Error> {
+        if let Packet::Rtcp(packets) = &message.message.packet {
+            self.read(packets);
+        }
+        self.reads.push_back(message);
+        Ok(())
+    }
+
+    fn poll_read(&mut self) -> Option<Self::Rout> {
+        self.reads.pop_front()
+    }
+
+    fn handle_write(&mut self, message: TaggedPacket) -> Result<(), Self::Error> {
+        self.writes.push_back(message);
+        Ok(())
+    }
+
+    fn poll_write(&mut self) -> Option<Self::Wout> {
+        self.writes.pop_front()
+    }
+}
+
+impl Interceptor for FeedbackInterceptor {
+    fn bind_local_stream(&mut self, _: &StreamInfo) {}
+    fn unbind_local_stream(&mut self, _: &StreamInfo) {}
+    fn bind_remote_stream(&mut self, _: &StreamInfo) {}
+    fn unbind_remote_stream(&mut self, _: &StreamInfo) {}
+}
+
+/// The codec a link sends now, and whether it could move to another without renegotiating.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct VideoSending {
+    pub codec: VideoCodec,
+    pub can_switch: bool,
+}
+
+/// A link's outgoing video: its frames packetized here, in the codec negotiated.
+struct VideoOut {
+    track: Arc<TrackLocalStaticRTP>,
+    sender: Arc<dyn RtpSender>,
+    ssrc: u32,
+    codecs: Vec<VideoCodec>,
+    feedback: Arc<std::sync::Mutex<VideoFeedback>>,
+    state: Mutex<VideoOutState>,
+}
+
+struct VideoOutState {
+    /// The codecs negotiated for sending, in this link's order, with the payload type each goes under.
+    negotiated: Vec<(VideoCodec, u8)>,
+    /// Codecs given up in this call (their encoder failed).
+    given_up: Vec<VideoCodec>,
+    payloader: Option<(VideoCodec, Box<dyn Payloader>)>,
+    sequence: u16,
+    timestamp: u32,
+    last_frame: Option<Instant>,
+}
+
+impl VideoOutState {
+    fn current(&self) -> Option<(VideoCodec, u8)> {
+        self.negotiated.iter().copied().find(|(codec, _)| !self.given_up.contains(codec))
+    }
+
+    fn sending(&self) -> Option<VideoSending> {
+        let (codec, _) = self.current()?;
+        let others = self.negotiated.iter().filter(|(other, _)| *other != codec && !self.given_up.contains(other)).count();
+        Some(VideoSending { codec, can_switch: others > 0 })
     }
 }
 
@@ -265,8 +402,11 @@ pub struct PeerLink {
     id: u64,
     connection: Arc<dyn PeerConnection>,
     audio: Option<MediaSender>,
-    video: Option<MediaSender>,
+    video: Option<VideoOut>,
     video_tracks: Arc<Mutex<Vec<Arc<dyn TrackRemote>>>>,
+    video_formats: Arc<std::sync::Mutex<HashMap<u8, VideoCodec>>>,
+    /// The video codecs this link offers or takes, best first.
+    codecs: Vec<VideoCodec>,
     status: Arc<StatusChannel>,
     /// Whether this link carries the status channel (camera and microphone links; screens have none).
     carries_status: bool,
@@ -286,28 +426,36 @@ fn random_u32() -> u32 {
     u32::from_le_bytes(bytes)
 }
 
+fn media_track(key: &PeerKey, kind: RtpCodecKind, ssrc: u32, codec: RTCRtpCodec) -> MediaStreamTrack {
+    let label = format!("vox-nubis-{kind}");
+    MediaStreamTrack::new(
+        format!("vox-nubis-{}", key.session),
+        label.clone(),
+        label,
+        kind,
+        vec![RTCRtpEncodingParameters { rtp_coding_parameters: RTCRtpCodingParameters { ssrc: Some(ssrc), ..Default::default() }, codec, ..Default::default() }],
+    )
+}
+
 async fn add_sender(connection: &Arc<dyn PeerConnection>, key: &PeerKey, kind: RtpCodecKind, codec: RTCRtpCodecParameters) -> Result<MediaSender, EngineError> {
     let ssrc = random_u32();
-    let label = format!("vox-nubis-{kind}");
-    let track = Arc::new(
-        TrackLocalStaticSample::new(
-            Instant::now(),
-            MediaStreamTrack::new(
-                format!("vox-nubis-{}", key.session),
-                label.clone(),
-                label,
-                kind,
-                vec![RTCRtpEncodingParameters {
-                    rtp_coding_parameters: RTCRtpCodingParameters { ssrc: Some(ssrc), ..Default::default() },
-                    codec: codec.rtp_codec,
-                    ..Default::default()
-                }],
-            ),
-        )
-        .map_err(webrtc_error)?,
-    );
+    let track = Arc::new(TrackLocalStaticSample::new(Instant::now(), media_track(key, kind, ssrc, codec.rtp_codec)).map_err(webrtc_error)?);
     let sender = connection.add_track(Arc::clone(&track) as Arc<dyn TrackLocal>).await.map_err(webrtc_error)?;
     Ok(MediaSender { track, sender, ssrc, payload_type: Mutex::new(None) })
+}
+
+async fn add_video_sender(connection: &Arc<dyn PeerConnection>, key: &PeerKey, ssrc: u32, codecs: &[VideoCodec], feedback: Arc<std::sync::Mutex<VideoFeedback>>) -> Result<VideoOut, EngineError> {
+    let first = codecs.first().copied().unwrap_or(VideoCodec::Vp8);
+    let track = Arc::new(TrackLocalStaticRTP::new(media_track(key, RtpCodecKind::Video, ssrc, first.rtp_codec().rtp_codec)));
+    let sender = connection.add_track(Arc::clone(&track) as Arc<dyn TrackLocal>).await.map_err(webrtc_error)?;
+    let state = VideoOutState { negotiated: Vec::new(), given_up: Vec::new(), payloader: None, sequence: random_u32() as u16, timestamp: random_u32(), last_frame: None };
+    Ok(VideoOut { track, sender, ssrc, codecs: codecs.to_vec(), feedback, state: Mutex::new(state) })
+}
+
+/// The codec a negotiated format is, where it is one of `codecs`.
+fn negotiated_codec(parameters: &RTCRtpCodecParameters, codecs: &[VideoCodec]) -> Option<VideoCodec> {
+    let subtype = parameters.rtp_codec.mime_type.split('/').nth(1)?;
+    VideoCodec::from_format(subtype, &parameters.rtp_codec.sdp_fmtp_line).filter(|codec| codecs.contains(codec))
 }
 
 async fn receive_only(connection: &Arc<dyn PeerConnection>, kind: RtpCodecKind) -> Result<(), EngineError> {
@@ -333,21 +481,33 @@ impl MediaSender {
 
 impl PeerLink {
     /// Makes a link. `send_audio`, `send_video`: this client's microphone and camera go on it (the mesh, and the
-    /// media server's publisher connection). Without them, it only receives. Camera and microphone links (`key`'s
-    /// room type `video`) carry the status channel.
+    /// media server's publisher connection). Without them, it only receives. `codecs`: the video codecs it offers
+    /// or takes, best first (VP8 alone when empty). Camera and microphone links (`key`'s room type `video`) carry
+    /// the status channel.
     pub async fn new(
         key: PeerKey,
         config: &LinkConfig,
         send_audio: bool,
         send_video: bool,
+        codecs: &[VideoCodec],
         events: mpsc::UnboundedSender<LinkEvent>,
         media: mpsc::UnboundedSender<LinkEvent>,
     ) -> Result<Self, EngineError> {
+        let codecs = if codecs.is_empty() { vec![VideoCodec::Vp8] } else { codecs.to_vec() };
         let carries_status = key.room_type == talk_api::signaling::ROOM_VIDEO;
         let mut media_engine = MediaEngine::default();
         media_engine.register_codec(opus_codec(), RtpCodecKind::Audio).map_err(webrtc_error)?;
-        media_engine.register_codec(vp8_codec(), RtpCodecKind::Video).map_err(webrtc_error)?;
-        let registry = register_default_interceptors(Registry::new(), &mut media_engine).map_err(webrtc_error)?;
+        for codec in &codecs {
+            media_engine.register_codec(codec.rtp_codec(), RtpCodecKind::Video).map_err(webrtc_error)?;
+        }
+        // Keyframe requests as Janus asks for them, and its bandwidth estimate; NACK, PLI and transport-wide
+        // feedback come with the default interceptors.
+        media_engine.register_feedback(RTCPFeedback { typ: "ccm".into(), parameter: "fir".into() }, RtpCodecKind::Video);
+        media_engine.register_feedback(RTCPFeedback { typ: "goog-remb".into(), parameter: String::new() }, RtpCodecKind::Video);
+        let video_ssrc = random_u32();
+        let feedback = Arc::new(std::sync::Mutex::new(VideoFeedback::default()));
+        let interceptor = FeedbackInterceptor { ssrc: video_ssrc, feedback: feedback.clone(), reads: VecDeque::new(), writes: VecDeque::new() };
+        let registry = register_default_interceptors(Registry::new(), &mut media_engine).map_err(webrtc_error)?.with(Slot::from(14_000), interceptor);
         let ice_servers = config
             .ice_servers
             .iter()
@@ -362,9 +522,18 @@ impl PeerLink {
             builder = builder.with_ice_transport_policy(RTCIceTransportPolicy::Relay);
         }
         let video_tracks = Arc::new(Mutex::new(Vec::new()));
+        let video_formats = Arc::new(std::sync::Mutex::new(HashMap::new()));
         let status = Arc::new(StatusChannel::default());
         let id = NEXT_LINK.fetch_add(1, Ordering::Relaxed);
-        let handler = Arc::new(Handler { key: key.clone(), link: id, events: events.clone(), media, video_tracks: video_tracks.clone(), status: status.clone() });
+        let handler = Arc::new(Handler {
+            key: key.clone(),
+            link: id,
+            events: events.clone(),
+            media,
+            video_tracks: video_tracks.clone(),
+            video_formats: video_formats.clone(),
+            status: status.clone(),
+        });
         // An ICE restart follows a network change, so it binds new sockets and gathers its candidates anew: the
         // old ones may name an address that is gone, or a mapping the NAT dropped.
         let settings = SettingEngineBuilder::new().with_discard_local_candidates_during_ice_restart(true).build();
@@ -387,12 +556,70 @@ impl PeerLink {
             None
         };
         let video = if send_video {
-            Some(add_sender(&connection, &key, RtpCodecKind::Video, vp8_codec()).await?)
+            Some(add_video_sender(&connection, &key, video_ssrc, &codecs, feedback).await?)
         } else {
             receive_only(&connection, RtpCodecKind::Video).await?;
             None
         };
-        Ok(Self { key, id, connection, audio, video, video_tracks, status, carries_status, events })
+        Ok(Self { key, id, connection, audio, video, video_tracks, video_formats, codecs, status, carries_status, events })
+    }
+
+    /// The video codecs this link offers or takes, best first.
+    pub fn codecs(&self) -> &[VideoCodec] {
+        &self.codecs
+    }
+
+    /// Offers every codec of the link's list, in its order: adding the camera's track left only its first.
+    async fn offer_every_codec(&self) -> Result<(), EngineError> {
+        let Some(video) = &self.video else { return Ok(()) };
+        let preferences: Vec<RTCRtpCodecParameters> = self.codecs.iter().map(|codec| codec.rtp_codec()).collect();
+        for transceiver in self.connection.get_transceivers().await {
+            let Ok(Some(sender)) = transceiver.sender().await else { continue };
+            let Ok(parameters) = sender.get_parameters().await else { continue };
+            if parameters.encodings.iter().any(|encoding| encoding.rtp_coding_parameters.ssrc == Some(video.ssrc)) {
+                transceiver.set_codec_preferences(preferences.clone()).await.map_err(webrtc_error)?;
+            }
+        }
+        Ok(())
+    }
+
+    /// After a negotiation: which codecs each video payload type is, and which this link can send.
+    async fn negotiated(&self) {
+        let local = self.connection.local_description().await.map(|description| description.sdp).unwrap_or_default();
+        let remote = self.connection.remote_description().await.map(|description| description.sdp).unwrap_or_default();
+        let formats: HashMap<u8, VideoCodec> = video_formats(&local).into_iter().chain(video_formats(&remote)).filter_map(|format| Some((format.payload_type, format.codec?))).collect();
+        if let Ok(mut known) = self.video_formats.lock() {
+            *known = formats;
+        }
+        let Some(video) = &self.video else { return };
+        let Ok(parameters) = video.sender.get_parameters().await else { return };
+        let negotiated: Vec<(VideoCodec, u8)> = video
+            .codecs
+            .iter()
+            .filter_map(|codec| parameters.rtp_parameters.codecs.iter().find(|format| negotiated_codec(format, &[*codec]).is_some()).map(|format| (*codec, format.payload_type)))
+            .collect();
+        video.state.lock().await.negotiated = negotiated;
+    }
+
+    /// The codec this link sends its video in, once negotiated.
+    pub async fn video_sending(&self) -> Option<VideoSending> {
+        self.video.as_ref()?.state.lock().await.sending()
+    }
+
+    /// Gives `codec` up for this link's video (its encoder failed): it moves to the next codec both sides took,
+    /// without renegotiating. Returns the codec it sends now, if any.
+    pub async fn give_up_video_codec(&self, codec: VideoCodec) -> Option<VideoCodec> {
+        let video = self.video.as_ref()?;
+        let mut state = video.state.lock().await;
+        if !state.given_up.contains(&codec) {
+            state.given_up.push(codec);
+        }
+        state.current().map(|(codec, _)| codec)
+    }
+
+    /// What the other side said about this link's video since the last call.
+    pub fn take_video_feedback(&self) -> VideoFeedback {
+        self.video.as_ref().and_then(|video| video.feedback.lock().ok().map(|mut feedback| std::mem::take(&mut *feedback))).unwrap_or_default()
     }
 
     /// This link's number, unique in the process; its negotiation events carry it.
@@ -408,6 +635,7 @@ impl PeerLink {
             self.status.adopt(&channel).await;
             observe(channel, self.key.clone(), self.events.clone(), Some(self.status.clone()));
         }
+        self.offer_every_codec().await?;
         let offer = self.connection.create_offer(None).await.map_err(webrtc_error)?;
         let sdp = offer.sdp.clone();
         self.connection.set_local_description(offer).await.map_err(webrtc_error)?;
@@ -444,12 +672,15 @@ impl PeerLink {
             let adopted = self.status.adopt(&channel).await;
             observe(channel, self.key.clone(), self.events.clone(), adopted.then(|| self.status.clone()));
         }
+        self.negotiated().await;
         Ok(sdp)
     }
 
     pub async fn apply_answer(&self, sdp: &str) -> Result<(), EngineError> {
         let answer = RTCSessionDescription::answer(sdp.to_string()).map_err(webrtc_error)?;
-        self.connection.set_remote_description(answer).await.map_err(webrtc_error)
+        self.connection.set_remote_description(answer).await.map_err(webrtc_error)?;
+        self.negotiated().await;
+        Ok(())
     }
 
     pub async fn add_candidate(&self, candidate: &Candidate) -> Result<(), EngineError> {
@@ -480,12 +711,47 @@ impl PeerLink {
         self.video.is_some()
     }
 
-    /// Sends one encoded video frame; the packetizer splits it into RTP packets.
-    pub async fn send_video(&self, frame: &[u8], duration: std::time::Duration) -> Result<(), EngineError> {
-        match &self.video {
-            Some(video) => video.write(frame, duration).await,
-            None => Ok(()),
+    /// Sends one encoded video frame of `codec`, split into RTP packets, if that is the codec this link sends now
+    /// (returns whether it went). Before negotiation finished it is dropped.
+    pub async fn send_video(&self, codec: VideoCodec, frame: &[u8]) -> Result<bool, EngineError> {
+        let Some(video) = &self.video else { return Ok(false) };
+        let mut state = video.state.lock().await;
+        let Some((current, payload_type)) = state.current() else { return Ok(false) };
+        if current != codec {
+            return Ok(false);
         }
+        if state.payloader.as_ref().is_none_or(|(known, _)| *known != codec) {
+            state.payloader = Some((codec, codec.payloader()));
+        }
+        // The timestamp follows the frames' real times, in the 90 kHz video clock.
+        let now = Instant::now();
+        if let Some(last) = state.last_frame {
+            let ticks = (now.duration_since(last).as_micros() * 9 / 100).max(1) as u32;
+            state.timestamp = state.timestamp.wrapping_add(ticks);
+        }
+        state.last_frame = Some(now);
+        let payloads = match state.payloader.as_mut() {
+            Some((_, payloader)) => payloader.payload(RTP_MTU - 12, &Bytes::copy_from_slice(frame)).map_err(webrtc_error)?,
+            None => return Ok(false),
+        };
+        let count = payloads.len();
+        for (index, payload) in payloads.into_iter().enumerate() {
+            let header = rtc::rtp::header::Header {
+                version: 2,
+                marker: index + 1 == count,
+                payload_type,
+                sequence_number: state.sequence,
+                timestamp: state.timestamp,
+                ssrc: video.ssrc,
+                ..Default::default()
+            };
+            state.sequence = state.sequence.wrapping_add(1);
+            // Unbound (negotiation not done, or the connection closed): dropped.
+            if video.track.write_rtp(rtc::rtp::Packet { header, payload }).await.is_err() {
+                return Ok(false);
+            }
+        }
+        Ok(true)
     }
 
     /// Tells the other side something on the status channel; before the channel opens, it waits.
@@ -527,8 +793,8 @@ mod tests {
         let (offer_events, mut offer_rx) = mpsc::unbounded_channel();
         let (answer_events, mut answer_rx) = mpsc::unbounded_channel();
         let config = LinkConfig::default();
-        let offerer = PeerLink::new(PeerKey::video("answerer"), &config, true, false, offer_events.clone(), offer_events).await.unwrap();
-        let answerer = PeerLink::new(PeerKey::video("offerer"), &config, false, false, answer_events.clone(), answer_events).await.unwrap();
+        let offerer = PeerLink::new(PeerKey::video("answerer"), &config, true, false, &[], offer_events.clone(), offer_events).await.unwrap();
+        let answerer = PeerLink::new(PeerKey::video("offerer"), &config, false, false, &[], answer_events.clone(), answer_events).await.unwrap();
 
         let offer = offerer.create_offer().await.unwrap();
         assert!(offer.contains("opus/48000/2"));
@@ -584,8 +850,8 @@ mod tests {
         let (offer_events, mut offer_rx) = mpsc::unbounded_channel();
         let (answer_events, mut answer_rx) = mpsc::unbounded_channel();
         let config = LinkConfig::default();
-        let offerer = PeerLink::new(PeerKey::video("answerer"), &config, true, false, offer_events.clone(), offer_events).await.unwrap();
-        let answerer = PeerLink::new(PeerKey::video("offerer"), &config, false, false, answer_events.clone(), answer_events).await.unwrap();
+        let offerer = PeerLink::new(PeerKey::video("answerer"), &config, true, false, &[], offer_events.clone(), offer_events).await.unwrap();
+        let answerer = PeerLink::new(PeerKey::video("offerer"), &config, false, false, &[], answer_events.clone(), answer_events).await.unwrap();
         let first = offerer.create_offer().await.unwrap();
         let answer = answerer.accept_offer(&first).await.unwrap();
         offerer.apply_answer(&answer).await.unwrap();
@@ -642,8 +908,8 @@ mod tests {
         let (offer_events, mut offer_rx) = mpsc::unbounded_channel();
         let (answer_events, mut answer_rx) = mpsc::unbounded_channel();
         let config = LinkConfig::default();
-        let offerer = PeerLink::new(PeerKey::video("answerer"), &config, true, false, offer_events.clone(), offer_events).await.unwrap();
-        let answerer = PeerLink::new(PeerKey::video("offerer"), &config, false, false, answer_events.clone(), answer_events).await.unwrap();
+        let offerer = PeerLink::new(PeerKey::video("answerer"), &config, true, false, &[], offer_events.clone(), offer_events).await.unwrap();
+        let answerer = PeerLink::new(PeerKey::video("offerer"), &config, false, false, &[], answer_events.clone(), answer_events).await.unwrap();
         let offer = offerer.create_offer().await.unwrap();
         assert!(offer.contains("m=application"), "the offer has a data section");
         offerer.send_status(&StatusMessage::AudioOff).await;
@@ -679,27 +945,35 @@ mod tests {
         answerer.close().await;
     }
 
-    /// The same with the camera: VP8 frames go from one link to the other and decode.
+    /// The same with the camera, in each codec libvpx has: the offerer sends the first of its codecs the answerer
+    /// took, asks get answered with a keyframe, and when it gives VP9 up, it moves to VP8 without renegotiating and
+    /// the pictures go on.
     #[cfg(feature = "video")]
     #[tokio::test]
-    async fn two_links_carry_vp8_video() {
-        use crate::video::{I420Frame, VideoReceiver, Vp8Encoder};
+    async fn two_links_carry_video_and_move_to_vp8() {
+        use crate::video::{EncoderSettings, I420Frame, VideoReceiver, VpxEncoder};
         let (offer_events, mut offer_rx) = mpsc::unbounded_channel();
         let (answer_events, mut answer_rx) = mpsc::unbounded_channel();
         let config = LinkConfig::default();
-        let offerer = PeerLink::new(PeerKey::video("answerer"), &config, false, true, offer_events.clone(), offer_events).await.unwrap();
-        let answerer = PeerLink::new(PeerKey::video("offerer"), &config, false, false, answer_events.clone(), answer_events).await.unwrap();
+        let codecs = [VideoCodec::Vp9, VideoCodec::Vp8];
+        let offerer = PeerLink::new(PeerKey::video("answerer"), &config, false, true, &codecs, offer_events.clone(), offer_events).await.unwrap();
+        let answerer = PeerLink::new(PeerKey::video("offerer"), &config, false, false, &[VideoCodec::Vp8, VideoCodec::Av1, VideoCodec::Vp9], answer_events.clone(), answer_events).await.unwrap();
         let offer = offerer.create_offer().await.unwrap();
-        assert!(offer.contains("VP8/90000"));
+        let offered: Vec<Option<VideoCodec>> = video_formats(&offer).into_iter().map(|format| format.codec).filter(Option::is_some).collect();
+        assert_eq!(offered, vec![Some(VideoCodec::Vp9), Some(VideoCodec::Vp8)], "both, in the link's order");
+        assert!(offer.contains("goog-remb") && offer.contains("ccm fir"));
         let answer = answerer.accept_offer(&offer).await.unwrap();
         offerer.apply_answer(&answer).await.unwrap();
+        assert_eq!(offerer.video_sending().await, Some(VideoSending { codec: VideoCodec::Vp9, can_switch: true }));
 
-        let mut encoder = Vp8Encoder::new(320, 240, 600, 30).unwrap();
-        let mut receiver = VideoReceiver::new().unwrap();
-        let (mut connected, mut index, mut pictures) = (false, 0u32, Vec::new());
-        let deadline = tokio::time::Instant::now() + Duration::from_secs(20);
+        let settings = |codec| (codec, VpxEncoder::new(codec, &EncoderSettings { width: 320, height: 240, bitrate_kbps: 600, fps: 30 }).unwrap());
+        let mut encoder = settings(VideoCodec::Vp9);
+        let mut receivers: HashMap<VideoCodec, VideoReceiver> = HashMap::new();
+        let mut pictures: HashMap<VideoCodec, usize> = HashMap::new();
+        let (mut connected, mut index, mut asked, mut keyframe_asked) = (false, 0u32, false, false);
+        let deadline = tokio::time::Instant::now() + Duration::from_secs(30);
         let mut ticker = tokio::time::interval(Duration::from_millis(33));
-        while tokio::time::Instant::now() < deadline && pictures.len() < 20 {
+        while tokio::time::Instant::now() < deadline && pictures.get(&VideoCodec::Vp8).copied().unwrap_or(0) < 20 {
             tokio::select! {
                 Some(event) = offer_rx.recv() => match event {
                     LinkEvent::Candidate { candidate, .. } => answerer.add_candidate(&candidate).await.unwrap(),
@@ -708,21 +982,38 @@ mod tests {
                 },
                 Some(event) = answer_rx.recv() => match event {
                     LinkEvent::Candidate { candidate, .. } => offerer.add_candidate(&candidate).await.unwrap(),
-                    LinkEvent::Video { packet, .. } => pictures.extend(receiver.push(*packet)),
+                    LinkEvent::Video { codec: Some(codec), packet, .. } => {
+                        let receiver = receivers.entry(codec).or_insert_with(|| VideoReceiver::with_decoder(codec, None).unwrap());
+                        *pictures.entry(codec).or_default() += receiver.push(*packet).len();
+                    }
                     _ => {}
                 },
                 _ = ticker.tick() => if connected {
+                    let decoded = pictures.get(&VideoCodec::Vp9).copied().unwrap_or(0);
+                    if decoded >= 10 && !asked {
+                        asked = true;
+                        answerer.request_keyframe().await;
+                    }
+                    let feedback = offerer.take_video_feedback();
+                    keyframe_asked |= feedback.keyframe;
+                    if keyframe_asked && encoder.0 == VideoCodec::Vp9 && decoded >= 20 {
+                        assert_eq!(offerer.give_up_video_codec(VideoCodec::Vp9).await, Some(VideoCodec::Vp8));
+                        encoder = settings(VideoCodec::Vp8);
+                    }
                     let frame = I420Frame::test_pattern(320, 240, index);
-                    for encoded in encoder.encode(&frame, index % 30 == 0).unwrap() {
-                        offerer.send_video(&encoded.data, Duration::from_millis(33)).await.unwrap();
+                    let codec = offerer.video_sending().await.unwrap().codec;
+                    assert_eq!(codec, encoder.0);
+                    for encoded in encoder.1.encode(&frame, index == 0 || feedback.keyframe).unwrap() {
+                        offerer.send_video(codec, &encoded.data).await.unwrap();
                     }
                     index += 1;
                 },
             }
         }
         assert!(connected);
-        assert!(pictures.len() >= 20, "pictures decoded: {}", pictures.len());
-        assert_eq!((pictures[0].width(), pictures[0].height()), (320, 240));
+        assert!(keyframe_asked, "the picture loss indication arrived");
+        assert!(pictures.get(&VideoCodec::Vp9).copied().unwrap_or(0) >= 20, "VP9 pictures: {pictures:?}");
+        assert!(pictures.get(&VideoCodec::Vp8).copied().unwrap_or(0) >= 20, "VP8 pictures after moving: {pictures:?}");
         offerer.close().await;
         answerer.close().await;
     }

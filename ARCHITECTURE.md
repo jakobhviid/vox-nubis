@@ -40,7 +40,7 @@ the same Rust the Linux window does, so the two behave alike and a fix lands onc
 | `talk-api` | every platform | lib | The Nextcloud client: sign-in, Talk's OCS endpoints (conversations, chat, participants and the rest, "Chat"), files over WebDAV, Client Push's WebSocket ("Chat"), call signaling (internal) and the High Performance Backend's WebSocket ("Calls") |
 | `vox-core` | every platform | lib | The model the apps share: the account and sign-in flow, the conversation list and its order, the message timeline, drafts and the send queue (PRINCIPLES.md, 1), participants, breakout rooms, pins, threads, polls, notifications, when to fetch them (`updates`), statuses, the product's names and notice (`product`) |
 | `vox-call` | every platform | lib | Calls: the controller, the WebRTC engine (webrtc-rs), the audio pipeline (RNNoise or Google's audio processing module, Opus) and VP8 video ("Calls") |
-| `vox-linux` | Linux | lib | What Linux needs without a toolkit: the keyring, the files kept, media through GStreamer, the video probe and the GPU's VP8 decoding ("Linux", "Video efficiency") |
+| `vox-linux` | Linux | lib | What Linux needs without a toolkit: the keyring, the files kept, media through GStreamer, the video probe, and video's encoders and decoders on the GPU and in software ("Linux", "Video efficiency") |
 | `vox-nubis` | Linux (GNOME) | bin | The window, GTK 4 and libadwaita over `vox-core` |
 
 To come, as Verso has them: a bridge crate for the Mac (`vox-bridge`,
@@ -329,7 +329,8 @@ Talk calls are WebRTC. `talk_api::signaling` and `talk_api::hpb` speak Talk's si
 | `vox_call::controller` | Who connects to whom, as a pure state machine: mesh, or the HPB's media server |
 | `vox_call::engine` | One WebRTC peer connection per participant and kind (camera and microphone, or screen), on webrtc-rs |
 | `vox_call::audio` | The audio pipeline: processing, Opus, playback |
-| `vox_call::video` | VP8 encoding and decoding, and RTP's VP8 depacketizing (feature `video`, on by default) |
+| `vox_call::codecs` | The video codecs (AV1, VP9, H.264, VP8): which a call offers and sends, their SDP, RTP payloading and depacketizing |
+| `vox_call::video` | Encoding and decoding: libvpx's VP8 and VP9, the platform's encoders and decoders behind factories, a sender per stream (feature `video`, on by default) |
 | `vox_call::call` | The runtime: one task per call driving signaling, controller and engine; the app's microphone, speaker and camera calls go around it |
 
 **A call's order:** join the conversation (Talk answers a session id; on `409` the old session is taken over), fetch
@@ -457,11 +458,13 @@ participant's playback stream for the app to pull, mixed, every 10 ms. Only nego
   pure-Rust Opus encoder of comparable quality, and Talk's calls are Opus. 48 kHz mono, 20 ms packets, 32 kbit/s,
   in-band error correction; a lost packet is rebuilt from the next one's correction data, or concealed.
 - **VP8** from libvpx (the reference implementation, BSD, the system's library through `libvpx-native-sys`, whose
-  bindings follow libvpx's versions). VP8 is royalty-free and what Talk's web client and Janus use; H.264 was not
-  chosen, as OpenH264 built from source is not covered by Cisco's patent licence. Real time, constant bit rate
-  (800 kbit/s), error resilient, a keyframe at least every two seconds; a receiver asks for a keyframe (a picture
-  loss indication) while it has none, at most once a second. Received VP8 is decoded on the GPU where the platform
-  has a decoder that works ("Video efficiency").
+  bindings follow libvpx's versions), the baseline every Talk client has. VP8 is royalty-free and what Talk's web
+  client and Janus use. Real time, constant bit rate (at most 800 kbit/s, less when the other side says so), error
+  resilient, a keyframe at least every two seconds; a receiver asks for a keyframe (a picture loss indication) while
+  it has none, at most once a second. **AV1, VP9 and H.264** are used where both sides have them and this machine
+  encodes them in hardware, through the platform ("Video efficiency", "Codec choice"). H.264 is never built in: OpenH264
+  built from source is not covered by Cisco's patent licence, so it is only the system's (Fedora's comes from Cisco's
+  own build).
 - **Screen sharing** is a stream of its own (`roomType` `screen`), at 1500 kbit/s for text: in a mesh, a screen
   connection offered to each participant (and to each who joins while it lasts); with the HPB, a screen publisher to
   the media server and a `sendoffer` asking it to offer the screen to each participant. Stopping sends
@@ -500,9 +503,9 @@ A call's video costs the CPU four times over: decoding what arrives, turning it 
 scaling the camera, and encoding what is sent. Each of the first three is a ladder: the best path this machine
 really offers is decided at run time, each rung falls back to the next without the person noticing, and the rung
 taken is logged once per call (at info level, domain `vox-nubis`: `G_MESSAGES_DEBUG=vox-nubis`). The last rung of
-every ladder needs nothing but the CPU (libvpx, the CPU's conversion), so every machine has a working call.
-Encoding stays VP8 in libvpx, and which codecs are negotiated is unchanged: other codecs and hardware encoding are the next stage
-(ROADMAP.md, M4, "Video efficiency").
+every ladder needs nothing but the CPU (libvpx, the CPU's conversion), so every machine has a working call. The
+codec itself is chosen per call from the same table: a codec the GPU encodes costs the CPU almost nothing to send,
+and a newer one carries the same picture in fewer bits.
 
 **The capability probe** (`vox_linux::probe`, Linux) finds, per codec (VP8, VP9, AV1, H.264) and direction (decode,
 encode), the best path that works here. The candidates, best first:
@@ -514,26 +517,112 @@ encode), the best path that works here. The candidates, best first:
 
 An element can be installed and still fail (no render node, a driver without that profile, a context the driver
 refuses), so each candidate is tried on one frame: a decoder decodes a tiny keyframe of its codec kept in the code
-(128x96, black), an encoder encodes a test picture. Nothing is chosen by CPU model or vendor: the same chip offers
+(128x96, black); an encoder encodes twenty test pictures as a call would (`vox_linux::encoder::GstEncoder`) and must
+make a keyframe first and another when asked, with frames enough after it to show an encoder that goes wrong
+there. An H.264 encoder must also offer the constrained baseline profile. Nothing is chosen by CPU model or vendor: the same chip offers
 different codecs on different distributions. The probe runs once per process, on a thread of its own as the window
 starts (well under a second); its table is logged and shown in the About window's debugging information. A decoder
 that works also says what it hands over: dmabufs in a DRM format (`NV12:0x0100000000000009`, Intel's tile 4), or
-system memory. `VOX_NUBIS_VIDEO=software` leaves the hardware out of the probe, to check the software rungs on a
-machine that has hardware; `VOX_NUBIS_VIDEO=cpu` also leaves out GTK's YUV textures, so every picture takes the last drawing rung. The first
-stage uses only VP8's decode row and the camera's converter; the rest is for the next stage, which picks codecs
-from it (AV1, then VP9, then H.264, then VP8, where both sides support it and we can encode it in hardware).
+system memory. An encoder that works also says what it takes (its pad templates: `VAMemory`, `DMABuf`, system
+memory), the largest picture, its profiles, and whether its bit rate changes while it runs. Each row also keeps the
+best software path beside a hardware one, the rung a failing GPU falls back to. `VOX_NUBIS_VIDEO=software` leaves
+the hardware out of the probe, to check the software rungs on a machine that has hardware; `VOX_NUBIS_VIDEO=cpu`
+also leaves out GTK's YUV textures, so every picture takes the last drawing rung.
+- **Not a candidate: `svtav1enc`.** In its low-delay constant bit rate mode (`pred-struct=1:rc=2`, what a call
+  needs) it stops after the first frame and hangs the pipeline's stop (SVT-AV1 3.x, GStreamer 1.28); its other modes
+  hold frames back. libaom's `av1enc` in its real-time mode takes its place.
 
-**Decoding received VP8:**
-1. **The GPU,** through the probe's VP8 decoder (`vavp8dec`), when it hands over dmabufs in a format GTK imports
-   (`gdk::Display::dmabuf_formats`). webrtc-rs still depacketizes RTP; each VP8 frame goes into an `appsrc` and its
-   picture comes out of an `appsink` as a dmabuf (`vox_linux::video::Vp8HardwareDecoder`). The platform plugs this
-   into the shared core through `vox_call::video::DecoderFactory`, and its pictures cross the core as
-   `Picture::Native`, opaque to it, so `vox-call` stays free of GStreamer. Decoding is synchronous (the frame in,
-   its picture waited for), so a failure is known at once: the stream waits for a keyframe and asks for one as with
-   libvpx, the pipeline is made again on the next keyframe, and after three failures libvpx takes the stream over.
-   A keyframe's size (in its first ten bytes) sets the decoder's caps, as GStreamer's VP8 decoders want them.
-2. **libvpx,** to I420 in memory. NVIDIA's decoders hand over CUDA or system memory rather than dmabufs,
-   so there VP8 stays in libvpx: decoding VP8 is cheap, and copying the picture back would cost what it saves.
+**Codec choice** (`vox_call::codecs::CodecPlan`, once per call, from the platform's factories): the order is AV1,
+VP9, H.264, VP8.
+- **Sent:** a codec is offered for sending only where this machine encodes it in hardware (and decodes it), and VP8,
+  in libvpx, always, last. **Never AV1 or VP9 in software for sending:** libvpx's VP9 costs about one and a half to
+  two times VP8's CPU for the same picture, and AV1 in software more, so on a machine without the hardware the
+  better codec would cost the battery what it saves the network (PRINCIPLES.md, 14). H.264 in software (OpenH264) is
+  not offered either. The codecs offered on a connection that sends are this list, so what such a connection
+  receives is one of them too.
+- **Received:** every codec this machine decodes: those it decodes in hardware first, then VP8, then those it
+  decodes in software (libvpx's VP9, dav1d's or libaom's AV1, OpenH264), so a sender that follows the order sends what is
+  cheapest to receive. A connection that only receives (from someone in a mesh while the camera is off; each
+  subscriber connection of the HPB) offers this list.
+- **Published to the HPB:** VP8 alone by default (Talk's own default, below), the sent list with the override.
+- **`VOX_NUBIS_CODECS`** (`vp9,vp8`; `av1`, `h264`) forces the list for sending and publishing, software included,
+  for checks: each codec in turn, against the browser and against another Vox Nubis. VP8 stays last whatever it
+  says. The call's codecs show in the About window's debugging information ("The latest call's video").
+
+**How each side picks the codec it sends:** both sides list codecs best first, and each sends one the other listed.
+webrtc-rs keeps, after the first description, the codecs both sides listed, in the other side's order; Vox Nubis
+then sends the first of its own list that the other side listed (`codecs::send_codec`), the one this machine
+encodes best, since the other side decodes anything it listed. An offer from Vox Nubis lists its codecs with
+`set_codec_preferences` before `create_offer` (webrtc-rs narrows a transceiver to its track's codec otherwise).
+Chromium sends the first codec of the other side's description that it supports, so where Vox Nubis offers,
+Chromium sends Vox Nubis's best (AV1 on the Arrow Lake), and where Chromium offers, an answer keeps Chromium's order
+(VP8 first) and Chromium sends VP8 while Vox Nubis sends its best: each direction may differ, and each side decodes
+what it gets (*verified* with Talk's web client in Chromium 156: AV1 both ways in a mesh by default; with one codec
+forced, that codec from Vox Nubis and VP8 or the same codec back).
+Every exactly matching codec is negotiated on the first description, VP8 included, so moving a connection to VP8
+needs no new negotiation.
+
+**Through the HPB:** Janus forwards and never transcodes, so a publisher's one codec is what every subscriber gets.
+nextcloud-spreed-signaling has no codec setting of its own; a client asks for its stream's codecs in the publisher
+offer's message (`videocodec`, `audiocodec`, `vp9profile`, `h264profile`, `bitrate` beside `type: offer`, with the
+server's `offer-codecs` feature), and the server creates the stream's Janus room with them. Without them Janus uses
+its default, **VP8 alone** (Opus for audio): what a real server does, since Talk's web client asks for none. So by
+default Vox Nubis publishes VP8, as everyone else does, and every subscriber, Talk's web and mobile clients
+included, can receive it; a subscriber connection offers everything Vox Nubis decodes, and takes what the publisher
+sent. With `VOX_NUBIS_CODECS` it asks for its sent list (`videocodec=av1,vp8`), and Janus answers with the first it
+allows. The lab's browser peer can ask the same (`--codecs`), so the lab tests more than VP8; a real server stays at
+VP8.
+
+**Encoder ladder** (`vox_call::video::sender::VideoSource`, one for the camera and one for the screen): an encoder
+per codec in use, on the best rung, shared by every connection sending that codec; one no connection takes any more
+is dropped. A new encoder, a new size, a picture loss indication or a full intra request (`ccm fir`) from any
+connection on it, or a connection new to it, makes a keyframe.
+- **The platform's encoders** through `vox_call::video::EncoderFactory` (Linux: `vox_linux::encoder::GstEncoder`,
+  I420 into an `appsrc`, through `videoconvert`, the encoder and `av1parse` or `h264parse`, out of an `appsink`):
+  constant bit rate, no B-frames, one reference frame, a keyframe at least every two seconds, the fastest preset,
+  each frame handed over as it is done (zero frames of delay on `vaav1enc`, `vavp9enc`, `av1enc` and `openh264enc`).
+  A keyframe is asked for with GStreamer's force-key-unit event. RTP payloading is webrtc-rs's (AV1, H.264
+  packetization mode 1, VP8), and VP9 is our own non-flexible payloader (picture ids, the inter-picture bit, the
+  scalability structure on keyframes, RFC 9628), as webrtc-rs's marks every frame as independent and a receiver
+  could not tell a lost reference.
+- **`vavp9enc`'s two faults** (GStreamer 1.28, Intel's iHD driver): with golden frame groups of one it fails every
+  frame after a few seconds on a live stream, and after a keyframe forced mid-stream it fails from the eighth frame
+  on. It runs with its default groups, and is made anew for a keyframe (in a few milliseconds).
+- **Bit rate** (`sender::BitrateControl`, pure): the least of the ceiling (800 kbit/s for the camera, 1500 for a
+  screen), the lowest REMB of the connections on the encoder, and an estimate from their receiver reports' loss
+  (above 10 %: lowered by half the loss; below 2 %: raised by 8 %), never under 150 kbit/s. It changes the encoder
+  at most once a second and by 10 % or more, live where the encoder allows. An interceptor reads PLI, FIR, REMB and
+  report blocks for the call's video from the RTCP each connection receives.
+- **Falling back:** an encoder that fails (an error, nothing for 30 frames in a row, a GPU gone) is replaced at once.
+  In a mesh its connections move to the next codec they negotiated, VP8 at the latest, which needs no new
+  negotiation; a codec given up stays given up for the call. A publisher to the HPB cannot move (its one codec is
+  what the subscribers get), so it takes the software encoder of the same codec (libvpx's VP9, `av1enc`, OpenH264)
+  instead. Each failure is a warning in the call's log. `VOX_NUBIS_FAIL_HARDWARE_ENCODER=<seconds>` makes every
+  hardware encoder fail that long after the first hardware frame, to check it (*verified*: AV1 in a mesh moved to VP8,
+  through the HPB to `av1enc`, the picture going on each time).
+
+**Decoding received video** (`vox_linux::video::GstDecoder`, through `vox_call::video::DecoderFactory`), per codec:
+1. **The GPU to dmabufs,** through the probe's decoder (`vavp8dec`, `vavp9dec`, `vaav1dec`), when it hands over
+   dmabufs in a format GTK imports (`gdk::Display::dmabuf_formats`). webrtc-rs still depacketizes RTP; each frame
+   goes into an `appsrc` (through `vp9parse`, `av1parse` or `h264parse`) and its picture comes out of an `appsink`
+   as a dmabuf. Its pictures cross the core as `Picture::Native`, opaque to it, so `vox-call` stays free of
+   GStreamer. A VP8 keyframe's size (in its first ten bytes) sets the decoder's caps, as GStreamer's VP8 decoders
+   want them.
+2. **The GPU to memory,** for AV1 and H.264 where the dmabufs are not importable: their software decoders cost more
+   than the copy.
+3. **Software:** libvpx for VP8 and VP9, to I420 in memory; for AV1 dav1d (one frame of delay at most), else
+   libaom's `av1dec`; OpenH264 for H.264. NVIDIA's decoders hand over CUDA or system memory rather than dmabufs, so there VP8 and VP9 stay in
+   libvpx: decoding them is cheap, and copying the picture back would cost what it saves.
+
+Decoding is synchronous (the frame in, its picture waited for), so a failure is known at once: the stream waits for
+a keyframe and asks for one, and after three failures on the GPU the software rung takes the stream over. A frame
+after a lost one is never decoded (it would come out garbled): the stream waits for the next keyframe and asks for
+it. webrtc-rs's NACK interceptors retransmit lost packets first, so at 20 % loss every picture between two Vox Nubis
+still arrives with its colours (*verified* in the lab, each codec in software).
+
+**Logged:** the probe's table as the window starts; per call, the codecs offered ("offered: sending AV1, VP9, VP8;
+receiving ..."); per stream, once and on every change, its codec and its encoder or decoder and rung ("sending AV1
+to ... encoded by vaav1enc (hardware)").
 
 **Drawing a picture** (`vox-nubis`, `video.rs`), per picture:
 1. **A dmabuf texture** (`gdk::DmabufTexture`, GTK 4.14): a hardware-decoded picture goes to GTK as it is and never
@@ -571,8 +660,11 @@ no H.264 or HEVC, which Fedora's build of the driver leaves out (and Fedora's Me
 probe there: VP8, VP9 and AV1 decode on the GPU to dmabufs in `NV12:0x0100000000000009`, which GTK imports; VP9 and
 AV1 encode on the GPU (`vavp9enc`, `vaav1enc`; the plugin has no low-power VP9 or AV1 encoder for it); H.264 in
 OpenH264 where installed; `vapostproc` fails to open (`vaCreateContext` refused), so the camera converts on the CPU.
-So received VP8 is decoded by `vavp8dec` and drawn as dmabuf textures. The GNOME lab VM, with no GPU, is the
-no-hardware case: libvpx, YUV textures (its GTK is 4.22), the CPU's camera conversion.
+So the Arrow Lake sends AV1 (`vaav1enc`), then VP9 (`vavp9enc`), then VP8 (libvpx), receives VP8, VP9 and AV1 on
+the GPU as dmabuf textures and H.264 in OpenH264. The GNOME lab VM, with no GPU, is the no-hardware case: it sends
+VP8 alone (libvpx), decodes VP9 and AV1 in software (libaom's `av1dec`, as it has no dav1d) and no H.264 (no
+OpenH264), YUV textures (its GTK is 4.22), the CPU's camera conversion (*verified*: VP8 sent to Talk's web client,
+its AV1 received).
 
 **Expected elsewhere** (expected from what the drivers advertise, not checked here): Intel Core Ultra Series 3
 (Panther Lake, Xe3), Series 2 (Lunar Lake's Xe2, Arrow Lake) and Series 1 (Meteor Lake): AV1, VP9 and H.264 decode
@@ -585,9 +677,12 @@ Anything else: software.
 `libva-intel-media-driver`, Mesa's for AMD), GTK 4.14 for dmabuf textures and 4.20 for YUV ones. None is linked: the
 tarball and the casks depend on none, and a system without them takes the lower rungs. The window links
 `gstreamer-video` and `gstreamer-allocators` (GStreamer 1.24 for DMA_DRM caps; GStreamer's base plugins, already
-needed for the camera). **Flatpak impact:** none to the manifest. The GNOME runtime's GStreamer has the `va` plugin,
-`--device=dri` is already granted, and the drivers come from the runtime's extensions (Intel's in
-`org.freedesktop.Platform.VAAPI.Intel`, Mesa's in the GL extension); not yet checked in a Flatpak.
+needed for the camera). The software encoders and decoders beyond libvpx (libaom's `av1enc`, dav1d, OpenH264,
+GStreamer's libvpx elements) are optional too: a codec without them is neither offered for receiving nor used as
+a fallback. **Flatpak impact:** none to the manifest. The GNOME runtime's GStreamer has the `va` plugin and the
+parsers, `--device=dri` is already granted, and the drivers come from the runtime's extensions (Intel's in
+`org.freedesktop.Platform.VAAPI.Intel`, Mesa's in the GL extension), as does OpenH264
+(`org.freedesktop.Platform.openh264`); not yet checked in a Flatpak.
 
 ## Linux
 

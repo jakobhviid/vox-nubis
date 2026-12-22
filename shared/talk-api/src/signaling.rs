@@ -346,6 +346,10 @@ pub struct PeerMessage {
     pub broadcaster: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub payload: Option<serde_json::Value>,
+    /// On an offer to the HPB for this client's own stream: the video codecs the media server should take, best
+    /// first, comma-separated (`vp9,vp8`; its feature `offer-codecs`). Without it, the media server takes VP8 alone.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub videocodec: Option<String>,
 }
 
 /// An ICE candidate as signaling carries it.
@@ -473,6 +477,7 @@ impl PeerMessage {
             sid: sid.map(str::to_string),
             broadcaster: None,
             payload,
+            videocodec: None,
         }
     }
 
@@ -543,6 +548,7 @@ impl PeerMessage {
             sid: sid.map(str::to_string),
             broadcaster: broadcaster.map(str::to_string),
             payload: None,
+            videocodec: None,
         }
     }
 
@@ -594,6 +600,14 @@ mod tests {
         assert!(text.contains(r#""type":"offer""#) && text.contains(r#""roomType":"video""#) && !text.contains("from"));
         let read: PeerMessage = serde_json::from_str(&text).unwrap();
         assert_eq!(read.signal(), Signal::Offer { sdp: "v=0\r\n".into(), nick: Some("Alice".into()) });
+    }
+
+    #[test]
+    fn an_offer_to_the_media_server_asks_for_its_codecs_only_when_given() {
+        let plain = serde_json::to_string(&PeerMessage::offer("me", "1", ROOM_VIDEO, "v=0\r\n", "Alice")).unwrap();
+        assert!(!plain.contains("videocodec"));
+        let asking = PeerMessage { videocodec: Some("av1,vp8".into()), ..PeerMessage::offer("me", "1", ROOM_VIDEO, "v=0\r\n", "Alice") };
+        assert!(serde_json::to_string(&asking).unwrap().contains(r#""videocodec":"av1,vp8""#));
     }
 
     #[test]

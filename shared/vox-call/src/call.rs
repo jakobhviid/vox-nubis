@@ -21,8 +21,15 @@
 //! Media does not go through the call's task: the microphone and camera are encoded and written to the links
 //! directly, what arrives is decoded by a media task of its own (`run_media`), and the speakers read the decoded
 //! streams, so signaling work never delays a frame (PRINCIPLES.md, 4).
+//!
+//! **Video codecs** (ARCHITECTURE.md, "Video efficiency"): the call chooses its codecs once, from what the platform
+//! encodes and decodes ([`CodecPlan`]), and makes each link with the list for its kind: those it sends best first
+//! on a mesh link, VP8 alone (or the debug override's) on the media server's publisher, and everything it decodes
+//! on a link that only receives. Each source (camera, screen) has one encoder per codec in use
+//! ([`crate::video::sender`]).
 
 use crate::audio::{processor_for, CapturePipeline, PlaybackStream, Processing, FRAME};
+use crate::codecs::{CodecPlan, VideoCodec};
 use crate::controller::{Action, Controller, Mode, ParticipantState, PeerKey};
 use crate::engine::{LinkConfig, LinkEvent, LinkState, PeerLink};
 use std::collections::{HashMap, HashSet};
@@ -67,9 +74,15 @@ pub struct CallOptions {
     /// The person agreed to being recorded: sent with joining the call, where the conversation asks for it
     /// (`Conversation::needs_recording_consent`).
     pub recording_consent: bool,
-    /// The platform's VP8 decoder for received video, where it has one that works (else libvpx).
+    /// The platform's video decoders, where it has some that work (else libvpx's VP8 and VP9 alone).
     #[cfg(feature = "video")]
     pub video_decoder: Option<crate::video::DecoderFactory>,
+    /// The platform's video encoders, where it has some that work (else libvpx's VP8 alone).
+    #[cfg(feature = "video")]
+    pub video_encoders: Option<crate::video::EncoderFactory>,
+    /// The video codecs to offer instead of the ones chosen, in this order (the debug override
+    /// `VOX_NUBIS_CODECS`, [`crate::codecs::codecs_from_env`]); VP8 is kept last.
+    pub codecs: Option<Vec<VideoCodec>>,
 }
 
 impl Default for CallOptions {
@@ -86,6 +99,9 @@ impl Default for CallOptions {
             recording_consent: false,
             #[cfg(feature = "video")]
             video_decoder: None,
+            #[cfg(feature = "video")]
+            video_encoders: None,
+            codecs: None,
         }
     }
 }
@@ -111,10 +127,12 @@ pub enum CallEvent {
     /// A picture from a participant's camera or screen (feature `video`).
     #[cfg(feature = "video")]
     VideoFrame { key: PeerKey, frame: crate::video::Picture },
-    /// What decodes a received video stream (`libvpx`, or the platform's decoder): when it starts, and when libvpx
-    /// takes over from a platform's decoder that kept failing.
+    /// The codecs this call offers, chosen when it starts.
+    VideoCodecs(CodecPlan),
+    /// A video stream's codec, and what encodes it (`sending`) or decodes it (`libvpx`, or the platform's element,
+    /// in `hardware` or not): when it starts, and when either changes (a fallback).
     #[cfg(feature = "video")]
-    VideoDecoder { key: PeerKey, decoder: String },
+    VideoStream { key: PeerKey, sending: bool, codec: VideoCodec, coder: String, hardware: bool },
     /// Talk asks to move to another conversation's call (the HPB's `switchto`): breakout rooms started or
     /// stopped. The call goes on until the app leaves it; the app follows by leaving and joining `token`'s call.
     SwitchTo { token: String },
@@ -214,9 +232,12 @@ pub struct Call {
     stats: Arc<Mutex<CallStats>>,
     camera_off: Arc<std::sync::atomic::AtomicBool>,
     #[cfg(feature = "video")]
-    encoder: Arc<Mutex<Option<crate::video::Vp8Encoder>>>,
+    camera: Mutex<crate::video::sender::VideoSource>,
     #[cfg(feature = "video")]
-    screen_encoder: Arc<Mutex<Option<crate::video::Vp8Encoder>>>,
+    screen: Mutex<crate::video::sender::VideoSource>,
+    /// The codec and encoder last told for each link's video, so a stream is told once and again on a change.
+    #[cfg(feature = "video")]
+    told_sending: Mutex<HashMap<PeerKey, (u64, VideoCodec, String)>>,
     /// Each participant's speaking state from their level and how many quiet frames since they last spoke, for
     /// those who do not tell it.
     remote_speaking: Mutex<HashMap<String, (bool, u32)>>,
@@ -225,6 +246,12 @@ pub struct Call {
     /// This client's speaking, from the microphone's level.
     speaking: Arc<AtomicBool>,
 }
+
+/// The most the camera and the screen are sent at, kbit/s: the screen more, for its text.
+#[cfg(feature = "video")]
+const CAMERA_KBPS: u32 = 800;
+#[cfg(feature = "video")]
+const SCREEN_KBPS: u32 = 1500;
 
 /// A frame louder than this counts as speech for the remote speaking rings of those who do not tell it.
 const SPEAKING_DBFS: f32 = -45.0;
@@ -345,7 +372,13 @@ impl Call {
         let _ = events_tx.send(CallEvent::Recording { status: joined.conversation.call_recording });
 
         let link_config = LinkConfig { ice_servers: options.ice_servers.clone().unwrap_or_else(|| settings.ice_servers()), relay_only: options.relay_only };
+        #[cfg(feature = "video")]
+        let plan = CodecPlan::choose(&crate::video::encodable(options.video_encoders.as_ref()), &crate::video::decodable(options.video_decoder.as_ref()), options.codecs.as_deref());
+        #[cfg(not(feature = "video"))]
+        let plan = CodecPlan::default();
+        let _ = events_tx.send(CallEvent::VideoCodecs(plan.clone()));
         let driver = Driver {
+            plan,
             client,
             token: token.to_string(),
             transport,
@@ -398,9 +431,11 @@ impl Call {
                 tells_speaking,
                 speaking,
                 #[cfg(feature = "video")]
-                encoder: Arc::new(Mutex::new(None)),
+                camera: Mutex::new(crate::video::sender::VideoSource::new(CAMERA_KBPS, options.video_encoders.clone())),
                 #[cfg(feature = "video")]
-                screen_encoder: Arc::new(Mutex::new(None)),
+                screen: Mutex::new(crate::video::sender::VideoSource::new(SCREEN_KBPS, options.video_encoders.clone())),
+                #[cfg(feature = "video")]
+                told_sending: Mutex::new(HashMap::new()),
             },
             events_rx,
         ))
@@ -507,7 +542,7 @@ impl Call {
         if self.camera_off.load(std::sync::atomic::Ordering::Relaxed) {
             return Ok(());
         }
-        self.push_video(frame, talk_api::signaling::ROOM_VIDEO, &self.encoder, 800).await
+        self.push_video(frame, talk_api::signaling::ROOM_VIDEO, &self.camera).await
     }
 
     /// Starts or stops sharing the screen. The frames come through [`Call::push_screen`].
@@ -518,34 +553,57 @@ impl Call {
     /// One frame of the shared screen (I420); a separate stream from the camera, at a higher bit rate for text.
     #[cfg(feature = "video")]
     pub async fn push_screen(&self, frame: &crate::video::I420Frame) -> Result<(), CallError> {
-        self.push_video(frame, talk_api::signaling::ROOM_SCREEN, &self.screen_encoder, 1500).await
+        self.push_video(frame, talk_api::signaling::ROOM_SCREEN, &self.screen).await
     }
 
+    /// Encodes a frame of one source in each codec its links send, and sends it on them. An encoder that fails
+    /// moves its links to another codec, or gives way to software ([`crate::video::sender`]).
     #[cfg(feature = "video")]
-    async fn push_video(&self, frame: &crate::video::I420Frame, room_type: &str, encoder: &Mutex<Option<crate::video::Vp8Encoder>>, bitrate: u32) -> Result<(), CallError> {
-        let links: Vec<Arc<PeerLink>> = self.links.read().await.iter().filter(|(key, link)| key.wire_room_type() == room_type && link.sends_video()).map(|(_, link)| link.clone()).collect();
-        if links.is_empty() {
+    async fn push_video(&self, frame: &crate::video::I420Frame, room_type: &str, source: &Mutex<crate::video::sender::VideoSource>) -> Result<(), CallError> {
+        use crate::video::sender::LinkWant;
+        let links: Vec<(PeerKey, Arc<PeerLink>)> =
+            self.links.read().await.iter().filter(|(key, link)| key.wire_room_type() == room_type && link.sends_video()).map(|(key, link)| (key.clone(), link.clone())).collect();
+        let mut wants = Vec::new();
+        for (_, link) in &links {
+            if let Some(sending) = link.video_sending().await {
+                wants.push(LinkWant { link: link.id(), codec: sending.codec, feedback: link.take_video_feedback(), can_switch: sending.can_switch });
+            }
+        }
+        if wants.is_empty() {
             return Ok(());
         }
-        let encoded = {
-            let mut encoder = encoder.lock().await;
-            let fresh = encoder.is_none();
-            if fresh {
-                *encoder = Some(crate::video::Vp8Encoder::new(frame.width, frame.height, bitrate, 30).map_err(|error| CallError::Video(error.to_string()))?);
-            }
-            let encoder = encoder.as_mut().expect("made above");
-            match encoder.encode(frame, fresh) {
-                Ok(encoded) => encoded,
-                // The size changed: start again at the new size.
-                Err(_) => {
-                    *encoder = crate::video::Vp8Encoder::new(frame.width, frame.height, bitrate, 30).map_err(|error| CallError::Video(error.to_string()))?;
-                    encoder.encode(frame, true).map_err(|error| CallError::Video(error.to_string()))?
+        let mut source = source.lock().await;
+        let encoded = source.push(frame, &wants, Instant::now());
+        for (codec, error) in &encoded.errors {
+            let _ = self.events.send(CallEvent::Warning(format!("video: the {codec} encoder failed: {error}")));
+        }
+        for codec in &encoded.failed {
+            for (key, link) in &links {
+                if wants.iter().any(|want| want.link == link.id() && want.codec == *codec) {
+                    let now = link.give_up_video_codec(*codec).await;
+                    let now = now.map_or("nothing".to_string(), |now| now.to_string());
+                    let _ = self.events.send(CallEvent::Warning(format!("video: the {codec} encoder failed; {} ({}) gets {now}", key.session, key.room_type)));
                 }
             }
-        };
-        for frame in &encoded {
-            for link in &links {
-                let _ = link.send_video(&frame.data, Duration::from_millis(33)).await;
+        }
+        for (codec, frames) in &encoded.frames {
+            for frame in frames {
+                for (_, link) in &links {
+                    if wants.iter().any(|want| want.link == link.id() && want.codec == *codec) {
+                        let _ = link.send_video(*codec, &frame.data).await;
+                    }
+                }
+            }
+        }
+        let mut told = self.told_sending.lock().await;
+        told.retain(|key, _| links.iter().any(|(current, _)| current == key));
+        for (key, link) in &links {
+            let Some(want) = wants.iter().find(|want| want.link == link.id()) else { continue };
+            let Some((coder, hardware)) = source.encoder(want.codec) else { continue };
+            let now = (link.id(), want.codec, coder.to_string());
+            if told.get(key) != Some(&now) {
+                let _ = self.events.send(CallEvent::VideoStream { key: key.clone(), sending: true, codec: want.codec, coder: coder.to_string(), hardware });
+                told.insert(key.clone(), now);
             }
         }
         Ok(())
@@ -590,6 +648,7 @@ impl Call {
 struct Driver {
     #[cfg(feature = "video")]
     video_decoder: Option<crate::video::DecoderFactory>,
+    plan: CodecPlan,
     client: Client,
     token: String,
     transport: Transport,
@@ -1179,11 +1238,14 @@ impl Driver {
                     } else {
                         (self.publishing && own, self.publishing_video && own)
                     };
-                    match PeerLink::new(key.clone(), &self.link_config, audio, video, link_tx.clone(), self.media_tx.clone().unwrap_or_else(|| link_tx.clone())).await {
+                    let codecs = self.link_codecs(video);
+                    match PeerLink::new(key.clone(), &self.link_config, audio, video, &codecs, link_tx.clone(), self.media_tx.clone().unwrap_or_else(|| link_tx.clone())).await {
                         Ok(link) => match link.create_offer().await {
                             Ok(sdp) => {
                                 self.links.write().await.insert(key.clone(), Arc::new(link));
-                                self.send(&PeerMessage::offer(&key.session, &sid, key.wire_room_type(), &sdp, &self.nick)).await;
+                                let mut offer = PeerMessage::offer(&key.session, &sid, key.wire_room_type(), &sdp, &self.nick);
+                                offer.videocodec = self.publisher_codecs(video);
+                                self.send(&offer).await;
                             }
                             Err(error) => self.warn(&key, error),
                         },
@@ -1249,7 +1311,8 @@ impl Driver {
     async fn accept_offer(&mut self, key: PeerKey, sid: String, sdp: String, link_tx: &mpsc::UnboundedSender<LinkEvent>) {
         let own = self.controller.mode() == Mode::Mesh && key.room_type == talk_api::signaling::ROOM_VIDEO;
         let (audio, video) = (self.publishing && own, self.publishing_video && own);
-        match PeerLink::new(key.clone(), &self.link_config, audio, video, link_tx.clone(), self.media_tx.clone().unwrap_or_else(|| link_tx.clone())).await {
+        let codecs = self.link_codecs(video);
+        match PeerLink::new(key.clone(), &self.link_config, audio, video, &codecs, link_tx.clone(), self.media_tx.clone().unwrap_or_else(|| link_tx.clone())).await {
             Ok(link) => match link.accept_offer(&sdp).await {
                 Ok(answer) => {
                     self.links.write().await.insert(key.clone(), Arc::new(link));
@@ -1259,6 +1322,24 @@ impl Driver {
             },
             Err(error) => self.warn(&key, error),
         }
+    }
+
+    /// The video codecs of a new link: those it sends best first on a link that sends (VP8 alone, or the override's,
+    /// on the media server's publisher), or every codec this client decodes on one that only receives.
+    fn link_codecs(&self, sends_video: bool) -> Vec<VideoCodec> {
+        match (sends_video, self.controller.mode()) {
+            (true, Mode::MediaServer) => self.plan.publish.clone(),
+            (true, Mode::Mesh) => self.plan.send.clone(),
+            (false, _) => self.plan.receive.clone(),
+        }
+    }
+
+    /// The codecs asked of the media server for this client's own stream (an offer's `videocodec`), where they are
+    /// other than its default, VP8 alone, and the HPB takes them.
+    fn publisher_codecs(&self, sends_video: bool) -> Option<String> {
+        let publisher = sends_video && self.controller.mode() == Mode::MediaServer;
+        let takes = self.hpb_session.as_ref().is_some_and(|session| session.has("offer-codecs"));
+        (publisher && takes && self.plan.publish != [VideoCodec::Vp8]).then(|| self.plan.publish.iter().map(|codec| codec.token()).collect::<Vec<_>>().join(","))
     }
 
     fn warn(&self, key: &PeerKey, error: impl std::fmt::Display) {
@@ -1304,15 +1385,28 @@ async fn run_media(
                 }
                 *stats.lock().await.audio_packets_received.entry(key.session).or_default() += 1;
             }
-            LinkEvent::Video { key, packet } => {
+            LinkEvent::Video { key, codec, packet } => {
                 *stats.lock().await.video_packets_received.entry(key.session.clone()).or_default() += 1;
                 #[cfg(feature = "video")]
                 {
+                    // A payload type of no codec this client takes: nothing to decode it with.
+                    let Some(codec) = codec else { continue };
+                    let told = |receiver: &crate::video::VideoReceiver| CallEvent::VideoStream {
+                        key: key.clone(),
+                        sending: false,
+                        codec,
+                        coder: receiver.decoder_name().to_string(),
+                        hardware: receiver.decoder_hardware(),
+                    };
+                    // The sender changed codec (its encoder failed): a receiver for the new one.
+                    if receivers.get(&key).is_some_and(|receiver| receiver.codec() != codec) {
+                        receivers.remove(&key);
+                    }
                     let receiver = match receivers.entry(key.clone()) {
                         std::collections::hash_map::Entry::Occupied(entry) => entry.into_mut(),
-                        std::collections::hash_map::Entry::Vacant(entry) => match crate::video::VideoReceiver::with_decoder(decoder.as_ref()) {
+                        std::collections::hash_map::Entry::Vacant(entry) => match crate::video::VideoReceiver::with_decoder(codec, decoder.as_ref()) {
                             Ok(receiver) => {
-                                let _ = events.send(CallEvent::VideoDecoder { key: key.clone(), decoder: receiver.decoder_name().to_string() });
+                                let _ = events.send(told(&receiver));
                                 entry.insert(receiver)
                             }
                             Err(_) => continue,
@@ -1323,7 +1417,7 @@ async fn run_media(
                         let _ = events.send(CallEvent::VideoFrame { key: key.clone(), frame });
                     }
                     if receiver.decoder_name() != before {
-                        let _ = events.send(CallEvent::VideoDecoder { key: key.clone(), decoder: receiver.decoder_name().to_string() });
+                        let _ = events.send(told(receiver));
                     }
                     if receiver.wants_keyframe() && keyframe_asked.get(&key).is_none_or(|asked| asked.elapsed() > Duration::from_secs(1)) {
                         keyframe_asked.insert(key.clone(), Instant::now());
@@ -1333,7 +1427,7 @@ async fn run_media(
                     }
                 }
                 #[cfg(not(feature = "video"))]
-                let _ = packet;
+                let _ = (codec, packet);
             }
             LinkEvent::State { key, state: LinkState::Closed, .. } => {
                 #[cfg(feature = "video")]

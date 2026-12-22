@@ -29,14 +29,18 @@ These are read to learn how Talk's API and signaling behave. Their licenses diff
 - **[Opus](https://opus-codec.org)** (BSD) through the [`opus`](https://crates.io/crates/opus) crate: calls' audio
   codec.
 - **[libvpx](https://chromium.googlesource.com/webm/libvpx)** (BSD) through
-  [`libvpx-native-sys`](https://github.com/kornelski/rust-vpx) (MPL-2.0): calls' VP8 video.
+  [`libvpx-native-sys`](https://github.com/kornelski/rust-vpx) (MPL-2.0): calls' VP8 video, and VP9 decoded and
+  encoded in software.
 - **[nnnoiseless](https://github.com/jneem/nnnoiseless)** (BSD-3-Clause), RNNoise in Rust: noise suppression.
 - **[webrtc-audio-processing](https://gitlab.freedesktop.org/pulseaudio/webrtc-audio-processing)** (BSD) through the
   [`webrtc-audio-processing`](https://github.com/tonarino/webrtc-audio-processing) crate (BSD-3-Clause): Google's
   echo cancellation, noise suppression and gain control, behind the `apm` feature.
 - **[GStreamer](https://gstreamer.freedesktop.org)** (LGPL-2.1, linked) through
   [gstreamer-rs](https://gitlab.freedesktop.org/gstreamer/gstreamer-rs) (MIT OR Apache-2.0): microphone, speakers,
-  camera and the shared screen on Linux, and video decoded on the GPU through its `va` plugin.
+  camera and the shared screen on Linux, and video decoded and encoded on the GPU through its `va` plugin. Through
+  it, where the system has them (none linked or shipped): [dav1d](https://code.videolan.org/videolan/dav1d)
+  (BSD-2-Clause) and [libaom](https://aomedia.googlesource.com/aom) (BSD-2-Clause) for AV1 in software, and
+  [OpenH264](https://www.openh264.org) (BSD-2-Clause, Cisco's build) for H.264.
 - **[yuvutils-rs](https://github.com/awxkee/yuvutils-rs)** (BSD-3-Clause OR Apache-2.0): I420 to RGB with SIMD, where
   GTK cannot take YUV.
 - **[gtk-rs](https://gtk-rs.org)** (MIT): GTK 4 and libadwaita for Rust.

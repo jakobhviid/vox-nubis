@@ -4,8 +4,11 @@
 //! is always the last rung.
 //!
 //! An element can be installed and still fail (no render node, a driver without that profile, a context the driver
-//! refuses), so each candidate is tried on one frame: a decoder decodes a tiny keyframe kept here, an encoder
-//! encodes a test picture. Nothing is chosen by CPU model or vendor: the same chip offers different codecs on
+//! refuses), so each candidate is tried: a decoder decodes a tiny keyframe kept here, an encoder encodes a few test
+//! pictures as a call would ([`crate::encoder::GstEncoder`]) and must make a keyframe when asked. The best software
+//! path is found too, for the rung below the hardware. For an encoder, the probe also reads what it offers: its
+//! profiles (H.264 must have constrained baseline), the largest picture, whether it takes GPU memory (VAMemory,
+//! dmabufs) as input, and whether its bit rate changes while running. Nothing is chosen by CPU model or vendor: the same chip offers different codecs on
 //! different distributions. The probe runs once per process, on a thread of its own at start ([`start`]), and its
 //! result is kept ([`probe`]).
 //!
@@ -93,7 +96,9 @@ pub fn candidates(codec: Codec, direction: Direction) -> &'static [(&'static str
         (Codec::Vp9, Direction::Decode) => &[("vavp9dec", Va), ("nvvp9dec", NvCodec), ("vp9dec", Software)],
         (Codec::Vp9, Direction::Encode) => &[("vavp9lpenc", VaLowPower), ("vavp9enc", Va), ("vp9enc", Software)],
         (Codec::Av1, Direction::Decode) => &[("vaav1dec", Va), ("nvav1dec", NvCodec), ("dav1ddec", Software), ("av1dec", Software)],
-        (Codec::Av1, Direction::Encode) => &[("vaav1lpenc", VaLowPower), ("vaav1enc", Va), ("nvav1enc", NvCodec), ("svtav1enc", Software), ("av1enc", Software), ("rav1enc", Software)],
+        // Not SVT-AV1: its GStreamer element hangs in low delay with constant bit rate (GStreamer 1.28, SVT-AV1
+        // 3.1), and holds frames back otherwise.
+        (Codec::Av1, Direction::Encode) => &[("vaav1lpenc", VaLowPower), ("vaav1enc", Va), ("nvav1enc", NvCodec), ("av1enc", Software), ("rav1enc", Software)],
         (Codec::H264, Direction::Decode) => &[("vah264dec", Va), ("nvh264dec", NvCodec), ("openh264dec", Software)],
         (Codec::H264, Direction::Encode) => &[("vah264lpenc", VaLowPower), ("vah264enc", Va), ("nvh264enc", NvCodec), ("openh264enc", Software)],
     }
@@ -121,14 +126,43 @@ pub struct Path {
     pub backend: Backend,
     /// A decoder that hands over dmabufs: their DRM format, as GStreamer writes it (`NV12:0x0100000000000009`).
     pub dmabuf: Option<String>,
+    /// An encoder: what it offers.
+    pub encoder: Option<EncoderInfo>,
 }
 
-/// One codec and direction: the best path, and what each candidate showed.
+/// What an encoder offers, from its pads and properties and the frames it encoded.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct EncoderInfo {
+    /// The profiles it writes (`constrained-baseline`, `main`), as its pad says.
+    pub profiles: Vec<String>,
+    /// The largest picture it takes.
+    pub max_width: u32,
+    pub max_height: u32,
+    /// The memory it takes frames in: `VAMemory`, `DMABuf`, `system memory`.
+    pub inputs: Vec<String>,
+    /// Its bit rate changes while it runs.
+    pub live_bitrate: bool,
+}
+
+impl EncoderInfo {
+    fn describe(&self) -> String {
+        let size = if self.max_width >= 65536 { "any size".to_string() } else { format!("up to {}x{}", self.max_width, self.max_height) };
+        let mut parts = vec![format!("takes {}", self.inputs.join(", ")), size];
+        if !self.profiles.is_empty() {
+            parts.push(format!("profiles {}", self.profiles.join(", ")));
+        }
+        parts.push(if self.live_bitrate { "bit rate changes live".into() } else { "fixed bit rate".into() });
+        parts.join("; ")
+    }
+}
+
+/// One codec and direction: the best path, the best in software (the rung below), and what each candidate showed.
 #[derive(Clone, Debug)]
 pub struct Row {
     pub codec: Codec,
     pub direction: Direction,
     pub best: Option<Path>,
+    pub software: Option<Path>,
     pub tried: Vec<(String, Outcome)>,
 }
 
@@ -164,9 +198,14 @@ impl Probe {
             let best = match &row.best {
                 Some(path) => {
                     let output = path.dmabuf.as_ref().map(|format| format!(", DMABuf {format}")).unwrap_or_default();
-                    format!("{} ({}{output})", path.element, path.backend.name())
+                    let offers = path.encoder.as_ref().map(|info| format!("; {}", info.describe())).unwrap_or_default();
+                    format!("{} ({}{output}{offers})", path.element, path.backend.name())
                 }
                 None => "none".to_string(),
+            };
+            let best = match &row.software {
+                Some(software) if row.best.as_ref() != Some(software) => format!("{best}, software {}", software.element),
+                _ => best,
             };
             let failed: Vec<String> = row
                 .tried
@@ -225,31 +264,44 @@ pub fn run(software_only: bool) -> Probe {
     for codec in Codec::ALL {
         for direction in [Direction::Decode, Direction::Encode] {
             let mut row = built_in_row(codec, direction);
-            let mut best = None;
+            let (mut best, mut software): (Option<Path>, Option<Path>) = (None, None);
             for (element, backend) in candidates(codec, direction) {
+                let wanted = best.is_none() || (!backend.is_hardware() && software.is_none());
+                let mut encoder = None;
                 let outcome = if gst::ElementFactory::find(element).is_none() {
                     Outcome::Missing
                 } else if software_only && backend.is_hardware() {
                     Outcome::Off
-                } else if best.is_some() {
+                } else if !wanted {
                     // A better path works already: the rest are not tried, which keeps the probe short.
                     continue;
                 } else {
                     match direction {
                         Direction::Decode => try_decoder(codec, element),
-                        Direction::Encode => try_encoder(element),
+                        Direction::Encode => {
+                            let (outcome, info) = try_encoder(codec, element, backend.is_hardware());
+                            encoder = info;
+                            outcome
+                        }
                     }
                 };
-                if best.is_none() {
-                    if let Outcome::Works(output) = &outcome {
-                        let dmabuf = output.strip_prefix("DMABuf ").map(str::to_string);
-                        best = Some(Path { element: element.to_string(), backend: *backend, dmabuf });
+                if let Outcome::Works(output) = &outcome {
+                    let dmabuf = output.strip_prefix("DMABuf ").map(str::to_string);
+                    let path = Path { element: element.to_string(), backend: *backend, dmabuf, encoder };
+                    if !backend.is_hardware() && software.is_none() {
+                        software = Some(path.clone());
+                    }
+                    if best.is_none() {
+                        best = Some(path);
                     }
                 }
                 row.tried.push((element.to_string(), outcome));
             }
             if best.is_some() {
                 row.best = best;
+            }
+            if software.is_some() {
+                row.software = software;
             }
             rows.push(row);
         }
@@ -266,8 +318,8 @@ pub fn run(software_only: bool) -> Probe {
 
 /// A row before any candidate: VP8's rungs end with libvpx, the others with nothing.
 fn built_in_row(codec: Codec, direction: Direction) -> Row {
-    let best = (codec == Codec::Vp8).then(|| Path { element: BUILT_IN_VP8.to_string(), backend: Backend::Software, dmabuf: None });
-    Row { codec, direction, best, tried: Vec::new() }
+    let best = (codec == Codec::Vp8).then(|| Path { element: BUILT_IN_VP8.to_string(), backend: Backend::Software, dmabuf: None, encoder: None });
+    Row { codec, direction, software: best.clone(), best, tried: Vec::new() }
 }
 
 /// One keyframe of 128x96 black per codec, as their software encoders wrote it (libvpx, libaom, OpenH264), with the
@@ -300,8 +352,78 @@ fn try_decoder(codec: Codec, element: &str) -> Outcome {
     try_pipeline(&description, Some(frame))
 }
 
-fn try_encoder(element: &str) -> Outcome {
-    try_pipeline(&format!("videotestsrc num-buffers=2 ! video/x-raw,width=256,height=144,framerate=30/1 ! videoconvert ! {element} ! appsink name=sink"), None)
+/// An encoder as a call uses it: twenty frames of 320x240, a keyframe asked for at the fifth, and what it offers.
+fn try_encoder(codec: Codec, element: &str, hardware: bool) -> (Outcome, Option<EncoderInfo>) {
+    use vox_call::video::{I420Frame, VideoEncode};
+    let info = encoder_info(element);
+    if codec == Codec::H264 && !info.profiles.is_empty() && !info.profiles.iter().any(|profile| profile == "constrained-baseline") {
+        return (Outcome::Fails("no constrained baseline profile".into()), Some(info));
+    }
+    let settings = vox_call::video::EncoderSettings { width: 320, height: 240, bitrate_kbps: 600, fps: 30 };
+    let mut encoder = match crate::encoder::GstEncoder::new(codec.video_codec(), element, hardware, &settings) {
+        Ok(encoder) => encoder,
+        Err(error) => return (Outcome::Fails(error.to_string()), Some(info)),
+    };
+    let mut keyframes = Vec::new();
+    let mut count = 0;
+    // A keyframe asked for early, then frames enough after it that an encoder which goes wrong after a keyframe
+    // mid-stream (vavp9enc, without its restart) shows it.
+    for index in 0..20 {
+        match encoder.encode(&I420Frame::test_pattern(320, 240, index), index == 4) {
+            Ok(frames) => {
+                for frame in frames {
+                    if frame.keyframe && codec.video_codec().is_keyframe(&frame.data) {
+                        keyframes.push(count);
+                    }
+                    count += 1;
+                }
+            }
+            Err(error) => return (Outcome::Fails(error.to_string()), Some(info)),
+        }
+    }
+    let info = EncoderInfo { live_bitrate: encoder.live_bitrate(), ..info };
+    let outcome = if keyframes.first() != Some(&0) {
+        Outcome::Fails(format!("{count} frames, no keyframe first"))
+    } else if !keyframes.iter().any(|at| (4..=5).contains(at)) {
+        Outcome::Fails(format!("no keyframe when asked (keyframes at {keyframes:?})"))
+    } else {
+        Outcome::Works(format!("{count} frames, keyframes on request"))
+    };
+    (outcome, Some(info))
+}
+
+/// What an encoder's pads say: the profiles it writes, the largest picture and the memory it takes.
+fn encoder_info(element: &str) -> EncoderInfo {
+    let mut info = EncoderInfo::default();
+    let Some(factory) = gst::ElementFactory::find(element) else { return info };
+    for template in factory.static_pad_templates() {
+        let caps = template.caps();
+        for (structure, features) in caps.iter_with_features() {
+            if template.direction() == gst::PadDirection::Sink {
+                let memory = if features.contains("memory:VAMemory") {
+                    "VAMemory"
+                } else if features.contains("memory:DMABuf") {
+                    "DMABuf"
+                } else if features.contains("memory:CUDAMemory") {
+                    "CUDAMemory"
+                } else {
+                    "system memory"
+                };
+                if !info.inputs.iter().any(|known| known == memory) {
+                    info.inputs.push(memory.to_string());
+                }
+                let largest = |field: &str| structure.get::<gst::IntRange<i32>>(field).map(|range| range.max() as u32).or_else(|_| structure.get::<i32>(field).map(|value| value as u32)).unwrap_or(u32::MAX);
+                info.max_width = info.max_width.max(largest("width"));
+                info.max_height = info.max_height.max(largest("height"));
+            } else if let Ok(profiles) = structure.get::<gst::List>("profile") {
+                info.profiles.extend(profiles.iter().filter_map(|value| value.get::<String>().ok()));
+            } else if let Ok(profile) = structure.get::<String>("profile") {
+                info.profiles.push(profile);
+            }
+        }
+    }
+    info.profiles.dedup();
+    info
 }
 
 /// Runs a pipeline to its end, with `frame` pushed into its `source` if given, and says what reached its `sink`.

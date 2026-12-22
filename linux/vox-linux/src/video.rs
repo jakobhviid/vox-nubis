@@ -1,16 +1,21 @@
-//! Received video on Linux (ARCHITECTURE.md, "Video efficiency"): VP8 decoded by the GPU through GStreamer where the
-//! probe (`probe`) found a decoder that works and hands over dmabufs, and pictures turned to RGB on the CPU, with
-//! SIMD, where nothing better can draw them.
+//! Received video on Linux (ARCHITECTURE.md, "Video efficiency"): VP8, VP9, AV1 and H.264 decoded through
+//! GStreamer, by the GPU where the probe (`probe`) found a decoder that works ([`decoder_factory`]), and pictures
+//! turned to RGB on the CPU, with SIMD, where nothing better can draw them.
 //!
 //! The window draws a [`DmabufFrame`] as a GDK dmabuf texture, so a decoded picture never comes back to the CPU.
 //! Nothing here loads GTK: the window passes in the dmabuf formats GTK can import, and builds the texture itself.
 
 use crate::media::MediaError;
+use crate::probe::{Codec, Direction, Probe};
 use gstreamer as gst;
 use gstreamer::prelude::*;
 use gstreamer_app as gst_app;
+use gstreamer_video::VideoFrameExt;
 use std::os::fd::RawFd;
+use std::sync::Arc;
 use std::time::Duration;
+use vox_call::codecs::{Rung, VideoCodec};
+use vox_call::video::{DecoderFactory, I420Frame, NativePicture, Picture, VideoDecode, VideoError};
 
 /// One plane of a dmabuf picture.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -83,13 +88,25 @@ const PICTURE_WAIT: Duration = Duration::from_millis(150);
 /// Frames in a row that gave no picture before the decoder counts as failed (a corrupt frame is dropped silently).
 const SILENT_FRAMES: u32 = 3;
 
-/// VP8 decoded on the GPU by a GStreamer element (`vavp8dec`), to dmabufs in one of the formats given.
+/// What a decoder hands over.
+#[derive(Clone, Debug)]
+pub enum DecodedAs {
+    /// Dmabufs in one of these formats (fourcc and modifier, what the window can draw; empty takes any).
+    Dmabuf(Vec<(u32, u64)>),
+    /// I420 in memory: a software decoder's pictures, or a hardware decoder's where the window cannot import its
+    /// dmabufs.
+    I420,
+}
+
+/// A video decoder through a GStreamer element (`vavp9dec`, `dav1ddec`), as a call's decoder.
 ///
 /// Decoding is synchronous: the frame goes in and its picture is waited for, so a failure is known at once and the
 /// caller can ask the sender for a keyframe. A failed pipeline is made again on the next keyframe.
-pub struct Vp8HardwareDecoder {
+pub struct GstDecoder {
+    codec: VideoCodec,
     element: String,
-    sink_caps: gst::Caps,
+    hardware: bool,
+    output: DecodedAs,
     running: Option<Pipeline>,
     silent: u32,
 }
@@ -98,7 +115,8 @@ struct Pipeline {
     pipeline: gst::Pipeline,
     source: gst_app::AppSrc,
     sink: gst_app::AppSink,
-    size: (u32, u32),
+    /// VP8's size, from its keyframe: its caps say it (no parser reads VP8).
+    size: Option<(u32, u32)>,
     frames: u64,
 }
 
@@ -108,57 +126,97 @@ impl Drop for Pipeline {
     }
 }
 
-impl Vp8HardwareDecoder {
-    /// A decoder through `element` handing over dmabufs in `formats` (fourcc and modifier, what the window can
-    /// draw); empty takes any.
-    pub fn new(element: &str, formats: &[(u32, u64)]) -> Result<Self, MediaError> {
+/// The caps of encoded frames as they come from RTP, and the parser that reads them, where one is needed.
+fn encoded_caps(codec: VideoCodec, size: Option<(u32, u32)>) -> (gst::Caps, Option<&'static str>) {
+    match codec {
+        VideoCodec::Vp8 => {
+            let mut caps = gst::Caps::builder("video/x-vp8").field("framerate", gst::Fraction::new(0, 1));
+            if let Some((width, height)) = size {
+                caps = caps.field("width", width as i32).field("height", height as i32);
+            }
+            (caps.build(), None)
+        }
+        VideoCodec::Vp9 => (gst::Caps::builder("video/x-vp9").build(), Some("vp9parse")),
+        VideoCodec::Av1 => (gst::Caps::builder("video/x-av1").field("stream-format", "obu-stream").field("alignment", "tu").build(), Some("av1parse")),
+        VideoCodec::H264 => (gst::Caps::builder("video/x-h264").field("stream-format", "byte-stream").field("alignment", "au").build(), Some("h264parse")),
+    }
+}
+
+impl GstDecoder {
+    pub fn new(codec: VideoCodec, element: &str, hardware: bool, output: DecodedAs) -> Result<Self, MediaError> {
         crate::media::init()?;
         if gst::ElementFactory::find(element).is_none() {
             return Err(MediaError::GStreamer(format!("no {element}")));
         }
-        let mut caps = gst::Caps::builder("video/x-raw").features([gstreamer_allocators::CAPS_FEATURE_MEMORY_DMABUF]).field("format", "DMA_DRM");
-        if !formats.is_empty() {
-            let names: Vec<String> = formats.iter().filter_map(|(fourcc, modifier)| drm_format_name(*fourcc, *modifier)).collect();
-            caps = caps.field("drm-format", gst::List::new(names));
-        }
-        Ok(Self { element: element.to_string(), sink_caps: caps.build(), running: None, silent: 0 })
+        Ok(Self { codec, element: element.to_string(), hardware, output, running: None, silent: 0 })
     }
 
     pub fn element(&self) -> &str {
         &self.element
     }
 
-    fn start(&self, size: (u32, u32)) -> Result<Pipeline, MediaError> {
+    fn start(&self, size: Option<(u32, u32)>) -> Result<Pipeline, MediaError> {
+        let error = |error: &dyn std::fmt::Display| MediaError::GStreamer(format!("{}: {error}", self.element));
         let pipeline = gst::Pipeline::new();
-        let source = gst_app::AppSrc::builder().caps(&vp8_caps(size)).format(gst::Format::Time).is_live(true).build();
-        let decoder = gst::ElementFactory::make(&self.element).build().map_err(|error| MediaError::GStreamer(error.to_string()))?;
-        let sink = gst_app::AppSink::builder().caps(&self.sink_caps).sync(false).max_buffers(4).build();
-        crate::probe::accept_video_meta(&sink);
-        pipeline.add_many([source.upcast_ref(), &decoder, sink.upcast_ref()]).map_err(|error| MediaError::GStreamer(error.to_string()))?;
-        gst::Element::link_many([source.upcast_ref(), &decoder, sink.upcast_ref()]).map_err(|error| MediaError::GStreamer(error.to_string()))?;
-        pipeline.set_state(gst::State::Playing).map_err(|error| MediaError::GStreamer(error.to_string()))?;
+        let (caps, parser) = encoded_caps(self.codec, size);
+        let source = gst_app::AppSrc::builder().caps(&caps).format(gst::Format::Time).is_live(true).build();
+        let decoder = gst::ElementFactory::make(&self.element).build().map_err(|e| error(&e))?;
+        // dav1d holds frames back for its threads unless told not to.
+        if decoder.find_property("max-frame-delay").is_some() {
+            decoder.set_property_from_str("max-frame-delay", "1");
+        }
+        let mut chain: Vec<gst::Element> = vec![source.clone().upcast()];
+        if let Some(parser) = parser.filter(|parser| gst::ElementFactory::find(parser).is_some()) {
+            chain.push(gst::ElementFactory::make(parser).build().map_err(|e| error(&e))?);
+        }
+        chain.push(decoder);
+        let sink = match &self.output {
+            DecodedAs::Dmabuf(formats) => {
+                let mut caps = gst::Caps::builder("video/x-raw").features([gstreamer_allocators::CAPS_FEATURE_MEMORY_DMABUF]).field("format", "DMA_DRM");
+                if !formats.is_empty() {
+                    let names: Vec<String> = formats.iter().filter_map(|(fourcc, modifier)| drm_format_name(*fourcc, *modifier)).collect();
+                    caps = caps.field("drm-format", gst::List::new(names));
+                }
+                let sink = gst_app::AppSink::builder().caps(&caps.build()).sync(false).max_buffers(4).build();
+                crate::probe::accept_video_meta(&sink);
+                sink
+            }
+            DecodedAs::I420 => {
+                chain.push(gst::ElementFactory::make("videoconvert").build().map_err(|e| error(&e))?);
+                let caps = gst::Caps::builder("video/x-raw").field("format", "I420").build();
+                gst_app::AppSink::builder().caps(&caps).sync(false).max_buffers(4).build()
+            }
+        };
+        chain.push(sink.clone().upcast());
+        pipeline.add_many(&chain).map_err(|e| error(&e))?;
+        gst::Element::link_many(&chain).map_err(|e| error(&e))?;
+        pipeline.set_state(gst::State::Playing).map_err(|e| error(&e))?;
         Ok(Pipeline { pipeline, source, sink, size, frames: 0 })
     }
 
-    /// Decodes one VP8 frame into its picture (none for a frame that is not shown).
-    pub fn decode(&mut self, frame: &[u8]) -> Result<Vec<DmabufFrame>, MediaError> {
-        let header = Vp8Header::parse(frame).ok_or_else(|| MediaError::GStreamer("not a VP8 frame".into()))?;
-        if let Some(size) = header.size {
-            // A keyframe: it sets the size, and starts a decoder that failed or has another size.
-            let current = self.running.as_ref().map(|running| running.size);
-            if current != Some(size) {
-                match &self.running {
-                    Some(running) => running.source.set_caps(Some(&vp8_caps(size))),
-                    None => self.running = Some(self.start(size)?),
-                }
-                if let Some(running) = self.running.as_mut() {
-                    running.size = size;
+    /// Decodes one frame into its pictures (none for a frame that is not shown).
+    pub fn decode(&mut self, frame: &[u8]) -> Result<Vec<Picture>, MediaError> {
+        let mut shown = true;
+        if self.codec == VideoCodec::Vp8 {
+            let header = Vp8Header::parse(frame).ok_or_else(|| MediaError::GStreamer("not a VP8 frame".into()))?;
+            shown = header.shown;
+            if let Some(size) = header.size {
+                // A keyframe sets the size: a decoder of another size learns the new one.
+                if let Some(running) = self.running.as_mut().filter(|running| running.size != Some(size)) {
+                    running.source.set_caps(Some(&encoded_caps(VideoCodec::Vp8, Some(size)).0));
+                    running.size = Some(size);
                 }
             }
         }
-        let Some(running) = self.running.as_mut() else {
-            return Err(MediaError::GStreamer("waiting for a keyframe".into()));
-        };
+        if self.running.is_none() {
+            // A decoder starts on a keyframe (and starts again on one after it failed).
+            if !self.codec.is_keyframe(frame) {
+                return Err(MediaError::GStreamer("waiting for a keyframe".into()));
+            }
+            let size = if self.codec == VideoCodec::Vp8 { Vp8Header::parse(frame).and_then(|header| header.size) } else { None };
+            self.running = Some(self.start(size)?);
+        }
+        let Some(running) = self.running.as_mut() else { return Ok(Vec::new()) };
         let mut buffer = gst::Buffer::from_slice(frame.to_vec());
         if let Some(buffer) = buffer.get_mut() {
             buffer.set_pts(gst::ClockTime::from_mseconds(running.frames * 33));
@@ -170,14 +228,21 @@ impl Vp8HardwareDecoder {
             return Err(MediaError::GStreamer(error));
         }
         pushed.map_err(|error| MediaError::GStreamer(error.to_string()))?;
-        if !header.shown {
+        if !shown {
             return Ok(Vec::new());
         }
         let mut pictures = Vec::new();
         let mut wait = PICTURE_WAIT;
         while let Some(sample) = running.sink.try_pull_sample(gst::ClockTime::from_nseconds(wait.as_nanos() as u64)) {
-            pictures.extend(DmabufFrame::from_sample(sample));
             wait = Duration::ZERO;
+            match &self.output {
+                DecodedAs::Dmabuf(_) => {
+                    if let Some(frame) = DmabufFrame::from_sample(sample) {
+                        pictures.push(Picture::Native(NativePicture { width: frame.width, height: frame.height, inner: Arc::new(frame) }));
+                    }
+                }
+                DecodedAs::I420 => pictures.extend(i420_from_sample(&sample).map(Picture::I420)),
+            }
         }
         if let Some(error) = bus_error(&running.pipeline) {
             self.running = None;
@@ -197,8 +262,84 @@ impl Vp8HardwareDecoder {
     }
 }
 
-fn vp8_caps((width, height): (u32, u32)) -> gst::Caps {
-    gst::Caps::builder("video/x-vp8").field("width", width as i32).field("height", height as i32).field("framerate", gst::Fraction::new(0, 1)).build()
+impl VideoDecode for GstDecoder {
+    fn codec(&self) -> VideoCodec {
+        self.codec
+    }
+
+    fn name(&self) -> &str {
+        &self.element
+    }
+
+    fn hardware(&self) -> bool {
+        self.hardware
+    }
+
+    fn decode(&mut self, data: &[u8]) -> Result<Vec<Picture>, VideoError> {
+        GstDecoder::decode(self, data).map_err(|error| VideoError::Codec(error.to_string()))
+    }
+}
+
+/// An I420 sample's picture, its planes copied without their padding (even sizes: an odd last column or row is
+/// left out).
+fn i420_from_sample(sample: &gst::Sample) -> Option<I420Frame> {
+    let info = gstreamer_video::VideoInfo::from_caps(sample.caps()?).ok()?;
+    let frame = gstreamer_video::VideoFrameRef::from_buffer_ref_readable(sample.buffer()?, &info).ok()?;
+    let (width, height) = (info.width() & !1, info.height() & !1);
+    let mut data = Vec::with_capacity(I420Frame::byte_len(width, height));
+    for (plane, (plane_width, plane_height)) in [(width, height), (width / 2, height / 2), (width / 2, height / 2)].into_iter().enumerate() {
+        let stride = frame.plane_stride()[plane] as usize;
+        let bytes = frame.plane_data(plane as u32).ok()?;
+        for row in 0..plane_height as usize {
+            data.extend_from_slice(bytes.get(row * stride..row * stride + plane_width as usize)?);
+        }
+    }
+    Some(I420Frame { width, height, data })
+}
+
+/// The call's decoders from the probe: for each codec, its hardware decoder where one works, handing over dmabufs
+/// the window imports (`dmabuf_formats`; `None` for none, as in a program without a window), else I420 for AV1
+/// and H.264, whose software decoders cost more than taking the picture back from the GPU; VP8 and VP9 then go to
+/// libvpx. AV1 and H.264 in software through GStreamer (dav1d, OpenH264) where nothing better works.
+/// `cpu_only` (`VOX_NUBIS_VIDEO=cpu`) leaves every hardware decoder out.
+pub fn decoder_factory(probe: &'static Probe, dmabuf_formats: Option<Vec<(u32, u64)>>, cpu_only: bool) -> DecoderFactory {
+    // The output of each codec's hardware decoder, where it is used.
+    let hardware_output = move |codec: Codec| -> Option<(String, DecodedAs)> {
+        if cpu_only {
+            return None;
+        }
+        let path = probe.best(codec, Direction::Decode).filter(|path| path.backend.is_hardware())?;
+        let importable = path.dmabuf.as_deref().and_then(drm_format_from_name).zip(dmabuf_formats.as_ref()).filter(|(format, formats)| formats.contains(format));
+        match importable {
+            Some((_, formats)) => Some((path.element.clone(), DecodedAs::Dmabuf(formats.clone()))),
+            None if matches!(codec, Codec::Av1 | Codec::H264) => Some((path.element.clone(), DecodedAs::I420)),
+            None => None,
+        }
+    };
+    let mut codecs = Vec::new();
+    let mut outputs = Vec::new();
+    for codec in Codec::ALL {
+        if let Some(output) = hardware_output(codec) {
+            codecs.push((codec.video_codec(), Rung::Hardware));
+            outputs.push((codec, output));
+        } else if matches!(codec, Codec::Av1 | Codec::H264) && probe.row(codec, Direction::Decode).is_some_and(|row| row.software.is_some()) {
+            codecs.push((codec.video_codec(), Rung::Software));
+        }
+    }
+    DecoderFactory::new(codecs, move |codec, rung| {
+        let codec = Codec::from_video_codec(codec);
+        let decoder = match rung {
+            Rung::Hardware => {
+                let (element, output) = outputs.iter().find(|(known, _)| *known == codec).map(|(_, output)| output.clone())?;
+                GstDecoder::new(codec.video_codec(), &element, true, output)
+            }
+            Rung::Software => {
+                let path = probe.row(codec, Direction::Decode)?.software.as_ref().filter(|path| path.element != crate::probe::BUILT_IN_VP8)?;
+                GstDecoder::new(codec.video_codec(), &path.element, false, DecodedAs::I420)
+            }
+        };
+        decoder.ok().map(|decoder| Box::new(decoder) as Box<dyn VideoDecode>)
+    })
 }
 
 fn bus_error(pipeline: &gst::Pipeline) -> Option<String> {
@@ -350,19 +491,37 @@ mod tests {
         assert_eq!(drm_format_from_name(&name.unwrap()), Some((u32::from_le_bytes(*b"NV12"), 0x0100000000000009)));
     }
 
-    /// Where the probe found a hardware VP8 decoder that hands over dmabufs (the maintainer's workstation, not CI),
-    /// frames from libvpx decode to dmabufs of their size.
+    /// Where the probe found a hardware decoder that hands over dmabufs (the maintainer's workstation, not CI), each
+    /// codec's test keyframe decodes to a dmabuf of its size.
     #[test]
-    fn the_hardware_decoder_gives_dmabufs_where_there_is_one() {
-        let probe = crate::probe::run(false);
-        let Some(path) = probe.best(crate::probe::Codec::Vp8, crate::probe::Direction::Decode).filter(|path| path.dmabuf.is_some()) else { return };
-        let mut decoder = Vp8HardwareDecoder::new(&path.element, &[]).unwrap();
-        let keyframe = crate::probe::test_keyframe(crate::probe::Codec::Vp8);
-        let pictures = decoder.decode(keyframe).unwrap();
-        assert_eq!(pictures.len(), 1, "a picture for the keyframe");
-        let picture = &pictures[0];
-        assert_eq!((picture.width, picture.height), (128, 96));
-        assert!(!picture.planes.is_empty() && picture.planes.iter().all(|plane| plane.fd >= 0 && plane.stride >= 128));
-        assert_eq!(drm_format_name(picture.fourcc, picture.modifier), path.dmabuf);
+    fn the_hardware_decoders_give_dmabufs_where_there_are_some() {
+        let probe = crate::probe::probe();
+        for codec in Codec::ALL {
+            let Some(path) = probe.best(codec, Direction::Decode).filter(|path| path.dmabuf.is_some()) else { continue };
+            let mut decoder = GstDecoder::new(codec.video_codec(), &path.element, true, DecodedAs::Dmabuf(Vec::new())).unwrap();
+            let pictures = decoder.decode(crate::probe::test_keyframe(codec)).unwrap();
+            assert_eq!(pictures.len(), 1, "{}: a picture for the keyframe", path.element);
+            let Picture::Native(native) = &pictures[0] else { panic!("{}: not a dmabuf", path.element) };
+            let picture = native.inner.clone().downcast::<DmabufFrame>().unwrap();
+            assert_eq!((picture.width, picture.height), (128, 96));
+            assert!(!picture.planes.is_empty() && picture.planes.iter().all(|plane| plane.fd >= 0 && plane.stride >= 128));
+            assert_eq!(drm_format_name(picture.fourcc, picture.modifier), path.dmabuf);
+        }
+    }
+
+    /// Every decoder the factory makes, hardware and software, decodes each codec's test keyframe to I420 of its
+    /// size where the window takes no dmabufs (a program without one).
+    #[test]
+    fn the_decoders_found_give_pictures() {
+        let factory = decoder_factory(crate::probe::probe(), None, false);
+        for (codec, best) in factory.codecs().to_vec() {
+            for rung in [best, Rung::Software] {
+                let Some(mut decoder) = factory.make(codec, rung) else { continue };
+                let pictures = decoder.decode(crate::probe::test_keyframe(Codec::from_video_codec(codec))).unwrap();
+                let Some(Picture::I420(picture)) = pictures.first() else { panic!("{}: no I420 picture", decoder.name()) };
+                assert_eq!((picture.width, picture.height), (128, 96), "{}", decoder.name());
+                assert!(picture.mean_luma() < 40.0, "{}: black", decoder.name());
+            }
+        }
     }
 }

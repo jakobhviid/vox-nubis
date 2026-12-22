@@ -8,6 +8,8 @@ repository.workspace = true
 
 [dependencies]
 vox-core = { path = "../../shared/vox-core" }
+# Calls: the encoders and decoders here are its (`vox_call::video`).
+vox-call = { path = "../../shared/vox-call" }
 oo7 = { version = "0.6", default-features = false, features = ["tokio", "native_crypto"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
@@ -26,3 +28,6 @@ tokio = { version = "1", features = ["sync"] }
 
 [dev-dependencies]
 tempfile = "3"
+# The lab peer (examples/peer.rs, vox-call's peer with this platform's encoders and decoders).
+talk-api = { path = "../../shared/talk-api" }
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "time"] }

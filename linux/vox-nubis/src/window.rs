@@ -1657,7 +1657,18 @@ impl Window {
                 Some(probe) => probe.summary(),
                 None => "still being found out".to_string(),
             };
-            format!("{} {}\nGTK {}.{}.{}\n\nVideo (best path per codec and direction):\n{video}\n", product::NAME, product::VERSION, gtk::major_version(), gtk::minor_version(), gtk::micro_version())
+            let call = match crate::call_window::call_video() {
+                lines if lines.is_empty() => "no call yet".to_string(),
+                lines => lines,
+            };
+            format!(
+                "{} {}\nGTK {}.{}.{}\n\nVideo (best path per codec and direction):\n{video}\n\nThe latest call's video (codecs negotiated):\n{call}\n",
+                product::NAME,
+                product::VERSION,
+                gtk::major_version(),
+                gtk::minor_version(),
+                gtk::micro_version()
+            )
         }
         let about = adw::AboutDialog::builder()
             .application_name(product::NAME)

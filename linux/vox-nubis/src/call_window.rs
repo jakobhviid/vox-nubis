@@ -21,6 +21,21 @@ use vox_call::call::{Call, CallEvent, CallOptions, Participant};
 use vox_call::controller::PeerKey;
 use vox_core::talk_api::conversations::Conversation;
 
+/// The latest call's video, for the About window's debug information: the codecs it offered, then a line per stream
+/// with its codec and what encodes or decodes it.
+static CALL_VIDEO: std::sync::Mutex<std::collections::BTreeMap<String, String>> = std::sync::Mutex::new(std::collections::BTreeMap::new());
+
+/// [`CALL_VIDEO`] as text, a line each; empty before any call.
+pub fn call_video() -> String {
+    CALL_VIDEO.lock().map(|lines| lines.values().cloned().collect::<Vec<_>>().join("\n")).unwrap_or_default()
+}
+
+fn note_call_video(key: String, line: String) {
+    if let Ok(mut lines) = CALL_VIDEO.lock() {
+        lines.insert(key, line);
+    }
+}
+
 struct Tile {
     frame: gtk::Box,
     picture: gtk::Picture,
@@ -209,7 +224,15 @@ impl CallWindow {
         let (events_tx, events_rx) = async_channel::unbounded::<CallEvent>();
         tasks::run(async move {
             // The probe may still be running: waited for off the window's thread.
-            options.video_decoder = tokio::task::spawn_blocking(move || decoder_plan.factory()).await.ok().flatten();
+            let factories = tokio::task::spawn_blocking(move || (decoder_plan.factory(), vox_linux::encoder::encoder_factory(vox_linux::probe::probe()))).await.ok();
+            if let Some((decoders, encoders)) = factories {
+                options.video_decoder = Some(decoders);
+                options.video_encoders = Some(encoders);
+            }
+            options.codecs = vox_call::codecs::codecs_from_env();
+            if let Ok(mut lines) = CALL_VIDEO.lock() {
+                lines.clear();
+            }
             let (call, mut events) = Call::start(client, &token, options).await.map_err(|error| error.to_string())?;
             tasks::runtime().spawn(async move {
                 while let Some(event) = events.recv().await {
@@ -677,7 +700,22 @@ impl CallWindow {
                 self.mute_button.set_active(true);
             }
             CallEvent::VideoFrame { key, frame } => self.show_frame(&key, frame),
-            CallEvent::VideoDecoder { decoder, .. } => self.log_once(format!("video: received VP8 decoded by {decoder}")),
+            CallEvent::VideoCodecs(plan) => {
+                let names = |codecs: &[vox_call::codecs::VideoCodec]| codecs.iter().map(|codec| codec.name()).collect::<Vec<_>>().join(", ");
+                let line = format!("offered: sending {}; receiving {}; through the HPB {}", names(&plan.send), names(&plan.receive), names(&plan.publish));
+                self.log_once(format!("video: {line}"));
+                note_call_video(" offered".into(), line);
+            }
+            CallEvent::VideoStream { key, sending, codec, coder, hardware } => {
+                let rung = if hardware { "hardware" } else { "software" };
+                let line = if sending {
+                    format!("sending {codec} to {} ({}), encoded by {coder} ({rung})", key.session, key.room_type)
+                } else {
+                    format!("receiving {codec} from {} ({}), decoded by {coder} ({rung})", key.session, key.room_type)
+                };
+                self.log_once(format!("video: {line}"));
+                note_call_video(format!("{} {} {}", key.session, key.room_type, if sending { "sending" } else { "receiving" }), line);
+            }
             CallEvent::SwitchTo { token } => {
                 if let Some(window) = self.parent.upgrade() {
                     crate::breakout_rooms::switch_call(&window, &self.token, &token);

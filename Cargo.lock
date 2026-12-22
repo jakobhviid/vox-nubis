@@ -4044,9 +4044,11 @@ dependencies = [
  "oo7",
  "serde",
  "serde_json",
+ "talk-api",
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
+ "vox-call",
  "vox-core",
  "yuvutils-rs",
 ]
