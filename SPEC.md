@@ -77,9 +77,8 @@ DESIGN.md, "The GNOME interface", has the look; this is the behaviour.
   default), unless it is the open one in a focused window; clicking it opens the conversation. A call starting in a
   conversation rings as a notification with Join, unless this window started it.
 - **A conversation** shows its newest messages as last seen at once (up to 100, from `$XDG_CACHE_HOME/vox-nubis`),
-  then opens on its newest 60 from the server; scrolling to the top loads the 60 before. Opening it (once the
-  server has answered), sending in it, and new messages while the window has the focus mark it read. Closing it ends
-  its tasks.
+  then opens on its newest 60 from the server; scrolling to the top loads the 60 before. What the person sees marks
+  it read ("The read marker"); sending in it reads it all. Closing it ends its tasks.
 - **Sending:** Enter sends, Shift+Enter breaks the line, Up in an empty composer edits one's last message (its
   mentions as `@id`, as typed), Escape drops pasted files, or ends a reply or an edit. A right click (or long press)
   on Send, or Schedule Message… in the Add menu (while there is text), offers Send in an Hour and Send Tomorrow at
@@ -233,8 +232,11 @@ What every app does with a conversation, as `vox-core` decides it. The apps' own
 - Pinning and unpinning a message, starting and renaming a thread are applied to the message and shown as notices.
   A renamed thread's messages all take the new title.
 - A message whose conversation expires messages disappears at its expiration time, without a note.
-- One's own message counts as read by everyone once the conversation's last common read message reaches it; this is
-  shown only where the person shares their own read status (`config => chat => read-privacy` is 0).
+- One's own message shows as sent (one tick) once the server has it, and as read by everyone (two) once the
+  conversation's last common read message reaches it; the second is shown only where the person shares their own
+  read status (`config => chat => read-privacy` is 0). Pending and failed messages show their state from the outbox
+  ("Sending").
+- A message of one to three emoji and nothing else (no reply, file or poll) shows them large, without a bubble.
 
 ### Sending
 
@@ -299,9 +301,22 @@ What every app does with a conversation, as `vox-core` decides it. The apps' own
 
 ### The read marker
 
-History and waiting never move the read marker or mark notifications read. The app moves the marker to the newest
-message when the person has seen the conversation; Talk puts it on the newest shown message at or before that, as
-hidden system messages (edits, reactions, deletions) do not count.
+History and waiting never move the read marker or mark notifications read. The app moves the marker as far as the
+person has seen (`vox_core::timeline::ReadMarker`), and only forward:
+
+- Only while the window is the active one and the conversation shows. At the foot of the timeline every message is
+  seen; scrolled up, the newest message whose row's foot is on screen (or whose row fills it).
+- Messages that arrive while the person has scrolled up stay unread until they come into view, or the person jumps
+  to the newest; the jump button counts them (messages from others, system messages aside).
+- Opened with unread messages, the timeline opens at the "New Messages" line, and what is below it is not read until
+  it is seen.
+- The marker sent is the newest message seen, or, once the newest shown message is seen, the newest the server gave,
+  so hidden system messages after it are read too (`Timeline::read_marker_for`). It goes half a second after it
+  settles, one request for a scroll rather than one per row; a failed one is sent again with what is seen next.
+- Sending a message reads the whole conversation, as the timeline jumps to its foot.
+
+Talk puts the marker on the newest shown message at or before the one given, as hidden system messages (edits,
+reactions, deletions) do not count. The conversation list counts the conversation read once nothing is left unread.
 
 ### Pinned messages
 

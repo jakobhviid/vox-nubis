@@ -38,7 +38,9 @@ in `linux/packaging/icons`. Still to draw: the Mac's in Apple's grid, with a Dev
 The interface's icons are Adwaita's. The few the app uses that Adwaita lacks, or keeps only in its `legacy` folder
 that is due to go (`paper-plane-symbolic`, `system-users-symbolic`, `web-browser-symbolic`), come with the app in
 its icon folder (`linux/packaging/icons`, installed in `share/vox-nubis/icons`), from GNOME's Icon Development Kit
-(CC0), their strokes outlined so that every GTK 4 colours them. GTK takes them only where the theme has none.
+(CC0), their strokes outlined so that every GTK 4 colours them. GTK takes them only where the theme has none. One is
+the app's own, drawn the same way: `vox-read-symbolic`, two ticks, for a message read by everyone (Adwaita's single
+tick, `object-select-symbolic`, is a message the server has).
 
 ## Words
 
@@ -87,12 +89,19 @@ half-screen window), the split view collapses to one page at a time, with the ba
   beside it, the details panel (below).
 - **The timeline:** a `GtkListView` (only the rows on screen are built), newest at the foot, older pages loading as
   it scrolls up (`ChatSession::load_older`). Messages are bubbles, as Talk's own phone apps, GNOME's Chatty and the
-  Mac's Messages show them (Talk's web client lists everyone on the left instead): one's own on the right in the
-  accent colour, which follows the desktop's, everyone else's on the left in a neutral bubble under their avatar.
+  Mac's Messages show them (Talk's web client lists everyone on the left instead): one's own on the right in a soft
+  tint of the accent colour (18 % of it over the window's background, from libadwaita's accent and window colours,
+  so it follows the desktop's accent and the light or dark style) with the window's own text colour, as Fractal and
+  GNOME's apps tint, everyone else's on the left in a neutral bubble under their avatar. The text, the time and
+  mentions read at WCAG AA (4.5:1) on both bubbles, in both styles, for each of GNOME's accent colours.
   Messages from one person within a few minutes are grouped under one avatar, and in a group conversation one name
-  over the first bubble (a one-to-one needs none); days get a separator. A bubble is at most about 60 characters
-  wide. It holds the message's segments: text (Markdown where the message says so), mentions (accented, one's own as
-  a pill; bold in one's own bubble, where the accent cannot show), files as cards with their preview (images and
+  over the first bubble (a one-to-one needs none); days get a separator. The column has one inset, 12 pixels on both
+  sides: one's own bubbles end at it, others' start after the avatar's column, and the lines between messages (days,
+  system messages, "New Messages") and the jump button keep to it. A bubble is at most about 60 characters wide. A
+  message of one to three emoji and nothing else shows them large, without a bubble, its time and state under them.
+  A bubble holds the message's segments: text (Markdown where the message says so), mentions in bold in the accent
+  colour (the accent made darker in the light style and lighter in the dark one, as far as it takes to read at AA;
+  links take the same colour), a mention of the person on a faint tint of it, files as cards with their preview (images and
   videos large; a picture alone fills its bubble, and pictures one person sends one after another, each alone and
   within two minutes, share one bubble as tiles; a HEIC the server has no preview of is decoded here where the
   system can, else it is a file card), the quoted message it replies to, and at its foot "edited", the
@@ -101,18 +110,30 @@ half-screen window), the split view collapses to one page at a time, with the ba
   in monospace columns with the header bold. The quote at the top of a reply is the quoted author on a line of their
   own, then the quoted text as plain text (no Markdown marks), at most two lines and ellipsized, with an accent bar
   along both and a small gap before the reply's own text; a click on it goes to the quoted message where it is
-  loaded, else a toast says it is older. Reactions sit under the bubble as chips on its side (one's own highlighted;
-  click toggles). System messages are one quiet centred line; three or more in a row (a call's
+  loaded, else a toast says it is older. Reactions sit under the bubble as chips on its side, wrapping onto more
+  lines where they do not fit (one's own with an accent outline; click toggles), each named for a screen reader
+  ("Thumbs up, 2, including you"). System messages are one quiet centred line; three or more in a row (a call's
   joins and leaves, people added) fold into one, the most telling of them (how a call ended, else the newest) with
   "N more", which shows the rest in place. Opened with unread messages, the timeline has a "New Messages" line in the
-  accent colour before the first one someone else wrote, and opens there; scrolled up, a round button at the lower
-  right jumps back to the newest. Pending messages are one's own bubble
-  faded, with a clock beside it; failed ones with an error icon and Retry and Discard.
+  accent colour before the first one someone else wrote, and opens there. Scrolled up, a round button with a down
+  arrow at the lower end of the column, inside its inset, jumps back to the newest: it fades in once the newest
+  message is further below than the button is tall (so it never covers it), with the number of messages from others
+  below that the person has not seen on it, in a small accent badge. One's own message's foot has its state: a clock
+  beside the bubble while it is pending, one tick once the server has it, two once everyone has read it (where read
+  status is shared); a failed one has an error icon and Retry and Discard beside it.
+- **The timeline and the keyboard:** an update changes only the rows that changed, so the keyboard's focus, a screen
+  reader's place and an open menu stay where they are, and so does the scroll position. Tab reaches the timeline
+  ("Messages") at the message in view (the newest, or the "New Messages" line on opening), and the timeline's own
+  scrolling moves that place only while the keyboard is elsewhere; the arrow keys move from message to message, Tab goes
+  through the focused message's buttons and links and then out, and Enter, the Menu key or Shift+F10 opens its menu.
+  Each row is named for a screen reader: "Carol, 08:56. Can you check the notes. Reactions: Thumbs up, 2", with "Sent"
+  or "Read by everyone" for one's own; days, system messages and the "New Messages" line say what they show.
 - **Link previews:** as other messengers show links: the page's image across the top of a card, its title and its
-  site under it, the whole card opening the link. The card is the picture's width, 300 pixels, the picture across
-  all of it at its own proportions (from 100 to 200 pixels high, cropped beyond them); the title wraps within that
-  width, in at most two lines, so a long title never widens the card, and a card without a picture keeps the same
-  width. The server resolves them (`ChatSession::preview_for`, Nextcloud's
+  site under it, the whole card opening the link. The card is the picture's width, 300 pixels where there is room
+  and narrower in a phone-sized window, the picture across all of it at its own proportions (from 100 to 200 pixels
+  high at 300 wide, cropped beyond them, keeping that shape as the card narrows); the title wraps within that width,
+  in at most two lines, so a long title never widens the card, and a card without a picture keeps the same width.
+  Pictures, picture tiles and polls shrink the same way, so nothing in a bubble is cut off at 360 pixels. The server resolves them (`ChatSession::preview_for`, Nextcloud's
   reference API), so the app never visits a link to preview it. A message that is only a link becomes its card,
   filling the bubble; the link shows as text until the card is ready, and for good when the server has none.
 - **The composer:** its send button flat and dim until there is something to send, then in the accent (an
@@ -130,7 +151,8 @@ half-screen window), the split view collapses to one page at a time, with the ba
   conversation (`vox_core::drafts`).
 - **Message actions:** a small toolbar at the bubble's upper inner corner, shown under the pointer and while the
   message has the keyboard's focus, as GNOME's chat apps have it: Add Reaction (the quick reactions), Reply and More
-  (the message's menu). It keeps its room while hidden, so nothing moves when it shows. The menu ("Menus", below)
+  (the message's menu). It keeps its room while hidden, so nothing moves when it shows; in a timeline narrower than
+  520 pixels it is not there, its room going to the bubbles, and the menu is a long press or a right click away. The menu ("Menus", below)
   opens on a right click anywhere on the message (claimed before the text, so a selectable label's own menu never
   takes it), a long press on a touch screen, and the Menu key or Shift+F10: at the top a row of quick reactions,
   the six the person used most in the loaded conversation and then Talk's usual ones (`vox_core::timeline::quick_reactions`),

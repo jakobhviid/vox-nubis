@@ -345,12 +345,19 @@ impl ChatSession {
         Ok(self.timeline.apply_message(change))
     }
 
-    /// Moves the read marker to the newest message shown, when the person has seen it.
-    pub async fn mark_read(&mut self) -> talk_api::Result<()> {
-        if let Some(newest) = self.timeline.newest_seen() {
-            self.client.mark_read(&self.token, newest).await?;
-        }
-        Ok(())
+    /// Moves the read marker to the newest message, as writing in a conversation reads it.
+    pub async fn mark_read(&mut self) -> talk_api::Result<Option<i64>> {
+        let Some(newest) = self.timeline.newest_seen() else { return Ok(None) };
+        self.client.mark_read(&self.token, newest).await?;
+        Ok(Some(newest))
+    }
+
+    /// Moves the read marker to what the person has seen, message `seen` and those before it
+    /// ([`Timeline::read_marker_for`]); the marker sent, `None` before the server has given anything.
+    pub async fn mark_read_up_to(&mut self, seen: i64) -> talk_api::Result<Option<i64>> {
+        let Some(marker) = self.timeline.read_marker_for(seen) else { return Ok(None) };
+        self.client.mark_read(&self.token, marker).await?;
+        Ok(Some(marker))
     }
 
     /// The preview card for a message's link, resolving it on first ask. `None` for a message without one, or

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Vox Nubis's own: two ticks, a message read by everyone (DESIGN.md, "Symbolic icons"). -->
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+  <path fill="#222222" d="M 0.881 9.119 L 3.881 12.119 A 0.875 0.875 0 0 0 5.119 10.881 L 2.119 7.881 A 0.875 0.875 0 0 0 0.881 9.119 Z M 5.164 12.069 L 11.164 5.069 A 0.875 0.875 0 0 0 9.836 3.931 L 3.836 10.931 A 0.875 0.875 0 0 0 5.164 12.069 Z M 8.119 12.119 L 15.119 5.119 A 0.875 0.875 0 0 0 13.881 3.881 L 6.881 10.881 A 0.875 0.875 0 0 0 8.119 12.119 Z"/>
+</svg>

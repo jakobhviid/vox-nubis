@@ -1,7 +1,7 @@
 //! A message in the timeline (DESIGN.md, "The timeline"): grouped under its author, its rich text, files, link
 //! preview, the message it replies to, reactions, and its state; system messages as one quiet line; days apart.
 
-use crate::conversation::{Command, ConversationView};
+use crate::conversation::{Command, ConversationView, RowInfo};
 use crate::menus;
 use crate::tasks;
 use crate::util;
@@ -14,6 +14,7 @@ use vox_core::links::{preview_links, PreviewState};
 use vox_core::talk_api::chat::{Message, Parent};
 use vox_core::talk_api::references::LinkPreview;
 use vox_core::talk_api::rich::{FileRef, MentionKind, Segment};
+use crate::shrink::ShrinkBin;
 use vox_core::timeline::{Outgoing, OutgoingContent, OutgoingState};
 
 /// What the timeline shows.
@@ -144,7 +145,6 @@ const PICTURE_RUN_SECONDS: i64 = 120;
 /// The rows for the view's items, reusing those whose message did not change.
 pub fn layout(view: &Rc<ConversationView>) -> Vec<gtk::Widget> {
     let items = view.items();
-    let read = view.last_common_read();
     let mut rows = Vec::new();
     let mut previous: Option<(String, i64, bool)> = None;
     let mut last_day = None;
@@ -162,6 +162,7 @@ pub fn layout(view: &Rc<ConversationView>) -> Vec<gtk::Widget> {
                     let widget = view.cached_row("new-messages", 1).unwrap_or_else(|| {
                         let widget = new_messages_line();
                         view.cache_row("new-messages".into(), 1, &widget);
+                        view.describe_row(&widget, RowInfo::text("New messages"));
                         widget
                     });
                     rows.push(widget);
@@ -170,7 +171,18 @@ pub fn layout(view: &Rc<ConversationView>) -> Vec<gtk::Widget> {
                 let day = util::day_key(message.timestamp);
                 if last_day != Some(day) {
                     last_day = Some(day);
-                    rows.push(day_separator(message.timestamp));
+                    // Kept like a message's row, so the list keeps it while it says the same ("Today" changes).
+                    let text = util::day(message.timestamp);
+                    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+                    text.hash(&mut hasher);
+                    let (key, fingerprint) = (format!("d{}-{}-{}", day.0, day.1, day.2), hasher.finish());
+                    let widget = view.cached_row(&key, fingerprint).unwrap_or_else(|| {
+                        let widget = day_separator(&text);
+                        view.cache_row(key, fingerprint, &widget);
+                        view.describe_row(&widget, RowInfo::text(&text));
+                        widget
+                    });
+                    rows.push(widget);
                     previous = None;
                 }
                 // A poll is shown as a card even where Talk sends it as a system message.
@@ -201,6 +213,7 @@ pub fn layout(view: &Rc<ConversationView>) -> Vec<gtk::Widget> {
                             None => {
                                 let widget = system_run_row(&events);
                                 view.cache_row(key, fingerprint, &widget);
+                                view.describe_row(&widget, RowInfo { newest: events[events.len() - 1].id, ..RowInfo::text(&system_run_label(&events)) });
                                 for event in &events {
                                     view.cache_row(format!("m{}", event.id), fingerprint, &widget);
                                 }
@@ -228,17 +241,16 @@ pub fn layout(view: &Rc<ConversationView>) -> Vec<gtk::Widget> {
                 if run.len() > 1 {
                     let last = run[run.len() - 1];
                     previous = Some((last.actor_id.clone(), last.timestamp, false));
-                    let read_by_all = own && read.is_some_and(|read| last.id <= read);
                     let mut hasher = std::collections::hash_map::DefaultHasher::new();
                     for member in &run {
-                        fingerprint_message(member, grouped, read_by_all).hash(&mut hasher);
+                        fingerprint_message(member, grouped).hash(&mut hasher);
                     }
                     let fingerprint = hasher.finish();
                     let key = format!("g{}", message.id);
                     let widget = match view.cached_row(&key, fingerprint) {
                         Some(widget) => widget,
                         None => {
-                            let widget = picture_group_row(view, &run, grouped, own, read_by_all);
+                            let widget = picture_group_row(view, &run, grouped, own);
                             view.cache_row(key, fingerprint, &widget);
                             // Each picture's message finds the group, for a search hit or a reply's jump.
                             for member in &run {
@@ -250,13 +262,18 @@ pub fn layout(view: &Rc<ConversationView>) -> Vec<gtk::Widget> {
                     rows.push(widget);
                     continue;
                 }
-                let read_by_all = own && read.is_some_and(|read| message.id <= read);
-                let fingerprint = fingerprint_message(message, grouped, read_by_all);
+                let fingerprint = fingerprint_message(message, grouped);
                 let key = format!("m{}", message.id);
                 let widget = match view.cached_row(&key, fingerprint) {
                     Some(widget) => widget,
                     None => {
-                        let widget = if system { system_row(message) } else { message_row(view, message, grouped, own, read_by_all) };
+                        let widget = if system {
+                            let widget = system_row(message);
+                            view.describe_row(&widget, RowInfo { newest: message.id, ..RowInfo::text(&format!("{}, {}", system_text(message), util::clock(message.timestamp))) });
+                            widget
+                        } else {
+                            message_row(view, message, grouped, own)
+                        };
                         view.cache_row(key, fingerprint, &widget);
                         widget
                     }
@@ -287,7 +304,7 @@ pub fn layout(view: &Rc<ConversationView>) -> Vec<gtk::Widget> {
 
 /// The line before the first unread message: "New messages" between two rules, in the accent colour.
 fn new_messages_line() -> gtk::Widget {
-    let line = gtk::Box::builder().spacing(10).margin_start(16).margin_end(16).margin_top(10).margin_bottom(4).css_classes(["new-messages"]).build();
+    let line = gtk::Box::builder().spacing(10).margin_start(INSET).margin_end(INSET).margin_top(10).margin_bottom(4).css_classes(["new-messages"]).build();
     line.append(&gtk::Separator::builder().hexpand(true).valign(gtk::Align::Center).build());
     line.append(&gtk::Label::builder().label("New Messages").css_classes(["caption-heading"]).build());
     line.append(&gtk::Separator::builder().hexpand(true).valign(gtk::Align::Center).build());
@@ -300,7 +317,8 @@ pub fn new_messages_position(view: &ConversationView, rows: &[gtk::Widget]) -> O
     rows.iter().position(|row| *row == line)
 }
 
-fn fingerprint_message(message: &Message, grouped: bool, read: bool) -> u64 {
+/// What a row shows of its message: its state mark (sent, read) is not in it, as that changes in place.
+fn fingerprint_message(message: &Message, grouped: bool) -> u64 {
     let mut hasher = std::collections::hash_map::DefaultHasher::new();
     message.id.hash(&mut hasher);
     message.message.hash(&mut hasher);
@@ -308,12 +326,18 @@ fn fingerprint_message(message: &Message, grouped: bool, read: bool) -> u64 {
     format!("{:?}{:?}", message.reactions, message.reactions_self).hash(&mut hasher);
     message.is_deleted().hash(&mut hasher);
     grouped.hash(&mut hasher);
-    read.hash(&mut hasher);
     hasher.finish()
 }
 
-fn day_separator(timestamp: i64) -> gtk::Widget {
-    gtk::Label::builder().label(util::day(timestamp)).css_classes(["dim-label", "day-separator"]).margin_top(16).margin_bottom(8).build().upcast()
+/// The timeline's one inset, on both sides of its column: bubbles, the lines between them and the jump button keep
+/// to it, others' bubbles after the avatar's column.
+pub const INSET: i32 = 12;
+/// The avatar beside others' messages, and the gap after it.
+const AVATAR: i32 = 32;
+const AVATAR_GAP: i32 = 8;
+
+fn day_separator(text: &str) -> gtk::Widget {
+    gtk::Label::builder().label(text).wrap(true).justify(gtk::Justification::Center).css_classes(["dim-label", "day-separator"]).margin_start(INSET).margin_end(INSET).margin_top(16).margin_bottom(8).build().upcast()
 }
 
 thread_local! {
@@ -326,7 +350,7 @@ thread_local! {
 fn system_run_row(events: &[&Message]) -> gtk::Widget {
     let telling = events.iter().rev().find(|event| matches!(event.system_message.as_str(), "call_ended" | "call_ended_everyone" | "call_missed")).unwrap_or(&events[events.len() - 1]);
     let first = events[0].id;
-    let column = gtk::Box::builder().orientation(gtk::Orientation::Vertical).margin_top(4).margin_bottom(4).build();
+    let column = gtk::Box::builder().orientation(gtk::Orientation::Vertical).margin_start(INSET).margin_end(INSET).margin_top(4).margin_bottom(4).build();
     let line = gtk::Box::builder().spacing(6).halign(gtk::Align::Center).build();
     line.append(&gtk::Label::builder().label(format!("{}  ·  {}", system_text(telling), util::clock(telling.timestamp))).wrap(true).justify(gtk::Justification::Center).css_classes(["dim-label", "system-message"]).build());
     let more = gtk::ToggleButton::builder().label(format!("{} more", events.len() - 1)).css_classes(["flat", "system-more"]).valign(gtk::Align::Center).build();
@@ -334,7 +358,11 @@ fn system_run_row(events: &[&Message]) -> gtk::Widget {
     column.append(&line);
     let all = gtk::Box::builder().orientation(gtk::Orientation::Vertical).build();
     for event in events {
-        all.append(&system_row(event));
+        let row = system_row(event);
+        // In the column's inset already.
+        row.set_margin_start(0);
+        row.set_margin_end(0);
+        all.append(&row);
     }
     let revealer = gtk::Revealer::builder().child(&all).transition_type(gtk::RevealerTransitionType::SlideDown).build();
     column.append(&revealer);
@@ -342,6 +370,7 @@ fn system_run_row(events: &[&Message]) -> gtk::Widget {
     more.set_active(open);
     revealer.set_reveal_child(open);
     let hidden = events.len() - 1;
+    more.update_property(&[gtk::accessible::Property::Label(&format!("Show {hidden} more events", hidden = events.len() - 1))]);
     more.connect_toggled(move |button| {
         let open = button.is_active();
         revealer.set_reveal_child(open);
@@ -359,6 +388,12 @@ fn system_run_row(events: &[&Message]) -> gtk::Widget {
         more.set_label("Fewer");
     }
     column.upcast()
+}
+
+/// What a screen reader says for a folded run: the line shown, and how many more there are.
+fn system_run_label(events: &[&Message]) -> String {
+    let telling = events.iter().rev().find(|event| matches!(event.system_message.as_str(), "call_ended" | "call_ended_everyone" | "call_missed")).unwrap_or(&events[events.len() - 1]);
+    format!("{}, {}, and {} more events", system_text(telling), util::clock(telling.timestamp), events.len() - 1)
 }
 
 /// A system message's text, people by name (without the `@` of a mention).
@@ -382,14 +417,53 @@ fn system_row(message: &Message) -> gtk::Widget {
         .wrap(true)
         .justify(gtk::Justification::Center)
         .css_classes(["dim-label", "system-message"])
+        .margin_start(INSET)
+        .margin_end(INSET)
         .margin_top(4)
         .margin_bottom(4)
         .build()
         .upcast()
 }
 
-/// Pango markup for a message's text: escaped, links made clickable, mentions as accented names.
+/// The accent colour for text in a bubble, as `#rrggbb` for Pango: the person's accent with its Oklab lightness at
+/// most 0.42 in the light style and at least 0.85 in the dark one, so it reads at WCAG AA (4.5:1) on every bubble
+/// and on a mention's tint, for each of GNOME's accent colours (libadwaita's own text accent stops at 0.5, which
+/// falls just short on a tinted bubble). The CSS gives links the same (style.css). With it, the accent's background
+/// colour, for the tint behind a mention of the person.
+pub fn text_accent() -> (String, String) {
+    let manager = adw::StyleManager::default();
+    let accent = manager.accent_color_rgba();
+    let hex = |(red, green, blue): (f32, f32, f32)| format!("#{:02x}{:02x}{:02x}", (red * 255.0).round() as u8, (green * 255.0).round() as u8, (blue * 255.0).round() as u8);
+    let background = (accent.red(), accent.green(), accent.blue());
+    (hex(text_accent_of(background, manager.is_dark())), hex(background))
+}
+
+/// [`text_accent`]'s colour from the accent's background colour, channels from 0 to 1.
+fn text_accent_of((red, green, blue): (f32, f32, f32), dark: bool) -> (f32, f32, f32) {
+    let linear = |channel: f32| if channel <= 0.04045 { channel / 12.92 } else { ((channel + 0.055) / 1.055).powf(2.4) };
+    let encoded = |channel: f32| (if channel <= 0.003_130_8 { 12.92 * channel } else { 1.055 * channel.powf(1.0 / 2.4) - 0.055 }).clamp(0.0, 1.0);
+    let (red, green, blue) = (linear(red), linear(green), linear(blue));
+    let long = (0.412_221_47 * red + 0.536_332_55 * green + 0.051_445_99 * blue).cbrt();
+    let medium = (0.211_903_5 * red + 0.680_699_5 * green + 0.107_396_96 * blue).cbrt();
+    let short = (0.088_302_46 * red + 0.281_718_85 * green + 0.629_978_7 * blue).cbrt();
+    let lightness = 0.210_454_26 * long + 0.793_617_8 * medium - 0.004_072_047 * short;
+    let a = 1.977_998_5 * long - 2.428_592_2 * medium + 0.450_593_7 * short;
+    let b = 0.025_904_037 * long + 0.782_771_77 * medium - 0.808_675_77 * short;
+    let lightness = if dark { lightness.max(0.85) } else { lightness.min(0.42) };
+    let long = (lightness + 0.396_337_78 * a + 0.215_803_76 * b).powi(3);
+    let medium = (lightness - 0.105_561_346 * a - 0.063_854_17 * b).powi(3);
+    let short = (lightness - 0.089_484_18 * a - 1.291_485_5 * b).powi(3);
+    (
+        encoded(4.076_741_7 * long - 3.307_711_6 * medium + 0.230_969_94 * short),
+        encoded(-1.268_438 * long + 2.609_757_4 * medium - 0.341_319_38 * short),
+        encoded(-0.004_196_086_3 * long - 0.703_418_6 * medium + 1.707_614_7 * short),
+    )
+}
+
+/// Pango markup for a message's text: escaped, links made clickable, mentions as names in the accent colour, one's
+/// own on a tint of it.
 fn markup(message: &Message, own_user: &str, own_message: bool) -> String {
+    let (accent, tint) = text_accent();
     let mut out = String::new();
     for segment in message.segments() {
         match segment {
@@ -397,12 +471,10 @@ fn markup(message: &Message, own_user: &str, own_message: bool) -> String {
             Segment::Mention(mention) => {
                 let name = glib::markup_escape_text(&mention.name);
                 let me = mention.kind == MentionKind::Everyone || (mention.kind == MentionKind::User && mention.id == own_user);
-                if own_message {
-                    out.push_str(&format!("<b>@{name}</b>"));
-                } else if me {
-                    out.push_str(&format!("<span weight=\"bold\" background=\"#3584e4\" foreground=\"white\"> @{name} </span>"));
+                if me && !own_message {
+                    out.push_str(&format!("<span weight=\"bold\" foreground=\"{accent}\" background=\"{tint}\" bgalpha=\"15%\">\u{2009}@{name}\u{2009}</span>"));
                 } else {
-                    out.push_str(&format!("<span weight=\"bold\" foreground=\"#3584e4\">@{name}</span>"));
+                    out.push_str(&format!("<span weight=\"bold\" foreground=\"{accent}\">@{name}</span>"));
                 }
             }
             // Files show as cards below the text.
@@ -573,14 +645,15 @@ fn inline_line(line: &str) -> String {
 
 
 
-fn message_row(view: &Rc<ConversationView>, message: &Message, grouped: bool, own: bool, read_by_all: bool) -> gtk::Widget {
-    // Bubbles: one's own on the right in the accent colour, everyone else's on the left under their avatar.
-    let row = gtk::Box::builder().spacing(8).margin_start(12).margin_end(12).margin_top(if grouped { 2 } else { 10 }).build();
+/// The start of a message's row: the author's avatar (a gap of its width when grouped), then the column the bubble
+/// and its reactions sit in, on the author's side.
+fn row_start(view: &Rc<ConversationView>, message: &Message, grouped: bool, own: bool) -> (gtk::Box, gtk::Box) {
+    let row = gtk::Box::builder().spacing(AVATAR_GAP).margin_start(INSET).margin_end(INSET).margin_top(if grouped { 2 } else { 10 }).css_classes(["message-row"]).build();
     if !own {
         if grouped {
-            row.append(&gtk::Box::builder().width_request(32).build());
+            row.append(&gtk::Box::builder().width_request(AVATAR).build());
         } else {
-            let avatar = adw::Avatar::new(32, Some(&message.actor_display_name), true);
+            let avatar = adw::Avatar::new(AVATAR, Some(&message.actor_display_name), true);
             avatar.set_valign(gtk::Align::Start);
             load_user_avatar(view, &message.actor_type, &message.actor_id, &avatar);
             row.append(&avatar);
@@ -589,9 +662,100 @@ fn message_row(view: &Rc<ConversationView>, message: &Message, grouped: bool, ow
     let side = if own { gtk::Align::End } else { gtk::Align::Start };
     let column = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(3).hexpand(true).halign(side).build();
     if !own && !grouped && !view.is_one_to_one() {
-        let name = if message.actor_display_name.is_empty() { "Guest".to_string() } else { message.actor_display_name.clone() };
-        column.append(&gtk::Label::builder().label(name).xalign(0.0).css_classes(["message-author", "caption-heading"]).margin_start(12).build());
+        column.append(&gtk::Label::builder().label(author_name(message)).xalign(0.0).ellipsize(gtk::pango::EllipsizeMode::End).css_classes(["message-author", "caption-heading"]).margin_start(12).build());
     }
+    row.append(&column);
+    (row, column)
+}
+
+fn author_name(message: &Message) -> String {
+    if message.actor_display_name.is_empty() { "Guest".to_string() } else { message.actor_display_name.clone() }
+}
+
+/// The state mark at a bubble's foot for one's own message, which the server has: sent, or read by everyone. It
+/// changes in place ([`set_status`]), so the row is kept.
+fn status_mark(view: &ConversationView, foot: &gtk::Box, id: i64) -> glib::WeakRef<gtk::Image> {
+    let image = gtk::Image::builder().pixel_size(12).css_classes(["message-time", "message-status"]).build();
+    set_status(&image, view.last_common_read().is_some_and(|read| id <= read));
+    foot.append(&image);
+    image.downgrade()
+}
+
+/// The state mark's icon, tooltip and name: one tick once the server has the message, two once everyone read it.
+pub fn set_status(image: &gtk::Image, read: bool) {
+    let (icon, name) = if read { ("vox-read-symbolic", "Read by everyone") } else { ("object-select-symbolic", "Sent") };
+    if image.icon_name().as_deref() != Some(icon) {
+        image.set_icon_name(Some(icon));
+        image.set_tooltip_text(Some(name));
+        image.update_property(&[gtk::accessible::Property::Label(name)]);
+    }
+}
+
+/// What a screen reader says for a message: who and when, the text, what it carries, and its reactions. Its state
+/// (sent, read) is added where it is shown (`conversation.rs`).
+fn message_label(message: &Message, own: bool) -> String {
+    let author = if own { "You".to_string() } else { author_name(message) };
+    let mut parts = vec![format!("{author}, {}", util::clock(message.timestamp))];
+    if message.is_deleted() {
+        parts.push("Message deleted".into());
+        return parts.join(". ");
+    }
+    if let Some(Parent::Message(parent)) = &message.parent {
+        parts.push(format!("Replying to {}", if parent.actor_display_name.is_empty() { "Guest" } else { parent.actor_display_name.as_str() }));
+    }
+    let text = vox_core::talk_api::rich::plain_text(&message.message, &message.message_parameters);
+    let text = if message.markdown { vox_core::text::markdown_plain(&text) } else { text };
+    let files = message.files();
+    let text = text.trim();
+    // A file's name is its message's whole text: said once, as the file.
+    if !text.is_empty() && !(files.len() == 1 && text == files[0].name) {
+        parts.push(text.to_string());
+    }
+    for file in &files {
+        let kind = if file.is_image() { "Picture" } else if crate::heif::shows_as_picture(file) { "Video" } else { "File" };
+        parts.push(format!("{kind} {}", file.name));
+    }
+    if message.last_edit_timestamp.is_some() {
+        parts.push("Edited".into());
+    }
+    if !message.reactions.is_empty() {
+        let reactions: Vec<String> = message.reactions.iter().map(|(emoji, count)| reaction_label(emoji, *count, message.reactions_self.contains(emoji))).collect();
+        parts.push(format!("Reactions: {}", reactions.join("; ")));
+    }
+    parts.join(". ")
+}
+
+/// A reaction as words, for a screen reader: "Thumbs up, 2, including you".
+fn reaction_label(emoji: &str, count: u32, mine: bool) -> String {
+    let name = emoji_name(emoji).map(str::to_string).unwrap_or_else(|| emoji.to_string());
+    if mine { format!("{name}, {count}, including you") } else { format!("{name}, {count}") }
+}
+
+/// Names for the usual reactions; others are left to the screen reader's own emoji names.
+fn emoji_name(emoji: &str) -> Option<&'static str> {
+    Some(match emoji.trim_end_matches('\u{FE0F}') {
+        "👍" => "Thumbs up",
+        "👎" => "Thumbs down",
+        "❤" => "Red heart",
+        "😂" => "Face with tears of joy",
+        "😮" => "Face with open mouth",
+        "😢" => "Crying face",
+        "🎉" => "Party popper",
+        "🙏" => "Folded hands",
+        "👀" => "Eyes",
+        "🔥" => "Fire",
+        "🚀" => "Rocket",
+        "✅" => "Check mark",
+        "😊" => "Smiling face",
+        "😅" => "Grinning face with sweat",
+        _ => return None,
+    })
+}
+
+fn message_row(view: &Rc<ConversationView>, message: &Message, grouped: bool, own: bool) -> gtk::Widget {
+    // Bubbles: one's own on the right in a tint of the accent colour, everyone else's on the left under their avatar.
+    let (row, column) = row_start(view, message, grouped, own);
+    let side = if own { gtk::Align::End } else { gtk::Align::Start };
     let bubble = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(6).halign(side).css_classes(["bubble", if own { "own" } else { "other" }]).build();
     bubble.set_overflow(gtk::Overflow::Hidden);
     if let Some(parent) = &message.parent {
@@ -600,6 +764,12 @@ fn message_row(view: &Rc<ConversationView>, message: &Message, grouped: bool, ow
     let mut text_label = None;
     if message.is_deleted() {
         bubble.append(&gtk::Label::builder().label("Message deleted").xalign(0.0).css_classes(["dim-label"]).build());
+    } else if let Some(emoji) = large_emoji(message) {
+        // One to three emoji alone: large, without a bubble, the time and state still under them.
+        bubble.set_css_classes(&["bubble", "emoji-only"]);
+        let label = gtk::Label::builder().label(&emoji).xalign(if own { 1.0 } else { 0.0 }).selectable(true).css_classes(["emoji-large"]).build();
+        bubble.append(&label);
+        text_label = Some(label);
     } else {
         let text = markup(message, view.own_user(), own);
         let links = preview_links(&message.message);
@@ -639,40 +809,59 @@ fn message_row(view: &Rc<ConversationView>, message: &Message, grouped: bool, ow
             bubble.add_css_class("media");
         }
     }
-    // The bubble's foot: edited, the time, and for one's own the read mark.
+    // The bubble's foot: edited, the time, and for one's own the state mark.
     let foot = gtk::Box::builder().spacing(4).halign(gtk::Align::End).css_classes(["bubble-foot"]).build();
     if message.last_edit_timestamp.is_some() && !message.is_deleted() {
         foot.append(&gtk::Label::builder().label("edited").css_classes(["message-time"]).build());
     }
     foot.append(&gtk::Label::builder().label(util::clock(message.timestamp)).css_classes(["message-time"]).build());
-    if own && read_by_all {
-        foot.append(&gtk::Image::builder().icon_name("object-select-symbolic").pixel_size(12).tooltip_text("Read").css_classes(["message-time"]).build());
-    }
+    let status = own.then(|| (message.id, status_mark(view, &foot, message.id)));
     bubble.append(&foot);
     if !message.is_deleted() {
         drag_message(view, &bubble, message);
     }
-    column.append(&bubble_line(&bubble, &hover_actions(view, message, own, text_label.as_ref()), own));
+    let actions = hover_actions(view, message, own, text_label.as_ref());
+    column.append(&bubble_line(&bubble, &actions, own));
     if !message.reactions.is_empty() {
-        let reactions = gtk::Box::builder().spacing(4).halign(side).build();
-        for (emoji, count) in &message.reactions {
-            let mine = message.reactions_self.iter().any(|own| own == emoji);
-            let chip = gtk::ToggleButton::builder().label(format!("{emoji} {count}")).active(mine).css_classes(["reaction-chip"]).build();
-            let id = message.id;
-            let emoji = emoji.clone();
-            chip.connect_clicked(glib::clone!(
-                #[weak]
-                view,
-                move |_| view.send(Command::React { id, emoji: emoji.clone() })
-            ));
-            reactions.append(&chip);
-        }
-        column.append(&reactions);
+        column.append(&reaction_chips(view, message, own));
     }
-    row.append(&column);
-    row.add_css_class("message-row");
     attach_menu(view, &row, &bubble, message, own, text_label.as_ref());
+    view.describe_row(&row, RowInfo { label: message_label(message, own), newest: message.id, status, actions: Some(actions.downgrade()) });
     row.upcast()
+}
+
+/// A message's reactions as chips under its bubble, on its side, wrapping onto more lines where they do not fit;
+/// one's own highlighted, a click toggling it.
+fn reaction_chips(view: &Rc<ConversationView>, message: &Message, own: bool) -> gtk::Widget {
+    let reactions = adw::WrapBox::builder().child_spacing(4).line_spacing(4).halign(if own { gtk::Align::End } else { gtk::Align::Start }).build();
+    if own {
+        reactions.set_align(1.0);
+    }
+    for (emoji, count) in &message.reactions {
+        let mine = message.reactions_self.iter().any(|own| own == emoji);
+        let chip = gtk::ToggleButton::builder().label(format!("{emoji} {count}")).active(mine).css_classes(["reaction-chip"]).build();
+        let name = reaction_label(emoji, *count, mine);
+        chip.set_tooltip_text(Some(&name));
+        chip.update_property(&[gtk::accessible::Property::Label(&name)]);
+        let id = message.id;
+        let emoji = emoji.clone();
+        chip.connect_clicked(glib::clone!(
+            #[weak]
+            view,
+            move |_| view.send(Command::React { id, emoji: emoji.clone() })
+        ));
+        reactions.append(&chip);
+    }
+    reactions.upcast()
+}
+
+/// A message of one to three emoji and nothing else (no reply, file or poll): its text, to show large.
+fn large_emoji(message: &Message) -> Option<String> {
+    if message.parent.is_some() || !message.files().is_empty() || message.poll_id().is_some() || !message.message_parameters.is_empty() {
+        return None;
+    }
+    let text = message.message.trim();
+    matches!(vox_core::text::emoji_count(text), Some(1..=3)).then(|| text.to_string())
 }
 
 /// A message that is one picture or video and nothing else: no text, no reply, no reactions.
@@ -685,30 +874,17 @@ fn is_lone_picture(message: &Message) -> bool {
 }
 
 /// Pictures sent one after another, as tiles in one bubble; its menu is the last one's.
-fn picture_group_row(view: &Rc<ConversationView>, run: &[&Message], grouped: bool, own: bool, read_by_all: bool) -> gtk::Widget {
+fn picture_group_row(view: &Rc<ConversationView>, run: &[&Message], grouped: bool, own: bool) -> gtk::Widget {
     let first = run[0];
     let last = run[run.len() - 1];
-    let row = gtk::Box::builder().spacing(8).margin_start(12).margin_end(12).margin_top(if grouped { 2 } else { 10 }).build();
-    if !own {
-        if grouped {
-            row.append(&gtk::Box::builder().width_request(32).build());
-        } else {
-            let avatar = adw::Avatar::new(32, Some(&first.actor_display_name), true);
-            avatar.set_valign(gtk::Align::Start);
-            load_user_avatar(view, &first.actor_type, &first.actor_id, &avatar);
-            row.append(&avatar);
-        }
-    }
+    let (row, column) = row_start(view, first, grouped, own);
     let side = if own { gtk::Align::End } else { gtk::Align::Start };
-    let column = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(3).hexpand(true).halign(side).build();
-    if !own && !grouped && !view.is_one_to_one() {
-        column.append(&gtk::Label::builder().label(&first.actor_display_name).xalign(0.0).css_classes(["message-author", "caption-heading"]).margin_start(12).build());
-    }
     let bubble = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(6).halign(side).css_classes(["bubble", if own { "own" } else { "other" }, "media"]).build();
     bubble.set_overflow(gtk::Overflow::Hidden);
-    let grid = gtk::Grid::builder().row_spacing(2).column_spacing(2).build();
-    // Two to a row, three when there are many.
-    let across = if run.len() > 4 { 3 } else { 2 };
+    // Tiles share the bubble's width, so a narrow window makes them smaller rather than cut them off.
+    let grid = gtk::Grid::builder().row_spacing(2).column_spacing(2).column_homogeneous(true).build();
+    // Two to a row; three for three, and when there are many.
+    let across = if run.len() == 3 || run.len() > 4 { 3 } else { 2 };
     let size = if across == 3 { 118 } else { 178 };
     for (position, message) in run.iter().enumerate() {
         if let Some(file) = message.files().into_iter().next() {
@@ -718,28 +894,28 @@ fn picture_group_row(view: &Rc<ConversationView>, run: &[&Message], grouped: boo
     bubble.append(&grid);
     let foot = gtk::Box::builder().spacing(4).halign(gtk::Align::End).css_classes(["bubble-foot"]).build();
     foot.append(&gtk::Label::builder().label(format!("{} pictures · {}", run.len(), util::clock(last.timestamp))).css_classes(["message-time"]).build());
-    if own && read_by_all {
-        foot.append(&gtk::Image::builder().icon_name("object-select-symbolic").pixel_size(12).tooltip_text("Read").css_classes(["message-time"]).build());
-    }
+    let status = own.then(|| (last.id, status_mark(view, &foot, last.id)));
     bubble.append(&foot);
-    column.append(&bubble_line(&bubble, &hover_actions(view, last, own, None), own));
-    row.append(&column);
-    row.add_css_class("message-row");
+    let actions = hover_actions(view, last, own, None);
+    column.append(&bubble_line(&bubble, &actions, own));
     attach_menu(view, &row, &bubble, last, own, None);
+    let author = if own { "You".to_string() } else { author_name(first) };
+    let names: Vec<String> = run.iter().filter_map(|message| message.files().into_iter().next().map(|file| file.name)).collect();
+    let label = format!("{author}, {}. {} pictures: {}", util::clock(last.timestamp), run.len(), names.join(", "));
+    view.describe_row(&row, RowInfo { label, newest: last.id, status, actions: Some(actions.downgrade()) });
     row.upcast()
 }
 
-/// A picture held to `width` by `height`: a picture asks for its image's whole size, which would stretch the bubble.
-fn sized(picture: &gtk::Picture, width: i32, height: i32) -> gtk::Widget {
+/// A picture shown at `width` by `height` where there is room, smaller (in the same shape) where there is not: a
+/// picture asks for its image's whole size, which would stretch the bubble.
+fn sized(picture: &gtk::Picture, width: i32, height: i32) -> ShrinkBin {
     picture.set_can_shrink(true);
-    picture.set_size_request(width, height);
-    let tall = adw::Clamp::builder().orientation(gtk::Orientation::Vertical).maximum_size(height).tightening_threshold(height).child(picture).build();
-    adw::Clamp::builder().maximum_size(width).tightening_threshold(width).child(&tall).build().upcast()
+    ShrinkBin::new(picture, width, height as f64 / width.max(1) as f64)
 }
 
 /// A square tile of a picture or video, opening it on a click.
 fn picture_tile(view: &Rc<ConversationView>, message_id: i64, file: &FileRef, size: i32) -> gtk::Widget {
-    let picture = gtk::Picture::builder().content_fit(gtk::ContentFit::Cover).width_request(size).height_request(size).can_shrink(true).tooltip_text(&file.name).build();
+    let picture = gtk::Picture::builder().content_fit(gtk::ContentFit::Cover).can_shrink(true).tooltip_text(&file.name).build();
     crate::heif::load(view, file, (size * 2) as u32, (size * 2) as u32, glib::clone!(
         #[weak]
         picture,
@@ -765,7 +941,7 @@ fn picture_tile(view: &Rc<ConversationView>, message_id: i64, file: &FileRef, si
     picture.add_controller(click);
     drag_file(view, &picture, file);
     picture.set_cursor_from_name(Some("pointer"));
-    sized(&picture, size, size)
+    sized(&picture, size, size).upcast()
 }
 
 fn poll_card(view: &Rc<ConversationView>, message: &Message, poll_id: i64) -> gtk::Widget {
@@ -774,7 +950,7 @@ fn poll_card(view: &Rc<ConversationView>, message: &Message, poll_id: i64) -> gt
     card.append(&gtk::Label::new(Some("📊")));
     let text = gtk::Box::new(gtk::Orientation::Vertical, 2);
     text.append(&gtk::Label::builder().label(&name).xalign(0.0).wrap(true).css_classes(["heading"]).build());
-    text.append(&gtk::Label::builder().label("Poll · open to vote or see the results").xalign(0.0).css_classes(["dim-label", "caption"]).build());
+    text.append(&gtk::Label::builder().label("Poll · open to vote or see the results").xalign(0.0).wrap(true).css_classes(["dim-label", "caption"]).build());
     card.append(&text);
     let click = gtk::GestureClick::new();
     click.connect_released(glib::clone!(
@@ -860,7 +1036,7 @@ fn file_card(view: &Rc<ConversationView>, message_id: i64, file: &FileRef) -> gt
         };
         // A tiny picture still makes a bubble wide enough for its time.
         let (width, height) = (width.max(120), height.max(80));
-        let picture = gtk::Picture::builder().content_fit(gtk::ContentFit::Cover).width_request(width).height_request(height).halign(gtk::Align::Start).css_classes(["card"]).tooltip_text(&file.name).build();
+        let picture = gtk::Picture::builder().content_fit(gtk::ContentFit::Cover).css_classes(["card"]).tooltip_text(&file.name).build();
         picture.set_overflow(gtk::Overflow::Hidden);
         crate::heif::load(view, file, (width * 2) as u32, (height * 2) as u32, glib::clone!(
             #[weak]
@@ -890,7 +1066,7 @@ fn file_card(view: &Rc<ConversationView>, message_id: i64, file: &FileRef) -> gt
         picture.set_cursor_from_name(Some("pointer"));
         let held = sized(&picture, width, height);
         held.set_halign(gtk::Align::Start);
-        return held;
+        return held.upcast();
     }
     let card = gtk::Box::builder().spacing(10).css_classes(["file-card"]).halign(gtk::Align::Start).build();
     let icon = gtk::Image::from_gicon(&gtk::gio::content_type_get_icon(&gtk::gio::content_type_from_mime_type(&file.mimetype).unwrap_or_default()));
@@ -914,7 +1090,8 @@ fn file_card(view: &Rc<ConversationView>, message_id: i64, file: &FileRef) -> gt
     card.upcast()
 }
 
-/// A link card's width: its picture's, and its text wraps within it.
+/// A link card's width where there is room (narrower where there is not): its picture's, and its text wraps within
+/// it.
 const LINK_CARD_WIDTH: i32 = 300;
 /// A link card's picture is as high as its proportions make it at the card's width, within these.
 const LINK_PICTURE_HEIGHTS: (i32, i32) = (100, 200);
@@ -926,8 +1103,10 @@ pub fn fill_preview(view: &Rc<ConversationView>, slot: &gtk::Box, preview: &Link
     while let Some(child) = slot.first_child() {
         slot.remove(&child);
     }
-    let card = gtk::Box::builder().orientation(gtk::Orientation::Vertical).css_classes(["link-card"]).halign(gtk::Align::Start).width_request(LINK_CARD_WIDTH).build();
+    let card = gtk::Box::builder().orientation(gtk::Orientation::Vertical).css_classes(["link-card"]).build();
     card.set_overflow(gtk::Overflow::Hidden);
+    let held_card = ShrinkBin::new(&card, LINK_CARD_WIDTH, 0.0);
+    held_card.set_halign(gtk::Align::Start);
     if let Some(image) = &preview.image_url {
         let picture = gtk::Picture::builder().content_fit(gtk::ContentFit::Cover).build();
         // Until the picture is in, a 1.91:1 space (OpenGraph's usual shape).
@@ -944,14 +1123,11 @@ pub fn fill_preview(view: &Rc<ConversationView>, slot: &gtk::Box, preview: &Link
             held,
             move |bytes: Option<Vec<u8>>| match bytes.and_then(|bytes| util::texture(&bytes)) {
                 Some(texture) => {
-                    // Its own proportions at the card's width, within bounds; Cover crops what is beyond them.
+                    // Its own proportions at the card's width, within bounds; Cover crops what is beyond them. A
+                    // narrower card keeps the shape.
                     let (width, height) = (texture.width().max(1), texture.height().max(1));
                     let shown = (LINK_CARD_WIDTH * height / width).clamp(LINK_PICTURE_HEIGHTS.0, LINK_PICTURE_HEIGHTS.1);
-                    picture.set_size_request(LINK_CARD_WIDTH, shown);
-                    if let Some(tall) = picture.parent().and_downcast::<adw::Clamp>() {
-                        tall.set_maximum_size(shown);
-                        tall.set_tightening_threshold(shown);
-                    }
+                    held.set_shape(LINK_CARD_WIDTH, shown as f64 / LINK_CARD_WIDTH as f64);
                     picture.set_paintable(Some(&texture));
                 }
                 // No image after all: no empty space for it.
@@ -975,7 +1151,7 @@ pub fn fill_preview(view: &Rc<ConversationView>, slot: &gtk::Box, preview: &Link
     card.add_controller(click);
     drag_link(&card, &preview.url);
     card.set_cursor_from_name(Some("pointer"));
-    slot.append(&card);
+    slot.append(&held_card);
     // The card is the whole message: it fills the bubble.
     if slot.has_css_class("link-only") {
         if let Some(bubble) = slot.parent() {
@@ -986,7 +1162,7 @@ pub fn fill_preview(view: &Rc<ConversationView>, slot: &gtk::Box, preview: &Link
 
 fn pending_row(view: &Rc<ConversationView>, outgoing: &Outgoing) -> gtk::Widget {
     // One's own bubble on the right, faded until the server has it; its state and actions to its left.
-    let row = gtk::Box::builder().spacing(6).margin_start(12).margin_end(12).margin_top(2).halign(gtk::Align::End).build();
+    let row = gtk::Box::builder().spacing(6).margin_start(INSET).margin_end(INSET).margin_top(2).halign(gtk::Align::End).build();
     let text = match &outgoing.content {
         OutgoingContent::Text(text) => text.clone(),
         OutgoingContent::File { name, .. } => format!("📎 {name}"),
@@ -1043,6 +1219,13 @@ fn pending_row(view: &Rc<ConversationView>, outgoing: &Outgoing) -> gtk::Widget 
         }
     }
     row.append(&bubble);
+    let state = match &outgoing.state {
+        OutgoingState::Failed { reason } => format!("Not sent: {reason}"),
+        OutgoingState::Unconfirmed => "Not confirmed by the server yet".into(),
+        OutgoingState::Sending => "Sending".into(),
+        OutgoingState::Queued => "Waiting to send".into(),
+    };
+    view.describe_row(&row, RowInfo::text(&format!("You: {text}. {state}")));
     row.upcast()
 }
 
@@ -1321,7 +1504,8 @@ fn attach_menu(view: &Rc<ConversationView>, row: &gtk::Box, bubble: &gtk::Box, m
 /// The small toolbar beside a bubble, shown under the pointer and while the message has the keyboard's focus, as
 /// GNOME's chat apps have it: React (the quick reactions), Reply, and More (the whole menu).
 fn hover_actions(view: &Rc<ConversationView>, message: &Message, own: bool, label: Option<&gtk::Label>) -> gtk::Box {
-    let actions = gtk::Box::builder().spacing(2).valign(gtk::Align::Start).css_classes(["message-actions"]).build();
+    // Hidden in a narrow timeline, where its room is the bubble's: the menu is a long press or a right click away.
+    let actions = gtk::Box::builder().spacing(2).valign(gtk::Align::Start).visible(!view.is_narrow()).css_classes(["message-actions"]).build();
     let button = |icon: &str, name: &str| {
         let button = gtk::Button::builder().icon_name(icon).tooltip_text(name).css_classes(["flat", "circular", "message-action"]).build();
         button.update_property(&[gtk::accessible::Property::Label(name)]);
@@ -1365,12 +1549,17 @@ fn hover_actions(view: &Rc<ConversationView>, message: &Message, own: bool, labe
 
 /// A bubble with its hover actions on its inner side: after it for others' messages, before it for one's own.
 fn bubble_line(bubble: &gtk::Box, actions: &gtk::Box, own: bool) -> gtk::Box {
-    let line = gtk::Box::builder().spacing(4).halign(if own { gtk::Align::End } else { gtk::Align::Start }).build();
+    let side = if own { gtk::Align::End } else { gtk::Align::Start };
+    let line = gtk::Box::builder().spacing(4).halign(side).build();
+    // Held so the line asks the bubble its width without a height (`ShrinkBin`): its text then wraps to the room
+    // there is, beside a card or a picture too.
+    let held = ShrinkBin::new(bubble, 0, 0.0);
+    held.set_halign(side);
     if own {
         line.append(actions);
-        line.append(bubble);
+        line.append(&held);
     } else {
-        line.append(bubble);
+        line.append(&held);
         line.append(actions);
     }
     line
@@ -1378,7 +1567,19 @@ fn bubble_line(bubble: &gtk::Box, actions: &gtk::Box, own: bool) -> gtk::Box {
 
 #[cfg(test)]
 mod tests {
-    use super::{inline_markdown, CODE_CLOSE, CODE_OPEN};
+    use super::{inline_markdown, text_accent_of, CODE_CLOSE, CODE_OPEN};
+
+    #[test]
+    fn the_text_accent_is_darker_in_light_and_lighter_in_dark() {
+        let hex = |(red, green, blue): (f32, f32, f32)| format!("#{:02x}{:02x}{:02x}", (red * 255.0).round() as u8, (green * 255.0).round() as u8, (blue * 255.0).round() as u8);
+        // GNOME's blue and yellow accents, as libadwaita gives them.
+        let blue = (0x35 as f32 / 255.0, 0x84 as f32 / 255.0, 0xe4 as f32 / 255.0);
+        let yellow = (0xc8 as f32 / 255.0, 0x88 as f32 / 255.0, 0.0);
+        assert_eq!(hex(text_accent_of(blue, false)), "#0048a3");
+        assert_eq!(hex(text_accent_of(blue, true)), "#81d0ff");
+        assert_eq!(hex(text_accent_of(yellow, false)), "#773c00");
+        assert_eq!(hex(text_accent_of(yellow, true)), "#ffc057");
+    }
 
     #[test]
     fn block_markdown_marks_lines() {

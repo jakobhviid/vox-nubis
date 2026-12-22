@@ -15,6 +15,7 @@ mod poll_dialog;
 mod preferences;
 mod search;
 mod shortcuts;
+mod shrink;
 mod sounds;
 mod status_dialog;
 mod tasks;

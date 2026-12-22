@@ -73,19 +73,22 @@ pub fn attach(widget: &impl IsA<gtk::Widget>, before_children: bool, open: impl 
 /// that takes the focus: the focused item's menu opens.
 pub fn list_keys(list: &impl IsA<gtk::Widget>) {
     let keys = gtk::ShortcutController::new();
-    let action = gtk::CallbackAction::new(|list, _| {
-        // From the focused item down, the first widget with a context menu.
-        let mut widget = list.focus_child();
-        while let Some(current) = widget {
-            if current.activate_action(&format!("{CONTEXT}.menu"), None).is_ok() {
-                return glib::Propagation::Stop;
-            }
-            widget = current.focus_child().or_else(|| current.first_child());
-        }
-        glib::Propagation::Proceed
-    });
+    let action = gtk::CallbackAction::new(|list, _| if open_focused(list) { glib::Propagation::Stop } else { glib::Propagation::Proceed });
     keys.add_shortcut(gtk::Shortcut::new(gtk::ShortcutTrigger::parse_string("Menu|<Shift>F10"), Some(action)));
     list.as_ref().add_controller(keys);
+}
+
+/// Opens the context menu of a list's focused item: from it down, the first widget with one ([`attach`]). Whether
+/// there was one.
+pub fn open_focused(list: &impl IsA<gtk::Widget>) -> bool {
+    let mut widget = list.as_ref().focus_child();
+    while let Some(current) = widget {
+        if current.activate_action(&format!("{CONTEXT}.menu"), None).is_ok() {
+            return true;
+        }
+        widget = current.focus_child().or_else(|| current.first_child());
+    }
+    false
 }
 
 /// A menu item for `action` with a target.

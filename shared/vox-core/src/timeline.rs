@@ -138,6 +138,21 @@ impl Timeline {
         self.last_common_read.is_some_and(|read| message_id <= read)
     }
 
+    /// The read marker to send once the person has seen up to message `seen` (PRINCIPLES.md, 2): `seen` itself while
+    /// newer messages are shown below it, and the newest the server gave once the newest shown is seen, so messages
+    /// the timeline does not show (reactions, edits) are read with it. `None` before the server has given anything.
+    pub fn read_marker_for(&self, seen: i64) -> Option<i64> {
+        let newest = self.newest_seen?;
+        let newest_shown = self.messages.keys().next_back().copied().unwrap_or(0);
+        Some(if seen >= newest_shown { newest } else { seen.min(newest) })
+    }
+
+    /// How many messages after `after` someone else wrote: what the person has not seen yet. One's own messages and
+    /// system messages do not count.
+    pub fn unread_after(&self, after: i64, own_user: &str) -> usize {
+        count_unread(self.messages.values(), after, own_user)
+    }
+
     /// An older page (newest first). `limit` is what was asked for: fewer means there is no more.
     pub fn apply_history(&mut self, page: ChatPage, limit: usize) -> Applied {
         let mut applied = Applied::default();
@@ -340,6 +355,101 @@ impl Timeline {
     }
 }
 
+/// [`Timeline::unread_after`] over messages as an app holds them.
+pub fn count_unread<'a>(messages: impl IntoIterator<Item = &'a Message>, after: i64, own_user: &str) -> usize {
+    messages.into_iter().filter(|message| message.id > after && message.actor_id != own_user && !message.is_system()).count()
+}
+
+/// What the person has seen of a conversation, and what the server was told (PRINCIPLES.md, 2): the marker only
+/// moves forward, and only as far as the person has looked. The app says what came into view ([`ReadMarker::see`]);
+/// the marker to send is what was seen and not yet confirmed.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct ReadMarker {
+    seen: i64,
+    confirmed: i64,
+}
+
+impl ReadMarker {
+    /// Starting from the server's read marker for the account.
+    pub fn new(server: i64) -> Self {
+        Self { seen: server, confirmed: server }
+    }
+
+    /// The newest message the person has seen; whether that moved the marker.
+    pub fn see(&mut self, id: i64) -> bool {
+        if id > self.seen {
+            self.seen = id;
+            true
+        } else {
+            false
+        }
+    }
+
+    pub fn seen(&self) -> i64 {
+        self.seen
+    }
+
+    /// What to send: the newest seen, while the server has an older marker.
+    pub fn to_send(&self) -> Option<i64> {
+        (self.seen > self.confirmed).then_some(self.seen)
+    }
+
+    /// The server took a marker (it may be past what was seen: messages the timeline does not show).
+    pub fn confirmed(&mut self, id: i64) {
+        self.confirmed = self.confirmed.max(id);
+        self.seen = self.seen.max(id);
+    }
+}
+
+/// A change to a list: at `position`, `removed` items go and the items at `added` in the new list come in.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Splice {
+    pub position: usize,
+    pub removed: usize,
+    pub added: std::ops::Range<usize>,
+}
+
+/// The splices that turn `old` into `new`, items compared by identity (each one at most once in a list), so a view
+/// changes only what changed and keeps the rest (its focus, a screen reader's place, an open menu). The longest run
+/// of items both lists have in the same order stays; everything else is removed or inserted. The splices come last
+/// first: applied in that order, each position is still right in the list the ones before left.
+pub fn splices<T: Eq + std::hash::Hash>(old: &[T], new: &[T]) -> Vec<Splice> {
+    let in_new: std::collections::HashMap<&T, usize> = new.iter().enumerate().map(|(index, item)| (item, index)).collect();
+    // Items in both, by their place in the old list: (old, new).
+    let both: Vec<(usize, usize)> = old.iter().enumerate().filter_map(|(index, item)| in_new.get(item).map(|found| (index, *found))).collect();
+    // The longest run whose places in the new list rise (patience: the smallest tail of each length).
+    let mut tails: Vec<usize> = Vec::new();
+    let mut before: Vec<Option<usize>> = vec![None; both.len()];
+    for (at, (_, place)) in both.iter().enumerate() {
+        let length = tails.partition_point(|tail| both[*tail].1 < *place);
+        before[at] = length.checked_sub(1).map(|shorter| tails[shorter]);
+        if length == tails.len() {
+            tails.push(at);
+        } else {
+            tails[length] = at;
+        }
+    }
+    let mut kept = Vec::new();
+    let mut at = tails.last().copied();
+    while let Some(current) = at {
+        kept.push(both[current]);
+        at = before[current];
+    }
+    kept.reverse();
+    // Between two kept items, what was there goes and what is there comes.
+    let mut result = Vec::new();
+    let (mut old_from, mut new_from) = (0, 0);
+    for (old_at, new_at) in kept.into_iter().chain(std::iter::once((old.len(), new.len()))) {
+        if old_at > old_from || new_at > new_from {
+            result.push(Splice { position: old_from, removed: old_at - old_from, added: new_from..new_at });
+        }
+        old_from = old_at + 1;
+        new_from = new_at + 1;
+    }
+    result.reverse();
+    result
+}
+
 /// Talk's usual quick reactions, offered first in a message's menu until the person has favourites of their own.
 pub const DEFAULT_REACTIONS: [&str; 6] = ["👍", "❤️", "😂", "😮", "😢", "🎉"];
 
@@ -383,6 +493,62 @@ pub(crate) mod tests {
         assert_eq!(quick_reactions(&messages, &DEFAULT_REACTIONS, 6), vec!["🚀", "👍", "🙏", "❤️", "😂", "😮"]);
         assert_eq!(quick_reactions(&[], &DEFAULT_REACTIONS, 6), DEFAULT_REACTIONS.to_vec());
         assert_eq!(quick_reactions(&messages, &DEFAULT_REACTIONS, 2), vec!["🚀", "👍"]);
+    }
+
+    fn spliced(old: &[&'static str], new: &[&'static str]) -> (Vec<&'static str>, usize) {
+        let mut list = old.to_vec();
+        let changes = splices(old, new);
+        for splice in &changes {
+            list.splice(splice.position..splice.position + splice.removed, new[splice.added.clone()].iter().copied());
+        }
+        (list, changes.len())
+    }
+
+    #[test]
+    fn splices_change_only_what_changed() {
+        // A new message at the foot, older ones above, one replaced in the middle: three splices, the rest kept.
+        assert_eq!(spliced(&["a", "b", "c"], &["a", "b", "c", "d"]), (vec!["a", "b", "c", "d"], 1));
+        assert_eq!(spliced(&["c", "d"], &["a", "b", "c", "d"]), (vec!["a", "b", "c", "d"], 1));
+        assert_eq!(spliced(&["a", "b", "c", "d"], &["z", "a", "x", "c", "d", "e"]), (vec!["z", "a", "x", "c", "d", "e"], 3));
+        assert_eq!(splices(&["a", "b"], &["a", "b"]), vec![]);
+        assert_eq!(splices(&["a", "b", "c"], &["a", "c"]), vec![Splice { position: 1, removed: 1, added: 1..1 }]);
+        // A move is a removal and an insertion; everything else stays.
+        assert_eq!(spliced(&["a", "b", "c", "d"], &["b", "c", "d", "a"]), (vec!["b", "c", "d", "a"], 2));
+        assert_eq!(spliced(&[], &["a", "b"]), (vec!["a", "b"], 1));
+        assert_eq!(spliced(&["a", "b"], &[]), (vec![], 1));
+        assert_eq!(spliced(&["a", "b", "c"], &["x", "y", "z"]), (vec!["x", "y", "z"], 1));
+    }
+
+    #[test]
+    fn the_read_marker_follows_what_was_seen() {
+        let mut marker = ReadMarker::new(10);
+        assert_eq!(marker.to_send(), None);
+        // Scrolled up: older messages in view move nothing.
+        assert!(!marker.see(8));
+        assert!(marker.see(12));
+        assert_eq!(marker.to_send(), Some(12));
+        marker.confirmed(12);
+        assert_eq!(marker.to_send(), None);
+        // The server took more than was seen (hidden messages after the newest shown): nothing more to send.
+        marker.see(14);
+        marker.confirmed(16);
+        assert_eq!((marker.seen(), marker.to_send()), (16, None));
+    }
+
+    #[test]
+    fn the_marker_sent_is_what_was_seen() {
+        let mut timeline = Timeline::new();
+        assert_eq!(timeline.read_marker_for(5), None);
+        let mut others = message(30, "c");
+        others.actor_id = "bob".into();
+        // 40 is a reaction, which the timeline does not show.
+        timeline.apply_new(page(vec![message(10, "a"), message(20, "b"), others, system(40, "reaction", None)], None));
+        // Seen up to 20 with 30 below: 20. The newest shown seen: the newest given, past what is not shown.
+        assert_eq!(timeline.read_marker_for(20), Some(20));
+        assert_eq!(timeline.read_marker_for(30), Some(40));
+        // Only others' messages count as unread.
+        assert_eq!(timeline.unread_after(10, "alice"), 1);
+        assert_eq!(timeline.unread_after(30, "alice"), 0);
     }
 
     pub(crate) fn message(id: i64, text: &str) -> Message {

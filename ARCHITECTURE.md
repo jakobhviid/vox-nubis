@@ -165,8 +165,9 @@ Talk's change while it runs; the conversation list's `X-Nextcloud-Talk-Hash` cha
 **Waiting, not polling on a timer.** New messages come by a request the server holds open until something arrives
 (`lookIntoFuture=1`, up to 60 s), as Talk's own clients do. The request's own deadline is the wait plus a margin, so a
 dropped connection is noticed rather than waited on (PRINCIPLES.md, 3). History and waiting never move the read
-marker (`setReadMarker=0`) nor mark notifications read: the app moves it when the person has seen the messages, so
-an open but unseen window does not swallow them. Talk puts the marker on the newest shown message at or before the
+marker (`setReadMarker=0`) nor mark notifications read: the app moves it as far as the person has seen the
+messages on screen (SPEC.md, "The read marker"), so an open but unseen window, or a timeline scrolled up while
+messages arrive, does not swallow them (PRINCIPLES.md, 2). Talk puts the marker on the newest shown message at or before the
 one given: hidden system messages do not count (*verified*, Talk 25).
 
 **Changes arrive as messages.** An edit, a deletion or a reaction is a system message (`message_edited`,
@@ -709,7 +710,11 @@ Two crates, as Verso splits its own: `vox-linux` holds what Linux needs without 
   a second that waits for new messages, and a third that holds the chat's signaling session for typing; the view
   draws snapshots and reuses a message's widget while it is unchanged. The timeline is a `GtkListView` whose model
   holds those widgets: only the rows on screen are measured and drawn, each list item moving its row's widget into
-  a box of its own when it shows it.
+  a box of its own when it shows it. A snapshot changes the model only where rows differ (`vox_core::timeline::splices`:
+  the longest run of rows both have in order stays, the rest is removed and inserted), so the items of the rows that
+  stay are never rebuilt and keep the keyboard's focus, a screen reader's place and an open menu; replacing the whole
+  model would rebuild every item on each new message. A row's state mark (sent, read) changes in place,
+  outside the row's fingerprint, so a read receipt rebuilds nothing.
 - **A conversation's details live in a panel beside it** (`details.rs`, DESIGN.md, "The conversation details"):
   its participants, shared items and settings, in one `AdwNavigationView` inside an `AdwOverlaySplitView` that the
   conversation's view owns, so the view's actions (the picture viewer, a poll) and the conversation list's refresh

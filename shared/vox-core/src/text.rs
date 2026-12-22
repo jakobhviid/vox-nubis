@@ -44,6 +44,69 @@ pub fn markdown_plain(text: &str) -> String {
     lines.join("\n")
 }
 
+/// How many emoji a text is, when it is nothing else (spaces aside): `Some(2)` for "👍🎉", `None` for "ok 👍" or an
+/// empty text. A flag, a family joined by zero-width joiners, a skin tone or a keycap is one emoji, as it is drawn.
+/// The app shows a message of one to three of them large, without a bubble (DESIGN.md, "The timeline").
+pub fn emoji_count(text: &str) -> Option<usize> {
+    let mut count = 0;
+    // Whether the last character can take a joiner, a modifier or a selector; after a joiner, the next is joined.
+    let (mut open, mut joining, mut lone_indicator) = (false, false, false);
+    let mut characters = text.chars().peekable();
+    while let Some(character) = characters.next() {
+        let code = character as u32;
+        if character.is_whitespace() {
+            (open, joining, lone_indicator) = (false, false, false);
+            continue;
+        }
+        match code {
+            // Variation selectors, skin tones, the keycap, tags: part of the emoji before.
+            0xFE0E | 0xFE0F | 0x1F3FB..=0x1F3FF | 0x20E3 | 0xE0020..=0xE007F if open => continue,
+            0x200D if open => {
+                joining = true;
+                continue;
+            }
+            _ => {}
+        }
+        if joining {
+            joining = false;
+            if is_emoji(code) {
+                continue;
+            }
+            return None;
+        }
+        // Regional indicators pair into a flag.
+        if (0x1F1E6..=0x1F1FF).contains(&code) {
+            if lone_indicator {
+                lone_indicator = false;
+                continue;
+            }
+            lone_indicator = true;
+            open = true;
+            count += 1;
+            continue;
+        }
+        lone_indicator = false;
+        let presented = matches!(characters.peek(), Some('\u{FE0F}') | Some('\u{20E3}'));
+        if is_emoji(code) || (presented && is_text_emoji(code)) {
+            open = true;
+            count += 1;
+        } else {
+            return None;
+        }
+    }
+    (count > 0).then_some(count)
+}
+
+/// Characters that are emoji by themselves.
+fn is_emoji(code: u32) -> bool {
+    matches!(code, 0x1F000..=0x1FAFF | 0x2600..=0x27BF | 0x2300..=0x23FF | 0x2B00..=0x2BFF | 0x3030 | 0x303D | 0x3297 | 0x3299)
+}
+
+/// Characters that are emoji only when a selector or a keycap follows: digits, `#`, `*`, arrows, `©`, `®`, `™`...
+fn is_text_emoji(code: u32) -> bool {
+    matches!(code, 0x23 | 0x2A | 0x30..=0x39 | 0xA9 | 0xAE | 0x203C | 0x2049 | 0x2122 | 0x2139 | 0x2194..=0x21AA | 0x24C2 | 0x25AA..=0x25FE | 0x2934 | 0x2935)
+}
+
 /// A thematic break (`---`, `***`) or a table's divider (`|---|---|`).
 fn is_rule(line: &str) -> bool {
     let marks: String = line.chars().filter(|character| !character.is_whitespace()).collect();
@@ -96,7 +159,26 @@ fn links_plain(line: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::markdown_plain;
+    use super::{emoji_count, markdown_plain};
+
+    #[test]
+    fn emoji_are_counted_as_drawn() {
+        assert_eq!(emoji_count("👍"), Some(1));
+        assert_eq!(emoji_count(" 👍🎉 ❤️ "), Some(3));
+        // A family, a flag, a skin tone and a keycap are one each.
+        assert_eq!(emoji_count("👨‍👩‍👧‍👦"), Some(1));
+        assert_eq!(emoji_count("🇩🇰🇫🇷"), Some(2));
+        assert_eq!(emoji_count("👍🏽"), Some(1));
+        assert_eq!(emoji_count("1️⃣"), Some(1));
+        assert_eq!(emoji_count("🏳️‍🌈"), Some(1));
+        // Text with them, or text alone, is not.
+        assert_eq!(emoji_count("ok 👍"), None);
+        assert_eq!(emoji_count("1"), None);
+        assert_eq!(emoji_count("→"), None);
+        assert_eq!(emoji_count(""), None);
+        assert_eq!(emoji_count("  "), None);
+        assert_eq!(emoji_count("👍👍👍👍"), Some(4));
+    }
 
     #[test]
     fn block_marks_go() {

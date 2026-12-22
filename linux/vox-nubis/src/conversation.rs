@@ -2,7 +2,8 @@
 //!
 //! One task on the runtime owns the conversation's `ChatSession` and runs the view's commands one at a time
 //! (load, send, edit, react...), sending a snapshot of the timeline back after each; a second task waits for new
-//! messages and hands them to the first. The view draws snapshots, reusing a message's widget while it is unchanged.
+//! messages and hands them to the first. The view draws snapshots, reusing a message's widget while it is unchanged
+//! and changing only the rows that changed, so the keyboard's focus, a screen reader's place and an open menu stay.
 
 use crate::message::{self, Item};
 use crate::tasks;
@@ -21,7 +22,7 @@ use vox_core::links::PreviewState;
 use vox_core::session::ChatSession;
 use vox_core::talk_api::chat::{ChatPage, MentionSuggestion, Message};
 use vox_core::talk_api::conversations::{Conversation, ConversationType};
-use vox_core::timeline::Entry;
+use vox_core::timeline::{Entry, ReadMarker};
 use vox_linux::store::Store;
 
 /// What the view asks of its session.
@@ -34,7 +35,8 @@ pub enum Command {
     Delete { id: i64 },
     React { id: i64, emoji: String },
     Pin { id: i64, pinned: bool },
-    MarkRead,
+    /// The person has seen the messages up to this one (PRINCIPLES.md, 2).
+    MarkRead { up_to: i64 },
     Retry { reference_id: String },
     Discard { reference_id: String },
     Preview { id: i64 },
@@ -49,7 +51,8 @@ enum Update {
     Typing { session: String, typing: bool },
     Preview { id: i64, state: Option<PreviewState> },
     Problem(String),
-    Read,
+    /// The server took a read marker; `all` when nothing is left unread.
+    Read { marker: i64, all: bool },
     /// The server refused the credential.
     SignedOut,
     /// An upload's progress: bytes sent of the whole.
@@ -75,10 +78,41 @@ fn snapshot(chat: &ChatSession) -> Snapshot {
     Snapshot { items, has_older: timeline.has_older(), last_common_read: timeline.last_common_read() }
 }
 
+/// What the view knows of a row in the timeline, beside its widget.
+pub struct RowInfo {
+    /// What a screen reader says for it, its state aside.
+    pub label: String,
+    /// The newest message in it (0 for a line between messages), to tell what has been seen.
+    pub newest: i64,
+    /// One's own message's state mark (sent, read by everyone), by the message it is for, changed in place.
+    pub status: Option<(i64, glib::WeakRef<gtk::Image>)>,
+    /// Its hover toolbar, hidden while the timeline is narrow.
+    pub actions: Option<glib::WeakRef<gtk::Box>>,
+}
+
+impl RowInfo {
+    /// A row that only says something: a day, the "New messages" line, a system message.
+    pub fn text(label: &str) -> Self {
+        Self { label: label.to_string(), newest: 0, status: None, actions: None }
+    }
+
+    /// The label with the state mark's words, as a screen reader reads the row.
+    fn spoken(&self) -> String {
+        match self.status.as_ref().and_then(|(_, image)| image.upgrade()).and_then(|image| image.tooltip_text()) {
+            Some(state) => format!("{}. {state}", self.label),
+            None => self.label.clone(),
+        }
+    }
+}
+
 struct ViewState {
     reply_to: Option<(i64, String)>,
     editing: Option<i64>,
     rows: HashMap<String, (u64, gtk::Widget)>,
+    /// Each row's label, newest message and state mark.
+    info: HashMap<gtk::Widget, RowInfo>,
+    /// The list items showing rows now, for their labels and for what is on screen.
+    bound: HashMap<gtk::Widget, glib::WeakRef<gtk::ListItem>>,
     previews: HashMap<i64, Option<PreviewState>>,
     preview_slots: HashMap<i64, glib::WeakRef<gtk::Box>>,
     progress_bars: HashMap<String, glib::WeakRef<gtk::ProgressBar>>,
@@ -89,7 +123,6 @@ struct ViewState {
     keep_from_bottom: Option<f64>,
     /// The first row when older messages were asked for, to keep in view when they come.
     anchor: Option<gtk::Widget>,
-    newest_seen_rendered: i64,
     mention_generation: u64,
 }
 
@@ -134,8 +167,17 @@ pub struct ConversationView {
     /// Catching up: the newest message read when the conversation was opened (the "New messages" line goes after
     /// it), and whether the timeline was scrolled to that line yet.
     unread: std::cell::Cell<(i64, bool)>,
-    /// Back to the newest, shown while the person has scrolled up.
+    /// Back to the newest, shown while the person has scrolled up, with the number of unread messages below it.
     jump_down: gtk::Button,
+    jump_revealer: gtk::Revealer,
+    jump_badge: gtk::Label,
+    /// What the person has seen, and what the server was told (PRINCIPLES.md, 2).
+    read: std::cell::Cell<ReadMarker>,
+    /// A look at what is on screen is due (coalesced to one per main loop turn), and a read marker waits to go.
+    seen_due: std::cell::Cell<bool>,
+    read_due: std::cell::Cell<bool>,
+    /// The timeline is phone-narrow: no hover toolbar beside bubbles.
+    narrow: std::cell::Cell<bool>,
     /// The newest pinned message, unless hidden.
     /// The pinned message, as a slim bar under the header: its author and text; a click goes to it.
     pin_banner: gtk::Revealer,
@@ -193,6 +235,7 @@ impl ConversationView {
 
         let session_client_fresh = session.client.fresh_session();
         let unread_from = if conversation.unread_messages > 0 { conversation.last_read_message } else { 0 };
+        let read_from = conversation.last_read_message;
         let breakout_banner = crate::breakout_rooms::Banner::new(window, &session, &token);
         let this = Rc::new(ConversationView {
             window: Rc::downgrade(window),
@@ -224,6 +267,8 @@ impl ConversationView {
                 reply_to: None,
                 editing: None,
                 rows: HashMap::new(),
+                info: HashMap::new(),
+                bound: HashMap::new(),
                 previews: HashMap::new(),
                 preview_slots: HashMap::new(),
                 progress_bars: HashMap::new(),
@@ -233,12 +278,17 @@ impl ConversationView {
                 loading_older: false,
                 keep_from_bottom: None,
                 anchor: None,
-                newest_seen_rendered: 0,
                 mention_generation: 0,
             }),
             stuck: std::cell::Cell::new(true),
             unread: std::cell::Cell::new((unread_from, false)),
-            jump_down: gtk::Button::builder().icon_name("go-bottom-symbolic").tooltip_text("Jump to the Newest").css_classes(["osd", "circular"]).halign(gtk::Align::End).valign(gtk::Align::End).margin_end(18).margin_bottom(12).visible(false).build(),
+            jump_down: gtk::Button::builder().icon_name("go-down-symbolic").tooltip_text("Jump to the Newest").css_classes(["osd", "circular", "jump-down"]).build(),
+            jump_revealer: gtk::Revealer::builder().transition_type(gtk::RevealerTransitionType::Crossfade).transition_duration(150).visible(false).build(),
+            jump_badge: gtk::Label::builder().css_classes(["jump-badge", "numeric"]).halign(gtk::Align::Center).valign(gtk::Align::Start).visible(false).can_target(false).accessible_role(gtk::AccessibleRole::Presentation).build(),
+            read: std::cell::Cell::new(ReadMarker::new(read_from)),
+            seen_due: std::cell::Cell::new(false),
+            read_due: std::cell::Cell::new(false),
+            narrow: std::cell::Cell::new(false),
             pin_banner: gtk::Revealer::builder().transition_type(gtk::RevealerTransitionType::SlideDown).build(),
             pin_text: gtk::Label::builder().xalign(0.0).hexpand(true).ellipsize(gtk::pango::EllipsizeMode::End).use_markup(true).build(),
             pinned_shown: std::cell::Cell::new(0),
@@ -277,6 +327,35 @@ impl ConversationView {
             this.root.connect_destroy(move |_| {
                 for handler in handlers.take() {
                     window.disconnect(handler);
+                }
+            });
+        }
+        {
+            // Read when seen: a look at the screen as the window comes to the front, and the timeline drawn again
+            // (mentions in the accent colour, avatars for the style) when the accent or the style changes.
+            let main_window = window.window.clone();
+            let active = main_window.connect_is_active_notify(glib::clone!(
+                #[weak]
+                this,
+                move |_| this.schedule_seen()
+            ));
+            let style = adw::StyleManager::default();
+            let dark = style.connect_dark_notify(glib::clone!(
+                #[weak]
+                this,
+                move |_| this.restyle()
+            ));
+            let accent = style.connect_accent_color_rgba_notify(glib::clone!(
+                #[weak]
+                this,
+                move |_| this.restyle()
+            ));
+            let handlers = RefCell::new(Some((active, dark, accent)));
+            this.root.connect_destroy(move |_| {
+                if let Some((active, dark, accent)) = handlers.take() {
+                    main_window.disconnect(active);
+                    style.disconnect(dark);
+                    style.disconnect(accent);
                 }
             });
         }
@@ -425,23 +504,41 @@ impl ConversationView {
         // The timeline.
         // Each list item holds a box that the row's widget is moved into when bound: the widgets are the app's, so a
         // widget is taken from its last box before it goes into another.
+        // Each item takes the keyboard's focus and is named for a screen reader by its row's label (author, time,
+        // text, reactions, state); the arrow keys move between them, Tab through the focused one's buttons and on.
         let factory = gtk::SignalListItemFactory::new();
         factory.connect_setup(|_, item| {
             if let Some(item) = item.downcast_ref::<gtk::ListItem>() {
                 item.set_activatable(false);
+                item.set_focusable(true);
                 item.set_child(Some(&gtk::Box::new(gtk::Orientation::Vertical, 0)));
             }
         });
-        factory.connect_bind(|_, item| {
+        let weak = Rc::downgrade(self);
+        factory.connect_bind(move |_, item| {
             let Some(item) = item.downcast_ref::<gtk::ListItem>() else { return };
             let (Some(container), Some(widget)) = (item.child().and_downcast::<gtk::Box>(), item.item().and_downcast::<gtk::Widget>()) else { return };
             if let Some(previous) = widget.parent().and_downcast::<gtk::Box>() {
                 previous.remove(&widget);
             }
             container.append(&widget);
+            if let Some(this) = weak.upgrade() {
+                let mut state = this.state.borrow_mut();
+                if let Some(info) = state.info.get(&widget) {
+                    item.set_accessible_label(&info.spoken());
+                }
+                state.bound.insert(widget, item.downgrade());
+            }
         });
-        factory.connect_unbind(|_, item| {
+        let weak = Rc::downgrade(self);
+        factory.connect_unbind(move |_, item| {
             let Some(item) = item.downcast_ref::<gtk::ListItem>() else { return };
+            if let (Some(this), Some(widget)) = (weak.upgrade(), item.item().and_downcast::<gtk::Widget>()) {
+                let mut state = this.state.borrow_mut();
+                if state.bound.get(&widget).and_then(|bound| bound.upgrade()).is_none_or(|bound| bound == *item) {
+                    state.bound.remove(&widget);
+                }
+            }
             if let Some(container) = item.child().and_downcast::<gtk::Box>() {
                 while let Some(child) = container.first_child() {
                     container.remove(&child);
@@ -449,11 +546,32 @@ impl ConversationView {
             }
         });
         self.timeline.set_factory(Some(&factory));
-        // The Menu key opens the focused message's menu.
+        self.timeline.set_tab_behavior(gtk::ListTabBehavior::Item);
+        // The Menu key, Shift+F10 and Enter open the focused message's menu (Enter only on the message itself, so a
+        // focused button or link in it keeps its own).
         crate::menus::list_keys(&self.timeline);
+        let enter = gtk::EventControllerKey::new();
+        enter.connect_key_pressed(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            #[upgrade_or]
+            glib::Propagation::Proceed,
+            move |_, key, _, modifiers| {
+                let item_focused = this.timeline.focus_child().is_some_and(|item| item.has_focus());
+                if matches!(key, gdk::Key::Return | gdk::Key::KP_Enter) && modifiers.is_empty() && item_focused && crate::menus::open_focused(&this.timeline) {
+                    return glib::Propagation::Stop;
+                }
+                glib::Propagation::Proceed
+            }
+        ));
+        // Before the item's own Enter binding, which takes the key though the items do not activate.
+        enter.set_propagation_phase(gtk::PropagationPhase::Capture);
+        self.timeline.add_controller(enter);
         self.timeline.set_model(Some(&gtk::NoSelection::new(Some(self.rows_model.clone()))));
         let clamp = adw::ClampScrollable::builder().maximum_size(900).tightening_threshold(600).child(&self.timeline).build();
         self.scrolled.set_child(Some(&clamp));
+        self.timeline.update_property(&[gtk::accessible::Property::Label("Messages")]);
+        self.follow_style();
         // Stuck to the foot while the person is there: the list growing (new messages, pictures loading) keeps the
         // newest in view; scrolling up lets go.
         let adjustment = self.scrolled.vadjustment();
@@ -461,9 +579,10 @@ impl ConversationView {
             #[weak(rename_to = this)]
             self,
             move |adjustment| {
-                let at_foot = adjustment.value() + adjustment.page_size() >= adjustment.upper() - 40.0;
-                this.stuck.set(at_foot);
-                this.jump_down.set_visible(!at_foot);
+                let below = adjustment.upper() - adjustment.value() - adjustment.page_size();
+                this.stuck.set(below <= 40.0);
+                this.show_jump(below);
+                this.schedule_seen();
             }
         ));
         adjustment.connect_page_size_notify(glib::clone!(
@@ -473,6 +592,7 @@ impl ConversationView {
                 if this.stuck.get() {
                     adjustment.set_value(adjustment.upper() - adjustment.page_size());
                 }
+                this.schedule_seen();
             }
         ));
         adjustment.connect_upper_notify(glib::clone!(
@@ -632,17 +752,44 @@ impl ConversationView {
         self.breakout_banner.update(&self.conversation.borrow());
         column.append(&self.pin_banner);
         let timeline_overlay = gtk::Overlay::builder().child(&self.scrolled).vexpand(true).build();
-        timeline_overlay.add_overlay(&self.jump_down);
+        // The jump button sits at the lower end of the messages' column, inside its inset, with the number of unread
+        // messages below on it; it fades in and out.
+        let jump = gtk::Overlay::builder().child(&self.jump_down).build();
+        jump.add_overlay(&self.jump_badge);
+        self.jump_revealer.set_child(Some(&jump));
+        self.jump_revealer.connect_child_revealed_notify(|revealer| {
+            if !revealer.reveals_child() {
+                revealer.set_visible(false);
+            }
+        });
+        timeline_overlay.add_overlay(&self.jump_revealer);
+        // Tells the view the column's width on each layout, while the jump button is hidden too.
+        let probe = gtk::Box::builder().can_target(false).build();
+        timeline_overlay.add_overlay(&probe);
+        timeline_overlay.connect_get_child_position(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            #[upgrade_or]
+            None,
+            move |overlay, child| {
+                let column = this.timeline.compute_bounds(overlay)?;
+                if child != this.jump_revealer.upcast_ref::<gtk::Widget>() {
+                    this.follow_width(column.width() as i32);
+                    return Some(gdk::Rectangle::new(0, 0, 0, 0));
+                }
+                let (_, natural) = child.preferred_size();
+                let (width, height) = (natural.width(), natural.height());
+                let inset = crate::message::INSET;
+                let x = (column.x() + column.width()) as i32 - inset - width;
+                let y = overlay.height() - inset - height;
+                Some(gdk::Rectangle::new(x.max(0), y.max(0), width, height))
+            }
+        ));
+        self.jump_down.update_property(&[gtk::accessible::Property::Label("Jump to the Newest")]);
         self.jump_down.connect_clicked(glib::clone!(
             #[weak(rename_to = this)]
             self,
-            move |_| {
-                this.stuck.set(true);
-                let count = this.rows_model.n_items();
-                if count > 0 {
-                    this.timeline.scroll_to(count - 1, gtk::ListScrollFlags::NONE, None);
-                }
-            }
+            move |_| this.jump_to_foot()
         ));
         column.append(&timeline_overlay);
         let bottom = adw::Clamp::builder().maximum_size(900).tightening_threshold(600).build();
@@ -844,9 +991,15 @@ impl ConversationView {
                 }
                 self.show_typing();
             }
-            Update::Read => {
-                if let Some(window) = self.window.upgrade() {
-                    window.conversation_read(&self.token);
+            Update::Read { marker, all } => {
+                let mut read = self.read.get();
+                read.confirmed(marker);
+                self.read.set(read);
+                self.update_jump_badge();
+                if all {
+                    if let Some(window) = self.window.upgrade() {
+                        window.conversation_read(&self.token);
+                    }
                 }
             }
         }
@@ -854,10 +1007,6 @@ impl ConversationView {
 
     fn render(self: &Rc<Self>, snapshot: Snapshot) {
         let keep = self.state.borrow().keep_from_bottom;
-        let newest = snapshot.items.iter().filter_map(|item| match item {
-            Item::Message(message) => Some(message.id),
-            _ => None,
-        }).max().unwrap_or(0);
         {
             let mut state = self.state.borrow_mut();
             state.items = snapshot.items;
@@ -866,47 +1015,267 @@ impl ConversationView {
             state.loading_older = false;
         }
         self.name_reply();
-        let rows = message::layout(self);
-        self.rows_model.splice(0, self.rows_model.n_items(), &rows);
+        let rows = self.redraw();
         // Stay at the foot when reading the newest; keep the place when older messages came in above (the row that
         // was first stays in view).
         let anchor = keep.and(self.state.borrow_mut().anchor.take());
         let anchor_position = anchor.and_then(|anchor| rows.iter().position(|row| *row == anchor));
         let count = rows.len() as u32;
         // Opened with unread messages: the first time the "New messages" line is there, it is scrolled to, unless the
-        // person has scrolled already.
+        // person has scrolled already; what is below it is not read until it is seen.
         let (unread_from, scrolled_to_line) = self.unread.get();
         let line_position = (!scrolled_to_line && self.stuck.get()).then(|| message::new_messages_position(self, &rows)).flatten();
         if line_position.is_some() {
             self.unread.set((unread_from, true));
+            self.stuck.set(false);
         }
         glib::idle_add_local_once(glib::clone!(
             #[weak(rename_to = this)]
             self,
             move || {
                 if let Some(position) = anchor_position {
-                    this.timeline.scroll_to(position as u32, gtk::ListScrollFlags::NONE, None);
+                    this.scroll_rows(position as u32);
                     this.state.borrow_mut().keep_from_bottom = None;
                 } else if let Some(position) = line_position {
-                    this.timeline.scroll_to(position as u32, gtk::ListScrollFlags::FOCUS, None);
-                    // Let go of the foot only where there is a foot below to jump to.
-                    let adjustment = this.scrolled.vadjustment();
-                    let below = adjustment.value() + adjustment.page_size() < adjustment.upper() - 40.0;
-                    this.stuck.set(!below);
-                    this.jump_down.set_visible(below);
+                    this.scroll_rows(position as u32);
                 } else if this.stuck.get() && count > 0 {
-                    this.timeline.scroll_to(count - 1, gtk::ListScrollFlags::NONE, None);
+                    this.scroll_rows(count - 1);
+                }
+                this.schedule_seen();
+            }
+        ));
+    }
+
+    /// Lays the timeline out again and changes its list only where rows changed (`vox_core::timeline::splices`), so
+    /// the rows that stay keep their items: the keyboard's focus, a screen reader's place and an open menu with them.
+    /// A focused row that had to be made again (its message changed) gives the focus to its new self.
+    fn redraw(self: &Rc<Self>) -> Vec<gtk::Widget> {
+        let focused = self.focused_row();
+        let rows = message::layout(self);
+        let old: Vec<gtk::Widget> = (0..self.rows_model.n_items()).filter_map(|index| self.rows_model.item(index).and_downcast::<gtk::Widget>()).collect();
+        for splice in vox_core::timeline::splices(&old, &rows) {
+            self.rows_model.splice(splice.position as u32, splice.removed as u32, &rows[splice.added]);
+        }
+        {
+            // What is no longer shown is forgotten.
+            let shown: std::collections::HashSet<&gtk::Widget> = rows.iter().collect();
+            let mut state = self.state.borrow_mut();
+            state.rows.retain(|_, (_, widget)| shown.contains(widget));
+            state.info.retain(|widget, _| shown.contains(widget));
+        }
+        self.update_states();
+        if let Some((widget, key)) = focused {
+            if !rows.contains(&widget) {
+                let replacement = self.state.borrow().rows.get(&key).map(|(_, widget)| widget.clone());
+                if let Some(position) = replacement.and_then(|replacement| rows.iter().position(|row| *row == replacement)) {
+                    self.timeline.scroll_to(position as u32, gtk::ListScrollFlags::FOCUS, None);
+                }
+            }
+        }
+        rows
+    }
+
+    /// The row with the keyboard's focus, and its key in the row cache.
+    fn focused_row(&self) -> Option<(gtk::Widget, String)> {
+        let focus = self.timeline.root()?.focus()?;
+        if !focus.is_ancestor(&self.timeline) {
+            return None;
+        }
+        let row = self.timeline.focus_child()?.first_child()?.first_child()?;
+        let state = self.state.borrow();
+        let key = state.rows.iter().find(|(_, (_, widget))| *widget == row).map(|(key, _)| key.clone())?;
+        Some((row, key))
+    }
+
+    /// One's own messages' marks, sent or read by everyone, as the server last said; a row whose mark changed has its
+    /// item's label changed with it.
+    fn update_states(&self) {
+        let state = self.state.borrow();
+        let read = state.last_common_read;
+        for (widget, info) in &state.info {
+            let Some((id, image)) = &info.status else { continue };
+            let Some(image) = image.upgrade() else { continue };
+            let before = image.icon_name();
+            message::set_status(&image, read.is_some_and(|read| *id <= read));
+            if image.icon_name() != before {
+                if let Some(item) = state.bound.get(widget).and_then(|item| item.upgrade()) {
+                    item.set_accessible_label(&info.spoken());
+                }
+            }
+        }
+    }
+
+    /// The style or the accent changed: every row is made again, for its colours and avatars.
+    fn restyle(self: &Rc<Self>) {
+        self.follow_style();
+        self.state.borrow_mut().rows.clear();
+        self.redraw();
+    }
+
+    /// The timeline's `dark` class, for the colours CSS takes from the style (links in bubbles).
+    fn follow_style(&self) {
+        if adw::StyleManager::default().is_dark() {
+            self.timeline.add_css_class("dark");
+        } else {
+            self.timeline.remove_css_class("dark");
+        }
+    }
+
+    /// A look at what is on screen, once the main loop is free (scrolling asks many times a frame).
+    fn schedule_seen(self: &Rc<Self>) {
+        if self.seen_due.replace(true) {
+            return;
+        }
+        glib::idle_add_local_once(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move || {
+                this.seen_due.set(false);
+                this.check_seen();
+            }
+        ));
+    }
+
+    /// What the person sees moves the read marker (PRINCIPLES.md, 2): only while the window is in front and the
+    /// conversation shows, and only as far as the newest message on screen (all of them at the foot). The marker goes
+    /// to the server half a second after it settles, so scrolling sends one, not one per row.
+    fn check_seen(self: &Rc<Self>) {
+        let looking = self.timeline.is_mapped() && self.root.root().and_downcast::<gtk::Window>().is_some_and(|window| window.is_active() && window.is_visible());
+        if looking {
+            let newest = self.newest_on_screen();
+            let mut read = self.read.get();
+            if read.see(newest) {
+                self.read.set(read);
+            }
+        }
+        self.update_jump_badge();
+        if self.read.get().to_send().is_some() && !self.read_due.replace(true) {
+            glib::timeout_add_local_once(Duration::from_millis(500), glib::clone!(
+                #[weak(rename_to = this)]
+                self,
+                move || {
+                    this.read_due.set(false);
+                    if let Some(up_to) = this.read.get().to_send() {
+                        this.send(Command::MarkRead { up_to });
+                    }
+                }
+            ));
+        }
+    }
+
+    /// The newest message on screen: the newest of all at the foot, else that of the lowest row whose foot shows (or
+    /// that fills the view).
+    fn newest_on_screen(&self) -> i64 {
+        let state = self.state.borrow();
+        if self.stuck.get() {
+            return state.items.iter().filter_map(|item| match item {
+                Item::Message(message) => Some(message.id),
+                Item::Pending(_) => None,
+            }).max().unwrap_or(0);
+        }
+        let height = self.scrolled.height() as f32;
+        state
+            .bound
+            .keys()
+            .filter_map(|widget| {
+                let info = state.info.get(widget).filter(|info| info.newest > 0)?;
+                // Rows kept bound outside the view are not drawn, and keep the place they last had.
+                if !widget.is_drawable() {
+                    return None;
+                }
+                let bounds = widget.compute_bounds(&self.scrolled)?;
+                let (top, bottom) = (bounds.y(), bounds.y() + bounds.height());
+                let foot_shows = bottom > 8.0 && bottom <= height + 2.0;
+                let fills = top < height && bottom > 0.0 && bounds.height() >= height;
+                (foot_shows || fills).then_some(info.newest)
+            })
+            .max()
+            .unwrap_or(0)
+    }
+
+    /// The jump button's count: messages from others below what the person has seen.
+    fn update_jump_badge(&self) {
+        let seen = self.read.get().seen();
+        let count = {
+            let state = self.state.borrow();
+            vox_core::timeline::count_unread(state.items.iter().filter_map(|item| match item {
+                Item::Message(message) => Some(message.as_ref()),
+                Item::Pending(_) => None,
+            }), seen, self.own_user())
+        };
+        self.jump_badge.set_visible(count > 0);
+        self.jump_badge.set_label(&if count > 99 { "99+".to_string() } else { count.to_string() });
+        let name = match count {
+            0 => "Jump to the Newest".to_string(),
+            1 => "Jump to the Newest, 1 unread message".to_string(),
+            count => format!("Jump to the Newest, {count} unread messages"),
+        };
+        self.jump_down.update_property(&[gtk::accessible::Property::Label(&name)]);
+    }
+
+    /// Shows the jump button while the foot is further below than the button is tall, so it never covers the newest
+    /// message: at the foot, or nearly, it is not there.
+    fn show_jump(&self, below: f64) {
+        let show = below > 64.0;
+        if show == self.jump_revealer.reveals_child() {
+            return;
+        }
+        if show {
+            self.jump_revealer.set_visible(true);
+        }
+        self.jump_revealer.set_reveal_child(show);
+    }
+
+    /// Scrolls a row into view. With the keyboard elsewhere, the row also becomes the one Tab comes back to, so it
+    /// lands where the person is looking and not on the oldest message loaded; a person reading the list with the
+    /// keyboard keeps their place.
+    fn scroll_rows(&self, position: u32) {
+        let within = self.timeline.state_flags().contains(gtk::StateFlags::FOCUS_WITHIN);
+        let flags = if within { gtk::ListScrollFlags::NONE } else { gtk::ListScrollFlags::FOCUS };
+        self.timeline.scroll_to(position, flags, None);
+    }
+
+    /// Back to the newest: everything on the way counts as seen.
+    fn jump_to_foot(&self) {
+        self.stuck.set(true);
+        let count = self.rows_model.n_items();
+        if count > 0 {
+            self.scroll_rows(count - 1);
+        }
+        let adjustment = self.scrolled.vadjustment();
+        adjustment.set_value(adjustment.upper() - adjustment.page_size());
+    }
+
+    /// The timeline's column width, as it is laid out: narrower than a small tablet, the hover toolbars give their room
+    /// to the bubbles.
+    fn follow_width(self: &Rc<Self>, width: i32) {
+        let narrow = width < 520;
+        if narrow == self.narrow.get() {
+            return;
+        }
+        self.narrow.set(narrow);
+        // Not while the window is being laid out.
+        glib::idle_add_local_once(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move || {
+                let narrow = this.narrow.get();
+                for info in this.state.borrow().info.values() {
+                    if let Some(actions) = info.actions.as_ref().and_then(|actions| actions.upgrade()) {
+                        actions.set_visible(!narrow);
+                    }
                 }
             }
         ));
-        // Read when seen: on opening, and as messages arrive while the window has the focus.
-        let first = self.state.borrow().newest_seen_rendered == 0;
-        let grew = newest > self.state.borrow().newest_seen_rendered;
-        self.state.borrow_mut().newest_seen_rendered = newest;
-        let focused = self.root.root().and_downcast::<gtk::Window>().is_some_and(|window| window.is_active());
-        if newest > 0 && (first || (grew && focused)) {
-            self.send(Command::MarkRead);
-        }
+    }
+
+    pub fn is_narrow(&self) -> bool {
+        self.narrow.get()
+    }
+
+    /// What the view keeps of a row: its label, newest message, state mark and toolbar.
+    pub fn describe_row(&self, widget: &impl IsA<gtk::Widget>, info: RowInfo) {
+        self.state.borrow_mut().info.insert(widget.as_ref().clone(), info);
     }
 
     fn load_older(self: &Rc<Self>) {
@@ -985,8 +1354,7 @@ impl ConversationView {
         let text = self.composer_text().trim().to_string();
         if text.is_empty() {
             if files_sent {
-                let adjustment = self.scrolled.vadjustment();
-                adjustment.set_value(adjustment.upper());
+                self.jump_to_foot();
             }
             return;
         }
@@ -1003,8 +1371,7 @@ impl ConversationView {
         self.clear_context();
         self.save_draft();
         self.send_typing(false);
-        let adjustment = self.scrolled.vadjustment();
-        adjustment.set_value(adjustment.upper());
+        self.jump_to_foot();
     }
 
     /// The messages this account scheduled here, each with Cancel.
@@ -1897,7 +2264,7 @@ impl ConversationView {
         let Some((_, widget)) = self.state.borrow().rows.get(&format!("m{id}")).cloned() else { return false };
         let Some(position) = (0..self.rows_model.n_items()).find(|index| self.rows_model.item(*index).and_downcast::<gtk::Widget>().as_ref() == Some(&widget)) else { return false };
         self.stuck.set(false);
-        self.timeline.scroll_to(position, gtk::ListScrollFlags::NONE, None);
+        self.scroll_rows(position);
         widget.add_css_class("highlighted");
         glib::timeout_add_seconds_local_once(2, move || widget.remove_css_class("highlighted"));
         true
@@ -2049,9 +2416,9 @@ async fn run_commands(
                 let _ = store.save_outbox(&account, &token, chat.timeline().outbox());
                 let _ = updates.send(Update::Snapshot(snapshot(&chat))).await;
                 let sent = send_all(&mut chat, &store, &account, &updates).await;
-                // Writing in a conversation reads it.
-                if chat.timeline().newest_seen().is_some() && chat.mark_read().await.is_ok() {
-                    let _ = updates.send(Update::Read).await;
+                // Writing in a conversation reads it (the view jumps to the foot as it sends).
+                if let Ok(Some(marker)) = chat.mark_read().await {
+                    let _ = updates.send(Update::Read { marker, all: true }).await;
                 }
                 sent
             }
@@ -2084,19 +2451,15 @@ async fn run_commands(
                 let result = if pinned { chat.pin(id, None).await } else { chat.unpin(id).await };
                 result.map(|_| ()).map_err(|error| error.to_string())
             }
-            Command::MarkRead => {
+            Command::MarkRead { up_to } => {
                 changed = false;
-                match chat.timeline().newest_seen() {
-                    // Nothing from the server yet (a cached view): nothing to mark.
-                    None => Ok(()),
-                    Some(_) => match chat.mark_read().await {
-                        Ok(()) => {
-                            let _ = updates.send(Update::Read).await;
-                            Ok(())
-                        }
-                        Err(error) => Err(error.to_string()),
-                    },
+                // Nothing from the server yet (a cached view): nothing to mark. A failure is not said: the view asks
+                // again with what is seen next.
+                if let Ok(Some(marker)) = chat.mark_read_up_to(up_to).await {
+                    let all = chat.timeline().newest_seen().is_some_and(|newest| marker >= newest);
+                    let _ = updates.send(Update::Read { marker, all }).await;
                 }
+                Ok(())
             }
             Command::Retry { reference_id } => {
                 chat.timeline_mut().retry(&reference_id);

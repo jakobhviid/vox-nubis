@@ -19,12 +19,14 @@
   opacity: 0.8;
 }
 
+/* At 75 %, the time reads at WCAG AA (4.5:1) on every bubble in both styles. */
 .message-time {
   font-size: 0.75em;
-  opacity: 0.7;
+  opacity: 0.75;
 }
 
-/* Messages as bubbles: one's own in the accent colour (which follows the desktop's), everyone else's neutral. */
+/* Messages as bubbles: one's own a soft tint of the accent colour (which follows the desktop's) with the window's own
+   text colour, as GNOME's apps tint, everyone else's neutral. Both read at AA in light and dark, for every accent. */
 .bubble {
   border-radius: 18px;
   padding: 7px 12px 5px 12px;
@@ -35,18 +37,30 @@
 }
 
 .bubble.own {
-  background-color: var(--accent-bg-color);
-  color: var(--accent-fg-color);
+  background-color: color-mix(in srgb, var(--accent-bg-color) 18%, var(--window-bg-color));
+  color: var(--window-fg-color);
 }
 
-.bubble.own link,
-.bubble.own link:hover {
-  color: var(--accent-fg-color);
-  text-decoration: underline;
+/* Links in the accent, a little darker in the light style than libadwaita's own, to read on a tinted bubble (the
+   same colour as mentions: `message::text_accent`). */
+.bubble link {
+  color: oklab(from var(--accent-bg-color) min(l, 0.42) a b);
 }
 
-.bubble.own selection {
-  background-color: alpha(var(--accent-fg-color), 0.3);
+/* The timeline carries `dark` in the dark style (`conversation.rs`, `restyle`). */
+.dark .bubble link {
+  color: oklab(from var(--accent-bg-color) max(l, 0.85) a b);
+}
+
+/* One to three emoji alone: large, with no bubble behind them (and no rounded corner to cut the time). */
+.bubble.emoji-only {
+  background: none;
+  border-radius: 0;
+  padding: 0 2px;
+}
+
+.emoji-large {
+  font-size: 2.6em;
 }
 
 /* A picture alone fills its bubble, the time under it. */
@@ -84,10 +98,6 @@
   border-left: 3px solid var(--accent-color);
   padding: 1px 0 1px 8px;
   margin-bottom: 2px;
-}
-
-.bubble.own .quote {
-  border-left-color: alpha(currentColor, 0.7);
 }
 
 .quote-text {
@@ -130,6 +140,11 @@ listview > row:focus-within .message-actions,
   padding: 0 6px;
   min-height: 24px;
   border-radius: 999px;
+}
+
+/* One's own reaction: an accent outline, which shows in both styles. */
+.reaction-chip:checked {
+  box-shadow: inset 0 0 0 1px var(--accent-color);
 }
 
 .file-card {
@@ -204,11 +219,28 @@ menubutton.vox-account > button:checked {
   background-color: alpha(currentColor, 0.14);
 }
 
-/* "N more" beside a folded run of system messages: as quiet as the line it ends. */
+/* "N more" beside a folded run of system messages: as quiet as the line it ends, and a 24 px target (WCAG 2.2). */
 .system-more {
   font-size: 0.85em;
-  min-height: 22px;
+  min-height: 24px;
   padding: 0 8px;
+}
+
+/* The jump button's count of unread messages below: a small accent pill on its upper edge. */
+.jump-badge {
+  background-color: var(--accent-bg-color);
+  color: var(--accent-fg-color);
+  border-radius: 999px;
+  font-size: 0.75em;
+  font-weight: bold;
+  padding: 0 5px;
+  min-width: 10px;
+  margin-top: -6px;
+}
+
+button.jump-down {
+  min-width: 36px;
+  min-height: 36px;
 }
 
 /* The line before the first unread message. */
