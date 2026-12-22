@@ -42,6 +42,11 @@ impl Pins {
         self.messages.sort_by_key(|message| std::cmp::Reverse((message.pin().map(|pin| pin.pinned_at).unwrap_or(0), message.id)));
     }
 
+    /// Whether the message is among the pins (held or ended).
+    pub fn contains(&self, message_id: i64) -> bool {
+        self.messages.iter().any(|message| message.id == message_id)
+    }
+
     /// The pins that hold at `now`, newest first.
     pub fn list(&self, now: i64) -> Vec<&Message> {
         self.messages.iter().filter(|message| message.pin().is_some_and(|pin| pin.holds_at(now))).collect()
@@ -82,8 +87,10 @@ mod tests {
         assert!(pins.apply(&system(20, "message_pinned", message(11, Some(200), None))));
         let ids: Vec<i64> = pins.list(300).iter().map(|message| message.id).collect();
         assert_eq!(ids, vec![11, 10]);
+        assert!(pins.contains(11));
         assert!(pins.apply(&system(21, "message_unpinned", message(11, None, None))));
         assert_eq!(pins.list(300).len(), 1);
+        assert!(!pins.contains(11));
         // An unpin of a message not pinned here changes nothing.
         assert!(!pins.apply(&system(22, "message_unpinned", message(99, None, None))));
     }

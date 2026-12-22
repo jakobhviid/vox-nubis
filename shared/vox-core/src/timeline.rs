@@ -33,6 +33,13 @@ pub struct Outgoing {
     pub state: OutgoingState,
 }
 
+impl Outgoing {
+    /// Whether it can still be taken back to change it ([`Timeline::take_back`]): text that has not left.
+    pub fn can_take_back(&self) -> bool {
+        matches!(self.content, OutgoingContent::Text(_)) && matches!(self.state, OutgoingState::Queued | OutgoingState::Failed { .. })
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum OutgoingContent {
     Text(String),
@@ -620,6 +627,16 @@ impl Timeline {
         }
     }
 
+    /// Takes a message back out of the outbox to change it (Edit on a pending or failed message): only while it has
+    /// not left, waiting its turn or refused, so a message on its way or unconfirmed is never taken back and sent too.
+    pub fn take_back(&mut self, reference_id: &str) -> Option<Outgoing> {
+        let outgoing = self.outbox.iter().find(|outgoing| outgoing.reference_id == reference_id)?;
+        if !outgoing.can_take_back() {
+            return None;
+        }
+        self.discard(reference_id)
+    }
+
     /// A failed message the person asked to try again.
     pub fn retry(&mut self, reference_id: &str) {
         self.set_state(reference_id, OutgoingState::Queued);
@@ -1171,6 +1188,26 @@ pub(crate) mod tests {
         assert_eq!(timeline.next_to_send().unwrap().reference_id, first);
         timeline.discard(&first);
         assert_eq!(timeline.next_to_send().unwrap().reference_id, second);
+    }
+
+    #[test]
+    fn only_text_that_has_not_left_is_taken_back() {
+        let mut timeline = Timeline::new();
+        let queued = timeline.queue(OutgoingContent::Text("queued".into()), Some(5), false, 0);
+        let sending = timeline.queue(OutgoingContent::Text("sending".into()), None, false, 0);
+        let failed = timeline.queue(OutgoingContent::Text("failed".into()), None, false, 0);
+        let file = timeline.queue(OutgoingContent::File { name: "a.png".into(), source: "/a.png".into(), size: None, caption: None, voice: false }, None, false, 0);
+        timeline.set_state(&sending, OutgoingState::Sending);
+        timeline.set_state(&failed, OutgoingState::Failed { reason: "too long".into() });
+        assert_eq!(timeline.take_back(&sending), None, "on its way: it may arrive");
+        timeline.set_state(&sending, OutgoingState::Unconfirmed);
+        assert_eq!(timeline.take_back(&sending), None, "unconfirmed: it may have arrived");
+        assert_eq!(timeline.take_back(&file), None, "a file is not text to change");
+        let taken = timeline.take_back(&queued).expect("queued");
+        assert_eq!((taken.content, taken.reply_to), (OutgoingContent::Text("queued".into()), Some(5)));
+        assert!(timeline.take_back(&failed).is_some());
+        assert_eq!(timeline.outbox().len(), 2);
+        assert_eq!(timeline.take_back("unknown"), None);
     }
 
     #[test]

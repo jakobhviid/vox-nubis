@@ -65,7 +65,7 @@ impl RichParameter {
 }
 
 /// A file shared into a conversation.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct FileRef {
     /// The file's id on the server, for its preview ([`crate::files`]).
     pub id: String,
