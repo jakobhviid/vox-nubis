@@ -1296,69 +1296,108 @@ impl Window {
         self.render_list();
     }
 
-    /// The row's menu: favourite, read or unread, notifications, archive, leave.
-    fn conversation_menu(self: &Rc<Self>, row: &gtk::ListBoxRow, conversation: &Conversation, x: f64, y: f64) {
-        let popover = gtk::Popover::builder().has_arrow(true).build();
-        let column = gtk::Box::new(gtk::Orientation::Vertical, 2);
-        let item = |label: &str| gtk::Button::builder().label(label).css_classes(["flat"]).build();
-        let token = conversation.token.clone();
-        type Work = Box<dyn FnOnce(Client, String) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<(), String>> + Send>>>;
-        let mut entries: Vec<(String, Work)> = Vec::new();
-        let favorite = !conversation.is_favorite;
-        entries.push((if favorite { "Add to Favorites" } else { "Remove from Favorites" }.into(), Box::new(move |client, token| Box::pin(async move { client.set_favorite(&token, favorite).await.map_err(|error| error.to_string()) }))));
-        if conversation.unread_messages > 0 {
-            let last = conversation.last_message.as_ref().map(|message| message.id).unwrap_or(0);
-            entries.push(("Mark as Read".into(), Box::new(move |client, token| Box::pin(async move { client.mark_read(&token, last).await.map(|_| ()).map_err(|error| error.to_string()) }))));
-        } else {
-            entries.push(("Mark as Unread".into(), Box::new(|client, token| Box::pin(async move { client.mark_unread(&token).await.map(|_| ()).map_err(|error| error.to_string()) }))));
-        }
+    /// The row's menu (DESIGN.md, "Menus"): Mark as Read or Unread and Favorite (a check); Notifications, the levels
+    /// as radio items with the current one chosen; Archive; Leave Conversation… last, asking first. Its states are
+    /// the conversation's as the list has it when the menu opens.
+    fn conversation_menu(self: &Rc<Self>, row: &gtk::ListBoxRow, token: &str, at: Option<(f64, f64)>) {
+        let Some(conversation) = self.state.borrow().list.get(token).cloned() else { return };
         use vox_core::talk_api::conversations::NotificationLevel;
-        for (label, level) in [("Notify About All Messages", NotificationLevel::Always), ("Notify Only About Mentions", NotificationLevel::Mention), ("Never Notify", NotificationLevel::Never)] {
-            entries.push((label.into(), Box::new(move |client, token| Box::pin(async move { client.set_notification_level(&token, level).await.map(|_| ()).map_err(|error| error.to_string()) }))));
-        }
-        let archive = !conversation.is_archived;
-        entries.push((if archive { "Archive" } else { "Unarchive" }.into(), Box::new(move |client, token| Box::pin(async move { client.set_archived(&token, archive).await.map(|_| ()).map_err(|error| error.to_string()) }))));
-        if conversation.can_leave_conversation {
-            entries.push(("Leave Conversation".into(), Box::new(|client, token| Box::pin(async move { client.remove_self(&token).await.map_err(|error| error.to_string()) }))));
-        }
-        for (label, work) in entries {
-            let button = item(&label);
-            if label == "Leave Conversation" {
-                button.add_css_class("destructive-action");
-            }
-            let work = std::cell::RefCell::new(Some(work));
-            button.connect_clicked(glib::clone!(
-                #[weak(rename_to = this)]
-                self,
-                #[weak]
-                popover,
-                #[strong]
-                token,
-                move |_| {
-                    popover.popdown();
-                    let (Some(work), Some(session)) = (work.borrow_mut().take(), this.session()) else { return };
-                    let future = work(session.client.clone(), token.clone());
-                    tasks::run(future, glib::clone!(
-                        #[weak]
-                        this,
-                        move |result| {
-                            if let Err(error) = result {
-                                this.toast(&error);
-                            }
-                            // A full list, so a left conversation goes.
-                            this.state.borrow_mut().list.force_full_refresh();
-                            this.refresh();
+        type Work = Box<dyn FnOnce(Client, String) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<(), String>> + Send>>>;
+        const LEVELS: [(&str, &str, NotificationLevel); 3] = [("always", "All Messages", NotificationLevel::Always), ("mention", "Mentions Only", NotificationLevel::Mention), ("never", "Off", NotificationLevel::Never)];
+        let actions = gio::SimpleActionGroup::new();
+        let menu = gio::Menu::new();
+        let token = conversation.token.clone();
+        // An item's request, then the whole list again, so a left conversation goes.
+        let request = {
+            let (weak, token) = (Rc::downgrade(self), token.clone());
+            move |work: Work| {
+                let (Some(this), token) = (weak.upgrade(), token.clone()) else { return };
+                let Some(session) = this.session() else { return };
+                tasks::run(work(session.client.clone(), token), glib::clone!(
+                    #[weak]
+                    this,
+                    move |result| {
+                        if let Err(error) = result {
+                            this.toast(&error);
                         }
-                    ));
-                }
-            ));
-            column.append(&button);
+                        this.state.borrow_mut().list.force_full_refresh();
+                        this.refresh();
+                    }
+                ));
+            }
+        };
+
+        let first = gio::Menu::new();
+        let read = gio::SimpleAction::new("read", None);
+        if conversation.unread_messages > 0 {
+            first.append(Some("Mark as Read"), Some("row.read"));
+            let last = conversation.last_message.as_ref().map(|message| message.id).unwrap_or(0);
+            let run = request.clone();
+            read.connect_activate(move |_, _| run(Box::new(move |client, token| Box::pin(async move { client.mark_read(&token, last).await.map(|_| ()).map_err(|error| error.to_string()) }))));
+        } else {
+            first.append(Some("Mark as Unread"), Some("row.read"));
+            let run = request.clone();
+            read.connect_activate(move |_, _| run(Box::new(|client, token| Box::pin(async move { client.mark_unread(&token).await.map(|_| ()).map_err(|error| error.to_string()) }))));
         }
-        popover.set_child(Some(&column));
-        popover.set_parent(row);
-        popover.set_pointing_to(Some(&gtk::gdk::Rectangle::new(x as i32, y as i32, 1, 1)));
-        popover.connect_closed(|popover| popover.unparent());
-        popover.popup();
+        actions.add_action(&read);
+        first.append(Some("Favorite"), Some("row.favorite"));
+        let favorite = gio::SimpleAction::new_stateful("favorite", None, &conversation.is_favorite.to_variant());
+        let run = request.clone();
+        favorite.connect_activate(move |action, _| {
+            let favorite = !action.state().and_then(|state| state.get::<bool>()).unwrap_or(false);
+            action.set_state(&favorite.to_variant());
+            run(Box::new(move |client, token| Box::pin(async move { client.set_favorite(&token, favorite).await.map_err(|error| error.to_string()) })));
+        });
+        actions.add_action(&favorite);
+        menu.append_section(None, &first);
+
+        let levels = gio::Menu::new();
+        let current = conversation.notifications().effective(conversation.kind);
+        let current = LEVELS.iter().find(|(_, _, level)| *level == current).map(|(key, _, _)| *key).unwrap_or("mention");
+        for (key, label, _) in LEVELS {
+            levels.append_item(&crate::menus::item(label, "row.notify", Some(&key.to_variant())));
+        }
+        let notify = gio::SimpleAction::new_stateful("notify", Some(glib::VariantTy::STRING), &current.to_variant());
+        let run = request.clone();
+        notify.connect_activate(move |action, parameter| {
+            let Some(key) = parameter.and_then(|parameter| parameter.get::<String>()) else { return };
+            let Some((_, _, level)) = LEVELS.iter().find(|(known, _, _)| *known == key).copied() else { return };
+            action.set_state(&key.to_variant());
+            run(Box::new(move |client, token| Box::pin(async move { client.set_notification_level(&token, level).await.map(|_| ()).map_err(|error| error.to_string()) })));
+        });
+        actions.add_action(&notify);
+        let notifications = gio::Menu::new();
+        notifications.append_submenu(Some("Notifications"), &levels);
+        menu.append_section(None, &notifications);
+        let archiving_section = gio::Menu::new();
+        let archive = !conversation.is_archived;
+        archiving_section.append(Some(if archive { "Archive" } else { "Unarchive" }), Some("row.archive"));
+        let archiving = gio::SimpleAction::new("archive", None);
+        let run = request.clone();
+        archiving.connect_activate(move |_, _| run(Box::new(move |client, token| Box::pin(async move { client.set_archived(&token, archive).await.map(|_| ()).map_err(|error| error.to_string()) }))));
+        actions.add_action(&archiving);
+        menu.append_section(None, &archiving_section);
+
+        if conversation.can_leave_conversation {
+            let danger = gio::Menu::new();
+            danger.append(Some("Leave Conversation…"), Some("row.leave"));
+            menu.append_section(None, &danger);
+            let leave = gio::SimpleAction::new("leave", None);
+            let (weak, run) = (Rc::downgrade(self), request.clone());
+            leave.connect_activate(move |_, _| {
+                let Some(this) = weak.upgrade() else { return };
+                let dialog = adw::AlertDialog::new(Some("Leave Conversation?"), Some("You can only come back if someone adds you, or it is open to join."));
+                dialog.add_responses(&[("cancel", "Cancel"), ("leave", "Leave")]);
+                dialog.set_response_appearance("leave", adw::ResponseAppearance::Destructive);
+                dialog.set_default_response(Some("cancel"));
+                let run = run.clone();
+                dialog.connect_response(Some("leave"), move |_, _| run(Box::new(|client, token| Box::pin(async move { client.remove_self(&token).await.map_err(|error| error.to_string()) }))));
+                dialog.present(Some(&this.window));
+            });
+            actions.add_action(&leave);
+        }
+        let popover = crate::menus::popover(row, &menu, "row", &actions);
+        crate::menus::show(&popover, at);
     }
 
     fn conversation_row(self: &Rc<Self>, conversation: &Conversation) -> gtk::ListBoxRow {
@@ -1395,17 +1434,12 @@ impl Window {
         content.append(&text);
         let row = gtk::ListBoxRow::builder().child(&content).build();
         row.set_widget_name(&conversation.token);
-        let click = gtk::GestureClick::builder().button(gtk::gdk::BUTTON_SECONDARY).build();
-        click.connect_pressed(glib::clone!(
-            #[weak(rename_to = this)]
-            self,
-            #[weak]
-            row,
-            #[strong]
-            conversation,
-            move |_, _, x, y| this.conversation_menu(&row, &conversation, x, y)
-        ));
-        row.add_controller(click);
+        let (weak, row_weak, token) = (Rc::downgrade(self), row.downgrade(), conversation.token.clone());
+        crate::menus::attach(&row, false, move |at| {
+            if let (Some(this), Some(row)) = (weak.upgrade(), row_weak.upgrade()) {
+                this.conversation_menu(&row, &token, at);
+            }
+        });
         row
     }
 

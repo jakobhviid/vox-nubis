@@ -340,9 +340,50 @@ impl Timeline {
     }
 }
 
+/// Talk's usual quick reactions, offered first in a message's menu until the person has favourites of their own.
+pub const DEFAULT_REACTIONS: [&str; 6] = ["👍", "❤️", "😂", "😮", "😢", "🎉"];
+
+/// The quick reactions to offer, `count` of them: those the person used most on the messages given (their own
+/// reactions, most used first, ties in the order first met), then the defaults not among them.
+pub fn quick_reactions<'a>(messages: impl IntoIterator<Item = &'a Message>, defaults: &[&str], count: usize) -> Vec<String> {
+    let mut used: Vec<(String, usize)> = Vec::new();
+    for message in messages {
+        for emoji in &message.reactions_self {
+            match used.iter_mut().find(|(known, _)| known == emoji) {
+                Some((_, times)) => *times += 1,
+                None => used.push((emoji.clone(), 1)),
+            }
+        }
+    }
+    // A stable sort keeps ties in the order first met.
+    used.sort_by_key(|(_, times)| std::cmp::Reverse(*times));
+    let mut chosen: Vec<String> = used.into_iter().map(|(emoji, _)| emoji).take(count).collect();
+    for emoji in defaults {
+        if chosen.len() >= count {
+            break;
+        }
+        if !chosen.iter().any(|known| known == emoji) {
+            chosen.push(emoji.to_string());
+        }
+    }
+    chosen
+}
+
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
+
+    #[test]
+    fn quick_reactions_put_the_most_used_first() {
+        let mut first = message(1, "a");
+        first.reactions_self = vec!["🚀".into(), "👍".into()];
+        let mut second = message(2, "b");
+        second.reactions_self = vec!["🚀".into(), "🙏".into()];
+        let messages = [first, second];
+        assert_eq!(quick_reactions(&messages, &DEFAULT_REACTIONS, 6), vec!["🚀", "👍", "🙏", "❤️", "😂", "😮"]);
+        assert_eq!(quick_reactions(&[], &DEFAULT_REACTIONS, 6), DEFAULT_REACTIONS.to_vec());
+        assert_eq!(quick_reactions(&messages, &DEFAULT_REACTIONS, 2), vec!["🚀", "👍"]);
+    }
 
     pub(crate) fn message(id: i64, text: &str) -> Message {
         serde_json::from_value(serde_json::json!({

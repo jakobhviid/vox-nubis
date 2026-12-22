@@ -89,15 +89,24 @@ DESIGN.md, "The GNOME interface", has the look; this is the behaviour.
   conversation in `$XDG_DATA_HOME/vox-nubis/<account>/drafts/`, and unsent messages in `.../outbox/` (written before
   anything is sent, the message on its way marked as sending, so a crash brings it back unconfirmed), so both survive
   a restart.
-- **Messages' menu** (right click, or a long press): the six quick reactions, Reply, Copy Text, Edit and Delete (one's
-  own), Remind Me in an Hour or Tomorrow (at 9:00; Talk notifies the account then), and for moderators Pin or Unpin. Messages Talk marks as Markdown show `**bold**`, `*italic*`, `~~struck~~` and `` `code` ``, quotes (`> `), lists
-  (`- `, `* `), headings (`# `) and fenced code.
+- **Messages' menu** (a right click anywhere on the message, a long press on a touch screen, the Menu key or
+  Shift+F10, or More in the toolbar a message shows under the pointer): six quick reactions (those the person gave
+  most in the loaded messages, then 👍 ❤️ 😂 😮 😢 🎉; one already given is taken back) and any other from the emoji
+  chooser; Reply; Copy Text (the selection, else the whole text), Copy Link to Message and Open in Browser (the
+  conversation's link with `#message_<id>`); Save As… per file; Edit (one's own); Pin or Unpin (moderators); Remind Me
+  in an Hour, Tomorrow or Next Week (at 9:00, next week on Monday; Talk notifies the account then); and Delete… (one's
+  own), which asks first. A click on a reaction chip adds or takes back that reaction. A click on a reply's quote
+  scrolls to the quoted message where it is loaded, else says it is older. Messages Talk marks as Markdown show
+  `**bold**`, `*italic*`, `~~struck~~` and `` `code` `` (marks within a line), quotes (`> `), lists (`- `, `* `,
+  numbered, nested by indent), headings (`# `), fenced code and tables; a reply's quote shows the quoted text without
+  its Markdown.
 - **The newest pinned message** shows as a banner above the timeline, with Hide (for this account only).
 - **Typing:** while a conversation is open, the window holds a signaling session in it (a Nextcloud session of its
   own) and shows who is typing ("Bob is typing…", cleared after 15 seconds without word), and tells the others when
   the person types (stopped after 4 quiet seconds, or on sending), unless their typing privacy is private. Over the
   internal signaling or the HPB, as the conversation uses.
-- **A conversation's row menu** (right click): favourite, read or unread, notification level, archive, and leave.
+- **A conversation's row menu** (right click, long press, the Menu key or Shift+F10): read or unread, favourite, the
+  notification level (the current one chosen), archive, and leave, which asks first.
   Archived conversations sit behind a row at the foot of the list.
 - **The account menu** sets one's status: Online, Away, Do Not Disturb, Invisible.
 - **New Conversation** (Ctrl+N): search for people, groups, teams (where the server has `circles-support`) and email

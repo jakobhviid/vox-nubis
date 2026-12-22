@@ -2,10 +2,11 @@
 //! preview, the message it replies to, reactions, and its state; system messages as one quiet line; days apart.
 
 use crate::conversation::{Command, ConversationView};
+use crate::menus;
 use crate::tasks;
 use crate::util;
 use adw::prelude::*;
-use gtk::{gdk, glib};
+use gtk::{gdk, gio, glib};
 use std::cell::RefCell;
 use std::hash::{Hash, Hasher};
 use std::rc::Rc;
@@ -139,7 +140,6 @@ const SYSTEM_RUN: usize = 3;
 
 /// Pictures sent alone this close together share one bubble.
 const PICTURE_RUN_SECONDS: i64 = 120;
-const QUICK_REACTIONS: [&str; 6] = ["👍", "❤️", "😂", "😮", "😢", "🎉"];
 
 /// The rows for the view's items, reusing those whose message did not change.
 pub fn layout(view: &Rc<ConversationView>) -> Vec<gtk::Widget> {
@@ -417,32 +417,88 @@ fn markup(message: &Message, own_user: &str, own_message: bool) -> String {
 }
 
 /// The block Markdown Talk's messages use, line by line on markup already made: quotes (`> `), lists (`- `, `* `,
-/// `1. `), headings (`# `) and fenced code (```), as text marks rather than layout.
+/// `1. `, nested by indent), headings (`# `), fenced code (```) and tables (`| a | b |`, in columns), as text marks
+/// rather than layout.
 pub fn block_markdown(markup: &str) -> String {
     let mut lines = Vec::new();
     let mut in_code = false;
+    let mut table: Vec<Vec<String>> = Vec::new();
     for line in markup.split('\n') {
-        if line.trim_start().starts_with("```") {
+        let trimmed = line.trim();
+        if !in_code && trimmed.len() > 1 && trimmed.starts_with('|') && trimmed.ends_with('|') {
+            // A table's divider (`|---|:--:|`) only says where the header ends.
+            if !trimmed.chars().all(|character| matches!(character, '|' | '-' | ':' | ' ')) {
+                table.push(trimmed.trim_matches('|').split('|').map(|cell| cell.trim().to_string()).collect());
+            }
+            continue;
+        }
+        if !table.is_empty() {
+            lines.extend(table_lines(&std::mem::take(&mut table)));
+        }
+        if trimmed.starts_with("```") {
             in_code = !in_code;
             continue;
         }
         if in_code {
-            lines.push(format!("<tt>{line}</tt>"));
+            lines.push(format!("{CODE_OPEN}{line}{CODE_CLOSE}"));
             continue;
         }
         let trimmed = line.trim_start();
+        let indent = "  ".repeat((line.len() - trimmed.len()) / 2);
         let converted = if let Some(rest) = trimmed.strip_prefix("&gt; ") {
             format!("<span alpha=\"70%\">▎ {rest}</span>")
         } else if let Some(rest) = trimmed.strip_prefix("- ").or_else(|| trimmed.strip_prefix("* ")) {
-            format!("  • {rest}")
+            format!("{indent}  • {rest}")
         } else if let Some(rest) = trimmed.strip_prefix("### ").or_else(|| trimmed.strip_prefix("## ")).or_else(|| trimmed.strip_prefix("# ")) {
-            format!("<b>{rest}</b>")
+            format!("<span size=\"larger\" weight=\"bold\">{rest}</span>")
+        } else if !indent.is_empty() && trimmed.chars().next().is_some_and(|character| character.is_ascii_digit()) {
+            format!("{indent}{trimmed}")
         } else {
             line.to_string()
         };
         lines.push(converted);
     }
+    if !table.is_empty() {
+        lines.extend(table_lines(&table));
+    }
     lines.join("\n")
+}
+
+/// A Markdown table's rows in monospace columns, the header in bold.
+fn table_lines(rows: &[Vec<String>]) -> Vec<String> {
+    // How wide a cell shows: its markup's tags take no room, and an entity is one character.
+    let shown = |cell: &str| {
+        let (mut width, mut in_tag, mut in_entity) = (0, false, false);
+        for character in cell.chars() {
+            match character {
+                '<' => in_tag = true,
+                '>' if in_tag => in_tag = false,
+                '&' if !in_tag => {
+                    in_entity = true;
+                    width += 1;
+                }
+                ';' if in_entity => in_entity = false,
+                _ if in_tag || in_entity => {}
+                _ => width += 1,
+            }
+        }
+        width
+    };
+    let columns = rows.iter().map(Vec::len).max().unwrap_or(0);
+    let widths: Vec<usize> = (0..columns).map(|column| rows.iter().filter_map(|row| row.get(column)).map(|cell| shown(cell)).max().unwrap_or(0)).collect();
+    rows.iter()
+        .enumerate()
+        .map(|(index, row)| {
+            let cells: Vec<String> = (0..columns)
+                .map(|column| {
+                    let cell = row.get(column).map(String::as_str).unwrap_or("");
+                    format!("{cell}{}", " ".repeat(widths[column] - shown(cell)))
+                })
+                .collect();
+            let line = format!("<tt>{}</tt>", cells.join("  ").trim_end());
+            if index == 0 && rows.len() > 1 { format!("<b>{line}</b>") } else { line }
+        })
+        .collect()
 }
 
 fn linkify(text: &str, markdown: bool) -> String {
@@ -465,11 +521,31 @@ fn linkify(text: &str, markdown: bool) -> String {
     out
 }
 
-/// The inline Markdown Talk's messages use, on already escaped text: `**bold**`, `*italic*`, `~~struck~~` and
-/// `` `code` ``. A delimiter without its closing partner stays as written.
+/// Code, inline or a block: monospace on a faint panel, in either bubble.
+const CODE_OPEN: &str = "<span font_family=\"monospace\" bgcolor=\"#808080\" bgalpha=\"20%\">";
+const CODE_CLOSE: &str = "</span>";
+
+/// The inline Markdown Talk's messages use, on already escaped text, line by line: `**bold**`, `*italic*`,
+/// `~~struck~~` and `` `code` ``. A mark never spans lines, a delimiter without its closing partner stays as written,
+/// and fenced code (its fences and the lines between them) is left for [`block_markdown`].
 pub fn inline_markdown(escaped: &str) -> String {
-    let rules: [(&str, &str, &str); 4] = [("`", "<tt>", "</tt>"), ("**", "<b>", "</b>"), ("~~", "<s>", "</s>"), ("*", "<i>", "</i>")];
-    let mut text = escaped.to_string();
+    let mut in_code = false;
+    escaped
+        .split('\n')
+        .map(|line| {
+            if line.trim_start().starts_with("```") {
+                in_code = !in_code;
+                return line.to_string();
+            }
+            if in_code { line.to_string() } else { inline_line(line) }
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+fn inline_line(line: &str) -> String {
+    let rules: [(&str, &str, &str); 4] = [("`", CODE_OPEN, CODE_CLOSE), ("**", "<b>", "</b>"), ("~~", "<s>", "</s>"), ("*", "<i>", "</i>")];
+    let mut text = line.to_string();
     for (delimiter, open, close) in rules {
         let mut out = String::new();
         let mut rest = text.as_str();
@@ -496,6 +572,7 @@ pub fn inline_markdown(escaped: &str) -> String {
 }
 
 
+
 fn message_row(view: &Rc<ConversationView>, message: &Message, grouped: bool, own: bool, read_by_all: bool) -> gtk::Widget {
     // Bubbles: one's own on the right in the accent colour, everyone else's on the left under their avatar.
     let row = gtk::Box::builder().spacing(8).margin_start(12).margin_end(12).margin_top(if grouped { 2 } else { 10 }).build();
@@ -518,8 +595,9 @@ fn message_row(view: &Rc<ConversationView>, message: &Message, grouped: bool, ow
     let bubble = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(6).halign(side).css_classes(["bubble", if own { "own" } else { "other" }]).build();
     bubble.set_overflow(gtk::Overflow::Hidden);
     if let Some(parent) = &message.parent {
-        bubble.append(&quote(parent));
+        bubble.append(&quote(view, parent));
     }
+    let mut text_label = None;
     if message.is_deleted() {
         bubble.append(&gtk::Label::builder().label("Message deleted").xalign(0.0).css_classes(["dim-label"]).build());
     } else {
@@ -534,6 +612,7 @@ fn message_row(view: &Rc<ConversationView>, message: &Message, grouped: bool, ow
         if let (Some(label), false) = (&label, link_only) {
             bubble.append(label);
         }
+        text_label = label.clone();
         let files = message.files();
         let media_only = label.is_none() && files.len() == 1 && files[0].preview_available && (files[0].is_image() || files[0].is_video());
         for file in files {
@@ -573,7 +652,7 @@ fn message_row(view: &Rc<ConversationView>, message: &Message, grouped: bool, ow
     if !message.is_deleted() {
         drag_message(view, &bubble, message);
     }
-    column.append(&bubble);
+    column.append(&bubble_line(&bubble, &hover_actions(view, message, own, text_label.as_ref()), own));
     if !message.reactions.is_empty() {
         let reactions = gtk::Box::builder().spacing(4).halign(side).build();
         for (emoji, count) in &message.reactions {
@@ -591,7 +670,8 @@ fn message_row(view: &Rc<ConversationView>, message: &Message, grouped: bool, ow
         column.append(&reactions);
     }
     row.append(&column);
-    attach_menu(view, &row, message, own);
+    row.add_css_class("message-row");
+    attach_menu(view, &row, &bubble, message, own, text_label.as_ref());
     row.upcast()
 }
 
@@ -642,9 +722,10 @@ fn picture_group_row(view: &Rc<ConversationView>, run: &[&Message], grouped: boo
         foot.append(&gtk::Image::builder().icon_name("object-select-symbolic").pixel_size(12).tooltip_text("Read").css_classes(["message-time"]).build());
     }
     bubble.append(&foot);
-    column.append(&bubble);
+    column.append(&bubble_line(&bubble, &hover_actions(view, last, own, None), own));
     row.append(&column);
-    attach_menu(view, &row, last, own);
+    row.add_css_class("message-row");
+    attach_menu(view, &row, &bubble, last, own, None);
     row.upcast()
 }
 
@@ -726,16 +807,46 @@ fn editable_text(message: &Message) -> String {
         .collect()
 }
 
-fn quote(parent: &Parent) -> gtk::Widget {
-    let quote = gtk::Box::builder().orientation(gtk::Orientation::Vertical).css_classes(["quote"]).build();
+/// The message a reply quotes: its author on a line of their own, then its text as plain text (no Markdown marks)
+/// in at most two lines, an accent bar along both; a click goes to the message where it is loaded.
+fn quote(view: &Rc<ConversationView>, parent: &Parent) -> gtk::Widget {
+    let quote = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(1).css_classes(["quote"]).build();
     match parent {
         Parent::Message(parent) => {
-            quote.append(&gtk::Label::builder().label(&parent.actor_display_name).xalign(0.0).css_classes(["caption-heading"]).build());
+            let author = if parent.actor_display_name.is_empty() { "Guest" } else { parent.actor_display_name.as_str() };
+            quote.append(&gtk::Label::builder().label(author).xalign(0.0).ellipsize(gtk::pango::EllipsizeMode::End).max_width_chars(1).css_classes(["caption-heading"]).build());
             let text = vox_core::talk_api::rich::plain_text(&parent.message, &parent.message_parameters);
-            quote.append(&gtk::Label::builder().label(text.replace('\n', " ")).xalign(0.0).ellipsize(gtk::pango::EllipsizeMode::End).lines(2).css_classes(["dim-label"]).build());
+            let text = if parent.markdown { vox_core::text::markdown_plain(&text) } else { text };
+            let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
+            quote.append(
+                &gtk::Label::builder()
+                    .label(text)
+                    .xalign(0.0)
+                    .wrap(true)
+                    .wrap_mode(gtk::pango::WrapMode::WordChar)
+                    .lines(2)
+                    .ellipsize(gtk::pango::EllipsizeMode::End)
+                    .max_width_chars(60)
+                    .css_classes(["quote-text"])
+                    .build(),
+            );
         }
-        Parent::Deleted { .. } => quote.append(&gtk::Label::builder().label("Message deleted").xalign(0.0).css_classes(["dim-label"]).build()),
+        Parent::Deleted { .. } => quote.append(&gtk::Label::builder().label("Message deleted").xalign(0.0).css_classes(["quote-text"]).build()),
     }
+    let id = parent.id();
+    let click = gtk::GestureClick::new();
+    click.connect_released(glib::clone!(
+        #[weak]
+        view,
+        move |_, _, _, _| {
+            if !view.reveal_message(id) {
+                view.toast("The quoted message is older than those loaded");
+            }
+        }
+    ));
+    quote.add_controller(click);
+    quote.set_cursor_from_name(Some("pointer"));
+    quote.set_tooltip_text(Some("Go to the Quoted Message"));
     quote.upcast()
 }
 
@@ -807,41 +918,59 @@ fn file_card(view: &Rc<ConversationView>, message_id: i64, file: &FileRef) -> gt
     card.upcast()
 }
 
+/// A link card's width: its picture's, and its text wraps within it.
+const LINK_CARD_WIDTH: i32 = 300;
+/// A link card's picture is as high as its proportions make it at the card's width, within these.
+const LINK_PICTURE_HEIGHTS: (i32, i32) = (100, 200);
+
 /// A link's preview card, filled in when the server has resolved it: the page's image across the top, its title and
-/// its site under it, as other messengers show links.
+/// its site under it, as other messengers show links. The card is the picture's width, and a long title wraps rather
+/// than widen it.
 pub fn fill_preview(view: &Rc<ConversationView>, slot: &gtk::Box, preview: &LinkPreview) {
     while let Some(child) = slot.first_child() {
         slot.remove(&child);
     }
-    let card = gtk::Box::builder().orientation(gtk::Orientation::Vertical).css_classes(["link-card"]).halign(gtk::Align::Start).width_request(300).build();
+    let card = gtk::Box::builder().orientation(gtk::Orientation::Vertical).css_classes(["link-card"]).halign(gtk::Align::Start).width_request(LINK_CARD_WIDTH).build();
     card.set_overflow(gtk::Overflow::Hidden);
     if let Some(image) = &preview.image_url {
         let picture = gtk::Picture::builder().content_fit(gtk::ContentFit::Cover).build();
-        card.append(&sized(&picture, 300, 158));
+        // Until the picture is in, a 1.91:1 space (OpenGraph's usual shape).
+        let held = sized(&picture, LINK_CARD_WIDTH, LINK_CARD_WIDTH * 100 / 191);
+        card.append(&held);
         let client = view.session.client.clone();
         let image = image.clone();
         // On the server, with the account; elsewhere only where the person lets this computer visit links.
         let elsewhere = client.preview_picture_url(&image).is_none() && view.store.settings().local_link_previews;
-        {
-            tasks::run(async move { if elsewhere { vox_core::talk_api::pages::picture(&image).await.ok() } else { client.preview_picture(&image).await.ok() } }, glib::clone!(
-                #[weak]
-                picture,
-                move |bytes: Option<Vec<u8>>| match bytes.and_then(|bytes| util::texture(&bytes)) {
-                    Some(texture) => picture.set_paintable(Some(&texture)),
-                    // No image after all: no empty space for it.
-                    None => {
-                        if let Some(held) = picture.parent().and_then(|tall| tall.parent()) {
-                            held.set_visible(false);
-                        }
+        tasks::run(async move { if elsewhere { vox_core::talk_api::pages::picture(&image).await.ok() } else { client.preview_picture(&image).await.ok() } }, glib::clone!(
+            #[weak]
+            picture,
+            #[weak]
+            held,
+            move |bytes: Option<Vec<u8>>| match bytes.and_then(|bytes| util::texture(&bytes)) {
+                Some(texture) => {
+                    // Its own proportions at the card's width, within bounds; Cover crops what is beyond them.
+                    let (width, height) = (texture.width().max(1), texture.height().max(1));
+                    let shown = (LINK_CARD_WIDTH * height / width).clamp(LINK_PICTURE_HEIGHTS.0, LINK_PICTURE_HEIGHTS.1);
+                    picture.set_size_request(LINK_CARD_WIDTH, shown);
+                    if let Some(tall) = picture.parent().and_downcast::<adw::Clamp>() {
+                        tall.set_maximum_size(shown);
+                        tall.set_tightening_threshold(shown);
                     }
+                    picture.set_paintable(Some(&texture));
                 }
-            ));
-        }
+                // No image after all: no empty space for it.
+                None => held.set_visible(false),
+            }
+        ));
     }
     let text = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(2).css_classes(["link-card-text"]).build();
-    text.append(&gtk::Label::builder().label(&preview.title).xalign(0.0).wrap(true).lines(2).max_width_chars(34).ellipsize(gtk::pango::EllipsizeMode::End).css_classes(["heading"]).build());
+    // Inscriptions, whose size does not follow their text: they take the card's width and never set it. The title
+    // has two lines when it is long enough to need them.
+    let title_lines = if preview.title.chars().count() > 34 { 2 } else { 1 };
+    let title = gtk::Inscription::builder().text(&preview.title).wrap_mode(gtk::pango::WrapMode::WordChar).min_lines(title_lines).nat_lines(title_lines).text_overflow(gtk::InscriptionOverflow::EllipsizeEnd).css_classes(["heading"]).build();
+    text.append(&title);
     let site = url::Url::parse(&preview.url).ok().and_then(|url| url.host_str().map(|host| host.trim_start_matches("www.").to_string())).unwrap_or_else(|| preview.url.clone());
-    text.append(&gtk::Label::builder().label(&site).xalign(0.0).ellipsize(gtk::pango::EllipsizeMode::End).css_classes(["dim-label", "caption"]).build());
+    text.append(&gtk::Inscription::builder().text(&site).text_overflow(gtk::InscriptionOverflow::EllipsizeEnd).css_classes(["dim-label", "caption"]).build());
     card.append(&text);
     card.set_tooltip_text(Some(&preview.url));
     let url = preview.url.clone();
@@ -939,195 +1068,338 @@ fn load_user_avatar(view: &Rc<ConversationView>, actor_type: &vox_core::talk_api
     ));
 }
 
-/// The right-click menu (and a long press): react, reply, copy, edit and delete one's own, pin.
-fn attach_menu(view: &Rc<ConversationView>, row: &gtk::Box, message: &Message, own: bool) {
-    let message = message.clone();
-    let open = glib::clone!(
-        #[weak]
-        view,
-        #[weak]
-        row,
-        move |x: f64, y: f64| {
-            let popover = gtk::Popover::builder().has_arrow(true).build();
-            let column = gtk::Box::new(gtk::Orientation::Vertical, 4);
-            let reactions = gtk::Box::new(gtk::Orientation::Horizontal, 2);
-            for emoji in QUICK_REACTIONS {
-                let button = gtk::Button::builder().label(emoji).css_classes(["flat"]).build();
-                let id = message.id;
-                button.connect_clicked(glib::clone!(
-                    #[weak]
-                    view,
-                    #[weak]
-                    popover,
-                    move |_| {
-                        view.send(Command::React { id, emoji: emoji.to_string() });
-                        popover.popdown();
-                    }
-                ));
-                reactions.append(&button);
-            }
-            column.append(&reactions);
-            let action = |label: &str| gtk::Button::builder().label(label).css_classes(["flat"]).halign(gtk::Align::Fill).build();
-            if message.is_replyable {
-                let reply = action("Reply");
-                let message = message.clone();
-                reply.connect_clicked(glib::clone!(
-                    #[weak]
-                    view,
-                    #[weak]
-                    popover,
-                    move |_| {
-                        view.start_reply(&message);
-                        popover.popdown();
-                    }
-                ));
-                column.append(&reply);
-            }
-            let copy = action("Copy Text");
-            let text = vox_core::talk_api::rich::plain_text(&message.message, &message.message_parameters);
-            copy.connect_clicked(glib::clone!(
-                #[weak]
-                popover,
-                move |button| {
-                    button.clipboard().set_text(&text);
+/// The emoji to offer first in a message's menu: those the person used most in this conversation, then Talk's usual
+/// ones.
+fn quick_reactions(view: &ConversationView) -> Vec<String> {
+    let items = view.items();
+    let messages = items.iter().filter_map(|item| match item {
+        Item::Message(message) => Some(message.as_ref()),
+        Item::Pending(_) => None,
+    });
+    vox_core::timeline::quick_reactions(messages, &vox_core::timeline::DEFAULT_REACTIONS, 6)
+}
+
+/// The quick reactions as a row of emoji, those already given marked (choosing one again takes it back).
+fn reaction_row(view: &Rc<ConversationView>, message: &Message) -> gtk::Widget {
+    let row = gtk::Box::builder().spacing(2).halign(gtk::Align::Center).css_classes(["quick-reactions"]).build();
+    for emoji in quick_reactions(view) {
+        let mine = message.reactions_self.contains(&emoji);
+        let name = if mine { format!("Take Back {emoji}") } else { format!("React with {emoji}") };
+        let button = gtk::Button::builder().label(&emoji).css_classes(["flat", "circular", "quick-reaction"]).tooltip_text(&name).build();
+        button.update_property(&[gtk::accessible::Property::Label(&name)]);
+        if mine {
+            button.add_css_class("mine");
+        }
+        let id = message.id;
+        button.connect_clicked(glib::clone!(
+            #[weak]
+            view,
+            move |button| {
+                view.send(Command::React { id, emoji: emoji.clone() });
+                if let Some(popover) = button.ancestor(gtk::Popover::static_type()).and_downcast::<gtk::Popover>() {
                     popover.popdown();
                 }
-            ));
-            column.append(&copy);
-            // Its files saved to this computer, each where the person picks.
-            if !message.is_deleted() {
-                let files = message.files();
-                let several = files.len() > 1;
-                for file in files {
-                    let save = action(&if several { format!("Save {}…", file.name) } else { "Save As…".to_string() });
-                    save.connect_clicked(glib::clone!(
-                        #[weak]
-                        view,
-                        #[weak]
-                        popover,
-                        move |_| {
-                            popover.popdown();
-                            crate::viewer::save_as(&view, &file);
-                        }
-                    ));
-                    column.append(&save);
-                }
             }
-            if own && !message.is_deleted() {
-                let edit = action("Edit");
-                let (id, original) = (message.id, editable_text(&message));
-                edit.connect_clicked(glib::clone!(
-                    #[weak]
-                    view,
-                    #[weak]
-                    popover,
-                    move |_| {
-                        view.start_edit(id, &original);
-                        popover.popdown();
-                    }
-                ));
-                column.append(&edit);
-                let delete = action("Delete");
-                delete.add_css_class("destructive-action");
-                let id = message.id;
-                delete.connect_clicked(glib::clone!(
-                    #[weak]
-                    view,
-                    #[weak]
-                    popover,
-                    move |_| {
-                        view.send(Command::Delete { id });
-                        popover.popdown();
-                    }
-                ));
-                column.append(&delete);
-            }
-            // Reminders: Talk notifies the account about the message at the time chosen.
-            if !message.is_deleted() {
-                let now = vox_core::now_seconds();
-                let tomorrow_nine = glib::DateTime::now_local()
-                    .ok()
-                    .and_then(|time| time.add_days(1).ok())
-                    .and_then(|time| glib::DateTime::from_local(time.year(), time.month(), time.day_of_month(), 9, 0, 0.0).ok())
-                    .map(|time| time.to_unix())
-                    .unwrap_or(now + 86_400);
-                for (label, at) in [("Remind Me in an Hour", now + 3600), ("Remind Me Tomorrow", tomorrow_nine)] {
-                    let remind = action(label);
-                    let (client, token, id) = (view.session.client.clone(), view.token.clone(), message.id);
-                    remind.connect_clicked(glib::clone!(
-                        #[weak]
-                        view,
-                        #[weak]
-                        popover,
-                        move |_| {
-                            popover.popdown();
-                            let (client, token) = (client.clone(), token.clone());
-                            tasks::run(async move { client.set_reminder(&token, id, at).await.map(|_| ()) }, glib::clone!(
-                                #[weak]
-                                view,
-                                move |result| match result {
-                                    Ok(()) => view.toast("Reminder set"),
-                                    Err(error) => view.toast(&error.to_string()),
-                                }
-                            ));
-                        }
-                    ));
-                    column.append(&remind);
-                }
-            }
-            // Pinning is for moderators (Talk refuses the others).
-            if view.is_moderator() && !message.is_deleted() {
-                let pinned = message.pin().is_some();
-                let pin = action(if pinned { "Unpin" } else { "Pin" });
-                let id = message.id;
-                pin.connect_clicked(glib::clone!(
-                    #[weak]
-                    view,
-                    #[weak]
-                    popover,
-                    move |_| {
-                        view.send(Command::Pin { id, pinned: !pinned });
-                        popover.popdown();
-                    }
-                ));
-                column.append(&pin);
-            }
-            popover.set_child(Some(&column));
-            popover.set_parent(&row);
-            popover.set_pointing_to(Some(&gdk::Rectangle::new(x as i32, y as i32, 1, 1)));
-            popover.connect_closed(|popover| popover.unparent());
-            popover.popup();
+        ));
+        row.append(&button);
+    }
+    // Any other reaction, from GTK's emoji chooser.
+    let more = gtk::Button::builder().icon_name("list-add-symbolic").css_classes(["flat", "circular", "quick-reaction"]).tooltip_text("More Reactions").build();
+    more.update_property(&[gtk::accessible::Property::Label("More Reactions")]);
+    more.connect_clicked(|button| {
+        let _ = button.activate_action("message.more-reactions", None);
+        if let Some(popover) = button.ancestor(gtk::Popover::static_type()).and_downcast::<gtk::Popover>() {
+            popover.popdown();
         }
-    );
-    let open = Rc::new(open);
-    let click = gtk::GestureClick::builder().button(gdk::BUTTON_SECONDARY).build();
-    click.connect_pressed(glib::clone!(
-        #[strong]
-        open,
-        move |_, _, x, y| open(x, y)
+    });
+    row.append(&more);
+    row.upcast()
+}
+
+/// GTK's emoji chooser, for any reaction, at the place a menu was opened.
+fn more_reactions(view: &Rc<ConversationView>, anchor: &gtk::Widget, id: i64, at: Option<(f64, f64)>) {
+    let chooser = gtk::EmojiChooser::new();
+    chooser.set_parent(anchor);
+    if let Some((x, y)) = at {
+        chooser.set_pointing_to(Some(&gdk::Rectangle::new(x as i32, y as i32, 1, 1)));
+    }
+    chooser.connect_emoji_picked(glib::clone!(
+        #[weak]
+        view,
+        move |_, emoji| view.send(Command::React { id, emoji: emoji.to_string() })
     ));
-    row.add_controller(click);
-    let press = gtk::GestureLongPress::new();
-    press.connect_pressed(move |_, x, y| open(x, y));
-    row.add_controller(press);
+    chooser.connect_closed(|chooser| {
+        let chooser = chooser.clone();
+        glib::idle_add_local_once(move || chooser.unparent());
+    });
+    chooser.popup();
+}
+
+/// The text selected in a bubble's label, if any.
+fn selected_text(label: Option<&gtk::Label>) -> Option<String> {
+    let label = label?;
+    let (start, end) = label.selection_bounds()?;
+    let (start, end) = (start.min(end) as usize, start.max(end) as usize);
+    let text: String = label.text().chars().skip(start).take(end - start).collect();
+    (!text.is_empty()).then_some(text)
+}
+
+/// What a menu item does, given its target.
+type ActionRun = Box<dyn Fn(Option<&glib::Variant>)>;
+
+/// A message's menu (DESIGN.md, "Menus"): the quick reactions and More Reactions; Reply, Copy, Save; Edit, Pin,
+/// Remind Me, Open in Browser; Delete last. With `reactions_only`, the first section alone, for the hover button.
+fn open_menu(view: &Rc<ConversationView>, anchor: &gtk::Widget, message: &Message, own: bool, label: Option<&gtk::Label>, at: Option<(f64, f64)>, reactions_only: bool) -> gtk::PopoverMenu {
+    let actions = gio::SimpleActionGroup::new();
+    let add = |name: &str, run: ActionRun, target: Option<&glib::VariantTy>| {
+        let action = gio::SimpleAction::new(name, target);
+        action.connect_activate(move |_, parameter| run(parameter));
+        actions.add_action(&action);
+    };
+    let menu = gio::Menu::new();
+    let deleted = message.is_deleted();
+    let id = message.id;
+    let weak = Rc::downgrade(view);
+    if !deleted {
+        let react = gio::Menu::new();
+        react.append_item(&menus::custom("reactions"));
+        menu.append_section(None, &react);
+        let (weak, anchor) = (weak.clone(), anchor.downgrade());
+        add("more-reactions", Box::new(move |_| {
+            let (Some(view), Some(anchor)) = (weak.upgrade(), anchor.upgrade()) else { return };
+            // Once the menu has gone, so the chooser is not a menu's child.
+            glib::idle_add_local_once(move || more_reactions(&view, &anchor, id, at));
+        }), None);
+    }
+    if !reactions_only {
+        let respond = gio::Menu::new();
+        if message.is_replyable && !deleted {
+            respond.append(Some("Reply"), Some("message.reply"));
+            let (weak, message) = (weak.clone(), message.clone());
+            add("reply", Box::new(move |_| {
+                if let Some(view) = weak.upgrade() {
+                    view.start_reply(&message);
+                }
+            }), None);
+        }
+        if respond.n_items() > 0 {
+            menu.append_section(None, &respond);
+        }
+        let copy = gio::Menu::new();
+        let clipboard = anchor.clipboard();
+        // The selection if there is one, else the whole message.
+        let text = selected_text(label).unwrap_or_else(|| vox_core::talk_api::rich::plain_text(&message.message, &message.message_parameters));
+        if !deleted && !text.trim().is_empty() {
+            copy.append(Some("Copy Text"), Some("message.copy"));
+            let clipboard = clipboard.clone();
+            add("copy", Box::new(move |_| clipboard.set_text(&text)), None);
+        }
+        let link = format!("{}#message_{id}", view.session.client.conversation_link(&view.token));
+        copy.append(Some("Copy Link to Message"), Some("message.copy-link"));
+        let copied = link.clone();
+        add("copy-link", Box::new(move |_| clipboard.set_text(&copied)), None);
+        copy.append(Some("Open in Browser"), Some("message.open"));
+        add("open", Box::new(move |_| util::open_uri(&link)), None);
+        if copy.n_items() > 0 {
+            menu.append_section(None, &copy);
+        }
+        let files_section = gio::Menu::new();
+        // Its files saved to this computer, each where the person picks.
+        if !deleted {
+            let files = message.files();
+            let several = files.len() > 1;
+            for (index, file) in files.iter().enumerate() {
+                let label = if several { format!("Save {}…", file.name) } else { "Save As…".to_string() };
+                files_section.append_item(&menus::item(&label, "message.save", Some(&(index as u32).to_variant())));
+            }
+            let weak = weak.clone();
+            add("save", Box::new(move |parameter| {
+                let (Some(view), Some(index)) = (weak.upgrade(), parameter.and_then(|parameter| parameter.get::<u32>())) else { return };
+                if let Some(file) = files.get(index as usize) {
+                    crate::viewer::save_as(&view, file);
+                }
+            }), Some(glib::VariantTy::UINT32));
+        }
+        if files_section.n_items() > 0 {
+            menu.append_section(None, &files_section);
+        }
+
+        let manage = gio::Menu::new();
+        if own && !deleted {
+            manage.append(Some("Edit"), Some("message.edit"));
+            let (weak, original) = (weak.clone(), editable_text(message));
+            add("edit", Box::new(move |_| {
+                if let Some(view) = weak.upgrade() {
+                    view.start_edit(id, &original);
+                }
+            }), None);
+        }
+        // Pinning is for moderators (Talk refuses the others).
+        if view.is_moderator() && !deleted {
+            let pinned = message.pin().is_some();
+            manage.append(Some(if pinned { "Unpin" } else { "Pin" }), Some("message.pin"));
+            let weak = weak.clone();
+            add("pin", Box::new(move |_| {
+                if let Some(view) = weak.upgrade() {
+                    view.send(Command::Pin { id, pinned: !pinned });
+                }
+            }), None);
+        }
+        // Reminders: Talk notifies the account about the message at the time chosen.
+        if !deleted {
+            let remind = gio::Menu::new();
+            remind.append_item(&menus::item("In an Hour", "message.remind", Some(&"hour".to_variant())));
+            remind.append_item(&menus::item("Tomorrow at 9:00", "message.remind", Some(&"tomorrow".to_variant())));
+            remind.append_item(&menus::item("Next Week", "message.remind", Some(&"week".to_variant())));
+            manage.append_submenu(Some("Remind Me"), &remind);
+            let weak = weak.clone();
+            add("remind", Box::new(move |parameter| {
+                let Some(view) = weak.upgrade() else { return };
+                let now = vox_core::now_seconds();
+                // 9:00 on a day to come: tomorrow, or next week's Monday.
+                let nine_on = |days: i32| {
+                    glib::DateTime::now_local()
+                        .ok()
+                        .and_then(|time| time.add_days(days).ok())
+                        .and_then(|time| glib::DateTime::from_local(time.year(), time.month(), time.day_of_month(), 9, 0, 0.0).ok())
+                        .map(|time| time.to_unix())
+                        .unwrap_or(now + i64::from(days) * 86_400)
+                };
+                let at = match parameter.and_then(|parameter| parameter.get::<String>()).as_deref() {
+                    Some("tomorrow") => nine_on(1),
+                    Some("week") => nine_on(8 - glib::DateTime::now_local().map(|time| time.day_of_week()).unwrap_or(1)),
+                    _ => now + 3600,
+                };
+                let (client, token) = (view.session.client.clone(), view.token.clone());
+                tasks::run(async move { client.set_reminder(&token, id, at).await.map(|_| ()) }, glib::clone!(
+                    #[weak]
+                    view,
+                    move |result| match result {
+                        Ok(()) => view.toast("Reminder set"),
+                        Err(error) => view.toast(&error.to_string()),
+                    }
+                ));
+            }), Some(glib::VariantTy::STRING));
+        }
+        if manage.n_items() > 0 {
+            menu.append_section(None, &manage);
+        }
+
+        if own && !deleted {
+            let danger = gio::Menu::new();
+            danger.append(Some("Delete…"), Some("message.delete"));
+            menu.append_section(None, &danger);
+            let (weak, anchor) = (weak.clone(), anchor.downgrade());
+            add("delete", Box::new(move |_| {
+                let Some(view) = weak.upgrade() else { return };
+                let dialog = adw::AlertDialog::new(Some("Delete Message?"), Some("It is deleted for everyone in the conversation."));
+                dialog.add_responses(&[("cancel", "Cancel"), ("delete", "Delete")]);
+                dialog.set_response_appearance("delete", adw::ResponseAppearance::Destructive);
+                dialog.set_default_response(Some("cancel"));
+                dialog.connect_response(Some("delete"), move |_, _| view.send(Command::Delete { id }));
+                dialog.present(anchor.upgrade().as_ref());
+            }), None);
+        }
+    }
+    let popover = menus::popover(anchor, &menu, "message", &actions);
+    if !deleted {
+        popover.add_child(&reaction_row(view, message), "reactions");
+    }
+    menus::show(&popover, at);
+    popover
+}
+
+/// A message's context menu on its row: a right click anywhere on it (before the text, so a selectable label's own
+/// menu does not take the click) or a long press opens it at the pointer; the Menu key, pointing at the bubble.
+fn attach_menu(view: &Rc<ConversationView>, row: &gtk::Box, bubble: &gtk::Box, message: &Message, own: bool, label: Option<&gtk::Label>) {
+    let (weak, row_weak, bubble_weak, label) = (Rc::downgrade(view), row.downgrade(), bubble.downgrade(), label.map(|label| label.downgrade()));
+    let message = message.clone();
+    menus::attach(row, true, move |at| {
+        let (Some(view), Some(row), Some(bubble)) = (weak.upgrade(), row_weak.upgrade(), bubble_weak.upgrade()) else { return };
+        let label = label.as_ref().and_then(|label| label.upgrade());
+        let anchor: gtk::Widget = if at.is_some() { row.upcast() } else { bubble.upcast() };
+        open_menu(&view, &anchor, &message, own, label.as_ref(), at, false);
+    });
+}
+
+/// The small toolbar beside a bubble, shown under the pointer and while the message has the keyboard's focus, as
+/// GNOME's chat apps have it: React (the quick reactions), Reply, and More (the whole menu).
+fn hover_actions(view: &Rc<ConversationView>, message: &Message, own: bool, label: Option<&gtk::Label>) -> gtk::Box {
+    let actions = gtk::Box::builder().spacing(2).valign(gtk::Align::Start).css_classes(["message-actions"]).build();
+    let button = |icon: &str, name: &str| {
+        let button = gtk::Button::builder().icon_name(icon).tooltip_text(name).css_classes(["flat", "circular", "message-action"]).build();
+        button.update_property(&[gtk::accessible::Property::Label(name)]);
+        button
+    };
+    let react = button("face-smile-symbolic", "Add Reaction");
+    let reply = button("mail-reply-sender-symbolic", "Reply");
+    let more = button("view-more-symbolic", "More");
+    for (button, reactions_only) in [(&react, true), (&more, false)] {
+        let (weak, message, label, holder) = (Rc::downgrade(view), message.clone(), label.map(|label| label.downgrade()), actions.downgrade());
+        button.connect_clicked(move |button| {
+            let Some(view) = weak.upgrade() else { return };
+            let label = label.as_ref().and_then(|label| label.upgrade());
+            // The toolbar stays while its menu is open, though the pointer has left the row.
+            if let Some(holder) = holder.upgrade() {
+                holder.add_css_class("open");
+            }
+            let popover = open_menu(&view, button.upcast_ref(), &message, own, label.as_ref(), None, reactions_only);
+            let holder = holder.clone();
+            popover.connect_closed(move |_| {
+                if let Some(holder) = holder.upgrade() {
+                    holder.remove_css_class("open");
+                }
+            });
+        });
+    }
+    let (weak, replied) = (Rc::downgrade(view), message.clone());
+    reply.connect_clicked(move |_| {
+        if let Some(view) = weak.upgrade() {
+            view.start_reply(&replied);
+        }
+    });
+    let deleted = message.is_deleted();
+    react.set_visible(!deleted);
+    reply.set_visible(!deleted && message.is_replyable);
+    actions.append(&react);
+    actions.append(&reply);
+    actions.append(&more);
+    actions
+}
+
+/// A bubble with its hover actions on its inner side: after it for others' messages, before it for one's own.
+fn bubble_line(bubble: &gtk::Box, actions: &gtk::Box, own: bool) -> gtk::Box {
+    let line = gtk::Box::builder().spacing(4).halign(if own { gtk::Align::End } else { gtk::Align::Start }).build();
+    if own {
+        line.append(actions);
+        line.append(bubble);
+    } else {
+        line.append(bubble);
+        line.append(actions);
+    }
+    line
 }
 
 #[cfg(test)]
 mod tests {
-    use super::inline_markdown;
+    use super::{inline_markdown, CODE_CLOSE, CODE_OPEN};
 
     #[test]
     fn block_markdown_marks_lines() {
         use super::block_markdown;
-        assert_eq!(block_markdown("&gt; quoted\n- one\n* two\n# Title"), "<span alpha=\"70%\">▎ quoted</span>\n  • one\n  • two\n<b>Title</b>");
-        assert_eq!(block_markdown("```\nlet x = 1;\n```\nafter"), "<tt>let x = 1;</tt>\nafter");
+        assert_eq!(block_markdown("&gt; quoted\n- one\n* two\n# Title"), "<span alpha=\"70%\">▎ quoted</span>\n  • one\n  • two\n<span size=\"larger\" weight=\"bold\">Title</span>");
+        assert_eq!(block_markdown("```\nlet x = 1;\n```\nafter"), format!("{CODE_OPEN}let x = 1;{CODE_CLOSE}\nafter"));
         assert_eq!(block_markdown("plain line"), "plain line");
+        assert_eq!(block_markdown("1. one\n   - nested"), "1. one\n    • nested");
+        assert_eq!(block_markdown("| Name | Count |\n|---|---|\n| <b>apples</b> | 3 |\nafter"), "<b><tt>Name    Count</tt></b>\n<tt><b>apples</b>  3</tt>\nafter");
     }
 
     #[test]
     fn inline_markdown_marks_pairs_only() {
         assert_eq!(inline_markdown("a **b** c"), "a <b>b</b> c");
-        assert_eq!(inline_markdown("*it* and `co*de*`"), "<i>it</i> and <tt>co<i>de</i></tt>");
+        assert_eq!(inline_markdown("*it* and `code`"), format!("<i>it</i> and {CODE_OPEN}code{CODE_CLOSE}"));
+        // Fences and the code between them are left whole, and no mark spans lines.
+        assert_eq!(inline_markdown("```\nlet *x* = 1;\n```\n*a\nb*"), "```\nlet *x* = 1;\n```\n*a\nb*");
         assert_eq!(inline_markdown("2 * 3 * 4"), "2 * 3 * 4");
         assert_eq!(inline_markdown("~~gone~~ **open"), "<s>gone</s> **open");
     }

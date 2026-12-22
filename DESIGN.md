@@ -60,8 +60,9 @@ half-screen window), the split view collapses to one page at a time, with the ba
   conversation's avatar (with the other person's status dot in a one-to-one), its name, the last message in one line
   (`vox_core::conversations::last_message_preview`: "You: ..." for one's own, "Name: ..." in a group, people
   named without the `@` in system messages, a telephone before a call's events), the time, and the unread count as a badge, accented when one was mentioned. Archived
-  conversations sit behind a row at the foot. A row's menu: favourite, mark read or unread, notifications, archive,
-  leave.
+  conversations sit behind a row at the foot. A row's menu ("Menus", below): Mark as Read or Unread and Favorite
+  (a check item); Notifications, a submenu of All Messages, Mentions Only and Off as radio items (the details panel's
+  words), the current level chosen; Archive or Unarchive; Leave Conversation…, which asks first.
 - **The sidebar's foot** is the account, as Verso's: its picture, name, and status beneath (a dot in the status's
   colour, its name and message, as the server has them), with an arrow pointing up that says it opens a menu upward:
   who is signed in (name, `login@server`), Status with Set Status Message (an emoji and text of one's own, or
@@ -85,15 +86,23 @@ half-screen window), the split view collapses to one page at a time, with the ba
   a pill; bold in one's own bubble, where the accent cannot show), files as cards with their preview (images and
   videos large; a picture alone fills its bubble, and pictures one person sends one after another, each alone and
   within two minutes, share one bubble as tiles), the quoted message it replies to, and at its foot "edited", the
-  time and, for one's own, the read mark. Reactions sit under the bubble as chips on its side (one's own
-  highlighted; click toggles). System messages are one quiet centred line; three or more in a row (a call's
+  time and, for one's own, the read mark. Markdown is drawn as text marks: headings larger and bold, lists with
+  bullets (nested ones indented), quotes behind a bar, code (inline and fenced) in monospace on a faint panel, tables
+  in monospace columns with the header bold. The quote at the top of a reply is the quoted author on a line of their
+  own, then the quoted text as plain text (no Markdown marks), at most two lines and ellipsized, with an accent bar
+  along both and a small gap before the reply's own text; a click on it goes to the quoted message where it is
+  loaded, else a toast says it is older. Reactions sit under the bubble as chips on its side (one's own highlighted;
+  click toggles). System messages are one quiet centred line; three or more in a row (a call's
   joins and leaves, people added) fold into one, the most telling of them (how a call ended, else the newest) with
   "N more", which shows the rest in place. Opened with unread messages, the timeline has a "New Messages" line in the
   accent colour before the first one someone else wrote, and opens there; scrolled up, a round button at the lower
   right jumps back to the newest. Pending messages are one's own bubble
   faded, with a clock beside it; failed ones with an error icon and Retry and Discard.
 - **Link previews:** as other messengers show links: the page's image across the top of a card, its title and its
-  site under it, the whole card opening the link. The server resolves them (`ChatSession::preview_for`, Nextcloud's
+  site under it, the whole card opening the link. The card is the picture's width, 300 pixels, the picture across
+  all of it at its own proportions (from 100 to 200 pixels high, cropped beyond them); the title wraps within that
+  width, in at most two lines, so a long title never widens the card, and a card without a picture keeps the same
+  width. The server resolves them (`ChatSession::preview_for`, Nextcloud's
   reference API), so the app never visits a link to preview it. A message that is only a link becomes its card,
   filling the bubble; the link shows as text until the card is ready, and for good when the server has none.
 - **The composer:** its send button dim until there is something to send; one line to begin with, "Message <conversation>" dim in it while empty, growing with the text up
@@ -103,8 +112,34 @@ half-screen window), the split view collapses to one page at a time, with the ba
   conversation, an emoji button, and a reply bar above it while
   replying. `@` opens the mention suggestions in a popover. Up edits one's last message. The draft is kept per
   conversation (`vox_core::drafts`).
-- **Message actions** on hover and in the right-click menu: react (the usual six and more), reply, copy, edit and
-  delete (one's own, within Talk's limits), pin, remind me, forward later.
+- **Message actions:** a small toolbar at the bubble's upper inner corner, shown under the pointer and while the
+  message has the keyboard's focus, as GNOME's chat apps have it: Add Reaction (the quick reactions), Reply and More
+  (the message's menu). It keeps its room while hidden, so nothing moves when it shows. The menu ("Menus", below)
+  opens on a right click anywhere on the message (claimed before the text, so a selectable label's own menu never
+  takes it), a long press on a touch screen, and the Menu key or Shift+F10: at the top a row of quick reactions,
+  the six the person used most in the loaded conversation and then Talk's usual ones (`vox_core::timeline::quick_reactions`),
+  those already given shown pressed (choosing one again takes it back), and a final + for GTK's emoji chooser; then
+  Reply; Copy Text (the selection if there is one, else the whole message), Copy Link to Message and Open in
+  Browser; Save As… for each file; Edit (one's own), Pin or Unpin (moderators) and Remind Me (In an Hour, Tomorrow
+  at 9:00, Next Week); and Delete… (one's own) last, which asks first, as it deletes for everyone. Forwarding is by
+  drag and drop (below).
+
+### Menus
+
+Every menu, a context menu or a button's, is a menu model (`GMenu`) in a `GtkPopoverMenu`, as GNOME's apps have
+them (`menus.rs`), never a popover of hand-made buttons:
+
+- Items are left-aligned, in sections by kind of consequence, separated by lines; what changes data for others, or
+  cannot be undone (Delete, Leave), comes last in a section of its own, ends in an ellipsis and asks in an
+  `AdwAlertDialog` before it acts. Menus colour no item red: the ellipsis and the alert carry the weight.
+- A choice with a state is a stateful action: an on or off as a check item, one of several as radio items (a
+  submenu when they are many), its state taken from the data each time the menu opens.
+- A context menu opens on a right click at the pointer with no arrow, on a long press (touch screens only; a slow
+  press with a mouse is a drag or a selection), and on the Menu key or Shift+F10, then pointing at what it acts on.
+  A button's menu points at its button.
+- A custom widget, such as the quick reactions, is a `custom` item in the model, added with `add_child`.
+- Items that open a dialog end in an ellipsis; accelerators are shown where the action has one.
+- A popover that is a form (the lobby's start time, the emoji chooser) is not a menu and stays a popover.
 
 ### The conversation details
 

@@ -8,6 +8,7 @@
 //! - [`session`]: drives a timeline against the server: loading, waiting for new messages, sending, attaching.
 //! - [`drafts`]: what is typed and not sent, kept through a crash ([`drafts::DraftStore`]).
 //! - [`links`]: finding links in a message, and their previews.
+//! - [`text`]: a message's text without its Markdown, where only plain text fits (a reply's quote).
 //! - [`participants`]: a conversation's participants in order, and what the account may do to each.
 //! - [`people`]: choosing people to start a conversation with or to add to one, and starting it.
 //! - [`breakout`]: a conversation's breakout rooms: who is where, the moderator's draft, and calls that follow the
@@ -37,6 +38,7 @@ pub mod product;
 pub mod session;
 pub mod shared_items;
 pub mod sounds;
+pub mod text;
 pub mod threads;
 pub mod timeline;
 pub mod updates;

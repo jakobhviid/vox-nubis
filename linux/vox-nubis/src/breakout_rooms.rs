@@ -7,7 +7,7 @@ use crate::tasks;
 use crate::window::{Session, Window};
 use crate::util;
 use adw::prelude::*;
-use gtk::glib;
+use gtk::{gio, glib};
 use std::cell::{Cell, RefCell};
 use std::future::Future;
 use std::rc::{Rc, Weak};
@@ -104,39 +104,38 @@ fn choose_room(window: &Rc<Window>, client: Client, parent: String, anchor: &gtk
                 Ok(rooms) => rooms,
                 Err(error) => return window.toast(&error.to_string()),
             };
-            let column = gtk::Box::new(gtk::Orientation::Vertical, 2);
-            let popover = gtk::Popover::builder().child(&column).build();
-            for room in rooms {
-                let button = gtk::Button::builder().label(&room.display_name).css_classes(["flat"]).build();
-                button.connect_clicked(glib::clone!(
-                    #[weak]
-                    window,
-                    #[weak]
-                    popover,
-                    #[strong]
-                    client,
-                    #[strong]
-                    parent,
-                    move |_| {
-                        popover.popdown();
-                        let (client, from, target) = (client.clone(), parent.clone(), room.token.clone());
-                        tasks::run(async move { client.switch_breakout_room(&from, &target).await }, glib::clone!(
-                            #[weak]
-                            window,
-                            #[strong]
-                            parent,
-                            move |result| match result {
-                                Ok(joined) => go(&window, &parent, &joined.token),
-                                Err(error) => window.toast(&format!("Cannot join the room: {error}")),
-                            }
-                        ));
-                    }
-                ));
-                column.append(&button);
+            // A menu of the rooms, as GNOME's menus are (DESIGN.md, "Menus").
+            let menu = gio::Menu::new();
+            for room in &rooms {
+                menu.append_item(&crate::menus::item(&room.display_name, "rooms.join", Some(&room.token.to_variant())));
             }
-            popover.set_parent(&anchor);
-            popover.connect_closed(|popover| popover.unparent());
-            popover.popup();
+            let actions = gio::SimpleActionGroup::new();
+            let join = gio::SimpleAction::new("join", Some(glib::VariantTy::STRING));
+            join.connect_activate(glib::clone!(
+                #[weak]
+                window,
+                #[strong]
+                client,
+                #[strong]
+                parent,
+                move |_, target| {
+                    let Some(target) = target.and_then(|target| target.get::<String>()) else { return };
+                    let (client, from) = (client.clone(), parent.clone());
+                    tasks::run(async move { client.switch_breakout_room(&from, &target).await }, glib::clone!(
+                        #[weak]
+                        window,
+                        #[strong]
+                        parent,
+                        move |result| match result {
+                            Ok(joined) => go(&window, &parent, &joined.token),
+                            Err(error) => window.toast(&format!("Cannot join the room: {error}")),
+                        }
+                    ));
+                }
+            ));
+            actions.add_action(&join);
+            let popover = crate::menus::popover(&anchor, &menu, "rooms", &actions);
+            crate::menus::show(&popover, None);
         }
     ));
 }

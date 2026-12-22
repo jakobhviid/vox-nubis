@@ -79,9 +79,51 @@
   font-weight: bold;
 }
 
+/* The message a reply quotes: the author over its text, an accent bar along both, a gap before the reply's text. */
 .quote {
-  border-left: 3px solid alpha(currentColor, 0.3);
-  padding-left: 8px;
+  border-left: 3px solid var(--accent-color);
+  padding: 1px 0 1px 8px;
+  margin-bottom: 2px;
+}
+
+.bubble.own .quote {
+  border-left-color: alpha(currentColor, 0.7);
+}
+
+.quote-text {
+  opacity: 0.8;
+}
+
+/* React, Reply and More beside a bubble: there, taking their room, but seen only under the pointer or while the
+   message has the keyboard's focus. */
+.message-actions {
+  opacity: 0;
+  transition: opacity 150ms ease-out;
+}
+
+.message-row:hover .message-actions,
+listview > row:focus-within .message-actions,
+.message-actions.open,
+.message-actions:focus-within {
+  opacity: 1;
+}
+
+.message-action {
+  min-width: 28px;
+  min-height: 28px;
+  padding: 0;
+}
+
+/* The quick reactions at the top of a message's menu; those already given are marked. */
+.quick-reaction {
+  font-size: 1.3em;
+  min-width: 36px;
+  min-height: 36px;
+  padding: 0;
+}
+
+.quick-reaction.mine {
+  background-color: alpha(var(--accent-bg-color), 0.25);
 }
 
 .reaction-chip {

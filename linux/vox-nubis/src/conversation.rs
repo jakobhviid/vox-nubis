@@ -409,6 +409,8 @@ impl ConversationView {
             }
         });
         self.timeline.set_factory(Some(&factory));
+        // The Menu key opens the focused message's menu.
+        crate::menus::list_keys(&self.timeline);
         self.timeline.set_model(Some(&gtk::NoSelection::new(Some(self.rows_model.clone()))));
         let clamp = adw::ClampScrollable::builder().maximum_size(900).tightening_threshold(600).child(&self.timeline).build();
         self.scrolled.set_child(Some(&clamp));
@@ -524,24 +526,12 @@ impl ConversationView {
             move |_| this.submit()
         ));
         // Send Later, by a right click (or long press) on Send: Talk sends it at the time chosen.
-        let later = gtk::GestureClick::builder().button(gdk::BUTTON_SECONDARY).build();
-        later.connect_pressed(glib::clone!(
-            #[weak(rename_to = this)]
-            self,
-            #[weak]
-            send,
-            move |_, _, _, _| this.send_later_menu(&send)
-        ));
-        send.add_controller(later);
-        let press = gtk::GestureLongPress::new();
-        press.connect_pressed(glib::clone!(
-            #[weak(rename_to = this)]
-            self,
-            #[weak]
-            send,
-            move |_, _, _| this.send_later_menu(&send)
-        ));
-        send.add_controller(press);
+        let (weak, send_weak) = (Rc::downgrade(self), send.downgrade());
+        crate::menus::attach(&send, false, move |at| {
+            if let (Some(this), Some(send)) = (weak.upgrade(), send_weak.upgrade()) {
+                this.send_later_menu(&send, at);
+            }
+        });
         let composer_row = gtk::Box::builder().spacing(6).css_classes(["composer"]).margin_start(12).margin_end(12).margin_bottom(12).margin_top(6).build();
         composer_row.append(&attach);
         // Over the scrolled window, not in it, so the text view keeps scrolling to its cursor.
@@ -997,12 +987,10 @@ impl ConversationView {
         ));
     }
 
-    fn send_later_menu(self: &Rc<Self>, send: &gtk::Button) {
+    fn send_later_menu(self: &Rc<Self>, send: &gtk::Button, at: Option<(f64, f64)>) {
         if self.composer_text().trim().is_empty() {
             return;
         }
-        let popover = gtk::Popover::new();
-        let column = gtk::Box::new(gtk::Orientation::Vertical, 2);
         let now = vox_core::now_seconds();
         let tomorrow_nine = glib::DateTime::now_local()
             .ok()
@@ -1010,24 +998,21 @@ impl ConversationView {
             .and_then(|time| glib::DateTime::from_local(time.year(), time.month(), time.day_of_month(), 9, 0, 0.0).ok())
             .map(|time| time.to_unix())
             .unwrap_or(now + 86_400);
-        for (label, at) in [("Send in an Hour", now + 3600), ("Send Tomorrow at 9:00", tomorrow_nine)] {
-            let button = gtk::Button::builder().label(label).css_classes(["flat"]).build();
-            button.connect_clicked(glib::clone!(
-                #[weak(rename_to = this)]
-                self,
-                #[weak]
-                popover,
-                move |_| {
-                    popover.popdown();
-                    this.schedule(at);
-                }
-            ));
-            column.append(&button);
+        let menu = gio::Menu::new();
+        for (label, when) in [("Send in an Hour", now + 3600), ("Send Tomorrow at 9:00", tomorrow_nine)] {
+            menu.append_item(&crate::menus::item(label, "later.send", Some(&when.to_variant())));
         }
-        popover.set_child(Some(&column));
-        popover.set_parent(send);
-        popover.connect_closed(|popover| popover.unparent());
-        popover.popup();
+        let actions = gio::SimpleActionGroup::new();
+        let schedule = gio::SimpleAction::new("send", Some(glib::VariantTy::INT64));
+        let weak = Rc::downgrade(self);
+        schedule.connect_activate(move |_, parameter| {
+            if let (Some(this), Some(when)) = (weak.upgrade(), parameter.and_then(|parameter| parameter.get::<i64>())) {
+                this.schedule(when);
+            }
+        });
+        actions.add_action(&schedule);
+        let popover = crate::menus::popover(send, &menu, "later", &actions);
+        crate::menus::show(&popover, at);
     }
 
     fn schedule(self: &Rc<Self>, at: i64) {
