@@ -80,9 +80,44 @@ Still open:
   the autocomplete's `remotes`) or phone numbers (SIP dial-out).
 - A setting to choose the app icon with the tile or without it (DESIGN.md, "The icon"), as Verso's Preferences choose
   its looks: both are drawn.
-- Accessibility: the window with Orca, and every action reachable by keyboard alone, checked in the GNOME VM.
-- More than one account: one is signed in at a time. Open question: support several (Talk's own desktop client
-  does), or park it.
+- Accessibility: the window with Orca heard, not only its accessibility tree read (the rows, messages, chips and
+  badges have names since the December 2026 UX round), and touch: long press and the hover actions on a touch screen
+  (the lab VM has no touch input).
+- **More than one account, merged** (the maintainer's direction, 2026-12-22; they have ideas on how, to be discussed
+  before it is designed): several accounts signed in at once, their conversations in one list rather than a switcher
+  between accounts. One is signed in at a time today.
+- **The account menu's heading:** the person's name alone, without `login@server` (today it reads
+  "jakob@hviid.phd@drive.hviid.cloud", as the login is an email address); with more than one account, each named with
+  its server in parentheses, "Jakob Hviid (drive.hviid.cloud)".
+
+### Left open from the December 2026 UX rounds
+
+What the review (`docs/ux-review-2026-12.md`) and the rounds that followed it did not finish, so it is not forgotten.
+The review's other "should fix" and "polish" items not listed here are still open too: go through it again before the
+first stable release.
+
+- **Timeline:** when a conversation opens, the "New Messages" line sits at the bottom of the view rather than the top
+  (moving it needs a two-step scroll that must not mark messages read early); while scrolled up, the jump button can
+  cover an older bubble's time; a menu GTK flips above a tall row points its arrow the wrong way; after the menu opens
+  with the focus on its first emoji, check the Down key still reaches the items.
+- **The message menu lacks:** Reply in Thread, Forward… (forwarding is drag and drop only), Open With…, and a menu on
+  pending or failed messages. Not checked in the VM: the Send Later menu and the breakout room chooser in their new
+  menu form.
+- **Sidebar:** rows can move under the pointer when the list reorders; the selection highlight is missing while the
+  split view is collapsed; browsing by keyboard can leave the highlight on another row than the open one; the focus
+  ring stops being drawn after a refresh (the focus itself stays); emoji in previews; the search's empty state; the
+  archived list's title.
+- **Header and details:** no "In a call" subtitle; no banner when the connection to the server is lost; Do Not
+  Disturb counts as online in "3 people · 1 online"; the details panel's width changes between its pages; the lobby's
+  start time is a 24-hour spin input whatever the clock format.
+- **Calls:** a hand raised while joining is not passed to the call (mute and camera are); after hanging up offline
+  through the HPB, the toast says the server has not heard the leave although the HPB's bye already removed the
+  session; a failed leave's toast carries the whole error with its URL.
+- **Not checked in a Flatpak:** pasting files (they come through the Documents portal), the HEIC decoding through the
+  runtime's libheif, and the video ladders.
+- **The lab VM:** in a fresh GNOME VM the tester session's `graphical-session.target` is inactive, so
+  xdg-desktop-portal does not start and the app gets no live style or font changes; `lab/gnome-vm/session.sh` should
+  start the portals.
 
 ### Drag and drop (GNOME)
 
