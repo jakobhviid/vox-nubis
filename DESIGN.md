@@ -171,7 +171,9 @@ half-screen window), the split view collapses to one page at a time, with the ba
   along both and a small gap before the reply's own text; a click on it goes to the quoted message ("Going to an
   older message", below). Reactions sit under the bubble as chips on its side, wrapping onto more
   lines where they do not fit (one's own with an accent outline; click toggles), each named for a screen reader
-  ("Thumbs up, 2, including you"). System messages are one quiet centred line; three or more in a row (a call's
+  ("Thumbs up, 2, including you"). A chip's tooltip says who reacted ("You, Bob and Carol reacted with 👍"; ten
+  names, then "and 3 others"), and a long press shows the same in a popover, for touch, where there is no hover and a
+  click toggles. System messages are one quiet centred line; three or more in a row (a call's
   joins and leaves, people added) fold into one, the most telling of them (how a call ended, else the newest) with
   "N more", which shows the rest in place. Opened with unread messages, the timeline has a "New Messages" line in the
   accent colour before the first one someone else wrote, and opens with it at the top of the view, the unread

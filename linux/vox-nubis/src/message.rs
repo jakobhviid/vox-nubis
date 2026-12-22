@@ -1119,13 +1119,14 @@ fn reaction_chips(view: &Rc<ConversationView>, message: &Message, own: bool) -> 
     if own {
         reactions.set_align(1.0);
     }
+    let shared = Rc::new(message.clone());
     for emoji in view.chip_order(message.id, message.reactions.keys()) {
         let count = message.reactions[&emoji];
         let mine = message.reactions_self.contains(&emoji);
         let chip = gtk::ToggleButton::builder().label(format!("{emoji} {count}")).active(mine).css_classes(["reaction-chip"]).build();
         let name = reaction_label(&emoji, count, mine);
-        chip.set_tooltip_text(Some(&name));
         chip.update_property(&[gtk::accessible::Property::Label(&name)]);
+        who_reacted_on(view, &chip, &shared, &emoji, name);
         let id = message.id;
         chip.connect_clicked(glib::clone!(
             #[weak]
@@ -1135,6 +1136,96 @@ fn reaction_chips(view: &Rc<ConversationView>, message: &Message, own: bool) -> 
         reactions.append(&chip);
     }
     ShrinkBin::aligned(&reactions, if own { gtk::Align::End } else { gtk::Align::Start }).upcast()
+}
+
+/// Who reacted with `emoji`, on a reaction chip: its tooltip names them ("Bob and Carol reacted with 👍"), and a long
+/// press (on a touch screen, where there are no tooltips; a click takes the reaction or gives it) shows the same in
+/// a popover. The names are asked of the server the first time and kept until the message's reactions change
+/// (`vox_core::reactions`); until they come the tooltip says the count.
+fn who_reacted_on(view: &Rc<ConversationView>, chip: &gtk::ToggleButton, message: &Rc<Message>, emoji: &str, count_line: String) {
+    chip.set_has_tooltip(true);
+    chip.connect_query_tooltip(glib::clone!(
+        #[weak]
+        view,
+        #[strong]
+        message,
+        #[to_owned]
+        emoji,
+        #[upgrade_or]
+        false,
+        move |chip, _, _, _, tooltip| {
+            let line = who_reacted_line(&view, &message, &emoji, chip.upcast_ref());
+            tooltip.set_text(Some(line.as_deref().unwrap_or(&count_line)));
+            true
+        }
+    ));
+    let press = gtk::GestureLongPress::new();
+    press.connect_pressed(glib::clone!(
+        #[weak]
+        view,
+        #[weak]
+        chip,
+        #[strong]
+        message,
+        #[to_owned]
+        emoji,
+        move |gesture, _, _| {
+            // Claimed, so the press does not also take the reaction or give it.
+            gesture.set_state(gtk::EventSequenceState::Claimed);
+            let label = gtk::Label::builder().wrap(true).max_width_chars(40).xalign(0.0).margin_start(6).margin_end(6).margin_top(6).margin_bottom(6).build();
+            let popover = gtk::Popover::builder().child(&label).build();
+            popover.set_parent(&chip);
+            popover.connect_closed(|popover| {
+                let popover = popover.clone();
+                glib::idle_add_local_once(move || popover.unparent());
+            });
+            let line = who_reacted_line(&view, &message, &emoji, label.upcast_ref());
+            label.set_label(line.as_deref().unwrap_or("Loading…"));
+            popover.popup();
+        }
+    ));
+    chip.add_controller(press);
+}
+
+/// "Bob and Carol reacted with 👍", or `None` while the names are asked for: then `waiting` (a chip showing its
+/// tooltip, or a popover's label) is updated once they come.
+fn who_reacted_line(view: &Rc<ConversationView>, message: &Rc<Message>, emoji: &str, waiting: &gtk::Widget) -> Option<String> {
+    let own_user = view.session.account.user_id.clone();
+    if let Some(reactions) = view.who_reacted.borrow().get(message) {
+        let reactors = reactions.0.get(emoji).map(Vec::as_slice).unwrap_or_default();
+        if reactors.is_empty() {
+            return None;
+        }
+        let names = vox_core::reactions::names(reactors, &own_user);
+        return Some(format!("{names} reacted with {emoji}"));
+    }
+    if view.who_reacted_asking.borrow_mut().insert(message.id) {
+        let (client, token, id) = (view.session.client.clone(), view.token.clone(), message.id);
+        let waiting = waiting.downgrade();
+        tasks::run(async move { client.reactions(&token, id, None).await }, glib::clone!(
+            #[weak]
+            view,
+            #[strong]
+            message,
+            #[to_owned]
+            emoji,
+            move |answer| {
+                view.who_reacted_asking.borrow_mut().remove(&message.id);
+                let Ok(reactions) = answer else { return };
+                view.who_reacted.borrow_mut().insert(&message, reactions);
+                match waiting.upgrade() {
+                    Some(label) if label.is::<gtk::Label>() => {
+                        if let Some(line) = who_reacted_line(&view, &message, &emoji, &label) {
+                            label.downcast_ref::<gtk::Label>().expect("a label").set_label(&line);
+                        }
+                    }
+                    Some(chip) => chip.trigger_tooltip_query(),
+                    None => {}
+                }
+            }
+        ));
+    }
+    None
 }
 
 /// A message of one to three emoji and nothing else (no reply, file or poll): its text, to show large.

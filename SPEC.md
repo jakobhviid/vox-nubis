@@ -148,7 +148,10 @@ DESIGN.md, "The GNOME interface", has the look; this is the behaviour.
   own), which asks first. A message not sent yet has a menu of its own (the same ways open it): Retry (failed), Edit
   (a text that has not left, waiting or refused: it comes out of the outbox into the composer, replying to what it
   replied to, and is sent as a new message; offered while the composer is empty), Copy Text, and Discard (not
-  while it is on its way). A click on a reaction chip adds or takes back that reaction. A click on a reply's quote
+  while it is on its way). A click on a reaction chip adds or takes back that reaction; its tooltip, or a long press, names who reacted ("You,
+  Bob and Carol reacted with 👍", one's own first, then in the order they reacted, ten names and then "and N
+  others"), from Talk's list of reactions, asked for the first time it is needed and kept until the message's
+  reactions change. A click on a reply's quote
   goes to the quoted message. Messages Talk marks as Markdown show
   `**bold**`, `__bold__`, `*italic*`, `_italic_`, `~~struck~~` and `` `code` `` (marks within a line; underscores at a word's edges only, so `snake_case` stays as written), quotes (`> `), lists (`- `, `* `,
   numbered, nested by indent), headings (`# `), fenced code and tables; a reply's quote shows the quoted text without

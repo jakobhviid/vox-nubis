@@ -45,6 +45,7 @@ pub mod pictures;
 pub mod pins;
 pub mod polls;
 pub mod product;
+pub mod reactions;
 pub mod session;
 pub mod shared_items;
 pub mod sounds;

@@ -146,6 +146,7 @@ turns it into what the apps show, as state machines with no network in them, so 
 | `vox_core::people` | The people picker's state (searches numbered, answers cut down, what is chosen), what a choice makes, and starting it: a one-to-one, a group with everyone added, an open conversation joined |
 | `vox_core::breakout` | A parent's rooms and who is where, the moderator's draft and what applying it takes, what the account's place offers (the banner), and the calls that move when the rooms open and close |
 | `vox_core::pins`, `threads`, `polls` | The pinned list and the banner, a conversation's threads kept current, a poll's results and whether a choice is valid |
+| `vox_core::reactions` | Who reacted, in the words a reaction chip's tooltip uses, and Talk's list kept per message until its reactions change |
 | `vox_core::forward` | What forwarding a message posts (its files shared again, its text quoted under its author) and the conversations it can go to |
 | `vox_core::notifications` | Which notifications alert, which are withdrawn, and which to dismiss when a conversation is read |
 | `vox_core::updates` | When to fetch the conversation list and the notifications: on Client Push's events, on timers, slower while the network is down |

@@ -230,6 +230,10 @@ pub struct ConversationView {
     /// Each message's reaction chips in the order they were first shown: a new reaction comes at the end, so a chip
     /// stays where it was between two clicks.
     chip_order: RefCell<HashMap<i64, Vec<String>>>,
+    /// Who reacted to which message, from Talk's reactions endpoint as a chip's tooltip or long press asks, and the
+    /// messages being asked about.
+    pub who_reacted: RefCell<vox_core::reactions::WhoReacted>,
+    pub who_reacted_asking: RefCell<std::collections::HashSet<i64>>,
     /// The timeline's scroll position when it last moved, and when the person last scrolled, pressed or typed in
     /// it: a move up lets go of the foot only when the person made it, not when rows change size under it.
     scrolled_to: std::cell::Cell<f64>,
@@ -390,6 +394,8 @@ impl ConversationView {
             quick_reactions: std::cell::OnceCell::new(),
             remade: RefCell::new(Vec::new()),
             chip_order: RefCell::new(HashMap::new()),
+            who_reacted: RefCell::new(vox_core::reactions::WhoReacted::new()),
+            who_reacted_asking: RefCell::new(std::collections::HashSet::new()),
             scrolled_to: std::cell::Cell::new(0.0),
             handled: std::cell::Cell::new(None),
             unread: std::cell::Cell::new((unread_from, false)),
