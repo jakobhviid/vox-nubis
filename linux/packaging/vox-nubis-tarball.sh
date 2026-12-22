@@ -65,6 +65,10 @@ install -D -m 0644 linux/packaging/icons/dev.hviid.VoxNubis.svg "$stage/share/ic
 install -D -m 0644 linux/packaging/icons/dev.hviid.VoxNubis-symbolic.svg \
     "$stage/share/icons/hicolor/symbolic/apps/dev.hviid.VoxNubis-symbolic.svg"
 install -D -m 0644 linux/packaging/icons/dev.hviid.VoxNubis-cloud.svg "$stage/share/vox-nubis/icons/dev.hviid.VoxNubis-cloud.svg"
+# Symbolic icons Adwaita does not ship (or keeps only in its legacy folder), from GNOME's Icon Development Kit (CC0).
+for icon in paper-plane-symbolic system-users-symbolic web-browser-symbolic; do
+    install -D -m 0644 "linux/packaging/icons/$icon.svg" "$stage/share/vox-nubis/icons/$icon.svg"
+done
 install -D -m 0644 LICENSE "$stage/share/doc/vox-nubis/LICENSE"
 # Our notices for code taken from others, then every crate the window links, with its license (CREDITS.md), then the
 # libraries it carries, with theirs as Fedora ships them.

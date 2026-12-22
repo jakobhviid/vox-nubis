@@ -409,7 +409,7 @@ impl Details {
             move |_| this.show_shared_items()
         ));
         sections.add(&shared);
-        let settings = navigation_row("Settings", "emblem-system-symbolic");
+        let settings = navigation_row("Settings", "preferences-system-symbolic");
         settings.connect_activated(glib::clone!(
             #[weak(rename_to = this)]
             self,
@@ -1539,7 +1539,7 @@ impl Details {
             page.add(&danger);
         }
         if !has_general && !(guest_settings || public || shape.can_leave || shape.can_delete || can_clear) {
-            let empty = adw::StatusPage::builder().icon_name("emblem-system-symbolic").title("No Settings").description("Moderators change this conversation's settings.").build();
+            let empty = adw::StatusPage::builder().icon_name("preferences-system-symbolic").title("No Settings").description("Moderators change this conversation's settings.").build();
             let toolbar = adw::ToolbarView::new();
             toolbar.add_top_bar(&adw::HeaderBar::new());
             toolbar.set_content(Some(&empty));

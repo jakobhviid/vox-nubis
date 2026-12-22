@@ -33,6 +33,13 @@ with nothing outside Python's standard library:
 The window finds them in the icon theme, else in `share/vox-nubis/icons` beside the program, or, run from a checkout,
 in `linux/packaging/icons`. Still to draw: the Mac's in Apple's grid, with a Dev variant (ROADMAP.md, M3).
 
+## Symbolic icons
+
+The interface's icons are Adwaita's. The few the app uses that Adwaita lacks, or keeps only in its `legacy` folder
+that is due to go (`paper-plane-symbolic`, `system-users-symbolic`, `web-browser-symbolic`), come with the app in
+its icon folder (`linux/packaging/icons`, installed in `share/vox-nubis/icons`), from GNOME's Icon Development Kit
+(CC0), their strokes outlined so that every GTK 4 colours them. GTK takes them only where the theme has none.
+
 ## Words
 
 - The app is **Vox Nubis**, two words, both capitalised, never "VoxNubis" or "Vox" alone in the interface.
@@ -106,12 +113,18 @@ half-screen window), the split view collapses to one page at a time, with the ba
   width. The server resolves them (`ChatSession::preview_for`, Nextcloud's
   reference API), so the app never visits a link to preview it. A message that is only a link becomes its card,
   filling the bubble; the link shows as text until the card is ready, and for good when the server has none.
-- **The composer:** its send button dim until there is something to send; one line to begin with, "Message <conversation>" dim in it while empty, growing with the text up
+- **The composer:** its send button flat and dim until there is something to send, then in the accent (an
+  insensitive accent button draws as a muddy half-strength disc); one line to begin with, "Message <conversation>" dim in it while empty, growing with the text up
   to 160 pixels and then scrolling (its scrollbar shows only then, as its height would make the empty composer
-  taller); a text view (Enter sends, Shift+Enter breaks the line), the attach button (a paperclip that opens a small
-  menu: File…, the file chooser portal, and Poll…, the new poll dialog) and drag and drop of files onto the
+  taller); a text view (Enter sends, Shift+Enter breaks the line), the Add button (a plus that opens a small menu:
+  File…, the file chooser portal; Poll…, the new poll dialog; and Schedule Message…, while there is text, the same
+  choices as a right click on Send) and drag and drop of files onto the
   conversation, an emoji button, and a reply bar above it while
-  replying. `@` opens the mention suggestions in a popover. Up edits one's last message. The draft is kept per
+  replying. Chosen or dropped files are sent at once, as choosing them is the act of sending; a file or picture
+  pasted (Ctrl+V, or Paste in the composer's menu: files copied in Files, a screenshot, an image copied in a browser)
+  waits in a bar above the composer, as a picture pasted by mistake would otherwise go at once: a thumbnail (the
+  file type's icon where it is no picture), the name or "3 files", Cancel and Send. Enter sends it too, then the
+  text as a message of its own; Escape cancels. Text pastes as text. `@` opens the mention suggestions in a popover. Up edits one's last message. The draft is kept per
   conversation (`vox_core::drafts`).
 - **Message actions:** a small toolbar at the bubble's upper inner corner, shown under the pointer and while the
   message has the keyboard's focus, as GNOME's chat apps have it: Add Reaction (the quick reactions), Reply and More
@@ -237,7 +250,7 @@ conversations; all listed in libadwaita's shortcuts dialog (Ctrl+?, or Keyboard 
 `shortcuts.rs`). General: Ctrl+N New Conversation, Ctrl+, Preferences, Ctrl+? the list, Ctrl+W close the window,
 Ctrl+Q quit. Conversations: Ctrl+K search them, Ctrl+Shift+F search all messages, Alt+Up and Alt+Down the previous
 and next conversation in the list as shown, with Shift only those unread. In a conversation: Ctrl+F find, Enter
-sends, Shift+Enter a new line, Up in an empty composer edits one's last message, Escape cancels a reply or an edit,
+sends, Shift+Enter a new line, Up in an empty composer edits one's last message, Escape cancels pasted files, a reply or an edit,
 Ctrl+O attaches a file, Ctrl+. inserts an emoji (GTK's own), F9 shows or hides the conversation's details (GNOME's
 key for a window's side pane, as Files and gedit have it; Ctrl+I is italics in a text field, where a composer may
 want it). In a call: M mutes, V turns the camera on or off, R raises the hand, as in Talk's web client; the call window has no text field, so single keys are safe there, and the

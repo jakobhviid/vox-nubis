@@ -10,6 +10,22 @@ use std::sync::Mutex;
 pub struct Draft {
     pub text: String,
     pub reply_to: Option<i64>,
+    /// The message replied to as the reply bar names it, its author and the start of its text ("Alice: the
+    /// text"), so the bar says it again before that message is loaded, or where it is older than those loaded.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reply_label: Option<String>,
+}
+
+/// The reply bar's name for a message: its author and its text on one line, at most `REPLY_LABEL_CHARS` characters
+/// of it.
+pub fn reply_label(author: &str, text: &str) -> String {
+    const REPLY_LABEL_CHARS: usize = 120;
+    let line = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    let mut short: String = line.chars().take(REPLY_LABEL_CHARS).collect();
+    if short.len() < line.len() {
+        short.push('…');
+    }
+    format!("{author}: {short}")
 }
 
 impl Draft {
@@ -53,9 +69,19 @@ mod tests {
     #[test]
     fn an_empty_draft_is_removed() {
         let drafts = MemoryDrafts::default();
-        drafts.save("alice@cloud", "abc", &Draft { text: "half a thought".into(), reply_to: None });
+        drafts.save("alice@cloud", "abc", &Draft { text: "half a thought".into(), ..Draft::default() });
         assert_eq!(drafts.load("alice@cloud", "abc").unwrap().text, "half a thought");
-        drafts.save("alice@cloud", "abc", &Draft { text: "  ".into(), reply_to: None });
+        drafts.save("alice@cloud", "abc", &Draft { text: "  ".into(), ..Draft::default() });
         assert!(drafts.load("alice@cloud", "abc").is_none());
+    }
+
+    #[test]
+    fn a_reply_keeps_its_label_and_older_drafts_still_read() {
+        assert_eq!(reply_label("Bob", "line one\n  line two"), "Bob: line one line two");
+        assert_eq!(reply_label("Bob", &"a".repeat(200)), format!("Bob: {}…", "a".repeat(120)));
+        let older: Draft = serde_json::from_str(r#"{"text":"hi","reply_to":5}"#).unwrap();
+        assert_eq!((older.reply_to, older.reply_label), (Some(5), None));
+        let plain = serde_json::to_string(&Draft { text: "x".into(), ..Draft::default() }).unwrap();
+        assert!(!plain.contains("reply_label"), "{plain}");
     }
 }

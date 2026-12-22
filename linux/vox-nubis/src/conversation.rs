@@ -109,6 +109,16 @@ pub struct ConversationView {
     composer: gtk::TextView,
     context_bar: gtk::Box,
     context_label: gtk::Label,
+    /// Files and pictures pasted into the composer, waiting for Send or Cancel in the bar above it: their paths, and
+    /// whether the app wrote the file (a pasted picture's PNG, deleted when cancelled).
+    staged: RefCell<Vec<(std::path::PathBuf, bool)>>,
+    staged_bar: gtk::Box,
+    /// A pasted picture's thumbnail, else the file type's icon.
+    staged_icon: gtk::Image,
+    staged_label: gtk::Label,
+    send_button: gtk::Button,
+    /// Schedule Message… in the attach menu, there while there is text to schedule.
+    schedule_action: std::cell::OnceCell<gio::SimpleAction>,
     mentions: gtk::Popover,
     mention_list: gtk::ListBox,
     pub store: Store,
@@ -195,6 +205,14 @@ impl ConversationView {
             composer: gtk::TextView::builder().wrap_mode(gtk::WrapMode::WordChar).accepts_tab(false).top_margin(6).bottom_margin(6).left_margin(6).right_margin(6).build(),
             context_bar: gtk::Box::builder().spacing(6).visible(false).margin_start(12).margin_end(12).build(),
             context_label: gtk::Label::builder().xalign(0.0).hexpand(true).ellipsize(gtk::pango::EllipsizeMode::End).build(),
+            staged: RefCell::new(Vec::new()),
+            staged_bar: gtk::Box::builder().spacing(10).visible(false).margin_start(12).margin_end(12).margin_top(6).css_classes(["staged-bar"]).build(),
+            staged_icon: gtk::Image::builder().pixel_size(32).width_request(48).height_request(48).build(),
+            staged_label: gtk::Label::builder().xalign(0.0).hexpand(true).ellipsize(gtk::pango::EllipsizeMode::Middle).build(),
+            // Flat until there is something to send (`update_send_button`): an insensitive suggested button draws as a
+            // muddy half-strength accent.
+            send_button: gtk::Button::builder().icon_name("paper-plane-symbolic").tooltip_text("Send").css_classes(["flat", "circular"]).valign(gtk::Align::End).build(),
+            schedule_action: std::cell::OnceCell::new(),
             mentions: gtk::Popover::builder().autohide(false).has_arrow(false).position(gtk::PositionType::Top).build(),
             mention_list: gtk::ListBox::builder().css_classes(["navigation-sidebar"]).build(),
             store,
@@ -299,6 +317,7 @@ impl ConversationView {
 
     pub fn close(&self) {
         self.save_draft();
+        self.clear_staged();
         self.alive.store(false, Ordering::Relaxed);
         self.send(Command::Close);
     }
@@ -456,7 +475,8 @@ impl ConversationView {
         ));
 
         // The composer.
-        let close_context = gtk::Button::builder().icon_name("window-close-symbolic").css_classes(["flat", "circular"]).build();
+        let close_context = gtk::Button::builder().icon_name("window-close-symbolic").tooltip_text("Cancel (Escape)").css_classes(["flat", "circular"]).build();
+        close_context.update_property(&[gtk::accessible::Property::Label("Cancel Reply or Edit")]);
         close_context.connect_clicked(glib::clone!(
             #[weak(rename_to = this)]
             self,
@@ -465,6 +485,7 @@ impl ConversationView {
         self.context_bar.append(&gtk::Image::from_icon_name("mail-reply-sender-symbolic"));
         self.context_bar.append(&self.context_label);
         self.context_bar.append(&close_context);
+        self.build_staged_bar();
 
         // A dim hint in the empty composer, as a text view has none of its own.
         let placeholder = gtk::Label::builder()
@@ -480,6 +501,8 @@ impl ConversationView {
             placeholder,
             move |buffer| placeholder.set_visible(buffer.char_count() == 0)
         ));
+        // The placeholder is a label drawn over the text view, so the text view is named for screen readers itself.
+        self.composer.update_property(&[gtk::accessible::Property::Label(&format!("Message {}", self.conversation.borrow().display_name))]);
         let composer_scroll = gtk::ScrolledWindow::builder()
             .child(&self.composer)
             .hexpand(true)
@@ -501,11 +524,13 @@ impl ConversationView {
                 }
             }
         ));
-        // Attach: a file (Ctrl+O goes straight to the chooser) or a poll.
+        // Add: a file (Ctrl+O goes straight to the chooser), a poll, or the message scheduled (Send Later, also by a
+        // right click on Send).
         let attach_menu = gio::Menu::new();
         attach_menu.append(Some("File…"), Some("conversation.attach-file"));
         attach_menu.append(Some("Poll…"), Some("conversation.new-poll"));
-        let attach = gtk::MenuButton::builder().icon_name("mail-attachment-symbolic").tooltip_text("Attach").menu_model(&attach_menu).css_classes(["flat", "circular"]).valign(gtk::Align::End).build();
+        attach_menu.append(Some("Schedule Message…"), Some("conversation.schedule"));
+        let attach = gtk::MenuButton::builder().icon_name("list-add-symbolic").tooltip_text("Add").menu_model(&attach_menu).css_classes(["flat", "circular"]).valign(gtk::Align::End).build();
         let emoji_chooser = gtk::EmojiChooser::new();
         emoji_chooser.connect_emoji_picked(glib::clone!(
             #[weak(rename_to = this)]
@@ -513,13 +538,13 @@ impl ConversationView {
             move |_, emoji| this.composer.buffer().insert_at_cursor(emoji)
         ));
         let emoji = gtk::MenuButton::builder().icon_name("face-smile-symbolic").tooltip_text("Insert Emoji").popover(&emoji_chooser).css_classes(["flat", "circular"]).valign(gtk::Align::End).build();
-        let send = gtk::Button::builder().icon_name("paper-plane-symbolic").tooltip_text("Send").css_classes(["suggested-action", "circular"]).valign(gtk::Align::End).build();
-        // Nothing to send, nothing to press: the button wakes with the first character.
-        send.set_sensitive(self.composer.buffer().char_count() > 0);
+        let send = self.send_button.clone();
+        // Nothing to send, nothing to press: the button wakes with the first character, or a pasted file.
+        self.update_send_button();
         self.composer.buffer().connect_changed(glib::clone!(
-            #[weak]
-            send,
-            move |buffer| send.set_sensitive(buffer.text(&buffer.start_iter(), &buffer.end_iter(), false).trim().chars().next().is_some())
+            #[weak(rename_to = this)]
+            self,
+            move |_| this.update_send_button()
         ));
         send.connect_clicked(glib::clone!(
             #[weak(rename_to = this)]
@@ -559,6 +584,17 @@ impl ConversationView {
             move |_, key, _, modifiers| this.on_key(key, modifiers)
         ));
         self.composer.add_controller(keys);
+        // Ctrl+V and the context menu's Paste: a file or a picture on the clipboard waits in the bar above the
+        // composer; text is the text view's to paste, as it always was.
+        self.composer.connect_paste_clipboard(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |composer| {
+                if this.paste(&composer.clipboard()) {
+                    composer.stop_signal_emission_by_name("paste-clipboard");
+                }
+            }
+        ));
         self.composer.buffer().connect_changed(glib::clone!(
             #[weak(rename_to = this)]
             self,
@@ -593,6 +629,7 @@ impl ConversationView {
         let bottom_box = gtk::Box::new(gtk::Orientation::Vertical, 0);
         bottom_box.append(&self.typing_label);
         bottom_box.append(&self.context_bar);
+        bottom_box.append(&self.staged_bar);
         bottom_box.append(&composer_row);
         bottom.set_child(Some(&bottom_box));
         column.append(&bottom);
@@ -717,6 +754,14 @@ impl ConversationView {
             }
         ));
         group.add_action(&new_poll);
+        let schedule = gio::SimpleAction::new("schedule", None);
+        schedule.connect_activate(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |_, _| this.send_later_menu(&this.send_button, None)
+        ));
+        group.add_action(&schedule);
+        let _ = self.schedule_action.set(schedule);
         let scheduled = gio::SimpleAction::new("scheduled", None);
         scheduled.connect_activate(glib::clone!(
             #[weak(rename_to = this)]
@@ -800,6 +845,7 @@ impl ConversationView {
             state.has_older = snapshot.has_older;
             state.loading_older = false;
         }
+        self.name_reply();
         let rows = message::layout(self);
         self.rows_model.splice(0, self.rows_model.n_items(), &rows);
         // Stay at the foot when reading the newest; keep the place when older messages came in above (the row that
@@ -890,9 +936,14 @@ impl ConversationView {
                 glib::Propagation::Stop
             }
             gdk::Key::Up if self.composer_text().is_empty() => {
+                // As the menu's Edit has it: mentions as `@id`, never the raw `{mention-user1}` placeholders.
                 if let Some(message) = self.last_own_message() {
-                    self.start_edit(message.id, &message.message);
+                    self.start_edit(message.id, &crate::message::editable_text(&message));
                 }
+                glib::Propagation::Stop
+            }
+            gdk::Key::Escape if !self.staged.borrow().is_empty() => {
+                self.clear_staged();
                 glib::Propagation::Stop
             }
             gdk::Key::Escape if self.state.borrow().reply_to.is_some() || self.state.borrow().editing.is_some() => {
@@ -909,8 +960,14 @@ impl ConversationView {
     }
 
     fn submit(self: &Rc<Self>) {
+        // Pasted files go first, then the text, as its own message. Not while editing: an edit is a message's text.
+        let files_sent = self.state.borrow().editing.is_none() && self.send_staged();
         let text = self.composer_text().trim().to_string();
         if text.is_empty() {
+            if files_sent {
+                let adjustment = self.scrolled.vadjustment();
+                adjustment.set_value(adjustment.upper());
+            }
             return;
         }
         let (reply_to, editing) = {
@@ -1040,9 +1097,10 @@ impl ConversationView {
 
     pub fn start_reply(self: &Rc<Self>, message: &Message) {
         let text = vox_core::talk_api::rich::plain_text(&message.message, &message.message_parameters);
-        self.state.borrow_mut().reply_to = Some((message.id, text.clone()));
+        let label = vox_core::drafts::reply_label(&message.actor_display_name, &text);
+        self.context_label.set_label(&format!("Replying to {label}"));
+        self.state.borrow_mut().reply_to = Some((message.id, label));
         self.state.borrow_mut().editing = None;
-        self.context_label.set_label(&format!("Replying to {}: {}", message.actor_display_name, text.replace('\n', " ")));
         self.context_bar.set_visible(true);
         self.composer.grab_focus();
         self.save_draft();
@@ -1074,15 +1132,34 @@ impl ConversationView {
         })
     }
 
+    /// A reply restored from a draft without its name: named once the message it answers is among those loaded.
+    fn name_reply(&self) {
+        let Some(id) = self.state.borrow().reply_to.as_ref().filter(|(_, label)| label.is_empty()).map(|(id, _)| *id) else { return };
+        let found = self.state.borrow().items.iter().find_map(|item| match item {
+            Item::Message(message) if message.id == id => Some(vox_core::drafts::reply_label(&message.actor_display_name, &vox_core::talk_api::rich::plain_text(&message.message, &message.message_parameters))),
+            _ => None,
+        });
+        if let Some(label) = found {
+            self.context_label.set_label(&format!("Replying to {label}"));
+            if let Some(reply) = self.state.borrow_mut().reply_to.as_mut() {
+                reply.1 = label;
+            }
+            self.save_draft();
+        }
+    }
+
     fn restore_draft(self: &Rc<Self>) {
         if let Some(draft) = self.store.load(&self.session.account.key(), &self.token) {
-            self.composer.buffer().set_text(&draft.text);
+            // The reply first: setting the text saves the draft, which would otherwise be kept without it.
             if let Some(reply_to) = draft.reply_to {
-                // The reply is restored as soon as the message it answers is loaded (from the cache or the server).
-                self.state.borrow_mut().reply_to = Some((reply_to, String::new()));
-                self.context_label.set_label("Replying to an earlier message");
+                // Named as the draft kept it; a draft kept without its name has it once the message it answers is
+                // loaded (`name_reply`).
+                let label = draft.reply_label.unwrap_or_default();
+                self.context_label.set_label(&if label.is_empty() { "Replying to an earlier message".to_string() } else { format!("Replying to {label}") });
+                self.state.borrow_mut().reply_to = Some((reply_to, label));
                 self.context_bar.set_visible(true);
             }
+            self.composer.buffer().set_text(&draft.text);
         }
     }
 
@@ -1090,8 +1167,11 @@ impl ConversationView {
         if self.state.try_borrow().map(|state| state.editing.is_some()).unwrap_or(true) {
             return;
         }
-        let reply_to = self.state.borrow().reply_to.as_ref().map(|(id, _)| *id);
-        self.store.save(&self.session.account.key(), &self.token, &Draft { text: self.composer_text(), reply_to });
+        let (reply_to, reply_label) = match &self.state.borrow().reply_to {
+            Some((id, label)) => (Some(*id), (!label.is_empty()).then(|| label.clone())),
+            None => (None, None),
+        };
+        self.store.save(&self.session.account.key(), &self.token, &Draft { text: self.composer_text(), reply_to, reply_label });
     }
 
     pub fn choose_file(self: &Rc<Self>) {
@@ -1114,37 +1194,225 @@ impl ConversationView {
     /// What was dropped on the conversation, or on its row in the sidebar: files sent, links and text into the
     /// composer, image data sent as a picture. Whether anything was taken.
     pub fn take_drop(self: &Rc<Self>, value: &glib::Value) -> bool {
+        let brought = self.brought(value);
+        let taken = !brought.files.is_empty() || !brought.text.is_empty();
+        for (path, _) in brought.files {
+            self.send_file(path);
+        }
+        for text in &brought.text {
+            self.insert_into_composer(text);
+        }
+        if brought.failed {
+            self.toast("The dropped picture cannot be sent");
+        }
+        taken
+    }
+
+    /// What a drop or a paste brings, the same for both: files (a picture given as image data written to a PNG of
+    /// the app's own), and links or text for the composer.
+    fn brought(&self, value: &glib::Value) -> Brought {
+        let mut brought = Brought::default();
         if let Ok(files) = value.get::<gdk::FileList>() {
-            let mut taken = false;
             for file in files.files() {
                 match file.path() {
-                    Some(path) => self.send_file(path),
+                    Some(path) => brought.files.push((path, false)),
                     // A web address (a browser's link) is a link, not a file.
-                    None => self.insert_into_composer(&file.uri()),
+                    None => brought.text.push(file.uri().to_string()),
                 }
-                taken = true;
             }
-            return taken;
-        }
-        if let Ok(texture) = value.get::<gdk::Texture>() {
-            let folder = self.store.outgoing_folder().join(format!("dropped-{}", vox_core::now_seconds()));
-            let path = folder.join("Picture.png");
-            let written = std::fs::create_dir_all(&folder).is_ok() && texture.save_to_png(&path).is_ok();
-            if written {
-                self.send_file(path);
-            } else {
-                self.toast("The dropped picture cannot be sent");
+        } else if let Ok(texture) = value.get::<gdk::Texture>() {
+            match self.write_picture(&texture) {
+                Some(path) => brought.files.push((path, true)),
+                None => brought.failed = true,
             }
-            return written;
-        }
-        if let Ok(text) = value.get::<String>() {
+        } else if let Ok(text) = value.get::<String>() {
             let text = text.trim();
             if !text.is_empty() {
-                self.insert_into_composer(text);
-                return true;
+                brought.text.push(text.to_string());
             }
         }
+        brought
+    }
+
+    /// A picture given as image data, written as `Picture.png` into a folder of its own (mode 0700) in the outgoing
+    /// folder, where it waits to be sent.
+    fn write_picture(&self, texture: &gdk::Texture) -> Option<std::path::PathBuf> {
+        use std::os::unix::fs::DirBuilderExt;
+        let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).ok()?.as_nanos();
+        let folder = self.store.outgoing_folder().join(format!("picture-{stamp:x}"));
+        std::fs::DirBuilder::new().recursive(true).mode(0o700).create(&folder).ok()?;
+        let path = folder.join("Picture.png");
+        texture.save_to_png(&path).ok()?;
+        std::fs::set_permissions(&path, std::os::unix::fs::PermissionsExt::from_mode(0o600)).ok()?;
+        Some(path)
+    }
+
+    /// A paste into the composer (Ctrl+V, or Paste in its menu): files copied in Files, and a picture as image data
+    /// (a screenshot, an image copied in a browser) where the clipboard holds no text, are read and wait in the bar
+    /// above the composer. `false` leaves the paste to the text view.
+    fn paste(self: &Rc<Self>, clipboard: &gdk::Clipboard) -> bool {
+        let formats = clipboard.formats();
+        let types = formats.clone().union_deserialize_types();
+        if types.contains_type(gdk::FileList::static_type()) {
+            clipboard.read_value_async(gdk::FileList::static_type(), glib::Priority::DEFAULT, gio::Cancellable::NONE, glib::clone!(
+                #[weak(rename_to = this)]
+                self,
+                move |result| match result {
+                    Ok(value) => this.stage(this.brought(&value)),
+                    Err(_) => this.toast("The copied files cannot be read"),
+                }
+            ));
+            return true;
+        }
+        // Files' own list of copied files, where nothing else names them as a file list.
+        if formats.contain_mime_type(GNOME_COPIED_FILES) {
+            let clipboard = clipboard.clone();
+            glib::spawn_future_local(glib::clone!(
+                #[weak(rename_to = this)]
+                self,
+                async move {
+                    let files = copied_files(&clipboard).await;
+                    let value = gdk::FileList::from_array(&files).to_value();
+                    this.stage(this.brought(&value));
+                }
+            ));
+            return true;
+        }
+        if types.contains_type(gdk::Texture::static_type()) && !types.contains_type(glib::Type::STRING) {
+            clipboard.read_texture_async(gio::Cancellable::NONE, glib::clone!(
+                #[weak(rename_to = this)]
+                self,
+                move |result| match result {
+                    Ok(Some(texture)) => this.stage(this.brought(&texture.to_value())),
+                    _ => this.toast("The copied picture cannot be read"),
+                }
+            ));
+            return true;
+        }
         false
+    }
+
+    /// Pasted files and pictures wait in the bar above the composer, for Send (or Enter) or Cancel (or Escape);
+    /// links and text go into the composer.
+    fn stage(self: &Rc<Self>, brought: Brought) {
+        for text in &brought.text {
+            self.insert_into_composer(text);
+        }
+        if brought.failed {
+            self.toast("The pasted picture cannot be attached");
+        }
+        if brought.files.is_empty() {
+            return;
+        }
+        self.staged.borrow_mut().extend(brought.files);
+        self.show_staged();
+        self.composer.grab_focus();
+    }
+
+    /// The bar for pasted files: a thumbnail (a picture's, else its type's icon), the name or how many, and Cancel
+    /// and Send.
+    fn build_staged_bar(self: &Rc<Self>) {
+        let cancel = gtk::Button::builder().label("Cancel").tooltip_text("Cancel (Escape)").valign(gtk::Align::Center).build();
+        let send = gtk::Button::builder().label("Send").tooltip_text("Send (Enter)").css_classes(["suggested-action"]).valign(gtk::Align::Center).build();
+        cancel.connect_clicked(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |_| {
+                this.clear_staged();
+                this.composer.grab_focus();
+            }
+        ));
+        send.connect_clicked(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |_| {
+                this.send_staged();
+                this.composer.grab_focus();
+            }
+        ));
+        self.staged_bar.append(&self.staged_icon);
+        self.staged_bar.append(&self.staged_label);
+        self.staged_bar.append(&cancel);
+        self.staged_bar.append(&send);
+    }
+
+    fn show_staged(self: &Rc<Self>) {
+        let (first, count) = {
+            let staged = self.staged.borrow();
+            (staged.first().map(|(path, _)| path.clone()), staged.len())
+        };
+        self.update_send_button();
+        let Some(first) = first else {
+            self.staged_bar.set_visible(false);
+            return;
+        };
+        let name = first.file_name().map(|name| name.to_string_lossy().to_string()).unwrap_or_default();
+        self.staged_label.set_label(&if count == 1 { name } else { format!("{count} files") });
+        let (content_type, _) = gio::content_type_guess(Some(&first), None);
+        self.staged_icon.set_from_gicon(&gio::content_type_get_icon(&content_type));
+        self.staged_icon.set_pixel_size(32);
+        self.staged_bar.set_visible(true);
+        if gio::content_type_is_a(&content_type, "image/*") {
+            let path = first.clone();
+            tasks::run(async move { tokio::task::spawn_blocking(move || crate::heif::decode_file(&path, 96)).await.ok().flatten() }, glib::clone!(
+                #[weak(rename_to = this)]
+                self,
+                move |decoded| {
+                    // Still the first waiting, and a picture this system reads.
+                    let current = this.staged.borrow().first().is_some_and(|(path, _)| *path == first);
+                    if let (true, Some(decoded)) = (current, decoded) {
+                        this.staged_icon.set_paintable(Some(&crate::heif::texture(decoded)));
+                        this.staged_icon.set_pixel_size(48);
+                    }
+                }
+            ));
+        }
+    }
+
+    /// Sends what waits in the bar, in the order it was pasted. Whether there was anything.
+    fn send_staged(self: &Rc<Self>) -> bool {
+        let staged = self.staged.take();
+        if staged.is_empty() {
+            return false;
+        }
+        for (path, _) in staged {
+            self.send_file(path);
+        }
+        self.show_staged();
+        true
+    }
+
+    /// Drops what waits in the bar, deleting the pictures the app wrote for it.
+    fn clear_staged(&self) {
+        for (path, written) in self.staged.take() {
+            if written {
+                let _ = std::fs::remove_file(&path);
+                if let Some(folder) = path.parent() {
+                    let _ = std::fs::remove_dir(folder);
+                }
+            }
+        }
+        self.staged_bar.set_visible(false);
+        self.update_send_button();
+    }
+
+    /// Send is pressable, and suggested, with text to send or a pasted file waiting; flat otherwise. Schedule
+    /// Message… needs text.
+    fn update_send_button(&self) {
+        let has_text = self.composer_text().trim().chars().next().is_some();
+        let has_files = self.staged.try_borrow().map(|staged| !staged.is_empty()).unwrap_or(true);
+        let ready = has_text || has_files;
+        self.send_button.set_sensitive(ready);
+        if ready {
+            self.send_button.remove_css_class("flat");
+            self.send_button.add_css_class("suggested-action");
+        } else {
+            self.send_button.remove_css_class("suggested-action");
+            self.send_button.add_css_class("flat");
+        }
+        if let Some(schedule) = self.schedule_action.get() {
+            schedule.set_enabled(has_text);
+        }
     }
 
     /// Text put into the composer at its cursor, with a space before it when it would run on from a word.
@@ -1648,6 +1916,36 @@ impl ConversationView {
     }
 }
 
+/// What a drop or a paste brings (`ConversationView::brought`): files with whether the app wrote them (a picture
+/// given as image data), links and text for the composer, and whether a picture could not be written.
+#[derive(Default)]
+struct Brought {
+    files: Vec<(std::path::PathBuf, bool)>,
+    text: Vec<String>,
+    failed: bool,
+}
+
+/// Files' (Nautilus's) list of copied or cut files: `copy` or `cut`, then a URI per line.
+const GNOME_COPIED_FILES: &str = "x-special/gnome-copied-files";
+
+/// The files in Files' list of copied files on the clipboard.
+async fn copied_files(clipboard: &gdk::Clipboard) -> Vec<gio::File> {
+    let Ok((stream, _)) = clipboard.read_future(&[GNOME_COPIED_FILES], glib::Priority::DEFAULT).await else { return Vec::new() };
+    let mut bytes = Vec::new();
+    while let Ok(chunk) = stream.read_bytes_future(64 * 1024, glib::Priority::DEFAULT).await {
+        if chunk.is_empty() || bytes.len() > 1024 * 1024 {
+            break;
+        }
+        bytes.extend_from_slice(&chunk);
+    }
+    parse_copied_files(&String::from_utf8_lossy(&bytes)).iter().map(|uri| gio::File::for_uri(uri)).collect()
+}
+
+/// The URIs in Files' list of copied files (its first line says whether they were copied or cut).
+fn parse_copied_files(text: &str) -> Vec<String> {
+    text.lines().skip(1).map(str::trim).filter(|line| line.contains(':')).map(str::to_string).collect()
+}
+
 /// A GtkSearchBar's close button, found among its children (GTK gives it the `close` style class).
 fn close_button(widget: &gtk::Widget) -> Option<gtk::Button> {
     let mut child = widget.first_child();
@@ -2111,4 +2409,29 @@ async fn typing_over_hpb(
         }
     }
     let _ = client.leave_conversation(&token).await;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::parse_copied_files;
+
+    #[test]
+    fn files_list_of_copied_files_is_read() {
+        let copied = "copy\nfile:///home/tester/Pictures/a%20b.png\nfile:///home/tester/c.pdf\n";
+        assert_eq!(parse_copied_files(copied), vec!["file:///home/tester/Pictures/a%20b.png", "file:///home/tester/c.pdf"]);
+        assert_eq!(parse_copied_files("cut\r\nfile:///x\r\n"), vec!["file:///x"]);
+        assert!(parse_copied_files("copy").is_empty());
+    }
+
+    #[test]
+    fn up_edits_the_text_as_typed_not_its_placeholders() {
+        // What `on_key` hands the composer for Up: mentions as `@id`, as the menu's Edit has them.
+        let message: vox_core::talk_api::chat::Message = serde_json::from_value(serde_json::json!({
+            "id": 7, "token": "t", "actorType": "users", "actorId": "alice", "actorDisplayName": "Alice",
+            "timestamp": 1_765_990_000, "messageType": "comment", "message": "Hello {mention-user1} is the build ok",
+            "messageParameters": { "mention-user1": { "type": "user", "id": "bob", "name": "Bob" } }
+        }))
+        .unwrap();
+        assert_eq!(crate::message::editable_text(&message), "Hello @bob is the build ok");
+    }
 }

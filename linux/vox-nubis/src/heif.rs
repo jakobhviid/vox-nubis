@@ -136,6 +136,14 @@ pub fn decode(bytes: &[u8], longest: Option<u32>) -> Option<Decoded> {
     Some(Decoded { width: width as u32, height: height as u32, rgba })
 }
 
+/// A picture file decoded, for a thumbnail before it is sent; `None` for anything larger than a HEIC is fetched at.
+pub fn decode_file(path: &std::path::Path, longest: u32) -> Option<Decoded> {
+    if std::fs::metadata(path).ok()?.len() > LARGEST {
+        return None;
+    }
+    decode(&std::fs::read(path).ok()?, Some(longest))
+}
+
 /// Pixels as a texture GTK draws.
 pub fn texture(decoded: Decoded) -> gdk::Texture {
     let stride = decoded.width as usize * 4;

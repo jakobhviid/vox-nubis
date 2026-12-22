@@ -92,7 +92,7 @@ dragged from a browser onto the timeline rather than the composer; dropping seve
 
 From outside in:
 1. Files from Files (or any app) dropped on the open conversation (its timeline or composer): each sent, as the
-   attach button sends them (pictures made smaller where that is on). Several at once.
+   Add button's File… sends them (pictures made smaller where that is on). Several at once.
 2. Files dropped on a conversation in the sidebar: sent there, the conversation opened.
 3. A link dragged from a browser (`text/uri-list` with `http(s)`, or text that is a link) dropped on the composer
    or the timeline: inserted into the composer as text, never sent as a file.

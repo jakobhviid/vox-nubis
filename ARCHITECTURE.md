@@ -779,7 +779,8 @@ release workflow's container) is laid out as a prefix, `vox-nubis/`:
   `libexec/lib/` (its run path is `$ORIGIN/lib`): distributions ship libvpx under different versions (Fedora 44's is
   `libvpx.so.9`), and a desktop may have none.
 - In `share/`: the desktop entry and the AppStream metadata; the app icon and the symbolic one in `icons/hicolor`;
-  the tile-less cloud in `vox-nubis/icons`, where the window looks beside its own folder (`add_icon_folders`); and in
+  the tile-less cloud and the symbolic icons Adwaita lacks (DESIGN.md, "Symbolic icons") in `vox-nubis/icons`,
+  where the window looks beside its own folder (`add_icon_folders`); and in
   `doc/vox-nubis` the license and `THIRD-PARTY-LICENSES.md` (`linux/packaging/third-party-licenses.py`:
   THIRD-PARTY-NOTICES.md, then every crate the window links with the license files it ships, those of the C source a
   crate builds (libopus) among them, then libvpx's).
@@ -843,8 +844,8 @@ forbid AI tools for it (ROADMAP.md, "First release").
   sandbox sees none of the host's, so without it no message sound plays and no call rings (SPEC.md, "Sounds").
 - **Installed:** the program in `/app/bin`; the desktop entry and the AppStream metadata, both validated during the
   build (`desktop-file-validate`, `appstreamcli validate`); the app icon (hicolor scalable) and the symbolic one;
-  and the tile-less cloud in `/app/share/vox-nubis/icons`, the folder beside the program the window adds to the icon
-  theme (`add_icon_folders`), as Flatpak exports only the icons a desktop shows.
+  and the tile-less cloud and the symbolic icons Adwaita lacks in `/app/share/vox-nubis/icons`, the folder beside the
+  program the window adds to the icon theme (`add_icon_folders`), as Flatpak exports only the icons a desktop shows.
 
 **What the manifest grants** (`finish-args`), and why:
 

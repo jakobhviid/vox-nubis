@@ -228,7 +228,7 @@ mod tests {
         assert_eq!(store.settings().window_width, 1000);
 
         let key = account.key();
-        store.save(&key, "abc/../x", &Draft { text: "half".into(), reply_to: Some(3) });
+        store.save(&key, "abc/../x", &Draft { text: "half".into(), reply_to: Some(3), reply_label: Some("Bob: the plan".into()) });
         assert_eq!(DraftStore::load(&store, &key, "abc/../x").unwrap().reply_to, Some(3));
         let mut timeline = vox_core::timeline::Timeline::new();
         timeline.queue(vox_core::timeline::OutgoingContent::Text("pending".into()), None, false, 0);

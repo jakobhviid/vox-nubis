@@ -80,12 +80,20 @@ DESIGN.md, "The GNOME interface", has the look; this is the behaviour.
   then opens on its newest 60 from the server; scrolling to the top loads the 60 before. Opening it (once the
   server has answered), sending in it, and new messages while the window has the focus mark it read. Closing it ends
   its tasks.
-- **Sending:** Enter sends, Shift+Enter breaks the line, Up in an empty composer edits one's last message, Escape
-  ends a reply or an edit. A right click (or long press) on Send offers Send in an Hour and Send Tomorrow at
+- **Sending:** Enter sends, Shift+Enter breaks the line, Up in an empty composer edits one's last message (its
+  mentions as `@id`, as typed), Escape drops pasted files, or ends a reply or an edit. A right click (or long press)
+  on Send, or Schedule Message… in the Add menu (while there is text), offers Send in an Hour and Send Tomorrow at
   9:00: Talk sends the message then; if scheduling fails, the text stays in the composer. Scheduled Messages, in the
   conversation menu, lists them with Cancel. `@` and letters show the mention suggestions (Tab or Enter picks one). Files are attached
-  with the attach button's File… (or Ctrl+O) or by dropping them on the conversation: a file is streamed from disk when its turn comes, in
-  10 MiB chunks when large, with a progress bar on its row. The draft, with the message it replies to, is kept per
+  with the Add button's File… (or Ctrl+O) or by dropping them on the conversation, and sent at once. Pasted into
+  the composer (Ctrl+V, or Paste in its menu), files (a file list, `text/uri-list`, or Files'
+  `x-special/gnome-copied-files`) and a picture as image data where the clipboard holds no text (written to a PNG in
+  the cache, `Picture.png`) wait above the composer until Send or Enter sends them (before the text, which goes as a
+  message of its own) or Cancel or Escape drops them; text pastes as text, and a web address in a file list goes
+  into the composer. In a Flatpak, a file pasted or dropped from outside the sandbox comes through the document
+  portal, as GTK hands it over. A file is streamed from disk when its turn comes, in
+  10 MiB chunks when large, with a progress bar on its row. The draft, with the message it replies to (and how the reply bar names it, its author and the start of its
+  text, so the bar reads the same after a restart), is kept per
   conversation in `$XDG_DATA_HOME/vox-nubis/<account>/drafts/`, and unsent messages in `.../outbox/` (written before
   anything is sent, the message on its way marked as sending, so a crash brings it back unconfirmed), so both survive
   a restart.
@@ -125,7 +133,7 @@ DESIGN.md, "The GNOME interface", has the look; this is the behaviour.
   gives the composer the focus); Threads (where the
   server has them: the recent threads, each opening its messages with a field to reply in it) and Scheduled
   Messages; Breakout Rooms (for moderators of a group or public conversation that is not a breakout room, where the
-  server has them on); Mark as Unread and favourites. A new poll comes from the attach button's Poll….
+  server has them on); Mark as Unread and favourites. A new poll comes from the Add button's Poll….
 - **The conversation's details,** a panel beside it (the details button, the menu, or F9): its avatar, name and
   description, which moderators of a group or public conversation edit on a page saved by Save, and whose picture
   they change (an image file, whose middle square is uploaded because Talk takes only square pictures; an emoji on a

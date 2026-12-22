@@ -789,7 +789,7 @@ fn poll_card(view: &Rc<ConversationView>, message: &Message, poll_id: i64) -> gt
 
 /// A message's text to edit: mentions as `@id` (quoted when they hold a space or slash), files and objects by name,
 /// as the person would type them; never the raw `{placeholders}`.
-fn editable_text(message: &Message) -> String {
+pub fn editable_text(message: &Message) -> String {
     message
         .segments()
         .into_iter()
