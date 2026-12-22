@@ -28,19 +28,19 @@
   
   <g transform="translate(64 64) scale(1.13) translate(-65 -62.5)">
     <g filter="url(#shadow)">
-      <circle cx="35" cy="62" r="22" fill="url(#rim)"/>
+      <circle cx="35" cy="64" r="22" fill="url(#rim)"/>
     <circle cx="60" cy="47" r="30" fill="url(#rim)"/>
     <circle cx="89" cy="50" r="22" fill="url(#rim)"/>
-    <circle cx="100" cy="67" r="17" fill="url(#rim)"/>
-    <rect x="13" y="52" width="104" height="34" rx="17" fill="url(#rim)"/>
+    <circle cx="100" cy="69" r="17" fill="url(#rim)"/>
+    <rect x="18" y="52" width="99" height="34" rx="17" fill="url(#rim)"/>
     <path d="M 37 80 L 38 103 Q 38.5 108.5 43.5 105.5 L 74 82 Z" fill="url(#rim)" stroke-linejoin="round"/>
     </g>
     <g filter="url(#inset)">
-      <circle cx="35" cy="62" r="22" fill="url(#cloud)"/>
+      <circle cx="35" cy="64" r="22" fill="url(#cloud)"/>
     <circle cx="60" cy="47" r="30" fill="url(#cloud)"/>
     <circle cx="89" cy="50" r="22" fill="url(#cloud)"/>
-    <circle cx="100" cy="67" r="17" fill="url(#cloud)"/>
-    <rect x="13" y="52" width="104" height="34" rx="17" fill="url(#cloud)"/>
+    <circle cx="100" cy="69" r="17" fill="url(#cloud)"/>
+    <rect x="18" y="52" width="99" height="34" rx="17" fill="url(#cloud)"/>
     <path d="M 37 80 L 38 103 Q 38.5 108.5 43.5 105.5 L 74 82 Z" fill="url(#cloud)" stroke-linejoin="round"/>
     </g>
     <rect x="29.26" y="56.50" width="6.24" height="7.00" rx="3.12" fill="#ffffff"/>

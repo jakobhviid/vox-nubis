@@ -19,9 +19,10 @@ import sys
 from pathlib import Path
 
 # The cloud-bubble, on a 128 grid (the drafts' proportions): four lobes, a body joining them with a flat bottom, and
-# the tail at the lower left.
-LOBES = [(35, 62, 22), (60, 47, 30), (89, 50, 22), (100, 67, 17)]
-BODY = (13, 52, 104, 34, 17)  # x, y, width, height, corner radius
+# the tail at the lower left. Each end of the body lies inside its outer lobe, so each side of the cloud is one round
+# arc (two circles reaching the same edge a little apart made a flat, dented side).
+LOBES = [(35, 64, 22), (60, 47, 30), (89, 50, 22), (100, 69, 17)]
+BODY = (18, 52, 99, 34, 17)  # x, y, width, height, corner radius
 TAIL = "M 37 80 L 38 103 Q 38.5 108.5 43.5 105.5 L 74 82 Z"
 # The waveform, one for every version of the icon so they read as one mark: seven bars centred in the cloud, in this
 # order a dot, a middle bar, the tallest peak, a short bar, the second peak, a dot, a short bar. Bold enough to stay
