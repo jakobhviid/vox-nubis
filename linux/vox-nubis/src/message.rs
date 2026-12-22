@@ -195,9 +195,9 @@ const PICTURE_RUN_SECONDS: i64 = 120;
 /// ([`widget`]). The list's model holds these, so a page of messages costs a plan per row, not a widget tree; rows
 /// that never come into view are never built.
 pub struct Row {
-    /// The key it was made under (`kept`): a row reached under another key (a picture in a group) is not changed
-    /// in place for it.
-    key: String,
+    /// The key it was made under (`kept`), or took over (`adopt`): a row reached under another key (a picture in a
+    /// group) is not changed in place for it.
+    key: RefCell<String>,
     plan: RefCell<Plan>,
     widget: RefCell<Option<gtk::Widget>>,
 }
@@ -214,13 +214,35 @@ enum Plan {
     Gap(Gap),
     Thread(Box<ThreadItem>),
     ThreadReply { message: Box<Message>, own: bool },
+    /// The timeline's last row: who is typing, its line there whether or not anyone is.
+    Typing,
 }
 
 /// A row of the timeline in the list's model.
 pub type RowObject = glib::BoxedAnyObject;
 
 fn row_object(key: String, plan: Plan) -> RowObject {
-    glib::BoxedAnyObject::new(Row { key, plan: RefCell::new(plan), widget: RefCell::new(None) })
+    glib::BoxedAnyObject::new(Row { key: RefCell::new(key), plan: RefCell::new(plan), widget: RefCell::new(None) })
+}
+
+/// The row `old`, which the list is dropping, takes over what the new row `new` shows, and its widget is made again in
+/// the list item that shows it (`ConversationView::remake`): the item stays, so the list keeps its place, where a
+/// new item standing in for the old one made the view move by about the row's height (a picture run split by a
+/// deletion, a pending message become sent, system messages folding into a run). Returns whether it did: not for a
+/// new row that is built already.
+pub fn adopt(view: &ConversationView, old: &RowObject, new: &RowObject) -> bool {
+    let (old_row, new_row) = (old.borrow::<Row>(), new.borrow::<Row>());
+    if new_row.widget.borrow().is_some() {
+        return false;
+    }
+    old_row.key.replace(new_row.key.borrow().clone());
+    std::mem::swap(&mut *old_row.plan.borrow_mut(), &mut *new_row.plan.borrow_mut());
+    let widget = old_row.widget.take();
+    drop((old_row, new_row));
+    if let Some(widget) = widget {
+        view.remake(old, widget);
+    }
+    true
 }
 
 /// The row's widget, built now if it was not yet (as the list view binds it, or a jump goes to it).
@@ -237,6 +259,11 @@ pub fn widget(view: &Rc<ConversationView>, row: &RowObject) -> gtk::Widget {
 /// The row's widget, if it was built.
 pub fn built(row: &RowObject) -> Option<gtk::Widget> {
     row.borrow::<Row>().widget.borrow().clone()
+}
+
+/// Whether the row is one the keyboard moves to: not the line of who is typing.
+pub fn takes_focus(row: &RowObject) -> bool {
+    !matches!(*row.borrow::<Row>().plan.borrow(), Plan::Typing)
 }
 
 fn build(view: &Rc<ConversationView>, plan: &Plan) -> gtk::Widget {
@@ -280,6 +307,17 @@ fn build(view: &Rc<ConversationView>, plan: &Plan) -> gtk::Widget {
             widget.set_margin_start(widget.margin_start() + THREAD_INDENT);
             widget
         }
+        Plan::Typing => {
+            // The view's one label, which changes in place as people start and stop typing.
+            let row = gtk::Box::builder().margin_start(INSET + AVATAR + AVATAR_GAP).margin_end(INSET).margin_top(4).margin_bottom(4).build();
+            let label = view.typing_label();
+            if let Some(parent) = label.parent().and_downcast::<gtk::Box>() {
+                parent.remove(label);
+            }
+            row.append(label);
+            view.describe_row(&row, RowInfo::text("Who is typing"));
+            row.upcast()
+        }
     }
 }
 
@@ -289,7 +327,7 @@ fn kept(view: &ConversationView, key: String, fingerprint: u64, plan: impl FnOnc
     if let Some(row) = view.cached_row(&key, fingerprint) {
         return row;
     }
-    if let Some(row) = view.cached_row_any(&key).filter(|row| row.borrow::<Row>().key == key) {
+    if let Some(row) = view.cached_row_any(&key).filter(|row| *row.borrow::<Row>().key.borrow() == key) {
         let old = {
             let inner = row.borrow::<Row>();
             inner.plan.replace(plan());
@@ -434,6 +472,9 @@ pub fn layout(view: &Rc<ConversationView>) -> Vec<RowObject> {
             }
         }
     }
+    // Who is typing has a line of its own at the foot, there while nobody is, so the timeline does not move when
+    // someone starts or stops.
+    rows.push(kept(view, "typing".into(), 0, || Plan::Typing));
     rows
 }
 
@@ -1830,6 +1871,21 @@ fn open_menu(view: &Rc<ConversationView>, anchor: &gtk::Widget, message: &Messag
     let popover = menus::popover(anchor, &menu, "message", &actions);
     if !deleted {
         popover.add_child(&reaction_row(view, message), "reactions");
+    }
+    // Closed, the menu gives the focus back to the row, which hands it to its text; a selectable label selects all of
+    // itself as it takes the focus, so the whole message showed selected after using its menu. Its selection is put
+    // back as it was.
+    if let Some(label) = label {
+        let (selection, label) = (label.selection_bounds(), label.downgrade());
+        popover.connect_closed(move |_| {
+            let label = label.clone();
+            glib::idle_add_local_once(move || {
+                if let Some(label) = label.upgrade().filter(|label| label.has_focus()) {
+                    let (start, end) = selection.unwrap_or((0, 0));
+                    label.select_region(start, end);
+                }
+            });
+        });
     }
     // From the keyboard, at the bubble: at what shows of it (a hover button keeps its own place).
     if at.is_none() && !anchor.is::<gtk::Button>() {

@@ -120,6 +120,13 @@ first stable release.
   shows the newest run alone. The Threads list's reply count stays as it was until the list is opened again. Not
   checked in the VM: a thread renamed while open in place, and going to a message on a server without
   `chat-get-context`.
+- **Timeline:** the reply or edit bar showing above the composer moves the messages up by its height (about 25
+  pixels) while scrolled up, as GTK's list view keeps its anchor at the top. The view's commands run one at a time,
+  so a reaction or an edit made while a file uploads shows once the upload is done. Others' reactions arrive 6 to 20
+  seconds late, as Talk's long poll wakes slowly for them. Deleting a picture in the middle of a run of pictures
+  was seen to move the view a little. An edit the server refuses while the composer holds other text is left in
+  the toast alone. After a reply sent into a thread open in place, two small marks were seen under the thread's
+  summary (once, not looked into).
 - **Message menu and polls:** Open With… needs the OpenURI portal; where it does not run (the lab VM's
   xdg-desktop-portal fails to start by itself) nothing opens and nothing says why. A poll's card in the timeline
   still says it is open to vote after the poll has ended. The scheduled message's time picker and the lobby's are

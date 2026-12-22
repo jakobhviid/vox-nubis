@@ -52,7 +52,8 @@ pub enum Command {
     OpenThread { id: i64, open: bool },
     /// A page into a gap, from the side the person scrolls from.
     FillGap { gap: Gap, edge: GapEdge },
-    Apply(ChatPage),
+    /// New messages from waiting, and when they arrived.
+    Apply { page: ChatPage, received: std::time::Instant },
     Flush,
     /// The view closed: the task ends.
     Close,
@@ -80,6 +81,8 @@ enum Update {
     Progress { reference_id: String, done: u64, total: u64 },
     /// After `Command::Reveal`: whether the message is held now; `None` when the server cannot load around it.
     Revealed { id: i64, found: Option<bool> },
+    /// An edit the server did not take: its text goes back into the composer, so nothing typed is lost.
+    EditFailed { id: i64, text: String },
 }
 
 pub struct Snapshot {
@@ -214,6 +217,10 @@ pub struct ConversationView {
     typing_label: gtk::Label,
     /// Whether the timeline follows its foot.
     stuck: std::cell::Cell<bool>,
+    /// The timeline held still for an open menu, and goes to its foot when the menu closes (`holds_still`).
+    foot_waits: std::cell::Cell<bool>,
+    /// The view is on its way to the "New Messages" line (`line_to_top`), and loads no older messages meanwhile.
+    placing_line: std::cell::Cell<bool>,
     /// The quick reactions in a message's menu, in the order first shown while the conversation is open: reacting
     /// changes which are used most, and the buttons would otherwise move under the pointer between two clicks.
     pub quick_reactions: std::cell::OnceCell<Vec<String>>,
@@ -375,6 +382,8 @@ impl ConversationView {
                 mention_generation: 0,
             }),
             stuck: std::cell::Cell::new(true),
+            foot_waits: std::cell::Cell::new(false),
+            placing_line: std::cell::Cell::new(false),
             quick_reactions: std::cell::OnceCell::new(),
             remade: RefCell::new(Vec::new()),
             chip_order: RefCell::new(HashMap::new()),
@@ -401,7 +410,7 @@ impl ConversationView {
             call_button: gtk::Button::builder().icon_name("call-start-symbolic").tooltip_text("Start Audio Call").build(),
             video_button: gtk::Button::builder().icon_name("camera-video-symbolic").tooltip_text("Start Video Call").build(),
             leave_button: gtk::Button::builder().icon_name("call-stop-symbolic").tooltip_text("Leave Call").css_classes(["call-hang-up"]).visible(false).build(),
-            typing_label: gtk::Label::builder().xalign(0.0).css_classes(["dim-label", "caption"]).margin_start(16).visible(false).build(),
+            typing_label: gtk::Label::builder().xalign(0.0).ellipsize(gtk::pango::EllipsizeMode::End).css_classes(["dim-label", "caption"]).build(),
             typing: RefCell::new(HashMap::new()),
             own_typing: RefCell::new((None, false)),
             signaling: Arc::new(Mutex::new(Signaling::default())),
@@ -781,6 +790,7 @@ impl ConversationView {
         factory.connect_bind(move |_, item| {
             let Some(item) = item.downcast_ref::<gtk::ListItem>() else { return };
             let (Some(container), Some(row), Some(this)) = (item.child().and_downcast::<gtk::Box>(), item.item().and_downcast::<RowObject>(), weak.upgrade()) else { return };
+            item.set_focusable(message::takes_focus(&row));
             let widget = message::widget(&this, &row);
             if let Some(previous) = widget.parent().and_downcast::<gtk::Box>() {
                 previous.remove(&widget);
@@ -795,16 +805,17 @@ impl ConversationView {
         let weak = Rc::downgrade(self);
         factory.connect_unbind(move |_, item| {
             let Some(item) = item.downcast_ref::<gtk::ListItem>() else { return };
-            if let (Some(this), Some(widget)) = (weak.upgrade(), item.item().and_downcast::<RowObject>().as_ref().and_then(message::built)) {
-                let mut state = this.state.borrow_mut();
-                if state.bound.get(&widget).and_then(|bound| bound.upgrade()).is_none_or(|bound| bound == *item) {
-                    state.bound.remove(&widget);
+            // What the item shows: the row's widget, or the old one a row waiting to be made again still shows.
+            let Some(container) = item.child().and_downcast::<gtk::Box>() else { return };
+            let this = weak.upgrade();
+            while let Some(child) = container.first_child() {
+                if let Some(this) = &this {
+                    let mut state = this.state.borrow_mut();
+                    if state.bound.get(&child).and_then(|bound| bound.upgrade()).is_none_or(|bound| bound == *item) {
+                        state.bound.remove(&child);
+                    }
                 }
-            }
-            if let Some(container) = item.child().and_downcast::<gtk::Box>() {
-                while let Some(child) = container.first_child() {
-                    container.remove(&child);
-                }
+                container.remove(&child);
             }
         });
         self.timeline.set_factory(Some(&factory));
@@ -908,7 +919,7 @@ impl ConversationView {
             #[weak(rename_to = this)]
             self,
             move |adjustment| {
-                if this.stuck.get() {
+                if this.stuck.get() && !this.holds_still() {
                     adjustment.set_value(adjustment.upper() - adjustment.page_size());
                 }
                 this.schedule_seen();
@@ -918,7 +929,7 @@ impl ConversationView {
             #[weak(rename_to = this)]
             self,
             move |adjustment| {
-                if this.stuck.get() && this.state.borrow().keep_from_bottom.is_none() {
+                if this.stuck.get() && this.state.borrow().keep_from_bottom.is_none() && !this.holds_still() {
                     adjustment.set_value(adjustment.upper() - adjustment.page_size());
                 }
             }
@@ -1115,7 +1126,6 @@ impl ConversationView {
         column.append(&timeline_overlay);
         let bottom = adw::Clamp::builder().maximum_size(900).tightening_threshold(600).build();
         let bottom_box = gtk::Box::new(gtk::Orientation::Vertical, 0);
-        bottom_box.append(&self.typing_label);
         bottom_box.append(&self.context_bar);
         bottom_box.append(&self.staged_bar);
         bottom_box.append(&composer_row);
@@ -1327,6 +1337,11 @@ impl ConversationView {
             Update::MarkUnreadFailed => self.take_back_unread(false),
             Update::Revealed { id, found } => self.revealed(id, found),
             Update::TakenBack { text, reply_to } => self.edit_taken_back(&text, reply_to),
+            Update::EditFailed { id, text } => {
+                if self.composer_is_free() {
+                    self.start_edit(id, &text);
+                }
+            }
             Update::Read { marker } => {
                 let mut read = self.read.get();
                 read.confirmed(marker);
@@ -1379,15 +1394,15 @@ impl ConversationView {
         // Stay at the foot when reading the newest; keep the place when older messages came in above (the row that
         // was first stays in view).
         let anchor = keep.and(self.state.borrow_mut().anchor.take());
-        let anchor_position = anchor.and_then(|anchor| rows.iter().position(|row| *row == anchor));
-        let count = rows.len() as u32;
+        let anchor = anchor.filter(|anchor| rows.contains(anchor));
         // Opened with unread messages: the first time the "New messages" line is there, it is scrolled to, unless the
         // person has scrolled already; what is below it is not read until it is seen.
         let (unread_from, scrolled_to_line) = self.unread.get();
-        let line_position = (!scrolled_to_line && self.stuck.get()).then(|| message::new_messages_position(self, &rows)).flatten();
-        if line_position.is_some() {
+        let line = (!scrolled_to_line && self.stuck.get()).then(|| message::new_messages_position(self, &rows)).flatten().map(|position| rows[position].clone());
+        if line.is_some() {
             self.unread.set((unread_from, true));
             self.stuck.set(false);
+            self.placing_line.set(true);
         }
         glib::idle_add_local_once(glib::clone!(
             #[weak(rename_to = this)]
@@ -1396,13 +1411,15 @@ impl ConversationView {
                 if let Some(place) = place {
                     // Again once laid out, the new rows' heights known.
                     this.keep_place(place);
-                } else if let Some(position) = anchor_position {
-                    this.scroll_rows(position as u32);
+                // Rows are found where they are now: another snapshot may have changed the list since (the cached
+                // messages a conversation opens with, then the server's).
+                } else if let Some(position) = anchor.and_then(|anchor| this.position_of(&anchor)) {
+                    this.scroll_rows(position);
                     this.state.borrow_mut().keep_from_bottom = None;
-                } else if let Some(position) = line_position {
+                } else if let Some(position) = line.and_then(|line| this.position_of(&line)) {
                     // Two steps: the line into view (at the view's foot, as a list scrolls), then, once it is laid
                     // out, to the view's top. Only what shows after the second is read.
-                    this.scroll_rows(position as u32);
+                    this.scroll_rows(position);
                     // From the frame after the next: that one lays the first step out.
                     let weak = Rc::downgrade(&this);
                     this.timeline.add_tick_callback(move |_, _| {
@@ -1411,12 +1428,21 @@ impl ConversationView {
                         }
                         glib::ControlFlow::Break
                     });
-                } else if this.stuck.get() && count > 0 {
-                    this.scroll_rows(count - 1);
+                } else if this.stuck.get() && !this.holds_still() {
+                    // The list as it is now: another snapshot may have changed it since.
+                    let count = this.rows_model.n_items();
+                    if count > 0 {
+                        this.scroll_rows(count - 1);
+                    }
                 }
                 this.schedule_seen();
             }
         ));
+    }
+
+    /// Where a row is in the list now.
+    fn position_of(&self, row: &RowObject) -> Option<u32> {
+        (0..self.rows_model.n_items()).find(|index| self.rows_model.item(*index).and_downcast::<RowObject>().as_ref() == Some(row))
     }
 
     /// Lays the timeline out again and changes its list only where rows changed (`vox_core::timeline::splices`), so
@@ -1424,8 +1450,9 @@ impl ConversationView {
     /// A focused row that had to be made again (its message changed) gives the focus to its new self.
     fn redraw(self: &Rc<Self>) -> Vec<RowObject> {
         let focused = self.focused_row();
-        let rows = message::layout(self);
+        let mut rows = message::layout(self);
         let old: Vec<RowObject> = (0..self.rows_model.n_items()).filter_map(|index| self.rows_model.item(index).and_downcast::<RowObject>()).collect();
+        self.adopt_rows(&old, &mut rows);
         for splice in vox_core::timeline::splices(&old, &rows) {
             self.rows_model.splice(splice.position as u32, splice.removed as u32, &rows[splice.added]);
         }
@@ -1448,6 +1475,25 @@ impl ConversationView {
             }
         }
         rows
+    }
+
+    /// Where the list would drop rows and put new ones in their place, the dropped rows take over the new ones, one
+    /// for one in order (`message::adopt`), so their items stay and the list keeps its place. The row cache follows:
+    /// the new rows' keys name the rows that took them over, and the keys the old rows had are forgotten.
+    fn adopt_rows(&self, old: &[RowObject], rows: &mut [RowObject]) {
+        for (old_at, new_at) in vox_core::timeline::replacements(old, rows) {
+            let (old_row, new_row) = (old[old_at].clone(), rows[new_at].clone());
+            if !message::adopt(self, &old_row, &new_row) {
+                continue;
+            }
+            let mut state = self.state.borrow_mut();
+            let taken: Vec<(String, u64)> = state.rows.iter().filter(|(_, (_, row))| *row == new_row).map(|(key, (fingerprint, _))| (key.clone(), *fingerprint)).collect();
+            state.rows.retain(|_, (_, row)| *row != old_row);
+            for (key, fingerprint) in taken {
+                state.rows.insert(key, (fingerprint, old_row.clone()));
+            }
+            rows[new_at] = old_row;
+        }
     }
 
     /// The row with the keyboard's focus, and its key in the row cache.
@@ -1644,6 +1690,10 @@ impl ConversationView {
     /// lands where the person is looking and not on the oldest message loaded; a person reading the list with the
     /// keyboard keeps their place.
     fn scroll_rows(&self, position: u32) {
+        // A place found before another snapshot shortened the list.
+        if position >= self.rows_model.n_items() {
+            return;
+        }
         let within = self.timeline.state_flags().contains(gtk::StateFlags::FOCUS_WITHIN);
         let flags = if within { gtk::ListScrollFlags::NONE } else { gtk::ListScrollFlags::FOCUS };
         self.timeline.scroll_to(position, flags, None);
@@ -1664,15 +1714,39 @@ impl ConversationView {
             match bounds.filter(|bounds| bounds.y() >= 0.0 && bounds.y() < height) {
                 Some(bounds) => {
                     adjustment.set_value(adjustment.value() + f64::from(bounds.y()));
-                    glib::ControlFlow::Break
+                    // Placed: older messages load as they would, if the line is the view's top.
+                    this.placing_line.set(false);
+                    if adjustment.value() <= 0.0 {
+                        this.load_older();
+                    }
                 }
-                None if tries > 1 => {
-                    this.line_to_top(tries - 1);
-                    glib::ControlFlow::Break
-                }
-                None => glib::ControlFlow::Break,
+                None if tries > 1 => this.line_to_top(tries - 1),
+                None => this.placing_line.set(false),
             }
+            glib::ControlFlow::Break
         });
+    }
+
+    /// Whether the timeline holds still rather than follow its foot: while a menu (or the emoji chooser) is open on a
+    /// row, as following would move the menu under the pointer between two clicks. It goes to the foot once the menu
+    /// closes, if it is still to follow it.
+    fn holds_still(self: &Rc<Self>) -> bool {
+        let Some(popover) = open_popover(self.timeline.upcast_ref()) else { return false };
+        if !self.foot_waits.replace(true) {
+            let weak = Rc::downgrade(self);
+            popover.connect_closed(move |_| {
+                let weak = weak.clone();
+                glib::idle_add_local_once(move || {
+                    let Some(this) = weak.upgrade() else { return };
+                    this.foot_waits.set(false);
+                    if this.stuck.get() && !this.holds_still() {
+                        let adjustment = this.scrolled.vadjustment();
+                        adjustment.set_value(adjustment.upper() - adjustment.page_size());
+                    }
+                });
+            });
+        }
+        true
     }
 
     /// Back to the newest: everything on the way counts as seen.
@@ -1713,12 +1787,22 @@ impl ConversationView {
         self.narrow.get()
     }
 
+    /// Who is typing, shown in the timeline's last row (`message::layout`).
+    pub fn typing_label(&self) -> &gtk::Label {
+        &self.typing_label
+    }
+
     /// What the view keeps of a row: its label, newest message, state mark and toolbar.
     pub fn describe_row(&self, widget: &impl IsA<gtk::Widget>, info: RowInfo) {
         self.state.borrow_mut().info.insert(widget.as_ref().clone(), info);
     }
 
     fn load_older(self: &Rc<Self>) {
+        // The view passes its top on its way to the "New Messages" line as a conversation opens: older messages
+        // loaded then would take the view back to the top, the row first before them kept in view.
+        if self.placing_line.get() {
+            return;
+        }
         let mut state = self.state.borrow_mut();
         if state.loading_older || !state.has_older || state.items.is_empty() {
             return;
@@ -1813,7 +1897,8 @@ impl ConversationView {
         self.clear_context();
         self.save_draft();
         self.send_typing(false);
-        if !into_open_thread {
+        // An edit stays where its message is, so the person sees it change.
+        if !into_open_thread && editing.is_none() {
             self.jump_to_foot();
         }
     }
@@ -2724,7 +2809,6 @@ impl ConversationView {
             [one, ..] => format!("{one} and {} others are typing…", names.len() - 1),
         };
         self.typing_label.set_label(&text);
-        self.typing_label.set_visible(!text.is_empty());
     }
 
     /// Search in the conversation (Nextcloud's unified search): a hit already loaded scrolls into view; an older one
@@ -3032,25 +3116,68 @@ impl ConversationView {
 
     /// The rows whose message changed get their new widget in the list item that shows them, the item staying: the
     /// list keeps its place, where a new item would make it lose it by about the row's height. A row not in view is
-    /// built as it comes into view.
+    /// built as it comes into view. A row with a menu open on it (or the emoji chooser) keeps its old widget until the
+    /// menu closes, as taking the widget away would close the menu under the pointer and the click would land on what
+    /// is behind it; and a row that had the keyboard's focus gives it to its item, so the place is kept.
     fn remake_in_place(self: &Rc<Self>) {
         let remade = std::mem::take(&mut *self.remade.borrow_mut());
         for (row, old) in remade {
-            let item = self.state.borrow_mut().bound.remove(&old).and_then(|item| item.upgrade());
+            let item = self.state.borrow().bound.get(&old).and_then(|item| item.upgrade());
             let Some(item) = item else { continue };
             let Some(container) = item.child().and_downcast::<gtk::Box>() else { continue };
-            if old.parent().as_ref() == Some(container.upcast_ref()) {
-                container.remove(&old);
+            // The item shows another row since, or the old widget is gone from it: the row is built when it shows.
+            if item.item().and_downcast::<RowObject>().as_ref() != Some(&row) || old.parent().as_ref() != Some(container.upcast_ref()) {
+                self.state.borrow_mut().bound.remove(&old);
+                continue;
             }
+            if let Some(popover) = open_popover(&old) {
+                self.remade.borrow_mut().push((row, old));
+                let weak = Rc::downgrade(self);
+                // Once the menu's own action has run, and its own idle has taken it from the row.
+                popover.connect_closed(move |_| {
+                    let weak = weak.clone();
+                    glib::idle_add_local_once(move || {
+                        if let Some(this) = weak.upgrade() {
+                            this.remake_in_place();
+                        }
+                    });
+                });
+                continue;
+            }
+            let focused = old.state_flags().contains(gtk::StateFlags::FOCUS_WITHIN);
+            self.state.borrow_mut().bound.remove(&old);
+            container.remove(&old);
             let widget = message::widget(self, &row);
             container.append(&widget);
-            let mut state = self.state.borrow_mut();
-            if let Some(info) = state.info.get(&widget) {
-                item.set_accessible_label(&info.spoken());
+            {
+                let mut state = self.state.borrow_mut();
+                if let Some(info) = state.info.get(&widget) {
+                    item.set_accessible_label(&info.spoken());
+                }
+                state.bound.insert(widget, item.downgrade());
             }
-            state.bound.insert(widget, item.downgrade());
+            if focused {
+                if let Some(item_widget) = container.parent() {
+                    item_widget.grab_focus();
+                }
+            }
         }
     }
+}
+
+/// A popover open on a widget or anything in it: a menu, the emoji chooser.
+fn open_popover(widget: &gtk::Widget) -> Option<gtk::Popover> {
+    let mut child = widget.first_child();
+    while let Some(current) = child {
+        if let Some(popover) = current.downcast_ref::<gtk::Popover>().filter(|popover| popover.is_visible()) {
+            return Some(popover.clone());
+        }
+        if let Some(found) = open_popover(&current) {
+            return Some(found);
+        }
+        child = current.next_sibling();
+    }
+    None
 }
 
 /// What a drop or a paste brings (`ConversationView::brought`): files with whether the app wrote them (a picture
@@ -3171,6 +3298,8 @@ async fn run_commands(
     // Previews asked for before their message was loaded from the server (the view shows the cache first), or whose
     // request failed: asked again once the timeline changes, rather than answered with nothing for good.
     let mut held_previews: Vec<i64> = Vec::new();
+    // When the server answered the person's own changes to a message (a reaction, an edit, a deletion, a pin).
+    let mut answered: HashMap<i64, std::time::Instant> = HashMap::new();
     loop {
         let command = tokio::select! {
             command = commands.recv() => match command { Some(command) => command, None => break },
@@ -3211,8 +3340,13 @@ async fn run_commands(
             }
             Command::OpenThread { id, open } => chat.set_thread_open(id, open).await.map(|_| ()).map_err(|error| error.to_string()),
             Command::FillGap { gap, edge } => chat.fill_gap(gap, edge, 60).await.map(|_| ()).map_err(|error| error.to_string()),
-            Command::Apply(page) => {
-                let applied = chat.timeline_mut().apply_new(page);
+            Command::Apply { page, received } => {
+                // A page that came before the answer to one of the person's own changes waited here behind it, and
+                // has the message as it was: the answer stays (`Timeline::apply_new_keeping`). Pages come in the
+                // order they arrived, so answers older than this one matter to none after it.
+                let keep: std::collections::BTreeSet<i64> = answered.iter().filter(|(_, at)| **at > received).map(|(id, _)| *id).collect();
+                answered.retain(|_, at| *at > received);
+                let applied = chat.timeline_mut().apply_new_keeping(page, &keep);
                 changed = !applied.is_empty();
                 Ok(())
             }
@@ -3250,12 +3384,26 @@ async fn run_commands(
                 let _ = updates.send(Update::Snapshot(snapshot(&chat))).await;
                 send_all(&mut chat, &store, &account, &updates).await
             }
-            Command::Edit { id, text } => chat.edit(id, &text).await.map(|_| ()).map_err(|error| error.to_string()),
-            Command::Delete { id } => chat.delete(id).await.map(|_| ()).map_err(|error| error.to_string()),
-            Command::React { id, emoji } => chat.toggle_reaction(id, &emoji).await.map(|_| ()).map_err(|error| error.to_string()),
+            Command::Edit { id, text } => match chat.edit(id, &text).await {
+                Ok(_) => {
+                    answered.insert(id, std::time::Instant::now());
+                    Ok(())
+                }
+                Err(error) => {
+                    let _ = updates.send(Update::EditFailed { id, text }).await;
+                    Err(error.to_string())
+                }
+            },
+            Command::Delete { id } => chat.delete(id).await.map(|_| {
+                answered.insert(id, std::time::Instant::now());
+            }).map_err(|error| error.to_string()),
+            Command::React { id, emoji } => chat.toggle_reaction(id, &emoji).await.map(|_| {
+                answered.insert(id, std::time::Instant::now());
+            }).map_err(|error| error.to_string()),
             Command::Pin { id, pinned } => {
                 let result = if pinned { chat.pin(id, None).await } else { chat.unpin(id).await };
                 if result.is_ok() {
+                    answered.insert(id, std::time::Instant::now());
                     let _ = updates.send(Update::Done(if pinned { "Pinned for everyone" } else { "Unpinned" })).await;
                 }
                 result.map(|_| ()).map_err(|error| error.to_string())
@@ -3492,7 +3640,7 @@ async fn wait_for_messages(
                     let mut cursor = cursor.lock().expect("not poisoned");
                     cursor.0 = Some(cursor.0.map_or(newest, |known| known.max(newest)));
                 }
-                if !empty && commands.send(Command::Apply(page)).is_err() {
+                if !empty && commands.send(Command::Apply { page, received: std::time::Instant::now() }).is_err() {
                     break;
                 }
             }

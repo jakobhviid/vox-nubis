@@ -208,7 +208,8 @@ half-screen window), the split view collapses to one page at a time, with the ba
   File…, the file chooser portal; Poll…, the new poll dialog; and Schedule Message…, while there is text, the same
   choices as a right click on Send) and drag and drop of files onto the
   conversation, an emoji button, and a reply bar above it while
-  replying. Chosen or dropped files are sent at once, as choosing them is the act of sending; a file or picture
+  replying. Who is typing shows dim at the timeline's foot, in a last row that is there while nobody types too, so
+  the line coming and going never moves the messages. Chosen or dropped files are sent at once, as choosing them is the act of sending; a file or picture
   pasted (Ctrl+V, or Paste in the composer's menu: files copied in Files, a screenshot, an image copied in a browser)
   waits in a bar above the composer, as a picture pasted by mistake would otherwise go at once: a thumbnail (the
   file type's icon where it is no picture), the name or "3 files", Cancel and Send. Enter sends it too, then the
@@ -231,7 +232,10 @@ half-screen window), the split view collapses to one page at a time, with the ba
   Messages" line to the message, the conversation's row takes Talk's count from there, and a toast says "Marked
   unread" with Undo, as GNOME's apps offer Undo in a toast for what can be taken back at once. A message not sent
   yet has a short menu of its own: Retry (failed), Edit (back into the composer, while it has not left), Copy Text,
-  and Discard last. Forwarding is also by drag and drop (below).
+  and Discard last. Forwarding is also by drag and drop (below). While a menu is open on a message, the menu stays:
+  a change to the message (a reaction, an edit) shows once it closes, and the timeline holds still rather than follow
+  its foot, so nothing moves under the pointer between two clicks; it goes to the foot when the menu closes. Closing
+  a menu leaves the text's selection as it was.
 
 ### Threads
 

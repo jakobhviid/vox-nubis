@@ -781,7 +781,15 @@ Two crates, as Verso splits its own: `vox-linux` holds what Linux needs without 
   row built (PRINCIPLES.md, 14). Rows are looked up by a key and a fingerprint of what they show, so an unchanged row
   keeps its object, its widget and its item across snapshots; a row whose message changed (a reaction, an edit)
   keeps its object and its item too, its widget made again inside the item, so the list keeps its place (a new item
-  there made the view move by about the row's height). A gap's row asks for its page when it comes within
+  there made the view move by about the row's height). A row that changes its key in place (a pending message
+  once sent, a run of pictures with one gone) keeps its object as well: each row dropped is paired with the row that
+  takes its place (`vox_core::timeline::replacements`). A row with a menu open on it is made again once the menu
+  closes, as removing its widget closes the menu; a row that had the keyboard's focus gives it to its item. While a
+  menu is open in the timeline, the view does not follow the foot. The scroll to the "New Messages" line and to an
+  anchor finds the row in the list when it runs, as the server's snapshot can replace the cached one between the two.
+  The command task notes when each of the person's own changes (edit, delete, reaction, pin) was answered; a page
+  of new messages received before that answer does not change those messages (`Timeline::apply_new_keeping`), so
+  an older answer cannot undo a newer change. A gap's row asks for its page when it comes within
   half a view: a gap in the view's upper half fills from the run below it, one in the lower half from the run above,
   and the view keeps the distance from the scroll range's other end (its foot or its top) through the page, so the
   messages being read stay still. A snapshot changes the model only where rows differ (`vox_core::timeline::splices`:

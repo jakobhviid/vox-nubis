@@ -115,7 +115,8 @@ DESIGN.md, "The GNOME interface", has the look; this is the behaviour.
   it. Between those and the newest is a gap, filled 60 at a time from the side being read as it comes into view,
   the messages on screen keeping their place. A message deleted for good is said to be gone.
 - **Sending:** Enter sends, Shift+Enter breaks the line, Up in an empty composer edits one's last message (its
-  mentions as `@id`, as typed), Escape drops pasted files, or ends a reply or an edit. A right click (or long press)
+  mentions as `@id`, as typed), Escape drops pasted files, or ends a reply or an edit. A saved edit leaves the view
+  where it is, the message changing in place; an edit the server refuses goes back into the composer, if it is free. A right click (or long press)
   on Send, or Schedule Message… in the Add menu (while there is text), offers Send in an Hour and Send Tomorrow at
   9:00: Talk sends the message then, and a toast says when; if scheduling fails, the text stays in the composer. Scheduled Messages, in the
   conversation menu, lists them by when they go, each with Cancel and a page that changes its text and its time (a
@@ -158,7 +159,8 @@ DESIGN.md, "The GNOME interface", has the look; this is the behaviour.
   system decodes HEIC (ARCHITECTURE.md, "Pictures in HEIF"); elsewhere it is a file card that opens in the browser.
 - **The newest pinned message** shows as a banner above the timeline, with Hide (for this account only).
 - **Typing:** while a conversation is open, the window holds a signaling session in it (a Nextcloud session of its
-  own) and shows who is typing ("Bob is typing…", cleared after 15 seconds without word), and tells the others when
+  own) and shows who is typing ("Bob is typing…", cleared after 15 seconds without word) in a line at the
+  timeline's foot, there while nobody types too, so it never moves the messages; and tells the others when
   the person types (stopped after 4 quiet seconds, or on sending), unless their typing privacy is private. Over the
   internal signaling or the HPB, as the conversation uses.
 - **A conversation's row menu** (right click, long press, the Menu key or Shift+F10): read or unread, favourite, the
@@ -333,7 +335,9 @@ What every app does with a conversation, as `vox-core` decides it. The apps' own
 
 - Messages in id order, then the outbox's pending messages in the order they were written.
 - Changes to earlier messages (edits, deletions, reactions, poll votes) are applied to the message and not shown on
-  their own. "History cleared" is shown, and removes every message before it.
+  their own. A page of new messages fetched before one of the person's own changes was answered does not undo it
+  (`Timeline::apply_new_keeping`): the message keeps what the answer brought. "History cleared" is shown, and
+  removes every message before it.
 - Pinning and unpinning a message, starting and renaming a thread are applied to the message and shown as notices.
   A renamed thread's messages all take the new title.
 - A message whose conversation expires messages disappears at its expiration time, without a note.
