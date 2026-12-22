@@ -25,6 +25,20 @@
       and remain the marks of their owner.
     </p>
   </description>
+  <screenshots>
+    <screenshot type="default">
+      <image>https://raw.githubusercontent.com/jakobhviid/vox-nubis/main/docs/screenshots/conversation.png</image>
+      <caption>A group conversation</caption>
+    </screenshot>
+    <screenshot>
+      <image>https://raw.githubusercontent.com/jakobhviid/vox-nubis/main/docs/screenshots/call.png</image>
+      <caption>A video call</caption>
+    </screenshot>
+    <screenshot>
+      <image>https://raw.githubusercontent.com/jakobhviid/vox-nubis/main/docs/screenshots/preferences.png</image>
+      <caption>Preferences</caption>
+    </screenshot>
+  </screenshots>
   <launchable type="desktop-id">dev.hviid.VoxNubis.desktop</launchable>
   <url type="homepage">https://github.com/jakobhviid/vox-nubis</url>
   <url type="bugtracker">https://github.com/jakobhviid/vox-nubis/issues</url>
