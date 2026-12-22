@@ -74,22 +74,32 @@ Still open:
 - **Running in the background, left open** (DESIGN.md, "Running in the background"):
   - In a Flatpak, Start at Login through the Background portal is not checked at a real login (the lab's session
     has none), nor a left click on the top bar icon (its menu's Open was).
-  - Not checked on KDE Plasma's system tray, nor with a tray that starts after the app.
-- **KDE Plasma and Fedora's KDE editions** (next; the maintainer, 2026-12-22: there are KDE users, on Fedora KDE and
-  Kinoite among them): check and fix in a Plasma lab VM, both from the Homebrew cask (Kinoite is image based, so
-  Homebrew or the Flatpak, never rpm) and from the Flatpak: notifications (their buttons, Answer, Answer with Video
-  and Decline on a ringing call, urgency, withdrawing, the app's icon in them; GLib's GNotification goes through
-  the freedesktop notification service there, not GNOME's), the ringtone, the system tray icon and its menu (Plasma's
-  own StatusNotifierItem host), running in the background and the Background portal (xdg-desktop-portal-kde),
-  start at login, the light and dark style and the app icon in Plasma's launcher and task manager, screen sharing
-  through Plasma's ScreenCast portal, the camera, file choosers and drag and drop with Dolphin, and times in
-  Plasma's own 12 or 24-hour format (the app reads GNOME's `clock-format`, which Plasma does not set). A `lab/kde-vm/` like
-  `lab/gnome-vm/` and a skill for it.
+  - Not checked with a tray that starts after the app.
   - A call is noticed by the conversation list's refresh: at once where Client Push reaches the app, else within the
     list's 30-second timer, of Talk's 45 seconds of ringing (the lab's Client Push is on 127.0.0.1, so the VM polls).
     Push notifications through Nextcloud's push proxy (M1) would ring a closed app sooner.
   - The top bar icon and its menu are in English only, with the rest of the app (ARCHITECTURE.md, "Translations").
   - The Mac's menu bar item and running with no window (M3; PRINCIPLES.md, 12).
+- **KDE Plasma and Fedora's KDE editions** (the maintainer, 2026-12-22: there are KDE users, on Fedora KDE and
+  Kinoite among them). Checked from the Homebrew cask on Fedora Kinoite 45 (Plasma 6.8) in `lab/kde-vm/`:
+  notifications and their buttons with the window open and closed, the ringtone, the tray icon and its menu,
+  closing into the background, Start at Login, the dark style, the launcher and task manager, file choosers and drag
+  and drop with Dolphin, the clock format. Left:
+  - The Flatpak on Plasma: notifications through the portal (Plasma's own backend), the Background portal
+    (xdg-desktop-portal-kde), the Secret portal (KWallet), the tray, the sounds, the clock through
+    xdg-desktop-portal-gtk (which gives GSettings' translated default, so Canadian English shows 24 hours where
+    Plasma shows 12), the camera through the Camera portal.
+  - Screen sharing's frames: Plasma's ScreenCast portal names the app, offers screens and windows, and the app
+    links KWin's stream, but the lab's headless KWin gives no frames (its virtual output cannot allocate buffers
+    there), so what a peer sees is not checked. The camera outside the sandbox is not checked on Plasma either.
+  - A live switch to Breeze Dark leaves the tray icon dark on the dark panel until the next login: Plasma recolours
+    an icon from the item's `IconThemePath` with the palette it had when it first loaded it, and a new `NewIcon` does
+    not change that. A session started dark shows it light. An icon the app installs in the hicolor theme and names
+    without `IconThemePath` (Plasma's shared icon loader) may follow; not tried.
+  - "Vox Nubis is still running" says to quit from the "top bar icon": Plasma calls it the system tray.
+  - Plasma's own 12 or 24-hour choice in its clock's settings, which overrides the region's, is not read.
+  - Fedora KDE (the rpm edition) is not checked apart from Kinoite; the same Plasma and GLib, so the same results
+    are expected.
 - **Preferences' sidebar icons** (Notifications, Appearance, Privacy) come with the app from GNOME's Icon
   Development Kit, under Adwaita's names; where `adwaita-icon-theme-legacy` is installed (the lab VM) the theme's
   own still win, so the app's drawings were checked only side by side with the kit's, not in the window.

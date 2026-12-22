@@ -942,6 +942,13 @@ Two crates, as Verso splits its own: `vox-linux` holds what Linux needs without 
     camera on does not need the window.
     - **Not chosen: Answer with Video in the top bar icon's menu or the dialog alone,** which a person answering from
       the banner would not see.
+    - **On KDE Plasma** (*verified* in Plasma 6.8, Fedora Kinoite 45), outside a sandbox, GLib sends notifications
+      to Plasma's own server (`org.freedesktop.Notifications`), as no `org.gtk.Notifications` runs there: the
+      urgent one is critical, with all three buttons, and each button's action reaches the app with the window open
+      or closed. GLib's backend for it heads the popup with the application name (`glib::set_application_name`,
+      else the binary's) and passes on a picture only as a file or an icon name, so the conversation's picture is
+      written to the cache folder and given as that file (`util::notification_icon`); GNOME and the portal take it
+      as bytes. Plasma shows its popup also while the app has the focus, beside the window's dialog.
   - **The top bar icon** (`vox_linux::tray`, `tray.rs`), as Verso's tray: a StatusNotifierItem with a
     `com.canonical.dbusmenu` menu, D-Bus alone, served from the app's own process on a zbus connection of its own on
     the runtime, registered with the desktop's tray and again whenever a tray starts. The window hands it a view
@@ -1184,7 +1191,10 @@ forbid AI tools for it (ROADMAP.md, "First release").
 - **The network's state:** GLib's network monitor has a portal.
 - **The clock format** (12 or 24 hours) through the Settings portal (`org.gnome.desktop.interface clock-format`,
   read and followed by `util::follow_clock_format`), as the sandbox has no GSettings of the host's; outside it,
-  GSettings itself. GTK and libadwaita do not offer it.
+  GSettings itself, and on KDE Plasma the time locale's own format (`LC_TIME`, which Plasma's region settings set
+  and its clock follows), as Plasma sets no `clock-format` and GSettings' default for it is 12-hour only where its
+  schema's translation says so (American English, not Canadian). On Plasma the portal's answer comes from
+  xdg-desktop-portal-gtk, which gives that translated default. GTK and libadwaita do not offer it.
 - **The app's files** are under `~/.var/app/dev.hviid.VoxNubis/` (`config`, `data`, `cache`), which Flatpak sets the
   XDG folders to, so a Flatpak and another build keep their accounts apart.
 

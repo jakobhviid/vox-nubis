@@ -37,6 +37,9 @@ use gtk::{gio, glib};
 use vox_core::product;
 
 fn main() -> glib::ExitCode {
+    // The name desktops show for the app where they do not look it up by its ID: GLib's freedesktop.org notification
+    // backend sends it (KDE Plasma's notifications headed "vox-nubis" without it).
+    glib::set_application_name(product::NAME);
     let app = adw::Application::builder().application_id(product::APP_ID).flags(gio::ApplicationFlags::HANDLES_OPEN).build();
     // Started at login (`vox_linux::autostart`): the window stays hidden until the person opens the app.
     let start_hidden = std::rc::Rc::new(std::cell::Cell::new(false));

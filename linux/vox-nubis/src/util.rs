@@ -106,16 +106,36 @@ fn clock_pattern(twelve_hour: bool) -> &'static str {
 }
 
 thread_local! {
-    /// The desktop's clock format (`org.gnome.desktop.interface clock-format`): whether times are 12-hour.
+    /// The desktop's clock format (`follow_clock_format`): whether times are 12-hour.
     static TWELVE_HOUR: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     /// What tells of the clock format's changes, kept for the app's lifetime.
     static CLOCK_SOURCE: std::cell::RefCell<Option<glib::Object>> = const { std::cell::RefCell::new(None) };
 }
 
+/// Whether the session is KDE Plasma's, as `XDG_CURRENT_DESKTOP` says (a Flatpak is given it too).
+pub fn on_plasma() -> bool {
+    std::env::var("XDG_CURRENT_DESKTOP").is_ok_and(|desktops| desktops.split(':').any(|desktop| desktop.eq_ignore_ascii_case("KDE")))
+}
+
+/// Whether the time locale (`LC_TIME`) writes the time of day with a 12-hour clock: whether 13:00 in its own format
+/// (`%X`) says 1 rather than 13. Plasma's Region & Language sets the session's `LC_TIME`, and Plasma's clock and KDE's
+/// apps follow it.
+fn locale_twelve_hour() -> bool {
+    glib::DateTime::from_utc(2026, 1, 1, 13, 0, 0.0).ok().and_then(|time| time.format("%X").ok()).is_some_and(|text| says_one_for_thirteen(&text))
+}
+
+/// Whether a time of day written for 13:00 says 1 rather than 13.
+fn says_one_for_thirteen(text: &str) -> bool {
+    !text.contains("13")
+}
+
 /// Follows the desktop's clock format (12 or 24 hours) for every time the app shows, calling `changed` when it
 /// changes so what shows times draws them again. In a Flatpak the setting is read through the Settings portal, as
-/// the sandbox's own GSettings are the app's, not the desktop's; outside one, from GSettings, where the portal may
-/// not run. GTK and libadwaita do not expose it. Without either, times stay 24-hour.
+/// the sandbox's own GSettings are the app's, not the desktop's. Outside one: on KDE Plasma, the time locale's
+/// (`locale_twelve_hour`, as Plasma's clock follows it; a new login takes a change), as Plasma sets no `clock-format`
+/// and GSettings' default for it is 12-hour only where gsettings-desktop-schemas translates it so (American English,
+/// not Canadian or Indian); elsewhere GNOME's `clock-format`, from GSettings, where the portal may not run. GTK and
+/// libadwaita do not expose it. Without either, times stay 24-hour.
 pub fn follow_clock_format(changed: impl Fn() + 'static) {
     use gtk::gio;
     use gtk::prelude::*;
@@ -126,6 +146,10 @@ pub fn follow_clock_format(changed: impl Fn() + 'static) {
             changed();
         }
     };
+    if on_plasma() && !vox_linux::autostart::sandboxed() {
+        take(if locale_twelve_hour() { "12h" } else { "24h" });
+        return;
+    }
     if vox_linux::autostart::sandboxed() {
         gio::DBusProxy::for_bus(
             gio::BusType::Session,
@@ -258,6 +282,51 @@ pub fn show_status(dot: &gtk::Box, status: Option<&str>) {
     dot.set_visible(status.is_some());
 }
 
+/// Whether desktop notifications go through GLib's freedesktop.org backend (`org.freedesktop.Notifications`), as GLib
+/// chooses it: outside a sandbox where no `org.gtk.Notifications` server runs, which is KDE Plasma and every desktop
+/// but GNOME. Asked once, as GLib asks once.
+fn freedesktop_notifications() -> bool {
+    use gtk::gio;
+    use gtk::prelude::*;
+    thread_local! {
+        static FREEDESKTOP: std::cell::OnceCell<bool> = const { std::cell::OnceCell::new() };
+    }
+    FREEDESKTOP.with(|freedesktop| {
+        *freedesktop.get_or_init(|| {
+            if let Ok(backend) = std::env::var("GNOTIFICATION_BACKEND") {
+                return backend == "freedesktop";
+            }
+            if vox_linux::autostart::sandboxed() || std::env::var("GIO_USE_PORTALS").is_ok_and(|value| value == "1") {
+                return false;
+            }
+            let Ok(bus) = gio::bus_get_sync(gio::BusType::Session, gio::Cancellable::NONE) else { return false };
+            let arguments = ("org.gtk.Notifications",).to_variant();
+            let owned = bus.call_sync(Some("org.freedesktop.DBus"), "/org/freedesktop/DBus", "org.freedesktop.DBus", "NameHasOwner", Some(&arguments), Some(glib::VariantTy::new("(b)").expect("a valid type")), gio::DBusCallFlags::NONE, 1000, gio::Cancellable::NONE);
+            owned.ok().and_then(|answer| answer.child_value(0).get::<bool>()).is_some_and(|owned| !owned)
+        })
+    })
+}
+
+/// A picture for a desktop notification, `key` naming it (a conversation's token and picture version). GNOME's server
+/// and the portal take the image itself; GLib's freedesktop.org backend passes on only a file or an icon name and
+/// drops an image in memory, so there it is written to the cache folder and given as that file, which Plasma shows
+/// beside the app's own icon and name.
+pub fn notification_icon(texture: &gdk::Texture, key: &str) -> gtk::gio::Icon {
+    use gtk::gio;
+    use gtk::prelude::*;
+    let bytes = texture.save_to_png_bytes();
+    if freedesktop_notifications() {
+        let name: String = key.chars().map(|character| if character.is_ascii_alphanumeric() || character == '-' { character } else { '_' }).collect();
+        let folder = glib::user_cache_dir().join("vox-nubis").join("notifications");
+        let path = folder.join(format!("{name}.png"));
+        let written = path.is_file() || (std::fs::create_dir_all(&folder).is_ok() && std::fs::write(&path, &bytes).is_ok());
+        if written {
+            return gio::FileIcon::new(&gio::File::for_path(&path)).upcast();
+        }
+    }
+    gio::BytesIcon::new(&bytes).upcast()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -283,6 +352,16 @@ mod tests {
             let (shown, after_noon) = twelve_hour_of(hour);
             assert_eq!(hour_of_day(shown, after_noon), hour);
         }
+    }
+
+    #[test]
+    fn a_locale_that_writes_1_pm_for_13_00_has_a_12_hour_clock() {
+        // %X for 13:00 in glibc's en_DK, ja_JP, nb_NO, en_CA and hi_IN.
+        assert!(!says_one_for_thirteen("13:00:00"));
+        assert!(!says_one_for_thirteen("13時00分00秒"));
+        assert!(!says_one_for_thirteen("kl. 13.00 +0000"));
+        assert!(says_one_for_thirteen("01:00:00 PM"));
+        assert!(says_one_for_thirteen("01:00:00 अपराह्न UTC"));
     }
 
     #[test]

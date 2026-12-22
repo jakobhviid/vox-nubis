@@ -77,8 +77,9 @@ conversations beside the open one, a call in a window of its own. Built with GTK
 Rust over the toolkit-free crates, as Verso's window is (Verso keeps its frame in Blueprint; Vox Nubis's frame is
 small enough to stay in Rust until it grows).
 
-Every time shown follows GNOME's clock format (`org.gnome.desktop.interface clock-format`, read through the Settings
-portal in the Flatpak): "14:05" or "2:05 PM", redrawn when it changes.
+Every time shown follows the desktop's clock format: GNOME's (`org.gnome.desktop.interface clock-format`, read
+through the Settings portal in the Flatpak), and on KDE Plasma, which has none, the time format of the region Plasma
+sets: "14:05" or "2:05 PM", redrawn when it changes.
 
 ### The main window
 
@@ -479,13 +480,16 @@ the share ends.
 on Do Not Disturb: "Bob is calling" in a one-to-one, with Decline, Answer with Video and Answer; "Call in Design
 review" with "Bob started a call." in a group, with Dismiss, Join with Video and Join, as a group's call goes on
 without one. GNOME shows up to three buttons on a notification, so answering with the camera on is there too, between
-the two, as the dialog has it. A call missed is a notification of its own: "Missed call from Bob" with "At 14:05". The conversation's picture is its
-icon. Answer opens the call's window alone when the main window is closed, as answering a phone shows the call. While
+the two, as the dialog has it. KDE Plasma shows it as a popup with the same three buttons, "Vox Nubis" and the
+app's icon in its header and the conversation's picture beside it. A call missed is a notification of its own:
+"Missed call from Bob" with "At 14:05". The conversation's picture is its icon. Answer opens the call's window
+alone when the main window is closed, as answering a phone shows the call. While
 Vox Nubis has the focus, where GNOME shows no banner, a dialog over the focused window says it too: an `AdwDialog`
 with the caller's picture (96 px), "Bob is calling" (or "Bob started a call" and the conversation's name under it),
 and three pill buttons, Decline, Answer with Video and a suggested Answer (Dismiss, Join with Video and Join for a
 group's call). Decline has the focus rather than Answer, so a key typed for the composer never joins a call. Below 450
-points wide they stack, Answer on top. It lasts as long as the ring.
+points wide they stack, Answer on top. It lasts as long as the ring. Plasma shows its popup then too, beside the
+dialog, and either one's buttons answer.
 
 ### Running in the background
 

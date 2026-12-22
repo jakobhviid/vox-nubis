@@ -2083,14 +2083,18 @@ impl Window {
             });
             let words = vox_core::notifications::alert(notification, about);
             let shown = gio::Notification::new(&words.title);
-            shown.set_body(words.body.as_deref());
+            // No body is left unset: GLib 2.90 logs a failed assertion for None (seen on Fedora Kinoite 45).
+            if let Some(body) = words.body.as_deref() {
+                shown.set_body(Some(body));
+            }
             if let Some(conversation) = conversation {
                 if conversation.is_important {
                     shown.set_priority(gio::NotificationPriority::Urgent);
                     important = true;
                 }
-                if let Some(texture) = state.avatars.get(&format!("{}:{}", conversation.token, conversation.avatar_version)) {
-                    shown.set_icon(&gio::BytesIcon::new(&texture.save_to_png_bytes()));
+                let key = format!("{}:{}", conversation.token, conversation.avatar_version);
+                if let Some(texture) = state.avatars.get(&key) {
+                    shown.set_icon(&util::notification_icon(texture, &key));
                 }
             }
             if let Some(target) = &target {
@@ -2160,11 +2164,14 @@ impl Window {
             }
             let announcement = vox_core::calls::announce(&conversation);
             let notification = gio::Notification::new(&announcement.notification_title());
-            notification.set_body(announcement.notification_body().as_deref());
+            if let Some(body) = announcement.notification_body() {
+                notification.set_body(Some(&body));
+            }
             notification.set_priority(gio::NotificationPriority::Urgent);
             // The conversation's picture, where the list has fetched it.
-            if let Some(texture) = state.avatars.get(&format!("{}:{}", conversation.token, conversation.avatar_version)) {
-                notification.set_icon(&gio::BytesIcon::new(&texture.save_to_png_bytes()));
+            let key = format!("{}:{}", conversation.token, conversation.avatar_version);
+            if let Some(texture) = state.avatars.get(&key) {
+                notification.set_icon(&util::notification_icon(texture, &key));
             }
             // Not now first and the answer last, as the dialog and a phone have them; with video between, as GNOME
             // shows three buttons.
