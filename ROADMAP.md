@@ -83,6 +83,9 @@ Still open:
 - **Preferences' sidebar icons** for Notifications, Appearance and Privacy are Adwaita's `legacy` ones (as Verso's
   Appearance is), due to go: bring them with the app from GNOME's Icon Development Kit, as the other icons Adwaita
   keeps only there are (DESIGN.md, "Symbolic icons").
+- **App Icon by style:** a look for the desktop's light style and one for its dark style, each any of the four
+  (on a tile or without, by day or by night), followed as the style changes, as Verso's App Icon does. The night
+  drawings exist (DESIGN.md, "The icon"); the setting chooses one look for both styles today.
 - **The App Icon choice and the Preferences window** not checked with Orca, nor in a Flatpak (where App Icon is
   hidden), nor over a system package's entry (`vox_linux::app_icon` tests it with files only).
 - Accessibility: the window with Orca heard, not only its accessibility tree read (the rows, messages, chips and

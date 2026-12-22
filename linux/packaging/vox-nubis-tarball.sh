@@ -64,7 +64,9 @@ install -D -m 0644 linux/packaging/dev.hviid.VoxNubis.metainfo.xml "$stage/share
 install -D -m 0644 linux/packaging/icons/dev.hviid.VoxNubis.svg "$stage/share/icons/hicolor/scalable/apps/dev.hviid.VoxNubis.svg"
 install -D -m 0644 linux/packaging/icons/dev.hviid.VoxNubis-symbolic.svg \
     "$stage/share/icons/hicolor/symbolic/apps/dev.hviid.VoxNubis-symbolic.svg"
-install -D -m 0644 linux/packaging/icons/dev.hviid.VoxNubis-cloud.svg "$stage/share/vox-nubis/icons/dev.hviid.VoxNubis-cloud.svg"
+for look in cloud night cloud-night; do
+    install -D -m 0644 "linux/packaging/icons/dev.hviid.VoxNubis-$look.svg" "$stage/share/vox-nubis/icons/dev.hviid.VoxNubis-$look.svg"
+done
 # Symbolic icons Adwaita does not ship (or keeps only in its legacy folder), from GNOME's Icon Development Kit (CC0).
 # And the app's own: the read mark's two ticks.
 for icon in paper-plane-symbolic system-users-symbolic web-browser-symbolic vox-read-symbolic; do

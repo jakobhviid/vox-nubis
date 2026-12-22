@@ -8,6 +8,8 @@ same tile on GNOME and the Mac, as Verso's icons are).
 writes:
     dev.hviid.VoxNubis.svg            the app icon, 128 by 128: the cloud on the tile (the default)
     dev.hviid.VoxNubis-cloud.svg      the same cloud without the tile, filling the square, for those who prefer it
+    dev.hviid.VoxNubis-night.svg      the app icon by night, for the desktop's dark style: a charcoal tile
+    dev.hviid.VoxNubis-cloud-night.svg  the cloud by night: deep navy in its blue rim, the waveform light blue
     dev.hviid.VoxNubis-symbolic.svg   the one-colour icon, 16 by 16, for the top bar, notifications and menus
 
 The symbolic icon is one path, the waveform's bars holes in it (`fill-rule="evenodd"`): GTK draws symbolic icons with
@@ -61,34 +63,46 @@ def bars(fill: str) -> str:
     return "\n    ".join(out)
 
 
-def app_icon(tile: bool = True) -> str:
+def app_icon(tile: bool = True, night: bool = False) -> str:
+    """The app icon on a tile (iOS's and Verso's way) or without one (GNOME's way), by day or by night (for the
+    desktop's dark style). By night the tile is charcoal and the cloud stays blue, as an iOS dark icon keeps its colour;
+    without a tile the cloud itself goes dark, deep navy inside its blue rim, its waveform in light blue."""
     # Without the tile the cloud is scaled up round its middle to fill the square, as GNOME's own icons do.
     fill = "" if tile else ' transform="translate(64 64) scale(1.13) translate(-65 -62.5)"'
+    tile_top, tile_bottom, tile_line, tile_line_opacity = ("#3a3a3f", "#222225", "#ffffff", "0.12") if night else ("#fbfbfa", "#eceae8", "#ffffff", "0.8")
     tile_shapes = (
-        '''<rect x="6" y="6" width="116" height="116" rx="26" fill="url(#tile)" filter="url(#tile-shadow)"/>
-  <rect x="6.5" y="6.5" width="115" height="115" rx="25.5" fill="none" stroke="#ffffff" stroke-opacity="0.8"/>'''
+        f'''<rect x="6" y="6" width="116" height="116" rx="26" fill="url(#tile)" filter="url(#tile-shadow)"/>
+  <rect x="6.5" y="6.5" width="115" height="115" rx="25.5" fill="none" stroke="{tile_line}" stroke-opacity="{tile_line_opacity}"/>'''
         if tile
         else ""
     )
+    dark_cloud = night and not tile
+    body = ("#22324d", "#16213a", "#0c1426") if dark_cloud else ("#16aaf8", "#0d5fd8", "#0a2fa0")
+    waveform = "url(#wave)" if dark_cloud else "#ffffff"
+    shadow = ("#000000", "0.45") if night else ("#0b2a6e", "0.25")
     # One gradient for the whole cloud (user space, so the lobes do not each get their own), drawn twice: a lighter
     # rim, then the body shrunk inside it, as the drafts have.
     return f'''<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
   <defs>
     <linearGradient id="tile" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#fbfbfa"/>
-      <stop offset="1" stop-color="#eceae8"/>
+      <stop offset="0" stop-color="{tile_top}"/>
+      <stop offset="1" stop-color="{tile_bottom}"/>
     </linearGradient>
     <linearGradient id="rim" gradientUnits="userSpaceOnUse" x1="40" y1="16" x2="80" y2="108">
       <stop offset="0" stop-color="#38b0f7"/>
       <stop offset="1" stop-color="#1d4fc4"/>
     </linearGradient>
     <linearGradient id="cloud" gradientUnits="userSpaceOnUse" x1="44" y1="18" x2="84" y2="104">
-      <stop offset="0" stop-color="#16aaf8"/>
-      <stop offset="0.5" stop-color="#0d5fd8"/>
-      <stop offset="1" stop-color="#0a2fa0"/>
+      <stop offset="0" stop-color="{body[0]}"/>
+      <stop offset="0.5" stop-color="{body[1]}"/>
+      <stop offset="1" stop-color="{body[2]}"/>
+    </linearGradient>
+    <linearGradient id="wave" gradientUnits="userSpaceOnUse" x1="0" y1="43" x2="0" y2="77">
+      <stop offset="0" stop-color="#8fd6ff"/>
+      <stop offset="1" stop-color="#3aa0f5"/>
     </linearGradient>
     <filter id="shadow" x="-20%" y="-20%" width="140%" height="140%">
-      <feDropShadow dx="0" dy="1.5" stdDeviation="2" flood-color="#0b2a6e" flood-opacity="0.25"/>
+      <feDropShadow dx="0" dy="1.5" stdDeviation="2" flood-color="{shadow[0]}" flood-opacity="{shadow[1]}"/>
     </filter>
     <filter id="inset" x="-10%" y="-10%" width="120%" height="120%">
       <feMorphology in="SourceAlpha" operator="erode" radius="3.2" result="shrunk"/>
@@ -96,7 +110,7 @@ def app_icon(tile: bool = True) -> str:
       <feComposite in="SourceGraphic" in2="soft" operator="in"/>
     </filter>
     <filter id="tile-shadow" x="-10%" y="-10%" width="120%" height="125%">
-      <feDropShadow dx="0" dy="2" stdDeviation="1.6" flood-color="#000000" flood-opacity="0.22"/>
+      <feDropShadow dx="0" dy="2" stdDeviation="1.6" flood-color="#000000" flood-opacity="{"0.4" if night else "0.22"}"/>
     </filter>
   </defs>
   {tile_shapes}
@@ -107,7 +121,7 @@ def app_icon(tile: bool = True) -> str:
     <g filter="url(#inset)">
       {cloud_shapes("url(#cloud)")}
     </g>
-    {bars("#ffffff")}
+    {bars(waveform)}
   </g>
 </svg>
 '''
@@ -158,6 +172,8 @@ def main() -> None:
     out.mkdir(parents=True, exist_ok=True)
     (out / "dev.hviid.VoxNubis.svg").write_text(app_icon())
     (out / "dev.hviid.VoxNubis-cloud.svg").write_text(app_icon(tile=False))
+    (out / "dev.hviid.VoxNubis-night.svg").write_text(app_icon(night=True))
+    (out / "dev.hviid.VoxNubis-cloud-night.svg").write_text(app_icon(tile=False, night=True))
     (out / "dev.hviid.VoxNubis-symbolic.svg").write_text(symbolic_icon())
     print(f"wrote the icons into {out}")
 

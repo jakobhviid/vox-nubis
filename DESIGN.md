@@ -29,7 +29,10 @@ thin bars blurred into a grey band at 32 pixels and could not be cut out of a 16
 - `dev.hviid.VoxNubis-cloud.svg`: the same cloud without the tile, filling the square, for people who prefer
   GNOME's tile-less icons. Preferences, Appearance, App Icon chooses between the two on Linux, outside the Flatpak
   ("Sign-in and preferences"): for the dash, the window switcher, the app grid, About and the sign-in page.
-  One choice for both styles, as neither has a dark version and both read on a light and a dark background.
+- `dev.hviid.VoxNubis-night.svg` and `dev.hviid.VoxNubis-cloud-night.svg`: each by night, for the desktop's dark
+  style. On the tile, the tile goes charcoal and the cloud stays blue, as an iOS dark icon keeps its colour; without
+  the tile, the cloud itself goes deep navy inside its blue rim, its waveform light blue. Still to do: App Icon
+  choosing a look for the light style and one for the dark style, as Verso's does (ROADMAP.md).
 - `dev.hviid.VoxNubis-symbolic.svg`: the cloud in one colour with the waveform cut out of it, for the top bar,
   notifications, menus and the empty conversation view.
 
