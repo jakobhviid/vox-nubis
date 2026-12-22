@@ -429,7 +429,9 @@ Ctrl+minus and Ctrl+0 zoom in, out and to fit.
 A window of its own, so the chat stays usable beside it: a stage of tiles, one per participant (their video, or their
 picture with a ring that lights while they speak; their display name, a muted microphone and a raised hand in an
 `.osd` pill at the tile's foot, readable on a bright picture; a raised hand has its number beside it, in the order
-the hands went up, as Teams numbers them), and a bar of controls at the foot: microphone, camera,
+the hands went up, as Teams numbers them; when someone else raises a hand a toast says so, "Bob raised a hand",
+as Talk's clients do, and hands raised within a few seconds of each other share one, "Bob and Carol raised their
+hands"; not for one's own), and a bar of controls at the foot: microphone, camera,
 share screen, raise hand (a symbolic hand, as on the tiles), reactions, live transcription (where the server has it),
 and Leave Call, solid red as GNOME Calls has it. Reactions are a popover of the server's emoji, six to a line; one
 sent or received floats up from the stage's lower left, large, with who sent it in a small `.osd` pill under it,

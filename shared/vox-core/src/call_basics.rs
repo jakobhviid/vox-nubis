@@ -9,6 +9,8 @@
 //!   muting, not for a cough, and not again for a while after it went by itself or was dismissed.
 //! - **Raised hands in order** ([`RaisedHands`]): by when each was raised, as the raiser's own clock told it (Talk's
 //!   `raiseHand` carries it), else when this client first saw it.
+//! - **A raised hand said** ([`HandToast`]): "Alice raised a hand" when someone else raises one, never for one's own
+//!   or for hands that were up before joining; hands raised close together share one toast.
 //! - **Push to talk** ([`PushToTalk`]): a held key unmutes, and letting go mutes again.
 //! - **Sharing** ([`Shared::title`]): what the call says while this client shares.
 //!
@@ -219,6 +221,71 @@ pub fn hand_tooltip(position: usize, count: usize) -> String {
     if count <= 1 { "Hand raised".to_string() } else { format!("Hand {position} of {count}") }
 }
 
+/// How long after a hand is said another one joins its toast rather than making one of its own.
+pub const HAND_TOAST_GATHERS_MS: i64 = 5_000;
+
+/// A short toast when others raise their hands: "Alice raised a hand", "Alice and Bob raised their hands". Not for
+/// one's own (the app leaves it out of what it gives), and not for the hands that were up when this client joined:
+/// the first participants it hears of are taken as they are, and a hand whose raiser's clock says it went up before
+/// the join is not said either. Hands raised within [`HAND_TOAST_GATHERS_MS`] of the last one said are said together,
+/// in one toast that grows, so several hands going up at once are one toast, not a flood. A hand lowered and raised
+/// again is said again.
+#[derive(Clone, Debug)]
+pub struct HandToast {
+    joined_ms: i64,
+    /// The hands up when last told, by key; `None` until the first participants.
+    up: Option<Vec<String>>,
+    /// The names in the toast now, and when the last of them was said.
+    said: Vec<String>,
+    said_at: Option<i64>,
+}
+
+impl HandToast {
+    /// `joined_ms`: when this client joined the call, on the same clock as the raisers' times.
+    pub fn new(joined_ms: i64) -> Self {
+        Self { joined_ms, up: None, said: Vec::new(), said_at: None }
+    }
+
+    /// The others' hands up now (key, name, when raised as told), as each update of the participants tells them.
+    /// Answers the toast's words when a hand went up since the last update: a new toast, or the one showing grown
+    /// (the app shows it again or changes its title while it shows).
+    pub fn update(&mut self, raised: &[(&str, &str, Option<i64>)], now_ms: i64) -> Option<String> {
+        let keys: Vec<String> = raised.iter().map(|(key, ..)| key.to_string()).collect();
+        let before = self.up.replace(keys)?;
+        let new: Vec<String> = raised
+            .iter()
+            .filter(|(key, ..)| !before.iter().any(|known| known == key))
+            .filter(|(.., at)| at.is_none_or(|at| at <= 0 || at >= self.joined_ms))
+            .map(|(_, name, _)| name.to_string())
+            .collect();
+        if new.is_empty() {
+            return None;
+        }
+        if self.said_at.is_none_or(|at| now_ms - at > HAND_TOAST_GATHERS_MS) {
+            self.said.clear();
+        }
+        for name in new {
+            if !self.said.contains(&name) {
+                self.said.push(name);
+            }
+        }
+        self.said_at = Some(now_ms);
+        Some(hands_raised(&self.said))
+    }
+}
+
+/// "Alice raised a hand", "Alice and Bob raised their hands", "Alice, Bob and Carol raised their hands", "Alice and
+/// 3 others raised their hands".
+pub fn hands_raised(names: &[String]) -> String {
+    match names {
+        [] => String::new(),
+        [one] => format!("{one} raised a hand"),
+        [one, two] => format!("{one} and {two} raised their hands"),
+        [one, two, three] => format!("{one}, {two} and {three} raised their hands"),
+        [one, rest @ ..] => format!("{one} and {} others raised their hands", rest.len()),
+    }
+}
+
 /// Push to talk: while a key is held in the call's window, a muted microphone is on, and letting go (or the window
 /// losing the focus) mutes it again. A key held while the microphone is on does nothing, and the key repeating
 /// while held is one press.
@@ -413,5 +480,39 @@ mod tests {
         assert_eq!(Shared::Window(Some("Keynote".into())).title(), "Sharing Keynote");
         assert_eq!(Shared::Window(None).title(), "Sharing a Window");
         assert_eq!(Shared::Window(Some(" ".into())).title(), "Sharing a Window");
+    }
+
+    #[test]
+    fn a_raised_hand_is_said_once_and_hands_together_share_a_toast() {
+        let mut toast = HandToast::new(1_000);
+        assert_eq!(toast.update(&[("s1", "Alice", Some(500))], 2_000), None, "up before joining: the first update is taken as it is");
+        assert_eq!(toast.update(&[("s1", "Alice", Some(500))], 3_000), None);
+        assert_eq!(toast.update(&[("s1", "Alice", Some(500)), ("s2", "Bob", Some(3_500))], 4_000).as_deref(), Some("Bob raised a hand"));
+        assert_eq!(
+            toast.update(&[("s1", "Alice", Some(500)), ("s2", "Bob", Some(3_500)), ("s3", "Carol", None)], 5_000).as_deref(),
+            Some("Bob and Carol raised their hands"),
+            "within a few seconds: the toast grows"
+        );
+        assert_eq!(toast.update(&[("s1", "Alice", Some(500)), ("s3", "Carol", None)], 6_000), None, "a hand lowered says nothing");
+        assert_eq!(
+            toast.update(&[("s1", "Alice", Some(500)), ("s3", "Carol", None), ("s2", "Bob", Some(30_000))], 30_000).as_deref(),
+            Some("Bob raised a hand"),
+            "raised again, later: a toast of its own"
+        );
+    }
+
+    #[test]
+    fn a_hand_told_as_raised_before_the_join_is_not_said() {
+        let mut toast = HandToast::new(10_000);
+        assert_eq!(toast.update(&[], 10_500), None);
+        assert_eq!(toast.update(&[("s1", "Alice", Some(9_000))], 11_000), None, "a late participants update of an old hand");
+        assert_eq!(toast.update(&[("s1", "Alice", Some(9_000)), ("s2", "Bob", Some(0))], 12_000).as_deref(), Some("Bob raised a hand"));
+    }
+
+    #[test]
+    fn many_hands_are_counted() {
+        let names: Vec<String> = ["Alice", "Bob", "Carol", "Dave"].iter().map(|name| name.to_string()).collect();
+        assert_eq!(hands_raised(&names[..3]), "Alice, Bob and Carol raised their hands");
+        assert_eq!(hands_raised(&names), "Alice and 3 others raised their hands");
     }
 }

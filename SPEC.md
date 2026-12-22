@@ -320,7 +320,10 @@ DESIGN.md, "The GNOME interface", has the look; this is the behaviour.
   shown (another page, hidden, a share in its own window aside) asks for no video, and for its layer again once
   shown. A shared screen is shown whole, not cut to its tile. A raised hand shows a hand on
   the tile and in the conversation details' participants, with its place in the order the hands went up (1, 2, 3;
-  by the time Talk's signaling gives, else the order this client saw them; lowered, the others move up). While
+  by the time Talk's signaling gives, else the order this client saw them; lowered, the others move up). When
+  someone else raises a hand, a toast says "Bob raised a hand" for four seconds; hands raised within five seconds
+  of the last one said join it ("Bob and Carol raised their hands", "Bob and 3 others raised their hands"). Not for
+  one's own hand, nor for hands Talk says went up before this client joined. While
   muted, speech heard by the microphone for two seconds (not within three seconds of muting) shows the toast "You
   are muted" with Unmute; it goes four seconds after the speech, comes at most once a minute, and not for five
   minutes once closed. Holding Space in the call's window unmutes until it is let go or the window loses the focus

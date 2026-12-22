@@ -936,6 +936,10 @@ Two crates, as Verso splits its own: `vox-linux` holds what Linux needs without 
     `Date.now()`); `vox-call` keeps the first one while the hand stays up (Talk's clients send it again to latecomers)
     and the order is by it, else by when this client saw the hand. Clocks that differ between machines can swap two
     hands raised within the same second; the order seen would be no better.
+  - **A toast for a raised hand** (`HandToast`): it compares each update of the others' raised hands with the
+    last, so a hand already up when the call's first participants arrive, or one Talk sends again to latecomers, is
+    not said; one whose `timestamp` is before this client joined is not said either. Hands within 5 s of the last one
+    said grow the toast showing (its title changed) rather than stack toasts, as a room raising hands together would.
   - **Push to talk** (`PushToTalk`): Space held unmutes only what was muted, and lets go mutes again; a key up lost
     to another window is covered by letting go when the window loses the focus. Space, as Talk's web client has it:
     not one of the call's other keys, and no text field in the call window takes it. Its key controller runs in the

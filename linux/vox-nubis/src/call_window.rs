@@ -37,7 +37,7 @@ use std::time::Duration;
 use vox_call::audio::Processing;
 use vox_call::call::{Call, CallEvent, CallOptions, Participant, Receive};
 use vox_call::controller::PeerKey;
-use vox_core::call_basics::{self, MutedNotice, PushToTalk, RaisedHands};
+use vox_core::call_basics::{self, HandToast, MutedNotice, PushToTalk, RaisedHands};
 use vox_core::call_layout::{self, Arrangement, LayoutChoice, LayoutState, StripPlacement, StripSide, TileKind};
 use vox_core::calls::Generation;
 use vox_core::talk_api::conversations::Conversation;
@@ -253,6 +253,9 @@ pub struct CallWindow {
     hiding_toast: std::cell::Cell<bool>,
     /// The raised hands in the order raised: the others' by session, one's own as [`OWN`].
     hands: RefCell<RaisedHands>,
+    /// "Alice raised a hand" (`HandToast`), and the toast saying it while it shows.
+    hand_toast: RefCell<HandToast>,
+    hand_toast_shown: RefCell<Option<adw::Toast>>,
     push_to_talk: RefCell<PushToTalk>,
     /// While sharing: the size to go back to, what is shared, and the controls hidden meanwhile with whether each
     /// showed.
@@ -484,6 +487,8 @@ impl CallWindow {
             muted_toast: RefCell::new(None),
             hiding_toast: std::cell::Cell::new(false),
             hands: RefCell::new(RaisedHands::default()),
+            hand_toast: RefCell::new(HandToast::new(epoch_ms())),
+            hand_toast_shown: RefCell::new(None),
             push_to_talk: RefCell::new(PushToTalk::default()),
             shrunk: std::cell::Cell::new(None),
             sharing_label: gtk::Label::builder().css_classes(["heading"]).ellipsize(gtk::pango::EllipsizeMode::End).margin_top(6).visible(false).build(),
@@ -1725,6 +1730,27 @@ impl CallWindow {
         }
     }
 
+    /// Others' hands raised, said in a short toast over the stage; hands raised close together grow the toast that
+    /// shows rather than queue toasts of their own (`HandToast`).
+    fn say_hands(self: &Rc<Self>, words: &str) {
+        if let Some(toast) = self.hand_toast_shown.borrow().as_ref() {
+            toast.set_title(words);
+            return;
+        }
+        let toast = adw::Toast::builder().title(words).timeout(4).build();
+        toast.connect_dismissed(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |toast| {
+                if this.hand_toast_shown.borrow().as_ref() == Some(toast) {
+                    this.hand_toast_shown.borrow_mut().take();
+                }
+            }
+        ));
+        self.toasts.add_toast(toast.clone());
+        *self.hand_toast_shown.borrow_mut() = Some(toast);
+    }
+
     /// The raised hands by Talk session (one's own by the call's own), each with its place and how many are up.
     pub fn hand_positions(&self) -> HashMap<String, (usize, usize)> {
         let hands = self.hands.borrow();
@@ -1743,6 +1769,8 @@ impl CallWindow {
         match event {
             CallEvent::Joined { session_id, .. } => {
                 *self.own_session.borrow_mut() = session_id;
+                // Hands up before this join (or this reconnection) are not said.
+                *self.hand_toast.borrow_mut() = HandToast::new(epoch_ms());
                 self.status.set_label("");
                 self.show_progress();
             }
@@ -2432,6 +2460,17 @@ impl CallWindow {
         // The hands in the order raised: by when each went up, as told, else as seen; one's own is kept here.
         let raised = participants.iter().filter(|participant| participant.state.hand_raised).map(|participant| (participant.session_id.as_str(), participant.state.hand_raised_at));
         let hands_changed = self.hands.borrow_mut().sync(raised, |key| key == OWN, epoch_ms());
+        let own_session = self.own_session.borrow().clone();
+        let names: Vec<(String, String, Option<i64>)> = participants
+            .iter()
+            .filter(|participant| participant.state.hand_raised && participant.session_id != own_session)
+            .map(|participant| (participant.session_id.clone(), self.display_name(participant), participant.state.hand_raised_at))
+            .collect();
+        let others: Vec<(&str, &str, Option<i64>)> = names.iter().map(|(key, name, at)| (key.as_str(), name.as_str(), *at)).collect();
+        let said = self.hand_toast.borrow_mut().update(&others, epoch_ms());
+        if let Some(words) = said {
+            self.say_hands(&words);
+        }
         let mut tiles = self.tiles.borrow_mut();
         let present: Vec<String> = participants.iter().map(|participant| participant.session_id.clone()).collect();
         let gone: Vec<String> = tiles.keys().filter(|key| !present.contains(&key.trim_start_matches("screen:").to_string())).cloned().collect();
