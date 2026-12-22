@@ -2162,13 +2162,14 @@ impl ReadMark {
 fn empty_content() -> gtk::Widget {
     // The app's own mark, and the way to begin, rather than a generic picture.
     let new = gtk::Button::builder().label("New Conversation").action_name("app.new-conversation").halign(gtk::Align::Center).css_classes(["pill", "suggested-action"]).build();
-    adw::StatusPage::builder()
+    let page = adw::StatusPage::builder()
         .icon_name("dev.hviid.VoxNubis-symbolic")
         .title("No Conversation Open")
         .description("Choose one from the list, or start a new one.")
         .child(&new)
-        .build()
-        .upcast()
+        .build();
+    // Its own header bar, as a conversation has: the window's minimize, maximize and close buttons are in it.
+    with_bare_header(&page)
 }
 
 /// The app's own styles: unread badges, mentions, message bubbles.
