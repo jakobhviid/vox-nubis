@@ -160,6 +160,11 @@ DESIGN.md, "The GNOME interface", has the look; this is the behaviour.
   most 40 MB) the server has no preview of (Nextcloud previews HEIC only with an Imagick that reads HEIF) is fetched
   into the cache and decoded on the computer, in the timeline, the picture viewer and Shared Items, where the
   system decodes HEIC (ARCHITECTURE.md, "Pictures in HEIF"); elsewhere it is a file card that opens in the browser.
+- **Voice messages** (an MP3 or WAV recording posted as a voice message) play in the timeline: Play and Pause, a
+  progress bar that seeks where it is clicked, and the length, then where it is. The recording is fetched into the
+  cache when its row is first built, for its length, and played from there through GStreamer, on the speakers the
+  system chose (`VOX_NUBIS_SPEAKER`, as in a call, for tests). One plays at a time in a conversation; at its end it
+  is ready to play again from the start. Recording one is not built (ROADMAP.md).
 - **The newest pinned message** shows as a banner above the timeline, with Hide (for this account only).
 - **Typing:** while a conversation is open, the window holds a signaling session in it (a Nextcloud session of its
   own) and shows who is typing ("Bob is typing…", cleared after 15 seconds without word) in a line at the

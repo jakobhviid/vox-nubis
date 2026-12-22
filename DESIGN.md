@@ -173,7 +173,9 @@ half-screen window), the split view collapses to one page at a time, with the ba
   lines where they do not fit (one's own with an accent outline; click toggles), each named for a screen reader
   ("Thumbs up, 2, including you"). A chip's tooltip says who reacted ("You, Bob and Carol reacted with 👍"; ten
   names, then "and 3 others"), and a long press shows the same in a popover, for touch, where there is no hover and a
-  click toggles. System messages are one quiet centred line; three or more in a row (a call's
+  click toggles. A voice message is a player rather than a file card: a round Play button in the accent colour
+  (Pause while it plays), a progress bar (a click on it goes there), and its length, then where it is while it plays
+  ("0:03 / 0:07"), on a faint panel. One plays at a time in a conversation. System messages are one quiet centred line; three or more in a row (a call's
   joins and leaves, people added) fold into one, the most telling of them (how a call ended, else the newest) with
   "N more", which shows the rest in place. Opened with unread messages, the timeline has a "New Messages" line in the
   accent colour before the first one someone else wrote, and opens with it at the top of the view, the unread

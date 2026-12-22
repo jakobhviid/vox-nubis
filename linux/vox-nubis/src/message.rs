@@ -10,6 +10,7 @@ use gtk::{gdk, gio, glib};
 use std::cell::RefCell;
 use std::hash::{Hash, Hasher};
 use std::rc::Rc;
+use std::time::Duration;
 use vox_core::links::{preview_links, PreviewState};
 use vox_core::talk_api::chat::{Message, Parent};
 use vox_core::talk_api::references::LinkPreview;
@@ -1064,8 +1065,13 @@ fn message_row(view: &Rc<ConversationView>, message: &Message, grouped: bool, ow
         text_label = label.clone();
         let files = message.files();
         let media_only = label.is_none() && files.len() == 1 && crate::heif::shows_as_picture(&files[0]);
+        let voice = message.message_type == vox_core::talk_api::chat::MessageType::VoiceMessage;
         for file in files {
-            bubble.append(&file_card(view, message.id, &file));
+            if voice && file.mimetype.starts_with("audio/") {
+                bubble.append(&voice_player(view, &file));
+            } else {
+                bubble.append(&file_card(view, message.id, &file));
+            }
         }
         if let Some(poll_id) = message.poll_id() {
             bubble.append(&poll_card(view, message, poll_id));
@@ -1479,6 +1485,217 @@ fn file_card(view: &Rc<ConversationView>, message_id: i64, file: &FileRef) -> gt
     drag_file(view, &card, file);
     card.set_cursor_from_name(Some("pointer"));
     card.upcast()
+}
+
+/// The voice message playing or paused in a conversation (one at a time), with the row's controls it moves.
+pub struct VoicePlaying {
+    file_id: String,
+    playback: vox_linux::playback::Playback,
+    button: glib::WeakRef<gtk::Button>,
+    bar: glib::WeakRef<gtk::ProgressBar>,
+    time: glib::WeakRef<gtk::Label>,
+    ticking: Option<glib::SourceId>,
+}
+
+impl Drop for VoicePlaying {
+    fn drop(&mut self) {
+        if let Some(ticking) = self.ticking.take() {
+            ticking.remove();
+        }
+        // Its row shows it stopped, where the row is still there.
+        if let (Some(button), Some(bar)) = (self.button.upgrade(), self.bar.upgrade()) {
+            show_voice_paused(&button, false);
+            bar.set_fraction(0.0);
+        }
+    }
+}
+
+/// "0:07", "1:02:03".
+fn clock(duration: Duration) -> String {
+    let seconds = duration.as_secs();
+    if seconds >= 3600 { format!("{}:{:02}:{:02}", seconds / 3600, seconds / 60 % 60, seconds % 60) } else { format!("{}:{:02}", seconds / 60, seconds % 60) }
+}
+
+fn show_voice_paused(button: &gtk::Button, playing: bool) {
+    button.set_icon_name(if playing { "media-playback-pause-symbolic" } else { "media-playback-start-symbolic" });
+    let name = if playing { "Pause" } else { "Play" };
+    button.set_tooltip_text(Some(name));
+    button.update_property(&[gtk::accessible::Property::Label(name)]);
+}
+
+/// A voice message as a player (DESIGN.md, "The timeline"): Play and Pause, a progress bar (a click goes there), and
+/// its length, then where it is while it plays. The recording is fetched when its row first shows, for its length,
+/// and played from the cache; one plays at a time in a conversation.
+fn voice_player(view: &Rc<ConversationView>, file: &FileRef) -> gtk::Widget {
+    let player = gtk::Box::builder().spacing(10).css_classes(["voice-player"]).halign(gtk::Align::Start).build();
+    let button = gtk::Button::builder().css_classes(["circular", "suggested-action"]).valign(gtk::Align::Center).build();
+    show_voice_paused(&button, false);
+    let bar = gtk::ProgressBar::builder().hexpand(true).valign(gtk::Align::Center).width_request(160).build();
+    let time = gtk::Label::builder().css_classes(["numeric", "dim-label", "caption"]).width_chars(4).xalign(1.0).build();
+    player.append(&button);
+    player.append(&bar);
+    player.append(&time);
+    player.update_property(&[gtk::accessible::Property::Label("Voice message")]);
+    drag_file(view, &player, file);
+    let id = file.id.clone();
+    // Playing or paused here before the row was made again (a reaction): it takes over the new row's controls.
+    if let Some(now) = view.voice_playing.borrow_mut().as_mut().filter(|now| now.file_id == id) {
+        let progress = now.playback.progress();
+        show_voice_paused(&button, now.ticking.is_some());
+        show_voice_progress(&bar, &time, progress.position, progress.duration);
+        now.button = button.downgrade();
+        now.bar = bar.downgrade();
+        now.time = time.downgrade();
+    } else if let Some(length) = view.voice_lengths.borrow().get(&id) {
+        time.set_label(&clock(*length));
+    } else {
+        // Its length: the recording fetched now, as its row shows.
+        let (client, user, folder, file) = (view.session.client.clone(), view.own_user().to_string(), view.store.dragged_folder(), file.clone());
+        tasks::run(
+            async move {
+                let path = fetch_to_cache(client, user, file, folder).await.ok()?;
+                tokio::task::spawn_blocking(move || vox_linux::playback::Playback::duration_of(&path)).await.ok().flatten()
+            },
+            glib::clone!(
+                #[weak]
+                view,
+                #[weak]
+                time,
+                #[to_owned]
+                id,
+                move |length: Option<Duration>| {
+                    if let Some(length) = length {
+                        view.voice_lengths.borrow_mut().insert(id, length);
+                        if time.label().is_empty() {
+                            time.set_label(&clock(length));
+                        }
+                    }
+                }
+            ),
+        );
+    }
+    let shown = file.clone();
+    button.connect_clicked(glib::clone!(
+        #[weak]
+        view,
+        #[weak]
+        bar,
+        #[weak]
+        time,
+        move |button| toggle_voice(&view, &shown, button, &bar, &time)
+    ));
+    let seek = gtk::GestureClick::new();
+    seek.connect_released(glib::clone!(
+        #[weak]
+        view,
+        #[to_owned]
+        id,
+        move |gesture, _, x, _| {
+            let Some(bar) = gesture.widget() else { return };
+            let playing = view.voice_playing.borrow();
+            let Some(now) = playing.as_ref().filter(|now| now.file_id == id) else { return };
+            if let Some(duration) = now.playback.progress().duration {
+                let share = (x / f64::from(bar.width().max(1))).clamp(0.0, 1.0);
+                let target = duration.mul_f64(share);
+                // Shown at once, also while paused, when nothing ticks.
+                if now.playback.seek(target).is_ok() {
+                    if let (Some(bar), Some(time)) = (now.bar.upgrade(), now.time.upgrade()) {
+                        show_voice_progress(&bar, &time, target, Some(duration));
+                    }
+                }
+            }
+        }
+    ));
+    bar.add_controller(seek);
+    player.upcast()
+}
+
+fn show_voice_progress(bar: &gtk::ProgressBar, time: &gtk::Label, position: Duration, duration: Option<Duration>) {
+    match duration {
+        Some(duration) if !duration.is_zero() => {
+            bar.set_fraction((position.as_secs_f64() / duration.as_secs_f64()).clamp(0.0, 1.0));
+            time.set_label(&format!("{} / {}", clock(position), clock(duration)));
+        }
+        _ => time.set_label(&clock(position)),
+    }
+}
+
+/// Play or Pause on a voice message: the one playing pauses; another one stops it and starts, once fetched.
+fn toggle_voice(view: &Rc<ConversationView>, file: &FileRef, button: &gtk::Button, bar: &gtk::ProgressBar, time: &gtk::Label) {
+    let mut playing = view.voice_playing.borrow_mut();
+    if let Some(now) = playing.as_mut().filter(|now| now.file_id == file.id) {
+        if let Some(ticking) = now.ticking.take() {
+            ticking.remove();
+            let _ = now.playback.pause();
+            show_voice_paused(button, false);
+        } else if now.playback.play().is_ok() {
+            show_voice_paused(button, true);
+            now.ticking = Some(tick_voice(view));
+        }
+        return;
+    }
+    // Another one stops.
+    playing.take();
+    drop(playing);
+    button.set_sensitive(false);
+    let (client, user, folder) = (view.session.client.clone(), view.own_user().to_string(), view.store.dragged_folder());
+    let id = file.id.clone();
+    tasks::run(fetch_to_cache(client, user, file.clone(), folder), glib::clone!(
+        #[weak]
+        view,
+        #[weak]
+        button,
+        #[weak]
+        bar,
+        #[weak]
+        time,
+        move |fetched| {
+            button.set_sensitive(true);
+            let sink = std::env::var("VOX_NUBIS_SPEAKER").ok();
+            let opened = fetched.and_then(|path| vox_linux::playback::Playback::open(&path, sink.as_deref()).map_err(|error| error.to_string()));
+            let playback = match opened {
+                Ok(playback) => playback,
+                Err(error) => return view.toast(&format!("Cannot play the voice message: {error}")),
+            };
+            if let Err(error) = playback.play() {
+                return view.toast(&format!("Cannot play the voice message: {error}"));
+            }
+            show_voice_paused(&button, true);
+            *view.voice_playing.borrow_mut() = Some(VoicePlaying { file_id: id, playback, button: button.downgrade(), bar: bar.downgrade(), time: time.downgrade(), ticking: Some(tick_voice(&view)) });
+        }
+    ));
+}
+
+/// While a voice message plays: its bar and time follow, and at its end it is ready to play again.
+fn tick_voice(view: &Rc<ConversationView>) -> glib::SourceId {
+    glib::timeout_add_local(Duration::from_millis(100), glib::clone!(
+        #[weak]
+        view,
+        #[upgrade_or]
+        glib::ControlFlow::Break,
+        move || {
+            let mut playing = view.voice_playing.borrow_mut();
+            let Some(now) = playing.as_mut() else { return glib::ControlFlow::Break };
+            let progress = now.playback.progress();
+            let (Some(button), Some(bar), Some(time)) = (now.button.upgrade(), now.bar.upgrade(), now.time.upgrade()) else {
+                // Its row is gone: it stops.
+                now.ticking = None;
+                playing.take();
+                return glib::ControlFlow::Break;
+            };
+            if progress.ended {
+                now.ticking = None;
+                show_voice_paused(&button, false);
+                bar.set_fraction(0.0);
+                if let Some(duration) = progress.duration {
+                    time.set_label(&clock(duration));
+                }
+                return glib::ControlFlow::Break;
+            }
+            show_voice_progress(&bar, &time, progress.position, progress.duration);
+            glib::ControlFlow::Continue
+        }
+    ))
 }
 
 /// A link card's width where there is room (narrower where there is not): its picture's, and its text wraps within

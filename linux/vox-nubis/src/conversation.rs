@@ -234,6 +234,9 @@ pub struct ConversationView {
     /// messages being asked about.
     pub who_reacted: RefCell<vox_core::reactions::WhoReacted>,
     pub who_reacted_asking: RefCell<std::collections::HashSet<i64>>,
+    /// Voice messages: how long each is (by file id, once fetched), and the one playing or paused, one at a time.
+    pub voice_lengths: RefCell<HashMap<String, Duration>>,
+    pub voice_playing: RefCell<Option<crate::message::VoicePlaying>>,
     /// The timeline's scroll position when it last moved, and when the person last scrolled, pressed or typed in
     /// it: a move up lets go of the foot only when the person made it, not when rows change size under it.
     scrolled_to: std::cell::Cell<f64>,
@@ -396,6 +399,8 @@ impl ConversationView {
             chip_order: RefCell::new(HashMap::new()),
             who_reacted: RefCell::new(vox_core::reactions::WhoReacted::new()),
             who_reacted_asking: RefCell::new(std::collections::HashSet::new()),
+            voice_lengths: RefCell::new(HashMap::new()),
+            voice_playing: RefCell::new(None),
             scrolled_to: std::cell::Cell::new(0.0),
             handled: std::cell::Cell::new(None),
             unread: std::cell::Cell::new((unread_from, false)),

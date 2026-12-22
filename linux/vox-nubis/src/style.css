@@ -153,6 +153,14 @@ listview > row:focus-within .message-actions,
   padding: 8px;
 }
 
+/* A voice message: Play, its progress and its length, on the file card's panel. */
+.voice-player {
+  border-radius: 12px;
+  background-color: alpha(currentColor, 0.08);
+  padding: 6px 12px 6px 6px;
+  min-width: 260px;
+}
+
 /* A link's card keeps the window's colours, in one's own accent bubble too. */
 .link-card {
   border-radius: 12px;

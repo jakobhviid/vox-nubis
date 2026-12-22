@@ -256,6 +256,11 @@ after 60 s without bytes, never for its total length, so a large file on a slow 
 **Voice messages** are attachments with `messageType` `voice-message` in `talkMetaData`. Talk takes the type only for
 `audio/mpeg` and `audio/wav` files (by name: `.mp3`, `.wav`); anything else is posted as an ordinary file without a
 word (*verified*, on both attachment paths), so the apps record into one of those.
+Linux plays them with GStreamer's `playbin` (`vox_linux::playback`), from the file fetched into the cache: the same
+framework as the call's devices, so no player of its own. MP3 and WAV take GStreamer's good plugins
+(`mpg123audiodec`, `wavparse`), which the GNOME runtime has; a recording it cannot play says so in a toast. The length
+is read from the file (`playbin` paused, its duration asked), since Talk gives none. In a Flatpak nothing new is
+asked: the sound goes out as the call's does.
 
 **Link previews are resolved by the server** (Nextcloud's reference API), never fetched by the app: the person's
 address is not handed to every site a message links to, Nextcloud's own links (a file, a Deck card, a conversation)
