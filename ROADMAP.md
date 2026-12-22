@@ -169,8 +169,7 @@ first stable release.
   left out as unreadable can end the paging one page early.
 - **Calls:** not checked in the VM: the toast after hanging up offline (with or without the HPB), a hand raised in
   the moment before the join completes (a peer joining later is told), the speaker view chosen by itself at seven
-  people or for a shared screen (it was checked switched by hand, with four), and a shared screen's tile going when
-  the sharing stops. The speaker view's main tile fills its space, so a picture of another shape is cropped. A
+  people or for a shared screen (it was checked switched by hand, with four). The speaker view's main tile fills its space, so a picture of another shape is cropped. A
   reaction floats up only with animations on; the lab VM has them off, where it stands still for three seconds.
   In the speaker view, floating reactions start below the main tile, over the strip, rather than over the call.
   With the window focused, a ringing call shows GNOME's notification and the app's own dialog at once: one is enough.
@@ -179,6 +178,31 @@ first stable release.
   could leave out one's own session, or the leave be sent again when the connection returns.
 - **The Flatpak sends no H.264:** its runtime decodes it (FFmpeg's `avdec_h264`, through codecs-extra) but has no
   encoder the probe takes (no OpenH264), so a call there offers H.264 for receiving only.
+
+### Left open from the Talk compatibility round
+
+From `docs/talk-compat.md` (2026-12-22, against Talk Desktop 2.3.7 and Talk's web client 25.0.10). Screenshots are
+in `lab/gnome-vm/evidence/talk-compat/`.
+
+- **Who reacted:** Vox's tooltip on a reaction gives the emoji and the count, no names (53-who-reacted). Talk shows
+  a list of the people.
+- **Threads:** Vox cannot start a thread (Talk Desktop does, from the composer's "+" menu), and a thread's title is
+  not shown in the timeline, only its summary and Reply (62-td-thread-echo).
+- **Voice messages:** one from Talk Desktop shows as a file with no player (96-td-voice-echo), and Vox cannot record
+  one.
+- **Captions:** Vox sends text with a file as a message of its own (SPEC). Talk sends a caption on the file; Vox
+  shows those. A design question whether to send them too.
+- **Raise hand:** Talk shows a toast when someone raises a hand; Vox only a hand on the tile (110, 112).
+- **Delays:** read marks now follow the others, but with the next long poll, 30 to 45 s. Talk Desktop showed Vox's
+  replies about 40 s late. Others' reactions take 6 to 45 s (above, "Timeline").
+- **Own screen share:** Vox shows no preview of what it shares, only the pressed button and GNOME's indicator
+  (178-vox-share-1s). GNOME's portal names Vox "An app", even with the desktop file installed (177-portal).
+- **End for everyone in a one-to-one:** Talk Desktop offers it there, Vox in groups only (SPEC). Design, kept.
+- **"No Conversation Open"** shows an icon that looks like a missing image in the lab VM (170-state, 175-state).
+- **The lab VM** shows Vox's notifications (incoming calls included) only with a desktop file installed in
+  `~/.local/share/applications`; `lab/gnome-vm/` does not install one yet.
+- **Not covered:** the HPB, a larger file from Talk to Vox, Vox's screen to the web client after the fixes, Talk's
+  mobile apps.
 
 ### Drag and drop (GNOME)
 
@@ -295,7 +319,8 @@ Still open:
   interface change (Wi-Fi to cable) or the other side's network changing.
 - Live transcription against a real transcription service: the lab has none, so the switch and the lines are built
   from Talk's API documentation only. Recording was checked with a stand-in recording server.
-- Sharing a screen to Talk's web client (receiving its share was checked in the GNOME VM, with the call layouts).
+- Sharing a screen to Talk's web client: checked to Talk Desktop in a mesh after two fixes (`docs/talk-compat.md`),
+  not yet to the web client in a browser, nor through the HPB.
 - Simulcast layers from the media server (`selectStream`, ARCHITECTURE.md, "Calls"): built, and Janus shows
   subscribers asking for the middle layer in a grid of sixteen, but not traced to Vox Nubis's own requests; pausing a
   tile's video (`update-sdp`) for another page of the grid and resuming it is not checked. Vox Nubis's own publisher
