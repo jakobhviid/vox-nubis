@@ -75,7 +75,17 @@ DESIGN.md, "The GNOME interface", has the look; this is the behaviour.
   filters the list by name. A notification is shown for a conversation whose
   unread count grew (as its notification level allows: always, on mention, or never; one-to-ones always by
   default), unless it is the open one in a focused window; clicking it opens the conversation. A call starting in a
-  conversation rings as a notification with Join, unless this window started it.
+  conversation rings as a notification with Join and Dismiss, unless this window started it or the conversation's
+  calls are off (its details' Calls switch): in a one-to-one titled "Bob is calling", in a group "Call in Design
+  review" with "Bob started a call." (who started it, from the conversation's last message; "A call has started."
+  when that is something else), with the conversation's picture where it is loaded.
+- **An incoming call while Vox Nubis has the focus** (GNOME shows no banner for the app in front) also shows a
+  dialog over the focused window: the caller's picture (in a group, theirs; in a one-to-one, the conversation's),
+  "Bob is calling" or "Bob started a call" with the conversation's name, and Dismiss, Join with Video and Join.
+  Dismiss has the focus, so Enter typed in the composer never joins a call; Dismiss, Escape and the dialog's close
+  button stop that call's ring and withdraw its notification, and leave other calls ringing. It closes by itself
+  when the call stops ringing (joined here, answered or declined elsewhere, ended, rung out). A call still ringing
+  when the window comes to the front shows it then. One dialog at a time.
 - **A conversation** shows its newest messages as last seen at once (up to 100, from `$XDG_CACHE_HOME/vox-nubis`),
   then opens on its newest 60 from the server; scrolling to the top loads the 60 before. What the person sees marks
   it read ("The read marker"); sending in it reads it all. Closing it ends its tasks.
@@ -154,8 +164,11 @@ DESIGN.md, "The GNOME interface", has the look; this is the behaviour.
   can end it. A new poll has a question, two or more options, one or several choices, and results shown as votes
   come or only when it ends.
 - **A call on** in the open conversation that this client is not in makes its call button the suggested one, "Join
-  Call" (the video button joins with the camera on). Without the permission to start a call, the buttons are greyed
-  out until a call is on.
+  Call" (the video button joins with the camera on), and shows the call bar at the top of the conversation: "Call in
+  progress · 3 people" (people, not devices: one on two devices counts once; the count from the call's participants,
+  asked when the bar shows and again with the list's refreshes, at most every 10 seconds) with Join, and Join with
+  Video in its menu. The bar shows exactly while the header offers Join: it goes while joining and in the call.
+  Without the permission to start a call, the buttons are greyed out until a call is on.
 - **The call buttons follow this client's own call at once,** not only the list: while it joins the conversation's
   call or is in it, the audio button brings the call's window forward ("Show Call") and Leave Call takes the video
   button's place; hung up, ended or failed, they go back to Start or Join straight away.
@@ -166,7 +179,17 @@ DESIGN.md, "The GNOME interface", has the look; this is the behaviour.
   the Camera portal is used) the window says "No camera" and sends none. Where the server asks for recording consent,
   the window first asks "This call may be recorded" (Agree and Join, or Cancel, which closes it). The camera can be
   turned on in a call started as audio (the call publishes video, sent only while the camera is on). Muting or
-  turning the camera on or off while joining holds once the call is up.
+  turning the camera on or off while joining holds once the call is up. A camera that cannot start turns its button
+  off and the window says "No camera found"; it can be tried again, or another chosen.
+- **Devices during a call:** the menus beside the microphone's button (Microphone and Speakers) and the camera's
+  (Camera) list the system's devices by name, after System Default, the one in use chosen; the lists are read again
+  each time a menu opens. Choosing one switches to it at once without leaving the call: only that device's capture
+  or playback starts again (a moment's gap in that direction), and the camera, scaled to the size sent whatever its
+  own, starts again only while it is on. The choice is Preferences' own setting, so it holds for the next call.
+- **End Call for Everyone…** (moderators of a group or public conversation, in the menu beside Leave Call, once in
+  the call) asks first ("End the Call for Everyone?", Cancel or End Call), then ends the call for all: this client is
+  out of the call at once, as hanging up is, and Talk is asked over the call's own session, within 8 seconds. Refused
+  or unanswered, a toast says the call goes on for the others, and this client's leave goes on as any other.
 - **Hanging up** (Leave Call in the call window or the header, closing the window or Ctrl+W, while joining too, and
   Quit) takes effect here at once: the media stops and the window closes, then the server is told, within 8 seconds
   (on Quit, 1.5). A leave the server did not confirm says so ("The server has not heard that you left the call") and
@@ -183,9 +206,14 @@ DESIGN.md, "The GNOME interface", has the look; this is the behaviour.
   (a device that is gone falls back to the default); read status and typing privacy, where the server has
   `chat-read-status` and `typing-privacy`, each changing Talk's user setting (`read_status_privacy`,
   `typing_privacy`) at once, put back with a toast if the server refuses.
-- **In a call,** each participant has a tile (their camera, or their avatar while their camera is off), lit while
-  they speak (as they tell it), with a muted microphone while theirs is off; a screen share gets a tile of its own
-  beside them. The header says "Recording" while the call is recorded ("Recording Soon" while it starts, "Recording
+- **In a call,** each participant has a tile (their camera, or their picture while their camera is off), lit while
+  they speak (as they tell it), named by their display name from the conversation's participants (never their
+  login; the name they tell until those come), with a muted microphone while theirs is off, in a pill at the tile's
+  foot; a screen share gets a tile of its own beside them. While nobody else is in the call, the window shows the
+  conversation's picture and "Waiting for others to join"; with at most one other, one's own tile is small in the
+  lower right corner (240 by 135 pixels; 160 by 90 below 600 wide, 320 by 180 from 1280), whatever the camera's size; with more,
+  everyone is in the grid, one's own first, one to a line in a narrow window. The tooltips of Mute, the camera and
+  Raise Hand say what pressing does now (Unmute, Turn Camera On, Lower Hand). The header says "Recording" while the call is recorded ("Recording Soon" while it starts, "Recording
   Failed"), and the window says "Reconnecting…" while the HPB connection is taken up again. Where the server has live
   transcription, Live Transcription turns it on for oneself and shows its latest line above the controls. Share Screen asks GNOME which screen or window to share (the ScreenCast
   portal's own chooser) and sends it scaled to 1280x720; pressing it again, or leaving, stops it.
@@ -423,7 +451,7 @@ timeline has not.
 - One sound for however many conversations alert at once.
 - A conversation marked important sounds through do not disturb too, unless sounds are off (Never).
 - A call rings while its notification shows, until the person joins it here, dismisses it, or it ends; at most 45
-  seconds. Where the server has `call-notification-state-api`, the app asks every 5 seconds whether it should still
+  seconds. With its sound off it rings silently, ending the same way (its dialog goes with it). Where the server has `call-notification-state-api`, the app asks every 5 seconds whether it should still
   ring: answered on another device, it stops; ended before anyone answered, it stops and the notification becomes
   "Missed call in ...". A call the list shows ended while it rang is a missed call too.
 

@@ -15,6 +15,13 @@
 //! refresh of the conversation list for as long as that conversation still has a call.
 //!
 //! Pure: the apps feed it what happened and ask it what to show.
+//!
+//! Beside it, what the apps say about calls others are in: an incoming call's words ([`announce`]), the call bar's
+//! count of people ([`people_in_call`], [`call_bar_text`]), and who may end a call for everyone
+//! ([`can_end_for_everyone`]).
+
+use talk_api::chat::ActorType;
+use talk_api::conversations::{Conversation, ConversationType};
 
 /// A call of this client's, told apart from the ones before and after it.
 pub type Generation = u64;
@@ -283,9 +290,127 @@ impl CallControls {
     }
 }
 
+/// How an incoming call is announced: in the notification and in the window's own dialog.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Announcement {
+    /// Who started it, where the conversation's last message says (its `call_started` message): their user id, if
+    /// they are a user of the server (for their picture), and their name.
+    pub caller: Option<(Option<String>, String)>,
+    /// The dialog's heading and the notification's title in a one-to-one: "Bob is calling"; in a group, "Bob
+    /// started a call", or "A call has started" when nobody is named.
+    pub heading: String,
+    /// The group conversation it is in; none in a one-to-one, where the caller is the conversation.
+    pub conversation: Option<String>,
+}
+
+impl Announcement {
+    /// The notification's title: who is calling in a one-to-one, the conversation in a group.
+    pub fn notification_title(&self) -> String {
+        match &self.conversation {
+            Some(name) => format!("Call in {name}"),
+            None => self.heading.clone(),
+        }
+    }
+
+    /// The notification's body: in a group, who started it.
+    pub fn notification_body(&self) -> Option<String> {
+        self.conversation.as_ref().map(|_| format!("{}.", self.heading))
+    }
+}
+
+/// How a call starting in `conversation` is announced.
+pub fn announce(conversation: &Conversation) -> Announcement {
+    let caller = conversation
+        .last_message
+        .as_ref()
+        .filter(|message| message.system_message == "call_started" && !message.actor_display_name.is_empty())
+        .map(|message| ((message.actor_type == ActorType::Users).then(|| message.actor_id.clone()), message.actor_display_name.clone()));
+    if matches!(conversation.kind, ConversationType::OneToOne | ConversationType::FormerOneToOne) {
+        return Announcement { caller, heading: format!("{} is calling", conversation.display_name), conversation: None };
+    }
+    let heading = match &caller {
+        Some((_, name)) => format!("{name} started a call"),
+        None => "A call has started".to_string(),
+    };
+    Announcement { caller, heading, conversation: Some(conversation.display_name.clone()) }
+}
+
+/// How many people are in a call, from its sessions' actors (`actor_type`, `actor_id`): one person on two devices
+/// counts once.
+pub fn people_in_call<'a>(actors: impl IntoIterator<Item = (&'a str, &'a str)>) -> usize {
+    actors.into_iter().collect::<std::collections::HashSet<_>>().len()
+}
+
+/// What the call bar says of a call the person is not in: "Call in progress", with how many are in it once known.
+pub fn call_bar_text(people: Option<usize>) -> String {
+    match people {
+        None | Some(0) => "Call in progress".to_string(),
+        Some(1) => "Call in progress · 1 person".to_string(),
+        Some(count) => format!("Call in progress · {count} people"),
+    }
+}
+
+/// Whether the account may end the conversation's call for everyone: a moderator, in a group or public
+/// conversation (in a one-to-one both are owners, and leaving is what ending would be).
+pub fn can_end_for_everyone(conversation: &Conversation) -> bool {
+    conversation.participant_type.is_moderator() && matches!(conversation.kind, ConversationType::Group | ConversationType::Public)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn conversation(kind: u8, participant_type: u8, last_message: serde_json::Value) -> Conversation {
+        serde_json::from_value(serde_json::json!({
+            "id": 1, "token": "t", "type": kind, "displayName": "Design review", "participantType": participant_type,
+            "lastActivity": 1, "lastMessage": last_message
+        }))
+        .unwrap()
+    }
+
+    fn message(system: &str) -> serde_json::Value {
+        serde_json::json!({
+            "id": 5, "token": "t", "actorType": "users", "actorId": "bob", "actorDisplayName": "Bob", "timestamp": 1,
+            "message": "{actor} started a call", "messageParameters": {}, "systemMessage": system, "messageType": "system"
+        })
+    }
+
+    #[test]
+    fn an_incoming_call_names_its_caller() {
+        let group = announce(&conversation(2, 3, message("call_started")));
+        assert_eq!(group.caller, Some((Some("bob".to_string()), "Bob".to_string())));
+        assert_eq!(group.heading, "Bob started a call");
+        assert_eq!(group.notification_title(), "Call in Design review");
+        assert_eq!(group.notification_body().as_deref(), Some("Bob started a call."));
+        // The last message is something else: nobody is named.
+        let unnamed = announce(&conversation(3, 3, message("user_added")));
+        assert_eq!(unnamed.caller, None);
+        assert_eq!(unnamed.heading, "A call has started");
+        assert_eq!(unnamed.conversation.as_deref(), Some("Design review"));
+        // A one-to-one is the caller.
+        let direct = announce(&conversation(1, 1, message("call_started")));
+        assert_eq!(direct.notification_title(), "Design review is calling");
+        assert_eq!(direct.notification_body(), None);
+        assert_eq!(direct.conversation, None);
+    }
+
+    #[test]
+    fn the_call_bar_counts_people_not_sessions() {
+        let actors = [("users", "bob"), ("users", "bob"), ("users", "carol"), ("guests", "bob")];
+        assert_eq!(people_in_call(actors), 3);
+        assert_eq!(call_bar_text(None), "Call in progress");
+        assert_eq!(call_bar_text(Some(1)), "Call in progress · 1 person");
+        assert_eq!(call_bar_text(Some(3)), "Call in progress · 3 people");
+    }
+
+    #[test]
+    fn only_moderators_of_groups_end_a_call_for_everyone() {
+        let none = serde_json::Value::Null;
+        assert!(can_end_for_everyone(&conversation(2, 1, none.clone())));
+        assert!(can_end_for_everyone(&conversation(3, 2, none.clone())));
+        assert!(!can_end_for_everyone(&conversation(2, 3, none.clone())));
+        assert!(!can_end_for_everyone(&conversation(1, 1, none)));
+    }
 
     fn begin(controls: &mut CallControls, token: &str) -> Generation {
         match controls.start(token, false) {

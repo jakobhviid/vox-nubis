@@ -381,7 +381,7 @@ impl Window {
             self,
             move |_, parameter| {
                 if let Some(token) = parameter.and_then(|value| value.get::<String>()) {
-                    this.join_call(&token);
+                    this.join_call(&token, false);
                 }
             }
         ));
@@ -392,10 +392,7 @@ impl Window {
             self,
             move |_, parameter| {
                 if let Some(token) = parameter.and_then(|value| value.get::<String>()) {
-                    let _ = crate::sounds::stop_ringing(&token);
-                    if let Some(app) = this.window.application() {
-                        app.withdraw_notification(&format!("call-{token}"));
-                    }
+                    this.dismiss_call(&token);
                 }
             }
         ));
@@ -518,15 +515,25 @@ impl Window {
         self.refresh_call_buttons();
     }
 
-    /// Joins a conversation's call by its token (an incoming call's Join): opens the conversation and joins.
-    fn join_call(self: &Rc<Self>, token: &str) {
+    /// Joins a conversation's call by its token (an incoming call's Join, or Join with Video): opens the
+    /// conversation and joins.
+    pub fn join_call(self: &Rc<Self>, token: &str, video: bool) {
         self.window.present();
         let (Some(session), Some(conversation)) = (self.session(), self.state.borrow().list.get(token).cloned()) else {
             self.toast("The call's conversation is not in the list");
             return;
         };
         self.open_conversation(token);
-        self.start_call(session, conversation, false);
+        self.start_call(session, conversation, video);
+    }
+
+    /// Dismisses an incoming call (its notification's or its dialog's Dismiss): that call stops ringing and its
+    /// notification goes; other calls ring on.
+    pub fn dismiss_call(&self, token: &str) {
+        let _ = crate::sounds::stop_ringing(token);
+        if let Some(app) = self.window.application() {
+            app.withdraw_notification(&format!("call-{token}"));
+        }
     }
 
     /// Hangs up the call of `generation` (its window's Hang Up or close button, Ctrl+W): over here at once, the
@@ -548,6 +555,49 @@ impl Window {
         if let Some(generation) = generation {
             self.hang_up(generation);
         }
+    }
+
+    /// Ends the call of `generation` for everyone (a moderator's End Call for Everyone, asked about first). Local
+    /// first, as hanging up is; then Talk is asked over the call's own Nextcloud session, the one that is in the call
+    /// (`DELETE call` with `all`). Talk ends a call for everyone only for a session that is in it, so the call's own
+    /// leave (which takes its session out of the conversation) waits until Talk has answered. Refused or
+    /// unanswered, the person has still left: the leave goes on as any other, and a toast says the call goes on.
+    pub fn end_call_for_everyone(self: &Rc<Self>, generation: Generation) {
+        let phase = self.controls.borrow_mut().hang_up(generation);
+        let window = self.call.borrow().clone().filter(|window| window.generation() == generation);
+        let Some(window) = window else { return };
+        self.call.borrow_mut().take();
+        let leaving = window.tear_down();
+        window.close_window();
+        self.refresh_call_buttons();
+        let (Some(phase), Some((call, client))) = (phase, leaving) else { return };
+        if !phase.tells_server() {
+            return;
+        }
+        let token = window.token().to_string();
+        self.controls.borrow_mut().leaving(generation, &token);
+        self.leaves.borrow_mut().insert(generation, client.clone());
+        tasks::run(async move {
+            let ended = match tokio::time::timeout(LEAVE_DEADLINE, client.leave_call(&token, true)).await {
+                Ok(Ok(())) => Ok(()),
+                Ok(Err(error)) => Err(error.to_string()),
+                Err(_) => Err(format!("no answer within {} seconds", LEAVE_DEADLINE.as_secs())),
+            };
+            // Ended or not, this client leaves: the call's own leave closes its connections and its session.
+            let left = if ended.is_ok() { Ok(()) } else { leave_outcome(tokio::time::timeout(LEAVE_DEADLINE, client.leave_call(&token, false)).await) };
+            call.leave(false);
+            drop(call);
+            (ended, left)
+        }, glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |(ended, left): (Result<(), String>, Result<(), String>)| {
+                if let Err(error) = ended {
+                    this.toast(&format!("The call could not be ended for everyone ({error}). You left it; it goes on for the others."));
+                }
+                this.leave_answered(generation, left);
+            }
+        ));
     }
 
     /// Stops a call window's media and closes it; with `tells_server`, the server hears that this client left.
@@ -1156,7 +1206,13 @@ impl Window {
             beat,
             #[strong]
             since_beat,
+            #[weak(rename_to = this)]
+            self,
             move |window| {
+                // A call ringing when the window comes to the front: its banner has gone, so the dialog shows.
+                if window.is_active() {
+                    crate::incoming_call::show_ringing(&this);
+                }
                 // Back after a while: say so at once rather than at the next beat.
                 if window.is_active() && since_beat.get().elapsed() > Duration::from_secs(60) {
                     since_beat.set(std::time::Instant::now());
@@ -1273,10 +1329,13 @@ impl Window {
         }
     }
 
-    /// A notification with Join when a call starts in a conversation (not one this client started).
+    /// A notification with Join when a call starts in a conversation (not one this client started), naming who
+    /// started it, and the ring. While Vox Nubis has the focus, when GNOME shows no banner, the window's own dialog
+    /// too (`incoming_call`).
     fn notify_calls(self: &Rc<Self>) {
         let Some(app) = self.window.application() else { return };
         let calling = self.open_calls().into_iter().next();
+        let mut announced = Vec::new();
         let mut state = self.state.borrow_mut();
         let first_time = state.calls.is_empty();
         let conversations: Vec<Conversation> = state.list.ordered().into_iter().cloned().collect();
@@ -1293,24 +1352,34 @@ impl Window {
                 }
                 continue;
             }
-            // In the call already (this client's flags): no ring.
-            if first_time || was || conversation.notification_level == 3 || conversation.in_call() || calling.as_deref() == Some(&conversation.token) {
+            // In the call already (this client's flags): no ring. Calls turned off for the conversation (its
+            // details' Calls switch, `notificationCalls`) do not ring either, as Talk sends them no notification.
+            if first_time || was || conversation.notification_level == 3 || conversation.notification_calls == 0 || conversation.in_call() || calling.as_deref() == Some(&conversation.token) {
                 continue;
             }
-            let notification = gio::Notification::new(&format!("Call in {}", conversation.display_name));
-            notification.set_body(Some("A call has started."));
+            let announcement = vox_core::calls::announce(&conversation);
+            let notification = gio::Notification::new(&announcement.notification_title());
+            notification.set_body(announcement.notification_body().as_deref());
             notification.set_priority(gio::NotificationPriority::Urgent);
+            // The conversation's picture, where the list has fetched it.
+            if let Some(texture) = state.avatars.get(&format!("{}:{}", conversation.token, conversation.avatar_version)) {
+                notification.set_icon(&gio::BytesIcon::new(&texture.save_to_png_bytes()));
+            }
             notification.add_button_with_target_value("Join", "app.join-call", Some(&conversation.token.to_variant()));
             notification.add_button_with_target_value("Dismiss", "app.dismiss-call", Some(&conversation.token.to_variant()));
             notification.set_default_action_and_target_value("app.open-conversation", Some(&conversation.token.to_variant()));
             app.send_notification(Some(&id), &notification);
-            if vox_core::sounds::SoundChoice::parse(&self.store.settings().call_sound).plays(state.own_status) {
-                let session = state.session.clone();
-                let asks = session.as_ref().is_some_and(|session| session.talk().has("call-notification-state-api"));
-                let client = session.filter(|_| asks).map(|session| session.client.clone());
-                let (app, token, name) = (app.clone(), conversation.token.clone(), conversation.display_name.clone());
-                crate::sounds::ring(&conversation.token, client, move || missed_call(&app, &token, &name));
-            }
+            let audible = vox_core::sounds::SoundChoice::parse(&self.store.settings().call_sound).plays(state.own_status);
+            let session = state.session.clone();
+            let asks = session.as_ref().is_some_and(|session| session.talk().has("call-notification-state-api"));
+            let client = session.filter(|_| asks).map(|session| session.client.clone());
+            let (app, token, name) = (app.clone(), conversation.token.clone(), conversation.display_name.clone());
+            crate::sounds::ring(&conversation.token, client, audible, move || missed_call(&app, &token, &name));
+            announced.push(conversation);
+        }
+        drop(state);
+        if let (Some(parent), Some(conversation)) = (crate::incoming_call::focused_window(self), announced.first()) {
+            crate::incoming_call::show(self, conversation, &parent);
         }
     }
 

@@ -97,7 +97,9 @@ half-screen window), the split view collapses to one page at a time, with the ba
   details button (the sidebar icon, "Conversation Details", F9) and a menu in sections: Conversation Details and
   Find in Conversation; Threads and Scheduled Messages; Breakout Rooms, for moderators; Mark as Unread and Favorite,
   a check item (GNOME's menus show an on or off state as a check, rather than a label that changes, and its state
-  follows the conversation wherever it is changed). Below it the breakout room bar, a slim bar for a pinned message (a pin, the author in bold
+  follows the conversation wherever it is changed). Below it the call bar while a call is on that this client is not
+  in (a call icon in the accent, "Call in progress · 3 people", and a suggested Join split button whose menu has Join
+  with Video; a faint accent tint, so it reads as live, slim as the pin bar), the breakout room bar, a slim bar for a pinned message (a pin, the author in bold
   and the text in one line; a click goes to the message, a small cross hides it), the timeline, and the composer;
   beside it, the details panel (below). Narrower than 450 points (a phone at 360), Start Video Call (or Join Call
   with Video) moves from the header into the top of the menu, so the name, the call button, the details button and
@@ -324,18 +326,36 @@ buttons' tooltips name them.
 
 ### The call window
 
-A window of its own, so the chat stays usable beside it: a grid of tiles, one per participant (their video, or their
-avatar with a ring that lights while they speak, their name, a muted microphone, a raised hand), and a bar of controls
-at the foot: microphone, camera, raise hand, reactions, live transcription (where the server has it), and Leave Call,
-solid red as GNOME Calls has it. Its header's subtitle says one state: Joining, Waiting for Others, Connecting, then
-the call's length (Reconnecting while the HPB is taken up again), Could not join or Ended; the status line under the
-tiles says why, and what happens in the call. The header shows "Recording" in the destructive colour, at its start, while the call is
-recorded; the latest line of live transcription sits centred above the status line. Where the server asks for
-recording consent, an alert ("This call may be recorded", Cancel and a suggested Agree and Join) comes before
-joining. Incoming calls
-ring as a notification with Join and Dismiss (the notification portal). With one other tile, it fills the window and
-one's own sits small in its lower right corner, lifted by a shadow, as video calls show it; with more, everyone is in
-the grid, one's own first.
+A window of its own, so the chat stays usable beside it: a stage of tiles, one per participant (their video, or their
+picture with a ring that lights while they speak; their display name, a muted microphone and a raised hand in an
+`.osd` pill at the tile's foot, readable on a bright picture), and a bar of controls at the foot: microphone, camera,
+share screen, raise hand, reactions, live transcription (where the server has it), and Leave Call, solid red as GNOME
+Calls has it. The microphone and the camera each have a narrow arrow joined to their button, opening a menu upward:
+Microphone and Speakers (two sections), and Camera, each "System Default" then the devices by name as radio items.
+For moderators of a group or public conversation, Leave Call has such an arrow too, red as it is, whose menu holds
+End Call for Everyone…, which asks in an `AdwAlertDialog` ("End the Call for Everyone?", Cancel as the default, End
+Call destructive): kept apart from Leave, so leaving never ends it for others by a slip. The tooltips say what a press
+does now and its key (Mute (M) or Unmute (M), Turn Camera On (V), Raise Hand (R) or Lower Hand (R)).
+
+Its header's subtitle says one state: Joining, Waiting for Others, Connecting, then the call's length (Reconnecting
+while the HPB is taken up again), Could not join or Ended; the status line under the tiles says why, and what happens
+in the call. The header shows "Recording" in the destructive colour, at its start, while the call is recorded; the
+latest line of live transcription sits centred above the status line. Where the server asks for recording consent,
+an alert ("This call may be recorded", Cancel and a suggested Agree and Join) comes before joining.
+
+The layout: while nobody else is in the call, the stage shows the conversation's picture, large, its name and
+"Waiting for others to join", and one's own tile sits small in the lower right corner, lifted by a shadow; with one
+other, their tile fills the stage and one's own stays in the corner, as video calls show it; with more, everyone is in
+the grid, one's own first, two to four across by how many there are, one to a line below 600 points. One's own corner
+tile is sized by the window (160 by 90 below 600 points, 240 by 135, 320 by 180 from 1280), never by the camera's
+picture, which is drawn over a tile rather than sizing it.
+
+**An incoming call** rings as a notification with Join and Dismiss (the notification portal): "Bob is calling" in a
+one-to-one, "Call in Design review" with "Bob started a call." in a group, with the conversation's picture. While
+Vox Nubis has the focus, where GNOME shows no banner, a dialog over the focused window says it too: an `AdwDialog`
+with the caller's picture (96 px), "Bob is calling" (or "Bob started a call" and the conversation's name under it),
+and three pill buttons, Dismiss, Join with Video and a suggested Join. Dismiss has the focus rather than Join, so a
+key typed for the composer never joins a call. It lasts as long as the ring.
 
 ### Sign-in and preferences
 
@@ -354,9 +374,9 @@ the grid, one's own first.
   any (host, subject, expiry and fingerprint, each with a trash button), Notifications (with Run in Background and
   Start at Login), Sounds (New Messages and Incoming Calls: Always, Unless Do Not Disturb, Never), Messages (Send
   Pictures Smaller, Look Up Link Previews Here), Calls (Noise Suppression, a switch, on by default, with Noise Suppressor below it, RNNoise or WebRTC's, greyed out
-  while it is off; microphone, speakers and camera),
+  while it is off; microphone, speakers and camera, the same choice as the call window's device menus),
   Privacy (Share Read Status, Share When You Are Typing: Talk shares each both ways, so each says "and see when
   others have read your messages" or "are typing"; shown when the server has them). It opens with the focus on its
   first setting. Sign Out asks first in an `AdwAlertDialog` ("Sign Out?": the app password is revoked on the
   server, and the messages, drafts and unsent messages kept on this computer are removed), Cancel the default and
-  Sign Out destructive. A call's notification has Join and Dismiss.
+  Sign Out destructive.

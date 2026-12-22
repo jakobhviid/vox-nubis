@@ -697,12 +697,18 @@ Two crates, as Verso splits its own: `vox-linux` holds what Linux needs without 
   outbox per conversation (PRINCIPLES.md, 1).
 - **Media through GStreamer** (`vox_linux::media`): the microphone and speakers through GStreamer's `auto` elements,
   so PipeWire or PulseAudio, the system's default devices and its own echo cancellation where set up; devices by
-  name from GStreamer's device monitor; the camera as I420 at 640x360, asked for that format and size and converted
+  name from GStreamer's device monitor, a chosen microphone or speakers opened through the sound server by the
+  node's name (`pulsesrc`, `pulsesink`); the camera as I420 at 640x360, asked for that format and size and converted
   on the GPU where that works ("Video efficiency"). A thread per call moves 10 ms frames between
   GStreamer and the call, paced by the microphone; GTK never carries audio. GStreamer is GNOME's own media stack,
   in every desktop install, and what a Flatpak's runtime has. Where `autovideosrc` finds no camera it falls back to
   a test picture, which would go to everyone as the person's camera, so that fallback is refused as "no camera"
   (always so in a Flatpak until the Camera portal is used, "Vox Nubis as a Flatpak").
+  - **Not chosen: a chosen microphone through `pipewiresrc`,** the element the device monitor hands out: two
+    `pipewiresrc` in one process share one PipeWire connection, and the camera's starting while the microphone's
+    negotiates deadlocked GStreamer's PipeWire plugin in the lab (PipeWire 1.6, GStreamer 1.28), so the camera keeps
+    `pipewiresrc` to itself. The system's default already went through the sound server (`autoaudiosrc` ranks
+    `pulsesrc` first).
   - **Not chosen: cpal** (no camera, and an ALSA path below PipeWire), **PipeWire directly** (`pipewire-rs`: bindings
     to build and its own loop, for what GStreamer already gives over PipeWire).
 - **The window's work runs on a tokio runtime** and GTK awaits the results on its loop (`tasks::run`, Verso's
@@ -747,6 +753,40 @@ Two crates, as Verso splits its own: `vox-linux` holds what Linux needs without 
     a failed join counted as in it until its window closed) and offered no way to leave from the conversation.
   - **Not chosen: waiting for the server before closing,** which would leave the person in a call they asked to
     leave for as long as the network takes (PRINCIPLES.md, 3).
+- **A device changes during a call by starting only its own pipeline again** (`call_window`): the microphone's
+  capture or the speakers' playback is dropped and opened on the chosen device by the media thread between two 10 ms
+  frames, and the camera's capture the same way by the camera's thread, while the call, its connections and its
+  encoders go on. The camera is always scaled to the size sent (640x360), so another camera, whatever its own size,
+  gives the encoder the same pictures and nothing is negotiated again. The lists come from GStreamer's device monitor,
+  read off the window's thread each time a menu opens, and the choice is Preferences' setting, so the next call
+  starts with it. Flatpak impact: the microphone and speakers are listed and opened through the sound server the
+  sandbox already reaches (`--socket=pulseaudio`), nothing new; the camera, as before, needs the Camera portal, which
+  is not used yet ("Vox Nubis as a Flatpak").
+  - **Not chosen: restarting the call's media** (or the call) on a change: the others would see this client leave
+    and join, for what one pipeline's restart does.
+- **End Call for Everyone goes out on the call's own session** (`DELETE call/{token}` with `all`, from the
+  `vox-call` client that joined): Talk ends a call for everyone only for a moderator with a session in the
+  conversation. In the lab (Talk 25) the request from a client with no session in the conversation answered 404 and
+  the call went on; from a session in the conversation it ended the call (200), in the call or not. The window's End
+  Call for Everyone ended the call with a browser peer in it, with and without the HPB.
+  The main client's session is the open conversation's, which may be closed or another, so the call's own is the one
+  sure to be there. The window closes first, as for Leave; when ending fails, the call is left the usual way and a
+  toast says it goes on for the others. No Flatpak impact.
+  - **Not chosen: ending it after leaving,** which would need a session the call no longer has.
+- **An incoming call while Vox Nubis has the focus is a dialog of the window's own** (`incoming_call`), as GNOME shows
+  no banner for the app in front, so the notification alone is a sound and a small icon in a row. It lives as long as
+  the call rings (`sounds`, which rings silently when the sound is off so the end is the same), so whatever stops the
+  ring (joined here, Talk's ring state answered or declined elsewhere, the list showing the call over, 45 seconds)
+  closes it. No Flatpak impact.
+  - **Not chosen: a bar across the window** instead: a call is the one event that should interrupt, and a dialog
+    holds the keyboard where a bar would leave Enter to the composer; with Dismiss focused, a stray Enter dismisses
+    rather than joins.
+- **The call bar's count is the call's participants** (`GET call/{token}`, people by actor), fetched when it shows and
+  with the list's refreshes while it shows, at most every 10 seconds; the list's `hasCall` says only that a call is
+  on. A call's tiles are named from the conversation's participants (`GET room/{token}/participants`, by session and
+  by user), asked when someone in the call is not named yet, at most every 5 seconds: the call's own messages carry
+  only the name a client tells, which a client that has not told yet, or tells its login, leaves wrong. No Flatpak
+  impact.
 - **Notifications and calls while the window is closed:** with Run in Background, closing hides the window and the
   app holds itself running (GApplication's hold), so its refresh keeps notifying. Off by default, as GNOME asks of
   apps that stay. In a Flatpak this needs the Background portal's permission (ROADMAP.md).

@@ -1,0 +1,113 @@
+//! The call bar (DESIGN.md, "The main window"): while the open conversation has a call this client is not in, a
+//! slim bar at the top of the conversation says so, with how many people are in it, and offers Join (and Join with
+//! Video in its menu). It follows the header's call buttons, from the same state (`vox_core::calls::CallControls`):
+//! shown exactly while they offer Join, hidden while joining or in the call.
+//!
+//! The count comes from the call's participants (`GET call/{token}`), fetched when the bar shows and again with the
+//! list's refreshes while it shows, at most every [`COUNT_EVERY`].
+
+use crate::tasks;
+use crate::window::Window;
+use adw::prelude::*;
+use gtk::{gio, glib};
+use std::cell::Cell;
+use std::rc::{Rc, Weak};
+use std::time::{Duration, Instant};
+use vox_core::calls::Buttons;
+use vox_core::talk_api::Client;
+
+/// How often the count is fetched again at most, while the bar shows.
+const COUNT_EVERY: Duration = Duration::from_secs(10);
+
+pub struct CallBar {
+    revealer: gtk::Revealer,
+    label: gtk::Label,
+    window: Weak<Window>,
+    client: Client,
+    token: String,
+    /// When the count was last asked for; none while the bar is hidden, so it is asked at once when it shows.
+    counted: Cell<Option<Instant>>,
+    /// The last count, while the bar shows.
+    people: Cell<Option<usize>>,
+}
+
+impl CallBar {
+    pub fn new(window: &Rc<Window>, client: Client, token: &str) -> Rc<Self> {
+        let icon = gtk::Image::builder().icon_name("call-start-symbolic").css_classes(["accent"]).build();
+        let label = gtk::Label::builder().xalign(0.0).hexpand(true).ellipsize(gtk::pango::EllipsizeMode::End).build();
+        let menu = gio::Menu::new();
+        menu.append(Some("Join with Video"), Some("call-bar.join-video"));
+        let join = adw::SplitButton::builder().label("Join").menu_model(&menu).dropdown_tooltip("More Ways to Join").action_name("call-bar.join").valign(gtk::Align::Center).css_classes(["suggested-action"]).build();
+        let bar = gtk::Box::builder().spacing(10).css_classes(["call-bar"]).build();
+        bar.append(&icon);
+        bar.append(&label);
+        bar.append(&join);
+        let revealer = gtk::Revealer::builder().child(&bar).transition_type(gtk::RevealerTransitionType::SlideDown).reveal_child(false).build();
+        let this = Rc::new(CallBar {
+            revealer,
+            label,
+            window: Rc::downgrade(window),
+            client,
+            token: token.to_string(),
+            counted: Cell::new(None),
+            people: Cell::new(None),
+        });
+        let actions = gio::SimpleActionGroup::new();
+        for (name, video) in [("join", false), ("join-video", true)] {
+            let action = gio::SimpleAction::new(name, None);
+            action.connect_activate(glib::clone!(
+                #[weak]
+                this,
+                move |_, _| {
+                    if let Some(window) = this.window.upgrade() {
+                        window.join_call(&this.token, video);
+                    }
+                }
+            ));
+            actions.add_action(&action);
+        }
+        this.revealer.insert_action_group("call-bar", Some(&actions));
+        this.show_count();
+        this
+    }
+
+    pub fn widget(&self) -> &gtk::Revealer {
+        &self.revealer
+    }
+
+    /// Follows the header's call buttons: shown while they offer Join.
+    pub fn update(self: &Rc<Self>, buttons: Buttons) {
+        let shown = buttons == Buttons::Join;
+        self.revealer.set_reveal_child(shown);
+        if !shown {
+            self.counted.set(None);
+            self.people.set(None);
+            self.show_count();
+            return;
+        }
+        if self.counted.get().is_some_and(|asked| asked.elapsed() < COUNT_EVERY) {
+            return;
+        }
+        self.counted.set(Some(Instant::now()));
+        let (client, token) = (self.client.clone(), self.token.clone());
+        tasks::run(async move { client.call_participants(&token).await }, glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |result| {
+                // Hidden meanwhile: the count is for the next time.
+                if this.counted.get().is_none() {
+                    return;
+                }
+                if let Ok(peers) = result {
+                    let people = vox_core::calls::people_in_call(peers.iter().map(|peer| (peer.actor_type.as_str(), peer.actor_id.as_str())));
+                    this.people.set(Some(people));
+                    this.show_count();
+                }
+            }
+        ));
+    }
+
+    fn show_count(&self) {
+        self.label.set_label(&vox_core::calls::call_bar_text(self.people.get()));
+    }
+}

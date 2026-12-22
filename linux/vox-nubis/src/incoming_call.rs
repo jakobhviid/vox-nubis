@@ -1,0 +1,141 @@
+//! An incoming call while Vox Nubis has the focus (DESIGN.md, "The call window"): GNOME shows no banner for the app
+//! in front, so the window shows a dialog of its own, with the caller's picture and name, the conversation, and Join,
+//! Join with Video and Dismiss. It lasts as long as the call rings (`sounds`): it goes when the call is joined here,
+//! answered or declined elsewhere, ends, or rings out. Dismiss stops that call's ringing, and only that call's.
+
+use crate::tasks;
+use crate::window::Window;
+use adw::prelude::*;
+use gtk::glib;
+use std::cell::{Cell, RefCell};
+use std::rc::Rc;
+use vox_core::talk_api::conversations::Conversation;
+
+thread_local! {
+    /// The dialog showing, and its call's conversation: one at a time.
+    static SHOWN: RefCell<Option<(String, adw::Dialog)>> = const { RefCell::new(None) };
+}
+
+/// The app's window that has the focus (the main window or the call's), if any: where the dialog goes, and whether
+/// the desktop would show the call's notification at all.
+pub fn focused_window(window: &Window) -> Option<gtk::Window> {
+    let app = window.window.application()?;
+    app.windows().into_iter().find(|candidate| candidate.is_active())
+}
+
+/// Shows the dialog for `conversation`'s call over `parent`, while it rings. Nothing when another call's dialog
+/// shows already, or this call no longer rings.
+pub fn show(window: &Rc<Window>, conversation: &Conversation, parent: &gtk::Window) {
+    let token = conversation.token.clone();
+    if SHOWN.with(|shown| shown.borrow().is_some()) || !crate::sounds::is_ringing(&token) {
+        return;
+    }
+    let announcement = vox_core::calls::announce(conversation);
+    let dialog = adw::Dialog::builder().title("Incoming Call").content_width(420).build();
+    let name = announcement.caller.as_ref().map(|(_, name)| name.clone()).unwrap_or_else(|| conversation.display_name.clone());
+    let avatar = adw::Avatar::new(96, Some(&name), true);
+    match announcement.caller.as_ref().and_then(|(user, _)| user.clone()).filter(|_| announcement.conversation.is_some()) {
+        // In a group, the caller's own picture; in a one-to-one the conversation's is theirs.
+        Some(user) => load_user_avatar(window, &user, &avatar),
+        None => window.load_conversation_avatar(conversation, &avatar),
+    }
+    let heading = gtk::Label::builder().label(&announcement.heading).css_classes(["title-2"]).wrap(true).justify(gtk::Justification::Center).build();
+    let column = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(12).margin_start(24).margin_end(24).margin_bottom(24).build();
+    column.append(&avatar);
+    column.append(&heading);
+    if let Some(name) = &announcement.conversation {
+        column.append(&gtk::Label::builder().label(name).css_classes(["dim-label"]).wrap(true).justify(gtk::Justification::Center).build());
+    }
+    // Dismiss first, and focused: someone typing when the call comes in must not join it with Enter.
+    let dismiss = gtk::Button::builder().label("Dismiss").css_classes(["pill"]).build();
+    let video = gtk::Button::builder().label("Join with Video").css_classes(["pill"]).build();
+    let join = gtk::Button::builder().label("Join").css_classes(["pill", "suggested-action"]).build();
+    let buttons = gtk::Box::builder().spacing(12).homogeneous(true).margin_top(12).build();
+    buttons.append(&dismiss);
+    buttons.append(&video);
+    buttons.append(&join);
+    column.append(&buttons);
+    let view = adw::ToolbarView::new();
+    view.add_top_bar(&adw::HeaderBar::builder().show_title(false).build());
+    view.set_content(Some(&column));
+    dialog.set_child(Some(&view));
+    dialog.set_focus(Some(&dismiss));
+
+    // Joining closes it as a join; any other close (Dismiss, Escape, its close button) dismisses the call. Its ring
+    // stopping elsewhere closes it too, which dismisses nothing more.
+    let joining = Rc::new(Cell::new(false));
+    for (button, with_video) in [(&join, false), (&video, true)] {
+        button.connect_clicked(glib::clone!(
+            #[weak]
+            window,
+            #[weak]
+            dialog,
+            #[strong]
+            joining,
+            #[strong]
+            token,
+            move |_| {
+                joining.set(true);
+                dialog.close();
+                window.join_call(&token, with_video);
+            }
+        ));
+    }
+    dismiss.connect_clicked(glib::clone!(
+        #[weak]
+        dialog,
+        move |_| {
+            dialog.close();
+        }
+    ));
+    dialog.connect_closed(glib::clone!(
+        #[weak]
+        window,
+        #[strong]
+        token,
+        move |_| {
+            SHOWN.with(|shown| shown.borrow_mut().take());
+            if !joining.get() {
+                window.dismiss_call(&token);
+            }
+        }
+    ));
+    crate::sounds::when_stopped(
+        &token,
+        glib::clone!(
+            #[weak]
+            dialog,
+            move || {
+                dialog.force_close();
+            }
+        ),
+    );
+    SHOWN.with(|shown| *shown.borrow_mut() = Some((token, dialog.clone())));
+    dialog.present(Some(parent));
+}
+
+/// Shows the dialog for a call still ringing, when the window comes to the front while it rings (its notification's
+/// banner shown before, and gone).
+pub fn show_ringing(window: &Rc<Window>) {
+    let Some(parent) = focused_window(window) else { return };
+    let ringing = crate::sounds::ringing();
+    let conversation = window.conversations().into_iter().find(|conversation| ringing.contains(&conversation.token) && !window.in_call(&conversation.token));
+    if let Some(conversation) = conversation {
+        show(window, &conversation, &parent);
+    }
+}
+
+fn load_user_avatar(window: &Rc<Window>, user: &str, avatar: &adw::Avatar) {
+    let Some(session) = window.session() else { return };
+    let (client, user) = (session.client.clone(), user.to_string());
+    let dark = adw::StyleManager::default().is_dark();
+    tasks::run(async move { client.user_avatar(&user, 192, dark).await.ok() }, glib::clone!(
+        #[weak]
+        avatar,
+        move |bytes: Option<Vec<u8>>| {
+            if let Some(texture) = bytes.and_then(|bytes| crate::util::texture(&bytes)) {
+                avatar.set_custom_image(Some(&texture));
+            }
+        }
+    ));
+}

@@ -185,6 +185,8 @@ pub struct ConversationView {
     pinned_shown: std::cell::Cell<i64>,
     /// In a breakout room, or a parent whose rooms are open: what the account can do there.
     breakout_banner: Rc<crate::breakout_rooms::Banner>,
+    /// A call on here that this client is not in, with Join (`call_bar`).
+    call_bar: Rc<crate::call_bar::CallBar>,
     /// Who is typing (by session), with when they last said so.
     typing: RefCell<HashMap<String, std::time::Instant>>,
     /// This client's typing: when it last typed, and whether the others were told.
@@ -245,6 +247,7 @@ impl ConversationView {
         let unread_from = if conversation.unread_messages > 0 { conversation.last_read_message } else { 0 };
         let read_from = conversation.last_read_message;
         let breakout_banner = crate::breakout_rooms::Banner::new(window, &session, &token);
+        let call_bar = crate::call_bar::CallBar::new(window, session.client.clone(), &token);
         let this = Rc::new(ConversationView {
             window: Rc::downgrade(window),
             session,
@@ -303,6 +306,7 @@ impl ConversationView {
             pin_text: gtk::Label::builder().xalign(0.0).hexpand(true).ellipsize(gtk::pango::EllipsizeMode::End).use_markup(true).build(),
             pinned_shown: std::cell::Cell::new(0),
             breakout_banner,
+            call_bar,
             call_button: gtk::Button::builder().icon_name("call-start-symbolic").tooltip_text("Start Audio Call").build(),
             video_button: gtk::Button::builder().icon_name("camera-video-symbolic").tooltip_text("Start Video Call").build(),
             leave_button: gtk::Button::builder().icon_name("call-stop-symbolic").tooltip_text("Leave Call").css_classes(["call-hang-up"]).visible(false).build(),
@@ -790,6 +794,7 @@ impl ConversationView {
         let column = gtk::Box::new(gtk::Orientation::Vertical, 0);
         self.build_pin_bar();
         column.append(&self.build_find_bar());
+        column.append(self.call_bar.widget());
         column.append(self.breakout_banner.widget());
         self.breakout_banner.update(&self.conversation.borrow());
         column.append(&self.pin_banner);
@@ -2185,6 +2190,7 @@ impl ConversationView {
         video.set_visible(!in_call);
         self.leave_button.set_visible(in_call);
         self.update_video_menu(buttons);
+        self.call_bar.update(buttons);
     }
 
     // Typing: told to everyone in the conversation, when the person's typing privacy is public.

@@ -5,22 +5,28 @@
 //!
 //! Where the conversation asks for recording consent, the window asks first ("This call may be recorded") and
 //! joins only once the person agrees.
+//!
+//! The microphone, speakers and camera can be changed during the call (the menus beside the microphone's and the
+//! camera's buttons): only that device's pipeline starts again, and the call goes on. The camera is always scaled to
+//! the size sent, so a camera of another size changes nothing for the encoder and nothing is negotiated again. The
+//! choice is the one Preferences keeps, so the next call starts with it.
 
 use crate::tasks;
 use crate::window::{Session, Window};
 use adw::prelude::*;
-use gtk::glib;
+use gtk::{gio, glib};
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use vox_call::audio::Processing;
 use vox_call::call::{Call, CallEvent, CallOptions, Participant};
 use vox_call::controller::PeerKey;
 use vox_core::calls::Generation;
 use vox_core::talk_api::conversations::Conversation;
+use vox_linux::media::DeviceKind;
 
 /// The latest call's video, for the About window's debug information: the codecs it offered, then a line per stream
 /// with its codec and what encodes or decodes it.
@@ -39,21 +45,36 @@ fn note_call_video(key: String, line: String) {
 
 struct Tile {
     frame: gtk::Box,
+    /// Drawn over the tile without being measured, so a picture's own size never sizes the tile: the layout does.
     picture: gtk::Picture,
     avatar: adw::Avatar,
     name: gtk::Label,
     muted: gtk::Image,
     hand: gtk::Label,
+    /// The user whose picture the avatar shows, once fetched.
+    user: RefCell<String>,
     /// Whether their camera is on, as they tell: off, the avatar shows, whatever frames still come (a camera
     /// turned off in Talk's web client still sends a black one about every second).
     camera_on: std::cell::Cell<bool>,
 }
 
+/// A device changed during the call, for the media thread.
+enum AudioSwitch {
+    Microphone(Option<String>),
+    Speakers(Option<String>),
+}
+
 pub struct CallWindow {
     window: adw::Window,
     grid: gtk::FlowBox,
-    /// One's own tile in a corner, over the other's, while the call has one other tile (`arrange`).
+    /// The stage: the grid of the others' tiles, or while nobody else is in the call the conversation's picture.
+    stage: gtk::Stack,
+    waiting_avatar: adw::Avatar,
+    /// One's own tile in a corner, over the others', while the call has at most one other tile (`arrange`). Its size
+    /// follows the window (the breakpoints).
     corner: gtk::Box,
+    /// A narrow window: the grid stacks its tiles one to a line.
+    narrow: std::cell::Cell<bool>,
     status: gtk::Label,
     call: RefCell<Option<Arc<Call>>>,
     /// The call's own Nextcloud session, to tell the server this client left.
@@ -82,6 +103,24 @@ pub struct CallWindow {
     /// The main window and the call's conversation, to follow a move to another call (breakout rooms).
     parent: std::rc::Weak<Window>,
     token: String,
+    /// The account's own Nextcloud session, for participants' names and pictures.
+    session_client: vox_core::talk_api::Client,
+    /// Participants' display names from the conversation's participants: by `s:` session id and `u:` user id.
+    names: RefCell<HashMap<String, String>>,
+    /// When the names were last asked for.
+    names_asked: std::cell::Cell<Option<std::time::Instant>>,
+    /// Whether the account may end the call for everyone (`vox_core::calls::can_end_for_everyone`).
+    moderator: bool,
+    /// Devices changed during the call, to the media thread; the camera's choice and how often it changed.
+    audio_switch: RefCell<Option<std::sync::mpsc::Sender<AudioSwitch>>>,
+    camera_device: Arc<Mutex<Option<String>>>,
+    camera_changes: Arc<AtomicU64>,
+    /// The device menus beside the microphone's and the camera's buttons.
+    microphone_menu: gio::Menu,
+    camera_menu: gio::Menu,
+    /// The window's actions: the devices, and ending the call for everyone.
+    actions: gio::SimpleActionGroup,
+    hand_button: gtk::ToggleButton,
     /// The header's recording indicator, shown while the call is recorded.
     recording: gtk::Label,
     /// The last line of live transcription, when it is on.
@@ -104,30 +143,41 @@ fn processing(name: &str) -> Processing {
     }
 }
 
-fn tile(name: &str, avatar_name: &str) -> Tile {
-    let picture = gtk::Picture::builder().content_fit(gtk::ContentFit::Cover).visible(false).hexpand(true).vexpand(true).build();
-    let avatar = adw::Avatar::new(96, Some(avatar_name), true);
+/// A participant's tile: their avatar, centred, and their video over it once it comes; their name, a muted
+/// microphone and a raised hand in a pill at the foot, readable on any picture.
+fn tile(name: &str, avatar_size: i32) -> Tile {
+    let picture = gtk::Picture::builder().content_fit(gtk::ContentFit::Cover).can_shrink(true).visible(false).build();
+    let avatar = adw::Avatar::new(avatar_size, Some(name), true);
+    avatar.set_halign(gtk::Align::Center);
     avatar.set_valign(gtk::Align::Center);
-    avatar.set_vexpand(true);
     let label = gtk::Label::builder().label(name).ellipsize(gtk::pango::EllipsizeMode::End).build();
     let muted = gtk::Image::builder().icon_name("microphone-disabled-symbolic").visible(false).build();
     let hand = gtk::Label::builder().label("✋").visible(false).build();
-    let bar = gtk::Box::builder().spacing(6).margin_start(10).margin_end(10).margin_bottom(8).build();
+    let bar = gtk::Box::builder().spacing(6).halign(gtk::Align::Start).valign(gtk::Align::End).margin_start(8).margin_end(8).margin_bottom(8).css_classes(["osd", "call-tile-label"]).build();
     bar.append(&muted);
     bar.append(&label);
     bar.append(&hand);
-    let overlay = gtk::Overlay::new();
-    let stack = gtk::Box::new(gtk::Orientation::Vertical, 0);
-    stack.append(&avatar);
-    stack.append(&picture);
-    overlay.set_child(Some(&stack));
-    bar.set_valign(gtk::Align::End);
+    let overlay = gtk::Overlay::builder().child(&avatar).hexpand(true).vexpand(true).build();
+    overlay.add_overlay(&picture);
     overlay.add_overlay(&bar);
-    let frame = gtk::Box::builder().css_classes(["call-tile"]).width_request(320).height_request(200).build();
+    let frame = gtk::Box::builder().css_classes(["call-tile"]).width_request(160).height_request(90).hexpand(true).vexpand(true).build();
     frame.set_overflow(gtk::Overflow::Hidden);
     frame.append(&overlay);
-    overlay.set_hexpand(true);
-    Tile { frame, picture, avatar, name: label, muted, hand, camera_on: std::cell::Cell::new(true) }
+    Tile { frame, picture, avatar, name: label, muted, hand, user: RefCell::new(String::new()), camera_on: std::cell::Cell::new(true) }
+}
+
+/// The tooltips of the buttons that turn something on and off: what pressing does now, and its key.
+fn toggle_tooltip(button: &gtk::ToggleButton, on: &str, off: &str) {
+    button.set_tooltip_text(Some(if button.is_active() { on } else { off }));
+}
+
+/// A control and its menu as one: the button and a narrow arrow beside it, joined.
+fn paired(button: &gtk::Widget, menu: &gtk::MenuButton, class: &str) -> gtk::Box {
+    button.remove_css_class("circular");
+    let pair = gtk::Box::builder().css_classes(["linked", class]).build();
+    pair.append(button);
+    pair.append(menu);
+    pair
 }
 
 /// What the header says of the call's recording (`talk_api::signaling::recording`), if anything.
@@ -165,14 +215,18 @@ impl CallWindow {
         if let Some(app) = parent.window.application() {
             window.set_application(Some(&app));
         }
-        let grid = gtk::FlowBox::builder().selection_mode(gtk::SelectionMode::None).homogeneous(true).min_children_per_line(1).max_children_per_line(1).row_spacing(8).column_spacing(8).margin_start(12).margin_end(12).margin_top(12).build();
-        let status = gtk::Label::builder().label("Joining…").css_classes(["dim-label"]).build();
-        let own_tile = tile(&format!("{} (you)", session.account.display_name), &session.account.display_name);
-        grid.append(&own_tile.frame);
+        let grid = gtk::FlowBox::builder().selection_mode(gtk::SelectionMode::None).homogeneous(true).min_children_per_line(1).max_children_per_line(1).row_spacing(8).column_spacing(8).margin_start(12).margin_end(12).margin_top(12).margin_bottom(12).valign(gtk::Align::Fill).build();
+        let status = gtk::Label::builder().label("Joining…").css_classes(["dim-label"]).wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).justify(gtk::Justification::Center).margin_start(12).margin_end(12).build();
+        let own_tile = tile(&format!("{} (you)", session.account.display_name), 48);
+        let settings = parent.store.settings();
+        let chosen = |name: &str| (!name.is_empty()).then(|| name.to_string());
         let this = Rc::new(CallWindow {
             window,
             grid,
-            corner: gtk::Box::builder().halign(gtk::Align::End).valign(gtk::Align::End).margin_end(20).margin_bottom(12).css_classes(["call-corner"]).build(),
+            stage: gtk::Stack::builder().transition_type(gtk::StackTransitionType::Crossfade).vexpand(true).build(),
+            waiting_avatar: adw::Avatar::new(128, Some(&conversation.display_name), true),
+            corner: gtk::Box::builder().halign(gtk::Align::End).valign(gtk::Align::End).margin_end(20).margin_bottom(12).width_request(240).height_request(135).css_classes(["call-corner"]).build(),
+            narrow: std::cell::Cell::new(false),
             status,
             call: RefCell::new(None),
             client: RefCell::new(None),
@@ -187,11 +241,22 @@ impl CallWindow {
             title: adw::WindowTitle::new(&conversation.display_name, "Joining"),
             camera_on: Arc::new(AtomicBool::new(video)),
             camera_button: RefCell::new(None),
-            mute_button: gtk::ToggleButton::builder().icon_name("audio-input-microphone-symbolic").tooltip_text("Mute").css_classes(["circular"]).build(),
+            mute_button: gtk::ToggleButton::builder().icon_name("audio-input-microphone-symbolic").tooltip_text("Mute (M)").css_classes(["circular"]).build(),
             connected_at: std::cell::Cell::new(None),
             reconnecting: std::cell::Cell::new(false),
             parent: Rc::downgrade(parent),
             token: conversation.token.clone(),
+            session_client: session.client.clone(),
+            names: RefCell::new(HashMap::new()),
+            names_asked: std::cell::Cell::new(None),
+            moderator: vox_core::calls::can_end_for_everyone(&conversation),
+            audio_switch: RefCell::new(None),
+            camera_device: Arc::new(Mutex::new(chosen(&settings.camera))),
+            camera_changes: Arc::new(AtomicU64::new(0)),
+            microphone_menu: gio::Menu::new(),
+            camera_menu: gio::Menu::new(),
+            actions: gio::SimpleActionGroup::new(),
+            hand_button: gtk::ToggleButton::builder().label("✋").css_classes(["circular"]).build(),
             recording: gtk::Label::builder().label("Recording").css_classes(["recording-indicator"]).tooltip_text("This call is being recorded").visible(false).build(),
             caption: gtk::Label::builder().wrap(true).justify(gtk::Justification::Center).margin_start(12).margin_end(12).visible(false).build(),
             transcription_button: gtk::ToggleButton::builder().icon_name("media-view-subtitles-symbolic").tooltip_text("Live Transcription").css_classes(["circular"]).build(),
@@ -201,6 +266,9 @@ impl CallWindow {
         });
         let talk = session.talk();
         this.build(video, talk.config.pointer("/call/live-transcription").and_then(|value| value.as_bool()).unwrap_or(false));
+        parent.load_conversation_avatar(&conversation, &this.waiting_avatar);
+        this.load_avatar(&this.own_tile, &session.account.user_id);
+        this.arrange();
         this.window.present();
         if needs_consent(&session, &conversation) {
             this.status.set_label("Waiting for your consent");
@@ -237,8 +305,6 @@ impl CallWindow {
         let this = self.clone();
         this.status.set_label("Joining…");
         let settings = parent.store.settings();
-        let chosen = |name: &str| (!name.is_empty()).then(|| name.to_string());
-        let devices = (chosen(&settings.microphone), chosen(&settings.speakers), chosen(&settings.camera));
         // The camera can be turned on in a call started as audio: the call sends video whenever the camera is on, and
         // starts with it off (its capture runs only while it is on).
         let mut options = CallOptions {
@@ -302,7 +368,8 @@ impl CallWindow {
                     } else if !video && this.camera_on.load(Ordering::Relaxed) {
                         call.set_camera(true);
                     }
-                    this.start_media(call, devices);
+                    this.action("end-for-everyone").set_enabled(true);
+                    this.start_media(call, &parent);
                 }
                 Err(error) => {
                     if this.open.get() {
@@ -368,19 +435,22 @@ impl CallWindow {
             move |button| {
                 let muted = button.is_active();
                 button.set_icon_name(if muted { "microphone-disabled-symbolic" } else { "audio-input-microphone-symbolic" });
+                toggle_tooltip(button, "Unmute (M)", "Mute (M)");
                 this.own_tile.muted.set_visible(muted);
                 if let Some(call) = this.call.borrow().as_ref() {
                     call.set_muted(muted);
                 }
             }
         ));
-        let camera = gtk::ToggleButton::builder().icon_name(if video { "camera-video-symbolic" } else { "camera-disabled-symbolic" }).active(video).tooltip_text("Camera").css_classes(["circular"]).build();
+        let camera = gtk::ToggleButton::builder().icon_name(if video { "camera-video-symbolic" } else { "camera-disabled-symbolic" }).active(video).css_classes(["circular"]).build();
+        toggle_tooltip(&camera, "Turn Camera Off (V)", "Turn Camera On (V)");
         camera.connect_toggled(glib::clone!(
             #[weak(rename_to = this)]
             self,
             move |button| {
                 let on = button.is_active();
                 button.set_icon_name(if on { "camera-video-symbolic" } else { "camera-disabled-symbolic" });
+                toggle_tooltip(button, "Turn Camera Off (V)", "Turn Camera On (V)");
                 this.camera_on.store(on, Ordering::Relaxed);
                 // One's own tile shows the avatar while the camera is off, and until its first picture once on.
                 this.own_tile.picture.set_visible(false);
@@ -393,11 +463,13 @@ impl CallWindow {
             }
         ));
         *self.camera_button.borrow_mut() = Some(camera.clone());
-        let hand = gtk::ToggleButton::builder().label("✋").tooltip_text("Raise Hand").css_classes(["circular"]).build();
+        let hand = self.hand_button.clone();
+        hand.set_tooltip_text(Some("Raise Hand (R)"));
         hand.connect_toggled(glib::clone!(
             #[weak(rename_to = this)]
             self,
             move |button| {
+                toggle_tooltip(button, "Lower Hand (R)", "Raise Hand (R)");
                 this.own_tile.hand.set_visible(button.is_active());
                 if let Some(call) = this.call.borrow().as_ref() {
                     call.raise_hand(button.is_active());
@@ -451,15 +523,55 @@ impl CallWindow {
             self,
             move |_| this.close_window()
         ));
+        self.add_actions();
+        let devices_button = |menu: &gio::Menu, tooltip: &str| {
+            let button = gtk::MenuButton::builder().icon_name("pan-up-symbolic").menu_model(menu).tooltip_text(tooltip).direction(gtk::ArrowType::Up).build();
+            // The lists are read again each time a menu opens: a headset plugged in mid-call is offered.
+            button.connect_active_notify(glib::clone!(
+                #[weak(rename_to = this)]
+                self,
+                move |button| {
+                    if button.is_active() {
+                        this.list_devices();
+                    }
+                }
+            ));
+            button
+        };
+        let microphone_pair = paired(mute.upcast_ref(), &devices_button(&self.microphone_menu, "Microphone and Speakers"), "call-control-pair");
+        let camera_pair = paired(camera.upcast_ref(), &devices_button(&self.camera_menu, "Camera"), "call-control-pair");
+        // Ending for everyone is a moderator's, kept apart from Leave in its own menu, and asked about first.
+        let leave_control: gtk::Widget = if self.moderator {
+            let menu = gio::Menu::new();
+            menu.append(Some("End Call for Everyone…"), Some("call.end-for-everyone"));
+            let more = gtk::MenuButton::builder().icon_name("pan-up-symbolic").menu_model(&menu).tooltip_text("More Ways to Leave").direction(gtk::ArrowType::Up).css_classes(["call-hang-up"]).build();
+            paired(leave.upcast_ref(), &more, "call-hang-up-pair").upcast()
+        } else {
+            leave.clone().upcast()
+        };
+        self.list_devices();
         let controls = gtk::Box::builder().spacing(12).halign(gtk::Align::Center).margin_top(12).margin_bottom(12).build();
-        for control in [mute.upcast_ref::<gtk::Widget>(), camera.upcast_ref(), share.upcast_ref(), hand.upcast_ref(), react.upcast_ref(), transcription.upcast_ref(), leave.upcast_ref()] {
-            control.set_size_request(48, 48);
+        for control in [microphone_pair.upcast_ref::<gtk::Widget>(), camera_pair.upcast_ref(), share.upcast_ref(), hand.upcast_ref(), react.upcast_ref(), transcription.upcast_ref(), &leave_control] {
+            control.set_height_request(48);
             controls.append(control);
         }
+        for single in [mute.upcast_ref::<gtk::Widget>(), camera.upcast_ref(), share.upcast_ref(), hand.upcast_ref(), react.upcast_ref(), transcription.upcast_ref(), leave.upcast_ref()] {
+            single.set_size_request(48, 48);
+        }
         let column = gtk::Box::new(gtk::Orientation::Vertical, 0);
-        let scrolled = gtk::ScrolledWindow::builder().child(&self.grid).vexpand(true).build();
-        let stage = gtk::Overlay::builder().child(&scrolled).vexpand(true).build();
+        let scrolled = gtk::ScrolledWindow::builder().child(&self.grid).hscrollbar_policy(gtk::PolicyType::Never).vexpand(true).build();
+        // Nobody else in the call yet: the conversation's picture and name, rather than one's own tile filling it.
+        let waiting = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(12).valign(gtk::Align::Center).halign(gtk::Align::Center).build();
+        waiting.append(&self.waiting_avatar);
+        waiting.append(&gtk::Label::builder().label(self.title.title()).css_classes(["title-2"]).wrap(true).justify(gtk::Justification::Center).build());
+        waiting.append(&gtk::Label::builder().label("Waiting for others to join").css_classes(["dim-label"]).build());
+        self.stage.add_named(&waiting, Some("waiting"));
+        self.stage.add_named(&scrolled, Some("grid"));
+        self.stage.set_visible_child_name("waiting");
+        let stage = gtk::Overlay::builder().child(&self.stage).vexpand(true).build();
         stage.add_overlay(&self.corner);
+        self.own_tile.frame.add_css_class("call-corner-tile");
+        self.corner.append(&self.own_tile.frame);
         column.append(&stage);
         column.append(&self.caption);
         column.append(&self.status);
@@ -470,11 +582,35 @@ impl CallWindow {
         view.add_top_bar(&header);
         view.set_content(Some(&column));
         self.window.set_content(Some(&view));
+        self.window.insert_action_group("call", Some(&self.actions));
+        // One's own tile follows the window's size, and a narrow window stacks the tiles one to a line.
+        let narrow = adw::Breakpoint::new(adw::BreakpointCondition::parse("max-width: 600sp").expect("a valid condition"));
+        narrow.add_setter(&self.corner, "width-request", Some(&160.to_value()));
+        narrow.add_setter(&self.corner, "height-request", Some(&90.to_value()));
+        let wide = adw::Breakpoint::new(adw::BreakpointCondition::parse("min-width: 1280sp").expect("a valid condition"));
+        wide.add_setter(&self.corner, "width-request", Some(&320.to_value()));
+        wide.add_setter(&self.corner, "height-request", Some(&180.to_value()));
+        for (breakpoint, is_narrow) in [(&narrow, true), (&wide, false)] {
+            breakpoint.connect_apply(glib::clone!(
+                #[weak(rename_to = this)]
+                self,
+                move |_| {
+                    this.narrow.set(is_narrow);
+                    this.arrange();
+                }
+            ));
+            breakpoint.connect_unapply(glib::clone!(
+                #[weak(rename_to = this)]
+                self,
+                move |_| {
+                    this.narrow.set(false);
+                    this.arrange();
+                }
+            ));
+            self.window.add_breakpoint(breakpoint.clone());
+        }
         // Talk's own keys in a call: M mutes, V turns the camera on or off, R raises the hand. The call window has no
         // text field, so single keys are safe here.
-        mute.set_tooltip_text(Some("Mute (M)"));
-        camera.set_tooltip_text(Some("Camera (V)"));
-        hand.set_tooltip_text(Some("Raise Hand (R)"));
         let keys = gtk::EventControllerKey::new();
         keys.connect_key_pressed(glib::clone!(
             #[weak]
@@ -537,35 +673,182 @@ impl CallWindow {
         ));
     }
 
-    /// The media thread: microphone frames to the call, mixed speaker frames back, and the camera.
-    fn start_media(self: &Rc<Self>, call: Arc<Call>, devices: (Option<String>, Option<String>, Option<String>)) {
-        let (microphone_device, speakers_device, camera_device) = devices;
+    /// The window's actions: a stateful one per kind of device (its state the chosen name, empty for the system's
+    /// default), and ending the call for everyone (enabled once in the call).
+    fn add_actions(self: &Rc<Self>) {
+        let Some(parent) = self.parent.upgrade() else { return };
+        let settings = parent.store.settings();
+        for (name, kind, current) in [("microphone", DeviceKind::Microphone, settings.microphone), ("speakers", DeviceKind::Speakers, settings.speakers), ("camera", DeviceKind::Camera, settings.camera)] {
+            let action = gio::SimpleAction::new_stateful(name, Some(glib::VariantTy::STRING), &current.to_variant());
+            action.connect_activate(glib::clone!(
+                #[weak(rename_to = this)]
+                self,
+                move |action, parameter| {
+                    let Some(chosen) = parameter.and_then(|value| value.get::<String>()) else { return };
+                    action.set_state(&chosen.to_variant());
+                    this.switch_device(kind, chosen);
+                }
+            ));
+            self.actions.add_action(&action);
+        }
+        let end = gio::SimpleAction::new("end-for-everyone", None);
+        end.set_enabled(false);
+        end.connect_activate(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |_, _| this.confirm_end_for_everyone()
+        ));
+        self.actions.add_action(&end);
+    }
+
+    fn action(&self, name: &str) -> gio::SimpleAction {
+        self.actions.lookup_action(name).and_downcast::<gio::SimpleAction>().expect("the call window's own action")
+    }
+
+    /// The person chose a device: kept for the next call (the same setting as Preferences'), and switched to now,
+    /// only that device's pipeline starting again.
+    fn switch_device(&self, kind: DeviceKind, chosen: String) {
+        if let Some(parent) = self.parent.upgrade() {
+            let mut settings = parent.store.settings();
+            match kind {
+                DeviceKind::Microphone => settings.microphone = chosen.clone(),
+                DeviceKind::Speakers => settings.speakers = chosen.clone(),
+                DeviceKind::Camera => settings.camera = chosen.clone(),
+            }
+            let _ = parent.store.save_settings(&settings);
+        }
+        let device = (!chosen.is_empty()).then_some(chosen);
+        match kind {
+            DeviceKind::Microphone | DeviceKind::Speakers => {
+                if let Some(switch) = self.audio_switch.borrow().as_ref() {
+                    let _ = switch.send(if kind == DeviceKind::Microphone { AudioSwitch::Microphone(device) } else { AudioSwitch::Speakers(device) });
+                }
+            }
+            DeviceKind::Camera => {
+                if let Ok(mut camera) = self.camera_device.lock() {
+                    *camera = device;
+                }
+                self.camera_changes.fetch_add(1, Ordering::Relaxed);
+            }
+        }
+    }
+
+    /// Reads the devices (GStreamer's device monitor, off the window's thread) into the menus: "System Default", then
+    /// each by name, as radio items of the device's action.
+    fn list_devices(self: &Rc<Self>) {
+        tasks::run(
+            async {
+                tokio::task::spawn_blocking(|| [DeviceKind::Microphone, DeviceKind::Speakers, DeviceKind::Camera].map(|kind| vox_linux::media::devices(kind).into_iter().map(|device| device.name).collect::<Vec<_>>()))
+                    .await
+                    .unwrap_or_default()
+            },
+            glib::clone!(
+                #[weak(rename_to = this)]
+                self,
+                move |[microphones, speakers, cameras]: [Vec<String>; 3]| {
+                    let section = |title: &str, action: &str, names: &[String]| {
+                        let section = gio::Menu::new();
+                        section.append_item(&crate::menus::item("System Default", &format!("call.{action}"), Some(&"".to_variant())));
+                        let mut seen = std::collections::HashSet::new();
+                        for name in names.iter().filter(|name| seen.insert(name.as_str())) {
+                            // A menu's label takes an underscore as its mnemonic's mark: doubled, it shows as itself.
+                            section.append_item(&crate::menus::item(&name.replace('_', "__"), &format!("call.{action}"), Some(&name.to_variant())));
+                        }
+                        gio::MenuItem::new_section(Some(title), &section)
+                    };
+                    this.microphone_menu.remove_all();
+                    this.microphone_menu.append_item(&section("Microphone", "microphone", &microphones));
+                    this.microphone_menu.append_item(&section("Speakers", "speakers", &speakers));
+                    this.camera_menu.remove_all();
+                    this.camera_menu.append_item(&section("Camera", "camera", &cameras));
+                }
+            ),
+        );
+    }
+
+    /// Asks before ending the call for everyone, as it disconnects them all.
+    fn confirm_end_for_everyone(self: &Rc<Self>) {
+        let dialog = adw::AlertDialog::new(Some("End the Call for Everyone?"), Some("Everyone is disconnected and the call ends."));
+        dialog.add_responses(&[("cancel", "Cancel"), ("end", "End Call")]);
+        dialog.set_response_appearance("end", adw::ResponseAppearance::Destructive);
+        dialog.set_default_response(Some("cancel"));
+        dialog.set_close_response("cancel");
+        dialog.connect_response(Some("end"), glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |_, _| {
+                if let Some(parent) = this.parent.upgrade() {
+                    parent.end_call_for_everyone(this.generation);
+                }
+            }
+        ));
+        dialog.present(Some(&self.window));
+    }
+
+    /// Shows a user's picture on a tile, fetched once per user.
+    fn load_avatar(&self, tile: &Tile, user: &str) {
+        if user.is_empty() || *tile.user.borrow() == user {
+            return;
+        }
+        *tile.user.borrow_mut() = user.to_string();
+        let (client, user) = (self.session_client.clone(), user.to_string());
+        let dark = adw::StyleManager::default().is_dark();
+        let avatar = tile.avatar.clone();
+        tasks::run(async move { client.user_avatar(&user, 192, dark).await.ok() }, move |bytes: Option<Vec<u8>>| {
+            if let Some(texture) = bytes.and_then(|bytes| crate::util::texture(&bytes)) {
+                avatar.set_custom_image(Some(&texture));
+            }
+        });
+    }
+
+    /// The media thread: microphone frames to the call, mixed speaker frames back, and the camera. A device chosen
+    /// during the call starts only its own pipeline again.
+    fn start_media(self: &Rc<Self>, call: Arc<Call>, parent: &Window) {
+        let settings = parent.store.settings();
+        let chosen = |name: &str| (!name.is_empty()).then(|| name.to_string());
+        let (microphone_device, speakers_device) = (chosen(&settings.microphone), chosen(&settings.speakers));
         let running = self.running.clone();
         let audio_call = call.clone();
         let (problem_tx, problem_rx) = async_channel::unbounded::<String>();
         let audio_problem = problem_tx.clone();
+        let (switch_tx, switches) = std::sync::mpsc::channel::<AudioSwitch>();
+        *self.audio_switch.borrow_mut() = Some(switch_tx);
         std::thread::spawn(move || {
             let runtime = tasks::runtime();
-            let microphone = vox_linux::media::microphone_from(std::env::var("VOX_NUBIS_MICROPHONE").ok().as_deref(), microphone_device.as_deref());
-            let speaker = vox_linux::media::Speaker::start_on(std::env::var("VOX_NUBIS_SPEAKER").ok().as_deref(), speakers_device.as_deref());
-            let (_capture, frames) = match microphone {
-                Ok((running, frames)) => (Some(running), Some(frames)),
+            let (microphone_source, speaker_sink) = (std::env::var("VOX_NUBIS_MICROPHONE").ok(), std::env::var("VOX_NUBIS_SPEAKER").ok());
+            let open_microphone = |device: Option<&str>| match vox_linux::media::microphone_from(microphone_source.as_deref(), device) {
+                Ok(microphone) => Some(microphone),
                 Err(error) => {
                     let _ = audio_problem.send_blocking(format!("No microphone: {error}"));
-                    (None, None)
+                    None
                 }
             };
-            let mut speaker = match speaker {
+            let open_speaker = |device: Option<&str>| match vox_linux::media::Speaker::start_on(speaker_sink.as_deref(), device) {
                 Ok(speaker) => Some(speaker),
                 Err(error) => {
                     let _ = audio_problem.send_blocking(format!("No speakers: {error}"));
                     None
                 }
             };
+            let mut microphone = open_microphone(microphone_device.as_deref());
+            let mut speaker = open_speaker(speakers_device.as_deref());
             while running.load(Ordering::Relaxed) {
+                // The old device is let go before the new one opens, as some open only once.
+                while let Ok(switch) = switches.try_recv() {
+                    match switch {
+                        AudioSwitch::Microphone(device) => {
+                            drop(microphone.take());
+                            microphone = open_microphone(device.as_deref());
+                        }
+                        AudioSwitch::Speakers(device) => {
+                            drop(speaker.take());
+                            speaker = open_speaker(device.as_deref());
+                        }
+                    }
+                }
                 // The microphone sets the pace; without one, a 10 ms clock does.
-                match &frames {
-                    Some(frames) => match frames.recv_timeout(Duration::from_millis(50)) {
+                match &microphone {
+                    Some((_, frames)) => match frames.recv_timeout(Duration::from_millis(50)) {
                         Ok(frame) => {
                             let _ = runtime.block_on(audio_call.push_microphone(&frame));
                         }
@@ -582,6 +865,7 @@ impl CallWindow {
         {
             let running = self.running.clone();
             let camera_on = self.camera_on.clone();
+            let (camera_device, camera_changes) = (self.camera_device.clone(), self.camera_changes.clone());
             let (own_tx, own_rx) = async_channel::bounded::<vox_linux::media::CameraFrame>(1);
             std::thread::spawn(move || {
                 let runtime = tasks::runtime();
@@ -589,18 +873,30 @@ impl CallWindow {
                 // The camera runs only while it is on: turned off, its capture stops and its light goes out
                 // (PRINCIPLES.md, 6).
                 let mut capture: Option<(vox_linux::media::Running, std::sync::mpsc::Receiver<vox_linux::media::CameraFrame>)> = None;
+                let mut opened = camera_changes.load(Ordering::Relaxed);
                 while running.load(Ordering::Relaxed) {
                     if !camera_on.load(Ordering::Relaxed) {
                         capture = None;
                         std::thread::sleep(Duration::from_millis(200));
                         continue;
                     }
+                    // Another camera chosen: this one stops and that one starts, at the same size, so the encoder
+                    // and the connections go on as they were.
+                    let wanted = camera_changes.load(Ordering::Relaxed);
+                    if wanted != opened {
+                        capture = None;
+                        opened = wanted;
+                    }
                     if capture.is_none() {
-                        match vox_linux::media::camera_from(source.as_deref(), camera_device.as_deref(), 640, 360) {
+                        let device = camera_device.lock().ok().and_then(|device| device.clone());
+                        glib::g_info!("vox-nubis", "camera: starting {}", device.as_deref().unwrap_or("the system's default"));
+                        match vox_linux::media::camera_from(source.as_deref(), device.as_deref(), 640, 360) {
                             Ok(camera) => capture = Some(camera),
                             Err(error) => {
+                                // Off until the person turns it on again, or chooses another.
+                                camera_on.store(false, Ordering::Relaxed);
                                 let _ = problem_tx.send_blocking(format!("No camera: {error}"));
-                                return;
+                                continue;
                             }
                         }
                     }
@@ -633,15 +929,13 @@ impl CallWindow {
         glib::spawn_future_local(async move {
             while let Ok(problem) = problem_rx.recv().await {
                 let Some(this) = weak.upgrade() else { break };
-                // No camera after all: plain words in the window, the detail on the button, which turns off
-                // rather than looking switched on.
+                // No camera after all: plain words in the window, and the button turns off rather than looking
+                // switched on; another camera can be chosen, or it can be tried again.
                 let no_camera = problem.starts_with("No camera");
                 this.status.set_label(if no_camera { "No camera found" } else { &problem });
                 if no_camera {
                     if let Some(camera) = this.camera_button.borrow().as_ref() {
                         camera.set_active(false);
-                        camera.set_sensitive(false);
-                        camera.set_tooltip_text(Some(&problem));
                     }
                 }
             }
@@ -828,31 +1122,37 @@ impl CallWindow {
         ));
     }
 
-    /// Two in the call (one other tile): the other fills the window and one's own tile is small in a corner, as video
-    /// calls show it. More: everyone in the grid, one's own first.
+    /// Where the tiles go. Nobody else yet: the conversation's picture fills the stage and one's own tile is in its
+    /// corner. One other: their tile fills the stage and one's own is small in the corner, as video calls show it.
+    /// More: everyone in the grid, one's own first. The corner tile's size is the window's (the breakpoints), never
+    /// the camera picture's.
     fn arrange(&self) {
         let others = self.tiles.borrow().len();
         let frame = &self.own_tile.frame;
         let in_corner = frame.parent().is_some_and(|parent| parent == self.corner.clone().upcast::<gtk::Widget>());
-        if others == 1 && !in_corner {
+        if others <= 1 && !in_corner {
             if let Some(child) = frame.parent() {
                 self.grid.remove(&child);
             }
             if frame.parent().is_some() {
                 frame.unparent();
             }
-            frame.set_size_request(240, 150);
             frame.add_css_class("call-corner-tile");
+            self.own_tile.avatar.set_size(48);
             self.corner.append(frame);
-        } else if others != 1 && in_corner {
+        } else if others > 1 && in_corner {
             self.corner.remove(frame);
-            frame.set_size_request(-1, -1);
             frame.remove_css_class("call-corner-tile");
+            self.own_tile.avatar.set_size(96);
             self.grid.insert(frame, 0);
         }
-        // As many to a line as fill the window evenly: one alone, two side by side, then two, three or four across.
-        let in_grid = if others == 1 { 1 } else { others + 1 } as u32;
+        self.corner.set_visible(others <= 1);
+        self.stage.set_visible_child_name(if others == 0 { "waiting" } else { "grid" });
+        // As many to a line as fill the window evenly: one alone, two side by side, then two, three or four across;
+        // one to a line in a narrow window.
+        let in_grid = if others <= 1 { others } else { others + 1 } as u32;
         let across = match in_grid {
+            _ if self.narrow.get() => 1,
             0 | 1 => 1,
             2..=4 => 2,
             5..=9 => 3,
@@ -862,7 +1162,68 @@ impl CallWindow {
         self.grid.set_max_children_per_line(across);
     }
 
+    /// A participant's name: the server's display name (never the login), else the name they told, else their user
+    /// id until the names come.
+    fn display_name(&self, participant: &Participant) -> String {
+        let names = self.names.borrow();
+        names
+            .get(&format!("s:{}", participant.session_id))
+            .or_else(|| names.get(&format!("u:{}", participant.user_id)).filter(|_| !participant.user_id.is_empty()))
+            .cloned()
+            .or_else(|| participant.state.nick.clone().filter(|nick| !nick.is_empty()))
+            .unwrap_or_else(|| if participant.user_id.is_empty() { "Guest".to_string() } else { participant.user_id.clone() })
+    }
+
+    /// Asks the conversation's participants for the names of those in the call, at most every few seconds, when
+    /// someone in the call is not named yet.
+    fn ask_names(self: &Rc<Self>, participants: &[Participant]) {
+        let unknown = {
+            let names = self.names.borrow();
+            participants.iter().any(|participant| !names.contains_key(&format!("s:{}", participant.session_id)) && !names.contains_key(&format!("u:{}", participant.user_id)))
+        };
+        if !unknown || self.names_asked.get().is_some_and(|asked| asked.elapsed() < Duration::from_secs(5)) {
+            return;
+        }
+        self.names_asked.set(Some(std::time::Instant::now()));
+        let (client, token) = (self.session_client.clone(), self.token.clone());
+        tasks::run(async move { client.participants(&token, false).await }, glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |result| {
+                let Ok(participants) = result else { return };
+                {
+                    let mut names = this.names.borrow_mut();
+                    for participant in participants.iter().filter(|participant| !participant.display_name.is_empty()) {
+                        for session in &participant.session_ids {
+                            names.insert(format!("s:{session}"), participant.display_name.clone());
+                        }
+                        if participant.actor_type == "users" {
+                            names.insert(format!("u:{}", participant.actor_id), participant.display_name.clone());
+                        }
+                    }
+                }
+                this.rename_tiles();
+            }
+        ));
+    }
+
+    /// The tiles' names again, once the participants' names came.
+    fn rename_tiles(&self) {
+        let names = self.names.borrow();
+        for (key, tile) in self.tiles.borrow().iter() {
+            let (session, screen) = match key.strip_prefix("screen:") {
+                Some(session) => (session, true),
+                None => (key.as_str(), false),
+            };
+            let user = tile.user.borrow().clone();
+            let Some(name) = names.get(&format!("s:{session}")).or_else(|| names.get(&format!("u:{user}")).filter(|_| !user.is_empty())) else { continue };
+            tile.name.set_label(&if screen { format!("{name}'s screen") } else { name.clone() });
+            tile.avatar.set_text(Some(name));
+        }
+    }
+
     fn update_tiles(self: &Rc<Self>, participants: Vec<Participant>) {
+        self.ask_names(&participants);
         let mut tiles = self.tiles.borrow_mut();
         let present: Vec<String> = participants.iter().map(|participant| participant.session_id.clone()).collect();
         let gone: Vec<String> = tiles.keys().filter(|key| !present.contains(&key.trim_start_matches("screen:").to_string())).cloned().collect();
@@ -874,14 +1235,15 @@ impl CallWindow {
             }
         }
         for participant in participants {
-            let name = participant.state.nick.clone().filter(|nick| !nick.is_empty()).unwrap_or_else(|| participant.user_id.clone());
+            let name = self.display_name(&participant);
             let tile = tiles.entry(participant.session_id.clone()).or_insert_with(|| {
-                let tile = tile(&name, &name);
+                let tile = tile(&name, 96);
                 self.grid.append(&tile.frame);
                 tile
             });
             tile.name.set_label(&name);
             tile.avatar.set_text(Some(&name));
+            self.load_avatar(tile, &participant.user_id);
             tile.muted.set_visible(!participant.microphone_on());
             tile.hand.set_visible(participant.state.hand_raised);
             tile.camera_on.set(participant.camera_on());
@@ -928,7 +1290,7 @@ impl CallWindow {
         let tile_key = if key.room_type == "screen" { format!("screen:{}", key.session) } else { key.session.clone() };
         if key.room_type == "screen" && !self.tiles.borrow().contains_key(&tile_key) {
             let owner = self.tiles.borrow().get(&key.session).map(|tile| tile.name.label().to_string()).unwrap_or_default();
-            let screen = tile(&format!("{owner}'s screen"), &owner);
+            let screen = tile(&format!("{owner}'s screen"), 96);
             self.grid.append(&screen.frame);
             self.tiles.borrow_mut().insert(tile_key.clone(), screen);
             self.arrange();

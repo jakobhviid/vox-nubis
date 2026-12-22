@@ -2,11 +2,13 @@
 //! `vox-call` and `vox-linux`.
 
 mod breakout_rooms;
+mod call_bar;
 mod call_window;
 mod certificates;
 mod conversation;
 mod details;
 mod heif;
+mod incoming_call;
 mod menus;
 mod message;
 mod new_conversation;
