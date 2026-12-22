@@ -75,8 +75,9 @@ tests use. A Flatpak signed in that way has its own app password, so its Sign Ou
 
 `exp/input.sh` runs as root in the VM (`"$EREBUS_DIR/bin/incus" exec --project lab ind-vox-gnome-1 --
 /opt/exp/input.sh key Return`), not through `run-in-session.sh`, and reaches the session by itself. It has `click`,
-`rclick`, `drag`, `type`, `key`, `combo` (a modifier held around a key: `combo Control_L v`), `repeat`, `scroll` and
-`swipe`; its header says each one's arguments. It often drops
+`rclick`, `drag`, `type`, `key`, `combo` (a modifier held around a key: `combo Control_L v`), `repeat`, `down` and
+`up` (a key held until let go, for push to talk: `down space`, a screenshot, `up space`), `scroll` and `swipe`; its
+header says each one's arguments. It often drops
 the first event it sends, so check typed text on a screenshot. `exp/windows.sh` lists the windows as
 `<wm_class>|<title>`.
 

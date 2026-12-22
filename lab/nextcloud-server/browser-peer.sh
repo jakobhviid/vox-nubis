@@ -14,6 +14,8 @@
 #   lab/nextcloud-server/browser-peer.sh [--hpb] stop [--user bob]              leave the call, print the document
 #   lab/nextcloud-server/browser-peer.sh [--hpb] share|unshare [--user bob]     a started peer starts or stops sharing
 #                                        its screen with Talk's own buttons; prints the document once it does
+#   lab/nextcloud-server/browser-peer.sh [--hpb] hand|lower [--user bob]        a started peer raises or lowers its hand
+#                                        with Talk's own button; prints the document once it did (`hand`)
 #   lab/nextcloud-server/browser-peer.sh [--hpb] room [--with N]                a new group conversation (alice, with
 #                                        bob and carol, and peer01 to peerNN with --with), for a call test of its own;
 #                                        prints its token
@@ -43,7 +45,7 @@ lab_instance "$@"
 set -- "${ARGS[@]}"
 here=false
 if [ "${1:-}" = --here ]; then here=true; shift; fi
-[ $# -ge 1 ] || die "usage: $0 [--hpb] [--here] join|start <token> [options] | status|stop|share|unshare [--user U] | room [--with N] | users <N>"
+[ $# -ge 1 ] || die "usage: $0 [--hpb] [--here] join|start <token> [options] | status|stop|share|unshare|hand|lower [--user U] | room [--with N] | users <N>"
 
 arguments=()
 user=bob

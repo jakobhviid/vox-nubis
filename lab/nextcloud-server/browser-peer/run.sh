@@ -11,6 +11,7 @@
 #   run.sh share|unshare [--user U]                       start or stop sharing the screen (a command file the
 #                                                         peer reads every second); prints the document once done,
 #                                                         and fails unless it is
+#   run.sh hand|lower [--user U]                          raise or lower the hand, alike
 #   run.sh room [--with N]                                a new group conversation of alice's, with bob and carol
 #                                                         (and peer01 to peerNN with --with)
 #   run.sh users <N>                                      the lab users peer01 to peerNN (Peer 01 ...), each with a
@@ -106,6 +107,20 @@ share|unshare)
   cat "$OUT/$user.json"; echo
   [ "$(jq -r .sharing "$OUT/$user.json")" = "$want" ]
   ;;
+hand|lower)
+  # The peer reads the command within a second; done once the document says the hand is up (or down).
+  [ "$(state)" = in-call ] || { echo "$user is not in a call" >&2; exit 1; }
+  want=$([ "$command" = hand ] && echo true || echo false)
+  echo "$command" > "$OUT/$user.command"
+  deadline=$((SECONDS + 20))
+  until [ "$(jq -r .hand "$OUT/$user.json" 2>/dev/null)" = "$want" ] && [ ! -e "$OUT/$user.command" ]; do
+    [ "$SECONDS" -lt "$deadline" ] || break
+    sleep 1
+  done
+  sleep 1
+  cat "$OUT/$user.json"; echo
+  [ "$(jq -r .hand "$OUT/$user.json")" = "$want" ]
+  ;;
 stop)
   "$ENGINE" stop -t 30 "$name" >/dev/null 2>&1 || true
   "$ENGINE" rm -f "$name" >/dev/null 2>&1 || true
@@ -165,5 +180,5 @@ users)
   done
   echo "users peer01 to $(printf 'peer%02d' "$count")" >&2
   ;;
-*) echo "usage: run.sh join|start <token> [--user U] [options] | status|stop|share|unshare [--user U] | room [--with N] | users <N>" >&2; exit 2 ;;
+*) echo "usage: run.sh join|start <token> [--user U] [options] | status|stop|share|unshare|hand|lower [--user U] | room [--with N] | users <N>" >&2; exit 2 ;;
 esac

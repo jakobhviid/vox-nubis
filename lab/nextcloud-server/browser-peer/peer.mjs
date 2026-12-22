@@ -23,7 +23,8 @@
 //
 // Screen sharing: getDisplayMedia answers a canvas (1280x720, 15 frames a second) saying "<user>'s screen", with a
 // clock and a moving square. --share starts sharing once in the call, with Talk's own button; with --commands, the
-// in-call loop reads FILE every second and runs what it says (share or unshare), then deletes it. screenShares counts
+// in-call loop reads FILE every second and runs what it says (share or unshare; hand or lower, which raise and lower
+// the hand with Talk's own button), then deletes it. screenShares counts
 // the shares started, sharing says whether one is live, sent.screen whether it is sent, and video.streams lists the
 // video streams coming in at 5 frames a second or more.
 //
@@ -142,6 +143,7 @@ const report = {
   sent: { audio: false, video: false, screen: false, audioPackets: 0, videoPackets: 0, audioBytes: 0, videoBytes: 0, videoCodecs: [] },
   muteToggles: 0,
   screenShares: 0,
+  hand: false,
   sharing: false,
   dataChannel: { received: {} },
   remoteState: {},
@@ -549,6 +551,35 @@ async function setSharing(page, on) {
   return false;
 }
 
+// The hand with Talk's own control: "Raise hand (R)" or "Lower hand (R)", which Talk 25 puts at the top of the
+// reactions' menu ("Send a reaction"); done once the menu offers the other one.
+async function handOffered(page) {
+  await clickButton(page, ['Send a reaction'], 'body', true);
+  await sleep(500);
+  const offered = (await labels(page)).filter((label) => /^(Raise|Lower) hand/.test(label));
+  await page.keyboard.press('Escape');
+  await sleep(300);
+  return offered;
+}
+
+async function setHand(page, up) {
+  const want = up ? 'Lower hand' : 'Raise hand';
+  let offered = [];
+  for (let tries = 0; tries < 3; tries++) {
+    offered = await handOffered(page);
+    if (offered.some((label) => label.startsWith(want))) break;
+    await clickButton(page, ['Send a reaction'], 'body', true);
+    await sleep(500);
+    const clicked = await clickButton(page, [up ? 'Raise hand' : 'Lower hand'], 'body', true);
+    if (clicked) log(`clicked "${clicked}"`);
+    await page.keyboard.press('Escape');
+    await sleep(700);
+  }
+  offered = await handOffered(page);
+  report.hand = offered.some((label) => label.startsWith(want)) ? up : !up;
+  if (report.hand !== up) report.errors.push(`${up ? 'hand' : 'lower'}: the reactions' menu offered: ${offered.join(' | ') || 'nothing about the hand'}`);
+}
+
 const frameHistory = [];
 let bestFrameRate = 0;
 async function summarise(page) {
@@ -757,6 +788,7 @@ try {
       fs.rmSync(options.commands, { force: true });
       log(`command: ${command}`);
       if (command === 'share' || command === 'unshare') await setSharing(page, command === 'share');
+      else if (command === 'hand' || command === 'lower') await setHand(page, command === 'hand');
       else report.errors.push(`unknown command ${command}`);
     }
     await summarise(page);

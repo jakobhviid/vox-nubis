@@ -8,6 +8,8 @@
 #   input.sh repeat <keysym-name> <count> <ms>   one key pressed and released <count> times, <ms> apart (a held key)
 #   input.sh type <text>         type ASCII text (letters, digits, space, . _ - @ : /)
 #   input.sh key <keysym-name>   one key, e.g. Return, Escape, BackSpace
+#   input.sh down <keysym-name>  a key pressed and held (push to talk), until
+#   input.sh up <keysym-name>    it is let go
 #   input.sh combo <modifier> <keysym-name>   a key with a modifier held, e.g. combo Control_L v
 #   input.sh scroll <x> <y> <steps> <dy> <ms>   a touchpad scroll, as below
 #   input.sh swipe <x> <y> <steps> <dx> <ms>    the same sideways (negative dx moves the content right)
@@ -75,6 +77,8 @@ type)
   done
   ;;
 key) key "$2" ;;
+down) ev "global._labKeyboard.notify_keyval(Clutter.CURRENT_TIME, Clutter.KEY_$2, Clutter.KeyState.PRESSED)" ;;
+up) ev "global._labKeyboard.notify_keyval(Clutter.CURRENT_TIME, Clutter.KEY_$2, Clutter.KeyState.RELEASED)" ;;
 # A touchpad's two-finger scroll: <steps> events of <dy> pixels each, <ms> apart, at x y (negative dy scrolls up),
 # then the end of the gesture (which starts GTK's kinetic scrolling). Run in the shell, so the timing is its own.
 scroll)

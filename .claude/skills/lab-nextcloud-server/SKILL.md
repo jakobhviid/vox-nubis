@@ -220,6 +220,8 @@ $P --hpb start "$room" --user bob --video --codecs vp9,vp8   # publishes VP9 thr
 $P --hpb start "$room" --user carol --share              # shares its screen once in the call
 $P --hpb share --user alice                              # a started peer shares its screen (Talk's own button)
 $P --hpb unshare --user alice                            # and stops (Talk's own button)
+$P hand --user peer02                                    # a started peer raises its hand (Talk's own button)
+$P lower --user peer02                                   # and lowers it
 $P --hpb users 16                                        # lab users peer01 to peer16, kept if they exist
 room=$($P --hpb room --with 16)                          # alice, bob, carol and peer01 to peer16
 ```
@@ -229,6 +231,11 @@ preferences, and with the HPB the `videocodec` its publisher offer asks for (hoo
 only that connection limited so it still receives what others publish. Without it the page asks for nothing, as
 Talk's web client does on a real server, so every stream through Janus is VP8. Debian's Chromium encodes and decodes
 all four.
+
+**Raised hands.** `hand` and `lower` work as `share` does (a command file, then the document once `hand`
+changed). In Talk 25 Raise hand is the first item of the "Send a reaction" menu, not a button of its own. Raise
+peers' hands one after another, each command waiting for the last, for a known order. A started peer runs the
+script it started with: stop and start it again after changing `peer.mjs`.
 
 **Screen sharing.** `getDisplayMedia` answers a canvas's stream, 1280x720 at 15 frames a second: a dark background,
 "carol's screen" in large letters, a clock (UTC, seconds) and a moving square, so a screenshot of a client receiving
