@@ -91,6 +91,11 @@ DESIGN.md, "The GNOME interface", has the look; this is the behaviour.
 - **A conversation** shows its newest messages as last seen at once (up to 100, from `$XDG_CACHE_HOME/vox-nubis`),
   then opens on its newest 60 from the server; scrolling to the top loads the 60 before. What the person sees marks
   it read ("The read marker"); sending in it reads it all. Closing it ends its tasks.
+- **Going to a message** that is not loaded (a quote, a pin, a match of the find bar or of the search across
+  conversations, an "In thread" link) loads the messages around it, 30 on each side (where the server has
+  `chat-get-context`; else a match opens in Talk's web app, and a quote or a pin says it is older), and scrolls to
+  it. Between those and the newest is a gap, filled 60 at a time from the side being read as it comes into view,
+  the messages on screen keeping their place. A message deleted for good is said to be gone.
 - **Sending:** Enter sends, Shift+Enter breaks the line, Up in an empty composer edits one's last message (its
   mentions as `@id`, as typed), Escape drops pasted files, or ends a reply or an edit. A right click (or long press)
   on Send, or Schedule Message… in the Add menu (while there is text), offers Send in an Hour and Send Tomorrow at
@@ -116,7 +121,7 @@ DESIGN.md, "The GNOME interface", has the look; this is the behaviour.
   Unread from Here (others' messages, where the server has `chat-read-marker`; "The read marker"); Remind Me in an
   Hour, Tomorrow or Next Week (at 9:00, next week on Monday; Talk notifies the account then); and Delete… (one's
   own), which asks first. A click on a reaction chip adds or takes back that reaction. A click on a reply's quote
-  scrolls to the quoted message where it is loaded, else says it is older. Messages Talk marks as Markdown show
+  goes to the quoted message. Messages Talk marks as Markdown show
   `**bold**`, `*italic*`, `~~struck~~` and `` `code` `` (marks within a line), quotes (`> `), lists (`- `, `* `,
   numbered, nested by indent), headings (`# `), fenced code and tables; a reply's quote shows the quoted text without
   its Markdown.
@@ -141,8 +146,7 @@ DESIGN.md, "The GNOME interface", has the look; this is the behaviour.
   alone. Join an Open Conversation (where the server has `listable-rooms`) lists the conversations open to the account
   and joins one for good. The new or joined conversation opens.
 - **The conversation menu,** in sections: Conversation Details and Find in Conversation (Nextcloud's search: a hit
-  already loaded scrolls into view and is highlighted, an older one opens in Talk's web app; closing the find bar
-  gives the composer the focus); Threads (where the
+  is gone to and highlighted, "Going to a message"; closing the find bar gives the composer the focus); Threads (where the
   server has them: the recent threads, each opening its messages with a field to reply in it) and Scheduled
   Messages; Breakout Rooms (for moderators of a group or public conversation that is not a breakout room, where the
   server has them on); Mark as Unread and favourites. A new poll comes from the Add button's Poll….
@@ -151,8 +155,7 @@ DESIGN.md, "The GNOME interface", has the look; this is the behaviour.
   they change (an image file, whose middle square is uploaded because Talk takes only square pictures; an emoji on a
   colour; or back to the generated one; where the server has `avatar`); the account's notifications for it
   (messages: all, mentions only, or off; calls ringing or not; important, sensitive), as the server has them;
-  Participants (below, "Participants"); Shared Items, the pinned messages (each going to the message where it is
-  loaded), then the newest of each kind with every item of a kind a page of 50 at a time (pictures open in the
+  Participants (below, "Participants"); Shared Items, the pinned messages (each going to its message), then the newest of each kind with every item of a kind a page of 50 at a time (pictures open in the
   viewer, files are saved, links and polls open); and Settings, for moderators of a group or public conversation
   (read-only, message expiration, the lobby with the time it opens by itself, `@all` for moderators only, who may
   join without an invitation, what participants may do, and guests: allowing them with the conversation's link, and
@@ -383,7 +386,12 @@ timeline has not.
 ### Threads
 
 - A conversation's threads are listed newest activity first; a reply moves its thread to the top and counts.
-- A thread's messages are in the conversation's timeline too, marked as in the thread, not as quotes.
+- A thread's messages are in the conversation's timeline too. Where the thread's first message is loaded, its
+  replies fold under it into a summary: the number of replies, who replied last and when, and Reply, which sends
+  into the thread. Opening the summary shows the newest 10 replies in place (fetched with the thread's history when
+  they are not loaded); a longer thread offers all its replies in the thread view. Seeing the summary reads its
+  replies. A reply whose first message is not loaded shows on its own, marked as in the thread (not as a quote),
+  and going to the thread from it loads the first message and opens the thread there.
 - Following a thread (always, on mention, never, or the conversation's default) is set on the thread itself.
 
 ### Polls

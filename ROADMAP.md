@@ -55,17 +55,15 @@ rooms) and New Conversation with a people picker. Then message bubbles, link car
 viewer, the "New Messages" line, Mark Unread from Here and folded system messages; the account and its status at the sidebar's foot,
 favourites and the conversation list's sort orders (Manual by dragging); search across all conversations
 (Ctrl+Shift+F) and the find bar (Ctrl+F); sounds, the keyboard shortcuts and their dialog, start at login; and drag
-and drop (below). Checked in the GNOME lab VM against the lab server, calls included.
+and drop (below). Then rows built as they come into view, going to an older message (a quote, a pin, a search
+match) by loading around it with a gap that fills as it is scrolled to, and threads shown in place under their first
+message. Checked in the GNOME lab VM against the lab server, calls included.
 
 Still open:
 - Alerts from the notification list (`vox_core::notifications`) rather than unread counts, so a notification read
   or dismissed elsewhere is withdrawn from the desktop (SPEC.md, "Notifications"): Client Push already says when to
   fetch it.
-- Building rows only as they come into view (the list view measures and draws only those on screen; their widgets
-  are built when a page arrives).
-- Editing a scheduled message; threads shown inline in the timeline (they have a dialog of their own today); jumping
-  to a search hit older than the messages loaded (it opens in the browser; the timeline has no gaps yet); a pinned
-  message in Shared Items older than those loaded only says so.
+- Editing a scheduled message.
 - In the call window: the Camera portal, without which the Flatpak has no camera (ARCHITECTURE.md, "Vox Nubis as a
   Flatpak"); a layout for many participants (a speaker view).
 - Certificates: asking about an untrusted certificate of the HPB or Client Push when they run on another host than
@@ -119,6 +117,11 @@ first stable release.
   (moving it needs a two-step scroll that must not mark messages read early); while scrolled up, the jump button can
   cover an older bubble's time; a menu GTK flips above a tall row points its arrow the wrong way; after the menu opens
   with the focus on its first emoji, check the Down key still reaches the items.
+- **Threads and older messages in the timeline:** a thread's summary sits on the left even under one's own first
+  message; opening a thread in place shifts the view by about 30 pixels; a message gone to lands at the view's edge
+  rather than its middle; a run around an older message is not kept in the cache, so reopening the conversation
+  shows the newest run alone. Not checked in
+  the VM: a thread renamed while open in place, and going to a message on a server without `chat-get-context`.
 - **The message menu lacks:** Reply in Thread, Forward… (forwarding is drag and drop only), Open With…, and a menu on
   pending or failed messages. Not checked in the VM: the Send Later menu and the breakout room chooser in their new
   menu form.

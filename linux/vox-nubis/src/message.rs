@@ -15,13 +15,62 @@ use vox_core::talk_api::chat::{Message, Parent};
 use vox_core::talk_api::references::LinkPreview;
 use vox_core::talk_api::rich::{FileRef, MentionKind, Segment};
 use crate::shrink::ShrinkBin;
-use vox_core::timeline::{Outgoing, OutgoingContent, OutgoingState};
+use vox_core::timeline::{Gap, Outgoing, OutgoingContent, OutgoingState};
 
 /// What the timeline shows.
 #[derive(Clone, Debug)]
 pub enum Item {
     Message(Box<Message>),
     Pending(Outgoing),
+    /// Messages not loaded between two runs (`vox_core::timeline::Gap`).
+    Gap(Gap),
+    /// A thread's summary under its first message, with the replies held.
+    Thread(Box<ThreadItem>),
+    /// A reply under its open thread's summary.
+    ThreadReply(Box<Message>),
+    /// A reply on its way into an open thread, under its replies.
+    ThreadPending(Outgoing),
+}
+
+/// A thread's summary, as `vox_core::timeline::ThreadSummary` gives it.
+#[derive(Clone, Debug)]
+pub struct ThreadItem {
+    pub root: i64,
+    pub title: String,
+    pub replies: u32,
+    /// The newest reply's author and time.
+    pub last: Option<(String, i64)>,
+    /// The replies held, which count as unread like any message.
+    pub held: Vec<Message>,
+    pub open: bool,
+    pub not_shown: u32,
+    pub newest: i64,
+}
+
+impl ThreadItem {
+    pub fn from_summary(summary: &vox_core::timeline::ThreadSummary) -> Self {
+        Self {
+            root: summary.root.id,
+            title: summary.title.clone(),
+            replies: summary.replies,
+            last: summary.last.map(|last| (author_name(last), last.timestamp)),
+            held: summary.held.iter().map(|message| (*message).clone()).collect(),
+            open: summary.open,
+            not_shown: summary.not_shown,
+            newest: summary.newest(),
+        }
+    }
+}
+
+/// The messages the items hold, a thread's folded replies among them (once each): for counting what is unread.
+pub fn held_messages(items: &[Item]) -> impl Iterator<Item = &Message> {
+    items.iter().flat_map(|item| -> Box<dyn Iterator<Item = &Message> + '_> {
+        match item {
+            Item::Message(message) => Box::new(std::iter::once(message.as_ref())),
+            Item::Thread(thread) => Box::new(thread.held.iter()),
+            _ => Box::new(std::iter::empty()),
+        }
+    })
 }
 
 /// Messages from one person this close together share one header.
@@ -142,8 +191,107 @@ const SYSTEM_RUN: usize = 3;
 /// Pictures sent alone this close together share one bubble.
 const PICTURE_RUN_SECONDS: i64 = 120;
 
-/// The rows for the view's items, reusing those whose message did not change.
-pub fn layout(view: &Rc<ConversationView>) -> Vec<gtk::Widget> {
+/// A row of the timeline: what it shows, and its widget, built the first time the list view shows it
+/// ([`widget`]). The list's model holds these, so a page of messages costs a plan per row, not a widget tree; rows
+/// that never come into view are never built.
+pub struct Row {
+    plan: Plan,
+    widget: RefCell<Option<gtk::Widget>>,
+}
+
+/// What a row shows, enough to build its widget.
+enum Plan {
+    NewMessages,
+    Day(String),
+    SystemRun(Vec<Message>),
+    System(Box<Message>),
+    Message { message: Box<Message>, grouped: bool, own: bool },
+    Pictures { run: Vec<Message>, grouped: bool, own: bool },
+    Pending { outgoing: Outgoing, in_thread: bool },
+    Gap(Gap),
+    Thread(Box<ThreadItem>),
+    ThreadReply { message: Box<Message>, own: bool },
+}
+
+/// A row of the timeline in the list's model.
+pub type RowObject = glib::BoxedAnyObject;
+
+fn row_object(plan: Plan) -> RowObject {
+    glib::BoxedAnyObject::new(Row { plan, widget: RefCell::new(None) })
+}
+
+/// The row's widget, built now if it was not yet (as the list view binds it, or a jump goes to it).
+pub fn widget(view: &Rc<ConversationView>, row: &RowObject) -> gtk::Widget {
+    let row = row.borrow::<Row>();
+    if let Some(widget) = row.widget.borrow().as_ref() {
+        return widget.clone();
+    }
+    let widget = build(view, &row.plan);
+    row.widget.replace(Some(widget.clone()));
+    widget
+}
+
+/// The row's widget, if it was built.
+pub fn built(row: &RowObject) -> Option<gtk::Widget> {
+    row.borrow::<Row>().widget.borrow().clone()
+}
+
+fn build(view: &Rc<ConversationView>, plan: &Plan) -> gtk::Widget {
+    match plan {
+        Plan::NewMessages => {
+            let widget = new_messages_line();
+            view.describe_row(&widget, RowInfo::text("New messages"));
+            widget
+        }
+        Plan::Day(text) => {
+            let widget = day_separator(text);
+            view.describe_row(&widget, RowInfo::text(text));
+            widget
+        }
+        Plan::SystemRun(events) => {
+            let events: Vec<&Message> = events.iter().collect();
+            let widget = system_run_row(&events);
+            view.describe_row(&widget, RowInfo { newest: events[events.len() - 1].id, ..RowInfo::text(&system_run_label(&events)) });
+            widget
+        }
+        Plan::System(message) => {
+            let widget = system_row(message);
+            view.describe_row(&widget, RowInfo { newest: message.id, ..RowInfo::text(&format!("{}, {}", system_text(message), util::clock(message.timestamp))) });
+            widget
+        }
+        Plan::Message { message, grouped, own } => message_row(view, message, *grouped, *own, false),
+        Plan::Pictures { run, grouped, own } => picture_group_row(view, &run.iter().collect::<Vec<_>>(), *grouped, *own),
+        Plan::Pending { outgoing, in_thread } => {
+            let widget = pending_row(view, outgoing);
+            if *in_thread {
+                widget.add_css_class("thread-reply");
+                widget.set_margin_start(widget.margin_start() + THREAD_INDENT);
+            }
+            widget
+        }
+        Plan::Gap(gap) => gap_row(view, *gap),
+        Plan::Thread(thread) => thread_row(view, thread),
+        Plan::ThreadReply { message, own } => {
+            let widget = message_row(view, message, false, *own, true);
+            widget.add_css_class("thread-reply");
+            widget.set_margin_start(widget.margin_start() + THREAD_INDENT);
+            widget
+        }
+    }
+}
+
+/// A row from the cache while it shows the same (its fingerprint), else a new one, kept under `key`.
+fn kept(view: &ConversationView, key: String, fingerprint: u64, plan: impl FnOnce() -> Plan) -> RowObject {
+    view.cached_row(&key, fingerprint).unwrap_or_else(|| {
+        let row = row_object(plan());
+        view.cache_row(key, fingerprint, &row);
+        row
+    })
+}
+
+/// The rows for the view's items, reusing those whose message did not change. No widget is built here: the list view
+/// builds a row's as it comes into view.
+pub fn layout(view: &Rc<ConversationView>) -> Vec<RowObject> {
     let items = view.items();
     let mut rows = Vec::new();
     let mut previous: Option<(String, i64, bool)> = None;
@@ -159,13 +307,7 @@ pub fn layout(view: &Rc<ConversationView>) -> Vec<gtk::Widget> {
                 // "New messages" before the first message someone else wrote since the conversation was last read.
                 if !line_drawn && unread_from > 0 && message.id > unread_from && message.actor_id != view.own_user() {
                     line_drawn = true;
-                    let widget = view.cached_row("new-messages", 1).unwrap_or_else(|| {
-                        let widget = new_messages_line();
-                        view.cache_row("new-messages".into(), 1, &widget);
-                        view.describe_row(&widget, RowInfo::text("New messages"));
-                        widget
-                    });
-                    rows.push(widget);
+                    rows.push(kept(view, "new-messages".into(), 1, || Plan::NewMessages));
                     previous = None;
                 }
                 let day = util::day_key(message.timestamp);
@@ -175,14 +317,7 @@ pub fn layout(view: &Rc<ConversationView>) -> Vec<gtk::Widget> {
                     let text = util::day(message.timestamp);
                     let mut hasher = std::collections::hash_map::DefaultHasher::new();
                     text.hash(&mut hasher);
-                    let (key, fingerprint) = (format!("d{}-{}-{}", day.0, day.1, day.2), hasher.finish());
-                    let widget = view.cached_row(&key, fingerprint).unwrap_or_else(|| {
-                        let widget = day_separator(&text);
-                        view.cache_row(key, fingerprint, &widget);
-                        view.describe_row(&widget, RowInfo::text(&text));
-                        widget
-                    });
-                    rows.push(widget);
+                    rows.push(kept(view, format!("d{}-{}-{}", day.0, day.1, day.2), hasher.finish(), || Plan::Day(text)));
                     previous = None;
                 }
                 // A poll is shown as a card even where Talk sends it as a system message.
@@ -207,20 +342,12 @@ pub fn layout(view: &Rc<ConversationView>) -> Vec<gtk::Widget> {
                             event.id.hash(&mut hasher);
                         }
                         let fingerprint = hasher.finish();
-                        let key = format!("s{}", message.id);
-                        let widget = match view.cached_row(&key, fingerprint) {
-                            Some(widget) => widget,
-                            None => {
-                                let widget = system_run_row(&events);
-                                view.cache_row(key, fingerprint, &widget);
-                                view.describe_row(&widget, RowInfo { newest: events[events.len() - 1].id, ..RowInfo::text(&system_run_label(&events)) });
-                                for event in &events {
-                                    view.cache_row(format!("m{}", event.id), fingerprint, &widget);
-                                }
-                                widget
-                            }
-                        };
-                        rows.push(widget);
+                        let row = kept(view, format!("s{}", message.id), fingerprint, || Plan::SystemRun(events.iter().map(|event| (*event).clone()).collect()));
+                        // Each event's message finds the run, for a search hit.
+                        for event in &events {
+                            view.cache_row(format!("m{}", event.id), fingerprint, &row);
+                        }
+                        rows.push(row);
                         continue;
                     }
                     // Too few to fold: each on its line, as before.
@@ -246,60 +373,114 @@ pub fn layout(view: &Rc<ConversationView>) -> Vec<gtk::Widget> {
                         fingerprint_message(member, grouped).hash(&mut hasher);
                     }
                     let fingerprint = hasher.finish();
-                    let key = format!("g{}", message.id);
-                    let widget = match view.cached_row(&key, fingerprint) {
-                        Some(widget) => widget,
-                        None => {
-                            let widget = picture_group_row(view, &run, grouped, own);
-                            view.cache_row(key, fingerprint, &widget);
-                            // Each picture's message finds the group, for a search hit or a reply's jump.
-                            for member in &run {
-                                view.cache_row(format!("m{}", member.id), fingerprint, &widget);
-                            }
-                            widget
-                        }
-                    };
-                    rows.push(widget);
+                    let row = kept(view, format!("g{}", message.id), fingerprint, || Plan::Pictures { run: run.iter().map(|member| (*member).clone()).collect(), grouped, own });
+                    // Each picture's message finds the group, for a search hit or a reply's jump.
+                    for member in &run {
+                        view.cache_row(format!("m{}", member.id), fingerprint, &row);
+                    }
+                    rows.push(row);
                     continue;
                 }
                 let fingerprint = fingerprint_message(message, grouped);
-                let key = format!("m{}", message.id);
-                let widget = match view.cached_row(&key, fingerprint) {
-                    Some(widget) => widget,
-                    None => {
-                        let widget = if system {
-                            let widget = system_row(message);
-                            view.describe_row(&widget, RowInfo { newest: message.id, ..RowInfo::text(&format!("{}, {}", system_text(message), util::clock(message.timestamp))) });
-                            widget
-                        } else {
-                            message_row(view, message, grouped, own)
-                        };
-                        view.cache_row(key, fingerprint, &widget);
-                        widget
+                rows.push(kept(view, format!("m{}", message.id), fingerprint, || {
+                    if system {
+                        Plan::System(message.clone())
+                    } else {
+                        Plan::Message { message: message.clone(), grouped, own }
                     }
-                };
-                rows.push(widget);
+                }));
             }
-            Item::Pending(outgoing) => {
+            Item::Thread(thread) => {
                 let mut hasher = std::collections::hash_map::DefaultHasher::new();
-                format!("{:?}", outgoing.state).hash(&mut hasher);
-                let key = format!("p{}", outgoing.reference_id);
-                let fingerprint = hasher.finish();
-                let widget = match view.cached_row(&key, fingerprint) {
-                    Some(widget) => widget,
-                    None => {
-                        let widget = pending_row(view, outgoing);
-                        view.cache_row(key, fingerprint, &widget);
-                        widget
-                    }
-                };
-                rows.push(widget);
+                (&thread.title, thread.replies, thread.open, thread.not_shown, thread.newest).hash(&mut hasher);
+                rows.push(kept(view, format!("t{}", thread.root), hasher.finish(), || Plan::Thread(thread.clone())));
+                previous = None;
+            }
+            Item::ThreadReply(message) => {
+                let own = message.actor_id == view.own_user();
+                // Its own fingerprint, as the same message is drawn otherwise where its thread is not held.
+                let fingerprint = fingerprint_message(message, true).wrapping_add(1);
+                rows.push(kept(view, format!("m{}", message.id), fingerprint, || Plan::ThreadReply { message: message.clone(), own }));
+                previous = None;
+            }
+            Item::Gap(gap) => {
+                rows.push(kept(view, format!("gap{}-{}", gap.after, gap.before), 0, || Plan::Gap(*gap)));
+                previous = None;
+                last_day = None;
+            }
+            Item::Pending(outgoing) | Item::ThreadPending(outgoing) => {
+                let in_thread = matches!(item, Item::ThreadPending(_));
+                let mut hasher = std::collections::hash_map::DefaultHasher::new();
+                (format!("{:?}", outgoing.state), in_thread).hash(&mut hasher);
+                rows.push(kept(view, format!("p{}", outgoing.reference_id), hasher.finish(), || Plan::Pending { outgoing: outgoing.clone(), in_thread }));
                 previous = None;
             }
         }
     }
-    // The list view's items move each widget into their own box when they show it (conversation.rs).
     rows
+}
+
+/// Where a reply under an open thread starts, further in than the thread's first message.
+const THREAD_INDENT: i32 = 28;
+
+/// Messages not loaded between two runs: a spinner and a word. Coming into view, it is filled from the side the person
+/// scrolls from (conversation.rs, `fill_gaps`).
+fn gap_row(view: &Rc<ConversationView>, gap: Gap) -> gtk::Widget {
+    let row = gtk::Box::builder().spacing(8).halign(gtk::Align::Center).margin_top(12).margin_bottom(12).css_classes(["timeline-gap"]).build();
+    row.append(&adw::Spinner::builder().width_request(16).height_request(16).build());
+    row.append(&gtk::Label::builder().label("Loading Messages").css_classes(["dim-label", "caption"]).build());
+    view.describe_row(&row, RowInfo { gap: Some(gap), ..RowInfo::text("Messages not loaded yet") });
+    row.upcast()
+}
+
+/// A thread under its first message: how many replies and the newest's author and time, a click opening it in place
+/// (its replies under it) or closing it, Reply in Thread, and the thread view for replies not shown in place.
+fn thread_row(view: &Rc<ConversationView>, thread: &ThreadItem) -> gtk::Widget {
+    let row = gtk::Box::builder().spacing(6).margin_start(INSET + AVATAR + AVATAR_GAP).margin_end(INSET).margin_top(2).css_classes(["thread-summary"]).build();
+    let count = match thread.replies {
+        0 => "No replies yet".to_string(),
+        1 => "1 reply".to_string(),
+        count => format!("{count} replies"),
+    };
+    let last = thread.last.as_ref().map(|(author, time)| format!("Last reply from {author}, {}", util::short_time(*time)));
+    let toggle_box = gtk::Box::builder().spacing(6).build();
+    toggle_box.append(&gtk::Image::from_icon_name(if thread.open { "pan-down-symbolic" } else { "pan-end-symbolic" }));
+    toggle_box.append(&gtk::Label::builder().label(&count).css_classes(["heading"]).build());
+    if let Some(last) = &last {
+        toggle_box.append(&gtk::Label::builder().label(last).ellipsize(gtk::pango::EllipsizeMode::End).css_classes(["dim-label", "caption"]).build());
+    }
+    let toggle = gtk::Button::builder().child(&toggle_box).css_classes(["flat", "thread-toggle"]).sensitive(thread.replies > 0).build();
+    let title = if thread.title.is_empty() { "Thread".to_string() } else { format!("Thread “{}”", thread.title) };
+    toggle.set_tooltip_text(Some(if thread.open { "Hide Replies" } else { "Show Replies" }));
+    toggle.update_property(&[gtk::accessible::Property::Label(&format!("{title}, {count}. {}", if thread.open { "Hide Replies" } else { "Show Replies" }))]);
+    let (root, open) = (thread.root, thread.open);
+    toggle.connect_clicked(glib::clone!(
+        #[weak]
+        view,
+        move |_| view.send(Command::OpenThread { id: root, open: !open })
+    ));
+    row.append(&toggle);
+    let reply = gtk::Button::builder().label("Reply").tooltip_text("Reply in Thread").css_classes(["flat"]).build();
+    let thread_title = thread.title.clone();
+    reply.connect_clicked(glib::clone!(
+        #[weak]
+        view,
+        move |_| view.start_thread_reply(root, &thread_title)
+    ));
+    row.append(&reply);
+    if thread.not_shown > 0 {
+        let all = gtk::Button::builder().label(format!("All {} Replies", thread.replies)).tooltip_text("Open the Thread View").css_classes(["flat"]).build();
+        let thread_title = thread.title.clone();
+        all.connect_clicked(glib::clone!(
+            #[weak]
+            view,
+            move |_| view.open_thread_view(root, &thread_title)
+        ));
+        row.append(&all);
+    }
+    let label = [Some(title), Some(count), last].into_iter().flatten().collect::<Vec<_>>().join(", ");
+    view.describe_row(&row, RowInfo { newest: thread.newest, ..RowInfo::text(&label) });
+    row.upcast()
 }
 
 /// The line before the first unread message: "New messages" between two rules, in the accent colour.
@@ -312,7 +493,7 @@ fn new_messages_line() -> gtk::Widget {
 }
 
 /// Where the "New messages" line is among the rows, if it is drawn.
-pub fn new_messages_position(view: &ConversationView, rows: &[gtk::Widget]) -> Option<usize> {
+pub fn new_messages_position(view: &ConversationView, rows: &[RowObject]) -> Option<usize> {
     let line = view.cached_row("new-messages", 1)?;
     rows.iter().position(|row| *row == line)
 }
@@ -753,12 +934,18 @@ fn emoji_name(emoji: &str) -> Option<&'static str> {
     })
 }
 
-fn message_row(view: &Rc<ConversationView>, message: &Message, grouped: bool, own: bool) -> gtk::Widget {
+/// A message's row. `in_thread`: shown under its thread's summary, so it needs no word of its thread.
+fn message_row(view: &Rc<ConversationView>, message: &Message, grouped: bool, own: bool, in_thread: bool) -> gtk::Widget {
     // Bubbles: one's own on the right in a tint of the accent colour, everyone else's on the left under their avatar.
     let (row, column) = row_start(view, message, grouped, own);
     let bubble = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(6).css_classes(["bubble", if own { "own" } else { "other" }]).build();
     bubble.set_overflow(gtk::Overflow::Hidden);
-    if let Some(parent) = &message.parent {
+    // A reply in a thread whose first message is not loaded says which thread, and goes to it.
+    if let (Some(thread), false) = (message.thread().filter(|thread| *thread != message.id), in_thread) {
+        bubble.append(&thread_link(view, thread, message.thread_title.as_deref().unwrap_or_default()));
+    }
+    // In a thread, every message has the thread's first as its parent: no quote of it.
+    if let Some(parent) = message.parent.as_ref().filter(|parent| message.thread() != Some(parent.id())) {
         bubble.append(&quote(view, parent));
     }
     let mut text_label = None;
@@ -826,7 +1013,7 @@ fn message_row(view: &Rc<ConversationView>, message: &Message, grouped: bool, ow
         column.append(&reaction_chips(view, message, own));
     }
     attach_menu(view, &row, &bubble, message, own, text_label.as_ref());
-    view.describe_row(&row, RowInfo { label: message_label(message, own), newest: message.id, status, actions: Some(actions.downgrade()) });
+    view.describe_row(&row, RowInfo { label: message_label(message, own), newest: message.id, status, actions: Some(actions.downgrade()), gap: None });
     row.upcast()
 }
 
@@ -901,7 +1088,7 @@ fn picture_group_row(view: &Rc<ConversationView>, run: &[&Message], grouped: boo
     let author = if own { "You".to_string() } else { author_name(first) };
     let names: Vec<String> = run.iter().filter_map(|message| message.files().into_iter().next().map(|file| file.name)).collect();
     let label = format!("{author}, {}. {} pictures: {}", util::clock(last.timestamp), run.len(), names.join(", "));
-    view.describe_row(&row, RowInfo { label, newest: last.id, status, actions: Some(actions.downgrade()) });
+    view.describe_row(&row, RowInfo { label, newest: last.id, status, actions: Some(actions.downgrade()), gap: None });
     row.upcast()
 }
 
@@ -1012,7 +1199,7 @@ fn quote(view: &Rc<ConversationView>, parent: &Parent) -> gtk::Widget {
         #[weak]
         view,
         move |_, _, _, _| {
-            if !view.reveal_message(id) {
+            if !view.reveal_message(id, None) {
                 view.toast("The quoted message is older than those loaded");
             }
         }
@@ -1021,6 +1208,25 @@ fn quote(view: &Rc<ConversationView>, parent: &Parent) -> gtk::Widget {
     quote.set_cursor_from_name(Some("pointer"));
     quote.set_tooltip_text(Some("Go to the Quoted Message"));
     quote.upcast()
+}
+
+/// "In thread “Title”" over a reply whose thread's first message is not loaded: a click loads around that message and
+/// opens the thread under it.
+fn thread_link(view: &Rc<ConversationView>, thread: i64, title: &str) -> gtk::Widget {
+    let text = if title.is_empty() { "In a thread".to_string() } else { format!("In thread “{title}”") };
+    let link = gtk::Box::builder().spacing(4).css_classes(["thread-link"]).build();
+    link.append(&gtk::Image::from_icon_name("mail-reply-all-symbolic"));
+    link.append(&gtk::Label::builder().label(&text).xalign(0.0).ellipsize(gtk::pango::EllipsizeMode::End).css_classes(["caption-heading"]).build());
+    let click = gtk::GestureClick::new();
+    click.connect_released(glib::clone!(
+        #[weak]
+        view,
+        move |_, _, _, _| view.open_thread_at(thread)
+    ));
+    link.add_controller(click);
+    link.set_cursor_from_name(Some("pointer"));
+    link.set_tooltip_text(Some("Go to the Thread"));
+    link.upcast()
 }
 
 fn file_card(view: &Rc<ConversationView>, message_id: i64, file: &FileRef) -> gtk::Widget {
@@ -1250,11 +1456,7 @@ fn load_user_avatar(view: &Rc<ConversationView>, actor_type: &vox_core::talk_api
 /// ones.
 fn quick_reactions(view: &ConversationView) -> Vec<String> {
     let items = view.items();
-    let messages = items.iter().filter_map(|item| match item {
-        Item::Message(message) => Some(message.as_ref()),
-        Item::Pending(_) => None,
-    });
-    vox_core::timeline::quick_reactions(messages, &vox_core::timeline::DEFAULT_REACTIONS, 6)
+    vox_core::timeline::quick_reactions(held_messages(&items), &vox_core::timeline::DEFAULT_REACTIONS, 6)
 }
 
 /// The quick reactions as a row of emoji, those already given marked (choosing one again takes it back).

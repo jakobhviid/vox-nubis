@@ -119,8 +119,8 @@ half-screen window), the split view collapses to one page at a time, with the ba
   beside it, the details panel (below). Narrower than 450 points (a phone at 360), Start Video Call (or Join Call
   with Video) moves from the header into the top of the menu, so the name, the call button, the details button and
   the menu all fit.
-- **The timeline:** a `GtkListView` (only the rows on screen are built), newest at the foot, older pages loading as
-  it scrolls up (`ChatSession::load_older`). Messages are bubbles, as Talk's own phone apps, GNOME's Chatty and the
+- **The timeline:** a `GtkListView` whose rows are built as they come into view, newest at the foot, older pages
+  loading as it scrolls up (`ChatSession::load_older`). Messages are bubbles, as Talk's own phone apps, GNOME's Chatty and the
   Mac's Messages show them (Talk's web client lists everyone on the left instead): one's own on the right in a soft
   tint of the accent colour (18 % of it over the window's background, from libadwaita's accent and window colours,
   so it follows the desktop's accent and the light or dark style) with the window's own text colour, as Fractal and
@@ -141,8 +141,8 @@ half-screen window), the split view collapses to one page at a time, with the ba
   bullets (nested ones indented), quotes behind a bar, code (inline and fenced) in monospace on a faint panel, tables
   in monospace columns with the header bold. The quote at the top of a reply is the quoted author on a line of their
   own, then the quoted text as plain text (no Markdown marks), at most two lines and ellipsized, with an accent bar
-  along both and a small gap before the reply's own text; a click on it goes to the quoted message where it is
-  loaded, else a toast says it is older. Reactions sit under the bubble as chips on its side, wrapping onto more
+  along both and a small gap before the reply's own text; a click on it goes to the quoted message ("Going to an
+  older message", below). Reactions sit under the bubble as chips on its side, wrapping onto more
   lines where they do not fit (one's own with an accent outline; click toggles), each named for a screen reader
   ("Thumbs up, 2, including you"). System messages are one quiet centred line; three or more in a row (a call's
   joins and leaves, people added) fold into one, the most telling of them (how a call ended, else the newest) with
@@ -154,6 +154,14 @@ half-screen window), the split view collapses to one page at a time, with the ba
   below that the person has not seen on it, in a small accent badge. One's own message's foot has its state: a clock
   beside the bubble while it is pending, one tick once the server has it, two once everyone has read it (where read
   status is shared); a failed one has an error icon and Retry and Discard beside it.
+- **Going to an older message** (a quote, a pin, a match of the find bar or of the search, an "In thread" link):
+  the timeline loads the messages around it (Talk's context, 30 on each side), scrolls to it and highlights it,
+  without leaving the conversation. The newest messages stay below, with a gap between the two runs: a row with a
+  spinner and "Loading Messages", which fills a page at a time as it comes within half a view, from the side being
+  read (scrolling down fills it from above, scrolling up from below), and the messages on screen keep their place
+  while it fills, so reading on from an old message is the same as reading on anywhere. Where the server lacks Talk's
+  context API (`chat-get-context`) a match opens in the browser and a quote or a pin says it is older; a message
+  deleted for good says so in a toast.
 - **The timeline and the keyboard:** an update changes only the rows that changed, so the keyboard's focus, a screen
   reader's place and an open menu stay where they are, and so does the scroll position. Tab reaches the timeline
   ("Messages") at the message in view (the newest, or the "New Messages" line on opening), and the timeline's own
@@ -198,6 +206,23 @@ half-screen window), the split view collapses to one page at a time, with the ba
   unread" with Undo, as GNOME's apps offer Undo in a toast for what can be taken back at once. Forwarding is by
   drag and drop (below).
 
+### Threads
+
+Where the server has threads, a thread shows in the timeline under its first message, rather than in a place of
+its own: Talk keeps a thread's replies in the conversation's history (`isThread`, the first message as `threadId`),
+so the timeline holds them already, and the thread's first message carries the count (`threadReplies`). The replies
+fold away under it, as Talk's web client hides them from the main chat, and a summary row stands in for them,
+under the first message and on the side of others' messages: a disclosure arrow with "12 replies" in the accent
+colour, "Last reply from Carol, 14:45" dim beside it, and Reply, which sets the composer to reply in the thread
+("Replying in thread “Release planning”"). The arrow opens the thread in place: its newest ten replies under the
+summary, indented and along a thin accent rule, a reply being sent showing among them, and the view staying where it
+is when one sends. A thread with more has All 12 Replies, which opens the thread view (the same as the Threads list
+in the conversation's menu), as a long thread reads better as a page of its own than as a long fold in the
+timeline. A reply whose first message is not loaded shows as itself, with "In thread “Release planning”" above its
+text, a link that goes to the first message ("Going to an older message") and opens the thread there. The summary
+is read when it is seen: the replies it stands for count as read with it. On a server without threads, every
+message is a message of the timeline.
+
 ### Menus
 
 Every menu, a context menu or a button's, is a menu model (`GMenu`) in a `GtkPopoverMenu`, as GNOME's apps have
@@ -240,8 +265,8 @@ a page with a back button.
   the call" with a call icon. A moderator's menu on each row offers what Talk accepts: Make Moderator or Remove as
   Moderator, Permissions… (a page of switches, applied as turned, with Reset to Default), Send Invitation Again,
   Remove from Conversation and Ban… (an alert with a note for moderators). Banned people follow, with Unban.
-- **Shared Items:** the pinned messages first, under Pinned (the text, its author and time; a click scrolls to the
-  message where it is loaded, else a toast says it is older), then Talk's overview by kind (Photos and Videos, Files, Voice Messages, Audio, Recordings, Links,
+- **Shared Items:** the pinned messages first, under Pinned (the text, its author and time; a click goes to the
+  message, "Going to an older message"), then Talk's overview by kind (Photos and Videos, Files, Voice Messages, Audio, Recordings, Links,
   Polls, Locations, Deck Cards, Other; `vox_core::shared_items`), Show All on a kind with more pushing all of it a
   page at a time. Pictures and videos are a grid of thumbnails: a picture opens in the picture viewer among the
   others, a video in the browser. Files are rows with Save As, opening in the browser on a click; links open; a poll
@@ -282,8 +307,8 @@ Add People page, where a pick is added at once and said in a toast, and no sugge
 - **Find in the conversation** (Ctrl+F, or Find in Conversation in its menu): a search bar under the conversation's
   header, as GNOME's apps have (`GtkSearchBar`), with the term, "3 of 12", the previous and next match, and its
   close button at the end ("Close (Escape)"). Enter goes to the next (older) match, Shift+Enter to the previous,
-  Escape or the button closes it, and the composer has the focus again. The server finds the messages; a match that is loaded
-  is scrolled to and highlighted, an older one opens in the browser.
+  Escape or the button closes it, and the composer has the focus again. The server finds the messages; a match is scrolled to
+  and highlighted, loaded first when it is older ("Going to an older message").
 - **Search all conversations** (Ctrl+Shift+F, or the last row of the conversation list while its search filters
   names: "Search messages for ..."): a dialog with the term in its header, the matches as rows (the conversation's
   name; the author, when and the text around the match), choosing one opening the conversation at that message.

@@ -1356,7 +1356,7 @@ impl Details {
             self,
             move |_| {
                 let Some(view) = this.view.upgrade() else { return };
-                if view.reveal_message(id) {
+                if view.reveal_message(id, None) {
                     // Over the conversation, the panel makes way for the message.
                     if this.split.is_collapsed() {
                         this.split.set_show_sidebar(false);

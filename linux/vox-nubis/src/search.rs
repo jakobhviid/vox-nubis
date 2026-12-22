@@ -124,20 +124,23 @@ fn hit_row(window: &Rc<Window>, dialog: &adw::Dialog, names: &std::collections::
     row
 }
 
-/// Opens the hit's conversation and, once its messages are there, scrolls to the hit; one older than those loaded
-/// opens in the browser.
+/// Opens the hit's conversation and goes to the hit: once the view is there, it scrolls to the hit, or loads the
+/// messages around it when it is older than those loaded (`ConversationView::reveal_message`). Only a server that
+/// cannot load around a message has it open in the browser.
 fn open_at(window: &Rc<Window>, hit: &SearchHit) {
     window.open_conversation(&hit.token);
-    let (window, id, url) = (window.clone(), hit.message_id, hit.resource_url.clone());
+    let (window, token, id, url) = (window.clone(), hit.token.clone(), hit.message_id, hit.resource_url.clone());
     let tries = std::cell::Cell::new(0);
-    glib::timeout_add_local(Duration::from_millis(250), move || {
-        if window.open_view().is_some_and(|view| view.reveal_message(id)) {
+    glib::timeout_add_local(Duration::from_millis(100), move || {
+        if let Some(view) = window.open_view().filter(|view| view.token == token) {
+            if !view.reveal_message(id, Some(url.clone())) {
+                window.toast("That message is older than those loaded: it opens in the browser");
+                crate::util::open_uri(&url);
+            }
             return glib::ControlFlow::Break;
         }
         tries.set(tries.get() + 1);
-        if tries.get() >= 24 {
-            window.toast("That message is older than those loaded: it opens in the browser");
-            crate::util::open_uri(&url);
+        if tries.get() >= 60 {
             return glib::ControlFlow::Break;
         }
         glib::ControlFlow::Continue

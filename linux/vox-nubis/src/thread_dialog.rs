@@ -1,4 +1,6 @@
-//! A conversation's threads (Talk's `threads`): the recent ones, and one thread's messages with a reply field.
+//! The thread view (Talk's `threads`): a conversation's recent threads, and one thread's messages with a reply field.
+//! The timeline shows a thread in place under its first message (DESIGN.md, "Threads"); this is where all of a long
+//! one is read, and where the threads are found from the conversation's menu.
 
 use crate::tasks;
 use adw::prelude::*;
@@ -8,6 +10,11 @@ use vox_core::talk_api::chat::SendMessage;
 use vox_core::talk_api::Client;
 
 pub fn show(client: Client, token: String, parent: Option<gtk::Widget>) {
+    show_at(client, token, None, parent);
+}
+
+/// The thread view, opened at one thread (its id and title) when given, the list of threads behind it.
+pub fn show_at(client: Client, token: String, thread: Option<(i64, String)>, parent: Option<gtk::Widget>) {
     let dialog = adw::Dialog::builder().title("Threads").content_width(480).content_height(600).build();
     let navigation = adw::NavigationView::new();
     let list = gtk::ListBox::builder().css_classes(["boxed-list"]).selection_mode(gtk::SelectionMode::None).margin_start(12).margin_end(12).margin_top(12).margin_bottom(12).valign(gtk::Align::Start).build();
@@ -19,6 +26,9 @@ pub fn show(client: Client, token: String, parent: Option<gtk::Widget>) {
     dialog.present(parent.as_ref());
 
     let state = Rc::new((client, token, navigation));
+    if let Some((id, title)) = thread {
+        open_thread(&state, id, &title);
+    }
     let (client, token) = (state.0.clone(), state.1.clone());
     tasks::run(async move { client.recent_threads(&token, 50).await }, glib::clone!(
         #[weak]

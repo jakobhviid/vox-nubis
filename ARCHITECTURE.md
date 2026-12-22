@@ -134,7 +134,7 @@ turns it into what the apps show, as state machines with no network in them, so 
 | `talk_api::notifications`, `user_status` | Nextcloud's notifications (with their ETag), dismissing one or all; one's own status and message, the predefined ones, others' statuses, the heartbeat |
 | `talk_api::push` | Client Push (`notify_push`): its endpoints from the capabilities, the WebSocket and its handshake, its events, and a listener that connects again with a backoff |
 | `vox_core::conversations` | The list kept by token, its order, full and incremental refreshes, what a refresh removed, unread totals |
-| `vox_core::timeline` | One conversation's messages and outbox, merged: the rules below; its pinned messages and a thread's messages among those loaded |
+| `vox_core::timeline` | One conversation's messages and outbox, merged: the rules below; the runs it holds and the gaps between, threads folded under their first message, its pinned messages and a thread's messages among those loaded |
 | `vox_core::session` | A timeline driven against the server: loading, waiting, the outbox sent in order, attachments and voice messages, edits, reactions, pins, clearing, read marker, previews |
 | `vox_core::participants` | The participants in the apps' order, and what the account may do to each |
 | `vox_core::shared_items` | A conversation's shared items in sections by kind, in the apps' order, each item read off its message (a file, a link, a poll, a named object) |
@@ -189,6 +189,19 @@ after the marker too.
 `message_deleted`, `reaction`, `reaction_revoked`) whose `parent` is the changed message as it is now; the timeline
 replaces the message with it and does not show the system message. `history_cleared` drops everything before it and
 is shown. History pages need none of this: they carry messages as they are.
+
+**Runs of messages, with gaps between.** A timeline knows which stretches of ids it holds completely
+(`Timeline::spans`: from the first message or an id, to an id or the newest), so it can hold the newest messages
+and, apart from them, the run around an older one, with a gap (`Entry::Gap`) between. Going to a message that is
+not held asks for the context around it (`GET /chat/{token}/{id}/context`, `chat-get-context`, at most 100 a side):
+Talk gives up to `limit` messages before it counting the message itself, then up to `limit` after, oldest first, and
+fewer on a side means that side reached the first or the newest message (*verified*, Talk 25). A gap fills from
+either edge: from below with a history page before its upper end, from above with the messages after its lower end
+(`lookIntoFuture=1` with `timeout=0`, which answers at once, 304 when there is none; *verified*); a page that reaches
+the next run closes the gap. New messages and a cleared history extend or cut the newest run, so the rules above
+hold across runs. Alternatives that lost: dropping the newest messages on a jump (Signal's way) would make the jump
+back a reload and lose the newest run's place; loading everything between would be hundreds of requests for one
+click on an old quote.
 
 **The outbox, and honest sending** (PRINCIPLES.md, 1 and 2). Every outgoing message gets a random reference id
 (64 hex characters, `vox_core::new_reference_id`), which comes back on its message. Messages go in the order they were
@@ -248,7 +261,12 @@ their own (`pinned`). A pin with an end stops showing at that time in `vox_core:
 noticed. Every message has a `threadId`, its own id when it is in no thread, so `isThread` decides; a message in a
 thread has the thread's first message as `parent` in history even when it was not sent as a reply (*verified*), so
 the apps tell a quote from a thread by `isThread`. Thread messages stay in the conversation's history; a thread's
-own history is the same endpoint with `threadId`. A thread's notification level is set on its first message: another
+own history is the same endpoint with `threadId`. The timeline folds a thread's replies under its first message
+where it holds that (`Entry::Thread`, a summary with the count, the last reply and, while open, the newest
+`INLINE_REPLIES` held); a reply whose first message it does not hold is an entry of its own, as nothing above it
+would show it. A thread opened whose newest replies are not all held fetches them with the thread's history,
+which adds messages to the timeline without changing its runs, as a thread's page says nothing about the messages
+between. A thread's notification level is set on its first message: another
 of its messages is refused (404), though Talk's API description says otherwise (*verified*, Talk 25).
 
 **Polls are fetched, not followed.** Creating a poll posts a `talk-poll` object; a vote posts `poll_voted` with no
@@ -330,7 +348,7 @@ disturb, busy and invisible set by hand, and then answers `204` (*verified*).
 account's display name twice (`displayname`, `display-name`); `talk-api` reads both
 (`serde_lenient`), so a conversation without a last message or a message without reactions does not fail to parse.
 
-**A cache, not a store** (PRINCIPLES.md, 5): a conversation's newest 100 messages are kept in the user's cache folder
+**A cache, not a store** (PRINCIPLES.md, 5): a conversation's newest 100 messages (of its newest run) are kept in the user's cache folder
 (as `talk-api`'s own JSON) and shown the moment it opens, so it opens at once and reads offline; the server's answer
 replaces them, and nothing is decided from them.
 
@@ -729,9 +747,15 @@ Two crates, as Verso splits its own: `vox-linux` holds what Linux needs without 
 - **The window's work runs on a tokio runtime** and GTK awaits the results on its loop (`tasks::run`, Verso's
   pattern). An open conversation has one task that owns its `ChatSession` and runs the view's commands one at a time,
   a second that waits for new messages, and a third that holds the chat's signaling session for typing; the view
-  draws snapshots and reuses a message's widget while it is unchanged. The timeline is a `GtkListView` whose model
-  holds those widgets: only the rows on screen are measured and drawn, each list item moving its row's widget into
-  a box of its own when it shows it. A snapshot changes the model only where rows differ (`vox_core::timeline::splices`:
+  draws snapshots and reuses a row while it is unchanged. The timeline is a `GtkListView` whose model holds rows
+  (`message::RowObject`, a `glib::BoxedAnyObject` with what the row shows, its plan); a row's widget is built the
+  first time a list item binds it and kept with the row, the list item moving it into a box of its own, so only the
+  rows that come into view are built, measured and drawn, and a picture's or a link's preview is fetched only for a
+  row built (PRINCIPLES.md, 14). Rows are looked up by a key and a fingerprint of what they show, so an unchanged row
+  keeps its object, its widget and its item across snapshots. A gap's row asks for its page when it comes within
+  half a view: a gap in the view's upper half fills from the run below it, one in the lower half from the run above,
+  and the view keeps the distance from the scroll range's other end (its foot or its top) through the page, so the
+  messages being read stay still. A snapshot changes the model only where rows differ (`vox_core::timeline::splices`:
   the longest run of rows both have in order stays, the rest is removed and inserted), so the items of the rows that
   stay are never rebuilt and keep the keyboard's focus, a screen reader's place and an open menu; replacing the whole
   model would rebuild every item on each new message. A row's state mark (sent, read) changes in place,

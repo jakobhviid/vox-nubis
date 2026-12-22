@@ -5,7 +5,7 @@
 //! messages and hands them to the first. The view draws snapshots, reusing a message's widget while it is unchanged
 //! and changing only the rows that changed, so the keyboard's focus, a screen reader's place and an open menu stay.
 
-use crate::message::{self, Item};
+use crate::message::{self, Item, RowObject};
 use crate::tasks;
 use crate::window::{Session, Window};
 use adw::prelude::*;
@@ -22,7 +22,7 @@ use vox_core::links::PreviewState;
 use vox_core::session::ChatSession;
 use vox_core::talk_api::chat::{ChatPage, MentionSuggestion, Message};
 use vox_core::talk_api::conversations::{Conversation, ConversationType};
-use vox_core::timeline::{Entry, ReadMarker};
+use vox_core::timeline::{Entry, Gap, GapEdge, ReadMarker};
 use vox_linux::store::Store;
 
 /// What the view asks of its session.
@@ -44,6 +44,12 @@ pub enum Command {
     Retry { reference_id: String },
     Discard { reference_id: String },
     Preview { id: i64 },
+    /// Show a message not shown: open the thread it is folded into, or load the messages around it.
+    Reveal { id: i64 },
+    /// A thread opened under its first message (its replies fetched as needed), or closed.
+    OpenThread { id: i64, open: bool },
+    /// A page into a gap, from the side the person scrolls from.
+    FillGap { gap: Gap, edge: GapEdge },
     Apply(ChatPage),
     Flush,
     /// The view closed: the task ends.
@@ -66,25 +72,45 @@ enum Update {
     SignedOut,
     /// An upload's progress: bytes sent of the whole.
     Progress { reference_id: String, done: u64, total: u64 },
+    /// After `Command::Reveal`: whether the message is held now; `None` when the server cannot load around it.
+    Revealed { id: i64, found: Option<bool> },
 }
 
 pub struct Snapshot {
     pub items: Vec<Item>,
     pub has_older: bool,
     pub last_common_read: Option<i64>,
+    /// The answer to `Command::FillGap`: the view keeps the person's place as the page comes in beside the gap.
+    pub filled_gap: bool,
 }
 
 fn snapshot(chat: &ChatSession) -> Snapshot {
     let timeline = chat.timeline();
-    let items = timeline
+    Snapshot { items: items_of(timeline), has_older: timeline.has_older(), last_common_read: timeline.last_common_read(), filled_gap: false }
+}
+
+/// The timeline's entries as the view's items.
+fn items_of(timeline: &vox_core::timeline::Timeline) -> Vec<Item> {
+    timeline
         .entries()
         .into_iter()
         .map(|entry| match entry {
             Entry::Message(message) => Item::Message(Box::new(message.clone())),
+            Entry::Thread(summary) => Item::Thread(Box::new(message::ThreadItem::from_summary(&summary))),
+            Entry::ThreadReply(message) => Item::ThreadReply(Box::new(message.clone())),
+            Entry::Gap(gap) => Item::Gap(gap),
             Entry::Pending(outgoing) => Item::Pending(outgoing.clone()),
+            Entry::ThreadPending(outgoing) => Item::ThreadPending(outgoing.clone()),
         })
-        .collect();
-    Snapshot { items, has_older: timeline.has_older(), last_common_read: timeline.last_common_read() }
+        .collect()
+}
+
+/// Where the person is in the timeline, kept while a gap is filled beside what they read: the distance from the top
+/// when the page comes in below them (scrolling down into the gap), from the bottom when it comes in above.
+#[derive(Clone, Copy, Debug)]
+enum Place {
+    FromTop(f64),
+    FromBottom(f64),
 }
 
 /// What the view knows of a row in the timeline, beside its widget.
@@ -97,12 +123,14 @@ pub struct RowInfo {
     pub status: Option<(i64, glib::WeakRef<gtk::Image>)>,
     /// Its hover toolbar, hidden while the timeline is narrow.
     pub actions: Option<glib::WeakRef<gtk::Box>>,
+    /// The gap it stands for, filled as it comes into view.
+    pub gap: Option<Gap>,
 }
 
 impl RowInfo {
     /// A row that only says something: a day, the "New messages" line, a system message.
     pub fn text(label: &str) -> Self {
-        Self { label: label.to_string(), newest: 0, status: None, actions: None }
+        Self { label: label.to_string(), newest: 0, status: None, actions: None, gap: None }
     }
 
     /// The label with the state mark's words, as a screen reader reads the row.
@@ -117,7 +145,8 @@ impl RowInfo {
 struct ViewState {
     reply_to: Option<(i64, String)>,
     editing: Option<i64>,
-    rows: HashMap<String, (u64, gtk::Widget)>,
+    /// The rows by key, with what they showed when made (their fingerprint): a row is kept while it shows the same.
+    rows: HashMap<String, (u64, RowObject)>,
     /// Each row's label, newest message and state mark.
     info: HashMap<gtk::Widget, RowInfo>,
     /// The list items showing rows now, for their labels and for what is on screen.
@@ -130,8 +159,14 @@ struct ViewState {
     has_older: bool,
     loading_older: bool,
     keep_from_bottom: Option<f64>,
-    /// The first row when older messages were asked for, to keep in view when they come.
-    anchor: Option<gtk::Widget>,
+    /// The first row when older messages were asked for (or the row beside a gap being filled), to keep in view when
+    /// they come.
+    anchor: Option<RowObject>,
+    /// A message to go to once it is loaded or its thread opened, and where it opens when the server cannot load it.
+    jump: Option<(i64, Option<String>)>,
+    /// A page into a gap is on its way, and the place to keep when it comes.
+    filling_gap: bool,
+    place: Option<Place>,
     mention_generation: u64,
 }
 
@@ -270,7 +305,7 @@ impl ConversationView {
             root: adw::ToolbarView::new(),
             title: adw::WindowTitle::new("", ""),
             timeline: gtk::ListView::builder().css_classes(["background"]).build(),
-            rows_model: gio::ListStore::new::<gtk::Widget>(),
+            rows_model: gio::ListStore::new::<RowObject>(),
             // External rather than Never: a row wider than a phone's window is cut at its end rather than make the
             // whole conversation (its header and composer too) wider than the window.
             scrolled: gtk::ScrolledWindow::builder().vexpand(true).hscrollbar_policy(gtk::PolicyType::External).build(),
@@ -303,6 +338,9 @@ impl ConversationView {
                 loading_older: false,
                 keep_from_bottom: None,
                 anchor: None,
+                jump: None,
+                filling_gap: false,
+                place: None,
                 mention_generation: 0,
             }),
             stuck: std::cell::Cell::new(true),
@@ -413,11 +451,13 @@ impl ConversationView {
                 this.on_update(update);
             }
         });
-        // The newest messages as last seen show at once; the server's answer replaces them.
+        // The newest messages as last seen show at once, laid out as the timeline lays them out (threads folded); the
+        // server's answer replaces them.
         let cached = this.store.cached_messages(&this.session.account.key(), &this.token);
         if !cached.is_empty() {
-            let items = cached.into_iter().map(|message| Item::Message(Box::new(message))).collect();
-            this.render(Snapshot { items, has_older: true, last_common_read: None });
+            let mut timeline = vox_core::timeline::Timeline::new();
+            timeline.apply_new(ChatPage { messages: cached, last_given: None, last_common_read: None });
+            this.render(Snapshot { items: items_of(&timeline), has_older: true, last_common_read: None, filled_gap: false });
         }
         this.send(Command::LoadLatest);
         this
@@ -647,8 +687,10 @@ impl ConversationView {
         }
 
         // The timeline.
-        // Each list item holds a box that the row's widget is moved into when bound: the widgets are the app's, so a
-        // widget is taken from its last box before it goes into another.
+        // The model holds each row's plan (`message::Row`); its widget is built the first time a list item binds it,
+        // so only rows that come into view are ever built, and kept while the row shows the same. Each list item holds
+        // a box that the row's widget is moved into when bound: the widgets are the app's, so a widget is taken from
+        // its last box before it goes into another.
         // Each item takes the keyboard's focus and is named for a screen reader by its row's label (author, time,
         // text, reactions, state); the arrow keys move between them, Tab through the focused one's buttons and on.
         let factory = gtk::SignalListItemFactory::new();
@@ -662,23 +704,22 @@ impl ConversationView {
         let weak = Rc::downgrade(self);
         factory.connect_bind(move |_, item| {
             let Some(item) = item.downcast_ref::<gtk::ListItem>() else { return };
-            let (Some(container), Some(widget)) = (item.child().and_downcast::<gtk::Box>(), item.item().and_downcast::<gtk::Widget>()) else { return };
+            let (Some(container), Some(row), Some(this)) = (item.child().and_downcast::<gtk::Box>(), item.item().and_downcast::<RowObject>(), weak.upgrade()) else { return };
+            let widget = message::widget(&this, &row);
             if let Some(previous) = widget.parent().and_downcast::<gtk::Box>() {
                 previous.remove(&widget);
             }
             container.append(&widget);
-            if let Some(this) = weak.upgrade() {
-                let mut state = this.state.borrow_mut();
-                if let Some(info) = state.info.get(&widget) {
-                    item.set_accessible_label(&info.spoken());
-                }
-                state.bound.insert(widget, item.downgrade());
+            let mut state = this.state.borrow_mut();
+            if let Some(info) = state.info.get(&widget) {
+                item.set_accessible_label(&info.spoken());
             }
+            state.bound.insert(widget, item.downgrade());
         });
         let weak = Rc::downgrade(self);
         factory.connect_unbind(move |_, item| {
             let Some(item) = item.downcast_ref::<gtk::ListItem>() else { return };
-            if let (Some(this), Some(widget)) = (weak.upgrade(), item.item().and_downcast::<gtk::Widget>()) {
+            if let (Some(this), Some(widget)) = (weak.upgrade(), item.item().and_downcast::<RowObject>().as_ref().and_then(message::built)) {
                 let mut state = this.state.borrow_mut();
                 if state.bound.get(&widget).and_then(|bound| bound.upgrade()).is_none_or(|bound| bound == *item) {
                     state.bound.remove(&widget);
@@ -1157,6 +1198,7 @@ impl ConversationView {
             }
             Update::MarkedUnread { marker, conversation } => self.marked_unread(marker, conversation.map(|conversation| *conversation)),
             Update::MarkUnreadFailed => self.take_back_unread(false),
+            Update::Revealed { id, found } => self.revealed(id, found),
             Update::Read { marker } => {
                 let mut read = self.read.get();
                 read.confirmed(marker);
@@ -1167,10 +1209,7 @@ impl ConversationView {
                     // holds, one's own too: the list's count follows this until the server's catches up.
                     let (left, newest) = {
                         let state = self.state.borrow();
-                        let messages = || state.items.iter().filter_map(|item| match item {
-                            Item::Message(message) => Some(message.as_ref()),
-                            Item::Pending(_) => None,
-                        });
+                        let messages = || message::held_messages(&state.items);
                         let left = vox_core::timeline::count_unread(messages(), read.seen(), self.own_user());
                         (left, messages().map(|message| message.id).max().unwrap_or(0))
                     };
@@ -1182,8 +1221,12 @@ impl ConversationView {
 
     fn render(self: &Rc<Self>, snapshot: Snapshot) {
         let keep = self.state.borrow().keep_from_bottom;
+        let place = if snapshot.filled_gap { self.state.borrow_mut().place.take() } else { None };
         {
             let mut state = self.state.borrow_mut();
+            if snapshot.filled_gap {
+                state.filling_gap = false;
+            }
             state.items = snapshot.items;
             state.last_common_read = snapshot.last_common_read;
             state.has_older = snapshot.has_older;
@@ -1191,6 +1234,14 @@ impl ConversationView {
         }
         self.name_reply();
         let rows = self.redraw();
+        // A message gone to (a search hit, a pinned message, a quote) is scrolled to once it is shown.
+        let jump = self.state.borrow().jump.as_ref().map(|(id, _)| *id);
+        if jump.is_some_and(|id| self.scroll_to_message(id)) {
+            self.state.borrow_mut().jump = None;
+        }
+        if let Some(place) = place {
+            self.keep_place(place);
+        }
         // Stay at the foot when reading the newest; keep the place when older messages came in above (the row that
         // was first stays in view).
         let anchor = keep.and(self.state.borrow_mut().anchor.take());
@@ -1208,7 +1259,10 @@ impl ConversationView {
             #[weak(rename_to = this)]
             self,
             move || {
-                if let Some(position) = anchor_position {
+                if let Some(place) = place {
+                    // Again once laid out, the new rows' heights known.
+                    this.keep_place(place);
+                } else if let Some(position) = anchor_position {
                     this.scroll_rows(position as u32);
                     this.state.borrow_mut().keep_from_bottom = None;
                 } else if let Some(position) = line_position {
@@ -1224,24 +1278,25 @@ impl ConversationView {
     /// Lays the timeline out again and changes its list only where rows changed (`vox_core::timeline::splices`), so
     /// the rows that stay keep their items: the keyboard's focus, a screen reader's place and an open menu with them.
     /// A focused row that had to be made again (its message changed) gives the focus to its new self.
-    fn redraw(self: &Rc<Self>) -> Vec<gtk::Widget> {
+    fn redraw(self: &Rc<Self>) -> Vec<RowObject> {
         let focused = self.focused_row();
         let rows = message::layout(self);
-        let old: Vec<gtk::Widget> = (0..self.rows_model.n_items()).filter_map(|index| self.rows_model.item(index).and_downcast::<gtk::Widget>()).collect();
+        let old: Vec<RowObject> = (0..self.rows_model.n_items()).filter_map(|index| self.rows_model.item(index).and_downcast::<RowObject>()).collect();
         for splice in vox_core::timeline::splices(&old, &rows) {
             self.rows_model.splice(splice.position as u32, splice.removed as u32, &rows[splice.added]);
         }
         {
             // What is no longer shown is forgotten.
-            let shown: std::collections::HashSet<&gtk::Widget> = rows.iter().collect();
+            let shown: std::collections::HashSet<&RowObject> = rows.iter().collect();
+            let built: std::collections::HashSet<gtk::Widget> = rows.iter().filter_map(message::built).collect();
             let mut state = self.state.borrow_mut();
-            state.rows.retain(|_, (_, widget)| shown.contains(widget));
-            state.info.retain(|widget, _| shown.contains(widget));
+            state.rows.retain(|_, (_, row)| shown.contains(row));
+            state.info.retain(|widget, _| built.contains(widget));
         }
         self.update_states();
-        if let Some((widget, key)) = focused {
-            if !rows.contains(&widget) {
-                let replacement = self.state.borrow().rows.get(&key).map(|(_, widget)| widget.clone());
+        if let Some((row, key)) = focused {
+            if !rows.contains(&row) {
+                let replacement = self.state.borrow().rows.get(&key).map(|(_, row)| row.clone());
                 if let Some(position) = replacement.and_then(|replacement| rows.iter().position(|row| *row == replacement)) {
                     self.timeline.scroll_to(position as u32, gtk::ListScrollFlags::FOCUS, None);
                 }
@@ -1251,15 +1306,14 @@ impl ConversationView {
     }
 
     /// The row with the keyboard's focus, and its key in the row cache.
-    fn focused_row(&self) -> Option<(gtk::Widget, String)> {
+    fn focused_row(&self) -> Option<(RowObject, String)> {
         let focus = self.timeline.root()?.focus()?;
         if !focus.is_ancestor(&self.timeline) {
             return None;
         }
-        let row = self.timeline.focus_child()?.first_child()?.first_child()?;
+        let widget = self.timeline.focus_child()?.first_child()?.first_child()?;
         let state = self.state.borrow();
-        let key = state.rows.iter().find(|(_, (_, widget))| *widget == row).map(|(key, _)| key.clone())?;
-        Some((row, key))
+        state.rows.iter().find(|(_, (_, row))| message::built(row).as_ref() == Some(&widget)).map(|(key, (_, row))| (row.clone(), key.clone()))
     }
 
     /// One's own messages' marks, sent or read by everyone, as the server last said; a row whose mark changed has its
@@ -1331,6 +1385,7 @@ impl ConversationView {
             }
         }
         self.update_jump_badge();
+        self.fill_gaps();
         if self.read.get().to_send().is_some() && !self.read_due.replace(true) {
             glib::timeout_add_local_once(Duration::from_millis(500), glib::clone!(
                 #[weak(rename_to = this)]
@@ -1350,10 +1405,7 @@ impl ConversationView {
     fn newest_on_screen(&self) -> i64 {
         let state = self.state.borrow();
         if self.stuck.get() {
-            return state.items.iter().filter_map(|item| match item {
-                Item::Message(message) => Some(message.id),
-                Item::Pending(_) => None,
-            }).max().unwrap_or(0);
+            return message::held_messages(&state.items).map(|message| message.id).max().unwrap_or(0);
         }
         let height = self.scrolled.height() as f32;
         state
@@ -1375,15 +1427,50 @@ impl ConversationView {
             .unwrap_or(0)
     }
 
+    /// A gap in view (or nearly) is filled from the side the person reads from: from below when it is in the upper half
+    /// of the view (scrolling up into it), the newer run's place kept; from above otherwise. One page at a time; the
+    /// next look after it lands asks for the next.
+    fn fill_gaps(&self) {
+        let mut state = self.state.borrow_mut();
+        if state.filling_gap {
+            return;
+        }
+        let height = self.scrolled.height() as f32;
+        let in_view = state.bound.keys().find_map(|widget| {
+            let gap = state.info.get(widget)?.gap?;
+            if !widget.is_drawable() {
+                return None;
+            }
+            let bounds = widget.compute_bounds(&self.scrolled)?;
+            let (top, bottom) = (bounds.y(), bounds.y() + bounds.height());
+            // Half a view ahead, so the page is there before the person reaches it.
+            (bottom > -height / 2.0 && top < height * 1.5).then_some((gap, (top + bottom) / 2.0 < height / 2.0))
+        });
+        let Some((gap, from_below)) = in_view else { return };
+        let edge = if from_below { GapEdge::Newer } else { GapEdge::Older };
+        // What the person reads stays where it is as the page comes in on the gap's other side.
+        let adjustment = self.scrolled.vadjustment();
+        state.place = Some(if from_below { Place::FromBottom(adjustment.upper() - adjustment.value()) } else { Place::FromTop(adjustment.value()) });
+        state.filling_gap = true;
+        drop(state);
+        self.send(Command::FillGap { gap, edge });
+    }
+
+    fn keep_place(&self, place: Place) {
+        let adjustment = self.scrolled.vadjustment();
+        let value = match place {
+            Place::FromTop(value) => value,
+            Place::FromBottom(below) => adjustment.upper() - below,
+        };
+        adjustment.set_value(value.clamp(0.0, (adjustment.upper() - adjustment.page_size()).max(0.0)));
+    }
+
     /// The jump button's count: messages from others below what the person has seen.
     fn update_jump_badge(&self) {
         let seen = self.read.get().seen();
         let count = {
             let state = self.state.borrow();
-            vox_core::timeline::count_unread(state.items.iter().filter_map(|item| match item {
-                Item::Message(message) => Some(message.as_ref()),
-                Item::Pending(_) => None,
-            }), seen, self.own_user())
+            vox_core::timeline::count_unread(message::held_messages(&state.items), seen, self.own_user())
         };
         self.jump_badge.set_visible(count > 0);
         self.jump_badge.set_label(&if count > 99 { "99+".to_string() } else { count.to_string() });
@@ -1468,7 +1555,7 @@ impl ConversationView {
         state.loading_older = true;
         let adjustment = self.scrolled.vadjustment();
         state.keep_from_bottom = Some(adjustment.upper() - adjustment.value());
-        state.anchor = self.rows_model.item(0).and_downcast::<gtk::Widget>();
+        state.anchor = self.rows_model.item(0).and_downcast::<RowObject>();
         drop(state);
         self.send(Command::LoadOlder);
     }
@@ -1549,11 +1636,20 @@ impl ConversationView {
         } else {
             self.send(Command::SendText { text, reply_to });
         }
+        // A reply into a thread open in place waits under it (`Entry::ThreadPending`): the view stays there.
+        let into_open_thread = reply_to.is_some_and(|id| self.in_open_thread(id));
         self.composer.buffer().set_text("");
         self.clear_context();
         self.save_draft();
         self.send_typing(false);
-        self.jump_to_foot();
+        if !into_open_thread {
+            self.jump_to_foot();
+        }
+    }
+
+    /// Whether message `id` starts or is in a thread shown open in place.
+    fn in_open_thread(&self, id: i64) -> bool {
+        self.state.borrow().items.iter().any(|item| matches!(item, Item::Thread(thread) if thread.open && (thread.root == id || thread.held.iter().any(|message| message.id == id))))
     }
 
     /// The messages this account scheduled here, each with Cancel.
@@ -2153,7 +2249,7 @@ impl ConversationView {
         let snapshot = {
             let mut state = self.state.borrow_mut();
             state.rows.clear();
-            Snapshot { items: state.items.clone(), has_older: state.has_older, last_common_read: state.last_common_read }
+            Snapshot { items: state.items.clone(), has_older: state.has_older, last_common_read: state.last_common_read, filled_gap: false }
         };
         self.render(snapshot);
         self.show_subtitle();
@@ -2234,7 +2330,7 @@ impl ConversationView {
             #[weak(rename_to = this)]
             self,
             move |_, _, _, _| {
-                if !this.scroll_to_message(this.pinned_shown.get()) {
+                if !this.reveal_message(this.pinned_shown.get(), None) {
                     this.toast("The pinned message is older than those loaded");
                 }
             }
@@ -2515,15 +2611,90 @@ impl ConversationView {
             (hit, hits.1, hits.0.len())
         };
         self.find_position.set_label(&format!("{} of {count}", at + 1));
-        if !self.scroll_to_message(hit.message_id) {
+        if !self.reveal_message(hit.message_id, Some(hit.resource_url.clone())) {
             self.toast("That message is older than those loaded: it opens in the browser");
             crate::util::open_uri(&hit.resource_url);
         }
     }
 
-    /// Scrolls to a message and highlights it, for a search across conversations; `false` when it is not loaded.
-    pub fn reveal_message(&self, id: i64) -> bool {
-        self.scroll_to_message(id)
+    /// Goes to a message and highlights it (a search hit, a pinned message, a quote's original): at once when it is
+    /// shown; else its thread is opened, or the messages around it are loaded (a run of their own, with a gap to the
+    /// newest), and the timeline goes to it when they come. `fallback` is where it opens when the server cannot load
+    /// around it (its link, for a search hit). `false` when it is not shown and cannot be loaded.
+    pub fn reveal_message(self: &Rc<Self>, id: i64, fallback: Option<String>) -> bool {
+        if self.scroll_to_message(id) {
+            return true;
+        }
+        if !self.session.talk().has("chat-get-context") && !self.is_folded(id) {
+            return false;
+        }
+        self.state.borrow_mut().jump = Some((id, fallback));
+        self.stuck.set(false);
+        self.send(Command::Reveal { id });
+        true
+    }
+
+    /// Whether a message is held, folded into its thread's summary.
+    fn is_folded(&self, id: i64) -> bool {
+        self.state.borrow().items.iter().any(|item| matches!(item, Item::Thread(thread) if thread.held.iter().any(|message| message.id == id)))
+    }
+
+    /// After `Command::Reveal`: the snapshot with the message has been drawn (and gone to, `render`); a message the
+    /// server no longer has, or a server that cannot load around one, is said so.
+    fn revealed(self: &Rc<Self>, id: i64, found: Option<bool>) {
+        let Some((target, fallback)) = self.state.borrow().jump.clone() else { return };
+        if target != id {
+            return;
+        }
+        self.state.borrow_mut().jump = None;
+        match found {
+            Some(true) => {
+                // Held but not shown: a reply beyond those an open thread shows in place.
+                if !self.scroll_to_message(id) {
+                    self.toast("That message is in a thread: it opens in the thread view");
+                    let thread = self.state.borrow().items.iter().find_map(|item| match item {
+                        Item::Thread(thread) if thread.held.iter().any(|message| message.id == id) => Some((thread.root, thread.title.clone())),
+                        _ => None,
+                    });
+                    if let Some((root, title)) = thread {
+                        self.open_thread_view(root, &title);
+                    }
+                }
+            }
+            Some(false) => self.toast("That message is no longer in the conversation"),
+            None => match fallback {
+                Some(link) => {
+                    self.toast("That message is older than those loaded: it opens in the browser");
+                    crate::util::open_uri(&link);
+                }
+                None => self.toast("That message is older than those loaded"),
+            },
+        }
+    }
+
+    /// A thread's first message gone to and the thread opened under it (from a reply whose thread is not loaded).
+    pub fn open_thread_at(self: &Rc<Self>, root: i64) {
+        self.reveal_message(root, None);
+        self.send(Command::OpenThread { id: root, open: true });
+    }
+
+    /// Reply in Thread: the composer replies to the thread's first message, which Talk puts in the thread; the thread
+    /// opens under it, so the reply shows there when it arrives.
+    pub fn start_thread_reply(self: &Rc<Self>, root: i64, title: &str) {
+        let label = if title.is_empty() { "a thread".to_string() } else { format!("thread “{title}”") };
+        self.context_label.set_label(&format!("Replying in {label}"));
+        self.state.borrow_mut().reply_to = Some((root, label));
+        self.state.borrow_mut().editing = None;
+        self.context_bar.set_visible(true);
+        self.send(Command::OpenThread { id: root, open: true });
+        self.composer.grab_focus();
+        self.save_draft();
+    }
+
+    /// The thread view (a dialog of its own) at one thread: for a thread longer than the timeline shows in place.
+    pub fn open_thread_view(&self, root: i64, title: &str) {
+        let parent = self.root.root().map(|root| root.upcast::<gtk::Widget>());
+        crate::thread_dialog::show_at(self.session.client.clone(), self.token.clone(), Some((root, title.to_string())), parent);
     }
 
     pub fn open_poll(&self, poll_id: i64) {
@@ -2532,12 +2703,13 @@ impl ConversationView {
         crate::poll_dialog::show(self.session.client.clone(), self.token.clone(), poll_id, moderator, self.session.account.user_id.clone(), root);
     }
 
-    /// Scrolls a loaded message into view; false when it is not loaded.
-    fn scroll_to_message(&self, id: i64) -> bool {
-        let Some((_, widget)) = self.state.borrow().rows.get(&format!("m{id}")).cloned() else { return false };
-        let Some(position) = (0..self.rows_model.n_items()).find(|index| self.rows_model.item(*index).and_downcast::<gtk::Widget>().as_ref() == Some(&widget)) else { return false };
+    /// Scrolls a shown message into view; false when it is not shown.
+    fn scroll_to_message(self: &Rc<Self>, id: i64) -> bool {
+        let Some((_, row)) = self.state.borrow().rows.get(&format!("m{id}")).cloned() else { return false };
+        let Some(position) = (0..self.rows_model.n_items()).find(|index| self.rows_model.item(*index).and_downcast::<RowObject>().as_ref() == Some(&row)) else { return false };
         self.stuck.set(false);
         self.scroll_rows(position);
+        let widget = message::widget(self, &row);
         widget.add_css_class("highlighted");
         glib::timeout_add_seconds_local_once(2, move || widget.remove_css_class("highlighted"));
         true
@@ -2581,12 +2753,12 @@ impl ConversationView {
     }
 
     /// A cached row for a key, if its fingerprint still matches.
-    pub fn cached_row(&self, key: &str, fingerprint: u64) -> Option<gtk::Widget> {
-        self.state.borrow().rows.get(key).filter(|(known, _)| *known == fingerprint).map(|(_, widget)| widget.clone())
+    pub fn cached_row(&self, key: &str, fingerprint: u64) -> Option<RowObject> {
+        self.state.borrow().rows.get(key).filter(|(known, _)| *known == fingerprint).map(|(_, row)| row.clone())
     }
 
-    pub fn cache_row(&self, key: String, fingerprint: u64, widget: &gtk::Widget) {
-        self.state.borrow_mut().rows.insert(key, (fingerprint, widget.clone()));
+    pub fn cache_row(&self, key: String, fingerprint: u64, row: &RowObject) {
+        self.state.borrow_mut().rows.insert(key, (fingerprint, row.clone()));
     }
 }
 
@@ -2669,9 +2841,40 @@ async fn run_commands(
             _ = flush.tick() => Command::Flush,
         };
         let mut changed = true;
+        let filled_gap = matches!(command, Command::FillGap { .. });
         let result: Result<(), String> = match command {
             Command::LoadLatest => chat.load_latest(60).await.map(|_| ()).map_err(|error| error.to_string()),
             Command::LoadOlder => chat.load_older(60).await.map(|_| ()).map_err(|error| error.to_string()),
+            Command::Reveal { id } => {
+                let limit = 30;
+                let found = match chat.timeline().folded_into(id) {
+                    Some(thread) => chat.set_thread_open(thread, true).await.map(|_| Some(true)),
+                    None => match chat.load_around(id, limit).await {
+                        Ok(Some(_)) => match chat.timeline().folded_into(id) {
+                            // Loaded, and in a thread whose first message came with it: opened under it.
+                            Some(thread) => chat.set_thread_open(thread, true).await.map(|_| Some(true)),
+                            None => Ok(Some(chat.timeline().message(id).is_some())),
+                        },
+                        other => other.map(|_| None),
+                    },
+                };
+                // The snapshot goes first, so the view has the message's row when it hears.
+                let _ = updates.send(Update::Snapshot(snapshot(&chat))).await;
+                changed = false;
+                match found {
+                    Ok(found) => {
+                        let _ = updates.send(Update::Revealed { id, found }).await;
+                        Ok(())
+                    }
+                    // Not loaded: it opens where it would without a gap (the browser, for a search hit).
+                    Err(error) => {
+                        let _ = updates.send(Update::Revealed { id, found: None }).await;
+                        Err(error.to_string())
+                    }
+                }
+            }
+            Command::OpenThread { id, open } => chat.set_thread_open(id, open).await.map(|_| ()).map_err(|error| error.to_string()),
+            Command::FillGap { gap, edge } => chat.fill_gap(gap, edge, 60).await.map(|_| ()).map_err(|error| error.to_string()),
             Command::Apply(page) => {
                 let applied = chat.timeline_mut().apply_new(page);
                 changed = !applied.is_empty();
@@ -2817,11 +3020,10 @@ async fn run_commands(
             }
         }
         if changed {
-            let current = snapshot(&chat);
-            let messages: Vec<Message> = current.items.iter().filter_map(|item| match item {
-                Item::Message(message) => Some((**message).clone()),
-                Item::Pending(_) => None,
-            }).collect();
+            let mut current = snapshot(&chat);
+            current.filled_gap = filled_gap;
+            // The newest run only: what opening the conversation shows first next time.
+            let messages: Vec<Message> = chat.timeline().newest_run().cloned().collect();
             let _ = store.cache_messages(&account, &token, &messages);
             if updates.send(Update::Snapshot(current)).await.is_err() {
                 break;
