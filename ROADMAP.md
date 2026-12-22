@@ -112,7 +112,11 @@ first stable release.
   start time is a 24-hour spin input whatever the clock format.
 - **Calls:** a hand raised while joining is not passed to the call (mute and camera are); after hanging up offline
   through the HPB, the toast says the server has not heard the leave although the HPB's bye already removed the
-  session; a failed leave's toast carries the whole error with its URL.
+  session; a failed leave's toast carries the whole error with its URL. The call window lacks floating reactions, a
+  symbolic icon for Raise Hand, F11 for full screen and a corner tile that can be dragged; the missed-call
+  notification's body has no time. One's own camera preview looks squashed or zoomed for cameras that are not 16:9,
+  as the camera pipeline scales to a fixed 640x360. Not checked: the call window's own narrow layout, a grid of three
+  or more people, one's own avatar picture in the waiting tile.
 - **Not checked in a Flatpak:** pasting files (they come through the Documents portal), the HEIC decoding through the
   runtime's libheif, and the video ladders.
 - **The lab VM:** in a fresh GNOME VM the tester session's `graphical-session.target` is inactive, so
