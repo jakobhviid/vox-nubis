@@ -438,6 +438,14 @@ impl Timeline {
 
     /// New messages (oldest first), from waiting or from the send's answer.
     pub fn apply_new(&mut self, page: ChatPage) -> Applied {
+        self.apply_new_keeping(page, &BTreeSet::new())
+    }
+
+    /// New messages, as [`Timeline::apply_new`], from a page that may be older than what the timeline holds of the
+    /// messages in `keep`: the answers to the person's own changes (a reaction, an edit, a pin) that came after the
+    /// page did. Those messages stay as the answers left them, so a page that was waiting behind the change does not
+    /// undo it; the notices in it still show, and the next page has the messages as they are.
+    pub fn apply_new_keeping(&mut self, page: ChatPage, keep: &BTreeSet<i64>) -> Applied {
         let mut applied = Applied::default();
         // New messages continue the newest run; a page of the recent ones (checking for an echo) may reach below its
         // start, and is as unbroken.
@@ -448,7 +456,7 @@ impl Timeline {
         }
         for message in page.messages {
             self.newest_seen = Some(self.newest_seen.map_or(message.id, |seen| seen.max(message.id)));
-            self.apply_one(message, &mut applied);
+            self.apply_one(message, keep, &mut applied);
         }
         if let Some(given) = page.last_given {
             self.newest_seen = Some(self.newest_seen.map_or(given, |seen| seen.max(given)));
@@ -474,14 +482,14 @@ impl Timeline {
     /// One message from the server that is not part of a page: the answer to a send, an edit or a deletion.
     pub fn apply_message(&mut self, message: Message) -> Applied {
         let mut applied = Applied::default();
-        self.apply_one(message, &mut applied);
+        self.apply_one(message, &BTreeSet::new(), &mut applied);
         applied
     }
 
-    fn apply_one(&mut self, message: Message, applied: &mut Applied) {
+    fn apply_one(&mut self, message: Message, keep: &BTreeSet<i64>, applied: &mut Applied) {
         match message.change() {
             Some(Change::Replace(parent)) => {
-                if let Some(existing) = self.messages.get_mut(&parent.id) {
+                if let Some(existing) = self.messages.get_mut(&parent.id).filter(|_| !keep.contains(&parent.id)) {
                     *existing = parent.clone();
                     applied.changed.push(parent.id);
                 }
@@ -500,7 +508,7 @@ impl Timeline {
             }
             None => {}
         }
-        if message.is_visible() {
+        if message.is_visible() && !(keep.contains(&message.id) && self.messages.contains_key(&message.id)) {
             self.confirm(&message, applied);
             let id = message.id;
             if self.messages.insert(id, message).is_none() {
@@ -773,6 +781,23 @@ pub fn splices<T: Eq + std::hash::Hash>(old: &[T], new: &[T]) -> Vec<Splice> {
     result
 }
 
+/// Where [`splices`] would drop items of `old` and put new ones in their place: each dropped item (one `new` does not
+/// have) with the item (one `old` does not have) that comes where it was, one for one in order, as (old place, new
+/// place). A view can let the dropped item stand for the new one, keeping its place on screen, where removing one item
+/// and inserting another loses it.
+pub fn replacements<T: Eq + std::hash::Hash>(old: &[T], new: &[T]) -> Vec<(usize, usize)> {
+    let in_new: std::collections::HashSet<&T> = new.iter().collect();
+    let in_old: std::collections::HashSet<&T> = old.iter().collect();
+    let mut pairs = Vec::new();
+    for splice in splices(old, new) {
+        let dropped = (splice.position..splice.position + splice.removed).filter(|at| !in_new.contains(&old[*at]));
+        let added = splice.added.filter(|at| !in_old.contains(&new[*at]));
+        pairs.extend(dropped.zip(added));
+    }
+    pairs.sort_unstable();
+    pairs
+}
+
 /// Talk's usual quick reactions, offered first in a message's menu until the person has favourites of their own.
 pub const DEFAULT_REACTIONS: [&str; 6] = ["👍", "❤️", "😂", "😮", "😢", "🎉"];
 
@@ -825,6 +850,21 @@ pub(crate) mod tests {
             list.splice(splice.position..splice.position + splice.removed, new[splice.added.clone()].iter().copied());
         }
         (list, changes.len())
+    }
+
+    #[test]
+    fn replacements_pair_what_goes_with_what_comes_in_its_place() {
+        // A pending message become sent, at the foot.
+        assert_eq!(replacements(&["a", "b", "p1"], &["a", "b", "m1"]), vec![(2, 2)]);
+        // A picture run split by a deletion: the run's place goes to the deleted message, the rest is inserted.
+        assert_eq!(replacements(&["a", "g1", "z"], &["a", "m1", "g2", "z"]), vec![(1, 1)]);
+        // Two lines folding into a run: the first's place goes to the run, the second goes.
+        assert_eq!(replacements(&["a", "m1", "m2"], &["a", "s1"]), vec![(1, 1)]);
+        // A row that moves is not dropped, and nothing changed pairs nothing.
+        assert_eq!(replacements(&["line", "a", "b"], &["a", "line", "b"]), vec![]);
+        assert_eq!(replacements(&["a", "b"], &["a", "b"]), vec![]);
+        // Several places at once, each with its own.
+        assert_eq!(replacements(&["x", "a", "y", "b"], &["x2", "a", "y2", "b", "c"]), vec![(0, 0), (2, 2)]);
     }
 
     #[test]
@@ -1163,6 +1203,29 @@ pub(crate) mod tests {
         assert_eq!(timeline.message(50).unwrap().reactions_self, vec!["👍".to_string()]);
         assert!(timeline.set_reactions(50, reactions, vec!["👍".into()]).is_empty(), "nothing changed");
         assert!(timeline.set_reactions(7, Default::default(), vec![]).is_empty(), "a message not loaded");
+    }
+
+    #[test]
+    fn a_page_from_before_ones_own_change_does_not_undo_it() {
+        let mut timeline = Timeline::new();
+        timeline.apply_new(page(vec![message(50, "hello")], None));
+        // The person reacts; the server's answer shows it.
+        let mine = std::collections::BTreeMap::from([("👍".to_string(), 1)]);
+        timeline.set_reactions(50, mine.clone(), vec!["👍".into()]);
+        // A page that came before the answer: someone's earlier reaction, the message as it was then.
+        let mut then = message(50, "hello");
+        then.reactions = std::collections::BTreeMap::from([("🎉".to_string(), 1)]);
+        let mut pinned = message(50, "hello");
+        pinned.reactions = then.reactions.clone();
+        let stale = page(vec![system(51, "reaction", Some(then.clone())), system(52, "message_pinned", Some(pinned))], None);
+        let applied = timeline.apply_new_keeping(stale.clone(), &BTreeSet::from([50]));
+        assert_eq!(timeline.message(50).unwrap().reactions, mine, "the answer stays");
+        assert!(timeline.message(52).is_some(), "a notice in it still shows");
+        assert!(applied.changed.is_empty());
+        assert_eq!(timeline.newest_seen(), Some(52), "waiting goes on after it");
+        // Without the change to keep, the page is the message as it is.
+        timeline.apply_new(stale);
+        assert_eq!(timeline.message(50).unwrap().reactions, then.reactions);
     }
 
     #[test]
