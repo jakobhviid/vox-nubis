@@ -137,7 +137,9 @@ two connect over their host candidates, without TURN.
   another agent runs its build in `ind-vox-gnome-1`, check the Flatpak in a VM of its own (`GNOME_VM=ind-vox-gnome-flatpak
   lab/gnome-vm/up.sh`, then `session.sh` with the same `GNOME_VM`).
 - **Notifications:** GNOME drops a notification whose `desktop-entry` hint names an app it did not come from, and
-  shows no banner for the app that has focus; its message list (click the clock) shows what arrived.
+  shows no banner for the app that has focus; its message list (click the clock) shows what arrived. A build run
+  from a directory sends none at all until the session has `dev.hviid.VoxNubis.desktop` (in
+  `~tester/.local/share/applications`, owned by tester): GNOME looks the app up by its ID.
 - **The top bar icon needs the AppIndicator extension,** which the VM lacks: `dnf -y install
   gnome-shell-extension-appindicator` as root, then in the session `gsettings set org.gnome.shell enabled-extensions
   "['appindicatorsupport@rgcjonas.gmail.com']"`, and `session.sh` again (the shell loads a newly installed
