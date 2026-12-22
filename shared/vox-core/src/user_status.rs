@@ -36,6 +36,36 @@ pub fn shown(status: StatusType, icon: Option<&str>, message: Option<&str>, clea
     Shown { status, icon: keep(icon), message: keep(message) }
 }
 
+/// Someone else's status in one line, for a one-to-one's header: its name ("Online", "Away", "Busy", "Do not
+/// disturb", "Offline"), their message with its emoji while it has not cleared, and, while they are away, busy or
+/// not to be disturbed with a message that clears, when they are back (`back` words that time: "Back at 14:00").
+/// Empty when the server tells no status (its user status app is off).
+pub fn presence_line(status: Option<&str>, icon: Option<&str>, message: Option<&str>, clear_at: Option<i64>, now: i64, back: impl Fn(i64) -> String) -> String {
+    let name = match status {
+        Some("online") => "Online",
+        Some("away") => "Away",
+        Some("busy") => "Busy",
+        Some("dnd") => "Do not disturb",
+        Some("offline" | "invisible") => "Offline",
+        _ => return String::new(),
+    };
+    let cleared = clear_at.is_some_and(|at| at <= now);
+    let keep = |text: Option<&str>| text.map(str::trim).filter(|text| !text.is_empty() && !cleared).map(str::to_string);
+    let mut parts = vec![name.to_string()];
+    let said = match (keep(icon), keep(message)) {
+        (Some(icon), Some(message)) => Some(format!("{icon} {message}")),
+        (None, Some(message)) => Some(message),
+        _ => None,
+    };
+    if let Some(said) = said {
+        parts.push(said);
+        if let (Some(at), true) = (clear_at, matches!(status, Some("away" | "busy" | "dnd"))) {
+            parts.push(back(at));
+        }
+    }
+    parts.join(" · ")
+}
+
 /// Fills a predefined message's text and emoji from the predefined list, where the server left them out.
 pub fn fill_predefined(mut status: OwnStatus, predefined: &[PredefinedStatus]) -> OwnStatus {
     if !status.message_is_predefined {
@@ -92,6 +122,19 @@ mod tests {
         assert!(gone.message.is_none() && gone.icon.is_none());
         assert_eq!(shown(StatusType::Invisible, None, None, None, 0, false).status, StatusType::Offline);
         assert_eq!(shown(StatusType::Invisible, None, None, None, 0, true).status, StatusType::Invisible);
+    }
+
+    #[test]
+    fn a_presence_line_names_the_status_then_the_message_then_the_return() {
+        let back = |at: i64| format!("Back at {at}");
+        assert_eq!(presence_line(Some("online"), None, None, None, 0, back), "Online");
+        assert_eq!(presence_line(Some("dnd"), Some("📅"), Some("In a meeting"), Some(100), 50, back), "Do not disturb · 📅 In a meeting · Back at 100");
+        // Online with a message: no return to tell.
+        assert_eq!(presence_line(Some("online"), Some("🏠"), Some("Working from home"), Some(100), 50, back), "Online · 🏠 Working from home");
+        // A cleared message is not shown, nor its time.
+        assert_eq!(presence_line(Some("away"), Some("🌴"), Some("Holiday"), Some(100), 100, back), "Away");
+        assert_eq!(presence_line(Some("invisible"), None, None, None, 0, back), "Offline");
+        assert_eq!(presence_line(None, None, Some("ignored"), None, 0, back), "");
     }
 
     #[test]

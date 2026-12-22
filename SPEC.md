@@ -349,6 +349,10 @@ reactions, deletions) do not count. The conversation list counts the conversatio
   whole (each permission shown, the rest kept as they were), or reset to the conversation's defaults.
 - Moderators add people through the people search (as New Conversation finds them; those already in are not
   offered), each added as it is picked, and see who is banned, with Unban.
+- The summary counts people only, not groups or teams: "3 people · 2 online" (`participants::summary`), online being
+  online, away, busy or do not disturb. The open group conversation fetches its participants when it opens, again
+  when a system message says someone was added or removed, and again when the list is over five minutes old while
+  the window is active.
 
 ### Choosing people
 
@@ -439,6 +443,8 @@ reactions, deletions) do not count. The conversation list counts the conversatio
 - Others see an invisible person as offline.
 - A predefined message shows its text and emoji, and clears after its period, or at the end of the person's day or
   week (the week ends as Monday begins), by the person's own clock.
+- A one-to-one's header says the other person's status, then their status message (while it holds), then, for away,
+  busy or do not disturb with a message that clears, when they are back (`user_status::presence_line`).
 
 ## Calls (the shared core)
 

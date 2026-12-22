@@ -89,6 +89,14 @@ pub fn online_count(participants: &[Participant]) -> usize {
         .count()
 }
 
+/// The participants in one line, for a group's header and the details panel: "4 people · 1 online". People only: a
+/// group or team added as a whole is not one person.
+pub fn summary(participants: &[Participant]) -> String {
+    let people = participants.iter().filter(|participant| !participant.is_collective()).count();
+    let people = if people == 1 { "1 person".to_string() } else { format!("{people} people") };
+    format!("{people} · {} online", online_count(participants))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -99,6 +107,18 @@ mod tests {
             "participantType": kind, "status": status, "inCall": in_call
         }))
         .unwrap()
+    }
+
+    #[test]
+    fn the_summary_counts_people_and_those_online() {
+        let list = vec![
+            participant(1, "groups", "Admins", 3, None, 0),
+            participant(2, "users", "Alice", 1, Some("online"), 0),
+            participant(3, "users", "Bob", 3, Some("offline"), 0),
+            participant(4, "users", "Carol", 3, Some("away"), 0),
+        ];
+        assert_eq!(summary(&list), "3 people · 2 online");
+        assert_eq!(summary(&list[1..2]), "1 person · 1 online");
     }
 
     #[test]

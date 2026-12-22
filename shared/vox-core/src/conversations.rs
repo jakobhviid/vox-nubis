@@ -72,6 +72,31 @@ pub fn last_message_preview(conversation: &Conversation, own_user: &str) -> Stri
     }
 }
 
+/// An unread count in words, for a badge's accessible label: "1 unread message", "4 unread messages, mentioned".
+pub fn unread_words(count: u32, mentioned: bool) -> String {
+    let words = if count == 1 { "1 unread message".to_string() } else { format!("{count} unread messages") };
+    if mentioned { format!("{words}, mentioned") } else { words }
+}
+
+/// What a screen reader says for a conversation's row, in the order the eye reads it: "Carol, 08:56: can you check
+/// the notes. 4 unread messages, mentioned. A call is on". `time` and `preview` as the row shows them.
+pub fn row_label(name: &str, time: &str, preview: &str, unread: u32, mentioned: bool, has_call: bool) -> String {
+    let mut label = name.to_string();
+    if !time.is_empty() {
+        label.push_str(&format!(", {time}"));
+    }
+    if !preview.is_empty() {
+        label.push_str(&format!(": {preview}"));
+    }
+    if unread > 0 {
+        label.push_str(&format!(". {}", unread_words(unread, mentioned)));
+    }
+    if has_call {
+        label.push_str(". A call is on");
+    }
+    label
+}
+
 /// The manual order after moving `moved` to just before `before` (or to the end), given the order shown: what is
 /// shown becomes the manual order, with the move applied.
 pub fn move_in_order(shown: &[String], moved: &str, before: Option<&str>) -> Vec<String> {
@@ -219,6 +244,14 @@ mod tests {
 
     fn fetched(conversations: Vec<Conversation>, hash: &str) -> Fetched {
         Fetched { conversations, talk_hash: Some(hash.into()), modified_before: Some(1000) }
+    }
+
+    #[test]
+    fn rows_and_badges_read_as_words() {
+        assert_eq!(unread_words(1, false), "1 unread message");
+        assert_eq!(unread_words(4, true), "4 unread messages, mentioned");
+        assert_eq!(row_label("Carol", "08:56", "can you check", 4, false, false), "Carol, 08:56: can you check. 4 unread messages");
+        assert_eq!(row_label("Design", "", "", 0, false, true), "Design. A call is on");
     }
 
     #[test]
