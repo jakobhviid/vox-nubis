@@ -243,6 +243,38 @@ pub enum TalkSetting {
     /// The folder attachments are uploaded into (`config => attachments => folder`).
     AttachmentFolder(String),
     PlaySounds(bool),
+    /// When an archived conversation comes back to the list by itself (`config => conversations => unarchive`, Talk
+    /// 25.0.6 and later).
+    Unarchive(Unarchive),
+}
+
+/// When an archived conversation comes back to the list by itself, on others' messages (never on one's own, system
+/// messages or calls): the account's Talk setting `conversations_unarchive`, the same on every device.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Unarchive {
+    /// It stays archived: the server's default.
+    #[default]
+    Never,
+    /// On a mention, `@all`, a reply to one's own message, or any message in a one-to-one.
+    Mention,
+    /// On any message.
+    Always,
+}
+
+impl Unarchive {
+    pub const ALL: [Unarchive; 3] = [Unarchive::Never, Unarchive::Mention, Unarchive::Always];
+
+    pub fn key(self) -> &'static str {
+        match self {
+            Self::Never => "never",
+            Self::Mention => "mention",
+            Self::Always => "always",
+        }
+    }
+
+    pub fn parse(key: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|choice| choice.key() == key)
+    }
 }
 
 impl TalkSetting {
@@ -253,6 +285,7 @@ impl TalkSetting {
             Self::TypingPrivacyPrivate(private) => ("typing_privacy", u8::from(*private).into()),
             Self::AttachmentFolder(folder) => ("attachment_folder", folder.clone().into()),
             Self::PlaySounds(on) => ("play_sounds", yes_no(*on)),
+            Self::Unarchive(choice) => ("conversations_unarchive", choice.key().into()),
         }
     }
 }
@@ -265,6 +298,9 @@ mod tests {
     fn talk_settings_are_keyed_as_talk_has_them() {
         assert_eq!(TalkSetting::ReadPrivacyPrivate(true).key_value(), ("read_status_privacy", 1.into()));
         assert_eq!(TalkSetting::PlaySounds(false).key_value(), ("play_sounds", "no".into()));
+        assert_eq!(TalkSetting::Unarchive(Unarchive::Always).key_value(), ("conversations_unarchive", "always".into()));
+        assert_eq!(Unarchive::parse("mention"), Some(Unarchive::Mention));
+        assert_eq!(Unarchive::parse("sometimes"), None);
         assert_eq!(TalkSetting::AttachmentFolder("/Chat".into()).key_value(), ("attachment_folder", "/Chat".into()));
     }
 

@@ -5,7 +5,7 @@ use crate::tasks;
 use crate::util;
 use adw::prelude::*;
 use gtk::{gio, glib};
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -42,8 +42,12 @@ struct State {
     list: ConversationList,
     open: Option<(String, Rc<ConversationView>)>,
     avatars: HashMap<String, gtk::gdk::Texture>,
-    /// Unread counts already notified, by token.
-    notified: HashMap<String, u32>,
+    /// The account's notifications, which alert on the desktop and are withdrawn from it when they go from the
+    /// server (`vox_core::notifications`).
+    inbox: vox_core::notifications::Inbox,
+    /// A fetch of the notifications is on its way; `notifications_again` asks for another once it is back.
+    fetching_notifications: bool,
+    notifications_again: bool,
     /// Conversations known to have a call, so a call is announced once.
     calls: HashMap<String, bool>,
     filter: String,
@@ -54,6 +58,10 @@ struct State {
     /// The newest message the open view marked read, by token: a list fetched before the mark landed shows it read
     /// all the same, so its badge does not come back for messages already read (or one's own).
     read_marks: HashMap<String, ReadMark>,
+    /// The newest message a conversation's view had that the list did not (`timeline_newest`): Talk keeps some out of
+    /// the list's last message (an unpin's notice), so a fetched list would put the row back; kept until the list has
+    /// something newer.
+    followed: HashMap<String, vox_core::talk_api::chat::Message>,
 }
 
 pub struct Window {
@@ -69,22 +77,53 @@ pub struct Window {
     positions: Rc<RefCell<HashMap<String, usize>>>,
     /// The rows' names in the order last shown, to sort again only when it changed.
     shown_order: RefCell<Vec<String>>,
-    /// The open conversation whose row was last selected.
-    selection_for: RefCell<Option<String>>,
+    /// While the selection is being put on the open conversation's row (`sync_selection`).
+    syncing_selection: Cell<bool>,
+    /// The pointer over the list, and when it last moved there: rows do not move under a pointer in use
+    /// (`sort_rows`), and a sort waits in `sort_pending` until it leaves or rests.
+    pointer_in_list: Cell<bool>,
+    pointer_moved: Cell<std::time::Instant>,
+    sort_pending: Cell<bool>,
     favorites_header: gtk::ListBoxRow,
     conversations_header: gtk::ListBoxRow,
+    /// "No Conversations Found", while a search matches no name.
+    no_match_row: gtk::ListBoxRow,
     /// "Search messages for ...", under the list while its search filters names.
     search_row: FooterRow,
-    /// The archived conversations' row at the foot, or the way back from them.
+    /// The sidebar header's title: the app's name.
+    sidebar_title: adw::WindowTitle,
+    /// The sidebar's pages: the conversations, and the archived ones pushed over them (`show_archive`). The list
+    /// itself, in `list_scroller`, moves into the page shown.
+    sidebar_pages: adw::NavigationView,
+    list_scroller: gtk::ScrolledWindow,
+    /// The main page's column (the search bar, then the list) and the archive page's place for the list, with its
+    /// empty state.
+    main_column: gtk::Box,
+    archive_stack: gtk::Stack,
+    archive_holder: gtk::Box,
+    /// Says that the network is down or the server cannot be reached, at the top of the sidebar, until it answers
+    /// again (`show_connection`).
+    connection_banner: adw::Banner,
+    /// The same under the open conversation's header, shown while the split view is collapsed and the sidebar out of
+    /// sight.
+    view_banner: RefCell<Option<adw::Banner>>,
+    /// The network is down, as the network monitor says.
+    network_down: Cell<bool>,
+    /// Why the server's last answer failed, while it does: `None` once it answers again.
+    server_trouble: RefCell<Option<&'static str>>,
+    /// Connecting at start failed this many times in a row: the next try waits longer. Each try has its number,
+    /// so a try made sooner (the network came back, Retry) ends the one waiting.
+    connect_failures: Cell<u32>,
+    connect_try: Cell<u64>,
+    /// The way to the archived conversations, at the list's foot, with a badge for what in them needs the person.
     archived_row: FooterRow,
     content: adw::NavigationPage,
     account_avatar: adw::Avatar,
     /// The account at the sidebar's foot: its name, and its status with the status message.
     account_name: gtk::Label,
     account_status: gtk::Label,
-    /// Who is signed in, at the top of the account's menu: the name and `login@server`.
+    /// Who is signed in, at the top of the account's menu: their name alone, with one account.
     account_card_name: gtk::Label,
-    account_card_address: gtk::Label,
     /// The conversation list's search, hidden until asked for.
     search_bar: gtk::SearchBar,
     search_entry: gtk::SearchEntry,
@@ -130,7 +169,6 @@ impl Window {
             account_name: gtk::Label::builder().xalign(0.0).ellipsize(gtk::pango::EllipsizeMode::End).build(),
             account_status: gtk::Label::builder().xalign(0.0).ellipsize(gtk::pango::EllipsizeMode::End).use_markup(true).css_classes(["caption", "dim-label"]).build(),
             account_card_name: gtk::Label::builder().xalign(0.0).css_classes(["heading"]).build(),
-            account_card_address: gtk::Label::builder().xalign(0.0).css_classes(["caption", "dim-label"]).build(),
             search_bar: gtk::SearchBar::new(),
             search_entry: gtk::SearchEntry::builder().placeholder_text("Search conversations").hexpand(true).build(),
             toasts,
@@ -140,15 +178,35 @@ impl Window {
             leaves: RefCell::new(HashMap::new()),
             breakout: RefCell::new(Default::default()),
             suspended: RefCell::new(None),
-            state: RefCell::new(State { session: None, list: ConversationList::default(), open: None, avatars: HashMap::new(), notified: HashMap::new(), calls: HashMap::new(), filter: String::new(), refreshing: false, show_archived: false, own_status: None, read_marks: HashMap::new() }),
+            state: RefCell::new(State { session: None, list: ConversationList::default(), open: None, avatars: HashMap::new(), inbox: Default::default(), fetching_notifications: false, notifications_again: false, calls: HashMap::new(), filter: String::new(), refreshing: false, show_archived: false, own_status: None, read_marks: HashMap::new(), followed: HashMap::new() }),
             rows: RefCell::new(HashMap::new()),
             positions: Rc::new(RefCell::new(HashMap::new())),
             shown_order: RefCell::new(Vec::new()),
-            selection_for: RefCell::new(None),
+            syncing_selection: Cell::new(false),
+            pointer_in_list: Cell::new(false),
+            pointer_moved: Cell::new(std::time::Instant::now()),
+            sort_pending: Cell::new(false),
+            no_match_row: no_match_row(),
+            sidebar_title: adw::WindowTitle::new(product::NAME, ""),
+            sidebar_pages: adw::NavigationView::new(),
+            list_scroller: gtk::ScrolledWindow::builder().vexpand(true).hscrollbar_policy(gtk::PolicyType::Never).build(),
+            main_column: gtk::Box::new(gtk::Orientation::Vertical, 0),
+            archive_stack: gtk::Stack::new(),
+            archive_holder: gtk::Box::new(gtk::Orientation::Vertical, 0),
+            connection_banner: adw::Banner::builder().button_label("Retry").build(),
+            view_banner: RefCell::new(None),
+            network_down: Cell::new(false),
+            server_trouble: RefCell::new(None),
+            connect_failures: Cell::new(0),
+            connect_try: Cell::new(0),
             favorites_header: section_header("Favorites", "vox:header:favorites"),
             conversations_header: section_header("Conversations", "vox:header:conversations"),
             search_row: footer_row("vox:search-messages", "system-search-symbolic", false),
-            archived_row: footer_row("vox:archived", "folder-symbolic", true),
+            archived_row: {
+                let row = footer_row("vox:archived", "folder-symbolic", false);
+                row.label.set_label("Archived");
+                row
+            },
         });
         this.build();
         this.add_actions(app);
@@ -174,6 +232,16 @@ impl Window {
                 }
             }
         ));
+        // The banner says at once when the network goes, and connecting is tried again when it comes back.
+        let monitor = gio::NetworkMonitor::default();
+        this.network_down.set(!monitor.is_network_available());
+        this.show_connection();
+        let weak = Rc::downgrade(&this);
+        monitor.connect_network_changed(move |_, available| {
+            if let Some(this) = weak.upgrade() {
+                this.network_changed(available);
+            }
+        });
         this.start();
         this.set_background(settings.run_in_background);
         crate::tray::start(&this);
@@ -262,7 +330,7 @@ impl Window {
         let search_button = gtk::ToggleButton::builder().icon_name("system-search-symbolic").tooltip_text("Search Conversations").build();
         search_button.bind_property("active", &self.search_bar, "search-mode-enabled").bidirectional().sync_create().build();
         header.pack_start(&search_button);
-        header.set_title_widget(Some(&adw::WindowTitle::new(product::NAME, "")));
+        header.set_title_widget(Some(&self.sidebar_title));
         let sort = gio::Menu::new();
         for (label, order) in [("Latest Activity", SortOrder::LatestActivity), ("Oldest Activity", SortOrder::OldestActivity), ("Name", SortOrder::Name), ("Unread First", SortOrder::UnreadFirst), ("Manual (Drag to Order)", SortOrder::Manual)] {
             sort.append(Some(label), Some(&format!("app.sort-order::{}", order.key())));
@@ -298,16 +366,93 @@ impl Window {
             let place = |row: &gtk::ListBoxRow| positions.get(row.widget_name().as_str()).copied().unwrap_or(usize::MAX);
             place(left).cmp(&place(right)).into()
         });
-        let scrolled = gtk::ScrolledWindow::builder().child(&self.list_box).vexpand(true).hscrollbar_policy(gtk::PolicyType::Never).build();
-        let sidebar_box = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        let scrolled = self.list_scroller.clone();
+        scrolled.set_child(Some(&self.list_box));
+        let sidebar_box = self.main_column.clone();
         sidebar_box.append(&self.search_bar);
         sidebar_box.append(&scrolled);
         let sidebar_view = adw::ToolbarView::new();
         sidebar_view.add_top_bar(&header);
+        sidebar_view.add_top_bar(&self.connection_banner);
+        self.connection_banner.connect_button_clicked(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |_| this.retry_connection()
+        ));
+        // Rows do not move under a pointer in use: a click aimed at one row would open another (`sort_rows`).
+        let motion = gtk::EventControllerMotion::new();
+        motion.connect_enter(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |_, _, _| {
+                this.pointer_in_list.set(true);
+                this.pointer_moved.set(std::time::Instant::now());
+            }
+        ));
+        motion.connect_motion(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |_, _, _| this.pointer_moved.set(std::time::Instant::now())
+        ));
+        motion.connect_leave(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |_| {
+                this.pointer_in_list.set(false);
+                this.apply_pending_sort();
+            }
+        ));
+        scrolled.add_controller(motion);
         sidebar_view.set_content(Some(&sidebar_box));
         sidebar_view.add_bottom_bar(&self.account_foot());
-        self.split.set_sidebar(Some(&adw::NavigationPage::new(&sidebar_view, "Conversations")));
+        // The archive is a page of its own over the conversations (the HIG's sub-list): "Archived" with the back
+        // button (Escape and Alt+Left go back too), no sort, and an empty state.
+        self.sidebar_pages.add(&adw::NavigationPage::with_tag(&sidebar_view, "Conversations", "conversations"));
+        let archive_header = adw::HeaderBar::new();
+        archive_header.set_title_widget(Some(&adw::WindowTitle::new("Archived", "")));
+        let empty_archive = adw::StatusPage::builder()
+            .icon_name("folder-symbolic")
+            .title("No Archived Conversations")
+            .description("Archive a conversation from its menu to tidy the list. Whether one comes back when someone writes is set in Preferences, General.")
+            .css_classes(["compact"])
+            .build();
+        self.archive_holder.set_vexpand(true);
+        self.archive_stack.add_named(&self.archive_holder, Some("list"));
+        self.archive_stack.add_named(&empty_archive, Some("empty"));
+        let archive_view = adw::ToolbarView::new();
+        archive_view.add_top_bar(&archive_header);
+        archive_view.set_content(Some(&self.archive_stack));
+        let archive_page = adw::NavigationPage::with_tag(&archive_view, "Archived", "archived");
+        self.sidebar_pages.connect_popped(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |_, page| {
+                if page.tag().as_deref() == Some("archived") {
+                    this.archive_left();
+                }
+            }
+        ));
+        self.sidebar_pages.add(&archive_page);
+        self.split.set_sidebar(Some(&adw::NavigationPage::new(&self.sidebar_pages, "Conversations")));
         self.split.set_content(Some(&self.content));
+        // The selection is the open conversation's row: GTK moves it with the keyboard's focus, and it is put back,
+        // so browsing the list leaves the highlight where the conversation is (`sync_selection`).
+        self.list_box.connect_row_selected(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |_, _| this.sync_selection()
+        ));
+        // Collapsed to one page at a time, the list shows no selected row (the HIG's sidebars); widened, the open
+        // conversation's row is selected again. The banner under the conversation's header shows only then.
+        self.split.connect_collapsed_notify(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |split| {
+                this.list_box.set_selection_mode(if split.is_collapsed() { gtk::SelectionMode::None } else { gtk::SelectionMode::Single });
+                this.sync_selection();
+                this.show_connection();
+            }
+        ));
 
         self.list_box.connect_row_activated(glib::clone!(
             #[weak(rename_to = this)]
@@ -320,9 +465,7 @@ impl Window {
                     return;
                 }
                 if token == "vox:archived" {
-                    let showing = this.state.borrow().show_archived;
-                    this.state.borrow_mut().show_archived = !showing;
-                    this.render_list();
+                    this.show_archive();
                     return;
                 }
                 this.open_conversation(&token);
@@ -380,6 +523,9 @@ impl Window {
                         if let Err(error) = result {
                             this.toast(&error.to_string());
                         }
+                        // The foot, the menu and the top bar icon show the server's status at once (put back
+                        // where it refused).
+                        this.refresh_own_status();
                     }
                 ));
             }
@@ -835,7 +981,6 @@ impl Window {
         self.controls.borrow().current().filter(|(_, _, phase)| phase.is_active()).map(|(token, _, _)| token.to_string()).into_iter().collect()
     }
 
-    /// Every conversation in the list, archived or not.
     /// Closes the open conversation's view, back to the empty one and the list.
     pub fn close_conversation(&self) {
         let open = self.state.borrow_mut().open.take();
@@ -844,8 +989,9 @@ impl Window {
         }
         self.content.set_title(product::NAME);
         self.content.set_child(Some(&empty_content()));
+        *self.view_banner.borrow_mut() = None;
         self.split.set_show_content(false);
-        self.list_box.unselect_all();
+        self.sync_selection();
     }
 
     /// The open conversation's view, if one is open.
@@ -873,6 +1019,9 @@ impl Window {
             return;
         }
         self.state.borrow_mut().session = None;
+        self.state.borrow_mut().inbox = Default::default();
+        self.sidebar_pages.pop_to_tag("conversations");
+        self.server_answered();
         let open = self.state.borrow_mut().open.take();
         if let Some((_, view)) = open {
             view.close();
@@ -905,7 +1054,7 @@ impl Window {
         let settings = self.store.settings();
         let state = self.state.borrow();
         let ringing_tokens = crate::sounds::ringing();
-        let ringing = state.list.ordered().into_iter().find(|conversation| ringing_tokens.contains(&conversation.token)).map(|conversation| {
+        let ringing = state.list.all().find(|conversation| ringing_tokens.contains(&conversation.token)).map(|conversation| {
             let announcement = vox_core::calls::announce(conversation);
             let (answer, _, decline) = announcement.buttons();
             vox_linux::tray::Ringing { token: conversation.token.clone(), title: announcement.notification_title(), answer: answer.into(), decline: decline.into() }
@@ -924,10 +1073,12 @@ impl Window {
             Some(StatusType::Invisible) | Some(StatusType::Offline) => "invisible",
             _ => "online",
         };
+        // Archived ones too: they alert as their notification level says.
+        let unread = state.list.all().any(|conversation| conversation.unread_messages > 0 && alerts(conversation));
         vox_linux::tray::View {
             signed_in: state.session.as_ref().map(|session| session.account.display_name.clone()),
             status: status.into(),
-            unread: state.list.ordered().into_iter().any(|conversation| conversation.unread_messages > 0 && alerts(conversation)),
+            unread,
             ringing,
             call,
             colour: settings.tray_colour,
@@ -999,7 +1150,8 @@ impl Window {
     }
 
     /// The account at the sidebar's foot, as Verso's: its picture, name and status, with an arrow that says it opens a
-    /// menu, upward: who is signed in, the status, Preferences, Keyboard Shortcuts, About, and Sign Out.
+    /// menu, upward: who is signed in (their name alone: with one account, the server and the login say nothing more
+    /// to the person), the status, Preferences, Keyboard Shortcuts, About, and Sign Out.
     fn account_foot(&self) -> gtk::Widget {
         let menu = gio::Menu::new();
         let who = gio::Menu::new();
@@ -1035,7 +1187,6 @@ impl Window {
         if let Some(popover) = button.popover().and_downcast::<gtk::PopoverMenu>() {
             let details = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(2).margin_start(12).margin_end(12).margin_top(6).margin_bottom(6).build();
             details.append(&self.account_card_name);
-            details.append(&self.account_card_address);
             popover.add_child(&details, "account");
         }
         let foot = gtk::Box::builder().margin_top(6).margin_bottom(6).margin_start(6).margin_end(6).build();
@@ -1110,6 +1261,236 @@ impl Window {
             }
         });
         self.toasts.add_toast(toast);
+    }
+
+    /// Mark as Read from a row's menu: the row shows it read at once, and the conversation's notifications go; the
+    /// server's answer then has the last word.
+    fn mark_read_here(self: &Rc<Self>, token: &str) {
+        let Some(session) = self.session() else { return };
+        let Some(last) = self.state.borrow().list.get(token).and_then(|conversation| conversation.last_message.as_ref().map(|message| message.id)) else { return };
+        self.conversation_read(token, ReadMark { marker: last, left: 0, newest: last });
+        let (client, asked) = (session.client.clone(), token.to_string());
+        tasks::run(async move { client.mark_read(&asked, last).await }, glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |result| match result {
+                Ok(Some(conversation)) => this.apply_conversation(conversation),
+                Ok(None) => {}
+                Err(error) => {
+                    this.toast(&format!("Cannot mark as read: {error}"));
+                    this.refresh_fully();
+                }
+            }
+        ));
+    }
+
+    /// Mark as Unread, from a row's menu or the header's: the count is the server's answer, shown at once.
+    pub fn mark_unread_here(self: &Rc<Self>, token: &str) {
+        let Some(session) = self.session() else { return };
+        self.forget_read_mark(token);
+        let (client, asked, token) = (session.client.clone(), token.to_string(), token.to_string());
+        tasks::run(async move { client.mark_unread(&asked).await }, glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |result| match result {
+                Ok(conversation) => this.conversation_marked_unread(&token, conversation),
+                Err(error) => this.toast(&format!("Cannot mark as unread: {error}")),
+            }
+        ));
+    }
+
+    /// Favourite or not, from a row's menu or the header's: the row moves at once, and back with a toast if the
+    /// server refuses (its answer has no conversation to take).
+    pub fn set_favorite(self: &Rc<Self>, token: &str, favorite: bool) {
+        let Some(session) = self.session() else { return };
+        let changed = self.state.borrow().list.get(token).cloned().map(|mut conversation| {
+            conversation.is_favorite = favorite;
+            conversation
+        });
+        if let Some(conversation) = changed {
+            self.apply_conversation(conversation);
+        }
+        let (client, asked) = (session.client.clone(), token.to_string());
+        tasks::run(async move { client.set_favorite(&asked, favorite).await }, glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |result| {
+                // Refused: the whole list again, from the server, puts it back.
+                if let Err(error) = result {
+                    this.toast(&format!("Cannot change Favorite: {error}"));
+                    this.refresh_fully();
+                }
+            }
+        ));
+    }
+
+    /// Archives a conversation, or brings it back, wherever it is asked (a row's menu, the header's, the details,
+    /// the Leave dialog). Archiving only tidies the list: the notifications stay as set. The first archive here on an
+    /// account whose Talk setting "Unarchive on New Messages" is still the server's default (Off), and not chosen in
+    /// Preferences, turns it to All Messages, so an archived conversation comes back when someone writes; its toast
+    /// says so, with the way to the setting. Later ones say "Archived", with Undo; bringing one back says where it
+    /// went. `quiet` (an Undo) shows nothing.
+    pub fn set_archived(self: &Rc<Self>, token: &str, archived: bool, quiet: bool) {
+        use vox_core::talk_api::settings::{TalkSetting, Unarchive};
+        let Some(session) = self.session() else { return };
+        let account = session.account.key();
+        let first = archived && !quiet && {
+            let settings = self.store.settings();
+            !settings.archived_before.contains(&account) && !settings.unarchive_chosen.contains(&account) && session.talk().unarchive() == Some(Unarchive::Never)
+        };
+        let client = session.client.clone();
+        let asked = token.to_string();
+        let work = async move {
+            let conversation = client.set_archived(&asked, archived).await?;
+            // The setting is a help, not the archive's part: failing, the archive stands and the toast says less.
+            let comes_back = first && client.set_talk_setting(TalkSetting::Unarchive(Unarchive::Always)).await.is_ok();
+            Ok::<_, vox_core::talk_api::Error>((conversation, comes_back))
+        };
+        let token = token.to_string();
+        tasks::run(work, glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |result| {
+                let (conversation, comes_back) = match result {
+                    Ok(done) => done,
+                    Err(error) => {
+                        this.toast(&format!("{}: {error}", if archived { "Cannot archive" } else { "Cannot unarchive" }));
+                        return;
+                    }
+                };
+                if archived {
+                    let mut settings = this.store.settings();
+                    if !settings.archived_before.contains(&account) {
+                        settings.archived_before.push(account.clone());
+                        let _ = this.store.save_settings(&settings);
+                    }
+                }
+                if comes_back {
+                    this.refresh_capabilities();
+                }
+                this.apply_conversation(conversation);
+                if quiet {
+                    return;
+                }
+                if !archived {
+                    this.toast("Moved to Conversations");
+                    return;
+                }
+                let undo_token = token.clone();
+                let undo = move |this: &Rc<Self>| this.set_archived(&undo_token, false, true);
+                if comes_back {
+                    this.first_archive_toast(undo);
+                } else {
+                    this.toast_with_undo("Archived", undo);
+                }
+            }
+        ));
+    }
+
+    /// The first archive's toast: what archiving does from here on, a button to the setting, and Undo.
+    fn first_archive_toast(self: &Rc<Self>, undo: impl Fn(&Rc<Self>) + 'static) {
+        let title = gtk::Box::new(gtk::Orientation::Horizontal, 12);
+        title.append(&gtk::Label::builder().label("Archived. It comes back when someone writes.").wrap(true).build());
+        let setting = gtk::Button::builder().label("Change…").valign(gtk::Align::Center).css_classes(["flat"]).build();
+        title.append(&setting);
+        let toast = adw::Toast::builder().custom_title(&title).button_label("Undo").timeout(10).build();
+        setting.connect_clicked(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            #[weak]
+            toast,
+            move |_| {
+                toast.dismiss();
+                crate::preferences::show_page(&this, "general");
+            }
+        ));
+        let weak = Rc::downgrade(self);
+        toast.connect_button_clicked(move |_| {
+            if let Some(this) = weak.upgrade() {
+                undo(&this);
+            }
+        });
+        self.toasts.add_toast(toast);
+    }
+
+    /// Asks before leaving a conversation, offering to archive it instead, which keeps it and its history.
+    pub fn ask_to_leave(self: &Rc<Self>, token: &str) {
+        let Some(conversation) = self.state.borrow().list.get(token).cloned() else { return };
+        let can_archive = !conversation.is_archived && self.session().is_some_and(|session| session.talk().has("archived-conversations-v2"));
+        let body = if can_archive {
+            "You can only come back if someone adds you, or it is open to join. Archived instead, it stays yours, out of the list."
+        } else {
+            "You can only come back if someone adds you, or it is open to join."
+        };
+        let dialog = adw::AlertDialog::new(Some("Leave Conversation?"), Some(body));
+        dialog.add_response("cancel", "Cancel");
+        if can_archive {
+            dialog.add_response("archive", "Archive Instead");
+        }
+        dialog.add_response("leave", "Leave");
+        dialog.set_response_appearance("leave", adw::ResponseAppearance::Destructive);
+        dialog.set_default_response(Some("cancel"));
+        dialog.set_close_response("cancel");
+        let token = token.to_string();
+        dialog.connect_response(None, glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |_, response| match response {
+                "archive" => this.set_archived(&token, true, false),
+                "leave" => {
+                    let Some(session) = this.session() else { return };
+                    let (client, asked, token) = (session.client.clone(), token.clone(), token.clone());
+                    tasks::run(async move { client.remove_self(&asked).await }, glib::clone!(
+                        #[weak]
+                        this,
+                        move |result| {
+                            match result {
+                                // Gone from the list at once, and closed if open.
+                                Ok(()) => this.conversation_gone(&token),
+                                Err(error) => this.toast(&error.to_string()),
+                            }
+                            this.refresh_fully();
+                        }
+                    ));
+                }
+                _ => {}
+            }
+        ));
+        dialog.present(Some(&self.window));
+    }
+
+    /// A conversation the account is no longer in (left here): out of the list, and closed if open.
+    fn conversation_gone(self: &Rc<Self>, token: &str) {
+        self.state.borrow_mut().list.remove(token);
+        let open = self.state.borrow().open.as_ref().is_some_and(|(open, _)| open == token);
+        if open {
+            self.close_conversation();
+        }
+        self.render_list();
+    }
+
+    /// The archived conversations' page, over the conversations: the list moves into it.
+    fn show_archive(self: &Rc<Self>) {
+        if self.state.borrow().show_archived {
+            return;
+        }
+        self.search_bar.set_search_mode(false);
+        self.state.borrow_mut().show_archived = true;
+        self.main_column.remove(&self.list_scroller);
+        self.archive_holder.append(&self.list_scroller);
+        self.render_list();
+        self.sidebar_pages.push_by_tag("archived");
+    }
+
+    /// Back from the archive (its back button, Escape): the list returns to the conversations' page.
+    fn archive_left(self: &Rc<Self>) {
+        if !self.state.borrow().show_archived {
+            return;
+        }
+        self.state.borrow_mut().show_archived = false;
+        self.archive_holder.remove(&self.list_scroller);
+        self.main_column.append(&self.list_scroller);
+        self.render_list();
     }
 
     pub fn session(&self) -> Option<Session> {
@@ -1194,12 +1575,13 @@ impl Window {
                     this.account_avatar.set_text(Some(&session.account.display_name));
                     this.account_name.set_label(&session.account.display_name);
                     this.account_card_name.set_label(&session.account.display_name);
-                    this.account_card_address.set_label(&format!("{}@{}", session.account.login_name, host_of(&session.account.server)));
                     this.show_own_status(None, None);
                     this.load_account_avatar(&session);
                     this.state.borrow_mut().session = Some(session);
+                    this.connect_failures.set(0);
                     this.stack.set_visible_child_name("main");
                     this.refresh();
+                    this.fetch_notifications();
                     this.follow_updates();
                     this.keep_status_alive();
                 }
@@ -1218,12 +1600,23 @@ impl Window {
                     }, move |this| this.toast(&format!("Not connected: the certificate of {host} is not trusted")));
                 }
                 Err(error) => {
-                    this.toast(&format!("Cannot reach the server: {error}"));
+                    // Said by the banner until it connects, not by a toast at each try. Tried again after 10
+                    // seconds, doubling to five minutes, at once when the network comes back, or on Retry.
+                    this.server_failed(&error);
                     this.stack.set_visible_child_name("main");
-                    glib::timeout_add_seconds_local_once(10, glib::clone!(
+                    let failures = this.connect_failures.get();
+                    this.connect_failures.set(failures + 1);
+                    let wait = (10u64 << failures.min(5)).min(300);
+                    let attempt = this.connect_try.get();
+                    glib::timeout_add_seconds_local_once(wait as u32, glib::clone!(
                         #[weak]
                         this,
-                        move || this.start()
+                        move || {
+                            if this.connect_try.get() == attempt && this.session().is_none() {
+                                this.connect_try.set(attempt + 1);
+                                this.start();
+                            }
+                        }
                     ));
                 }
             }
@@ -1292,6 +1685,9 @@ impl Window {
                 if this.session().is_none() || FOLLOWING.with(|current| current.get()) != following {
                     break;
                 }
+                if fetch.notifications {
+                    this.fetch_notifications();
+                }
                 if !fetch.conversations {
                     continue;
                 }
@@ -1333,6 +1729,7 @@ impl Window {
                 this.state.borrow_mut().refreshing = false;
                 match result {
                     Ok(fetched) => {
+                        this.server_answered();
                         let changes = this.state.borrow_mut().list.apply(fetched, since, now);
                         this.keep_read_marks();
                         if changes.capabilities_changed {
@@ -1343,7 +1740,6 @@ impl Window {
                         if open.is_some_and(|token| changes.removed.contains(&token)) {
                             this.close_conversation();
                         }
-                        this.notify_unread();
                         this.notify_calls();
                         this.reconcile_leaves();
                         this.check_call_against(list);
@@ -1362,11 +1758,73 @@ impl Window {
                     Err(error) => {
                         if let Some(certificate) = error.untrusted_certificate() {
                             crate::certificates::refused_while_signed_in(&this, certificate);
+                        } else {
+                            this.server_failed(&error);
                         }
                     }
                 }
             }
         ));
+    }
+
+    /// The server answered: the banner goes, if it showed.
+    fn server_answered(&self) {
+        if self.server_trouble.borrow_mut().take().is_some() {
+            self.show_connection();
+        }
+    }
+
+    /// The server could not be reached, or is in maintenance: the banner says so until it answers. Other errors
+    /// (the server answered, with an error) are not the connection's.
+    fn server_failed(&self, error: &vox_core::talk_api::Error) {
+        let trouble = match error.status() {
+            None => "Cannot reach the server",
+            Some(503) => "The server is in maintenance",
+            Some(_) => return,
+        };
+        *self.server_trouble.borrow_mut() = Some(trouble);
+        self.show_connection();
+    }
+
+    /// The network came or went (the network monitor): the banner says it went at once, and coming back tries
+    /// connecting at once where the start had failed. Signed in, `vox_core::updates` fetches again by itself.
+    fn network_changed(self: &Rc<Self>, available: bool) {
+        if self.network_down.replace(!available) == !available {
+            return;
+        }
+        self.show_connection();
+        if available && self.session().is_none() && self.server_trouble.borrow().is_some() && self.store.account().is_some() {
+            self.connect_try.set(self.connect_try.get() + 1);
+            self.start();
+        }
+    }
+
+    /// Retry on the banner: the list and the notifications fetched at once, or connecting again.
+    fn retry_connection(self: &Rc<Self>) {
+        if self.session().is_some() {
+            self.refresh();
+            self.fetch_notifications();
+        } else if self.store.account().is_some() {
+            self.connect_try.set(self.connect_try.get() + 1);
+            self.start();
+        }
+    }
+
+    /// The connection's banner (PRINCIPLES.md, 2): "Offline" while the network is down, else why the server is not
+    /// answering, or hidden. At the top of the sidebar, and under the conversation's header while the split view is
+    /// collapsed.
+    fn show_connection(&self) {
+        let trouble = if self.network_down.get() { Some("Offline") } else { *self.server_trouble.borrow() };
+        if let Some(title) = trouble {
+            self.connection_banner.set_title(title);
+        }
+        self.connection_banner.set_revealed(trouble.is_some());
+        if let Some(banner) = self.view_banner.borrow().as_ref() {
+            if let Some(title) = trouble {
+                banner.set_title(title);
+            }
+            banner.set_revealed(trouble.is_some() && self.split.is_collapsed());
+        }
     }
 
     /// Tells the server, as Nextcloud's own clients do, that the person is here: every 5 minutes, and as soon as the
@@ -1478,46 +1936,128 @@ impl Window {
         ));
     }
 
-    /// A notification for each conversation whose unread count grew, unless it is the one open in a focused window.
-    fn notify_unread(self: &Rc<Self>) {
-        if !self.store.settings().notifications {
+    /// Fetches the account's notifications (when `vox_core::updates` says to, and at the start): new ones alert, and
+    /// those gone from the server (read or dismissed on another device) are withdrawn from the desktop. One fetch at
+    /// a time; asked for meanwhile, another follows it.
+    pub fn fetch_notifications(self: &Rc<Self>) {
+        let Some(session) = self.session() else { return };
+        let etag = {
+            let mut state = self.state.borrow_mut();
+            if state.fetching_notifications {
+                state.notifications_again = true;
+                return;
+            }
+            state.fetching_notifications = true;
+            state.inbox.etag().map(str::to_string)
+        };
+        let account = session.account.key();
+        let client = session.client.clone();
+        tasks::run(async move { client.notifications(etag.as_deref()).await }, glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |result| {
+                let again = {
+                    let mut state = this.state.borrow_mut();
+                    state.fetching_notifications = false;
+                    std::mem::take(&mut state.notifications_again)
+                };
+                // Signed out, or in again, since it left: the answer is another sign-in's.
+                if this.session().map(|session| session.account.key()) != Some(account) {
+                    return;
+                }
+                match result {
+                    Ok(page) => {
+                        // Not about the conversation the person is looking at: the window shows, has the focus, and
+                        // the conversation is open in it.
+                        let looking_at = this.state.borrow().open.as_ref().map(|(token, _)| token.clone()).filter(|_| this.window.is_active());
+                        let changes = this.state.borrow_mut().inbox.apply(page, looking_at.as_deref());
+                        this.withdraw_notifications(&changes.withdraw);
+                        this.alert(&changes.alert);
+                    }
+                    Err(error) if error.status() == Some(401) => this.signed_out_by_server(),
+                    Err(_) => {}
+                }
+                if again {
+                    this.fetch_notifications();
+                }
+            }
+        ));
+    }
+
+    /// Takes notifications off the desktop, by the server's ids.
+    fn withdraw_notifications(&self, ids: &[i64]) {
+        let Some(app) = self.window.application() else { return };
+        for id in ids {
+            app.withdraw_notification(&notification_id(*id));
+        }
+    }
+
+    /// Shows new notifications on the desktop (as Show Notifications allows), worded as the list shows a message
+    /// (`vox_core::notifications::alert`), with the conversation's picture where it is loaded; clicking one opens its
+    /// conversation. An important conversation's are urgent, which GNOME shows on Do not disturb too. One sound for
+    /// however many alert at once.
+    fn alert(self: &Rc<Self>, ids: &[i64]) {
+        if ids.is_empty() || !self.store.settings().notifications {
             return;
         }
-        let app = self.window.application();
-        let focused_token = if self.window.is_active() { self.state.borrow().open.as_ref().map(|(token, _)| token.clone()) } else { None };
-        let mut state = self.state.borrow_mut();
-        let first_time = state.notified.is_empty();
-        let conversations: Vec<Conversation> = state.list.ordered().into_iter().cloned().collect();
-        let mut alerted = false;
-        // An important conversation sounds even through do not disturb, as Talk means "important".
+        let Some(app) = self.window.application() else { return };
+        let state = self.state.borrow();
         let mut important = false;
-        for conversation in conversations {
-            let previous = state.notified.insert(conversation.token.clone(), conversation.unread_messages).unwrap_or(0);
-            if first_time || conversation.unread_messages <= previous || !alerts(&conversation) || focused_token.as_deref() == Some(&conversation.token) {
-                continue;
+        for id in ids {
+            let Some(notification) = state.inbox.get(*id) else { continue };
+            let target = notification.talk_target();
+            let conversation = target.as_ref().and_then(|target| state.list.get(&target.token));
+            let about = conversation.map(|conversation| vox_core::notifications::About {
+                name: &conversation.display_name,
+                one_to_one: conversation.kind == ConversationType::OneToOne,
+                sensitive: conversation.is_sensitive,
+            });
+            let words = vox_core::notifications::alert(notification, about);
+            let shown = gio::Notification::new(&words.title);
+            shown.set_body(words.body.as_deref());
+            if let Some(conversation) = conversation {
+                if conversation.is_important {
+                    shown.set_priority(gio::NotificationPriority::Urgent);
+                    important = true;
+                }
+                if let Some(texture) = state.avatars.get(&format!("{}:{}", conversation.token, conversation.avatar_version)) {
+                    shown.set_icon(&gio::BytesIcon::new(&texture.save_to_png_bytes()));
+                }
             }
-            let Some(app) = &app else { continue };
-            let notification = gio::Notification::new(&conversation.display_name);
-            if let Some(message) = &conversation.last_message {
-                let text = vox_core::talk_api::rich::plain_text(&message.message, &message.message_parameters);
-                let body = if conversation.kind == ConversationType::OneToOne { text } else { format!("{}: {text}", message.actor_display_name) };
-                notification.set_body(Some(&body));
+            if let Some(target) = &target {
+                shown.set_default_action_and_target_value("app.open-conversation", Some(&target.token.to_variant()));
             }
-            // Important conversations notify on Do not disturb too: GNOME shows urgent notifications then.
-            if conversation.is_important {
-                notification.set_priority(gio::NotificationPriority::Urgent);
-            }
-            notification.set_default_action_and_target_value("app.open-conversation", Some(&conversation.token.to_variant()));
-            app.send_notification(Some(&format!("conversation-{}", conversation.token)), &notification);
-            alerted = true;
-            important |= conversation.is_important;
+            app.send_notification(Some(&notification_id(*id)), &shown);
         }
-        // One sound for however many conversations alerted at once.
+        // An important conversation sounds even through do not disturb, as Talk means "important".
         let choice = vox_core::sounds::SoundChoice::parse(&self.store.settings().message_sound);
-        let plays = choice.plays(state.own_status) || (important && choice != vox_core::sounds::SoundChoice::Never);
-        if alerted && plays {
+        if choice.plays(state.own_status) || (important && choice != vox_core::sounds::SoundChoice::Never) {
             crate::sounds::play_message();
         }
+    }
+
+    /// The open view read a conversation up to `marker`: its notifications about what was read are dismissed on the
+    /// server, on every device (history and waiting never mark them read), and taken off the desktop.
+    fn dismiss_read_notifications(self: &Rc<Self>, token: &str, marker: i64) {
+        let Some(session) = self.session() else { return };
+        let ids = {
+            let mut state = self.state.borrow_mut();
+            let ids = state.inbox.read_up_to(token, marker);
+            for id in &ids {
+                state.inbox.dismissed(*id);
+            }
+            ids
+        };
+        if ids.is_empty() {
+            return;
+        }
+        self.withdraw_notifications(&ids);
+        let client = session.client.clone();
+        tasks::run(async move {
+            for id in ids {
+                let _ = client.delete_notification(id).await;
+            }
+        }, |_| {});
     }
 
     /// A notification with Join when a call starts in a conversation (not one this client started), naming who
@@ -1529,7 +2069,8 @@ impl Window {
         let mut announced = Vec::new();
         let mut state = self.state.borrow_mut();
         let first_time = state.calls.is_empty();
-        let conversations: Vec<Conversation> = state.list.ordered().into_iter().cloned().collect();
+        // Archived ones too: archiving tidies the list, and leaves the notifications as set.
+        let conversations: Vec<Conversation> = state.list.all().cloned().collect();
         for conversation in conversations {
             let was = state.calls.insert(conversation.token.clone(), conversation.has_call).unwrap_or(false);
             let id = format!("call-{}", conversation.token);
@@ -1594,13 +2135,23 @@ impl Window {
     /// Brings the conversation list up to date in place: rows of conversations gone are removed, new ones added, the
     /// rest kept with only what changed redrawn, and moved by sorting rather than taken out, so the selection, the
     /// keyboard's focus, the scroll and an open row menu stay.
-    fn render_list(self: &Rc<Self>) {
-        let selected = self.state.borrow().open.as_ref().map(|(token, _)| token.clone());
+    pub fn render_list(self: &Rc<Self>) {
         let order = self.sort_order();
-        let (conversations, filter, archived_count, show_archived) = {
+        let count_all = self.store.settings().archived_badge_all;
+        let (conversations, filter, archived_count, archived_badge, archived_attention, show_archived) = {
             let state = self.state.borrow();
-            let list = if state.show_archived { state.list.archived() } else { state.list.ordered_by(order, &self.manual_order()) };
-            (list.into_iter().cloned().collect::<Vec<_>>(), state.filter.clone(), state.list.archived().len(), state.show_archived)
+            let archived = state.list.archived();
+            // The archive's page lists the archived conversations; a search finds them too, after the rest.
+            let list = if state.show_archived {
+                archived.clone()
+            } else if !state.filter.is_empty() {
+                state.list.ordered_by(order, &self.manual_order()).into_iter().chain(archived.iter().copied()).collect()
+            } else {
+                state.list.ordered_by(order, &self.manual_order())
+            };
+            let badge = vox_core::conversations::archived_badge(archived.iter().copied(), count_all);
+            let attention = vox_core::conversations::archived_badge(archived.iter().copied(), false);
+            (list.into_iter().cloned().collect::<Vec<_>>(), state.filter.clone(), archived.len(), badge, attention, state.show_archived)
         };
         // Breakout rooms are reached from their main conversation, as in Talk's web client, not listed.
         let shown: Vec<Conversation> = conversations
@@ -1612,11 +2163,13 @@ impl Window {
         self.rows.borrow_mut().retain(|token, _| self.state.borrow().list.get(token).is_some());
         let own_user = self.session().map(|session| session.account.user_id.clone()).unwrap_or_default();
         // Favourites (Talk's pinned conversations, the same on every device) in a section of their own.
-        let sections = !show_archived && shown.iter().any(|conversation| conversation.is_favorite) && shown.iter().any(|conversation| !conversation.is_favorite);
+        let sections = !show_archived
+            && shown.iter().any(|conversation| conversation.is_favorite && !conversation.is_archived)
+            && shown.iter().any(|conversation| !conversation.is_favorite && !conversation.is_archived);
         let mut wanted: Vec<gtk::ListBoxRow> = Vec::new();
         let mut in_favorites = None;
         for conversation in &shown {
-            if sections && in_favorites != Some(conversation.is_favorite) {
+            if sections && !conversation.is_archived && in_favorites != Some(conversation.is_favorite) {
                 in_favorites = Some(conversation.is_favorite);
                 wanted.push(if conversation.is_favorite { self.favorites_header.clone() } else { self.conversations_header.clone() });
             }
@@ -1629,20 +2182,39 @@ impl Window {
                     row
                 }
             };
-            row.show(self, conversation, &own_user);
+            // Found by a search, an archived conversation is marked so.
+            row.show(self, conversation, &own_user, conversation.is_archived && !show_archived);
             wanted.push(row.row.clone());
+        }
+        // A search that matches no name says so, quietly, over the way to search the messages.
+        if !filter.is_empty() && shown.is_empty() {
+            wanted.push(self.no_match_row.clone());
         }
         // Searching names, the messages can be searched too (Ctrl+Shift+F), the term carried over.
         if !filter.is_empty() {
             self.search_row.label.set_label(&format!("Search messages for \u{201c}{}\u{201d}", self.search_entry.text()));
             wanted.push(self.search_row.row.clone());
         }
-        // The archived conversations sit behind a row at the foot (and a row back from them).
-        if archived_count > 0 || show_archived {
-            self.archived_row.label.set_label(&if show_archived { "Back to Conversations".to_string() } else { format!("Archived Conversations ({archived_count})") });
-            self.archived_row.icon.set_icon_name(Some(if show_archived { "go-previous-symbolic" } else { "folder-symbolic" }));
+        // The archived conversations sit behind a row at the foot, its badge counting what in them needs the person
+        // (a mention, a one-to-one's message, a call), or every unread one where Preferences say so.
+        if archived_count > 0 && !show_archived && filter.is_empty() {
+            self.archived_row.badge.set_visible(archived_badge > 0);
+            self.archived_row.badge.set_label(&archived_badge.to_string());
+            if archived_attention > 0 {
+                self.archived_row.badge.add_css_class("mentioned");
+            } else {
+                self.archived_row.badge.remove_css_class("mentioned");
+            }
+            let label = match archived_badge {
+                0 => "Archived".to_string(),
+                count if count_all => format!("Archived, {count} unread"),
+                count => format!("Archived, {count} need attention"),
+            };
+            self.archived_row.row.update_property(&[gtk::accessible::Property::Label(&label)]);
             wanted.push(self.archived_row.row.clone());
         }
+        // The archive's page says when it is empty, and where to look.
+        self.archive_stack.set_visible_child_name(if show_archived && shown.is_empty() { "empty" } else { "list" });
 
         let names: Vec<String> = wanted.iter().map(|row| row.widget_name().to_string()).collect();
         let keep: std::collections::HashSet<&str> = names.iter().map(String::as_str).collect();
@@ -1656,28 +2228,85 @@ impl Window {
             }
         }
         *self.positions.borrow_mut() = names.iter().enumerate().map(|(place, name)| (name.clone(), place)).collect();
-        let mut added = Vec::new();
         for row in &wanted {
             if row.parent().is_none() {
                 self.list_box.append(row);
-                added.push(row.clone());
             }
         }
         if *self.shown_order.borrow() != names {
-            self.list_box.invalidate_sort();
             *self.shown_order.borrow_mut() = names;
+            self.sort_rows();
         }
-        // The open conversation's row is selected when it opens or comes back into the list (after a search), and
-        // left alone otherwise: moving through the list with the keyboard moves the selection with the focus, and
-        // selecting the open row again at each refresh would pull both back.
-        let selected_row = selected.as_ref().and_then(|token| self.rows.borrow().get(token).map(|row| row.row.clone())).filter(|row| row.parent().is_some());
-        let opened = *self.selection_for.borrow() != selected;
-        match &selected_row {
-            Some(row) if opened || added.contains(row) => self.list_box.select_row(Some(row)),
-            None if opened => self.list_box.unselect_all(),
-            _ => {}
+        self.sync_selection();
+    }
+
+    /// Puts the rows in the order of `positions`, unless the pointer is in use over the list: then once it leaves,
+    /// or rests there for a few seconds, so a row never moves just as it is clicked.
+    fn sort_rows(self: &Rc<Self>) {
+        if !self.pointer_busy() {
+            self.sort_pending.set(false);
+            self.list_box.invalidate_sort();
+            return;
         }
-        *self.selection_for.borrow_mut() = selected;
+        if self.sort_pending.replace(true) {
+            return;
+        }
+        self.sort_when_pointer_rests();
+    }
+
+    /// Whether the pointer is over the list and moved there lately.
+    fn pointer_busy(&self) -> bool {
+        self.pointer_in_list.get() && self.pointer_moved.get().elapsed() < POINTER_REST
+    }
+
+    /// One timer, while a sort waits: when it fires with the pointer at rest, the rows move; else it waits again for
+    /// the rest of the time.
+    fn sort_when_pointer_rests(self: &Rc<Self>) {
+        let wait = POINTER_REST.saturating_sub(self.pointer_moved.get().elapsed()) + Duration::from_millis(50);
+        glib::timeout_add_local_once(wait, glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move || {
+                if !this.sort_pending.get() {
+                    return;
+                }
+                if this.pointer_busy() {
+                    this.sort_when_pointer_rests();
+                } else {
+                    this.apply_pending_sort();
+                }
+            }
+        ));
+    }
+
+    fn apply_pending_sort(&self) {
+        if self.sort_pending.replace(false) {
+            self.list_box.invalidate_sort();
+        }
+    }
+
+    /// The list's selection is the open conversation's row, in a wide window; collapsed to one page at a time, no
+    /// row is (the selection mode is none there). GTK moves the selection with the keyboard's focus, and this puts it
+    /// back, so the highlight stays on the conversation that is open and the focus ring shows where the keyboard is.
+    fn sync_selection(&self) {
+        if self.syncing_selection.get() {
+            return;
+        }
+        let wanted = if self.split.is_collapsed() {
+            None
+        } else {
+            let open = self.state.borrow().open.as_ref().map(|(token, _)| token.clone());
+            open.and_then(|token| self.rows.borrow().get(&token).map(|row| row.row.clone())).filter(|row| row.parent().is_some())
+        };
+        if self.list_box.selected_row() == wanted {
+            return;
+        }
+        self.syncing_selection.set(true);
+        match &wanted {
+            Some(row) => self.list_box.select_row(Some(row)),
+            None => self.list_box.unselect_all(),
+        }
+        self.syncing_selection.set(false);
     }
 
     /// Whether rows can be dragged to order the list: in Manual order, over the whole list (not a search's part of it).
@@ -1690,7 +2319,7 @@ impl Window {
     /// open), only among those with unread messages when `unread`; wrapping round.
     fn step_conversation(self: &Rc<Self>, by: isize, unread: bool) {
         let unread_tokens: std::collections::HashSet<String> =
-            self.state.borrow().list.ordered().into_iter().filter(|conversation| conversation.unread_messages > 0).map(|conversation| conversation.token.clone()).collect();
+            self.state.borrow().list.all().filter(|conversation| conversation.unread_messages > 0).map(|conversation| conversation.token.clone()).collect();
         let mut tokens = Vec::new();
         let mut index = 0;
         while let Some(row) = self.list_box.row_at_index(index) {
@@ -1878,57 +2507,35 @@ impl Window {
     fn conversation_menu(self: &Rc<Self>, row: &gtk::ListBoxRow, token: &str, at: Option<(f64, f64)>) {
         let Some(conversation) = self.state.borrow().list.get(token).cloned() else { return };
         use vox_core::talk_api::conversations::NotificationLevel;
-        type Work = Box<dyn FnOnce(Client, String) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<(), String>> + Send>>>;
         const LEVELS: [(&str, &str, NotificationLevel); 3] = [("always", "All Messages", NotificationLevel::Always), ("mention", "Mentions Only", NotificationLevel::Mention), ("never", "Off", NotificationLevel::Never)];
         let actions = gio::SimpleActionGroup::new();
         let menu = gio::Menu::new();
         let token = conversation.token.clone();
-        // An item's request, then the whole list again, so a left conversation goes.
-        let request = {
-            let (weak, token) = (Rc::downgrade(self), token.clone());
-            move |work: Work| {
-                let (Some(this), token) = (weak.upgrade(), token.clone()) else { return };
-                let Some(session) = this.session() else { return };
-                tasks::run(work(session.client.clone(), token), glib::clone!(
-                    #[weak]
-                    this,
-                    move |result| {
-                        if let Err(error) = result {
-                            this.toast(&error);
-                        }
-                        this.state.borrow_mut().list.force_full_refresh();
-                        this.refresh();
-                    }
-                ));
-            }
-        };
-
+        // Each shows its result in the row at once (`mark_read_here`, `mark_unread_here`, `set_favorite`,
+        // `set_notification_level`), from the server's answer or put back with a toast if refused.
         let first = gio::Menu::new();
         let read = gio::SimpleAction::new("read", None);
-        if conversation.unread_messages > 0 {
-            first.append(Some("Mark as Read"), Some("row.read"));
-            let last = conversation.last_message.as_ref().map(|message| message.id).unwrap_or(0);
-            let run = request.clone();
-            read.connect_activate(move |_, _| run(Box::new(move |client, token| Box::pin(async move { client.mark_read(&token, last).await.map(|_| ()).map_err(|error| error.to_string()) }))));
-        } else {
-            first.append(Some("Mark as Unread"), Some("row.read"));
-            let run = request.clone();
-            let (weak, unread_token) = (Rc::downgrade(self), token.clone());
-            read.connect_activate(move |_, _| {
-                if let Some(this) = weak.upgrade() {
-                    this.forget_read_mark(&unread_token);
-                }
-                run(Box::new(|client, token| Box::pin(async move { client.mark_unread(&token).await.map(|_| ()).map_err(|error| error.to_string()) })))
-            });
-        }
+        let unread = conversation.unread_messages > 0;
+        first.append(Some(if unread { "Mark as Read" } else { "Mark as Unread" }), Some("row.read"));
+        let (weak, read_token) = (Rc::downgrade(self), token.clone());
+        read.connect_activate(move |_, _| {
+            let Some(this) = weak.upgrade() else { return };
+            if unread {
+                this.mark_read_here(&read_token);
+            } else {
+                this.mark_unread_here(&read_token);
+            }
+        });
         actions.add_action(&read);
         first.append(Some("Favorite"), Some("row.favorite"));
         let favorite = gio::SimpleAction::new_stateful("favorite", None, &conversation.is_favorite.to_variant());
-        let run = request.clone();
+        let (weak, favorite_token) = (Rc::downgrade(self), token.clone());
         favorite.connect_activate(move |action, _| {
             let favorite = !action.state().and_then(|state| state.get::<bool>()).unwrap_or(false);
             action.set_state(&favorite.to_variant());
-            run(Box::new(move |client, token| Box::pin(async move { client.set_favorite(&token, favorite).await.map_err(|error| error.to_string()) })));
+            if let Some(this) = weak.upgrade() {
+                this.set_favorite(&favorite_token, favorite);
+            }
         });
         actions.add_action(&favorite);
         menu.append_section(None, &first);
@@ -1940,12 +2547,22 @@ impl Window {
             levels.append_item(&crate::menus::item(label, "row.notify", Some(&key.to_variant())));
         }
         let notify = gio::SimpleAction::new_stateful("notify", Some(glib::VariantTy::STRING), &current.to_variant());
-        let run = request.clone();
+        let (weak, notify_token) = (Rc::downgrade(self), token.clone());
         notify.connect_activate(move |action, parameter| {
             let Some(key) = parameter.and_then(|parameter| parameter.get::<String>()) else { return };
             let Some((_, _, level)) = LEVELS.iter().find(|(known, _, _)| *known == key).copied() else { return };
             action.set_state(&key.to_variant());
-            run(Box::new(move |client, token| Box::pin(async move { client.set_notification_level(&token, level).await.map(|_| ()).map_err(|error| error.to_string()) })));
+            let Some(this) = weak.upgrade() else { return };
+            let Some(session) = this.session() else { return };
+            let (client, token) = (session.client.clone(), notify_token.clone());
+            tasks::run(async move { client.set_notification_level(&token, level).await }, glib::clone!(
+                #[weak]
+                this,
+                move |result| match result {
+                    Ok(conversation) => this.apply_conversation(conversation),
+                    Err(error) => this.toast(&format!("Cannot change the notifications: {error}")),
+                }
+            ));
         });
         actions.add_action(&notify);
         let notifications = gio::Menu::new();
@@ -1955,8 +2572,12 @@ impl Window {
         let archive = !conversation.is_archived;
         archiving_section.append(Some(if archive { "Archive" } else { "Unarchive" }), Some("row.archive"));
         let archiving = gio::SimpleAction::new("archive", None);
-        let run = request.clone();
-        archiving.connect_activate(move |_, _| run(Box::new(move |client, token| Box::pin(async move { client.set_archived(&token, archive).await.map(|_| ()).map_err(|error| error.to_string()) }))));
+        let (weak, archive_token) = (Rc::downgrade(self), token.clone());
+        archiving.connect_activate(move |_, _| {
+            if let Some(this) = weak.upgrade() {
+                this.set_archived(&archive_token, archive, false);
+            }
+        });
         actions.add_action(&archiving);
         menu.append_section(None, &archiving_section);
 
@@ -1965,16 +2586,11 @@ impl Window {
             danger.append(Some("Leave Conversation…"), Some("row.leave"));
             menu.append_section(None, &danger);
             let leave = gio::SimpleAction::new("leave", None);
-            let (weak, run) = (Rc::downgrade(self), request.clone());
+            let (weak, leave_token) = (Rc::downgrade(self), token.clone());
             leave.connect_activate(move |_, _| {
-                let Some(this) = weak.upgrade() else { return };
-                let dialog = adw::AlertDialog::new(Some("Leave Conversation?"), Some("You can only come back if someone adds you, or it is open to join."));
-                dialog.add_responses(&[("cancel", "Cancel"), ("leave", "Leave")]);
-                dialog.set_response_appearance("leave", adw::ResponseAppearance::Destructive);
-                dialog.set_default_response(Some("cancel"));
-                let run = run.clone();
-                dialog.connect_response(Some("leave"), move |_, _| run(Box::new(|client, token| Box::pin(async move { client.remove_self(&token).await.map_err(|error| error.to_string()) }))));
-                dialog.present(Some(&this.window));
+                if let Some(this) = weak.upgrade() {
+                    this.ask_to_leave(&leave_token);
+                }
             });
             actions.add_action(&leave);
         }
@@ -2043,24 +2659,27 @@ impl Window {
             previous.close();
         }
         let view = ConversationView::new(self, session, conversation.clone());
+        // The connection's banner under its header, for when the sidebar's is out of sight (collapsed).
+        let banner = adw::Banner::builder().button_label("Retry").build();
+        banner.connect_button_clicked(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |_| this.retry_connection()
+        ));
+        view.add_top_bar(&banner);
+        *self.view_banner.borrow_mut() = Some(banner);
+        self.show_connection();
         self.content.set_title(&conversation.display_name);
         self.content.set_child(Some(view.widget()));
         self.state.borrow_mut().open = Some((token.to_string(), view.clone()));
         self.split.set_show_content(true);
         view.focus_composer();
-        // Opened from elsewhere (a notification, a search): its row is the selected one.
-        let mut index = 0;
-        while let Some(row) = self.list_box.row_at_index(index) {
-            if row.widget_name() == token {
-                self.list_box.select_row(Some(&row));
-                break;
-            }
-            index += 1;
-        }
-        // Opening it reads it: the badge goes at once, the server learns when the view marks it read.
-        if let Some(app) = self.window.application() {
-            app.withdraw_notification(&format!("conversation-{token}"));
-        }
+        // Opened from elsewhere too (a notification, a search): its row is the selected one.
+        self.sync_selection();
+        // Opening it reads it: its notifications leave the desktop at once; the server's go when the view marks
+        // what they are about read (`dismiss_read_notifications`).
+        let shown = self.state.borrow().inbox.for_conversation(token);
+        self.withdraw_notifications(&shown);
     }
 
     fn sign_in_page(self: &Rc<Self>) -> gtk::Widget {
@@ -2230,7 +2849,8 @@ impl Window {
         }, |_| {});
         let _ = self.store.forget_account();
         self.state.borrow_mut().list = ConversationList::default();
-        self.state.borrow_mut().notified.clear();
+        self.state.borrow_mut().inbox = Default::default();
+        self.sidebar_pages.pop_to_tag("conversations");
         self.render_list();
         self.content.set_child(Some(&empty_content()));
         self.stack.set_visible_child_name("sign-in");
@@ -2299,6 +2919,18 @@ impl Window {
         }
     }
 
+    /// The open view's newest message: its row's last message and place follow it at once (`follow_timeline`).
+    pub fn timeline_newest(self: &Rc<Self>, token: &str, newest: &vox_core::talk_api::chat::Message) {
+        let followed = self.state.borrow().list.get(token).and_then(|conversation| vox_core::conversations::follow_timeline(conversation, newest));
+        if let Some(conversation) = followed {
+            let mut state = self.state.borrow_mut();
+            state.followed.insert(token.to_string(), newest.clone());
+            state.list.upsert(conversation);
+            drop(state);
+            self.render_list();
+        }
+    }
+
     /// The open view's conversation was marked read: its row's count is what the timeline has left unread, at once
     /// rather than at the next refresh, and in lists fetched before the server took the mark (`keep_read_marks`).
     pub fn conversation_read(self: &Rc<Self>, token: &str, mark: ReadMark) {
@@ -2309,15 +2941,16 @@ impl Window {
                 _ => mark,
             };
             state.read_marks.insert(token.to_string(), mark);
-            let Some(mut conversation) = state.list.get(token).cloned() else { return };
-            if !mark.lowers(&conversation) {
-                return;
+            match state.list.get(token).cloned() {
+                Some(mut conversation) if mark.lowers(&conversation) => {
+                    mark.apply(&mut conversation);
+                    state.list.upsert(conversation);
+                    true
+                }
+                _ => false,
             }
-            mark.apply(&mut conversation);
-            state.notified.insert(token.to_string(), conversation.unread_messages);
-            state.list.upsert(conversation);
-            true
         };
+        self.dismiss_read_notifications(token, mark.marker);
         if updated {
             self.render_list();
         }
@@ -2333,9 +2966,7 @@ impl Window {
             return;
         };
         {
-            let mut state = self.state.borrow_mut();
-            state.notified.insert(token.to_string(), conversation.unread_messages);
-            state.list.upsert(conversation);
+            self.state.borrow_mut().list.upsert(conversation);
         }
         self.render_list();
     }
@@ -2368,6 +2999,17 @@ impl Window {
     /// the server has them by then.
     fn keep_read_marks(&self) {
         let mut state = self.state.borrow_mut();
+        // The rows follow their views' newest messages still, until the list has newer ones.
+        let followed: Vec<(String, vox_core::talk_api::chat::Message)> = state.followed.iter().map(|(token, message)| (token.clone(), message.clone())).collect();
+        for (token, message) in followed {
+            let conversation = state.list.get(&token).cloned();
+            let newer = conversation.as_ref().is_none_or(|conversation| conversation.last_message.as_ref().is_some_and(|last| last.id > message.id));
+            if newer {
+                state.followed.remove(&token);
+            } else if let Some(conversation) = conversation.and_then(|conversation| vox_core::conversations::follow_timeline(&conversation, &message)) {
+                state.list.upsert(conversation);
+            }
+        }
         let open = state.open.as_ref().map(|(token, _)| token.clone());
         state.read_marks.retain(|token, _| Some(token) == open.as_ref());
         let Some((token, mark)) = state.read_marks.iter().next().map(|(token, mark)| (token.clone(), *mark)) else { return };
@@ -2456,12 +3098,20 @@ fn missed_call(app: &gtk::Application, token: &str) {
     app.send_notification(Some(&format!("missed-{token}")), &missed);
 }
 
-/// A server's host (and port, where it has one) from its address, for saying where an account is.
-fn host_of(server: &str) -> String {
-    url::Url::parse(server).ok().and_then(|url| url.host_str().map(|host| match url.port() {
-        Some(port) => format!("{host}:{port}"),
-        None => host.to_string(),
-    })).unwrap_or_else(|| server.to_string())
+/// How long the pointer rests over the list before rows waiting to move do (`Window::sort_rows`).
+const POINTER_REST: Duration = Duration::from_secs(4);
+
+/// A notification's id on the desktop, from the server's.
+fn notification_id(id: i64) -> String {
+    format!("notification-{id}")
+}
+
+/// "No Conversations Found", quiet, over "Search messages for ..." when a search matches no name.
+fn no_match_row() -> gtk::ListBoxRow {
+    let label = gtk::Label::builder().label("No Conversations Found").margin_top(18).margin_bottom(12).css_classes(["dim-label"]).build();
+    let row = gtk::ListBoxRow::builder().child(&label).selectable(false).activatable(false).build();
+    row.set_widget_name("vox:no-match");
+    row
 }
 
 /// The app's own type for a conversation's row being dragged to reorder the list.
@@ -2478,22 +3128,25 @@ fn section_header(title: &str, name: &str) -> gtk::ListBoxRow {
 /// A row at the list's foot that does something rather than open a conversation: an icon and a label.
 struct FooterRow {
     row: gtk::ListBoxRow,
-    icon: gtk::Image,
     label: gtk::Label,
+    /// A count at its end, hidden until set.
+    badge: gtk::Label,
 }
 
 fn footer_row(name: &str, icon: &str, dim: bool) -> FooterRow {
     let content = gtk::Box::builder().spacing(10).margin_top(10).margin_bottom(10).margin_start(8).build();
     let icon = gtk::Image::from_icon_name(icon);
-    let label = gtk::Label::builder().ellipsize(gtk::pango::EllipsizeMode::End).build();
+    let label = gtk::Label::builder().ellipsize(gtk::pango::EllipsizeMode::End).xalign(0.0).hexpand(true).build();
     if dim {
         label.add_css_class("dim-label");
     }
+    let badge = gtk::Label::builder().css_classes(["unread-badge"]).valign(gtk::Align::Center).margin_end(4).visible(false).build();
     content.append(&icon);
     content.append(&label);
+    content.append(&badge);
     let row = gtk::ListBoxRow::builder().child(&content).build();
     row.set_widget_name(name);
-    FooterRow { row, icon, label }
+    FooterRow { row, label, badge }
 }
 
 /// What a conversation's row shows, to redraw it only when that changed.
@@ -2502,10 +3155,17 @@ struct RowFace {
     name: String,
     preview: String,
     time: String,
+    /// The last message is a call's start, end or miss, marked with an icon before the preview.
+    call_event: bool,
     has_call: bool,
     favorite: bool,
+    /// Archived, marked with an icon where a search shows it among the rest.
+    archived: bool,
     unread: u32,
     mentioned: bool,
+    /// The badge in the accent colour: a mention, or in the archive a one-to-one's message too, as those count
+    /// there (`vox_core::conversations::needs_attention`).
+    accent: bool,
     /// The other person's status, in a one-to-one.
     status: Option<String>,
 }
@@ -2520,7 +3180,9 @@ struct ConversationRow {
     name: gtk::Label,
     call: gtk::Image,
     star: gtk::Image,
+    archived: gtk::Image,
     time: gtk::Label,
+    preview_icon: gtk::Image,
     preview: gtk::Label,
     badge: gtk::Label,
     face: RefCell<Option<RowFace>>,
@@ -2535,16 +3197,23 @@ impl ConversationRow {
         let name = gtk::Label::builder().xalign(0.0).ellipsize(gtk::pango::EllipsizeMode::End).hexpand(true).build();
         let call = gtk::Image::builder().icon_name("call-start-symbolic").tooltip_text("A call is on").css_classes(["accent"]).visible(false).build();
         let star = gtk::Image::builder().icon_name("starred-symbolic").pixel_size(12).tooltip_text("Favorite").css_classes(["dim-label"]).visible(false).build();
+        let archived = gtk::Image::builder().icon_name("folder-symbolic").pixel_size(12).tooltip_text("Archived").css_classes(["dim-label"]).visible(false).build();
         let time = gtk::Label::builder().css_classes(["dim-label", "caption", "numeric"]).build();
         let top = gtk::Box::new(gtk::Orientation::Horizontal, 6);
         top.append(&name);
         top.append(&call);
         top.append(&star);
+        top.append(&archived);
         top.append(&time);
+        // A symbolic icon rather than an emoji before a call's events: the app's own marks draw without an emoji font.
+        let preview_icon = gtk::Image::builder().icon_name("call-start-symbolic").pixel_size(12).css_classes(["dim-label"]).visible(false).build();
         let preview = gtk::Label::builder().xalign(0.0).ellipsize(gtk::pango::EllipsizeMode::End).hexpand(true).css_classes(["dim-label"]).build();
         let badge = gtk::Label::builder().css_classes(["unread-badge"]).valign(gtk::Align::Center).visible(false).build();
         let bottom = gtk::Box::new(gtk::Orientation::Horizontal, 6);
-        bottom.append(&preview);
+        let preview_line = gtk::Box::new(gtk::Orientation::Horizontal, 4);
+        preview_line.append(&preview_icon);
+        preview_line.append(&preview);
+        bottom.append(&preview_line);
         bottom.append(&badge);
         let text = gtk::Box::new(gtk::Orientation::Vertical, 2);
         text.append(&top);
@@ -2554,11 +3223,11 @@ impl ConversationRow {
         content.append(&text);
         let row = gtk::ListBoxRow::builder().child(&content).build();
         row.set_widget_name(token);
-        Self { row, avatar, status_dot, name, call, star, time, preview, badge, face: RefCell::new(None), avatar_key: RefCell::new(String::new()) }
+        Self { row, avatar, status_dot, name, call, star, archived, time, preview_icon, preview, badge, face: RefCell::new(None), avatar_key: RefCell::new(String::new()) }
     }
 
     /// Shows the conversation as it is now, changing only what differs from what the row shows.
-    fn show(&self, window: &Rc<Window>, conversation: &Conversation, own_user: &str) {
+    fn show(&self, window: &Rc<Window>, conversation: &Conversation, own_user: &str, archived_mark: bool) {
         let avatar_key = format!("{}:{}:{}", conversation.token, conversation.avatar_version, adw::StyleManager::default().is_dark());
         if *self.avatar_key.borrow() != avatar_key {
             self.avatar.set_text(Some(&conversation.display_name));
@@ -2569,10 +3238,13 @@ impl ConversationRow {
             name: conversation.display_name.clone(),
             preview: vox_core::conversations::last_message_preview(conversation, own_user),
             time: util::short_time(conversation.last_activity),
+            call_event: vox_core::conversations::last_message_is_call(conversation),
             has_call: conversation.has_call,
             favorite: conversation.is_favorite,
+            archived: archived_mark,
             unread: conversation.unread_messages,
             mentioned: conversation.unread_mention,
+            accent: conversation.unread_mention || (conversation.is_archived && conversation.unread_messages > 0 && vox_core::conversations::needs_attention(conversation)),
             status: conversation.status.clone().filter(|_| conversation.kind == ConversationType::OneToOne),
         };
         if self.face.borrow().as_ref() == Some(&face) {
@@ -2588,11 +3260,13 @@ impl ConversationRow {
         }
         self.call.set_visible(face.has_call);
         self.star.set_visible(face.favorite);
+        self.archived.set_visible(face.archived);
         self.time.set_label(&face.time);
         self.preview.set_label(&face.preview);
+        self.preview_icon.set_visible(face.call_event);
         self.badge.set_visible(face.unread > 0);
         self.badge.set_label(&face.unread.to_string());
-        if face.mentioned {
+        if face.accent {
             self.badge.add_css_class("mentioned");
         } else {
             self.badge.remove_css_class("mentioned");
@@ -2601,7 +3275,10 @@ impl ConversationRow {
         self.badge.update_property(&[gtk::accessible::Property::Label(&unread)]);
         self.badge.set_tooltip_text(Some(&unread));
         util::show_status(&self.status_dot, face.status.as_deref());
-        let label = vox_core::conversations::row_label(&face.name, &face.time, &face.preview, face.unread, face.mentioned, face.has_call);
+        let mut label = vox_core::conversations::row_label(&face.name, &face.time, &face.preview, face.unread, face.mentioned, face.has_call);
+        if face.archived {
+            label.push_str(", archived");
+        }
         self.row.update_property(&[gtk::accessible::Property::Label(&label)]);
         *self.face.borrow_mut() = Some(face);
     }

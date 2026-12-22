@@ -81,12 +81,10 @@ pub fn actions(own_type: ParticipantType, own_attendee_id: i64, target: &Partici
     }
 }
 
-/// How many are online, for a header ("3 of 7 online"): people only, with a status that is not offline.
+/// How many are online, for a header ("3 of 7 online"): people only, whose status is Online. Away, busy and do not
+/// disturb are not counted: the line says who is there to talk to, as the status's own name does.
 pub fn online_count(participants: &[Participant]) -> usize {
-    participants
-        .iter()
-        .filter(|participant| !participant.is_collective() && presence_rank(participant.status.as_deref()) < presence_rank(Some("offline")))
-        .count()
+    participants.iter().filter(|participant| !participant.is_collective() && participant.status.as_deref() == Some("online")).count()
 }
 
 /// The participants in one line, for a group's header and the details panel: "4 people · 1 online". People only: a
@@ -116,8 +114,10 @@ mod tests {
             participant(2, "users", "Alice", 1, Some("online"), 0),
             participant(3, "users", "Bob", 3, Some("offline"), 0),
             participant(4, "users", "Carol", 3, Some("away"), 0),
+            participant(5, "users", "Dave", 3, Some("dnd"), 0),
+            participant(6, "users", "Erin", 3, Some("busy"), 0),
         ];
-        assert_eq!(summary(&list), "3 people · 2 online");
+        assert_eq!(summary(&list), "5 people · 1 online");
         assert_eq!(summary(&list[1..2]), "1 person · 1 online");
     }
 
@@ -135,7 +135,7 @@ mod tests {
         ];
         let order: Vec<i64> = ordered(&list).iter().map(|participant| participant.attendee_id).collect();
         assert_eq!(order, vec![6, 5, 4, 8, 2, 3, 7, 1]);
-        assert_eq!(online_count(&list), 4);
+        assert_eq!(online_count(&list), 2);
     }
 
     #[test]

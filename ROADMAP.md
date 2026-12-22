@@ -60,9 +60,6 @@ match) by loading around it with a gap that fills as it is scrolled to, and thre
 message. Checked in the GNOME lab VM against the lab server, calls included.
 
 Still open:
-- Alerts from the notification list (`vox_core::notifications`) rather than unread counts, so a notification read
-  or dismissed elsewhere is withdrawn from the desktop (SPEC.md, "Notifications"): Client Push already says when to
-  fetch it.
 - Editing a scheduled message.
 - In a Flatpak, a camera plugged in during a call shows in the camera menu only the next time the camera turns on
   (the cameras are listed then, ARCHITECTURE.md, "Vox Nubis as a Flatpak").
@@ -93,9 +90,9 @@ Still open:
     Push notifications through Nextcloud's push proxy (M1) would ring a closed app sooner.
   - The top bar icon and its menu are in English only, with the rest of the app (ARCHITECTURE.md, "Translations").
   - The Mac's menu bar item and running with no window (M3; PRINCIPLES.md, 12).
-- **Preferences' sidebar icons** for Notifications, Appearance and Privacy are Adwaita's `legacy` ones (as Verso's
-  Appearance is), due to go: bring them with the app from GNOME's Icon Development Kit, as the other icons Adwaita
-  keeps only there are (DESIGN.md, "Symbolic icons").
+- **Preferences' sidebar icons** (Notifications, Appearance, Privacy) come with the app from GNOME's Icon
+  Development Kit, under Adwaita's names; where `adwaita-icon-theme-legacy` is installed (the lab VM) the theme's
+  own still win, so the app's drawings were checked only side by side with the kit's, not in the window.
 - **The app icon's style while Vox Nubis is not running** stays as the window last saw it, by decision
   (ARCHITECTURE.md, "The app icon's choice"): nothing small enough keeps the launcher entry right without a resident
   service. Run in Background (on by default) with Start at Login covers it, from login to Quit.
@@ -107,10 +104,9 @@ Still open:
 - **More than one account, merged** (the maintainer's direction, 2026-12-22; they have ideas on how, to be discussed
   before it is designed): several accounts signed in at once, their conversations in one list rather than a switcher
   between accounts. One is signed in at a time today.
-- **The account menu's heading:** with one account, the person's name alone; the server does not matter and is not
-  shown (today it reads "jakob@hviid.phd@drive.hviid.cloud", as the login is an email address). With more than one,
-  the accounts must be told apart, but how is a design question: a UX-minded design pass decides it as part of the
-  merged accounts' design (not simply the server in parentheses).
+- **The account menu's heading with more than one account:** the accounts must be told apart, but how is a design
+  question: a UX-minded design pass decides it as part of the merged accounts' design (not simply the server in
+  parentheses). With one account it is the person's name alone.
 
 ### Left open from the December 2026 UX rounds
 
@@ -130,16 +126,15 @@ first stable release.
 - **The message menu lacks:** Reply in Thread, Forward… (forwarding is drag and drop only), Open With…, and a menu on
   pending or failed messages. Not checked in the VM: the Send Later menu and the breakout room chooser in their new
   menu form.
-- **Sidebar:** rows can move under the pointer when the list reorders; the selection highlight is missing while the
-  split view is collapsed; browsing by keyboard can leave the highlight on another row than the open one; the focus
-  ring stops being drawn after a refresh (the focus itself stays); emoji in previews; the search's empty state.
-- **Archived conversations** (`docs/ux-archived-2026-12.md`): they never notify or ring, whatever their level, while
-  the server still notifies the other devices; the archive row shows no sign of a mention or call inside; search
-  skips them; the archive has no title or way back at its top; archiving has no Undo and is only in the row menu;
-  Talk's "Unarchive on New Messages" setting is not offered. Three choices there need the maintainer.
-- **Header and details:** no "In a call" subtitle; no banner when the connection to the server is lost; Do Not
-  Disturb counts as online in "3 people · 1 online"; the details panel's width changes between its pages; the lobby's
-  start time is a 24-hour spin input whatever the clock format.
+- **Sidebar:** the focus ring fades a few seconds after the last key press, refresh or not: GTK's own timeout for
+  `focus-visible`, left as GTK has it. A conversation whose unread messages are a call's system messages keeps its
+  badge after it is read until the next full list (the open view's read mark does not lower it there). The
+  Archived page has neither the account at its foot nor the connection banner (the open conversation's banner shows
+  when collapsed only).
+- **Archived conversations:** not checked with a server older than Talk 25.0.6 (Unarchive on New Messages hidden,
+  the first archive's toast plain), nor with Orca on the Archived page.
+- **Header and details:** a conversation's picture changed from the details panel was not checked in the VM (it
+  takes the same path as the name, which was).
 - **Calls:** not checked in the VM: the toast after hanging up offline (with or without the HPB), a hand raised in
   the moment before the join completes (a peer joining later is told), the speaker view chosen by itself at seven
   people or for a shared screen (it was checked switched by hand, with four), and a shared screen's tile going when

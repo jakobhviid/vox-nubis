@@ -5,6 +5,7 @@
 //! removed from, so a full list replaces the known set now and then ([`ConversationList::needs_full_refresh`]).
 
 use std::collections::HashMap;
+use talk_api::chat::Message;
 use talk_api::conversations::{Conversation, ConversationList as Fetched};
 
 /// How often a full list replaces incremental ones, in seconds.
@@ -52,17 +53,19 @@ impl SortOrder {
 }
 
 /// The last message in one line, as the conversation list shows it under the name: "You: ..." for the account's own,
-/// "Name: ..." for someone else's in a group, the text alone in a one-to-one; a system message names people without
-/// the `@` of a mention, and a call's start, end or miss begins with a telephone.
+/// "Name: ..." for someone else's in a group, the text alone in a one-to-one; Markdown without its marks; a system
+/// message names people without the `@` of a mention. A call's start, end or miss is marked with an icon beside it, not in the text
+/// ([`last_message_is_call`]), as an emoji is drawn only where the system has an emoji font.
 pub fn last_message_preview(conversation: &Conversation, own_user: &str) -> String {
     use talk_api::conversations::ConversationType;
     let Some(message) = conversation.last_message.as_ref() else { return String::new() };
     let one_line = |text: String| text.split_whitespace().collect::<Vec<_>>().join(" ");
     if message.is_system() {
-        let text = one_line(talk_api::rich::names_text(&message.message, &message.message_parameters));
-        return if message.system_message.starts_with("call_") { format!("\u{1F4DE} {text}") } else { text };
+        return one_line(talk_api::rich::names_text(&message.message, &message.message_parameters));
     }
-    let text = one_line(talk_api::rich::plain_text(&message.message, &message.message_parameters));
+    let text = talk_api::rich::plain_text(&message.message, &message.message_parameters);
+    // A Markdown message without its marks: "## Settings" is "Settings", as a reply's quote shows it.
+    let text = one_line(if message.markdown { crate::text::markdown_plain(&text) } else { text });
     if message.actor_id == own_user && message.actor_type == talk_api::chat::ActorType::Users {
         format!("You: {text}")
     } else if conversation.kind == ConversationType::OneToOne || message.actor_display_name.is_empty() {
@@ -70,6 +73,53 @@ pub fn last_message_preview(conversation: &Conversation, own_user: &str) -> Stri
     } else {
         format!("{}: {text}", message.actor_display_name)
     }
+}
+
+/// Whether the last message is a call's start, end or miss, which the list marks with a call icon.
+pub fn last_message_is_call(conversation: &Conversation) -> bool {
+    conversation.last_message.as_ref().is_some_and(|message| message.is_system() && message.system_message.starts_with("call_"))
+}
+
+/// The open conversation's subtitle: `line` (the other person's presence in a one-to-one, "4 people · 1 online" in a
+/// group), led by "In a call" while this client is in the conversation's call. In a one-to-one the call says it all.
+pub fn header_subtitle(in_call: bool, one_to_one: bool, line: &str) -> String {
+    match (in_call, one_to_one || line.is_empty()) {
+        (false, _) => line.to_string(),
+        (true, true) => "In a call".to_string(),
+        (true, false) => format!("In a call · {line}"),
+    }
+}
+
+/// The open conversation's row follows its timeline: given the newest message the timeline shows, the conversation
+/// with it as the last message when it is newer than the list's (a message, a pin's notice) or the same one changed
+/// (edited, deleted), and its activity at least that message's time. None when the list has it already.
+pub fn follow_timeline(conversation: &Conversation, newest: &Message) -> Option<Conversation> {
+    let same = |last: &Message| last.message == newest.message && last.message_type == newest.message_type && last.last_edit_timestamp == newest.last_edit_timestamp;
+    match &conversation.last_message {
+        Some(last) if last.id > newest.id || (last.id == newest.id && same(last)) => None,
+        _ => {
+            let mut followed = conversation.clone();
+            followed.last_message = Some(newest.clone());
+            followed.last_activity = followed.last_activity.max(newest.timestamp);
+            Some(followed)
+        }
+    }
+}
+
+/// Whether an archived conversation needs the person: an unread mention, an unread message in a one-to-one, or a
+/// call on. Plain unread messages in a group do not, so the archive stays calm.
+pub fn needs_attention(conversation: &Conversation) -> bool {
+    use talk_api::conversations::ConversationType;
+    conversation.unread_mention || conversation.has_call || (conversation.kind == ConversationType::OneToOne && conversation.unread_messages > 0)
+}
+
+/// The Archived row's badge: how many archived conversations need the person ([`needs_attention`]), or, with
+/// `count_all`, how many have anything unread (or a call). Zero shows no badge.
+pub fn archived_badge<'a>(archived: impl IntoIterator<Item = &'a Conversation>, count_all: bool) -> usize {
+    archived
+        .into_iter()
+        .filter(|conversation| needs_attention(conversation) || (count_all && conversation.unread_messages > 0))
+        .count()
 }
 
 /// An unread count in words, for a badge's accessible label: "1 unread message", "4 unread messages, mentioned".
@@ -296,8 +346,58 @@ mod tests {
         assert_eq!(last_message_preview(&with(message("bob", "Bob", "Hello\nthere", ""), 2), "alice"), "Bob: Hello there");
         assert_eq!(last_message_preview(&with(message("alice", "Alice", "Mine", ""), 2), "alice"), "You: Mine");
         assert_eq!(last_message_preview(&with(message("bob", "Bob", "Hi", ""), 1), "alice"), "Hi");
-        assert_eq!(last_message_preview(&with(message("bob", "Bob", "Call with {user1} ended", "call_ended"), 2), "alice"), "\u{1F4DE} Call with Alice ended");
+        let call = with(message("bob", "Bob", "Call with {user1} ended", "call_ended"), 2);
+        assert_eq!(last_message_preview(&call, "alice"), "Call with Alice ended");
+        assert!(last_message_is_call(&call));
+        assert_eq!(header_subtitle(false, true, "Away"), "Away");
+        assert_eq!(header_subtitle(true, true, "Away"), "In a call");
+        assert_eq!(header_subtitle(true, false, "4 people · 1 online"), "In a call · 4 people · 1 online");
+        assert_eq!(header_subtitle(true, false, ""), "In a call");
+        assert!(!last_message_is_call(&with(message("bob", "Bob", "Hi", ""), 2)));
         assert_eq!(last_message_preview(&with(message("bob", "Bob", "{user1} joined", "user_added"), 2), "alice"), "Alice joined");
+        let mut markdown = message("bob", "Bob", "## ⚙️ Manage settings\n\n* **Edit** the [info](https://x.example)", "");
+        markdown["markdown"] = serde_json::json!(true);
+        assert_eq!(last_message_preview(&with(markdown, 2), "alice"), "Bob: ⚙️ Manage settings Edit the info");
+    }
+
+    #[test]
+    fn the_row_follows_the_open_timeline() {
+        let message = |id: i64, text: &str, system: &str| -> Message {
+            serde_json::from_value(serde_json::json!({
+                "id": id, "token": "t", "actorType": "users", "actorId": "carol", "actorDisplayName": "Carol", "timestamp": id * 10,
+                "message": text, "systemMessage": system, "messageType": if system.is_empty() { "comment" } else { "system" }
+            }))
+            .unwrap()
+        };
+        let mut conversation = conversation("t", 50, false);
+        conversation.last_message = Some(message(5, "Alice pinned a message", "message_pinned"));
+        // An unpin's notice, newer: the row takes it, and the activity moves on.
+        let followed = follow_timeline(&conversation, &message(6, "Carol unpinned a message", "message_unpinned")).unwrap();
+        assert_eq!(followed.last_message.as_ref().map(|last| last.id), Some(6));
+        assert_eq!(followed.last_activity, 60);
+        // The same message unchanged, or an older one: nothing to do.
+        assert!(follow_timeline(&followed, &message(6, "Carol unpinned a message", "message_unpinned")).is_none());
+        assert!(follow_timeline(&followed, &message(4, "Older", "")).is_none());
+        // The same one edited: taken.
+        let mut edited = message(6, "Carol unpinned it", "message_unpinned");
+        edited.last_edit_timestamp = Some(70);
+        assert!(follow_timeline(&followed, &edited).is_some());
+    }
+
+    #[test]
+    fn the_archive_counts_what_needs_the_person() {
+        let archived = |kind: i64, unread: u32, mention: bool, call: bool| -> Conversation {
+            serde_json::from_value(serde_json::json!({
+                "id": 1, "token": "t", "type": kind, "displayName": "A", "participantType": 3, "lastActivity": 1,
+                "unreadMessages": unread, "unreadMention": mention, "hasCall": call, "isArchived": true
+            }))
+            .unwrap()
+        };
+        let list = [archived(2, 4, false, false), archived(2, 1, true, false), archived(1, 2, false, false), archived(2, 0, false, true), archived(1, 0, false, false)];
+        assert!(!needs_attention(&list[0]) && needs_attention(&list[1]) && needs_attention(&list[2]) && needs_attention(&list[3]));
+        assert_eq!(archived_badge(&list, false), 3);
+        assert_eq!(archived_badge(&list, true), 4);
+        assert_eq!(archived_badge(&list[4..], true), 0);
     }
 
     #[test]

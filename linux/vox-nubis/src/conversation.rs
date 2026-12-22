@@ -250,6 +250,8 @@ pub struct ConversationView {
     details: std::cell::OnceCell<Rc<crate::details::Details>>,
     /// Favorite in the menu: a check item whose state follows the conversation.
     favorite: std::cell::OnceCell<gio::SimpleAction>,
+    /// The menu's Archive and Unarchive, one enabled (and shown) as the conversation is (`update_conversation`).
+    archiving: std::cell::OnceCell<(gio::SimpleAction, gio::SimpleAction)>,
     /// A group's participants as last fetched, for the header's "4 people · 1 online": the line, when it was fetched,
     /// and the newest message that changed who is in it, to fetch again after the next one.
     participants: RefCell<Option<(String, std::time::Instant)>>,
@@ -372,6 +374,7 @@ impl ConversationView {
             find_hits: RefCell::new((Vec::new(), 0)),
             details: std::cell::OnceCell::new(),
             favorite: std::cell::OnceCell::new(),
+            archiving: std::cell::OnceCell::new(),
             participants: RefCell::new(None),
             membership_seen: std::cell::Cell::new(0),
             header_narrow: std::cell::Cell::new(false),
@@ -464,6 +467,11 @@ impl ConversationView {
     }
 
     /// The conversation with its details panel.
+    /// A bar under the conversation's header (the window's connection banner).
+    pub fn add_top_bar(&self, bar: &impl IsA<gtk::Widget>) {
+        self.root.add_top_bar(bar);
+    }
+
     pub fn widget(&self) -> &adw::BreakpointBin {
         self.details.get().expect("built with the view").widget()
     }
@@ -653,6 +661,15 @@ impl ConversationView {
         section.append(Some("Mark as Unread"), Some("conversation.mark-unread"));
         section.append(Some("Favorite"), Some("conversation.favorite"));
         menu.append_section(None, &section);
+        if self.session.talk().has("archived-conversations-v2") {
+            let section = gio::Menu::new();
+            for (label, action) in [("Archive", "conversation.archive"), ("Unarchive", "conversation.unarchive")] {
+                let item = gio::MenuItem::new(Some(label), Some(action));
+                item.set_attribute_value("hidden-when", Some(&"action-disabled".to_variant()));
+                section.append_item(&item);
+            }
+            menu.append_section(None, &section);
+        }
         let menu_button = gtk::MenuButton::builder().icon_name("view-more-symbolic").menu_model(&menu).tooltip_text("Conversation Menu").build();
         header.pack_end(&menu_button);
         header.pack_end(&details_button);
@@ -1038,59 +1055,45 @@ impl ConversationView {
             #[weak(rename_to = this)]
             self,
             move |_, _| {
-                let client = this.session.client.clone();
-                let token = this.token.clone();
                 if let Some(window) = this.window.upgrade() {
-                    window.forget_read_mark(&token);
+                    window.mark_unread_here(&this.token);
                 }
-                tasks::run(async move { client.mark_unread(&token).await.map(|_| ()) }, glib::clone!(
-                    #[weak]
-                    this,
-                    move |result| {
-                        if let Some(window) = this.window.upgrade() {
-                            window.refresh();
-                        }
-                        if let Err(error) = result {
-                            this.toast(&error.to_string());
-                        }
-                    }
-                ));
             }
         ));
         group.add_action(&unread);
         // A stateful action: the menu shows it as a check item, and its state follows the conversation
-        // (`update_conversation`), so the menu needs no rebuilding.
+        // (`update_conversation`), so the menu needs no rebuilding. The window changes the list and this view at
+        // once (`Window::set_favorite`).
         let favorite = gio::SimpleAction::new_stateful("favorite", None, &self.conversation.borrow().is_favorite.to_variant());
         favorite.connect_activate(glib::clone!(
             #[weak(rename_to = this)]
             self,
             move |action, _| {
-                let client = this.session.client.clone();
-                let token = this.token.clone();
                 let make = !action.state().and_then(|state| state.get::<bool>()).unwrap_or(false);
-                action.set_state(&make.to_variant());
-                tasks::run(async move { client.set_favorite(&token, make).await }, glib::clone!(
-                    #[weak]
-                    this,
-                    #[weak]
-                    action,
-                    move |result| {
-                        match result {
-                            Ok(()) => this.conversation.borrow_mut().is_favorite = make,
-                            Err(error) => {
-                                action.set_state(&(!make).to_variant());
-                                this.toast(&error.to_string());
-                            }
-                        }
-                        if let Some(window) = this.window.upgrade() {
-                            window.refresh();
-                        }
-                    }
-                ));
+                if let Some(window) = this.window.upgrade() {
+                    window.set_favorite(&this.token, make);
+                }
             }
         ));
         group.add_action(&favorite);
         let _ = self.favorite.set(favorite);
+        let archived = self.conversation.borrow().is_archived;
+        let [archive, unarchive] = [("archive", true), ("unarchive", false)].map(|(name, archive)| {
+            let action = gio::SimpleAction::new(name, None);
+            action.set_enabled(archived != archive);
+            action.connect_activate(glib::clone!(
+                #[weak(rename_to = this)]
+                self,
+                move |_, _| {
+                    if let Some(window) = this.window.upgrade() {
+                        window.set_archived(&this.token, archive, false);
+                    }
+                }
+            ));
+            group.add_action(&action);
+            action
+        });
+        let _ = self.archiving.set((archive, unarchive));
         // Video Call from the menu, where the narrow layout puts it; enabled only there (`update_video_menu`).
         let video_call = gio::SimpleAction::new("video-call", None);
         video_call.set_enabled(false);
@@ -1243,6 +1246,11 @@ impl ConversationView {
             state.loading_older = false;
         }
         self.name_reply();
+        // The list's row shows what this timeline already has, a pin's notice too, not what the last list fetch had.
+        let newest = message::held_messages(&self.state.borrow().items).max_by_key(|message| message.id).cloned();
+        if let (Some(newest), Some(window)) = (newest, self.window.upgrade()) {
+            window.timeline_newest(&self.token, &newest);
+        }
         let rows = self.redraw();
         // A message gone to (a search hit, a pinned message, a quote) is scrolled to once it is shown.
         let jump = self.state.borrow().jump.as_ref().map(|(id, _)| *id);
@@ -2202,6 +2210,10 @@ impl ConversationView {
         if let Some(favorite) = self.favorite.get() {
             favorite.set_state(&conversation.is_favorite.to_variant());
         }
+        if let Some((archive, unarchive)) = self.archiving.get() {
+            archive.set_enabled(!conversation.is_archived);
+            unarchive.set_enabled(conversation.is_archived);
+        }
         let participant_line = has_participant_line(&conversation);
         *self.conversation.borrow_mut() = conversation;
         self.show_subtitle();
@@ -2213,11 +2225,13 @@ impl ConversationView {
     }
 
     /// The header's subtitle (DESIGN.md, "The main window"): in a one-to-one the other person's status, its message
-    /// and when they are back; in a group how many people and how many online, from the participants last fetched.
-    /// The description is the details panel's.
+    /// and when they are back; in a group how many people and how many online, from the participants last fetched;
+    /// "In a call" first while this client is in the conversation's call. The description is the details panel's.
     fn show_subtitle(&self) {
+        let in_call = self.window.upgrade().is_some_and(|window| window.in_call(&self.token));
         let conversation = self.conversation.borrow();
-        let line = if conversation.kind == ConversationType::OneToOne {
+        let one_to_one = conversation.kind == ConversationType::OneToOne;
+        let line = if one_to_one {
             vox_core::user_status::presence_line(
                 conversation.status.as_deref(),
                 conversation.status_icon.as_deref(),
@@ -2231,7 +2245,7 @@ impl ConversationView {
         } else {
             String::new()
         };
-        self.title.set_subtitle(&line);
+        self.title.set_subtitle(&vox_core::conversations::header_subtitle(in_call, one_to_one, &line));
     }
 
     /// Fetches the participants for the header's count (one request; the details panel shares what it fetches).
@@ -2248,9 +2262,14 @@ impl ConversationView {
         ));
     }
 
-    /// The participants as just fetched (here, or by the details panel): the header's count follows them.
+    /// The participants as just fetched (here, or by the details panel): the header's count and the details panel's
+    /// follow them.
     pub fn participants_known(&self, participants: &[vox_core::talk_api::participants::Participant]) {
-        *self.participants.borrow_mut() = Some((vox_core::participants::summary(participants), std::time::Instant::now()));
+        let summary = vox_core::participants::summary(participants);
+        if let Some(details) = self.details.get() {
+            details.show_participant_summary(&summary);
+        }
+        *self.participants.borrow_mut() = Some((summary, std::time::Instant::now()));
         self.show_subtitle();
     }
 
@@ -2399,6 +2418,7 @@ impl ConversationView {
             }
         }
         let in_call = matches!(buttons, Buttons::Joining | Buttons::InCall);
+        self.show_subtitle();
         video.set_visible(!in_call);
         self.leave_button.set_visible(in_call);
         self.update_video_menu(buttons);

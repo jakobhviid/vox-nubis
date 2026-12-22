@@ -77,6 +77,14 @@ pub struct Settings {
     /// (`Store::settings`), so the cloud chosen then stays the cloud.
     #[serde(default)]
     pub app_icon_dark: String,
+    /// The Archived row's badge counts every unread archived conversation, rather than only those that need the
+    /// person (`vox_core::conversations::archived_attention`).
+    pub archived_badge_all: bool,
+    /// Conversations have been archived in Vox Nubis before, by account key: the first archive may turn on Talk's
+    /// Unarchive on New Messages and says so.
+    pub archived_before: Vec<String>,
+    /// The person chose Unarchive on New Messages in Preferences, by account key: the first archive leaves it be.
+    pub unarchive_chosen: Vec<String>,
 }
 
 impl Settings {
@@ -97,7 +105,7 @@ impl Settings {
 
 impl Default for Settings {
     fn default() -> Self {
-        Self { noise_suppression: "rnnoise".into(), notifications: true, send_typing: true, window_width: 0, window_height: 0, window_maximized: false, run_in_background: true, told_running_in_background: false, tray_show: true, tray_colour: false, microphone: String::new(), speakers: String::new(), camera: String::new(), send_smaller_pictures: true, message_sound: "unless-dnd".into(), call_sound: "unless-dnd".into(), start_at_login: false, conversation_order: "latest".into(), manual_order: Default::default(), local_link_previews: false, app_icon: AppIcon::DEFAULT_LIGHT.key().into(), app_icon_dark: AppIcon::DEFAULT_DARK.key().into() }
+        Self { noise_suppression: "rnnoise".into(), notifications: true, send_typing: true, window_width: 0, window_height: 0, window_maximized: false, run_in_background: true, told_running_in_background: false, tray_show: true, tray_colour: false, microphone: String::new(), speakers: String::new(), camera: String::new(), send_smaller_pictures: true, message_sound: "unless-dnd".into(), call_sound: "unless-dnd".into(), start_at_login: false, conversation_order: "latest".into(), manual_order: Default::default(), local_link_previews: false, app_icon: AppIcon::DEFAULT_LIGHT.key().into(), app_icon_dark: AppIcon::DEFAULT_DARK.key().into(), archived_badge_all: false, archived_before: Vec::new(), unarchive_chosen: Vec::new() }
     }
 }
 

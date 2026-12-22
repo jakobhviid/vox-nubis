@@ -81,6 +81,25 @@ fn clock_of(time: &glib::DateTime) -> String {
     time.format(clock_pattern(twelve)).map(|text| text.trim().to_string()).unwrap_or_default()
 }
 
+/// Whether the desktop's clock is 12-hour, for what asks for a time (the lobby's start time).
+pub fn twelve_hour() -> bool {
+    TWELVE_HOUR.with(std::cell::Cell::get)
+}
+
+/// An hour of the day (0 to 23) on a 12-hour clock: 1 to 12, and whether it is after noon.
+pub fn twelve_hour_of(hour: u32) -> (u32, bool) {
+    let shown = match hour % 12 {
+        0 => 12,
+        other => other,
+    };
+    (shown, hour >= 12)
+}
+
+/// An hour on a 12-hour clock (1 to 12, and whether after noon) as an hour of the day, 0 to 23.
+pub fn hour_of_day(twelve_hour: u32, after_noon: bool) -> u32 {
+    twelve_hour % 12 + if after_noon { 12 } else { 0 }
+}
+
 /// The time of day as GNOME's clock shows it: "14:05", or "2:05 PM".
 fn clock_pattern(twelve_hour: bool) -> &'static str {
     if twelve_hour { "%-l:%M %p" } else { "%H:%M" }
@@ -252,6 +271,18 @@ mod tests {
         let morning = glib::DateTime::from_utc(2026, 12, 22, 9, 5, 0.0).unwrap();
         assert_eq!(morning.format(clock_pattern(false)).unwrap(), "09:05");
         assert!(morning.format(clock_pattern(true)).unwrap().starts_with("9:05"));
+    }
+
+    #[test]
+    fn hours_go_round_a_twelve_hour_clock_and_back() {
+        assert_eq!(twelve_hour_of(0), (12, false));
+        assert_eq!(twelve_hour_of(9), (9, false));
+        assert_eq!(twelve_hour_of(12), (12, true));
+        assert_eq!(twelve_hour_of(23), (11, true));
+        for hour in 0..24 {
+            let (shown, after_noon) = twelve_hour_of(hour);
+            assert_eq!(hour_of_day(shown, after_noon), hour);
+        }
     }
 
     #[test]

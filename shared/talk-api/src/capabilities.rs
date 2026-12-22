@@ -103,6 +103,12 @@ impl TalkCapabilities {
         self.features.contains(feature)
     }
 
+    /// The account's Unarchive on New Messages (`config => conversations => unarchive`), where the server has it
+    /// (Talk 25.0.6 and later).
+    pub fn unarchive(&self) -> Option<crate::settings::Unarchive> {
+        self.config.get("conversations")?.get("unarchive")?.as_str().and_then(crate::settings::Unarchive::parse)
+    }
+
     /// Talk's capabilities alone (the `spreed` object), as a conversation's own capabilities come; an empty object
     /// or `[]` is none.
     pub(crate) fn from_talk_json(value: serde_json::Value) -> std::result::Result<Option<Self>, String> {
@@ -175,7 +181,8 @@ mod tests {
         let body = r#"{"version":{"major":32,"minor":0,"micro":2,"string":"32.0.2","edition":"","extendedSupport":false},
             "capabilities":{"core":{"pollinterval":60,"reference-api":true},
             "spreed":{"features":["chat-v2","edit-messages","chat-reference-id"],
-              "config":{"chat":{"max-length":32000,"read-privacy":1},"attachments":{"allowed":true,"folder":"/Talk"}},
+              "config":{"chat":{"max-length":32000,"read-privacy":1},"attachments":{"allowed":true,"folder":"/Talk"},
+                "conversations":{"unarchive":"mention"}},
               "version":"22.0.4"}}}"#;
         let capabilities = Capabilities::from(serde_json::from_str::<CapabilitiesData>(body).unwrap());
         assert_eq!(capabilities.server.major, 32);
@@ -185,6 +192,7 @@ mod tests {
         assert!(talk.chat.read_privacy_private);
         assert!(talk.attachments.allowed && !talk.attachments.conversation_subfolders);
         assert_eq!(talk.attachments.folder, "/Talk");
+        assert_eq!(talk.unarchive(), Some(crate::settings::Unarchive::Mention));
         assert!(capabilities.push.is_none(), "no notify_push: poll");
     }
 

@@ -24,6 +24,7 @@ thread_local! {
     /// The Preferences window while it is open, and where its toasts show.
     static OPEN: RefCell<glib::WeakRef<adw::Window>> = RefCell::new(glib::WeakRef::new());
     static TOASTS: RefCell<glib::WeakRef<adw::ToastOverlay>> = RefCell::new(glib::WeakRef::new());
+    static PAGES: RefCell<glib::WeakRef<gtk::ListBox>> = RefCell::new(glib::WeakRef::new());
 }
 
 /// A brief message in the Preferences window while it is open, else in the main window.
@@ -150,7 +151,22 @@ pub fn show(window: &Rc<Window>) {
     }
     OPEN.with_borrow_mut(|open| open.set(Some(&preferences)));
     TOASTS.with_borrow_mut(|open| open.set(Some(&toasts)));
+    PAGES.with_borrow_mut(|open| open.set(Some(&list)));
     preferences.present();
+}
+
+/// Preferences open on a page (`general`...), as a toast's button opens the setting it speaks of.
+pub fn show_page(window: &Rc<Window>, id: &str) {
+    show(window);
+    let Some(list) = PAGES.with_borrow(glib::WeakRef::upgrade) else { return };
+    let mut index = 0;
+    while let Some(row) = list.row_at_index(index) {
+        if row.widget_name() == id {
+            list.select_row(Some(&row));
+            return;
+        }
+        index += 1;
+    }
 }
 
 /// Account: who is signed in, with Sign Out…, and the certificates trusted for the server.
@@ -255,7 +271,81 @@ fn general_page(window: &Rc<Window>) -> adw::PreferencesPage {
         |settings, on| settings.local_link_previews = on,
     ));
     page.add(&messages);
+    page.add(&archived_group(window));
     page
+}
+
+/// Archived Conversations: whether one comes back to the list when someone writes (Talk's own setting, the same on
+/// every device, where the server has it), and what the Archived row's badge counts.
+fn archived_group(window: &Rc<Window>) -> adw::PreferencesGroup {
+    use vox_core::talk_api::settings::{TalkSetting, Unarchive};
+    let group = adw::PreferencesGroup::builder().title("Archived Conversations").build();
+    let current = window.session().and_then(|session| session.talk().unarchive());
+    if let Some(current) = current {
+        let labels: Vec<&str> = Unarchive::ALL.iter().map(|choice| unarchive_label(*choice)).collect();
+        let row = adw::ComboRow::builder().title("Unarchive on New Messages").subtitle("Brings one back to the list, on every device").model(&gtk::StringList::new(&labels)).build();
+        row.set_selected(Unarchive::ALL.iter().position(|choice| *choice == current).unwrap_or(0) as u32);
+        let shown = std::rc::Rc::new(std::cell::Cell::new(current));
+        row.connect_selected_notify(glib::clone!(
+            #[weak]
+            window,
+            move |row| {
+                let Some(choice) = Unarchive::ALL.get(row.selected() as usize).copied() else { return };
+                if choice == shown.get() {
+                    return;
+                }
+                let Some(session) = window.session() else { return };
+                let before = shown.replace(choice);
+                // Chosen here: the first archive leaves it as it is (`Window::set_archived`).
+                let mut settings = window.store.settings();
+                let account = session.account.key();
+                if !settings.unarchive_chosen.contains(&account) {
+                    settings.unarchive_chosen.push(account);
+                    let _ = window.store.save_settings(&settings);
+                }
+                let client = session.client.clone();
+                let shown = shown.clone();
+                crate::tasks::run(async move { client.set_talk_setting(TalkSetting::Unarchive(choice)).await }, glib::clone!(
+                    #[weak]
+                    window,
+                    #[weak]
+                    row,
+                    move |result| {
+                        window.refresh_capabilities();
+                        if let Err(error) = result {
+                            toast(&window, &format!("Cannot change this setting: {error}"));
+                            shown.set(before);
+                            row.set_selected(Unarchive::ALL.iter().position(|known| *known == before).unwrap_or(0) as u32);
+                        }
+                    }
+                ));
+            }
+        ));
+        group.add(&row);
+    }
+    let count_all = setting_switch(
+        window,
+        "Count Every Unread Conversation",
+        "The Archived badge counts them all, not only mentions, direct messages and calls",
+        window.store.settings().archived_badge_all,
+        |settings, on| settings.archived_badge_all = on,
+    );
+    count_all.connect_active_notify(glib::clone!(
+        #[weak]
+        window,
+        move |_| window.render_list()
+    ));
+    group.add(&count_all);
+    group
+}
+
+fn unarchive_label(choice: vox_core::talk_api::settings::Unarchive) -> &'static str {
+    use vox_core::talk_api::settings::Unarchive;
+    match choice {
+        Unarchive::Never => "Off",
+        Unarchive::Mention => "Mentions Only",
+        Unarchive::Always => "All Messages",
+    }
 }
 
 /// Notifications: whether they show, and the sounds for new messages and incoming calls.

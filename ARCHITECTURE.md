@@ -316,9 +316,13 @@ debounces, and may drop or send an event for nothing), so connecting and losing 
 little. Push through a push proxy (a device registered for alerts while the app is closed) is left out: a desktop app
 listens while it runs, and that push needs a proxy and keys for nothing more. `vox_core::notifications` decides what alerts: nothing
 from the first list after start (that is the backlog, shown in the list), each new notification once, two about one
-message as one, nothing for the conversation in view; what disappears from the server is withdrawn from the desktop.
-As history and waiting never mark notifications read, the app dismisses a conversation's notifications when it marks
-the conversation read.
+message as one, nothing for the conversation in view, only Talk's and never a call's (a call rings from the
+conversation list, where `hasCall` says when it ends); what disappears from the server is withdrawn from the desktop.
+The window's alerts come from this list rather than from the conversation list's unread counts: the server already
+applies each conversation's notification level and does not notify a conversation the person has open on another
+device, and a notification read or dismissed there goes from the list, so its alert goes too, which a count that grew
+cannot tell. As history and waiting never mark notifications read, the app dismisses a conversation's notifications
+about what it marked read when it marks the conversation read.
 
 **Settings answer the conversation.** Every conversation setting answers the conversation as it is after the change,
 so an app replaces what it holds rather than fetching again. Talk's reasons for a refusal are the error's message

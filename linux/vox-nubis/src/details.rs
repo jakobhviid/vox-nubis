@@ -123,6 +123,7 @@ struct Rows {
     remove_picture: Option<gio::SimpleAction>,
     important: Option<adw::SwitchRow>,
     sensitive: Option<adw::SwitchRow>,
+    archived: Option<adw::SwitchRow>,
     guests: Option<adw::SwitchRow>,
     password: Option<adw::ActionRow>,
     password_set: Option<gtk::Button>,
@@ -148,6 +149,9 @@ pub struct Details {
     participant_avatars: RefCell<Vec<(glib::WeakRef<adw::Avatar>, String)>>,
 }
 
+/// The panel's width on every page: room for Shared Items' three thumbnails across.
+const PANEL_WIDTH: f64 = 340.0;
+
 thread_local! {
     /// Whether the panel was last open in a wide window, so the next conversation opens with it.
     static WAS_OPEN: Cell<bool> = const { Cell::new(false) };
@@ -158,8 +162,9 @@ impl Details {
     pub fn new(view: &Rc<ConversationView>, window: Weak<Window>, conversation: &Conversation, content: &impl IsA<gtk::Widget>) -> Rc<Self> {
         let split = adw::OverlaySplitView::builder()
             .sidebar_position(gtk::PackType::End)
-            .min_sidebar_width(300.0)
-            .max_sidebar_width(380.0)
+            // One width for every page, so the conversation beside it does not move as pages are pushed.
+            .min_sidebar_width(PANEL_WIDTH)
+            .max_sidebar_width(PANEL_WIDTH)
             .show_sidebar(WAS_OPEN.with(Cell::get))
             .pin_sidebar(true)
             .content(content)
@@ -448,6 +453,26 @@ impl Details {
                 page.add(&notifications);
             }
         }
+        // Archived: out of the list, with its notifications as set above (`Window::set_archived`).
+        if self.session.talk().has("archived-conversations-v2") {
+            let archiving = adw::PreferencesGroup::new();
+            let archived = adw::SwitchRow::builder().title("Archived").subtitle("Out of the list, in Archived and in search; notifications as set").build();
+            archived.connect_active_notify(glib::clone!(
+                #[weak(rename_to = this)]
+                self,
+                move |row| {
+                    if this.filling.get() {
+                        return;
+                    }
+                    if let Some(window) = this.window.upgrade() {
+                        window.set_archived(&this.token, row.is_active(), false);
+                    }
+                }
+            ));
+            archiving.add(&archived);
+            page.add(&archiving);
+            self.rows.borrow_mut().archived = Some(archived);
+        }
 
 
         {
@@ -539,6 +564,9 @@ impl Details {
         if let Some(row) = &rows.sensitive {
             row.set_active(conversation.is_sensitive);
         }
+        if let Some(row) = &rows.archived {
+            row.set_active(conversation.is_archived);
+        }
         let public = conversation.kind == ConversationType::Public;
         if let Some(row) = &rows.guests {
             row.set_active(public);
@@ -581,11 +609,17 @@ impl Details {
 
     /// The participants as just fetched: the Participants row's count, and the conversation header's.
     fn participants_known(&self, participants: &[Participant]) {
-        if let Some(row) = &self.rows.borrow().participants {
-            row.set_subtitle(&vox_core::participants::summary(participants));
+        // The view shows the count in the header and passes it back here (`show_participant_summary`).
+        match self.view.upgrade() {
+            Some(view) => view.participants_known(participants),
+            None => self.show_participant_summary(&vox_core::participants::summary(participants)),
         }
-        if let Some(view) = self.view.upgrade() {
-            view.participants_known(participants);
+    }
+
+    /// The Participants row's count, as the header has it, so the two never differ.
+    pub fn show_participant_summary(&self, summary: &str) {
+        if let Some(row) = &self.rows.borrow().participants {
+            row.set_subtitle(summary);
         }
     }
 
@@ -1592,7 +1626,11 @@ impl Details {
                 leave.connect_activated(glib::clone!(
                     #[weak(rename_to = this)]
                     self,
-                    move |_| this.confirm("Leave Conversation?", "You can only come back if someone adds you, or it is open to join.", "Leave", |client: Client, token: String| -> Work { Box::pin(async move { client.remove_self(&token).await }) })
+                    move |_| {
+                        if let Some(window) = this.window.upgrade() {
+                            window.ask_to_leave(&this.token);
+                        }
+                    }
                 ));
                 danger.add(&leave);
             }
@@ -1620,7 +1658,8 @@ impl Details {
         navigation_page
     }
 
-    /// When the lobby opens by itself: shown while it is on, set with a date and a time, and cleared.
+    /// When the lobby opens by itself: shown while it is on, set with a date and a time, and cleared. The time is
+    /// asked in the desktop's clock format: an hour from 1 to 12 with AM or PM, or from 0 to 23.
     fn lobby_time_row(self: &Rc<Self>) -> adw::ActionRow {
         let row = adw::ActionRow::builder().title("Start Time").build();
         let calendar = gtk::Calendar::new();
@@ -1639,10 +1678,15 @@ impl Details {
         let (hours, minutes) = (spin(23.0), spin(59.0));
         hours.update_property(&[gtk::accessible::Property::Label("Hour")]);
         minutes.update_property(&[gtk::accessible::Property::Label("Minute")]);
+        // AM or PM, shown on a 12-hour clock, where the hour goes from 1 to 12.
+        let period = gtk::DropDown::from_strings(&["AM", "PM"]);
+        period.set_valign(gtk::Align::Center);
+        period.update_property(&[gtk::accessible::Property::Label("AM or PM")]);
         let clock = gtk::Box::builder().spacing(6).halign(gtk::Align::Center).build();
         clock.append(&hours);
         clock.append(&gtk::Label::new(Some(":")));
         clock.append(&minutes);
+        clock.append(&period);
         let set = gtk::Button::builder().label("Set").css_classes(["suggested-action"]).build();
         let content = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(12).build();
         content.append(&calendar);
@@ -1660,13 +1704,30 @@ impl Details {
             hours,
             #[weak]
             minutes,
+            #[weak]
+            period,
             move |_| {
                 let now = glib::DateTime::now_local().ok();
                 let shown = this.conversation.borrow().lobby_opens_at().and_then(|at| glib::DateTime::from_unix_local(at).ok());
                 let shown = shown.or_else(|| now.and_then(|now| now.add_hours(1).ok()).and_then(|later| later.add_minutes(-later.minute()).ok()));
+                // The clock format as it is now: it may have changed since the picker was last open.
+                let twelve = crate::util::twelve_hour();
+                period.set_visible(twelve);
+                if twelve {
+                    hours.set_range(1.0, 12.0);
+                } else {
+                    hours.set_range(0.0, 23.0);
+                }
                 if let Some(shown) = shown {
                     calendar.select_day(&shown);
-                    hours.set_value(shown.hour().into());
+                    let hour = shown.hour() as u32;
+                    if twelve {
+                        let (shown_hour, after_noon) = crate::util::twelve_hour_of(hour);
+                        hours.set_value(shown_hour.into());
+                        period.set_selected(u32::from(after_noon));
+                    } else {
+                        hours.set_value(hour.into());
+                    }
                     minutes.set_value(shown.minute().into());
                 }
             }
@@ -1682,9 +1743,12 @@ impl Details {
             minutes,
             #[weak]
             popover,
+            #[weak]
+            period,
             move |_| {
                 let day = calendar.date();
-                let chosen = glib::DateTime::from_local(day.year(), day.month(), day.day_of_month(), hours.value_as_int(), minutes.value_as_int(), 0.0).map(|time| time.to_unix());
+                let hour = if period.is_visible() { crate::util::hour_of_day(hours.value_as_int() as u32, period.selected() == 1) as i32 } else { hours.value_as_int() };
+                let chosen = glib::DateTime::from_local(day.year(), day.month(), day.day_of_month(), hour, minutes.value_as_int(), 0.0).map(|time| time.to_unix());
                 let now = glib::DateTime::now_local().map(|now| now.to_unix()).unwrap_or_default();
                 let Some(at) = chosen.ok().filter(|at| *at > now) else { return this.toast("Choose a time still to come") };
                 popover.popdown();

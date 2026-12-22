@@ -50,7 +50,9 @@ in `linux/packaging/icons`. Still to draw: the Mac's in Apple's grid, with a Dev
 ## Symbolic icons
 
 The interface's icons are Adwaita's. The few the app uses that Adwaita lacks, or keeps only in its `legacy` folder
-that is due to go (`paper-plane-symbolic`, `system-users-symbolic`, `web-browser-symbolic`), come with the app in
+that is due to go (`paper-plane-symbolic`, `system-users-symbolic`, `web-browser-symbolic`, and Preferences'
+`preferences-system-notifications-symbolic`, `preferences-desktop-appearance-symbolic` and
+`preferences-system-privacy-symbolic`), come with the app in
 its icon folder (`linux/packaging/icons`, installed in `share/vox-nubis/icons`), from GNOME's Icon Development Kit
 (CC0), their strokes outlined so that every GTK 4 colours them. GTK takes them only where the theme has none. One is
 the app's own, drawn the same way: `vox-read-symbolic`, two ticks, for a message read by everyone (Adwaita's single
@@ -88,27 +90,39 @@ half-screen window), the split view collapses to one page at a time, with the ba
   conversation's avatar (with the other person's status dot in a one-to-one), its name (bold while it has unread
   messages), the last message in one line
   (`vox_core::conversations::last_message_preview`: "You: ..." for one's own, "Name: ..." in a group, people
-  named without the `@` in system messages, a telephone before a call's events), the time, and the unread count as a badge, accented when one was mentioned. One's own messages are never unread (except
+  named without the `@` in system messages, a small call icon before a call's events, as an emoji needs an emoji
+  font), the time, and the unread count as a badge, accented when one was mentioned. One's own messages are never unread (except
   after Mark Unread from Here, below, as Talk counts every message after the marker), and the open conversation's
   count follows what its timeline has shown. A screen reader reads a row as one line
   (name, time, last message, "4 unread messages, mentioned", "A call is on"). The list changes in place when the
   server reports news: rows move and change without being rebuilt, so the selection, the keyboard's focus, the scroll
-  position and an open row menu stay. Archived
-  conversations sit behind a row at the foot. A row's menu ("Menus", below): Mark as Read or Unread and Favorite
+  position and an open row menu stay; and rows do not move under a pointer in use (they wait while it is over the
+  list and has moved in the last 4 seconds), so a click aimed at one row never opens another. The open
+  conversation's row is the selected one, in the accent's highlight; browsing the list with the keyboard moves the
+  focus ring and leaves the highlight on the open conversation, and Enter opens the row with the focus. Collapsed to
+  one page at a time, no row shows as selected (the HIG's sidebars). A search that matches no name shows a quiet
+  "No Conversations Found" over "Search messages for ...", and an archived conversation it finds has a small folder
+  after its name. The archived conversations sit behind "Archived" at the list's foot (a folder, and a badge in the
+  accent colour for those that need the person); it opens a sidebar page of its own (the HIG's sub-list), "Archived"
+  with the back button and no sort, the list moving into it, and an `AdwStatusPage` when it is empty ("No Archived
+  Conversations", naming the setting in Preferences). The first archive's toast has a custom title with Change…
+  beside Undo. A row's menu ("Menus", below): Mark as Read or Unread and Favorite
   (a check item); Notifications, a submenu of All Messages, Mentions Only and Off as radio items (the details panel's
   words), the current level chosen; Archive or Unarchive; Leave Conversation…, which asks first.
 - **The sidebar's foot** is the account, as Verso's: its picture, name, and status beneath (a dot in the status's
   colour, its name and message, as the server has them), with an arrow pointing up that says it opens a menu upward:
-  who is signed in (name, `login@server`), Status with Set Status Message (an emoji and text of one's own, or
+  who is signed in (their name alone: with one account, the server and the login tell the person nothing), Status with Set Status Message (an emoji and text of one's own, or
   one of the server's suggestions, and when it clears), Preferences, Keyboard Shortcuts, About, then Sign Out… (which
   asks first, below) and Quit, as closing the window leaves the app running ("Running in the background"). It has no
   panel at rest and lights up under the pointer, as a row does.
 - **The conversation:** a header bar with the name and a subtitle: in a one-to-one, the other person's status
   ("Online", "Away", "Do not disturb"), their status message with its emoji and, when they are away or busy with a
   message that clears, when they are back ("Back at 14:00", "Back tomorrow at 9:00"); in a group, "4 people · 1
-  online", from the participants the app already has (fetched when the conversation opens and again when someone
-  joins or leaves, or after five minutes while the window is active; no polling of its own). The description is in
-  the details panel. Then the call buttons (Start Audio Call and Start Video Call; with a call on that this client
+  online" (online is the Online status: away, busy and do not disturb are not counted), from the participants the
+  app already has (fetched when the conversation opens and again when someone
+  joins or leaves, or after five minutes while the window is active; no polling of its own); while this client is in
+  the conversation's call, "In a call" (in a group, "In a call · 4 people · 1 online"). The description is in the
+  details panel. Then the call buttons (Start Audio Call and Start Video Call; with a call on that this client
   is not in, the audio one is the suggested Join Call; while joining or in the call, the audio one shows the call's
   window and a solid red Leave Call takes the video one's place), the
   details button (the sidebar icon, "Conversation Details", F9) and a menu in sections: Conversation Details and
@@ -121,6 +135,10 @@ half-screen window), the split view collapses to one page at a time, with the ba
   beside it, the details panel (below). Narrower than 450 points (a phone at 360), Start Video Call (or Join Call
   with Video) moves from the header into the top of the menu, so the name, the call button, the details button and
   the menu all fit.
+- **The connection:** while the network is down or the server does not answer, an `AdwBanner` under the sidebar's
+  header says so ("Offline", "Cannot reach the server", "The server is in maintenance") with Retry, and goes
+  when the server answers; collapsed, the open conversation has it under its header too.
+  No toast repeats it.
 - **The timeline:** a `GtkListView` whose rows are built as they come into view, newest at the foot, older pages
   loading as it scrolls up (`ChatSession::load_older`). Messages are bubbles, as Talk's own phone apps, GNOME's Chatty and the
   Mac's Messages show them (Talk's web client lists everyone on the left instead): one's own on the right in a soft
@@ -249,7 +267,8 @@ A panel at the end of the open conversation, as Fractal's room details and Talk'
 details button, Conversation Details in the menu, or F9. Narrower than 720 points, the conversation keeps the whole
 width and the panel opens over it (Escape on its first page closes it; it closes when the window narrows); open in
 a wide window, it stays open for the next conversation. The panel is an `AdwNavigationView`, so each section pushes
-a page with a back button.
+a page with a back button. It is one width, 340 points, on every page, so the conversation beside it does not move
+as pages are pushed.
 
 - **The first page:** the conversation's avatar, large, its name and description, with Edit… under them
   for moderators of a group or public conversation (a page with the name, the description and Save: nothing
@@ -275,7 +294,8 @@ a page with a back button.
   opens the poll.
 - **Settings:** for moderators of a group or public conversation, Read-Only, Message Expiration, Lobby (with Start
   Time under it while it is on: the time it opens by itself, a calendar button whose popover has the date, the hour
-  and the minute, and a button that clears it), Only Moderators Mention Everyone, Open Conversation (No One, Users
+  and the minute in the desktop's clock format (on a 12-hour clock, the hour from 1 to 12 and AM or PM), and a
+  button that clears it), Only Moderators Mention Everyone, Open Conversation (No One, Users
   of this server, or Everyone, guest accounts too), and Permissions (what participants may do, the same page as a
   person's). Then Guests: Allow Guests, Password while it is allowed ("Set" or "Not set", never the password; Set…
   or Change… asks for it in a dialog, a bin removes it) and Copy Link (the link under it), which everyone sees while
@@ -468,8 +488,9 @@ says it is `Passive`, which GNOME's AppIndicator extension hides at once.
   `AdwNavigationSplitView`, one page at a time below 560 wide, the sidebar first):
   - **Account:** signed in as, with Sign Out…; Trusted Certificates when there are any (host, subject, expiry and
     fingerprint, each with a trash button).
-  - **General:** Background (Run in Background, Start at Login) and Messages (Send Pictures Smaller, Look Up Link
-    Previews Here).
+  - **General:** Background (Run in Background, Start at Login), Messages (Send Pictures Smaller, Look Up Link
+    Previews Here) and Archived Conversations (Unarchive on New Messages: Off, Mentions Only, All Messages, where the
+    server has it, "on every device"; Count Every Unread Conversation, for the Archived badge, off by default).
   - **Notifications:** Show Notifications, and Sounds (New Messages and Incoming Calls: Always, Unless Do Not Disturb,
     Never).
   - **Calls:** Noise Suppression, a switch, on by default, with Noise Suppressor below it, RNNoise or WebRTC's, greyed

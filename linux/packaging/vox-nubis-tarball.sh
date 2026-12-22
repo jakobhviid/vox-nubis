@@ -75,7 +75,9 @@ for icon in symbolic unread-symbolic call-symbolic ringing-symbolic tray tray-un
 done
 # Symbolic icons Adwaita does not ship (or keeps only in its legacy folder), from GNOME's Icon Development Kit (CC0).
 # And the app's own: the read mark's two ticks, and a call's raised hand (the kit's hand) and speaker view.
-for icon in paper-plane-symbolic system-users-symbolic web-browser-symbolic vox-read-symbolic vox-raise-hand-symbolic vox-speaker-view-symbolic; do
+for icon in paper-plane-symbolic system-users-symbolic web-browser-symbolic preferences-system-notifications-symbolic \
+    preferences-desktop-appearance-symbolic preferences-system-privacy-symbolic vox-read-symbolic vox-raise-hand-symbolic \
+    vox-speaker-view-symbolic; do
     install -D -m 0644 "linux/packaging/icons/$icon.svg" "$stage/share/vox-nubis/icons/$icon.svg"
 done
 install -D -m 0644 LICENSE "$stage/share/doc/vox-nubis/LICENSE"

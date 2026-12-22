@@ -74,10 +74,15 @@ DESIGN.md, "The GNOME interface", has the look; this is the behaviour.
   account before the rest, then by latest activity), or Manual (`vox_core::conversations::SortOrder`). Manual is the
   person's own order, kept per account on this computer: dragging a row onto another puts it before that one, the
   list as shown becoming the order; choosing Manual starts from the order shown; a conversation not placed yet comes
-  first. Dragging works over the whole list only, not a search's part of it, nor the archived ones. The search
-  filters the list by name. A notification is shown for a conversation whose
-  unread count grew (as its notification level allows: always, on mention, or never; one-to-ones always by
-  default), unless it is the open one in a focused window; clicking it opens the conversation. A call starting in a
+  first. Dragging works over the whole list only, not a search's part of it, nor the archived ones. While the
+  pointer is over the list and has moved there in the last 4 seconds, rows keep their places, and move once it
+  leaves or rests. The search filters the list by name, archived conversations included (marked with a folder);
+  when no name matches it says "No Conversations Found", above Search Messages. The open conversation's row is the
+  selected one, also while the keyboard moves through the list (Enter opens the row with the focus); collapsed to
+  one page at a time, no row is selected. Notifications come from the account's notification list
+  ("Notifications"): Talk's own, as the server sends them for the conversation's notification level, archived
+  conversations too, each shown once on the desktop and taken off it when it goes from the server (read or
+  dismissed on another device); clicking one opens its conversation. A call starting in a
   conversation rings as an urgent notification with Decline, Answer with Video and Answer (Dismiss, Join with Video
   and Join for a group's call; answering opens the call's window alone when the main window is closed), unless this window started it or the conversation's
   calls are off (its details' Calls switch): in a one-to-one titled "Bob is calling", in a group "Call in Design
@@ -91,6 +96,11 @@ DESIGN.md, "The GNOME interface", has the look; this is the behaviour.
   button stop that call's ring and withdraw its notification, and leave other calls ringing. It closes by itself
   when the call stops ringing (joined here, answered or declined elsewhere, ended, rung out). A call still ringing
   when the window comes to the front shows it then. One dialog at a time.
+- **The connection:** while the network is down ("Offline"), the server cannot be reached ("Cannot reach the
+  server") or is in maintenance ("The server is in maintenance"), a banner at the top of the sidebar says so, with
+  Retry, which fetches at once; it goes at the server's next answer. Collapsed to one page at a time, the open
+  conversation shows it under its header too. Connecting at the start is tried again after 10 seconds, doubling to
+  5 minutes, at once when the network comes back, and on Retry.
 - **A conversation** shows its newest messages as last seen at once (up to 100, from `$XDG_CACHE_HOME/vox-nubis`),
   then opens on its newest 60 from the server; scrolling to the top loads the 60 before. What the person sees marks
   it read ("The read marker"); sending in it reads it all. Closing it ends its tasks.
@@ -138,8 +148,23 @@ DESIGN.md, "The GNOME interface", has the look; this is the behaviour.
   the person types (stopped after 4 quiet seconds, or on sending), unless their typing privacy is private. Over the
   internal signaling or the HPB, as the conversation uses.
 - **A conversation's row menu** (right click, long press, the Menu key or Shift+F10): read or unread, favourite, the
-  notification level (the current one chosen), archive, and leave, which asks first.
-  Archived conversations sit behind a row at the foot of the list.
+  notification level (the current one chosen), archive, and leave, which asks first and offers to archive instead.
+  Each shows its result in the row at once, from the server's answer (a favourite before it, put back with a toast
+  if refused), and a later list does not undo it. The open conversation's row follows its timeline: its last message
+  is the newest the timeline has (a pin's or an unpin's notice too, which Talk keeps out of the list's), not the
+  last list's.
+- **Archived conversations** (`docs/ux-archived-2026-12.md`): archiving tidies the list and changes nothing else;
+  they notify and ring as their notification level and Calls switch say. They sit on a page of their own, "Archived",
+  reached from a row at the list's foot and left by its back button or Escape, with no sort and an empty state that
+  names the setting below; a search finds them too. The row's badge, in the accent colour, counts those that need the
+  person (an unread mention, an unread one-to-one, a call), or every unread one where Preferences say so; in the
+  archive an unread one-to-one's badge is in the accent colour, as a mention's is. Archive and Unarchive are in the
+  row menu, the conversation's menu, its details (a switch) and the Leave dialog. Archiving says "Archived" with
+  Undo; bringing one back says "Moved to Conversations". Talk's "Unarchive on New Messages" (Off, Mentions Only, All
+  Messages; the account's setting, the same on every device) is in Preferences, General, where the server has it
+  (Talk 25.0.6). The first archive in Vox Nubis on an account whose setting is still Off, and not chosen in
+  Preferences, turns it to All Messages, so an archived conversation comes back when someone writes, and its toast
+  says so ("Archived. It comes back when someone writes.") with Change… (Preferences, General) and Undo.
 - **The account menu** sets one's status: Online, Away, Do Not Disturb, Invisible.
 - **New Conversation** (Ctrl+N): search for people, groups, teams (where the server has `circles-support`) and email
   addresses (groups and addresses where it has `invite-groups-and-mails`) by name, id or address; with nothing
@@ -214,7 +239,8 @@ DESIGN.md, "The GNOME interface", has the look; this is the behaviour.
   asked for after joining that shows no call in the conversation ends it (within 10 seconds). A join that fails says why in the window ("Could not join"), and the buttons offer Start or Join
   again.
 - **Preferences:** the account and Sign Out (which asks first: it revokes the app password on the server and removes
-  the account's data on this computer); notifications on or off; Run in Background (on by default: closing the
+  the account's data on this computer); notifications on or off; Unarchive on New Messages and what the Archived
+  badge counts ("Archived conversations"); Run in Background (on by default: closing the
   window hides it, and notifications and calls keep coming until Quit; "Running in the background"); Noise Suppression, on by default, and
   which suppressor while it is on (RNNoise, or WebRTC's with echo cancellation); turned off, the microphone is sent
   as the system gives it (with the system's own processing, where it has any); the microphone, speakers and camera, by name, or the system's default
@@ -490,8 +516,15 @@ timeline has not.
   no message text: the server leaves its last message out of the account's conversation list.
 - A new notification alerts once, when the server says it should, and not when it is about the conversation the
   person is looking at. Two notifications about the same message alert once.
-- A notification dismissed elsewhere is withdrawn from the desktop.
-- Reading a conversation dismisses its notifications on the server.
+- Only Talk's notifications alert, and a call's does not: a call rings from the conversation list ("Sounds").
+  Nextcloud's other apps' notifications are left to the desktop's Nextcloud client.
+- A message's alert reads as the list does: the conversation's name, then the text, "Bob: ..." in a group; in a
+  sensitive conversation, the server's subject in place of the text. Anything else (an invitation, a reminder) is
+  the server's subject over its message.
+- A notification read or dismissed elsewhere is withdrawn from the desktop, at the next fetch of the list.
+- Opening a conversation takes its alerts off the desktop. Reading it dismisses its notifications about what was
+  read on the server, on every device.
+- A server without Nextcloud's notifications app alerts nothing.
 - While a conversation is open, its session tells the server whether the person is looking (`session-state`):
   inactive while the window is minimised, hidden or closed into the background, active while it shows, as a browser
   tab counts. Talk does not notify an account of messages in a conversation it is looking at, on any device.
