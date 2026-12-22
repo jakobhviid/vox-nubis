@@ -184,25 +184,24 @@ first stable release.
 From `docs/talk-compat.md` (2026-12-22, against Talk Desktop 2.3.7 and Talk's web client 25.0.10). Screenshots are
 in `lab/gnome-vm/evidence/talk-compat/`.
 
-- **Who reacted:** Vox's tooltip on a reaction gives the emoji and the count, no names (53-who-reacted). Talk shows
-  a list of the people.
 - **Threads:** Vox cannot start a thread (Talk Desktop does, from the composer's "+" menu), and a thread's title is
   not shown in the timeline, only its summary and Reply (62-td-thread-echo).
-- **Voice messages:** one from Talk Desktop shows as a file with no player (96-td-voice-echo), and Vox cannot record
-  one.
+- **Recording a voice message:** Vox plays them in the timeline but cannot record one (Talk Desktop and the web
+  client record from the composer). The recording has to be MP3 or WAV (ARCHITECTURE.md, "Voice messages").
 - **Captions:** Vox sends text with a file as a message of its own (SPEC). Talk sends a caption on the file; Vox
   shows those. A design question whether to send them too.
-- **Raise hand:** Talk shows a toast when someone raises a hand; Vox only a hand on the tile (110, 112).
-- **Delays:** read marks now follow the others, but with the next long poll, 30 to 45 s. Talk Desktop showed Vox's
-  replies about 40 s late. Others' reactions take 6 to 45 s (above, "Timeline").
+- **Reactions are up to 30 s late** in every client, Talk's web client too: the server's chat cache
+  (`docs/talk-compat.md`, "Delays"). Not checked with the HPB. Talk Desktop showing Vox's replies late is Talk
+  Desktop's own.
+- **Who reacted can be stale:** the names are kept until the message's reaction counts (or one's own) change, so
+  one person taking a reaction back while another gives the same one, between two looks, keeps the old names until
+  the next change. Talk gives no more than the counts with a message.
 - **Own screen share:** Vox shows no preview of what it shares, only the pressed button and GNOME's indicator
-  (178-vox-share-1s). GNOME's portal names Vox "An app", even with the desktop file installed (177-portal).
+  (178-vox-share-1s).
 - **End for everyone in a one-to-one:** Talk Desktop offers it there, Vox in groups only (SPEC). Design, kept.
-- **"No Conversation Open"** shows an icon that looks like a missing image in the lab VM (170-state, 175-state).
-- **The lab VM** shows Vox's notifications (incoming calls included) only with a desktop file installed in
-  `~/.local/share/applications`; `lab/gnome-vm/` does not install one yet.
 - **Not covered:** the HPB, a larger file from Talk to Vox, Vox's screen to the web client after the fixes, Talk's
-  mobile apps.
+  mobile apps, the hand toast and voice messages with Talk Desktop (checked with the web client and the API), a
+  voice message in MP3, who reacted with a guest among them.
 
 ### Drag and drop (GNOME)
 
