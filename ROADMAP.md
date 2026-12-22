@@ -143,6 +143,9 @@ first stable release.
   reaction floats up only with animations on; the lab VM has them off, where it stands still for three seconds.
   In the speaker view, floating reactions start below the main tile, over the strip, rather than over the call.
   With the window focused, a ringing call shows GNOME's notification and the app's own dialog at once: one is enough.
+  After a leave that fails (offline, server error), the server goes on counting this client's session until it
+  times out, so the call bar can offer Join into a call holding only oneself. Not handled or checked: the count
+  could leave out one's own session, or the leave be sent again when the connection returns.
 - **The Flatpak sends no H.264:** its runtime decodes it (FFmpeg's `avdec_h264`, through codecs-extra) but has no
   encoder the probe takes (no OpenH264), so a call there offers H.264 for receiving only.
 - **Sending files does not bring the timeline down to them:** after files dropped or pasted are sent, the timeline
