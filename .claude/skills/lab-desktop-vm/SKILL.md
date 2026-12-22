@@ -168,6 +168,13 @@ org.gnome.Shell --object-path /org/gnome/Shell --method org.gnome.Shell.Eval
 "global.display.focus_window.move_resize_frame(false, x, y, width, height)"`). Every name, avatar and message in a
 picture is lab data, never a real account's.
 
+**Check an action where it happens.** After clicking something that changes what the window shows (a reaction, a
+send, an edit, a pin, a switch), take the screenshot at once, in the same view: never after opening the conversation
+again or restarting the app, which shows the server's state and hides a view that did not follow. Then look again
+once the server's own update has had time to come (about 40 seconds), to see it did not undo the change, and try the
+reverse (take the reaction back, unpin). A picked reaction that showed only after reopening the conversation went
+out in a beta because its check looked after a reload.
+
 ## Recording the result
 
 A check's outcome goes where its claim lives: a design reason in ARCHITECTURE.md, observable behaviour in SPEC.md,
