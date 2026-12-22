@@ -138,7 +138,10 @@ first stable release.
   a maximised window, at 1000 points with the panel over the conversation, and at 360), so the case that shows it
   is still to be found.
 - **Updates:** a conversation the account was added to came into the list up to about 30 seconds later in the lab,
-  as if with the next timed refresh rather than through Client Push (not looked into). A message search's "more" is counted from the hits read, so a hit
+  as if with the next timed refresh rather than through Client Push (not looked into). A conversation deleted
+  elsewhere, or that the account was removed from, stays in the list until the next full list, up to 5 minutes, as
+  the incremental list does not say what went (`vox_core::conversations`); a full list at each push event would cost
+  a fetch of every conversation per message, so how to learn of it sooner is still to choose. A message search's "more" is counted from the hits read, so a hit
   left out as unreadable can end the paging one page early.
 - **Calls:** not checked in the VM: the toast after hanging up offline (with or without the HPB), a hand raised in
   the moment before the join completes (a peer joining later is told), the speaker view chosen by itself at seven
