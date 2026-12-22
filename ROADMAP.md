@@ -83,7 +83,8 @@ Still open:
   the freedesktop notification service there, not GNOME's), the ringtone, the system tray icon and its menu (Plasma's
   own StatusNotifierItem host), running in the background and the Background portal (xdg-desktop-portal-kde),
   start at login, the light and dark style and the app icon in Plasma's launcher and task manager, screen sharing
-  through Plasma's ScreenCast portal, the camera, file choosers and drag and drop with Dolphin. A `lab/kde-vm/` like
+  through Plasma's ScreenCast portal, the camera, file choosers and drag and drop with Dolphin, and times in
+  Plasma's own 12 or 24-hour format (the app reads GNOME's `clock-format`, which Plasma does not set). A `lab/kde-vm/` like
   `lab/gnome-vm/` and a skill for it.
   - A call is noticed by the conversation list's refresh: at once where Client Push reaches the app, else within the
     list's 30-second timer, of Talk's 45 seconds of ringing (the lab's Client Push is on 127.0.0.1, so the VM polls).
