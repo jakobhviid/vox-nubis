@@ -6,10 +6,11 @@
 #
 #   lab/nextcloud-server/run-in-lab.sh [--hpb] [--host] <binary> [args...]
 #
-# By default it runs in a fedora:44 container (the userland it was built in, so its glibc matches), with libvpx added
-# for a call binary (the image vox-lab-run, built in the instance on first use); --host runs it in the instance's
-# Debian 13 directly (a static or musl binary). RUST_LOG, RUST_BACKTRACE and the peer example's VOX_SERVER, VOX_USER
-# and VOX_APP_PASSWORD pass through. Its exit code is the script's. Env: NC_INSTANCE (instance.sh), EREBUS_DIR.
+# By default it runs in a fedora:44 container (the userland it was built in, so its glibc matches), with libvpx and
+# GStreamer's plugins for video added for a call binary (VP8 and VP9 from libvpx, AV1 from libaom and dav1d, H.264
+# from OpenH264; the image vox-lab-run-gst, built in the instance on first use); --host runs it in the instance's
+# Debian 13 directly (a static or musl binary). RUST_LOG, RUST_BACKTRACE, the peer example's VOX_SERVER, VOX_USER and
+# VOX_APP_PASSWORD, and VOX_NUBIS_CODECS and VOX_NUBIS_VIDEO pass through. Its exit code is the script's. Env: NC_INSTANCE (instance.sh), EREBUS_DIR.
 set -euo pipefail
 
 EREBUS_DIR=${EREBUS_DIR:-$(cd "$(dirname "$0")/../../.." && pwd)/erebus}
@@ -28,20 +29,24 @@ binary=$1; shift
 [ "$(state "$P" "$NAME")" = RUNNING ] || die "$NAME is not running; run up.sh first"
 
 name=$(basename "$binary")
-in_ct sh -c 'rm -rf /opt/nc/run && mkdir -m 700 /opt/nc/run'
-inc file push --project "$P" --mode 0755 "$binary" "$NAME/opt/nc/run/$name" </dev/null
-inc file push --project "$P" --mode 0600 "$ENV_FILE" "$NAME/opt/nc/run/lab.env" </dev/null
+# A directory of its own per run, so two can run side by side (two peers in one call).
+dir=/opt/nc/run/$$-$RANDOM
+in_ct sh -c "mkdir -p -m 700 /opt/nc/run && rm -rf $dir && mkdir -m 700 $dir"
+trap 'in_ct rm -rf "$dir" 2>/dev/null || true' EXIT
+inc file push --project "$P" --mode 0755 "$binary" "$NAME$dir/$name" </dev/null
+inc file push --project "$P" --mode 0600 "$ENV_FILE" "$NAME$dir/lab.env" </dev/null
 passed=()
-for variable in RUST_LOG RUST_BACKTRACE VOX_SERVER VOX_USER VOX_APP_PASSWORD; do
+for variable in RUST_LOG RUST_BACKTRACE VOX_SERVER VOX_USER VOX_APP_PASSWORD VOX_NUBIS_CODECS VOX_NUBIS_VIDEO; do
   [ -z "${!variable:-}" ] || passed+=(-e "$variable=${!variable}")
 done
 
 if $host; then
   inc exec --project "$P" "$NAME" "${passed[@]/#-e/--env}" -- \
-    bash -c 'set -a; . /opt/nc/run/lab.env; set +a; cd /opt/nc/run && exec "./$0" "$@"' "$name" "$@" </dev/null
+    bash -c 'dir=$1; shift; set -a; . "$dir/lab.env"; set +a; cd "$dir" && exec "./$0" "$@"' "$name" "$dir" "$@" </dev/null
 else
-  in_ct sh -c 'docker image inspect vox-lab-run >/dev/null 2>&1 ||
-    printf "FROM fedora:44\nRUN dnf -y -q install libvpx && dnf clean all\n" | docker build -q -t vox-lab-run - >/dev/null'
-  inc exec --project "$P" "$NAME" -- docker run --rm --network host --env-file /opt/nc/run/lab.env "${passed[@]}" \
-    -v /opt/nc/run:/opt/run:ro -w /opt/run vox-lab-run "/opt/run/$name" "$@" </dev/null
+  in_ct sh -c 'docker image inspect vox-lab-run-gst >/dev/null 2>&1 ||
+    printf "FROM fedora:44\nRUN dnf -y -q install libvpx gstreamer1-plugins-base gstreamer1-plugins-good gstreamer1-plugins-bad-free gstreamer1-plugin-dav1d gstreamer1-plugin-openh264 && dnf clean all\n" |
+      docker build -q -t vox-lab-run-gst - >/dev/null'
+  inc exec --project "$P" "$NAME" -- docker run --rm --network host --env-file "$dir/lab.env" "${passed[@]}" \
+    -v "$dir:/opt/run:ro" -w /opt/run vox-lab-run-gst "/opt/run/$name" "$@" </dev/null
 fi

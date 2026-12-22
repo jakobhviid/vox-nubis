@@ -3,10 +3,22 @@
 # the lab), checked both ways: each hears the other's tone, and with video each decodes the other's pictures.
 #
 #   lab/nextcloud-server/call-interop.sh [--hpb] [--relay] [--video] [--status] [--drop tcp|silent|restart|ice]
+#                                        [--codecs LIST] [--browser-codecs LIST] [--vox] [--lab] [--loss PERCENT]
 #
 # --hpb uses the HPB instance (Janus); --relay makes Vox Nubis use TURN alone. --status mutes and unmutes both sides
 # (Vox Nubis every 5 s, the browser every 6 s) and checks each shows the other's microphone and speaking change. Exits
-# 1 when a check fails. ROOM names a conversation of alice's with bob to use instead of a new one. Needs the peer built in the vox-nubis toolbox (cargo build -p vox-call --example peer).
+# 1 when a check fails. ROOM names a conversation of alice's with bob to use instead of a new one. Needs the peer built
+# in the vox-nubis toolbox (cargo build -p vox-linux --example linux-peer: vox-call's peer with the video probe's
+# encoders and decoders); PEER names another build.
+#
+# Video codecs: --codecs sets Vox Nubis's VOX_NUBIS_CODECS (vp9,vp8 ...), --browser-codecs the browser's (its codec
+# preferences, and the codecs its HPB offers ask for). Without them each side offers what it can, and through the HPB
+# the browser publishes VP8, as Talk's web client does. With --video the result has the codec each side sent and
+# received, and what encoded and decoded Vox Nubis's. --vox puts a second Vox Nubis (bob) in the browser's place: both
+# send colour bars, and each must receive them with their colours. --lab runs the peers in the lab (run-in-lab.sh, the
+# software encoders alone) instead of on this host (the hardware's, through the tunnel and TURN over TCP). --loss
+# PERCENT (with --lab) drops that share of the UDP packets the Vox Nubis peers receive from 10 s on (nftables in the
+# instance), and checks their pictures still have the bars' colours over the last 10 s: no garbled pictures.
 #
 # --drop (with --hpb) breaks Vox Nubis's HPB connection 20 s into a 75 s call and checks the call goes on: tcp closes it
 # (the tunnel's connection killed), silent freezes it for 45 s (the tunnel's socat stopped), restart restarts the
@@ -28,6 +40,7 @@ set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/../.." && pwd)
 mode=() env_file=$here/.env.local relay="" video="" status="" drop="" no_mcu=false
+codecs="" browser_codecs="" vox=false lab=false loss=
 while [ $# -gt 0 ]; do
   argument=$1; shift
   case $argument in
@@ -37,12 +50,22 @@ while [ $# -gt 0 ]; do
     --video) video=--video ;;
     --status) status=--status ;;
     --no-mcu) no_mcu=true ;;
-    *) echo "usage: $0 [--hpb] [--no-mcu] [--relay] [--video] [--status] [--drop tcp|silent|restart|ice]" >&2; exit 2 ;;
+    --codecs) codecs=${1:?--codecs takes a list}; shift ;;
+    --browser-codecs) browser_codecs=${1:?--browser-codecs takes a list}; shift ;;
+    --vox) vox=true ;;
+    --lab) lab=true ;;
+    --loss) loss=${1:?--loss takes a percentage}; shift; lab=true ;;
+    *) echo "usage: $0 [--hpb] [--no-mcu] [--relay] [--video] [--status] [--drop tcp|silent|restart|ice] [--codecs LIST] [--browser-codecs LIST] [--vox] [--lab] [--loss PERCENT]" >&2; exit 2 ;;
   esac
 done
 [ -z "${NC_INSTANCE:-}" ] || env_file=$here/.env.$NC_INSTANCE.local
+if $vox && { [ -n "$drop" ] || [ -n "$status" ] || [ -n "$browser_codecs" ]; }; then
+  echo "--vox goes without --drop, --status and --browser-codecs" >&2; exit 2
+fi
+if [ -n "$loss" ] && [ -n "$drop" ]; then echo "--loss goes without --drop" >&2; exit 2; fi
 set -a; . "$env_file"; set +a
 : "${EREBUS_DIR:=$(cd "$root/.." && pwd)/erebus}"
+export EREBUS_DIR
 instance=${NC_INSTANCE:-$([ ${#mode[@]} -gt 0 ] && echo ind-vox-nc-hpb-1 || echo ind-vox-nc-1)}
 in_lab() { "$EREBUS_DIR/bin/incus" exec --project lab "$instance" -- "$@" </dev/null; }
 # The signaling server with or without Janus (an override of its environment beside the instance's compose files).
@@ -64,33 +87,74 @@ if $no_mcu; then
   signaling_mcu off
   trap 'signaling_mcu on' EXIT
 fi
-peer=${PEER:-$root/target/vox-toolbox/debug/examples/peer}
-[ -x "$peer" ] || { echo "no peer at $peer: build it with cargo build -p vox-call --example peer" >&2; exit 2; }
+peer=${PEER:-$root/target/vox-toolbox/debug/examples/linux-peer}
+[ -x "$peer" ] || { echo "no peer at $peer: build it with cargo build -p vox-linux --example linux-peer" >&2; exit 2; }
 
 token=${ROOM:-$("$here/browser-peer.sh" "${mode[@]}" room 2>/dev/null | tail -1)}
-"$here/browser-peer.sh" "${mode[@]}" start "$token" --user bob --seconds 90 --tone 440 ${video:+--video} ${status:+--toggle-mute 6} >/dev/null
+$vox || "$here/browser-peer.sh" "${mode[@]}" start "$token" --user bob --seconds 90 --tone 440 ${video:+--video} ${status:+--toggle-mute 6} \
+  ${browser_codecs:+--codecs "$browser_codecs"} >/dev/null
 cleanup() {
-  "$here/browser-peer.sh" "${mode[@]}" stop --user bob >/dev/null 2>&1 || true
-  if [ "$drop" = ice ]; then in_lab nft delete table inet voxdrop 2>/dev/null || true; fi
+  $vox || "$here/browser-peer.sh" "${mode[@]}" stop --user bob >/dev/null 2>&1 || true
+  if [ "$drop" = ice ] || [ -n "$loss" ]; then in_lab nft delete table inet voxdrop 2>/dev/null || true; fi
   if $no_mcu; then signaling_mcu on; fi
 }
 trap cleanup EXIT
+# The peer as a user (alice, or bob for --vox's second) for some seconds: on this host in the toolbox, or with --lab in
+# the instance (stripped, as the push is slow otherwise); the last line of its output, its log to evidence/.
+stripped=""
 run_peer() {
-  toolbox run -c vox-nubis env VOX_SERVER="$NEXTCLOUD_URL" VOX_USER="$NC_ALICE_USER" VOX_APP_PASSWORD="$NC_ALICE_APP_PASSWORD" \
-    "$peer" "$token" "$1" $video $relay ${status:+--toggle-mute 5} </dev/null 2>"$here/evidence/interop-peer.log" | tail -1
+  local user=$1 seconds=$2 user_var password_var
+  user_var=NC_${user^^}_USER password_var=NC_${user^^}_APP_PASSWORD
+  if $lab; then
+    if [ -z "$stripped" ]; then
+      stripped=$(mktemp -d)
+      strip -o "$stripped/linux-peer" "$peer"
+    fi
+    VOX_SERVER=$NEXTCLOUD_URL VOX_USER=${!user_var} VOX_APP_PASSWORD=${!password_var} VOX_NUBIS_CODECS=$codecs \
+      "$here/run-in-lab.sh" "${mode[@]}" "$stripped/linux-peer" "$token" "$seconds" $video $relay ${status:+--toggle-mute 5} \
+      2>"$here/evidence/interop-peer-$user.log" | tail -1
+  else
+    toolbox run -c vox-nubis env VOX_SERVER="$NEXTCLOUD_URL" VOX_USER="${!user_var}" VOX_APP_PASSWORD="${!password_var}" \
+      VOX_NUBIS_CODECS="$codecs" ${VOX_NUBIS_FAIL_HARDWARE_ENCODER:+VOX_NUBIS_FAIL_HARDWARE_ENCODER=$VOX_NUBIS_FAIL_HARDWARE_ENCODER} \
+      "$peer" "$token" "$seconds" $video $relay ${status:+--toggle-mute 5} </dev/null 2>"$here/evidence/interop-peer-$user.log" | tail -1
+  fi
 }
 mkdir -p "$here/evidence"
-browser_status() { "$here/browser-peer.sh" "${mode[@]}" status 2>/dev/null; }
-before="{}" late="{}"
+browser_status() { $vox && echo "{}" || "$here/browser-peer.sh" "${mode[@]}" status 2>/dev/null; }
+# --loss: from 10 s on, PERCENT of the UDP packets to the Vox Nubis peers' ports dropped in the instance.
+start_loss() {
+  sleep 10
+  local ports
+  ports=$(in_lab ss -uanpH | grep '"linux-peer"' | awk '{print $4}' | sed 's/.*://' | sort -un | paste -sd, -)
+  [ -n "$ports" ] || { echo "no UDP ports found for the peers" >&2; return; }
+  echo "dropping $loss% of the UDP to ports $ports from $(date +%T)" >&2
+  in_lab nft delete table inet voxdrop 2>/dev/null || true
+  "$EREBUS_DIR/bin/incus" exec --project lab "$instance" -- nft -f - <<<"table inet voxdrop {
+    chain input { type filter hook input priority -10; udp dport { $ports } numgen random mod 100 < $loss drop; }
+  }"
+}
+before="{}" late="{}" second="{}"
 if [ -z "$drop" ]; then
-  ours=$(run_peer 25)
+  seconds=$([ -n "$loss" ] && echo 40 || echo 25)
+  [ -z "$loss" ] || start_loss &
+  if $vox; then
+    out=$(mktemp)
+    run_peer bob "$seconds" >"$out" &
+    second_runner=$!
+    ours=$(run_peer alice "$seconds")
+    wait "$second_runner"
+    second=$(cat "$out"); rm -f "$out"
+  else
+    ours=$(run_peer alice "$seconds")
+  fi
+  wait
 elif [ "$drop" = ice ]; then
   stripped=$(mktemp -d)
   strip -o "$stripped/peer" "$peer"
   out=$(mktemp)
   in_lab nft delete table inet voxdrop 2>/dev/null || true
   started=$SECONDS
-  VOX_SERVER=$NEXTCLOUD_URL VOX_USER=$NC_ALICE_USER VOX_APP_PASSWORD=$NC_ALICE_APP_PASSWORD \
+  VOX_SERVER=$NEXTCLOUD_URL VOX_USER=$NC_ALICE_USER VOX_APP_PASSWORD=$NC_ALICE_APP_PASSWORD VOX_NUBIS_CODECS=$codecs \
     "$here/run-in-lab.sh" "${mode[@]}" "$stripped/peer" "$token" 75 $video $relay 2>"$here/evidence/interop-peer.log" | tail -1 >"$out" &
   runner=$!
   sleep 20
@@ -118,7 +182,7 @@ else
   [ ${#mode[@]} -gt 0 ] || { echo "--drop needs --hpb" >&2; exit 2; }
   out=$(mktemp)
   started=$SECONDS
-  run_peer 75 >"$out" &
+  run_peer alice 75 >"$out" &
   runner=$!
   sleep 20
   before=$(browser_status)
@@ -140,14 +204,37 @@ else
   wait "$runner"
   ours=$(cat "$out"); rm -f "$out"
 fi
+[ -z "$stripped" ] || rm -rf "$stripped"
 theirs=$(browser_status)
-python3 - "$ours" "$theirs" "$video" "$status" "$drop" "$before" "$late" <<'PY'
+python3 - "$ours" "$theirs" "$video" "$status" "$drop" "$before" "$late" "$second" "$loss" <<'PY'
 import json, sys
 def document(text):
     return json.loads(text[text.index("{"):]) if "{" in text else {}
 ours = json.loads(sys.argv[1]); theirs = document(sys.argv[2]); video = sys.argv[3] == "--video"
 status = sys.argv[4] == "--status"
 drop = sys.argv[5]; before = document(sys.argv[6]); late = document(sys.argv[7])
+second = document(sys.argv[8]); loss = sys.argv[9]
+def streams(peer):
+    return sorted({f'{"sent" if s["sending"] else "received"} {s["codec"]} ({s["coder"]}, {"hardware" if s["hardware"] else "software"})' for s in peer.get("video_streams", [])})
+def bars(peer):
+    # Every picture of the last 10 s had the bars' colours (another Vox Nubis's), and there were enough of them.
+    late_frames = peer.get("late_frames", {})
+    return late_frames.get("count", 0) > 100 and late_frames.get("with_bars", 0) == late_frames.get("count")
+if second:
+    checks = [
+        ("Vox Nubis (alice) connected", ours["connected"] >= 1),
+        ("Vox Nubis (bob) connected", second.get("connected", 0) >= 1),
+        ("alice hears bob", ours["loudest_dbfs"] > -40 and ours["audio_packets_received"] > 500),
+        ("bob hears alice", second.get("loudest_dbfs", -96) > -40 and second.get("audio_packets_received", 0) > 500),
+    ]
+    if video:
+        checks += [("alice sees bob's bars in their colours", bars(ours)), ("bob sees alice's bars in their colours", bars(second))]
+    for name, ok in checks:
+        print(("ok    " if ok else "FAIL  ") + name)
+    print(json.dumps({"alice_video": streams(ours), "bob_video": streams(second), "alice_codecs": ours.get("video_codecs"),
+                      "alice_late_frames": ours.get("late_frames"), "bob_late_frames": second.get("late_frames")}))
+    print(json.dumps({"alice": ours, "bob": second}))
+    sys.exit(0 if all(ok for _, ok in checks) else 1)
 checks = [
     ("Vox Nubis connected", ours["connected"] >= 1),
     # Muted half the time (--status), the browser sends about half the packets.
@@ -156,6 +243,11 @@ checks = [
 ]
 if video:
     checks += [("Vox Nubis sees the browser", ours["video_frames"] > 100), ("the browser sees Vox Nubis", theirs["video"]["framesDecoded"] > 100)]
+    if loss:
+        # The browser's camera is Chromium's test pattern, not bars: pictures keep coming over the last 10 s.
+        checks.append(("Vox Nubis still gets pictures under loss", ours.get("late_frames", {}).get("count", 0) > 100))
+    print(json.dumps({"vox_nubis_video": streams(ours), "vox_nubis_codecs": ours.get("video_codecs"),
+                      "browser_received": theirs.get("video", {}).get("codecs"), "browser_sent": theirs.get("sent", {}).get("videoCodecs")}))
 if status:
     shown = list(theirs.get("remoteState", {}).values())
     told = ours.get("status_received", {})

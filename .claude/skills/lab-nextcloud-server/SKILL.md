@@ -188,6 +188,12 @@ non-moderators' sessions in the parent (in its room on the HPB, in the call or n
 token; when they stop, every session in a room gets the parent's. Talk's web client follows it into the other call.
 The internal signaling carries nothing of the kind.
 
+**Codecs through the HPB:** the signaling server has no codec setting; `offer-codecs` means a publisher's offer
+message may carry `videocodec` (`"vp9,vp8"`), `audiocodec`, `vp9profile`, `h264profile` and `bitrate` beside
+`type: offer`, and the stream's Janus room is created with them. Without them Janus's default is VP8 alone (Opus for
+audio), what every real server gives Talk's web client, which sends none. Janus answers a publisher with one codec
+and forwards it unchanged to every subscriber, and sends REMB, starting low and rising.
+
 **Make a conversation of your own for a call test:** `browser-peer.sh [--hpb] room` prints the token of a new group
 conversation of alice's with bob and carol. A call adds system messages ("You started a call") to the history, and
 the seeded conversations' histories are what the chat's contract tests assert. `up.sh` puts everything back.
@@ -209,7 +215,14 @@ $P --hpb status --user alice                             # the document so far
 $P --hpb stop --user alice                               # leaves, prints the final document
 $P --hpb --here join "$room" --user bob --relay tcp      # the peer on this host (podman), through the tunnel
 $P --hpb start "$room" --user bob --toggle-mute 6        # mutes and unmutes every 6 s (Talk's own button)
+$P --hpb start "$room" --user bob --video --codecs vp9,vp8   # publishes VP9 through the HPB
 ```
+
+`--codecs vp8,vp9,av1,h264` (any of them, in order) limits the page's video codecs: its connections' codec
+preferences, and with the HPB the `videocodec` its publisher offer asks for (hooked into the page's WebSocket), with
+only that connection limited so it still receives what others publish. Without it the page asks for nothing, as
+Talk's web client does on a real server, so every stream through Janus is VP8. Debian's Chromium encodes and decodes
+all four.
 
 `--relay any|udp|tcp` forces TURN (`iceTransportPolicy: relay`; udp or tcp keeps only those TURN URLs). `--here` runs
 the same image on this host with podman (built on first use, about 2 min), so it reaches the lab the way a client here
@@ -227,8 +240,8 @@ The document (one line of JSON on stdout; progress on stderr; exit 1 unless it j
 | `iceServers` | the URLs the page gave its connections (after `--relay`) |
 | `peerConnections[]` | `connectionState`, `selectedPair` (`local` and `remote`: type, protocol, address; `relay over tcp` for TURN over TCP), `receives`, `sends` |
 | `audio` | `received` (packets and a level over 0.01), `packets`, `bytes`, `level` (0 to 1, the most ever), `recentLevel` (WebAudio's most over the last 3 s), `liveLevel` (getStats' level now, on connections still up), `energy`, `frequencyHz` (the strongest frequency of the remote audio, from WebAudio), `gaps` (each stretch of a second or more without an audio packet once audio came: `from`, `seconds`, `open` while it lasts; sampled every 250 ms) and `longestGapSeconds` |
-| `video` | `received` (5 frames a second or more over 3 s), `packets`, `bytes`, `framesDecoded`, `maxFramesPerSecond`, `width`, `height` |
-| `sent` | `audio` and `video` (a live, enabled track), packets and bytes |
+| `video` | `received` (5 frames a second or more over 3 s), `packets`, `bytes`, `framesDecoded`, `maxFramesPerSecond`, `width`, `height`, `codecs` (the MIME types received, `video/AV1`) |
+| `sent` | `audio` and `video` (a live, enabled track), packets and bytes, `videoCodecs` (the MIME types sent) |
 | `muteToggles` | how often `--toggle-mute` pressed the button |
 | `dataChannel` | `received`: every data channel message by `type` (the status channel's `audioOn`, `speaking`, ...) |
 | `timeline` | each connection's ICE state changes and negotiation, timed (`t`, seconds since the peer started): `local offer (ufrag X)`, `remote answer (ufrag Y)`, `ICE restart offer` (Talk's own restart), `ICE disconnected`, ...; a new ufrag on a connection is an ICE restart |
@@ -244,12 +257,14 @@ candidate.
 
 ## Running a binary in the lab
 
-`run-in-lab.sh [--hpb] [--host] <binary> [args]` pushes a binary built here to `/opt/nc/run` in the instance and runs
-it there with the env file in its environment, on the instance's network: UDP to coturn, Janus and the browser peers
-works, and the env file's URLs mean the same. By default it runs in `vox-lab-run`, `fedora:44` (the userland it was
-built in) with libvpx for a call binary, built in the instance on its first use; `--host` runs it on the instance's
-Debian 13 (a static or musl binary). `RUST_LOG`, `RUST_BACKTRACE` and the peer's `VOX_SERVER`, `VOX_USER` and
-`VOX_APP_PASSWORD` pass through; the exit code is the binary's. A test binary from `cargo test --no-run` works the same
+`run-in-lab.sh [--hpb] [--host] <binary> [args]` pushes a binary built here to a directory of its own under
+`/opt/nc/run` in the instance (so two run side by side) and runs it there with the env file in its environment, on
+the instance's network: UDP to coturn, Janus and the browser peers works, and the env file's URLs mean the same. By
+default it runs in `vox-lab-run-gst`, `fedora:44` (the userland it was built in) with libvpx and GStreamer's video
+plugins (libvpx's, libaom, dav1d, OpenH264; no GPU, so software alone), built in the instance on its first use;
+`--host` runs it on the instance's Debian 13 (a static or musl binary). `RUST_LOG`, `RUST_BACKTRACE`, the peer's
+`VOX_SERVER`, `VOX_USER` and `VOX_APP_PASSWORD`, and `VOX_NUBIS_CODECS` and `VOX_NUBIS_VIDEO` pass through; the exit
+code is the binary's. A test binary from `cargo test --no-run` works the same
 way. A debug build of the peer is about 220 MB: strip a copy first (`call-interop.sh` does).
 
 ## Traps
@@ -317,11 +332,22 @@ way. A debug build of the peer is about 220 MB: strip a copy first (`call-intero
 
 ## Vox Nubis against Talk's web client
 
-`lab/nextcloud-server/call-interop.sh [--hpb] [--no-mcu] [--relay] [--video] [--status] [--drop tcp|silent|restart|ice]`
-makes a room, starts the browser peer in it as bob, runs the `peer` example (Vox Nubis's call stack) on the workstation as
-alice for 25 seconds, and checks both sides: each hears the other's tone, and with `--video` each decodes the other's
-pictures. Build the peer first in the `vox-nubis` toolbox (`cargo build -p vox-call --example peer`); `PEER` points at
-another build, and `EREBUS_DIR` must be set from a worktree.
+`lab/nextcloud-server/call-interop.sh [--hpb] [--no-mcu] [--relay] [--video] [--status] [--drop tcp|silent|restart|ice]
+[--codecs LIST] [--browser-codecs LIST] [--vox] [--lab] [--loss PERCENT]` makes a room, starts the browser peer in it
+as bob, runs the `linux-peer` example (Vox Nubis's call stack with the video probe's encoders and decoders) on the
+workstation as alice for 25 seconds, and checks both sides: each hears the other's tone, and with `--video` each
+decodes the other's pictures, and it prints the codec each side sent and received and Vox Nubis's encoder and
+decoder. Build the peer first in the `vox-nubis` toolbox (`cargo build -p vox-linux --example linux-peer`); `PEER`
+points at another build, and `EREBUS_DIR` must be set from a worktree.
+- `--codecs` is Vox Nubis's `VOX_NUBIS_CODECS`, `--browser-codecs` the browser peer's `--codecs`. On this host the
+  peer has the GPU (AV1 and VP9 on the Arrow Lake) and reaches the lab through TURN over TCP.
+- `--vox` puts a second `linux-peer` (bob) in the browser's place: both send colour bars, and each must receive every
+  picture of the last 10 s with the bars' colours (`late_frames`), so a wrong colour or a garbled picture fails.
+- `--lab` runs the peers in the lab instead (`run-in-lab.sh`: software alone, as on a machine without a GPU), and
+  `--loss PERCENT` (implies `--lab`) drops that share of the UDP to their ports from 10 s on (nftables, `numgen
+  random`), runs 40 s, and checks the pictures still come (with `--vox`, still with their colours). What it showed:
+  with webrtc-rs's retransmissions every picture between two Vox Nubis kept its colours at 20 % loss in each codec;
+  Chromium's AV1 arrived with gaps at 10 % (60 to 90 % of the pictures).
 - `--status` mutes and unmutes both sides (the peer every 5 s, the browser every 6 s) and checks that the page shows
   Vox Nubis muted and speaking change (`remoteState`) and that Vox Nubis sees the browser's microphone change and
   hears it tell its speaking (the peer's `status_received`, `microphone_changes`, `speaking_changes`).

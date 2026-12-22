@@ -107,13 +107,27 @@ VOX_NUBIS_SERVER=$NEXTCLOUD_URL VOX_NUBIS_LOGIN=$NC_ALICE_USER VOX_NUBIS_APP_PAS
   VOX_NUBIS_CREDENTIAL_FILE=/tmp/vox-credential cargo run -p vox-nubis
 ```
 
-A second participant for calls is the `peer` example: it joins a call, sends a tone (and with `--video` a test
-picture) and prints what it heard and saw as one line of JSON. With `--follow` it follows the HPB's `switchto`
-(breakout rooms opening and closing) into the other conversation's call, and says where it went:
+A second participant for calls is the `peer` example: it joins a call, sends a tone (and with `--video` colour
+bars) and prints what it heard and saw as one line of JSON: with video, each stream's codec and encoder or decoder,
+and how many pictures kept the bars' colours. With `--follow` it follows the HPB's `switchto` (breakout rooms
+opening and closing) into the other conversation's call, and says where it went. vox-call's has libvpx alone (VP8
+and VP9); vox-linux's `linux-peer` is the same with the video probe's encoders and decoders, as the app has them, and
+takes `VOX_NUBIS_CODECS`:
 
 ```sh
 VOX_SERVER=$NEXTCLOUD_URL VOX_USER=$NC_BOB_USER VOX_APP_PASSWORD=$NC_BOB_APP_PASSWORD \
-  cargo run -p vox-call --example peer -- $NC_ROOM_ONE_TO_ONE 30 --video
+  cargo run -p vox-linux --example linux-peer -- $NC_ROOM_ONE_TO_ONE 30 --video
+```
+
+The video codecs, each in turn, against Talk's web client and between two Vox Nubis (lab-nextcloud-server's skill,
+"Vox Nubis against Talk's web client"):
+
+```sh
+lab/nextcloud-server/call-interop.sh --video --codecs vp9                # mesh, Vox Nubis on this host (the GPU)
+lab/nextcloud-server/call-interop.sh --hpb --video --codecs av1 --browser-codecs av1
+lab/nextcloud-server/call-interop.sh --video --vox --codecs h264         # two Vox Nubis, colours checked
+lab/nextcloud-server/call-interop.sh --video --vox --loss 10 --codecs av1  # in the lab, 10 % of packets lost
+VOX_NUBIS_FAIL_HARDWARE_ENCODER=10 lab/nextcloud-server/call-interop.sh --video   # the GPU fails mid-call
 ```
 
 The contract tests (AGENTS.md, "The green gate"):

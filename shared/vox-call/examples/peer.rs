@@ -11,15 +11,28 @@
 //! how its connections came back (`ice_restarts`, `ice_restarts_answered`, `connections_remade`); it logs each
 //! connection lost and up to stderr.
 //!
+//! With `--video` it sends colour bars and says which codec each video stream used and what encoded or decoded it
+//! (`video_streams`), and how many pictures it received kept the bars' colours (`video_frames_with_bars`, and over
+//! the last 10 s `late_frames`), which another Vox Nubis's pictures should all do. `VOX_NUBIS_CODECS` limits and orders
+//! the codecs, as in the app. This peer has libvpx's VP8 and VP9 alone; vox-linux's `linux-peer` example is the same with
+//! the platform's encoders and decoders.
+//!
 //!   VOX_SERVER=... VOX_USER=bob VOX_APP_PASSWORD=... cargo run -p vox-call --example peer -- <token> [seconds] [--video] [--relay] [--typing] [--follow] [--toggle-mute N] [--consent]
 
 use std::collections::HashMap;
 use std::time::Duration;
 use vox_call::audio::{level_dbfs, Tone};
 use vox_call::call::{Call, CallEvent, CallOptions};
+use vox_call::video::{I420Frame, Picture};
 
+#[allow(dead_code)]
 #[tokio::main]
 async fn main() {
+    run(|_| {}).await
+}
+
+/// The peer, with `prepare` adding to its call options (a platform's encoders and decoders).
+pub async fn run(prepare: impl FnOnce(&mut CallOptions)) {
     let arguments: Vec<String> = std::env::args().skip(1).collect();
     let token = arguments.first().expect("a conversation token").clone();
     let seconds: u64 = arguments.get(1).and_then(|text| text.parse().ok()).unwrap_or(20);
@@ -30,7 +43,16 @@ async fn main() {
     let client = talk_api::Client::new(&variable("VOX_SERVER"), "Vox Nubis (lab peer)")
         .unwrap()
         .signed_in(talk_api::Credentials { login_name: variable("VOX_USER"), app_password: variable("VOX_APP_PASSWORD") });
-    let options = CallOptions { video, relay_only, nick: format!("{} (peer)", variable("VOX_USER")), silent: true, recording_consent, ..Default::default() };
+    let mut options = CallOptions {
+        video,
+        relay_only,
+        nick: format!("{} (peer)", variable("VOX_USER")),
+        silent: true,
+        recording_consent,
+        codecs: vox_call::codecs::codecs_from_env(),
+        ..Default::default()
+    };
+    prepare(&mut options);
     let (mut call, mut events) = match Call::start(client.fresh_session(), &token, options.clone()).await {
         Ok(started) => started,
         Err(error) => {
@@ -44,6 +66,10 @@ async fn main() {
     let mut loudest_after_switch = -96.0f32;
     let mut tone = Tone::new(660.0, 0.3);
     let (mut loudest, mut connected, mut frames, mut index) = (-96.0f32, 0, 0, 0u32);
+    // Video: each stream as told (codec, coder), pictures with the bars' colours, and the last 10 s of pictures (when,
+    // and whether they had the bars).
+    let (mut streams, mut plan, mut with_bars) = (Vec::new(), serde_json::Value::Null, 0u32);
+    let mut recent: std::collections::VecDeque<(f32, bool)> = std::collections::VecDeque::new();
     // What the others showed: microphone and speaking changes, as last known per session.
     let (mut microphones, mut speaking): (HashMap<String, bool>, HashMap<String, bool>) = (HashMap::new(), HashMap::new());
     let (mut microphone_changes, mut speaking_changes, mut speaking_seen) = (0, 0, [false, false]);
@@ -67,7 +93,29 @@ async fn main() {
                     eprintln!("{:6.1}s connected: {} ({})", elapsed(), key.session, key.room_type);
                 }
                 CallEvent::Disconnected(key) => eprintln!("{:6.1}s lost: {} ({})", elapsed(), key.session, key.room_type),
-                CallEvent::VideoFrame { .. } => frames += 1,
+                CallEvent::VideoFrame { frame, .. } => {
+                    frames += 1;
+                    let bars = match frame {
+                        Picture::I420(picture) => picture.has_bars(BARS_TOLERANCE),
+                        Picture::Native(_) => false,
+                    };
+                    with_bars += u32::from(bars);
+                    let now = elapsed();
+                    recent.push_back((now, bars));
+                    while recent.front().is_some_and(|(at, _)| now - at > 10.0) {
+                        recent.pop_front();
+                    }
+                }
+                CallEvent::VideoCodecs(chosen) => {
+                    let names = |codecs: &[vox_call::codecs::VideoCodec]| codecs.iter().map(|codec| codec.name()).collect::<Vec<_>>();
+                    eprintln!("{:6.1}s codecs: sending {:?}, receiving {:?}, through the HPB {:?}", elapsed(), names(&chosen.send), names(&chosen.receive), names(&chosen.publish));
+                    plan = serde_json::json!({ "send": names(&chosen.send), "receive": names(&chosen.receive), "publish": names(&chosen.publish) });
+                }
+                CallEvent::VideoStream { key, sending, codec, coder, hardware } => {
+                    eprintln!("{:6.1}s {} {} {} {} ({}), {} by {coder} ({})", elapsed(), if sending { "sending" } else { "receiving" }, codec.name(), if sending { "to" } else { "from" },
+                        key.session, key.room_type, if sending { "encoded" } else { "decoded" }, if hardware { "hardware" } else { "software" });
+                    streams.push(serde_json::json!({ "t": (elapsed() * 10.0).round() / 10.0, "sending": sending, "codec": codec.name(), "coder": coder, "hardware": hardware, "room_type": key.room_type.clone() }));
+                }
                 CallEvent::Warning(warning) => eprintln!("{:6.1}s warning: {warning}", elapsed()),
                 CallEvent::Participants(participants) => {
                     for participant in participants {
@@ -139,7 +187,7 @@ async fn main() {
             }
             _ = typing_tick.tick(), if typing => call.set_typing(true),
             _ = video_tick.tick(), if video => {
-                let _ = call.push_camera(&vox_call::video::I420Frame::test_pattern(640, 360, index)).await;
+                let _ = call.push_camera(&I420Frame::colour_bars(640, 360, index)).await;
                 index += 1;
             }
         }
@@ -153,6 +201,10 @@ async fn main() {
         "connected": connected,
         "loudest_dbfs": (loudest * 10.0).round() / 10.0,
         "video_frames": frames,
+        "video_frames_with_bars": with_bars,
+        "late_frames": { "count": recent.len(), "with_bars": recent.iter().filter(|(_, bars)| *bars).count() },
+        "video_codecs": plan,
+        "video_streams": streams,
         "audio_packets_sent": stats.audio_packets_sent,
         "audio_packets_received": received,
         "switched_to": switched,
@@ -174,3 +226,6 @@ async fn main() {
     });
     println!("{line}");
 }
+
+/// How far a received picture's bars may be from the colours sent, per plane: a codec's loss at a camera's bit rate.
+const BARS_TOLERANCE: u8 = 16;

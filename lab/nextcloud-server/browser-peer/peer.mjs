@@ -4,7 +4,7 @@
 // the signaling server.
 //
 //   node peer.mjs --url URL --user USER --token TOKEN [--seconds N] [--tone HZ | --audio FILE] [--video]
-//                 [--relay any|udp|tcp] [--toggle-mute N] [--status FILE] [--screenshot FILE]
+//                 [--relay any|udp|tcp] [--toggle-mute N] [--codecs vp9,vp8] [--status FILE] [--screenshot FILE]
 //
 // The password comes from PEER_PASSWORD. --seconds 0 stays until SIGTERM (at most --max-seconds, default 3600).
 // --relay forces the TURN server (iceTransportPolicy relay), and udp or tcp keeps only TURN URLs of that transport.
@@ -12,11 +12,17 @@
 // --status the current document is also written to FILE every second. The document's timeline has each connection's
 // ICE state changes and ICE restarts (its own, and the other side's it answered), and audio.gaps the stretches of a
 // second or more without an audio packet once audio came, so a network change on the other side can be timed.
+//
+// --codecs keeps the video codecs to those named, in that order (vp8, vp9, av1, h264): a connection's video
+// transceiver gets them as its codec preferences, and an offer to the HPB asks for them (its message's videocodec, as
+// the signaling server takes it). With the HPB only the connection it publishes on (the one it offers) is limited, so
+// it still receives what the others publish. Without it the peer is Talk's web client as it is, which asks for none, so the HPB
+// gives VP8. video.codecs and sent.videoCodecs say which codecs were received and sent.
 
 import fs from 'node:fs';
 import puppeteer from 'puppeteer-core';
 
-const options = { seconds: 20, maxSeconds: 3600, tone: 440, video: false, relay: '', toggleMute: 0 };
+const options = { seconds: 20, maxSeconds: 3600, tone: 440, video: false, relay: '', toggleMute: 0, codecs: [] };
 const argv = process.argv.slice(2);
 for (let index = 0; index < argv.length; index++) {
   const flag = argv[index];
@@ -32,6 +38,7 @@ for (let index = 0; index < argv.length; index++) {
     case '--video': options.video = true; break;
     case '--relay': options.relay = value(); break;
     case '--toggle-mute': options.toggleMute = Number(value()); break;
+    case '--codecs': options.codecs = value().toLowerCase().split(',').filter(Boolean); break;
     case '--status': options.status = value(); break;
     case '--screenshot': options.screenshot = value(); break;
     default: console.error(`unknown argument ${flag}`); process.exit(2);
@@ -40,6 +47,10 @@ for (let index = 0; index < argv.length; index++) {
 const password = process.env.PEER_PASSWORD;
 if (!options.url || !options.user || !options.token || !password) {
   console.error('usage: PEER_PASSWORD=... node peer.mjs --url URL --user USER --token TOKEN [...]');
+  process.exit(2);
+}
+if (options.codecs.some((codec) => !['vp8', 'vp9', 'av1', 'h264'].includes(codec))) {
+  console.error('--codecs takes vp8, vp9, av1 and h264');
   process.exit(2);
 }
 if (!['', 'any', 'udp', 'tcp'].includes(options.relay)) {
@@ -91,12 +102,12 @@ const report = {
   callPeers: [],
   peersSeen: [],
   relay: options.relay || null,
-  media: { audio: options.audio ? 'file' : `tone ${options.tone} Hz`, video: options.video },
+  media: { audio: options.audio ? 'file' : `tone ${options.tone} Hz`, video: options.video, codecs: options.codecs },
   iceServers: [],
   peerConnections: [],
   audio: { received: false, packets: 0, bytes: 0, level: 0, recentLevel: 0, liveLevel: 0, energy: 0, frequencyHz: null },
-  video: { received: false, packets: 0, bytes: 0, framesDecoded: 0, maxFramesPerSecond: 0, width: null, height: null },
-  sent: { audio: false, video: false, audioPackets: 0, videoPackets: 0, audioBytes: 0, videoBytes: 0 },
+  video: { received: false, packets: 0, bytes: 0, framesDecoded: 0, maxFramesPerSecond: 0, width: null, height: null, codecs: [] },
+  sent: { audio: false, video: false, audioPackets: 0, videoPackets: 0, audioBytes: 0, videoBytes: 0, videoCodecs: [] },
   muteToggles: 0,
   dataChannel: { received: {} },
   remoteState: {},
@@ -110,8 +121,9 @@ function writeStatus() {
   }
 }
 
-// In the page, before Talk's scripts: keep every RTCPeerConnection, apply --relay, and analyse remote audio.
-function pageHook(relay) {
+// In the page, before Talk's scripts: keep every RTCPeerConnection, apply --relay and --codecs, and analyse remote
+// audio.
+function pageHook(relay, codecs, hpb) {
   const Original = window.RTCPeerConnection;
   window.__vox = { connections: [], iceServers: [], analysers: new Map(), context: null, events: [] };
   class Hooked extends Original {
@@ -139,7 +151,26 @@ function pageHook(relay) {
     // restart), and offers made with iceRestart.
     createOffer(options, ...rest) {
       if (options && options.iceRestart) window.__vox.events.push([Date.now(), `connection ${window.__vox.connections.indexOf(this)}: ICE restart offer`]);
+      this.__voxPrefer();
       return super.createOffer(options, ...rest);
+    }
+    createAnswer(...rest) {
+      if (!hpb) this.__voxPrefer();
+      return super.createAnswer(...rest);
+    }
+    // --codecs: each video transceiver's codecs, those named in their order, with the retransmission and error
+    // correction entries kept.
+    __voxPrefer() {
+      if (!codecs.length) return;
+      const available = (window.RTCRtpReceiver.getCapabilities('video') || { codecs: [] }).codecs;
+      const name = (codec) => codec.mimeType.split('/')[1].toLowerCase();
+      const chosen = codecs.flatMap((wanted) => available.filter((codec) => name(codec) === wanted));
+      const helpers = available.filter((codec) => ['rtx', 'red', 'ulpfec', 'flexfec-03'].includes(name(codec)));
+      for (const transceiver of this.getTransceivers()) {
+        if (transceiver.receiver.track && transceiver.receiver.track.kind === 'video' && transceiver.setCodecPreferences) {
+          try { transceiver.setCodecPreferences([...chosen, ...helpers]); } catch (error) { window.__vox.events.push([Date.now(), `codec preferences: ${error}`]); }
+        }
+      }
     }
     setLocalDescription(description, ...rest) {
       const result = super.setLocalDescription(description, ...rest);
@@ -158,6 +189,25 @@ function pageHook(relay) {
   }
   window.RTCPeerConnection = Hooked;
   window.webkitRTCPeerConnection = Hooked;
+
+  // --codecs through the HPB: an offer sent to the signaling server (a publisher's) asks for the codecs, as Talk's
+  // clients could with the server's offer-codecs feature.
+  if (codecs.length) {
+    const originalSend = window.WebSocket.prototype.send;
+    window.WebSocket.prototype.send = function (data) {
+      if (typeof data === 'string' && data.includes('"offer"')) {
+        try {
+          const message = JSON.parse(data);
+          const inner = message.message && message.message.data;
+          if (message.type === 'message' && inner && inner.type === 'offer') {
+            inner.videocodec = codecs.join(',');
+            data = JSON.stringify(message);
+          }
+        } catch { /* not ours */ }
+      }
+      return originalSend.call(this, data);
+    };
+  }
 
   // Every message received on a data channel, counted by its type (the status channel's audioOn, speaking, ...).
   window.__vox.dataChannel = {};
@@ -287,12 +337,13 @@ function pageHook(relay) {
         stats.forEach((entry) => {
           if (entry.type === 'inbound-rtp') {
             summary.inbound.push({
+              codec: (byId.get(entry.codecId) || {}).mimeType || null,
               kind: entry.kind, packets: entry.packetsReceived || 0, bytes: entry.bytesReceived || 0,
               audioLevel: entry.audioLevel || 0, energy: entry.totalAudioEnergy || 0,
               framesDecoded: entry.framesDecoded || 0, width: entry.frameWidth || null, height: entry.frameHeight || null,
             });
           } else if (entry.type === 'outbound-rtp') {
-            summary.outbound.push({ kind: entry.kind, packets: entry.packetsSent || 0, bytes: entry.bytesSent || 0 });
+            summary.outbound.push({ kind: entry.kind, packets: entry.packetsSent || 0, bytes: entry.bytesSent || 0, codec: (byId.get(entry.codecId) || {}).mimeType || null });
           } else if (entry.type === 'transport' && entry.selectedCandidatePairId) {
             const pair = byId.get(entry.selectedCandidatePairId);
             const local = pair && byId.get(pair.localCandidateId);
@@ -340,8 +391,9 @@ async function summarise(page) {
   const analysed = await page.evaluate(() => window.__voxAnalyse());
   report.iceServers = await page.evaluate(() => window.__vox.iceServers);
   const audio = { received: false, packets: 0, bytes: 0, level: 0, recentLevel: 0, liveLevel: 0, energy: 0, frequencyHz: null };
-  const video = { received: false, packets: 0, bytes: 0, framesDecoded: 0, width: null, height: null };
-  const sent = { audio: false, video: false, audioPackets: 0, videoPackets: 0, audioBytes: 0, videoBytes: 0 };
+  const video = { received: false, packets: 0, bytes: 0, framesDecoded: 0, width: null, height: null, codecs: [] };
+  const sent = { audio: false, video: false, audioPackets: 0, videoPackets: 0, audioBytes: 0, videoBytes: 0, videoCodecs: [] };
+  const noteCodec = (list, entry) => { if (entry.codec && entry.packets > 0 && !list.includes(entry.codec)) list.push(entry.codec); };
   for (const connection of connections) {
     if (connection.sending.includes('audio')) sent.audio = true;
     if (connection.sending.includes('video')) sent.video = true;
@@ -353,12 +405,13 @@ async function summarise(page) {
         if (connection.connectionState === 'connected') audio.liveLevel = Math.max(audio.liveLevel, inbound.audioLevel);
       } else if (inbound.kind === 'video') {
         video.packets += inbound.packets; video.bytes += inbound.bytes; video.framesDecoded += inbound.framesDecoded;
+        noteCodec(video.codecs, inbound);
         if (inbound.width) { video.width = inbound.width; video.height = inbound.height; }
       }
     }
     for (const outbound of connection.outbound) {
       if (outbound.kind === 'audio') { sent.audioPackets += outbound.packets; sent.audioBytes += outbound.bytes; }
-      if (outbound.kind === 'video') { sent.videoPackets += outbound.packets; sent.videoBytes += outbound.bytes; }
+      if (outbound.kind === 'video') { sent.videoPackets += outbound.packets; sent.videoBytes += outbound.bytes; noteCodec(sent.videoCodecs, outbound); }
     }
   }
   const loudest = analysed.filter((entry) => entry.frequency).sort((one, other) => other.level - one.level)[0];
@@ -448,7 +501,7 @@ try {
   // Talk warns about a browser it does not know, and headless Chromium says it is HeadlessChrome.
   await page.setUserAgent((await browser.userAgent()).replace('HeadlessChrome', 'Chrome'));
   page.on('pageerror', (error) => report.errors.length < 20 && report.errors.push(`page: ${String(error.message).slice(0, 200)}`));
-  await page.evaluateOnNewDocument(pageHook, options.relay === 'any' ? 'any' : options.relay);
+  await page.evaluateOnNewDocument(pageHook, options.relay === 'any' ? 'any' : options.relay, options.codecs, report.signalingMode === 'external');
 
   report.state = 'logging-in';
   writeStatus();
