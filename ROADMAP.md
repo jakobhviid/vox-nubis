@@ -117,8 +117,9 @@ first stable release.
 - **Threads and older messages in the timeline:** a thread's summary sits on the left even under one's own first
   message; opening a thread in place shifts the view by about 30 pixels; a message gone to lands at the view's edge
   rather than its middle; a run around an older message is not kept in the cache, so reopening the conversation
-  shows the newest run alone. Not checked in
-  the VM: a thread renamed while open in place, and going to a message on a server without `chat-get-context`.
+  shows the newest run alone. The Threads list's reply count stays as it was until the list is opened again. Not
+  checked in the VM: a thread renamed while open in place, and going to a message on a server without
+  `chat-get-context`.
 - **Message menu and polls:** Open With… needs the OpenURI portal; where it does not run (the lab VM's
   xdg-desktop-portal fails to start by itself) nothing opens and nothing says why. A poll's card in the timeline
   still says it is open to vote after the poll has ended. The scheduled message's time picker and the lobby's are
@@ -132,7 +133,8 @@ first stable release.
   the first archive's toast plain), nor with Orca on the Archived page.
 - **Header and details:** a conversation's picture changed from the details panel was not checked in the VM (it
   takes the same path as the name, which was). Read-only set from another client was seen not to hide the
-  composer at once (seen once in the VM, not looked into).
+  composer at once (seen once in the VM, not looked into). The details panel's dropdowns were seen showing "…" as
+  their value.
 - **Calls:** not checked in the VM: the toast after hanging up offline (with or without the HPB), a hand raised in
   the moment before the join completes (a peer joining later is told), the speaker view chosen by itself at seven
   people or for a shared screen (it was checked switched by hand, with four), and a shared screen's tile going when
