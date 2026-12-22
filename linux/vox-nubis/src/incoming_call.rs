@@ -23,6 +23,17 @@ pub fn focused_window(window: &Window) -> Option<gtk::Window> {
     app.windows().into_iter().find(|candidate| candidate.is_active())
 }
 
+/// The width below which the dialog's buttons stack, as the conversation's header narrows.
+const NARROW: i32 = 450;
+
+/// The dialog's buttons side by side (Dismiss, Join with Video, Join) or one above the other (Join on top).
+fn stack_buttons(buttons: &gtk::Box, join: &gtk::Button, dismiss: &gtk::Button, vertical: bool) {
+    let (first, last) = if vertical { (join, dismiss) } else { (dismiss, join) };
+    buttons.set_orientation(if vertical { gtk::Orientation::Vertical } else { gtk::Orientation::Horizontal });
+    buttons.reorder_child_after(first, None::<&gtk::Widget>);
+    buttons.reorder_child_after(last, buttons.last_child().as_ref());
+}
+
 /// Shows the dialog for `conversation`'s call over `parent`, while it rings. Nothing when another call's dialog
 /// shows already, or this call no longer rings.
 pub fn show(window: &Rc<Window>, conversation: &Conversation, parent: &gtk::Window) {
@@ -55,9 +66,33 @@ pub fn show(window: &Rc<Window>, conversation: &Conversation, parent: &gtk::Wind
     buttons.append(&video);
     buttons.append(&join);
     column.append(&buttons);
+    // On a phone's width the three do not fit side by side: one above the other, Join on top, as a narrow
+    // AdwAlertDialog stacks its responses. Set from the window's width before the dialog is first measured (a
+    // bottom sheet keeps the height it opened with), and by the breakpoint as the window changes.
+    stack_buttons(&buttons, &join, &dismiss, parent.width() > 0 && parent.width() <= NARROW);
+    let narrow = adw::Breakpoint::new(adw::BreakpointCondition::parse(&format!("max-width: {NARROW}sp")).expect("a valid condition"));
+    for vertical in [true, false] {
+        let stack = glib::clone!(
+            #[weak]
+            buttons,
+            #[weak]
+            join,
+            #[weak]
+            dismiss,
+            move |_: &adw::Breakpoint| stack_buttons(&buttons, &join, &dismiss, vertical)
+        );
+        if vertical {
+            narrow.connect_apply(stack);
+        } else {
+            narrow.connect_unapply(stack);
+        }
+    }
+    dialog.add_breakpoint(narrow);
     let view = adw::ToolbarView::new();
     view.add_top_bar(&adw::HeaderBar::builder().show_title(false).build());
-    view.set_content(Some(&column));
+    // A bottom sheet on a short window scrolls rather than cutting off the buttons.
+    let scrolled = gtk::ScrolledWindow::builder().hscrollbar_policy(gtk::PolicyType::Never).propagate_natural_height(true).child(&column).build();
+    view.set_content(Some(&scrolled));
     dialog.set_child(Some(&view));
     dialog.set_focus(Some(&dismiss));
 

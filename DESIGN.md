@@ -355,7 +355,8 @@ one-to-one, "Call in Design review" with "Bob started a call." in a group, with 
 Vox Nubis has the focus, where GNOME shows no banner, a dialog over the focused window says it too: an `AdwDialog`
 with the caller's picture (96 px), "Bob is calling" (or "Bob started a call" and the conversation's name under it),
 and three pill buttons, Dismiss, Join with Video and a suggested Join. Dismiss has the focus rather than Join, so a
-key typed for the composer never joins a call. It lasts as long as the ring.
+key typed for the composer never joins a call. Below 450 points wide they stack, Join on top. It lasts as long as the
+ring.
 
 ### Sign-in and preferences
 
