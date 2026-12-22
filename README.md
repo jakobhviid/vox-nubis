@@ -49,8 +49,16 @@ tarball, `vox-nubis-x86_64.tar.gz`, is on [its release](../../releases) with its
 Homebrew: unpack it anywhere and run `vox-nubis/bin/vox-nubis`. On an older system Vox Nubis says what it needs when
 it starts.
 
-**The Flatpak,** which runs on older systems too, is built from source and not released yet:
-[WORKFLOWS.md](WORKFLOWS.md), "The Flatpak".
+**The Flatpak** runs on older systems too, on any x86_64 Linux with Flatpak. Each release after 0.1.0-beta.5 has
+it, `vox-nubis-x86_64.flatpak`, beside the tarball; install it with GNOME's runtime from Flathub, and run it from the
+app grid:
+
+```sh
+flatpak install --user ./vox-nubis-x86_64.flatpak
+```
+
+A newer release installs from its own file the same way. To build it yourself: [WORKFLOWS.md](WORKFLOWS.md), "The
+Flatpak".
 
 **The Mac** comes later, through the same Homebrew casks ([ROADMAP.md](ROADMAP.md), M3).
 

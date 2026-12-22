@@ -421,8 +421,11 @@ Built: Verso's release tooling for Linux (ARCHITECTURE.md, "Packaging" and "Rele
 stages, the release tarball with the launcher and the app icons, the release workflow on a tag, the `release` skill,
 and the casks in the tap, `vox-nubis@beta` and `vox-nubis` (disabled until a stable release), which the workflow
 moves with the tap's deploy key. The beta channel is live since 2026-12-18 (`brew install
-jakobhviid/tap/vox-nubis@beta`). And the Flatpak (ARCHITECTURE.md, "Vox Nubis as a Flatpak"), our own build for
-testing, checked in the GNOME VM.
+jakobhviid/tap/vox-nubis@beta`). And the Flatpak (ARCHITECTURE.md, "Vox Nubis as a Flatpak"): a bundle the release
+workflow builds in Flatpak's own image and attaches to each release beside the tarball, held to the tarball by the
+`layout` stage, with `<releases>` written at release time and three screenshots from the lab (`docs/screenshots/`).
+Built and installed from the file the way the workflow builds it, in the GNOME VM (Fedora 44) and on Ubuntu 24.04
+(glibc 2.39, GNOME 46), signed in with a lab user; a newer bundle installs over it.
 
 The tarball needs glibc 2.43 and GNOME 49's libraries (Fedora 44, Ubuntu 26.04, rolling distributions). Older systems
 are served by the Flatpak alone: no build against an older base, and no rpm or deb packages.
@@ -432,9 +435,15 @@ Still open:
   `ci/release.sh stable`, which takes the stable cask out of `disable!`.
 - **Each beta in the GNOME VM before its tag** (`ci/release.sh internal --vm`), which the first betas skipped.
 - **The tarball on Ubuntu 26.04 and Arch,** which it claims and has not been run on.
-- **The Flatpak released,** the only way onto older systems: built in the release workflow and attached to each
-  release; `<releases>` and screenshots in the AppStream metadata; and the manifest for Flathub, which Flathub's
-  rules want the maintainer to write.
+- **The Flatpak's first run in the release workflow,** at the next beta's tag: the action in its container on
+  GitHub's runner, the artifact handed from the `linux` job, the upload to the draft and `publish`'s check of it. Run
+  by hand in the same image only.
+- **The screenshots' addresses** point at `main`, which has them only from the next stable release. Until then the
+  metadata's screenshots do not load, and `flatpak-builder-lint` reports them.
+- **Caches across tags:** a tag's run restores only caches saved on `main`, and the release workflow saves none there,
+  so the Flatpak's job (and the `linux` job's cargo cache) builds from nothing on each tag.
+- **The manifest for Flathub,** which Flathub's rules want the maintainer to write. Flathub mirrors the screenshots
+  itself (`flatpak-builder-lint` reports them as not mirrored on our bundle).
 - **ARM Linux (aarch64):** a tarball and the casks' `arm` part, and the Flatpak for it.
 - **Translations** in `po/` (ARCHITECTURE.md, "Translations").
 

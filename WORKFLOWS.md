@@ -25,9 +25,11 @@ install -Dm644 linux/packaging/dev.hviid.VoxNubis.desktop ~/.local/share/applica
 
 ## The Flatpak
 
-`dev.hviid.VoxNubis` (ARCHITECTURE.md, "Vox Nubis as a Flatpak") is built from what git holds at HEAD, so commit
-first. On a host with podman or docker and without flatpak-builder (Silverblue), one script builds it in a Fedora
-44 container, the GNOME runtime and SDK included the first time (a few GB, kept in `~/.cache/vox-nubis-flatpak`):
+`dev.hviid.VoxNubis` (ARCHITECTURE.md, "Vox Nubis as a Flatpak") is on each release as `vox-nubis-x86_64.flatpak`,
+which `flatpak install --user ./vox-nubis-x86_64.flatpak` installs with GNOME's runtime from Flathub. A build of one's
+own is made from what git holds at HEAD, so commit first. On a host with podman or docker and without flatpak-builder
+(Silverblue), one script builds it in a Fedora 44 container, the GNOME runtime and SDK included the first time (a few
+GB, kept in `~/.cache/vox-nubis-flatpak`):
 
 ```sh
 linux/packaging/flatpak/build.sh /tmp/vox-flatpak      # gives /tmp/vox-flatpak/vox-nubis-x86_64.flatpak
@@ -36,10 +38,10 @@ linux/packaging/flatpak/build.sh /tmp/vox-flatpak      # gives /tmp/vox-flatpak/
 Where flatpak-builder is installed (Fedora: `sudo dnf install flatpak flatpak-builder`), the same by hand:
 
 ```sh
-linux/packaging/flatpak/source-archive.sh /tmp/vox-flatpak     # HEAD with its crates vendored
-cp linux/packaging/flatpak/dev.hviid.VoxNubis.yml /tmp/vox-flatpak/ && cd /tmp/vox-flatpak
+linux/packaging/flatpak/source-archive.sh /tmp/vox-flatpak     # HEAD with its crates vendored, and the manifest
+cd /tmp/vox-flatpak
 flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
-flatpak-builder --user --install-deps-from=flathub --force-clean --disable-cache --repo=repo build dev.hviid.VoxNubis.yml
+flatpak-builder --user --install-deps-from=flathub --force-clean --repo=repo build dev.hviid.VoxNubis.yml
 flatpak build-bundle repo vox-nubis-x86_64.flatpak dev.hviid.VoxNubis --runtime-repo=https://dl.flathub.org/repo/flathub.flatpakrepo
 ```
 

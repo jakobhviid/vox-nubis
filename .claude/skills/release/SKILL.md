@@ -1,6 +1,6 @@
 ---
 name: release
-description: Use to cut or check a release of Vox Nubis, or when the maintainer asks to "make a beta", "make a stable release" or "build the tarball" - the three stages (internal, untagged; the beta from develop; stable from main), each one command of ci/release.sh (internal, beta, stable) that ends in a line a step, what each checks and builds, the release workflow a tag starts, the Homebrew casks it moves, and the release's traps. AGENTS.md, "Versioning", has the rules; this is the procedure. Adapted from Verso's release skill.
+description: Use to cut or check a release of Vox Nubis, or when the maintainer asks to "make a beta", "make a stable release", "build the tarball" or "build the Flatpak" - the three stages (internal, untagged; the beta from develop; stable from main), each one command of ci/release.sh (internal, beta, stable) that ends in a line a step, what each checks and builds, the release workflow a tag starts (the tarball, the Flatpak, the AppStream `<releases>`), the Homebrew casks it moves, and the release's traps. AGENTS.md, "Versioning", has the rules; this is the procedure. Adapted from Verso's release skill.
 ---
 
 # Releasing Vox Nubis
@@ -35,26 +35,37 @@ made of what ships at the commit.
 it (`unshipped` in the script), checks it unless that commit passed already, pushes it to `main`, tags it (`tag VERSION
 COMMIT`; a release stopped after its tag goes on from it), and follows the workflow.
 
-The steps run alone too: `ci/release.sh` (the next version and its notes), `check [REF]`, `layout`, `tag [VERSION
-[COMMIT]]`, `build TAG`, `publish TAG`, `watch TAG` (`ci/release.sh --help`).
+The steps run alone too: `ci/release.sh` (the next version and its notes), `check [REF]`, `layout [BUNDLE]`, `tag
+[VERSION [COMMIT]]`, `build TAG`, `flatpak TAG [BUNDLE]`, `publish TAG`, `watch TAG` (`ci/release.sh --help`).
 
 ## The release workflow
 
 A pushed `v*` tag starts `.github/workflows/release.yml`:
-1. **`linux`**, in a `fedora:44` container: `ci/release.sh build TAG`, the tarball from a worktree of the tag
-   (`linux/packaging/vox-nubis-tarball.sh`, built as the tag's version), `SHA256SUMS`, and the draft release with both,
-   titled "Vox Nubis VERSION (Linux)", its notes since the last stable release (none for the first beta: it points to
-   the README's Status), a pre-release for a beta.
-2. **`publish`**: `ci/release.sh publish TAG`, which publishes the draft (a beta as a pre-release and never Latest, a
+1. **`linux`**, in a `fedora:44` container: `ci/release.sh build TAG`, which writes the release's `<releases>` into the
+   AppStream metadata of a worktree of the tag (`linux/packaging/metainfo-releases.py`), then builds the tarball from
+   it (`linux/packaging/vox-nubis-tarball.sh`, built as the tag's version), `SHA256SUMS`, and the draft release with
+   both, titled "Vox Nubis VERSION (Linux)", its notes since the last stable release (none for the first beta: it
+   points to the README's Status), a pre-release for a beta; and the Flatpak's source from the same worktree into
+   `target/dist/TAG/flatpak/` (the archive with the crates and that metadata, and the manifest with the archive's
+   sha256), which the job uploads with the tarball as the run's artifact `flatpak-source`.
+2. **`flatpak`**, in the image of `flatpak/flatpak-github-actions` (pinned by digest, GNOME 51's runtime and SDK in
+   it): the action (pinned by commit) builds the bundle from that source, `vox-nubis-x86_64.flatpak` with Flathub as
+   its runtime's home, and keeps it as the run's artifact; then `ci/release.sh flatpak TAG vox-nubis-x86_64.flatpak`
+   holds its files to the tarball's (`layout-check.py --bundle`: the same files, each the same bytes but the window),
+   adds its line to `SHA256SUMS` and uploads both to the draft.
+3. **`publish`**: `ci/release.sh publish TAG`, which refuses a draft without the bundle or with a `SHA256SUMS` that
+   lacks either line, then publishes the draft (a beta as a pre-release and never Latest, a
    stable release as Latest) and moves the casks in `jakobhviid/homebrew-tap`: `vox-nubis@beta` for every release,
    `vox-nubis` too for a stable one, each commit named `vox-nubis@beta 0.1.0-beta.1` on the tap's `main`, the tap's
    README list made again with its `scripts/gen-readme.py`. It pushes with the `TAP_DEPLOY_KEY` secret; without it, a
    warning, and the casks stay.
 
 By hand, `gh workflow run release.yml -f tag=TAG` builds a tag again (delete its draft first), and `-f dry_run=true`
-builds and changes nothing. GitHub runs a workflow by hand, or finds it by its file, only once it is on the default
-branch (`main`): until the first stable release, run `build TAG` and `publish TAG` here instead, and `watch` looks the
-run up by the workflow's name.
+builds and changes nothing, the bundle kept as the run's artifact. GitHub runs a workflow by hand, or finds it by its
+file, only once it is on the default branch (`main`): until the first stable release, run `build TAG`, `flatpak TAG`
+and `publish TAG` here instead, and `watch` looks the run up by the workflow's name. Here `flatpak TAG` builds the
+bundle itself, with `linux/packaging/flatpak/build.sh --from target/dist/TAG/flatpak` (podman, privileged; the
+runtime and SDK kept in `~/.cache/vox-nubis-flatpak`), and reads it with `ostree`, which Silverblue has.
 
 ## The pieces
 
@@ -62,11 +73,17 @@ run up by the workflow's name.
   2.43 and libadwaita 1.8 and then runs `libexec/vox-nubis`; libvpx in `libexec/lib/`; the desktop entry, the AppStream
   metadata and the icons in `share/`; the licenses in `share/doc/vox-nubis/`. The script checks every library is found
   and that `bin/vox-nubis --version` says the version it was built as.
+- **The Flatpak** (`vox-nubis-x86_64.flatpak`): a bundle of `linux/packaging/flatpak/dev.hviid.VoxNubis.yml`, the
+  GNOME 51 runtime's, which `flatpak install --user ./vox-nubis-x86_64.flatpak` fetches from Flathub, for systems the
+  tarball's glibc 2.43 does not reach. ARCHITECTURE.md, "Vox Nubis as a Flatpak".
+- **`<releases>`** in the AppStream metadata is never in git: `build` writes it into the worktree it builds from
+  (ARCHITECTURE.md, "Releases"). A beta's version there is `0.1.0~beta.2`, so it sorts before its release.
 - **`ci/release.sh layout`:** the tarball's files laid out in the toolbox with a stand-in for the window
   (`VOX_NUBIS_LAYOUT_ONLY`), held against the Flatpak manifest's `install` lines and the casks of the tap's clone beside
-  this checkout (`../homebrew-tap`, or `VOX_NUBIS_TAP_DIR`) by `linux/packaging/layout-check.py`, in seconds. A new file
-  needs its place in the manifest, or `TARBALL_ONLY` or `FLATPAK_ONLY` in the script, and in the casks where Homebrew
-  should move it.
+  this checkout (`../homebrew-tap`, or `VOX_NUBIS_TAP_DIR`) by `linux/packaging/layout-check.py`, in seconds, and the
+  AppStream metadata's screenshots to `docs/screenshots/`; `layout BUNDLE` holds a built bundle's files to them too. A
+  new file needs its place in the manifest, or `TARBALL_ONLY`, `FLATPAK_ONLY` or `BUNDLE_ONLY` in the script, and in
+  the casks where Homebrew should move it.
 - **The casks** (`Casks/vox-nubis@beta.rb`, `Casks/vox-nubis.rb` in the tap): an `on_linux` part with the version, the
   sha256 and the tarball's URL, which `publish` sets (`cask_at`). Until its first release a cask carries a placeholder
   sha256 with a `# Placeholder until` line above it, and the stable one a `disable!` with the two lines that say why;
@@ -76,7 +93,7 @@ run up by the workflow's name.
 
 | Channel | Internal | Beta | Stable |
 |---|---|---|---|
-| GitHub release (the tarball, `SHA256SUMS`) | | a pre-release, never Latest | Latest |
+| GitHub release (the tarball, the Flatpak, `SHA256SUMS`) | | a pre-release, never Latest | Latest |
 | Homebrew `jakobhviid/tap/vox-nubis@beta` | | the beta | the release |
 | Homebrew `jakobhviid/tap/vox-nubis` | | | the release |
 | The GNOME lab VM | the tarball, with `--vm` | | |
@@ -99,3 +116,13 @@ run up by the workflow's name.
   workflow.
 - **No `--version` on an older system:** the launcher answers first, with what the system lacks, and exits with 1.
 - **`/tmp` on the workstation fills:** `ci/release.sh` keeps its temporary files in `target/release-tmp` (`TMPDIR`).
+- **The Flatpak job's pins move together:** the image's tag (`gnome-51`) follows the manifest's `runtime-version`; a
+  new runtime means the image's new digest (`skopeo inspect
+  docker://ghcr.io/flathub-infra/flatpak-github-actions:gnome-NN`) and, where its inputs changed, the action's
+  commit.
+- **The workflow's caches reach a tag's run only from `main`:** GitHub gives a run the caches of its own ref and of
+  the default branch, and each tag is a ref of its own. A run by hand from `main` (`dry_run`) saves caches every tag
+  can take.
+- **A bundle that does not agree with its tarball** stops `flatpak` before anything is attached: a file one of them
+  lacks needs its place (the manifest, or `layout-check.py`'s lists), and a file that differs means the two were not
+  built from the same tree.

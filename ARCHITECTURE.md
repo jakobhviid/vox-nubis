@@ -1111,7 +1111,7 @@ the Flatpak portal, which every sandbox may reach.
 ### Packaging
 
 Vox Nubis installs from two channels, as Verso does: the release tarball, which Homebrew's casks install, and the
-Flatpak (below), which is built from source and not released yet.
+Flatpak (below), a bundle on each release beside the tarball.
 
 **The release tarball** (`linux/packaging/vox-nubis-tarball.sh`, built for x86_64 in Fedora 44: the toolbox, or the
 release workflow's container) is laid out as a prefix, `vox-nubis/`:
@@ -1128,7 +1128,14 @@ release workflow's container) is laid out as a prefix, `vox-nubis/`:
 
 The script checks that the window finds every library, takes the libvpx it carries, and says the version it was
 built as (`--version`, through the launcher). `ci/release.sh layout` holds its files to the Flatpak's manifest and the
-casks (`linux/packaging/layout-check.py`), so a file one of them lacks fails before a tag.
+casks (`linux/packaging/layout-check.py`), so a file one of them lacks fails before a tag; a release's Flatpak is
+held to its tarball again once built ("Releases").
+
+**The AppStream metadata** (`linux/packaging/dev.hviid.VoxNubis.metainfo.xml`) is one file for both. Its screenshots
+are pictures in `docs/screenshots/`, named by their raw URLs on the default branch, `main`, so a software centre
+shows the released ones; they are taken in the GNOME lab VM with lab users alone. Its `<releases>` is not in git: the
+release tooling writes it as it builds a release ("Releases"), so nobody keeps a list by hand and a build of one's own
+claims no release.
 
 **The window links the system's libraries: glibc 2.43, libadwaita 1.8, GTK 4.18 and GStreamer 1.24 or newer** (the
 `v1_8`, `v4_18` and `v1_24` features; glibc 2.43 because Fedora 44 links `log10f` at that version, which nnnoiseless
@@ -1166,8 +1173,9 @@ rather than fetch nothing.
 `dev.hviid.VoxNubis` in a Flatpak is the same program as every other build, with nothing left out on purpose: every
 part that reaches outside the window has a portal (AGENTS.md, "Keep a Flatpak possible"). The manifest is
 `linux/packaging/flatpak/dev.hviid.VoxNubis.yml`, built as WORKFLOWS.md, "The Flatpak" has it. It is the manifest for
-our own builds and testing; Flathub's rules (2026-11) want the maintainer to write the one submitted there, and
-forbid AI tools for it (ROADMAP.md, "First release").
+our own builds, for testing and for the bundle on each release (`vox-nubis-x86_64.flatpak`, "Releases"); Flathub's
+rules (2026-11) want the maintainer to write the one submitted there, and forbid AI tools for it (ROADMAP.md, "First
+release").
 
 - **The runtime is GNOME's** (`org.gnome.Platform` 51) with the `rust-stable` SDK extension: it has GTK 4.24,
   libadwaita 1.10, GStreamer with its PipeWire, PulseAudio, VP8 and VA-API plugins, libvpx 1.17 (which `libvpx-native-sys` has
@@ -1178,7 +1186,13 @@ forbid AI tools for it (ROADMAP.md, "First release").
   vendored (`cargo vendor`) and a `.cargo/config.toml` that points cargo at them, and the build runs `cargo build
   --offline --locked` without the network. `build.sh` does it in a Fedora container with flatpak-builder, for a host
   without it (Silverblue), as Verso's does. The archive carries the tree's version (`ci/version.sh`) as
-  `VOX_NUBIS_VERSION` in that config's `[env]`, as the archive's tree has no history to count it from.
+  `VOX_NUBIS_VERSION` in that config's `[env]`, as the archive's tree has no history to count it from. Beside the
+  archive it writes a copy of the manifest with the archive's sha256 under its path: flatpak-builder tells a local
+  archive by its checksum, not its path, so a cache kept between builds would otherwise take a new archive for the
+  one it built before.
+- **The bundle carries Flathub as its runtime's home** (`--runtime-repo`), so `flatpak install
+  ./vox-nubis-x86_64.flatpak` fetches GNOME's runtime by itself. Its origin is a remote without an address, so
+  `flatpak update` leaves it: the next release installs from its own bundle the same way, over it.
 - **One module of its own: freedesktop.org's sound theme,** its files alone. The runtime has no sound theme, and the
   sandbox sees none of the host's, so without it no message sound plays and no call rings (SPEC.md, "Sounds").
 - **Installed:** the program in `/app/bin`; the desktop entry and the AppStream metadata, both validated during the
@@ -1264,13 +1278,29 @@ adapted: `ci/release.sh`, whose procedure is the `release` skill.
   macOS and the chat's contract tests against the lab's Nextcloud on Erebus, from a clean worktree of the commit, and
   `tag` takes only a commit that passed; `layout` is the packaging check.
 - **Built and published on GitHub's runners, from the tag** (`.github/workflows/release.yml`): the tarball in a
-  `fedora:44` container (`ci/release.sh build`), the release made with it and its `SHA256SUMS`, published, and the
-  casks moved (`ci/release.sh publish`), pushed to the tap with a deploy key (the `TAP_DEPLOY_KEY` secret, as the
-  maintainer's other projects push there). The workstation runs the same two steps where the runners are away or the
-  key is not set. This is the other way round from Verso, whose workstation builds with the runners as its backup:
-  Verso's release is five Linux packages in three lanes from warm caches and the Mac's disk image, where Vox Nubis's
-  is one tarball, one optimised build a runner makes in minutes; and the maintainer tries the tarball in the GNOME VM
-  before the tag (`internal --vm`) rather than a draft after it.
+  `fedora:44` container (`ci/release.sh build`), the draft release made with it and its `SHA256SUMS`; the Flatpak
+  from the same tree in a second job, attached to the draft with its line added to `SHA256SUMS` (`ci/release.sh
+  flatpak`); then the release published and the casks moved (`ci/release.sh publish`, which refuses a draft without
+  the Flatpak), pushed to the tap with a deploy key (the `TAP_DEPLOY_KEY` secret, as the maintainer's other projects
+  push there). The workstation runs the same three steps where the runners are away or the key is not set. This is
+  the other way round from Verso, whose workstation builds with the runners as its backup: Verso's release is five
+  Linux packages in three lanes from warm caches and the Mac's disk image, where Vox Nubis's is a tarball and a
+  Flatpak, an optimised build each, which runners make in minutes; and the maintainer tries the tarball in the GNOME
+  VM before the tag (`internal --vm`) rather than a draft after it.
+- **One tree, one metadata, two packages.** `build` writes the release's `<releases>` into the AppStream metadata of
+  the tag's worktree before anything is built (`linux/packaging/metainfo-releases.py`): the release with its date and
+  its notes (`ci/release-notes.sh`, as the GitHub release has them), then the published releases before it, every
+  stable one and, for a beta, the earlier betas of its version, each with its date and a link to its release. A beta
+  is a `development` release, its version written `0.1.0~beta.2` so it sorts before its release, as AppStream compares
+  versions. The tarball is built from that worktree, and the Flatpak's source archive from it too
+  (`VOX_NUBIS_METAINFO`), as `git archive` alone would leave the list out. Before the bundle is attached,
+  `layout-check.py --bundle` holds its files to the tarball's, each file both carry but the window the same byte for
+  byte, so the two of one release say the same.
+- **The Flatpak's job runs in Flatpak's own image with its own action** (`flatpak/flatpak-github-actions`, the action
+  pinned by its commit and the image by its digest): the image carries GNOME's runtime and SDK, so a run fetches only
+  the Rust extension, and the source archive comes from the tarball's job, which has cargo and its downloads. The
+  action keeps flatpak-builder's state in GitHub's cache, safe with the archive's checksum in the manifest. Not
+  chosen: `build.sh`'s Fedora container in the runner, which fetches the runtime and SDK (a few GB) on every run.
 - **The first release is 0.1.0:** before the first tag there is no version to count from, and `ci/release.sh` takes
   0.1.0, so the first tag is `v0.1.0-beta.1`. Cargo.toml stays at 0.0.0; a release's build takes the tag's version
   through `VOX_NUBIS_VERSION` (`vox_core::product::VERSION`).

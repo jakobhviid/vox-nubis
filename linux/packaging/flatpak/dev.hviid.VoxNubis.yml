@@ -1,12 +1,15 @@
 # Vox Nubis as a Flatpak (ARCHITECTURE.md, "Vox Nubis as a Flatpak"): the window, built offline from the crates
 # vendored into its source archive. Each permission's reason is in ARCHITECTURE.md.
 #
-# Beside this file, the source with its crates (`vox-nubis-source.tar.gz`), made from the repository's root by
+# It is built from a copy beside the source with its crates (`vox-nubis-source.tar.gz`), both made from the
+# repository's root by
 #   linux/packaging/flatpak/source-archive.sh OUT_DIR
-# then, with the cache off (flatpak-builder takes a changed local archive for the one it built before):
-#   flatpak-builder --force-clean --disable-cache --repo=repo build dev.hviid.VoxNubis.yml
+# which adds the archive's sha256 under its path in the copy (flatpak-builder's cache tells a local archive by its
+# checksum). Then, in OUT_DIR:
+#   flatpak-builder --force-clean --repo=repo build dev.hviid.VoxNubis.yml
 #   flatpak build-bundle repo vox-nubis-x86_64.flatpak dev.hviid.VoxNubis --runtime-repo=https://dl.flathub.org/repo/flathub.flatpakrepo
-# linux/packaging/flatpak/build.sh OUT_DIR does all of it in a container (WORKFLOWS.md, "The Flatpak").
+# linux/packaging/flatpak/build.sh OUT_DIR does all of it in a container (WORKFLOWS.md, "The Flatpak"); the release
+# workflow builds a release's with flatpak-builder's GitHub action (ARCHITECTURE.md, "Releases").
 app-id: dev.hviid.VoxNubis
 runtime: org.gnome.Platform
 runtime-version: '51'
