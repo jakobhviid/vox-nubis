@@ -202,9 +202,10 @@ the seeded conversations' histories are what the chat's contract tests assert. `
 
 Headless Chromium in Talk's own web client, in a container in the instance (on its network), joining a call with
 fake media: a sine tone as the microphone (`--use-file-for-fake-audio-capture`, `--tone`, default 440 Hz, or
-`--audio file.wav`) and Chromium's test pattern as the camera with `--video` (without it the camera is off). It logs in
-with the user's password, opens `/call/<token>`, presses Join call (or Start call) and the device check dialog's
-button, and counts as joined when the page shows Leave call and the call API lists the user.
+`--audio file.wav`), Chromium's test pattern as the camera with `--video` (without it the camera is off), and a
+canvas as the screen it shares. It logs in with the user's password, opens `/call/<token>`, presses Join call (or
+Start call) and the device check dialog's button, and counts as joined when the page shows Leave call and the call
+API lists the user. Its own API calls (the call's participants, every second) use the user's app password.
 
 ```sh
 P=lab/nextcloud-server/browser-peer.sh
@@ -216,6 +217,11 @@ $P --hpb stop --user alice                               # leaves, prints the fi
 $P --hpb --here join "$room" --user bob --relay tcp      # the peer on this host (podman), through the tunnel
 $P --hpb start "$room" --user bob --toggle-mute 6        # mutes and unmutes every 6 s (Talk's own button)
 $P --hpb start "$room" --user bob --video --codecs vp9,vp8   # publishes VP9 through the HPB
+$P --hpb start "$room" --user carol --share              # shares its screen once in the call
+$P --hpb share --user alice                              # a started peer shares its screen (Talk's own button)
+$P --hpb unshare --user alice                            # and stops (Talk's own button)
+$P --hpb users 16                                        # lab users peer01 to peer16, kept if they exist
+room=$($P --hpb room --with 16)                          # alice, bob, carol and peer01 to peer16
 ```
 
 `--codecs vp8,vp9,av1,h264` (any of them, in order) limits the page's video codecs: its connections' codec
@@ -223,6 +229,37 @@ preferences, and with the HPB the `videocodec` its publisher offer asks for (hoo
 only that connection limited so it still receives what others publish. Without it the page asks for nothing, as
 Talk's web client does on a real server, so every stream through Janus is VP8. Debian's Chromium encodes and decodes
 all four.
+
+**Screen sharing.** `getDisplayMedia` answers a canvas's stream, 1280x720 at 15 frames a second: a dark background,
+"carol's screen" in large letters, a clock (UTC, seconds) and a moving square, so a screenshot of a client receiving
+it shows whose screen it is. `share` and `unshare` write a command file in the peer's out directory, which its
+in-call loop reads every second; they print the document once `sharing` changed, and fail if it did not. Talk's
+button is "Enable screensharing", or "Screensharing options" while someone else shares (a click starts sharing
+there too); stopping is "Stop screensharing", a button or, while someone else shares, an entry in that menu. Talk's
+web client refuses to share on a page loaded over plain HTTP (`HTTPS_REQUIRED`, the toast "Screensharing requires
+the page to be loaded through HTTPS"), so the peer changes that one check of `window.location.protocol` in Talk's
+scripts as they load (the DevTools protocol's Fetch domain). Two peers share at once: through the HPB each screen is
+a stream of its own, and a third peer received both screens and a camera (`video.streams`: 1280x720 at 15, 640x360
+at 15, 960x540 at 20). While a screen is shared, Talk's page shows it large with the participant bar collapsed, so a
+1280x800 peer receives the screens and few or no cameras.
+
+**Many peers.** `users <N>` makes `peer01` to `peerNN` (display names Peer 01 ...) with `occ` in the app container,
+random passwords and an app password each (`getapppassword`), and keeps them in the instance's
+`/opt/nc/seed/state.env` (`NC_PEER01_PASSWORD`, `NC_PEER01_APP_PASSWORD`), where `--user peer01` finds them, and in
+`.env.hpb.peers.local` here (`.env.peers.local` without `--hpb`; git-ignored, mode 600: `NC_PEER01_USER`,
+`_PASSWORD`, `_APP_PASSWORD`), for a Rust peer. Re-running keeps existing users and passwords (16 new users take
+about 2 min, an existing set under a second). The snapshot has none of them: after `up.sh` restores it, run `users`
+again. `room --with N` adds `peer01` to `peerNN` to the new conversation beside bob and carol. Three options make a
+peer cheaper: `--window WxH` (default 1280x800; at 640x400 Talk shows the call without video tiles, so the peer
+decodes almost no video), `--camera WxH@FPS` (the camera's size and frame rate) and `--no-camera` (the page has no
+camera, so it captures and sends no video; Talk shows "Error while accessing camera"). The peer never loads Talk's
+virtual background model and pictures. What it showed on the HPB instance: a peer at 1280x800 takes about 1 GB and,
+with five cameras in the call, three quarters of a CPU, so the instance as built (4 CPUs, 6 GiB) carries five. 16
+peers in one call (`--window 640x400`; five with `--video --camera 640x360@15`, eleven with `--no-camera`) took 0.7
+to 0.8 GB each, 12.6 GB of the instance's memory in all, and every CPU of eight (load 40 to 58), with every peer in
+the call, seeing the 15 others and hearing them without gaps; a seventeenth at 1280x800 still joined. That needs
+the instance raised first, live: `$EREBUS_DIR/bin/incus config set --project lab ind-vox-nc-hpb-1 limits.cpu=8
+limits.memory=14GiB </dev/null`. Start them one by one and watch `free -m` in the instance; stop each when done.
 
 `--relay any|udp|tcp` forces TURN (`iceTransportPolicy: relay`; udp or tcp keeps only those TURN URLs). `--here` runs
 the same image on this host with podman (built on first use, about 2 min), so it reaches the lab the way a client here
@@ -241,8 +278,10 @@ The document (one line of JSON on stdout; progress on stderr; exit 1 unless it j
 | `peerConnections[]` | `connectionState`, `selectedPair` (`local` and `remote`: type, protocol, address; `relay over tcp` for TURN over TCP), `receives`, `sends` |
 | `audio` | `received` (packets and a level over 0.01), `packets`, `bytes`, `level` (0 to 1, the most ever), `recentLevel` (WebAudio's most over the last 3 s), `liveLevel` (getStats' level now, on connections still up), `energy`, `frequencyHz` (the strongest frequency of the remote audio, from WebAudio), `gaps` (each stretch of a second or more without an audio packet once audio came: `from`, `seconds`, `open` while it lasts; sampled every 250 ms) and `longestGapSeconds` |
 | `video` | `received` (5 frames a second or more over 3 s), `packets`, `bytes`, `framesDecoded`, `maxFramesPerSecond`, `width`, `height`, `codecs` (the MIME types received, `video/AV1`) |
-| `sent` | `audio` and `video` (a live, enabled track), packets and bytes, `videoCodecs` (the MIME types sent) |
+| `video.streams` | the video streams coming in now at 5 frames a second or more: `width`, `height`, `framesPerSecond` each |
+| `sent` | `audio`, `video` and `screen` (a live, enabled track), packets and bytes, `videoCodecs` (the MIME types sent) |
 | `muteToggles` | how often `--toggle-mute` pressed the button |
+| `screenShares`, `sharing` | how many screen shares the page started, and whether one is live |
 | `dataChannel` | `received`: every data channel message by `type` (the status channel's `audioOn`, `speaking`, ...) |
 | `timeline` | each connection's ICE state changes and negotiation, timed (`t`, seconds since the peer started): `local offer (ufrag X)`, `remote answer (ufrag Y)`, `ICE restart offer` (Talk's own restart), `ICE disconnected`, ...; a new ufrag on a connection is an ICE restart |
 | `remoteState` | per remote participant (by session id), what Talk's page shows, sampled every 200 ms: `now`, `seen` and `changes` of `muted` (the tile's "Muted" indicator), `speaking` (the name lit), `video` (the camera indicator) |

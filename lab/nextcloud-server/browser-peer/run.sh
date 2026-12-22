@@ -8,8 +8,17 @@
 #                                                         it is in the call (or failed), and fails unless in the call
 #   run.sh status [--user U]                              the document so far
 #   run.sh stop [--user U]                                leave, then print the final document
-#   run.sh room                                           a new group conversation of alice's, with bob and carol
+#   run.sh share|unshare [--user U]                       start or stop sharing the screen (a command file the
+#                                                         peer reads every second); prints the document once done,
+#                                                         and fails unless it is
+#   run.sh room [--with N]                                a new group conversation of alice's, with bob and carol
+#                                                         (and peer01 to peerNN with --with)
+#   run.sh users <N>                                      the lab users peer01 to peerNN (Peer 01 ...), each with a
+#                                                         random password and an app password, kept in the
+#                                                         instance's seed/state.env (existing ones are kept); prints
+#                                                         their env lines (in the instance only)
 #
+# A peer's own API calls take the user's app password from the state (NC_<USER>_APP_PASSWORD) when it has one.
 # Env: PEER_ENGINE (docker, or podman), PEER_ENV (an env file with NEXTCLOUD_URL and the passwords; default: the
 # instance's own state), PEER_OUT (documents, screenshots and media; default out/ beside this script).
 set -euo pipefail
@@ -32,28 +41,32 @@ token=
 case $command in join|start) token=${1:?usage: run.sh $command <token> [options]}; shift ;; esac
 user=bob
 rest=()
+with=0
 while [ $# -gt 0 ]; do
   case $1 in
     --user) user=$2; shift 2 ;;
+    --with) with=$2; shift 2 ;;
     *) rest+=("$1"); shift ;;
   esac
 done
 password_var=NC_${user^^}_PASSWORD
 password=${!password_var:-}
+app_password_var=NC_${user^^}_APP_PASSWORD
 name=vox-peer-$user
 engine_options=()
 [ "$ENGINE" = podman ] && engine_options+=(--security-opt label=disable)
 
 peer() {
   "$ENGINE" run "$@" "${engine_options[@]}" --network host --shm-size 1g -e PEER_PASSWORD="$password" \
+    -e PEER_APP_PASSWORD="${!app_password_var:-}" \
     -v "$DIR:/peer/app:ro" -v "$OUT:/peer/out" vox-lab-browser-peer --url "$URL" --user "$user" --token "$token" \
-    --status "/peer/out/$user.json" --screenshot "/peer/out/$user.png" "${rest[@]}"
+    --status "/peer/out/$user.json" --screenshot "/peer/out/$user.png" --commands "/peer/out/$user.command" "${rest[@]}"
 }
 state() { jq -r .state "$OUT/$user.json" 2>/dev/null || echo none; }
 fresh() {
   [ -n "$password" ] || { echo "no password for $user" >&2; exit 2; }
   "$ENGINE" rm -f "$name" >/dev/null 2>&1 || true
-  rm -f "$OUT/$user.json" "$OUT/$user.png"
+  rm -f "$OUT/$user.json" "$OUT/$user.png" "$OUT/$user.command"
 }
 
 case $command in
@@ -79,6 +92,20 @@ start)
 status)
   cat "$OUT/$user.json"; echo
   ;;
+share|unshare)
+  # The peer reads the command within a second; done once the document says it is (or is not) sharing.
+  [ "$(state)" = in-call ] || { echo "$user is not in a call" >&2; exit 1; }
+  want=$([ "$command" = share ] && echo true || echo false)
+  echo "$command" > "$OUT/$user.command"
+  deadline=$((SECONDS + 20))
+  until [ "$(jq -r .sharing "$OUT/$user.json" 2>/dev/null)" = "$want" ] && [ ! -e "$OUT/$user.command" ]; do
+    [ "$SECONDS" -lt "$deadline" ] || break
+    sleep 1
+  done
+  sleep 1
+  cat "$OUT/$user.json"; echo
+  [ "$(jq -r .sharing "$OUT/$user.json")" = "$want" ]
+  ;;
 stop)
   "$ENGINE" stop -t 30 "$name" >/dev/null 2>&1 || true
   "$ENGINE" rm -f "$name" >/dev/null 2>&1 || true
@@ -90,8 +117,53 @@ room)
       -X POST "$URL/ocs/v2.php/apps/spreed/api/v4/room$1" "${@:2}"
   }
   room=$(ocs "" -d roomType=2 --data-urlencode "roomName=Lab call $(date +%H:%M:%S)" | jq -r .ocs.data.token)
-  for member in bob carol; do ocs "/$room/participants" -d newParticipant="$member" -d source=users >/dev/null; done
+  members=(bob carol)
+  for ((n = 1; n <= with; n++)); do
+    member=$(printf 'peer%02d' "$n")
+    password_var=NC_${member^^}_PASSWORD
+    [ -n "${!password_var:-}" ] || { echo "no user $member: run users $with first" >&2; exit 1; }
+    members+=("$member")
+  done
+  for member in "${members[@]}"; do ocs "/$room/participants" -d newParticipant="$member" -d source=users >/dev/null; done
   echo "$room"
   ;;
-*) echo "usage: run.sh join|start <token> [--user U] [options] | status|stop [--user U] | room" >&2; exit 2 ;;
+users)
+  # peer01..peerNN (Peer 01 ..), random passwords and an app password each, kept in the instance's state.env; an
+  # existing user and its passwords are kept. Prints their env lines.
+  count=${rest[0]:?usage: run.sh users <N>}
+  [ -z "${PEER_ENV:-}" ] || { echo "users runs in the instance, not with --here" >&2; exit 2; }
+  S=/opt/nc/seed
+  occ() { (cd /opt/nc && docker compose exec -T "$@"); }
+  put() {
+    grep -v "^$1=" "$S/state.env" > "$S/state.tmp" || true
+    printf '%s=%s\n' "$1" "$2" >> "$S/state.tmp"
+    mv "$S/state.tmp" "$S/state.env"
+    printf -v "$1" '%s' "$2"
+  }
+  for ((n = 1; n <= count; n++)); do
+    member=$(printf 'peer%02d' "$n")
+    upper=${member^^}
+    password_var=NC_${upper}_PASSWORD app_var=NC_${upper}_APP_PASSWORD
+    if [ -z "${!password_var:-}" ]; then
+      password=$(head -c 300 /dev/urandom | tr -dc A-Za-z0-9 | cut -c1-24)
+      if occ -u www-data app php occ user:info "$member" >/dev/null 2>&1; then
+        occ -e OC_PASS="$password" -u www-data app php occ user:resetpassword --password-from-env "$member" >/dev/null
+      else
+        occ -e OC_PASS="$password" -u www-data app php occ user:add --password-from-env \
+          --display-name "Peer $(printf %02d "$n")" "$member" >/dev/null
+      fi
+      put "$password_var" "$password"
+      put "$app_var" ""
+    fi
+    if [ -z "${!app_var:-}" ]; then
+      app=$(curl -sS --fail-with-body -u "$member:${!password_var}" -H 'OCS-APIRequest: true' \
+        -H 'Accept: application/json' "$URL/ocs/v2.php/core/getapppassword" | jq -r .ocs.data.apppassword)
+      put "$app_var" "$app"
+    fi
+    printf 'NC_%s_USER=%s\nNC_%s_PASSWORD=%s\nNC_%s_APP_PASSWORD=%s\n' \
+      "$upper" "$member" "$upper" "${!password_var}" "$upper" "${!app_var}"
+  done
+  echo "users peer01 to $(printf 'peer%02d' "$count")" >&2
+  ;;
+*) echo "usage: run.sh join|start <token> [--user U] [options] | status|stop|share|unshare [--user U] | room [--with N] | users <N>" >&2; exit 2 ;;
 esac

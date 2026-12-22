@@ -1,25 +1,36 @@
 #!/usr/bin/env bash
 # A browser peer for call tests: headless Chromium in Talk's own web client, in a container in the lab instance (so it
 # reaches Nextcloud, the signaling server and coturn directly), joining a conversation's call with fake media: a sine
-# tone as the microphone and Chromium's test pattern as the camera. It prints one JSON document: whether it joined,
-# who else was in the call, and what it received (inbound-rtp audio and video from getStats, the remote audio's level
-# and strongest frequency from WebAudio, frames decoded) and sent.
+# tone as the microphone, Chromium's test pattern as the camera, and a canvas as the screen it shares. It prints one
+# JSON document: whether it joined, who else was in the call, and what it received (inbound-rtp audio and video from
+# getStats, the remote audio's level and strongest frequency from WebAudio, frames decoded) and sent.
 #
 #   lab/nextcloud-server/browser-peer.sh [--hpb] join <token> [--user bob] [--seconds 20] [--tone 440 | --audio x.wav]
-#                                        [--video] [--relay any|udp|tcp] [--toggle-mute N]
+#                                        [--video] [--relay any|udp|tcp] [--toggle-mute N] [--codecs vp9,vp8]
+#                                        [--share] [--window WxH] [--camera WxH@FPS | --no-camera]
 #   lab/nextcloud-server/browser-peer.sh [--hpb] start <token> [same options]   in the background, until stop; prints
 #                                        the document once it is in the call, and fails if it did not get there
 #   lab/nextcloud-server/browser-peer.sh [--hpb] status [--user bob]            the document so far
 #   lab/nextcloud-server/browser-peer.sh [--hpb] stop [--user bob]              leave the call, print the document
-#   lab/nextcloud-server/browser-peer.sh [--hpb] room                           a new group conversation (alice, with
-#                                        bob and carol), for a call test of its own; prints its token
+#   lab/nextcloud-server/browser-peer.sh [--hpb] share|unshare [--user bob]     a started peer starts or stops sharing
+#                                        its screen with Talk's own buttons; prints the document once it does
+#   lab/nextcloud-server/browser-peer.sh [--hpb] room [--with N]                a new group conversation (alice, with
+#                                        bob and carol, and peer01 to peerNN with --with), for a call test of its own;
+#                                        prints its token
+#   lab/nextcloud-server/browser-peer.sh [--hpb] users <N>                      the lab users peer01 to peerNN
+#                                        (display names Peer 01 ...) on the instance, with random passwords; keeps
+#                                        those that exist. Their passwords and app passwords go to the instance's
+#                                        state and to .env.peers.local here (.env.hpb.peers.local with --hpb)
 #   lab/nextcloud-server/browser-peer.sh [--hpb] --here <any of the above>      the peer on this host instead (podman,
 #                                        image built on first use), through the tunnel and TURN over TCP, as a client
 #                                        here connects; its documents and screenshots go to evidence/peer-<instance>/
+#                                        (not users)
 #
-# --user is a seeded user (alice, bob, carol; default bob): it logs in with that user's password. --seconds 0 with join
-# stays until interrupted. --relay forces TURN (udp or tcp: only TURN URLs of that transport). A screenshot of the end
-# is pulled to evidence/<user>.png (git-ignored). Env: NC_INSTANCE (instance.sh), EREBUS_DIR.
+# --user is a seeded user (alice, bob, carol; default bob) or a peerNN from users: it logs in with that user's
+# password. --seconds 0 with join stays until interrupted. --relay forces TURN (udp or tcp: only TURN URLs of that
+# transport). --share starts sharing the screen once in the call. --window, --camera and --no-camera make a peer
+# cheaper, for many in one call (peer.mjs). A screenshot of the end is pulled to evidence/<user>.png (git-ignored).
+# Env: NC_INSTANCE (instance.sh), EREBUS_DIR.
 set -euo pipefail
 
 EREBUS_DIR=${EREBUS_DIR:-$(cd "$(dirname "$0")/../../.." && pwd)/erebus}
@@ -32,7 +43,7 @@ lab_instance "$@"
 set -- "${ARGS[@]}"
 here=false
 if [ "${1:-}" = --here ]; then here=true; shift; fi
-[ $# -ge 1 ] || die "usage: $0 [--hpb] [--here] join|start <token> [options] | status|stop [--user U] | room"
+[ $# -ge 1 ] || die "usage: $0 [--hpb] [--here] join|start <token> [options] | status|stop|share|unshare [--user U] | room [--with N] | users <N>"
 
 arguments=()
 user=bob
@@ -67,6 +78,15 @@ in_ct mkdir -p /opt/nc/browser-peer/out/media
 [ -z "$audio" ] || inc file push --project "$P" "$audio" "$NAME/opt/nc/browser-peer/out/media/$(basename "$audio")" </dev/null
 
 status=0
+if [ "${arguments[0]}" = users ]; then
+  # The users' credentials, for a client on this host (a Rust peer): the instance's env file's name with .peers.
+  peers_env=${ENV_FILE%.local}.peers.local
+  lines=$(inc exec --project "$P" "$NAME" -- bash /opt/nc/browser-peer/run.sh "${arguments[@]}" </dev/null) || exit
+  (umask 077; printf '%s\n' "$lines" > "$peers_env.tmp")
+  mv "$peers_env.tmp" "$peers_env"
+  step "wrote $(basename "$peers_env")"
+  exit 0
+fi
 inc exec --project "$P" "$NAME" -- bash /opt/nc/browser-peer/run.sh "${arguments[@]}" </dev/null || status=$?
 case ${arguments[0]} in
   join|stop)

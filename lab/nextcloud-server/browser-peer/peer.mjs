@@ -4,9 +4,11 @@
 // the signaling server.
 //
 //   node peer.mjs --url URL --user USER --token TOKEN [--seconds N] [--tone HZ | --audio FILE] [--video]
-//                 [--relay any|udp|tcp] [--toggle-mute N] [--codecs vp9,vp8] [--status FILE] [--screenshot FILE]
+//                 [--relay any|udp|tcp] [--toggle-mute N] [--codecs vp9,vp8] [--share] [--window WxH]
+//                 [--camera WxH@FPS | --no-camera] [--commands FILE] [--status FILE] [--screenshot FILE]
 //
-// The password comes from PEER_PASSWORD. --seconds 0 stays until SIGTERM (at most --max-seconds, default 3600).
+// The password comes from PEER_PASSWORD (the login), and PEER_APP_PASSWORD (the API calls, when set). --seconds 0
+// stays until SIGTERM (at most --max-seconds, default 3600).
 // --relay forces the TURN server (iceTransportPolicy relay), and udp or tcp keeps only TURN URLs of that transport.
 // --toggle-mute N mutes and unmutes the microphone every N seconds (Talk's own button). Progress goes to stderr; with
 // --status the current document is also written to FILE every second. The document's timeline has each connection's
@@ -18,11 +20,22 @@
 // the signaling server takes it). With the HPB only the connection it publishes on (the one it offers) is limited, so
 // it still receives what the others publish. Without it the peer is Talk's web client as it is, which asks for none, so the HPB
 // gives VP8. video.codecs and sent.videoCodecs say which codecs were received and sent.
+//
+// Screen sharing: getDisplayMedia answers a canvas (1280x720, 15 frames a second) saying "<user>'s screen", with a
+// clock and a moving square. --share starts sharing once in the call, with Talk's own button; with --commands, the
+// in-call loop reads FILE every second and runs what it says (share or unshare), then deletes it. screenShares counts
+// the shares started, sharing says whether one is live, sent.screen whether it is sent, and video.streams lists the
+// video streams coming in at 5 frames a second or more.
+//
+// Many peers on one machine: --window sets the browser's size (default 1280x800; a small one shows Talk's call
+// without video tiles, so it decodes almost none), --camera gives the camera that size and frame rate, and
+// --no-camera hides the camera from the page, which then captures and sends no video (Talk shows "Error while
+// accessing camera").
 
 import fs from 'node:fs';
 import puppeteer from 'puppeteer-core';
 
-const options = { seconds: 20, maxSeconds: 3600, tone: 440, video: false, relay: '', toggleMute: 0, codecs: [] };
+const options = { seconds: 20, maxSeconds: 3600, tone: 440, video: false, relay: '', toggleMute: 0, codecs: [], share: false, window: [1280, 800], camera: null };
 const argv = process.argv.slice(2);
 for (let index = 0; index < argv.length; index++) {
   const flag = argv[index];
@@ -39,6 +52,11 @@ for (let index = 0; index < argv.length; index++) {
     case '--relay': options.relay = value(); break;
     case '--toggle-mute': options.toggleMute = Number(value()); break;
     case '--codecs': options.codecs = value().toLowerCase().split(',').filter(Boolean); break;
+    case '--share': options.share = true; break;
+    case '--window': options.window = value().split('x').map(Number); break;
+    case '--camera': options.camera = value().split(/[x@]/).map(Number); break;
+    case '--no-camera': options.camera = 'none'; break;
+    case '--commands': options.commands = value(); break;
     case '--status': options.status = value(); break;
     case '--screenshot': options.screenshot = value(); break;
     default: console.error(`unknown argument ${flag}`); process.exit(2);
@@ -51,6 +69,18 @@ if (!options.url || !options.user || !options.token || !password) {
 }
 if (options.codecs.some((codec) => !['vp8', 'vp9', 'av1', 'h264'].includes(codec))) {
   console.error('--codecs takes vp8, vp9, av1 and h264');
+  process.exit(2);
+}
+if (options.window.length !== 2 || options.window.some((size) => !(size > 0))) {
+  console.error('--window takes WIDTHxHEIGHT');
+  process.exit(2);
+}
+if (options.camera === 'none' && options.video) {
+  console.error('--no-camera and --video exclude each other');
+  process.exit(2);
+}
+if (Array.isArray(options.camera) && (options.camera.length !== 3 || options.camera.some((size) => !(size > 0)))) {
+  console.error('--camera takes WIDTHxHEIGHT@FPS');
   process.exit(2);
 }
 if (!['', 'any', 'udp', 'tcp'].includes(options.relay)) {
@@ -80,7 +110,9 @@ function toneFile(hertz) {
   return path;
 }
 
-const auth = 'Basic ' + Buffer.from(`${options.user}:${password}`).toString('base64');
+// The API calls (the call's participants, every second) take the app password when there is one: a login password is
+// hashed again on each request, which costs Nextcloud more than a call full of peers can spare.
+const auth = 'Basic ' + Buffer.from(`${options.user}:${process.env.PEER_APP_PASSWORD || password}`).toString('base64');
 async function ocs(path) {
   const response = await fetch(`${options.url}/ocs/v2.php${path}`, {
     headers: { 'OCS-APIRequest': 'true', Accept: 'application/json', Authorization: auth },
@@ -106,9 +138,11 @@ const report = {
   iceServers: [],
   peerConnections: [],
   audio: { received: false, packets: 0, bytes: 0, level: 0, recentLevel: 0, liveLevel: 0, energy: 0, frequencyHz: null },
-  video: { received: false, packets: 0, bytes: 0, framesDecoded: 0, maxFramesPerSecond: 0, width: null, height: null, codecs: [] },
-  sent: { audio: false, video: false, audioPackets: 0, videoPackets: 0, audioBytes: 0, videoBytes: 0, videoCodecs: [] },
+  video: { received: false, packets: 0, bytes: 0, framesDecoded: 0, maxFramesPerSecond: 0, width: null, height: null, codecs: [], streams: [] },
+  sent: { audio: false, video: false, screen: false, audioPackets: 0, videoPackets: 0, audioBytes: 0, videoBytes: 0, videoCodecs: [] },
   muteToggles: 0,
+  screenShares: 0,
+  sharing: false,
   dataChannel: { received: {} },
   remoteState: {},
   timeline: [],
@@ -121,11 +155,67 @@ function writeStatus() {
   }
 }
 
-// In the page, before Talk's scripts: keep every RTCPeerConnection, apply --relay and --codecs, and analyse remote
-// audio.
-function pageHook(relay, codecs, hpb) {
+// In the page, before Talk's scripts: a screen to share, the camera as --camera or --no-camera ask, keep every
+// RTCPeerConnection, apply --relay and --codecs, and analyse remote audio.
+function pageHook(relay, codecs, hpb, user, camera) {
   const Original = window.RTCPeerConnection;
-  window.__vox = { connections: [], iceServers: [], analysers: new Map(), context: null, events: [] };
+  window.__vox = { connections: [], iceServers: [], analysers: new Map(), context: null, events: [], screens: [], screenShares: 0 };
+
+  // A screen to share: headless Chromium has none, so getDisplayMedia answers a canvas's stream (1280x720, 15 frames
+  // a second) that says whose screen it is, with a clock and a moving square, so a picture of it is plain to see.
+  if (navigator.mediaDevices) {
+    navigator.mediaDevices.getDisplayMedia = async () => {
+      const canvas = document.createElement('canvas');
+      canvas.width = 1280; canvas.height = 720;
+      const context = canvas.getContext('2d');
+      const begun = Date.now();
+      const draw = () => {
+        const seconds = (Date.now() - begun) / 1000;
+        context.fillStyle = '#14213d';
+        context.fillRect(0, 0, 1280, 720);
+        context.fillStyle = '#fca311';
+        const x = 80 + (Math.sin(seconds) + 1) / 2 * 1040;
+        context.fillRect(x, 560, 80, 80);
+        context.fillStyle = '#ffffff';
+        context.textAlign = 'center';
+        context.textBaseline = 'middle';
+        context.font = 'bold 120px sans-serif';
+        context.fillText(`${user}'s screen`, 640, 250, 1200);
+        context.font = 'bold 72px monospace';
+        context.fillText(new Date().toISOString().slice(11, 19), 640, 430);
+      };
+      draw();
+      const stream = canvas.captureStream(15);
+      const timer = setInterval(draw, 1000 / 15);
+      const [track] = stream.getVideoTracks();
+      const stop = track.stop.bind(track);
+      track.stop = () => { clearInterval(timer); stop(); };
+      window.__vox.screens.push(track);
+      window.__vox.screenShares += 1;
+      window.__vox.events.push([Date.now(), 'screen shared']);
+      return stream;
+    };
+  }
+  // --camera: the camera at that size and frame rate, whatever Talk asks for. --no-camera: no camera at all, so the
+  // page captures and sends no video (a camera turned off still captures, and sends black frames).
+  if (camera && navigator.mediaDevices) {
+    const getUserMedia = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+    const enumerateDevices = navigator.mediaDevices.enumerateDevices.bind(navigator.mediaDevices);
+    if (camera === 'none') {
+      navigator.mediaDevices.enumerateDevices = async () => (await enumerateDevices()).filter((device) => device.kind !== 'videoinput');
+    }
+    navigator.mediaDevices.getUserMedia = (constraints = {}) => {
+      if (camera === 'none' && constraints.video) {
+        if (!constraints.audio) return Promise.reject(new DOMException('Requested device not found', 'NotFoundError'));
+        constraints = { ...constraints, video: false };
+      } else if (constraints.video) {
+        const [width, height, frameRate] = camera;
+        constraints = { ...constraints, video: { ...(typeof constraints.video === 'object' ? constraints.video : {}), width: { exact: width }, height: { exact: height }, frameRate: { exact: frameRate } } };
+      }
+      return getUserMedia(constraints);
+    };
+  }
+  window.__voxSharing = () => window.__vox.screens.some((track) => track.readyState === 'live');
   class Hooked extends Original {
     constructor(config = {}, ...rest) {
       config = { ...config };
@@ -328,7 +418,7 @@ function pageHook(relay, codecs, hpb) {
         inbound: [], outbound: [], pair: null,
         // What this peer sends now: a live, enabled track (a muted microphone or a camera turned off is disabled).
         sending: connection.getSenders().filter((sender) => sender.track && sender.track.readyState === 'live' && sender.track.enabled)
-          .map((sender) => sender.track.kind),
+          .map((sender) => (window.__vox.screens.includes(sender.track) ? 'screen' : sender.track.kind)),
       };
       try {
         const stats = await connection.getStats();
@@ -341,6 +431,7 @@ function pageHook(relay, codecs, hpb) {
               kind: entry.kind, packets: entry.packetsReceived || 0, bytes: entry.bytesReceived || 0,
               audioLevel: entry.audioLevel || 0, energy: entry.totalAudioEnergy || 0,
               framesDecoded: entry.framesDecoded || 0, width: entry.frameWidth || null, height: entry.frameHeight || null,
+              framesPerSecond: entry.framesPerSecond || 0,
             });
           } else if (entry.type === 'outbound-rtp') {
             summary.outbound.push({ kind: entry.kind, packets: entry.packetsSent || 0, bytes: entry.bytesSent || 0, codec: (byId.get(entry.codecId) || {}).mimeType || null });
@@ -367,10 +458,10 @@ function pageHook(relay, codecs, hpb) {
 }
 
 // The first visible button whose text is one of the given labels, clicked; whether one was.
-async function clickButton(page, labels, within = 'body') {
-  return page.evaluate((labels, within) => {
+async function clickButton(page, labels, within = 'body', menus = false) {
+  return page.evaluate((labels, within, menus) => {
     for (const root of document.querySelectorAll(within)) {
-      for (const button of root.querySelectorAll('button')) {
+      for (const button of root.querySelectorAll(menus ? 'button, [role="menuitem"]' : 'button')) {
         const text = (button.innerText || button.getAttribute('aria-label') || '').trim();
         if (labels.some((label) => text === label || text.startsWith(label)) && button.getClientRects().length > 0 && !button.disabled) {
           button.click();
@@ -379,10 +470,84 @@ async function clickButton(page, labels, within = 'body') {
       }
     }
     return null;
-  }, labels, within);
+  }, labels, within, menus);
 }
 
 const sleep = (milliseconds) => new Promise((resolve) => setTimeout(resolve, milliseconds));
+
+// Two changes to what Talk's web client loads, through the DevTools protocol's Fetch domain:
+// - It refuses to share a screen on a page loaded over plain HTTP (an error HTTPS_REQUIRED, before it asks the
+//   browser), and the lab has no HTTPS. Its scripts arrive with that one comparison of the page's protocol with
+//   "http:" made false.
+// - The virtual background's segmentation model (WebAssembly, loaded more than once) and its pictures never load: a
+//   peer has no use for them, and without them it needs less memory, which counts with many peers on one instance.
+const HTTP_CHECK = '"http:"===window.location.protocol';
+const BLOCKED = ['*/spreed/js/vision_wasm_internal*', '*.tflite*', '*/spreed/img/backgrounds/*'];
+async function interceptTalk(page) {
+  const session = await page.createCDPSession();
+  session.on('Fetch.requestPaused', async ({ requestId, responseStatusCode, responseHeaders }) => {
+    try {
+      if (responseStatusCode === undefined) {
+        await session.send('Fetch.failRequest', { requestId, errorReason: 'BlockedByClient' });
+        return;
+      }
+      if (responseStatusCode === 200) {
+        const { body, base64Encoded } = await session.send('Fetch.getResponseBody', { requestId });
+        const text = base64Encoded ? Buffer.from(body, 'base64').toString('utf8') : body;
+        if (text.includes(HTTP_CHECK)) {
+          // The body comes decoded: its length and encoding headers no longer hold.
+          const headers = (responseHeaders || []).filter(({ name }) => !/^content-(length|encoding)$/i.test(name));
+          await session.send('Fetch.fulfillRequest', {
+            requestId, responseCode: 200, responseHeaders: headers,
+            body: Buffer.from(text.replaceAll(HTTP_CHECK, 'false')).toString('base64'),
+          });
+          return;
+        }
+      }
+      await session.send('Fetch.continueRequest', { requestId });
+    } catch (error) {
+      report.errors.push(`intercepting Talk's files: ${error.message}`);
+      await session.send('Fetch.continueRequest', { requestId }).catch(() => {});
+    }
+  });
+  await session.send('Fetch.enable', {
+    patterns: [
+      ...BLOCKED.map((urlPattern) => ({ urlPattern, requestStage: 'Request' })),
+      { urlPattern: '*/spreed/js/*', resourceType: 'Script', requestStage: 'Response' },
+    ],
+  });
+}
+
+// The visible buttons' and menu items' labels, for an error that says what the page offered instead.
+async function labels(page) {
+  return page.evaluate(() => [...document.querySelectorAll('button, [role="menuitem"]')]
+    .filter((element) => element.getClientRects().length > 0)
+    .map((element) => (element.getAttribute('aria-label') || element.innerText || '').trim()).filter(Boolean));
+}
+
+// Talk's labels, step by step. Its screen share button is "Enable screensharing", or "Screensharing options" while
+// someone else shares (a click there starts sharing too); "Stop screensharing" is a button of its own or, while someone
+// else shares, an entry in that menu. A menu entry after the share button is for a browser that asks which screen.
+const SHARE_LABELS = [['Enable screensharing', 'Screensharing options'], ['Share whole screen', 'Share screen']];
+const UNSHARE_LABELS = [['Screensharing options', 'Stop screensharing'], ['Stop screensharing']];
+
+// Screen sharing with Talk's own controls, done once the page's screen track is live (or, to stop, ended).
+async function setSharing(page, on) {
+  if (await page.evaluate(() => window.__voxSharing()) === on) return true;
+  const steps = on ? SHARE_LABELS : UNSHARE_LABELS;
+  for (const step of steps) {
+    const clicked = await clickButton(page, step, 'body', true);
+    if (clicked) log(`clicked "${clicked}"`);
+    await sleep(500);
+    if (await page.evaluate(() => window.__voxSharing()) === on) return true;
+  }
+  for (let tries = 0; tries < 10; tries++) {
+    if (await page.evaluate(() => window.__voxSharing()) === on) return true;
+    await sleep(500);
+  }
+  report.errors.push(`${on ? 'share' : 'unshare'}: still ${on ? 'not ' : ''}sharing; the page offered: ${(await labels(page)).join(' | ')}`);
+  return false;
+}
 
 const frameHistory = [];
 let bestFrameRate = 0;
@@ -391,12 +556,13 @@ async function summarise(page) {
   const analysed = await page.evaluate(() => window.__voxAnalyse());
   report.iceServers = await page.evaluate(() => window.__vox.iceServers);
   const audio = { received: false, packets: 0, bytes: 0, level: 0, recentLevel: 0, liveLevel: 0, energy: 0, frequencyHz: null };
-  const video = { received: false, packets: 0, bytes: 0, framesDecoded: 0, width: null, height: null, codecs: [] };
-  const sent = { audio: false, video: false, audioPackets: 0, videoPackets: 0, audioBytes: 0, videoBytes: 0, videoCodecs: [] };
+  const video = { received: false, packets: 0, bytes: 0, framesDecoded: 0, width: null, height: null, codecs: [], streams: [] };
+  const sent = { audio: false, video: false, screen: false, audioPackets: 0, videoPackets: 0, audioBytes: 0, videoBytes: 0, videoCodecs: [] };
   const noteCodec = (list, entry) => { if (entry.codec && entry.packets > 0 && !list.includes(entry.codec)) list.push(entry.codec); };
   for (const connection of connections) {
     if (connection.sending.includes('audio')) sent.audio = true;
     if (connection.sending.includes('video')) sent.video = true;
+    if (connection.sending.includes('screen')) sent.screen = true;
     for (const inbound of connection.inbound) {
       if (inbound.kind === 'audio') {
         audio.packets += inbound.packets; audio.bytes += inbound.bytes; audio.energy += inbound.energy;
@@ -407,6 +573,10 @@ async function summarise(page) {
         video.packets += inbound.packets; video.bytes += inbound.bytes; video.framesDecoded += inbound.framesDecoded;
         noteCodec(video.codecs, inbound);
         if (inbound.width) { video.width = inbound.width; video.height = inbound.height; }
+        // The video streams coming in now, each at 5 frames a second or more (a camera turned off sends about one).
+        if (connection.connectionState === 'connected' && inbound.framesPerSecond >= 5) {
+          video.streams.push({ width: inbound.width, height: inbound.height, framesPerSecond: inbound.framesPerSecond });
+        }
       }
     }
     for (const outbound of connection.outbound) {
@@ -435,6 +605,7 @@ async function summarise(page) {
   report.audio = audio;
   report.video = video;
   report.sent = sent;
+  ({ screenShares: report.screenShares, sharing: report.sharing } = await page.evaluate(() => ({ screenShares: window.__vox.screenShares, sharing: window.__voxSharing() })));
   report.dataChannel = { received: await page.evaluate(() => window.__vox.dataChannel) };
   report.remoteState = await page.evaluate(() => window.__vox.remote);
   const since = (time) => Math.round((time - started) / 100) / 10;
@@ -489,19 +660,25 @@ try {
       '--no-sandbox',
       '--disable-dev-shm-usage',
       '--disable-gpu',
-      '--window-size=1280,800',
+      '--no-zygote',
+      '--in-process-gpu',
+      '--disable-features=AudioServiceOutOfProcess,SpareRendererForSitePerProcess',
+      '--renderer-process-limit=1',
+      `--window-size=${options.window.join(',')}`,
       '--use-fake-device-for-media-stream',
       '--use-fake-ui-for-media-stream',
       `--use-file-for-fake-audio-capture=${audioFile}`,
       '--autoplay-policy=no-user-gesture-required',
     ],
-    defaultViewport: { width: 1280, height: 800 },
+    defaultViewport: { width: options.window[0], height: options.window[1] },
   });
-  const page = await browser.newPage();
+  // The tab the browser opened with, rather than a second one beside it.
+  const [page] = await browser.pages();
   // Talk warns about a browser it does not know, and headless Chromium says it is HeadlessChrome.
   await page.setUserAgent((await browser.userAgent()).replace('HeadlessChrome', 'Chrome'));
   page.on('pageerror', (error) => report.errors.length < 20 && report.errors.push(`page: ${String(error.message).slice(0, 200)}`));
-  await page.evaluateOnNewDocument(pageHook, options.relay === 'any' ? 'any' : options.relay, options.codecs, report.signalingMode === 'external');
+  await interceptTalk(page);
+  await page.evaluateOnNewDocument(pageHook, options.relay === 'any' ? 'any' : options.relay, options.codecs, report.signalingMode === 'external', options.user, options.camera);
 
   report.state = 'logging-in';
   writeStatus();
@@ -562,6 +739,7 @@ try {
   if (toggled) log(`clicked "${toggled}"`);
   await page.evaluate(() => window.__voxWatch());
   await page.evaluate(() => window.__voxGaps());
+  if (options.share) await setSharing(page, true);
 
   const inCall = Date.now();
   const limit = (options.seconds > 0 ? options.seconds : options.maxSeconds) * 1000;
@@ -573,7 +751,20 @@ try {
       const pressed = await clickButton(page, ['Mute audio', 'Unmute audio']);
       if (pressed) { report.muteToggles += 1; log(`clicked "${pressed}"`); }
     }
+    // A command from run.sh (share, unshare), one per file.
+    if (options.commands && fs.existsSync(options.commands)) {
+      const command = fs.readFileSync(options.commands, 'utf8').trim();
+      fs.rmSync(options.commands, { force: true });
+      log(`command: ${command}`);
+      if (command === 'share' || command === 'unshare') await setSharing(page, command === 'share');
+      else report.errors.push(`unknown command ${command}`);
+    }
     await summarise(page);
+    // The camera as asked once more, for a while: on a busy machine the devices can come after the join.
+    if (Date.now() - inCall < 30000 && report.sent.video !== options.video) {
+      const camera = await clickButton(page, [options.video ? 'Enable video (V)' : 'Disable video (V)']);
+      if (camera) log(`clicked "${camera}"`);
+    }
     await callPeers();
     report.inCallSeconds = Math.round((Date.now() - inCall) / 1000);
     writeStatus();
