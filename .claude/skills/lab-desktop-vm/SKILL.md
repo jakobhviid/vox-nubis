@@ -13,6 +13,11 @@ WirePlumber, the portals, GNOME Keyring and GTK 4 with libadwaita, the user `tes
 Vox Nubis's. The session is `session.sh [WxH]`, 1280x800 by default; input is `exp/input.sh`, synthetic clicks,
 keys, drags and touchpad scrolls by coordinates.
 
+**One VM per agent.** Vox Nubis is single-instance (a second launch activates the first), so two agents in one VM
+stop each other's checks. Agents working in parallel each take a VM of their own (`GNOME_VM=ind-vox-gnome-2
+lab/gnome-vm/up.sh`, then `session.sh` with the same `GNOME_VM`): it builds in about 140 s, and Erebus has room for
+several at 8 GiB each. Sharing one VM through a lock was tried and cost more in waiting and mistakes than a VM costs.
+
 ## The loop
 
 ```sh
