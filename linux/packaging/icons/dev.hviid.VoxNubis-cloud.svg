@@ -13,6 +13,10 @@
       <stop offset="0.5" stop-color="#0d5fd8"/>
       <stop offset="1" stop-color="#0a2fa0"/>
     </linearGradient>
+    <linearGradient id="wave" gradientUnits="userSpaceOnUse" x1="0" y1="43" x2="0" y2="77">
+      <stop offset="0" stop-color="#8fd6ff"/>
+      <stop offset="1" stop-color="#3aa0f5"/>
+    </linearGradient>
     <filter id="shadow" x="-20%" y="-20%" width="140%" height="140%">
       <feDropShadow dx="0" dy="1.5" stdDeviation="2" flood-color="#0b2a6e" flood-opacity="0.25"/>
     </filter>
