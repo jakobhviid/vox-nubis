@@ -87,6 +87,20 @@ impl ShrinkBin {
         bin
     }
 
+    /// `child` at its natural width (narrower where there is not room), aligned to `align` in what its parent gives
+    /// it, its height the child's own at that width.
+    ///
+    /// Aligning a widget whose height depends on its width (a box with wrapping text) to a side would lay it out at
+    /// another width than the one it was measured at: GTK gives a widget that is not `Fill` its natural width *for
+    /// the height it is allocated*, and a wrapping label given more height asks for less width. The bubble is then
+    /// narrower than measured, its text wraps into more lines, and it draws taller than its row, over the next one.
+    /// The bin's width never depends on a height, so the child is laid out at the width it was measured at.
+    pub fn aligned(child: &impl IsA<gtk::Widget>, align: gtk::Align) -> Self {
+        let bin = Self::new(child, 0, 0.0);
+        bin.set_halign(align);
+        bin
+    }
+
     /// A new shape for the child, once its picture is in.
     pub fn set_shape(&self, width: i32, aspect: f64) {
         self.imp().width.set(width);

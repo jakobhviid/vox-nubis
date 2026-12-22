@@ -735,7 +735,13 @@ Two crates, as Verso splits its own: `vox-linux` holds what Linux needs without 
   the longest run of rows both have in order stays, the rest is removed and inserted), so the items of the rows that
   stay are never rebuilt and keep the keyboard's focus, a screen reader's place and an open menu; replacing the whole
   model would rebuild every item on each new message. A row's state mark (sent, read) changes in place,
-  outside the row's fingerprint, so a read receipt rebuilds nothing.
+  outside the row's fingerprint, so a read receipt rebuilds nothing. Each row is as tall as its natural height at
+  the list's width (`vscroll-policy` natural), and nothing in a row whose height depends on its width (a bubble, a
+  wrapping line) is aligned to a side directly: it sits in a `ShrinkBin`, aligned in its place, whose width never
+  depends on a height. GTK gives a widget that is not `Fill` its natural width for the height it is allocated, and a
+  box's minimum height for a width counts on its children taking all that width, while a list view's rows get their
+  minimum height by default; either way a bubble was laid out narrower than it was measured, its text wrapped into
+  more lines, and it drew over the next row.
 - **A conversation's details live in a panel beside it** (`details.rs`, DESIGN.md, "The conversation details"):
   its participants, shared items and settings, in one `AdwNavigationView` inside an `AdwOverlaySplitView` that the
   conversation's view owns, so the view's actions (the picture viewer, a poll) and the conversation list's refresh

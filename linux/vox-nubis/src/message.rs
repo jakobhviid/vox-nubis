@@ -351,11 +351,11 @@ fn system_run_row(events: &[&Message]) -> gtk::Widget {
     let telling = events.iter().rev().find(|event| matches!(event.system_message.as_str(), "call_ended" | "call_ended_everyone" | "call_missed")).unwrap_or(&events[events.len() - 1]);
     let first = events[0].id;
     let column = gtk::Box::builder().orientation(gtk::Orientation::Vertical).margin_start(INSET).margin_end(INSET).margin_top(4).margin_bottom(4).build();
-    let line = gtk::Box::builder().spacing(6).halign(gtk::Align::Center).build();
+    let line = gtk::Box::builder().spacing(6).build();
     line.append(&gtk::Label::builder().label(format!("{}  ·  {}", system_text(telling), util::clock(telling.timestamp))).wrap(true).justify(gtk::Justification::Center).css_classes(["dim-label", "system-message"]).build());
     let more = gtk::ToggleButton::builder().label(format!("{} more", events.len() - 1)).css_classes(["flat", "system-more"]).valign(gtk::Align::Center).build();
     line.append(&more);
-    column.append(&line);
+    column.append(&ShrinkBin::aligned(&line, gtk::Align::Center));
     let all = gtk::Box::builder().orientation(gtk::Orientation::Vertical).build();
     for event in events {
         let row = system_row(event);
@@ -659,8 +659,9 @@ fn row_start(view: &Rc<ConversationView>, message: &Message, grouped: bool, own:
             row.append(&avatar);
         }
     }
-    let side = if own { gtk::Align::End } else { gtk::Align::Start };
-    let column = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(3).hexpand(true).halign(side).build();
+    // The column fills the row, and its lines keep to the author's side themselves (`bubble_line`): a box aligned
+    // to a side would be laid out at another width than it was measured at (`ShrinkBin::aligned`).
+    let column = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(3).hexpand(true).build();
     if !own && !grouped && !view.is_one_to_one() {
         column.append(&gtk::Label::builder().label(author_name(message)).xalign(0.0).ellipsize(gtk::pango::EllipsizeMode::End).css_classes(["message-author", "caption-heading"]).margin_start(12).build());
     }
@@ -755,8 +756,7 @@ fn emoji_name(emoji: &str) -> Option<&'static str> {
 fn message_row(view: &Rc<ConversationView>, message: &Message, grouped: bool, own: bool) -> gtk::Widget {
     // Bubbles: one's own on the right in a tint of the accent colour, everyone else's on the left under their avatar.
     let (row, column) = row_start(view, message, grouped, own);
-    let side = if own { gtk::Align::End } else { gtk::Align::Start };
-    let bubble = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(6).halign(side).css_classes(["bubble", if own { "own" } else { "other" }]).build();
+    let bubble = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(6).css_classes(["bubble", if own { "own" } else { "other" }]).build();
     bubble.set_overflow(gtk::Overflow::Hidden);
     if let Some(parent) = &message.parent {
         bubble.append(&quote(view, parent));
@@ -833,7 +833,7 @@ fn message_row(view: &Rc<ConversationView>, message: &Message, grouped: bool, ow
 /// A message's reactions as chips under its bubble, on its side, wrapping onto more lines where they do not fit;
 /// one's own highlighted, a click toggling it.
 fn reaction_chips(view: &Rc<ConversationView>, message: &Message, own: bool) -> gtk::Widget {
-    let reactions = adw::WrapBox::builder().child_spacing(4).line_spacing(4).halign(if own { gtk::Align::End } else { gtk::Align::Start }).build();
+    let reactions = adw::WrapBox::builder().child_spacing(4).line_spacing(4).build();
     if own {
         reactions.set_align(1.0);
     }
@@ -852,7 +852,7 @@ fn reaction_chips(view: &Rc<ConversationView>, message: &Message, own: bool) -> 
         ));
         reactions.append(&chip);
     }
-    reactions.upcast()
+    ShrinkBin::aligned(&reactions, if own { gtk::Align::End } else { gtk::Align::Start }).upcast()
 }
 
 /// A message of one to three emoji and nothing else (no reply, file or poll): its text, to show large.
@@ -878,8 +878,7 @@ fn picture_group_row(view: &Rc<ConversationView>, run: &[&Message], grouped: boo
     let first = run[0];
     let last = run[run.len() - 1];
     let (row, column) = row_start(view, first, grouped, own);
-    let side = if own { gtk::Align::End } else { gtk::Align::Start };
-    let bubble = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(6).halign(side).css_classes(["bubble", if own { "own" } else { "other" }, "media"]).build();
+    let bubble = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(6).css_classes(["bubble", if own { "own" } else { "other" }, "media"]).build();
     bubble.set_overflow(gtk::Overflow::Hidden);
     // Tiles share the bubble's width, so a narrow window makes them smaller rather than cut them off.
     let grid = gtk::Grid::builder().row_spacing(2).column_spacing(2).column_homogeneous(true).build();
@@ -946,7 +945,7 @@ fn picture_tile(view: &Rc<ConversationView>, message_id: i64, file: &FileRef, si
 
 fn poll_card(view: &Rc<ConversationView>, message: &Message, poll_id: i64) -> gtk::Widget {
     let name = message.message_parameters.values().find(|parameter| parameter.kind == "talk-poll").map(|parameter| parameter.name.clone()).unwrap_or_default();
-    let card = gtk::Box::builder().spacing(10).css_classes(["file-card"]).halign(gtk::Align::Start).build();
+    let card = gtk::Box::builder().spacing(10).css_classes(["file-card"]).build();
     card.append(&gtk::Label::new(Some("📊")));
     let text = gtk::Box::new(gtk::Orientation::Vertical, 2);
     text.append(&gtk::Label::builder().label(&name).xalign(0.0).wrap(true).css_classes(["heading"]).build());
@@ -960,7 +959,7 @@ fn poll_card(view: &Rc<ConversationView>, message: &Message, poll_id: i64) -> gt
     ));
     card.add_controller(click);
     card.set_cursor_from_name(Some("pointer"));
-    card.upcast()
+    ShrinkBin::aligned(&card, gtk::Align::Start).upcast()
 }
 
 /// A message's text to edit: mentions as `@id` (quoted when they hold a space or slash), files and objects by name,
@@ -1218,7 +1217,7 @@ fn pending_row(view: &Rc<ConversationView>, outgoing: &Outgoing) -> gtk::Widget 
             }
         }
     }
-    row.append(&bubble);
+    row.append(&ShrinkBin::aligned(&bubble, gtk::Align::Fill));
     let state = match &outgoing.state {
         OutgoingState::Failed { reason } => format!("Not sent: {reason}"),
         OutgoingState::Unconfirmed => "Not confirmed by the server yet".into(),
@@ -1568,9 +1567,8 @@ fn bubble_line(bubble: &gtk::Box, actions: &gtk::Box, own: bool) -> gtk::Box {
     let side = if own { gtk::Align::End } else { gtk::Align::Start };
     let line = gtk::Box::builder().spacing(4).halign(side).build();
     // Held so the line asks the bubble its width without a height (`ShrinkBin`): its text then wraps to the room
-    // there is, beside a card or a picture too.
-    let held = ShrinkBin::new(bubble, 0, 0.0);
-    held.set_halign(side);
+    // there is, beside a card or a picture too, and the bubble is laid out at the width it was measured at.
+    let held = ShrinkBin::aligned(bubble, side);
     if own {
         line.append(actions);
         line.append(&held);

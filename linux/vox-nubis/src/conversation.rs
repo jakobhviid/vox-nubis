@@ -713,7 +713,12 @@ impl ConversationView {
         enter.set_propagation_phase(gtk::PropagationPhase::Capture);
         self.timeline.add_controller(enter);
         self.timeline.set_model(Some(&gtk::NoSelection::new(Some(self.rows_model.clone()))));
-        let clamp = adw::ClampScrollable::builder().maximum_size(900).tightening_threshold(600).child(&self.timeline).build();
+        // Each row as tall as it likes to be at the list's width, not as short as it could be: a box's minimum height
+        // for a width counts on its children taking all the width there is, while a bubble aligned to its side is laid
+        // out at its natural width, where its text wraps into more lines than the minimum allowed for, and it would
+        // draw over the next row (`ShrinkBin::aligned`).
+        self.timeline.set_vscroll_policy(gtk::ScrollablePolicy::Natural);
+        let clamp = adw::ClampScrollable::builder().maximum_size(900).tightening_threshold(600).vscroll_policy(gtk::ScrollablePolicy::Natural).child(&self.timeline).build();
         self.scrolled.set_child(Some(&clamp));
         self.timeline.update_property(&[gtk::accessible::Property::Label("Messages")]);
         self.follow_style();
