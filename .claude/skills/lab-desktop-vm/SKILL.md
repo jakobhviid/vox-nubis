@@ -38,14 +38,13 @@ expand inside the VM.
 
 ## Putting Vox Nubis in
 
-Until packaging exists (ROADMAP.md, "First release"): build the release binary in the toolbox, push it, and run it.
-The VM has GTK 4 and libadwaita, so the binary alone runs.
+Build the release binary in the toolbox, then `deploy.sh` puts it in `/opt/vox-nubis` and gives tester the launcher
+entry (with its `Exec` pointing there) and the app icon, as an install would. GNOME needs the entry for the app's
+notifications and its name in the screen share dialog. The VM has GTK 4 and libadwaita, so the binary alone runs.
 
 ```sh
 toolbox run -c vox-nubis cargo build --release -p vox-nubis
-"$EREBUS_DIR/bin/incus" exec --project lab ind-vox-gnome-1 -- mkdir -p /opt/vox-nubis </dev/null
-"$EREBUS_DIR/bin/incus" file push --project lab target/release/vox-nubis \
-  ind-vox-gnome-1/opt/vox-nubis/vox-nubis --mode 0755 </dev/null
+GNOME_VM=ind-vox-gnome-1 lab/gnome-vm/deploy.sh        # or deploy.sh <binary>, from another target folder
 lab/gnome-vm/run-in-session.sh -d /opt/vox-nubis/vox-nubis
 ```
 
@@ -144,9 +143,9 @@ two connect over their host candidates, without TURN.
   another agent runs its build in `ind-vox-gnome-1`, check the Flatpak in a VM of its own (`GNOME_VM=ind-vox-gnome-flatpak
   lab/gnome-vm/up.sh`, then `session.sh` with the same `GNOME_VM`).
 - **Notifications:** GNOME drops a notification whose `desktop-entry` hint names an app it did not come from, and
-  shows no banner for the app that has focus; its message list (click the clock) shows what arrived. A build run
-  from a directory sends none at all until the session has `dev.hviid.VoxNubis.desktop` (in
-  `~tester/.local/share/applications`, owned by tester): GNOME looks the app up by its ID.
+  shows no banner for the app that has focus; its message list (click the clock) shows what arrived. A build sends
+  none at all until the session has `dev.hviid.VoxNubis.desktop` (in `~tester/.local/share/applications`, owned by
+  tester): GNOME looks the app up by its ID. `deploy.sh` puts it there.
 - **The top bar icon needs the AppIndicator extension,** which the VM lacks: `dnf -y install
   gnome-shell-extension-appindicator` as root, then in the session `gsettings set org.gnome.shell enabled-extensions
   "['appindicatorsupport@rgcjonas.gmail.com']"`, and `session.sh` again (the shell loads a newly installed

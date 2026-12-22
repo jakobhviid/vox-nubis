@@ -1,0 +1,33 @@
+#!/usr/bin/env bash
+# Put a Vox Nubis build in the VM as an installed app: the program in /opt/vox-nubis, and for tester the launcher
+# entry (its Exec pointing there) and the app icon. GNOME shows the app's notifications only when the session has its
+# entry, and names the app in its dialogs (the screen share's) from it. Does not start the app: run-in-session.sh does.
+#
+#   lab/gnome-vm/deploy.sh [binary]      default target/release/vox-nubis
+set -euo pipefail
+here=$(cd "$(dirname "$0")" && pwd)
+. "$here/common.sh"
+repo=$(cd "$here/../.." && pwd)
+binary=${1:-$repo/target/release/vox-nubis}
+[ -x "$binary" ] || die "no program at $binary (build it first: cargo build --release -p vox-nubis)"
+home=/home/$TESTER
+
+vm mkdir -p /opt/vox-nubis
+inc file push --project "$P" "$binary" "$VM/opt/vox-nubis/vox-nubis" --mode 0755 </dev/null
+step "program -> /opt/vox-nubis/vox-nubis"
+
+entry=$(mktemp)
+trap 'rm -f "$entry"' EXIT
+sed 's|^Exec=vox-nubis|Exec=/opt/vox-nubis/vox-nubis|' "$repo/linux/packaging/dev.hviid.VoxNubis.desktop" >"$entry"
+vm install -d -o "$TESTER" -g "$TESTER" "$home/.local" "$home/.local/share" "$home/.local/share/applications" \
+  "$home/.local/share/icons" "$home/.local/share/icons/hicolor" "$home/.local/share/icons/hicolor/scalable" \
+  "$home/.local/share/icons/hicolor/scalable/apps" "$home/.local/share/icons/hicolor/symbolic" \
+  "$home/.local/share/icons/hicolor/symbolic/apps"
+push() { inc file push --project "$P" "$1" "$VM$2" --uid 1001 --gid 1001 --mode 0644 </dev/null; }
+uid=$(vm id -u "$TESTER")
+[ "$uid" = 1001 ] || die "tester is uid $uid here, not 1001: fix push() in $0"
+push "$entry" "$home/.local/share/applications/dev.hviid.VoxNubis.desktop"
+push "$repo/linux/packaging/icons/dev.hviid.VoxNubis.svg" "$home/.local/share/icons/hicolor/scalable/apps/dev.hviid.VoxNubis.svg"
+push "$repo/linux/packaging/icons/dev.hviid.VoxNubis-symbolic.svg" \
+  "$home/.local/share/icons/hicolor/symbolic/apps/dev.hviid.VoxNubis-symbolic.svg"
+step "launcher entry and icons -> $home/.local/share"
