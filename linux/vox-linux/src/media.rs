@@ -68,15 +68,42 @@ fn monitor_devices(kind: DeviceKind) -> Result<Vec<gst::Device>, MediaError> {
     Ok(devices)
 }
 
-/// The devices of a kind, as the system lists them.
+/// The devices of a kind, as the system lists them. A speaker's monitor ("Monitor of ...") is a source too, which
+/// records what is played rather than a voice: it is not offered as a microphone, as GNOME's Settings offers none.
 pub fn devices(kind: DeviceKind) -> Vec<Device> {
-    monitor_devices(kind).unwrap_or_default().into_iter().map(|device| Device { name: device.display_name().to_string() }).collect()
+    monitor_devices(kind)
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|device| kind != DeviceKind::Microphone || !is_monitor(device))
+        .map(|device| Device { name: device.display_name().to_string() })
+        .collect()
+}
+
+fn is_monitor(device: &gst::Device) -> bool {
+    device.properties().is_some_and(|properties| properties.get::<String>("device.class").is_ok_and(|class| class == "monitor"))
 }
 
 /// A device's element by its name, or the system's default (`None`, or a name no longer there).
+///
+/// A microphone or speakers PipeWire lists are opened through the sound server by their node's name
+/// (`pulsesrc`/`pulsesink`), as the system's default is (`autoaudiosrc` takes the sound server too): two `pipewiresrc`
+/// in one process share one PipeWire connection, and one starting while the other negotiates deadlocks GStreamer's
+/// PipeWire plugin (seen with a chosen microphone and the camera, PipeWire 1.6), so `pipewiresrc` stays the
+/// camera's alone. A Flatpak reaches the sound server anyway (`--socket=pulseaudio`).
 fn device_element(kind: DeviceKind, name: Option<&str>) -> Option<gst::Element> {
     let name = name?;
     let device = monitor_devices(kind).ok()?.into_iter().find(|device| device.display_name() == name)?;
+    let node = device.properties().and_then(|properties| properties.get::<String>("node.name").ok());
+    let through_sound_server = match kind {
+        DeviceKind::Microphone => Some("pulsesrc"),
+        DeviceKind::Speakers => Some("pulsesink"),
+        DeviceKind::Camera => None,
+    };
+    if let (Some(node), Some(factory)) = (node, through_sound_server) {
+        if let Ok(element) = gst::ElementFactory::make(factory).property("device", &node).build() {
+            return Some(element);
+        }
+    }
     device.create_element(None).ok()
 }
 
