@@ -893,6 +893,9 @@ forbid AI tools for it (ROADMAP.md, "First release").
 - **Starting at login:** the Background portal writes the autostart entry (`autostart::set_sandboxed`).
 - **Screen sharing:** the ScreenCast portal hands over a PipeWire stream, as outside.
 - **The network's state:** GLib's network monitor has a portal.
+- **The clock format** (12 or 24 hours) through the Settings portal (`org.gnome.desktop.interface clock-format`,
+  read and followed by `util::follow_clock_format`), as the sandbox has no GSettings of the host's; outside it,
+  GSettings itself. GTK and libadwaita do not offer it.
 - **The app's files** are under `~/.var/app/dev.hviid.VoxNubis/` (`config`, `data`, `cache`), which Flatpak sets the
   XDG folders to, so a Flatpak and another build keep their accounts apart.
 

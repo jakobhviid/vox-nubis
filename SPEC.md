@@ -175,11 +175,14 @@ DESIGN.md, "The GNOME interface", has the look; this is the behaviour.
   its window closes. The internal signaling does not tell a call ended for everyone: there, a refresh of the list
   asked for after joining that shows no call in the conversation ends it (within 10 seconds). A join that fails says why in the window ("Could not join"), and the buttons offer Start or Join
   again.
-- **Preferences:** the account and Sign Out; notifications on or off; Run in Background (off by default: closing the
+- **Preferences:** the account and Sign Out (which asks first: it revokes the app password on the server and removes
+  the account's data on this computer); notifications on or off; Run in Background (off by default: closing the
   window then hides it, and notifications and calls keep coming until Quit); Noise Suppression, on by default, and
   which suppressor while it is on (RNNoise, or WebRTC's with echo cancellation); turned off, the microphone is sent
   as the system gives it (with the system's own processing, where it has any); the microphone, speakers and camera, by name, or the system's default
-  (a device that is gone falls back to the default).
+  (a device that is gone falls back to the default); read status and typing privacy, where the server has
+  `chat-read-status` and `typing-privacy`, each changing Talk's user setting (`read_status_privacy`,
+  `typing_privacy`) at once, put back with a toast if the server refuses.
 - **In a call,** each participant has a tile (their camera, or their avatar while their camera is off), lit while
   they speak (as they tell it), with a muted microphone while theirs is off; a screen share gets a tile of its own
   beside them. The header says "Recording" while the call is recorded ("Recording Soon" while it starts, "Recording
@@ -317,7 +320,9 @@ person has seen (`vox_core::timeline::ReadMarker`), and only forward:
 - Sending a message reads the whole conversation, as the timeline jumps to its foot.
 
 Talk puts the marker on the newest shown message at or before the one given, as hidden system messages (edits,
-reactions, deletions) do not count. The conversation list counts the conversation read once nothing is left unread.
+reactions, deletions) do not count. Each time the server takes a marker, the conversation list's count for the open conversation is what the timeline
+still has unread after it (messages from others), until the server's list has taken the marker or has messages the
+timeline has not.
 
 ### Pinned messages
 

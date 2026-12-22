@@ -277,3 +277,27 @@ button.call-hang-up:hover {
 button.call-hang-up:active {
   background-image: image(rgb(0 0 6 / 20%));
 }
+
+/* A one-to-one's status on its avatar, in the status colours the account's own status uses. */
+.status-dot {
+  min-width: 10px;
+  min-height: 10px;
+  border-radius: 999px;
+  box-shadow: 0 0 0 2px var(--window-bg-color);
+}
+
+.status-dot.online {
+  background-color: #2ec27e;
+}
+
+.status-dot.away {
+  background-color: #e5a50a;
+}
+
+.status-dot.busy {
+  background-color: #e66100;
+}
+
+.status-dot.dnd {
+  background-color: #e01b24;
+}

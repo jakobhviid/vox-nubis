@@ -1,4 +1,5 @@
-//! Preferences (DESIGN.md, "Sign-in and preferences"): the account, notifications and calls.
+//! Preferences (DESIGN.md, "Sign-in and preferences"): the account, notifications, sounds, messages, calls and
+//! privacy. It opens with the focus on the first setting, never on Sign Out, which asks first (`Window::sign_out`).
 
 use crate::window::Window;
 use adw::prelude::*;
@@ -20,7 +21,7 @@ pub fn show(window: &Rc<Window>) {
     let account = adw::PreferencesGroup::builder().title("Account").build();
     if let Some(session) = window.session() {
         let row = adw::ActionRow::builder().title(&session.account.display_name).subtitle(&session.account.server).build();
-        let sign_out = gtk::Button::builder().label("Sign Out").valign(gtk::Align::Center).css_classes(["destructive-action"]).action_name("app.sign-out").build();
+        let sign_out = gtk::Button::builder().label("Sign Out…").valign(gtk::Align::Center).css_classes(["destructive-action"]).action_name("app.sign-out").build();
         row.add_suffix(&sign_out);
         account.add(&row);
     }
@@ -200,7 +201,55 @@ pub fn show(window: &Rc<Window>) {
         calls.add(&row);
     }
     page.add(&calls);
+    if let Some(privacy) = privacy_group(window) {
+        page.add(&privacy);
+    }
 
     dialog.add(&page);
     dialog.present(Some(&window.window));
+    // The first setting has the focus, so Space or Enter right away changes nothing that cannot be undone.
+    dialog.set_focus(Some(&notify));
+}
+
+/// Privacy: the account's own Talk settings, the same on every device, each both ways as Talk has it (sharing one's
+/// read status, or typing, is also seeing the others').
+fn privacy_group(window: &Rc<Window>) -> Option<adw::PreferencesGroup> {
+    use vox_core::talk_api::settings::TalkSetting;
+    let talk = window.session()?.talk();
+    let group = adw::PreferencesGroup::builder().title("Privacy").build();
+    let mut any = false;
+    for (feature, title, subtitle, private, setting) in [
+        ("chat-read-status", "Share Read Status", "And see when others have read your messages", talk.chat.read_privacy_private, TalkSetting::ReadPrivacyPrivate as fn(bool) -> TalkSetting),
+        ("typing-privacy", "Share When You Are Typing", "And see when others are typing", talk.chat.typing_privacy_private, TalkSetting::TypingPrivacyPrivate),
+    ] {
+        if !talk.has(feature) {
+            continue;
+        }
+        any = true;
+        let row = adw::SwitchRow::builder().title(title).subtitle(subtitle).active(!private).build();
+        row.connect_active_notify(glib::clone!(
+            #[weak]
+            window,
+            move |row| {
+                let Some(session) = window.session() else { return };
+                let (client, shared) = (session.client.clone(), row.is_active());
+                crate::tasks::run(async move { client.set_talk_setting(setting(!shared)).await }, glib::clone!(
+                    #[weak]
+                    window,
+                    #[weak]
+                    row,
+                    move |result| {
+                        // The capabilities carry the setting: fetched again, so the app follows it.
+                        window.refresh_capabilities();
+                        if let Err(error) = result {
+                            window.toast(&format!("Cannot change this setting: {error}"));
+                            row.set_active(!shared);
+                        }
+                    }
+                ));
+            }
+        ));
+        group.add(&row);
+    }
+    any.then_some(group)
 }

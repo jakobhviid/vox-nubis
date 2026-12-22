@@ -62,6 +62,12 @@ const EMOJI_COLORS: [(&str, &str); 9] = [
 /// A change to make on the server, given the client and the conversation's token.
 type Work = std::pin::Pin<Box<dyn Future<Output = vox_core::talk_api::Result<()>> + Send>>;
 
+/// The longest description, in characters, that stays centred under the name: about two lines of the panel.
+const SHORT_DESCRIPTION: usize = 70;
+
+/// How many lines a long description shows until Show More.
+const DESCRIPTION_LINES: i32 = 4;
+
 /// How many of each kind the overview of shared items shows.
 const OVERVIEW_LIMIT: u32 = 7;
 /// How many items one page of a kind brings.
@@ -101,6 +107,10 @@ struct Rows {
     avatar: Option<adw::Avatar>,
     name: Option<gtk::Label>,
     description: Option<gtk::Label>,
+    /// Show More or Show Less under a long description, which is otherwise clamped to a few lines.
+    description_more: Option<gtk::Button>,
+    /// The description in full, which a clamped label does not show.
+    description_full: Rc<RefCell<String>>,
     notifications: Option<adw::ComboRow>,
     calls: Option<adw::SwitchRow>,
     participants: Option<adw::ActionRow>,
@@ -134,6 +144,8 @@ pub struct Details {
     rows: RefCell<Rows>,
     /// While the conversation's state is put into the rows, their handlers send nothing.
     filling: Cell<bool>,
+    /// The participants' avatars shown, with whose they are, loaded again when the style turns light or dark.
+    participant_avatars: RefCell<Vec<(glib::WeakRef<adw::Avatar>, String)>>,
 }
 
 thread_local! {
@@ -171,6 +183,7 @@ impl Details {
             shape: RefCell::new(None),
             rows: RefCell::new(Rows::default()),
             filling: Cell::new(false),
+            participant_avatars: RefCell::new(Vec::new()),
         });
         this.rebuild();
 
@@ -319,8 +332,22 @@ impl Details {
         }
         let name = gtk::Label::builder().wrap(true).justify(gtk::Justification::Center).css_classes(["title-2"]).build();
         about.append(&name);
-        let description = gtk::Label::builder().wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).justify(gtk::Justification::Center).css_classes(["dim-label"]).build();
+        let description = gtk::Label::builder().wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).css_classes(["dim-label"]).build();
         about.append(&description);
+        let full_description = Rc::new(RefCell::new(String::new()));
+        let more = gtk::Button::builder().label("Show More").halign(gtk::Align::Start).css_classes(["flat", "small"]).visible(false).build();
+        more.connect_clicked(glib::clone!(
+            #[weak]
+            description,
+            #[strong]
+            full_description,
+            move |button| {
+                let clamped = description.lines() > 0;
+                show_description(&description, &full_description.borrow(), !clamped);
+                button.set_label(if clamped { "Show Less" } else { "Show More" });
+            }
+        ));
+        about.append(&more);
         if shape.moderator && shape.is_group() {
             let edit = gtk::Button::builder().label("Edit…").halign(gtk::Align::Center).margin_top(6).css_classes(["pill", "small"]).build();
             edit.connect_clicked(glib::clone!(
@@ -336,6 +363,37 @@ impl Details {
         let about_group = adw::PreferencesGroup::new();
         about_group.add(&about);
         page.add(&about_group);
+
+        // What people open the panel for first, Participants and Shared Items, then Notifications.
+        let sections = adw::PreferencesGroup::new();
+        if shape.has_people() {
+            let participants = navigation_row("Participants", "system-users-symbolic");
+            participants.connect_activated(glib::clone!(
+                #[weak(rename_to = this)]
+                self,
+                move |_| this.show_participants()
+            ));
+            sections.add(&participants);
+            self.rows.borrow_mut().participants = Some(participants);
+        }
+        let shared = navigation_row("Shared Items", "folder-symbolic");
+        shared.connect_activated(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |_| this.show_shared_items()
+        ));
+        sections.add(&shared);
+        let settings = navigation_row("Settings", "preferences-system-symbolic");
+        settings.connect_activated(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |_| {
+                let page = this.settings_page();
+                this.navigation.push(&page);
+            }
+        ));
+        sections.add(&settings);
+        page.add(&sections);
 
         if shape.has_people() {
             let notifications = adw::PreferencesGroup::builder().title("Notifications").build();
@@ -391,41 +449,14 @@ impl Details {
             }
         }
 
-        let sections = adw::PreferencesGroup::new();
-        if shape.has_people() {
-            let participants = navigation_row("Participants", "system-users-symbolic");
-            participants.connect_activated(glib::clone!(
-                #[weak(rename_to = this)]
-                self,
-                move |_| this.show_participants()
-            ));
-            sections.add(&participants);
-            self.rows.borrow_mut().participants = Some(participants);
-        }
-        let shared = navigation_row("Shared Items", "folder-symbolic");
-        shared.connect_activated(glib::clone!(
-            #[weak(rename_to = this)]
-            self,
-            move |_| this.show_shared_items()
-        ));
-        sections.add(&shared);
-        let settings = navigation_row("Settings", "preferences-system-symbolic");
-        settings.connect_activated(glib::clone!(
-            #[weak(rename_to = this)]
-            self,
-            move |_| {
-                let page = this.settings_page();
-                this.navigation.push(&page);
-            }
-        ));
-        sections.add(&settings);
-        page.add(&sections);
 
         {
             let mut rows = self.rows.borrow_mut();
             rows.avatar = Some(avatar);
             rows.name = Some(name);
             rows.description = Some(description);
+            rows.description_more = Some(more);
+            rows.description_full = full_description;
         }
         // The first page has nowhere to go back to: in a narrow window, the header would otherwise offer the window's
         // own way back to the conversation list.
@@ -456,8 +487,19 @@ impl Details {
             name.set_label(&conversation.display_name);
         }
         if let Some(description) = &rows.description {
-            description.set_label(&conversation.description);
             description.set_visible(!conversation.description.is_empty());
+            // A line or two stays centred under the name; a longer description reads left-aligned, as a paragraph.
+            let short = conversation.description.lines().count() <= 1 && conversation.description.chars().count() <= SHORT_DESCRIPTION;
+            description.set_justify(if short { gtk::Justification::Center } else { gtk::Justification::Left });
+            description.set_xalign(if short { 0.5 } else { 0.0 });
+            description.set_halign(if short { gtk::Align::Center } else { gtk::Align::Fill });
+            // Long, it is clamped to a few lines, so Participants and Shared Items stay in view, with Show More.
+            *rows.description_full.borrow_mut() = conversation.description.clone();
+            show_description(description, &conversation.description, !short);
+            if let Some(more) = &rows.description_more {
+                more.set_visible(!short);
+                more.set_label("Show More");
+            }
         }
         if let Some(row) = &rows.notifications {
             let effective = conversation.notifications().effective(conversation.kind);
@@ -478,7 +520,7 @@ impl Details {
         if let Some(row) = &rows.lobby_time {
             row.set_visible(conversation.lobby_on());
             row.set_subtitle(&match conversation.lobby_opens_at() {
-                Some(at) => format!("Opens by itself on {}", date_and_time(at)),
+                Some(at) => format!("Opens by itself on {}", util::date_and_time(at)),
                 None => "None: a moderator turns the lobby off".to_string(),
             });
         }
@@ -532,11 +574,19 @@ impl Details {
             self,
             move |result| {
                 let Ok(participants) = result else { return };
-                if let Some(row) = &this.rows.borrow().participants {
-                    row.set_subtitle(&participant_count(&participants));
-                }
+                this.participants_known(&participants);
             }
         ));
+    }
+
+    /// The participants as just fetched: the Participants row's count, and the conversation header's.
+    fn participants_known(&self, participants: &[Participant]) {
+        if let Some(row) = &self.rows.borrow().participants {
+            row.set_subtitle(&vox_core::participants::summary(participants));
+        }
+        if let Some(view) = self.view.upgrade() {
+            view.participants_known(participants);
+        }
     }
 
     /// A switch for one of the account's own flags on the conversation (important, sensitive), sent as it is turned.
@@ -871,9 +921,7 @@ impl Details {
                 toolbar,
                 move |result| match result {
                     Ok((participants, bans)) => {
-                        if let Some(row) = &this.rows.borrow().participants {
-                            row.set_subtitle(&participant_count(&participants));
-                        }
+                        this.participants_known(&participants);
                         toolbar.set_content(Some(&this.participants_content(&toolbar, &participants, bans.as_deref())));
                     }
                     Err(error) => toolbar.set_content(Some(&adw::StatusPage::builder().icon_name("dialog-error-symbolic").title("Cannot Show the Participants").description(glib::markup_escape_text(&error.to_string())).build())),
@@ -950,23 +998,44 @@ impl Details {
         page
     }
 
+    /// A person's picture, as Talk draws it for the style (generated ones are light or dark).
+    fn load_user_avatar(&self, avatar: &adw::Avatar, user: &str) {
+        let (client, user) = (self.client(), user.to_string());
+        let dark = adw::StyleManager::default().is_dark();
+        tasks::run(async move { client.user_avatar(&user, 64, dark).await.ok() }, glib::clone!(
+            #[weak]
+            avatar,
+            move |bytes: Option<Vec<u8>>| {
+                if let Some(texture) = bytes.and_then(|bytes| util::texture(&bytes)) {
+                    avatar.set_custom_image(Some(&texture));
+                }
+            }
+        ));
+    }
+
+    /// The style turned light or dark: the pictures are loaded again in it (the window has dropped its own).
+    pub fn restyle(self: &Rc<Self>) {
+        self.fill();
+        let avatars: Vec<(adw::Avatar, String)> = {
+            let mut known = self.participant_avatars.borrow_mut();
+            known.retain(|(avatar, _)| avatar.upgrade().is_some());
+            known.iter().filter_map(|(avatar, user)| avatar.upgrade().map(|avatar| (avatar, user.clone()))).collect()
+        };
+        for (avatar, user) in avatars {
+            self.load_user_avatar(&avatar, &user);
+        }
+    }
+
     fn participant_row(self: &Rc<Self>, toolbar: &adw::ToolbarView, participant: &Participant, actions: vox_core::participants::Actions) -> adw::ActionRow {
         let row = adw::ActionRow::builder().title(glib::markup_escape_text(participant.name())).subtitle(glib::markup_escape_text(&participant_details(participant))).build();
         let avatar = adw::Avatar::new(32, Some(participant.name()), true);
         if participant.actor_type == "users" {
-            let (client, user) = (self.client(), participant.actor_id.clone());
-            let dark = adw::StyleManager::default().is_dark();
-            tasks::run(async move { client.user_avatar(&user, 64, dark).await.ok() }, glib::clone!(
-                #[weak]
-                avatar,
-                move |bytes: Option<Vec<u8>>| {
-                    if let Some(texture) = bytes.and_then(|bytes| util::texture(&bytes)) {
-                        avatar.set_custom_image(Some(&texture));
-                    }
-                }
-            ));
+            self.load_user_avatar(&avatar, &participant.actor_id);
+            self.participant_avatars.borrow_mut().push((avatar.downgrade(), participant.actor_id.clone()));
         }
-        row.add_prefix(&avatar);
+        let (avatar_overlay, dot) = util::avatar_with_status(&avatar);
+        util::show_status(&dot, participant.status.as_deref().filter(|_| !participant.is_collective()));
+        row.add_prefix(&avatar_overlay);
         if participant.in_call() {
             row.add_suffix(&gtk::Image::builder().icon_name("call-start-symbolic").tooltip_text("In the Call").build());
         }
@@ -1903,8 +1972,18 @@ fn draw_disc(area: &gtk::DrawingArea, cairo: &gtk::cairo::Context, width: i32, h
 }
 
 /// A date and time as people read them: "18 December 2026, 14:00".
-fn date_and_time(timestamp: i64) -> String {
-    glib::DateTime::from_unix_local(timestamp).and_then(|time| time.format("%e %B %Y, %H:%M")).map(|text| text.trim().to_string()).unwrap_or_default()
+/// The description in full, or clamped to a few lines: Pango limits lines per paragraph, so the clamped text is one
+/// paragraph.
+fn show_description(label: &gtk::Label, full: &str, clamped: bool) {
+    if clamped {
+        label.set_label(&full.split_whitespace().collect::<Vec<_>>().join(" "));
+        label.set_lines(DESCRIPTION_LINES);
+        label.set_ellipsize(gtk::pango::EllipsizeMode::End);
+    } else {
+        label.set_label(full);
+        label.set_lines(-1);
+        label.set_ellipsize(gtk::pango::EllipsizeMode::None);
+    }
 }
 
 fn navigation_row(title: &str, icon: &str) -> adw::ActionRow {
@@ -1935,11 +2014,6 @@ fn loading() -> gtk::Widget {
 }
 
 /// "5 people · 2 online".
-fn participant_count(participants: &[Participant]) -> String {
-    let people = if participants.len() == 1 { "1 person".to_string() } else { format!("{} people", participants.len()) };
-    format!("{people} · {} online", vox_core::participants::online_count(participants))
-}
-
 /// A participant's line under the name: role, status or status message, and whether they are in the call.
 fn participant_details(participant: &Participant) -> String {
     let mut details = Vec::new();

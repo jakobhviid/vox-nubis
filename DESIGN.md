@@ -56,6 +56,9 @@ conversations beside the open one, a call in a window of its own. Built with GTK
 Rust over the toolkit-free crates, as Verso's window is (Verso keeps its frame in Blueprint; Vox Nubis's frame is
 small enough to stay in Rust until it grows).
 
+Every time shown follows GNOME's clock format (`org.gnome.desktop.interface clock-format`, read through the Settings
+portal in the Flatpak): "14:05" or "2:05 PM", redrawn when it changes.
+
 ### The main window
 
 An `AdwNavigationSplitView`: the sidebar holds the conversations, the content the open one. With none open, the content
@@ -66,19 +69,29 @@ half-screen window), the split view collapses to one page at a time, with the ba
   as radio items) and New Conversation at its end, where GNOME's apps keep search and a view's options; the search bar, hidden until Search
   or Ctrl+K shows it (Escape hides it and clears the filter), which filters the list by name; the list itself, favourites first under a "Favorites" heading (and the rest under "Conversations"), each with a
   small star, then in the chosen order (`vox_core::conversations`). Each row: the
-  conversation's avatar (with the other person's status dot in a one-to-one), its name, the last message in one line
+  conversation's avatar (with the other person's status dot in a one-to-one), its name (bold while it has unread
+  messages), the last message in one line
   (`vox_core::conversations::last_message_preview`: "You: ..." for one's own, "Name: ..." in a group, people
-  named without the `@` in system messages, a telephone before a call's events), the time, and the unread count as a badge, accented when one was mentioned. Archived
+  named without the `@` in system messages, a telephone before a call's events), the time, and the unread count as a badge, accented when one was mentioned. One's own messages are never unread,
+  and the open conversation's count follows what its timeline has shown. A screen reader reads a row as one line
+  (name, time, last message, "4 unread messages, mentioned", "A call is on"). The list changes in place when the
+  server reports news: rows move and change without being rebuilt, so the selection, the keyboard's focus, the scroll
+  position and an open row menu stay. Archived
   conversations sit behind a row at the foot. A row's menu ("Menus", below): Mark as Read or Unread and Favorite
   (a check item); Notifications, a submenu of All Messages, Mentions Only and Off as radio items (the details panel's
   words), the current level chosen; Archive or Unarchive; Leave Conversation…, which asks first.
 - **The sidebar's foot** is the account, as Verso's: its picture, name, and status beneath (a dot in the status's
   colour, its name and message, as the server has them), with an arrow pointing up that says it opens a menu upward:
   who is signed in (name, `login@server`), Status with Set Status Message (an emoji and text of one's own, or
-  one of the server's suggestions, and when it clears), Preferences, Keyboard Shortcuts, About, and Sign Out. It has no
+  one of the server's suggestions, and when it clears), Preferences, Keyboard Shortcuts, About, and Sign Out… (which
+  asks first, below). It has no
   panel at rest and lights up under the pointer, as a row does.
-- **The conversation:** a header bar with the name and a subtitle (the topic, or the other person's status, or the
-  number of participants), the call buttons (Start Audio Call and Start Video Call; with a call on that this client
+- **The conversation:** a header bar with the name and a subtitle: in a one-to-one, the other person's status
+  ("Online", "Away", "Do not disturb"), their status message with its emoji and, when they are away or busy with a
+  message that clears, when they are back ("Back at 14:00", "Back tomorrow at 9:00"); in a group, "4 people · 1
+  online", from the participants the app already has (fetched when the conversation opens and again when someone
+  joins or leaves, or after five minutes while the window is active; no polling of its own). The description is in
+  the details panel. Then the call buttons (Start Audio Call and Start Video Call; with a call on that this client
   is not in, the audio one is the suggested Join Call; while joining or in the call, the audio one shows the call's
   window and a solid red Leave Call takes the video one's place), the
   details button (the sidebar icon, "Conversation Details", F9) and a menu in sections: Conversation Details and
@@ -86,7 +99,9 @@ half-screen window), the split view collapses to one page at a time, with the ba
   a check item (GNOME's menus show an on or off state as a check, rather than a label that changes, and its state
   follows the conversation wherever it is changed). Below it the breakout room bar, a slim bar for a pinned message (a pin, the author in bold
   and the text in one line; a click goes to the message, a small cross hides it), the timeline, and the composer;
-  beside it, the details panel (below).
+  beside it, the details panel (below). Narrower than 450 points (a phone at 360), Start Video Call (or Join Call
+  with Video) moves from the header into the top of the menu, so the name, the call button, the details button and
+  the menu all fit.
 - **The timeline:** a `GtkListView` (only the rows on screen are built), newest at the foot, older pages loading as
   it scrolls up (`ChatSession::load_older`). Messages are bubbles, as Talk's own phone apps, GNOME's Chatty and the
   Mac's Messages show them (Talk's web client lists everyone on the left instead): one's own on the right in a soft
@@ -188,17 +203,19 @@ width and the panel opens over it (Escape on its first page closes it; it closes
 a wide window, it stays open for the next conversation. The panel is an `AdwNavigationView`, so each section pushes
 a page with a back button.
 
-- **The first page:** the conversation's avatar, large, its name and description, centred, with Edit… under them
+- **The first page:** the conversation's avatar, large, its name and description, with Edit… under them
   for moderators of a group or public conversation (a page with the name, the description and Save: nothing
   editable takes the focus when the panel opens, the name is not selected when the page opens, and nothing changes
   until Save). For them the avatar has a round edit button at its foot, as Fractal's room avatar has, with Choose
   Image… (GNOME's file chooser; the picture's middle square is uploaded), Choose Emoji… (a page: a large preview that
   opens GTK's emoji chooser, the background's colours under it, GNOME's accent colours and the default, and Set) and
-  Remove Picture (while it has one); each changes the picture at once. Then Notifications (Messages: All Messages,
-  Mentions Only or Off; Calls, a switch; Important, notifying even on Do not disturb; Sensitive, hiding message
-  previews), and rows that push Participants (with "5 people · 2 online"), Shared Items and Settings.
+  Remove Picture (while it has one); each changes the picture at once. A short description (one line) is centred
+  under the name; a longer one is start-aligned, shown in four lines with Show More, which shows all of it (Show
+  Less folds it again). Then rows that push Participants (with "5 people · 2 online"), Shared Items and Settings,
+  and Notifications (Messages: All Messages, Mentions Only or Off; Calls, a switch; Important, notifying even on Do
+  not disturb; Sensitive, hiding message previews). The panel fits a phone's 360 points.
 - **Participants:** Add People at the top for moderators (a page with the people picker, below: each pick is added
-  at once and said in a toast; those already in are not offered), then everyone in `vox_core::participants`'s order: avatar, name, role, status or status message, "In
+  at once and said in a toast; those already in are not offered), then everyone in `vox_core::participants`'s order: avatar with a status dot, name, role, status or status message, "In
   the call" with a call icon. A moderator's menu on each row offers what Talk accepts: Make Moderator or Remove as
   Moderator, Permissions… (a page of switches, applied as turned, with Reset to Default), Send Invitation Again,
   Remove from Conversation and Ban… (an alert with a note for moderators). Banned people follow, with Unban.
@@ -333,9 +350,13 @@ the grid, one's own first.
   when it is not valid today, and the SHA-256 fingerprint in monospace, upper-case pairs, two lines of 16. Cancel is
   the default; Trust This Certificate has the default look, neither suggested nor destructive, as trusting is right
   exactly when the fingerprint matches.
-- **Preferences** (`AdwPreferencesDialog`): the account (signed in as, Sign Out), Trusted Certificates when there are
+- **Preferences** (`AdwPreferencesDialog`): the account (signed in as, Sign Out…), Trusted Certificates when there are
   any (host, subject, expiry and fingerprint, each with a trash button), Notifications (with Run in Background and
   Start at Login), Sounds (New Messages and Incoming Calls: Always, Unless Do Not Disturb, Never), Messages (Send
   Pictures Smaller, Look Up Link Previews Here), Calls (Noise Suppression, a switch, on by default, with Noise Suppressor below it, RNNoise or WebRTC's, greyed out
   while it is off; microphone, speakers and camera),
-  Privacy (read status, typing). A call's notification has Join and Dismiss.
+  Privacy (Share Read Status, Share When You Are Typing: Talk shares each both ways, so each says "and see when
+  others have read your messages" or "are typing"; shown when the server has them). It opens with the focus on its
+  first setting. Sign Out asks first in an `AdwAlertDialog` ("Sign Out?": the app password is revoked on the
+  server, and the messages, drafts and unsent messages kept on this computer are removed), Cancel the default and
+  Sign Out destructive. A call's notification has Join and Dismiss.

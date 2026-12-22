@@ -51,8 +51,8 @@ enum Update {
     Typing { session: String, typing: bool },
     Preview { id: i64, state: Option<PreviewState> },
     Problem(String),
-    /// The server took a read marker; `all` when nothing is left unread.
-    Read { marker: i64, all: bool },
+    /// The server took a read marker.
+    Read { marker: i64 },
     /// The server refused the credential.
     SignedOut,
     /// An upload's progress: bytes sent of the whole.
@@ -201,6 +201,14 @@ pub struct ConversationView {
     details: std::cell::OnceCell<Rc<crate::details::Details>>,
     /// Favorite in the menu: a check item whose state follows the conversation.
     favorite: std::cell::OnceCell<gio::SimpleAction>,
+    /// A group's participants as last fetched, for the header's "4 people · 1 online": the line, when it was fetched,
+    /// and the newest message that changed who is in it, to fetch again after the next one.
+    participants: RefCell<Option<(String, std::time::Instant)>>,
+    membership_seen: std::cell::Cell<i64>,
+    /// Narrow (a phone), Video Call moves from the header into the menu: the menu's section that holds it then.
+    header_narrow: std::cell::Cell<bool>,
+    video_menu: gio::Menu,
+    video_action: std::cell::OnceCell<gio::SimpleAction>,
 }
 
 /// The chat's signaling session, for typing: this client's session and the others in the conversation.
@@ -248,7 +256,9 @@ impl ConversationView {
             title: adw::WindowTitle::new("", ""),
             timeline: gtk::ListView::builder().css_classes(["background"]).build(),
             rows_model: gio::ListStore::new::<gtk::Widget>(),
-            scrolled: gtk::ScrolledWindow::builder().vexpand(true).hscrollbar_policy(gtk::PolicyType::Never).build(),
+            // External rather than Never: a row wider than a phone's window is cut at its end rather than make the
+            // whole conversation (its header and composer too) wider than the window.
+            scrolled: gtk::ScrolledWindow::builder().vexpand(true).hscrollbar_policy(gtk::PolicyType::External).build(),
             composer: gtk::TextView::builder().wrap_mode(gtk::WrapMode::WordChar).accepts_tab(false).top_margin(6).bottom_margin(6).left_margin(6).right_margin(6).build(),
             context_bar: gtk::Box::builder().spacing(6).visible(false).margin_start(12).margin_end(12).build(),
             context_label: gtk::Label::builder().xalign(0.0).hexpand(true).ellipsize(gtk::pango::EllipsizeMode::End).build(),
@@ -307,6 +317,11 @@ impl ConversationView {
             find_hits: RefCell::new((Vec::new(), 0)),
             details: std::cell::OnceCell::new(),
             favorite: std::cell::OnceCell::new(),
+            participants: RefCell::new(None),
+            membership_seen: std::cell::Cell::new(0),
+            header_narrow: std::cell::Cell::new(false),
+            video_menu: gio::Menu::new(),
+            video_action: std::cell::OnceCell::new(),
         });
         if this.session.talk().has("session-state") {
             // Clones of the signaling client share its cookies, and so its Nextcloud session and Talk session.
@@ -438,7 +453,11 @@ impl ConversationView {
     fn build(self: &Rc<Self>) {
         let conversation = self.conversation.borrow().clone();
         self.title.set_title(&conversation.display_name);
-        self.title.set_subtitle(&subtitle(&conversation));
+        self.membership_seen.set(conversation.last_message.as_ref().map_or(0, |message| message.id));
+        self.show_subtitle();
+        if has_participant_line(&conversation) {
+            self.load_participants();
+        }
         let header = adw::HeaderBar::builder().title_widget(&self.title).build();
 
         let audio = self.call_button.clone();
@@ -470,6 +489,8 @@ impl ConversationView {
         details.split().bind_property("show-sidebar", &details_button, "active").bidirectional().sync_create().build();
         let _ = self.details.set(details);
         let menu = gio::Menu::new();
+        // Narrow, Video Call is here rather than in the header (`update_video_menu`).
+        menu.append_section(None, &self.video_menu);
         let section = gio::Menu::new();
         section.append(Some("Conversation Details"), Some("conversation.details"));
         section.append(Some("Find in Conversation"), Some("app.find"));
@@ -492,14 +513,35 @@ impl ConversationView {
         let menu_button = gtk::MenuButton::builder().icon_name("view-more-symbolic").menu_model(&menu).tooltip_text("Conversation Menu").build();
         header.pack_end(&menu_button);
         header.pack_end(&details_button);
+        // The video button sits in a slot of its own, which the narrow layout hides: its own visibility is the call's.
+        let video_slot = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        video_slot.append(&video);
         if conversation.kind != ConversationType::NoteToSelf && conversation.kind != ConversationType::Changelog {
             // Leave Call takes the video button's place, so the audio button stays where it was: pressed twice
             // quickly, the second press shows the call rather than hanging it up.
-            header.pack_end(&video);
+            header.pack_end(&video_slot);
             header.pack_end(&leave);
             header.pack_end(&audio);
         }
         self.add_actions();
+        // A phone's width (360 to 450 points): the header keeps back, the title, the call button, details and the
+        // menu, and Video Call moves into the menu. The panel opens over the conversation there too.
+        if let Some(details) = self.details.get() {
+            let narrow = adw::Breakpoint::new(adw::BreakpointCondition::parse("max-width: 450sp").expect("a valid condition"));
+            narrow.add_setter(details.split(), "collapsed", Some(&true.to_value()));
+            narrow.add_setter(&video_slot, "visible", Some(&false.to_value()));
+            narrow.connect_apply(glib::clone!(
+                #[weak(rename_to = this)]
+                self,
+                move |_| this.set_narrow(true)
+            ));
+            narrow.connect_unapply(glib::clone!(
+                #[weak(rename_to = this)]
+                self,
+                move |_| this.set_narrow(false)
+            ));
+            details.widget().add_breakpoint(narrow);
+        }
 
         // The timeline.
         // Each list item holds a box that the row's widget is moved into when bound: the widgets are the app's, so a
@@ -838,6 +880,9 @@ impl ConversationView {
             move |_, _| {
                 let client = this.session.client.clone();
                 let token = this.token.clone();
+                if let Some(window) = this.window.upgrade() {
+                    window.forget_read_mark(&token);
+                }
                 tasks::run(async move { client.mark_unread(&token).await.map(|_| ()) }, glib::clone!(
                     #[weak]
                     this,
@@ -886,6 +931,16 @@ impl ConversationView {
         ));
         group.add_action(&favorite);
         let _ = self.favorite.set(favorite);
+        // Video Call from the menu, where the narrow layout puts it; enabled only there (`update_video_menu`).
+        let video_call = gio::SimpleAction::new("video-call", None);
+        video_call.set_enabled(false);
+        video_call.connect_activate(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |_, _| this.start_call(true)
+        ));
+        group.add_action(&video_call);
+        let _ = self.video_action.set(video_call);
         let details = gio::SimpleAction::new("details", None);
         details.connect_activate(glib::clone!(
             #[weak(rename_to = this)]
@@ -991,15 +1046,24 @@ impl ConversationView {
                 }
                 self.show_typing();
             }
-            Update::Read { marker, all } => {
+            Update::Read { marker } => {
                 let mut read = self.read.get();
                 read.confirmed(marker);
                 self.read.set(read);
                 self.update_jump_badge();
-                if all {
-                    if let Some(window) = self.window.upgrade() {
-                        window.conversation_read(&self.token);
-                    }
+                if let Some(window) = self.window.upgrade() {
+                    // What is left unread below the marker, as the timeline has it, and the newest message it
+                    // holds, one's own too: the list's count follows this until the server's catches up.
+                    let (left, newest) = {
+                        let state = self.state.borrow();
+                        let messages = || state.items.iter().filter_map(|item| match item {
+                            Item::Message(message) => Some(message.as_ref()),
+                            Item::Pending(_) => None,
+                        });
+                        let left = vox_core::timeline::count_unread(messages(), read.seen(), self.own_user());
+                        (left, messages().map(|message| message.id).max().unwrap_or(0))
+                    };
+                    window.conversation_read(&self.token, crate::window::ReadMark { marker: read.seen(), left: left as u32, newest });
                 }
             }
         }
@@ -1102,6 +1166,13 @@ impl ConversationView {
                     item.set_accessible_label(&info.spoken());
                 }
             }
+        }
+    }
+
+    /// The style turned light or dark: the details panel's pictures are loaded again in it.
+    pub fn restyle_details(&self) {
+        if let Some(details) = self.details.get() {
+            details.restyle();
         }
     }
 
@@ -1402,7 +1473,7 @@ impl ConversationView {
                     list.append(&adw::ActionRow::builder().title("Nothing scheduled").build());
                 }
                 for message in messages {
-                    let when = glib::DateTime::from_unix_local(message.send_at).and_then(|time| time.format("%x %H:%M")).map(|text| text.to_string()).unwrap_or_default();
+                    let when = crate::util::date_and_time(message.send_at);
                     let row = adw::ActionRow::builder().title(glib::markup_escape_text(&message.message)).subtitle(when).build();
                     let cancel = gtk::Button::builder().icon_name("user-trash-symbolic").tooltip_text("Cancel").valign(gtk::Align::Center).css_classes(["flat"]).build();
                     let id = message.id.clone();
@@ -1896,10 +1967,16 @@ impl ConversationView {
         self.mentions.popdown();
     }
 
-    /// The open conversation changed on the server (the list's refresh): its name, topic and call.
+    /// The open conversation changed on the server (the list's refresh): its name, status, call and pin.
     pub fn update_conversation(self: &Rc<Self>, conversation: Conversation) {
         self.title.set_title(&conversation.display_name);
-        self.title.set_subtitle(&subtitle(&conversation));
+        // A group's participants are fetched again when someone joined or left (a system message says so), or, at
+        // a refresh while the window is in use, when the count is older than a few minutes, for who is online.
+        let newest = conversation.last_message.as_ref().map_or(0, |message| message.id);
+        let membership = newest > self.membership_seen.get() && conversation.last_message.as_ref().is_some_and(|message| MEMBERSHIP_CHANGES.contains(&message.system_message.as_str()));
+        self.membership_seen.set(self.membership_seen.get().max(newest));
+        let stale = self.participants.borrow().as_ref().is_none_or(|(_, fetched)| fetched.elapsed() >= PARTICIPANTS_FRESH);
+        let looking = self.root.root().and_downcast::<gtk::Window>().is_some_and(|window| window.is_active());
         let pinned = conversation.pinned_to_show();
         self.breakout_banner.update(&conversation);
         if let Some(details) = self.details.get() {
@@ -1908,9 +1985,92 @@ impl ConversationView {
         if let Some(favorite) = self.favorite.get() {
             favorite.set_state(&conversation.is_favorite.to_variant());
         }
+        let participant_line = has_participant_line(&conversation);
         *self.conversation.borrow_mut() = conversation;
+        self.show_subtitle();
+        if participant_line && (membership || (stale && looking)) {
+            self.load_participants();
+        }
         self.update_call_buttons();
         self.show_pin(pinned);
+    }
+
+    /// The header's subtitle (DESIGN.md, "The main window"): in a one-to-one the other person's status, its message
+    /// and when they are back; in a group how many people and how many online, from the participants last fetched.
+    /// The description is the details panel's.
+    fn show_subtitle(&self) {
+        let conversation = self.conversation.borrow();
+        let line = if conversation.kind == ConversationType::OneToOne {
+            vox_core::user_status::presence_line(
+                conversation.status.as_deref(),
+                conversation.status_icon.as_deref(),
+                conversation.status_message.as_deref(),
+                conversation.status_clear_at,
+                vox_core::now_seconds(),
+                crate::util::back_at,
+            )
+        } else if has_participant_line(&conversation) {
+            self.participants.borrow().as_ref().map(|(line, _)| line.clone()).unwrap_or_default()
+        } else {
+            String::new()
+        };
+        self.title.set_subtitle(&line);
+    }
+
+    /// Fetches the participants for the header's count (one request; the details panel shares what it fetches).
+    fn load_participants(self: &Rc<Self>) {
+        let (client, token) = (self.session.client.clone(), self.token.clone());
+        tasks::run(async move { client.participants(&token, true).await }, glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |result| {
+                if let Ok(participants) = result {
+                    this.participants_known(&participants);
+                }
+            }
+        ));
+    }
+
+    /// The participants as just fetched (here, or by the details panel): the header's count follows them.
+    pub fn participants_known(&self, participants: &[vox_core::talk_api::participants::Participant]) {
+        *self.participants.borrow_mut() = Some((vox_core::participants::summary(participants), std::time::Instant::now()));
+        self.show_subtitle();
+    }
+
+    /// Every time shown drawn again, in the desktop's clock format as it is now.
+    pub fn redraw_times(self: &Rc<Self>) {
+        let snapshot = {
+            let mut state = self.state.borrow_mut();
+            state.rows.clear();
+            Snapshot { items: state.items.clone(), has_older: state.has_older, last_common_read: state.last_common_read }
+        };
+        self.render(snapshot);
+        self.show_subtitle();
+    }
+
+    fn set_narrow(&self, narrow: bool) {
+        self.header_narrow.set(narrow);
+        self.update_call_buttons();
+    }
+
+    /// Video Call in the menu while the layout is narrow, worded as the header's button would be.
+    fn update_video_menu(&self, buttons: Buttons) {
+        let kind = self.conversation.borrow().kind;
+        let calls = kind != ConversationType::NoteToSelf && kind != ConversationType::Changelog;
+        let (label, enabled) = match buttons {
+            Buttons::Start { enabled } => ("Start Video Call", enabled),
+            Buttons::Join => ("Join Call with Video", true),
+            Buttons::Joining | Buttons::InCall => ("Start Video Call", false),
+        };
+        let shown = calls && self.header_narrow.get() && !matches!(buttons, Buttons::Joining | Buttons::InCall);
+        if let Some(action) = self.video_action.get() {
+            action.set_enabled(shown && enabled);
+        }
+        self.video_menu.remove_all();
+        if shown {
+            let item = gio::MenuItem::new(Some(label), Some("conversation.video-call"));
+            self.video_menu.append_item(&item);
+        }
     }
 
     /// The banner for the newest pinned message; its text is fetched once per pin.
@@ -2024,6 +2184,7 @@ impl ConversationView {
         let in_call = matches!(buttons, Buttons::Joining | Buttons::InCall);
         video.set_visible(!in_call);
         self.leave_button.set_visible(in_call);
+        self.update_video_menu(buttons);
     }
 
     // Typing: told to everyone in the conversation, when the person's typing privacy is public.
@@ -2364,22 +2525,16 @@ fn close_button(widget: &gtk::Widget) -> Option<gtk::Button> {
     None
 }
 
-fn subtitle(conversation: &Conversation) -> String {
-    if conversation.kind == ConversationType::OneToOne {
-        if let Some(message) = conversation.status_message.as_ref().filter(|message| !message.is_empty()) {
-            return message.clone();
-        }
-        return match conversation.status.as_deref() {
-            Some("online") => "Online".into(),
-            Some("away") => "Away".into(),
-            Some("dnd") => "Do not disturb".into(),
-            _ => String::new(),
-        };
-    }
-    // The topic's first line, without the Markdown marks it may be written with.
-    let first = conversation.description.lines().next().unwrap_or_default();
-    first.trim_start_matches(['#', ' ', '>']).replace("**", "").replace("__", "").replace('`', "").trim().to_string()
+/// Whether the header counts the conversation's participants: a group's, public or not, and a former one-to-one's.
+fn has_participant_line(conversation: &Conversation) -> bool {
+    matches!(conversation.kind, ConversationType::Group | ConversationType::Public | ConversationType::FormerOneToOne)
 }
+
+/// System messages that change who is in a conversation: the header's count is fetched again after one.
+const MEMBERSHIP_CHANGES: [&str; 8] = ["user_added", "user_removed", "group_added", "group_removed", "circle_added", "circle_removed", "federated_user_added", "federated_user_removed"];
+
+/// How long the header's count of who is online stands before a refresh, with the window in use, fetches it again.
+const PARTICIPANTS_FRESH: Duration = Duration::from_secs(300);
 
 /// The session's own task: commands one at a time, a snapshot after each.
 async fn run_commands(
@@ -2418,7 +2573,7 @@ async fn run_commands(
                 let sent = send_all(&mut chat, &store, &account, &updates).await;
                 // Writing in a conversation reads it (the view jumps to the foot as it sends).
                 if let Ok(Some(marker)) = chat.mark_read().await {
-                    let _ = updates.send(Update::Read { marker, all: true }).await;
+                    let _ = updates.send(Update::Read { marker }).await;
                 }
                 sent
             }
@@ -2456,8 +2611,7 @@ async fn run_commands(
                 // Nothing from the server yet (a cached view): nothing to mark. A failure is not said: the view asks
                 // again with what is seen next.
                 if let Ok(Some(marker)) = chat.mark_read_up_to(up_to).await {
-                    let all = chat.timeline().newest_seen().is_some_and(|newest| marker >= newest);
-                    let _ = updates.send(Update::Read { marker, all }).await;
+                    let _ = updates.send(Update::Read { marker }).await;
                 }
                 Ok(())
             }
