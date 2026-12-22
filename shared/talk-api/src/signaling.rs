@@ -538,6 +538,21 @@ impl PeerMessage {
         Self::to_peer(to, "sendoffer", Some(room_type), None, None)
     }
 
+    /// HPB only: what the media server sends on this client's receiving connection `sid` from `to`'s publisher: a
+    /// simulcast layer (`substream`, `temporal`; 0 the lowest), where the HPB has `simulcast`, and the video paused
+    /// or resumed (`video`), where it has `update-sdp`. Either may be left out.
+    pub fn select_stream(to: &str, sid: &str, room_type: &str, layer: Option<(u8, u8)>, video: Option<bool>) -> Self {
+        let mut payload = serde_json::Map::new();
+        if let Some((substream, temporal)) = layer {
+            payload.insert("substream".into(), substream.into());
+            payload.insert("temporal".into(), temporal.into());
+        }
+        if let Some(video) = video {
+            payload.insert("video".into(), video.into());
+        }
+        Self::to_peer(to, "selectStream", Some(room_type), Some(sid), Some(payload.into()))
+    }
+
     /// Screen sharing stopped: to each receiver (mesh, with the sharer as `broadcaster`), or to the room and the own
     /// publisher connection (HPB, `to` empty for the room).
     pub fn unshare_screen(to: Option<&str>, sid: Option<&str>, broadcaster: Option<&str>) -> Self {
@@ -593,6 +608,15 @@ impl PeerMessage {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_stream_is_selected_as_talk_documents_it() {
+        let layer = serde_json::to_value(PeerMessage::select_stream("alice", "17", ROOM_VIDEO, Some((0, 1)), None)).unwrap();
+        assert_eq!(layer, serde_json::json!({ "to": "alice", "type": "selectStream", "roomType": "video", "sid": "17", "payload": { "substream": 0, "temporal": 1 } }));
+        let paused = serde_json::to_value(PeerMessage::select_stream("alice", "17", ROOM_SCREEN, None, Some(false))).unwrap();
+        assert_eq!(paused["payload"], serde_json::json!({ "video": false }));
+        assert_eq!(paused["roomType"], "screen");
+    }
 
     #[test]
     fn messages_round_trip_as_talk_writes_them() {

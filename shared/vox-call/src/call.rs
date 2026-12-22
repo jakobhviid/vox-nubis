@@ -106,6 +106,16 @@ impl Default for CallOptions {
     }
 }
 
+/// What the media server should send on a receiving connection (`Call::receive`), where it can choose: through
+/// the HPB's media server, a simulcast layer of a publisher that sends several, or no video at all.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Receive {
+    /// A simulcast layer and its temporal layer, 0 the lowest of each.
+    Layer { substream: u8, temporal: u8 },
+    /// No video; the audio goes on.
+    Paused,
+}
+
 /// What the app hears about the call.
 #[derive(Clone, Debug)]
 pub enum CallEvent {
@@ -178,6 +188,7 @@ impl Participant {
 
 enum Command {
     Leave { end_for_everyone: bool },
+    Receive(PeerKey, Receive),
     ScreenShare(bool),
     Broadcast(Box<dyn Fn(&str) -> PeerMessage + Send>),
     ToConversation(Box<dyn Fn(&str) -> PeerMessage + Send>),
@@ -424,6 +435,8 @@ impl Call {
             generation: 0,
             reconnecting: false,
             outbox: Vec::new(),
+            receiving: HashMap::new(),
+            asked: HashMap::new(),
             #[cfg(feature = "video")]
             video_decoder: options.video_decoder.clone(),
         };
@@ -556,6 +569,14 @@ impl Call {
             return Ok(());
         }
         self.push_video(frame, talk_api::signaling::ROOM_VIDEO, &self.camera).await
+    }
+
+    /// What the media server should send on the connection receiving `key` (a participant's camera, or their screen),
+    /// for the size it is shown at: through the HPB's media server only, a layer where the HPB has `simulcast` (the
+    /// publisher may still send one), a pause where it has `update-sdp`. Asked again whenever that connection is
+    /// made anew; nothing in a mesh.
+    pub fn receive(&self, key: PeerKey, receive: Receive) {
+        let _ = self.commands.send(Command::Receive(key, receive));
     }
 
     /// Starts or stops sharing the screen. The frames come through [`Call::push_screen`].
@@ -718,6 +739,10 @@ struct Driver {
     reconnecting: bool,
     /// Messages waiting for the HPB connection to come back.
     outbox: Vec<PeerMessage>,
+    /// Media server: what each receiving connection should bring (`Call::receive`), and, once a connection is up,
+    /// its sid and what was asked of it last.
+    receiving: HashMap<PeerKey, Receive>,
+    asked: HashMap<PeerKey, (String, Option<Receive>)>,
 }
 
 /// Reads an HPB connection's events into the call's task until it ends.
@@ -848,6 +873,10 @@ impl Driver {
                     Some(Command::Leave { end_for_everyone }) => {
                         let _ = self.client.leave_call(&self.token, end_for_everyone).await;
                         break "left".to_string();
+                    }
+                    Some(Command::Receive(key, receive)) => {
+                        self.receiving.insert(key.clone(), receive);
+                        self.ask_receive(&key).await;
                     }
                     Some(Command::ScreenShare(on)) => {
                         let actions = if on { self.controller.start_screen_share(now_ms(self.started)) } else { self.controller.stop_screen_share() };
@@ -987,6 +1016,7 @@ impl Driver {
             }
         }
         self.playback.lock().await.clear();
+        self.asked.clear();
         self.told.clear();
         self.state_told.clear();
         self.repeats.clear();
@@ -1005,6 +1035,32 @@ impl Driver {
         let actions = self.controller.start(now_ms(self.started));
         self.execute(actions, link_tx).await;
         self.publish_participants();
+    }
+
+    /// Asks the media server for what the connection receiving `key` should bring (`Call::receive`), once that
+    /// connection is up and only when it changed: a layer where the HPB has `simulcast`, the video paused or resumed
+    /// where it has `update-sdp`.
+    async fn ask_receive(&mut self, key: &PeerKey) {
+        if self.controller.mode() != Mode::MediaServer {
+            return;
+        }
+        let Some(wanted) = self.receiving.get(key).copied() else { return };
+        let Some(sid) = self.controller.sid(key).map(str::to_string) else { return };
+        let Some((asked_sid, last)) = self.asked.get(key).cloned() else { return };
+        if asked_sid != sid || last == Some(wanted) {
+            return;
+        }
+        let has = |feature: &str| self.hpb_session.as_ref().is_some_and(|session| session.has(feature));
+        let (simulcast, pausing) = (has("simulcast"), has("update-sdp"));
+        let was_paused = last == Some(Receive::Paused);
+        let (layer, video) = match wanted {
+            Receive::Layer { substream, temporal } => (simulcast.then_some((substream, temporal)), (pausing && was_paused).then_some(true)),
+            Receive::Paused => (None, pausing.then_some(false)),
+        };
+        self.asked.insert(key.clone(), (sid.clone(), Some(wanted)));
+        if layer.is_some() || video.is_some() {
+            self.send(&PeerMessage::select_stream(&key.session, &sid, key.wire_room_type(), layer, video)).await;
+        }
     }
 
     async fn send(&mut self, message: &PeerMessage) {
@@ -1218,6 +1274,13 @@ impl Driver {
                             self.send_status(Some(&key.session), &message).await;
                         }
                         self.tell_media(&key.session).await;
+                    }
+                    // A receiving connection made anew is asked again for what it should bring.
+                    if let Some(sid) = self.controller.sid(&key).map(str::to_string) {
+                        if self.asked.get(&key).is_none_or(|(asked, _)| *asked != sid) {
+                            self.asked.insert(key.clone(), (sid, None));
+                        }
+                        self.ask_receive(&key).await;
                     }
                     let _ = self.events.send(CallEvent::Connected(key));
                 }
