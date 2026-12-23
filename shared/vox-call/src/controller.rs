@@ -327,6 +327,18 @@ impl Controller {
         self.reconcile(now)
     }
 
+    /// Sessions left the conversation (the HPB's room `leave`): out of the call too. A session that vanished without
+    /// leaving the call (its app killed, its machine gone) is taken out of the room by the HPB once it expires, and
+    /// Talk's participant list then says nothing of it, so without this it would stay a tile.
+    pub fn remove_sessions(&mut self, left: &[String], now: u64) -> Vec<Action> {
+        let before = self.sessions.len();
+        self.sessions.retain(|session, _| !left.contains(session));
+        if self.sessions.len() == before {
+            return Vec::new();
+        }
+        self.reconcile(now)
+    }
+
     /// Whom this client should be connected to now.
     fn wanted(&self) -> HashSet<String> {
         self.sessions
@@ -784,6 +796,18 @@ mod tests {
         let actions = controller.set_sessions(vec![session("m", AUDIO), session("a", 0)], 5);
         assert!(matches!(&actions[..], [Action::Close { key }] if key.session == "a"));
         assert!(controller.peers().is_empty());
+    }
+
+    #[test]
+    fn a_session_that_left_the_room_leaves_the_call() {
+        let mut controller = Controller::new(Mode::MediaServer, "m", true);
+        controller.start(0);
+        controller.set_sessions(vec![session("m", AUDIO), session("a", AUDIO), session("gone", AUDIO)], 0);
+        assert!(controller.remove_sessions(&["elsewhere".to_string()], 1).is_empty());
+        controller.remove_sessions(&["gone".to_string()], 2);
+        let in_call: Vec<&str> = controller.in_call().iter().map(|(session, _)| session.session_id.as_str()).collect();
+        assert_eq!(in_call, ["a"]);
+        assert_eq!(controller.others_in_call(), ["a"]);
     }
 
     #[test]

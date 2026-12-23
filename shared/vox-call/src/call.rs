@@ -948,6 +948,10 @@ impl Driver {
                             };
                             self.after_participants(actions, &link_tx).await;
                         }
+                        HpbEvent::RoomLeft(sessions) => {
+                            let actions = self.controller.remove_sessions(&sessions, now_ms(self.started));
+                            self.after_participants(actions, &link_tx).await;
+                        }
                         HpbEvent::CallEndedForEveryone => break "ended for everyone".to_string(),
                         HpbEvent::SwitchTo { room_id, .. } if !room_id.is_empty() && room_id != self.token => {
                             let _ = self.events.send(CallEvent::SwitchTo { token: room_id });
