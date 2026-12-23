@@ -603,8 +603,12 @@ server before the next:
    - **Not built yet:** Message > Send Later and the Format menu (step 7), Conversation > Scheduled Messages… and
      Poll… (step 8), files dropped on the Dock icon or a sidebar row (step 8 and step 4's item), the placeholder
      naming the account (step 9).
-   - **Not checked on the test VM:** Photos… (the VM's library is empty), the upload's progress bar (the lab answers
-     too fast), ⌘B and the other marks, Option-Return, copying tokens out and back in, and VoiceOver on the tokens and
+   - **Photos… checked on the test VM** (2026-12-23): seven CC0 photos from Wikimedia Commons imported into the VM's
+     Photos library, one and then two picked in Photos… and sent; all three reached the lab's server (`photo-1.jpeg`,
+     `photo-7.jpeg`, `photo-3.jpeg`, with their sizes). The picker offers "Private Access to Photos", as the system's
+     own picker does, and asks for no permission.
+   - **Not checked on the test VM:** the upload's progress bar (the lab answers too fast), ⌘B and the other marks,
+     Option-Return, copying tokens out and back in, and VoiceOver on the tokens and
      the mention list.
    - **Fixed: pictures sent in a row** joined one gallery bubble drawn at the full width with the tiles in its middle.
      The bubble hugs them (`Gallery.swift`): two in one row at their proportions, three as one across and two
