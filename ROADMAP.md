@@ -857,6 +857,11 @@ Still open:
   `style.css`, the screenshots, `llms.txt`, the social preview; Verso's DESIGN.md, "The website"), served from this
   repository's GitHub Pages and rebuilt by `ci/release.sh publish`, and its place on `jakob.hviid.phd` (the
   `jakobhviid.github.io` repository) beside Verso and Immich Mount.
+- **The next beta, 0.1.0-beta.6, for the maintainer's own testing** (the maintainer, 2026-12-23): cut once the
+  palette (step 5b, ⌘K / Ctrl+K) is in on both platforms and the Mac app works well; the maintainer asks for it to
+  start testing, the real room's echo check (`docs/echo-test-plan.md`) among it. The Mac in a release needs M3's
+  step 15 too (the signed and notarized disk image, the casks' `on_macos` part), or a Mac build handed over another
+  way for this beta. Asked before it is tagged.
 - **The first stable release:** what it waits for (the betas used for a while, the checks below), then
   `ci/release.sh stable`, which takes the stable cask out of `disable!`.
 - **Each beta in the GNOME VM before its tag** (`ci/release.sh internal --vm`, which unpacks it in tester's
