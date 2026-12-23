@@ -234,8 +234,10 @@ pub struct CallWindow {
     /// The window's actions: the devices, and ending the call for everyone.
     actions: gio::SimpleActionGroup,
     hand_button: gtk::ToggleButton,
-    /// The header's recording indicator, shown while the call is recorded.
-    recording: gtk::Label,
+    /// The header's recording indicator, a red dot and its words in a pill, shown while the call is recorded.
+    recording: gtk::Box,
+    recording_icon: gtk::Image,
+    recording_text: gtk::Label,
     /// The last line of live transcription, when it is on.
     caption: gtk::Label,
     transcription_button: gtk::ToggleButton,
@@ -365,12 +367,12 @@ const NO_CAMERA_FOUND: &str = "No camera found";
 const CAMERA_NOT_ALLOWED: &str = "The camera is not allowed for Vox Nubis: Settings, Apps";
 
 /// What the header says of the call's recording (`talk_api::signaling::recording`), if anything.
-fn recording_label(status: u8) -> Option<&'static str> {
+fn recording_label(status: u8) -> Option<(&'static str, &'static str)> {
     use vox_core::talk_api::signaling::recording;
     match status {
-        recording::VIDEO | recording::AUDIO => Some("Recording"),
-        recording::STARTING_VIDEO | recording::STARTING_AUDIO => Some("Recording Soon"),
-        recording::FAILED => Some("Recording Failed"),
+        recording::VIDEO | recording::AUDIO => Some(("Recording", "This call is being recorded")),
+        recording::STARTING_VIDEO | recording::STARTING_AUDIO => Some(("Recording Soon", "The recording of this call is starting")),
+        recording::FAILED => Some(("Recording Failed", "The recording of this call stopped with an error")),
         _ => None,
     }
 }
@@ -478,7 +480,9 @@ impl CallWindow {
             camera_menu: gio::Menu::new(),
             actions: gio::SimpleActionGroup::new(),
             hand_button: gtk::ToggleButton::builder().icon_name("vox-raise-hand-symbolic").css_classes(["circular"]).build(),
-            recording: gtk::Label::builder().label("Recording").css_classes(["recording-indicator"]).tooltip_text("This call is being recorded").visible(false).build(),
+            recording: gtk::Box::builder().spacing(6).valign(gtk::Align::Center).margin_start(6).css_classes(["recording-indicator"]).visible(false).build(),
+            recording_icon: gtk::Image::from_icon_name("media-record-symbolic"),
+            recording_text: gtk::Label::new(Some("Recording")),
             caption: gtk::Label::builder().wrap(true).justify(gtk::Justification::Center).margin_start(12).margin_end(12).visible(false).build(),
             transcription_button: gtk::ToggleButton::builder().icon_name("media-view-subtitles-symbolic").tooltip_text("Live Transcription").css_classes(["circular"]).build(),
             own_session: RefCell::new(String::new()),
@@ -905,6 +909,8 @@ impl CallWindow {
         column.append(&controls);
         let view = self.view.clone();
         let header = adw::HeaderBar::builder().title_widget(&self.title).build();
+        self.recording.append(&self.recording_icon);
+        self.recording.append(&self.recording_text);
         header.pack_start(&self.recording);
         // The view's menu: where the strip goes, and what is hidden.
         let view_menu = gio::Menu::new();
@@ -1789,8 +1795,11 @@ impl CallWindow {
             }
             CallEvent::Recording { status } => {
                 self.recording.set_visible(recording_label(status).is_some());
-                if let Some(label) = recording_label(status) {
-                    self.recording.set_label(label);
+                if let Some((label, tooltip)) = recording_label(status) {
+                    // A dot while it records or is about to; a warning once it failed, which records nothing.
+                    self.recording_icon.set_icon_name(Some(if status == vox_core::talk_api::signaling::recording::FAILED { "dialog-warning-symbolic" } else { "media-record-symbolic" }));
+                    self.recording_text.set_label(label);
+                    self.recording.set_tooltip_text(Some(tooltip));
                 }
             }
             CallEvent::LiveTranscription(on) => {

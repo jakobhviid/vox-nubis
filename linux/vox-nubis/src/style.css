@@ -196,8 +196,12 @@ listview > row:focus-within .message-actions,
   outline-offset: -3px;
 }
 
+/* The call's recording: a red dot and its words in a pill tinted red, at the header's start. */
 .recording-indicator {
   color: var(--destructive-color);
+  background: color-mix(in srgb, var(--destructive-bg-color) 12%, transparent);
+  border-radius: 999px;
+  padding: 3px 10px 3px 8px;
   font-weight: bold;
 }
 

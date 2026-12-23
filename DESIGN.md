@@ -447,8 +447,9 @@ does now and its key (Mute (M) or Unmute (M), Turn Camera On (V), Raise Hand (R)
 
 Its header's subtitle says one state: Joining, Waiting for Others, Connecting, then the call's length (Reconnecting
 while the HPB is taken up again), Could not join or Ended; the status line under the tiles says why, and what happens
-in the call. The header shows "Recording" in the destructive colour, at its start, while the call is recorded; the
-latest line of live transcription sits centred above the status line.
+in the call. While the call is recorded, the header's start shows a red dot and "Recording" in a pill tinted the
+destructive colour ("Recording Soon" while it starts; "Recording Failed", with a warning sign for the dot, when it
+stopped on an error); the latest line of live transcription sits centred above the status line.
 
 **Before joining**, when one starts or joins a call (not when answering one that rings, as the caller is waiting),
 a sheet over the call window (`AdwDialog`, "Join Call" with the conversation's name; the window says "Not
