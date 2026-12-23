@@ -132,13 +132,19 @@ the Secret portal in KWallet (Traps).
   `app-<id>@*.service`): the ScreenCast dialog then asks for "an unidentifiable application". Start it from the
   launcher as a person would (click the launcher at 34,869, `input.py type vox`, `input.py key Return`): Plasma runs it
   as `app-dev.hviid.VoxNubis@*.service`, and the dialog names Vox Nubis.
-- **Screen sharing gives no frames in a plain session:** the headless KWin's virtual output cannot allocate its
-  buffers on the VM's GPU (`KMS: DRM_IOCTL_MODE_CREATE_DUMB failed: Permission denied` in the journal), so the
-  ScreenCast stream links but stays empty. `SCREENCAST=1 session.sh` has KWin render in software (no hardware render
-  node, buffers from `/dev/udmabuf`): the dialog's previews and the task manager's thumbnails then move. The screen
-  repaints more slowly, sometimes only as the pointer moves. `KWIN_COMPOSE=Q` does not help (Spectacle then takes no
-  screenshot). The portal's stream is for the app alone: `gst-launch-1.0 pipewiresrc path=<node>` says "target not
-  found".
+- **Screen sharing has frames** in the session as `session.sh` starts it, although KWin's journal fills with `KMS:
+  DRM_IOCTL_MODE_CREATE_DUMB failed: Permission denied` (its virtual output asks the VM's GPU for buffers it may not
+  have): the ScreenCast dialog's previews and the task manager's thumbnails move, and a browser peer receives the
+  shared screen (1152 by 720). Do not start KWin with `KWIN_RENDER_NODES=` (software rendering, with tester given
+  `/dev/udmabuf`): its previews move too, but a peer then received no video at all. The portal's stream is for the
+  app alone: `gst-launch-1.0 pipewiresrc path=<node>` says "target not found".
+- **Fedora KDE Plasma Desktop (the rpm edition)** has no script of its own. Made by hand once (2026-12-23): Incus's
+  `images:fedora/45/cloud` as a VM (4 vCPU, 8 GiB, 30 GiB, `user.expires`), then `dnf -y install
+  @kde-desktop-environment xdg-desktop-portal-kde xdg-desktop-portal-gtk pipewire-gstreamer flatpak spectacle
+  python3-pywayland python3-gobject` (about 2000 packages, 10 minutes), `useradd -m -G wheel tester`, `loginctl
+  enable-linger tester`, the helpers pushed to `/usr/local/bin`, and a link `/var/home/tester` to `/home/tester`
+  (the scripts take Kinoite's paths). Then `KDE_VM=<it> session.sh` works as here. A long `incus exec` into it may
+  drop (`write vsock ... i/o timeout`) while the command goes on inside: run long installs with `systemd-run`.
 - **Icons Breeze lacks show as missing** in GTK apps (the session's icon theme is Breeze): an "image-missing" square
   in the app is a name only Adwaita has (ROADMAP.md, KDE Plasma).
 - **`pkill -f <pattern>`** in a command line that itself holds the pattern kills its own shell: match the process

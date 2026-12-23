@@ -84,14 +84,20 @@ Still open:
   Kinoite among them). Checked from the Homebrew cask on Fedora Kinoite 45 (Plasma 6.8) in `lab/kde-vm/`, and in
   part from the Flatpak: notifications and their buttons with the window open and closed, the ringtone, the tray
   icon and its menu, closing into the background, Start at Login, the dark style, the launcher and task manager,
-  file choosers and drag and drop with Dolphin, the clock format. In the Flatpak since: Start at Login through the
-  Background portal (the entry written without a dialog, a login's autostart starts it hidden and signed in with its
-  tray icon, turning it off removes the entry), Attach File and Save As through KDE's file dialog, the Camera
-  portal's question and the camera's stream; before that the Secret portal through KWallet (the sign-in survives a
-  restart), running with the window closed, the tray icon, the ring, Answer and Decline, and the clock (through
-  xdg-desktop-portal-gtk, GSettings' translated default). From a build of the tree as a cask: the tray icon follows a live switch
-  to Breeze Dark and back, the clock follows the clock's own 12 or 24-hour choice at once, and App Icon's choice shows
-  at once in the launcher, the task manager and the window. Left:
+  file choosers and drag and drop with Dolphin, the clock format; before that, in the Flatpak, the Secret portal
+  through KWallet (the sign-in survives a restart), running with the window closed, the ring, Answer and Decline.
+  Since, on Kinoite: in the Flatpak, Start at Login through the Background portal (the entry written without a
+  dialog, a login's autostart starts it hidden and signed in with its tray icon, turning it off removes the entry),
+  Attach File and Save As through KDE's file dialog, the Camera portal's question and the camera's stream, and
+  screen sharing to a browser peer (it receives the screen); in the Flatpak and a cask built from the tree, the tray
+  icon following a live switch to Breeze Dark and back; in the cask, the clock following the clock's own 12 or
+  24-hour choice at once, and App Icon's choice showing at once in the launcher, the task manager and the window; in
+  the Flatpak, the clock following the region's time format (12 hours in Canadian English, 24 in Danish English).
+  On Fedora KDE Plasma Desktop 45 (the rpm edition, Plasma 6.8.4, in an ad hoc VM): the tarball signs in, shows its
+  tray icon and follows a switch to Breeze Dark, closes into the background, rings with a critical notification
+  with Decline, Answer with Video and Answer (Answer opens the call), and leaves; the Flatpak signs in through
+  KWallet, rings (the popup hides, as below; Decline from the history stops the ring), and shares the screen to a
+  browser peer. Left:
   - **In the Flatpak, a ringing call's popup hides after a few seconds** while the ring goes on for 45: Plasma's
     notification portal (`plasmanotify` in plasmashell) shows an `urgent` notification as a normal one, with a
     timeout and no critical stripe; it stays in the notification history with its buttons, which work. Outside a
@@ -134,11 +140,9 @@ Still open:
     > **Expected:** the portal's `urgent` priority treated as `urgency` 2 (critical): the popup stays until it is
     > acted on or withdrawn, as GNOME Shell does with an urgent portal notification. GLib's `GNotification` sends
     > `urgent` for `G_NOTIFICATION_PRIORITY_URGENT`, so every GTK app in a Flatpak meets this.
-  - **Screen sharing's frames to a peer:** KWin gives the headless session frames when it renders in software
-    (`SCREENCAST=1 lab/kde-vm/session.sh`):
-    the ScreenCast dialog's previews and the task manager's thumbnails move, and the app's stream links (BGRA,
-    1440 by 900). But the browser peer received no video on the screen's connection (no packets), in the Flatpak;
-    whether the pictures reach the app's encoder is not yet looked into.
+  - **Screen sharing with KWin rendering in software** (`KWIN_RENDER_NODES=` set and empty, as on a machine with
+    no GPU): the app's stream links (BGRA, 1440 by 900) and KWin's previews move, but a browser peer received no
+    video, where a newer Flatpak build's share from the lab's usual session reaches the peer. Not looked into.
   - **The camera's picture:** in the Flatpak the Camera portal asks ("Allow Vox Nubis to Use the Camera?") and the
     app's stream links to the lab's PipeWire test camera, but the self view stays the avatar, as with that test
     camera on GNOME (the lab-desktop-vm skill's Traps); a real webcam is not checked on Plasma.
@@ -151,11 +155,10 @@ Still open:
     example `sidebar-right`, `video-camera-no`).
   - **Plasma's clock choice in the Flatpak:** the sandbox cannot read Plasma's layout file, so the Flatpak on Plasma
     follows the region's format (the time locale's) and not the clock's own choice; where the runtime lacks the
-    region's locale, the portal's GSettings default as before. Not checked in the VM: it needs a Flatpak built from
-    the tree.
+    region's locale, the portal's GSettings default as before.
   - Save As in the Flatpak said "Saved kde-note.txt" for a file saved under another name.
-  - Fedora KDE (the rpm edition) is not checked apart from Kinoite; the same Plasma and GLib, so the same results
-    are expected.
+  - On Fedora KDE, not checked: Start at Login, file choosers and drag and drop, the camera, App Icon and the clock
+    (the same Plasma 6.8.4, GLib 2.90 and portals as Kinoite 45, so the same results are expected).
 - **Preferences' sidebar icons** (Notifications, Appearance, Privacy) come with the app from GNOME's Icon
   Development Kit, under Adwaita's names; where `adwaita-icon-theme-legacy` is installed (the lab VM) the theme's
   own still win, so the app's drawings were checked only side by side with the kit's, not in the window.
