@@ -370,9 +370,6 @@ server before the next:
    Still open from it:
    - **The bridge exposes the driver for sign-in, the account and the list** (steps 3 and 4): the notifications, the
      rings and the calls come to Swift with their steps.
-   - **The open conversation's own loops stay in Linux's `conversation.rs`:** waiting for messages, the typing
-     signaling session and the session's state (looking or not). The Mac needs them with its timeline (step 5), so
-     they move into the core then, as the driver did.
    - **Linux's list needs no gate:** its arrow keys move the focus and Enter opens, so `Passing` is the Mac's alone
      until Linux opens as the selection moves.
    - **Two read-mark misses in the VM, not explained:** twice, right after the app started, a conversation opened by
@@ -438,10 +435,8 @@ server before the next:
    Still open from it:
    - **Linux's window keeps its own row actions** (favourite, archive, read and unread, notifications, leave): moving
      it onto the driver's is a Linux change of its own, with its checks.
-   - **Opening a conversation does not join its room or move the read marker yet:** that comes with the timeline
-     (step 5), so the read-mark misses from step 2 are still to watch for there.
    - **Message results show the first page (25);** more on scrolling, and the conversation opening at the message
-     found, come with the timeline (step 5).
+     found (the timeline can go to a message since step 5), are still to come.
    - **New Conversation, Threads, the call group and Details are dimmed** until steps 8, 5 and 12.
    - **Undo for Archive and Leave** comes with the menu bar's Undo (step 7); Linux's first-archive nudge
      ("Unarchive on New Messages") has no Mac form yet.
@@ -451,12 +446,51 @@ server before the next:
      main window growing from the sign-in window's size after a first sign-in, and listening with VoiceOver itself.
    - **Two "cannot be reached" failures in the VM, not explained:** once the list and once Set Status Message failed
      with a network error over the tunnel to the lab, each recovering on its own within 30 s. Watch for it in step 5.
-   - **VoiceOver's row label doubles punctuation** after a preview that ends in one ("check them?. 1 unread message"):
-     the core's `row_label`, shared with Linux.
-5. **The timeline** on `NSTableView` (after a short spike with SwiftUI's scroll APIs): tinted bubbles checked at AA
-   for every accent, Markdown, pictures, files with Quick Look, Save to Downloads and drags out, link cards, reactions
-   with who reacted, the reply swipe, system messages, threads in place, the pin bar, "New
-   Messages", the jump button, the read marker, typing, going to an older message and the gap.
+5. **Built: the timeline** (ARCHITECTURE.md, "The conversation's driver", "The timeline on the Mac"; the design,
+   "The timeline"). The open conversation's loops moved from Linux's `conversation.rs` into the core's
+   `ConversationDriver` (with `rows`, `typing` and `labels`), and Linux runs on it. The bridge's `Conversation` gives
+   rows as records and changes as diffs through a listener. The Mac's timeline is an `NSTableView` with SwiftUI cells,
+   chosen after a spike with SwiftUI's scroll APIs (the design, "The timeline"). It has tinted bubbles checked at WCAG
+   AA for every accent in both appearances, Markdown and mentions in selectable text, pictures, file cards with Quick
+   Look, Save to Downloads, Open, Share and drags out, link cards, reactions with who reacted, the reply swipe, folded
+   system lines, thread summaries, the pin bar, "New Messages", the jump button with its count, read marks, typing,
+   going to a message, gaps, the message menu and a minimal send field. VoiceOver's row label keeps a preview's
+   punctuation single. Checked: the gate on Linux, with the driver's contract tests; on the maintainer's Mac, the
+   app unsigned and signed and `check.py` (with a new `timeline` check: contrast for the eight accents, Markdown, line
+   breaks, lists, mentions, links found in text, wrapping). In the GNOME VM against the lab with a lab user, compared
+   with the develop build: opening with unread messages (the pin bar, "New Messages", the jump button's count), a
+   message arriving while reading above (the view held, the count grew) and at the foot (followed), the jump button
+   and the read marker on the server, a send with its ticks, an edit in place, a reaction held after 40 s and taken
+   back, typing from another user, older pages, and a menu held open while a message came. On the test VM against
+   the lab: opening at the foot, older pages loaded with the view held, the start of the conversation with a folded
+   run opened, Markdown, pictures, a file card, a link card, reactions, a reply's quote, a thread summary, a mention,
+   an edited, a deleted and a pinned message, a send echoed by the server, a reaction from the menu held after 40 s
+   and taken back by its chip, a message arriving at the foot (followed) and while reading above (held, the count on
+   the jump button), the jump button and the read marker on the server, an edit from the menu shown in place, a reply
+   from the menu with its parent on the server (sent once the connection came back), the menus for one's own and
+   others' messages, and the connection banner when the VM's network dropped.
+   Still open from it:
+   - **Linux's "New Messages" placement:** opening with unread messages puts the line at the view's top in some runs;
+     in most it ends 250 to 300 points above it as link cards fill in. The develop build lost the second step and left
+     the line at the foot. The view does not hold while rows above it grow.
+   - **Linux's older pages:** after a page loads the view shows the top of the loaded page instead of holding the row
+     on screen, in the develop build as well. The Mac holds it.
+   - **Linux's pins and read logic** stay in its view; the Mac's come from the driver.
+   - **The Mac's texts are English only:** `tr(_:comment:)` and `po/i18n.py apple` are not wired for Swift yet.
+   - **Reacting:** the hover bar, the reaction popover with search and ⌘T (step 7). Add Reaction is a submenu of the
+     quick reactions until then.
+   - **Quick Look's list** holds the clicked message's files, not the conversation's; dragging out gives the
+     downloaded file, not a file promise.
+   - **VoiceOver:** the rows have labels and actions; rotors (messages, mentions, links) and announcements of new
+     messages are still to come, and nothing was listened to with VoiceOver itself.
+   - **HEIC without a server preview** is not decoded on the Mac yet (ImageIO, as the design has it).
+   - **The thread pane** (step 8), the Message menu in the menu bar and Bigger and Smaller text (step 7), file sending
+     and the composer (step 6).
+   - **A failed request shows the core's error text** in the problem bar ("cannot reach the server: error sending
+     request for url ..."), as on Linux; plain words for it are the core's to give.
+   - **Not checked on the test VM** (its network dropped for long stretches during the check): typing from another
+     user, Quick Look, Save to Downloads, a conversation window, light mode, opening with unread messages, Delete, the
+     text menu with a selection, and a real two-finger swipe (cliclick cannot make one).
 5a. **The design pass for macOS 27** (the maintainer, 2026-12-23): the app made native to macOS 27's design language
    in every part built so far (the window, sidebar, toolbar, rows, banners, timeline, sheets), with Apple's own
    components and APIs, every feature kept. Grounded in Apple's Human Interface Guidelines for 27, the macOS 27 SDK

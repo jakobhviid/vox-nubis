@@ -206,7 +206,12 @@ A source list (`List` with `.sidebar` style), as Mail's and Messages' sidebars a
   `GtkListView`'s control for exactly these; `NSTableView` gives the same (rows reused, heights cached, the anchor
   ours), and VoiceOver and Full Keyboard Access know its rows. SwiftUI's lazy stacks are not relied on for it: Verso's card
   pages have to scroll again once laid out, as the lazy grid's first guess of the places can be off (Verso's
-  ARCHITECTURE.md, "Verso on the Mac"), a guess a chat's anchoring cannot afford. To be weighed again after a spike.
+  ARCHITECTURE.md, "Verso on the Mac"), a guess a chat's anchoring cannot afford.
+  - **The spike** (December 2026, macOS 27.2 on the test VM): a `ScrollView` with a `LazyVStack`, `scrollPosition`
+    and `defaultScrollAnchor(.bottom)` over 300 rows. It stayed at the foot as rows were added, and 60 rows put above
+    kept the row on screen in place. Rows above growing (120 points each, as pictures load) moved the row on screen by
+    128 points; rows below growing moved it too; after an edit the visible range it reported was inconsistent and its
+    frames stale. So the timeline is `NSTableView`, as above.
 - **Bubbles:** one's own on the right in a light tint of the accent, others' on the left in grey under their picture. In a group the sender's name is over the first bubble of a run, and their picture
   beside the run's last bubble, as Messages places it, where the eye ends. A bubble is at most about 60 characters
   wide; a run is one person's messages within a few minutes; days get a centred separator ("Today", "Monday 21
@@ -235,6 +240,20 @@ A source list (`List` with `.sidebar` style), as Mail's and Messages' sidebars a
 - **Big emoji:** one to three emoji alone show large without a bubble.
 - **System messages** are a quiet centred line; three or more in a row fold into one with "N more", as Linux.
 - **Typing** is a dim line at the timeline's foot ("Leon is typing…"), always there so it never moves the messages.
+
+**Where step 5 chose, this design being silent** (ARCHITECTURE.md, "The timeline on the Mac", has how):
+- **Cells are SwiftUI views in the table's rows,** measured by a sizing hosting view and kept per row and width, so
+  the rows are written once in SwiftUI and the scrolling is AppKit's.
+- **At the foot means within 4 points of it.** The view holds the first row on screen otherwise.
+- **A bubble is at most 520 points wide** (about 60 characters of body text), and as narrow as its widest part.
+- **The pin bar lies over the timeline's top,** and the timeline keeps room under it, so its first row can be scrolled
+  clear and "New Messages" opens under it.
+- **Until the hover bar and the reaction popover (ROADMAP.md),** Add Reaction in the menu is a submenu of the quick
+  reactions, and a reaction chip's click adds or takes back that reaction.
+- **Dragging a file out gives the downloaded file** (`NSItemProvider` with a file representation), not yet a file
+  promise; Quick Look's list holds the clicked message's files, not yet the conversation's.
+- **The send field is minimal** until the composer (step 6): a text field that grows to six lines in a glass shape,
+  Return sends, a banner above it while replying or editing.
 
 ### Pictures and files
 

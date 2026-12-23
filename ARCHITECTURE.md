@@ -1695,6 +1695,37 @@ The open conversation crosses the bridge as `vox_bridge::timeline::Conversation`
 - **The list follows.** As the timeline takes messages and read marks, the bridge moves the list's row
   (`timeline_newest`, `read`) and tells the account's listener `ListUpdated`, as Linux's window does.
 
+On the Swift side (`mac/VoxNubis/App/TimelineModel.swift`, `mac/VoxNubis/Views/Timeline*.swift`,
+`ConversationPane.swift`):
+
+- **The model.** `TimelineModel` (`@Observable`, main actor) opens the conversation with a listener that hands events
+  to an `AsyncStream`, so they are applied on the main actor in the bridge's order. It keeps the rows, the pin, the
+  typing line, the unread count below and the link cards, and applies each `TimelineChange` to its rows before it tells
+  the table. Rows drawn from the cache before the conversation is open ask for their pictures once it is.
+- **The table.** `TimelineTable` is the data source and delegate of a one-column `NSTableView`. Each cell is an
+  `NSHostingView` drawing the row's SwiftUI view (`TimelineRows.swift`); each row view has the row's `id` as its
+  identity, so a reused cell starts with fresh state. Heights are measured with a sizing `NSHostingController` and kept
+  per row `id` and width; a change measures only the rows it changed. A change is applied as removals, insertions and
+  reloads inside `beginUpdates`, and the row before each new or changed one is reloaded too, as a person's picture sits
+  at the last bubble of their run.
+- **Holding the view.** Before a change the first row on screen and its offset are noted; after it, the view goes back
+  to that row. While the view is at the foot (within 4 points) it follows the foot instead, except while a menu is
+  open, as on Linux. The first time "New Messages" is there, it is put at the view's top, under the pin bar. Older
+  messages are asked for when the top is within a screen; a gap is filled once it comes into view.
+- **Read marks.** Half a second after the view rests, with the window key and the app active, the newest message on
+  screen is told to the core (`saw`), which moves the marker.
+- **Text.** A message's text is one Markdown source (mentions and objects as placeholders), parsed by Foundation's
+  Markdown parser and drawn in an `NSTextView` (`MessageText.swift`), so selection, Look Up, Translate and Services are
+  the system's. Its size is measured with `NSLayoutManager`, and a bubble is as wide as its widest part.
+- **Colours.** Own bubbles are the accent colour at 18% (light) or 30% (dark) over the window background, others' a
+  label-colour tint, all text in label colours. `BubbleColors.swift` computes each against the window background in
+  both appearances, and `mac/check.py timeline` checks WCAG AA for every macOS accent colour.
+- **Files.** A file is downloaded into the app's cache by the bridge, then shown in Quick Look (`QLPreviewPanel`, Space
+  or a click), opened, shared (`NSSharingServicePicker`), saved to Downloads (the downloads entitlement), or dragged out
+  as a file (`NSItemProvider`).
+- **The menu.** The table's menu is filled for the clicked row; a right click on a bubble's text gives the same items
+  followed by the system's items for the selection.
+
 ### The Keychain
 
 The app password is kept as Verso's `AccountVault` keeps its account (`mac/VoxNubis/App/Keychain.swift`): a generic
