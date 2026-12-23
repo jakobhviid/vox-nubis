@@ -1,0 +1,178 @@
+#!/usr/bin/env bash
+# Run and check a Mac build of Vox Nubis on the macOS test VM (the mac-test-vm skill): put a build on it, start it,
+# look at it and drive it, from Linux. Coordinates are those of `shot`'s pictures, which are the screen's points halved,
+# and `ui` prints elements' centres in the same ones, so a point read off either is what `click` takes.
+#
+#   lab/mac-vm/vm.sh status                       reachable, which Vox Nubis apps are installed and running
+#   lab/mac-vm/vm.sh install-mac [APP]            an app from the maintainer's Mac (default /Applications/Vox Nubis Dev.app)
+#   lab/mac-vm/vm.sh install FILE                 a local .app, .zip of one, or .dmg
+#   lab/mac-vm/vm.sh start [APP] [-- ARGS...]     open it in the session (default Vox Nubis Dev; a name or a path)
+#   lab/mac-vm/vm.sh quit [APP]                   quit it, by signal
+#   lab/mac-vm/vm.sh reset                        quit every Vox Nubis app, delete them and all they keep
+#   lab/mac-vm/vm.sh shot [NAME]                  a screenshot into $VM_SHOTS (default ~/.cache/vox-vmshot); prints its path
+#   lab/mac-vm/vm.sh window [APP] [NAME]          the same, of the app's front window alone
+#   lab/mac-vm/vm.sh ui [APP]                     the app's accessibility tree: role "label" @x,y
+#   lab/mac-vm/vm.sh press LABEL [APP]            press the first element whose label contains LABEL
+#   lab/mac-vm/vm.sh click X Y | dclick X Y | rclick X Y | move X Y | drag X1 Y1 X2 Y2
+#   lab/mac-vm/vm.sh scroll X Y [STEPS]           scroll at a point, STEPS of 30 pixels (default 10; negative: up)
+#   lab/mac-vm/vm.sh type TEXT                    type it into whatever has focus
+#   lab/mac-vm/vm.sh key KEY...                   press keys: return, tab, esc, space, delete, arrow-down, ...
+#   lab/mac-vm/vm.sh combo MODS KEY               a shortcut: `combo cmd ,`, `combo cmd,shift n`
+#   lab/mac-vm/vm.sh log [MINUTES] [PREDICATE]    the unified log (default: 5 minutes of Vox Nubis's subsystem, info level)
+#   lab/mac-vm/vm.sh sh COMMAND...                anything else, in a login shell there
+#
+# Env, from the git-ignored lab/mac-vm/.env.local: MAC_VM_HOST (user@address), MAC_VM_KEY. MAC_HOST (user@address)
+# and MAC_SSH_OPTIONS reach the maintainer's Mac for install-mac, from there or from ci/.env.local.
+set -euo pipefail
+
+here=$(cd "$(dirname "$0")" && pwd)
+# shellcheck source=/dev/null
+[ -f "$here/.env.local" ] && . "$here/.env.local"
+# shellcheck source=/dev/null
+[ -n "${MAC_HOST:-}" ] || { [ -f "$here/../../ci/.env.local" ] && . "$here/../../ci/.env.local"; } || true
+: "${MAC_VM_HOST:?MAC_VM_HOST is not set: see lab/mac-vm/.env.local and the mac-test-vm skill}"
+key=${MAC_VM_KEY:-~/.ssh/id_ed25519_verso_mac_vm}
+key=${key/#\~/$HOME}
+shots=${VM_SHOTS:-$HOME/.cache/vox-vmshot}
+# One connection, kept for ten minutes, so each step costs a round trip and not a handshake.
+ssh_options=(-i "$key" -o IdentitiesOnly=yes -o BatchMode=yes -o ConnectTimeout=10 -o ServerAliveInterval=30
+  -o ControlMaster=auto -o "ControlPath=$HOME/.ssh/cm-vox-vm-%C" -o ControlPersist=10m)
+
+# remote COMMAND: run it in a login zsh on the VM (Homebrew's tools on the PATH).
+remote() { ssh "${ssh_options[@]}" "$MAC_VM_HOST" "zsh -lc $(printf '%q' "$1")" </dev/null; }
+# quote WORD...: each word quoted for the remote shell.
+quote() { printf '%q ' "$@"; }
+# app_path NAME_OR_PATH: an app's path on the VM.
+app_path() {
+  case $1 in
+    /*) printf '%s' "$1" ;;
+    *.app) printf '/Applications/%s' "$1" ;;
+    *) printf '/Applications/%s.app' "$1" ;;
+  esac
+}
+# input ACTION...: cliclick's actions, then a short wait; a cliclick that exits at once loses its last events (a
+# Return typed so never arrives).
+input() { remote "cliclick $* w:300"; }
+# limited SECONDS COMMAND: a remote command line that is stopped after SECONDS (macOS has no timeout(1)).
+limited() { printf "perl -e 'alarm shift; exec @ARGV' %s %s" "$1" "$2"; }
+# points X Y: a picture's coordinates as the screen's points.
+points() { printf '%d,%d' $(( $1 * 2 )) $(( $2 * 2 )); }
+# picture REMOTE_PNG NAME: shrink it to the screen's points halved, fetch it, print where it is.
+picture() {
+  mkdir -p "$shots"
+  local name=${2:-$(date +%H%M%S)}
+  remote "width=\$(osascript -l JavaScript -e 'ObjC.import(\"AppKit\"); \$.NSScreen.mainScreen.frame.size.width');
+    sips --resampleWidth \$(( width / 2 )) -s format jpeg $1 --out /tmp/vox-shot.jpg >/dev/null && rm $1"
+  scp -q "${ssh_options[@]}" "$MAC_VM_HOST:/tmp/vox-shot.jpg" "$shots/$name.jpg"
+  printf '%s\n' "$shots/$name.jpg"
+}
+# install_bundle REMOTE_PATH: put a .app, a .zip of one or a .dmg already on the VM into /Applications.
+install_bundle() {
+  remote "set -e; file=$(quote "$1"); cd /tmp
+    case \$file in
+      *.dmg) mount=\$(hdiutil attach -nobrowse -readonly \"\$file\" 2>/dev/null | awk -F'\t' '/Volumes/{print \$NF}')
+             for app in \"\$mount\"/*.app; do rm -rf \"/Applications/\${app:t}\"; ditto \"\$app\" \"/Applications/\${app:t}\"; echo \"/Applications/\${app:t}\"; done
+             hdiutil detach -quiet \"\$mount\" ;;
+      *.zip) rm -rf /tmp/vox-unzip; mkdir /tmp/vox-unzip; ditto -x -k \"\$file\" /tmp/vox-unzip
+             for app in /tmp/vox-unzip/*.app; do rm -rf \"/Applications/\${app:t}\"; mv \"\$app\" /Applications/; echo \"/Applications/\${app:t}\"; done
+             rm -rf /tmp/vox-unzip ;;
+      *.app) rm -rf \"/Applications/\${file:t}\"; mv \"\$file\" /Applications/; echo \"/Applications/\${file:t}\" ;;
+    esac
+    rm -rf \"\$file\""
+}
+
+command=${1:-status}
+shift || true
+case $command in
+  status)
+    remote 'echo "$(scutil --get ComputerName), macOS $(sw_vers -productVersion), up $(uptime | sed "s/.*up \([^,]*\),.*/\1/")"
+      apps=(/Applications/Vox\ Nubis*.app(N)); if (( $#apps )); then print -l $apps; else echo "no Vox Nubis app installed"; fi
+      pgrep -fl "Vox Nubis[^/]*\.app/Contents/" || echo "none running"
+      pgrep -fl "Verso[^/]*\.app/Contents/MacOS" | sed "s/^/Verso, leave it alone: /" || true' ;;
+  install-mac)
+    : "${MAC_HOST:?MAC_HOST (user@address of the Mac that builds) is not set}"
+    app=${1:-/Applications/Vox Nubis Dev.app}
+    # shellcheck disable=SC2086 # word splitting of MAC_SSH_OPTIONS is wanted
+    ssh ${MAC_SSH_OPTIONS:-} -o BatchMode=yes "$MAC_HOST" "rm -f /tmp/vox-copy.zip && ditto -c -k --keepParent $(quote "$app") /tmp/vox-copy.zip" </dev/null
+    mkdir -p "$HOME/.cache"
+    tmp=$(mktemp -d "$HOME/.cache/vox-vm-copy.XXXXXX")
+    # shellcheck disable=SC2086
+    scp -q ${MAC_SSH_OPTIONS:-} "$MAC_HOST:/tmp/vox-copy.zip" "$tmp/vox-copy.zip"
+    # shellcheck disable=SC2086
+    ssh ${MAC_SSH_OPTIONS:-} -o BatchMode=yes "$MAC_HOST" 'rm -f /tmp/vox-copy.zip' </dev/null
+    scp -q "${ssh_options[@]}" "$tmp/vox-copy.zip" "$MAC_VM_HOST:/tmp/vox-copy.zip"
+    rm -rf "$tmp"
+    install_bundle /tmp/vox-copy.zip ;;
+  install)
+    file=${1:?install FILE: a .app, a .zip of one, or a .dmg}
+    if [ -d "$file" ]; then
+      mkdir -p "$HOME/.cache"
+      tmp=$(mktemp -d "$HOME/.cache/vox-vm-copy.XXXXXX")
+      (cd "$(dirname "$file")" && zip -qry "$tmp/vox-copy.zip" "$(basename "$file")")
+      scp -q "${ssh_options[@]}" "$tmp/vox-copy.zip" "$MAC_VM_HOST:/tmp/vox-copy.zip"
+      rm -rf "$tmp"
+      install_bundle /tmp/vox-copy.zip
+    else
+      scp -q "${ssh_options[@]}" "$file" "$MAC_VM_HOST:/tmp/$(basename "$file")"
+      install_bundle "/tmp/$(basename "$file")"
+    fi ;;
+  start)
+    app="Vox Nubis Dev"
+    if [ $# -gt 0 ] && [ "$1" != -- ]; then app=$1; shift; fi
+    [ "${1:-}" = -- ] && shift
+    path=$(app_path "$app")
+    remote "pkill -f $(quote "$path/Contents/MacOS") && sleep 1; open -n $(quote "$path") ${*:+--args $(quote "$@")}" ;;
+  quit)
+    remote "pkill -f $(quote "$(app_path "${1:-Vox Nubis Dev}")/Contents/") || true" ;;
+  reset)
+    # Vox Nubis's alone: Verso shares the VM. A login item it registered stays in the system's list until the app
+    # unregisters it (`start -- -loginItem off`, before this).
+    remote 'pkill -f "Vox Nubis[^/]*\.app/Contents/" ; sleep 1
+      for app in /Applications/Vox\ Nubis*.app(N); do /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -u "$app"; rm -rf "$app"; done
+      rm -rf ~/Library/Containers/dev.hviid.VoxNubis*(N) ~/Library/Group\ Containers/*dev.hviid.VoxNubis*(N) \
+        ~/Library/Preferences/dev.hviid.VoxNubis*(N) ~/Library/Caches/dev.hviid.VoxNubis*(N) \
+        ~/Library/Application\ Scripts/*dev.hviid.VoxNubis*(N)
+      echo reset' ;;
+  shot)
+    remote 'screencapture -x /tmp/vox-shot.png'
+    picture /tmp/vox-shot.png "${1:-}" ;;
+  window)
+    app=${1:-Vox Nubis Dev}
+    scp -q "${ssh_options[@]}" "$here/ui.js" "$MAC_VM_HOST:/tmp/vox-ui.js"
+    remote "id=\$(osascript -l JavaScript /tmp/vox-ui.js window $(quote "$app"))
+      [ \"\$id\" != 0 ] || { echo $(quote "no window of $app on screen") >&2; exit 1; }
+      screencapture -x -o -l \$id /tmp/vox-shot.png"
+    picture /tmp/vox-shot.png "${2:-}" ;;
+  ui)
+    scp -q "${ssh_options[@]}" "$here/ui.js" "$MAC_VM_HOST:/tmp/vox-ui.js"
+    # The walk takes about 30 s, and minutes with a sheet open: give up after 90.
+    remote "$(limited 90 "osascript -l JavaScript /tmp/vox-ui.js dump $(quote "${1:-Vox Nubis Dev}")")" ;;
+  press)
+    scp -q "${ssh_options[@]}" "$here/ui.js" "$MAC_VM_HOST:/tmp/vox-ui.js"
+    result=$(remote "$(limited 90 "osascript -l JavaScript /tmp/vox-ui.js press $(quote "${2:-Vox Nubis Dev}" "${1:?press LABEL [APP]}")")")
+    printf '%s\n' "$result"
+    # An element without AXPress is clicked at its centre.
+    if [[ $result == click\ * ]]; then read -r _ x y <<<"$result"; input "c:$(points "$x" "$y")"; fi ;;
+  scroll)
+    steps=${3:-10}
+    direction=-30; [ "$steps" -lt 0 ] && { direction=30; steps=$(( -steps )); }
+    input "m:$(points "$1" "$2")"
+    remote "osascript -l JavaScript -e 'ObjC.import(\"CoreGraphics\"); for (var i = 0; i < $steps; i++) { \$.CGEventPost(0, \$.CGEventCreateScrollWheelEvent(null, 0, 1, $direction)); delay(0.03); }'" ;;
+  click) input "c:$(points "$1" "$2")" ;;
+  dclick) input "dc:$(points "$1" "$2")" ;;
+  rclick) input "rc:$(points "$1" "$2")" ;;
+  move) input "m:$(points "$1" "$2")" ;;
+  drag) input "dd:$(points "$1" "$2") w:100 m:$(points "$3" "$4") w:100 du:$(points "$3" "$4")" ;;
+  type) input "$(quote "t:$*")" ;;
+  key) input "$(for name in "$@"; do quote "kp:$name"; done)" ;;
+  combo)
+    mods=${1:?combo MODS KEY}; key_name=${2:?combo MODS KEY}
+    if [ ${#key_name} -eq 1 ]; then press=$(quote "t:$key_name"); else press=$(quote "kp:$key_name"); fi
+    input "kd:$mods $press ku:$mods" ;;
+  log)
+    minutes=${1:-5}
+    predicate=${2:-subsystem == \"dev.hviid.VoxNubis\"}
+    remote "/usr/bin/log show --last ${minutes}m --info --style compact --predicate $(quote "$predicate")" ;;
+  sh) remote "$*" ;;
+  *) sed -n '2,/^set -euo/p' "$0" | sed '$d; s/^# \{0,1\}//'; exit 2 ;;
+esac

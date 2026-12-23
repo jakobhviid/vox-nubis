@@ -64,3 +64,42 @@ jobs:
         run: |
           cargo clippy -p vox-nubis --all-targets -- -D warnings
           cargo test -p vox-nubis
+
+  macos:
+    # The Mac (ARCHITECTURE.md, "The Mac"): the portable crates' and the bridge's clippy and tests on a Mac, then the
+    # app built unsigned against the bridge, and its offline checks. A Rust change is checked against the Swift side
+    # here, without a Mac at hand. GitHub's Xcode 27 image, and its newest Xcode: the major version the app is built
+    # with on the maintainer's Mac, as Verso's job has it.
+    runs-on: xcode-27
+    steps:
+      # The whole history with its tags: mac/build-rust.sh numbers the build from them (ci/version.sh), and stops
+      # where there are none.
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - name: The newest Xcode
+        run: |
+          ls -d /Applications/Xcode*.app
+          newest=$(ls -d /Applications/Xcode_*.app | sort -V | tail -1)
+          echo "DEVELOPER_DIR=$newest/Contents/Developer" >> "$GITHUB_ENV"
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+      - uses: Swatinem/rust-cache@v2
+      - name: clippy (warnings are errors) and tests of the portable crates and the bridge
+        run: |
+          cargo clippy -p talk-api -p vox-core -p vox-bridge --all-targets -- -D warnings
+          cargo test -p talk-api -p vox-core -p vox-bridge
+      - name: The bridge for Xcode
+        run: mac/build-rust.sh debug
+      - name: The app, unsigned
+        run: |
+          xcodebuild -version
+          brew install xcodegen
+          cd mac && xcodegen
+          xcodebuild -project VoxNubis.xcodeproj -scheme VoxNubis -configuration Debug -destination 'platform=macOS' \
+            CODE_SIGNING_ALLOWED=NO build
+      - name: The app's offline checks
+        timeout-minutes: 15
+        run: python3 -u mac/check.py

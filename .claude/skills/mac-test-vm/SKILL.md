@@ -1,0 +1,103 @@
+---
+name: mac-test-vm
+description: Use to check that a Mac build of Vox Nubis runs as intended - installed, started, clicked through, screenshotted, rebooted for a login - on the throwaway macOS test VM, where agents may do anything (sudo, settings, screen capture, synthetic input, reboots). Nothing is built there: builds come from the maintainer's Mac (the mac-dev skill) and are copied over. Covers reaching it, what is set up, getting a build onto it, driving and looking at it, and its traps.
+---
+
+# The macOS test VM
+
+A macOS 27 virtual machine on the maintainer's Apple hardware, `verso-mac-vm`, kept for agents to **run and check**
+Mac apps on. It is Verso's (its `mac-test-vm` skill set it up), and Vox Nubis uses it the same way. It is throwaway
+and holds nothing personal: anything on it may be changed, installed, removed or rebooted, the screen captured and
+input made. It is off most of the time.
+
+**It never builds.** No Apple ID and no Xcode are on it, on purpose. Builds are made on the maintainer's Mac (the
+`mac-dev` skill) and copied to the VM to be run.
+
+## Reaching it
+
+The address, the account and its password are in the git-ignored `lab/mac-vm/.env.local` (`MAC_VM_HOST`,
+`MAC_VM_KEY`, `MAC_VM_PASSWORD`; the same file as Verso's `lab/mac-vm/.env.local`, copied; the repository is public,
+so they are never written into it). The workstation reaches it as `ssh verso-mac-vm` (its `~/.ssh/config`, with a
+key of its own, `~/.ssh/id_ed25519_verso_mac_vm`).
+
+If SSH times out, the VM is off: ask the maintainer to start it. It needs nothing at its screen after starting.
+
+**One agent at a time, across Verso and Vox Nubis:** the VM has one screen and one session. Start with
+`lab/mac-vm/vm.sh status`, which names a Verso app that runs; if one runs that you did not start, another agent may be
+checking: ask before taking the VM over, and never quit or reset Verso's apps.
+
+## What is set up
+
+Verso's setup, unchanged: passwordless `sudo` for `developer`; a session that logs in by itself after a reboot;
+never sleeps or locks; `sshd-keygen-wrapper` allowed Screen Recording, Accessibility, Full Disk Access and to control
+System Events, so `screencapture`, `cliclick` and System Events' accessibility tree work from SSH; Developer mode;
+Remote Login and Screen Sharing; the Command Line Tools, Homebrew, `cliclick`, `jq`, `rsync`.
+
+## The helper: `lab/mac-vm/vm.sh`
+
+Everything below goes through it from Linux; `lab/mac-vm/vm.sh help` lists its commands. It keeps one SSH connection
+open for ten minutes, so each step is quick. `shot` makes pictures at half the screen's points, `ui` prints elements'
+centres in the same coordinates, and `click` and its kin take them.
+
+```sh
+V=lab/mac-vm/vm.sh
+$V status                                  # reachable, Vox Nubis apps installed and running (and a Verso one, named)
+$V install-mac                             # /Applications/Vox Nubis Dev.app from the Mac that builds
+$V start -- -serverAddress cloud.nextcloud.com   # Vox Nubis Dev, quitting a running one first, with launch arguments
+$V shot [name]                             # prints the picture's path (~/.cache/vox-vmshot/<name>.jpg); read it
+$V ui                                      # role "label" @x,y for each element of Vox Nubis Dev's windows (about 30 s)
+$V click 590 167; $V type cloud.example.com; $V key return; $V combo cmd q
+$V log 5                                   # 5 minutes of Vox Nubis's log, info level
+$V sh 'any command'                        # in a login shell there
+$V reset                                   # quit and delete every Vox Nubis app and what it keeps
+```
+
+Take a screenshot right after each action and look at it before the next.
+
+## Getting a build onto it
+
+`install-mac` copies Vox Nubis Dev from the laptop through Linux with `ditto`, which keeps the bundle's signature
+whole. A copy carries no quarantine, so Gatekeeper does not stop it. The Dev build is signed with Apple Development
+and has no provisioning profile (none of its entitlements needs one), so the VM runs it without being in a profile.
+
+**Leave it clean:** `start -- -loginItem off` before `reset` when a check registered a login item, then `reset`, so
+the next check starts from a fresh Mac; stop any server a check started.
+
+## Checks that need a login
+
+A login item or a launch at login is checked with a restart that goes through loginwindow, as a person's does:
+
+```sh
+$V sh 'osascript -e "tell application \"System Events\" to restart"'
+```
+
+then wait for SSH, and read `$V sh '/usr/bin/log show --last boot --info --predicate "subsystem == \"dev.hviid.VoxNubis\""'`.
+Who started a process: `log show --last boot --predicate 'process == "runningboardd" AND eventMessage CONTAINS
+"VoxNubis" AND eventMessage CONTAINS "LaunchRole"'` names the launch's role (`LaunchRoleLaunchTAL` for loginwindow's
+relaunch and login items, `LaunchRoleUserInteractiveNonFocal` for an app opened without activating it).
+
+## Traps
+
+Seen on macOS 27.2.1:
+- **`sudo shutdown -r now` skips the logout,** so loginwindow reopens apps from its last saved list, which may hold an
+  app quit since: Vox Nubis Dev came back at login after a clean ⌘Q, with no login item registered, through
+  `LaunchRoleLaunchTAL`. Restart through System Events for a check of a login.
+- **A reboot empties `/tmp`:** a feed or a file a check served from there is gone after it.
+- **Registering a login item starts it at once,** and macOS posts "App Background Activity" in the corner. An item
+  unregistered stays listed in `sudo sfltool dumpbtm`, disabled.
+- **The VM's clock is its own** (hours from the workstation's): read log times relative to each other.
+- **`cliclick` loses its last events when it exits at once:** `vm.sh` ends each input with a short wait (`w:300`); a
+  `cliclick` called by hand needs one too.
+- **SwiftUI's prominent buttons have no label System Events can read:** `ui` lists them as `Button "(no label)"` with
+  their centre, to be clicked by coordinates.
+- **A permission prompt on the VM's screen waits for an answer,** and the command that raised it waits with it.
+  `shot` shows it, and `click` on its button answers it.
+- **`screencapture` may stop working after days up** ("could not create image from display"): `sudo shutdown -r now`
+  brings it back.
+- **The workstation's `/tmp` may be full:** `vm.sh` keeps its pictures in `~/.cache/vox-vmshot/`. Delete them once
+  read.
+
+## Record
+
+As in the `mac-dev` skill: a check that settles a claim changes the doc where the claim lives, and the run goes in
+the commit message. A new setup step or trap of the VM goes here.
