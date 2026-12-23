@@ -430,6 +430,12 @@ server before the next:
    for every accent, Markdown, pictures, files with Quick Look, Save to Downloads and drags out, link cards, reactions
    with who reacted, the reply swipe, system messages, threads in place, the pin bar, "New
    Messages", the jump button, the read marker, typing, going to an older message and the gap.
+5a. **The design pass for macOS 27** (the maintainer, 2026-12-23): the app made native to macOS 27's design language
+   in every part built so far (the window, sidebar, toolbar, rows, banners, timeline, sheets), with Apple's own
+   components and APIs, every feature kept. Grounded in Apple's Human Interface Guidelines for 27, the macOS 27 SDK
+   and its release notes, and the running system on the test VM, not in the models' memory, which predates 27.
+   `docs/mac-design.md` revised to match; its PNG mockups are layout references only, drawn in an older style. The
+   maintainer looks at the screenshots before it is merged. The steps after it build on this look.
 6. **The composer** on `NSTextView`: replies, edits, mentions as tokens, the Character Viewer, attachments, the paste
    shelf, drag and drop, Send Later, drafts and the outbox's states.
 7. **The menu bar,** every menu and key of the design, the message menu, the hover bar, Undo for what Linux undoes in

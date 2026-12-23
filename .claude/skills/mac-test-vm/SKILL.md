@@ -133,8 +133,9 @@ Seen on macOS 27.2.1:
   Tools have `swiftc`; the SSH session is trusted for accessibility).
 - **A synthetic drag in a list may hang at the drop:** `drag` leaves the row under the pointer until the pointer
   moves again; a `move` a few points away ends it.
-- **The workstation's `/tmp` may be full:** `vm.sh` keeps its pictures in `~/.cache/vox-vmshot/`. Delete them once
-  read.
+- **Keep the screenshots that show the result:** `vm.sh` writes its pictures to `~/.cache/vox-vmshot/`. Before the
+  round ends, copy the ones that show each checked state to `/tmp/vox-mac-shots/` (named in order, `01-...png`) and
+  list them in the report: the work is not merged before they are looked at. Delete only the rest.
 
 ## Record
 
