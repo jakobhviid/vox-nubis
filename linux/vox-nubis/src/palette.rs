@@ -1,5 +1,5 @@
 //! Go To on GNOME (docs/palette.md; DESIGN.md, "Go To"): Ctrl+K, the sidebar's search button, or typing in the list.
-//! One flat list of places, people and commands, ranked by the shared engine (`vox_core::palette`).
+//! One flat list of places, people, commands and Preferences' rows, ranked by the shared engine (`vox_core::palette`).
 //!
 //! - **The window** is an `AdwDialog` of a fixed size, built once and kept, so it opens at once: a search entry in a
 //!   flat header, and a `GtkListView` over a `gio::ListStore` below. The focus stays in the entry; the arrows and Page
@@ -31,6 +31,7 @@ use vox_core::palette::commands::{self, Context, ConversationContext, Platform};
 use vox_core::palette::quickpick::{byte_ranges, Candidate, FileStore, Hit, Kind, Query, Ranker, Results, Store};
 use vox_core::palette::sources::{self, Members};
 use vox_core::palette::Target;
+use vox_core::settings_rows::{self, SettingId};
 use vox_core::talk_api::conversations::Conversation;
 use vox_core::talk_api::participants::{Participant, ParticipantSource};
 
@@ -207,9 +208,12 @@ impl Palette {
         };
         let context = context(window);
         let commands: Vec<Candidate> = commands::registry(Platform::Linux).applicable(&context).cloned().map(Candidate::new).collect();
+        // Preferences' rows that show now (`preferences::shows`), folded at each opening: a few dozen.
+        let settings = sources::settings(settings_rows::rows_on(Platform::Linux), crate::util::on_plasma(), |id| crate::preferences::shows(window, id));
+        let settings: Vec<Candidate> = settings.into_iter().map(Candidate::new).collect();
         let conversations: HashMap<String, Conversation> = list.all().map(|conversation| (conversation.token.clone(), conversation.clone())).collect();
         let open = window.open_view().map(|view| view.token.clone());
-        Opened { account, places, users, commands, conversations, open, now: SystemTime::now() }
+        Opened { account, places, users, commands, settings, conversations, open, now: SystemTime::now() }
     }
 }
 
@@ -219,6 +223,7 @@ struct Opened {
     places: Rc<Vec<Candidate>>,
     users: Rc<HashSet<String>>,
     commands: Vec<Candidate>,
+    settings: Vec<Candidate>,
     conversations: HashMap<String, Conversation>,
     /// The open conversation, left out of what shows before anything is typed.
     open: Option<String>,
@@ -299,7 +304,7 @@ impl Ui {
         // Translators: the title of Go To, the window that finds conversations, people and commands (Ctrl+K).
         let dialog = adw::Dialog::builder().title(tr("Go To")).content_width(560).content_height(480).build();
         // Translators: the placeholder of Go To's search field; ">" shows the commands alone.
-        let placeholder = tr("Go to a conversation, person or command");
+        let placeholder = tr("Go to a conversation, person, command or setting");
         let entry = gtk::SearchEntry::builder().placeholder_text(placeholder).search_delay(0).hexpand(true).build();
         entry.update_property(&[gtk::accessible::Property::Label(placeholder)]);
         let header = adw::HeaderBar::builder().show_start_title_buttons(false).show_end_title_buttons(false).title_widget(&entry).css_classes(["flat"]).build();
@@ -469,9 +474,10 @@ impl Ui {
             } else if query.commands_only {
                 ranker.rank(&query, &opened.commands)
             } else {
-                let mut candidates: Vec<Candidate> = Vec::with_capacity(opened.places.len() + opened.commands.len());
+                let mut candidates: Vec<Candidate> = Vec::with_capacity(opened.places.len() + opened.commands.len() + opened.settings.len());
                 candidates.extend(opened.places.iter().cloned());
                 candidates.extend(opened.commands.iter().cloned());
+                candidates.extend(opened.settings.iter().cloned());
                 ranker.rank(&query, &candidates)
             };
             let mut rows: Vec<Row> = hits.iter().map(|hit| Row::Hit { why: sources::why_line(hit), hit: hit.clone() }).collect();
@@ -720,7 +726,12 @@ impl Ui {
                         palette.picked(&id, &key);
                         run(&window, &name);
                     }
-                    Some(Target::Setting(_)) | None => {}
+                    Some(Target::Setting(name)) => {
+                        let Some(setting) = SettingId::parse(&name) else { return };
+                        palette.picked(&id, &key);
+                        crate::preferences::show_row(&window, setting);
+                    }
+                    None => {}
                 }
             }
         }

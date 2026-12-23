@@ -222,7 +222,7 @@ only" or "Linux only" where the other app has no such entry. Names follow each p
 | New Poll… | in | none / none | a group where polls are allowed | Two clicks |
 | Leave Conversation… | in | none / none | the account may leave | Destructive, asks first |
 | Delete Conversation… | in | none / none | the account may delete it | Destructive, asks first; aliases "trash", "remove" |
-| Start Call, Join Call | in | none / none (on purpose) | a conversation that allows calls | Daily verb; a call by a slip is worse than a click, and Enter on a typed name is no slip; alias "phone", "ring" |
+| Start Call, Join Call | in | none / none (on purpose) | a conversation that allows calls | Daily verb; a call by a slip is worse than a click, and Enter on a typed name is no slip; aliases "phone, dial" |
 | Start Video Call, Join with Video | in | none / none | the same | The same; alias "video", "camera" |
 | Mute, Unmute | in | M (call window) / ⇧⌘M | in a call (as every call command: never shown outside one) | Common in a call |
 | Turn Camera On, Off | in | V (call window) / ⇧⌘O | in a call | Common |
@@ -263,8 +263,9 @@ where there is no choice, Privacy where the server has neither setting).
 | Appearance | App Icon, Top Bar Icon (Linux) / the menu bar item (Mac) |
 | Privacy | Share Read Status, Share When You Are Typing, Forget What Go To Has Learned |
 
-Keywords are few and translated, like aliases: "sound" and "ring" on Sounds, "autostart" on Start at Login, "mic" on
-Microphone. A conversation's own settings (lobby, guests, permissions) are not in it: they are the conversation's,
+Keywords are few and translated, like aliases, in the same "keywords" context: "sound, chime" on New Messages,
+"ringtone" on Incoming Calls, "autostart" on Start at Login, "mic" on Microphone (`vox_core::settings_rows` has them
+all; "ring" stays with no row, as Start Call's alias was moved off it). A conversation's own settings (lobby, guests, permissions) are not in it: they are the conversation's,
 reached through Conversation Details.
 
 ## 4. Behaviour

@@ -16,6 +16,7 @@
 use super::{conversation_id, person_id};
 use crate::i18n::{fill, tr};
 use crate::people::Person;
+use crate::settings_rows::{SettingId, SettingRow};
 use quickpick::{fold, Entry, Hit, Kind, Why};
 use std::collections::{HashMap, HashSet};
 use talk_api::conversations::{Conversation, ConversationType};
@@ -124,6 +125,21 @@ fn tell_apart(entries: &mut [Entry], users: &[Option<String>]) {
     }
 }
 
+/// The settings Go To finds (`settings_rows`): each row the app shows now (`shown`, which only the app can tell), its
+/// title as the row has it on this desktop, the English title matched too, its keywords, and its page as the line
+/// under it, so a title that says little alone ("Colour") says where it is.
+pub fn settings<'a>(rows: impl IntoIterator<Item = &'a SettingRow>, on_plasma: bool, shown: impl Fn(SettingId) -> bool) -> Vec<Entry> {
+    rows.into_iter()
+        .filter(|row| shown(row.id))
+        .map(|row| {
+            Entry::new(super::setting_id(row.id.key()), Kind::Setting, row.title(on_plasma))
+                .other_title(row.english(on_plasma))
+                .keywords(row.keywords())
+                .detail(row.page.title())
+        })
+        .collect()
+}
+
 /// The server's people for a search, as entries to append: users only (a group or a team is not somewhere to go),
 /// without those already shown. Each says who they are on the second line, as the people picker does.
 pub fn server_people(account: &str, found: &[Person], shown: &HashSet<String>) -> Vec<Entry> {
@@ -229,5 +245,19 @@ mod tests {
         let entries = server_people("me@cloud", &found, &fixture().users);
         assert_eq!(entries.iter().map(|entry| entry.title.as_str()).collect::<Vec<_>>(), ["Dora Lund"]);
         assert_eq!(entries[0].id, person_id("me@cloud", "dora"));
+    }
+
+    #[test]
+    fn settings_carry_their_page_and_keywords() {
+        use crate::settings_rows::{rows_on, Platform};
+        let all = settings(rows_on(Platform::Linux), false, |_| true);
+        assert_eq!(all.len(), rows_on(Platform::Linux).count());
+        let sign_out = all.iter().find(|entry| entry.id == "set:sign-out").expect("Sign Out is a setting");
+        assert_eq!(sign_out.kind, Kind::Setting);
+        assert_eq!(sign_out.title, "Sign Out…");
+        assert_eq!(sign_out.detail.as_deref(), Some("Account"));
+        assert!(sign_out.keywords.iter().any(|keyword| keyword == "log out"));
+        let none = settings(rows_on(Platform::Linux), false, |id| id.key() != "sign-out");
+        assert!(none.iter().all(|entry| entry.id != "set:sign-out"), "a row that does not show now is left out");
     }
 }

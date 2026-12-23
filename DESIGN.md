@@ -387,13 +387,13 @@ Add People page, where a pick is added at once and said in a toast, and no sugge
   below in a `GtkListView`. Ctrl+K again or Escape closes it, and the focus goes back where it was.
   - **Before typing:** the places used last, most recent first, the open conversation left out; on a first run,
     unread first, then the latest activity, archived after the rest. No commands here.
-  - **Typing** ranks conversations, people and the commands that apply now in one list
+  - **Typing** ranks conversations, people, the commands that apply now and Preferences' rows in one list
     (`vox_core::palette::quickpick`): the name's start or initials, any word's start, two members' names, the
     letters in order; Danish and German letters typed plainly (å as a or aa, ø as o or oe). A leading `>` shows the
     commands alone. The matched letters are bold. A conversation found by its members says why ("Anna is in it").
   - **A row:** the avatar or a symbolic icon, the title, a dim line (why it matched, or the user id where two people
-    share a name), the unread badge and the archive folder as the list has them, the kind (Conversation, Person,
-    Command) and the key dimly at the end.
+    share a name, or a setting's page), the unread badge and the archive folder as the list has them, the kind
+    (Conversation, Person, Command, Setting) and the key dimly at the end.
   - **The server's people** are asked once typing rests 250 ms, from two letters; "Searching the server…" shows
     meanwhile, and they are added below the local rows, so nothing above moves. The last row is always "Search
     messages for “budget”" (Ctrl+Shift+K).
@@ -401,7 +401,8 @@ Add People page, where a pick is added at once and said in a toast, and no sugge
     row's one thing, Home and End stay the field's own. Orca hears the selected row as one line (title, kind, why,
     unread count, key), as the field's active descendant.
   - **Doing:** a conversation opens; a person with no one-to-one opens an empty composer, and the conversation is
-    created with the first message; a command runs as its menu item does, a destructive one asking first.
+    created with the first message; a command runs as its menu item does, a destructive one asking first; a setting
+    opens Preferences at its row, lit.
 
 ### Drag and drop
 

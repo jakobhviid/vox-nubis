@@ -236,7 +236,8 @@ DESIGN.md, "The GNOME interface", has the look; this is the behaviour.
   alone. Join an Open Conversation (where the server has `listable-rooms`) lists the conversations open to the account
   and joins one for good. The new or joined conversation opens.
 - **Go To** (Ctrl+K, the sidebar's Search, or a letter typed in the list; docs/palette.md): one list of the
-  account's conversations, the people seen in them, the people the server finds, and the commands that apply now.
+  account's conversations, the people seen in them, the people the server finds, the commands that apply now, and
+  Preferences' rows that show now (`vox_core::settings_rows`, each with its page on the line under it).
   - What it searches is taken as it opens, with the clock: the order holds still while it is open, and the list
     changing behind it applies at the next opening.
   - Nothing typed: the places used last, most recent first, the open conversation left out (8 rows); then, and on a
@@ -252,7 +253,8 @@ DESIGN.md, "The GNOME interface", has the look; this is the behaviour.
     Messages with it.
   - Enter or a click: a conversation opens (its use counted, the text learned); a person opens a composer of their
     own, and the first message sent creates the one-to-one, opens it and is sent there (a failure says so); a
-    command runs as its menu item or key does, and counts as used. Leave and Delete ask first, naming the
+    command runs as its menu item or key does, and counts as used; a setting opens Preferences at its row, scrolled to
+    it, focused and lit. Leave and Delete ask first, naming the
     conversation.
   - Call commands (Mute, Camera On, Raise Hand, Share Screen, the layouts, Leave Call) are offered only while in a
     call, and act on it.

@@ -126,6 +126,11 @@ of its own, so Verso can take it up unchanged; the app translates its titles bef
   another entry's title or alias, except between alternatives such as Mute and Unmute, which never show together);
   a test runs the check for both platforms. Linux's accelerators and its shortcuts dialog take their keys and names
   from the table (`shortcuts::accelerators`), so the dialog, Go To's rows and the keys cannot disagree.
+- **The settings** (`palette::sources::settings`, over `vox_core::settings_rows`): one entry per row the app says
+  shows now (Linux's `preferences::shows`), `set:<key>`, its title as on this desktop (Plasma's where it differs), the
+  English title, its keywords and its page as the detail. Commands and the catalog share one `Platform` and one
+  "keywords" context for their words, and a test runs the registry's alias check over both, so no command's alias is
+  a setting's title or keyword. Picking one runs `preferences::show_row`.
 - **Every picker on it:** the Mac sidebar's filter and Go to Conversation (`sidebar::matches`, `quick_switch`, so the
   bridge's API is unchanged), Forward (`forward::targets`, with what Go To learned) and the people picker (the
   autocompleter's answer ranked by name, the server's order kept within a tier, a typed phone number last).

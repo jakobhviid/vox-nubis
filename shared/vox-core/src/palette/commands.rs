@@ -3,19 +3,17 @@
 //! when" is decided here for both apps. Linux's accelerators and its shortcuts dialog read their keys from it.
 //!
 //! Titles and aliases are translated where the registry is built ([`registry`]): the aliases of a command are one
-//! text, its words separated by commas, so each language has its own words. The English title is matched too, in a
+//! text, its words separated by commas, so each language has its own words; in the "keywords" context, as the
+//! settings catalog's keywords (`settings_rows`), which follow the same rules. The English title is matched too, in a
 //! translated app (the maintainer's decision), never the English aliases.
 
 use crate::i18n::{to_translate, tr};
 use quickpick::{Command, Entry, Kind, Registry};
 use talk_api::conversations::{Conversation, ConversationType};
 
-/// Which app the registry is for: titles, keys and a few commands differ.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Platform {
-    Linux,
-    Mac,
-}
+/// Which app the registry is for: titles, keys and a few commands differ. The settings catalog's, so both tables
+/// are read for one platform alike.
+pub use crate::settings_rows::Platform;
 
 /// What the commands' "applies when" is decided over: the app fills it in when Go To opens.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -145,24 +143,24 @@ const fn command(name: &'static str, title: &'static str, applies: fn(&Context) 
 // Translators: Go To's commands. A text of aliases is a few words, separated by commas, that people type for the
 // command; each word three letters or more, at most three, none the same as another command's name.
 pub const COMMANDS: &[Definition] = &[
-    Definition { aliases: to_translate("chat, message, group"), linux: Some("<Control>n"), mac: Some("⌘N"), ..command("new-conversation", to_translate("New Conversation…"), |context| context.signed_in) },
+    Definition { aliases: crate::to_translate_in!("keywords", "chat, message, group"), linux: Some("<Control>n"), mac: Some("⌘N"), ..command("new-conversation", to_translate("New Conversation…"), |context| context.signed_in) },
     Definition { mac: Some("⇧⌘N"), only: Some(Platform::Mac), ..command("new-group", to_translate("New Group…"), |context| context.signed_in) },
     command("join-open-conversation", to_translate("Join Open Conversation…"), |context| context.signed_in && context.open_conversations_listed),
     Definition { linux: Some("<Control><Shift>k"), mac: Some("⇧⌘K"), ..command("search-messages", to_translate("Search Messages"), |context| context.signed_in) },
     Definition { linux: Some("<Control>f"), mac: Some("⌘F"), ..command("find-in-conversation", to_translate("Find in Conversation"), |context| open(context).is_some()) },
-    Definition { aliases: to_translate("info"), linux: Some("F9"), mac: Some("⌥⌘I"), ..command("conversation-details", to_translate("Conversation Details"), |context| open(context).is_some()) },
+    Definition { aliases: crate::to_translate_in!("keywords", "info"), linux: Some("F9"), mac: Some("⌥⌘I"), ..command("conversation-details", to_translate("Conversation Details"), |context| open(context).is_some()) },
     command("threads", to_translate("Threads"), |context| with(context, |conversation| conversation.has_threads)),
     command("scheduled-messages", to_translate("Scheduled Messages"), |context| with(context, |conversation| conversation.has_scheduled)),
     command("breakout-rooms", to_translate("Breakout Rooms…"), |context| with(context, |conversation| conversation.group && (conversation.moderator || conversation.has_breakout_rooms))),
-    Definition { aliases: to_translate("invite"), ..command("add-people", to_translate("Add People…"), |context| with(context, |conversation| conversation.group && conversation.moderator)) },
+    Definition { aliases: crate::to_translate_in!("keywords", "invite"), ..command("add-people", to_translate("Add People…"), |context| with(context, |conversation| conversation.group && conversation.moderator)) },
     command("rename-conversation", to_translate("Rename Conversation…"), |context| with(context, |conversation| conversation.can_rename)),
     Definition { exclusive: Some("read"), ..command("mark-read", to_translate("Mark as Read"), |context| with(context, |conversation| conversation.unread)) },
     Definition { mac: Some("⇧⌘U"), exclusive: Some("read"), ..command("mark-unread", to_translate("Mark as Unread"), |context| with(context, |conversation| !conversation.unread)) },
-    Definition { aliases: to_translate("pin, star"), exclusive: Some("favorite"), ..command("add-favorite", to_translate("Add to Favorites"), |context| with(context, |conversation| !conversation.favorite)) },
-    Definition { aliases: to_translate("unpin, unstar"), exclusive: Some("favorite"), ..command("remove-favorite", to_translate("Remove from Favorites"), |context| with(context, |conversation| conversation.favorite)) },
-    Definition { aliases: to_translate("unmute conversation"), exclusive: Some("notifications"), ..command("notify-all", to_translate("Notifications: All Messages"), |context| with(context, |conversation| conversation.notifications != 1)) },
+    Definition { aliases: crate::to_translate_in!("keywords", "pin, star"), exclusive: Some("favorite"), ..command("add-favorite", to_translate("Add to Favorites"), |context| with(context, |conversation| !conversation.favorite)) },
+    Definition { aliases: crate::to_translate_in!("keywords", "unpin, unstar"), exclusive: Some("favorite"), ..command("remove-favorite", to_translate("Remove from Favorites"), |context| with(context, |conversation| conversation.favorite)) },
+    Definition { aliases: crate::to_translate_in!("keywords", "unmute conversation"), exclusive: Some("notifications"), ..command("notify-all", to_translate("Notifications: All Messages"), |context| with(context, |conversation| conversation.notifications != 1)) },
     Definition { exclusive: Some("notifications"), ..command("notify-mentions", to_translate("Notifications: Mentions Only"), |context| with(context, |conversation| conversation.notifications != 2)) },
-    Definition { aliases: to_translate("mute conversation, silence"), exclusive: Some("notifications"), ..command("notify-off", to_translate("Notifications: Off"), |context| with(context, |conversation| conversation.notifications != 3)) },
+    Definition { aliases: crate::to_translate_in!("keywords", "mute conversation, silence"), exclusive: Some("notifications"), ..command("notify-off", to_translate("Notifications: Off"), |context| with(context, |conversation| conversation.notifications != 3)) },
     Definition { mac: Some("⌃⌘A"), exclusive: Some("archive"), ..command("archive", crate::to_translate_in!("verb", "Archive"), |context| with(context, |conversation| conversation.can_archive && !conversation.archived)) },
     Definition { mac: Some("⌃⌘A"), exclusive: Some("archive"), ..command("unarchive", to_translate("Unarchive"), |context| with(context, |conversation| conversation.can_archive && conversation.archived)) },
     command("copy-link", to_translate("Copy Link"), |context| open(context).is_some()),
@@ -171,9 +169,9 @@ pub const COMMANDS: &[Definition] = &[
     Definition { linux: Some("<Control>o"), mac: Some("⇧⌘A"), ..command("attach-file", to_translate("Attach File…"), |context| with(context, |conversation| conversation.can_attach)) },
     command("new-poll", to_translate("New Poll…"), |context| with(context, |conversation| conversation.polls_allowed)),
     Definition { destructive: true, ..command("leave-conversation", to_translate("Leave Conversation…"), |context| with(context, |conversation| conversation.can_leave)) },
-    Definition { aliases: to_translate("trash, remove"), destructive: true, ..command("delete-conversation", to_translate("Delete Conversation…"), |context| with(context, |conversation| conversation.can_delete)) },
-    Definition { aliases: to_translate("phone, dial"), exclusive: Some("call"), ..command("start-call", to_translate("Start Call"), |context| context.call.is_none() && with(context, |conversation| conversation.can_call && !conversation.has_call)) },
-    Definition { aliases: to_translate("phone, dial"), exclusive: Some("call"), ..command("join-call", to_translate("Join Call"), |context| context.call.is_none() && with(context, |conversation| conversation.has_call)) },
+    Definition { aliases: crate::to_translate_in!("keywords", "trash, remove"), destructive: true, ..command("delete-conversation", to_translate("Delete Conversation…"), |context| with(context, |conversation| conversation.can_delete)) },
+    Definition { aliases: crate::to_translate_in!("keywords", "phone, dial"), exclusive: Some("call"), ..command("start-call", to_translate("Start Call"), |context| context.call.is_none() && with(context, |conversation| conversation.can_call && !conversation.has_call)) },
+    Definition { aliases: crate::to_translate_in!("keywords", "phone, dial"), exclusive: Some("call"), ..command("join-call", to_translate("Join Call"), |context| context.call.is_none() && with(context, |conversation| conversation.has_call)) },
     Definition { exclusive: Some("video"), ..command("start-video-call", to_translate("Start Video Call"), |context| context.call.is_none() && with(context, |conversation| conversation.can_call && !conversation.has_call)) },
     Definition { exclusive: Some("video"), ..command("join-with-video", to_translate("Join with Video"), |context| context.call.is_none() && with(context, |conversation| conversation.has_call)) },
     Definition { linux: Some("m"), mac: Some("⇧⌘M"), exclusive: Some("mute"), ..command("mute", to_translate("Mute"), |context| in_call(context, |call| !call.muted)) },
@@ -186,23 +184,23 @@ pub const COMMANDS: &[Definition] = &[
     Definition { linux: Some("l"), mac: Some("⌥⌘1"), exclusive: Some("view"), ..command("grid-view", to_translate("Grid View"), |context| in_call(context, |call| call.speaker_view)) },
     Definition { linux: Some("l"), mac: Some("⌥⌘2"), exclusive: Some("view"), ..command("speaker-view", to_translate("Speaker View"), |context| in_call(context, |call| !call.speaker_view)) },
     Definition { mac: Some("⇧⌘0"), ..command("show-call", to_translate("Show Call"), |context| context.call.is_some()) },
-    Definition { aliases: to_translate("hang up"), mac: Some("⇧⌘H"), ..command("leave-call", to_translate("Leave Call"), |context| context.call.is_some()) },
+    Definition { aliases: crate::to_translate_in!("keywords", "hang up"), mac: Some("⇧⌘H"), ..command("leave-call", to_translate("Leave Call"), |context| context.call.is_some()) },
     Definition { destructive: true, ..command("end-call-for-everyone", to_translate("End Call for Everyone…"), |context| in_call(context, |call| call.moderator)) },
     Definition { exclusive: Some("status"), ..command("status-online", to_translate("Online"), |context| status_is_not(context, "online")) },
     Definition { exclusive: Some("status"), ..command("status-away", to_translate("Away"), |context| status_is_not(context, "away")) },
     Definition { exclusive: Some("status"), ..command("status-busy", to_translate("Busy"), |context| status_is_not(context, "busy")) },
-    Definition { aliases: to_translate("dnd"), exclusive: Some("status"), ..command("status-dnd", to_translate("Do Not Disturb"), |context| status_is_not(context, "dnd")) },
+    Definition { aliases: crate::to_translate_in!("keywords", "dnd"), exclusive: Some("status"), ..command("status-dnd", to_translate("Do Not Disturb"), |context| status_is_not(context, "dnd")) },
     Definition { exclusive: Some("status"), ..command("status-invisible", to_translate("Invisible"), |context| status_is_not(context, "invisible")) },
     command("status-message", to_translate("Set Status Message…"), |context| context.signed_in),
     // Linux's Preferences and the Mac's Settings… are each other's alias.
-    Definition { mac_title: Some(to_translate("Settings…")), aliases: to_translate("settings, options"), mac_aliases: Some(to_translate("preferences, options")), linux: Some("<Control>comma"), mac: Some("⌘,"), ..command("preferences", to_translate("Preferences"), |_| true) },
+    Definition { mac_title: Some(to_translate("Settings…")), aliases: crate::to_translate_in!("keywords", "settings, options"), mac_aliases: Some(crate::to_translate_in!("keywords", "preferences, options")), linux: Some("<Control>comma"), mac: Some("⌘,"), ..command("preferences", to_translate("Preferences"), |_| true) },
     Definition { linux: Some("<Control>question"), only: Some(Platform::Linux), ..command("keyboard-shortcuts", to_translate("Keyboard Shortcuts"), |_| true) },
     // The window's areas (Linux's `areas.rs`): Alt+1 to Alt+4, F6 being a laptop's media key. The Mac picks its own
     // keys in its palette step.
-    Definition { aliases: to_translate("list"), linux: Some("<Alt>1"), only: Some(Platform::Linux), ..command("go-to-sidebar", to_translate("Go to Sidebar"), |context| context.signed_in) },
-    Definition { aliases: to_translate("timeline"), linux: Some("<Alt>2"), only: Some(Platform::Linux), ..command("go-to-messages", to_translate("Go to Messages"), |context| open(context).is_some()) },
-    Definition { aliases: to_translate("composer, write"), linux: Some("<Alt>3"), only: Some(Platform::Linux), ..command("go-to-message-field", to_translate("Go to Message Field"), |context| with(context, |conversation| conversation.can_chat)) },
-    Definition { aliases: to_translate("panel"), linux: Some("<Alt>4"), only: Some(Platform::Linux), ..command("go-to-details", to_translate("Go to Details"), |context| open(context).is_some()) },
+    Definition { aliases: crate::to_translate_in!("keywords", "list"), linux: Some("<Alt>1"), only: Some(Platform::Linux), ..command("go-to-sidebar", to_translate("Go to Sidebar"), |context| context.signed_in) },
+    Definition { aliases: crate::to_translate_in!("keywords", "timeline"), linux: Some("<Alt>2"), only: Some(Platform::Linux), ..command("go-to-messages", to_translate("Go to Messages"), |context| open(context).is_some()) },
+    Definition { aliases: crate::to_translate_in!("keywords", "composer, write"), linux: Some("<Alt>3"), only: Some(Platform::Linux), ..command("go-to-message-field", to_translate("Go to Message Field"), |context| with(context, |conversation| conversation.can_chat)) },
+    Definition { aliases: crate::to_translate_in!("keywords", "pane"), linux: Some("<Alt>4"), only: Some(Platform::Linux), ..command("go-to-details", to_translate("Go to Details"), |context| open(context).is_some()) },
 ];
 
 /// A command's entry id.
@@ -284,7 +282,9 @@ mod tests {
     #[test]
     fn the_alias_rules_hold_on_both_platforms() {
         for platform in [Platform::Linux, Platform::Mac] {
-            let broken = registry(platform).check(&[]);
+            // With the settings Go To finds there: a command's alias is never a setting's title or keyword.
+            let settings = super::super::sources::settings(crate::settings_rows::rows_on(platform), false, |_| true);
+            let broken = registry(platform).check(&settings);
             assert!(broken.is_empty(), "{platform:?}: {broken:#?}");
         }
     }

@@ -576,9 +576,6 @@ catalog of settings in `vox_core::settings_rows` (23 rows over the six pages, ea
 in English and Danish, platforms and when it shows), Preferences' rows named by it and held to it by a test both
 ways, and the action `app.preferences-row` that opens Preferences at a row, scrolled to it, focused and lit for two
 seconds, whether Preferences were open or not. Checked in the GNOME VM. Still open for step 7:
-- **The palette's hook** (`feat/palette-linux`): a settings source over `settings_rows::rows_on(Platform::Linux)`
-  filtered by `preferences::shows`, its entries `set:<key>` with the page as their detail, and a picked row
-  activating `app.preferences-row`.
 - **Forget What Go To Has Learned** (step 9) gets its row and id in Privacy when it is built.
 - **The Mac's rows and titles** come with its Settings (M3 step 9): its own rows (Stay in the Dock without a Window,
   Ring in a Panel, Video Effects, Mic Mode) and its own names for shared ones (Open at Login, Show in Menu Bar, Show
@@ -627,6 +624,12 @@ seconds, whether Preferences were open or not. Checked in the GNOME VM. Still op
   message, Alt+4 opening the closed details onto Participants, Alt+3 into the composer (Orca: "Message Jens Hansen
   text"); Go To's "side" showing Go to Sidebar with Alt+1, and Enter on it focusing the row. Alt with a digit binds
   nothing else in the window (no tabs; mnemonics are Alt with a letter). Not checked: a narrow window.
+7. The settings in Go To (`palette::sources::settings` over `settings_rows`, `feat/settings-rows`'s catalog): the
+   rows `preferences::shows` says show now, the page as the detail line, the English title matched too; picking one
+   opens Preferences at it (`preferences::show_row`). Commands and the catalog share one `Platform`, and the
+   commands' aliases moved into the catalog's "keywords" context; a test holds the alias rules over both (it caught
+   Go to Details' "panel", Top Bar Icon's keyword, now "pane"). The detail line is the page ("Colour" says
+   "Appearance"), not the group: the page is where the window opens.
 
 **Decided while building** (the doc did not settle them; the maintainer may change them):
 - **Aliases that would collide were changed:** "mute" and "unmute" on Notifications: Off and All Messages would equal

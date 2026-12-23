@@ -44,6 +44,11 @@ pub fn person_id(account: &str, user: &str) -> String {
     format!("person:{}:{}", escape(account), escape(user))
 }
 
+/// A setting's id: its key in the settings catalog (`settings_rows::SettingId::key`).
+pub fn setting_id(key: &str) -> String {
+    format!("set:{key}")
+}
+
 /// What an id names.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Target {
