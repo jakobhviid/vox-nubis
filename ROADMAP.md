@@ -992,9 +992,14 @@ seconds, whether Preferences were open or not. Checked in the GNOME VM. Still op
     with Status (Orca: "Busy, Command, Status"); Enter set Busy, still Busy after 40 s; Online set it back.
   - Go To's unread counts follow the list while it shows (`Palette::list_changed` from `render_list`): a message from
     Jens while "jens" showed turned 3 into 4 in place. Once, a conversation opened from Go To and covered by Go To at
-    once stayed unread after Go To closed, until another was opened (the timeline looks at the screen only when
-    something moves): Go To's closing now has the open conversation look again (`ConversationView::look_again`).
-    Not seen again in one more try, so the cause is not certain.
+    once stayed unread after Go To closed, until another was opened. Go To's closing has the open conversation look
+    again (`ConversationView::look_again`), which did not find the cause: **fixed on Linux, not yet released.** Any
+    conversation that fits in the view stayed unread when opened (from Go To or the sidebar alike): the timeline's
+    look before its rows were laid out read nothing, and as such a view cannot move, nothing looked again. The
+    timeline looks once more as it settles where it opens. Reproduced in the GNOME VM before (four short
+    conversations, from Go To and from the sidebar, with `look_again` turned off); after, one opened from the sidebar
+    and one from Go To with the dialog over it were read, and still read after 40 s; marked unread and opened again,
+    read at once and after 40 s. Not checked: Plasma.
   - "Type two letters to search" once: the entry's active descendant is let go before the rows are replaced (the
     recycled row's new name was said too), and a first row is said once (it was said by the selection's change
     and again after it, also as message mode opened on a text). Checked with the accessibility events logged in the

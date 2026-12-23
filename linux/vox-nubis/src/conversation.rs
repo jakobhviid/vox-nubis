@@ -1801,7 +1801,6 @@ impl ConversationView {
     }
 
     /// A dialog over the window closed (Go To): what shows now is looked at, as when the window comes to the front.
-    /// A conversation opened from Go To and covered by it again at once was otherwise read only at the next scroll.
     pub fn look_again(self: &Rc<Self>) {
         self.schedule_seen();
     }
@@ -1981,6 +1980,12 @@ impl ConversationView {
                 }
                 None if tries > 1 => this.line_to_top(tries - 1),
                 None => this.placing_line.set(false),
+            }
+            // What shows now is read. Where the view moved, its move looks too; in a conversation that fits in the
+            // view it cannot move, and the last look was before the rows were laid out, which read nothing: the
+            // conversation stayed unread until something moved (seen after opening one from Go To).
+            if !this.placing_line.get() {
+                this.schedule_seen();
             }
             glib::ControlFlow::Break
         });
