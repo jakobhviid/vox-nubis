@@ -1,0 +1,124 @@
+# Vox Nubis's Mac app (ARCHITECTURE.md, "The Mac"). `xcodegen` here writes VoxNubis.xcodeproj from this file after
+# `mac/build-rust.sh` has built the bridge; neither result is committed.
+name: VoxNubis
+options:
+  bundleIdPrefix: dev.hviid
+  deploymentTarget:
+    macOS: "26.0"
+  createIntermediateGroups: true
+  developmentLanguage: en
+
+# Sparkle (MIT) updates a release in place from Vox Nubis's own feed, as Verso's Mac app does (ARCHITECTURE.md, "The
+# Mac"). Wired from the start; the feed comes with the release (ROADMAP.md, M3, step 15).
+packages:
+  Sparkle:
+    url: https://github.com/sparkle-project/Sparkle
+    exactVersion: 2.10.1
+
+configFiles:
+  Debug: Config/Base.xcconfig
+  Release: Config/Base.xcconfig
+
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    CODE_SIGN_STYLE: Automatic
+    ENABLE_HARDENED_RUNTIME: YES
+    DEAD_CODE_STRIPPING: YES
+    # The app's identity, which the Info.plists and entitlements read: its bundle identifier, name and App Group. A
+    # Debug build is Vox Nubis Dev, with an identity of its own, so it signs in, keeps its settings and its Keychain
+    # items apart from an installed release.
+    VOX_IDENTITY: dev.hviid.VoxNubis
+    VOX_APP_NAME: Vox Nubis
+    VOX_APP_GROUP: $(TeamIdentifierPrefix)dev.hviid.VoxNubis
+    VOX_URL_SCHEME: vox-nubis
+  configs:
+    Debug:
+      VOX_IDENTITY: dev.hviid.VoxNubis.Dev
+      VOX_APP_NAME: Vox Nubis Dev
+      VOX_APP_GROUP: $(TeamIdentifierPrefix)dev.hviid.VoxNubis.Dev
+      VOX_URL_SCHEME: vox-nubis-dev
+
+targets:
+  # The bridge's generated Swift bindings with Vox Nubis's wrapper, in a module of their own, so the bindings' types
+  # (`Product`, `ServerStatus`) never meet the app's of the same names.
+  VoxCore:
+    type: library.static
+    platform: macOS
+    sources:
+      - VoxCore
+      - build/Generated
+    settings:
+      base:
+        PRODUCT_NAME: VoxCore
+        # uniffi writes its bindings for Swift 5's checking.
+        SWIFT_VERSION: "5.0"
+    dependencies:
+      - framework: build/VoxBridge.xcframework
+        embed: false
+
+  VoxNubis:
+    type: application
+    platform: macOS
+    sources:
+      - VoxNubis
+      - path: ../THIRD-PARTY-NOTICES.md
+        buildPhase: resources
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(VOX_IDENTITY)
+        PRODUCT_NAME: $(VOX_APP_NAME)
+        PRODUCT_MODULE_NAME: VoxNubis
+        INFOPLIST_FILE: Config/Info.plist
+        GENERATE_INFOPLIST_FILE: YES
+        CODE_SIGN_ENTITLEMENTS: Config/VoxNubis.entitlements
+        # Empty in a development build, signed automatically.
+        PROVISIONING_PROFILE_SPECIFIER: $(APP_PROFILE)
+        COMBINE_HIDPI_IMAGES: YES
+        ENABLE_PREVIEWS: YES
+        # VoxCore loaded whole: an object file that only a conformance needs (BridgeError's LocalizedError) is
+        # otherwise left out of the link, and its errors lose their words.
+        OTHER_LDFLAGS: ["-Xlinker", "-force_load", "-Xlinker", "$(BUILT_PRODUCTS_DIR)/libVoxCore.a"]
+    dependencies:
+      - target: VoxCore
+      - framework: build/VoxBridge.xcframework
+        embed: false
+      # The login item helper, where SMAppService looks for it (LoginItem/main.swift).
+      - target: VoxNubisLoginItem
+        embed: true
+        codeSign: true
+        copy:
+          destination: wrapper
+          subpath: Contents/Library/LoginItems
+      - sdk: Security.framework
+      - sdk: SystemConfiguration.framework
+      - sdk: ServiceManagement.framework
+      - package: Sparkle
+
+  # The login item helper (ARCHITECTURE.md, "The Mac"): started by macOS at login, it opens the app in the
+  # background and quits, so the app can tell a login from a click on its icon.
+  VoxNubisLoginItem:
+    type: application
+    platform: macOS
+    sources:
+      - LoginItem
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(VOX_IDENTITY).LoginItem
+        # The same in both configurations: the app embeds it, and SMAppService finds it, by this name.
+        PRODUCT_NAME: VoxNubisLoginItem
+        INFOPLIST_FILE: Config/LoginItem-Info.plist
+        GENERATE_INFOPLIST_FILE: YES
+        CODE_SIGN_ENTITLEMENTS: Config/LoginItem.entitlements
+        PROVISIONING_PROFILE_SPECIFIER: $(LOGIN_ITEM_PROFILE)
+        SKIP_INSTALL: YES
+
+schemes:
+  VoxNubis:
+    build:
+      targets:
+        VoxNubis: all
+    run:
+      config: Debug
+    archive:
+      config: Release

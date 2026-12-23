@@ -4,8 +4,9 @@
 
 - **[Verso](https://github.com/jakobhviid/verso)** by Jakob Hviid (MIT), a native Immich app for Linux and Apple's
   platforms: this repository's architecture (a portable Rust core under native apps), its rules, docs, versioning
-  and release tooling, lab (the GNOME VM) and Flatpak build are Verso's, carried over and adapted, and so is the top
-  bar icon (its StatusNotifierItem and menu).
+  and release tooling, lab (the GNOME VM and the macOS test VM), Flatpak build and the Mac's build (the uniffi
+  bridge, the XcodeGen project, the Dev build) are Verso's, carried over and adapted, and so is the top bar icon (its
+  StatusNotifierItem and menu).
 
 ## Learned from, never copied
 
@@ -45,6 +46,9 @@ These are read to learn how Talk's API and signaling behave. Their licenses diff
 - **[yuvutils-rs](https://github.com/awxkee/yuvutils-rs)** (BSD-3-Clause OR Apache-2.0): I420 to RGB with SIMD, where
   GTK cannot take YUV.
 - **[gtk-rs](https://gtk-rs.org)** (MIT): GTK 4 and libadwaita for Rust.
+- **[UniFFI](https://github.com/mozilla/uniffi-rs)** (MPL-2.0): the bridge between the Mac's Swift and the Rust core.
+- **[Sparkle](https://sparkle-project.org)** (MIT): updates on the Mac. Its notice, with those of the parts it
+  includes, is in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md), which the app carries.
 - **[GNOME's Icon Development Kit](https://gitlab.gnome.org/Teams/Design/icon-development-kit)** by Jakub Steiner
   (CC0-1.0): the symbolic icons Adwaita lacks (paper plane, people, web browser, a raised hand), their strokes
   outlined.

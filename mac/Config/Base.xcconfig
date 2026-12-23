@@ -1,0 +1,13 @@
+// Settings for every target of Vox Nubis's Mac app. A development build is signed with the developer's own team, from
+// the git-ignored Config/Local.xcconfig (`DEVELOPMENT_TEAM = <team>`; the mac-dev skill).
+
+// The version, until mac/build-rust.sh has written the release line's.
+MARKETING_VERSION = 0.0.0
+CURRENT_PROJECT_VERSION = 1
+// The update channel: stable, unless mac/build-rust.sh numbers a beta.
+VOX_CHANNEL = stable
+// Sparkle's public key for the update's signature. Empty until the release's feed (ROADMAP.md, M3, step 15); a
+// measurement passes a key of its own on xcodebuild's command line.
+VOX_UPDATE_KEY =
+#include? "../build/Version.xcconfig"
+#include? "Local.xcconfig"

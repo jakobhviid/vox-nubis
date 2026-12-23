@@ -5,7 +5,7 @@ lab/**/screenshots/
 lab/**/evidence/
 .claude/worktrees/
 __pycache__/
-# The Mac's generated files and the developer's own signing team, once mac/ exists.
+# The Mac's generated files (mac/build-rust.sh, xcodegen, builds) and the developer's own signing team.
 /mac/build/
 /mac/Config/Local.xcconfig
-/mac/*/*.xcodeproj/
+/mac/*.xcodeproj/

@@ -1,0 +1,49 @@
+import Foundation
+
+/// What a launch of Vox Nubis Dev asks for on its command line (`open -n "Vox Nubis Dev.app" --args -serverAddress
+/// ...`), so scripts drive it without typing into its window (the mac-dev skill). Each takes the form `-name value`, as
+/// UserDefaults' argument domain reads them. A release takes none.
+struct LaunchArguments: Equatable {
+    /// A server address to fill in and check, as if typed.
+    var serverAddress: String?
+    /// The login item to register: `helper` (SMAppService.loginItem), `main` (SMAppService.mainApp), or `off`.
+    var loginItem: LoginItemChoice?
+    /// An appcast to update from for this run, which turns the updater on in a Dev build.
+    var updateFeed: URL?
+    /// Look for an update at once, as Check for Updates… does.
+    var checkForUpdates = false
+
+    /// Reads `arguments`, the process's from the program's path on.
+    init(_ arguments: [String]) {
+        var values: [String: String] = [:]
+        var index = arguments.startIndex
+        while index < arguments.endIndex {
+            let argument = arguments[index]
+            let next = arguments.index(after: index)
+            if argument.hasPrefix("-"), argument.count > 1, next < arguments.endIndex {
+                values[String(argument.dropFirst())] = arguments[next]
+                index = arguments.index(after: next)
+            } else {
+                index = next
+            }
+        }
+        serverAddress = values["serverAddress"].flatMap { $0.isEmpty ? nil : $0 }
+        loginItem = values["loginItem"].flatMap(LoginItemChoice.init(rawValue:))
+        updateFeed = values["updateFeed"].flatMap(URL.init(string:)).flatMap { ["http", "https"].contains($0.scheme) ? $0 : nil }
+        checkForUpdates = ["yes", "true", "1"].contains(values["checkForUpdates"]?.lowercased() ?? "")
+    }
+
+    /// This process's: a Debug build's arguments, nothing in a release.
+    static let current: LaunchArguments = {
+        #if DEBUG
+        LaunchArguments(ProcessInfo.processInfo.arguments)
+        #else
+        LaunchArguments([])
+        #endif
+    }()
+}
+
+/// Which login item a script registers (`-loginItem`).
+enum LoginItemChoice: String, Equatable {
+    case helper, main, off
+}

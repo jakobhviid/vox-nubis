@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleName</key>
+	<string>$(VOX_APP_NAME)</string>
+	<!-- No Dock icon and no menu bar: it opens the app and quits. -->
+	<key>LSBackgroundOnly</key>
+	<true/>
+	<!-- The app's URL scheme, which it opens the app with at login. -->
+	<key>VoxURLScheme</key>
+	<string>$(VOX_URL_SCHEME)</string>
+</dict>
+</plist>

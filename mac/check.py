@@ -1,0 +1,75 @@
+#!/usr/bin/env python3
+"""The Mac app's offline checks, on a Mac after `mac/build-rust.sh`: `python3 mac/check.py`.
+
+Each check is a small program compiled from the app's sources it checks and a file in Tests/, then run. A check of
+Swift that calls the core links VoxCore (the bridge's bindings with Vox Nubis's wrapper, in a module of their own, as
+the Xcode project builds it) and the bridge's library.
+"""
+from pathlib import Path
+import concurrent.futures
+import os
+import subprocess
+
+repo = Path(__file__).resolve().parent
+out = repo / 'build/checks'
+out.mkdir(parents=True, exist_ok=True)
+os.environ.setdefault('DEVELOPER_DIR', '/Applications/Xcode.app/Contents/Developer')
+app = lambda name: f'VoxNubis/App/{name}.swift'
+cases = {
+    'bridge': ['Tests/BridgeChecks.swift'],
+    'launch-arguments': [app('LaunchArguments'), 'Tests/LaunchArgumentChecks.swift'],
+}
+
+# The checks that link the shared core.
+with_core = {'bridge'}
+bridge = repo / 'build'
+core = out / 'core'
+# VoxCore loaded whole: an object file only a conformance needs (BridgeError's LocalizedError) is otherwise left out.
+linking_core = ['-I', str(core), '-I', str(bridge / 'headers'), '-Xlinker', '-force_load', '-Xlinker', str(core / 'libVoxCore.a'),
+                str(bridge / 'universal/libvox_bridge.a'), '-framework', 'Security', '-framework', 'SystemConfiguration']
+
+
+def build_core():
+    core.mkdir(parents=True, exist_ok=True)
+    sources = [bridge / 'Generated/vox_bridge.swift', *sorted((repo / 'VoxCore').glob('*.swift'))]
+    log = out / 'core.log'
+    with log.open('w') as stream:
+        # uniffi writes its bindings for Swift 5's checking, as the Xcode project builds them.
+        built = subprocess.run(['xcrun', 'swiftc', '-swift-version', '5', '-parse-as-library', '-module-name', 'VoxCore',
+                                '-emit-library', '-static', '-emit-module',
+                                '-emit-module-path', str(core / 'VoxCore.swiftmodule'), '-I', str(bridge / 'headers'),
+                                *map(str, sources), '-o', str(core / 'libVoxCore.a')],
+                               cwd=repo, stdout=stream, stderr=subprocess.STDOUT)
+    if built.returncode:
+        print(log.read_text())
+        raise SystemExit('VoxCore did not build: build the bridge first (mac/build-rust.sh)')
+
+
+def check(item):
+    name, sources = item
+    if name in with_core:
+        sources = [*sources, *linking_core]
+    binary = out / name
+    log = out / (name + '.log')
+    with log.open('w') as stream:
+        # Each step has its time: a check that waits for ever fails, and names itself.
+        try:
+            build = subprocess.run(['xcrun', 'swiftc', '-swift-version', '6', '-parse-as-library', *sources,
+                                    '-o', str(binary)], cwd=repo, stdout=stream, stderr=subprocess.STDOUT, timeout=600)
+            result = build.returncode or subprocess.run([str(binary)], cwd=repo, stdout=stream,
+                                                        stderr=subprocess.STDOUT, timeout=120).returncode
+        except subprocess.TimeoutExpired as expired:
+            stream.write(f'\ntimed out after {expired.timeout} s: {expired.cmd[0]}\n')
+            result = 1
+    return name, result, log
+
+
+if with_core & cases.keys():
+    build_core()
+with concurrent.futures.ThreadPoolExecutor(max_workers=3) as pool:
+    results = list(pool.map(check, cases.items()))
+for name, result, log in results:
+    print(f'{"FAIL" if result else "PASS"} {name}: {log.relative_to(repo)}')
+    if result:
+        print(log.read_text())
+raise SystemExit(any(result for _, result, _ in results))

@@ -1,0 +1,33 @@
+// The launch arguments a script gives a Dev build (check.py, `launch-arguments`; LaunchArguments.swift).
+
+import Foundation
+
+nonisolated(unsafe) var failures = 0
+func expect(_ condition: Bool, _ what: String) {
+    if !condition {
+        failures += 1
+        print("FAIL: \(what)")
+    }
+}
+
+@main
+struct LaunchArgumentChecks {
+    static func main() {
+        let program = "/Applications/Vox Nubis Dev.app/Contents/MacOS/Vox Nubis Dev"
+        let scripted = LaunchArguments([program, "-serverAddress", "cloud.example.com", "-loginItem", "helper",
+                                        "-updateFeed", "http://127.0.0.1:8000/appcast.xml", "-checkForUpdates", "YES"])
+        expect(scripted.serverAddress == "cloud.example.com", "the server address is read")
+        expect(scripted.loginItem == .helper, "the login item is read")
+        expect(scripted.updateFeed?.absoluteString == "http://127.0.0.1:8000/appcast.xml", "the feed is read")
+        expect(scripted.checkForUpdates, "YES is yes")
+        expect(LaunchArguments([program]) == LaunchArguments([]), "no arguments, nothing asked")
+
+        let odd = LaunchArguments([program, "-loginItem", "sometimes", "-updateFeed", "file:///etc/passwd", "-serverAddress"])
+        expect(odd.loginItem == nil, "an unknown login item is none")
+        expect(odd.updateFeed == nil, "a feed is http or https")
+        expect(odd.serverAddress == nil, "an argument without a value is none")
+
+        print(failures == 0 ? "launch-arguments: all checks passed" : "launch-arguments: \(failures) failed")
+        exit(failures == 0 ? 0 : 1)
+    }
+}

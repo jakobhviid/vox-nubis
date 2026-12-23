@@ -1,0 +1,77 @@
+import Foundation
+import Observation
+import VoxCore
+
+/// What the window shows, from the core through the bridge: the product, a server address as the core reads it, and
+/// that server's status. The account, sign-in and the conversations come in the next steps (ROADMAP.md, M3).
+@MainActor
+@Observable
+final class AppModel {
+    static let shared = AppModel()
+
+    let product = VoxCore.product()
+
+    /// The login item helper started this process (Launch).
+    var launchedAtLogin = false
+
+    /// Sparkle's updater runs (Updates).
+    var updatesOn = false
+
+    /// The login items' states (LoginItem).
+    private(set) var loginItems = LoginItem.summary
+
+    var typedAddress = "" {
+        didSet { if typedAddress != oldValue { status = .idle } }
+    }
+
+    enum Status: Equatable {
+        case idle
+        case checking
+        case found(ServerStatus)
+        case failed(String)
+    }
+
+    private(set) var status = Status.idle
+
+    /// The address as the core reads it, or why it is not one; nil while nothing is typed.
+    var address: Result<String, BridgeError>? {
+        guard !typedAddress.trimmingCharacters(in: .whitespaces).isEmpty else { return nil }
+        return Result { try serverAddress(typed: typedAddress) }.mapError { $0 as? BridgeError ?? .Failed(reason: "\($0)") }
+    }
+
+    /// Reads the server's status.php through the core.
+    func check() async {
+        let typed = typedAddress
+        status = .checking
+        do {
+            let found = try await serverStatus(typed: typed)
+            guard typed == typedAddress else { return }
+            status = .found(found)
+            Log.app.info("server status: \(found.productName, privacy: .public) \(found.version, privacy: .public) at \(found.address, privacy: .public), ready \(found.isReady, privacy: .public)")
+        } catch {
+            guard typed == typedAddress else { return }
+            status = .failed(error.localizedDescription)
+            Log.app.error("server status failed: \(error.localizedDescription, privacy: .public)")
+        }
+    }
+
+    /// A Dev build's launch arguments, once the window is up (LaunchArguments).
+    func followLaunchArguments() async {
+        let arguments = LaunchArguments.current
+        if let choice = arguments.loginItem {
+            LoginItem.choose(choice)
+            loginItems = LoginItem.summary
+        }
+        if let typed = arguments.serverAddress {
+            typedAddress = typed
+            await check()
+        }
+    }
+
+    /// This build's identity and its sandbox, as the system sees them.
+    var bundleIdentifier: String { Bundle.main.bundleIdentifier ?? "?" }
+    var buildNumber: String { Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "?" }
+    var sandboxContainer: String? {
+        ProcessInfo.processInfo.environment["APP_SANDBOX_CONTAINER_ID"] == nil ? nil : NSHomeDirectory()
+    }
+}

@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- The App Store's category, and Finder's. -->
+	<key>LSApplicationCategoryType</key>
+	<string>public.app-category.social-networking</string>
+	<key>CFBundleName</key>
+	<string>$(VOX_APP_NAME)</string>
+	<key>CFBundleDisplayName</key>
+	<string>$(VOX_APP_NAME)</string>
+	<!-- The non-affiliation notice (SPEC.md), as the About panel's copyright line. -->
+	<key>NSHumanReadableCopyright</key>
+	<string>Vox Nubis is an independent, unofficial project. It is not affiliated with, endorsed by, or sponsored by Nextcloud GmbH. “Nextcloud” and “Nextcloud Talk” are used only to describe the server this software works with, and remain the marks of their owner.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>Vox Nubis uses the camera for video in calls.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Vox Nubis uses the microphone for calls.</string>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Vox Nubis connects to your Nextcloud server, which may be on your local network.</string>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<!-- The login item helper opens the app with vox-nubis://launched-at-login (vox-nubis-dev: in Vox Nubis
+			     Dev), so it can tell a login from a click. -->
+			<key>CFBundleURLName</key>
+			<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+			<key>CFBundleURLSchemes</key>
+			<array><string>$(VOX_URL_SCHEME)</string></array>
+		</dict>
+	</array>
+	<!-- The App Group the share extension will share with the app (docs/mac-design.md). -->
+	<key>VoxAppGroup</key>
+	<string>$(VOX_APP_GROUP)</string>
+	<!-- The channel this build updates on, stable or beta (mac/build-rust.sh). -->
+	<key>VoxUpdateChannel</key>
+	<string>$(VOX_CHANNEL)</string>
+	<!-- Sparkle: its installer, which replaces the sandboxed app from outside the sandbox, and the key an update is
+	     checked against. The feed is the release's (ROADMAP.md, M3, step 15). -->
+	<key>SUEnableInstallerLauncherService</key>
+	<true/>
+	<key>SUPublicEDKey</key>
+	<string>$(VOX_UPDATE_KEY)</string>
+</dict>
+</plist>

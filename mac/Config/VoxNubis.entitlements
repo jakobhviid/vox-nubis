@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- Sandboxed from the start (docs/mac-design.md, "The app and its build"). -->
+	<key>com.apple.security.app-sandbox</key>
+	<true/>
+	<!-- The share extension's and the app's shared container (ROADMAP.md, M3, step 13). -->
+	<key>com.apple.security.application-groups</key>
+	<array>
+		<string>$(VOX_APP_GROUP)</string>
+	</array>
+	<!-- The server, Client Push, the call's signaling and media. -->
+	<key>com.apple.security.network.client</key>
+	<true/>
+	<!-- Calls: the camera and the microphone, under the sandbox and the hardened runtime both. -->
+	<key>com.apple.security.device.camera</key>
+	<true/>
+	<key>com.apple.security.device.audio-input</key>
+	<true/>
+	<!-- Attachments picked or dropped, files saved where the person chooses. -->
+	<key>com.apple.security.files.user-selected.read-write</key>
+	<true/>
+	<!-- Save to Downloads. -->
+	<key>com.apple.security.files.downloads.read-write</key>
+	<true/>
+	<!-- Sparkle's installer, which replaces the sandboxed app from outside it (ARCHITECTURE.md, "The Mac"). -->
+	<key>com.apple.security.temporary-exception.mach-lookup.global-name</key>
+	<array>
+		<string>$(PRODUCT_BUNDLE_IDENTIFIER)-spks</string>
+		<string>$(PRODUCT_BUNDLE_IDENTIFIER)-spki</string>
+	</array>
+</dict>
+</plist>
