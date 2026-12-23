@@ -42,6 +42,7 @@
 //! - [`ringing`]: which calls ring, and how a ring ends.
 //! - [`presence`]: the status heartbeat.
 //! - [`i18n`]: the texts a person sees, marked for translation and looked up in the platform's catalogs.
+//! - [`settings_rows`]: the settings Go To finds by name, with their pages, titles, keywords and platforms.
 
 pub use talk_api;
 
@@ -74,6 +75,7 @@ pub mod ringing;
 pub mod rows;
 pub mod sidebar;
 pub mod session;
+pub mod settings_rows;
 pub mod shared_items;
 pub mod sounds;
 pub mod text;

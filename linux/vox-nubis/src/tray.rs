@@ -2,6 +2,7 @@
 //! this side hands it what the window shows and does what its menu asks. Its settings are a preferences group of their
 //! own, Top Bar Icon (`preferences_group`).
 
+use crate::preferences::searchable;
 use crate::tasks;
 use crate::window::Window;
 use adw::prelude::*;
@@ -11,6 +12,7 @@ use std::rc::Rc;
 use std::sync::{Arc, Mutex};
 use vox_linux::tray::{Command, Tray, View};
 use vox_core::i18n::tr;
+use vox_core::settings_rows::SettingId;
 
 thread_local! {
     /// Where the window's views go: the task on the runtime that keeps the icon up to date.
@@ -114,19 +116,19 @@ fn run(window: &Rc<Window>, command: Command) {
 pub fn preferences_group(window: &Rc<Window>) -> adw::PreferencesGroup {
     let settings = window.store.settings();
     // Named as each desktop names the place: KDE Plasma's is the system tray, in a panel.
-    let (title, description, show, hidden, own_colour) = if crate::util::on_plasma() {
+    // The switches' titles are Go To's catalog's (`vox_core::settings_rows`), which names them per desktop too.
+    let (title, description, hidden, own_colour) = if crate::util::on_plasma() {
         // Translators: Preferences' group for the app's icon in KDE Plasma's system tray: its title, its description,
-        // the switch that shows it and the line under it, and the line under the Colour switch.
-        (tr("System Tray Icon"), tr("A click shows its menu."), tr("Show in System Tray"), tr("Hidden, Vox Nubis still runs; open it from the application launcher"), tr("The blue cloud, rather than the panel's own colour"))
+        // the line under the switch that shows it, and the line under the Colour switch.
+        (tr("System Tray Icon"), tr("A click shows its menu."), tr("Hidden, Vox Nubis still runs; open it from the application launcher"), tr("The blue cloud, rather than the panel's own colour"))
     } else {
-        // Translators: Preferences' group for the app's icon in GNOME's top bar: its title, its description, the
-        // switch that shows it and the line under it, and the line under the Colour switch.
-        (tr("Top Bar Icon"), tr("A click shows its menu. GNOME shows it with the AppIndicator extension."), tr("Show in Top Bar"), tr("Hidden, Vox Nubis still runs; open it from the app grid"), tr("The blue cloud, rather than the top bar's own colour"))
+        // Translators: Preferences' group for the app's icon in GNOME's top bar: its title, its description, the line
+        // under the switch that shows it, and the line under the Colour switch.
+        (tr("Top Bar Icon"), tr("A click shows its menu. GNOME shows it with the AppIndicator extension."), tr("Hidden, Vox Nubis still runs; open it from the app grid"), tr("The blue cloud, rather than the top bar's own colour"))
     };
     let group = adw::PreferencesGroup::builder().title(title).description(description).build();
-    let shown = adw::SwitchRow::builder().title(show).subtitle(hidden).active(settings.tray_show).build();
-    // Translators: a switch: the top bar's icon in its own colour rather than the bar's.
-    let colour = adw::SwitchRow::builder().title(tr("Colour")).subtitle(own_colour).active(settings.tray_colour).sensitive(settings.tray_show).build();
+    let shown = searchable(adw::SwitchRow::builder().subtitle(hidden).active(settings.tray_show).build(), SettingId::ShowInTopBar);
+    let colour = searchable(adw::SwitchRow::builder().subtitle(own_colour).active(settings.tray_colour).sensitive(settings.tray_show).build(), SettingId::TopBarIconColour);
     shown.connect_active_notify(glib::clone!(
         #[weak]
         window,

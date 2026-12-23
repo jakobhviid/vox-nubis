@@ -215,6 +215,27 @@ listview > row:focus-within .message-actions,
   border-radius: 8px;
 }
 
+/* A setting found by name in Go To (Preferences, `show_row`): lit in the accent colour for two seconds, then fading
+   out. Where animations are off (Reduce Animation), GTK runs no transition, so the colour comes and goes at once. */
+.setting-found-fade {
+  transition: background-color 600ms ease-out, box-shadow 600ms ease-out;
+}
+
+list.boxed-list > row.setting-found,
+preferencesgroup.setting-found {
+  background-color: alpha(var(--accent-bg-color), 0.25);
+  transition: background-color 150ms ease-in, box-shadow 150ms ease-in;
+}
+
+/* A group (App Icon) is lit a little beyond its edges, so its heading does not touch the colour's edge. */
+preferencesgroup.setting-found-fade {
+  border-radius: 12px;
+}
+
+preferencesgroup.setting-found {
+  box-shadow: 0 0 0 10px alpha(var(--accent-bg-color), 0.25);
+}
+
 /* The account at the sidebar's foot, as Verso's: no panel at rest; it lights up under the pointer, as a row does. */
 menubutton.vox-account > button {
   background: none;

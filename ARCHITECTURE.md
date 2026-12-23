@@ -1338,6 +1338,28 @@ Two crates, as Verso splits its own: `vox-linux` holds what Linux needs without 
 `dev.hviid.VoxNubis.metainfo.xml`, both validated): GNOME shows an app's notifications under its desktop entry, and
 software centres read the metadata, which carries the non-affiliation notice. The icon is to draw (DESIGN.md).
 
+### Settings found by name
+
+Go To finds a setting by name and opens Preferences at its row (`docs/palette.md`, "Settings rows"). The rows are
+data in the core, `vox_core::settings_rows::ROWS`, a slice of `SettingRow`: a stable id (`SettingId`, whose key such
+as `start-at-login` never changes once released), the page, the title in English (and KDE Plasma's where it names the
+place otherwise), a few keywords as one translated text, the platforms, and when it shows (`Shown`: always, signed
+in, where the server has a Talk feature, and so on). The Mac's Settings will take the same ids. Each app decides what
+`Shown` means with what it knows (Linux: `preferences::shows`).
+
+- **Rows and catalog cannot drift:** Linux's Preferences takes each row's title from the catalog and names the row's
+  widget by its id in one call (`preferences::searchable`), and a test counts the ids written in the files that
+  build the rows against the catalog's Linux rows, both ways. The compiler holds every id written to one the catalog
+  has.
+- **Opening at a row** is the app action `preferences-row` with the id's key (`gapplication action
+  dev.hviid.VoxNubis preferences-row "'push-to-talk'"`): Preferences open or come to the front, on the row's page,
+  the row scrolled into view and focused (a switch or a choice itself, so Space or Enter works it; the account's row
+  its Sign Out… button, which asks first; a group its checked choice or first row, never a Remove button), and lit in
+  the accent colour for two seconds by a style class (`setting-found`), then faded. GTK runs no CSS transition where
+  animations are off (GNOME's Reduce Animation), so the colour then comes and goes at once. The row is found by its
+  widget name once its page is laid out, on a tick of the frame clock, so it works the same for a window just opened
+  and one already open on another page. A row that does not show now opens its page only.
+
 ### The app icon's choice
 
 Preferences, Appearance offers one of the app icon's four drawings for the desktop's light style (`appIcon`, `tile`

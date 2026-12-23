@@ -4,14 +4,20 @@
 //! group) and Privacy (the account's own Talk settings). A page with nothing to show in this build is left out of the
 //! sidebar. It opens on Account with the focus in the sidebar, never on Sign Out, which asks first
 //! (`Window::sign_out`). One at a time: asked again, the open one comes to the front.
+//!
+//! Every row Go To finds is named by its id in `vox_core::settings_rows`, which also gives its title, so the two
+//! cannot drift apart (`every_row_is_in_the_catalog_and_back`). `show_row` opens the window at one: its page, scrolled
+//! to it, focused and lit for two seconds.
 
 use crate::window::Window;
 use adw::prelude::*;
 use gtk::glib;
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
-use vox_core::product::AppIcon;
+use std::time::Duration;
 use vox_core::i18n::{fill, to_translate, tr};
+use vox_core::product::AppIcon;
+use vox_core::settings_rows::{Page, Platform, SettingId, SettingRow, Shown};
 
 const SOUND_CHOICES: [(vox_core::sounds::SoundChoice, &str); 3] = [
     // Translators: when a sound plays for new messages or incoming calls, in Preferences: always, unless one's status
@@ -25,6 +31,10 @@ thread_local! {
     static OPEN: RefCell<glib::WeakRef<adw::Window>> = RefCell::new(glib::WeakRef::new());
     static TOASTS: RefCell<glib::WeakRef<adw::ToastOverlay>> = RefCell::new(glib::WeakRef::new());
     static PAGES: RefCell<glib::WeakRef<gtk::ListBox>> = RefCell::new(glib::WeakRef::new());
+    static STACK: RefCell<glib::WeakRef<gtk::Stack>> = RefCell::new(glib::WeakRef::new());
+    /// The row lit last (`highlight`), and which lighting it was, so an older one's timers leave a newer one alone.
+    static FOUND: RefCell<glib::WeakRef<gtk::Widget>> = RefCell::new(glib::WeakRef::new());
+    static FOUND_COUNT: Cell<u64> = const { Cell::new(0) };
 }
 
 /// A brief message in the Preferences window while it is open, else in the main window.
@@ -35,20 +45,51 @@ fn toast(window: &Window, message: &str) {
     }
 }
 
-/// A page in the sidebar: its id, title and icon.
-struct Entry {
-    id: &'static str,
-    title: &'static str,
-    icon: &'static str,
+/// A page's icon in the sidebar; its id and title are the catalog's (`Page`).
+fn icon(page: Page) -> &'static str {
+    match page {
+        Page::Account => "avatar-default-symbolic",
+        Page::General => "preferences-system-symbolic",
+        Page::Notifications => "preferences-system-notifications-symbolic",
+        Page::Calls => "call-start-symbolic",
+        Page::Appearance => "preferences-desktop-appearance-symbolic",
+        Page::Privacy => "preferences-system-privacy-symbolic",
+    }
 }
 
-// Translators: the pages of Preferences, in its sidebar.
-const ACCOUNT: Entry = Entry { id: "account", title: to_translate("Account"), icon: "avatar-default-symbolic" };
-const GENERAL: Entry = Entry { id: "general", title: to_translate("General"), icon: "preferences-system-symbolic" };
-const NOTIFICATIONS: Entry = Entry { id: "notifications", title: to_translate("Notifications"), icon: "preferences-system-notifications-symbolic" };
-const CALLS: Entry = Entry { id: "calls", title: to_translate("Calls"), icon: "call-start-symbolic" };
-const APPEARANCE: Entry = Entry { id: "appearance", title: to_translate("Appearance"), icon: "preferences-desktop-appearance-symbolic" };
-const PRIVACY: Entry = Entry { id: "privacy", title: to_translate("Privacy"), icon: "preferences-system-privacy-symbolic" };
+/// A setting's title, as its row shows it on this desktop.
+pub fn title(id: SettingId) -> &'static str {
+    SettingRow::of(id).title(crate::util::on_plasma())
+}
+
+/// A row Go To finds: titled and named by its setting's id, so `show_row` finds it. A `SettingId::...` is written in
+/// this file, `tray.rs` and `certificates.rs` only where it names a row, which the test below counts on.
+pub fn searchable<W: IsA<adw::PreferencesRow> + IsA<gtk::Widget>>(row: W, id: SettingId) -> W {
+    row.set_title(title(id));
+    row.set_widget_name(id.key());
+    row
+}
+
+/// A group Go To finds as one setting (App Icon, Trusted Certificates), titled and named as `searchable` does.
+pub fn searchable_group(group: &adw::PreferencesGroup, id: SettingId) {
+    group.set_title(title(id));
+    group.set_widget_name(id.key());
+}
+
+/// Whether a setting's row shows now, on Linux and with what the window knows: Go To lists only these. Each follows
+/// the condition its page is built with.
+pub fn shows(window: &Window, id: SettingId) -> bool {
+    let row = SettingRow::of(id);
+    row.is_on(Platform::Linux)
+        && match row.shown {
+            Shown::Always => true,
+            Shown::SignedIn => window.session().is_some(),
+            Shown::TrustedCertificates => window.session().is_some_and(|session| !session.client.trust().certificates().is_empty()),
+            Shown::AppIconChoice => crate::app_icon::offered(),
+            Shown::UnarchiveSetting => window.session().is_some_and(|session| session.talk().unarchive().is_some()),
+            Shown::TalkFeature(feature) => window.session().is_some_and(|session| session.talk().has(feature)),
+        }
+}
 
 /// The Preferences window, while it is open: Sign Out asks over it.
 pub fn open_window() -> Option<adw::Window> {
@@ -67,22 +108,22 @@ pub fn show(window: &Rc<Window>) {
         open.present();
         return;
     }
-    let mut pages: Vec<(Entry, adw::PreferencesPage)> = vec![(ACCOUNT, account_page(window)), (GENERAL, general_page(window)), (NOTIFICATIONS, notifications_page(window)), (CALLS, calls_page(window))];
+    let mut pages: Vec<(Page, adw::PreferencesPage)> = vec![(Page::Account, account_page(window)), (Page::General, general_page(window)), (Page::Notifications, notifications_page(window)), (Page::Calls, calls_page(window))];
     if let Some(page) = appearance_page(window) {
-        pages.push((APPEARANCE, page));
+        pages.push((Page::Appearance, page));
     }
     if let Some(page) = privacy_page(window) {
-        pages.push((PRIVACY, page));
+        pages.push((Page::Privacy, page));
     }
 
     let list = gtk::ListBox::builder().selection_mode(gtk::SelectionMode::Browse).css_classes(["navigation-sidebar"]).build();
     let stack = gtk::Stack::builder().transition_type(gtk::StackTransitionType::Crossfade).build();
     for (entry, page) in &pages {
         let content = gtk::Box::builder().spacing(12).build();
-        content.append(&gtk::Image::from_icon_name(entry.icon));
-        content.append(&gtk::Label::builder().label(tr(entry.title)).xalign(0.0).build());
-        list.append(&gtk::ListBoxRow::builder().child(&content).name(entry.id).build());
-        stack.add_titled(page, Some(entry.id), tr(entry.title));
+        content.append(&gtk::Image::from_icon_name(icon(*entry)));
+        content.append(&gtk::Label::builder().label(entry.title()).xalign(0.0).build());
+        list.append(&gtk::ListBoxRow::builder().child(&content).name(entry.key()).build());
+        stack.add_titled(page, Some(entry.key()), entry.title());
     }
 
     let sidebar_toolbar = adw::ToolbarView::new();
@@ -92,7 +133,7 @@ pub fn show(window: &Rc<Window>) {
     let content_toolbar = adw::ToolbarView::new();
     content_toolbar.add_top_bar(&adw::HeaderBar::new());
     content_toolbar.set_content(Some(&stack));
-    let content = adw::NavigationPage::builder().title(tr(ACCOUNT.title)).child(&content_toolbar).build();
+    let content = adw::NavigationPage::builder().title(Page::Account.title()).child(&content_toolbar).build();
     let split = adw::NavigationSplitView::builder().sidebar(&sidebar).content(&content).min_sidebar_width(200.0).max_sidebar_width(260.0).build();
     let toasts = adw::ToastOverlay::new();
     toasts.set_child(Some(&split));
@@ -153,6 +194,7 @@ pub fn show(window: &Rc<Window>) {
     OPEN.with_borrow_mut(|open| open.set(Some(&preferences)));
     TOASTS.with_borrow_mut(|open| open.set(Some(&toasts)));
     PAGES.with_borrow_mut(|open| open.set(Some(&list)));
+    STACK.with_borrow_mut(|open| open.set(Some(&stack)));
     preferences.present();
 }
 
@@ -170,6 +212,111 @@ pub fn show_page(window: &Rc<Window>, id: &str) {
     }
 }
 
+/// Preferences open at a setting's row, as Go To opens a setting found by name (`app.preferences-row`): its page,
+/// scrolled to it, focused, and lit for two seconds, whether the window was open or not. The setting is never changed
+/// here: the person sees it in its place. A row that does not show now (a server without the setting) opens its page.
+pub fn show_row(window: &Rc<Window>, id: SettingId) {
+    let page = SettingRow::of(id).page;
+    show_page(window, page.key());
+    if !shows(window, id) {
+        return;
+    }
+    let Some(stack) = STACK.with_borrow(glib::WeakRef::upgrade) else { return };
+    let Some(target) = stack.child_by_name(page.key()).and_then(|page| named(&page, id.key())) else { return };
+    let Some(preferences) = open_window() else { return };
+    // A page just shown, or a window just opened, is laid out a frame or two later: wait for it, a second at most.
+    let frames = Cell::new(0);
+    target.add_tick_callback(move |target, _| {
+        frames.set(frames.get() + 1);
+        if !(target.is_mapped() && target.height() > 0) && frames.get() < 60 {
+            return glib::ControlFlow::Continue;
+        }
+        gtk::prelude::GtkWindowExt::set_focus(&preferences, Some(&focus_target(target)));
+        scroll_into_view(target);
+        highlight(target);
+        glib::ControlFlow::Break
+    });
+}
+
+/// The widget inside `parent` named `name` (a row named by `searchable`).
+fn named(parent: &gtk::Widget, name: &str) -> Option<gtk::Widget> {
+    first_descendant(parent, &|widget| widget.widget_name() == name)
+}
+
+/// The first widget under `parent`, depth first, that `wanted` takes.
+fn first_descendant(parent: &gtk::Widget, wanted: &dyn Fn(&gtk::Widget) -> bool) -> Option<gtk::Widget> {
+    let mut child = parent.first_child();
+    while let Some(current) = child {
+        if wanted(&current) {
+            return Some(current);
+        }
+        if let Some(found) = first_descendant(&current, wanted) {
+            return Some(found);
+        }
+        child = current.next_sibling();
+    }
+    None
+}
+
+/// What takes the focus for a found row: a switch or a choice itself, so Space or Enter works it; the account's row
+/// its Sign Out… button, which asks first; a group its checked choice (App Icon) or its first row (Trusted
+/// Certificates, never a Remove button).
+fn focus_target(target: &gtk::Widget) -> gtk::Widget {
+    if let Some(row) = target.downcast_ref::<gtk::ListBoxRow>() {
+        if row.is_activatable() {
+            return target.clone();
+        }
+        return first_descendant(target, &|widget| widget.is::<gtk::Button>()).unwrap_or_else(|| target.clone());
+    }
+    first_descendant(target, &|widget| widget.downcast_ref::<gtk::ToggleButton>().is_some_and(gtk::ToggleButton::is_active))
+        .or_else(|| first_descendant(target, &|widget| widget.is::<gtk::ListBoxRow>()))
+        .unwrap_or_else(|| target.clone())
+}
+
+/// Scrolls the page so all of `target` shows, with a little room around it, or its top where it is taller than the
+/// page. At once, without motion.
+fn scroll_into_view(target: &gtk::Widget) {
+    let Some(scrolled) = target.ancestor(gtk::ScrolledWindow::static_type()).and_downcast::<gtk::ScrolledWindow>() else { return };
+    let Some(viewport) = scrolled.child() else { return };
+    let Some(bounds) = target.compute_bounds(&viewport) else { return };
+    let adjustment = scrolled.vadjustment();
+    let room = 24.0;
+    let (top, bottom, page) = (f64::from(bounds.y()), f64::from(bounds.y() + bounds.height()), adjustment.page_size());
+    let shift = if top < room || bottom - top > page - 2.0 * room {
+        top - room
+    } else if bottom > page - room {
+        bottom - page + room
+    } else {
+        0.0
+    };
+    adjustment.set_value(adjustment.value() + shift);
+}
+
+/// Lights `target` in the accent colour for two seconds, then lets it fade (style.css, `setting-found`). A row lit
+/// before goes out at once.
+fn highlight(target: &gtk::Widget) {
+    if let Some(before) = FOUND.with_borrow(glib::WeakRef::upgrade) {
+        before.remove_css_class("setting-found");
+        before.remove_css_class("setting-found-fade");
+    }
+    let count = FOUND_COUNT.get() + 1;
+    FOUND_COUNT.set(count);
+    FOUND.with_borrow_mut(|found| found.set(Some(target)));
+    target.add_css_class("setting-found-fade");
+    target.add_css_class("setting-found");
+    let weak = target.downgrade();
+    glib::timeout_add_local_once(Duration::from_secs(2), move || {
+        let Some(target) = weak.upgrade().filter(|_| FOUND_COUNT.get() == count) else { return };
+        target.remove_css_class("setting-found");
+        // The fade's transition stays until it has run, then the row is as before.
+        glib::timeout_add_local_once(Duration::from_millis(800), move || {
+            if FOUND_COUNT.get() == count {
+                target.remove_css_class("setting-found-fade");
+            }
+        });
+    });
+}
+
 /// Account: who is signed in, with Sign Out…, and the certificates trusted for the server.
 fn account_page(window: &Rc<Window>) -> adw::PreferencesPage {
     let page = adw::PreferencesPage::new();
@@ -177,7 +324,8 @@ fn account_page(window: &Rc<Window>) -> adw::PreferencesPage {
     let account = adw::PreferencesGroup::new();
     match window.session() {
         Some(session) => {
-            let row = adw::ActionRow::builder().title(&session.account.display_name).subtitle(&session.account.server).build();
+            // Found as Sign Out… (its title is the account's name), which takes the focus then.
+            let row = adw::ActionRow::builder().title(&session.account.display_name).subtitle(&session.account.server).name(SettingId::SignOut.key()).build();
             let sign_out = gtk::Button::builder().label(tr("Sign Out…")).valign(gtk::Align::Center).css_classes(["destructive-action"]).action_name("app.sign-out").build();
             row.add_suffix(&sign_out);
             account.add(&row);
@@ -192,8 +340,8 @@ fn account_page(window: &Rc<Window>) -> adw::PreferencesPage {
 }
 
 /// A switch kept in the settings at once: `keep` writes its value into them.
-fn setting_switch(window: &Rc<Window>, title: &str, subtitle: &str, active: bool, keep: fn(&mut vox_linux::store::Settings, bool)) -> adw::SwitchRow {
-    let row = adw::SwitchRow::builder().title(tr(title)).subtitle(tr(subtitle)).active(active).build();
+fn setting_switch(window: &Rc<Window>, id: SettingId, subtitle: &str, active: bool, keep: fn(&mut vox_linux::store::Settings, bool)) -> adw::SwitchRow {
+    let row = searchable(adw::SwitchRow::builder().subtitle(tr(subtitle)).active(active).build(), id);
     row.connect_active_notify(glib::clone!(
         #[weak]
         window,
@@ -212,7 +360,7 @@ fn general_page(window: &Rc<Window>) -> adw::PreferencesPage {
     let settings = window.store.settings();
     // Translators: a group in Preferences: running with the window closed, and starting at login.
     let running = adw::PreferencesGroup::builder().title(tr("Background")).build();
-    let background = adw::SwitchRow::builder().title(tr("Run in Background")).subtitle(tr("Keep notifications and calls coming when the window is closed")).active(settings.run_in_background).build();
+    let background = searchable(adw::SwitchRow::builder().subtitle(tr("Keep notifications and calls coming when the window is closed")).active(settings.run_in_background).build(), SettingId::RunInBackground);
     background.connect_active_notify(glib::clone!(
         #[weak]
         window,
@@ -224,7 +372,7 @@ fn general_page(window: &Rc<Window>) -> adw::PreferencesPage {
         }
     ));
     running.add(&background);
-    let login = adw::SwitchRow::builder().title(tr("Start at Login")).subtitle(tr("In the background, with the window hidden")).active(settings.start_at_login).build();
+    let login = searchable(adw::SwitchRow::builder().subtitle(tr("In the background, with the window hidden")).active(settings.start_at_login).build(), SettingId::StartAtLogin);
     login.connect_active_notify(glib::clone!(
         #[weak]
         window,
@@ -260,16 +408,14 @@ fn general_page(window: &Rc<Window>) -> adw::PreferencesPage {
     let messages = adw::PreferencesGroup::builder().title(tr("Messages")).build();
     messages.add(&setting_switch(
         window,
-        to_translate("Send Pictures Smaller"),
+        SettingId::SendPicturesSmaller,
         to_translate("Large photos are resized and sent without their location and other details"),
         settings.send_smaller_pictures,
         |settings, on| settings.send_smaller_pictures = on,
     ));
     messages.add(&setting_switch(
         window,
-        // Translators: a switch in Preferences: where the server makes no preview of a link in a message, this
-        // computer fetches the page itself.
-        to_translate("Look Up Link Previews Here"),
+        SettingId::LinkPreviews,
         to_translate("Where the server has no preview, this computer visits the link to make one, without your account"),
         settings.local_link_previews,
         |settings, on| settings.local_link_previews = on,
@@ -287,9 +433,7 @@ fn archived_group(window: &Rc<Window>) -> adw::PreferencesGroup {
     let current = window.session().and_then(|session| session.talk().unarchive());
     if let Some(current) = current {
         let labels: Vec<&str> = Unarchive::ALL.iter().map(|choice| unarchive_label(*choice)).collect();
-        // Translators: a choice in Preferences: whether an archived conversation comes back to the list when a
-        // message arrives in it.
-        let row = adw::ComboRow::builder().title(tr("Unarchive on New Messages")).subtitle(tr("Brings one back to the list, on every device")).model(&gtk::StringList::new(&labels)).build();
+        let row = searchable(adw::ComboRow::builder().subtitle(tr("Brings one back to the list, on every device")).model(&gtk::StringList::new(&labels)).build(), SettingId::UnarchiveOnNewMessages);
         row.set_selected(Unarchive::ALL.iter().position(|choice| *choice == current).unwrap_or(0) as u32);
         let shown = std::rc::Rc::new(std::cell::Cell::new(current));
         row.connect_selected_notify(glib::clone!(
@@ -331,9 +475,7 @@ fn archived_group(window: &Rc<Window>) -> adw::PreferencesGroup {
     }
     let count_all = setting_switch(
         window,
-        // Translators: a switch in Preferences: the badge on the list's Archived row counts every archived
-        // conversation with unread messages.
-        to_translate("Count Every Unread Conversation"),
+        SettingId::CountEveryUnread,
         to_translate("The Archived badge counts them all, not only mentions, direct messages and calls"),
         window.store.settings().archived_badge_all,
         |settings, on| settings.archived_badge_all = on,
@@ -362,16 +504,15 @@ fn notifications_page(window: &Rc<Window>) -> adw::PreferencesPage {
     let page = adw::PreferencesPage::new();
     let settings = window.store.settings();
     let notifications = adw::PreferencesGroup::new();
-    notifications.add(&setting_switch(window, to_translate("Show Notifications"), to_translate("For new messages in conversations you are not reading"), settings.notifications, |settings, on| settings.notifications = on));
+    notifications.add(&setting_switch(window, SettingId::ShowNotifications, to_translate("For new messages in conversations you are not reading"), settings.notifications, |settings, on| settings.notifications = on));
     page.add(&notifications);
 
     let sounds = adw::PreferencesGroup::builder().title(tr("Sounds")).description(tr("From the desktop's sound theme")).build();
-    for (title, current, keep) in [
-        // Translators: the sounds in Preferences: for new messages and for incoming calls.
-        (tr("New Messages"), settings.message_sound.clone(), (|settings: &mut vox_linux::store::Settings, key: String| settings.message_sound = key) as fn(&mut vox_linux::store::Settings, String)),
-        (tr("Incoming Calls"), settings.call_sound.clone(), |settings: &mut vox_linux::store::Settings, key: String| settings.call_sound = key),
+    for (id, current, keep) in [
+        (SettingId::MessageSound, settings.message_sound.clone(), (|settings: &mut vox_linux::store::Settings, key: String| settings.message_sound = key) as fn(&mut vox_linux::store::Settings, String)),
+        (SettingId::CallSound, settings.call_sound.clone(), |settings: &mut vox_linux::store::Settings, key: String| settings.call_sound = key),
     ] {
-        let row = adw::ComboRow::builder().title(title).model(&gtk::StringList::new(&SOUND_CHOICES.map(|(_, label)| tr(label)))).build();
+        let row = searchable(adw::ComboRow::builder().model(&gtk::StringList::new(&SOUND_CHOICES.map(|(_, label)| tr(label)))).build(), id);
         let chosen = vox_core::sounds::SoundChoice::parse(&current);
         row.set_selected(SOUND_CHOICES.iter().position(|(choice, _)| *choice == chosen).unwrap_or(1) as u32);
         row.connect_selected_notify(glib::clone!(
@@ -400,10 +541,9 @@ fn calls_page(window: &Rc<Window>) -> adw::PreferencesPage {
     let microphone = adw::PreferencesGroup::builder().description(tr("Echo cancellation and noise suppression change from the next call")).build();
     // AEC3, on by default; an escape hatch for a speakerphone that cancels its own echo, a studio, or a room where it
     // misbehaves (ARCHITECTURE.md, "Audio").
-    // Translators: a switch in Preferences, Calls: removing the speakers' sound from what the microphone picks up.
-    microphone.add(&setting_switch(window, to_translate("Echo Cancellation"), to_translate("Removes your speakers' sound from the microphone"), settings.echo_cancellation, |settings, on| settings.echo_cancellation = on));
+    microphone.add(&setting_switch(window, SettingId::EchoCancellation, to_translate("Removes your speakers' sound from the microphone"), settings.echo_cancellation, |settings, on| settings.echo_cancellation = on));
     let suppressing = settings.noise_suppression_on();
-    let noise = adw::SwitchRow::builder().title(tr("Noise Suppression")).subtitle(tr("Cleans the microphone before it is sent")).active(suppressing).build();
+    let noise = searchable(adw::SwitchRow::builder().subtitle(tr("Cleans the microphone before it is sent")).active(suppressing).build(), SettingId::NoiseSuppression);
     // RNNoise's switch, kept as `rnnoise` or `off` for the setting's older values.
     noise.connect_active_notify(glib::clone!(
         #[weak]
@@ -416,13 +556,12 @@ fn calls_page(window: &Rc<Window>) -> adw::PreferencesPage {
     ));
     microphone.add(&noise);
     // Push to talk: Space, as in Talk's web client. Off, Space presses the focused button, as anywhere in GNOME.
-    // Translators: a switch in Preferences: while muted in a call, holding the Space key turns the microphone on.
-    microphone.add(&setting_switch(window, to_translate("Push to Talk"), to_translate("Hold Space in the call's window to talk while muted"), settings.push_to_talk, |settings, on| settings.push_to_talk = on));
+    microphone.add(&setting_switch(window, SettingId::PushToTalk, to_translate("Hold Space in the call's window to talk while muted"), settings.push_to_talk, |settings, on| settings.push_to_talk = on));
     page.add(&microphone);
 
     let devices = adw::PreferencesGroup::builder().title(tr("Devices")).build();
     use vox_linux::media::DeviceKind;
-    for (title, kind) in [(tr("Microphone"), DeviceKind::Microphone), (tr("Speakers"), DeviceKind::Speakers), (tr("Camera"), DeviceKind::Camera)] {
+    for (id, kind) in [(SettingId::Microphone, DeviceKind::Microphone), (SettingId::Speakers, DeviceKind::Speakers), (SettingId::Camera, DeviceKind::Camera)] {
         let names: Vec<String> = std::iter::once(tr("System Default").to_string()).chain(vox_linux::media::devices(kind).into_iter().map(|device| device.name)).collect();
         let labels: Vec<&str> = names.iter().map(String::as_str).collect();
         let current = match kind {
@@ -430,7 +569,7 @@ fn calls_page(window: &Rc<Window>) -> adw::PreferencesPage {
             DeviceKind::Speakers => settings.speakers.clone(),
             DeviceKind::Camera => settings.camera.clone(),
         };
-        let row = adw::ComboRow::builder().title(title).model(&gtk::StringList::new(&labels)).build();
+        let row = searchable(adw::ComboRow::builder().model(&gtk::StringList::new(&labels)).build(), id);
         row.set_selected(names.iter().position(|name| *name == current).unwrap_or(0) as u32);
         row.connect_selected_notify(glib::clone!(
             #[weak]
@@ -454,13 +593,13 @@ fn calls_page(window: &Rc<Window>) -> adw::PreferencesPage {
     // Translators: a group in Preferences, Calls: how a call's tiles are laid out.
     let layout = adw::PreferencesGroup::builder().title(tr("Layout")).build();
     let placements = [vox_core::call_layout::StripPlacement::Auto, vox_core::call_layout::StripPlacement::Side, vox_core::call_layout::StripPlacement::Below];
-    let strip = adw::ComboRow::builder()
-        // Translators: a choice in Preferences: where the row of participants' tiles goes while a shared screen fills
-        // the call.
-        .title(tr("People Strip"))
-        .subtitle(tr("Beside or under a shared screen, on a wide window or a narrow one"))
-        .model(&gtk::StringList::new(&[tr("Automatic"), tr("At the Side"), tr("Below")]))
-        .build();
+    let strip = searchable(
+        adw::ComboRow::builder()
+            .subtitle(tr("Beside or under a shared screen, on a wide window or a narrow one"))
+            .model(&gtk::StringList::new(&[tr("Automatic"), tr("At the Side"), tr("Below")]))
+            .build(),
+        SettingId::PeopleStrip,
+    );
     let current = vox_core::call_layout::StripPlacement::parse(&settings.call_strip);
     strip.set_selected(placements.iter().position(|placement| *placement == current).unwrap_or(0) as u32);
     strip.connect_selected_notify(glib::clone!(
@@ -513,7 +652,8 @@ fn app_icon_group(window: &Rc<Window>) -> Option<adw::PreferencesGroup> {
         // Translators: the description of App Icon in Preferences, on GNOME.
         tr("Vox Nubis's icon in the dash, the window switcher, the app grid and its windows, one for the desktop's light style and one for its dark style. A new one shows in the dash and the window switcher once Vox Nubis starts again, and in the app grid from the next login.")
     };
-    let group = adw::PreferencesGroup::builder().title(tr("App Icon")).description(description).build();
+    let group = adw::PreferencesGroup::builder().description(description).build();
+    searchable_group(&group, SettingId::AppIcon);
     let styles = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(18).build();
     // Translators: the app icons in Preferences: one for the desktop's light style, one for its dark style.
     for (dark, style) in [(false, tr("Light Style")), (true, tr("Dark Style"))] {
@@ -590,17 +730,17 @@ fn privacy_page(window: &Rc<Window>) -> Option<adw::PreferencesPage> {
     let talk = window.session()?.talk();
     let group = adw::PreferencesGroup::builder().description(tr("Your account's settings in Talk, the same on every device.")).build();
     let mut any = false;
-    for (feature, title, subtitle, private, setting) in [
-        // Translators: switches in Preferences, Privacy: sharing one's own read status, or typing, is also seeing the
-        // others'.
-        ("chat-read-status", tr("Share Read Status"), tr("And see when others have read your messages"), talk.chat.read_privacy_private, TalkSetting::ReadPrivacyPrivate as fn(bool) -> TalkSetting),
-        ("typing-privacy", tr("Share When You Are Typing"), tr("And see when others are typing"), talk.chat.typing_privacy_private, TalkSetting::TypingPrivacyPrivate),
+    for (id, subtitle, private, setting) in [
+        (SettingId::ShareReadStatus, tr("And see when others have read your messages"), talk.chat.read_privacy_private, TalkSetting::ReadPrivacyPrivate as fn(bool) -> TalkSetting),
+        (SettingId::ShareTyping, tr("And see when others are typing"), talk.chat.typing_privacy_private, TalkSetting::TypingPrivacyPrivate),
     ] {
+        // The server's feature for it, as the catalog has it (and `shows`).
+        let Shown::TalkFeature(feature) = SettingRow::of(id).shown else { continue };
         if !talk.has(feature) {
             continue;
         }
         any = true;
-        let row = adw::SwitchRow::builder().title(title).subtitle(subtitle).active(!private).build();
+        let row = searchable(adw::SwitchRow::builder().subtitle(subtitle).active(!private).build(), id);
         row.connect_active_notify(glib::clone!(
             #[weak]
             window,
@@ -631,4 +771,31 @@ fn privacy_page(window: &Rc<Window>) -> Option<adw::PreferencesPage> {
     let page = adw::PreferencesPage::new();
     page.add(&group);
     Some(page)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeSet;
+    use vox_core::settings_rows::{rows_on, Platform};
+
+    /// Every row Preferences names is in the catalog, and every Linux setting in the catalog names a row: the ids
+    /// written in the files that build the rows (`searchable`) are the catalog's Linux ids, no more and no fewer. The
+    /// compiler holds each id written to be one the catalog has.
+    #[test]
+    fn every_row_is_in_the_catalog_and_back() {
+        let sources = [include_str!("preferences.rs"), include_str!("tray.rs"), include_str!("certificates.rs")];
+        let mut named = BTreeSet::new();
+        for source in sources {
+            let code = source.split("\n#[cfg(test)]").next().unwrap_or_default();
+            for (at, _) in code.match_indices("SettingId::") {
+                let name: String = code[at + "SettingId::".len()..].chars().take_while(char::is_ascii_alphanumeric).collect();
+                // Variants are written in camel case; `SettingId::ALL` and methods are not rows.
+                if name.starts_with(|first: char| first.is_ascii_uppercase()) && name.chars().any(|letter| letter.is_ascii_lowercase()) {
+                    named.insert(name);
+                }
+            }
+        }
+        let catalog: BTreeSet<String> = rows_on(Platform::Linux).map(|row| format!("{:?}", row.id)).collect();
+        assert_eq!(named, catalog, "the rows named in Preferences and the catalog's Linux settings differ");
+    }
 }

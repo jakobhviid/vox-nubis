@@ -554,6 +554,21 @@ first step of the build):
 8. **The name is "Go To".**
 9. **Raise Hand on the Mac: ⇧⌘Y.**
 
+**Step 7's groundwork, built on Linux** (`feat/settings-rows`; ARCHITECTURE.md, "Settings found by name"): the
+catalog of settings in `vox_core::settings_rows` (23 rows over the six pages, each with its id, page, title, keywords
+in English and Danish, platforms and when it shows), Preferences' rows named by it and held to it by a test both
+ways, and the action `app.preferences-row` that opens Preferences at a row, scrolled to it, focused and lit for two
+seconds, whether Preferences were open or not. Checked in the GNOME VM. Still open for step 7:
+- **The palette's hook** (`feat/palette-linux`): a settings source over `settings_rows::rows_on(Platform::Linux)`
+  filtered by `preferences::shows`, its entries `set:<key>` with the page as their detail, and a picked row
+  activating `app.preferences-row`.
+- **Forget What Go To Has Learned** (step 9) gets its row and id in Privacy when it is built.
+- **The Mac's rows and titles** come with its Settings (M3 step 9): its own rows (Stay in the Dock without a Window,
+  Ring in a Panel, Video Effects, Mic Mode) and its own names for shared ones (Open at Login, Show in Menu Bar, Show
+  in Color, its Ring for Incoming Calls); the catalog's Mac platforms follow `docs/mac-design.md` until then.
+- **Titles that say little alone:** Colour (the top bar icon's) and New Messages and Incoming Calls (the sounds) show
+  as "Colour · Appearance" and "New Messages · Notifications"; their group's name in the detail line may read better.
+
 **Open:**
 - Checked when built, on the VMs: whether Orca follows the selected row from the entry (active descendant) and
   VoiceOver from the text field; that libadwaita binds no F6 in the window's split views; that an app's ⇧⌘Y wins over

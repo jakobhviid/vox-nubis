@@ -183,10 +183,9 @@ pub fn preferences_group(window: &Rc<Window>) -> Option<adw::PreferencesGroup> {
         return None;
     }
     let group = adw::PreferencesGroup::builder()
-        // Translators: a group in Preferences listing the servers' certificates one trusted by hand.
-        .title(tr("Trusted Certificates"))
         .description(tr("Certificates this system does not trust, trusted after checking their fingerprint. Once one is removed, Vox Nubis asks again the next time it connects."))
         .build();
+    crate::preferences::searchable_group(&group, vox_core::settings_rows::SettingId::TrustedCertificates);
     for certificate in certificates {
         let fingerprint = vox_core::talk_api::tls::grouped_fingerprint(&certificate.sha256);
         // Translators: under a trusted certificate in Preferences: the date it expires.

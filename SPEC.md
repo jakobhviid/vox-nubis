@@ -324,7 +324,10 @@ DESIGN.md, "The GNOME interface", has the look; this is the behaviour.
   is set, its drawing by night for the dark style), the current style's drawing named in the launcher entry at once,
   again each time the window starts and whenever the style changes while it runs, not offered in the Flatpak, which
   shows the tile by day or by night (ARCHITECTURE.md, "The app icon's choice"). Its pages are DESIGN.md's ("Sign-in and
-  preferences").
+  preferences"). Asked for a setting by its id (`app.preferences-row`, what Go To does with a setting found by name),
+  Preferences open on its page, or come to the front and turn to it, with the row scrolled into view, focused, and
+  lit in the accent colour for two seconds (without the fade where animations are off). The setting is not changed:
+  the row is only shown. A setting that does not show now (a server without it) opens its page.
 - **In a call,** each participant has a tile (their camera, or their picture while their camera is off), lit while
   they speak (as they tell it), named by their display name from the conversation's participants (never their
   login; the name they tell until those come), with a muted microphone while theirs is off, in a pill at the tile's

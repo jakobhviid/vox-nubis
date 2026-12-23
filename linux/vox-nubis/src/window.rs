@@ -531,6 +531,18 @@ impl Window {
             move |_, _| crate::preferences::show(&this)
         ));
         app.add_action(&preferences);
+        // Preferences at a setting's row, by its id in `vox_core::settings_rows` ("start-at-login"): what Go To does
+        // with a setting found by name. An id it does not know opens Preferences as they open.
+        let preferences_row = gio::SimpleAction::new("preferences-row", Some(glib::VariantTy::STRING));
+        preferences_row.connect_activate(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |_, parameter| match parameter.and_then(|value| value.get::<String>()).as_deref().and_then(vox_core::settings_rows::SettingId::parse) {
+                Some(id) => crate::preferences::show_row(&this, id),
+                None => crate::preferences::show(&this),
+            }
+        ));
+        app.add_action(&preferences_row);
         let status = gio::SimpleAction::new_stateful("status", Some(glib::VariantTy::STRING), &"online".to_variant());
         status.connect_activate(glib::clone!(
             #[weak(rename_to = this)]
