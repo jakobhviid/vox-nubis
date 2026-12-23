@@ -89,19 +89,20 @@ final class MentionAttachment: NSTextAttachment {
         fatalError("not coded")
     }
 
-    /// Draws the capsule for the appearance in effect.
-    func redraw(dark: Bool = NSAppearance.currentDrawing().bestMatch(from: [.darkAqua, .aqua]) == .darkAqua) {
+    /// Draws the capsule for `dark`, or, without it, for the appearance in effect where it is drawn: a token made
+    /// outside a drawing pass (picked from the list, a draft put back) otherwise took the appearance the app started
+    /// with.
+    func redraw(dark: Bool? = nil) {
         let font = ComposerText.font
         let label = NSAttributedString(string: name, attributes: [.font: font, .foregroundColor: NSColor.labelColor])
         let textSize = label.size()
         let size = NSSize(width: ceil(textSize.width) + 12, height: ceil(font.ascender - font.descender) + 2)
-        let fill = BubbleColors.ownBubble(accent: NSColor.controlAccentColor, dark: dark).color
-        let text = BubbleColors.text(dark: dark).color
         let name = self.name
         image = NSImage(size: size, flipped: false) { rect in
-            fill.setFill()
+            let isDark = dark ?? (NSAppearance.currentDrawing().bestMatch(from: [.darkAqua, .aqua]) == .darkAqua)
+            BubbleColors.ownBubble(accent: NSColor.controlAccentColor, dark: isDark).color.setFill()
             NSBezierPath(roundedRect: rect, xRadius: rect.height / 2, yRadius: rect.height / 2).fill()
-            NSAttributedString(string: name, attributes: [.font: font, .foregroundColor: text])
+            NSAttributedString(string: name, attributes: [.font: font, .foregroundColor: BubbleColors.text(dark: isDark).color])
                 .draw(at: NSPoint(x: 6, y: (rect.height - textSize.height) / 2))
             return true
         }

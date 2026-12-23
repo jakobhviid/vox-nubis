@@ -46,28 +46,35 @@ struct Composer: View {
             Task { await sendPhotos(items) }
         }
         .sheet(isPresented: $composer.choosingTime) { laterSheet }
+        // Back to typing once a sheet or the menu's picker closes: focus otherwise stays nowhere.
+        .onChange(of: composer.choosingTime) { _, open in if !open { composer.focus() } }
+        .onChange(of: composer.photosPicking) { _, open in if !open { composer.focus() } }
     }
 
     // MARK: The + menu
 
     private var plusMenu: some View {
         Menu {
-            Button("Photos…") { composer.photosPicking = true }
-            // ⇧⌘A is File > Attach Files…, Mail's key (`ComposerCommands`).
-            Button("Files…") { composer.chooseFiles() }
-            // Polls come with the rest of M2's chat (step 8): dimmed, so its place is learned.
-            Button("Poll…") {}.disabled(true)
-            Divider()
-            Menu("Send Later") {
-                Button("In an Hour") { composer.sendLater(at: SendLater.inAnHour()) }
-                Button("Tomorrow at 9:00") { composer.sendLater(at: SendLater.tomorrowAtNine()) }
+            // With their symbols, as Messages' + menu has them; macOS leaves a menu's symbols out unless asked.
+            Group {
+                Button("Photos…", systemImage: "photo.on.rectangle") { composer.photosPicking = true }
+                // ⇧⌘A is File > Attach Files…, Mail's key (`ComposerCommands`).
+                Button("Files…", systemImage: "doc") { composer.chooseFiles() }
+                // Polls come with the rest of M2's chat (step 8): dimmed, so its place is learned.
+                Button("Poll…", systemImage: "chart.bar.xaxis") {}.disabled(true)
                 Divider()
-                Button("Custom…") {
-                    laterDate = SendLater.tomorrowAtNine()
-                    composer.choosingTime = true
+                Menu("Send Later", systemImage: "clock") {
+                    Button("In an Hour") { composer.sendLater(at: SendLater.inAnHour()) }
+                    Button("Tomorrow at 9:00") { composer.sendLater(at: SendLater.tomorrowAtNine()) }
+                    Divider()
+                    Button("Custom…") {
+                        laterDate = SendLater.tomorrowAtNine()
+                        composer.choosingTime = true
+                    }
                 }
+                .disabled(!composer.canSendLater)
             }
-            .disabled(!composer.canSendLater)
+            .labelStyle(.titleAndIcon)
         } label: {
             Image(systemName: "plus").font(.system(size: 17, weight: .medium)).frame(width: 34, height: 34)
         }
@@ -127,9 +134,11 @@ struct Composer: View {
     @ViewBuilder private var mentionList: some View {
         if composer.mentionsOpen {
             MentionList(composer: composer)
-                // Over the field, from the caret's place: the field is at the window's foot, so the list opens upwards.
-                .offset(x: 58 + min(composer.mentionX, 400), y: -8)
-                .alignmentGuide(.top) { $0[.bottom] }
+                // Above the field, from the caret's place: the field is at the window's foot, so the list opens
+                // upwards. A frame with no height, the list at its foot, puts the list's foot at the composer's top.
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(height: 0, alignment: .bottomLeading)
+                .offset(x: 58 + min(composer.mentionX, 400), y: -2)
                 .transition(.opacity)
         }
     }
@@ -142,6 +151,11 @@ struct Composer: View {
             DatePicker("Send at", selection: $laterDate, in: Date()..., displayedComponents: [.date, .hourAndMinute])
                 .datePickerStyle(.graphical)
                 .labelsHidden()
+            // The same time as fields, to be typed: the clock alone is hard to set to the minute.
+            DatePicker("Send at", selection: $laterDate, in: Date()..., displayedComponents: [.date, .hourAndMinute])
+                .datePickerStyle(.stepperField)
+                .labelsHidden()
+                .frame(maxWidth: .infinity)
             HStack {
                 Spacer()
                 Button("Cancel", role: .cancel) { composer.choosingTime = false }

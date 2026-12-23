@@ -219,7 +219,8 @@ final class ComposerTextView: NSTextView {
         paste(sender)
     }
 
-    override var readablePasteboardTypes: [NSPasteboard.PasteboardType] { [Self.partsType, .string] }
+    /// Files and pictures too, or Paste is dimmed when the pasteboard holds only those; `paste` shelves them.
+    override var readablePasteboardTypes: [NSPasteboard.PasteboardType] { [Self.partsType, .string, .fileURL, .png, .tiff] }
 
     override var acceptableDragTypes: [NSPasteboard.PasteboardType] { [Self.partsType, .string, .URL, .fileURL, .png, .tiff] }
 
@@ -254,6 +255,18 @@ final class ComposerTextView: NSTextView {
     override func draggingExited(_ sender: (any NSDraggingInfo)?) {
         composer?.dropTargeted = false
         super.draggingExited(sender)
+    }
+
+    // NSTextView's own preparation turns a file drop down (it takes only what it can insert), so `performDragOperation`
+    // never ran and the highlight stayed.
+    override func prepareForDragOperation(_ sender: any NSDraggingInfo) -> Bool {
+        if composer?.dropTargeted == true { return true }
+        return super.prepareForDragOperation(sender)
+    }
+
+    override func draggingEnded(_ sender: any NSDraggingInfo) {
+        composer?.dropTargeted = false
+        super.draggingEnded(sender)
     }
 
     override func performDragOperation(_ sender: any NSDraggingInfo) -> Bool {

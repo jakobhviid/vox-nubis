@@ -667,6 +667,11 @@ final class TimelineTableView: NSTableView {
         MainActor.assumeIsolated { controller?.dropEnded() }
     }
 
+    // A drag given up over the conversation (Escape, or let go where nothing takes it) ends the highlight too.
+    override func draggingEnded(_ sender: any NSDraggingInfo) {
+        MainActor.assumeIsolated { controller?.dropEnded() }
+    }
+
     override func beginPreviewPanelControl(_ panel: QLPreviewPanel!) {
         MainActor.assumeIsolated {
             panel.dataSource = controller

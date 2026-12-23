@@ -258,6 +258,8 @@ final class ComposerModel {
         panel.message = "Choose files to send to \(name)."
         let window = textView?.window ?? NSApp.keyWindow
         let handle: (NSApplication.ModalResponse) -> Void = { [weak self] response in
+            // Back to typing either way, as after any sheet.
+            self?.focus()
             guard response == .OK else { return }
             self?.send(urls: panel.urls)
         }
