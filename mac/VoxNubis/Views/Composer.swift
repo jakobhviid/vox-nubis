@@ -231,21 +231,32 @@ struct Shelf: View {
     }
 }
 
-/// A file's thumbnail as Finder and Quick Look draw it.
+/// A file's thumbnail as Finder and Quick Look draw it: a picture or a film fills its square; a document's page is
+/// shown whole with a hairline round it, as Finder draws one, since a white page is lost on the light field.
 struct ShelfThumbnail: View {
     let url: URL
     @State private var image: NSImage?
 
+    private var isPicture: Bool {
+        guard let type = UTType(filenameExtension: url.pathExtension) else { return false }
+        return type.conforms(to: .image) || type.conforms(to: .movie)
+    }
+
     var body: some View {
         Group {
-            if let image {
+            if let image, isPicture {
                 Image(nsImage: image).resizable().aspectRatio(contentMode: .fill)
+                    .frame(width: 52, height: 52)
+                    .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+            } else if let image {
+                Image(nsImage: image).resizable().aspectRatio(contentMode: .fit)
+                    .overlay(Rectangle().strokeBorder(Color(nsColor: .separatorColor), lineWidth: 0.5))
+                    .frame(width: 52, height: 52)
             } else {
                 Image(nsImage: NSWorkspace.shared.icon(forFile: url.path(percentEncoded: false))).resizable()
+                    .frame(width: 52, height: 52)
             }
         }
-        .frame(width: 52, height: 52)
-        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
         .task(id: url) {
             let request = QLThumbnailGenerator.Request(fileAt: url, size: CGSize(width: 104, height: 104), scale: 2, representationTypes: .thumbnail)
             image = try? await QLThumbnailGenerator.shared.generateBestRepresentation(for: request).nsImage
