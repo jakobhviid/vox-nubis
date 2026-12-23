@@ -206,8 +206,13 @@ when one fails, and says who. Finding them is Nextcloud's autocomplete, as Talk'
 conversation's participants. An open conversation is joined by joining its session once (Talk then keeps the account
 as a participant) and leaving it, so the conversation's view joins its own as for any other.
 
-**The newest Nextcloud and Talk only** (the maintainer's choice, 2026-12): the code is written for and tested against
-the newest release (the lab's), with no fallbacks for older servers' endpoints or answers.
+**The current Nextcloud major, and the latest release of the one before** (the maintainer's choice, 2026-12; SPEC.md,
+"Servers"): every release of the newest major and the newest release of the previous major, each with the Talk that
+comes with it. The code is written for the newest release (the lab's `ind-vox-nc-1`) and checked against the previous
+major's (`ind-vox-nc-old-1`, `docs/talk-compat.md`, "Server versions"). Where the older Talk lacks a feature, its
+capabilities leave it out and the app does not offer it. Where it answers differently, the fix is the smallest that
+reads both, with the older answer in a unit test. Nothing older gets fallbacks. The rule moves with Nextcloud's
+releases: when 36 comes out, every 36.x and the newest 35.x.
 
 **Capabilities first.** A server's capabilities decide which features the app offers, never the version number.
 Talk's change while it runs; the conversation list's `X-Nextcloud-Talk-Hash` changes with them, and

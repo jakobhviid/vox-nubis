@@ -11,8 +11,10 @@ GNOME with GTK 4 and libadwaita, and for the Mac with SwiftUI, on one core in Ru
 
 ## Status
 
-In development, with betas on Homebrew and on each release ([Install](#install)). What works today,
-against Nextcloud 35 with Talk 25:
+In development, with betas on Homebrew and on each release ([Install](#install)). It supports every release of the
+current Nextcloud major and the latest release of the one before, with the Talk that comes with each: today every
+Nextcloud 35.x with Talk 25, and Nextcloud 34.0.7 with Talk 24.0.11. When Nextcloud 36 comes out, that becomes every
+36.x and the latest 35.x. This is where support starts, not a promise of when it ends. What works today:
 
 - **Chat on GNOME:** sign-in through the browser, the conversation list with notifications, rich messages (mentions,
   replies, files with previews, link previews, reactions, polls, pinned messages), sending with an outbox that never

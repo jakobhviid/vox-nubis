@@ -1,4 +1,7 @@
-# Vox Nubis against the official Talk clients
+# Vox Nubis against the official Talk clients and older servers
+
+The sections up to "Not covered" compare Vox Nubis with Talk's own clients on Nextcloud 35. "Server versions", at the
+end, has Vox Nubis on each supported server (SPEC.md, "Servers").
 
 Checked on 2026-12-22, in the GNOME lab VM, with Vox Nubis and Talk Desktop side by side. The gaps it found were
 closed on branch `feat/compat-gaps` and checked again the same night ("gaps" below).
@@ -132,3 +135,64 @@ The internal signaling carries nothing for reactions or reads. With the HPB this
 - A larger file from Talk to Vox.
 - Vox's screen to the web client after the fixes.
 - Talk's Android and iOS apps.
+
+## Server versions
+
+The supported range is every release of the current Nextcloud major and the latest release of the previous one
+(SPEC.md, "Servers"). Each server was checked with the contract tests, then with Vox Nubis's GNOME window in
+`ind-vox-gnome-6` against the browser peer (Talk's web client) and the API as the other side. Screenshots are in
+`lab/gnome-vm/evidence/old-servers/` (not in git); the numbers below are their names' prefixes.
+
+### Nextcloud 35.0.4, Talk 25.0.10
+
+The lab's `ind-vox-nc-1`: what the code is written for, and what every section above ran on. 109 features in
+`spreed.features`.
+
+### Nextcloud 34.0.7, Talk 24.0.11
+
+Checked on 2026-12-23 on `ind-vox-nc-old-1` (`NEXTCLOUD_VERSION=34 NC_INSTANCE=ind-vox-nc-old-1 NC_PORT=8480
+lab/nextcloud-server/up.sh`), internal signaling, Client Push 1.5, with Vox Nubis from branch `feat/old-servers`.
+
+**Capabilities.** 105 features: Talk 25's less `announcement-preset`, `classified-conversations`,
+`preserve-conversation` and `promote-demote-owner`, none of which Vox Nubis uses. `config` lacks
+`conversations => unarchive`, `conversations => tags-show-unread`, `conversations => retention-classified`, and
+`attachments => default-allow-edit` and `default-original-quality`. `attachments => conversation-subfolders` is
+there (true), so files take Talk's attachment endpoints as on 35.
+
+**Contract tests.** `talk-api`'s `contract` (36), `join_contract`, `push_contract`; `vox-core`'s
+`session_contract` (11), `updates_contract`, `people_contract`, `driver_contract`, `certificates_contract`: all pass
+after the fix below. `hpb_contract` did not run (the instance has no HPB).
+
+| Case | Status | Notes |
+| --- | --- | --- |
+| Sign-in (Login Flow v2) | works (02 to 10) | In Firefox in the VM, as alice. |
+| The conversation list | works (10, 13) | A conversation made by someone else came in within 40 s, with its notification. |
+| Open a conversation, link preview | works (11, 12, 14) | |
+| Send | works (15) | |
+| Read marks | works (16) | Two ticks within 12 s of bob and carol reading. Vox moved its own marker. |
+| Edit | works (18 to 20) | Both ways. |
+| Reply | works (23, 24) | Both ways, with the quote. |
+| Reactions | works (22, 24 to 27) | Add and take back, both ways; still there after 40 s. |
+| Files | works (28 to 32) | Vox's picture went through the conversation subfolder; bob's file shared the classic way showed. |
+| Polls | works (33 to 39) | Create, vote, end. |
+| Threads | works (40 to 42) | A thread bob started showed with its reply count; Vox replied in it. |
+| Archive | works (43 to 50) | Archive, still archived after 40 s, Unarchive. As Talk 24 has no `unarchive` setting, the first archive's toast is the plain "Archived" with Undo (44), and Preferences, General has no Unarchive on New Messages (47). |
+| Call with Talk's web client | works (51 to 56) | peer60 in the browser peer: each heard the other (Vox's 660 Hz at 662, the peer's 440 Hz at 435), Vox showed the peer's camera, over host candidates. |
+| Allow Guests with a password | fixed (59 to 64) | See below. |
+
+**Fixed:** opening a conversation to guests with a password (where the server forces passwords) left Vox Nubis
+showing it without one. Talk 24 answers `POST /room/{token}/public` with the conversation before it notes the
+password (`hasPassword` false, though the password is set and the last message is "You set a password"); Talk 25
+answers after. `Client::set_public` now reads the conversation again when the answer lacks the password it set
+(`talk-api`, `settings::tests::a_public_answer_without_its_new_password_is_read_again`, from the captured answer).
+`management::a_conversations_settings_round_trip` caught it.
+
+**Not checked on 34:** the HPB, screen sharing, breakout rooms in the window, Talk Desktop, a Flatpak.
+
+### An early Nextcloud 35
+
+Not built. Talk's changelog from 25.0.0 to 25.0.10 has one change to the API that Vox Nubis reads, the `unarchive`
+setting (25.0.6), and the run on Talk 24 took the same path as a Talk 25 before 25.0.6 (no setting). The others are
+behaviour (a one-to-one marked unread on a reaction, 25.0.7; the read marker checked before it is set, 25.0.8) and
+two upload defaults Vox Nubis does not use (25.0.9). The lab's build takes the newest Talk for its Nextcloud, so an
+early 35 would need Talk pinned too.

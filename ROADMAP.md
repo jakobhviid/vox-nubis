@@ -200,6 +200,21 @@ in `lab/gnome-vm/evidence/talk-compat/`.
   mobile apps, the hand toast and voice messages with Talk Desktop (checked with the web client and the API), a
   voice message in MP3, who reacted with a guest among them.
 
+### Left open from the server versions round
+
+From `docs/talk-compat.md`, "Server versions" (2026-12-23, Nextcloud 34.0.7 with Talk 24.0.11).
+
+- **Not checked on Nextcloud 34:** the HPB (`hpb_contract`, a call through Janus), screen sharing, breakout rooms in
+  the window, Talk Desktop, the Flatpak.
+- **CI on 34:** the contract job now runs on 34 too; untried on a GitHub runner until its first run.
+- **An early Nextcloud 35** (35.0.0 with Talk 25.0.0) was not built: the changelog shows nothing Vox Nubis reads
+  apart from the `unarchive` setting, whose absence the run on 34 covered. The lab's build would need Talk pinned.
+- **A forced password learnt late:** Talk's `X-Nextcloud-Talk-Hash` does not change when an admin turns on forced
+  passwords (on 34 and 35), so a running Vox Nubis offers Allow Guests without asking for one; Talk refuses with
+  "Password needs to be set" and the switch goes back. Asking for the password on that refusal would close it.
+- **The call banner after a call ends:** "Call in progress" stayed for up to 30 s after the call's end message came
+  (55), until the conversation list's next fetch. Seen on 34; not compared on 35.
+
 ### Drag and drop (GNOME)
 
 What should work, and how. Built, and checked in the GNOME VM with Files, Epiphany and Loupe beside the app, in the

@@ -18,6 +18,11 @@ are two servers, seeded alike:
 | `ind-vox-nc-1` (`up.sh`) | Talk's internal one | `.env.local` | 8280, 3478, 8282 |
 | `ind-vox-nc-hpb-1` (`up.sh --hpb`) | the High Performance Backend: nextcloud-spreed-signaling 2.2.1, Janus 1.4.1 (VideoRoom), NATS 2.15 | `.env.hpb.local` | 8290, 3488, 8292, 8291 |
 
+For the previous Nextcloud major (SPEC.md, "Servers"), a third, built on demand: `ind-vox-nc-old-1`, Nextcloud 34
+(34.0.7 with Talk 24.0.11 in December 2026), internal signaling, `.env.ind-vox-nc-old-1.local`, ports 8480, 3678,
+8482. `NEXTCLOUD_VERSION=34 NC_INSTANCE=ind-vox-nc-old-1 NC_PORT=8480`, the same for `up.sh`, `seed.sh`,
+`browser-peer.sh` and `down.sh`. When Nextcloud 36 comes out, it is 35's latest.
+
 Each also has the browser peer's image (Chromium 156 and puppeteer-core 26) and `fedora:44` for `run-in-lab.sh`.
 
 ## The loop
@@ -156,7 +161,10 @@ Tests assert these numbers, so a change to the seed changes them:
   picking freely, they see every room, with `participantType` 4 in those they are not in. A conversation made with
   `objectType` `room` is refused, 400 `object-type`, although the docs describe adding a room that way. Asking for
   help sets the room's `breakoutRoomStatus` to 2.
-- **Capabilities:** `spreed.features` has 109 entries; `features-local` lists those that are not federated.
+- **Talk 24 (`ind-vox-nc-old-1`) answers opening a conversation with a password** (`POST /room/{token}/public`
+  with `password`) with `hasPassword` false, though the password is set; Talk 25 answers `true`.
+  `Client::set_public` reads it again then.
+- **Capabilities:** `spreed.features` has 109 entries (Talk 24.0.11: 105); `features-local` lists those that are not federated.
   `config.signaling.mode` is `internal`; `config.chat.max-length` is 32000.
 
 ## Calls
@@ -223,6 +231,7 @@ $P --hpb unshare --user alice                            # and stops (Talk's own
 $P hand --user peer02                                    # a started peer raises its hand (Talk's own button)
 $P lower --user peer02                                   # and lowers it
 $P --hpb users 16                                        # lab users peer01 to peer16, kept if they exist
+$P users 64 60                                           # peer60 to peer64 alone
 room=$($P --hpb room --with 16)                          # alice, bob, carol and peer01 to peer16
 ```
 

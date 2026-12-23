@@ -34,6 +34,16 @@ Word for word, in the README, the About window on every platform, and every AppS
 > GmbH. "Nextcloud" and "Nextcloud Talk" are used only to describe the server this software works with, and remain
 > the marks of their owner.
 
+## Servers
+
+Vox Nubis supports every release of the current Nextcloud major and the latest release of the previous major, each
+with the Talk app that comes with it. In December 2026 that is every Nextcloud 35.x with Talk 25, and Nextcloud 34.0.7
+with Talk 24.0.11. The range moves with Nextcloud's releases: when 36 comes out, every 36.x and the latest 35.x. It is
+a starting point, not a promise of when support for a release ends. Older servers are not refused; what they answer
+differently is not handled. What a supported server lacks, the app does not offer (its capabilities decide, never its
+version): on Talk 24, Unarchive on New Messages is not in Preferences and the first archive's toast says "Archived"
+with Undo alone ("The window (Linux)"). `docs/talk-compat.md`, "Server versions", has what was checked on each.
+
 ## The server's address
 
 An address as typed is made into the server's base: `https://` is assumed without a scheme, only `http` and `https`
