@@ -14,7 +14,7 @@
 #   run.sh hand|lower [--user U]                          raise or lower the hand, alike
 #   run.sh room [--with N]                                a new group conversation of alice's, with bob and carol
 #                                                         (and peer01 to peerNN with --with)
-#   run.sh users <N>                                      the lab users peer01 to peerNN (Peer 01 ...), each with a
+#   run.sh users <N> [<first>]                            the lab users peer01 (or peer<first>) to peerNN, each with a
 #                                                         random password and an app password, kept in the
 #                                                         instance's seed/state.env (existing ones are kept); prints
 #                                                         their env lines (in the instance only)
@@ -143,9 +143,10 @@ room)
   echo "$room"
   ;;
 users)
-  # peer01..peerNN (Peer 01 ..), random passwords and an app password each, kept in the instance's state.env; an
-  # existing user and its passwords are kept. Prints their env lines.
-  count=${rest[0]:?usage: run.sh users <N>}
+  # peer01..peerNN (Peer 01 ..), or peerFF..peerNN with a first number, random passwords and an app password each,
+  # kept in the instance's state.env; an existing user and its passwords are kept. Prints their env lines.
+  count=${rest[0]:?usage: run.sh users <N> [<first>]}
+  first=${rest[1]:-1}
   [ -z "${PEER_ENV:-}" ] || { echo "users runs in the instance, not with --here" >&2; exit 2; }
   S=/opt/nc/seed
   occ() { (cd /opt/nc && docker compose exec -T "$@"); }
@@ -155,7 +156,7 @@ users)
     mv "$S/state.tmp" "$S/state.env"
     printf -v "$1" '%s' "$2"
   }
-  for ((n = 1; n <= count; n++)); do
+  for ((n = 10#$first; n <= count; n++)); do
     member=$(printf 'peer%02d' "$n")
     upper=${member^^}
     password_var=NC_${upper}_PASSWORD app_var=NC_${upper}_APP_PASSWORD
@@ -178,7 +179,7 @@ users)
     printf 'NC_%s_USER=%s\nNC_%s_PASSWORD=%s\nNC_%s_APP_PASSWORD=%s\n' \
       "$upper" "$member" "$upper" "${!password_var}" "$upper" "${!app_var}"
   done
-  echo "users peer01 to $(printf 'peer%02d' "$count")" >&2
+  echo "users $(printf 'peer%02d' "$first") to $(printf 'peer%02d' "$count")" >&2
   ;;
-*) echo "usage: run.sh join|start <token> [--user U] [options] | status|stop|share|unshare|hand|lower [--user U] | room [--with N] | users <N>" >&2; exit 2 ;;
+*) echo "usage: run.sh join|start <token> [--user U] [options] | status|stop|share|unshare|hand|lower [--user U] | room [--with N] | users <N> [<first>]" >&2; exit 2 ;;
 esac

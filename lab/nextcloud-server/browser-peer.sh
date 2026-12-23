@@ -19,8 +19,8 @@
 #   lab/nextcloud-server/browser-peer.sh [--hpb] room [--with N]                a new group conversation (alice, with
 #                                        bob and carol, and peer01 to peerNN with --with), for a call test of its own;
 #                                        prints its token
-#   lab/nextcloud-server/browser-peer.sh [--hpb] users <N>                      the lab users peer01 to peerNN
-#                                        (display names Peer 01 ...) on the instance, with random passwords; keeps
+#   lab/nextcloud-server/browser-peer.sh [--hpb] users <N> [<first>]            the lab users peer01 (or peer<first>)
+#                                        to peerNN (display names Peer 01 ...) on the instance, with random passwords; keeps
 #                                        those that exist. Their passwords and app passwords go to the instance's
 #                                        state and to .env.peers.local here (.env.hpb.peers.local with --hpb)
 #   lab/nextcloud-server/browser-peer.sh [--hpb] --here <any of the above>      the peer on this host instead (podman,
@@ -45,7 +45,7 @@ lab_instance "$@"
 set -- "${ARGS[@]}"
 here=false
 if [ "${1:-}" = --here ]; then here=true; shift; fi
-[ $# -ge 1 ] || die "usage: $0 [--hpb] [--here] join|start <token> [options] | status|stop|share|unshare|hand|lower [--user U] | room [--with N] | users <N>"
+[ $# -ge 1 ] || die "usage: $0 [--hpb] [--here] join|start <token> [options] | status|stop|share|unshare|hand|lower [--user U] | room [--with N] | users <N> [<first>]"
 
 arguments=()
 user=bob
