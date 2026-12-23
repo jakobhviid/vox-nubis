@@ -124,6 +124,12 @@ impl Ringer {
         self.rings.remove(token).is_some()
     }
 
+    /// The person opened the missed call of a call that rang out, from its notification, which the desktop then takes
+    /// away: its call's end says nothing, rather than bring it back.
+    pub fn missed_seen(&mut self, token: &str) {
+        self.rang_out.remove(token);
+    }
+
     /// Whether the call in `token` rang out here and goes on: its missed call can still be joined.
     pub fn missed_goes_on(&self, token: &str) -> bool {
         self.rang_out.contains_key(token)
@@ -235,6 +241,13 @@ mod tests {
         assert!(!ringer.missed_goes_on("b"));
         let changes = ringer.list(&[conversation("a", false), conversation("b", false)], None, now, 0);
         assert!(matches!(changes.as_slice(), [RingChange::Over { token, missed: None }] if token == "b"), "{changes:?}");
+        // Opened from its notification: its end says nothing either.
+        ringer.list(&[conversation("c", true)], None, now, 0);
+        ringer.rang_out("c", later);
+        ringer.missed_seen("c");
+        assert!(!ringer.missed_goes_on("c"));
+        let changes = ringer.list(&[conversation("c", false)], None, now, 0);
+        assert!(matches!(changes.as_slice(), [RingChange::Over { token, missed: None }] if token == "c"), "{changes:?}");
     }
 
     #[test]

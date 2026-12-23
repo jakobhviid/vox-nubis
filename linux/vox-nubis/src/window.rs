@@ -600,6 +600,21 @@ impl Window {
             ));
             app.add_action(&join);
         }
+        // A click on the missed call of a call that rang out: its conversation, and the desktop takes the notification
+        // away, so the call's end does not bring it back.
+        let open_missed = gio::SimpleAction::new("open-missed-call", Some(glib::VariantTy::STRING));
+        open_missed.connect_activate(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |_, parameter| {
+                if let Some(token) = parameter.and_then(|value| value.get::<String>()) {
+                    this.driver.missed_seen(&token);
+                    this.window.present();
+                    this.open_conversation(&token);
+                }
+            }
+        ));
+        app.add_action(&open_missed);
         // A missed call's Join, for a call that rang out: joins it as Answer does while it goes on; once it has ended,
         // opens its conversation and says so, rather than starting a new call.
         let join_missed = gio::SimpleAction::new("join-missed-call", Some(glib::VariantTy::STRING));
@@ -2936,12 +2951,18 @@ fn missed_call(app: &gtk::Application, token: &str, missed: &vox_core::ringing::
     crate::ring_notification::withdraw(app, token);
     let notification = gio::Notification::new(&missed.announcement.missed_title());
     notification.set_body(Some(&missed.announcement.missed_body(&util::clock(missed.rang_at))));
-    notification.set_default_action_and_target_value("app.open-conversation", Some(&token.to_variant()));
+    let target = token.to_variant();
     match how {
-        MissedCall::Over => {}
-        // Translators: the button of a missed call's notification that joins the call, as it goes on.
-        MissedCall::GoesOn => notification.add_button_with_target_value(tr("Join"), "app.join-missed-call", Some(&token.to_variant())),
-        MissedCall::OverSince => notification.set_priority(gio::NotificationPriority::Low),
+        MissedCall::Over => notification.set_default_action_and_target_value("app.open-conversation", Some(&target)),
+        MissedCall::GoesOn => {
+            notification.set_default_action_and_target_value("app.open-missed-call", Some(&target));
+            // Translators: the button of a missed call's notification that joins the call, as it goes on.
+            notification.add_button_with_target_value(tr("Join"), "app.join-missed-call", Some(&target));
+        }
+        MissedCall::OverSince => {
+            notification.set_default_action_and_target_value("app.open-conversation", Some(&target));
+            notification.set_priority(gio::NotificationPriority::Low);
+        }
     }
     app.send_notification(Some(&missed_call_id(token)), &notification);
 }

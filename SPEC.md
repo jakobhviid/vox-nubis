@@ -731,8 +731,8 @@ it went, or why it could not.
   ringing notification is withdrawn and the same missed call is posted, not urgent, with Join, which joins as Answer
   does. When that call ends, the missed call is replaced by the same one without Join, quietly (low priority: no
   banner or popup again); Join from a notification left over from before says "The call has ended" in the
-  conversation, and starts no call. Joining the call here takes its missed call away. Missed calls are posted with
-  the window focused too.
+  conversation, and starts no call. Joining the call here, or opening the missed call from its notification, takes
+  it away, and the call's end does not bring it back. Missed calls are posted with the window focused too.
 
 ### Running in the background
 
