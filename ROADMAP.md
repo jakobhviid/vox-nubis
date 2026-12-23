@@ -550,10 +550,11 @@ server before the next:
    - **Not checked on the test VM:** Photos… (the VM's library is empty), the upload's progress bar (the lab answers
      too fast), ⌘B and the other marks, Option-Return, copying tokens out and back in, and VoiceOver on the tokens and
      the mention list.
-   - **The mention list offers oneself** (Talk's autocomplete gives the asking user too); whether to leave one out is
-     to decide.
+   - **The mention list offers oneself** (Talk's autocomplete gives the asking user too). To do: leave one out
+     (one does not mention oneself), on both apps.
    - **Two pictures sent in a row** join one gallery bubble drawn at the full width with the tiles in its middle (the
-     timeline's, step 5).
+     timeline's, step 5). The maintainer, 2026-12-23: "a very wide bubble, that is not nice; it should fit the content
+     and the amount of images attached". Being fixed with the Mac palette (`feat/mac-palette`).
 7. **The menu bar,** every menu and key of the design, the message menu, the hover bar, Undo for what Linux undoes in
    a toast, Find in Conversation, the help's page of keys.
 8. **The rest of M2's chat:** the details inspector (Info, People, Shared) with moderation and conversation settings,
@@ -1025,7 +1026,8 @@ Still open:
   - **Videos open in the browser instead of playing** (MP4, MOV, WebM and MKV alike): a file that is not a picture
     opens its link (`util::open_uri`, `message.rs`), which is Nextcloud's web page. "This stuff should just play"
     (the maintainer): a video plays in the app, in a viewer like the picture viewer's, streamed with the account's
-    credentials where it can be, or fetched to the cache first; a codec the system lacks (H.264 or HEVC without
+    credentials, with range requests, so it starts at once and seeks (the maintainer: "sometimes videos can be
+    gigabytes"); fetching the whole file first only for small ones, and never gigabytes kept in the cache; a codec the system lacks (H.264 or HEVC without
     `openh264` or `gst-libav`, the Flatpak without its codecs extension) says so plainly and offers Open With….
     The Mac plays with AVKit, which has no WebM or MKV: those need a decision when the Mac's viewer is built.
   - **A reaction refused with "403"** (the maintainer reacted where he had no permission; likely a read-only
