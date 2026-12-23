@@ -951,17 +951,29 @@ README.md's lines install it and start its window in arm64 containers of Fedora 
 The tarball needs glibc 2.43 and GNOME 49's libraries (Fedora 44, Ubuntu 26.04, rolling distributions). Older systems
 are served by the Flatpak alone: no build against an older base, and no rpm or deb packages.
 
+Released (2026-12-23): 0.1.0-beta.6, Linux only, for the maintainer's own testing once Go To worked, and then 1.0.0,
+the first stable release, from the same commit (21f132f), at the maintainer's word ("1.0 today"): pushed to `main` and
+tagged by hand (`ci/release.sh tag 1.0.0 21f132f`), as `stable` takes its version from the last beta. Both are the
+release workflow's first runs of the Flatpak and of aarch64; each release carries the tarball and the Flatpak for
+x86_64 and aarch64. `publish` took the stable cask out of `disable!`, and the casks have their arm part since (an
+`on_arm` and an `on_intel` block in `on_linux`; the tap's `gen-readme.py` reads it). `main` has the metadata's
+screenshots now. Not checked before the release: the real room's echo check (`docs/echo-test-plan.md`).
+
 Still open:
 - **Found in use, collected for the next release** (the maintainer, 2026-12-23: bugs are collected, then a release
   is cut):
   - **The camera does not start on the maintainer's desktop (atlas):** an Insta360 Link 2 (USB, UVC), which PipeWire
     offers twice, as a V4L2 node ("Insta360 Link 2 (V4L2)", the default) and as a libcamera one; an OBS virtual
-    camera (`v4l2loopback`) is there too, outside PipeWire. Where it fails (the portal, the device, or the pipeline)
-    waits for the app's log from a terminal. A guess to check first: the two nodes open the same `/dev/video*`, and
-    one holds it.
-  - **A camera named by its path:** the libcamera node shows in the camera menu as
+    camera (`v4l2loopback`) is there too, outside PipeWire. The cause: the camera offers only MJPEG and H.264 (1280x720
+    to 3840x2160), no raw format, and the camera's pipeline (`media::camera_from`) asks `pipewiresrc` for `video/x-raw`
+    alone, so it fails with "no more input formats" and "not-negotiated" (`gst-launch-1.0 pipewiresrc ! videoconvert
+    ! autovideosink` fails the same way). The fix: take `image/jpeg` too and decode it (`jpegdec`, or the GPU's where
+    the probe finds one), preferring raw where the camera has it. And the app said nothing: a camera that fails to
+    start should say so in the call and in the log.
+  - **A camera named by its path:** the libcamera one shows in the camera menu as
     `\_SB_.PCI0.GPP7.UP00.DP60.XH00.RHUB.POTA-3.1.4:1.0-2e1a:4c04` (GStreamer's `display_name`, from libcamera's camera
-    id), where PipeWire's device has the name "Insta360 Link 2: Insta360 Link". A name that is a path or an id should
+    id; it comes from GStreamer's own libcamera provider, which starts libcamera again each time the devices are
+    listed), where PipeWire's device has the name "Insta360 Link 2: Insta360 Link". A name that is a path or an id should
     fall back to the device's `device.description` or `device.product.name`. And the two nodes of one camera should
     be told apart ("(V4L2)" is PipeWire's own suffix), as the menu's choice is kept by name.
 - **The website, a priority before the public release** (the maintainer, 2026-12-23): Vox Nubis's page at
@@ -969,13 +981,6 @@ Still open:
   `style.css`, the screenshots, `llms.txt`, the social preview; Verso's DESIGN.md, "The website"), served from this
   repository's GitHub Pages and rebuilt by `ci/release.sh publish`, and its place on `jakob.hviid.phd` (the
   `jakobhviid.github.io` repository) beside Verso and Immich Mount.
-- **The next beta, 0.1.0-beta.6, Linux only, for the maintainer's own testing** (the maintainer, 2026-12-23): cut
-  once the palette (step 5b, ⌘K / Ctrl+K) works on Linux, as early feedback on what works and what does not before
-  much more effort goes into the Mac app; the real room's echo check (`docs/echo-test-plan.md`) among it. The Mac
-  joins a later beta (it needs M3's step 15, the signed and notarized disk image and the casks' `on_macos` part).
-  Asked before it is tagged.
-- **The first stable release:** what it waits for (the betas used for a while, the checks below), then
-  `ci/release.sh stable`, which takes the stable cask out of `disable!`.
 - **Each beta in the GNOME VM before its tag** (`ci/release.sh internal --vm`, which unpacks it in tester's
   `~/.local/opt` and leaves `deploy.sh`'s build alone), and on the packaging matrix (`lab/packaging/matrix.sh --dist
   target/dist/internal`); the first betas skipped both.
@@ -990,25 +995,12 @@ Still open:
   lab camera's node and the app's without a driver, which points at the lab's provider (`devices.sh camera`, a
   `pipewiresink` in provide mode) rather than the app; a real webcam is unchecked. Once on Ubuntu 26.04 VP9 reached
   the peer only after the camera was turned off and on; not seen again.
-- **The Flatpak's first run in the release workflow,** at the next beta's tag: the action in its container on
-  GitHub's runner, the artifacts handed from the `linux` job, `layout-check.py --bundle` in Flatpak's image, the
-  `draft` job, and `publish`'s check of it. Run by hand in the same image only.
-- **The screenshots' addresses** point at `main`, which has them only from the next stable release. Until then the
-  metadata's screenshots do not load, and `flatpak-builder-lint` reports them.
 - **Caches across tags:** a tag's run restores only caches saved on `main`, and the release workflow saves none there,
   so the Flatpak's job (and the `linux` job's cargo cache) builds from nothing on each tag.
 - **The manifest for Flathub,** which Flathub's rules want the maintainer to write. Flathub mirrors the screenshots
   itself (`flatpak-builder-lint` reports them as not mirrored on our bundle).
-- **aarch64's first run in the release workflow,** at the next beta's tag: the `ubuntu-24.04-arm` runners with a
-  `fedora:44` container, the Flatpak action with `arch: aarch64` in the arm64 image, and the bundle's layout check.
-  Only the tarball was built here, under qemu, and run without a desktop; the aarch64 Flatpak was not built anywhere
-  yet (`lab/packaging/aarch64.sh flatpak` is untried), and neither has run on ARM hardware.
-- **The casks' arm part,** in the tap by hand once a release carries aarch64 (until then `publish` says the casks have
-  none, and they install x86_64's): in each cask's `on_linux`, after `version` and a blank line, an `on_arm do` block
-  with `sha256` and `url ".../vox-nubis-aarch64.tar.gz"` (a blank line between) and an `on_intel do` block the same
-  for x86_64, in place of the one `sha256` and `url`, and no `depends_on arch: :x86_64`. `publish` then sets both
-  checksums. Checked with Homebrew 7.0.22 on a copy of the beta cask: `brew style` and `brew audit --strict` pass,
-  and the `arm64_linux` variation names aarch64's tarball; installing it on an ARM machine is unchecked.
+- **aarch64 on ARM hardware:** the release workflow builds the tarball and the Flatpak for aarch64 (first at
+  0.1.0-beta.6), and the casks install aarch64's tarball on ARM; neither has run on an ARM machine with a desktop yet.
 - **Translations:** the rest is below, in "Translations".
 
 ### Translations
