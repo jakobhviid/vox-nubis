@@ -39,6 +39,7 @@ the same Rust the Linux window does, so the two behave alike and a fix lands onc
 |---|---|---|---|
 | `talk-api` | every platform | lib | The Nextcloud client: sign-in, Talk's OCS endpoints (conversations, chat, participants and the rest, "Chat"), files over WebDAV, Client Push's WebSocket ("Chat"), call signaling (internal) and the High Performance Backend's WebSocket ("Calls") |
 | `vox-core` | every platform | lib | The model the apps share: the account and sign-in flow, the account while it runs (`driver`, "The account's driver"), the conversation list and its order, the message timeline, drafts and the send queue (PRINCIPLES.md, 1), participants, breakout rooms, pins, threads, polls, notifications, when to fetch them (`updates`), statuses, the product's names and notice (`product`) |
+| `quickpick` | every platform | lib | The palette's engine, generic and with no Vox in it: folding, matching and ranking entries, and learning what is picked ("The palette's engine") |
 | `vox-call` | every platform | lib | Calls: the controller, the WebRTC engine (webrtc-rs), the audio pipeline (the AEC3 echo canceller of Google's audio processing module, RNNoise, Opus) and VP8 video ("Calls") |
 | `vox-linux` | Linux | lib | What Linux needs without a toolkit: the keyring, the files kept, media through GStreamer, the video probe, video's encoders and decoders on the GPU and in software, and the top bar icon on D-Bus ("Linux", "Video efficiency") |
 | `vox-nubis` | Linux (GNOME) | bin | The window, GTK 4 and libadwaita over `vox-core` |
@@ -66,6 +67,31 @@ them (Verso's `verso-desktop`).
 
 **Error types:** the core uses typed errors (`thiserror`), so each app can tell offline from signed out from a
 refused request from a server that answers strangely. `anyhow` with context is for the edges, if a command line comes.
+
+### The palette's engine
+
+Go To (Ctrl+K, ⌘K) and every picker that finds conversations or people match and rank through one crate,
+`quickpick` (`shared/quickpick/`; the design is `docs/palette.md`), so the same text never gives different results in
+two places. It is generic on purpose, with no dependency on `talk-api`, `vox-core`, a toolkit or uniffi and no catalog
+of its own, so Verso can take it up unchanged; the app translates its titles before they come in.
+
+- **Folding** (`fold`): NFKD (`unicode-normalization`) with the marks dropped, lowercased, a small table for the
+  letters that do not decompose (`æ`, `ø`, `ß`, `ł`), and the second spellings inside a word (`ae`, `oe`, `ue`, `aa`)
+  folded to their first letter, on both sides. So "Aarhus" and "Århus" are both "arhus", and "Mueller", "Muller" and
+  "Müller" are all "muller", with no list of variants to try per keystroke. Each folded letter keeps the range of
+  original letters it stands for, so the highlight lands on "Mü" for "mue".
+- **Matching** (`matcher`): coarse tiers (the whole title; its start or initials; word starts for every word, in any
+  order; anywhere in a word; the letters in order from a word start, three letters at least), aliases and keywords as
+  word starts only and a step below the title's same match, and a conversation's members matched only for two words
+  or more that do not all fall on one member ("anna bo"). Coarse, so learning can order within a tier and the order
+  stays easy to predict. No typo tolerance: it would make everything match.
+- **Our own matcher, not a crate:** `nucleo` is MPL-2.0 and built for hundreds of thousands of items with threads;
+  `fuzzy-matcher` is unmaintained; `frizbee` tolerates typos by design. The behaviour wanted (tiers, initials, aliases
+  as word starts, Danish letters both ways) has to be explainable row by row, and the lists are a few thousand
+  entries, which one thread matches well within a frame.
+- **Entries** (`entry`): an `Entry` is a place, command or setting with its translated title, its other title (the
+  English one, matched and never shown), aliases, keywords, members, detail, shortcut, whether it is destructive and
+  how many tiers lower it ranks (archived: one). A `Candidate` is an entry folded once and matched on every keystroke.
 
 ### Signing in
 

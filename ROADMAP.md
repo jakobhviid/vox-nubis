@@ -585,6 +585,9 @@ seconds, whether Preferences were open or not. Checked in the GNOME VM. Still op
   in Color, its Ring for Incoming Calls); the catalog's Mac platforms follow `docs/mac-design.md` until then.
 - **Titles that say little alone:** Colour (the top bar icon's) and New Messages and Incoming Calls (the sounds) show
   as "Colour · Appearance" and "New Messages · Notifications"; their group's name in the detail line may read better.
+**Built on Linux** (build order, `docs/palette.md` section 9):
+1. `quickpick`'s folding and matching (ARCHITECTURE.md, "The palette's engine"), checked by unit tests: Danish and
+   German names both ways, initials, words in any order, aliases as word starts, members for two words, highlights.
 
 **Open:**
 - Keyboard areas, not checked: a read-only conversation (typing and Escape there do nothing, by the code), a dead key

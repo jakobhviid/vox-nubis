@@ -1,0 +1,13 @@
+[package]
+name = "quickpick"
+description = "A palette's engine: folding, matching and ranking a few thousand entries, learning what is picked"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+# Generic on purpose (docs/palette.md, section 5): nothing of Vox Nubis, no toolkit, no OS code, so another app (Verso)
+# can take it up unchanged.
+[dependencies]
+# Folding: compatibility decomposition, with the marks dropped.
+unicode-normalization = "0.1"
