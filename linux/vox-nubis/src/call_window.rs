@@ -700,6 +700,52 @@ impl CallWindow {
     }
 
     /// Whether the camera is on, so a moved call keeps it.
+    /// The call as Go To's commands see it.
+    pub fn palette_context(&self) -> vox_core::palette::commands::CallContext {
+        let share = self.share_button.borrow().as_ref().is_some_and(|share| share.is_sensitive() && share.is_visible());
+        vox_core::palette::commands::CallContext {
+            muted: self.mute_button.is_active(),
+            camera_on: self.camera_button.borrow().as_ref().is_some_and(gtk::prelude::ToggleButtonExt::is_active),
+            hand_raised: self.hand_button.is_active(),
+            can_share_screen: share,
+            speaker_view: self.layout.borrow().choice == vox_core::call_layout::LayoutChoice::Speaker,
+            moderator: self.actions.lookup_action("end-for-everyone").is_some_and(|action| action.is_enabled()),
+        }
+    }
+
+    /// Runs one of Go To's call commands, as the call window's own button or key does.
+    pub fn run_palette_command(self: &Rc<Self>, name: &str) {
+        let toggle = |button: &gtk::ToggleButton| button.set_active(!button.is_active());
+        match name {
+            "mute" | "unmute" => toggle(&self.mute_button),
+            "camera-on" | "camera-off" => {
+                if let Some(camera) = self.camera_button.borrow().as_ref() {
+                    toggle(camera);
+                }
+            }
+            "raise-hand" | "lower-hand" => toggle(&self.hand_button),
+            "share-screen" => {
+                self.present();
+                if let Some(share) = self.share_button.borrow().as_ref() {
+                    share.set_active(true);
+                }
+            }
+            "grid-view" => {
+                self.choose_layout(vox_core::call_layout::LayoutChoice::Grid);
+                self.show_choice();
+            }
+            "speaker-view" => {
+                self.choose_layout(vox_core::call_layout::LayoutChoice::Speaker);
+                self.show_choice();
+            }
+            "end-call-for-everyone" => {
+                self.present();
+                self.confirm_end_for_everyone();
+            }
+            _ => {}
+        }
+    }
+
     pub fn camera_on(&self) -> bool {
         self.camera_on.load(Ordering::Relaxed)
     }

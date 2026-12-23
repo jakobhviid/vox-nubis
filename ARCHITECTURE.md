@@ -129,6 +129,17 @@ of its own, so Verso can take it up unchanged; the app translates its titles bef
 - **Every picker on it:** the Mac sidebar's filter and Go to Conversation (`sidebar::matches`, `quick_switch`, so the
   bridge's API is unchanged), Forward (`forward::targets`, with what Go To learned) and the people picker (the
   autocompleter's answer ranked by name, the server's order kept within a tier, a typed phone number last).
+- **Linux's Go To** (`linux/vox-nubis/src/palette.rs`): `Palette` lives as long as the window and holds the store,
+  the members seen and the dialog, built on first use and kept. As it opens it gathers the places (folded again only
+  when the driver's list `Arc` or the members changed, so most openings fold nothing), the commands
+  `registry(Platform::Linux)` says apply for the `Context` read from the window, the open view and the call window,
+  and the clock. Each keystroke ranks on the main thread (well under a millisecond for 2,300 entries, `tests/speed.rs`)
+  and replaces the `gio::ListStore` of `BoxedAnyObject` rows; the server's people come from a `tasks::run` after a
+  250 ms `glib` timeout, carry the text's generation and are spliced in above the tail rows, the selection index
+  shifted with them. The row widget is the entry's `ActiveDescendant` and `announce` says it, so Orca follows the
+  selection while the focus stays in the entry. A picked command runs through the same app actions, conversation
+  actions, `Details` and `CallWindow` methods as its menu item (`palette::run`; a test checks each Linux command has a
+  case).
 
 ### Signing in
 

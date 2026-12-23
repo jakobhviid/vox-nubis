@@ -46,6 +46,15 @@ impl Context {
 }
 
 pub fn show(window: &Rc<Window>) {
+    present(window, false);
+}
+
+/// New Conversation at its page of open conversations to join (Go To's Join Open Conversation…).
+pub fn show_open(window: &Rc<Window>) {
+    present(window, true);
+}
+
+fn present(window: &Rc<Window>, join_open: bool) {
     let Some(session) = window.session() else { return };
     let talk = session.talk();
     let dialog = adw::Dialog::builder().title(tr("New Conversation")).content_width(480).content_height(640).build();
@@ -141,6 +150,9 @@ pub fn show(window: &Rc<Window>) {
     view.set_content(Some(&content));
     navigation.add(&adw::NavigationPage::builder().title(tr("New Conversation")).tag("people").child(&view).build());
     dialog.present(Some(&window.window));
+    if join_open {
+        navigation.push(&open_page(&context));
+    }
     picker.start();
     // The picker's handlers hold it weakly: the dialog keeps it while it shows.
     let keep = std::cell::RefCell::new(Some(picker));

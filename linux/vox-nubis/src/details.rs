@@ -279,6 +279,32 @@ impl Details {
         self.split.set_show_sidebar(!self.split.shows_sidebar());
     }
 
+    /// Rename Conversation… from Go To: the panel's edit dialog.
+    pub fn rename(self: &Rc<Self>) {
+        self.edit_dialog();
+    }
+
+    /// Add People… from Go To: the panel open on its participants, whose Add People is at the top.
+    pub fn add_people(self: &Rc<Self>) {
+        self.show();
+        self.show_participants();
+    }
+
+    /// The notifications level from Go To (1 all messages, 2 mentions, 3 off), as the panel's row sets it.
+    pub fn set_notifications(self: &Rc<Self>, level: u8) {
+        let (client, token) = (self.client(), self.token.clone());
+        self.act(async move { client.set_notification_level(&token, NotificationLevel::from(level)).await }, |_| {});
+    }
+
+    /// Delete Conversation… from Go To: the panel's own confirmation, naming the conversation, as Go To may have
+    /// been opened far from it.
+    pub fn delete(self: &Rc<Self>) {
+        let name = self.conversation.borrow().display_name.clone();
+        // Translators: the question before deleting a conversation from Go To. {name} is the conversation's name.
+        let heading = fill(tr("Delete “{name}”?"), &[("name", &name)]);
+        self.confirm(&heading, tr("It is deleted for everyone, with its messages."), tr("Delete"), true, |client: Client, token: String| -> Work { Box::pin(async move { client.delete_conversation(&token).await }) });
+    }
+
     /// The conversation as it is now: the rows show it, and the pages are built again when what they offer changed.
     pub fn update(self: &Rc<Self>, conversation: &Conversation) {
         *self.conversation.borrow_mut() = conversation.clone();

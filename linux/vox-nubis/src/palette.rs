@@ -1,28 +1,78 @@
-//! Go To on GNOME (docs/palette.md; DESIGN.md, "Go To"): what it learned, the members it has seen, and its window.
+//! Go To on GNOME (docs/palette.md; DESIGN.md, "Go To"): Ctrl+K, the sidebar's search button, or typing in the list.
+//! One flat list of places, people and commands, ranked by the shared engine (`vox_core::palette`).
+//!
+//! - **The window** is an `AdwDialog` of a fixed size, built once and kept, so it opens at once: a search entry in a
+//!   flat header, and a `GtkListView` over a `gio::ListStore` below. The focus stays in the entry; the arrows and Page
+//!   Up and Page Down move the selection. Narrow, libadwaita shows it as a bottom sheet.
+//! - **What it searches** is gathered as it opens (the places folded again only when the list or the members seen
+//!   changed), and the clock is taken then, so the order holds still while it is open: the list changing behind it
+//!   (a new message reordering conversations) applies at the next opening.
+//! - **The server's people** are asked once typing rests for 250 ms, from two letters, and added below the local
+//!   rows, above "Search messages for", so nothing above them moves; an answer to an older text is dropped.
+//! - **Orca** hears the selected row as one line (its title, kind, why, unread count and key) while the focus stays in
+//!   the entry: the row is the entry's active descendant, and is announced.
 //!
 //! What it learns is kept per device in the app's data folder (`vox_core::palette::STORE_FILE`), written a few seconds
 //! after a change and when the app quits, never on a timer of its own.
 
+use crate::tasks;
+use crate::window::Window;
+use adw::prelude::*;
+use gtk::{gdk, gio, glib};
 use std::cell::{Cell, Ref, RefCell};
-use std::rc::Rc;
+use std::collections::{HashMap, HashSet};
+use std::rc::{Rc, Weak};
+use std::sync::Arc;
 use std::time::{Duration, SystemTime};
-use gtk::glib;
-use vox_core::palette::quickpick::{FileStore, Store};
-use vox_core::palette::sources::Members;
-use vox_core::talk_api::participants::Participant;
+use vox_core::conversations::ConversationList;
+use vox_core::i18n::{fill, tr, tr_n};
+use vox_core::palette::commands::{self, Context, ConversationContext, Platform};
+use vox_core::palette::quickpick::{byte_ranges, Candidate, FileStore, Hit, Kind, Query, Ranker, Results, Store};
+use vox_core::palette::sources::{self, Members};
+use vox_core::palette::Target;
+use vox_core::talk_api::conversations::Conversation;
+use vox_core::talk_api::participants::{Participant, ParticipantSource};
 
 /// How long after a change what was learned is written: picks come in bursts, a file write per pick is not needed.
 const SAVE_AFTER: Duration = Duration::from_secs(3);
+/// The places shown before anything is typed.
+const INITIAL_ROWS: usize = 8;
+/// The pause in typing before the server is asked for people.
+const SERVER_PAUSE: Duration = Duration::from_millis(250);
+/// How many of the server's people are asked for.
+const SERVER_PEOPLE: u32 = 10;
+/// Page Up and Page Down move the selection this many rows.
+const PAGE: i64 = 8;
 
 pub struct Palette {
     learned: RefCell<FileStore>,
     members: RefCell<Members>,
+    /// Changes with every member list remembered: the places are folded again at the next opening.
+    members_version: Cell<u64>,
     save_pending: Cell<bool>,
+    ui: RefCell<Option<Rc<Ui>>>,
+    /// The places as last folded, with what they were folded from.
+    places: RefCell<Option<FoldedPlaces>>,
+}
+
+struct FoldedPlaces {
+    list: Arc<ConversationList>,
+    members: u64,
+    account: String,
+    candidates: Rc<Vec<Candidate>>,
+    users: Rc<HashSet<String>>,
 }
 
 impl Palette {
     pub fn new(path: std::path::PathBuf) -> Rc<Self> {
-        Rc::new(Palette { learned: RefCell::new(FileStore::open(path)), members: RefCell::new(Members::default()), save_pending: Cell::new(false) })
+        Rc::new(Palette {
+            learned: RefCell::new(FileStore::open(path)),
+            members: RefCell::new(Members::default()),
+            members_version: Cell::new(0),
+            save_pending: Cell::new(false),
+            ui: RefCell::new(None),
+            places: RefCell::new(None),
+        })
     }
 
     /// What was learned, to rank by.
@@ -33,6 +83,7 @@ impl Palette {
     /// A conversation's participants as just fetched: its members, for two names finding it.
     pub fn remember_members(&self, token: &str, participants: &[Participant], own_user: &str) {
         self.members.borrow_mut().remember(token, participants, own_user);
+        self.members_version.set(self.members_version.get() + 1);
     }
 
     /// `id` was used: a place opened from anywhere, a command run.
@@ -40,9 +91,20 @@ impl Palette {
         self.change(|store| store.used(id, SystemTime::now()));
     }
 
+    /// `id` was picked in Go To for the typed text's key (`Query::key`): used, and learned for the text.
+    fn picked(self: &Rc<Self>, id: &str, key: &str) {
+        self.change(|store| store.picked(id, key, SystemTime::now()));
+    }
+
+    /// `id` was picked for the text's key, its use counted where it opens.
+    fn learn(self: &Rc<Self>, id: &str, key: &str) {
+        self.change(|store| store.learn(id, key, SystemTime::now()));
+    }
+
     /// An account signed out: its places go, the rest of what was learned stays.
     pub fn forget_account(self: &Rc<Self>, account: &str) {
         self.members.borrow_mut().clear();
+        self.places.borrow_mut().take();
         self.change(|store| store.retain(|id| !vox_core::palette::belongs_to(id, account)));
         self.save_now();
     }
@@ -65,6 +127,824 @@ impl Palette {
         self.save_pending.set(false);
         if let Err(error) = self.learned.borrow_mut().save() {
             eprintln!("vox-nubis: what Go To learned could not be written: {error}");
+        }
+    }
+
+    /// Ctrl+K: opens Go To, or closes it when it shows.
+    pub fn toggle(self: &Rc<Self>, window: &Rc<Window>) {
+        let ui = self.ui.borrow().clone();
+        if let Some(ui) = ui.filter(|ui| ui.dialog.parent().is_some()) {
+            ui.dialog.close();
+            return;
+        }
+        self.open(window, "");
+    }
+
+    /// Opens Go To with `text` typed (the letter typed in the list, or nothing).
+    pub fn open(self: &Rc<Self>, window: &Rc<Window>, text: &str) {
+        if window.session().is_none() {
+            return;
+        }
+        let existing = self.ui.borrow().clone();
+        let ui = existing.unwrap_or_else(|| {
+            let ui = Ui::build(self, window);
+            *self.ui.borrow_mut() = Some(ui.clone());
+            ui
+        });
+        *ui.opened.borrow_mut() = Some(self.gather(window));
+        if ui.dialog.parent().is_none() {
+            ui.dialog.present(Some(&window.window));
+        }
+        ui.last_text.borrow_mut().take();
+        ui.entry.set_text(text);
+        ui.entry.grab_focus();
+        ui.entry.set_position(-1);
+        ui.refresh();
+    }
+
+    /// What Go To searches as it opens: the places (folded again only when the list or the members changed), the
+    /// commands that apply now, and the clock.
+    fn gather(&self, window: &Rc<Window>) -> Opened {
+        let session = window.session().expect("signed in");
+        let account = session.account.key();
+        let own_user = session.account.user_id.clone();
+        let list = window.driver.list();
+        let fresh = self.places.borrow().as_ref().is_some_and(|places| Arc::ptr_eq(&places.list, &list) && places.members == self.members_version.get() && places.account == account);
+        if !fresh {
+            let places = sources::places(&account, list.all(), &own_user, &self.members.borrow());
+            *self.places.borrow_mut() = Some(FoldedPlaces {
+                list: list.clone(),
+                members: self.members_version.get(),
+                account: account.clone(),
+                candidates: Rc::new(places.entries.into_iter().map(Candidate::new).collect()),
+                users: Rc::new(places.users),
+            });
+        }
+        let (places, users) = {
+            let folded = self.places.borrow();
+            let folded = folded.as_ref().expect("folded above");
+            (folded.candidates.clone(), folded.users.clone())
+        };
+        let context = context(window);
+        let commands: Vec<Candidate> = commands::registry(Platform::Linux).applicable(&context).cloned().map(Candidate::new).collect();
+        let conversations: HashMap<String, Conversation> = list.all().map(|conversation| (conversation.token.clone(), conversation.clone())).collect();
+        let open = window.open_view().map(|view| view.token.clone());
+        Opened { account, places, users, commands, conversations, open, now: SystemTime::now() }
+    }
+}
+
+/// What Go To searches while it is open.
+struct Opened {
+    account: String,
+    places: Rc<Vec<Candidate>>,
+    users: Rc<HashSet<String>>,
+    commands: Vec<Candidate>,
+    conversations: HashMap<String, Conversation>,
+    /// The open conversation, left out of what shows before anything is typed.
+    open: Option<String>,
+    now: SystemTime,
+}
+
+impl Opened {
+    fn conversation(&self, id: &str) -> Option<&Conversation> {
+        match Target::parse(id)? {
+            Target::Conversation { token, .. } => self.conversations.get(&token),
+            _ => None,
+        }
+    }
+}
+
+/// A row of the list.
+#[derive(Clone, Debug)]
+enum Row {
+    Hit { hit: Hit, why: Option<String> },
+    /// "Searching the server…", while a request is out.
+    Searching,
+    /// "Search messages for “budget”", the last row whenever text is typed.
+    SearchMessages(String),
+}
+
+impl Row {
+    fn selectable(&self) -> bool {
+        !matches!(self, Row::Searching)
+    }
+}
+
+/// A row in the list's model, with the widget it is drawn in while it is bound (the entry's active descendant).
+struct Item {
+    row: Row,
+    widget: RefCell<glib::WeakRef<gtk::Widget>>,
+}
+
+fn object(row: Row) -> glib::BoxedAnyObject {
+    glib::BoxedAnyObject::new(Item { row, widget: RefCell::new(glib::WeakRef::new()) })
+}
+
+struct Ui {
+    palette: Weak<Palette>,
+    window: Weak<Window>,
+    dialog: adw::Dialog,
+    entry: gtk::SearchEntry,
+    list: gtk::ListView,
+    model: gio::ListStore,
+    selection: gtk::SingleSelection,
+    opened: RefCell<Option<Opened>>,
+    /// The rows shown, as ranked for the text, late ones added.
+    results: RefCell<Results>,
+    /// The text the rows are for: the same text again does not rank again.
+    last_text: RefCell<Option<String>>,
+    /// The text's number: an answer for an older one is dropped.
+    generation: Cell<u64>,
+    server_wait: RefCell<Option<glib::SourceId>>,
+}
+
+/// The row widget's parts, kept on it for binding.
+struct RowParts {
+    avatar: adw::Avatar,
+    icon: gtk::Image,
+    title: gtk::Label,
+    detail: gtk::Label,
+    badge: gtk::Label,
+    archived: gtk::Image,
+    kind: gtk::Label,
+    shortcut: gtk::Label,
+}
+
+impl Ui {
+    fn build(palette: &Rc<Palette>, window: &Rc<Window>) -> Rc<Self> {
+        // Translators: the title of Go To, the window that finds conversations, people and commands (Ctrl+K).
+        let dialog = adw::Dialog::builder().title(tr("Go To")).content_width(560).content_height(480).build();
+        // Translators: the placeholder of Go To's search field; ">" shows the commands alone.
+        let placeholder = tr("Go to a conversation, person or command");
+        let entry = gtk::SearchEntry::builder().placeholder_text(placeholder).search_delay(0).hexpand(true).build();
+        entry.update_property(&[gtk::accessible::Property::Label(placeholder)]);
+        let header = adw::HeaderBar::builder().show_start_title_buttons(false).show_end_title_buttons(false).title_widget(&entry).css_classes(["flat"]).build();
+        let model = gio::ListStore::new::<glib::BoxedAnyObject>();
+        let selection = gtk::SingleSelection::builder().model(&model).autoselect(true).can_unselect(false).build();
+        let factory = gtk::SignalListItemFactory::new();
+        let list = gtk::ListView::builder().model(&selection).factory(&factory).single_click_activate(true).css_classes(["navigation-sidebar", "go-to"]).build();
+        // Translators: what a screen reader says for Go To's list of results.
+        list.update_property(&[gtk::accessible::Property::Label(tr("Results"))]);
+        let scroller = gtk::ScrolledWindow::builder().child(&list).hscrollbar_policy(gtk::PolicyType::Never).vexpand(true).build();
+        let view = adw::ToolbarView::new();
+        view.add_top_bar(&header);
+        view.set_content(Some(&scroller));
+        dialog.set_child(Some(&view));
+        let ui = Rc::new(Ui {
+            palette: Rc::downgrade(palette),
+            window: Rc::downgrade(window),
+            dialog,
+            entry,
+            list,
+            model,
+            selection,
+            opened: RefCell::new(None),
+            results: RefCell::new(Results::default()),
+            last_text: RefCell::new(None),
+            generation: Cell::new(0),
+            server_wait: RefCell::new(None),
+        });
+        ui.connect(&factory);
+        ui
+    }
+
+    fn connect(self: &Rc<Self>, factory: &gtk::SignalListItemFactory) {
+        factory.connect_setup(|_, item| {
+            let Some(item) = item.downcast_ref::<gtk::ListItem>() else { return };
+            item.set_child(Some(&row_widget()));
+        });
+        factory.connect_bind(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |_, item| {
+                let Some(item) = item.downcast_ref::<gtk::ListItem>() else { return };
+                this.bind(item);
+            }
+        ));
+        factory.connect_unbind(|_, item| {
+            let Some(item) = item.downcast_ref::<gtk::ListItem>() else { return };
+            if let Some(object) = item.item().and_downcast::<glib::BoxedAnyObject>() {
+                object.borrow::<Item>().widget.replace(glib::WeakRef::new());
+            }
+        });
+        self.entry.connect_search_changed(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |_| this.refresh()
+        ));
+        self.entry.connect_activate(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |_| this.activate(this.selection.selected())
+        ));
+        self.entry.connect_stop_search(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |_| {
+                this.dialog.close();
+            }
+        ));
+        self.list.connect_activate(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |_, position| this.activate(position)
+        ));
+        self.selection.connect_selected_notify(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |_| this.selection_moved()
+        ));
+        // The arrows move the selection while the focus stays in the entry.
+        let keys = gtk::EventControllerKey::new();
+        keys.set_propagation_phase(gtk::PropagationPhase::Capture);
+        keys.connect_key_pressed(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            #[upgrade_or]
+            glib::Propagation::Proceed,
+            move |_, key, _, modifiers| this.key(key, modifiers)
+        ));
+        self.entry.add_controller(keys);
+        self.dialog.connect_closed(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |_| {
+                if let Some(wait) = this.server_wait.borrow_mut().take() {
+                    wait.remove();
+                }
+                this.generation.set(this.generation.get() + 1);
+            }
+        ));
+    }
+
+    fn key(self: &Rc<Self>, key: gdk::Key, modifiers: gdk::ModifierType) -> glib::Propagation {
+        if modifiers.intersects(gdk::ModifierType::CONTROL_MASK | gdk::ModifierType::ALT_MASK) {
+            return glib::Propagation::Proceed;
+        }
+        let by = match key {
+            gdk::Key::Down | gdk::Key::KP_Down => 1,
+            gdk::Key::Up | gdk::Key::KP_Up => -1,
+            gdk::Key::Page_Down | gdk::Key::KP_Page_Down => PAGE,
+            gdk::Key::Page_Up | gdk::Key::KP_Page_Up => -PAGE,
+            _ => return glib::Propagation::Proceed,
+        };
+        self.move_selection(by);
+        glib::Propagation::Stop
+    }
+
+    /// Moves the selection by `by` rows, past rows that cannot be chosen, and keeps it in sight.
+    fn move_selection(&self, by: i64) {
+        let count = i64::from(self.model.n_items());
+        if count == 0 {
+            return;
+        }
+        let current = self.selection.selected();
+        let current = if current == gtk::INVALID_LIST_POSITION { -1 } else { i64::from(current) };
+        let step = by.signum();
+        let mut target = (current + by).clamp(0, count - 1);
+        while !self.row(target as u32).is_some_and(|row| row.selectable()) {
+            target += step;
+            if target < 0 || target >= count {
+                return;
+            }
+        }
+        self.select(target as u32);
+    }
+
+    fn select(&self, position: u32) {
+        self.selection.set_selected(position);
+        self.list.scroll_to(position, gtk::ListScrollFlags::NONE, None);
+    }
+
+    fn row(&self, position: u32) -> Option<Row> {
+        self.model.item(position).and_downcast::<glib::BoxedAnyObject>().map(|object| object.borrow::<Item>().row.clone())
+    }
+
+    /// Ranks again for the entry's text, unless it is the text shown.
+    fn refresh(self: &Rc<Self>) {
+        let text = self.entry.text().to_string();
+        if self.last_text.borrow().as_deref() == Some(text.as_str()) {
+            return;
+        }
+        *self.last_text.borrow_mut() = Some(text.clone());
+        self.generation.set(self.generation.get() + 1);
+        if let Some(wait) = self.server_wait.borrow_mut().take() {
+            wait.remove();
+        }
+        let Some(palette) = self.palette.upgrade() else { return };
+        let query = Query::parse(&text);
+        let rows = {
+            let opened = self.opened.borrow();
+            let Some(opened) = opened.as_ref() else { return };
+            let learned = palette.learned();
+            let ranker = Ranker::new(&learned, opened.now);
+            let hits = if query.is_empty() {
+                ranker.initial(&initial_order(opened), INITIAL_ROWS)
+            } else if query.commands_only {
+                ranker.rank(&query, &opened.commands)
+            } else {
+                let mut candidates: Vec<Candidate> = Vec::with_capacity(opened.places.len() + opened.commands.len());
+                candidates.extend(opened.places.iter().cloned());
+                candidates.extend(opened.commands.iter().cloned());
+                ranker.rank(&query, &candidates)
+            };
+            let mut rows: Vec<Row> = hits.iter().map(|hit| Row::Hit { why: sources::why_line(hit), hit: hit.clone() }).collect();
+            *self.results.borrow_mut() = Results::new(hits, self.generation.get());
+            if !query.is_empty() && !query.commands_only {
+                rows.push(Row::SearchMessages(text.trim().to_string()));
+            }
+            rows
+        };
+        let objects: Vec<glib::BoxedAnyObject> = rows.into_iter().map(object).collect();
+        self.model.splice(0, self.model.n_items(), &objects);
+        if self.model.n_items() > 0 {
+            self.select(0);
+        }
+        self.selection_moved();
+        if !query.commands_only && query.pattern.key().chars().filter(|character| !character.is_whitespace()).count() >= 2 {
+            self.wait_for_server(text);
+        }
+    }
+
+    /// Asks the server for people once typing rests.
+    fn wait_for_server(self: &Rc<Self>, text: String) {
+        let generation = self.generation.get();
+        let weak = Rc::downgrade(self);
+        let wait = glib::timeout_add_local_once(SERVER_PAUSE, move || {
+            let Some(this) = weak.upgrade() else { return };
+            this.server_wait.borrow_mut().take();
+            if this.generation.get() == generation {
+                this.ask_server(text, generation);
+            }
+        });
+        *self.server_wait.borrow_mut() = Some(wait);
+    }
+
+    fn ask_server(self: &Rc<Self>, text: String, generation: u64) {
+        let Some(window) = self.window.upgrade() else { return };
+        let Some(session) = window.session() else { return };
+        self.insert_before_tail(vec![Row::Searching]);
+        let client = session.client.clone();
+        let term = text.trim().to_string();
+        tasks::run(async move { client.people_search(&term, "", &[ParticipantSource::Users], SERVER_PEOPLE).await }, glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |result| {
+                if this.generation.get() != generation {
+                    return;
+                }
+                this.remove_searching();
+                let found: Vec<vox_core::people::Person> = result.unwrap_or_default().into_iter().filter_map(vox_core::people::Person::from_suggestion).collect();
+                let late: Vec<Hit> = {
+                    let opened = this.opened.borrow();
+                    let Some(opened) = opened.as_ref() else { return };
+                    let pattern = Query::parse(&text).pattern;
+                    sources::server_people(&opened.account, &found, &opened.users)
+                        .into_iter()
+                        .map(|entry| {
+                            let candidate = Candidate::new(entry);
+                            let matched = pattern.matches(&candidate);
+                            Hit { entry: candidate.entry.clone(), matched, learned: false }
+                        })
+                        .collect()
+                };
+                let added = this.results.borrow_mut().append(late);
+                if added.is_empty() {
+                    return;
+                }
+                let count = added.len();
+                this.insert_before_tail(added.into_iter().map(|hit| Row::Hit { why: None, hit }).collect());
+                // Translators: what a screen reader hears when people found on the server are added to Go To's list.
+                let said = fill(tr_n("{count} more result", "{count} more results", count as u64), &[("count", &count)]);
+                this.entry.announce(&said, gtk::AccessibleAnnouncementPriority::Low);
+            }
+        ));
+    }
+
+    /// How many rows follow the ranked ones: "Searching the server…" and "Search messages for".
+    fn tail(&self) -> u32 {
+        let count = self.model.n_items();
+        (0..count).rev().take_while(|position| !matches!(self.row(*position), Some(Row::Hit { .. }))).count() as u32
+    }
+
+    /// Inserts rows above the tail; the selected row stays selected, wherever it moves.
+    fn insert_before_tail(&self, rows: Vec<Row>) {
+        let at = self.model.n_items() - self.tail();
+        let selected = self.selection.selected();
+        let count = rows.len() as u32;
+        let objects: Vec<glib::BoxedAnyObject> = rows.into_iter().map(object).collect();
+        self.model.splice(at, 0, &objects);
+        if selected != gtk::INVALID_LIST_POSITION {
+            self.selection.set_selected(if selected >= at { selected + count } else { selected });
+        }
+    }
+
+    fn remove_searching(&self) {
+        let selected = self.selection.selected();
+        let Some(position) = (0..self.model.n_items()).find(|position| matches!(self.row(*position), Some(Row::Searching))) else { return };
+        self.model.remove(position);
+        if selected != gtk::INVALID_LIST_POSITION && selected > position {
+            self.selection.set_selected(selected - 1);
+        }
+    }
+
+    /// The selected row is the entry's active descendant, and is said.
+    fn selection_moved(&self) {
+        let object = self.model.item(self.selection.selected()).and_downcast::<glib::BoxedAnyObject>();
+        let Some(object) = object else {
+            self.entry.reset_relation(gtk::AccessibleRelation::ActiveDescendant);
+            return;
+        };
+        let item = object.borrow::<Item>();
+        if let Some(widget) = item.widget.borrow().upgrade() {
+            self.entry.update_relation(&[gtk::accessible::Relation::ActiveDescendant(widget.upcast_ref())]);
+        }
+        self.entry.announce(&self.spoken(&item.row), gtk::AccessibleAnnouncementPriority::Medium);
+    }
+
+    fn bind(&self, list_item: &gtk::ListItem) {
+        let Some(object) = list_item.item().and_downcast::<glib::BoxedAnyObject>() else { return };
+        let Some(widget) = list_item.child() else { return };
+        let item = object.borrow::<Item>();
+        item.widget.replace(widget.downgrade());
+        if list_item.is_selected() {
+            self.entry.update_relation(&[gtk::accessible::Relation::ActiveDescendant(widget.upcast_ref())]);
+        }
+        let parts = parts(&widget);
+        list_item.set_selectable(item.row.selectable());
+        list_item.set_activatable(item.row.selectable());
+        list_item.set_accessible_label(&self.spoken(&item.row));
+        parts.detail.set_visible(false);
+        parts.badge.set_visible(false);
+        parts.archived.set_visible(false);
+        parts.shortcut.set_visible(false);
+        parts.avatar.set_visible(false);
+        parts.icon.set_visible(true);
+        parts.title.remove_css_class("dim-label");
+        parts.kind.set_label("");
+        match &item.row {
+            Row::Hit { hit, why } => {
+                parts.title.set_markup(&marked(&hit.entry.title, hit.highlights()));
+                if let Some(detail) = why.clone().or_else(|| hit.entry.detail.clone()) {
+                    parts.detail.set_label(&detail);
+                    parts.detail.set_visible(true);
+                }
+                parts.kind.set_label(kind_label(&hit.entry.id, hit.entry.kind));
+                if let Some(key) = hit.entry.shortcut.as_deref().and_then(key_in_words) {
+                    parts.shortcut.set_label(&key);
+                    parts.shortcut.set_visible(true);
+                }
+                match Target::parse(&hit.entry.id) {
+                    Some(Target::Conversation { .. } | Target::Person { .. }) => {
+                        parts.icon.set_visible(false);
+                        parts.avatar.set_visible(true);
+                        parts.avatar.set_text(Some(&hit.entry.title));
+                        parts.avatar.set_custom_image(None::<&gdk::Paintable>);
+                        let opened = self.opened.borrow();
+                        if let (Some(conversation), Some(window)) = (opened.as_ref().and_then(|opened| opened.conversation(&hit.entry.id)), self.window.upgrade()) {
+                            window.load_conversation_avatar(conversation, &parts.avatar);
+                            if conversation.unread_messages > 0 {
+                                parts.badge.set_label(&conversation.unread_messages.to_string());
+                                parts.badge.set_visible(true);
+                                if conversation.unread_mention {
+                                    parts.badge.add_css_class("mentioned");
+                                } else {
+                                    parts.badge.remove_css_class("mentioned");
+                                }
+                            }
+                            parts.archived.set_visible(conversation.is_archived);
+                        }
+                    }
+                    Some(Target::Setting(_)) => parts.icon.set_icon_name(Some("emblem-system-symbolic")),
+                    _ => parts.icon.set_icon_name(Some(if hit.entry.destructive { "dialog-warning-symbolic" } else { "go-next-symbolic" })),
+                }
+            }
+            Row::Searching => {
+                parts.title.set_markup(&glib::markup_escape_text(&searching()));
+                parts.title.add_css_class("dim-label");
+                parts.icon.set_icon_name(Some("content-loading-symbolic"));
+            }
+            Row::SearchMessages(term) => {
+                parts.title.set_markup(&glib::markup_escape_text(&search_messages_title(term)));
+                parts.icon.set_icon_name(Some("system-search-symbolic"));
+                if let Some(key) = commands::definition("search-messages").and_then(|definition| definition.linux).and_then(key_in_words) {
+                    parts.shortcut.set_label(&key);
+                    parts.shortcut.set_visible(true);
+                }
+            }
+        }
+    }
+
+    /// What a screen reader says for a row: one line, its title, kind, why, unread count and key in words.
+    fn spoken(&self, row: &Row) -> String {
+        match row {
+            Row::Hit { hit, why } => {
+                let mut parts = vec![hit.entry.title.clone(), kind_label(&hit.entry.id, hit.entry.kind).to_string()];
+                if let Some(line) = why.clone().or_else(|| hit.entry.detail.clone()) {
+                    parts.push(line);
+                }
+                let opened = self.opened.borrow();
+                if let Some(conversation) = opened.as_ref().and_then(|opened| opened.conversation(&hit.entry.id)) {
+                    if conversation.unread_messages > 0 {
+                        parts.push(vox_core::conversations::unread_words(conversation.unread_messages, conversation.unread_mention));
+                    }
+                    if conversation.is_archived {
+                        // Translators: said for an archived conversation in Go To's list.
+                        parts.push(tr("Archived").to_string());
+                    }
+                }
+                if let Some(key) = hit.entry.shortcut.as_deref().and_then(key_in_words) {
+                    parts.push(key);
+                }
+                parts.join(", ")
+            }
+            Row::Searching => searching(),
+            Row::SearchMessages(term) => search_messages_title(term),
+        }
+    }
+
+    /// Does the row's one thing: a place opens, a command runs. Go To closes first, so the focus goes back to the
+    /// window.
+    fn activate(self: &Rc<Self>, position: u32) {
+        let Some(row) = self.row(position) else { return };
+        let (Some(palette), Some(window)) = (self.palette.upgrade(), self.window.upgrade()) else { return };
+        let key = Query::parse(&self.entry.text()).key();
+        match row {
+            Row::Searching => {}
+            Row::SearchMessages(term) => {
+                self.dialog.close();
+                crate::search::show(&window, &term);
+            }
+            Row::Hit { hit, .. } => {
+                let id = hit.entry.id.clone();
+                self.dialog.close();
+                match Target::parse(&id) {
+                    Some(Target::Conversation { token, .. }) => {
+                        // Opening it counts its use (`Window::open_conversation`); the text is learned here.
+                        palette.learn(&id, &key);
+                        window.open_conversation(&token);
+                    }
+                    Some(Target::Person { user, .. }) => {
+                        palette.picked(&id, &key);
+                        crate::person_composer::show(&window, &user, &hit.entry.title);
+                    }
+                    Some(Target::Command(name)) => {
+                        palette.picked(&id, &key);
+                        run(&window, &name);
+                    }
+                    Some(Target::Setting(_)) | None => {}
+                }
+            }
+        }
+    }
+}
+
+/// The places in the order a first run shows them, the open conversation left out: the unread first, then the
+/// latest activity; people seen without a one-to-one after them.
+fn initial_order(opened: &Opened) -> Vec<Candidate> {
+    let mut places: Vec<(&Candidate, Option<&Conversation>)> = opened
+        .places
+        .iter()
+        .map(|candidate| (candidate, opened.conversation(candidate.id())))
+        .filter(|(_, conversation)| conversation.is_none_or(|conversation| Some(&conversation.token) != opened.open.as_ref()))
+        .collect();
+    places.sort_by(|(_, left), (_, right)| match (left, right) {
+        (Some(left), Some(right)) => (right.unread_messages > 0).cmp(&(left.unread_messages > 0)).then(right.last_activity.cmp(&left.last_activity)),
+        (Some(_), None) => std::cmp::Ordering::Less,
+        (None, Some(_)) => std::cmp::Ordering::Greater,
+        (None, None) => std::cmp::Ordering::Equal,
+    });
+    places.into_iter().map(|(candidate, _)| candidate.clone()).collect()
+}
+
+fn searching() -> String {
+    // Translators: a row at the end of Go To's list while the server is asked for people.
+    tr("Searching the server…").to_string()
+}
+
+fn search_messages_title(term: &str) -> String {
+    // Translators: Go To's last row, which searches the messages for what was typed. {term} is the text typed.
+    fill(tr("Search messages for “{term}”"), &[("term", &term)])
+}
+
+/// The row's kind, said and shown dimly beside it.
+fn kind_label(id: &str, kind: Kind) -> &'static str {
+    match (Target::parse(id), kind) {
+        // Translators: the kind of a row in Go To, shown beside it: someone to write to.
+        (Some(Target::Person { .. }), _) => tr("Person"),
+        // Translators: the kind of a row in Go To, shown beside it.
+        (_, Kind::Place) => tr("Conversation"),
+        // Translators: the kind of a row in Go To, shown beside it.
+        (_, Kind::Command) => tr("Command"),
+        // Translators: the kind of a row in Go To, shown beside it: a row in Preferences.
+        (_, Kind::Setting) => tr("Setting"),
+    }
+}
+
+/// A GTK accelerator in words, as a screen reader says it ("Ctrl+Shift+K").
+fn key_in_words(accelerator: &str) -> Option<String> {
+    let (key, modifiers) = gtk::accelerator_parse(accelerator)?;
+    Some(gtk::accelerator_get_label(key, modifiers).to_string())
+}
+
+/// The title as Pango markup, the matched letters in bold.
+fn marked(title: &str, highlights: &[std::ops::Range<usize>]) -> String {
+    let mut markup = String::with_capacity(title.len() + 16);
+    let mut at = 0;
+    for range in byte_ranges(title, highlights) {
+        if range.start < at {
+            continue;
+        }
+        markup.push_str(&glib::markup_escape_text(&title[at..range.start]));
+        markup.push_str("<b>");
+        markup.push_str(&glib::markup_escape_text(&title[range.clone()]));
+        markup.push_str("</b>");
+        at = range.end;
+    }
+    markup.push_str(&glib::markup_escape_text(&title[at..]));
+    markup
+}
+
+fn row_widget() -> gtk::Widget {
+    let avatar = adw::Avatar::new(28, None, true);
+    let icon = gtk::Image::builder().pixel_size(16).width_request(28).height_request(28).build();
+    let title = gtk::Label::builder().xalign(0.0).ellipsize(gtk::pango::EllipsizeMode::End).use_markup(true).build();
+    let detail = gtk::Label::builder().xalign(0.0).ellipsize(gtk::pango::EllipsizeMode::End).css_classes(["caption", "dim-label"]).build();
+    let text = gtk::Box::builder().orientation(gtk::Orientation::Vertical).valign(gtk::Align::Center).hexpand(true).build();
+    text.append(&title);
+    text.append(&detail);
+    let badge = gtk::Label::builder().css_classes(["unread-badge"]).valign(gtk::Align::Center).build();
+    let archived = gtk::Image::builder().icon_name("folder-symbolic").pixel_size(12).css_classes(["dim-label"]).build();
+    let kind = gtk::Label::builder().css_classes(["caption", "dim-label"]).valign(gtk::Align::Center).build();
+    let shortcut = gtk::Label::builder().css_classes(["caption", "dim-label", "numeric"]).valign(gtk::Align::Center).build();
+    let row = gtk::Box::builder().spacing(10).margin_top(4).margin_bottom(4).margin_start(4).margin_end(4).build();
+    for child in [avatar.upcast_ref::<gtk::Widget>(), icon.upcast_ref(), text.upcast_ref(), badge.upcast_ref(), archived.upcast_ref(), kind.upcast_ref(), shortcut.upcast_ref()] {
+        row.append(child);
+    }
+    // SAFETY: "parts" is only ever set here, to a `RowParts`, and read back as one by `parts`.
+    unsafe {
+        row.set_data("parts", RowParts { avatar, icon, title, detail, badge, archived, kind, shortcut });
+    }
+    row.upcast()
+}
+
+fn parts(widget: &gtk::Widget) -> &RowParts {
+    // SAFETY: set on every row widget as it is made (`row_widget`), as a `RowParts`, and never taken off or replaced.
+    unsafe { widget.data::<RowParts>("parts").expect("a row of Go To").as_ref() }
+}
+
+/// A letter typed in the conversation list, which opens Go To with it (GNOME's type to search): printable, without
+/// Ctrl, Alt or Super.
+pub fn typed(key: gdk::Key, modifiers: gdk::ModifierType) -> Option<char> {
+    if modifiers.intersects(gdk::ModifierType::CONTROL_MASK | gdk::ModifierType::ALT_MASK | gdk::ModifierType::SUPER_MASK) {
+        return None;
+    }
+    key.to_unicode().filter(|character| !character.is_control() && !character.is_whitespace())
+}
+
+/// What Go To's commands decide "applies now" by: the account, the open conversation, the call, the status.
+fn context(window: &Rc<Window>) -> Context {
+    let session = window.session();
+    let has = |feature: &str| session.as_ref().is_some_and(|session| session.talk().has(feature));
+    let conversation = window.open_view().map(|view| {
+        let conversation = view.conversation();
+        let mut context = ConversationContext::of(&conversation);
+        context.has_threads = has("threads");
+        context.has_scheduled = true;
+        context.can_archive = has("archived-conversations-v2");
+        context.has_breakout_rooms = session.as_ref().is_some_and(|session| crate::breakout_rooms::can_manage(session, &conversation));
+        context
+    });
+    let call = window.open_calls().first().and_then(|token| window.call_window(token)).map(|call| call.palette_context());
+    let status = window.window.application().and_then(|app| app.lookup_action("status")).and_then(|action| action.state()).and_then(|state| state.get::<String>());
+    Context { signed_in: session.is_some(), open_conversations_listed: has("listable-rooms"), conversation, call, status }
+}
+
+/// Runs a command picked in Go To, as its menu item or key does.
+fn run(window: &Rc<Window>, name: &str) {
+    let app = window.window.application();
+    let app_action = |action: &str, target: Option<&glib::Variant>| {
+        if let Some(app) = &app {
+            app.activate_action(action, target);
+        }
+    };
+    let view = window.open_view();
+    let token = view.as_ref().map(|view| view.token.clone()).unwrap_or_default();
+    let details = || view.as_ref().and_then(|view| view.details());
+    let call = || window.open_calls().first().and_then(|token| window.call_window(token));
+    match name {
+        "new-conversation" => app_action("new-conversation", None),
+        "join-open-conversation" => crate::new_conversation::show_open(window),
+        "search-messages" => app_action("search-messages", None),
+        "find-in-conversation" => app_action("find", None),
+        "conversation-details" => {
+            if let Some(details) = details() {
+                details.show();
+            }
+        }
+        "threads" | "breakout-rooms" | "new-poll" => {
+            if let Some(view) = &view {
+                view.run_action(name);
+            }
+        }
+        "scheduled-messages" => {
+            if let Some(view) = &view {
+                view.run_action("scheduled");
+            }
+        }
+        "add-people" => {
+            if let Some(details) = details() {
+                details.add_people();
+            }
+        }
+        "rename-conversation" => {
+            if let Some(details) = details() {
+                details.rename();
+            }
+        }
+        "mark-read" => window.mark_read_here(&token),
+        "mark-unread" => window.mark_unread_here(&token),
+        "add-favorite" | "remove-favorite" => window.set_favorite(&token, name == "add-favorite"),
+        "notify-all" | "notify-mentions" | "notify-off" => {
+            let level = match name {
+                "notify-all" => 1,
+                "notify-mentions" => 2,
+                _ => 3,
+            };
+            if let Some(details) = details() {
+                details.set_notifications(level);
+            }
+        }
+        "archive" | "unarchive" => window.set_archived(&token, name == "archive", false),
+        "copy-link" | "open-in-browser" => {
+            let Some(session) = window.session() else { return };
+            let link = session.client.conversation_link(&token);
+            if name == "open-in-browser" {
+                crate::util::open_uri(&link);
+            } else if let Some(display) = gdk::Display::default() {
+                display.clipboard().set_text(&link);
+                // Translators: shown when Go To's Copy Link has put the conversation's link on the clipboard.
+                window.toast(tr("Link copied"));
+            }
+        }
+        "attach-file" => app_action("attach", None),
+        "leave-conversation" => window.ask_to_leave(&token),
+        "delete-conversation" => {
+            if let Some(details) = details() {
+                details.delete();
+            }
+        }
+        "start-call" | "join-call" | "start-video-call" | "join-with-video" => {
+            if let Some(view) = &view {
+                view.start_call(name.contains("video"));
+            }
+        }
+        "show-call" => window.show_call(),
+        "leave-call" => window.leave_call(),
+        "mute" | "unmute" | "camera-on" | "camera-off" | "raise-hand" | "lower-hand" | "share-screen" | "grid-view" | "speaker-view" | "end-call-for-everyone" => {
+            if let Some(call) = call() {
+                call.run_palette_command(name);
+            }
+        }
+        "status-online" | "status-away" | "status-busy" | "status-dnd" | "status-invisible" => {
+            let status = name.trim_start_matches("status-");
+            app_action("status", Some(&status.to_variant()));
+        }
+        "status-message" => app_action("status-message", None),
+        "preferences" => app_action("preferences", None),
+        "keyboard-shortcuts" => app_action("shortcuts", None),
+        _ => {}
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn matched_letters_are_bold_and_the_rest_escaped() {
+        assert_eq!(marked("Design & review", &[0..3, 9..12]), "<b>Des</b>ign &amp; <b>rev</b>iew");
+        assert_eq!(marked("<b>", &[]), "&lt;b&gt;");
+    }
+
+    #[test]
+    fn type_to_search_takes_printable_letters_without_modifiers() {
+        assert_eq!(typed(gdk::Key::a, gdk::ModifierType::empty()), Some('a'));
+        assert_eq!(typed(gdk::Key::A, gdk::ModifierType::SHIFT_MASK), Some('A'));
+        assert_eq!(typed(gdk::Key::aring, gdk::ModifierType::empty()), Some('å'));
+        assert_eq!(typed(gdk::Key::a, gdk::ModifierType::CONTROL_MASK), None);
+        assert_eq!(typed(gdk::Key::space, gdk::ModifierType::empty()), None);
+        assert_eq!(typed(gdk::Key::Return, gdk::ModifierType::empty()), None);
+    }
+
+    #[test]
+    fn every_linux_command_runs_something() {
+        // A command `run` does not know would do nothing when picked.
+        let source = include_str!("palette.rs");
+        let run = &source[source.find("fn run(").expect("run")..source.find("#[cfg(test)]").expect("tests")];
+        for command in commands::registry(Platform::Linux).all() {
+            let name = command.entry.id.trim_start_matches("cmd:");
+            assert!(run.contains(&format!("\"{name}\"")), "Go To's {name} runs nothing on Linux");
         }
     }
 }

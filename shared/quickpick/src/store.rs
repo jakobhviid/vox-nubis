@@ -104,6 +104,11 @@ impl Store {
     /// `id` was picked from the palette for the folded `text`: used, and learned for the text.
     pub fn picked(&mut self, id: &str, text: &str, now: SystemTime) {
         self.used(id, now);
+        self.learn(id, text, now);
+    }
+
+    /// Learns `id` for the folded `text` alone, where its use is counted elsewhere (a place opened counts itself).
+    pub fn learn(&mut self, id: &str, text: &str, now: SystemTime) {
         let text = key(text);
         if text.is_empty() {
             return;

@@ -598,6 +598,11 @@ seconds, whether Preferences were open or not. Checked in the GNOME VM. Still op
 4. The command registry (`vox_core::palette::commands`, `quickpick::Registry`): the inventory's commands with their
    keys per platform and "applies when"; unit tests hold the alias rules for both platforms and what applies in a
    few contexts. Linux's accelerators and shortcuts dialog read the table; Ctrl+Shift+K is Search Messages.
+6. Go To on Linux (`palette.rs`; SPEC.md and DESIGN.md, "Go To"): Ctrl+K, the sidebar's Search and type to search
+   open it (the sidebar's own filter is gone); places, people, the server's people below the rest, `>` for commands,
+   "Search messages for" last; a person without a one-to-one opens an empty composer (`person_composer.rs`); each
+   Linux command runs as its menu item does (a test checks each has a case). Checked by the gate's unit tests (bold
+   letters, type to search's keys, every command runs); the VM check is below.
 
 **Decided while building** (the doc did not settle them; the maintainer may change them):
 - **Aliases that would collide were changed:** "mute" and "unmute" on Notifications: Off and All Messages would equal
@@ -607,6 +612,19 @@ seconds, whether Preferences were open or not. Checked in the GNOME VM. Still op
 - **Alternatives share aliases:** commands of which only one applies at a time (Mute and Unmute, Start Call and Join
   Call, the statuses) are a group in the registry and may share aliases.
 - **The keyboard shortcuts dialog drops the "…"** of a command's title (New Conversation, not New Conversation…).
+- **Every place opened counts as use,** from the list, a notification or Go To alike: frecency is what is used, not
+  only what is picked in Go To. The text typed is learned only when picked in Go To.
+- **Matching details:** letters in order (a subsequence) need three letters and start at a word's start; a group's
+  members match only for two words or more, not all on one member; an exact alias ranks above a title's start;
+  archived conversations sort after the rest only where frecency ties.
+- **Home and End stay the field's own** (the caret), not the list's first and last row as the doc has it: the focus
+  is in a text field, and GNOME's fields keep them. Page Up and Page Down move 8 rows.
+- **Before typing, 8 rows;** the server is asked for 10 users. People found on the server are announced as "2 more
+  results" at a low priority, not read out one by one.
+- **Add People… opens the details' participants page,** where the people picker is; Scheduled Messages applies in any
+  open conversation (the list may be empty, and the page says so).
+- **The window is built once and kept;** what it searches is gathered as it opens, so a list changing behind it shows
+  at the next opening and no row moves under the selection meanwhile.
 
 **Open:**
 - Keyboard areas, not checked: a read-only conversation (typing and Escape there do nothing, by the code), a dead key

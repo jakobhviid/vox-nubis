@@ -103,8 +103,9 @@ shows the app's symbolic cloud, "No Conversation Open" and a New Conversation bu
 half-screen window), the split view collapses to one page at a time, with the back button libadwaita gives.
 
 - **The sidebar:** a header bar with Search at its start, the app's name, and Sort Conversations (a menu of the orders,
-  as radio items) and New Conversation at its end, where GNOME's apps keep search and a view's options; the search bar, hidden until Search
-  or Ctrl+K shows it (Escape hides it and clears the filter), which filters the list by name; the list itself, favourites first under a "Favorites" heading (and the rest under "Conversations"), each with a
+  as radio items) and New Conversation at its end, where GNOME's apps keep search and a view's options. Search opens
+  Go To ("Search", below), and so does typing a letter while the list has the focus (GNOME's type to search), the
+  letter already in it; the list has no filter of its own. The list itself, favourites first under a "Favorites" heading (and the rest under "Conversations"), each with a
   small star, then in the chosen order (`vox_core::conversations`). Each row: the
   conversation's avatar (with the other person's status dot in a one-to-one), its name (bold while it has unread
   messages), the last message in one line
@@ -378,10 +379,29 @@ Add People page, where a pick is added at once and said in a toast, and no sugge
   close button at the end ("Close (Escape)"). Enter goes to the next (older) match, Shift+Enter to the previous,
   Escape or the button closes it, and the composer has the focus again. The server finds the messages; a match is scrolled to
   and highlighted, loaded first when it is older ("Going to an older message").
-- **Search all conversations** (Ctrl+Shift+F, or the last row of the conversation list while its search filters
-  names: "Search messages for ..."): a dialog with the term in its header, the matches as rows (the conversation's
+- **Search all conversations** (Ctrl+Shift+K, Ctrl+Shift+F, or Go To's last row: "Search messages for ..."): a dialog with the term in its header, the matches as rows (the conversation's
   name; the author, when and the text around the match), choosing one opening the conversation at that message.
-- **The conversation list's search** (Search, or Ctrl+K) filters it by name.
+- **Go To** (Ctrl+K, the sidebar's Search, or a letter typed in the list; `palette.rs`; docs/palette.md): one
+  window that goes anywhere, as a code editor's palette does. An `AdwDialog` 560 by 480 (a bottom sheet when narrow),
+  built once and kept: a search field in a flat header ("Go to a conversation, person or command"), the results
+  below in a `GtkListView`. Ctrl+K again or Escape closes it, and the focus goes back where it was.
+  - **Before typing:** the places used most, by frecency, the open conversation left out; on a first run, unread
+    first, then the latest activity. Destructive commands never show here.
+  - **Typing** ranks conversations, people and the commands that apply now in one list
+    (`vox_core::palette::quickpick`): the name's start or initials, any word's start, two members' names, the
+    letters in order; Danish and German letters typed plainly (å as a or aa, ø as o or oe). A leading `>` shows the
+    commands alone. The matched letters are bold. A conversation found by its members says why ("Anna is in it").
+  - **A row:** the avatar or a symbolic icon, the title, a dim line (why it matched, or the user id where two people
+    share a name), the unread badge and the archive folder as the list has them, the kind (Conversation, Person,
+    Command) and the key dimly at the end.
+  - **The server's people** are asked once typing rests 250 ms, from two letters; "Searching the server…" shows
+    meanwhile, and they are added below the local rows, so nothing above moves. The last row is always "Search
+    messages for “budget”" (Ctrl+Shift+K).
+  - **Keys:** the focus stays in the field; Up and Down, Page Up and Page Down move the selection, Enter does the
+    row's one thing, Home and End stay the field's own. Orca hears the selected row as one line (title, kind, why,
+    unread count, key), as the field's active descendant.
+  - **Doing:** a conversation opens; a person with no one-to-one opens an empty composer, and the conversation is
+    created with the first message; a command runs as its menu item does, a destructive one asking first.
 
 ### Drag and drop
 

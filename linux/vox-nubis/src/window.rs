@@ -34,7 +34,6 @@ pub fn user_agent() -> String {
 struct State {
     open: Option<(String, Rc<ConversationView>)>,
     avatars: HashMap<String, gtk::gdk::Texture>,
-    filter: String,
     show_archived: bool,
 }
 
@@ -62,17 +61,13 @@ pub struct Window {
     sort_pending: Cell<bool>,
     favorites_header: gtk::ListBoxRow,
     conversations_header: gtk::ListBoxRow,
-    /// "No Conversations Found", while a search matches no name.
-    no_match_row: gtk::ListBoxRow,
-    /// "Search messages for ...", under the list while its search filters names.
-    search_row: FooterRow,
     /// The sidebar header's title: the app's name.
     sidebar_title: adw::WindowTitle,
     /// The sidebar's pages: the conversations, and the archived ones pushed over them (`show_archive`). The list
     /// itself, in `list_scroller`, moves into the page shown.
     sidebar_pages: adw::NavigationView,
     list_scroller: gtk::ScrolledWindow,
-    /// The main page's column (the search bar, then the list) and the archive page's place for the list, with its
+    /// The main page's column (the list) and the archive page's place for the list, with its
     /// empty state.
     main_column: gtk::Box,
     archive_stack: gtk::Stack,
@@ -94,9 +89,6 @@ pub struct Window {
     account_status: gtk::Label,
     /// Who is signed in, at the top of the account's menu: their name alone, with one account.
     account_card_name: gtk::Label,
-    /// The conversation list's search, hidden until asked for.
-    search_bar: gtk::SearchBar,
-    search_entry: gtk::SearchEntry,
     toasts: adw::ToastOverlay,
     pub store: Store,
     /// Go To: what it learned on this device, the members seen, its window (`crate::palette`).
@@ -150,8 +142,6 @@ impl Window {
             account_name: gtk::Label::builder().xalign(0.0).ellipsize(gtk::pango::EllipsizeMode::End).build(),
             account_status: gtk::Label::builder().xalign(0.0).ellipsize(gtk::pango::EllipsizeMode::End).use_markup(true).css_classes(["caption", "dim-label"]).build(),
             account_card_name: gtk::Label::builder().xalign(0.0).css_classes(["heading"]).build(),
-            search_bar: gtk::SearchBar::new(),
-            search_entry: gtk::SearchEntry::builder().placeholder_text(tr("Search conversations")).hexpand(true).build(),
             toasts,
             palette: crate::palette::Palette::new(store.palette_path()),
             store,
@@ -160,7 +150,7 @@ impl Window {
             breakout: RefCell::new(Default::default()),
             suspended: RefCell::new(None),
             leaving_calls: RefCell::new(Vec::new()),
-            state: RefCell::new(State { open: None, avatars: HashMap::new(), filter: String::new(), show_archived: false }),
+            state: RefCell::new(State { open: None, avatars: HashMap::new(), show_archived: false }),
             rows: RefCell::new(HashMap::new()),
             positions: Rc::new(RefCell::new(HashMap::new())),
             wanted_positions: RefCell::new(HashMap::new()),
@@ -169,7 +159,6 @@ impl Window {
             pointer_in_list: Cell::new(false),
             pointer_moved: Cell::new(std::time::Instant::now()),
             sort_pending: Cell::new(false),
-            no_match_row: no_match_row(),
             sidebar_title: adw::WindowTitle::new(product::NAME, ""),
             sidebar_pages: adw::NavigationView::new(),
             list_scroller: gtk::ScrolledWindow::builder().vexpand(true).hscrollbar_policy(gtk::PolicyType::Never).build(),
@@ -182,7 +171,6 @@ impl Window {
             // Translators: the headings of the conversation list: favourite conversations first, then the rest.
             favorites_header: section_header(tr("Favorites"), "vox:header:favorites"),
             conversations_header: section_header(tr("Conversations"), "vox:header:conversations"),
-            search_row: footer_row("vox:search-messages", "system-search-symbolic", false),
             archived_row: {
                 let row = footer_row("vox:archived", "folder-symbolic", false);
                 // Translators: the row at the foot of the conversation list that opens the archived conversations.
@@ -350,13 +338,13 @@ impl Window {
     }
 
     fn build(self: &Rc<Self>) {
-        // The sidebar: its header with Search at its start, Sort and New Conversation at its end, the list, and the
-        // account at its foot.
+        // The sidebar: its header with Search (Go To) at its start, Sort and New Conversation at its end, the list, and
+        // the account at its foot.
         let header = adw::HeaderBar::new();
         let new_button = gtk::Button::builder().icon_name("list-add-symbolic").tooltip_text(tr("New Conversation")).action_name("app.new-conversation").build();
         header.pack_end(&new_button);
-        let search_button = gtk::ToggleButton::builder().icon_name("system-search-symbolic").tooltip_text(tr("Search Conversations")).build();
-        search_button.bind_property("active", &self.search_bar, "search-mode-enabled").bidirectional().sync_create().build();
+        // Translators: the tooltip of the sidebar's search button, which opens Go To (Ctrl+K).
+        let search_button = gtk::Button::builder().icon_name("system-search-symbolic").tooltip_text(tr("Go To")).action_name("app.go-to").build();
         header.pack_start(&search_button);
         header.set_title_widget(Some(&self.sidebar_title));
         let sort = gio::Menu::new();
@@ -369,26 +357,20 @@ impl Window {
         sort_menu.append_section(Some(tr("Sort Conversations")), &sort);
         header.pack_end(&gtk::MenuButton::builder().icon_name("view-sort-descending-symbolic").menu_model(&sort_menu).tooltip_text(tr("Sort Conversations")).build());
 
-        self.search_bar.set_child(Some(&self.search_entry));
-        self.search_bar.connect_entry(&self.search_entry);
-        self.search_entry.connect_search_changed(glib::clone!(
+        // Typing in the list searches, as GNOME's lists do: Go To opens with the letters typed.
+        let typing = gtk::EventControllerKey::new();
+        typing.connect_key_pressed(glib::clone!(
             #[weak(rename_to = this)]
             self,
-            move |entry| {
-                this.state.borrow_mut().filter = entry.text().to_lowercase();
-                this.render_list();
+            #[upgrade_or]
+            glib::Propagation::Proceed,
+            move |_, key, _, modifiers| {
+                let Some(letter) = crate::palette::typed(key, modifiers) else { return glib::Propagation::Proceed };
+                this.palette.open(&this, &letter.to_string());
+                glib::Propagation::Stop
             }
         ));
-        // Closed, the search filters no more.
-        self.search_bar.connect_search_mode_enabled_notify(glib::clone!(
-            #[weak(rename_to = this)]
-            self,
-            move |bar| {
-                if !bar.is_search_mode() {
-                    this.search_entry.set_text("");
-                }
-            }
-        ));
+        self.list_box.add_controller(typing);
         // Rows stay in the list box across refreshes and are sorted into place (`render_list`).
         let positions = self.positions.clone();
         self.list_box.set_sort_func(move |left, right| {
@@ -399,7 +381,6 @@ impl Window {
         let scrolled = self.list_scroller.clone();
         scrolled.set_child(Some(&self.list_box));
         let sidebar_box = self.main_column.clone();
-        sidebar_box.append(&self.search_bar);
         sidebar_box.append(&scrolled);
         let sidebar_view = adw::ToolbarView::new();
         sidebar_view.add_top_bar(&header);
@@ -495,11 +476,6 @@ impl Window {
             self,
             move |_, row| {
                 let token = row.widget_name().to_string();
-                if token == "vox:search-messages" {
-                    let term = this.search_entry.text().to_string();
-                    crate::search::show(&this, &term);
-                    return;
-                }
                 if token == "vox:archived" {
                     this.show_archive();
                     return;
@@ -719,7 +695,7 @@ impl Window {
         search.connect_activate(glib::clone!(
             #[weak(rename_to = this)]
             self,
-            move |_, _| this.toggle_search()
+            move |_, _| this.palette.toggle(&this)
         ));
         app.add_action(&search);
     }
@@ -1126,6 +1102,21 @@ impl Window {
         view.focus_area(Area::Composer)
     }
 
+    /// Shows a page of the app's own where a conversation would be (Go To's composer for someone without a
+    /// one-to-one), closing the open conversation's view.
+    pub fn show_page(&self, title: &str, page: &impl IsA<gtk::Widget>) {
+        let open = self.state.borrow_mut().open.take();
+        self.driver.set_open(None);
+        if let Some((_, view)) = open {
+            view.close();
+        }
+        *self.view_banner.borrow_mut() = None;
+        self.content.set_title(title);
+        self.content.set_child(Some(page));
+        self.split.set_show_content(true);
+        self.sync_selection();
+    }
+
     /// The open conversation's view, if one is open.
     pub fn open_view(&self) -> Option<Rc<ConversationView>> {
         self.state.borrow().open.as_ref().map(|(_, view)| view.clone())
@@ -1352,15 +1343,6 @@ impl Window {
         self.account_status.set_markup(&text);
     }
 
-    /// Shows or hides the conversation list's search (Ctrl+K), its entry focused when shown.
-    pub fn toggle_search(&self) {
-        let shown = !self.search_bar.is_search_mode();
-        self.search_bar.set_search_mode(shown);
-        if shown {
-            self.search_entry.grab_focus();
-        }
-    }
-
     /// Starts at login, or no longer (`vox_linux::autostart`): the entry outside a sandbox, the Background portal in
     /// a Flatpak. A refusal turns the setting back off and says so.
     pub fn apply_start_at_login(self: &Rc<Self>, enabled: bool) {
@@ -1411,7 +1393,7 @@ impl Window {
 
     /// Mark as Read from a row's menu: the row shows it read at once, and the conversation's notifications go; the
     /// server's answer then has the last word.
-    fn mark_read_here(self: &Rc<Self>, token: &str) {
+    pub fn mark_read_here(self: &Rc<Self>, token: &str) {
         let Some(session) = self.session() else { return };
         let Some(last) = self.driver.conversation(token).and_then(|conversation| conversation.last_message.as_ref().map(|message| message.id)) else { return };
         self.conversation_read(token, ReadMark { marker: last, left: 0, newest: last });
@@ -1632,7 +1614,6 @@ impl Window {
         if self.state.borrow().show_archived {
             return;
         }
-        self.search_bar.set_search_mode(false);
         self.state.borrow_mut().show_archived = true;
         self.main_column.remove(&self.list_scroller);
         self.archive_holder.append(&self.list_scroller);
@@ -1978,28 +1959,25 @@ impl Window {
         let order = self.sort_order();
         let count_all = self.store.settings().archived_badge_all;
         let all = self.driver.list();
-        let (conversations, filter, archived_count, archived_badge, archived_attention, show_archived) = {
+        let (conversations, archived_count, archived_badge, archived_attention, show_archived) = {
             let state = self.state.borrow();
             let archived = all.archived();
-            // The archive's page lists the archived conversations; a search finds them too, after the rest.
+            // The archive's page lists the archived conversations.
             let list = if state.show_archived {
                 archived.clone()
-            } else if !state.filter.is_empty() {
-                all.ordered_by(order, &self.manual_order()).into_iter().chain(archived.iter().copied()).collect()
             } else {
                 all.ordered_by(order, &self.manual_order())
             };
             let badge = vox_core::conversations::archived_badge(archived.iter().copied(), count_all);
             let attention = vox_core::conversations::archived_badge(archived.iter().copied(), false);
-            (list.into_iter().cloned().collect::<Vec<_>>(), state.filter.clone(), archived.len(), badge, attention, state.show_archived)
+            (list.into_iter().cloned().collect::<Vec<_>>(), archived.len(), badge, attention, state.show_archived)
         };
         // Breakout rooms are reached from their main conversation, as in Talk's web client, not listed.
         let shown: Vec<Conversation> = conversations
             .into_iter()
             .filter(|conversation| conversation.breakout_parent().is_none())
-            .filter(|conversation| filter.is_empty() || conversation.display_name.to_lowercase().contains(&filter))
             .collect();
-        // Rows of conversations no longer in the list at all go; those only filtered out are kept for later.
+        // Rows of conversations no longer in the list at all go; those only on the other page are kept for later.
         self.rows.borrow_mut().retain(|token, _| all.get(token).is_some());
         let own_user = self.session().map(|session| session.account.user_id.clone()).unwrap_or_default();
         // Favourites (Talk's pinned conversations, the same on every device) in a section of their own.
@@ -2022,24 +2000,12 @@ impl Window {
                     row
                 }
             };
-            // Found by a search, an archived conversation is marked so.
             row.show(self, conversation, &own_user, conversation.is_archived && !show_archived);
             wanted.push(row.row.clone());
         }
-        // A search that matches no name says so, quietly, over the way to search the messages.
-        if !filter.is_empty() && shown.is_empty() {
-            wanted.push(self.no_match_row.clone());
-        }
-        // Searching names, the messages can be searched too (Ctrl+Shift+F), the term carried over.
-        if !filter.is_empty() {
-            // Translators: a row under the conversation list's search, which searches the messages. {term} is what
-            // was typed.
-            self.search_row.label.set_label(&fill(tr("Search messages for “{term}”"), &[("term", &self.search_entry.text())]));
-            wanted.push(self.search_row.row.clone());
-        }
         // The archived conversations sit behind a row at the foot, its badge counting what in them needs the person
         // (a mention, a one-to-one's message, a call), or every unread one where Preferences say so.
-        if archived_count > 0 && !show_archived && filter.is_empty() {
+        if archived_count > 0 && !show_archived {
             self.archived_row.badge.set_visible(archived_badge > 0);
             self.archived_row.badge.set_label(&archived_badge.to_string());
             if archived_attention > 0 {
@@ -2178,7 +2144,7 @@ impl Window {
     /// Whether rows can be dragged to order the list: in Manual order, over the whole list (not a search's part of it).
     fn reorderable(&self) -> bool {
         let state = self.state.borrow();
-        self.sort_order() == SortOrder::Manual && state.filter.is_empty() && !state.show_archived
+        self.sort_order() == SortOrder::Manual && !state.show_archived
     }
 
     /// Opens the conversation `by` rows on from the open one in the list as shown (the first or last when none is
@@ -2907,14 +2873,6 @@ const POINTER_REST: Duration = Duration::from_secs(4);
 /// A notification's id on the desktop, from the server's.
 fn notification_id(id: i64) -> String {
     format!("notification-{id}")
-}
-
-/// "No Conversations Found", quiet, over "Search messages for ..." when a search matches no name.
-fn no_match_row() -> gtk::ListBoxRow {
-    let label = gtk::Label::builder().label(tr("No Conversations Found")).margin_top(18).margin_bottom(12).css_classes(["dim-label"]).build();
-    let row = gtk::ListBoxRow::builder().child(&label).selectable(false).activatable(false).build();
-    row.set_widget_name("vox:no-match");
-    row
 }
 
 /// The app's own type for a conversation's row being dragged to reorder the list.

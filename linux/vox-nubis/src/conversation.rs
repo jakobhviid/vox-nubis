@@ -562,6 +562,21 @@ impl ConversationView {
         glib::Propagation::Stop
     }
 
+    /// Runs one of the conversation's own actions (`conversation.<name>`), as its menu would: for Go To's commands.
+    pub fn run_action(&self, name: &str) {
+        let _ = self.root.activate_action(&format!("conversation.{name}"), None);
+    }
+
+    /// The details panel, for Go To's commands that act through it.
+    pub fn details(&self) -> Option<Rc<crate::details::Details>> {
+        self.details.get().cloned()
+    }
+
+    /// The conversation as the view has it now.
+    pub fn conversation(&self) -> Conversation {
+        self.conversation.borrow().clone()
+    }
+
     /// The newest message read when the conversation was opened, while there were unread ones; 0 otherwise.
     pub fn unread_from(&self) -> i64 {
         self.unread.get().0
@@ -3245,7 +3260,8 @@ impl ConversationView {
 
     // Calls.
 
-    fn start_call(self: &Rc<Self>, video: bool) {
+    /// Starts or joins the call (Go To's Start Call and Join Call).
+    pub fn start_call(self: &Rc<Self>, video: bool) {
         let Some(window) = self.window.upgrade() else { return };
         window.start_call(self.session.clone(), self.conversation.borrow().clone(), video, vox_core::call_basics::Entry::Start);
     }

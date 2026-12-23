@@ -17,6 +17,7 @@ mod message;
 mod new_conversation;
 mod palette;
 mod people_picker;
+mod person_composer;
 mod platform;
 mod poll_dialog;
 mod prejoin;

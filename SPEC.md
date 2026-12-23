@@ -95,12 +95,12 @@ DESIGN.md, "The GNOME interface", has the look; this is the behaviour.
   account before the rest, then by latest activity), or Manual (`vox_core::conversations::SortOrder`). Manual is the
   person's own order, kept per account on this computer: dragging a row onto another puts it before that one, the
   list as shown becoming the order; choosing Manual starts from the order shown; a conversation not placed yet comes
-  first. Dragging works over the whole list only, not a search's part of it, nor the archived ones. While the
+  first. Dragging works over the whole list only, not the archived ones. While the
   pointer is over the list and has moved there in the last 4 seconds, rows keep their places, and move once it
   leaves or rests; a conversation that comes meanwhile (someone added the account) comes in at the list's foot
   until then, so nothing under the pointer moves down. Deleting a conversation, as leaving it, takes it out of the
-  list and closes it as soon as the server says it is done. The search filters the list by name, archived conversations included (marked with a folder);
-  when no name matches it says "No Conversations Found", above Search Messages. The open conversation's row is the
+  list and closes it as soon as the server says it is done. The sidebar's Search, and a letter typed in the list,
+  open Go To ("Go To", below); the list has no filter of its own. The open conversation's row is the
   selected one, also while the keyboard moves through the list (Enter opens the row with the focus); collapsed to
   one page at a time, no row is selected. Notifications come from the account's notification list
   ("Notifications"): Talk's own, as the server sends them for the conversation's notification level, archived
@@ -231,6 +231,28 @@ DESIGN.md, "The GNOME interface", has the look; this is the behaviour.
   each; someone who cannot be added is said, and the rest are added. New Group Without People makes a named group
   alone. Join an Open Conversation (where the server has `listable-rooms`) lists the conversations open to the account
   and joins one for good. The new or joined conversation opens.
+- **Go To** (Ctrl+K, the sidebar's Search, or a letter typed in the list; docs/palette.md): one list of the
+  account's conversations, the people seen in them, the people the server finds, and the commands that apply now.
+  - What it searches is taken as it opens, with the clock: the order holds still while it is open, and the list
+    changing behind it applies at the next opening.
+  - Nothing typed: the places most used, by frecency, the open conversation left out (8 rows); with nothing learned,
+    the unread first, then the latest activity. Destructive commands are never listed before typing.
+  - Typed: ranked as `vox_core::palette::quickpick` ranks (ARCHITECTURE.md, "The palette's engine"); a leading `>`
+    lists the commands alone. A row picked twice or more for the same text, and more often than any other, goes
+    first for it from then on.
+  - From two letters, once typing rests 250 ms, the server is asked for users (10 at most); those without a row
+    already are added below the local rows, above the last row, and the selection stays on its row. An answer to a
+    text replaced since is dropped.
+  - The last row, while something other than `>` is typed: "Search messages for “text”", which opens Search
+    Messages with it.
+  - Enter or a click: a conversation opens (its use counted, the text learned); a person opens a composer of their
+    own, and the first message sent creates the one-to-one, opens it and is sent there (a failure says so); a
+    command runs as its menu item or key does, and counts as used. Leave and Delete ask first, naming the
+    conversation.
+  - Call commands (Mute, Camera On, Raise Hand, Share Screen, the layouts, Leave Call) are offered only while in a
+    call, and act on it.
+  - What it learns is kept on this computer (`quickpick.json` in the app's data folder, 0600), written 3 seconds
+    after a change and when the app quits. Signing out keeps it, dropping the account's places.
 - **The conversation menu,** in sections: Conversation Details and Find in Conversation (Nextcloud's search: a hit
   is gone to and highlighted, "Going to a message"; closing the find bar gives the composer the focus); Threads (where the
   server has them: the recent threads, each opening its messages with a field to reply in it) and Scheduled

@@ -163,7 +163,7 @@ pub const COMMANDS: &[Definition] = &[
     Definition { aliases: to_translate("unmute conversation"), exclusive: Some("notifications"), ..command("notify-all", to_translate("Notifications: All Messages"), |context| with(context, |conversation| conversation.notifications != 1)) },
     Definition { exclusive: Some("notifications"), ..command("notify-mentions", to_translate("Notifications: Mentions Only"), |context| with(context, |conversation| conversation.notifications != 2)) },
     Definition { aliases: to_translate("mute conversation, silence"), exclusive: Some("notifications"), ..command("notify-off", to_translate("Notifications: Off"), |context| with(context, |conversation| conversation.notifications != 3)) },
-    Definition { mac: Some("⌃⌘A"), exclusive: Some("archive"), ..command("archive", to_translate("Archive"), |context| with(context, |conversation| conversation.can_archive && !conversation.archived)) },
+    Definition { mac: Some("⌃⌘A"), exclusive: Some("archive"), ..command("archive", crate::to_translate_in!("verb", "Archive"), |context| with(context, |conversation| conversation.can_archive && !conversation.archived)) },
     Definition { mac: Some("⌃⌘A"), exclusive: Some("archive"), ..command("unarchive", to_translate("Unarchive"), |context| with(context, |conversation| conversation.can_archive && conversation.archived)) },
     command("copy-link", to_translate("Copy Link"), |context| open(context).is_some()),
     command("open-in-browser", to_translate("Open in Browser"), |context| open(context).is_some()),
@@ -215,12 +215,18 @@ impl Definition {
         self.only.is_none_or(|only| only == platform)
     }
 
-    /// The English title on `platform`.
-    pub fn english_title(&self, platform: Platform) -> &'static str {
+    /// The title's text on `platform`, as the catalogs know it (with its context, where it has one).
+    fn title_text(&self, platform: Platform) -> &'static str {
         match (platform, self.mac_title) {
             (Platform::Mac, Some(title)) => title,
             _ => self.title,
         }
+    }
+
+    /// The English title on `platform`.
+    pub fn english_title(&self, platform: Platform) -> &'static str {
+        let text = self.title_text(platform);
+        text.split_once('\u{4}').map_or(text, |(_, english)| english)
     }
 
     /// The key on `platform`.
@@ -234,12 +240,13 @@ impl Definition {
     /// The command's entry on `platform`, its texts translated.
     pub fn entry(&self, platform: Platform) -> Entry {
         let english = self.english_title(platform);
+        let title = tr(self.title_text(platform));
         let aliases = match (platform, self.mac_aliases) {
             (Platform::Mac, Some(aliases)) => aliases,
             _ => self.aliases,
         };
         let aliases: Vec<String> = if aliases.is_empty() { Vec::new() } else { tr(aliases).split(',').map(|alias| alias.trim().to_string()).filter(|alias| !alias.is_empty()).collect() };
-        Entry::new(id(self.name), Kind::Command, tr(english)).other_title(english).aliases(aliases).shortcut(self.key(platform)).destructive(self.destructive)
+        Entry::new(id(self.name), Kind::Command, title).other_title(english).aliases(aliases).shortcut(self.key(platform)).destructive(self.destructive)
     }
 }
 
@@ -318,6 +325,7 @@ mod tests {
         assert_eq!((mac.title.as_str(), mac.shortcut.as_deref()), ("Settings…", Some("⌘,")));
         assert_eq!(linux.aliases, ["settings", "options"]);
         assert_eq!(mac.aliases, ["preferences", "options"]);
+        assert_eq!(definition("archive").unwrap().entry(Platform::Linux).title, "Archive", "its context is not shown");
         assert!(registry(Platform::Linux).get("cmd:open-in-new-window").is_none());
         assert!(registry(Platform::Mac).get("cmd:keyboard-shortcuts").is_none());
         let accelerators = linux_accelerators(|name| (name == "new-conversation").then_some("app.new-conversation"));
