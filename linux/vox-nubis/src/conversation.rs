@@ -1150,6 +1150,7 @@ impl ConversationView {
         composer_row.append(&composer_overlay);
         composer_row.append(&emoji);
         composer_row.append(&send);
+        ring_when_reached_by_keys(&self.composer, &composer_row);
         self.mention_list.set_selection_mode(gtk::SelectionMode::Single);
         self.mentions.set_child(Some(&self.mention_list));
         self.mentions.set_parent(&composer_row);
@@ -3620,6 +3621,56 @@ fn smaller_picture(path: &std::path::Path, name: &str, folder: &std::path::Path)
     let mut file = std::fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(&target).ok()?;
     file.write_all(&smaller.bytes).ok()?;
     Some((target, smaller.name))
+}
+
+
+/// A signal of a window, connected to, to let go of.
+type Connected = (glib::WeakRef<gtk::Window>, glib::SignalHandlerId);
+
+/// The message field reached by the keyboard (F6, Alt+3, Ctrl+L, Escape from the messages, Tab) is ringed as
+/// libadwaita rings a focused entry (`.composer.keyboard-focus` in style.css); a click shows the caret alone. It
+/// follows GTK's "focus visible": set once a key has moved the focus, cleared by a click, so typing after a click
+/// does not ring it either. The text view alone: a button of the composer has its own ring.
+fn ring_when_reached_by_keys(composer: &gtk::TextView, frame: &gtk::Box) {
+    let update: Rc<dyn Fn(Option<bool>)> = {
+        let (composer, frame) = (composer.downgrade(), frame.downgrade());
+        Rc::new(move |focused: Option<bool>| {
+            let (Some(composer), Some(frame)) = (composer.upgrade(), frame.upgrade()) else { return };
+            let focused = focused.unwrap_or_else(|| composer.has_focus());
+            let visible = composer.root().and_downcast::<gtk::Window>().is_some_and(|window| window.gets_focus_visible());
+            if focused && visible {
+                frame.add_css_class("keyboard-focus");
+            } else {
+                frame.remove_css_class("keyboard-focus");
+            }
+        })
+    };
+    let focus = gtk::EventControllerFocus::new();
+    let on_enter = update.clone();
+    focus.connect_enter(move |_| on_enter(Some(true)));
+    let on_leave = update.clone();
+    focus.connect_leave(move |_| on_leave(Some(false)));
+    composer.add_controller(focus);
+    // The window's "focus visible", while the composer is in it: connected as it is realized, let go as it goes.
+    let handler: Rc<RefCell<Option<Connected>>> = Rc::default();
+    let (connected, on_visible) = (handler.clone(), update);
+    composer.connect_realize(move |composer| {
+        let Some(window) = composer.root().and_downcast::<gtk::Window>() else { return };
+        let on_visible = on_visible.clone();
+        let id = window.connect_focus_visible_notify(move |_| on_visible(None));
+        if let Some((old, id)) = connected.replace(Some((window.downgrade(), id))) {
+            if let Some(old) = old.upgrade() {
+                old.disconnect(id);
+            }
+        }
+    });
+    composer.connect_unrealize(move |_| {
+        if let Some((window, id)) = handler.take() {
+            if let Some(window) = window.upgrade() {
+                window.disconnect(id);
+            }
+        }
+    });
 }
 
 #[cfg(test)]

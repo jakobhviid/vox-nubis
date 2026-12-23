@@ -452,7 +452,8 @@ composer and the details, those that show (collapsed to one page, only that page
 panes; the window has no `GtkPaned`, and libadwaita's split views bind no F6 (1.8 and 1.9 read). Each
 area takes the focus on its place: the open conversation's row, the message focused last while it is still on screen
 (else the newest on screen; nothing scrolls), the composer, the details' first control. Ctrl+L goes to the composer
-from anywhere in the window. In the messages, Escape goes back to the composer, and a key that types a character goes
+from anywhere in the window. The composer reached by a key is ringed as libadwaita rings a focused entry (its accent
+ring, stronger with high contrast); a click shows the caret alone, following GTK's "focus visible". In the messages, Escape goes back to the composer, and a key that types a character goes
 into the composer with the focus and is kept there, as in Slack and Telegram; keys with Ctrl, Alt or Super, the
 arrows, Page Up and Down, Home and End, Enter (the message's menu), Space, Tab, the Menu key and Shift+F10 stay the
 messages', and a read-only conversation takes nothing. Message actions have no keys of their own on Linux: they are
