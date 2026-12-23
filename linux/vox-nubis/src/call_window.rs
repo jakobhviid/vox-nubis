@@ -368,6 +368,40 @@ fn paired(button: &gtk::Widget, menu: &gtk::MenuButton, class: &str) -> gtk::Box
 const NO_CAMERA_FOUND: &str = to_translate("No camera found");
 // Translators: in a call's window, when the system refuses the camera: GNOME's Settings, on its Apps page, allows it.
 const CAMERA_NOT_ALLOWED: &str = to_translate("The camera is not allowed for Vox Nubis: Settings, Apps");
+// Translators: in a call's window and before joining, when the camera sends its pictures in a format Vox Nubis cannot
+// decode (another camera can be chosen beside the camera's button).
+const CAMERA_FORMAT: &str = to_translate("The camera sends pictures in a format that cannot be read");
+// Translators: in a call's window and before joining, when another app has the camera.
+const CAMERA_BUSY: &str = to_translate("The camera is in use by another app");
+// Translators: in a call's window and before joining, when the camera started and sent no picture.
+const CAMERA_NO_PICTURE: &str = to_translate("The camera sends no picture: another app may be using it");
+// Translators: in a call's window and before joining, when the camera stopped sending while in use.
+const CAMERA_STOPPED: &str = to_translate("The camera stopped: it may have been unplugged");
+// Translators: in a call's window and before joining, when the camera failed for another reason.
+const CAMERA_FAILED: &str = to_translate("The camera could not start");
+/// Every text [`camera_problem`] gives, which a picture from the camera takes away.
+const CAMERA_PROBLEMS: [&str; 7] = [NO_CAMERA_FOUND, CAMERA_NOT_ALLOWED, CAMERA_FORMAT, CAMERA_BUSY, CAMERA_NO_PICTURE, CAMERA_STOPPED, CAMERA_FAILED];
+
+/// What the person reads when the camera did not start or stopped: plain words on what to do (choose another camera,
+/// close the other app, plug it in again); the GStreamer error goes to the log.
+pub(crate) fn camera_problem(error: &vox_linux::media::MediaError) -> &'static str {
+    use vox_linux::media::MediaError;
+    tr(match error {
+        MediaError::NoCamera => NO_CAMERA_FOUND,
+        MediaError::CameraNotAllowed => CAMERA_NOT_ALLOWED,
+        MediaError::CameraFormat(_) => CAMERA_FORMAT,
+        MediaError::CameraBusy(_) => CAMERA_BUSY,
+        MediaError::NoPicture(_) => CAMERA_NO_PICTURE,
+        MediaError::Stopped(_) => CAMERA_STOPPED,
+        MediaError::GStreamer(_) => CAMERA_FAILED,
+    })
+}
+
+/// A problem the media thread tells the window: the microphone's or the speakers' (in its own words), or the camera's.
+enum Problem {
+    Audio(String),
+    Camera(&'static str),
+}
 
 /// What the header says of the call's recording (`talk_api::signaling::recording`), if anything.
 fn recording_label(status: u8) -> Option<(&'static str, &'static str)> {
@@ -552,6 +586,11 @@ impl CallWindow {
                     // What was chosen holds in the call: muted, the camera on or off (the devices are the settings).
                     if let Ok(mut camera) = this.camera_device.lock() {
                         *camera = choices.camera_device.clone();
+                    }
+                    // The menus beside the buttons show the devices chosen in the sheet, not those set when the
+                    // window opened.
+                    for (action, device) in [("microphone", &choices.microphone), ("speakers", &choices.speakers), ("camera", &choices.camera_device)] {
+                        this.action(action).set_state(&device.clone().unwrap_or_default().to_variant());
                     }
                     this.mute_button.set_active(choices.muted);
                     if let Some(camera) = this.camera_button.borrow().as_ref() {
@@ -1405,7 +1444,7 @@ impl CallWindow {
         let echo_cancellation = settings.echo_cancellation;
         let running = self.running.clone();
         let audio_call = call.clone();
-        let (problem_tx, problem_rx) = async_channel::unbounded::<String>();
+        let (problem_tx, problem_rx) = async_channel::unbounded::<Problem>();
         let audio_problem = problem_tx.clone();
         let (switch_tx, switches) = std::sync::mpsc::channel::<AudioSwitch>();
         *self.audio_switch.borrow_mut() = Some(switch_tx);
@@ -1417,14 +1456,14 @@ impl CallWindow {
                 Err(error) => {
                     // Translators: in a call's window when the microphone or the speakers could not start: {error} is
                     // the system's reason.
-                    let _ = audio_problem.send_blocking(fill(tr("No microphone: {error}"), &[("error", &error)]));
+                    let _ = audio_problem.send_blocking(Problem::Audio(fill(tr("No microphone: {error}"), &[("error", &error)])));
                     None
                 }
             };
             let open_speaker = |device: Option<&str>| match vox_linux::media::Speaker::start_on(speaker_sink.as_deref(), device) {
                 Ok(speaker) => Some(speaker),
                 Err(error) => {
-                    let _ = audio_problem.send_blocking(fill(tr("No speakers: {error}"), &[("error", &error)]));
+                    let _ = audio_problem.send_blocking(Problem::Audio(fill(tr("No speakers: {error}"), &[("error", &error)])));
                     None
                 }
             };
@@ -1513,6 +1552,14 @@ impl CallWindow {
                 // (PRINCIPLES.md, 6).
                 let mut capture: Option<(vox_linux::media::Running, std::sync::mpsc::Receiver<vox_linux::media::CameraFrame>)> = None;
                 let mut opened = camera_changes.load(Ordering::Relaxed);
+                let mut last_picture = std::time::Instant::now();
+                // A camera that did not start or stopped: off until the person turns it on again, or chooses another,
+                // with plain words in the window and the reason in the log.
+                let give_up = |error: vox_linux::media::MediaError, device: Option<&str>| {
+                    eprintln!("vox-nubis: camera: {}: {error}", device.unwrap_or("the system's default"));
+                    camera_on.store(false, Ordering::Relaxed);
+                    let _ = problem_tx.send_blocking(Problem::Camera(camera_problem(&error)));
+                };
                 while running.load(Ordering::Relaxed) {
                     if !camera_on.load(Ordering::Relaxed) {
                         capture = None;
@@ -1536,17 +1583,28 @@ impl CallWindow {
                             false => Ok(None),
                         };
                         match remote.and_then(|remote| vox_linux::media::camera_from(source.as_deref(), device.as_deref(), remote, 640, 360)) {
-                            Ok(camera) => capture = Some(camera),
+                            Ok(camera) => {
+                                capture = Some(camera);
+                                last_picture = std::time::Instant::now();
+                            }
                             Err(error) => {
-                                // Off until the person turns it on again, or chooses another.
-                                camera_on.store(false, Ordering::Relaxed);
-                                let _ = problem_tx.send_blocking(format!("No camera: {error}"));
+                                give_up(error, device.as_deref());
                                 continue;
                             }
                         }
                     }
-                    let Some((_, frames)) = &capture else { continue };
+                    let Some((camera, frames)) = &capture else { continue };
+                    // Unplugged, taken or hung: said, rather than a picture that stands still.
+                    if let Some(trouble) = camera.trouble().or_else(|| vox_linux::media::stalled(last_picture)) {
+                        // Said first: a camera that went away may take its time to stop.
+                        give_up(trouble, camera_device.lock().ok().and_then(|device| device.clone()).as_deref());
+                        if let Some((camera, _)) = capture.take() {
+                            std::thread::spawn(move || drop(camera));
+                        }
+                        continue;
+                    }
                     let Ok(frame) = frames.recv_timeout(Duration::from_millis(200)) else { continue };
+                    last_picture = std::time::Instant::now();
                     if let Ok(picture) = vox_call::video::I420Frame::new(frame.width, frame.height, frame.data.clone()) {
                         let _ = runtime.block_on(call.push_camera(&picture));
                     }
@@ -1573,7 +1631,7 @@ impl CallWindow {
                         this.own_tile.picture.set_visible(true);
                         this.own_tile.avatar.set_visible(false);
                     }
-                    if [tr(NO_CAMERA_FOUND), tr(CAMERA_NOT_ALLOWED)].contains(&this.status.label().as_str()) {
+                    if CAMERA_PROBLEMS.iter().any(|problem| tr(problem) == this.status.label().as_str()) {
                         this.status.set_label("");
                     }
                 }
@@ -1583,18 +1641,15 @@ impl CallWindow {
         glib::spawn_future_local(async move {
             while let Ok(problem) = problem_rx.recv().await {
                 let Some(this) = weak.upgrade() else { break };
-                // No camera after all: plain words in the window, and the button turns off rather than looking
-                // switched on; another camera can be chosen, or it can be tried again.
-                let no_camera = problem.starts_with("No camera");
-                let not_allowed = problem.ends_with(&vox_linux::media::MediaError::CameraNotAllowed.to_string());
-                this.status.set_label(match (no_camera, not_allowed) {
-                    (true, true) => tr(CAMERA_NOT_ALLOWED),
-                    (true, false) => tr(NO_CAMERA_FOUND),
-                    _ => &problem,
-                });
-                if no_camera {
-                    if let Some(camera) = this.camera_button.borrow().as_ref() {
-                        camera.set_active(false);
+                match problem {
+                    Problem::Audio(problem) => this.status.set_label(&problem),
+                    // No camera after all: plain words in the window, and the button turns off rather than looking
+                    // switched on; another camera can be chosen, or it can be tried again.
+                    Problem::Camera(problem) => {
+                        this.status.set_label(problem);
+                        if let Some(camera) = this.camera_button.borrow().as_ref() {
+                            camera.set_active(false);
+                        }
                     }
                 }
             }

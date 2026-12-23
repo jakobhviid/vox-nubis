@@ -173,6 +173,8 @@ pub struct Probe {
     pub rows: Vec<Row>,
     /// `vapostproc`, VA-API's scaler and converter, for the camera.
     pub postproc: Outcome,
+    /// `vajpegdec`, VA-API's JPEG decoder, for a camera that sends MJPEG.
+    pub jpeg: Outcome,
     /// Hardware left out (`VOX_NUBIS_VIDEO=software`).
     pub software_only: bool,
 }
@@ -190,6 +192,11 @@ impl Probe {
     /// Whether `vapostproc` works.
     pub fn postproc_works(&self) -> bool {
         matches!(self.postproc, Outcome::Works(_))
+    }
+
+    /// Whether `vajpegdec` decodes a camera's MJPEG (4:2:2, as a UVC camera's is) to pictures in memory.
+    pub fn jpeg_works(&self) -> bool {
+        matches!(self.jpeg, Outcome::Works(_))
     }
 
     /// A line per row, then the camera's converter: for the log and the About window.
@@ -227,6 +234,13 @@ impl Probe {
             Outcome::Fails(why) => format!("videoconvert (vapostproc fails: {why})"),
         };
         lines.push(format!("camera scaling: {postproc}"));
+        let jpeg = match &self.jpeg {
+            Outcome::Works(_) => "vajpegdec".to_string(),
+            Outcome::Missing => "jpegdec (no vajpegdec)".to_string(),
+            Outcome::Off => "jpegdec (vajpegdec off)".to_string(),
+            Outcome::Fails(why) => format!("jpegdec (vajpegdec fails: {why})"),
+        };
+        lines.push(format!("camera MJPEG: {jpeg}"));
         lines.join("\n")
     }
 }
@@ -259,7 +273,7 @@ pub fn start() {
 /// The probe, as run; `software_only` leaves hardware out.
 pub fn run(software_only: bool) -> Probe {
     if gst::init().is_err() {
-        return Probe { rows: Codec::ALL.iter().flat_map(|codec| [Direction::Decode, Direction::Encode].map(|direction| built_in_row(*codec, direction))).collect(), postproc: Outcome::Missing, software_only };
+        return Probe { rows: Codec::ALL.iter().flat_map(|codec| [Direction::Decode, Direction::Encode].map(|direction| built_in_row(*codec, direction))).collect(), postproc: Outcome::Missing, jpeg: Outcome::Missing, software_only };
     }
     let mut rows = Vec::new();
     for codec in Codec::ALL {
@@ -314,7 +328,15 @@ pub fn run(software_only: bool) -> Probe {
     } else {
         try_pipeline("videotestsrc num-buffers=1 ! video/x-raw,format=YUY2,width=320,height=240,framerate=30/1 ! vapostproc ! video/x-raw,format=I420,width=160,height=120 ! appsink name=sink", None)
     };
-    Probe { rows, postproc, software_only }
+    // As the camera's pipeline decodes: parsed (`vajpegdec` takes parsed JPEG alone), into memory for the converter.
+    let jpeg = if gst::ElementFactory::find("vajpegdec").is_none() {
+        Outcome::Missing
+    } else if software_only {
+        Outcome::Off
+    } else {
+        try_pipeline("videotestsrc num-buffers=1 ! video/x-raw,format=Y42B,width=320,height=240,framerate=30/1 ! jpegenc ! jpegparse ! vajpegdec ! videoconvert ! video/x-raw,format=I420 ! appsink name=sink", None)
+    };
+    Probe { rows, postproc, jpeg, software_only }
 }
 
 /// A row before any candidate: VP8's rungs end with libvpx, the others with nothing.
@@ -547,7 +569,7 @@ mod tests {
         }
         assert_eq!(probe.best(Codec::Vp8, Direction::Encode).unwrap().element, BUILT_IN_VP8);
         assert!(probe.rows.iter().all(|row| row.tried.iter().all(|(_, outcome)| !matches!(outcome, Outcome::Works(_)) || row.best.is_some())));
-        assert_eq!(probe.summary().lines().count(), 9);
+        assert_eq!(probe.summary().lines().count(), 10);
     }
 
     #[test]

@@ -349,11 +349,18 @@ DESIGN.md, "The GNOME interface", has the look; this is the behaviour.
   when answering too, says "This call may be recorded. Join only if you agree to being recorded." and its button is
   Agree and Join. The camera can be
   turned on in a call started as audio (the call publishes video, sent only while the camera is on). Muting,
-  turning the camera on or off, or raising the hand while joining holds once the call is up. A camera that cannot start turns its button
-  off and the window says "No camera found"; it can be tried again, or another chosen.
+  turning the camera on or off, or raising the hand while joining holds once the call is up. A camera that cannot
+  start, or stops, turns its button off and the window says why: "No camera found", "The camera sends pictures in a
+  format that cannot be read", "The camera is in use by another app", "The camera sends no picture: another app may
+  be using it" (none within 8 seconds), "The camera stopped: it may have been unplugged" (an error, or no picture for
+  6 seconds), or "The camera could not start"; the log has the reason. It can be tried again, or another chosen. The
+  sheet before joining says the same under its preview, and tries again once the camera is turned off and on or
+  another is chosen. A camera that sends MJPEG or H.264 rather than raw pictures (many USB cameras at 720p and
+  above) works as any other.
 - **Devices during a call:** the menus beside the microphone's button (Microphone and Speakers) and the camera's
   (Camera) list the system's devices by name, after System Default, the one in use chosen; the lists are read again
-  each time a menu opens. Choosing one switches to it at once without leaving the call: only that device's capture
+  each time a menu opens. A camera is listed once (PipeWire's where it has any), by a name rather than a path or an
+  id, and cameras of one name as "Name", "Name (2)"; an infrared camera (face sign-in) only where there is no other. Choosing one switches to it at once without leaving the call: only that device's capture
   or playback starts again (a moment's gap in that direction), and the camera, scaled to the height sent in its own
   shape, starts again only while it is on. The choice is Preferences' own setting, so it holds for the next call.
 - **End Call for Everyone…** (moderators of a group or public conversation, in the menu beside Leave Call, once in

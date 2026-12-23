@@ -1087,12 +1087,37 @@ second: each drawn picture costs a frame of the window's.
 - **Not chosen: libyuv,** Google's C++ library, as a system library the tarball would need or carry; `yuvutils-rs`
   is pure Rust with the same runtime SIMD choice.
 
-**The camera:** it is asked first for I420 or NV12 at the size sent (640x360), then any format at that size, then
-anything, so a camera that has them is passed through without conversion or scaling. It is scaled to 360 pixels high
-with square pixels, so its width follows its own shape (480 for 4:3), and its planes are packed without GStreamer's
-row padding, a size made even.
+**The camera:** what it sends decides how it is asked (`media::plans`). Its device's caps list its modes, each a
+format, a size and rates, MJPEG and H.264 beside raw: many USB cameras send raw only at small sizes or a few frames a
+second (USB 2's bandwidth), and some nothing raw at all (the maintainer's Insta360 Link 2: MJPEG and H.264 alone, from
+720p to 4K). One mode is chosen to send 640x360, by in turn: a smooth rate (24 a second or more, then 15); a height of
+360 or more, scaled down, never up; raw over MJPEG over H.264 (nothing to decode); 640x360 itself; the 16:9 shape;
+the smallest such size (720p MJPEG, never 4K decoded to send 360 lines); I420 and NV12 (nothing to convert), and a
+grey picture last. Its rate is the fastest up to 30 (29.97 too), so a camera that offers 60 is not decoded at 60 to
+drop half, and a variable rate is left to the camera. That mode alone is asked for; should it be refused, each kind
+the camera sends is asked loosely, and where nothing says what it sends (the portal's default camera, a device with no
+caps), raw, then MJPEG, then H.264, loosely (the size sent, then 720p, then up to 1080 lines). MJPEG is decoded by
+`jpegdec`, which drops a broken picture (a USB camera sends one now and then) rather than stopping, or by `vajpegdec`
+where the probe decoded a 4:2:2 JPEG with it; H.264 by the probe's decoder, the software one on the CPU's path. The
+picture is scaled to 360 pixels high with square pixels, so its width follows its own shape (480 for 4:3), and its
+planes are packed without GStreamer's row padding, a size made even.
+- **Not chosen: raw alone:** a camera with no raw format does not start ("no more input formats", not
+  negotiated).
+- **Not chosen: `decodebin`** to decode whatever comes: it plugs decoders by their rank, not by what the probe found
+  working here, and hides which path runs.
 - **Not chosen: a fixed 640x360,** which squashed a camera of another shape, and showed it squashed or cut in one's
-  own preview. What is left to convert goes
+  own preview.
+
+**A camera that does not start says so.** `media::camera_from` returns once the first picture came, or with what
+kept it: nothing it sends can be read (every plan refused), the camera in use by another program (its error says
+busy), or no picture in 8 seconds. A running camera reports its pipeline's error or the end of its stream
+(`Running::trouble`: unplugged, taken), and the window's thread takes 6 seconds without a picture as stopped too. The
+call's status line and the sheet before joining say it in plain words the person can act on ("The camera is in use by
+another app", "The camera stopped: it may have been unplugged"), the camera's button turns off in the call, and the
+log has GStreamer's error. A failed pipeline is stopped on a thread of its own: PipeWire's source that lost its camera
+takes half a minute to stop.
+
+What is left to convert goes
 to `vapostproc`, VA-API's scaler and converter, where the probe found it working, else to `videoconvert` and
 `videoscale` on the CPU, and to them too when `vapostproc` refuses the camera (no picture or an error in its first
 three seconds). One's own tile draws the camera's I420 through the same drawing ladder, so where GTK takes YUV the
@@ -1144,13 +1169,29 @@ Two crates, as Verso splits its own: `vox-linux` holds what Linux needs without 
 - **Media through GStreamer** (`vox_linux::media`): the microphone and speakers through GStreamer's `auto` elements,
   so PipeWire or PulseAudio, the system's default devices and its own echo cancellation where set up (the call then skips AEC3, "Audio"); devices by
   name from GStreamer's device monitor, a chosen microphone or speakers opened through the sound server by the
-  node's name (`pulsesrc`, `pulsesink`); the camera as I420 360 pixels high in its own shape, asked for that format
-  and 640x360 first and converted on the GPU where that works ("Video efficiency"), its pixels taken as square (a
-  camera through PipeWire says 1/2147483647, as a screen does, which the scaler cannot work with). A thread per call
-  moves 10 ms frames between GStreamer and the call, paced by the microphone; GTK never carries audio. GStreamer is
-  GNOME's own media stack, in every desktop install, and what a Flatpak's runtime has. Where `autovideosrc` finds no
-  camera it falls back to a test picture, which would go to everyone as the person's camera, so that fallback is
-  refused as "no camera" (always so in a Flatpak until the Camera portal is used, "Vox Nubis as a Flatpak").
+  node's name (`pulsesrc`, `pulsesink`); the camera as I420 360 pixels high in its own shape, asked for one of the
+  modes it lists, raw, MJPEG or H.264, and decoded and converted on the GPU where that works ("Video efficiency"), its
+  pixels taken as square (a camera through PipeWire says 1/2147483647, as a screen does, which the scaler cannot work
+  with). A thread per call moves 10 ms frames between GStreamer and the call, paced by the microphone; GTK never
+  carries audio. GStreamer is GNOME's own media stack, in every desktop install, and what a Flatpak's runtime has.
+  - **The cameras offered** (`media::cameras`) are PipeWire's alone where its device provider lists any, asked by
+    itself: PipeWire owns the cameras (programs share one through it), names them, and its provider already hides
+    V4L2's view of them. Without PipeWire's, every provider's (V4L2's, libcamera's), a USB camera both list offered
+    once, as V4L2's (by its vendor and product). An infrared camera (grey pictures alone, for face sign-in), whose
+    picture nobody means to send, is offered only where there is no other. A name that is a path or an id gives way
+    to one from the device's properties, and cameras of one name are numbered "(2)" on, in the order of where they
+    are plugged in, so a choice kept by name (the setting) finds the same camera again. The system's default is
+    PipeWire's default camera (`default.video.source`) among them, else the first; with none, "No camera found".
+    `examples/cameras.rs` prints what is offered and how each would be asked.
+  - **Not chosen: GStreamer's libcamera provider beside PipeWire's:** it listed a USB camera PipeWire already
+    offered a second time, named by libcamera's id (`\_SB_.PCI0...-2e1a:4c04`), and started libcamera's camera
+    manager each time the menus were filled. A laptop's MIPI camera, which needs libcamera, comes through PipeWire's
+    own libcamera support where the system uses it.
+  - **Not chosen: `autovideosrc`** with no camera listed: it takes PipeWire's source with no camera behind it, which
+    fails only when its connection gives up, half a minute later; and with no camera at all its fallback is a test
+    picture, which would go to everyone as the person's camera.
+  - **Virtual cameras** (v4l2loopback, OBS's) are offered where PipeWire lists them, as V4L2 nodes; PipeWire lists a
+    loopback device only once something feeds it (one with nothing behind it has no capture format).
   - **The sound server's devices keep their own timing:** a live pipeline takes the system's clock (an audio sink or
     source offers its own only once its device is open), and `pulsesink` and `pulsesrc` follow a clock not their own
     by moving their stream 20 ms at a time when the two drift apart. Each such move stepped the echo's delay by 20 to
@@ -1261,8 +1302,8 @@ Two crates, as Verso splits its own: `vox-linux` holds what Linux needs without 
   frames, and the camera's capture the same way by the camera's thread, while the call, its connections and its
   encoders go on. The camera is scaled to the height sent in its own shape, so another camera of the same shape gives
   the encoder the same size; one of another shape gives it a new size, which the sender takes by making its encoder
-  again (with a keyframe), and nothing is negotiated again. The lists come from GStreamer's device monitor,
-  read off the window's thread each time a menu opens, and the choice is Preferences' setting, so the next call
+  again (with a keyframe), and nothing is negotiated again. The lists come from GStreamer's device monitor (the
+  cameras as "Media through GStreamer" says), read off the window's thread each time a menu opens, and the choice is Preferences' setting, so the next call
   starts with it. Flatpak impact: the microphone and speakers are listed and opened through the sound server the
   sandbox already reaches (`--socket=pulseaudio`), nothing new; the camera, as before, needs the Camera portal, which
   is not used yet ("Vox Nubis as a Flatpak").
@@ -1708,7 +1749,8 @@ there, and forbid AI tools for it (ROADMAP.md, "First release").
 - **The camera:** the sandbox has no `/dev/video*`. The Camera portal asks for it as a call turns the camera on
   (`media::camera_portal`; GNOME asks once, and Settings, Apps keeps the answer), and hands over a PipeWire remote
   that shows the cameras alone. The camera is a `pipewiresrc` on it (`fd`, with the chosen camera's
-  `target-object`), and the remote stays open while the camera runs. The camera menu lists the cameras found as the
+  `target-object`, else the default one listed there), asked by the camera's caps as outside, and the remote stays
+  open while the camera runs. MJPEG is decoded by the runtime's `jpegdec` (gst-plugins-good, as `capssetter` is). The camera menu lists the cameras found as the
   camera last turned on, through a PipeWire device provider of their own on a second remote: GStreamer's PipeWire
   plugin shares one connection among the elements given the same remote, and its provider stopping on the one a
   running `pipewiresrc` uses crashes the process; the factory's provider is one per process, shared with the device

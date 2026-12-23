@@ -88,6 +88,8 @@ impl Prejoin {
             buttons.append(button);
         }
         overlay.add_overlay(&buttons);
+        // Why the camera's picture is not there, when it did not start or stopped (the call's window says the same).
+        let problem = gtk::Label::builder().wrap(true).justify(gtk::Justification::Center).css_classes(["caption"]).visible(false).build();
         let frame = gtk::Box::builder().css_classes(["call-tile"]).width_request(PREVIEW_WIDTH).height_request(PREVIEW_HEIGHT).halign(gtk::Align::Center).build();
         frame.set_overflow(gtk::Overflow::Hidden);
         overlay.set_hexpand(true);
@@ -105,9 +107,13 @@ impl Prejoin {
             picture,
             #[weak]
             avatar,
+            #[weak]
+            problem,
             move |button| {
                 this.camera_on.store(button.is_active(), Ordering::Relaxed);
                 this.show_camera_state(&picture, &avatar);
+                // Turned off, or on to try again: what went wrong before is not shown.
+                problem.set_visible(false);
             }
         ));
 
@@ -137,6 +143,7 @@ impl Prejoin {
         // Spaced so the whole sheet, the consent line included, fits over the call window at its first size (900 by 620).
         let content = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(12).margin_start(18).margin_end(18).margin_top(6).margin_bottom(18).build();
         content.append(&frame);
+        content.append(&problem);
         content.append(&level_row);
         content.append(&devices);
         if consent {
@@ -179,7 +186,7 @@ impl Prejoin {
                 }
             }
         ));
-        this.start_media(&picture, &avatar, &level);
+        this.start_media(&picture, &avatar, &level, &problem);
         dialog.present(Some(parent));
         this
     }
@@ -301,7 +308,7 @@ impl Prejoin {
 
     /// The preview's microphone (its level, about twenty times a second) and camera, each on a thread of its own,
     /// until the sheet goes.
-    fn start_media(self: &Rc<Self>, picture: &gtk::Picture, avatar: &adw::Avatar, level: &gtk::LevelBar) {
+    fn start_media(self: &Rc<Self>, picture: &gtk::Picture, avatar: &adw::Avatar, level: &gtk::LevelBar, problem: &gtk::Label) {
         let (level_tx, level_rx) = async_channel::bounded::<f32>(4);
         {
             let (running, device, changes) = (self.running.clone(), self.microphone.clone(), self.microphone_changes.clone());
@@ -343,16 +350,26 @@ impl Prejoin {
             }
         ));
         let (frame_tx, frame_rx) = async_channel::bounded::<vox_linux::media::CameraFrame>(1);
+        let (problem_tx, problem_rx) = async_channel::unbounded::<&'static str>();
         {
             let (running, camera_on, device, changes) = (self.running.clone(), self.camera_on.clone(), self.camera.clone(), self.camera_changes.clone());
             std::thread::spawn(move || {
                 let runtime = tasks::runtime();
                 let source = std::env::var("VOX_NUBIS_CAMERA").ok();
-                let mut capture = None;
+                let mut capture: Option<(vox_linux::media::Running, std::sync::mpsc::Receiver<vox_linux::media::CameraFrame>)> = None;
                 let mut opened = changes.load(Ordering::Relaxed);
+                let mut last_picture = std::time::Instant::now();
+                // A camera that did not start or stopped is tried again only once it is turned off and on, or
+                // another is chosen; the sheet says why meanwhile, and the log has the reason.
+                let mut failed = false;
+                let give_up = |error: vox_linux::media::MediaError, chosen: Option<&str>| {
+                    eprintln!("vox-nubis: preview: camera: {}: {error}", chosen.unwrap_or("the system's default"));
+                    let _ = problem_tx.send_blocking(crate::call_window::camera_problem(&error));
+                };
                 while running.load(Ordering::Relaxed) {
                     if !camera_on.load(Ordering::Relaxed) {
                         capture = None;
+                        failed = false;
                         std::thread::sleep(Duration::from_millis(200));
                         continue;
                     }
@@ -360,6 +377,11 @@ impl Prejoin {
                     if wanted != opened {
                         capture = None;
                         opened = wanted;
+                        failed = false;
+                    }
+                    if failed {
+                        std::thread::sleep(Duration::from_millis(200));
+                        continue;
                     }
                     if capture.is_none() {
                         let chosen = device.lock().ok().and_then(|device| device.clone());
@@ -370,21 +392,44 @@ impl Prejoin {
                             false => Ok(None),
                         };
                         match remote.and_then(|remote| vox_linux::media::camera_from(source.as_deref(), chosen.as_deref(), remote, 640, 360)) {
-                            Ok(camera) => capture = Some(camera),
+                            Ok(camera) => {
+                                capture = Some(camera);
+                                last_picture = std::time::Instant::now();
+                            }
                             Err(error) => {
-                                glib::g_info!("vox-nubis", "preview: no camera: {error}");
-                                std::thread::sleep(Duration::from_millis(500));
+                                give_up(error, chosen.as_deref());
+                                failed = true;
                                 continue;
                             }
                         }
                     }
-                    let Some((_, frames)) = &capture else { continue };
+                    let Some((camera, frames)) = &capture else { continue };
+                    if let Some(trouble) = camera.trouble().or_else(|| vox_linux::media::stalled(last_picture)) {
+                        // Said first: a camera that went away may take its time to stop.
+                        give_up(trouble, device.lock().ok().and_then(|device| device.clone()).as_deref());
+                        if let Some((camera, _)) = capture.take() {
+                            std::thread::spawn(move || drop(camera));
+                        }
+                        failed = true;
+                        continue;
+                    }
                     if let Ok(frame) = frames.recv_timeout(Duration::from_millis(200)) {
+                        last_picture = std::time::Instant::now();
                         let _ = frame_tx.try_send(frame);
                     }
                 }
             });
         }
+        glib::spawn_future_local(glib::clone!(
+            #[weak]
+            problem,
+            async move {
+                while let Ok(text) = problem_rx.recv().await {
+                    problem.set_label(text);
+                    problem.set_visible(true);
+                }
+            }
+        ));
         let video = crate::video::VideoDisplay::new(&gtk::prelude::WidgetExt::display(picture));
         let camera_on = self.camera_on.clone();
         glib::spawn_future_local(glib::clone!(
@@ -392,6 +437,8 @@ impl Prejoin {
             picture,
             #[weak]
             avatar,
+            #[weak]
+            problem,
             async move {
                 while let Ok(frame) = frame_rx.recv().await {
                     let (texture, _) = video.i420_texture(vox_call::video::I420Frame { width: frame.width, height: frame.height, data: frame.data });
@@ -400,6 +447,7 @@ impl Prejoin {
                     if camera_on.load(Ordering::Relaxed) {
                         picture.set_visible(true);
                         avatar.set_visible(false);
+                        problem.set_visible(false);
                     }
                 }
             }

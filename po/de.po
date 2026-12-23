@@ -32,6 +32,14 @@ msgstr ""
 msgid "running in the background is not allowed (Settings, Apps)"
 msgstr ""
 
+#: linux/vox-linux/src/media.rs:178
+#: linux/vox-nubis/src/call_window.rs:934
+#: linux/vox-nubis/src/call_window.rs:1393
+#: linux/vox-nubis/src/prejoin.rs:135
+#: shared/vox-core/src/settings_rows.rs:419
+msgid "Camera"
+msgstr ""
+
 #. the statuses one may set, in the account menu and the top bar icon's menu. Invisible: others see one as offline.
 #. a person's status, as Nextcloud names them.
 #: linux/vox-linux/src/tray.rs:36
@@ -83,7 +91,7 @@ msgstr ""
 #. the title of a call's window: {name} is the conversation's name.
 #: linux/vox-linux/src/tray.rs:152
 #: linux/vox-linux/src/tray.rs:175
-#: linux/vox-nubis/src/call_window.rs:414
+#: linux/vox-nubis/src/call_window.rs:448
 msgid "Call: {name}"
 msgstr ""
 
@@ -105,7 +113,7 @@ msgid "Show Call"
 msgstr ""
 
 #: linux/vox-linux/src/tray.rs:178
-#: linux/vox-nubis/src/call_window.rs:872
+#: linux/vox-nubis/src/call_window.rs:911
 #: linux/vox-nubis/src/conversation.rs:339
 #: shared/vox-core/src/palette/commands.rs:192
 msgid "Leave Call"
@@ -132,7 +140,7 @@ msgstr "{app} beenden"
 #. how participants are put in breakout rooms, with a line under each: at random, by the moderator, or each picks one.
 #. where the row of participants' tiles goes while a shared screen fills the call.
 #: linux/vox-nubis/src/breakout_rooms.rs:24
-#: linux/vox-nubis/src/call_window.rs:986
+#: linux/vox-nubis/src/call_window.rs:1025
 #: linux/vox-nubis/src/preferences.rs:597
 msgid "Automatic"
 msgstr ""
@@ -334,7 +342,7 @@ msgstr ""
 #. the bar of files chosen to send, before they go.
 #: linux/vox-nubis/src/breakout_rooms.rs:590
 #: linux/vox-nubis/src/breakout_rooms.rs:612
-#: linux/vox-nubis/src/call_window.rs:1366
+#: linux/vox-nubis/src/call_window.rs:1405
 #: linux/vox-nubis/src/certificates.rs:108
 #: linux/vox-nubis/src/conversation.rs:2424
 #: linux/vox-nubis/src/details.rs:953
@@ -441,139 +449,164 @@ msgstr ""
 msgid "The camera is not allowed for Vox Nubis: Settings, Apps"
 msgstr ""
 
-#. the mark in a call's header while the server records the call, and its tooltip.
+#. in a call's window and before joining, when the camera sends its pictures in a format Vox Nubis cannot decode (another camera can be chosen beside the camera's button).
+#: linux/vox-nubis/src/call_window.rs:373
+msgid "The camera sends pictures in a format that cannot be read"
+msgstr ""
+
+#. in a call's window and before joining, when another app has the camera.
+#: linux/vox-nubis/src/call_window.rs:375
+msgid "The camera is in use by another app"
+msgstr ""
+
+#. in a call's window and before joining, when the camera started and sent no picture.
 #: linux/vox-nubis/src/call_window.rs:377
-#: linux/vox-nubis/src/call_window.rs:496
+msgid "The camera sends no picture: another app may be using it"
+msgstr ""
+
+#. in a call's window and before joining, when the camera stopped sending while in use.
+#: linux/vox-nubis/src/call_window.rs:379
+msgid "The camera stopped: it may have been unplugged"
+msgstr ""
+
+#. in a call's window and before joining, when the camera failed for another reason.
+#: linux/vox-nubis/src/call_window.rs:381
+msgid "The camera could not start"
+msgstr ""
+
+#. the mark in a call's header while the server records the call, and its tooltip.
+#: linux/vox-nubis/src/call_window.rs:411
+#: linux/vox-nubis/src/call_window.rs:530
 msgid "Recording"
 msgstr ""
 
 #. the mark in a call's header while the server records the call, and its tooltip.
-#: linux/vox-nubis/src/call_window.rs:377
+#: linux/vox-nubis/src/call_window.rs:411
 msgid "This call is being recorded"
 msgstr ""
 
-#: linux/vox-nubis/src/call_window.rs:378
+#: linux/vox-nubis/src/call_window.rs:412
 msgid "Recording Soon"
 msgstr ""
 
-#: linux/vox-nubis/src/call_window.rs:378
+#: linux/vox-nubis/src/call_window.rs:412
 msgid "The recording of this call is starting"
 msgstr ""
 
-#: linux/vox-nubis/src/call_window.rs:379
+#: linux/vox-nubis/src/call_window.rs:413
 msgid "Recording Failed"
 msgstr ""
 
-#: linux/vox-nubis/src/call_window.rs:379
+#: linux/vox-nubis/src/call_window.rs:413
 msgid "The recording of this call stopped with an error"
 msgstr ""
 
 #. in a call's window after the call ended without one leaving it.
-#: linux/vox-nubis/src/call_window.rs:400
+#: linux/vox-nubis/src/call_window.rs:434
 msgid "A moderator ended the call for everyone"
 msgstr ""
 
-#: linux/vox-nubis/src/call_window.rs:402
+#: linux/vox-nubis/src/call_window.rs:436
 msgid "The connection to the call was lost"
 msgstr ""
 
 #. {reason} is why, in technical words.
-#: linux/vox-nubis/src/call_window.rs:405
+#: linux/vox-nubis/src/call_window.rs:439
 msgid "The call ended ({reason})"
 msgstr ""
 
-#: linux/vox-nubis/src/call_window.rs:419
-#: linux/vox-nubis/src/call_window.rs:573
+#: linux/vox-nubis/src/call_window.rs:453
+#: linux/vox-nubis/src/call_window.rs:612
 msgid "Joining…"
 msgstr ""
 
 #. the name on one's own tile in a call: {name} is one's own name.
-#: linux/vox-nubis/src/call_window.rs:421
+#: linux/vox-nubis/src/call_window.rs:455
 msgid "{name} (you)"
 msgstr ""
 
 #. the buttons that move between pages of tiles in a call, with their keys.
-#: linux/vox-nubis/src/call_window.rs:445
+#: linux/vox-nubis/src/call_window.rs:479
 msgid "Previous Page (Page Up)"
 msgstr ""
 
-#: linux/vox-nubis/src/call_window.rs:446
+#: linux/vox-nubis/src/call_window.rs:480
 msgid "Next Page (Page Down)"
 msgstr ""
 
 #. the subtitle of a call's window while it joins.
-#: linux/vox-nubis/src/call_window.rs:474
+#: linux/vox-nubis/src/call_window.rs:508
 msgid "Joining"
 msgstr ""
 
 #. the tooltips of a call's buttons, each with its key.
-#: linux/vox-nubis/src/call_window.rs:478
-#: linux/vox-nubis/src/call_window.rs:774
+#: linux/vox-nubis/src/call_window.rs:512
+#: linux/vox-nubis/src/call_window.rs:813
 msgid "Mute (M)"
 msgstr ""
 
 #. a call's button that shows the server's live captions of what is said.
-#: linux/vox-nubis/src/call_window.rs:499
+#: linux/vox-nubis/src/call_window.rs:533
 msgid "Live Transcription"
 msgstr ""
 
 #. the button that stops sharing one's screen in a call.
-#: linux/vox-nubis/src/call_window.rs:515
+#: linux/vox-nubis/src/call_window.rs:549
 msgid "Stop"
 msgstr ""
 
 #. the button that stops sharing one's screen in a call.
-#: linux/vox-nubis/src/call_window.rs:515
+#: linux/vox-nubis/src/call_window.rs:549
 msgid "Stop Sharing"
 msgstr ""
 
 #. the button of a call's menu of how it is laid out.
-#: linux/vox-nubis/src/call_window.rs:519
+#: linux/vox-nubis/src/call_window.rs:553
 msgid "View"
 msgstr ""
 
-#: linux/vox-nubis/src/call_window.rs:538
+#: linux/vox-nubis/src/call_window.rs:572
 msgid "Not Joined Yet"
 msgstr ""
 
 #. {error} is the failure in technical words.
-#: linux/vox-nubis/src/call_window.rs:656
+#: linux/vox-nubis/src/call_window.rs:695
 msgid "Could not join: {error}"
 msgstr ""
 
-#: linux/vox-nubis/src/call_window.rs:657
+#: linux/vox-nubis/src/call_window.rs:696
 msgid "Could not join"
 msgstr ""
 
 #. what a server is used for, in the dialog about its untrusted certificate: Nextcloud's signaling server for calls, by its name.
-#: linux/vox-nubis/src/call_window.rs:666
+#: linux/vox-nubis/src/call_window.rs:705
 msgid "The High Performance Backend (calls)"
 msgstr ""
 
-#: linux/vox-nubis/src/call_window.rs:774
+#: linux/vox-nubis/src/call_window.rs:813
 msgid "Unmute (M)"
 msgstr ""
 
-#: linux/vox-nubis/src/call_window.rs:784
-#: linux/vox-nubis/src/call_window.rs:791
+#: linux/vox-nubis/src/call_window.rs:823
+#: linux/vox-nubis/src/call_window.rs:830
 msgid "Turn Camera Off (V)"
 msgstr ""
 
-#: linux/vox-nubis/src/call_window.rs:784
-#: linux/vox-nubis/src/call_window.rs:791
+#: linux/vox-nubis/src/call_window.rs:823
+#: linux/vox-nubis/src/call_window.rs:830
 msgid "Turn Camera On (V)"
 msgstr ""
 
-#: linux/vox-nubis/src/call_window.rs:805
-#: linux/vox-nubis/src/call_window.rs:810
+#: linux/vox-nubis/src/call_window.rs:844
+#: linux/vox-nubis/src/call_window.rs:849
 msgid "Raise Hand (R)"
 msgstr ""
 
-#: linux/vox-nubis/src/call_window.rs:810
+#: linux/vox-nubis/src/call_window.rs:849
 msgid "Lower Hand (R)"
 msgstr ""
 
-#: linux/vox-nubis/src/call_window.rs:819
+#: linux/vox-nubis/src/call_window.rs:858
 msgid "Share Screen"
 msgstr ""
 
@@ -581,8 +614,8 @@ msgstr ""
 #. oneself, before the caption of what one said in a call's live transcription.
 #. what a screen reader says first for a message: who wrote it (You for one's own) and when.
 #. oneself, among the names of who reacted to a message with an emoji ("You, Bob and Carol").
-#: linux/vox-nubis/src/call_window.rs:850
-#: linux/vox-nubis/src/call_window.rs:1935
+#: linux/vox-nubis/src/call_window.rs:889
+#: linux/vox-nubis/src/call_window.rs:1990
 #: linux/vox-nubis/src/message.rs:1048
 #: shared/vox-core/src/labels.rs:63
 #: shared/vox-core/src/reactions.rs:59
@@ -590,195 +623,188 @@ msgid "You"
 msgstr ""
 
 #. the button that sends an emoji as a reaction in a call.
-#: linux/vox-nubis/src/call_window.rs:857
+#: linux/vox-nubis/src/call_window.rs:896
 msgid "React"
 msgstr ""
 
 #. the tooltip of the button beside Mute that chooses the microphone and the speakers.
-#: linux/vox-nubis/src/call_window.rs:894
+#: linux/vox-nubis/src/call_window.rs:933
 msgid "Microphone and Speakers"
 msgstr ""
 
-#: linux/vox-nubis/src/call_window.rs:895
-#: linux/vox-nubis/src/call_window.rs:1354
-#: linux/vox-nubis/src/prejoin.rs:129
-#: shared/vox-core/src/settings_rows.rs:419
-msgid "Camera"
-msgstr ""
-
 #. in the menu beside Leave Call, for moderators.
-#: linux/vox-nubis/src/call_window.rs:900
+#: linux/vox-nubis/src/call_window.rs:939
 #: shared/vox-core/src/palette/commands.rs:193
 msgid "End Call for Everyone…"
 msgstr ""
 
-#: linux/vox-nubis/src/call_window.rs:901
+#: linux/vox-nubis/src/call_window.rs:940
 msgid "More Ways to Leave"
 msgstr ""
 
-#: linux/vox-nubis/src/call_window.rs:941
+#: linux/vox-nubis/src/call_window.rs:980
 msgid "Nobody Shown"
 msgstr ""
 
-#: linux/vox-nubis/src/call_window.rs:941
+#: linux/vox-nubis/src/call_window.rs:980
 msgid "Participants without video are hidden"
 msgstr ""
 
-#: linux/vox-nubis/src/call_window.rs:946
+#: linux/vox-nubis/src/call_window.rs:985
 msgid "Waiting for others to join"
 msgstr ""
 
 #. where the row of participants' tiles goes while a shared screen fills the call.
-#: linux/vox-nubis/src/call_window.rs:986
+#: linux/vox-nubis/src/call_window.rs:1025
 #: linux/vox-nubis/src/preferences.rs:597
 msgid "At the Side"
 msgstr ""
 
 #. where the row of participants' tiles goes while a shared screen fills the call.
-#: linux/vox-nubis/src/call_window.rs:986
+#: linux/vox-nubis/src/call_window.rs:1025
 #: linux/vox-nubis/src/preferences.rs:597
 msgid "Below"
 msgstr ""
 
 #. a choice in Preferences: where the row of participants' tiles goes while a shared screen fills the call.
-#: linux/vox-nubis/src/call_window.rs:989
+#: linux/vox-nubis/src/call_window.rs:1028
 #: shared/vox-core/src/settings_rows.rs:432
 msgid "People Strip"
 msgstr ""
 
-#: linux/vox-nubis/src/call_window.rs:991
+#: linux/vox-nubis/src/call_window.rs:1030
 msgid "Hide Participants Without Video"
 msgstr ""
 
-#: linux/vox-nubis/src/call_window.rs:992
-#: linux/vox-nubis/src/call_window.rs:2300
+#: linux/vox-nubis/src/call_window.rs:1031
+#: linux/vox-nubis/src/call_window.rs:2355
 msgid "Hide My Video"
 msgstr ""
 
 #. a call's two layouts: every tile in a grid, or the one who speaks large; L switches.
-#: linux/vox-nubis/src/call_window.rs:999
+#: linux/vox-nubis/src/call_window.rs:1038
 msgid "Grid (L)"
 msgstr ""
 
 #. a call's two layouts: every tile in a grid, or the one who speaks large; L switches.
-#: linux/vox-nubis/src/call_window.rs:999
+#: linux/vox-nubis/src/call_window.rs:1038
 msgid "Speaker View (L)"
 msgstr ""
 
 #. the first choice of a microphone, speakers or camera: whichever the system uses.
-#: linux/vox-nubis/src/call_window.rs:1342
+#: linux/vox-nubis/src/call_window.rs:1381
 #: linux/vox-nubis/src/preferences.rs:563
-#: linux/vox-nubis/src/prejoin.rs:244
+#: linux/vox-nubis/src/prejoin.rs:251
 msgid "System Default"
 msgstr ""
 
-#: linux/vox-nubis/src/call_window.rs:1351
-#: linux/vox-nubis/src/prejoin.rs:127
+#: linux/vox-nubis/src/call_window.rs:1390
+#: linux/vox-nubis/src/prejoin.rs:133
 #: shared/vox-core/src/settings_rows.rs:397
 msgid "Microphone"
 msgstr ""
 
-#: linux/vox-nubis/src/call_window.rs:1352
-#: linux/vox-nubis/src/prejoin.rs:128
+#: linux/vox-nubis/src/call_window.rs:1391
+#: linux/vox-nubis/src/prejoin.rs:134
 #: shared/vox-core/src/settings_rows.rs:408
 msgid "Speakers"
 msgstr ""
 
 #. asked before ending a call for everyone, which may be asked from Go To. {name} is the conversation's.
-#: linux/vox-nubis/src/call_window.rs:1364
+#: linux/vox-nubis/src/call_window.rs:1403
 msgid "End the Call in “{name}” for Everyone?"
 msgstr ""
 
-#: linux/vox-nubis/src/call_window.rs:1365
+#: linux/vox-nubis/src/call_window.rs:1404
 msgid "Everyone is disconnected and the call ends."
 msgstr ""
 
-#: linux/vox-nubis/src/call_window.rs:1366
+#: linux/vox-nubis/src/call_window.rs:1405
 msgid "End Call"
 msgstr ""
 
 #. in a call's window when the microphone or the speakers could not start: {error} is the system's reason.
-#: linux/vox-nubis/src/call_window.rs:1420
+#: linux/vox-nubis/src/call_window.rs:1459
 msgid "No microphone: {error}"
 msgstr ""
 
-#: linux/vox-nubis/src/call_window.rs:1427
+#: linux/vox-nubis/src/call_window.rs:1466
 msgid "No speakers: {error}"
 msgstr ""
 
 #. in a call's window when sharing the screen failed: {error} is the reason.
-#: linux/vox-nubis/src/call_window.rs:1621
-#: linux/vox-nubis/src/call_window.rs:1630
+#: linux/vox-nubis/src/call_window.rs:1676
+#: linux/vox-nubis/src/call_window.rs:1685
 msgid "Screen sharing: {error}"
 msgstr ""
 
 #. a toast in a call when one speaks while muted.
-#: linux/vox-nubis/src/call_window.rs:1739
+#: linux/vox-nubis/src/call_window.rs:1794
 msgid "You are muted"
 msgstr ""
 
 #. a toast in a call when one speaks while muted.
-#: linux/vox-nubis/src/call_window.rs:1739
-#: linux/vox-nubis/src/prejoin.rs:99
+#: linux/vox-nubis/src/call_window.rs:1794
+#: linux/vox-nubis/src/prejoin.rs:101
 #: shared/vox-core/src/palette/commands.rs:183
 msgid "Unmute"
 msgstr ""
 
-#: linux/vox-nubis/src/call_window.rs:1907
+#: linux/vox-nubis/src/call_window.rs:1962
 msgid "Reconnecting…"
 msgstr ""
 
-#: linux/vox-nubis/src/call_window.rs:1908
+#: linux/vox-nubis/src/call_window.rs:1963
 msgid "Reconnecting"
 msgstr ""
 
 #. a participant whose name is not known yet, in a call.
 #. someone whose name is not known, in the line under the messages (Someone is typing…).
-#: linux/vox-nubis/src/call_window.rs:1969
+#: linux/vox-nubis/src/call_window.rs:2024
 #: shared/vox-core/src/typing.rs:109
 msgid "Someone"
 msgstr ""
 
-#: linux/vox-nubis/src/call_window.rs:1973
+#: linux/vox-nubis/src/call_window.rs:2028
 msgid "A moderator muted you"
 msgstr ""
 
 #. the subtitle of a call's window after the call ended.
-#: linux/vox-nubis/src/call_window.rs:2026
+#: linux/vox-nubis/src/call_window.rs:2081
 msgid "Ended"
 msgstr ""
 
 #. the picture viewer's subtitle: which picture of how many (3 of 12).
-#: linux/vox-nubis/src/call_window.rs:2190
+#: linux/vox-nubis/src/call_window.rs:2245
 #: linux/vox-nubis/src/conversation.rs:3124
 #: linux/vox-nubis/src/viewer.rs:84
 msgid "{position} of {count}"
 msgstr ""
 
 #. items of a tile's menu in a call: the stage is the large place in the middle of the call.
-#: linux/vox-nubis/src/call_window.rs:2297
+#: linux/vox-nubis/src/call_window.rs:2352
 msgid "Back to Layout"
 msgstr ""
 
 #. items of a tile's menu in a call: the stage is the large place in the middle of the call.
-#: linux/vox-nubis/src/call_window.rs:2297
+#: linux/vox-nubis/src/call_window.rs:2352
 msgid "Put on Stage"
 msgstr ""
 
-#: linux/vox-nubis/src/call_window.rs:2302
+#: linux/vox-nubis/src/call_window.rs:2357
 #: shared/vox-core/src/palette/commands.rs:173
 msgid "Open in New Window"
 msgstr ""
 
 #. pinning a tile keeps it on the stage of the call, for oneself alone.
 #. pins the message to the top of its conversation.
-#: linux/vox-nubis/src/call_window.rs:2305
+#: linux/vox-nubis/src/call_window.rs:2360
 #: linux/vox-nubis/src/message.rs:1881
 msgid "Unpin"
 msgstr ""
 
 #. pinning a tile keeps it on the stage of the call, for oneself alone.
-#: linux/vox-nubis/src/call_window.rs:2305
+#: linux/vox-nubis/src/call_window.rs:2360
 msgid "Pin for Me"
 msgstr ""
 
@@ -786,7 +812,7 @@ msgstr ""
 #. what a screen reader says for a reply: {name} wrote the message it answers.
 #. a guest's name where a guest left none.
 #. the name of a guest who gave none.
-#: linux/vox-nubis/src/call_window.rs:2565
+#: linux/vox-nubis/src/call_window.rs:2620
 #: linux/vox-nubis/src/conversation.rs:2885
 #: linux/vox-nubis/src/details.rs:2194
 #: linux/vox-nubis/src/message.rs:1123
@@ -798,17 +824,17 @@ msgid "Guest"
 msgstr ""
 
 #. the name on the tile of a screen someone shares in a call: {name} is theirs.
-#: linux/vox-nubis/src/call_window.rs:2612
-#: linux/vox-nubis/src/call_window.rs:2701
+#: linux/vox-nubis/src/call_window.rs:2667
+#: linux/vox-nubis/src/call_window.rs:2756
 msgid "{name}'s screen"
 msgstr ""
 
-#: linux/vox-nubis/src/call_window.rs:2678
+#: linux/vox-nubis/src/call_window.rs:2733
 msgid "Waiting for Others"
 msgstr ""
 
 #. while the window connects to the server as it starts.
-#: linux/vox-nubis/src/call_window.rs:2678
+#: linux/vox-nubis/src/call_window.rs:2733
 #: linux/vox-nubis/src/window.rs:490
 msgid "Connecting"
 msgstr ""
@@ -1193,7 +1219,7 @@ msgstr ""
 #. the title of the sheet before joining a call, with the microphone, speakers and camera.
 #: linux/vox-nubis/src/conversation.rs:2969
 #: linux/vox-nubis/src/prejoin.rs:59
-#: linux/vox-nubis/src/prejoin.rs:146
+#: linux/vox-nubis/src/prejoin.rs:153
 #: shared/vox-core/src/palette/commands.rs:179
 msgid "Join Call"
 msgstr ""
@@ -2956,22 +2982,22 @@ msgstr ""
 
 #. the tooltip of the microphone's button: Mute turns the microphone off, Unmute on.
 #: linux/vox-nubis/src/prejoin.rs:71
-#: linux/vox-nubis/src/prejoin.rs:99
+#: linux/vox-nubis/src/prejoin.rs:101
 #: shared/vox-core/src/palette/commands.rs:182
 msgid "Mute"
 msgstr ""
 
 #. the tooltip of the bar that shows how loud the microphone hears.
-#: linux/vox-nubis/src/prejoin.rs:116
+#: linux/vox-nubis/src/prejoin.rs:122
 msgid "Microphone Level"
 msgstr ""
 
-#: linux/vox-nubis/src/prejoin.rs:214
+#: linux/vox-nubis/src/prejoin.rs:221
 #: shared/vox-core/src/palette/commands.rs:185
 msgid "Turn Camera Off"
 msgstr ""
 
-#: linux/vox-nubis/src/prejoin.rs:214
+#: linux/vox-nubis/src/prejoin.rs:221
 #: shared/vox-core/src/palette/commands.rs:184
 msgid "Turn Camera On"
 msgstr ""

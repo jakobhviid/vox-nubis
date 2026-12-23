@@ -1126,20 +1126,34 @@ screenshots now. Not checked before the release: the real room's echo check (`do
 Still open:
 - **Found in use, collected for the next release** (the maintainer, 2026-12-23: bugs are collected, then a release
   is cut):
-  - **The camera does not start on the maintainer's desktop (atlas):** an Insta360 Link 2 (USB, UVC), which PipeWire
-    offers twice, as a V4L2 node ("Insta360 Link 2 (V4L2)", the default) and as a libcamera one; an OBS virtual
-    camera (`v4l2loopback`) is there too, outside PipeWire. The cause: the camera offers only MJPEG and H.264 (1280x720
-    to 3840x2160), no raw format, and the camera's pipeline (`media::camera_from`) asks `pipewiresrc` for `video/x-raw`
-    alone, so it fails with "no more input formats" and "not-negotiated" (`gst-launch-1.0 pipewiresrc ! videoconvert
-    ! autovideosink` fails the same way). The fix: take `image/jpeg` too and decode it (`jpegdec`, or the GPU's where
-    the probe finds one), preferring raw where the camera has it. And the app said nothing: a camera that fails to
-    start should say so in the call and in the log.
-  - **A camera named by its path:** the libcamera one shows in the camera menu as
-    `\_SB_.PCI0.GPP7.UP00.DP60.XH00.RHUB.POTA-3.1.4:1.0-2e1a:4c04` (GStreamer's `display_name`, from libcamera's camera
-    id; it comes from GStreamer's own libcamera provider, which starts libcamera again each time the devices are
-    listed), where PipeWire's device has the name "Insta360 Link 2: Insta360 Link". A name that is a path or an id should
-    fall back to the device's `device.description` or `device.product.name`. And the two nodes of one camera should
-    be told apart ("(V4L2)" is PipeWire's own suffix), as the menu's choice is kept by name.
+  - **The camera on the maintainer's desktop (atlas), fixed on `develop`, to confirm there:** an Insta360 Link 2
+    (USB, UVC) that sends MJPEG and H.264 alone (720p to 4K), which the camera's pipeline asked for raw pictures
+    only, so it failed to start ("no more input formats"), and said nothing. The camera is asked by the modes it lists
+    (ARCHITECTURE.md, "Video efficiency", "The camera"), MJPEG decoded by `jpegdec` (`vajpegdec` where the probe finds
+    it working), and a camera that cannot start or stops says so in the call, under the sheet's preview and in the log
+    ("A camera that does not start says so"). Checked in the GNOME VM with a PipeWire camera that offers MJPEG alone
+    (`devices.sh camera mjpeg`): the sheet's preview, the call by default and from both menus, video to a browser
+    peer at 640x360 and 30 a second; the camera unplugged mid-call (its provider stopped: the message within a second,
+    the camera turned off), turned on with none ("No camera found" at once), and plugged back and turned on (video to
+    the peer again).
+    Not checked: a real UVC camera (atlas, after this lands), `vajpegdec` with a real camera (the tests ran it on this
+    host's Arrow Lake), H.264 from a real camera (tested with OpenH264's encoder as the camera), a camera another
+    program holds (reasoned from the errors' "busy"; no way to hold the lab's), and the Flatpak with an MJPEG camera
+    (its GNOME 51 runtime has `jpegdec`; the portal's camera is asked by its caps as outside).
+  - **A camera named by its path, fixed on `develop`, to confirm there:** GStreamer's own libcamera provider listed
+    the Insta360 again as `\_SB_.PCI0.GPP7.UP00.DP60.XH00.RHUB.POTA-3.1.4:1.0-2e1a:4c04`, and started libcamera each
+    time the devices were listed. The cameras are PipeWire's alone where it lists any; a name that is a path or an id
+    gives way to one from the device's properties; cameras of one name are numbered (two lab cameras of one name
+    showed as "lab-mjpeg-camera" and "lab-mjpeg-camera (2)" in the VM, each chosen and sent); an infrared camera is
+    offered only alone. A choice kept by the libcamera id finds nothing and takes the system's default, the same
+    camera there. Not checked on hardware: libcamera's provider (neither the toolbox nor the VM has it), an infrared
+    camera beside a webcam, two identical webcams (unit tests only).
+  - **Open from the camera round:** the OBS virtual camera (`v4l2loopback`) on atlas is not offered: PipeWire lists
+    its device but no source for it (likely as a loopback device has no capture format while nothing feeds it, and
+    PipeWire looks when the device appears; not checked). Offering V4L2 devices PipeWire does not list, opened with
+    `v4l2src` beside PipeWire's, is the maintainer's call (it would bring the loopback back, and with it V4L2's view of
+    every camera PipeWire leaves out). A camera with no caps behind the portal's default is asked raw, then MJPEG, then
+    H.264, opening it up to three times; unseen in the lab, as the portal lists its cameras with their caps.
   - **Videos open in the browser instead of playing** (MP4, MOV, WebM and MKV alike): a file that is not a picture
     opens its link (`util::open_uri`, `message.rs`), which is Nextcloud's web page. "This stuff should just play"
     (the maintainer): a video plays in the app, in a viewer like the picture viewer's, streamed with the account's
@@ -1173,7 +1187,7 @@ Still open:
   Ubuntu 24.04 refused by the launcher as meant). `lab/packaging/aarch64.sh` with it is untried. An existing toolbox
   needs `sudo dnf install nasm` to build the tarball.
 - **A real webcam through PipeWire:** the camera's pixels are taken as square, which gives the lab's PipeWire camera
-  (`1/2147483647`) a picture on Ubuntu 26.04 and Arch. A real webcam is unchecked.
+  (`1/2147483647`) a picture on Ubuntu 26.04 and Arch. A real webcam is unchecked (atlas's, with the MJPEG fix).
 - **The lab's PipeWire camera stalls after the camera is turned off and on in a call:** a dozen or so frames reach
   the peer, then none, with VP8 and VP9 alike; a test picture (`VOX_NUBIS_CAMERA`) does not stall. `pw-top` shows the
   lab camera's node and the app's without a driver, which points at the lab's provider (`devices.sh camera`, a
