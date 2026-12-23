@@ -952,6 +952,18 @@ The tarball needs glibc 2.43 and GNOME 49's libraries (Fedora 44, Ubuntu 26.04, 
 are served by the Flatpak alone: no build against an older base, and no rpm or deb packages.
 
 Still open:
+- **Found in use, collected for the next release** (the maintainer, 2026-12-23: bugs are collected, then a release
+  is cut):
+  - **The camera does not start on the maintainer's desktop (atlas):** an Insta360 Link 2 (USB, UVC), which PipeWire
+    offers twice, as a V4L2 node ("Insta360 Link 2 (V4L2)", the default) and as a libcamera one; an OBS virtual
+    camera (`v4l2loopback`) is there too, outside PipeWire. Where it fails (the portal, the device, or the pipeline)
+    waits for the app's log from a terminal. A guess to check first: the two nodes open the same `/dev/video*`, and
+    one holds it.
+  - **A camera named by its path:** the libcamera node shows in the camera menu as
+    `\_SB_.PCI0.GPP7.UP00.DP60.XH00.RHUB.POTA-3.1.4:1.0-2e1a:4c04` (GStreamer's `display_name`, from libcamera's camera
+    id), where PipeWire's device has the name "Insta360 Link 2: Insta360 Link". A name that is a path or an id should
+    fall back to the device's `device.description` or `device.product.name`. And the two nodes of one camera should
+    be told apart ("(V4L2)" is PipeWire's own suffix), as the menu's choice is kept by name.
 - **The website, a priority before the public release** (the maintainer, 2026-12-23): Vox Nubis's page at
   `jakob.hviid.phd/vox-nubis/`, on the pattern of Verso's (`site/` in Verso's repository: `build.py`, `index.html`,
   `style.css`, the screenshots, `llms.txt`, the social preview; Verso's DESIGN.md, "The website"), served from this
