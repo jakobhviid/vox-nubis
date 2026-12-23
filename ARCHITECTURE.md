@@ -414,11 +414,15 @@ click on an old quote.
 **The outbox, and honest sending** (PRINCIPLES.md, 1 and 2). Every outgoing message gets a random reference id
 (64 hex characters, `vox_core::new_reference_id`), which comes back on its message. Messages go in the order they were
 written, one at a time. A send that fails at the server (too long, read-only, no permission) is marked failed with the
-reason and kept for the person to edit, retry or discard. A send whose outcome is unknown (the connection dropped
-after the request left) is **unconfirmed**: nothing overtakes it, and before it is sent again the newest 100 messages
-are checked for its reference id. If it is there, it was delivered; only if it is not does a text go back in the
-queue. An unconfirmed **file** is never uploaded again by itself: it waits for its echo, as uploading twice is worse
-than waiting. The outbox is serialisable, so an app keeps it through a restart; a message that was sending when the
+reason and kept for the person to edit, retry or discard. A send refused at the connection, before anything reached
+the server (`talk_api::Error::nothing_sent`: reqwest's connect errors, which are the name, the TCP connection and the
+TLS handshake), goes back in the queue as it was, "Waiting to send", and goes by itself once the connection is back.
+A send whose outcome is unknown (the connection dropped after the request left) is **unconfirmed**: nothing overtakes
+it, and before it is sent again the newest 100 messages are checked for its reference id. If it is there, it was
+delivered; only if it is not does a text go back in the queue. A **file** is told by the step it failed at
+(`talk_api::files::AttachFailure`): refused at the connection, it waits its turn as a text does; lost while it went
+up (no message posted), it goes again by itself, three times at most; lost while its message was posted, it is
+unconfirmed and never uploaded again by itself: it waits for its echo, as uploading twice is worse than waiting. The outbox is serialisable, so an app keeps it through a restart; a message that was sending when the
 app stopped comes back unconfirmed.
 
 **Attachments** are Talk's two-step: upload over WebDAV into the account's files, then share into the conversation,

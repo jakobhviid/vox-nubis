@@ -204,7 +204,7 @@ enum Work {
 struct Uploading {
     reference_id: String,
     source: String,
-    upload: std::pin::Pin<Box<dyn std::future::Future<Output = talk_api::Result<()>> + Send>>,
+    upload: std::pin::Pin<Box<dyn std::future::Future<Output = Result<(), talk_api::files::AttachFailure>> + Send>>,
 }
 
 struct Inner {
@@ -485,7 +485,7 @@ impl CommandTask {
             };
             enum Next {
                 Work(Work),
-                Uploaded(talk_api::Result<()>),
+                Uploaded(Result<(), talk_api::files::AttachFailure>),
                 Flush,
                 TypingDue,
             }

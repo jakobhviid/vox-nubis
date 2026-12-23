@@ -100,3 +100,51 @@ async fn the_driver_connects_follows_the_list_and_posts_a_mention() {
     alice.delete_conversation(&conversation.token).await.unwrap();
     // Not signed out here: that would revoke the seeded app password the other contract tests use.
 }
+
+struct Quiet;
+
+impl vox_core::conversation::ConversationPlatform for Quiet {
+    fn event(&self, _event: vox_core::conversation::ConversationEvent) {}
+}
+
+/// The Mac's "Cannot reach the server" just after a send (ROADMAP.md, M3, step 6): the account's driver and an open
+/// conversation's on one client, as the apps run them, sending a message every few seconds, with Client Push and
+/// the list's refreshes around them. The banner never shows.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore]
+async fn sending_does_not_take_the_server_away() {
+    let (sender, mut events) = tokio::sync::mpsc::unbounded_channel();
+    let store = Arc::new(vox_core::account::MemoryCredentials::default());
+    let driver = AccountDriver::new(tokio::runtime::Handle::current(), Arc::new(Events(sender)), store, &vox_core::product::user_agent("contract tests"));
+    let bob = env("NC_BOB_USER");
+    let account = Account { server: format!("{}/", env("NEXTCLOUD_URL").trim_end_matches('/')), login_name: bob.clone(), user_id: bob.clone(), display_name: "Bob".into(), trusted_certificates: Vec::new() };
+    driver.connect(account, credentials("bob"));
+    wait_for(&mut events, 20, |event| matches!(event, AccountEvent::Connected).then_some(())).await;
+    let session = driver.session().unwrap();
+    let token = env("NC_ROOM_GROUP");
+    let folder = std::env::temp_dir().join(format!("vox-driver-contract-{}", vox_core::now_seconds()));
+    let files = vox_core::files::AccountFiles::new(vox_core::files::Paths::under(&folder));
+    let opening = vox_core::conversation::Opening { local_previews: false, shown: true };
+    let conversation = vox_core::conversation::ConversationDriver::open(tokio::runtime::Handle::current(), Arc::new(Quiet), Arc::new(vox_core::session::PathReferences), files, &session, &token, opening);
+    let started = tokio::time::Instant::now();
+    let mut banners = Vec::new();
+    for round in 0..12u64 {
+        conversation.send(vox_core::conversation::Command::SendText { text: format!("Sent in a row, {round}"), reply_to: None });
+        driver.refresh();
+        let until = tokio::time::Instant::now() + Duration::from_secs(3 + round % 4);
+        while let Ok(Some(event)) = tokio::time::timeout_at(until, events.recv()).await {
+            if let AccountEvent::Banner(banner) = event {
+                banners.push((started.elapsed().as_secs(), banner));
+            }
+        }
+    }
+    let until = tokio::time::Instant::now() + Duration::from_secs(40);
+    while let Ok(Some(event)) = tokio::time::timeout_at(until, events.recv()).await {
+        if let AccountEvent::Banner(banner) = event {
+            banners.push((started.elapsed().as_secs(), banner));
+        }
+    }
+    conversation.close();
+    let _ = std::fs::remove_dir_all(&folder);
+    assert!(banners.is_empty(), "the banner showed: {banners:?}");
+}

@@ -145,6 +145,18 @@ impl Error {
         }
     }
 
+    /// Whether nothing of the request reached the server, so sending it again cannot do it twice: the connection
+    /// itself failed (the name did not resolve, the connection was refused or timed out, TLS failed before the
+    /// request went), or the request was never made. A request that failed once it was written (a timeout waiting
+    /// for the answer, a connection reset while it came) may have been done, and is not this.
+    pub fn nothing_sent(&self) -> bool {
+        match self {
+            Error::Network(error) => error.is_connect(),
+            Error::Address(_) | Error::UntrustedCertificate(_) | Error::SignedOut { .. } => true,
+            _ => false,
+        }
+    }
+
     /// Whether trying again later could succeed: the network, a timeout, or the server busy or in maintenance.
     pub fn is_transient(&self) -> bool {
         match self {
@@ -358,5 +370,34 @@ mod tests {
     fn credentials_hide_the_password() {
         let credentials = Credentials { login_name: "alice".into(), app_password: "s3cret".into() };
         assert!(!format!("{credentials:?}").contains("s3cret"));
+    }
+
+    #[tokio::test]
+    async fn a_refused_connection_sent_nothing_and_a_dropped_answer_may_have() {
+        // A port nothing listens on: refused before anything went.
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let refused = format!("http://{}/", listener.local_addr().unwrap());
+        drop(listener);
+        let client = Client::new(&refused, "test").unwrap();
+        let error = client.fetch_own(&client.base().join("status.php").unwrap()).await.unwrap_err();
+        assert!(error.nothing_sent() && error.is_transient(), "{error:?}");
+
+        // A server that reads the request and hangs up without answering: the request reached it.
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let server = tokio::spawn(async move {
+            use tokio::io::AsyncReadExt;
+            let (mut socket, _) = listener.accept().await.unwrap();
+            let mut request = [0u8; 1024];
+            let _ = socket.read(&mut request).await;
+        });
+        let client = Client::new(&format!("http://{address}/"), "test").unwrap();
+        let error = client.fetch_own(&client.base().join("status.php").unwrap()).await.unwrap_err();
+        assert!(!error.nothing_sent() && error.is_transient(), "{error:?}");
+        server.await.unwrap();
+
+        let refused = Error::Status { what: "sending", status: 403, message: None };
+        assert!(!refused.nothing_sent(), "the server answered: it had the request");
+        assert!(Error::SignedOut { what: "sending" }.nothing_sent());
     }
 }

@@ -109,6 +109,24 @@ impl Client {
         R: AsyncRead + Unpin + Send,
         P: FnMut(Transfer) + Send,
     {
+        self.attach_stream_staged(target, name, reader, size, meta, progress).await.map_err(|failure| failure.error)
+    }
+
+    /// [`Client::attach_stream`], saying on failure whether the file was up and its message being posted
+    /// ([`AttachFailure::posting`]): before that, nothing of it is in the conversation, and it can go again.
+    pub async fn attach_stream_staged<R, P>(
+        &self,
+        target: &AttachTarget<'_>,
+        name: &str,
+        reader: R,
+        size: u64,
+        meta: &AttachmentMeta,
+        progress: P,
+    ) -> std::result::Result<Attached, AttachFailure>
+    where
+        R: AsyncRead + Unpin + Send,
+        P: FnMut(Transfer) + Send,
+    {
         if target.conversation_subfolders {
             self.attach_via_draft(target, name, reader, size, meta, progress).await
         } else {
@@ -124,20 +142,20 @@ impl Client {
         size: u64,
         meta: &AttachmentMeta,
         progress: P,
-    ) -> Result<Attached>
+    ) -> std::result::Result<Attached, AttachFailure>
     where
         R: AsyncRead + Unpin + Send,
         P: FnMut(Transfer) + Send,
     {
         let folder = target.folder.trim_matches('/');
-        self.make_folder(target.user_id, folder).await?;
+        self.make_folder(target.user_id, folder).await.map_err(AttachFailure::uploading)?;
         let candidates: Vec<String> = (0..=MAX_NAME_TRIES)
             .map(|number| {
                 let candidate_name = numbered_name(name, number);
                 if folder.is_empty() { candidate_name } else { format!("{folder}/{candidate_name}") }
             })
             .collect();
-        let path = self.upload_to_first_free(target.user_id, &candidates, reader, size, UploadOptions::default(), progress).await?;
+        let path = self.upload_to_first_free(target.user_id, &candidates, reader, size, UploadOptions::default(), progress).await.map_err(AttachFailure::uploading)?;
         let share = ShareToConversation {
             share_type: 10,
             share_with: target.token,
@@ -145,8 +163,8 @@ impl Client {
             reference_id: &meta.reference_id,
             talk_meta_data: meta.talk_meta_data(),
         };
-        let request = self.request(reqwest::Method::POST, "ocs/v2.php/apps/files_sharing/api/v1/shares")?.json(&share);
-        ocs::send::<serde_json::Value>(request, "sharing a file into the conversation").await?;
+        let request = self.request(reqwest::Method::POST, "ocs/v2.php/apps/files_sharing/api/v1/shares").map_err(AttachFailure::uploading)?.json(&share);
+        ocs::send::<serde_json::Value>(request, "sharing a file into the conversation").await.map_err(AttachFailure::posting)?;
         let final_name = path.rsplit('/').next().unwrap_or(&path).to_string();
         Ok(Attached { path, name: final_name })
     }
@@ -174,30 +192,32 @@ impl Client {
         size: u64,
         meta: &AttachmentMeta,
         progress: P,
-    ) -> Result<Attached>
+    ) -> std::result::Result<Attached, AttachFailure>
     where
         R: AsyncRead + Unpin + Send,
         P: FnMut(Transfer) + Send,
     {
         let probe = self
-            .request(reqwest::Method::POST, &format!("{CHAT_BASE}/chat/{}/attachment/folder", target.token))?
+            .request(reqwest::Method::POST, &format!("{CHAT_BASE}/chat/{}/attachment/folder", target.token))
+            .map_err(AttachFailure::uploading)?
             .json(&serde_json::json!({ "fileNames": [name] }));
-        let draft: DraftFolder = ocs::send(probe, "the conversation's upload folder").await?.data;
+        let draft: DraftFolder = ocs::send(probe, "the conversation's upload folder").await.map_err(AttachFailure::uploading)?.data;
         // A temporary name inside the Draft folder, as Talk asks: the reference id is random already.
         let extension = name.rsplit_once('.').map(|(_, extension)| format!(".{extension}")).unwrap_or_default();
         let folder = draft.folder.trim_matches('/');
         let temporary = format!("{folder}/{}{extension}", meta.reference_id);
         let options = UploadOptions { overwrite: true, ..UploadOptions::default() };
-        self.upload_to_first_free(target.user_id, std::slice::from_ref(&temporary), reader, size, options, progress).await?;
+        self.upload_to_first_free(target.user_id, std::slice::from_ref(&temporary), reader, size, options, progress).await.map_err(AttachFailure::uploading)?;
         let post = self
-            .request(reqwest::Method::POST, &format!("{CHAT_BASE}/chat/{}/attachment", target.token))?
+            .request(reqwest::Method::POST, &format!("{CHAT_BASE}/chat/{}/attachment", target.token))
+            .map_err(AttachFailure::uploading)?
             .json(&serde_json::json!({
                 "filePath": temporary,
                 "fileName": name,
                 "referenceId": meta.reference_id,
                 "talkMetaData": meta.talk_meta_data(),
             }));
-        let posted: AttachmentPosted = ocs::send(post, "posting the attachment").await?.data;
+        let posted: AttachmentPosted = ocs::send(post, "posting the attachment").await.map_err(AttachFailure::posting)?.data;
         // `renames` maps the name asked for to the one given, when it had to change.
         let final_name = posted
             .renames
@@ -577,6 +597,25 @@ impl AttachmentMeta {
             thread_title: self.thread_title.as_deref().filter(|title| !title.is_empty()),
         })
         .expect("serialisable")
+    }
+}
+
+/// Why an attachment failed, and at which step.
+#[derive(Debug)]
+pub struct AttachFailure {
+    pub error: Error,
+    /// It failed posting the message, the file being up: the message may be in the conversation, as the request
+    /// may have arrived (unless [`Error::nothing_sent`]). Before this step nothing of it is there to see.
+    pub posting: bool,
+}
+
+impl AttachFailure {
+    fn uploading(error: Error) -> Self {
+        AttachFailure { error, posting: false }
+    }
+
+    fn posting(error: Error) -> Self {
+        AttachFailure { error, posting: true }
     }
 }
 

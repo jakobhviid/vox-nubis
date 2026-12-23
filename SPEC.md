@@ -493,10 +493,10 @@ What every app does with a conversation, as `vox-core` decides it. The apps' own
 
 | State | Means | Leaves it when |
 |---|---|---|
-| Queued | Waiting its turn | It is sent |
+| Queued | Waiting its turn ("Waiting to send"), also after nothing of it reached the server (the connection was refused, the server's name did not resolve, TLS failed before the request), a text or a file alike | It is sent, by itself once the connection is back |
 | Sending | The request is on its way | The server answers, or the connection fails |
-| Unconfirmed | A text: the request may have reached the server (the connection failed, a server error, an answer that could not be read). A file: posted, waiting for its message | A text: its reference id is found among the newest 100 messages (delivered) or not (queued again). A file: its message arrives, or after two minutes it is failed. Either: the person discards it |
-| Failed | The server refused it (a 4xx answer), a file's upload did not finish, or a file was not confirmed, with the reason shown | The person retries or discards it |
+| Unconfirmed | A text: the request may have reached the server (the connection lost after the request went, a server error, an answer that could not be read). A file: posted, or the connection lost while its message was posted, waiting for its message | A text: its reference id is found among the newest 100 messages (delivered) or not (queued again). A file: its message arrives, or after two minutes it is failed. Either: the person discards it |
+| Failed | The server refused it (a 4xx answer), a file could not be read, a file's upload broke off three times in a row, or a file was not confirmed, with the reason shown | The person retries or discards it |
 
 - Messages go one at a time, in the order they were written; an unconfirmed one holds back those after it.
 - A text longer than the server's `chat => max-length` is not sent: it fails with that reason.
