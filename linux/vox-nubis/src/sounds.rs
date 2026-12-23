@@ -1,17 +1,11 @@
 //! Sounds (SPEC.md, "Sounds"): a new message's, and the ring of an incoming call, from the desktop's sound theme
 //! (`vox_linux::sounds`), played through GTK's media files. A ring repeats until the call is answered here, ends,
-//! is answered or declined elsewhere (`Client::ringing`, asked every few seconds), is dismissed, or rings out. A call
-//! rings silently where its sound is off, so that it ends the same way.
+//! is answered or declined elsewhere, is dismissed, or rings out, as the core's account driver says
+//! (`vox_core::ringing`). A call rings silently where its sound is off, so that it ends the same way.
 
-use crate::tasks;
-use gtk::glib;
 use gtk::prelude::*;
 use std::cell::RefCell;
 use std::collections::HashMap;
-use std::time::{Duration, Instant};
-use vox_core::sounds::{RING_CHECK_SECONDS, RING_SECONDS};
-use vox_core::talk_api::ringing::Ringing;
-use vox_core::talk_api::Client;
 
 thread_local! {
     /// Sounds still playing: a media file stops when it is dropped.
@@ -51,11 +45,10 @@ struct Ring {
     stopped: Vec<Box<dyn FnOnce()>>,
 }
 
-/// Rings for the call in a conversation until it should stop; `client` asks the server whether it still should,
-/// where it has `call-notification-state-api`. `missed` is called when the server says the call was missed.
-/// `audible`: the sound plays (the person's choice and status allow it); a silent ring still ends as a sounding one
-/// does, so whatever shows the call goes when it should.
-pub fn ring(token: &str, client: Option<Client>, audible: bool, missed: impl Fn() + 'static) {
+/// Rings for the call in a conversation until it is stopped ([`stop_ringing`]). When it stops is the core's
+/// (`vox_core::ringing`, through the window). `audible`: the sound plays (the person's choice and status allow it); a
+/// silent ring still ends as a sounding one does, so whatever shows the call goes when it should.
+pub fn ring(token: &str, audible: bool) {
     if RINGS.with(|rings| rings.borrow().contains_key(token)) {
         return;
     }
@@ -65,34 +58,6 @@ pub fn ring(token: &str, client: Option<Client>, audible: bool, missed: impl Fn(
         sound.play();
     }
     RINGS.with(|rings| rings.borrow_mut().insert(token.to_string(), Ring { sound, stopped: Vec::new() }));
-    let token = token.to_string();
-    let started = Instant::now();
-    let missed = std::rc::Rc::new(missed);
-    glib::timeout_add_seconds_local(RING_CHECK_SECONDS as u32, move || {
-        if !is_ringing(&token) {
-            return glib::ControlFlow::Break;
-        }
-        if started.elapsed() >= Duration::from_secs(RING_SECONDS) {
-            let _ = stop_ringing(&token);
-            return glib::ControlFlow::Break;
-        }
-        if let Some(client) = client.clone() {
-            let (asked, missed) = (token.clone(), missed.clone());
-            let question = asked.clone();
-            tasks::run(async move { client.ringing(&question).await }, move |answer| match answer {
-                Ok(Ringing::Ring) | Err(_) => {}
-                Ok(Ringing::Missed) => {
-                    if stop_ringing(&asked) {
-                        missed();
-                    }
-                }
-                Ok(Ringing::Stop) => {
-                    let _ = stop_ringing(&asked);
-                }
-            });
-        }
-        glib::ControlFlow::Continue
-    });
 }
 
 /// Whether a conversation's call is ringing, aloud or not.

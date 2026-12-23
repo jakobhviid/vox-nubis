@@ -106,6 +106,18 @@ pub fn follow_timeline(conversation: &Conversation, newest: &Message) -> Option<
     }
 }
 
+/// Whether new messages in a conversation alert, as its notification level allows: always, on mention, or never;
+/// one-to-ones always by default. The top bar icon's unread mark counts those that do.
+pub fn alerts(conversation: &Conversation) -> bool {
+    use talk_api::conversations::ConversationType;
+    match conversation.notification_level {
+        3 => false,
+        2 => conversation.unread_mention,
+        0 if conversation.kind != ConversationType::OneToOne => conversation.unread_mention,
+        _ => true,
+    }
+}
+
 /// Whether an archived conversation needs the person: an unread mention, an unread message in a one-to-one, or a
 /// call on. Plain unread messages in a group do not, so the archive stays calm.
 pub fn needs_attention(conversation: &Conversation) -> bool {
@@ -422,5 +434,21 @@ mod tests {
         let changes = list.apply(fetched(vec![conversation("a", 3, false)], "h2"), None, FULL_REFRESH_EVERY);
         assert_eq!(changes.removed, vec!["b".to_string(), "c".to_string()]);
         assert!(changes.capabilities_changed);
+    }
+
+    #[test]
+    fn new_messages_alert_as_the_level_says() {
+        let with = |kind: i64, level: i64, mention: bool| -> Conversation {
+            serde_json::from_value(serde_json::json!({
+                "id": 1, "token": "t", "type": kind, "displayName": "A", "participantType": 3, "lastActivity": 1,
+                "notificationLevel": level, "unreadMention": mention
+            }))
+            .unwrap()
+        };
+        assert!(alerts(&with(1, 0, false)), "a one-to-one alerts by default");
+        assert!(!alerts(&with(2, 0, false)) && alerts(&with(2, 0, true)), "a group on mention by default");
+        assert!(alerts(&with(2, 1, false)));
+        assert!(!alerts(&with(2, 2, false)) && alerts(&with(2, 2, true)));
+        assert!(!alerts(&with(1, 3, true)));
     }
 }

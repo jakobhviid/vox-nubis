@@ -15,6 +15,7 @@ mod menus;
 mod message;
 mod new_conversation;
 mod people_picker;
+mod platform;
 mod poll_dialog;
 mod prejoin;
 mod preferences;

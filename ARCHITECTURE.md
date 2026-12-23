@@ -38,7 +38,7 @@ the same Rust the Linux window does, so the two behave alike and a fix lands onc
 | Crate | Runs on | Kind | Holds |
 |---|---|---|---|
 | `talk-api` | every platform | lib | The Nextcloud client: sign-in, Talk's OCS endpoints (conversations, chat, participants and the rest, "Chat"), files over WebDAV, Client Push's WebSocket ("Chat"), call signaling (internal) and the High Performance Backend's WebSocket ("Calls") |
-| `vox-core` | every platform | lib | The model the apps share: the account and sign-in flow, the conversation list and its order, the message timeline, drafts and the send queue (PRINCIPLES.md, 1), participants, breakout rooms, pins, threads, polls, notifications, when to fetch them (`updates`), statuses, the product's names and notice (`product`) |
+| `vox-core` | every platform | lib | The model the apps share: the account and sign-in flow, the account while it runs (`driver`, "The account's driver"), the conversation list and its order, the message timeline, drafts and the send queue (PRINCIPLES.md, 1), participants, breakout rooms, pins, threads, polls, notifications, when to fetch them (`updates`), statuses, the product's names and notice (`product`) |
 | `vox-call` | every platform | lib | Calls: the controller, the WebRTC engine (webrtc-rs), the audio pipeline (RNNoise or Google's audio processing module, Opus) and VP8 video ("Calls") |
 | `vox-linux` | Linux | lib | What Linux needs without a toolkit: the keyring, the files kept, media through GStreamer, the video probe, video's encoders and decoders on the GPU and in software, and the top bar icon on D-Bus ("Linux", "Video efficiency") |
 | `vox-nubis` | Linux (GNOME) | bin | The window, GTK 4 and libadwaita over `vox-core` |
@@ -116,6 +116,37 @@ trusted fingerprint per host. What is accepted, and why, is SECURITY.md's "Certi
 - **In a Flatpak** nothing more is needed than the network. The system's roots are then the runtime's, so an
   authority of one's own installed on the host is not among them; trusting the server's certificate by its
   fingerprint works the same inside and out.
+
+### The account's driver
+
+Everything the account does while it runs, apart from how it looks, is the core's `driver::AccountDriver`, so the
+GNOME app and the Mac app run the same logic rather than two copies that drift: connecting and connecting again, the
+conversation list with its refreshes on Client Push's events and timers (`updates`), the notifications to post,
+withdraw and dismiss once read (`notifications`), the calls that ring and when a ring becomes a missed call
+(`ringing`), the status heartbeat (`presence`), this client's call and its leaves the server has not confirmed
+(`calls`), and the changes made here that a list asked for before them must not undo, with the open conversation's
+read marks and newest message (`account_list`). Each rule lives in one of those pure modules, with its tests; the
+driver only runs them.
+
+- **Inputs and events.** The platform gives the driver what only it knows, as calls: the network came or went (GIO's
+  network monitor on Linux, `NWPathMonitor` on the Mac), whether the window is in use (the heartbeat's "online" or
+  "away", and no alert for the conversation open in a window in use), which conversation is open, what the person
+  did (Retry, Mark as Read, a status, answering a ring), and the person's choices about alerts, read as each alert
+  comes (`AccountPlatform::alerting`). The driver does the requests on a tokio runtime the platform gives it, and
+  tells the platform what changed as `AccountEvent`s (connected, the banner, a new list, notifications to post or
+  withdraw, a ring and its end, the account's status), from the runtime's threads; the platform takes each to its
+  own thread and renders from the driver's state. The list is handed out as a snapshot (`Arc`, copied only when it
+  changes while someone holds it), so rendering never holds the driver's lock.
+- **One lock, never held across a request nor while an event is told,** so a platform may call back into the driver
+  from an event, as Swift will through uniffi's foreign traits.
+- **What stays the platform's:** how a notification, a ring, the banner and a status look and sound; the sounds
+  themselves; the network's state; where the credential is kept; the windows. A ring's sound and the notification
+  that shows it are Linux's (`sounds`, `gio::Notification`); when it starts and stops is the driver's.
+- **One driver per account,** made once and kept: signing in connects it, signing out stops its loops (each sign-in
+  has a number, and every loop and late answer of an earlier one ends).
+- **Tested** by the pure modules' unit tests, the driver's own without a server (the banner, connecting to nothing),
+  and `vox-core`'s `driver_contract` against the lab's Nextcloud (connect, the list, the heartbeat, a mention posted
+  through Client Push, opening and reading it).
 
 ### Chat
 

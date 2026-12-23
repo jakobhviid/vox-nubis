@@ -1,0 +1,924 @@
+//! The account while it runs (ARCHITECTURE.md, "The account's driver"): connecting and connecting again, the
+//! conversation list and its refreshes on Client Push's events and timers, the notifications to post and withdraw,
+//! the calls that ring, the status heartbeat, this client's call and its leaves not yet confirmed, and what was done
+//! here that a later list must not undo. Every platform's app runs on it, so they behave alike.
+//!
+//! **The shape.** [`AccountDriver`] takes inputs (the platform's: the network came or went, the window is in use, a
+//! conversation opened; the person's: Retry, Mark as Read, a status), does the requests on a tokio runtime the
+//! platform gives it, and tells the platform what changed through [`AccountPlatform::event`], from the runtime's
+//! threads: the platform takes each event to its own thread and renders from the driver's state
+//! ([`AccountDriver::list`], [`AccountDriver::session`]). The rules are the pure parts': [`crate::account_list`],
+//! [`crate::connection`], [`crate::updates`], [`crate::notifications`], [`crate::ringing`], [`crate::presence`] and
+//! [`crate::calls`].
+//!
+//! **What stays the platform's** (ARCHITECTURE.md, "Native first on the Mac"): how a notification, a ring, a banner
+//! and a status look and sound; the network's state (GIO's monitor, `NWPathMonitor`); whether the window is in use;
+//! the person's choices about alerts ([`AccountPlatform::alerting`]); where the credential is kept.
+//!
+//! The driver holds its state behind one lock, never held across a request nor while an event is told, so a platform
+//! may call back into it from [`AccountPlatform::event`].
+
+use crate::account::Account;
+use crate::account_list::{AccountList, ReadMark};
+use crate::calls::{CallControls, Generation, LeaveFailure};
+use crate::connection::{Banner, Connection};
+use crate::conversations::ConversationList;
+use crate::notifications::{posting, Alerting, Inbox, Posting};
+use crate::presence::Heartbeat;
+use crate::ringing::{Missed, RingChange, Ringer};
+use crate::sounds::RING_CHECK_SECONDS;
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::{Duration, Instant};
+use talk_api::capabilities::{Capabilities, TalkCapabilities};
+use talk_api::chat::Message;
+use talk_api::conversations::Conversation;
+use talk_api::user_status::StatusType;
+use talk_api::{Client, Credentials, PresentedCertificate, TrustedCertificate};
+use tokio::runtime::Handle;
+use tokio::sync::watch;
+
+/// A signed-in account, ready to use.
+#[derive(Clone)]
+pub struct Session {
+    pub account: Account,
+    pub client: Client,
+    pub capabilities: Capabilities,
+}
+
+impl Session {
+    pub fn talk(&self) -> TalkCapabilities {
+        self.capabilities.talk.clone().expect("checked at sign-in")
+    }
+}
+
+/// What the driver tells the platform.
+#[derive(Clone, Debug)]
+pub enum AccountEvent {
+    /// Connected: [`AccountDriver::session`] has the session. The list and the notifications follow.
+    Connected,
+    /// Connecting failed; the banner says why, and it is tried again by itself.
+    ConnectFailed,
+    /// Connecting stopped at a certificate the system does not trust: ask the person, and
+    /// [`AccountDriver::trust_certificate`] if they trust it. Not tried again until then.
+    UntrustedCertificate(Box<PresentedCertificate>),
+    /// The list's request was refused at a certificate while signed in (it changed since it was trusted).
+    ListCertificateUntrusted(Box<PresentedCertificate>),
+    /// The push server's certificate is not trusted: ask, and [`AccountDriver::connect_push_again`] once trusted.
+    PushCertificateUntrusted(Box<PresentedCertificate>),
+    /// The connection's banner changed: what it says, or `None` to hide it.
+    Banner(Option<Banner>),
+    /// The list changed. `removed`: conversations gone; `call_over`: this client's call, over as the list says.
+    ListUpdated { removed: Vec<String>, call_over: Option<Generation> },
+    /// The server no longer accepts the app password: everything stopped, and the account needs signing in again.
+    SignedOutByServer,
+    /// Notifications to post, and whether the message sound plays.
+    Post(Posting),
+    /// Notifications to take off the desktop, by the server's ids.
+    Withdraw(Vec<i64>),
+    /// A call rings in this conversation; `audible`: its sound plays (the person's choice and status allow it).
+    Ring { conversation: Box<Conversation>, audible: bool },
+    /// The call in this conversation is over: its announcement goes.
+    CallOver { token: String },
+    /// A ring stopped by itself; with `missed`, show a missed call.
+    RingStopped { token: String, missed: Option<Missed> },
+    /// The account's status, as the server has it now.
+    OwnStatus { status: Option<StatusType>, message: Option<String> },
+    /// A leave told again at a refresh was answered; `notice`: what to tell the person, once.
+    LeaveAnswered { generation: Generation, notice: Option<&'static str> },
+}
+
+/// What only the platform knows, and where the driver's events go.
+pub trait AccountPlatform: Send + Sync + 'static {
+    /// Something changed. Called on the driver's runtime: take it to the platform's own thread.
+    fn event(&self, event: AccountEvent);
+    /// What the person chose about alerts, read as a notification or a call comes.
+    fn alerting(&self) -> Alerting;
+}
+
+/// How long telling the server that this client left a call may take before it counts as unconfirmed.
+pub const LEAVE_DEADLINE: Duration = Duration::from_secs(8);
+
+/// A leave's answer: confirmed, or why not. The server no longer knowing the session (404) is as good as confirmed:
+/// it does not count this client in the call.
+pub fn leave_outcome(answer: Result<talk_api::Result<()>, tokio::time::error::Elapsed>) -> Result<(), LeaveFailure> {
+    match answer {
+        Ok(Ok(())) => Ok(()),
+        Ok(Err(error)) if error.status() == Some(404) => Ok(()),
+        Ok(Err(error)) => Err(LeaveFailure::of(&error)),
+        Err(_) => Err(LeaveFailure::NoAnswer),
+    }
+}
+
+/// What reading a conversation changed ([`AccountDriver::read`]).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Read {
+    /// The conversation's row changed.
+    pub row_changed: bool,
+    /// Notifications to take off the desktop: dismissed on the server too.
+    pub withdraw: Vec<i64>,
+}
+
+struct State {
+    session: Option<Session>,
+    /// What connecting tries, kept for trying again.
+    pending: Option<(Account, Credentials)>,
+    list: AccountList,
+    inbox: Inbox,
+    fetching_notifications: bool,
+    notifications_again: bool,
+    ringer: Ringer,
+    calls: CallControls,
+    /// The call sessions of leaves the server has not confirmed, by generation, to tell it again.
+    leaves: HashMap<Generation, Client>,
+    connection: Connection,
+    heartbeat: Heartbeat,
+    in_use: bool,
+    /// Client Push's network input, while signed in.
+    network: Option<crate::updates::Network>,
+    own_status: Option<StatusType>,
+    /// Statuses and capabilities asked for so far: only the latest answer is kept, so one fetched before a change
+    /// does not put the old one back.
+    status_asked: u64,
+    capabilities_asked: u64,
+}
+
+struct Inner {
+    runtime: Handle,
+    platform: Arc<dyn AccountPlatform>,
+    user_agent: String,
+    state: Mutex<State>,
+    /// Each sign-in's number: its loops and late answers end when it changes.
+    signin: watch::Sender<u64>,
+}
+
+/// The account while it runs. Cheap to clone: every clone is the same driver.
+#[derive(Clone)]
+pub struct AccountDriver {
+    inner: Arc<Inner>,
+}
+
+impl AccountDriver {
+    /// A driver for one account, not yet connected, doing its work on `runtime` and telling `platform`.
+    pub fn new(runtime: Handle, platform: Arc<dyn AccountPlatform>, user_agent: &str) -> Self {
+        let state = State {
+            session: None,
+            pending: None,
+            list: AccountList::default(),
+            inbox: Inbox::default(),
+            fetching_notifications: false,
+            notifications_again: false,
+            ringer: Ringer::default(),
+            calls: CallControls::default(),
+            leaves: HashMap::new(),
+            connection: Connection::default(),
+            heartbeat: Heartbeat::new(Instant::now()),
+            in_use: false,
+            network: None,
+            own_status: None,
+            status_asked: 0,
+            capabilities_asked: 0,
+        };
+        let inner = Inner { runtime, platform, user_agent: user_agent.to_string(), state: Mutex::new(state), signin: watch::channel(0).0 };
+        Self { inner: Arc::new(inner) }
+    }
+
+    fn state(&self) -> MutexGuard<'_, State> {
+        self.inner.state.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn tell(&self, events: Vec<AccountEvent>) {
+        for event in events {
+            self.inner.platform.event(event);
+        }
+    }
+
+    fn spawn(&self, work: impl std::future::Future<Output = ()> + Send + 'static) {
+        self.inner.runtime.spawn(work);
+    }
+
+    fn signin(&self) -> u64 {
+        *self.inner.signin.borrow()
+    }
+
+    /// The signed-in session, while there is one.
+    pub fn session(&self) -> Option<Session> {
+        self.state().session.clone()
+    }
+
+    /// The conversation list as it is now: a snapshot later changes leave alone.
+    pub fn list(&self) -> Arc<ConversationList> {
+        self.state().list.list()
+    }
+
+    pub fn conversation(&self, token: &str) -> Option<Conversation> {
+        self.state().list.get(token).cloned()
+    }
+
+    /// The account's status as last fetched.
+    pub fn own_status(&self) -> Option<StatusType> {
+        self.state().own_status
+    }
+
+    /// What the connection's banner says now.
+    pub fn banner(&self) -> Option<Banner> {
+        self.state().connection.banner()
+    }
+
+    // Connecting.
+
+    /// Connects with the account's credential: the session, then the list, the notifications, Client Push and the
+    /// heartbeat. Failing, the banner says why and it is tried again (`connection`'s rules).
+    pub fn connect(&self, account: Account, credentials: Credentials) {
+        self.state().pending = Some((account.clone(), credentials.clone()));
+        let driver = self.clone();
+        self.spawn(async move {
+            let user_agent = driver.inner.user_agent.clone();
+            let result = async {
+                let client = account.client(credentials, &user_agent)?;
+                let capabilities = client.capabilities().await?;
+                Ok::<_, talk_api::Error>(Session { account, client, capabilities })
+            }
+            .await;
+            driver.connected(result);
+        });
+    }
+
+    fn connected(&self, result: talk_api::Result<Session>) {
+        let mut events = Vec::new();
+        match result {
+            Ok(session) => {
+                {
+                    let mut state = self.state();
+                    state.session = Some(session.clone());
+                    state.list.signed_in();
+                    state.fetching_notifications = false;
+                    state.notifications_again = false;
+                    state.connection.connected();
+                    state.heartbeat = Heartbeat::new(Instant::now());
+                }
+                self.inner.signin.send_modify(|signin| *signin += 1);
+                self.tell(vec![AccountEvent::Connected]);
+                self.refresh();
+                self.fetch_notifications();
+                self.follow_updates(&session);
+                self.keep_status_alive();
+                return;
+            }
+            Err(talk_api::Error::UntrustedCertificate(certificate)) => events.push(AccountEvent::UntrustedCertificate(certificate)),
+            Err(error) => {
+                let mut state = self.state();
+                if state.connection.failed(&error) {
+                    events.push(AccountEvent::Banner(state.connection.banner()));
+                }
+                events.push(AccountEvent::ConnectFailed);
+                let (attempt, wait) = state.connection.connect_failed();
+                let driver = self.clone();
+                self.spawn(async move {
+                    tokio::time::sleep(wait).await;
+                    let again = {
+                        let mut state = driver.state();
+                        if state.session.is_none() && state.connection.wait_over(attempt) { state.pending.clone() } else { None }
+                    };
+                    if let Some((account, credentials)) = again {
+                        driver.connect(account, credentials);
+                    }
+                });
+            }
+        }
+        self.tell(events);
+    }
+
+    /// The person trusted the certificate connecting stopped at: the account keeps it, and connecting goes on. The
+    /// account as it is now, for the platform to keep.
+    pub fn trust_certificate(&self, certificate: TrustedCertificate) -> Option<Account> {
+        let (account, credentials) = {
+            let mut state = self.state();
+            let (account, _) = state.pending.as_mut()?;
+            account.trust_certificate(certificate);
+            state.pending.clone()?
+        };
+        self.connect(account.clone(), credentials);
+        Some(account)
+    }
+
+    /// The network came or went (the platform's monitor). The banner says so at once; Client Push and the timers
+    /// follow; coming back connects at once where connecting had failed.
+    pub fn network_changed(&self, available: bool) {
+        let (events, again) = {
+            let mut state = self.state();
+            if let Some(network) = &state.network {
+                network.set_online(available);
+            }
+            if !state.connection.network_changed(available) {
+                return;
+            }
+            let banner = state.connection.banner();
+            let again = (available && state.session.is_none() && state.connection.has_trouble()).then(|| state.pending.clone()).flatten();
+            if again.is_some() {
+                state.connection.try_now();
+            }
+            (vec![AccountEvent::Banner(banner)], again)
+        };
+        self.tell(events);
+        if let Some((account, credentials)) = again {
+            self.connect(account, credentials);
+        }
+    }
+
+    /// Retry, on the banner: the list and the notifications at once, or connecting again.
+    pub fn retry(&self) {
+        let again = {
+            let mut state = self.state();
+            if state.session.is_some() {
+                None
+            } else {
+                let pending = state.pending.clone();
+                if pending.is_some() {
+                    state.connection.try_now();
+                }
+                Some(pending)
+            }
+        };
+        match again {
+            None => {
+                self.refresh();
+                self.fetch_notifications();
+            }
+            Some(Some((account, credentials))) => self.connect(account, credentials),
+            Some(None) => {}
+        }
+    }
+
+    /// The push server's certificate was trusted: Client Push connects at once.
+    pub fn connect_push_again(&self) {
+        if let Some(network) = &self.state().network {
+            network.connect_again();
+        }
+    }
+
+    /// Signs out here: everything stops, and what the account had goes. The session, for the platform to revoke its
+    /// app password and forget its credential.
+    pub fn sign_out(&self) -> Option<Session> {
+        let session = {
+            let mut state = self.state();
+            state.pending = None;
+            state.network = None;
+            state.list = AccountList::default();
+            state.inbox = Inbox::default();
+            state.session.take()
+        };
+        self.inner.signin.send_modify(|signin| *signin += 1);
+        session
+    }
+
+    /// The server no longer accepts the app password (a 401, here or in a request the platform made): everything
+    /// stops, and [`AccountEvent::SignedOutByServer`] says so, once, rather than retrying into Nextcloud's
+    /// brute-force throttle.
+    pub fn signed_out_by_server(&self) {
+        let banner = {
+            let mut state = self.state();
+            if state.session.take().is_none() {
+                return;
+            }
+            state.pending = None;
+            state.network = None;
+            state.inbox = Inbox::default();
+            state.connection.answered().then(|| state.connection.banner())
+        };
+        self.inner.signin.send_modify(|signin| *signin += 1);
+        let mut events = vec![AccountEvent::SignedOutByServer];
+        if let Some(banner) = banner {
+            events.insert(0, AccountEvent::Banner(banner));
+        }
+        self.tell(events);
+    }
+
+    /// Whether the sign-in `signin` is still the current one.
+    fn current(&self, signin: u64) -> bool {
+        self.signin() == signin
+    }
+
+    /// Waits until the sign-in `signin` ends.
+    fn ended(&self, signin: u64) -> impl std::future::Future<Output = ()> + Send + 'static {
+        let mut receiver = self.inner.signin.subscribe();
+        async move {
+            while *receiver.borrow_and_update() == signin {
+                if receiver.changed().await.is_err() {
+                    return;
+                }
+            }
+        }
+    }
+
+    // The list.
+
+    /// Fetches the conversation list (incrementally, with a full list now and then): [`AccountEvent::ListUpdated`]
+    /// once it is in. One at a time; asked for meanwhile, another follows.
+    pub fn refresh(&self) {
+        let (request, number, client) = {
+            let mut state = self.state();
+            let Some(client) = state.session.as_ref().map(|session| session.client.clone()) else { return };
+            let Some(request) = state.list.request(crate::now_seconds()) else { return };
+            (request, state.calls.list_requested(), client)
+        };
+        let (driver, signin) = (self.clone(), self.signin());
+        self.spawn(async move {
+            let result = client.conversations(request.since).await;
+            if !driver.current(signin) {
+                return;
+            }
+            let again = driver.state().list.back();
+            driver.list_answered(request, number, result);
+            if again {
+                driver.refresh();
+            }
+        });
+    }
+
+    /// Fetches the whole list, so a conversation left or deleted goes from it.
+    pub fn refresh_fully(&self) {
+        self.state().list.force_full_refresh();
+        self.refresh();
+    }
+
+    fn list_answered(&self, request: crate::account_list::Request, number: u64, result: talk_api::Result<talk_api::conversations::ConversationList>) {
+        let fetched = match result {
+            Ok(fetched) => fetched,
+            Err(error) if error.status() == Some(401) => return self.signed_out_by_server(),
+            Err(talk_api::Error::UntrustedCertificate(certificate)) => return self.tell(vec![AccountEvent::ListCertificateUntrusted(certificate)]),
+            Err(error) => {
+                let banner = {
+                    let mut state = self.state();
+                    state.connection.failed(&error).then(|| state.connection.banner())
+                };
+                if let Some(banner) = banner {
+                    self.tell(vec![AccountEvent::Banner(banner)]);
+                }
+                return;
+            }
+        };
+        let alerting = self.inner.platform.alerting();
+        let mut events = Vec::new();
+        let (capabilities_changed, rings, retries) = {
+            let mut state = self.state();
+            if state.connection.answered() {
+                events.push(AccountEvent::Banner(state.connection.banner()));
+            }
+            let changes = state.list.answered(request, fetched);
+            let list = state.list.list();
+            // The rings, read off the list.
+            let calling = state.calls.current().filter(|(_, _, phase)| phase.is_active()).map(|(token, _, _)| token.to_string());
+            let ring_changes = state.ringer.list(list.all(), calling.as_deref(), Instant::now(), crate::now_seconds());
+            let audible = alerting.call_sound.plays(state.own_status);
+            let mut rings = Vec::new();
+            for change in ring_changes {
+                events.push(match change {
+                    RingChange::Ring { conversation } => {
+                        rings.push(conversation.token.clone());
+                        AccountEvent::Ring { conversation, audible }
+                    }
+                    RingChange::Over { token } => AccountEvent::CallOver { token },
+                    RingChange::Stopped { token, missed } => AccountEvent::RingStopped { token, missed },
+                });
+            }
+            // Unconfirmed leaves told again where the call is still on, forgotten where it is over.
+            let has_call = |token: &str| list.get(token).map(|conversation| conversation.has_call);
+            let outcome = state.calls.reconcile(has_call);
+            for generation in &outcome.settled {
+                state.leaves.remove(generation);
+            }
+            let pending: HashMap<Generation, String> = state.calls.pending_leaves().into_iter().map(|(generation, token)| (generation, token.to_string())).collect();
+            let retries: Vec<(Generation, String, Client)> = outcome
+                .retry
+                .into_iter()
+                .filter_map(|generation| Some((generation, pending.get(&generation)?.clone(), state.leaves.get(&generation)?.clone())))
+                .collect();
+            let call_over = state.calls.list_answered(number, has_call);
+            events.push(AccountEvent::ListUpdated { removed: changes.removed, call_over });
+            (changes.capabilities_changed, rings, retries)
+        };
+        if capabilities_changed {
+            self.refresh_capabilities();
+        }
+        for token in rings {
+            self.watch_ring(token);
+        }
+        for (generation, token, client) in retries {
+            let driver = self.clone();
+            self.spawn(async move {
+                let outcome = AccountDriver::leave_call(&client, &token).await;
+                if outcome.is_ok() {
+                    let _ = tokio::time::timeout(LEAVE_DEADLINE, client.leave_conversation(&token)).await;
+                }
+                let notice = driver.leave_answered(generation, outcome);
+                driver.tell(vec![AccountEvent::LeaveAnswered { generation, notice }]);
+            });
+        }
+        self.refresh_own_status();
+        self.tell(events);
+    }
+
+    /// A conversation as a change made here left it (the server's answer, or what was asked, shown at once): into
+    /// the list, held against lists asked for before it.
+    pub fn hold_change(&self, conversation: Conversation) {
+        self.state().list.hold_change(conversation);
+    }
+
+    /// A conversation the account is no longer in, left or deleted here: out of the list, and kept out.
+    pub fn gone(&self, token: &str) {
+        self.state().list.gone(token);
+    }
+
+    /// The conversation open in the app (`None`: none is). Opening one reads it: the notifications about it to take
+    /// off the desktop at once (the server's go as it is marked read, [`AccountDriver::read`]).
+    pub fn set_open(&self, token: Option<&str>) -> Vec<i64> {
+        let mut state = self.state();
+        state.list.set_open(token);
+        token.map(|token| state.inbox.for_conversation(token)).unwrap_or_default()
+    }
+
+    /// The open conversation was marked read up to `mark`: its row follows at once, and its notifications about what
+    /// was read are dismissed on the server, on every device (history and waiting never mark them read).
+    pub fn read(&self, token: &str, mark: ReadMark) -> Read {
+        let (read, client) = {
+            let mut state = self.state();
+            let row_changed = state.list.read(token, mark);
+            let Some(client) = state.session.as_ref().map(|session| session.client.clone()) else { return Read { row_changed, withdraw: Vec::new() } };
+            let withdraw = state.inbox.read_up_to(token, mark.marker);
+            for id in &withdraw {
+                state.inbox.dismissed(*id);
+            }
+            (Read { row_changed, withdraw }, client)
+        };
+        if !read.withdraw.is_empty() {
+            let ids = read.withdraw.clone();
+            self.spawn(async move {
+                for id in ids {
+                    let _ = client.delete_notification(id).await;
+                }
+            });
+        }
+        read
+    }
+
+    /// The person marked the conversation unread: its count is the server's again.
+    pub fn forget_read_mark(&self, token: &str) {
+        self.state().list.forget_read_mark(token);
+    }
+
+    /// The open conversation's newest message: its row follows it. True when the row changed.
+    pub fn timeline_newest(&self, token: &str, newest: &Message) -> bool {
+        self.state().list.timeline_newest(token, newest)
+    }
+
+    // Notifications.
+
+    /// The window came into use or went out of it: notifications about the conversation open in a window in use do
+    /// not alert, and the heartbeat counts it.
+    pub fn set_in_use(&self, in_use: bool) {
+        let beat = {
+            let mut state = self.state();
+            state.in_use = in_use;
+            state.heartbeat.in_use(in_use, Instant::now()) && state.session.is_some()
+        };
+        if beat {
+            self.beat();
+        }
+    }
+
+    /// Fetches the notifications: new ones are posted, and those gone from the server (read or dismissed on another
+    /// device) are withdrawn. One fetch at a time; asked for meanwhile, another follows.
+    pub fn fetch_notifications(&self) {
+        let (etag, client) = {
+            let mut state = self.state();
+            let Some(client) = state.session.as_ref().map(|session| session.client.clone()) else { return };
+            if state.fetching_notifications {
+                state.notifications_again = true;
+                return;
+            }
+            state.fetching_notifications = true;
+            (state.inbox.etag().map(str::to_string), client)
+        };
+        let (driver, signin) = (self.clone(), self.signin());
+        self.spawn(async move {
+            let result = client.notifications(etag.as_deref()).await;
+            let alerting = driver.inner.platform.alerting();
+            let mut events = Vec::new();
+            let again = {
+                let mut state = driver.state();
+                state.fetching_notifications = false;
+                let again = std::mem::take(&mut state.notifications_again);
+                if !driver.current(signin) {
+                    return;
+                }
+                match result {
+                    Ok(page) => {
+                        // Not about the conversation the person is looking at: open in a window in use.
+                        let looking_at = state.list.open().filter(|_| state.in_use).map(str::to_string);
+                        let changes = state.inbox.apply(page, looking_at.as_deref());
+                        let list = state.list.list();
+                        let posted = posting(&state.inbox, &changes.alert, &list, &alerting, state.own_status);
+                        if !changes.withdraw.is_empty() {
+                            events.push(AccountEvent::Withdraw(changes.withdraw));
+                        }
+                        if !posted.posted.is_empty() {
+                            events.push(AccountEvent::Post(posted));
+                        }
+                    }
+                    Err(error) if error.status() == Some(401) => {
+                        drop(state);
+                        driver.signed_out_by_server();
+                        return;
+                    }
+                    Err(_) => {}
+                }
+                again
+            };
+            driver.tell(events);
+            if again {
+                driver.fetch_notifications();
+            }
+        });
+    }
+
+    /// Follows Client Push and the timers (`updates`) while this sign-in lasts.
+    fn follow_updates(&self, session: &Session) {
+        let mut updates = crate::updates::Updates::new(session.client.clone(), &session.capabilities);
+        let network = updates.network();
+        let signin = self.signin();
+        {
+            let mut state = self.state();
+            network.set_online(!state.connection.network_down());
+            state.network = Some(network);
+        }
+        let mut untrusted = updates.untrusted_certificate();
+        let driver = self.clone();
+        let ended = self.ended(signin);
+        self.spawn(async move {
+            tokio::pin!(ended);
+            loop {
+                tokio::select! {
+                    _ = &mut ended => break,
+                    changed = untrusted.changed() => {
+                        if changed.is_err() {
+                            break;
+                        }
+                        let certificate = untrusted.borrow_and_update().clone();
+                        if let Some(certificate) = certificate {
+                            driver.tell(vec![AccountEvent::PushCertificateUntrusted(Box::new(certificate))]);
+                        }
+                    }
+                    fetch = updates.next() => {
+                        if !driver.current(signin) {
+                            break;
+                        }
+                        if fetch.notifications {
+                            driver.fetch_notifications();
+                        }
+                        if fetch.conversations {
+                            driver.refresh();
+                        }
+                    }
+                }
+            }
+        });
+    }
+
+    // Calls that ring.
+
+    /// While the call in `token` rings: rung out after a while, or stopped as the server says.
+    fn watch_ring(&self, token: String) {
+        let (driver, signin) = (self.clone(), self.signin());
+        self.spawn(async move {
+            loop {
+                tokio::time::sleep(Duration::from_secs(RING_CHECK_SECONDS)).await;
+                let client = {
+                    let mut state = driver.state();
+                    if !driver.current(signin) || !state.ringer.is_ringing(&token) {
+                        return;
+                    }
+                    if let Some(change) = state.ringer.rang_out(&token, Instant::now()) {
+                        drop(state);
+                        driver.tell_ring(change);
+                        return;
+                    }
+                    let session = state.session.as_ref().filter(|session| session.talk().has("call-notification-state-api"));
+                    session.map(|session| session.client.clone())
+                };
+                let Some(client) = client else { continue };
+                let Ok(answer) = client.ringing(&token).await else { continue };
+                let change = driver.state().ringer.server_said(&token, answer);
+                if let Some(change) = change {
+                    driver.tell_ring(change);
+                    return;
+                }
+            }
+        });
+    }
+
+    fn tell_ring(&self, change: RingChange) {
+        if let RingChange::Stopped { token, missed } = change {
+            self.tell(vec![AccountEvent::RingStopped { token, missed }]);
+        }
+    }
+
+    /// The call in `token` was answered, declined or dismissed here: it stops ringing. Whether it rang.
+    pub fn stop_ringing(&self, token: &str) -> bool {
+        self.state().ringer.stop(token)
+    }
+
+    /// The conversations whose calls ring.
+    pub fn ringing(&self) -> Vec<String> {
+        self.state().ringer.ringing()
+    }
+
+    // This client's call.
+
+    /// This client's call, as the controls show it ([`CallControls`]): one at a time, whichever view started it.
+    pub fn calls<Answer>(&self, with: impl FnOnce(&mut CallControls) -> Answer) -> Answer {
+        with(&mut self.state().calls)
+    }
+
+    /// A leave of the call of `generation` in `token` goes to the server over the call's own session (`client`),
+    /// kept until the server confirms, so an unconfirmed leave is told again at the next refresh.
+    pub fn leaving(&self, generation: Generation, token: &str, client: Client, over_hpb: bool) {
+        let mut state = self.state();
+        state.calls.leaving(generation, token, over_hpb);
+        state.leaves.insert(generation, client);
+    }
+
+    /// Tells the server this client left the call in `token` over the call's own session, within [`LEAVE_DEADLINE`]
+    /// ([`AccountDriver::leaving`] first). Give the outcome to [`AccountDriver::leave_answered`].
+    pub async fn leave_call(client: &Client, token: &str) -> Result<(), LeaveFailure> {
+        leave_outcome(tokio::time::timeout(LEAVE_DEADLINE, client.leave_call(token, false)).await)
+    }
+
+    /// A leave was answered: confirmed, or tried again at each refresh while the call is on. What to tell the person,
+    /// at most once per leave. The list follows at once, for the call as the server has it now.
+    pub fn leave_answered(&self, generation: Generation, outcome: Result<(), LeaveFailure>) -> Option<&'static str> {
+        let notice = {
+            let mut state = self.state();
+            match outcome {
+                Ok(()) => {
+                    state.calls.left(generation);
+                    state.leaves.remove(&generation);
+                    None
+                }
+                Err(failure) => state.calls.leave_failed(generation, failure),
+            }
+        };
+        self.refresh();
+        notice
+    }
+
+    // The account's status.
+
+    /// The heartbeat, while this sign-in lasts.
+    fn keep_status_alive(&self) {
+        let (driver, signin) = (self.clone(), self.signin());
+        let ended = self.ended(signin);
+        self.spawn(async move {
+            tokio::pin!(ended);
+            let mut every = tokio::time::interval(crate::presence::EVERY);
+            every.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+            loop {
+                tokio::select! {
+                    _ = &mut ended => break,
+                    _ = every.tick() => driver.beat(),
+                }
+            }
+        });
+    }
+
+    fn beat(&self) {
+        let (active, client) = {
+            let mut state = self.state();
+            let Some(client) = state.session.as_ref().map(|session| session.client.clone()) else { return };
+            (state.heartbeat.beat(Instant::now()), client)
+        };
+        let driver = self.clone();
+        self.spawn(async move {
+            let _ = client.status_heartbeat(active).await;
+            driver.refresh_own_status();
+        });
+    }
+
+    /// Fetches the account's status, set elsewhere too: [`AccountEvent::OwnStatus`].
+    pub fn refresh_own_status(&self) {
+        let (asked, client) = {
+            let mut state = self.state();
+            let Some(client) = state.session.as_ref().map(|session| session.client.clone()) else { return };
+            state.status_asked += 1;
+            (state.status_asked, client)
+        };
+        let driver = self.clone();
+        self.spawn(async move {
+            let Ok(status) = client.own_status().await else { return };
+            let message = status.as_ref().and_then(|status| status.message.clone());
+            let status = status.map(|status| status.status);
+            {
+                let mut state = driver.state();
+                if state.status_asked != asked {
+                    return;
+                }
+                state.own_status = status;
+            }
+            driver.tell(vec![AccountEvent::OwnStatus { status, message }]);
+        });
+    }
+
+    /// Sets the account's status; the status as the server has it then follows ([`AccountEvent::OwnStatus`]), put
+    /// back where it refused.
+    pub async fn set_status(&self, status: StatusType) -> talk_api::Result<()> {
+        let client = {
+            let mut state = self.state();
+            let Some(client) = state.session.as_ref().map(|session| session.client.clone()) else { return Err(talk_api::Error::SignedOut { what: "the status" }) };
+            // A status already on its way was asked for before this change.
+            state.status_asked += 1;
+            client
+        };
+        let result = client.set_status(status).await.map(|_| ());
+        self.refresh_own_status();
+        result
+    }
+
+    /// Fetches the capabilities again (a setting changed); the session has them once in.
+    pub fn refresh_capabilities(&self) {
+        let (asked, client) = {
+            let mut state = self.state();
+            let Some(client) = state.session.as_ref().map(|session| session.client.clone()) else { return };
+            state.capabilities_asked += 1;
+            (state.capabilities_asked, client)
+        };
+        let driver = self.clone();
+        self.spawn(async move {
+            let Ok(capabilities) = client.capabilities().await else { return };
+            let mut state = driver.state();
+            if state.capabilities_asked == asked {
+                if let Some(session) = state.session.as_mut() {
+                    session.capabilities = capabilities;
+                }
+            }
+        });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_leave_the_server_no_longer_knows_is_confirmed() {
+        let status = |status: u16| Ok(Err(talk_api::Error::Status { what: "a test", status, message: None }));
+        assert_eq!(leave_outcome(Ok(Ok(()))), Ok(()));
+        assert_eq!(leave_outcome(status(404)), Ok(()));
+        assert_eq!(leave_outcome(status(500)), Err(LeaveFailure::Refused));
+    }
+
+    struct Recorder(Mutex<Vec<String>>);
+
+    impl AccountPlatform for Recorder {
+        fn event(&self, event: AccountEvent) {
+            self.0.lock().unwrap().push(format!("{event:?}"));
+        }
+        fn alerting(&self) -> Alerting {
+            Alerting::default()
+        }
+    }
+
+    #[tokio::test]
+    async fn without_a_session_the_inputs_wait_and_the_banner_follows_the_network() {
+        let recorder = Arc::new(Recorder(Mutex::new(Vec::new())));
+        let driver = AccountDriver::new(Handle::current(), recorder.clone(), "test");
+        driver.refresh();
+        driver.fetch_notifications();
+        driver.retry();
+        assert!(driver.session().is_none() && driver.list().all().next().is_none());
+        driver.network_changed(false);
+        driver.network_changed(false);
+        assert_eq!(driver.banner(), Some(Banner::Offline));
+        driver.network_changed(true);
+        assert_eq!(*recorder.0.lock().unwrap(), ["Banner(Some(Offline))", "Banner(None)"]);
+        assert!(driver.sign_out().is_none());
+    }
+
+    #[tokio::test]
+    async fn connecting_to_nothing_fails_and_says_so() {
+        let recorder = Arc::new(Recorder(Mutex::new(Vec::new())));
+        let driver = AccountDriver::new(Handle::current(), recorder.clone(), "test");
+        // A port nothing listens on.
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let server = format!("http://{}/", listener.local_addr().unwrap());
+        drop(listener);
+        let account = Account { server, login_name: "alice".into(), user_id: "alice".into(), display_name: "Alice".into(), trusted_certificates: Vec::new() };
+        driver.connect(account, Credentials { login_name: "alice".into(), app_password: "not-a-real-one".into() });
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while recorder.0.lock().unwrap().len() < 2 && Instant::now() < deadline {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        assert_eq!(*recorder.0.lock().unwrap(), ["Banner(Some(Unreachable))", "ConnectFailed"]);
+        assert_eq!(driver.banner(), Some(Banner::Unreachable));
+        driver.sign_out();
+    }
+}

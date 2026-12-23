@@ -26,15 +26,23 @@
 //! - [`user_status`]: statuses as shown: cleared messages dropped, predefined ones filled in, their clear times.
 //! - [`sounds`]: when a message sound or a call's ring plays: always, never, or unless do not disturb.
 //! - [`updates`]: when to fetch the conversation list and the notifications: on Client Push's events, or on a timer.
+//! - [`driver`]: the account while it runs, on all of the above: what every platform's app renders from.
+//! - [`account_list`]: the list as this client keeps it, with what was done here and not yet in a list.
+//! - [`connection`]: the connection's banner, and connecting again after a failed start.
+//! - [`ringing`]: which calls ring, and how a ring ends.
+//! - [`presence`]: the status heartbeat.
 
 pub use talk_api;
 
 pub mod account;
+pub mod account_list;
 pub mod breakout;
 pub mod call_basics;
 pub mod call_layout;
 pub mod calls;
+pub mod connection;
 pub mod conversations;
+pub mod driver;
 pub mod drafts;
 pub mod forward;
 pub mod links;
@@ -44,8 +52,10 @@ pub mod people;
 pub mod pictures;
 pub mod pins;
 pub mod polls;
+pub mod presence;
 pub mod product;
 pub mod reactions;
+pub mod ringing;
 pub mod session;
 pub mod shared_items;
 pub mod sounds;

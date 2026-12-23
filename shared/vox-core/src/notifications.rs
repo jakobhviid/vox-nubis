@@ -15,8 +15,12 @@
 //! - When the person reads a conversation, its notifications are dismissed on the server too
 //!   ([`Inbox::for_conversation`]), as history and waiting never mark them read (ARCHITECTURE.md, "Chat").
 
+use crate::conversations::ConversationList;
+use crate::sounds::SoundChoice;
 use std::collections::{BTreeMap, HashSet};
+use talk_api::conversations::ConversationType;
 use talk_api::notifications::{Notification, NotificationsPage};
+use talk_api::user_status::StatusType;
 
 #[derive(Clone, Debug, Default)]
 pub struct Inbox {
@@ -164,6 +168,72 @@ pub fn alert(notification: &Notification, about: Option<About>) -> Alert {
     }
 }
 
+/// What the person chose about alerts (SPEC.md, "Notifications" and "Sounds"): whether notifications show, and when
+/// a message's sound and a call's ring play.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Alerting {
+    pub show: bool,
+    pub message_sound: SoundChoice,
+    pub call_sound: SoundChoice,
+}
+
+impl Default for Alerting {
+    fn default() -> Self {
+        Self { show: true, message_sound: SoundChoice::default(), call_sound: SoundChoice::default() }
+    }
+}
+
+/// A notification to post, as the platform shows it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Posted {
+    /// The server's id, which withdrawing it uses.
+    pub id: i64,
+    pub alert: Alert,
+    /// The conversation it opens, where it is about one.
+    pub token: Option<String>,
+    /// The conversation's picture version, where the list has the conversation: its picture is the notification's
+    /// icon where the platform has it.
+    pub avatar_version: Option<String>,
+    /// An important conversation's: shown even through do not disturb, as Talk means "important".
+    pub urgent: bool,
+}
+
+/// What a fetch of the notifications shows: the notifications, and whether a message sound plays (once, however
+/// many).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Posting {
+    pub posted: Vec<Posted>,
+    pub sound: bool,
+}
+
+/// The notifications of `ids` to post ([`InboxChanges::alert`]), worded as the list shows a message ([`alert`]), and
+/// whether the sound plays: as the person chose for the account's status, or for an important conversation's unless
+/// the sound is off. Nothing while notifications are off.
+pub fn posting(inbox: &Inbox, ids: &[i64], list: &ConversationList, alerting: &Alerting, status: Option<StatusType>) -> Posting {
+    if ids.is_empty() || !alerting.show {
+        return Posting::default();
+    }
+    let mut posting = Posting::default();
+    let mut important = false;
+    for id in ids {
+        let Some(notification) = inbox.get(*id) else { continue };
+        let target = notification.talk_target();
+        let conversation = target.as_ref().and_then(|target| list.get(&target.token));
+        let about = conversation.map(|conversation| About { name: &conversation.display_name, one_to_one: conversation.kind == ConversationType::OneToOne, sensitive: conversation.is_sensitive });
+        let urgent = conversation.is_some_and(|conversation| conversation.is_important);
+        important |= urgent;
+        posting.posted.push(Posted {
+            id: *id,
+            alert: alert(notification, about),
+            token: target.map(|target| target.token),
+            avatar_version: conversation.map(|conversation| conversation.avatar_version.clone()),
+            urgent,
+        });
+    }
+    posting.sound = alerting.message_sound.plays(status) || (important && alerting.message_sound != SoundChoice::Never);
+    posting
+}
+
 /// What a notification points at: for Talk the conversation and message, otherwise the app's object.
 fn target_key(notification: &Notification) -> String {
     match notification.talk_target() {
@@ -275,5 +345,38 @@ mod tests {
         assert_eq!(changes.withdraw, vec![1]);
         inbox.dismissed(2);
         assert!(inbox.list().is_empty());
+    }
+
+    #[test]
+    fn posting_follows_the_choices_and_an_important_conversation_sounds_through_do_not_disturb() {
+        let mut inbox = Inbox::default();
+        inbox.apply(page(vec![]), None);
+        let mut mention = chat("Bob");
+        mention.object_id = "abc/14".into();
+        mention.should_notify = true;
+        let changes = inbox.apply(page(vec![mention]), None);
+        let mut list = ConversationList::default();
+        let mut conversation: talk_api::conversations::Conversation = serde_json::from_value(serde_json::json!({
+            "id": 1, "token": "abc", "type": 2, "displayName": "Design review", "participantType": 3, "lastActivity": 1,
+            "avatarVersion": "v2"
+        }))
+        .unwrap();
+        list.upsert(conversation.clone());
+        let alerting = Alerting::default();
+        let dnd = Some(StatusType::Dnd);
+        let posting = posting(&inbox, &changes.alert, &list, &alerting, dnd);
+        assert_eq!(posting.posted.len(), 1, "{changes:?}");
+        let posted = &posting.posted[0];
+        assert_eq!((posted.token.as_deref(), posted.avatar_version.as_deref(), posted.urgent), (Some("abc"), Some("v2"), false));
+        assert_eq!(posted.alert.title, "Design review");
+        assert!(!posting.sound, "do not disturb silences it");
+        conversation.is_important = true;
+        list.upsert(conversation);
+        let important = super::posting(&inbox, &changes.alert, &list, &alerting, dnd);
+        assert!(important.sound && important.posted[0].urgent);
+        let never = Alerting { message_sound: SoundChoice::Never, ..alerting };
+        assert!(!super::posting(&inbox, &changes.alert, &list, &never, dnd).sound);
+        let off = Alerting { show: false, ..alerting };
+        assert_eq!(super::posting(&inbox, &changes.alert, &list, &off, None), Posting::default());
     }
 }
