@@ -450,6 +450,7 @@ mod tests {
             sha256: sha256.into(),
             problem: Some("self-signed".into()),
             trusted_before: None,
+            der: Vec::new(),
         }
     }
 

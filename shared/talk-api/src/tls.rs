@@ -45,6 +45,8 @@ pub struct PresentedCertificate {
     pub problem: Option<String>,
     /// The fingerprint trusted for this host before, when that is another: the server's certificate changed.
     pub trusted_before: Option<String>,
+    /// The certificate itself, DER-encoded: for a platform's own viewer (the Mac's `SFCertificatePanel`).
+    pub der: Vec<u8>,
 }
 
 impl PresentedCertificate {
@@ -460,6 +462,7 @@ mod verify {
             sha256,
             problem: None,
             trusted_before: None,
+            der: der.as_ref().to_vec(),
         };
         match x509_parser::parse_x509_certificate(der.as_ref()) {
             Ok((_, certificate)) => {
@@ -627,6 +630,7 @@ mod tests {
             sha256: String::new(),
             problem: None,
             trusted_before: None,
+            der: Vec::new(),
         };
         assert!(common_name_only.is_for_host());
         assert!(common_name_only.is_out_of_date(11) && !common_name_only.is_out_of_date(5));
