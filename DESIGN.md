@@ -385,8 +385,8 @@ Add People page, where a pick is added at once and said in a toast, and no sugge
   window that goes anywhere, as a code editor's palette does. An `AdwDialog` 560 by 480 (a bottom sheet when narrow),
   built once and kept: a search field in a flat header ("Go to a conversation, person or command"), the results
   below in a `GtkListView`. Ctrl+K again or Escape closes it, and the focus goes back where it was.
-  - **Before typing:** the places used most, by frecency, the open conversation left out; on a first run, unread
-    first, then the latest activity. Destructive commands never show here.
+  - **Before typing:** the places used last, most recent first, the open conversation left out; on a first run,
+    unread first, then the latest activity, archived after the rest. No commands here.
   - **Typing** ranks conversations, people and the commands that apply now in one list
     (`vox_core::palette::quickpick`): the name's start or initials, any word's start, two members' names, the
     letters in order; Danish and German letters typed plainly (å as a or aa, ø as o or oe). A leading `>` shows the

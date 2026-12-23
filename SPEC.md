@@ -235,8 +235,9 @@ DESIGN.md, "The GNOME interface", has the look; this is the behaviour.
   account's conversations, the people seen in them, the people the server finds, and the commands that apply now.
   - What it searches is taken as it opens, with the clock: the order holds still while it is open, and the list
     changing behind it applies at the next opening.
-  - Nothing typed: the places most used, by frecency, the open conversation left out (8 rows); with nothing learned,
-    the unread first, then the latest activity. Destructive commands are never listed before typing.
+  - Nothing typed: the places used last, most recent first, the open conversation left out (8 rows); then, and on a
+    first run, the unread first, then the latest activity, archived conversations after the rest. Commands are not
+    listed before typing.
   - Typed: ranked as `vox_core::palette::quickpick` ranks (ARCHITECTURE.md, "The palette's engine"); a leading `>`
     lists the commands alone. A row picked twice or more for the same text, and more often than any other, goes
     first for it from then on.

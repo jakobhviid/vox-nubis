@@ -43,6 +43,8 @@ const SERVER_PAUSE: Duration = Duration::from_millis(250);
 const SERVER_PEOPLE: u32 = 10;
 /// Page Up and Page Down move the selection this many rows.
 const PAGE: i64 = 8;
+/// How long after opening the first row is said: a screen reader announces the window and the entry first.
+const OPENING_PAUSE: Duration = Duration::from_millis(300);
 
 pub struct Palette {
     learned: RefCell<FileStore>,
@@ -156,10 +158,20 @@ impl Palette {
             ui.dialog.present(Some(&window.window));
         }
         ui.last_text.borrow_mut().take();
+        // The first row is said once Orca has followed the focus into the entry: said at once, the focus change
+        // would cut it off.
+        ui.opening.set(true);
         ui.entry.set_text(text);
         ui.entry.grab_focus();
         ui.entry.set_position(-1);
         ui.refresh();
+        let weak = Rc::downgrade(&ui);
+        glib::timeout_add_local_once(OPENING_PAUSE, move || {
+            if let Some(ui) = weak.upgrade() {
+                ui.opening.set(false);
+                ui.selection_moved();
+            }
+        });
     }
 
     /// What Go To searches as it opens: the places (folded again only when the list or the members changed), the
@@ -256,6 +268,8 @@ struct Ui {
     /// The text's number: an answer for an older one is dropped.
     generation: Cell<u64>,
     server_wait: RefCell<Option<glib::SourceId>>,
+    /// Just opened: the selected row is said a moment later (`Palette::open`).
+    opening: Cell<bool>,
 }
 
 /// The row widget's parts, kept on it for binding.
@@ -303,6 +317,7 @@ impl Ui {
             last_text: RefCell::new(None),
             generation: Cell::new(0),
             server_wait: RefCell::new(None),
+            opening: Cell::new(false),
         });
         ui.connect(&factory);
         ui
@@ -559,7 +574,9 @@ impl Ui {
         if let Some(widget) = item.widget.borrow().upgrade() {
             self.entry.update_relation(&[gtk::accessible::Relation::ActiveDescendant(widget.upcast_ref())]);
         }
-        self.entry.announce(&self.spoken(&item.row), gtk::AccessibleAnnouncementPriority::Medium);
+        if !self.opening.get() {
+            self.entry.announce(&self.spoken(&item.row), gtk::AccessibleAnnouncementPriority::Medium);
+        }
     }
 
     fn bind(&self, list_item: &gtk::ListItem) {
@@ -700,7 +717,7 @@ impl Ui {
 }
 
 /// The places in the order a first run shows them, the open conversation left out: the unread first, then the
-/// latest activity; people seen without a one-to-one after them.
+/// latest activity, archived conversations after the rest; people seen without a one-to-one last.
 fn initial_order(opened: &Opened) -> Vec<Candidate> {
     let mut places: Vec<(&Candidate, Option<&Conversation>)> = opened
         .places
@@ -709,7 +726,11 @@ fn initial_order(opened: &Opened) -> Vec<Candidate> {
         .filter(|(_, conversation)| conversation.is_none_or(|conversation| Some(&conversation.token) != opened.open.as_ref()))
         .collect();
     places.sort_by(|(_, left), (_, right)| match (left, right) {
-        (Some(left), Some(right)) => (right.unread_messages > 0).cmp(&(left.unread_messages > 0)).then(right.last_activity.cmp(&left.last_activity)),
+        (Some(left), Some(right)) => left
+            .is_archived
+            .cmp(&right.is_archived)
+            .then((right.unread_messages > 0).cmp(&(left.unread_messages > 0)))
+            .then(right.last_activity.cmp(&left.last_activity)),
         (Some(_), None) => std::cmp::Ordering::Less,
         (None, Some(_)) => std::cmp::Ordering::Greater,
         (None, None) => std::cmp::Ordering::Equal,

@@ -206,22 +206,29 @@ impl Pattern {
         Some(ranges)
     }
 
-    /// The letters typed, in order, from the start of a word; three letters at least. The score favours letters
-    /// that run together.
+    /// The letters typed, in order, from the start of a word; three letters at least. They may be scattered within
+    /// a word, but go on in a later word only at its start: "dsgnrv" finds "Design review", while "jens" does not
+    /// find "Jürgen Größe" (j, en in Jürgen, then the s of Größe's middle). The score favours letters that run
+    /// together.
     fn subsequence(&self, title: &Folded) -> Option<(u32, Vec<Range<usize>>)> {
         if self.compact.len() < 3 {
             return None;
         }
         let chars = title.chars();
+        let starts: Vec<usize> = title.word_starts().collect();
+        // Where the word holding `at` ends: the next word's start, or the title's end.
+        let word_end = |at: usize| starts.iter().copied().find(|start| *start > at).unwrap_or(chars.len());
         let mut best: Option<(u32, Vec<Range<usize>>)> = None;
-        for start in title.word_starts().filter(|start| chars[*start] == self.compact[0]) {
+        for start in starts.iter().copied().filter(|start| chars[*start] == self.compact[0]) {
             let mut ranges: Vec<Range<usize>> = vec![start..start + 1];
             let mut position = start + 1;
             let mut found = true;
             for wanted in &self.compact[1..] {
-                match chars[position..].iter().position(|character| character == wanted) {
-                    Some(offset) => {
-                        let at = position + offset;
+                let end = word_end(position - 1);
+                let in_word = chars[position..end].iter().position(|character| character == wanted).map(|offset| position + offset);
+                let next_word = || starts.iter().copied().find(|start| *start >= end && chars[*start] == *wanted);
+                match in_word.or_else(next_word) {
+                    Some(at) => {
                         match ranges.last_mut() {
                             Some(last) if last.end == at => last.end = at + 1,
                             _ => ranges.push(at..at + 1),
@@ -371,6 +378,10 @@ mod tests {
         assert_eq!(tier("sign", entry("Design review")), Some(Tier::Substring));
         assert_eq!(tier("dsgn", entry("Design review")), Some(Tier::Subsequence));
         assert_eq!(tier("sgn", entry("Design review")), None, "a subsequence starts a word");
+        assert_eq!(tier("dsgnrv", entry("Design review")), Some(Tier::Subsequence), "and goes on at a word's start");
+        assert_eq!(tier("jens", entry("Jürgen Größe")), None, "not in a later word's middle");
+        assert_eq!(tier("karo", entry("Keyboard Shortcuts")), None);
+        assert_eq!(tier("aarhus", entry("Ærø sommerhus")), None);
         assert_eq!(tier("ds", entry("Design review")), None, "and has three letters");
         assert_eq!(tier("desing", entry("Design review")), None, "no typo tolerance");
         assert_eq!(tier("review review", entry("Design review")), None, "each word needs a word of its own");
