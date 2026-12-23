@@ -54,7 +54,7 @@ pub fn show_pictures(view: &Rc<ConversationView>, set: Vec<FileRef>, start: usiz
     let previous = gtk::Button::builder().icon_name("go-previous-symbolic").tooltip_text(tr("Previous Picture")).css_classes(["osd", "circular"]).halign(gtk::Align::Start).valign(gtk::Align::Center).margin_start(12).build();
     let next = gtk::Button::builder().icon_name("go-next-symbolic").tooltip_text(tr("Next Picture")).css_classes(["osd", "circular"]).halign(gtk::Align::End).valign(gtk::Align::Center).margin_end(12).build();
     // Translators: the picture viewer, where a picture could not be loaded (offline, or gone from the server).
-    let missing = adw::StatusPage::builder().icon_name("image-missing-symbolic").title(tr("Cannot Show the Picture")).description(tr("It could not be loaded. Try again later, or save it.")).visible(false).build();
+    let missing = adw::StatusPage::builder().icon_name("image-missing-symbolic").title(tr("Cannot Show the Picture")).description(tr("It could not be loaded. Try again later.")).visible(false).build();
     let overlay = gtk::Overlay::builder().child(&picture).build();
     overlay.add_overlay(&missing);
     overlay.add_overlay(&spinner);
@@ -71,7 +71,10 @@ pub fn show_pictures(view: &Rc<ConversationView>, set: Vec<FileRef>, start: usiz
     let toolbar = adw::ToolbarView::new();
     toolbar.add_top_bar(&header);
     toolbar.set_content(Some(&overlay));
-    let dialog = adw::Dialog::builder().child(&toolbar).content_width((width - 80).max(360)).content_height((height - 80).max(300)).build();
+    // Its own toasts: the window's would show under the dialog.
+    let toasts = adw::ToastOverlay::new();
+    toasts.set_child(Some(&toolbar));
+    let dialog = adw::Dialog::builder().child(&toasts).content_width((width - 80).max(360)).content_height((height - 80).max(300)).build();
 
     let set = Rc::new(set);
     let at = Rc::new(Cell::new(start));
@@ -142,8 +145,8 @@ pub fn show_pictures(view: &Rc<ConversationView>, set: Vec<FileRef>, start: usiz
     });
     dialog.add_controller(keys);
     save.connect_clicked({
-        let (set, at, view) = (set.clone(), at.clone(), view.clone());
-        move |_| save_as(&view, &set[at.get()])
+        let (set, at, view, toasts) = (set.clone(), at.clone(), view.clone(), toasts.downgrade());
+        move |_| save_as_in(&view, &set[at.get()], toasts.upgrade())
     });
     browser.connect_clicked({
         let (set, at) = (set.clone(), at.clone());
@@ -159,6 +162,11 @@ pub fn show_pictures(view: &Rc<ConversationView>, set: Vec<FileRef>, start: usiz
 
 /// Downloads a file to where the person picks, saying when it is saved or why not.
 pub fn save_as(view: &Rc<ConversationView>, file: &FileRef) {
+    save_as_in(view, file, None);
+}
+
+/// [`save_as`], saying it in `toasts` where given (a dialog's own), else in the window.
+fn save_as_in(view: &Rc<ConversationView>, file: &FileRef, toasts: Option<adw::ToastOverlay>) {
     // Translators: the title of the file chooser that saves a picture or a file.
     let chooser = gtk::FileDialog::builder().title(tr("Save As")).initial_name(&file.name).modal(true).build();
     let parent = view.widget().root().and_downcast::<gtk::Window>();
@@ -184,10 +192,16 @@ pub fn save_as(view: &Rc<ConversationView>, file: &FileRef) {
                 }
                 saved
             },
-            move |result: Result<(), vox_core::talk_api::Error>| match result {
-                // Translators: a toast after a file was saved. {name} is the file's name.
-                Ok(()) => view.toast(&fill(tr("Saved {name}"), &[("name", &name)])),
-                Err(error) => view.toast(&vox_core::failure::say_on(vox_core::failure::Action::SaveFile, &name, &error)),
+            move |result: Result<(), vox_core::talk_api::Error>| {
+                let said = match result {
+                    // Translators: a toast after a file was saved. {name} is the file's name.
+                    Ok(()) => fill(tr("Saved {name}"), &[("name", &name)]),
+                    Err(error) => vox_core::failure::say_on(vox_core::failure::Action::SaveFile, &name, &error),
+                };
+                match toasts.as_ref().filter(|toasts| toasts.root().is_some()) {
+                    Some(toasts) => toasts.add_toast(adw::Toast::new(&said)),
+                    None => view.toast(&said),
+                }
             },
         );
     });

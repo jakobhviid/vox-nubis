@@ -43,7 +43,7 @@ msgstr ""
 #. the statuses one may set, in the account menu and the top bar icon's menu. Invisible: others see one as offline.
 #. a person's status, as Nextcloud names them.
 #: linux/vox-linux/src/tray.rs:36
-#: linux/vox-nubis/src/details.rs:2219
+#: linux/vox-nubis/src/details.rs:2221
 #: linux/vox-nubis/src/window.rs:1363
 #: linux/vox-nubis/src/window.rs:1407
 #: shared/vox-core/src/palette/commands.rs:196
@@ -53,7 +53,7 @@ msgstr ""
 
 #. the statuses one may set, in the account menu and the top bar icon's menu. Invisible: others see one as offline.
 #: linux/vox-linux/src/tray.rs:36
-#: linux/vox-nubis/src/details.rs:2220
+#: linux/vox-nubis/src/details.rs:2222
 #: linux/vox-nubis/src/window.rs:1363
 #: linux/vox-nubis/src/window.rs:1403
 #: shared/vox-core/src/palette/commands.rs:197
@@ -63,7 +63,7 @@ msgstr ""
 
 #. the statuses one may set, in the account menu and the top bar icon's menu. Invisible: others see one as offline.
 #: linux/vox-linux/src/tray.rs:36
-#: linux/vox-nubis/src/details.rs:2221
+#: linux/vox-nubis/src/details.rs:2223
 #: linux/vox-nubis/src/window.rs:1363
 #: linux/vox-nubis/src/window.rs:1404
 #: shared/vox-core/src/palette/commands.rs:198
@@ -757,7 +757,7 @@ msgstr ""
 #. the picture viewer's subtitle: which picture of how many (3 of 12).
 #: linux/vox-nubis/src/call_window.rs:2255
 #: linux/vox-nubis/src/conversation.rs:3193
-#: linux/vox-nubis/src/viewer.rs:87
+#: linux/vox-nubis/src/viewer.rs:89
 msgid "{position} of {count}"
 msgstr ""
 
@@ -794,7 +794,7 @@ msgstr ""
 #. the name of a guest who gave none.
 #: linux/vox-nubis/src/call_window.rs:2630
 #: linux/vox-nubis/src/conversation.rs:2941
-#: linux/vox-nubis/src/details.rs:2208
+#: linux/vox-nubis/src/details.rs:2210
 #: linux/vox-nubis/src/message.rs:1155
 #: shared/vox-core/src/forward.rs:43
 #: shared/vox-core/src/labels.rs:75
@@ -1928,37 +1928,37 @@ msgid "{name} added"
 msgstr ""
 
 #. sets a participant's permissions back to the conversation's.
-#: linux/vox-nubis/src/details.rs:2122
+#: linux/vox-nubis/src/details.rs:2124
 msgid "Reset to Default"
 msgstr ""
 
 #. a participant's role, under their name: the one who made the conversation.
-#: linux/vox-nubis/src/details.rs:2206
+#: linux/vox-nubis/src/details.rs:2208
 msgid "Owner"
 msgstr ""
 
-#: linux/vox-nubis/src/details.rs:2207
+#: linux/vox-nubis/src/details.rs:2209
 msgid "Moderator"
 msgstr ""
 
 #. the line under a group of the server's users, in the people picker.
-#: linux/vox-nubis/src/details.rs:2212
+#: linux/vox-nubis/src/details.rs:2214
 #: shared/vox-core/src/people.rs:58
 msgid "Group"
 msgstr ""
 
 #. the line under a Nextcloud team (a circle of people), in the people picker.
-#: linux/vox-nubis/src/details.rs:2212
+#: linux/vox-nubis/src/details.rs:2214
 #: shared/vox-core/src/people.rs:60
 msgid "Team"
 msgstr ""
 
-#: linux/vox-nubis/src/details.rs:2222
+#: linux/vox-nubis/src/details.rs:2224
 #: shared/vox-core/src/user_status.rs:50
 msgid "Do not disturb"
 msgstr ""
 
-#: linux/vox-nubis/src/details.rs:2230
+#: linux/vox-nubis/src/details.rs:2232
 msgid "In the call"
 msgstr ""
 
@@ -3335,16 +3335,16 @@ msgstr ""
 
 #. the picture viewer, where a picture could not be loaded (offline, or gone from the server).
 #: linux/vox-nubis/src/viewer.rs:57
-msgid "It could not be loaded. Try again later, or save it."
+msgid "It could not be loaded. Try again later."
 msgstr ""
 
 #. the title of the file chooser that saves a picture or a file.
-#: linux/vox-nubis/src/viewer.rs:163
+#: linux/vox-nubis/src/viewer.rs:170
 msgid "Save As"
 msgstr ""
 
 #. a toast after a file was saved. {name} is the file's name.
-#: linux/vox-nubis/src/viewer.rs:189
+#: linux/vox-nubis/src/viewer.rs:197
 msgid "Saved {name}"
 msgstr ""
 

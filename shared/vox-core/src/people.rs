@@ -145,6 +145,11 @@ impl Picker {
         self.found.retain(|person| !person.is(source, id));
     }
 
+    /// Offers this one again: someone taken to add whom the server did not add (the next search finds them).
+    pub fn unhide(&mut self, source: ParticipantSource, id: &str) {
+        self.hidden.remove(&(source, id.to_string()));
+    }
+
     /// A new search, replacing any before it: their answers are dropped from now on.
     pub fn search(&mut self, term: &str) -> Search {
         self.searches += 1;
@@ -462,6 +467,18 @@ mod tests {
         let search = picker.search("");
         picker.answer(search.number, lab());
         assert_eq!(names(&picker.results())[0], "users:carol");
+    }
+
+    #[test]
+    fn someone_not_added_is_offered_again() {
+        let mut picker = Picker::new();
+        let search = picker.search("");
+        picker.answer(search.number, lab());
+        let taken = picker.take(0).unwrap();
+        picker.unhide(taken.source, &taken.id);
+        let search = picker.search("");
+        picker.answer(search.number, lab());
+        assert_eq!(names(&picker.results())[0], "users:bob");
     }
 
     #[test]

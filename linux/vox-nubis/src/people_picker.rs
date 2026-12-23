@@ -247,6 +247,11 @@ impl PeoplePicker {
         self.render_results();
     }
 
+    /// Offers this one again: taken to add, but not added.
+    pub fn unhide_person(&self, source: ParticipantSource, id: &str) {
+        self.state.borrow_mut().unhide(source, id);
+    }
+
     pub fn selected(&self) -> Vec<Person> {
         self.state.borrow().selected().to_vec()
     }

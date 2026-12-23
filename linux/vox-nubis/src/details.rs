@@ -2064,11 +2064,13 @@ fn add_people_page(session: &Session, token: &str, participants: &[Participant],
     page.add(&group);
     let navigation_page = navigation_page(tr("Add People"), "add-people", &page);
     let (token, added) = (token.to_string(), Rc::new(added));
+    let weak_picker = Rc::downgrade(&picker);
     picker.connect_picked(glib::clone!(
         #[weak]
         navigation_page,
         move |person| {
-            let (client, token, added, name) = (client.clone(), token.clone(), added.clone(), person.name.clone());
+            let (client, token, added, name, picker) = (client.clone(), token.clone(), added.clone(), person.name.clone(), weak_picker.clone());
+            let (source, id) = (person.source, person.id.clone());
             tasks::run(async move { client.add_participant(&token, &person.id, person.source).await }, glib::clone!(
                 #[weak]
                 navigation_page,
@@ -2076,10 +2078,18 @@ fn add_people_page(session: &Session, token: &str, participants: &[Participant],
                     let said = match result {
                         // Translators: a toast after a person was added to the conversation; {name} is their name.
                         Ok(_) => fill(tr("{name} added"), &[("name", &name)]),
-                        Err(error) => vox_core::failure::say_on(vox_core::failure::Action::AddPeople, &name, &error),
+                        Err(error) => {
+                            // Not added: offered again, to try once the reason is gone.
+                            if let Some(picker) = picker.upgrade() {
+                                picker.unhide_person(source, &id);
+                            }
+                            vox_core::failure::say_on(vox_core::failure::Action::AddPeople, &name, &error)
+                        }
                     };
                     if let Some(overlay) = navigation_page.child().and_downcast::<adw::ToastOverlay>() {
-                        overlay.add_toast(adw::Toast::new(&said));
+                        // The panel is narrow: the words wrap rather than end in "…".
+                        let title = gtk::Label::builder().label(&said).wrap(true).build();
+                        overlay.add_toast(adw::Toast::builder().custom_title(&title).build());
                     }
                     added();
                 }
