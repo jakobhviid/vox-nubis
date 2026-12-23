@@ -93,7 +93,11 @@ pub struct RowPreview {
 impl RowPreview {
     pub fn new(conversation: &Conversation, own_user: &str, draft: Option<&crate::drafts::Draft>) -> Self {
         match draft.filter(|draft| !draft.text.trim().is_empty()) {
-            Some(draft) => Self { draft: true, text: draft.text.split_whitespace().collect::<Vec<_>>().join(" ") },
+            // Mentions by name, as the timeline shows them, where the draft kept their names.
+            Some(draft) => {
+                let text = crate::composer::readable_text(&crate::composer::parts_of(&draft.text, &draft.mentions));
+                Self { draft: true, text: text.split_whitespace().collect::<Vec<_>>().join(" ") }
+            }
             None => Self { draft: false, text: last_message_preview(conversation, own_user) },
         }
     }
@@ -409,6 +413,8 @@ mod tests {
         let shown = RowPreview::new(&conversation, "alice", Some(&draft));
         assert_eq!(shown, RowPreview { draft: true, text: "can you check".into() });
         assert_eq!(shown.spoken(), "Draft: can you check");
+        let mentioning = crate::drafts::Draft { text: "Hi @alice".into(), mentions: vec![crate::drafts::DraftMention { text: "@alice".into(), name: "Alice".into() }], ..Default::default() };
+        assert_eq!(RowPreview::new(&conversation, "alice", Some(&mentioning)).spoken(), "Draft: Hi @Alice", "a mention by name");
         let replying = crate::drafts::Draft { text: " ".into(), reply_to: Some(5), reply_label: None, mentions: Vec::new() };
         assert_eq!(RowPreview::new(&conversation, "alice", Some(&replying)), RowPreview { draft: false, text: "Bob: the notes".into() });
         assert_eq!(RowPreview::new(&conversation, "alice", None).spoken(), "Bob: the notes");

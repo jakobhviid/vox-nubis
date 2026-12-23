@@ -29,6 +29,18 @@ pub fn text_of(parts: &[Part]) -> String {
         .collect()
 }
 
+/// The text of `parts` as it reads: mentions by name with their `@` (`@Alice`), as the timeline and the list's last
+/// message show them. For a draft's line in the list.
+pub fn readable_text(parts: &[Part]) -> String {
+    parts
+        .iter()
+        .map(|part| match part {
+            Part::Text(text) => text.clone(),
+            Part::Mention { name, .. } => format!("@{name}"),
+        })
+        .collect()
+}
+
 /// The mentions among `parts`, for a draft to keep their names.
 pub fn mentions_of(parts: &[Part]) -> Vec<DraftMention> {
     let mut mentions: Vec<DraftMention> = Vec::new();
@@ -40,6 +52,12 @@ pub fn mentions_of(parts: &[Part]) -> Vec<DraftMention> {
         }
     }
     mentions
+}
+
+/// The mention list's people, oneself left out: Talk's autocomplete offers the asking user too, and one does not
+/// mention oneself.
+pub fn mention_choices(suggestions: Vec<talk_api::chat::MentionSuggestion>, own_user: &str) -> Vec<talk_api::chat::MentionSuggestion> {
+    suggestions.into_iter().filter(|suggestion| !(suggestion.source == "users" && suggestion.id == own_user)).collect()
 }
 
 /// A mention's text for an id: `@id`, quoted where it has a space or a slash, as Talk requires.
@@ -372,6 +390,23 @@ mod tests {
         assert_eq!(parts_of("@bob", &mentions), vec![Part::Mention { text: "@bob".into(), name: "Bob".into() }]);
         assert_eq!(parts_of("plain", &[]), vec![Part::Text("plain".into())]);
         assert_eq!(mentions_of(&parts_of(&text, &mentions)).len(), 2);
+    }
+
+    #[test]
+    fn a_draft_reads_with_names() {
+        let mentions = vec![DraftMention { text: "@alice".into(), name: "Alice Ahl".into() }];
+        assert_eq!(readable_text(&parts_of("Hi @alice, and mail@alice.com", &mentions)), "Hi @Alice Ahl, and mail@alice.com");
+        assert_eq!(readable_text(&parts_of("Hi @bob", &mentions)), "Hi @bob", "typed by hand, no name known");
+    }
+
+    #[test]
+    fn the_mention_list_leaves_oneself_out() {
+        let suggestion = |id: &str, source: &str| -> talk_api::chat::MentionSuggestion {
+            serde_json::from_value(serde_json::json!({ "id": id, "label": id, "source": source })).unwrap()
+        };
+        let choices = mention_choices(vec![suggestion("alice", "users"), suggestion("bob", "users"), suggestion("alice", "guests"), suggestion("all", "calls")], "alice");
+        let ids: Vec<(String, String)> = choices.into_iter().map(|choice| (choice.id, choice.source)).collect();
+        assert_eq!(ids, [("bob".into(), "users".into()), ("alice".into(), "guests".into()), ("all".into(), "calls".into())]);
     }
 
     #[test]

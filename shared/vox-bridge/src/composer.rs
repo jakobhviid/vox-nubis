@@ -341,12 +341,12 @@ impl Conversation {
         !reply_to.is_some_and(|id| self.inner.in_open_thread(id))
     }
 
-    /// The people `query` (the word after `@`) matches here, for the mention list.
+    /// The people `query` (the word after `@`) matches here, for the mention list, oneself left out.
     pub async fn mention_choices(&self, query: String) -> Result<Vec<MentionChoice>, BridgeError> {
-        let (client, token) = (self.inner.session.client.clone(), self.inner.token.clone());
+        let (client, token, own_user) = (self.inner.session.client.clone(), self.inner.token.clone(), self.inner.own_user.clone());
         cancellable(None, async move {
             let suggestions = client.mention_suggestions(&token, &query, 8).await?;
-            Ok(suggestions
+            Ok(composer::mention_choices(suggestions, &own_user)
                 .into_iter()
                 .map(|suggestion| MentionChoice { text: suggestion.mention_text(), id: suggestion.id, name: suggestion.label, source: suggestion.source, details: suggestion.details })
                 .collect())

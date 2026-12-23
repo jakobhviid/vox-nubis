@@ -94,6 +94,11 @@ struct ViewState {
     filling_gap: bool,
     place: Option<Place>,
     mention_generation: u64,
+    /// The mention list's people as offered: each one's text (`@id`) and name.
+    mention_offers: HashMap<String, String>,
+    /// The mentions put in from the list (or a kept draft), with their names, so the draft keeps them and the list's
+    /// row shows a mention by name (`composer::parts_of`).
+    mentions_named: Vec<vox_core::drafts::DraftMention>,
 }
 
 pub struct ConversationView {
@@ -292,6 +297,8 @@ impl ConversationView {
                 filling_gap: false,
                 place: None,
                 mention_generation: 0,
+                mention_offers: HashMap::new(),
+                mentions_named: Vec::new(),
             }),
             stuck: std::cell::Cell::new(true),
             foot_waits: std::cell::Cell::new(false),
@@ -2247,9 +2254,13 @@ impl ConversationView {
         if let Some(draft) = self.store.load(&self.session.account.key(), &self.token) {
             // The reply first: setting the text saves the draft, which would otherwise be kept without it. Named as
             // the draft kept it; a draft kept without its name has it once the message it answers is loaded
-            // (`name_reply`). Linux keeps mentions as text, so the parts are not needed.
+            // (`name_reply`). Linux keeps mentions as text; their names stay for the draft.
             let (context, _) = Context::from_draft(&draft);
-            self.state.borrow_mut().composer = context;
+            {
+                let mut state = self.state.borrow_mut();
+                state.composer = context;
+                state.mentions_named = draft.mentions.clone();
+            }
             self.show_context();
             self.composer.buffer().set_text(&draft.text);
         }
@@ -2257,8 +2268,9 @@ impl ConversationView {
 
     fn save_draft(&self) {
         let Ok(state) = self.state.try_borrow() else { return };
-        // None while editing: an edit is not a new message's draft.
-        let Some(draft) = state.composer.draft(&[composer::Part::Text(self.composer_text())]) else { return };
+        // None while editing: an edit is not a new message's draft. Mentions put in from the list keep their names.
+        let parts = composer::parts_of(&self.composer_text(), &state.mentions_named);
+        let Some(draft) = state.composer.draft(&parts) else { return };
         drop(state);
         self.store.save(&self.session.account.key(), &self.token, &draft);
     }
@@ -2561,7 +2573,9 @@ impl ConversationView {
         };
         let client = self.session.client.clone();
         let token = self.token.clone();
-        tasks::run(async move { client.mention_suggestions(&token, &query, 8).await.unwrap_or_default() }, glib::clone!(
+        let own_user = self.session.account.user_id.clone();
+        // Oneself left out (the core's rule).
+        tasks::run(async move { composer::mention_choices(client.mention_suggestions(&token, &query, 8).await.unwrap_or_default(), &own_user) }, glib::clone!(
             #[weak(rename_to = this)]
             self,
             move |suggestions: Vec<MentionSuggestion>| {
@@ -2571,6 +2585,7 @@ impl ConversationView {
                 while let Some(child) = this.mention_list.first_child() {
                     this.mention_list.remove(&child);
                 }
+                this.state.borrow_mut().mention_offers = suggestions.iter().map(|suggestion| (suggestion.mention_text(), suggestion.label.clone())).collect();
                 if suggestions.is_empty() {
                     this.mentions.popdown();
                     return;
@@ -2593,6 +2608,14 @@ impl ConversationView {
 
     fn insert_mention(self: &Rc<Self>, text: &str) {
         let Some((_, mut start)) = self.mention_query() else { return };
+        {
+            // Its name first: changing the text saves the draft.
+            let mut state = self.state.borrow_mut();
+            if let Some(name) = state.mention_offers.get(text).cloned() {
+                state.mentions_named.retain(|known| known.text != text);
+                state.mentions_named.push(vox_core::drafts::DraftMention { text: text.to_string(), name });
+            }
+        }
         let buffer = self.composer.buffer();
         let mut cursor = buffer.iter_at_mark(&buffer.get_insert());
         buffer.delete(&mut start, &mut cursor);
