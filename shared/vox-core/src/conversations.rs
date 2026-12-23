@@ -188,23 +188,15 @@ pub fn row_label(name: &str, time: &str, preview: &str, unread: u32, mentioned: 
         label.push_str(&format!(": {preview}"));
     }
     if unread > 0 {
-        add_sentence(&mut label, &unread_words(unread, mentioned));
+        crate::labels::add_sentence(&mut label, &unread_words(unread, mentioned));
     }
     if has_call {
         // Translators: what a screen reader says at the end of a conversation's row while it has a call.
-        add_sentence(&mut label, tr("A call is on"));
+        crate::labels::add_sentence(&mut label, tr("A call is on"));
     }
     label
 }
 
-/// Adds a sentence to a label read aloud: after a full stop, or after a preview that ends a sentence of its own ("check
-/// them?"), without doubling its punctuation.
-fn add_sentence(label: &mut String, sentence: &str) {
-    let ended = label.trim_end().ends_with(['.', '?', '!', '…', '。', '？', '！']);
-    label.truncate(label.trim_end().len());
-    label.push_str(if ended { " " } else { ". " });
-    label.push_str(sentence);
-}
 
 /// How long the list's selection rests on a row before its conversation opens, when the selection moves through the
 /// list (arrow keys), as Mail shows a message in a long mailbox.

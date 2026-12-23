@@ -161,6 +161,48 @@ What only a platform can do well, the core asks for through a trait, and each ap
 The network's reachability is an input (`AccountDriver::network_changed`), not a trait: the platform watches it and
 tells the driver.
 
+### The conversation's driver
+
+The open conversation's running logic is the core's `conversation::ConversationDriver`, beside the account's driver
+and shaped like it, so both apps' timelines run the same loops: the conversation's `ChatSession` driven by one task,
+one command at a time (load, send, edit, delete, react, pin, read marks, Mark Unread from Here and its Undo, retry,
+discard, take back, previews, a message gone to, a thread opened, a page into a gap); waiting for new messages (shorter
+while the window shows, given up when it shows again, `updates::ChatWait`); the outbox kept on disk before each send
+and tried again every 10 s while it holds anything; a file's upload beside the other commands, so a reaction or an
+edit does not wait for it; the person's own changes kept against a page that crossed them (`apply_new_keeping`);
+previews asked before their message was loaded, asked again after the next change; the newest run cached for the
+next opening, and the cache shown first; and the chat's signaling session (internal or the HPB) for typing and for the
+session's state, looking or not.
+
+- **Inputs and events.** The platform calls `send(Command)`, `typed(has_text)` (the composer changed), `set_shown`
+  (the window shows or not) and `close`; `left()` is done once the signaling session has left, for Quit to wait on.
+  The driver tells `ConversationEvent`s from its runtime: a `Snapshot` of the timeline after each change (its entries
+  owned, `rows::Item`), the typing line, a preview, a read marker the server took, Mark Unread from Here's answer, a
+  message taken back into the composer, an upload's progress, a revealed message, an edit refused, and what failed.
+- **Rows in the core.** `rows::layout` makes a snapshot's items the list's rows, each with a key that names it across
+  layouts and a fingerprint of what it shows: days apart, "New Messages" before the first unread message from someone
+  else, one person's messages within five minutes grouped, three or more system messages folded, pictures sent alone
+  a moment apart in one bubble, threads' summaries, gaps, pending messages, and the typing line at the foot. The
+  platform gives the day a timestamp falls on and which messages it shows as a lone picture. `rows::changes` turns one
+  layout into the next as removals, insertions and changes in place, a dropped row taking over the new row in its
+  place (`timeline::replacements`), for a list that applies diffs.
+- **Labels.** `labels` says a row for a screen reader (who and when, pinned, the reply, the text, its files, edited,
+  reactions), a reaction with its count, and a system message in words, the same on both apps.
+  Sentences are joined so a text's own closing mark is not doubled ("Can you check them? Edited").
+- **Typing** is `typing::Typing`: one's own told once when the composer gets text, stopped when it is emptied or
+  after 4 s without a key; others' shown until they stop or 15 s pass without a word; the driver wakes only for the
+  next of those deadlines, not on a timer. It tells only where the server's typing privacy and the person's setting
+  allow (`ConversationPlatform::sends_typing`).
+- **The session's state** follows `set_shown` and the signaling session joining, and waits for either rather than
+  looking every second.
+- **What stays the platform's:** what is on screen, and so what has been seen (the view keeps
+  `timeline::ReadMarker` and sends `MarkRead`), where the view scrolls, and the "New Messages" line's place; a file
+  as the platform's reference (`session::FileReferences`) and what it does with a picture before sending
+  (`ConversationPlatform::prepare_file`: Send Pictures Smaller on Linux) and after (`file_sent`).
+- **Tested** by the rows', typing's and timeline's unit tests, and `conversation_contract` against the lab's
+  Nextcloud (open, a message arriving, sending with its pending state and read marker, an edit, a reaction, a read
+  mark, another session's typing heard and named, closing with the signaling session left and the cache written).
+
 ### Chat
 
 Two layers, as everywhere in the core: `talk-api` speaks the protocol and types what Nextcloud sends; `vox-core`
@@ -185,6 +227,7 @@ turns it into what the apps show, as state machines with no network in them, so 
 | `vox_core::conversations` | The list kept by token, its order, full and incremental refreshes, what a refresh removed, unread totals |
 | `vox_core::timeline` | One conversation's messages and outbox, merged: the rules below; the runs it holds and the gaps between, threads folded under their first message, its pinned messages and a thread's messages among those loaded |
 | `vox_core::session` | A timeline driven against the server: loading, waiting, the outbox sent in order, attachments and voice messages, edits, reactions, pins, clearing, read marker, previews |
+| `vox_core::conversation`, `rows`, `typing`, `labels` | The open conversation while it shows ("The conversation's driver"), its timeline as a list's keyed rows and the changes between two layouts, who is typing, and what a screen reader says for a message or a system line |
 | `vox_core::participants` | The participants in the apps' order, and what the account may do to each |
 | `vox_core::shared_items` | A conversation's shared items in sections by kind, in the apps' order, each item read off its message (a file, a link, a poll, a named object) |
 | `vox_core::people` | The people picker's state (searches numbered, answers cut down, what is chosen), what a choice makes, and starting it: a one-to-one, a group with everyone added, an open conversation joined |

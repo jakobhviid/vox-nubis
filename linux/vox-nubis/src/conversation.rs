@@ -1,9 +1,9 @@
 //! The open conversation (DESIGN.md, "The conversation"): its header, the timeline, the composer.
 //!
-//! One task on the runtime owns the conversation's `ChatSession` and runs the view's commands one at a time
-//! (load, send, edit, react...), sending a snapshot of the timeline back after each; a second task waits for new
-//! messages and hands them to the first. The view draws snapshots, reusing a message's widget while it is unchanged
-//! and changing only the rows that changed, so the keyboard's focus, a screen reader's place and an open menu stay.
+//! The core's `ConversationDriver` runs the conversation (its commands one at a time, waiting for new messages, the
+//! outbox, typing) and hands the view a snapshot of the timeline after each change. The view draws snapshots, reusing
+//! a message's widget while it is unchanged and changing only the rows that changed, so the keyboard's focus, a screen
+//! reader's place and an open menu stay.
 
 use crate::message::{self, Item, RowObject};
 use crate::tasks;
@@ -13,125 +13,21 @@ use gtk::{gdk, gio, glib};
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::{Rc, Weak};
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 use std::time::Duration;
 use vox_core::calls::Buttons;
 use vox_core::drafts::{Draft, DraftStore};
+use vox_core::conversation::{ConversationDriver, ConversationEvent, Snapshot};
+pub use vox_core::conversation::Command;
 use vox_core::links::PreviewState;
-use vox_core::session::ChatSession;
-use vox_core::talk_api::chat::{ChatPage, MentionSuggestion, Message};
+use vox_core::talk_api::chat::{MentionSuggestion, Message};
 use vox_core::talk_api::conversations::{Conversation, ConversationType};
-use vox_core::timeline::{Entry, Gap, GapEdge, Outgoing, OutgoingContent, ReadMarker};
+use vox_core::timeline::{Gap, GapEdge, ReadMarker};
 use vox_linux::store::Store;
 use vox_core::i18n::{fill, tr, tr_in, tr_n};
 
-/// What the view asks of its session.
-pub enum Command {
-    LoadLatest,
-    LoadOlder,
-    SendText { text: String, reply_to: Option<i64> },
-    SendFile { path: std::path::PathBuf, reply_to: Option<i64> },
-    Edit { id: i64, text: String },
-    Delete { id: i64 },
-    React { id: i64, emoji: String },
-    Pin { id: i64, pinned: bool },
-    /// The person has seen the messages up to this one (PRINCIPLES.md, 2).
-    MarkRead { up_to: i64 },
-    /// Mark Unread from Here: the read marker goes back to before this message.
-    MarkUnreadFrom { id: i64 },
-    /// Undo after Mark Unread from Here: the read marker goes back to where it was.
-    MoveReadMarker { to: i64 },
-    Retry { reference_id: String },
-    Discard { reference_id: String },
-    /// Edit on a pending or failed message: it comes out of the outbox into the composer, if it has not left.
-    TakeBack { reference_id: String },
-    Preview { id: i64 },
-    /// Show a message not shown: open the thread it is folded into, or load the messages around it.
-    Reveal { id: i64 },
-    /// A thread opened under its first message (its replies fetched as needed), or closed.
-    OpenThread { id: i64, open: bool },
-    /// A page into a gap, from the side the person scrolls from.
-    FillGap { gap: Gap, edge: GapEdge },
-    /// New messages from waiting, and when they arrived.
-    Apply { page: ChatPage, received: std::time::Instant },
-    Flush,
-    /// The view closed: the task ends, once a file on its way is sent.
-    Close,
-    /// The server no longer has the conversation for this account (its chat answers 404).
-    Gone,
-    /// The session's own: the file on its way is uploaded and posted, or failed (`Uploading`).
-    Uploaded { reference_id: String, source: String, result: vox_core::talk_api::Result<()> },
-}
-
 /// A thread view's list, given the timeline's new messages (`ConversationView::watch_threads`); `false` once closed.
 pub type ThreadWatcher = Box<dyn Fn(&[Message]) -> bool>;
-
-/// A file on its way, which runs beside the view's other commands so a reaction or an edit does not wait for it: its
-/// outbox entry's reference, the file's own reference, and the upload.
-struct Uploading {
-    reference_id: String,
-    source: String,
-    upload: std::pin::Pin<Box<dyn std::future::Future<Output = vox_core::talk_api::Result<()>> + Send>>,
-}
-
-enum Update {
-    Snapshot(Snapshot),
-    Typing { session: String, typing: bool },
-    Preview { id: i64, state: Option<PreviewState> },
-    Problem(String),
-    /// A change the server took, said in a toast.
-    Done(&'static str),
-    /// The server took a read marker.
-    Read { marker: i64 },
-    /// The server took the marker Mark Unread from Here put back, and has the conversation so after (with
-    /// `federation-v1`).
-    MarkedUnread { marker: i64, conversation: Option<Box<Conversation>> },
-    /// Mark Unread from Here failed (a problem says why): the view takes it back.
-    MarkUnreadFailed,
-    /// The server refused the credential.
-    SignedOut,
-    /// The conversation is gone: deleted, or the account removed from it.
-    Gone,
-    /// A pending or failed message taken back out of the outbox, to change in the composer.
-    TakenBack { text: String, reply_to: Option<i64> },
-    /// An upload's progress: bytes sent of the whole.
-    Progress { reference_id: String, done: u64, total: u64 },
-    /// After `Command::Reveal`: whether the message is held now; `None` when the server cannot load around it.
-    Revealed { id: i64, found: Option<bool> },
-    /// An edit the server did not take, and why: its text goes back into the composer, or, where something else is
-    /// typed there, into a toast's Copy Text, so nothing typed is lost.
-    EditFailed { id: i64, text: String, reason: String },
-}
-
-pub struct Snapshot {
-    pub items: Vec<Item>,
-    pub has_older: bool,
-    pub last_common_read: Option<i64>,
-    /// The answer to `Command::FillGap`: the view keeps the person's place as the page comes in beside the gap.
-    pub filled_gap: bool,
-}
-
-fn snapshot(chat: &ChatSession) -> Snapshot {
-    let timeline = chat.timeline();
-    Snapshot { items: items_of(timeline), has_older: timeline.has_older(), last_common_read: timeline.last_common_read(), filled_gap: false }
-}
-
-/// The timeline's entries as the view's items.
-fn items_of(timeline: &vox_core::timeline::Timeline) -> Vec<Item> {
-    timeline
-        .entries()
-        .into_iter()
-        .map(|entry| match entry {
-            Entry::Message(message) => Item::Message(Box::new(message.clone())),
-            Entry::Thread(summary) => Item::Thread(Box::new(message::ThreadItem::from_summary(&summary))),
-            Entry::ThreadReply(message) => Item::ThreadReply(Box::new(message.clone())),
-            Entry::Gap(gap) => Item::Gap(gap),
-            Entry::Pending(outgoing) => Item::Pending(outgoing.clone()),
-            Entry::ThreadPending(outgoing) => Item::ThreadPending(outgoing.clone()),
-        })
-        .collect()
-}
 
 /// Where the person is in the timeline, kept while a gap is filled beside what they read: the distance from the top
 /// when the page comes in below them (scrolling down into the gap), from the bottom when it comes in above.
@@ -203,12 +99,8 @@ pub struct ConversationView {
     pub session: Session,
     pub token: String,
     conversation: RefCell<Conversation>,
-    commands: tokio::sync::mpsc::UnboundedSender<Command>,
-    alive: Arc<AtomicBool>,
-    /// Told when the view closes, so the chat's signaling session stops waiting and leaves the conversation at once.
-    closing: Arc<tokio::sync::Notify>,
-    /// Closed (its sender dropped) once the chat's signaling session has left the conversation.
-    left: tokio::sync::watch::Receiver<()>,
+    /// The conversation's driver in the core: its commands, waiting, the outbox and typing.
+    driver: ConversationDriver,
     root: adw::ToolbarView,
     title: adw::WindowTitle,
     /// The timeline: a list view, so only the rows on screen are measured and drawn; its model holds each row's
@@ -305,13 +197,6 @@ pub struct ConversationView {
     breakout_banner: Rc<crate::breakout_rooms::Banner>,
     /// A call on here that this client is not in, with Join (`call_bar`).
     call_bar: Rc<crate::call_bar::CallBar>,
-    /// Who is typing (by session), with when they last said so.
-    typing: RefCell<HashMap<String, std::time::Instant>>,
-    /// This client's typing: when it last typed, and whether the others were told.
-    own_typing: RefCell<(Option<std::time::Instant>, bool)>,
-    signaling: Arc<Mutex<Signaling>>,
-    /// The client of the chat's signaling session: its own cookies, shared by its clones.
-    typing_client: vox_core::talk_api::Client,
     /// Find in the conversation (Ctrl+F): the bar, its entry, where it is among the hits, and the hits (newest first).
     find_bar: gtk::SearchBar,
     find_entry: gtk::SearchEntry,
@@ -343,42 +228,15 @@ pub struct ConversationView {
     video_action: std::cell::OnceCell<gio::SimpleAction>,
 }
 
-/// The chat's signaling session, for typing: this client's session and the others in the conversation.
-struct Signaling {
-    own: Option<String>,
-    sessions: Vec<(String, String)>,
-    /// With the HPB, messages go over its connection rather than Talk's internal signaling.
-    hpb: Option<vox_core::talk_api::hpb::HpbSender>,
-    /// Whether the person is looking: the window is the active one (`session_state`).
-    looking: bool,
-}
-
-impl Default for Signaling {
-    fn default() -> Self {
-        Self { own: None, sessions: Vec::new(), hpb: None, looking: true }
-    }
-}
-
 impl ConversationView {
     pub fn new(window: &Rc<Window>, session: Session, conversation: Conversation) -> Rc<Self> {
         let token = conversation.token.clone();
-        let (commands, receiver) = tokio::sync::mpsc::unbounded_channel();
-        let (updates, updates_receiver) = async_channel::unbounded::<Update>();
-        let alive = Arc::new(AtomicBool::new(true));
-        let closing = Arc::new(tokio::sync::Notify::new());
-        let (signaling_on, left) = tokio::sync::watch::channel(());
-        let cursor: Arc<Mutex<(Option<i64>, Option<i64>)>> = Arc::new(Mutex::new((None, None)));
+        let (updates, updates_receiver) = async_channel::unbounded::<ConversationEvent>();
         let store = window.store.clone();
-
-        let mut chat = ChatSession::new(session.client.clone(), session.talk(), session.capabilities.reference_api, &session.account.user_id, &token);
-        chat.set_local_previews(window.store.settings().local_link_previews);
-        tasks::runtime().spawn(run_commands(chat, receiver, updates.clone(), cursor.clone(), store.clone(), session.account.key()));
         let shown = window.window.is_visible() && !window.window.is_suspended();
-        let chat_wait = Arc::new(Mutex::new(vox_core::updates::ChatWait::new(shown)));
-        let wake = Arc::new(tokio::sync::Notify::new());
-        tasks::runtime().spawn(wait_for_messages(session.client.clone(), token.clone(), commands.clone(), cursor, alive.clone(), chat_wait.clone(), wake.clone()));
-
-        let session_client_fresh = session.client.fresh_session();
+        let platform = Arc::new(Platform { updates, store: store.clone() });
+        let opening = vox_core::conversation::Opening { local_previews: store.settings().local_link_previews, shown };
+        let driver = ConversationDriver::open(tasks::runtime().handle().clone(), platform, Arc::new(vox_core::session::PathReferences), store.files().clone(), &session, &token, opening);
         let unread_from = if conversation.unread_messages > 0 { conversation.last_read_message } else { 0 };
         let read_from = conversation.last_read_message;
         let breakout_banner = crate::breakout_rooms::Banner::new(window, &session, &token);
@@ -388,10 +246,7 @@ impl ConversationView {
             session,
             token,
             conversation: RefCell::new(conversation),
-            commands,
-            alive,
-            closing,
-            left,
+            driver,
             root: adw::ToolbarView::new(),
             title: adw::WindowTitle::new("", ""),
             timeline: gtk::ListView::builder().css_classes(["background"]).build(),
@@ -472,10 +327,6 @@ impl ConversationView {
             video_button: gtk::Button::builder().icon_name("camera-video-symbolic").tooltip_text(tr("Start Video Call")).build(),
             leave_button: gtk::Button::builder().icon_name("call-stop-symbolic").tooltip_text(tr("Leave Call")).css_classes(["call-hang-up"]).visible(false).build(),
             typing_label: gtk::Label::builder().xalign(0.0).ellipsize(gtk::pango::EllipsizeMode::End).css_classes(["dim-label", "caption"]).build(),
-            typing: RefCell::new(HashMap::new()),
-            own_typing: RefCell::new((None, false)),
-            signaling: Arc::new(Mutex::new(Signaling::default())),
-            typing_client: session_client_fresh.clone(),
             find_bar: gtk::SearchBar::new(),
             find_entry: gtk::SearchEntry::builder().placeholder_text(tr("Find in conversation")).hexpand(true).search_delay(300).build(),
             find_position: gtk::Label::builder().css_classes(["dim-label", "numeric"]).width_chars(8).build(),
@@ -494,34 +345,14 @@ impl ConversationView {
             video_action: std::cell::OnceCell::new(),
         });
         {
-            // The wait for new messages is shorter while the window shows, and gives up when it shows again
-            // (`vox_core::updates::ChatWait`).
+            // The wait for new messages is shorter while the window shows, and gives up when it shows again; the
+            // session's state follows it (`ConversationDriver::set_shown`): as a browser tab counts as looked at while
+            // it shows, minimised, hidden or closed into the background, the window is not.
             let window = window.window.clone();
-            let follow = move |window: &adw::ApplicationWindow| {
-                if chat_wait.lock().expect("not poisoned").set_shown(window.is_visible() && !window.is_suspended()) {
-                    wake.notify_waiters();
-                }
-            };
-            let handlers = RefCell::new(vec![window.connect_suspended_notify(follow.clone()), window.connect_visible_notify(follow)]);
-            this.root.connect_destroy(move |_| {
-                for handler in handlers.take() {
-                    window.disconnect(handler);
-                }
-            });
-        }
-        if this.session.talk().has("session-state") {
-            // Clones of the signaling client share its cookies, and so its Nextcloud session and Talk session.
-            tasks::runtime().spawn(session_state(session_client_fresh.clone(), this.token.clone(), this.alive.clone(), this.signaling.clone()));
-            let window = window.window.clone();
-            this.signaling.lock().expect("not poisoned").looking = window.is_visible() && !window.is_suspended();
             let follow = glib::clone!(
                 #[weak]
                 this,
-                move |window: &adw::ApplicationWindow| {
-                    // As a browser tab counts as looked at while it shows: minimised, hidden or closed into the
-                    // background, the window is not.
-                    this.signaling.lock().expect("not poisoned").looking = window.is_visible() && !window.is_suspended();
-                }
+                move |window: &adw::ApplicationWindow| this.driver.set_shown(window.is_visible() && !window.is_suspended())
             );
             let handlers = RefCell::new(vec![window.connect_suspended_notify(follow.clone()), window.connect_visible_notify(follow)]);
             // The window outlives the view: its handlers go with the view.
@@ -560,21 +391,14 @@ impl ConversationView {
                 }
             });
         }
-        let stop = Stop { alive: this.alive.clone(), closing: this.closing.clone(), _signaling_on: signaling_on };
-        tasks::runtime().spawn(typing_signaling(session_client_fresh, this.token.clone(), stop, this.signaling.clone(), updates.clone()));
-        glib::timeout_add_seconds_local(2, glib::clone!(
-            #[weak]
-            this,
-            #[upgrade_or]
-            glib::ControlFlow::Break,
-            move || {
-                this.tick_typing();
-                glib::ControlFlow::Continue
-            }
-        ));
         crate::heif::start_probe();
         this.build();
         this.restore_draft();
+        // The newest messages as last seen show at once, before the view is first drawn: the driver tells them as it
+        // opens, before anything from the server.
+        if let Ok(update) = updates_receiver.try_recv() {
+            this.on_update(update);
+        }
         // The view is looked up for each update, so the loop does not keep a closed view alive.
         let weak = Rc::downgrade(&this);
         glib::spawn_future_local(async move {
@@ -583,15 +407,6 @@ impl ConversationView {
                 this.on_update(update);
             }
         });
-        // The newest messages as last seen show at once, laid out as the timeline lays them out (threads folded); the
-        // server's answer replaces them.
-        let cached = this.store.cached_messages(&this.session.account.key(), &this.token);
-        if !cached.is_empty() {
-            let mut timeline = vox_core::timeline::Timeline::new();
-            timeline.apply_new(ChatPage { messages: cached, last_given: None, last_common_read: None });
-            this.render(Snapshot { items: items_of(&timeline), has_older: true, last_common_read: None, filled_gap: false });
-        }
-        this.send(Command::LoadLatest);
         this
     }
 
@@ -610,15 +425,13 @@ impl ConversationView {
         if matches!(command, Command::SendText { .. } | Command::SendFile { .. }) {
             self.release_read_hold();
         }
-        let _ = self.commands.send(command);
+        self.driver.send(command);
     }
 
     pub fn close(&self) {
         self.save_draft();
         self.clear_staged();
-        self.alive.store(false, Ordering::Relaxed);
-        self.closing.notify_one();
-        self.send(Command::Close);
+        self.driver.close();
         // Its row shows the draft left here, now that it is closed.
         if let Some(window) = self.window.upgrade() {
             window.refresh_row(&self.token);
@@ -628,8 +441,7 @@ impl ConversationView {
     /// Done once the chat's signaling session, closed with the view, has left the conversation (or never joined), for
     /// Quit to wait on: otherwise Talk would list it in the conversation until the session expires.
     pub fn left(&self) -> impl std::future::Future<Output = ()> + 'static {
-        let mut left = self.left.clone();
-        async move { while left.changed().await.is_ok() {} }
+        self.driver.left()
     }
 
     pub fn focus_composer(&self) {
@@ -670,7 +482,7 @@ impl ConversationView {
         let Some((before, _)) = self.unread_before.get() else { return };
         let (weak, token) = (Rc::downgrade(self), self.token.clone());
         // Translators: a toast after a conversation was marked unread from a message.
-        window.toast_with_undo(tr("Marked unread"), move |window| match weak.upgrade().filter(|view| view.alive.load(Ordering::Relaxed)) {
+        window.toast_with_undo(tr("Marked unread"), move |window| match weak.upgrade().filter(|view| view.driver.is_open()) {
             Some(view) => view.undo_unread(),
             // Closed since: the marker goes back without it.
             None => window.move_read_marker(&token, before),
@@ -1435,45 +1247,38 @@ impl ConversationView {
         self.root.insert_action_group("conversation", Some(&group));
     }
 
-    fn on_update(self: &Rc<Self>, update: Update) {
+    fn on_update(self: &Rc<Self>, update: ConversationEvent) {
         match update {
-            Update::Snapshot(snapshot) => self.render(snapshot),
-            Update::Preview { id, state } => {
+            ConversationEvent::Timeline(snapshot) => self.render(snapshot),
+            ConversationEvent::Preview { id, state } => {
                 self.state.borrow_mut().previews.insert(id, state.clone());
                 let slot = self.state.borrow().preview_slots.get(&id).and_then(|weak| weak.upgrade());
                 if let (Some(slot), Some(PreviewState::Ready(preview))) = (slot, state) {
                     message::fill_preview(self, &slot, &preview);
                 }
             }
-            Update::Problem(text) => self.toast(&text),
-            Update::Done(text) => self.toast(text),
-            Update::Progress { reference_id, done, total } => {
+            ConversationEvent::Problem(text) => self.toast(&text),
+            ConversationEvent::Done(text) => self.toast(text),
+            ConversationEvent::Progress { reference_id, done, total } => {
                 let bar = self.state.borrow().progress_bars.get(&reference_id).and_then(|weak| weak.upgrade());
                 if let (Some(bar), true) = (bar, total > 0) {
                     bar.set_fraction(done as f64 / total as f64);
                     bar.set_visible(true);
                 }
             }
-            Update::Gone => self.gone(),
-            Update::SignedOut => {
+            ConversationEvent::Gone => self.gone(),
+            ConversationEvent::SignedOut => {
                 if let Some(window) = self.window.upgrade() {
                     window.signed_out_by_server();
                 }
             }
-            Update::Typing { session, typing } => {
-                if typing {
-                    self.typing.borrow_mut().insert(session, std::time::Instant::now());
-                } else {
-                    self.typing.borrow_mut().remove(&session);
-                }
-                self.show_typing();
-            }
-            Update::MarkedUnread { marker, conversation } => self.marked_unread(marker, conversation.map(|conversation| *conversation)),
-            Update::MarkUnreadFailed => self.take_back_unread(false),
-            Update::Revealed { id, found } => self.revealed(id, found),
-            Update::TakenBack { text, reply_to } => self.edit_taken_back(&text, reply_to),
-            Update::EditFailed { id, text, reason } => self.edit_refused(id, &text, &reason),
-            Update::Read { marker } => {
+            ConversationEvent::Typing(line) => self.typing_label.set_label(&line),
+            ConversationEvent::MarkedUnread { marker, conversation } => self.marked_unread(marker, conversation.map(|conversation| *conversation)),
+            ConversationEvent::MarkUnreadFailed => self.take_back_unread(false),
+            ConversationEvent::Revealed { id, found } => self.revealed(id, found),
+            ConversationEvent::TakenBack { text, reply_to } => self.edit_taken_back(&text, reply_to),
+            ConversationEvent::EditFailed { id, text, reason } => self.edit_refused(id, &text, &reason),
+            ConversationEvent::Read { marker } => {
                 let mut read = self.read.get();
                 read.confirmed(marker);
                 self.read.set(read);
@@ -2100,7 +1905,7 @@ impl ConversationView {
         self.composer.buffer().set_text("");
         self.clear_context();
         self.save_draft();
-        self.send_typing(false);
+        self.driver.typed(false);
         // An edit stays where its message is, so the person sees it change.
         if !into_open_thread && editing.is_none() {
             self.jump_to_foot();
@@ -2561,7 +2366,8 @@ impl ConversationView {
     fn send_file(self: &Rc<Self>, path: std::path::PathBuf) {
         let reply_to = self.state.borrow().reply_to.as_ref().map(|(id, _)| *id);
         let into_open_thread = reply_to.is_some_and(|id| self.in_open_thread(id));
-        self.send(Command::SendFile { path, reply_to });
+        let name = path.file_name().map(|name| name.to_string_lossy().to_string()).unwrap_or_else(|| "file".into());
+        self.send(Command::SendFile { source: path.to_string_lossy().to_string(), name, reply_to });
         self.clear_context();
         if !into_open_thread {
             self.jump_to_foot();
@@ -2778,7 +2584,7 @@ impl ConversationView {
         let snapshot = {
             let mut state = self.state.borrow_mut();
             state.rows.clear();
-            Snapshot { items: state.items.clone(), has_older: state.has_older, last_common_read: state.last_common_read, filled_gap: false }
+            Snapshot { items: state.items.clone(), has_older: state.has_older, last_common_read: state.last_common_read, filled_gap: false, cached: false }
         };
         self.render(snapshot);
         self.show_subtitle();
@@ -2997,93 +2803,11 @@ impl ConversationView {
         self.call_bar.update(buttons);
     }
 
-    // Typing: told to everyone in the conversation, when the person's typing privacy is public.
-
-    fn may_send_typing(&self) -> bool {
-        !self.session.talk().chat.typing_privacy_private && self.store.settings().send_typing
-    }
+    // Typing: told to everyone in the conversation, when the person's typing privacy is public and the setting is on
+    // (the driver checks both, `Platform::sends_typing`).
 
     fn typed(self: &Rc<Self>) {
-        if self.composer_text().trim().is_empty() {
-            self.send_typing(false);
-            return;
-        }
-        self.own_typing.borrow_mut().0 = Some(std::time::Instant::now());
-        if !self.own_typing.borrow().1 {
-            self.send_typing(true);
-        }
-    }
-
-    fn send_typing(&self, typing: bool) {
-        if self.own_typing.borrow().1 == typing || !self.may_send_typing() {
-            return;
-        }
-        self.own_typing.borrow_mut().1 = typing;
-        let (own, others, hpb) = {
-            let signaling = self.signaling.lock().expect("not poisoned");
-            let own = signaling.own.clone();
-            let others: Vec<String> = signaling.sessions.iter().map(|(session, _)| session.clone()).filter(|session| Some(session) != own.as_ref()).collect();
-            (own, others, signaling.hpb.clone())
-        };
-        let (Some(own), false) = (own, others.is_empty()) else { return };
-        let messages: Vec<_> = others.iter().map(|session| vox_core::talk_api::signaling::PeerMessage::typing(session, typing)).collect();
-        let client = self.typing_client.clone();
-        let token = self.token.clone();
-        tasks::runtime().spawn(async move {
-            match hpb {
-                Some(sender) => {
-                    for message in &messages {
-                        let _ = sender.send(message).await;
-                    }
-                }
-                None => {
-                    let _ = client.send_signaling(&token, &own, &messages).await;
-                }
-            }
-        });
-    }
-
-    /// Every two seconds: one's own typing stops after four quiet seconds, others' after fifteen without a word.
-    fn tick_typing(&self) {
-        let quiet = self.own_typing.borrow().0.is_some_and(|last| last.elapsed() > Duration::from_secs(4));
-        if quiet {
-            self.own_typing.borrow_mut().0 = None;
-            self.send_typing(false);
-        }
-        let before = self.typing.borrow().len();
-        self.typing.borrow_mut().retain(|_, since| since.elapsed() < Duration::from_secs(15));
-        if self.typing.borrow().len() != before {
-            self.show_typing();
-        }
-    }
-
-    fn show_typing(&self) {
-        let sessions = self.signaling.lock().expect("not poisoned").sessions.clone();
-        let items = self.state.borrow().items.clone();
-        let name_of = |user: &str| {
-            items.iter().rev().find_map(|item| match item {
-                Item::Message(message) if message.actor_id == user && !message.actor_display_name.is_empty() => Some(message.actor_display_name.clone()),
-                _ => None,
-            // Translators: a guest who types, without a name, in the line under the messages (A guest is typing…).
-            }).unwrap_or_else(|| if user.is_empty() { tr("A guest").to_string() } else { user.to_string() })
-        };
-        let mut names: Vec<String> = self
-            .typing
-            .borrow()
-            .keys()
-            .map(|session| sessions.iter().find(|(known, _)| known == session).map(|(_, user)| name_of(user)).unwrap_or_else(|| tr("Someone").into()))
-            .collect();
-        names.sort();
-        names.dedup();
-        let text = match names.as_slice() {
-            [] => String::new(),
-            // Translators: the line under a conversation's messages while others type. {one} and {two} are names,
-            // {count} how many more type.
-            [one] => fill(tr("{one} is typing…"), &[("one", one)]),
-            [one, two] => fill(tr("{one} and {two} are typing…"), &[("one", one), ("two", two)]),
-            [one, ..] => fill(tr_n("{one} and {count} other are typing…", "{one} and {count} others are typing…", (names.len() - 1) as u64), &[("one", one), ("count", &(names.len() - 1))]),
-        };
-        self.typing_label.set_label(&text);
+        self.driver.typed(!self.composer_text().trim().is_empty());
     }
 
     /// Search in the conversation (Nextcloud's unified search): a hit already loaded scrolls into view; an older one
@@ -3654,623 +3378,72 @@ const MEMBERSHIP_CHANGES: [&str; 8] = ["user_added", "user_removed", "group_adde
 /// How long the header's count of who is online stands before a refresh, with the window in use, fetches it again.
 const PARTICIPANTS_FRESH: Duration = Duration::from_secs(300);
 
-/// Why the server did not take an edit, in words: Talk answers `age` for a message older than a day.
-fn edit_refusal(error: &vox_core::talk_api::Error) -> String {
-    match error {
-        vox_core::talk_api::Error::Status { status: 400, message: Some(message), .. } if message == "age" => {
-            // Translators: why an edit was refused: Talk refuses edits to a message older than a day.
-            tr("Talk lets a message be edited for a day only").to_string()
-        }
-        _ => error.to_string(),
-    }
+/// The conversation's driver's platform on Linux: its events to the main loop, the person's settings, and a large
+/// picture made smaller before it is sent.
+struct Platform {
+    updates: async_channel::Sender<ConversationEvent>,
+    store: Store,
 }
 
-/// The session's own task: commands one at a time, a snapshot after each.
-async fn run_commands(
-    mut chat: ChatSession,
-    mut commands: tokio::sync::mpsc::UnboundedReceiver<Command>,
-    updates: async_channel::Sender<Update>,
-    cursor: Arc<Mutex<(Option<i64>, Option<i64>)>>,
-    store: Store,
-    account: String,
-) {
-    let token = chat.token().to_string();
-    chat.timeline_mut().restore_outbox(store.outbox(&account, &token));
-    let mut flush = tokio::time::interval(Duration::from_secs(10));
-    // Previews asked for before their message was loaded from the server (the view shows the cache first), or whose
-    // request failed: asked again once the timeline changes, rather than answered with nothing for good.
-    let mut held_previews: Vec<i64> = Vec::new();
-    // When the server answered the person's own changes to a message (a reaction, an edit, a deletion, a pin).
-    let mut answered: HashMap<i64, std::time::Instant> = HashMap::new();
-    let mut uploading: Option<Uploading> = None;
-    // The view closed while a file was on its way: the task ends once it is sent.
-    let mut closing = false;
-    loop {
-        let upload_done = async {
-            match uploading.as_mut() {
-                Some(current) => current.upload.as_mut().await,
-                None => std::future::pending().await,
-            }
-        };
-        let command = tokio::select! {
-            command = commands.recv(), if !closing => match command { Some(command) => command, None => break },
-            result = upload_done => {
-                let current = uploading.take().expect("an upload finished");
-                Command::Uploaded { reference_id: current.reference_id, source: current.source, result }
-            }
-            _ = flush.tick() => Command::Flush,
-        };
-        let mut changed = true;
-        let filled_gap = matches!(command, Command::FillGap { .. });
-        let result: Result<(), String> = match command {
-            Command::LoadLatest => match chat.load_latest(60).await {
-                Err(error) if error.status() == Some(404) => {
-                    let _ = updates.send(Update::Gone).await;
-                    Ok(())
-                }
-                other => other.map(|_| ()).map_err(|error| error.to_string()),
-            },
-            Command::Gone => {
-                changed = false;
-                let _ = updates.send(Update::Gone).await;
-                Ok(())
-            }
-            Command::LoadOlder => chat.load_older(60).await.map(|_| ()).map_err(|error| error.to_string()),
-            Command::Reveal { id } => {
-                let limit = 30;
-                let found = match chat.timeline().folded_into(id) {
-                    Some(thread) => chat.set_thread_open(thread, true).await.map(|_| Some(true)),
-                    None => match chat.load_around(id, limit).await {
-                        Ok(Some(_)) => match chat.timeline().folded_into(id) {
-                            // Loaded, and in a thread whose first message came with it: opened under it.
-                            Some(thread) => chat.set_thread_open(thread, true).await.map(|_| Some(true)),
-                            None => Ok(Some(chat.timeline().message(id).is_some())),
-                        },
-                        other => other.map(|_| None),
-                    },
-                };
-                // The snapshot goes first, so the view has the message's row when it hears.
-                let _ = updates.send(Update::Snapshot(snapshot(&chat))).await;
-                changed = false;
-                match found {
-                    Ok(found) => {
-                        let _ = updates.send(Update::Revealed { id, found }).await;
-                        Ok(())
-                    }
-                    // Not loaded: it opens where it would without a gap (the browser, for a search hit).
-                    Err(error) => {
-                        let _ = updates.send(Update::Revealed { id, found: None }).await;
-                        Err(error.to_string())
-                    }
-                }
-            }
-            Command::OpenThread { id, open } => chat.set_thread_open(id, open).await.map(|_| ()).map_err(|error| error.to_string()),
-            Command::FillGap { gap, edge } => chat.fill_gap(gap, edge, 60).await.map(|_| ()).map_err(|error| error.to_string()),
-            Command::Apply { page, received } => {
-                // A page that came before the answer to one of the person's own changes waited here behind it, and
-                // has the message as it was: the answer stays (`Timeline::apply_new_keeping`). Pages come in the
-                // order they arrived, so answers older than this one matter to none after it.
-                let keep: std::collections::BTreeSet<i64> = answered.iter().filter(|(_, at)| **at > received).map(|(id, _)| *id).collect();
-                answered.retain(|_, at| *at > received);
-                let applied = chat.timeline_mut().apply_new_keeping(page, &keep);
-                // A page may bring only a new common read, which changes one's own messages' marks.
-                changed = !applied.is_empty();
-                Ok(())
-            }
-            Command::SendText { text, reply_to } => {
-                chat.queue_text(&text, reply_to, false);
-                // Kept on disk before anything goes out, so a crash or Quit loses nothing (PRINCIPLES.md, 1).
-                let _ = store.save_outbox(&account, &token, chat.timeline().outbox());
-                let _ = updates.send(Update::Snapshot(snapshot(&chat))).await;
-                let sent = send_all(&mut chat, &store, &account, &updates, &mut uploading).await;
-                // Writing in a conversation reads it (the view jumps to the foot as it sends).
-                if let Ok(Some(marker)) = chat.mark_read().await {
-                    let _ = updates.send(Update::Read { marker }).await;
-                }
-                sent
-            }
-            Command::SendFile { path, reply_to } => {
-                let mut name = path.file_name().map(|name| name.to_string_lossy().to_string()).unwrap_or_else(|| "file".into());
-                let mut source = path;
-                if store.settings().send_smaller_pictures {
-                    if let Some((smaller, smaller_name)) = smaller_picture(source.clone(), name.clone(), store.outgoing_folder()).await {
-                        // A pasted or dropped picture the app wrote is not needed once its smaller copy is made.
-                        if source.starts_with(store.outgoing_folder()) {
-                            let _ = std::fs::remove_file(&source);
-                            if let Some(folder) = source.parent() {
-                                let _ = std::fs::remove_dir(folder);
-                            }
-                        }
-                        source = smaller;
-                        name = smaller_name;
-                    }
-                }
-                let size = std::fs::metadata(&source).ok().map(|metadata| metadata.len());
-                chat.queue_file(&name, &source.to_string_lossy(), size, None, reply_to);
-                let _ = store.save_outbox(&account, &token, chat.timeline().outbox());
-                let _ = updates.send(Update::Snapshot(snapshot(&chat))).await;
-                send_all(&mut chat, &store, &account, &updates, &mut uploading).await
-            }
-            Command::Edit { id, text } => match chat.edit(id, &text).await {
-                Ok(_) => {
-                    answered.insert(id, std::time::Instant::now());
-                    Ok(())
-                }
-                Err(error @ vox_core::talk_api::Error::Unauthorized { .. }) => Err(error.to_string()),
-                Err(error) => {
-                    let _ = updates.send(Update::EditFailed { id, text, reason: edit_refusal(&error) }).await;
-                    Ok(())
-                }
-            },
-            Command::Delete { id } => chat.delete(id).await.map(|_| {
-                answered.insert(id, std::time::Instant::now());
-            }).map_err(|error| error.to_string()),
-            Command::React { id, emoji } => chat.toggle_reaction(id, &emoji).await.map(|_| {
-                answered.insert(id, std::time::Instant::now());
-            }).map_err(|error| error.to_string()),
-            Command::Pin { id, pinned } => {
-                let result = if pinned { chat.pin(id, None).await } else { chat.unpin(id).await };
-                if result.is_ok() {
-                    answered.insert(id, std::time::Instant::now());
-                    // Translators: toasts after pinning a message at the top of a conversation for every participant,
-                    // or unpinning it.
-                    let _ = updates.send(Update::Done(if pinned { tr("Pinned for everyone") } else { tr("Unpinned") })).await;
-                }
-                result.map(|_| ()).map_err(|error| error.to_string())
-            }
-            Command::MarkRead { up_to } => {
-                changed = false;
-                // Nothing from the server yet (a cached view): nothing to mark. A failure is not said: the view asks
-                // again with what is seen next.
-                if let Ok(Some(marker)) = chat.mark_read_up_to(up_to).await {
-                    let _ = updates.send(Update::Read { marker }).await;
-                }
-                Ok(())
-            }
-            Command::MarkUnreadFrom { id } => {
-                changed = false;
-                match chat.mark_unread_from(id).await {
-                    Ok(Some((marker, conversation))) => {
-                        let _ = updates.send(Update::MarkedUnread { marker, conversation: conversation.map(Box::new) }).await;
-                        Ok(())
-                    }
-                    failed => {
-                        let _ = updates.send(Update::MarkUnreadFailed).await;
-                        Err(failed.err().map_or_else(|| tr("The message is gone from the conversation").to_string(), |error| error.to_string()))
-                    }
-                }
-            }
-            Command::MoveReadMarker { to } => {
-                changed = false;
-                match chat.move_read_marker(to).await {
-                    Ok(_) => {
-                        let _ = updates.send(Update::Read { marker: to }).await;
-                        Ok(())
-                    }
-                    Err(error) => Err(error.to_string()),
-                }
-            }
-            Command::Retry { reference_id } => {
-                chat.timeline_mut().retry(&reference_id);
-                let _ = store.save_outbox(&account, &token, chat.timeline().outbox());
-                send_all(&mut chat, &store, &account, &updates, &mut uploading).await
-            }
-            Command::Close if uploading.is_none() => break,
-            Command::Close => {
-                closing = true;
-                changed = false;
-                Ok(())
-            }
-            Command::Uploaded { reference_id, source, result } => {
-                let posted = result.is_ok();
-                let outcome = chat.finish_upload(&reference_id, result);
-                vox_core::session::FileReferences::release(&vox_core::session::PathReferences, &source);
-                // A picture made smaller for sending is not needed once it is sent.
-                let sent_copy = std::path::Path::new(&source);
-                if posted && sent_copy.starts_with(store.outgoing_folder()) {
-                    let _ = std::fs::remove_file(sent_copy);
-                    if let Some(folder) = sent_copy.parent() {
+impl vox_core::conversation::ConversationPlatform for Platform {
+    fn event(&self, event: ConversationEvent) {
+        let _ = self.updates.try_send(event);
+    }
+
+    fn sends_typing(&self) -> bool {
+        self.store.settings().send_typing
+    }
+
+    fn prepare_file(&self, source: &str, name: &str, _files: &dyn vox_core::session::FileReferences) -> vox_core::conversation::PreparedFile {
+        let (mut source, mut name) = (std::path::PathBuf::from(source), name.to_string());
+        if self.store.settings().send_smaller_pictures {
+            if let Some((smaller, smaller_name)) = smaller_picture(&source, &name, &self.store.outgoing_folder()) {
+                // A pasted or dropped picture the app wrote is not needed once its smaller copy is made.
+                if source.starts_with(self.store.outgoing_folder()) {
+                    let _ = std::fs::remove_file(&source);
+                    if let Some(folder) = source.parent() {
                         let _ = std::fs::remove_dir(folder);
                     }
                 }
-                match outcome {
-                    vox_core::session::SendOutcome::Failed { reason, .. } => Err(reason),
-                    // Posted: the queue waits for its echo.
-                    _ => Ok(()),
-                }
-            }
-            Command::Discard { reference_id } => {
-                chat.timeline_mut().discard(&reference_id);
-                Ok(())
-            }
-            Command::TakeBack { reference_id } => match chat.timeline_mut().take_back(&reference_id) {
-                Some(Outgoing { content: OutgoingContent::Text(text), reply_to, .. }) => {
-                    let _ = updates.send(Update::TakenBack { text, reply_to }).await;
-                    Ok(())
-                }
-                // It left meanwhile: it is the server's now, and edited as a message once it shows.
-                _ => Err(tr("The message was sent already").to_string()),
-            },
-            Command::Preview { id } => {
-                changed = false;
-                if chat.timeline().message(id).is_none() {
-                    held_previews.push(id);
-                } else {
-                    match chat.preview_for(id).await {
-                        Ok(state) => {
-                            let _ = updates.send(Update::Preview { id, state }).await;
-                        }
-                        Err(_) => held_previews.push(id),
-                    }
-                }
-                Ok(())
-            }
-            Command::Flush => {
-                changed = false;
-                if chat.timeline().outbox().is_empty() {
-                    Ok(())
-                } else {
-                    changed = true;
-                    send_all(&mut chat, &store, &account, &updates, &mut uploading).await
-                }
-            }
-        };
-        {
-            // Only forward: the waiting task may be ahead with pages still queued here.
-            let mut cursor = cursor.lock().expect("not poisoned");
-            cursor.0 = match (cursor.0, chat.timeline().newest_seen()) {
-                (Some(known), Some(seen)) => Some(known.max(seen)),
-                (known, seen) => known.or(seen),
-            };
-            cursor.1 = chat.timeline().last_common_read();
-        }
-        let _ = store.save_outbox(&account, &token, chat.timeline().outbox());
-        if let Err(problem) = result {
-            let refused = problem.contains("refused the credential");
-            let _ = updates.send(if refused { Update::SignedOut } else { Update::Problem(problem) }).await;
-            if refused {
-                break;
+                source = smaller;
+                name = smaller_name;
             }
         }
-        if changed && !held_previews.is_empty() {
-            for id in std::mem::take(&mut held_previews) {
-                if chat.timeline().message(id).is_none() {
-                    held_previews.push(id);
-                    continue;
-                }
-                // A failure now waits for the next change again.
-                match chat.preview_for(id).await {
-                    Ok(state) => {
-                        let _ = updates.send(Update::Preview { id, state }).await;
-                    }
-                    Err(_) => held_previews.push(id),
-                }
-            }
-        }
-        if changed {
-            let mut current = snapshot(&chat);
-            current.filled_gap = filled_gap;
-            // The newest run only: what opening the conversation shows first next time.
-            let messages: Vec<Message> = chat.timeline().newest_run().cloned().collect();
-            let _ = store.cache_messages(&account, &token, &messages);
-            if updates.send(Update::Snapshot(current)).await.is_err() && uploading.is_none() {
-                break;
-            }
-        }
-        if closing && uploading.is_none() {
-            break;
-        }
+        let size = std::fs::metadata(&source).ok().map(|metadata| metadata.len());
+        vox_core::conversation::PreparedFile { source: source.to_string_lossy().to_string(), name, size }
     }
-}
 
-/// Sends the queue in order (texts, and files read from where the person picked them) until it is empty or waits on
-/// something. The outbox is on disk before each send, with the message about to go marked as sending, so a crash in
-/// the middle comes back unconfirmed and is settled by its echo, never sent twice blindly. A file's upload is started
-/// into `uploading`, and runs beside the view's other commands (`run_commands`); nothing after it leaves meanwhile.
-async fn send_all(chat: &mut ChatSession, store: &Store, account: &str, updates: &async_channel::Sender<Update>, uploading: &mut Option<Uploading>) -> Result<(), String> {
-    use vox_core::session::SendOutcome;
-    use vox_core::timeline::OutgoingState;
-    let token = chat.token().to_string();
-    loop {
-        let mut saved = chat.timeline().outbox().to_vec();
-        if let Some(next) = chat.timeline().next_to_send() {
-            if let Some(entry) = saved.iter_mut().find(|outgoing| outgoing.reference_id == next.reference_id) {
-                entry.state = OutgoingState::Sending;
+    fn file_sent(&self, source: &str) {
+        // A picture made smaller for sending is not needed once it is sent.
+        let sent_copy = std::path::Path::new(source);
+        if sent_copy.starts_with(self.store.outgoing_folder()) {
+            let _ = std::fs::remove_file(sent_copy);
+            if let Some(folder) = sent_copy.parent() {
+                let _ = std::fs::remove_dir(folder);
             }
-        }
-        let _ = store.save_outbox(account, &token, &saved);
-        let outcome = chat.send_next().await.map_err(|error| error.to_string());
-        let _ = store.save_outbox(account, &token, chat.timeline().outbox());
-        match outcome? {
-            SendOutcome::Sent { .. } => continue,
-            SendOutcome::Failed { reason, .. } => return Err(reason),
-            // One upload at a time; the queue does not offer another while one is on its way.
-            SendOutcome::NeedsFile { .. } if uploading.is_some() => return Ok(()),
-            SendOutcome::NeedsFile { reference_id, source } => {
-                // Streamed from disk in chunks, never held whole, with its progress shown. The outbox keeps the file as a
-                // path (`vox_core::session::FileReferences`).
-                let files = vox_core::session::PathReferences;
-                let (file, size) = match vox_core::session::open_file(&files, &source).await {
-                    Ok(opened) => opened,
-                    Err(error) => {
-                        // Translators: why a file was not sent, after "Not sent:". {error} is the system's reason.
-                        chat.timeline_mut().set_state(&reference_id, OutgoingState::Failed { reason: fill(tr("the file cannot be read: {error}"), &[("error", &error)]) });
-                        let _ = store.save_outbox(account, &token, chat.timeline().outbox());
-                        vox_core::session::FileReferences::release(&files, &source);
-                        return Err(format!("{source}: {error}"));
-                    }
-                };
-                let upload = match chat.begin_upload(&reference_id) {
-                    Ok(upload) => upload,
-                    Err(outcome) => {
-                        let _ = store.save_outbox(account, &token, chat.timeline().outbox());
-                        vox_core::session::FileReferences::release(&files, &source);
-                        return match outcome {
-                            SendOutcome::Failed { reason, .. } => Err(reason),
-                            _ => Ok(()),
-                        };
-                    }
-                };
-                // Shown as sending first, so its row has the progress bar the upload fills.
-                let _ = updates.send(Update::Snapshot(snapshot(chat))).await;
-                let progress_updates = updates.clone();
-                let progress_reference = reference_id.clone();
-                let progress = move |transfer: vox_core::talk_api::files::Transfer| {
-                    let _ = progress_updates.try_send(Update::Progress { reference_id: progress_reference.clone(), done: transfer.done, total: transfer.total.unwrap_or(size) });
-                };
-                *uploading = Some(Uploading { reference_id, source, upload: Box::pin(upload.run(file, size, progress)) });
-                return Ok(());
-            }
-            _ => return Ok(()),
         }
     }
 }
 
 /// A large picture made smaller to send (`vox_core::pictures`), written into `folder` (a folder of its own in it, at
-/// mode 0700, the file at 0600): its path and name, or `None` to send the original.
-async fn smaller_picture(path: std::path::PathBuf, name: String, folder: std::path::PathBuf) -> Option<(std::path::PathBuf, String)> {
+/// mode 0700, the file at 0600): its path and name, or `None` to send the original. Blocks.
+fn smaller_picture(path: &std::path::Path, name: &str, folder: &std::path::Path) -> Option<(std::path::PathBuf, String)> {
+    use std::io::Write;
+    use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
     /// Files larger than this are not read whole to try.
     const LARGEST: u64 = 100 * 1024 * 1024;
-    tokio::task::spawn_blocking(move || {
-        use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
-        use std::io::Write;
-        if std::fs::metadata(&path).ok()?.len() > LARGEST {
-            return None;
-        }
-        // A HEIC is decoded by the system's image loading (`crate::heif`), the core turning it into a JPEG.
-        let smaller = vox_core::pictures::smaller(&std::fs::read(&path).ok()?, &name, &crate::heif::Decoder)?;
-        let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).ok()?.as_nanos();
-        let own = folder.join(format!("{stamp:x}"));
-        std::fs::DirBuilder::new().recursive(true).mode(0o700).create(&own).ok()?;
-        let target = own.join(&smaller.name);
-        let mut file = std::fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(&target).ok()?;
-        file.write_all(&smaller.bytes).ok()?;
-        Some((target, smaller.name))
-    })
-    .await
-    .ok()
-    .flatten()
-}
-
-/// Waits for new messages while the view is open, and hands them to the session's task.
-async fn wait_for_messages(
-    client: vox_core::talk_api::Client,
-    token: String,
-    commands: tokio::sync::mpsc::UnboundedSender<Command>,
-    cursor: Arc<Mutex<(Option<i64>, Option<i64>)>>,
-    alive: Arc<AtomicBool>,
-    chat_wait: Arc<Mutex<vox_core::updates::ChatWait>>,
-    wake: Arc<tokio::sync::Notify>,
-) {
-    while alive.load(Ordering::Relaxed) {
-        let (after, read) = *cursor.lock().expect("not poisoned");
-        let Some(after) = after else {
-            tokio::time::sleep(Duration::from_millis(500)).await;
-            continue;
-        };
-        let wait = chat_wait.lock().expect("not poisoned").take_next();
-        let answer = tokio::select! {
-            answer = client.wait_for_messages(&token, after, read, wait, 100) => answer,
-            // The window showed again: this wait is given up for one that answers at once.
-            _ = wake.notified() => continue,
-        };
-        match answer {
-            Ok(page) => {
-                let empty = page.messages.is_empty() && page.last_common_read.is_none();
-                // The cursor moves here too, so a busy session task (an upload) does not make this ask again for
-                // the same page.
-                let newest = page.messages.iter().map(|message| message.id).chain(page.last_given).max();
-                if let Some(newest) = newest {
-                    let mut cursor = cursor.lock().expect("not poisoned");
-                    cursor.0 = Some(cursor.0.map_or(newest, |known| known.max(newest)));
-                }
-                if !empty && commands.send(Command::Apply { page, received: std::time::Instant::now() }).is_err() {
-                    break;
-                }
-            }
-            // Signed out on the server: the window says so; this stops asking.
-            Err(error) if error.status() == Some(401) => break,
-            // Deleted, or the account removed from it: the view hears, and this stops asking.
-            Err(error) if error.status() == Some(404) => {
-                let _ = commands.send(Command::Gone);
-                break;
-            }
-            Err(_) => tokio::time::sleep(Duration::from_secs(3)).await,
-        }
+    if std::fs::metadata(path).ok()?.len() > LARGEST {
+        return None;
     }
-}
-
-/// The chat's signaling session while the conversation is open, for typing: joins the conversation with a Nextcloud
-/// session of its own, follows who is there, and hands typing messages to the view. Taken over or gone, it joins again
-/// after a while; closed, it leaves.
-async fn typing_signaling(
-    client: vox_core::talk_api::Client,
-    token: String,
-    stop: Stop,
-    shared: Arc<Mutex<Signaling>>,
-    updates: async_channel::Sender<Update>,
-) {
-    use vox_core::talk_api::signaling::{InternalSignal, Signal};
-    let Some(Ok(settings)) = stop.unless_closed(client.signaling_settings(&token)).await else { return };
-    if settings.is_external() {
-        return typing_over_hpb(client, token, settings, stop, shared, updates).await;
-    }
-    while stop.open() {
-        let Ok(joined) = client.join_conversation(&token, false).await else {
-            stop.unless_closed(tokio::time::sleep(Duration::from_secs(30))).await;
-            continue;
-        };
-        shared.lock().expect("not poisoned").own = Some(joined.session_id.clone());
-        while stop.open() {
-            let Some(polled) = stop.unless_closed(client.poll_signaling(&token)).await else { break };
-            match polled {
-                Ok(signals) => {
-                    for signal in signals {
-                        match signal {
-                            InternalSignal::UsersInRoom(sessions) => {
-                                shared.lock().expect("not poisoned").sessions = sessions.into_iter().map(|session| (session.session_id, session.user_id)).collect();
-                            }
-                            InternalSignal::Message(message) => {
-                                let typing = match message.signal() {
-                                    Signal::StartedTyping => true,
-                                    Signal::StoppedTyping => false,
-                                    _ => continue,
-                                };
-                                if let Some(session) = message.from {
-                                    let _ = updates.send(Update::Typing { session, typing }).await;
-                                }
-                            }
-                        }
-                    }
-                }
-                Err(error) if matches!(error.status(), Some(404) | Some(409)) => break,
-                Err(_) => {
-                    stop.unless_closed(tokio::time::sleep(Duration::from_secs(3))).await;
-                }
-            }
-        }
-        shared.lock().expect("not poisoned").own = None;
-        if stop.open() {
-            stop.unless_closed(tokio::time::sleep(Duration::from_secs(10))).await;
-        }
-    }
-    let _ = client.leave_conversation(&token).await;
-}
-
-/// How the chat's signaling session hears that its view closed: `alive` turned off, and `closing` told so a wait ends
-/// at once. Dropped when the session has left, which `ConversationView::left` waits for.
-struct Stop {
-    alive: Arc<AtomicBool>,
-    closing: Arc<tokio::sync::Notify>,
-    _signaling_on: tokio::sync::watch::Sender<()>,
-}
-
-impl Stop {
-    fn open(&self) -> bool {
-        self.alive.load(Ordering::Relaxed)
-    }
-
-    /// `work`'s output, or None when the view closes first (or has closed).
-    async fn unless_closed<T>(&self, work: impl std::future::Future<Output = T>) -> Option<T> {
-        tokio::select! {
-            biased;
-            _ = self.closing.notified() => {
-                // Kept for the next wait, which ends at once too.
-                self.closing.notify_one();
-                None
-            }
-            output = work => Some(output),
-        }
-    }
-}
-
-/// Keeps the signaling session's state (`set_session_state`) to whether the person is looking: inactive while the
-/// window is minimised or hidden, so Talk notifies them (on their phone too) as it does for a hidden browser
-/// tab. Each session the signaling joins starts active, and is told again.
-async fn session_state(client: vox_core::talk_api::Client, token: String, alive: Arc<AtomicBool>, shared: Arc<Mutex<Signaling>>) {
-    let mut told: Option<(String, bool)> = None;
-    while alive.load(Ordering::Relaxed) {
-        let wanted = {
-            let shared = shared.lock().expect("not poisoned");
-            shared.own.clone().map(|session| (session, shared.looking))
-        };
-        match wanted {
-            Some(wanted) if told.as_ref() != Some(&wanted) => {
-                // A new session starts active: nothing to say until the person looks away.
-                let fresh = told.as_ref().is_none_or(|(session, _)| *session != wanted.0);
-                if (fresh && wanted.1) || client.set_session_state(&token, wanted.1).await.is_ok() {
-                    told = Some(wanted);
-                } else {
-                    tokio::time::sleep(Duration::from_secs(10)).await;
-                }
-            }
-            _ => {}
-        }
-        tokio::time::sleep(Duration::from_secs(1)).await;
-    }
-}
-
-/// The same over the HPB: its room's joins and leaves say who is there, and typing travels over its connection.
-async fn typing_over_hpb(
-    client: vox_core::talk_api::Client,
-    token: String,
-    settings: vox_core::talk_api::signaling::SignalingSettings,
-    stop: Stop,
-    shared: Arc<Mutex<Signaling>>,
-    updates: async_channel::Sender<Update>,
-) {
-    use vox_core::talk_api::hpb::{self, HpbEvent};
-    use vox_core::talk_api::signaling::Signal;
-    while stop.open() {
-        let connected = match client.join_conversation(&token, false).await {
-            Ok(joined) => hpb::connect(&client, &settings, &token, &joined.session_id).await.ok(),
-            Err(_) => None,
-        };
-        let Some((session, sender, mut events)) = connected else {
-            stop.unless_closed(tokio::time::sleep(Duration::from_secs(30))).await;
-            continue;
-        };
-        {
-            let mut shared = shared.lock().expect("not poisoned");
-            shared.own = Some(session.session_id.clone());
-            shared.hpb = Some(sender.clone());
-            shared.sessions.clear();
-        }
-        while stop.open() {
-            let Some(next) = stop.unless_closed(events.next()).await else { break };
-            match next {
-                Ok(HpbEvent::RoomJoined(sessions)) => {
-                    let mut shared = shared.lock().expect("not poisoned");
-                    for (session, user) in sessions {
-                        if !shared.sessions.iter().any(|(known, _)| *known == session) {
-                            shared.sessions.push((session, user.unwrap_or_default()));
-                        }
-                    }
-                }
-                Ok(HpbEvent::RoomLeft(sessions)) => shared.lock().expect("not poisoned").sessions.retain(|(known, _)| !sessions.contains(known)),
-                Ok(HpbEvent::Message { from, message, .. }) => {
-                    let typing = match message.signal() {
-                        Signal::StartedTyping => true,
-                        Signal::StoppedTyping => false,
-                        _ => continue,
-                    };
-                    let _ = updates.send(Update::Typing { session: from, typing }).await;
-                }
-                Ok(HpbEvent::Closed { .. }) | Err(_) => break,
-                Ok(_) => {}
-            }
-        }
-        {
-            let mut shared = shared.lock().expect("not poisoned");
-            shared.own = None;
-            shared.hpb = None;
-        }
-        let _ = sender.bye().await;
-        if stop.open() {
-            stop.unless_closed(tokio::time::sleep(Duration::from_secs(10))).await;
-        }
-    }
-    let _ = client.leave_conversation(&token).await;
+    // A HEIC is decoded by the system's image loading (`crate::heif`), the core turning it into a JPEG.
+    let smaller = vox_core::pictures::smaller(&std::fs::read(path).ok()?, name, &crate::heif::Decoder)?;
+    let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).ok()?.as_nanos();
+    let own = folder.join(format!("{stamp:x}"));
+    std::fs::DirBuilder::new().recursive(true).mode(0o700).create(&own).ok()?;
+    let target = own.join(&smaller.name);
+    let mut file = std::fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(&target).ok()?;
+    file.write_all(&smaller.bytes).ok()?;
+    Some((target, smaller.name))
 }
 
 #[cfg(test)]

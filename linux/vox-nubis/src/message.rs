@@ -17,69 +17,12 @@ use vox_core::talk_api::references::LinkPreview;
 use vox_core::talk_api::rich::{FileRef, MentionKind, Segment};
 use crate::shrink::ShrinkBin;
 use vox_core::timeline::{Gap, Outgoing, OutgoingContent, OutgoingState};
-use vox_core::i18n::{fill, to_translate, tr, tr_in, tr_n};
+use vox_core::i18n::{fill, tr, tr_in, tr_n};
 
-/// What the timeline shows.
-#[derive(Clone, Debug)]
-pub enum Item {
-    Message(Box<Message>),
-    Pending(Outgoing),
-    /// Messages not loaded between two runs (`vox_core::timeline::Gap`).
-    Gap(Gap),
-    /// A thread's summary under its first message, with the replies held.
-    Thread(Box<ThreadItem>),
-    /// A reply under its open thread's summary.
-    ThreadReply(Box<Message>),
-    /// A reply on its way into an open thread, under its replies.
-    ThreadPending(Outgoing),
-}
+pub use vox_core::rows::{ended_polls, held_messages, Item, ThreadItem};
+use vox_core::rows::author_name;
+use vox_core::labels::{is_pinned, large_emoji, reaction_label, system_text};
 
-/// A thread's summary, as `vox_core::timeline::ThreadSummary` gives it.
-#[derive(Clone, Debug)]
-pub struct ThreadItem {
-    pub root: i64,
-    /// Who wrote the first message: under one's own, the summary keeps to one's own side.
-    pub root_actor: String,
-    pub title: String,
-    pub replies: u32,
-    /// The newest reply's author and time.
-    pub last: Option<(String, i64)>,
-    /// The replies held, which count as unread like any message.
-    pub held: Vec<Message>,
-    pub open: bool,
-    pub not_shown: u32,
-    pub newest: i64,
-}
-
-impl ThreadItem {
-    pub fn from_summary(summary: &vox_core::timeline::ThreadSummary) -> Self {
-        Self {
-            root: summary.root.id,
-            root_actor: summary.root.actor_id.clone(),
-            title: summary.title.clone(),
-            replies: summary.replies,
-            last: summary.last.map(|last| (author_name(last), last.timestamp)),
-            held: summary.held.iter().map(|message| (*message).clone()).collect(),
-            open: summary.open,
-            not_shown: summary.not_shown,
-            newest: summary.newest(),
-        }
-    }
-}
-
-/// The messages the items hold, a thread's folded replies among them (once each): for counting what is unread.
-pub fn held_messages(items: &[Item]) -> impl Iterator<Item = &Message> {
-    items.iter().flat_map(|item| -> Box<dyn Iterator<Item = &Message> + '_> {
-        match item {
-            Item::Message(message) => Box::new(std::iter::once(message.as_ref())),
-            Item::Thread(thread) => Box::new(thread.held.iter()),
-            _ => Box::new(std::iter::empty()),
-        }
-    })
-}
-
-/// Messages from one person this close together share one header.
-const GROUP_SECONDS: i64 = 300;
 /// The app's own type for a file or message dragged out of a timeline, to pass on to another conversation.
 pub const PASSED_MIME: &str = "application/x-vox-nubis-share";
 /// A file larger than this, dragged out to another app, is offered as its link rather than fetched.
@@ -190,12 +133,6 @@ fn drag_link(widget: &impl IsA<gtk::Widget>, url: &str) {
     widget.add_controller(gtk::DragSource::builder().actions(gdk::DragAction::COPY).content(&content).build());
 }
 
-/// This many system messages in a row, or more, fold into one line.
-const SYSTEM_RUN: usize = 3;
-
-/// Pictures sent alone this close together share one bubble.
-const PICTURE_RUN_SECONDS: i64 = 120;
-
 /// A row of the timeline: what it shows, and its widget, built the first time the list view shows it
 /// ([`widget`]). The list's model holds these, so a page of messages costs a plan per row, not a widget tree; rows
 /// that never come into view are never built.
@@ -287,7 +224,7 @@ fn build(view: &Rc<ConversationView>, plan: &Plan) -> gtk::Widget {
         Plan::SystemRun(events) => {
             let events: Vec<&Message> = events.iter().collect();
             let widget = system_run_row(&events);
-            view.describe_row(&widget, RowInfo { newest: events[events.len() - 1].id, ..RowInfo::text(&system_run_label(&events)) });
+            view.describe_row(&widget, RowInfo { newest: events[events.len() - 1].id, ..RowInfo::text(&vox_core::labels::system_run_label(&events, &util::clock(vox_core::labels::telling_event(&events).timestamp))) });
             widget
         }
         Plan::System(message) => {
@@ -351,146 +288,45 @@ fn kept(view: &ConversationView, key: String, fingerprint: u64, plan: impl FnOnc
     row
 }
 
-/// The rows for the view's items, reusing those whose message did not change. No widget is built here: the list view
-/// builds a row's as it comes into view.
+/// The rows for the view's items (`vox_core::rows::layout`), reusing those whose message did not change. No widget is
+/// built here: the list view builds a row's as it comes into view.
 pub fn layout(view: &Rc<ConversationView>) -> Vec<RowObject> {
+    use vox_core::rows::RowKind;
     let items = view.items();
-    let mut rows = Vec::new();
-    let mut previous: Option<(String, i64, bool)> = None;
-    let mut last_day = None;
-    let unread_from = view.unread_from();
-    let mut line_drawn = false;
-    // A poll's card says whether it ended, so its row is made again when the notice of its end comes.
-    let ended_polls = ended_polls(&items);
-    let mut index = 0;
-    while index < items.len() {
-        let item = &items[index];
-        index += 1;
-        match item {
-            Item::Message(message) => {
-                // "New messages" before the first message someone else wrote since the conversation was last read.
-                if !line_drawn && unread_from > 0 && message.id > unread_from && message.actor_id != view.own_user() {
-                    line_drawn = true;
-                    rows.push(kept(view, "new-messages".into(), 1, || Plan::NewMessages));
-                    previous = None;
-                }
-                let day = util::day_key(message.timestamp);
-                if last_day != Some(day) {
-                    last_day = Some(day);
-                    // Kept like a message's row, so the list keeps it while it says the same ("Today" changes).
-                    let text = util::day(message.timestamp);
+    let day = |timestamp: i64| util::day_key(timestamp);
+    let lone_picture = |message: &Message| is_lone_picture(message);
+    let context = vox_core::rows::Layout { own_user: view.own_user(), unread_from: view.unread_from(), day: &day, lone_picture: &lone_picture };
+    vox_core::rows::layout(&items, &context)
+        .into_iter()
+        .map(|row| {
+            let (key, members) = (row.key, row.members);
+            let (fingerprint, plan) = match row.kind {
+                RowKind::NewMessages => (row.fingerprint, Plan::NewMessages),
+                // Kept like a message's row, so the list keeps it while it says the same ("Today" changes).
+                RowKind::Day { timestamp, .. } => {
+                    let text = util::day(timestamp);
                     let mut hasher = std::collections::hash_map::DefaultHasher::new();
                     text.hash(&mut hasher);
-                    rows.push(kept(view, format!("d{}-{}-{}", day.0, day.1, day.2), hasher.finish(), || Plan::Day(text)));
-                    previous = None;
+                    (hasher.finish(), Plan::Day(text))
                 }
-                // A poll is shown as a card even where Talk sends it as a system message.
-                let system = message.is_system() && message.poll_id().is_none();
-                let grouped = previous.as_ref().is_some_and(|(author, time, was_system)| {
-                    !system && !was_system && *author == message.actor_id && message.timestamp - time < GROUP_SECONDS
-                });
-                previous = Some((message.actor_id.clone(), message.timestamp, system));
-                // System messages one after another (a call's joins and leaves, people added) fold into one line.
-                if system {
-                    let mut events = vec![message.as_ref()];
-                    while let Some(Item::Message(next)) = items.get(index) {
-                        if !(next.is_system() && next.poll_id().is_none()) || util::day_key(next.timestamp) != day {
-                            break;
-                        }
-                        events.push(next.as_ref());
-                        index += 1;
-                    }
-                    if events.len() >= SYSTEM_RUN {
-                        let mut hasher = std::collections::hash_map::DefaultHasher::new();
-                        for event in &events {
-                            event.id.hash(&mut hasher);
-                        }
-                        let fingerprint = hasher.finish();
-                        let row = kept(view, format!("s{}", message.id), fingerprint, || Plan::SystemRun(events.iter().map(|event| (*event).clone()).collect()));
-                        // Each event's message finds the run, for a search hit.
-                        for event in &events {
-                            view.cache_row(format!("m{}", event.id), fingerprint, &row);
-                        }
-                        rows.push(row);
-                        continue;
-                    }
-                    // Too few to fold: each on its line, as before.
-                    index -= events.len() - 1;
-                }
-                let own = message.actor_id == view.own_user();
-                // Pictures sent one after another, each alone, share one bubble.
-                let mut run = vec![message.as_ref()];
-                while is_lone_picture(run[0]) {
-                    let Some(Item::Message(next)) = items.get(index) else { break };
-                    let last = run[run.len() - 1];
-                    if !is_lone_picture(next) || next.actor_id != message.actor_id || next.timestamp - last.timestamp >= PICTURE_RUN_SECONDS || util::day_key(next.timestamp) != day {
-                        break;
-                    }
-                    run.push(next.as_ref());
-                    index += 1;
-                }
-                if run.len() > 1 {
-                    let last = run[run.len() - 1];
-                    previous = Some((last.actor_id.clone(), last.timestamp, false));
-                    let mut hasher = std::collections::hash_map::DefaultHasher::new();
-                    for member in &run {
-                        fingerprint_message(member, grouped).hash(&mut hasher);
-                    }
-                    let fingerprint = hasher.finish();
-                    let row = kept(view, format!("g{}", message.id), fingerprint, || Plan::Pictures { run: run.iter().map(|member| (*member).clone()).collect(), grouped, own });
-                    // Each picture's message finds the group, for a search hit or a reply's jump.
-                    for member in &run {
-                        view.cache_row(format!("m{}", member.id), fingerprint, &row);
-                    }
-                    rows.push(row);
-                    continue;
-                }
-                let ended = message.poll_id().is_some_and(|poll| ended_polls.contains(&poll));
-                let fingerprint = fingerprint_message(message, grouped).wrapping_add(u64::from(ended));
-                rows.push(kept(view, format!("m{}", message.id), fingerprint, || {
-                    if system {
-                        Plan::System(message.clone())
-                    } else {
-                        Plan::Message { message: message.clone(), grouped, own }
-                    }
-                }));
+                RowKind::SystemRun(events) => (row.fingerprint, Plan::SystemRun(events)),
+                RowKind::System(message) => (row.fingerprint, Plan::System(message)),
+                RowKind::Message { message, grouped, own } => (row.fingerprint, Plan::Message { message, grouped, own }),
+                RowKind::Pictures { run, grouped, own } => (row.fingerprint, Plan::Pictures { run, grouped, own }),
+                RowKind::Pending { outgoing, in_thread } => (row.fingerprint, Plan::Pending { outgoing, in_thread }),
+                RowKind::Gap(gap) => (row.fingerprint, Plan::Gap(gap)),
+                RowKind::Thread(thread) => (row.fingerprint, Plan::Thread(thread)),
+                RowKind::ThreadReply { message, own } => (row.fingerprint, Plan::ThreadReply { message, own }),
+                RowKind::Typing => (row.fingerprint, Plan::Typing),
+            };
+            let object = kept(view, key, fingerprint, || plan);
+            // Each message of a run finds the run, for a search hit or a reply's jump.
+            for member in members {
+                view.cache_row(format!("m{member}"), fingerprint, &object);
             }
-            Item::Thread(thread) => {
-                let mut hasher = std::collections::hash_map::DefaultHasher::new();
-                (&thread.title, thread.replies, thread.open, thread.not_shown, thread.newest).hash(&mut hasher);
-                rows.push(kept(view, format!("t{}", thread.root), hasher.finish(), || Plan::Thread(thread.clone())));
-                previous = None;
-            }
-            Item::ThreadReply(message) => {
-                let own = message.actor_id == view.own_user();
-                // Its own fingerprint, as the same message is drawn otherwise where its thread is not held.
-                let fingerprint = fingerprint_message(message, true).wrapping_add(1);
-                rows.push(kept(view, format!("m{}", message.id), fingerprint, || Plan::ThreadReply { message: message.clone(), own }));
-                previous = None;
-            }
-            Item::Gap(gap) => {
-                rows.push(kept(view, format!("gap{}-{}", gap.after, gap.before), 0, || Plan::Gap(*gap)));
-                previous = None;
-                last_day = None;
-            }
-            Item::Pending(outgoing) | Item::ThreadPending(outgoing) => {
-                let in_thread = matches!(item, Item::ThreadPending(_));
-                let mut hasher = std::collections::hash_map::DefaultHasher::new();
-                (format!("{:?}", outgoing.state), in_thread).hash(&mut hasher);
-                rows.push(kept(view, format!("p{}", outgoing.reference_id), hasher.finish(), || Plan::Pending { outgoing: outgoing.clone(), in_thread }));
-                previous = None;
-            }
-        }
-    }
-    // Who is typing has a line of its own at the foot, there while nobody is, so the timeline does not move when
-    // someone starts or stops.
-    rows.push(kept(view, "typing".into(), 0, || Plan::Typing));
-    rows
-}
-
-/// The polls whose end the items hold notice of (`poll_closed`).
-pub fn ended_polls(items: &[Item]) -> std::collections::HashSet<i64> {
-    held_messages(items).filter(|message| message.system_message == "poll_closed").filter_map(Message::poll_id).collect()
+            object
+        })
+        .collect()
 }
 
 /// Where a reply under an open thread starts, further in than the thread's first message.
@@ -586,18 +422,6 @@ pub fn new_messages_position(view: &ConversationView, rows: &[RowObject]) -> Opt
     rows.iter().position(|row| *row == line)
 }
 
-/// What a row shows of its message: its state mark (sent, read) is not in it, as that changes in place.
-fn fingerprint_message(message: &Message, grouped: bool) -> u64 {
-    let mut hasher = std::collections::hash_map::DefaultHasher::new();
-    message.id.hash(&mut hasher);
-    message.message.hash(&mut hasher);
-    message.last_edit_timestamp.hash(&mut hasher);
-    format!("{:?}{:?}", message.reactions, message.reactions_self).hash(&mut hasher);
-    message.is_deleted().hash(&mut hasher);
-    message.pin().map(|pin| (pin.pinned_at, pin.until)).hash(&mut hasher);
-    grouped.hash(&mut hasher);
-    hasher.finish()
-}
 
 /// The timeline's one inset, on both sides of its column: the lines between messages and the jump button keep to it,
 /// others' bubbles start after the avatar's column, and one's own end as far from the other side, so the jump button
@@ -621,7 +445,7 @@ thread_local! {
 /// System messages one after another as one quiet line: the most telling of them (how a call ended, else the
 /// newest), and "N more", which shows the rest in place.
 fn system_run_row(events: &[&Message]) -> gtk::Widget {
-    let telling = events.iter().rev().find(|event| matches!(event.system_message.as_str(), "call_ended" | "call_ended_everyone" | "call_missed")).unwrap_or(&events[events.len() - 1]);
+    let telling = vox_core::labels::telling_event(events);
     let first = events[0].id;
     let column = gtk::Box::builder().orientation(gtk::Orientation::Vertical).margin_start(INSET).margin_end(INSET).margin_top(4).margin_bottom(4).build();
     let line = gtk::Box::builder().spacing(6).build();
@@ -666,26 +490,7 @@ fn system_run_row(events: &[&Message]) -> gtk::Widget {
     column.upcast()
 }
 
-/// What a screen reader says for a folded run: the line shown, and how many more there are.
-fn system_run_label(events: &[&Message]) -> String {
-    let telling = events.iter().rev().find(|event| matches!(event.system_message.as_str(), "call_ended" | "call_ended_everyone" | "call_missed")).unwrap_or(&events[events.len() - 1]);
-    // Translators: what a screen reader says for a folded run of events: {text} is the event shown, {clock} its time.
-    fill(tr_n("{text}, {clock}, and {count} more event", "{text}, {clock}, and {count} more events", (events.len() - 1) as u64), &[("text", &system_text(telling)), ("clock", &util::clock(telling.timestamp)), ("count", &(events.len() - 1))])
-}
 
-/// A system message's text, people by name (without the `@` of a mention).
-fn system_text(message: &Message) -> String {
-    message
-        .segments()
-        .into_iter()
-        .map(|segment| match segment {
-            Segment::Text(text) => text,
-            Segment::Mention(mention) => mention.name,
-            Segment::File(file) => file.name,
-            Segment::Object(object) => object.name,
-        })
-        .collect()
-}
 
 fn system_row(message: &Message) -> gtk::Widget {
     let text = system_text(message);
@@ -968,10 +773,6 @@ fn row_start(view: &Rc<ConversationView>, message: &Message, grouped: bool, own:
     (row, column)
 }
 
-fn author_name(message: &Message) -> String {
-    // Translators: the name of a guest who gave none.
-    if message.actor_display_name.is_empty() { tr("Guest").to_string() } else { message.actor_display_name.clone() }
-}
 
 /// The state mark at a bubble's foot for one's own message, which the server has: sent, or read by everyone. It
 /// changes in place ([`set_status`]), so the row is kept.
@@ -994,83 +795,9 @@ pub fn set_status(image: &gtk::Image, read: bool) {
     }
 }
 
-/// What a screen reader says for a message: who and when, the text, what it carries, and its reactions. Its state
-/// (sent, read) is added where it is shown (`conversation.rs`).
-/// Whether a message's pin holds now.
-fn is_pinned(message: &Message) -> bool {
-    message.pin().is_some_and(|pin| pin.holds_at(vox_core::now_seconds()))
-}
 
-fn message_label(message: &Message, own: bool) -> String {
-    // Translators: what a screen reader says first for a message: who wrote it (You for one's own) and when.
-    let author = if own { tr("You").to_string() } else { author_name(message) };
-    let mut parts = vec![fill(tr("{author}, {clock}"), &[("author", &author), ("clock", &util::clock(message.timestamp))])];
-    if message.is_deleted() {
-        parts.push(tr("Message deleted").into());
-        return parts.join(". ");
-    }
-    if is_pinned(message) {
-        // Translators: a message pinned to the top of its conversation.
-        parts.push(tr("Pinned").into());
-    }
-    if let Some(Parent::Message(parent)) = &message.parent {
-        // Translators: what a screen reader says for a reply: {name} wrote the message it answers.
-        parts.push(fill(tr("Replying to {name}"), &[("name", &if parent.actor_display_name.is_empty() { tr("Guest") } else { parent.actor_display_name.as_str() })]));
-    }
-    let text = vox_core::talk_api::rich::plain_text(&message.message, &message.message_parameters);
-    let text = if message.markdown { vox_core::text::markdown_plain(&text) } else { text };
-    let files = message.files();
-    let text = text.trim();
-    // A file's name is its message's whole text: said once, as the file.
-    if !text.is_empty() && !(files.len() == 1 && text == files[0].name) {
-        parts.push(text.to_string());
-    }
-    for file in &files {
-        // Translators: what a screen reader says for a file in a message; {name} is the file's name.
-        let kind = if file.is_image() { tr("Picture {name}") } else if crate::heif::shows_as_picture(file) { tr("Video {name}") } else { tr("File {name}") };
-        parts.push(fill(kind, &[("name", &file.name)]));
-    }
-    if message.last_edit_timestamp.is_some() {
-        // Translators: a message changed after it was sent.
-        parts.push(tr("Edited").into());
-    }
-    if !message.reactions.is_empty() {
-        let reactions: Vec<String> = message.reactions.iter().map(|(emoji, count)| reaction_label(emoji, *count, message.reactions_self.contains(emoji))).collect();
-        parts.push(fill(tr("Reactions: {reactions}"), &[("reactions", &reactions.join("; "))]));
-    }
-    parts.join(". ")
-}
 
-/// A reaction as words, for a screen reader: "Thumbs up, 2, including you".
-fn reaction_label(emoji: &str, count: u32, mine: bool) -> String {
-    let name = emoji_name(emoji).map(|name| tr(name).to_string()).unwrap_or_else(|| emoji.to_string());
-    // Translators: what a screen reader says for a reaction one gave too: {name} is the emoji's name (Thumbs up),
-    // {count} how many gave it.
-    if mine { fill(tr("{name}, {count}, including you"), &[("name", &name), ("count", &count)]) } else { format!("{name}, {count}") }
-}
 
-/// Names for the usual reactions; others are left to the screen reader's own emoji names.
-fn emoji_name(emoji: &str) -> Option<&'static str> {
-    Some(match emoji.trim_end_matches('\u{FE0F}') {
-        // Translators: names of emoji, which a screen reader says for a reaction. Use the names the language's emoji
-        // keyboard has.
-        "👍" => to_translate("Thumbs up"),
-        "👎" => to_translate("Thumbs down"),
-        "❤" => to_translate("Red heart"),
-        "😂" => to_translate("Face with tears of joy"),
-        "😮" => to_translate("Face with open mouth"),
-        "😢" => to_translate("Crying face"),
-        "🎉" => to_translate("Party popper"),
-        "🙏" => to_translate("Folded hands"),
-        "👀" => to_translate("Eyes"),
-        "🔥" => to_translate("Fire"),
-        "🚀" => to_translate("Rocket"),
-        "✅" => to_translate("Check mark"),
-        "😊" => to_translate("Smiling face"),
-        "😅" => to_translate("Grinning face with sweat"),
-        _ => return None,
-    })
-}
 
 /// A message's row. `in_thread`: shown under its thread's summary, so it needs no word of its thread.
 fn message_row(view: &Rc<ConversationView>, message: &Message, grouped: bool, own: bool, in_thread: bool) -> gtk::Widget {
@@ -1160,7 +887,7 @@ fn message_row(view: &Rc<ConversationView>, message: &Message, grouped: bool, ow
         column.append(&reaction_chips(view, message, own));
     }
     attach_menu(view, &row, &bubble, message, own, text_label.as_ref());
-    view.describe_row(&row, RowInfo { label: message_label(message, own), newest: message.id, status, actions: Some(actions.downgrade()), gap: None });
+    view.describe_row(&row, RowInfo { label: vox_core::labels::message_label(message, own, &util::clock(message.timestamp), crate::heif::shows_as_picture), newest: message.id, status, actions: Some(actions.downgrade()), gap: None });
     row.upcast()
 }
 
@@ -1282,14 +1009,6 @@ fn who_reacted_line(view: &Rc<ConversationView>, message: &Rc<Message>, emoji: &
     None
 }
 
-/// A message of one to three emoji and nothing else (no reply, file or poll): its text, to show large.
-fn large_emoji(message: &Message) -> Option<String> {
-    if message.parent.is_some() || !message.files().is_empty() || message.poll_id().is_some() || !message.message_parameters.is_empty() {
-        return None;
-    }
-    let text = message.message.trim();
-    matches!(vox_core::text::emoji_count(text), Some(1..=3)).then(|| text.to_string())
-}
 
 /// A message that is one picture or video and nothing else: no text, no reply, no reactions.
 fn is_lone_picture(message: &Message) -> bool {

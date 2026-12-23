@@ -6,6 +6,13 @@
 //! - [`timeline`]: one conversation's messages as a pure state machine: pages, new messages, edits, reactions,
 //!   deletions and the outgoing queue merged into what the app shows.
 //! - [`session`]: drives a timeline against the server: loading, waiting for new messages, sending, attaching.
+//! - [`conversation`]: the open conversation while it shows, on [`session`]: its commands one at a time, waiting for
+//!   new messages, the outbox, previews, and the chat's signaling session for typing: what every platform's timeline
+//!   renders from.
+//! - [`rows`]: the timeline as a list's rows (days, the "New Messages" line, groups, runs, threads), each keyed, and
+//!   the changes from one layout to the next.
+//! - [`typing`]: who is typing, and when this client says it types.
+//! - [`labels`]: what a screen reader says for the timeline's rows, and system messages' words.
 //! - [`drafts`]: what is typed and not sent, kept through a crash ([`drafts::DraftStore`]).
 //! - [`files`]: the account's files (the account, drafts, the outbox, the cache) in the folders the platform gives.
 //! - [`links`]: finding links in a message, and their previews.
@@ -45,12 +52,14 @@ pub mod call_basics;
 pub mod call_layout;
 pub mod calls;
 pub mod connection;
+pub mod conversation;
 pub mod conversations;
 pub mod driver;
 pub mod drafts;
 pub mod files;
 pub mod forward;
 pub mod i18n;
+pub mod labels;
 pub mod links;
 pub mod notifications;
 pub mod participants;
@@ -62,6 +71,7 @@ pub mod presence;
 pub mod product;
 pub mod reactions;
 pub mod ringing;
+pub mod rows;
 pub mod sidebar;
 pub mod session;
 pub mod shared_items;
@@ -69,6 +79,7 @@ pub mod sounds;
 pub mod text;
 pub mod threads;
 pub mod timeline;
+pub mod typing;
 pub mod updates;
 pub mod user_status;
 
