@@ -521,7 +521,8 @@ server before the next:
    - **HEIC without a server preview** is not decoded on the Mac yet (ImageIO, as the design has it).
    - **The thread pane** (step 8), the Message menu in the menu bar and Bigger and Smaller text (step 7).
    - **A failed request shows the core's error text** in the problem bar ("cannot reach the server: error sending
-     request for url ..."), as on Linux; plain words for it are the core's to give.
+     request for url ..."), as on Linux; plain words for it are the core's to give. The core and the bridge give them
+     now (`vox_core::failure`, `feat/errors-permissions`); the Swift side is moved but not built or run on the Mac.
    - **Not checked on the test VM** (its network dropped for long stretches during the check): typing from another
      user, Quick Look, Save to Downloads, a conversation window, light mode, opening with unread messages, Delete, the
      text menu with a selection, and a real two-finger swipe (cliclick cannot make one).
@@ -605,7 +606,10 @@ server before the next:
    - **Seen once on Plasma, not looked into:** after File... and a name typed and Return in KDE's file dialog, the file
      was queued and a second Attach File dialog stood open, which took the next text typed.
    - **The problem bar keeps the core's raw error** ("cannot reach the server: error sending request for url ...",
-     the conversation's token in it) and stays after the connection is back (step 5's item above).
+     the conversation's token in it) and stays after the connection is back (step 5's item above). The core now gives
+     words only (the address in the log, cut to its host) and `TimelineEvent::ProblemOver` once the server answers
+     (asked every ten seconds while a failure is told); `TimelineModel` clears the bar with it. Not built or run on the
+     Mac yet.
    - **"Cannot reach the server" for about 30 s twice** on the test VM, each just after a send, with the lab answering
      at once from Linux (as step 4 saw). Not explained, and not reproduced: the banner shows when the list's refresh
      fails with no answer at all (a network error; an error the server answered is not the connection's), and goes
@@ -1237,15 +1241,35 @@ Still open:
     another thread (the camera now stops a failed pipeline on a thread of its own). The gate's `cargo test` fails when
     it happens; to find and fix.
   - **A reaction refused with "403"** (the maintainer reacted where he had no permission; likely a read-only
-    conversation such as Talk updates). Two parts. Errors in words: every failure the person sees says what failed
-    and what to do, in their language, from one place in the core (an action and the server's answer to a sentence:
-    403 "You cannot react in this conversation", 404 "The message was deleted", 429, offline, and so on), with the
-    technical reason in the log only; both apps use it. And what cannot be done is not offered: the core gives one
-    answer per conversation and message to "what may I do here" (from `permissions`, `readOnly`, the lobby, the
-    role, the server's capabilities and the message's kind), and the apps hide what the person cannot do there and
-    cannot change (reactions, Reply and the composer in a read-only conversation), and show disabled, with the
-    reason, what is only for now (a call in the lobby). A 403 after all refreshes the conversation, as permissions
-    change while it is open.
+    conversation such as Talk updates). Done on Linux and in the core (`feat/errors-permissions`), checked in the lab
+    GNOME VM against Talk 25: `vox_core::allowed` answers what may be done per conversation and message, and
+    `vox_core::failure` turns an action and the server's answer into the person's sentence, the reason in the log with
+    addresses cut to their host (SPEC.md, "What may be done" and "Errors in words"; DESIGN.md, "What cannot be done"
+    and "Errors"). Checked: Talk updates and a read-only conversation show no reactions, Reply, Edit, Delete or call
+    buttons, the composer gives way to "This conversation is read-only.", chips do not toggle; without the chat
+    permission "You cannot write in this conversation." and the calls stay; in the lobby the call buttons are
+    disabled, the line says the lobby, and the history comes once a moderator opens it (about ten seconds); read-only
+    and the lobby set while open are followed within seconds; a reaction raced against a permission taken while its
+    menu was open says "You cannot react in this conversation." and the menu follows at once; offline, "Cannot change
+    the reaction: the server cannot be reached. Try again when the connection is back." and the banner "Cannot reach
+    the server", gone about ten seconds after the connection is back; a non-moderator's Settings hold only Leave.
+    Still open:
+    - **The Mac is moved but not built or run:** the bridge gives the core's words (`BridgeError`, the problem bar),
+      `Conversation::actions(id)` and `TimelineEvent::ProblemOver`; Swift uses them in the message menu, the problem
+      bar and `BridgeErrors.swift`. The composer's line in place of the composer, the call buttons following
+      `allowed::Here::call`, chips that do not toggle where reacting is not allowed, and their VoiceOver labels are
+      still to do on the Mac (docs/mac-design.md).
+    - **The tooltip of a disabled call button** (the lobby's reason) is set but was not seen: the lab's pointer did not
+      bring tooltips up on a disabled button.
+    - **Not checked:** a guest (the app signs in as a user only), a moderator deleting another's message (new: the
+      menu offers it in group conversations, as Talk allows it), a 429, a full storage, a file too large, and a
+      certificate refused, each only by unit test of its sentence.
+    - **Left with their own words, for the agents working there:** opening and saving files (`message.rs`'s file
+      opening, `viewer.rs`), the camera's "No camera" line (`call_window.rs`), the certificate dialog's problem text,
+      the people picker's "not added because" lines, and the palette's own `ConversationContext` (not moved onto
+      `allowed::Here` yet).
+    - **The edit and delete windows** (a day and six hours, Talk's own) hide Edit and Delete once passed; a clock that
+      is wrong hides them too early or too late.
 - **The website, a priority before the public release** (the maintainer, 2026-12-23): Vox Nubis's page at
   `jakob.hviid.phd/vox-nubis/`, on the pattern of Verso's (`site/` in Verso's repository: `build.py`, `index.html`,
   `style.css`, the screenshots, `llms.txt`, the social preview; Verso's DESIGN.md, "The website"), served from this
