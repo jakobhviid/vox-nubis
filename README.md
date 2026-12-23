@@ -11,7 +11,7 @@ GNOME with GTK 4 and libadwaita, and for the Mac with SwiftUI, on one core in Ru
 
 ## Status
 
-In development, and not released yet: the first beta comes to Homebrew ([Install](#install)). What works today,
+In development, with betas on Homebrew and on each release ([Install](#install)). What works today,
 against Nextcloud 35 with Talk 25:
 
 - **Chat on GNOME:** sign-in through the browser, the conversation list with notifications, rich messages (mentions,
@@ -34,9 +34,8 @@ alike.
 
 ## Install
 
-**Linux, with Homebrew,** on x86_64 with glibc 2.43 and GNOME 49's libraries or newer (libadwaita 1.8 and GTK 4.18):
-Fedora 44 and newer, Ubuntu 26.04 LTS and newer, Arch and other rolling distributions. Releases start on the beta
-channel, and its first beta, 0.1.0-beta.1, is not out yet:
+**Linux, with Homebrew,** with glibc 2.43 and GNOME 49's libraries or newer (libadwaita 1.8 and GTK 4.18): Fedora 44
+and newer, Ubuntu 26.04 LTS and newer, Arch and other rolling distributions. Releases start on the beta channel:
 
 ```sh
 brew install --cask jakobhviid/tap/vox-nubis@beta
@@ -44,14 +43,29 @@ brew install --cask jakobhviid/tap/vox-nubis@beta
 
 Open **Vox Nubis** from the app grid and sign in. `brew upgrade vox-nubis@beta` takes each new beta and each stable
 release; `brew uninstall --cask vox-nubis@beta` removes it, and `--zap` its settings and cache too (sign out first to
-revoke its app password). The stable channel, `vox-nubis`, opens with the first stable release. Each release's
-tarball, `vox-nubis-x86_64.tar.gz`, is on [its release](../../releases) with its checksum, to install without
-Homebrew: unpack it anywhere and run `vox-nubis/bin/vox-nubis`. On an older system Vox Nubis says what it needs when
-it starts.
+revoke its app password). The stable channel, `vox-nubis`, opens with the first stable release. The casks install
+x86_64's build; aarch64's comes to them with the first release that carries it.
 
-**The Flatpak** runs on older systems too, on any x86_64 Linux with Flatpak. Each release after 0.1.0-beta.5 has
-it, `vox-nubis-x86_64.flatpak`, beside the tarball; install it with GNOME's runtime from Flathub, and run it from the
-app grid:
+**The tarball**, without Homebrew: each release has `vox-nubis-x86_64.tar.gz` with its checksum, and each one after
+0.1.0-beta.5 `vox-nubis-aarch64.tar.gz` too. It unpacks anywhere, here into `~/.local/opt`, and wants the app grid's
+entry and icon, which its notifications need:
+
+```sh
+mkdir -p ~/.local/opt ~/.local/share/applications
+tar -xzf vox-nubis-x86_64.tar.gz -C ~/.local/opt
+cp -r ~/.local/opt/vox-nubis/share/icons ~/.local/share/
+sed "s|^Exec=vox-nubis|Exec=$HOME/.local/opt/vox-nubis/bin/vox-nubis|" \
+  ~/.local/opt/vox-nubis/share/applications/dev.hviid.VoxNubis.desktop \
+  > ~/.local/share/applications/dev.hviid.VoxNubis.desktop
+```
+
+Then open **Vox Nubis** from the app grid. On an older system it says what it needs when it starts. Closed, it keeps
+running with an icon in the top bar where GNOME has the AppIndicator extension: Ubuntu's has it, and on Arch or Fedora
+install `gnome-shell-extension-appindicator` and turn it on in Extensions.
+
+**The Flatpak** runs on older systems too, on any Linux with Flatpak. Each release after 0.1.0-beta.5 has it,
+`vox-nubis-x86_64.flatpak` (and `vox-nubis-aarch64.flatpak`), beside the tarball; install it with GNOME's runtime from
+Flathub, and run it from the app grid:
 
 ```sh
 flatpak install --user ./vox-nubis-x86_64.flatpak
