@@ -45,6 +45,14 @@ pub const EMBEDDED_ICONS: &[(&str, &str)] = &[
     ("vox-read-symbolic", include_str!("../../packaging/icons/vox-read-symbolic.svg")),
     ("vox-raise-hand-symbolic", include_str!("../../packaging/icons/vox-raise-hand-symbolic.svg")),
     ("vox-speaker-view-symbolic", include_str!("../../packaging/icons/vox-speaker-view-symbolic.svg")),
+    ("vox-sidebar-right-symbolic", include_str!("../../packaging/icons/vox-sidebar-right-symbolic.svg")),
+    ("vox-camera-off-symbolic", include_str!("../../packaging/icons/vox-camera-off-symbolic.svg")),
+    ("vox-microphone-off-symbolic", include_str!("../../packaging/icons/vox-microphone-off-symbolic.svg")),
+    ("vox-display-symbolic", include_str!("../../packaging/icons/vox-display-symbolic.svg")),
+    ("vox-chat-new-symbolic", include_str!("../../packaging/icons/vox-chat-new-symbolic.svg")),
+    ("vox-list-symbolic", include_str!("../../packaging/icons/vox-list-symbolic.svg")),
+    ("vox-pin-symbolic", include_str!("../../packaging/icons/vox-pin-symbolic.svg")),
+    ("vox-calendar-symbolic", include_str!("../../packaging/icons/vox-calendar-symbolic.svg")),
     ("system-users-symbolic", include_str!("../../packaging/icons/system-users-symbolic.svg")),
     ("web-browser-symbolic", include_str!("../../packaging/icons/web-browser-symbolic.svg")),
     ("preferences-system-notifications-symbolic", include_str!("../../packaging/icons/preferences-system-notifications-symbolic.svg")),
@@ -306,6 +314,28 @@ mod tests {
         store.save_settings(&settings).unwrap();
         apply(&store);
         assert_eq!(std::fs::read_to_string(&entry).unwrap(), ENTRY, "the tile by day: the entry as installed");
+    }
+
+    #[test]
+    fn every_icon_of_the_apps_own_is_carried_outlined_and_packaged() {
+        let linux = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+        let carried: Vec<&str> = EMBEDDED_ICONS.iter().map(|(name, _)| *name).collect();
+        // Every `vox-` icon the window names is carried, as no theme has it.
+        for source in std::fs::read_dir(linux.join("vox-nubis/src")).unwrap().flatten() {
+            let text = std::fs::read_to_string(source.path()).unwrap_or_default();
+            for name in text.split('"').filter(|part| part.starts_with("vox-") && part.ends_with("-symbolic")) {
+                assert!(carried.contains(&name), "{name}, named in {}, is not in EMBEDDED_ICONS", source.path().display());
+            }
+        }
+        let tarball = std::fs::read_to_string(linux.join("packaging/vox-nubis-tarball.sh")).unwrap();
+        let flatpak = std::fs::read_to_string(linux.join("packaging/flatpak/dev.hviid.VoxNubis.yml")).unwrap();
+        for (name, svg) in EMBEDDED_ICONS {
+            // GTK before 4.20 colours a symbolic icon's fills only: a stroke would draw filled.
+            assert!(!svg.contains("stroke=") && !svg.contains("stroke:"), "{name} has a stroke");
+            if name.starts_with("vox-") {
+                assert!(tarball.contains(name) && flatpak.contains(&format!("icons/{name}.svg")), "{name} is not in the tarball or the Flatpak");
+            }
+        }
     }
 
     #[test]

@@ -68,6 +68,15 @@ own, is one large tile over a strip of three small ones, filled and on the same 
 cloud too, `dev.hviid.VoxNubis-symbolic`, which "No Conversation Open" shows: a program run without an install has
 no icon theme entry for it.
 
+Some of Adwaita's icons have no match in Breeze, Plasma's icon theme, which GTK takes there, so they showed as
+missing on Plasma. The app carries the kit's drawings of them under names of its own, so it draws them alike on every
+desktop: `vox-sidebar-right-symbolic` (Conversation Details), `vox-camera-off-symbolic` and
+`vox-microphone-off-symbolic` (the camera and microphone turned off), `vox-display-symbolic` (Share Screen),
+`vox-chat-new-symbolic` (New Group Without People), `vox-list-symbolic` (a poll among the shared items),
+`vox-pin-symbolic` (a pinned message) and `vox-calendar-symbolic` (the date and time buttons). Where Adwaita's is
+filled (the microphone, the pin, the calendar), the kit's outline is filled too, so on GNOME they look as Adwaita's
+did; the camera is the kit's photo camera, as Adwaita's `camera-disabled-symbolic` is.
+
 ## Words
 
 - The app is **Vox Nubis**, two words, both capitalised, never "VoxNubis" or "Vox" alone in the interface.

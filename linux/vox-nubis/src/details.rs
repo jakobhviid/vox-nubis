@@ -1500,7 +1500,7 @@ impl Details {
         let text = vox_core::talk_api::rich::plain_text(&message.message, &message.message_parameters).replace('\n', " ");
         let byline = format!("{} · {}", message.actor_display_name, util::short_time(message.timestamp));
         let row = adw::ActionRow::builder().title(glib::markup_escape_text(&text)).title_lines(2).subtitle(glib::markup_escape_text(&byline)).activatable(true).tooltip_text(tr("Go to the Message")).build();
-        row.add_prefix(&gtk::Image::from_icon_name("view-pin-symbolic"));
+        row.add_prefix(&gtk::Image::from_icon_name("vox-pin-symbolic"));
         let id = message.id;
         row.connect_activated(glib::clone!(
             #[weak(rename_to = this)]
@@ -1561,7 +1561,7 @@ impl Details {
             }
             Content::Poll { id, question } => {
                 row.set_title(&glib::markup_escape_text(question));
-                row.add_prefix(&gtk::Image::from_icon_name("view-list-bullet-symbolic"));
+                row.add_prefix(&gtk::Image::from_icon_name("vox-list-symbolic"));
                 row.add_suffix(&gtk::Image::from_icon_name("go-next-symbolic"));
                 let id = *id;
                 row.set_activatable(true);

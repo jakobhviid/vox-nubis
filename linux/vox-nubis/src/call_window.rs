@@ -290,12 +290,12 @@ fn tile(key: &str, name: &str, avatar_size: i32) -> Tile {
     avatar.set_halign(gtk::Align::Center);
     avatar.set_valign(gtk::Align::Center);
     let label = gtk::Label::builder().label(name).ellipsize(gtk::pango::EllipsizeMode::End).build();
-    let muted = gtk::Image::builder().icon_name("microphone-disabled-symbolic").visible(false).build();
+    let muted = gtk::Image::builder().icon_name("vox-microphone-off-symbolic").visible(false).build();
     // Translators: the tooltip of a raised hand on a participant's tile in a call.
     let hand = gtk::Image::builder().icon_name("vox-raise-hand-symbolic").tooltip_text(tr("Hand raised")).visible(false).build();
     let hand_number = gtk::Label::builder().css_classes(["numeric", "call-hand-number"]).visible(false).build();
     // Translators: the tooltip of the pin on a tile one pinned to the stage of a call, for oneself alone.
-    let pin = gtk::Image::builder().icon_name("view-pin-symbolic").tooltip_text(tr("Pinned for you")).visible(false).build();
+    let pin = gtk::Image::builder().icon_name("vox-pin-symbolic").tooltip_text(tr("Pinned for you")).visible(false).build();
     let bar = gtk::Box::builder().spacing(6).halign(gtk::Align::Start).valign(gtk::Align::End).margin_start(8).margin_end(8).margin_bottom(8).css_classes(["osd", "call-tile-label"]).build();
     bar.append(&pin);
     bar.append(&muted);
@@ -726,7 +726,7 @@ impl CallWindow {
             self,
             move |button| {
                 let muted = button.is_active();
-                button.set_icon_name(if muted { "microphone-disabled-symbolic" } else { "audio-input-microphone-symbolic" });
+                button.set_icon_name(if muted { "vox-microphone-off-symbolic" } else { "audio-input-microphone-symbolic" });
                 toggle_tooltip(button, tr("Unmute (M)"), tr("Mute (M)"));
                 this.own_tile.muted.set_visible(muted);
                 if let Some(call) = this.call.borrow().as_ref() {
@@ -736,14 +736,14 @@ impl CallWindow {
                 this.show_muted_notice(change);
             }
         ));
-        let camera = gtk::ToggleButton::builder().icon_name(if video { "camera-video-symbolic" } else { "camera-disabled-symbolic" }).active(video).css_classes(["circular"]).build();
+        let camera = gtk::ToggleButton::builder().icon_name(if video { "camera-video-symbolic" } else { "vox-camera-off-symbolic" }).active(video).css_classes(["circular"]).build();
         toggle_tooltip(&camera, tr("Turn Camera Off (V)"), tr("Turn Camera On (V)"));
         camera.connect_toggled(glib::clone!(
             #[weak(rename_to = this)]
             self,
             move |button| {
                 let on = button.is_active();
-                button.set_icon_name(if on { "camera-video-symbolic" } else { "camera-disabled-symbolic" });
+                button.set_icon_name(if on { "camera-video-symbolic" } else { "vox-camera-off-symbolic" });
                 toggle_tooltip(button, tr("Turn Camera Off (V)"), tr("Turn Camera On (V)"));
                 this.camera_on.store(on, Ordering::Relaxed);
                 // One's own tile shows the avatar while the camera is off, and until its first picture once on.
@@ -772,7 +772,7 @@ impl CallWindow {
                 }
             }
         ));
-        let share = gtk::ToggleButton::builder().icon_name("video-display-symbolic").tooltip_text(tr("Share Screen")).css_classes(["circular"]).build();
+        let share = gtk::ToggleButton::builder().icon_name("vox-display-symbolic").tooltip_text(tr("Share Screen")).css_classes(["circular"]).build();
         *self.share_button.borrow_mut() = Some(share.clone());
         // While sharing, the small window's Stop.
         self.stop_sharing.connect_clicked(glib::clone!(
@@ -894,7 +894,7 @@ impl CallWindow {
         self.stage_box.append(&self.stage_main);
         self.stage_box.append(&self.strip_scroller);
         // Everyone shown hidden (without video, and one's own).
-        let hidden = adw::StatusPage::builder().icon_name("camera-disabled-symbolic").title(tr("Nobody Shown")).description(tr("Participants without video are hidden")).build();
+        let hidden = adw::StatusPage::builder().icon_name("vox-camera-off-symbolic").title(tr("Nobody Shown")).description(tr("Participants without video are hidden")).build();
         // Nobody else in the call yet: the conversation's picture and name, rather than one's own tile filling it.
         let waiting = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(12).valign(gtk::Align::Center).halign(gtk::Align::Center).build();
         waiting.append(&self.waiting_avatar);

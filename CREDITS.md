@@ -50,8 +50,9 @@ These are read to learn how Talk's API and signaling behave. Their licenses diff
 - **[Sparkle](https://sparkle-project.org)** (MIT): updates on the Mac. Its notice, with those of the parts it
   includes, is in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md), which the app carries.
 - **[GNOME's Icon Development Kit](https://gitlab.gnome.org/Teams/Design/icon-development-kit)** by Jakub Steiner
-  (CC0-1.0): the symbolic icons Adwaita lacks (paper plane, people, web browser, a raised hand), their strokes
-  outlined.
+  (CC0-1.0): the symbolic icons Adwaita lacks (paper plane, people, web browser, a raised hand) and those Breeze
+  lacks (the sidebar, the camera and microphone turned off, a display, a new chat, a list, a pin, a calendar), their
+  strokes outlined.
 - **[GdkPixbuf](https://gitlab.gnome.org/GNOME/gdk-pixbuf)** (LGPL-2.1-or-later), with
   **[glycin](https://gitlab.gnome.org/GNOME/glycin)** (MPL-2.0 OR LGPL-2.1-or-later) and
   **[libheif](https://github.com/strukturag/libheif)** (LGPL-3.0-or-later) underneath, as the system has them:

@@ -74,7 +74,7 @@ pub fn show(window: &Rc<Window>) {
         // Translators: in New Conversation: open conversations are those any user of the server may join.
         others.append(&next_row("open", tr("Join an Open Conversation"), tr("Conversations anyone here may join"), "network-workgroup-symbolic"));
     }
-    others.append(&next_row("group", tr("New Group Without People"), tr("Name it now, add people later"), "chat-message-new-symbolic"));
+    others.append(&next_row("group", tr("New Group Without People"), tr("Name it now, add people later"), "vox-chat-new-symbolic"));
     let weak_picker = Rc::downgrade(&picker);
     others.connect_row_activated(glib::clone!(
         #[strong]

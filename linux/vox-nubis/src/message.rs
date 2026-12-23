@@ -1146,7 +1146,7 @@ fn message_row(view: &Rc<ConversationView>, message: &Message, grouped: bool, ow
         foot.append(&gtk::Label::builder().label("edited").css_classes(["message-time"]).build());
     }
     if is_pinned(message) {
-        foot.append(&gtk::Image::builder().icon_name("view-pin-symbolic").pixel_size(12).tooltip_text(tr("Pinned")).css_classes(["message-time"]).build());
+        foot.append(&gtk::Image::builder().icon_name("vox-pin-symbolic").pixel_size(12).tooltip_text(tr("Pinned")).css_classes(["message-time"]).build());
     }
     foot.append(&gtk::Label::builder().label(util::clock(message.timestamp)).css_classes(["message-time"]).build());
     let status = own.then(|| (message.id, status_mark(view, &foot, message.id)));

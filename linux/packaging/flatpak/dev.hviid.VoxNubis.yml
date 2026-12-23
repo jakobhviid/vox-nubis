@@ -86,6 +86,15 @@ modules:
       - install -Dm644 linux/packaging/icons/vox-read-symbolic.svg /app/share/vox-nubis/icons/vox-read-symbolic.svg
       - install -Dm644 linux/packaging/icons/vox-raise-hand-symbolic.svg /app/share/vox-nubis/icons/vox-raise-hand-symbolic.svg
       - install -Dm644 linux/packaging/icons/vox-speaker-view-symbolic.svg /app/share/vox-nubis/icons/vox-speaker-view-symbolic.svg
+      # The kit's drawings of icons Breeze lacks, under names of the app's own, so they show on Plasma.
+      - install -Dm644 linux/packaging/icons/vox-sidebar-right-symbolic.svg /app/share/vox-nubis/icons/vox-sidebar-right-symbolic.svg
+      - install -Dm644 linux/packaging/icons/vox-camera-off-symbolic.svg /app/share/vox-nubis/icons/vox-camera-off-symbolic.svg
+      - install -Dm644 linux/packaging/icons/vox-microphone-off-symbolic.svg /app/share/vox-nubis/icons/vox-microphone-off-symbolic.svg
+      - install -Dm644 linux/packaging/icons/vox-display-symbolic.svg /app/share/vox-nubis/icons/vox-display-symbolic.svg
+      - install -Dm644 linux/packaging/icons/vox-chat-new-symbolic.svg /app/share/vox-nubis/icons/vox-chat-new-symbolic.svg
+      - install -Dm644 linux/packaging/icons/vox-list-symbolic.svg /app/share/vox-nubis/icons/vox-list-symbolic.svg
+      - install -Dm644 linux/packaging/icons/vox-pin-symbolic.svg /app/share/vox-nubis/icons/vox-pin-symbolic.svg
+      - install -Dm644 linux/packaging/icons/vox-calendar-symbolic.svg /app/share/vox-nubis/icons/vox-calendar-symbolic.svg
     sources:
       - type: archive
         path: vox-nubis-source.tar.gz

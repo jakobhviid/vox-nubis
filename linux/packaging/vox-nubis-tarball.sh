@@ -105,10 +105,11 @@ for icon in symbolic unread-symbolic call-symbolic ringing-symbolic tray tray-un
 done
 # Symbolic icons Adwaita does not ship (or keeps only in its legacy folder), from GNOME's Icon Development Kit (CC0).
 # And the app's own: the send button's plane, the read mark's two ticks, and a call's raised hand (the kit's hand) and
-# speaker view.
+# speaker view. Then the kit's drawings of icons Breeze lacks, under names of the app's own (`vox-`), so they show on Plasma.
 for icon in vox-send-symbolic system-users-symbolic web-browser-symbolic preferences-system-notifications-symbolic \
     preferences-desktop-appearance-symbolic preferences-system-privacy-symbolic vox-read-symbolic vox-raise-hand-symbolic \
-    vox-speaker-view-symbolic; do
+    vox-speaker-view-symbolic vox-sidebar-right-symbolic vox-camera-off-symbolic vox-microphone-off-symbolic \
+    vox-display-symbolic vox-chat-new-symbolic vox-list-symbolic vox-pin-symbolic vox-calendar-symbolic; do
     install -D -m 0644 "linux/packaging/icons/$icon.svg" "$stage/share/vox-nubis/icons/$icon.svg"
 done
 install -D -m 0644 LICENSE "$stage/share/doc/vox-nubis/LICENSE"

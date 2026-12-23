@@ -95,7 +95,7 @@ impl Prejoin {
         this.show_camera_state(&picture, &avatar);
         this.muted.connect_toggled(|button| {
             let muted = button.is_active();
-            button.set_icon_name(if muted { "microphone-disabled-symbolic" } else { "audio-input-microphone-symbolic" });
+            button.set_icon_name(if muted { "vox-microphone-off-symbolic" } else { "audio-input-microphone-symbolic" });
             button.set_tooltip_text(Some(if muted { tr("Unmute") } else { tr("Mute") }));
         });
         this.camera_button.connect_toggled(glib::clone!(
@@ -210,7 +210,7 @@ impl Prejoin {
     /// The camera's button, and the picture or the avatar, for whether the camera is on.
     fn show_camera_state(&self, picture: &gtk::Picture, avatar: &adw::Avatar) {
         let on = self.camera_button.is_active();
-        self.camera_button.set_icon_name(if on { "camera-video-symbolic" } else { "camera-disabled-symbolic" });
+        self.camera_button.set_icon_name(if on { "camera-video-symbolic" } else { "vox-camera-off-symbolic" });
         self.camera_button.set_tooltip_text(Some(if on { tr("Turn Camera Off") } else { tr("Turn Camera On") }));
         if !on {
             picture.set_visible(false);

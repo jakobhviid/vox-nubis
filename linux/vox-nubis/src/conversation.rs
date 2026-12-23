@@ -819,7 +819,7 @@ impl ConversationView {
         ));
         let details = crate::details::Details::new(self, self.window.clone(), &conversation, &self.root);
         // Translators: the panel beside a conversation with its participants, shared items and settings.
-        let details_button = gtk::ToggleButton::builder().icon_name("sidebar-show-right-symbolic").tooltip_text(tr("Conversation Details")).build();
+        let details_button = gtk::ToggleButton::builder().icon_name("vox-sidebar-right-symbolic").tooltip_text(tr("Conversation Details")).build();
         details.split().bind_property("show-sidebar", &details_button, "active").bidirectional().sync_create().build();
         let _ = self.details.set(details);
         let menu = gio::Menu::new();
@@ -2901,7 +2901,7 @@ impl ConversationView {
     /// The pinned message's bar: a pin, its author and text in one line, and a small cross that hides it for oneself.
     fn build_pin_bar(self: &Rc<Self>) {
         let bar = gtk::Box::builder().spacing(10).css_classes(["pin-bar"]).build();
-        bar.append(&gtk::Image::builder().icon_name("view-pin-symbolic").css_classes(["accent"]).build());
+        bar.append(&gtk::Image::builder().icon_name("vox-pin-symbolic").css_classes(["accent"]).build());
         bar.append(&self.pin_text);
         // Translators: the banner of a pinned message at the top of a conversation.
         let hide = gtk::Button::builder().icon_name("window-close-symbolic").tooltip_text(tr("Hide Pinned Message")).css_classes(["flat", "circular"]).valign(gtk::Align::Center).build();

@@ -145,13 +145,12 @@ Still open:
   - **The camera's picture:** in the Flatpak the Camera portal asks ("Allow Vox Nubis to Use the Camera?") and the
     app's stream links to the lab's PipeWire test camera, but the self view stays the avatar, as with that test
     camera on GNOME (the lab-desktop-vm skill's Traps); a real webcam is not checked on Plasma.
-  - **Icons Breeze lacks show as missing** on Plasma, in the cask and the Flatpak: GTK takes Breeze, the session's
-    icon theme, and finds no `sidebar-show-right-symbolic` (the header's Conversation Details button),
-    `camera-disabled-symbolic` (the call's camera button while off), `microphone-disabled-symbolic`,
-    `video-display-symbolic`, `chat-message-new-symbolic`, `view-list-bullet-symbolic`, `view-pin-symbolic` or
-    `x-office-calendar-symbolic`. The app could carry them as it carries `system-users-symbolic`
-    (`vox_linux::app_icon::EMBEDDED_ICONS`), from GNOME's Icon Development Kit (CC0), whose names differ (for
-    example `sidebar-right`, `video-camera-no`).
+  - **Icons Breeze lacks:** the app carries its own (DESIGN.md, "Symbolic icons"), seen on Plasma in the header, New
+    Conversation, the pre-join sheet and the call's controls. Not checked on Plasma: the Flatpak, the details panel's
+    (pin, list), and a tile's pin and muted microphone.
+  - **A crash in GTK 4.24's styles:** once, opening the call's pre-join right after closing New Conversation (a build
+    of the tree with the cask's libraries), the app stopped in `gtk_css_node_invalidate` on a frame tick. The same
+    steps twice more did not repeat it. Not looked into.
   - **Plasma's clock choice in the Flatpak:** the sandbox cannot read Plasma's layout file, so the Flatpak on Plasma
     follows the region's format (the time locale's) and not the clock's own choice; where the runtime lacks the
     region's locale, the portal's GSettings default as before.
