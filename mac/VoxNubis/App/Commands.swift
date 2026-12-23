@@ -5,22 +5,24 @@ import VoxCore
 extension FocusedValues {
     /// What the menu bar's commands act on, from the key window (`WindowCommands`).
     @Entry var windowCommands: WindowCommands?
-    /// The composer of the conversation in front, for File > Attach Files….
+    /// The composer of the conversation in front, for File > Attach Files… and the Format menu.
     @Entry var composer: ComposerModel?
+    /// The timeline of the conversation in front, for the Message menu, Find and View's jumps.
+    @Entry var timeline: TimelineModel?
 }
 
-/// The commands in the menu bar so far (docs/mac-design.md, "The menu bar"): Go To… and Search Messages, the
-/// Conversation menu for the open conversation, View's areas, sorting and Show Archived, the app menu's Status, and
-/// Edit > Find > Search All Conversations (⌥⌘F). Each of Go To's commands is an item here with the title and key of
-/// the core's table (`MenuCommand`, held to it by `mac/check.py palette`). Items that do not apply are dimmed, never
-/// hidden. The rest of the menus come with step 7.
+/// The menu bar (docs/mac-design.md, "The menu bar"). Each of Go To's commands is an item here with the title and key
+/// of the core's table (`MenuCommand`, held to it by `mac/check.py palette`); a command the Mac does not run yet shows
+/// dimmed with its title and key, so its place is learned. Items that do not apply are dimmed, never hidden.
 struct ListCommands: Commands {
     let model: AppModel
     @FocusedValue(\.windowCommands) private var commands
+    @FocusedValue(\.composer) private var composer
+    @FocusedValue(\.timeline) private var timeline
     @Environment(\.openWindow) private var openWindow
     @AppStorage("sidebar.archivedExpanded") private var archivedExpanded = false
-
-    @FocusedValue(\.composer) private var composer
+    /// Read so the text size items' dimming follows the size (`TextSize` keeps it here).
+    @AppStorage("text.sizeStep") private var sizeStep = 1
 
     var body: some Commands {
         CommandGroup(after: .appSettings) {
@@ -41,14 +43,91 @@ struct ListCommands: Commands {
             }
             .disabled(!model.account.connected)
         }
-        CommandGroup(after: .newItem) {
+        fileMenu
+        editMenu
+        FormatCommands(composer: composer)
+        viewMenu
+        conversationMenu
+        MessageCommands(timeline: timeline, composer: composer)
+        CallCommands()
+        HelpCommands(model: model)
+    }
+
+    // MARK: File
+
+    @CommandsBuilder private var fileMenu: some Commands {
+        // In place of the conversation windows' New Window item: a window opens from a conversation (Open in New
+        // Window), and ⌘N is New Conversation, as in Messages and Mail.
+        CommandGroup(replacing: .newItem) {
+            NotBuilt(name: "new-conversation")
+            NotBuilt(name: "new-group")
+            NotBuilt(name: "join-open-conversation")
+            Divider()
+            Button(MenuCommand.title("open-in-new-window")) { commands?.run("open-in-new-window") }
+                .disabled(commands?.row == nil || commands?.ownToken != nil)
+        }
+        CommandGroup(after: .saveItem) {
             // Mail's key (docs/mac-design.md, "The menu bar"); chosen files are sent at once.
             Button(MenuCommand.title("attach-file")) { composer?.chooseFiles() }
                 .menuKey("attach-file")
-                .disabled(composer == nil)
+                .disabled(composer == nil || commands?.row?.canChat != true)
+            Divider()
+            // The focused message's first file, as Mail's Save As… saves the message in front.
+            let file = timeline?.focused?.files.first
+            Button("Save to Downloads") { if let file { timeline?.table?.saveToDownloads(file) } }
+                .disabled(file == nil)
+            Button("Save As…") { if let file { timeline?.table?.saveAs(file) } }
+                .keyboardShortcut("s", modifiers: [.command, .shift])
+                .disabled(file == nil)
         }
+    }
+
+    // MARK: Edit
+
+    @CommandsBuilder private var editMenu: some Commands {
+        CommandGroup(after: .pasteboard) {
+            let link = timeline?.focused.flatMap { timeline?.messageLink($0.message.id) }
+            Button("Copy Link to Message") { if let link { TimelineTable.copy(link) } }
+                .keyboardShortcut("c", modifiers: [.command, .option])
+                .disabled(link == nil)
+        }
+        // Edit > Find, as Mail's and Notes': the search of every conversation first (Mail's Mailbox Search), then the
+        // conversation's own find bar. The system's Find items (`TextEditingCommands`) are not added: their Find and
+        // Replace and Jump to Selection would take ⌥⌘F and ⌘J.
+        CommandGroup(replacing: .textEditing) {
+            let finding = timeline?.finding
+            Menu("Find") {
+                // The sidebar's field where it shows; message mode where it does not (the maintainer's decision 6).
+                Button("Search All Conversations") {
+                    if let commands { commands.search() } else { openWindow(id: "main") }
+                }
+                .keyboardShortcut("f", modifiers: [.command, .option])
+                .disabled(model.account.phase != .signedIn)
+                Divider()
+                Button(MenuCommand.title("find-in-conversation")) { commands?.run("find-in-conversation") }
+                    .menuKey("find-in-conversation")
+                    .disabled(timeline == nil)
+                Button("Find Next") { finding?.step(1) }
+                    .keyboardShortcut("g")
+                    .disabled(finding?.canStep != true)
+                Button("Find Previous") { finding?.step(-1) }
+                    .keyboardShortcut("g", modifiers: [.command, .shift])
+                    .disabled(finding?.canStep != true)
+                Button("Use Selection for Find") {
+                    if let term = GoToModel.selectedText() { finding?.show(term: term) } else { NSSound.beep() }
+                }
+                .keyboardShortcut("e")
+                .disabled(timeline == nil)
+            }
+        }
+    }
+
+    // MARK: View
+
+    @CommandsBuilder private var viewMenu: some Commands {
+        SidebarCommands()
         CommandGroup(after: .sidebar) {
-            // The window's areas (docs/palette.md, section 7): ⌃1 to ⌃3; ⌘L goes to the message field too.
+            // The window's areas (docs/palette.md, section 7): ⌃1 to ⌃4; ⌘L goes to the message field too.
             Button(MenuCommand.title("go-to-sidebar")) { commands?.run("go-to-sidebar") }
                 .menuKey("go-to-sidebar")
                 .disabled(commands == nil || commands?.ownToken != nil)
@@ -58,6 +137,9 @@ struct ListCommands: Commands {
             Button(MenuCommand.title("go-to-message-field")) { commands?.run("go-to-message-field") }
                 .menuKey("go-to-message-field")
                 .disabled(commands?.row?.canChat != true)
+            NotBuilt(name: "go-to-details")
+            Divider()
+            NotBuilt(name: "conversation-details")
             Divider()
             Picker("Sort Conversations By", selection: Binding(get: { model.account.list.order }, set: { model.account.list.order = $0 })) {
                 ForEach(ListOrder.all, id: \.self) { order in
@@ -66,64 +148,333 @@ struct ListCommands: Commands {
             }
             Toggle("Show Archived", isOn: $archivedExpanded)
             Divider()
+            NotBuilt(name: "threads")
+            Button("Jump to New Messages") { timeline?.table?.scrollToNewMessages() }
+                .keyboardShortcut("j", modifiers: [.command, .shift])
+                .disabled(timeline?.hasNewMessagesLine != true)
+            Button("Jump to Newest") { timeline?.table?.scrollToBottom() }
+                .keyboardShortcut("j")
+                .disabled(timeline == nil)
+            Divider()
+            textSize
+            Divider()
         }
-        CommandGroup(after: .textEditing) {
-            // The sidebar's field where it shows; message mode where it does not (the maintainer's decision 6).
-            Button("Search All Conversations") {
-                if let commands { commands.search() } else { openWindow(id: "main") }
-            }
-            .keyboardShortcut("f", modifiers: [.command, .option])
-        }
+    }
+
+    /// Messages' words and keys for the size of the messages' and the composer's text.
+    @ViewBuilder private var textSize: some View {
+        let _ = sizeStep
+        Button("Make Text Bigger") { TextSize.bigger() }
+            .keyboardShortcut("+")
+            .disabled(!TextSize.canGrow)
+        Button("Make Text Normal Size") { TextSize.normalSize() }
+            .keyboardShortcut("0", modifiers: [.command, .option])
+            .disabled(TextSize.isNormal)
+        Button("Make Text Smaller") { TextSize.smaller() }
+            .keyboardShortcut("-")
+            .disabled(!TextSize.canShrink)
+    }
+
+    // MARK: Conversation
+
+    @CommandsBuilder private var conversationMenu: some Commands {
         CommandMenu("Conversation") {
+            let signedIn = model.account.phase == .signedIn
+            // Messages' keys for moving between conversations, in the sidebar's order (Linux's Alt+Up and Alt+Down).
+            Button("Next Conversation") { commands?.step(by: 1, unread: false) }
+                .keyboardShortcut(.tab, modifiers: .control)
+                .disabled(commands == nil || !signedIn)
+            Button("Previous Conversation") { commands?.step(by: -1, unread: false) }
+                .keyboardShortcut(.tab, modifiers: [.control, .shift])
+                .disabled(commands == nil || !signedIn)
+            Button("Next Unread") { commands?.step(by: 1, unread: true) }
+                .keyboardShortcut(.downArrow, modifiers: [.command, .option])
+                .disabled(commands == nil || !signedIn)
+            Button("Previous Unread") { commands?.step(by: -1, unread: true) }
+                .keyboardShortcut(.upArrow, modifiers: [.command, .option])
+                .disabled(commands == nil || !signedIn)
+            Divider()
             Button("Go To…") {
                 if let commands { commands.goTo(.main) } else { openWindow(id: "main") }
             }
             .keyboardShortcut("k")
-            .disabled(model.account.phase != .signedIn)
+            .disabled(!signedIn)
             Button(MenuCommand.title("search-messages")) {
                 if let commands { commands.run("search-messages") } else { openWindow(id: "main") }
             }
             .menuKey("search-messages")
-            .disabled(model.account.phase != .signedIn)
+            .disabled(!signedIn)
+            favoritesMenu
             Divider()
-            let row = commands?.row
-            Button(MenuCommand.title("open-in-new-window")) { commands?.run("open-in-new-window") }
-                .disabled(row == nil || commands?.ownToken != nil)
-            // Mark as Read and Mark as Unread are one item, its title the one that applies; ⇧⌘U does both, as Mail's.
-            Button(MenuCommand.title(row.map { $0.unread > 0 ? "mark-read" : "mark-unread" } ?? "mark-read")) {
-                commands?.run("mark-unread")
-            }
-            .menuKey("mark-unread")
-            .disabled(row == nil)
-            Button(MenuCommand.title(row?.favorite == true ? "remove-favorite" : "add-favorite")) {
-                commands?.run(row?.favorite == true ? "remove-favorite" : "add-favorite")
-            }
-            .disabled(row == nil)
-            Picker("Notifications", selection: Binding(get: { row?.notifications ?? .mentionsOnly }, set: { level in
-                switch level {
-                case .allMessages: commands?.run("notify-all")
-                case .mentionsOnly: commands?.run("notify-mentions")
-                case .off: commands?.run("notify-off")
-                }
-            })) {
-                Text(MenuCommand.itemTitle("notify-all")).tag(Notifications.allMessages)
-                Text(MenuCommand.itemTitle("notify-mentions")).tag(Notifications.mentionsOnly)
-                Text(MenuCommand.itemTitle("notify-off")).tag(Notifications.off)
-            }
-            .disabled(row == nil)
-            Divider()
-            Button(MenuCommand.title("copy-link")) { commands?.run("copy-link") }
-                .disabled(row == nil)
-            Button(MenuCommand.title("open-in-browser")) { commands?.run("open-in-browser") }
-                .disabled(row == nil)
-            Divider()
-            Button(MenuCommand.title(row?.archived == true ? "unarchive" : "archive")) {
-                commands?.run(row?.archived == true ? "unarchive" : "archive")
-            }
-            .menuKey("archive")
-            .disabled(row == nil || commands?.canArchive != true)
-            Button(MenuCommand.title("leave-conversation")) { commands?.run("leave-conversation") }
-                .disabled(row?.canLeave != true)
+            conversationItems
         }
+    }
+
+    /// The first nine favourites, ⌘1 to ⌘9, as Messages' pinned conversations.
+    private var favoritesMenu: some View {
+        let favorites = commands?.favorites ?? []
+        return Menu("Favorites") {
+            ForEach(Array(favorites.enumerated()), id: \.element.token) { index, row in
+                Button(row.name) { commands?.show(row.token) }
+                    .keyboardShortcut(KeyEquivalent(Character(String(index + 1))))
+            }
+        }
+        .disabled(favorites.isEmpty)
+    }
+
+    @ViewBuilder private var conversationItems: some View {
+        let row = commands?.row
+        // Mark as Read and Mark as Unread are one item, its title the one that applies; ⇧⌘U does both, as Mail's.
+        Button(MenuCommand.title(row.map { $0.unread > 0 ? "mark-read" : "mark-unread" } ?? "mark-read")) {
+            commands?.run("mark-unread")
+        }
+        .menuKey("mark-unread")
+        .disabled(row == nil)
+        Button(MenuCommand.title(row?.favorite == true ? "remove-favorite" : "add-favorite")) {
+            commands?.run(row?.favorite == true ? "remove-favorite" : "add-favorite")
+        }
+        .disabled(row == nil)
+        Picker("Notifications", selection: Binding(get: { row?.notifications ?? .mentionsOnly }, set: { level in
+            switch level {
+            case .allMessages: commands?.run("notify-all")
+            case .mentionsOnly: commands?.run("notify-mentions")
+            case .off: commands?.run("notify-off")
+            }
+        })) {
+            Text(MenuCommand.itemTitle("notify-all")).tag(Notifications.allMessages)
+            Text(MenuCommand.itemTitle("notify-mentions")).tag(Notifications.mentionsOnly)
+            Text(MenuCommand.itemTitle("notify-off")).tag(Notifications.off)
+        }
+        .disabled(row == nil)
+        Divider()
+        NotBuilt(name: "add-people")
+        NotBuilt(name: "rename-conversation")
+        NotBuilt(name: "scheduled-messages")
+        NotBuilt(name: "breakout-rooms")
+        Divider()
+        Button(MenuCommand.title("copy-link")) { commands?.run("copy-link") }
+            .disabled(row == nil)
+        Button(MenuCommand.title("open-in-browser")) { commands?.run("open-in-browser") }
+            .disabled(row == nil)
+        Divider()
+        Button(MenuCommand.title(row?.archived == true ? "unarchive" : "archive")) {
+            commands?.run(row?.archived == true ? "unarchive" : "archive")
+        }
+        .menuKey("archive")
+        .disabled(row == nil || commands?.canArchive != true)
+        Button(MenuCommand.title("leave-conversation")) { commands?.run("leave-conversation") }
+            .disabled(row?.canLeave != true)
+        NotBuilt(name: "delete-conversation")
+    }
+}
+
+/// A command of the core's table the Mac does not run yet (`MenuCommand.notBuilt`): its title and key, dimmed.
+struct NotBuilt: View {
+    let name: String
+
+    var body: some View {
+        Button(MenuCommand.title(name)) {}
+            .menuKey(name)
+            .disabled(true)
+    }
+}
+
+// MARK: Format
+
+/// The Format menu: Talk's Markdown on the composer's selection (`ComposerTextView.format`), enabled while the
+/// composer has the focus. As Messages' Format menu, with no Show Fonts, so ⌘T stays Add Reaction.
+struct FormatCommands: Commands {
+    let composer: ComposerModel?
+
+    var body: some Commands {
+        CommandGroup(replacing: .textFormatting) {
+            let off = composer?.focused != true
+            Button("Bold") { composer?.format(.bold) }.keyboardShortcut("b").disabled(off)
+            Button("Italic") { composer?.format(.italic) }.keyboardShortcut("i").disabled(off)
+            Button("Strikethrough") { composer?.format(.strikethrough) }.keyboardShortcut("x", modifiers: [.command, .shift]).disabled(off)
+            Button("Code") { composer?.format(.code) }.disabled(off)
+            Divider()
+            Button("Code Block") { composer?.format(.codeBlock) }.disabled(off)
+            Button("Quote") { composer?.format(.quote) }.keyboardShortcut("'").disabled(off)
+            Button("Bulleted List") { composer?.format(.bulletedList) }.disabled(off)
+            Button("Numbered List") { composer?.format(.numberedList) }.disabled(off)
+            Divider()
+            // No key: ⌘K is Go To (docs/mac-design.md, "Why these keys").
+            Button("Link…") { composer?.format(.link) }.disabled(off)
+        }
+    }
+}
+
+// MARK: Message
+
+/// The Message menu (docs/mac-design.md, "The message menu"): the focused message's commands, the context menu's in
+/// the menu bar. What it offers comes from `TimelineModel.offers(for:)` (the core's `allowed`), as the context menu's
+/// and the hover bar's do. Reply and Add Reaction act on the newest message from someone else when no message has the
+/// focus, as Messages' do.
+struct MessageCommands: Commands {
+    let timeline: TimelineModel?
+    let composer: ComposerModel?
+
+    var body: some Commands {
+        CommandMenu("Message") {
+            let focused = timeline?.focused
+            let message = focused?.message
+            let offers = message.flatMap { timeline?.offers(for: $0) }
+            let either = message ?? timeline?.newestFromOthers
+            let eitherOffers = either.flatMap { timeline?.offers(for: $0) }
+            Button("Reply") { if let either { timeline?.reply(to: either) } }
+                .keyboardShortcut("r")
+                .disabled(eitherOffers?.reply != true)
+            // Threads and forwarding come with step 8.
+            Button("Reply in Thread") {}.keyboardShortcut("r", modifiers: [.command, .shift]).disabled(true)
+            Button("Forward…") {}.keyboardShortcut("f", modifiers: [.command, .shift]).disabled(true)
+            Button("Add Reaction…") { if let either { timeline?.table?.showReactions(for: either.id) } }
+                .keyboardShortcut("t")
+                .disabled(eitherOffers?.react != true)
+            Divider()
+            Button("Edit") { if let message { timeline?.startEdit(message) } }
+                .disabled(offers?.edit != true)
+            Button(message?.pinned == true ? "Unpin" : "Pin for Everyone") {
+                if let message { timeline?.pin(message.id, !message.pinned) }
+            }
+            .keyboardShortcut("p", modifiers: [.command, .option])
+            .disabled(offers?.pin != true)
+            Button("Mark Unread from Here") { if let message { timeline?.markUnread(from: message.id) } }
+                .keyboardShortcut("u", modifiers: [.command, .option, .shift])
+                .disabled(offers?.markUnread != true)
+            Menu("Remind Me") {
+                ForEach(RemindMe.choices(), id: \.title) { choice in
+                    Button(choice.title) { if let message { timeline?.remind(message.id, at: choice.date()) } }
+                }
+            }
+            .disabled(offers?.remind != true)
+            Divider()
+            fileItems(focused)
+            Divider()
+            sendLater
+            NotBuilt(name: "new-poll")
+            Divider()
+            pendingItems
+            Divider()
+            Button("Delete…") { if let message { timeline?.table?.confirmDelete(message) } }
+                .keyboardShortcut(.delete)
+                .disabled(offers?.delete != true)
+        }
+    }
+
+    /// Quick Look, Open With and Share… on the focused message's first file (the context menu names each file).
+    @ViewBuilder private func fileItems(_ focused: (message: MessageView, files: [FileView])?) -> some View {
+        let file = focused?.files.first
+        Button("Quick Look") { if let file, let focused { timeline?.table?.quickLook(file, among: focused.files) } }
+            .keyboardShortcut("y")
+            .disabled(file == nil)
+        Menu("Open With") {
+            if let file {
+                ForEach(TimelineTable.apps(for: file), id: \.url) { app in
+                    Button(app.name) { timeline?.table?.open(file, with: app.url) }
+                }
+            }
+        }
+        .disabled(file == nil)
+        Button("Share…") { if let focused { timeline?.table?.share(focused.message, files: focused.files) } }
+            .disabled(focused == nil)
+    }
+
+    /// Send Later, as the composer's + menu has it: the composer's text at a later time.
+    private var sendLater: some View {
+        Menu("Send Later") {
+            Button("In an Hour") { composer?.sendLater(at: SendLater.inAnHour()) }
+            Button("Tomorrow at 9:00") { composer?.sendLater(at: SendLater.tomorrowAtNine()) }
+            Divider()
+            Button("Custom…") { composer?.choosingTime = true }
+        }
+        .disabled(composer?.canSendLater != true)
+    }
+
+    /// A message not sent yet, focused: Retry where it failed, Discard where its outcome is known.
+    @ViewBuilder private var pendingItems: some View {
+        let pending = timeline?.focusedPending
+        let failed = pending.map { if case .failed = $0.state { true } else { false } } ?? false
+        Button("Retry") { if let pending { timeline?.retry(pending.referenceId) } }
+            .disabled(!failed)
+        Button("Discard") { if let pending { timeline?.discard(pending.referenceId) } }
+            .disabled(pending?.canDiscard != true)
+    }
+}
+
+// MARK: Call
+
+/// The Call menu and Window > Show Call: calls come with step 12, so every item is dimmed, with the table's titles and
+/// keys, as the design lists them.
+struct CallCommands: Commands {
+    var body: some Commands {
+        CommandMenu("Call") {
+            NotBuilt(name: "start-call")
+            NotBuilt(name: "start-video-call")
+            Divider()
+            NotBuilt(name: "mute")
+            NotBuilt(name: "camera-on")
+            NotBuilt(name: "share-screen")
+            NotBuilt(name: "raise-hand")
+            Divider()
+            NotBuilt(name: "grid-view")
+            NotBuilt(name: "speaker-view")
+            Divider()
+            NotBuilt(name: "leave-call")
+            NotBuilt(name: "end-call-for-everyone")
+        }
+        CommandGroup(before: .windowArrangement) {
+            NotBuilt(name: "show-call")
+            Divider()
+        }
+    }
+}
+
+// MARK: Help
+
+/// The Help menu: the system's search, then the page of keys, a way to report a problem, Talk's web page and what to
+/// paste in a report. The app has no Apple Help Book yet (ROADMAP.md, M3 step 7), so the system's "Vox Nubis Help"
+/// item, which would only say help is not available, is replaced.
+struct HelpCommands: Commands {
+    let model: AppModel
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some Commands {
+        CommandGroup(replacing: .help) {
+            Button("Keyboard Shortcuts") { openWindow(id: "shortcuts") }
+            Divider()
+            Button("Report an Issue…") {
+                if let url = URL(string: model.product.issues) { NSWorkspace.shared.open(url) }
+            }
+            Button("Open Talk in Browser") {
+                if let server = model.account.details?.server, let url = URL(string: server.trimmingSlashes + "/apps/spreed") {
+                    NSWorkspace.shared.open(url)
+                }
+            }
+            .disabled(model.account.details == nil)
+            Button("Copy Troubleshooting Information") { TimelineTable.copy(Troubleshooting.text(model.product)) }
+        }
+    }
+}
+
+/// What a report needs to know of this Mac, with no server or account in it: the app's name and version, and macOS's
+/// version and the processor's kind.
+enum Troubleshooting {
+    static func text(_ product: Product) -> String {
+        let system = ProcessInfo.processInfo.operatingSystemVersion
+        #if arch(arm64)
+        let processor = "Apple silicon"
+        #else
+        let processor = "Intel"
+        #endif
+        return "\(product.fullName) \(product.version)\nmacOS \(system.majorVersion).\(system.minorVersion).\(system.patchVersion), \(processor)\n"
+    }
+}
+
+private extension String {
+    var trimmingSlashes: String {
+        var text = self
+        while text.hasSuffix("/") { text.removeLast() }
+        return text
     }
 }

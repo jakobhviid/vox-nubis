@@ -16,7 +16,7 @@ enum MenuCommand {
         "mark-read", "mark-unread", "add-favorite", "remove-favorite",
         "notify-all", "notify-mentions", "notify-off",
         "archive", "unarchive", "copy-link", "open-in-browser", "open-in-new-window",
-        "attach-file", "leave-conversation",
+        "attach-file", "leave-conversation", "find-in-conversation",
         "status-online", "status-away", "status-busy", "status-dnd", "status-invisible", "status-message",
         "preferences",
         "go-to-sidebar", "go-to-messages", "go-to-message-field",
@@ -29,7 +29,6 @@ enum MenuCommand {
     /// offer them, and their menu items come with them.
     static let notBuilt: [String: String] = [
         "new-conversation": "8", "new-group": "8", "join-open-conversation": "8",
-        "find-in-conversation": "7",
         "conversation-details": "8", "threads": "8", "scheduled-messages": "8", "breakout-rooms": "8",
         "add-people": "8", "rename-conversation": "8", "new-poll": "8", "delete-conversation": "8",
         "go-to-details": "8",

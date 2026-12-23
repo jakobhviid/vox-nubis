@@ -36,6 +36,8 @@ final class ComposerModel {
     var dropTargeted = false
     /// Send Later's Custom… sheet.
     var choosingTime = false
+    /// The field has the keyboard's focus: the Format menu acts on its selection.
+    var focused = false
     var photosPicking = false
 
     @ObservationIgnored weak var timeline: TimelineModel?
@@ -408,6 +410,12 @@ final class ComposerModel {
     func focus() {
         guard let textView else { return }
         textView.window?.makeFirstResponder(textView)
+    }
+
+    /// The Format menu: Talk's Markdown on the field's selection (`ComposerTextView.format`).
+    func format(_ mark: FormatMark) {
+        guard let textView, focused else { return }
+        textView.format(mark)
     }
 
     /// The emoji button: the system's Character Viewer, into the field, as Messages' button opens it.

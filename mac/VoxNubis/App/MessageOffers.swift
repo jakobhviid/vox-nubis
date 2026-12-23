@@ -1,0 +1,32 @@
+import Foundation
+import VoxCore
+
+/// What a message's menus offer (docs/mac-design.md, "The message menu", "The hover bar"): the context menu, the
+/// Message menu in the menu bar and the hover bar all ask here, so the three never disagree. The decision is the
+/// core's (`vox_core::allowed`, through the bridge's `Conversation.actions`), as Linux's menu takes it: what cannot
+/// be done here is not offered.
+struct MessageOffers: Equatable {
+    var reply = false
+    var react = false
+    var edit = false
+    var pin = false
+    var markUnread = false
+    var remind = false
+    var delete = false
+    /// Copy, Copy Link and Open in Browser, and a file's Save, Quick Look and Open With, are always there for a message
+    /// not deleted.
+    var copy = false
+
+    static let none = MessageOffers()
+}
+
+extension TimelineModel {
+    /// What may be done to `message` now. Asked as a menu opens or the focus moves, so it follows the conversation's
+    /// permissions as they change.
+    func offers(for message: MessageView) -> MessageOffers {
+        guard !message.deleted else { return .none }
+        let may = actions(message.id)
+        return MessageOffers(reply: may.reply, react: may.react, edit: may.edit, pin: may.pin, markUnread: may.markUnread,
+                             remind: may.remind, delete: may.delete, copy: true)
+    }
+}

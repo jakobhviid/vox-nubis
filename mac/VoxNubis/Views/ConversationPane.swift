@@ -19,7 +19,8 @@ struct ConversationPane: View {
     private let canChat: Bool
 
     init(row: ConversationRow, account: Account) {
-        _model = State(initialValue: TimelineModel(token: row.token, name: row.name, isGroup: row.kind != .oneToOne && row.kind != .formerOneToOne && row.kind != .noteToSelf, account: account))
+        let model = TimelineModel(token: row.token, name: row.name, isGroup: row.kind != .oneToOne && row.kind != .formerOneToOne && row.kind != .noteToSelf, account: account)
+        _model = State(initialValue: model)
         canChat = row.canChat
     }
 
@@ -33,6 +34,7 @@ struct ConversationPane: View {
             .overlay(alignment: .top) {
                 GlassEffectContainer(spacing: 6) {
                     VStack(spacing: 6) {
+                        if model.finding.showing { FindBar(find: model.finding) }
                         if let pin = model.pin { PinBar(pin: pin, model: model) }
                         if let problem = model.problem { ProblemBar(text: problem) { model.problem = nil } }
                         if let notice = model.notice { NoticeBar(text: notice) { model.notice = nil } }
@@ -47,6 +49,8 @@ struct ConversationPane: View {
         }
         .overlay { if model.composer.dropTargeted { DropHighlight(name: model.composer.name) } }
         .focusedSceneValue(\.composer, model.composer)
+        .focusedSceneValue(\.timeline, model)
+        .onChange(of: model.finding.showing) { _, _ in model.table?.pinChanged() }
         .onAppear { model.open(shown: true) }
         .onDisappear { model.close() }
         .onChange(of: activeState) { _, state in
@@ -122,9 +126,8 @@ struct JumpButton: View {
                     .offset(x: 6, y: -6)
             }
         }
-        .help("Jump to Newest")
+        .help("Jump to Newest (⌘J)")
         .accessibilityLabel(model.unreadBelow > 0 ? "Jump to Newest, \(model.unreadBelow) unread" : "Jump to Newest")
-        .keyboardShortcut("j", modifiers: .command)
     }
 }
 

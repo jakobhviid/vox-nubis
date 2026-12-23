@@ -7,7 +7,7 @@ import VoxCore
 /// (`vox_core::composer`).
 enum ComposerText {
     /// The composer's font: the system's body size, as Messages' field has it.
-    static var font: NSFont { .systemFont(ofSize: NSFont.systemFontSize + 1) }
+    static var font: NSFont { .systemFont(ofSize: (NSFont.systemFontSize + 1) * TextSize.scale) }
 
     static var typingAttributes: [NSAttributedString.Key: Any] {
         [.font: font, .foregroundColor: NSColor.labelColor]
@@ -119,5 +119,22 @@ enum SendLater {
     static func tomorrowAtNine(from now: Date = Date(), calendar: Calendar = .current) -> Date {
         let tomorrow = calendar.date(byAdding: .day, value: 1, to: now) ?? now.addingTimeInterval(86_400)
         return calendar.date(bySettingHour: 9, minute: 0, second: 0, of: tomorrow) ?? tomorrow
+    }
+}
+
+/// Remind Me's times (docs/mac-design.md, "The message menu"), as Linux's: in an hour, tomorrow at 9:00, and next
+/// Monday at 9:00, in the person's calendar. Each asked when chosen, so a menu left open does not keep an old time.
+enum RemindMe {
+    static func choices() -> [(title: String, date: () -> Date)] {
+        [("In an Hour", { SendLater.inAnHour() }),
+         ("Tomorrow at 9:00", { SendLater.tomorrowAtNine() }),
+         ("Next Monday at 9:00", { nextMondayAtNine() })]
+    }
+
+    static func nextMondayAtNine(from now: Date = Date(), calendar: Calendar = .current) -> Date {
+        // From the end of today: on a Monday, next week's.
+        let tonight = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: now))?.addingTimeInterval(-1) ?? now
+        let monday = DateComponents(hour: 9, minute: 0, second: 0, weekday: 2)
+        return calendar.nextDate(after: tonight, matching: monday, matchingPolicy: .nextTime) ?? now.addingTimeInterval(7 * 86_400)
     }
 }

@@ -15,7 +15,7 @@ enum MessageText {
         var mentionTint: NSColor
         var codeBackground: NSColor
 
-        static func standard(link: NSColor, size: CGFloat = NSFont.systemFontSize) -> Style {
+        static func standard(link: NSColor, size: CGFloat = NSFont.systemFontSize * TextSize.scale) -> Style {
             Style(font: .systemFont(ofSize: size), text: .labelColor, secondary: .secondaryLabelColor, link: link,
                   mentionTint: link.withAlphaComponent(0.18), codeBackground: .labelColor.withAlphaComponent(0.08))
         }

@@ -47,6 +47,13 @@ final class TimelineModel {
     private(set) var loadingOlder = false
     /// The server's messages have come (not only the cache).
     private(set) var loaded = false
+    /// The message with the keyboard's focus (the timeline's selected row, while the timeline or a bubble's text has
+    /// the focus): what the Message menu acts on, and where the hover bar shows without the pointer.
+    private(set) var focusedRow: UInt64?
+    /// The message whose reaction popover is open: its hover bar stays while it is.
+    var reactingTo: Int64?
+    /// Find in Conversation (⌘F): the find bar and what it found (`FindModel`).
+    let finding = FindModel()
 
     /// The table, told each change after the rows are updated.
     @ObservationIgnored weak var table: TimelineTable?
@@ -63,7 +70,11 @@ final class TimelineModel {
         self.account = account
         composer = ComposerModel(name: name)
         composer.timeline = self
+        finding.timeline = self
     }
+
+    /// The account, for what reaches beyond the conversation (Find's search).
+    var accountForSearch: Account { account }
 
     /// Opens it: the cached newest messages come at once, then the server's.
     func open(shown: Bool) {
@@ -130,8 +141,8 @@ final class TimelineModel {
             if found == true { table?.scrollTo(message: id) }
         case .editFailed(let id, let text, let reason):
             composer.editFailed(id, text: text, reason: reason)
-        case .markedUnread:
-            break
+        case .markedUnread(let done, let before):
+            if done, let before { markedUnread(before: before) }
         case .composerBar(let bar):
             composer.barChanged(bar)
         }
@@ -206,14 +217,87 @@ final class TimelineModel {
     func retry(_ reference: String) { conversation?.retry(referenceId: reference) }
     func discard(_ reference: String) { conversation?.discard(referenceId: reference) }
     func takeBack(_ reference: String) { conversation?.takeBack(referenceId: reference) }
-    func markUnread(from message: Int64) { conversation?.markUnreadFrom(id: message) }
+    func markUnread(from message: Int64) {
+        markUnreadFrom = message
+        conversation?.markUnreadFrom(id: message)
+    }
     func openThread(_ root: Int64, _ open: Bool) { conversation?.openThread(root: root, open: open) }
     func fillGap(after: Int64, before: Int64) { conversation?.fillGap(after: after, before: before, fromNewer: true) }
     func quickReactions() -> [String] { conversation?.quickReactions() ?? ["👍", "❤️", "😂", "😮", "😢", "🎉"] }
     func messageLink(_ message: Int64) -> String? { conversation?.messageLink(id: message) }
     /// What the person may do to a message now (the core's `allowed`), asked as its menu opens.
     func actions(_ message: Int64) -> MessageActions {
-        conversation?.actions(id: message) ?? MessageActions(react: false, reply: false, edit: false, delete: false, pin: false, forward: false)
+        conversation?.actions(id: message) ?? MessageActions(react: false, reply: false, replyInThread: false, edit: false, delete: false,
+                                                             pin: false, forward: false, remind: false, markUnread: false)
+    }
+
+    /// Remind Me: Talk notifies the account about the message at `date`; a failure is said in the problem bar.
+    func remind(_ message: Int64, at date: Date) {
+        guard let conversation else { return }
+        Task {
+            do {
+                try await conversation.setReminder(id: message, at: Int64(date.timeIntervalSince1970))
+                notice = "Reminder set for \(date.formatted(date: .abbreviated, time: .shortened))"
+                Log.app.info("timeline: reminder set")
+            } catch {
+                problem = "The reminder could not be set. \(error.briefly)"
+            }
+        }
+    }
+
+    // MARK: Undo
+
+    /// The message Mark Unread from Here was last asked for, for Redo.
+    @ObservationIgnored private var markUnreadFrom: Int64?
+
+    /// Mark Unread from Here was taken: Edit > Undo Mark Unread puts the read marker back (Linux's toast's Undo). While
+    /// the conversation is open, the line and the marker go back together; after it closed, the marker alone. Redo
+    /// marks it unread from the same message again.
+    private func markedUnread(before marker: Int64) {
+        let token = self.token, from = markUnreadFrom
+        let account = self.account
+        let manager = table?.table.window?.undoManager ?? UndoAction.manager
+        UndoAction.register(manager, name: "Mark Unread") {
+            if let open = TimelineModel.find(token), open.conversation?.undoMarkUnread() == true {
+                Log.app.info("timeline: undid Mark Unread from Here")
+            } else {
+                Task { try? await account.moveReadMarker(token: token, marker: marker) }
+                Log.app.info("timeline: undid Mark Unread from Here, closed")
+            }
+            if let from {
+                UndoAction.register(manager, name: "Mark Unread") { TimelineModel.find(token)?.markUnread(from: from) }
+            }
+        }
+    }
+
+    // MARK: The focused message
+
+    /// The timeline's focus moved (its selection, or the focus into or out of it): the Message menu follows.
+    func focusChanged(row: UInt64?) {
+        if focusedRow != row { focusedRow = row }
+    }
+
+    /// The focused message, with all its row's files (a run of pictures is one row).
+    var focused: (message: MessageView, files: [FileView])? {
+        guard let id = focusedRow, let row = rows.first(where: { $0.id == id }) else { return nil }
+        return row.content.messageAndFiles
+    }
+
+    /// The "New Messages" line shows: View > Jump to New Messages goes to it.
+    var hasNewMessagesLine: Bool { rows.contains { if case .newMessages = $0.content { true } else { false } } }
+
+    /// The focused row's message not sent yet, for Message > Retry and Discard.
+    var focusedPending: PendingView? {
+        guard let id = focusedRow, let row = rows.first(where: { $0.id == id }), case .pending(let pending) = row.content else { return nil }
+        return pending
+    }
+
+    /// The newest message from someone else, for ⌘T with no message focused (as Messages does).
+    var newestFromOthers: MessageView? {
+        for row in rows.reversed() {
+            if let (message, _) = row.content.messageAndFiles, !message.own, !message.deleted { return message }
+        }
+        return nil
     }
 
     /// Goes to a message: its row if shown, else the server loads around it.

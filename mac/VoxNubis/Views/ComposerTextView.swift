@@ -7,7 +7,8 @@ import VoxCore
 /// the input methods) and for the keys the composer needs, which SwiftUI's editors keep to themselves:
 /// - Return sends; Shift-Return and Option-Return break the line; Up in an empty field edits one's last message;
 ///   Escape ends the mention list, the shelf, then a reply or an edit; Tab moves on (or picks a mention).
-/// - ⌘B, ⌘I and ⇧⌘X wrap the selection in Talk's Markdown (`**`, `*`, `~~`), as marks the person sees.
+/// - The Format menu (⌘B, ⌘I, ⇧⌘X, Code, Code Block, Quote ⌘', the lists, Link…) writes Talk's Markdown around or before
+///   the selection (`format`), as marks the person sees.
 /// - A paste of files or a picture goes to the shelf; text pastes as plain text; a drop of files sends them, and text
 ///   or a link lands where it is dropped (the text view's own).
 /// - Mentions are tokens (`MentionAttachment`); a copy keeps them for a paste here, and gives `@Name` elsewhere.
@@ -45,6 +46,17 @@ final class ComposerTextView: NSTextView {
         allowsCharacterPickerTouchBarItem = true
         setAccessibilityRole(.textArea)
         registerForDraggedTypes([.fileURL, .URL, .string, .png, .tiff])
+        NotificationCenter.default.addObserver(self, selector: #selector(textSizeChanged), name: TextSize.changed, object: nil)
+    }
+
+    /// View > Make Text Bigger or Smaller: the field's text in the new size.
+    @objc private func textSizeChanged() {
+        guard let storage = textStorage else { return }
+        storage.addAttribute(.font, value: ComposerText.font, range: NSRange(location: 0, length: storage.length))
+        font = ComposerText.font
+        typingAttributes = ComposerText.typingAttributes
+        redrawTokens()
+        reportHeight()
     }
 
     // MARK: Text in and out
@@ -180,14 +192,94 @@ final class ComposerTextView: NSTextView {
         }
     }
 
-    override func performKeyEquivalent(with event: NSEvent) -> Bool {
-        guard window?.firstResponder === self else { return super.performKeyEquivalent(with: event) }
-        let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
-        switch (event.charactersIgnoringModifiers?.lowercased(), flags) {
-        case ("b", [.command]): wrapSelection(in: "**"); return true
-        case ("i", [.command]): wrapSelection(in: "*"); return true
-        case ("x", [.command, .shift]): wrapSelection(in: "~~"); return true
-        default: return super.performKeyEquivalent(with: event)
+    // The focus, for the Format menu, which acts on the field's selection while it has it.
+    override func becomeFirstResponder() -> Bool {
+        let became = super.becomeFirstResponder()
+        if became { composer?.focused = true }
+        return became
+    }
+
+    override func resignFirstResponder() -> Bool {
+        let resigned = super.resignFirstResponder()
+        if resigned { composer?.focused = false }
+        return resigned
+    }
+
+    /// The Format menu's marks, in Talk's Markdown: around the selection (bold, italic, struck, code, a code block),
+    /// before each of its lines (a quote, a list), or a link with the address asked for.
+    func format(_ mark: FormatMark) {
+        switch mark {
+        case .bold: wrapSelection(in: "**")
+        case .italic: wrapSelection(in: "*")
+        case .strikethrough: wrapSelection(in: "~~")
+        case .code: wrapSelection(in: "`")
+        case .codeBlock: wrapLines(before: "```\n", after: "\n```")
+        case .quote: prefixLines { _ in "> " }
+        case .bulletedList: prefixLines { _ in "- " }
+        case .numberedList: prefixLines { "\($0 + 1). " }
+        case .link: askForLink()
+        }
+    }
+
+    /// The selection's whole lines, with `before` on a line of its own above them and `after` below: a fenced block.
+    private func wrapLines(before: String, after: String) {
+        let text = string as NSString
+        let lines = text.paragraphRange(for: selectedRange())
+        var inner = lines
+        // The block ends before the last line's break, which stays after it.
+        if inner.length > 0, text.substring(with: NSRange(location: inner.upperBound - 1, length: 1)) == "\n" { inner.length -= 1 }
+        let block = NSMutableAttributedString(string: before, attributes: ComposerText.typingAttributes)
+        block.append(attributedSubstring(forProposedRange: inner, actualRange: nil) ?? NSAttributedString())
+        block.append(NSAttributedString(string: after, attributes: ComposerText.typingAttributes))
+        replace(inner, with: block)
+        let start = inner.location + (before as NSString).length
+        setSelectedRange(NSRange(location: start, length: inner.length))
+    }
+
+    /// Each of the selection's lines (or the caret's) begun with `prefix(n)`, the n-th line's: a quote or a list.
+    private func prefixLines(_ prefix: (Int) -> String) {
+        let text = string as NSString
+        let lines = text.paragraphRange(for: selectedRange())
+        let original = attributedSubstring(forProposedRange: lines, actualRange: nil) ?? NSAttributedString()
+        let result = NSMutableAttributedString()
+        var number = 0
+        var location = 0
+        let whole = original.string as NSString
+        repeat {
+            let line = whole.paragraphRange(for: NSRange(location: location, length: 0))
+            result.append(NSAttributedString(string: prefix(number), attributes: ComposerText.typingAttributes))
+            result.append(original.attributedSubstring(from: line))
+            number += 1
+            location = line.upperBound
+        } while location < whole.length
+        replace(lines, with: result)
+        var selected = NSRange(location: lines.location, length: result.length)
+        if selected.length > 0, (result.string as NSString).hasSuffix("\n") { selected.length -= 1 }
+        setSelectedRange(selected)
+    }
+
+    /// Link…: the address asked for in a sheet, then `[text](address)` (the selection, or the address, as its text).
+    private func askForLink() {
+        guard let window else { return }
+        let range = selectedRange()
+        let selected = (string as NSString).substring(with: range)
+        let alert = NSAlert()
+        alert.messageText = "Add Link"
+        alert.informativeText = selected.isEmpty ? "The address to link to." : "The address “\(selected)” links to."
+        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 280, height: 24))
+        field.placeholderString = "https://"
+        field.setAccessibilityLabel("Address")
+        alert.accessoryView = field
+        alert.addButton(withTitle: "Add Link")
+        alert.addButton(withTitle: "Cancel")
+        alert.window.initialFirstResponder = field
+        alert.beginSheetModal(for: window) { [weak self] response in
+            guard let self, response == .alertFirstButtonReturn else { return }
+            let address = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !address.isEmpty else { return }
+            let text = selected.isEmpty ? address : selected
+            self.window?.makeFirstResponder(self)
+            self.replace(range, with: NSAttributedString(string: "[\(text)](\(address))", attributes: ComposerText.typingAttributes))
         }
     }
 
@@ -344,4 +436,9 @@ struct ComposerField: NSViewRepresentable {
         text.placeholder = composer.placeholder
         if composer.textView !== text { composer.textView = text }
     }
+}
+
+/// The Format menu's marks (docs/mac-design.md, "The menu bar"), each written as Talk's Markdown.
+enum FormatMark: CaseIterable {
+    case bold, italic, strikethrough, code, codeBlock, quote, bulletedList, numberedList, link
 }

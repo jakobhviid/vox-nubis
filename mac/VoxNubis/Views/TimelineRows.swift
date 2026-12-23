@@ -10,6 +10,12 @@ struct RowContext {
     let lastOfRun: Bool
     let model: TimelineModel
     let table: TimelineTable
+    /// The timeline is 520 points wide or more: the hover bar has its room beside the bubbles (docs/mac-design.md,
+    /// "Narrow sizes"); narrower, the context menu and the Message menu keep every action.
+    var wide = true
+
+    /// The room kept beside a bubble on its inner side, where the hover bar shows.
+    var innerRoom: CGFloat { wide ? HoverBar.room : 60 }
 }
 
 /// One row of the timeline (docs/mac-design.md, "The timeline"), as the bridge describes it. Each row is one element
@@ -129,13 +135,14 @@ struct MessageRow: View {
     let indent: CGFloat
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.colorSchemeContrast) private var contrast
+    @State private var hovering = false
 
     var body: some View {
         let dark = colorScheme == .dark
         let look = BubbleLook(own: message.own, dark: dark)
         let showsPeople = context.isGroup && !message.own
         HStack(alignment: .bottom, spacing: 8) {
-            if message.own { Spacer(minLength: 60) }
+            if message.own { Spacer(minLength: context.innerRoom) }
             if showsPeople {
                 Group {
                     if context.lastOfRun {
@@ -155,30 +162,31 @@ struct MessageRow: View {
                 }
                 if let emoji = message.largeEmoji, !message.deleted {
                     Text(emoji).font(.system(size: 44))
+                        .hoverBar(message: message, rowID: rowID, hovering: hovering, context: context)
                     Foot(message: message, context: context, colour: Color.secondary)
                 } else {
                     Bubble(message: message, context: context, look: look, outlined: contrast == .increased)
+                        .hoverBar(message: message, rowID: rowID, hovering: hovering, context: context)
                 }
                 if !message.reactions.isEmpty {
                     Reactions(message: message, context: context)
                 }
             }
             .frame(maxWidth: 520, alignment: message.own ? .trailing : .leading)
-            if !message.own { Spacer(minLength: 60) }
+            if !message.own { Spacer(minLength: context.innerRoom) }
         }
         .padding(.trailing, message.own ? indent : 0)
         .padding(.top, message.grouped ? 1 : 6)
         .padding(.bottom, 1)
         .contentShape(Rectangle())
+        .onHover { hovering = $0 }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(accessibleLabel)
-        .accessibilityAction(named: "Reply") { context.model.reply(to: message) }
-        .accessibilityAction(named: "Copy") {
-            NSPasteboard.general.clearContents()
-            NSPasteboard.general.setString(message.plain, forType: .string)
-        }
-        .accessibilityAction(named: "Add Thumbs Up") { context.model.react(message.id, "👍") }
+        .messageActions(message: message, context: context)
     }
+
+    /// The row's identity in the table (the focused message is a row).
+    private var rowID: UInt64? { context.model.rows.first { $0.content.holds(message.id) }?.id }
 
     /// The core's words, with one's own message's state.
     private var accessibleLabel: String {
@@ -238,8 +246,10 @@ struct Bubble: View {
             if message.deleted {
                 Text("Message deleted").italic().foregroundStyle(.secondary)
             } else if hasText {
-                SelectableText(text: MessageText.attributed(parts: message.parts, markdown: message.markdown,
-                                                            style: .standard(link: look.link)))
+                let find = context.model.finding
+                SelectableText(text: FindMarks.marked(MessageText.attributed(parts: message.parts, markdown: message.markdown,
+                                                                             style: .standard(link: look.link)),
+                                                      term: find.showing ? find.searchable : nil, current: find.current == message.id))
             }
             ForEach(message.files.filter(\.picture), id: \.id) { file in
                 PictureTile(file: file, files: message.files, context: context, maximum: 320)
@@ -462,6 +472,7 @@ struct PicturesRow: View {
     let messages: [MessageView]
     let context: RowContext
     @Environment(\.colorScheme) private var colorScheme
+    @State private var hovering = false
 
     var body: some View {
         let first = messages[0]
@@ -473,7 +484,7 @@ struct PicturesRow: View {
             return CGFloat(width) / CGFloat(height)
         })
         HStack(alignment: .bottom, spacing: 8) {
-            if own { Spacer(minLength: 60) }
+            if own { Spacer(minLength: context.innerRoom) }
             if showsPeople {
                 Group { if context.lastOfRun { PersonPicture(message: first, context: context) } else { Color.clear } }
                     .frame(width: 30, height: 30)
@@ -498,15 +509,20 @@ struct PicturesRow: View {
                 .padding(4)
                 .background(RoundedRectangle(cornerRadius: 14).fill(BubbleLook(own: own, dark: colorScheme == .dark).fill))
                 .fixedSize()
+                .hoverBar(message: messages[messages.count - 1], rowID: context.model.rows.first { $0.content.holds(first.id) }?.id,
+                          hovering: hovering, context: context)
                 if let last = messages.last {
                     Foot(message: last, context: context, colour: .secondary)
                 }
             }
-            if !own { Spacer(minLength: 60) }
+            if !own { Spacer(minLength: context.innerRoom) }
         }
         .padding(.top, first.grouped ? 1 : 6)
+        .contentShape(Rectangle())
+        .onHover { hovering = $0 }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(messages.map(\.label).joined(separator: ". "))
+        .messageActions(message: messages[messages.count - 1], context: context)
     }
 }
 
@@ -658,6 +674,26 @@ struct SelectableText: NSViewRepresentable {
 
 /// A bubble's text view: its menu is the message's, with the system's items for the selection after ours.
 final class BubbleTextView: NSTextView {
+    /// The table the bubble is in, and its controller.
+    private var timeline: TimelineTable? {
+        var view: NSView? = superview
+        while let current = view, !(current is TimelineTableView) { view = current.superview }
+        return (view as? TimelineTableView)?.controller
+    }
+
+    // A click into the text focuses its message, as a click beside it does; the Message menu follows.
+    override func becomeFirstResponder() -> Bool {
+        let became = super.becomeFirstResponder()
+        if became { timeline?.select(rowOf: self) }
+        return became
+    }
+
+    override func resignFirstResponder() -> Bool {
+        let resigned = super.resignFirstResponder()
+        timeline?.focusMayHaveMoved()
+        return resigned
+    }
+
     override func menu(for event: NSEvent) -> NSMenu? {
         let system = super.menu(for: event)
         var view: NSView? = superview
@@ -668,5 +704,88 @@ final class BubbleTextView: NSTextView {
             return range.length > 0 ? (string as NSString).substring(with: range) : nil
         }.joined(separator: "\n")
         return controller.textMenu(for: event, system: system, selection: selected)
+    }
+}
+
+/// The hover bar (docs/mac-design.md, "The hover bar"): a small glass bar at the bubble's upper inner corner while
+/// the pointer is over the message or the message has the keyboard's focus, with Add Reaction, Reply and More (the
+/// message's menu). Its room beside the bubble is kept while it is hidden (`RowContext.innerRoom`), so nothing moves
+/// when it shows. Reply in Thread joins it with the thread pane (step 8). What it offers is the menus'
+/// (`TimelineModel.offers(for:)`).
+struct HoverBar: View {
+    let message: MessageView
+    let context: RowContext
+
+    /// The room it needs beside a bubble: three buttons and the gap to the bubble.
+    static let room: CGFloat = 112
+
+    var body: some View {
+        let offers = context.model.offers(for: message)
+        HStack(spacing: 0) {
+            if offers.react {
+                button("Add Reaction", key: "⌘T", symbol: "face.smiling") { context.table.showReactions(for: message.id) }
+            }
+            if offers.reply {
+                button("Reply", key: "⌘R", symbol: "arrowshape.turn.up.left") { context.model.reply(to: message) }
+            }
+            button("More", key: nil, symbol: "ellipsis") { context.table.showMenu(forMessage: message.id) }
+        }
+        .padding(2)
+        .glassEffect(.regular, in: .capsule)
+    }
+
+    private func button(_ title: String, key: String?, symbol: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol).font(.system(size: 13, weight: .medium)).frame(width: 28, height: 24)
+        }
+        .buttonStyle(.borderless)
+        .help(key.map { "\(title) (\($0))" } ?? title)
+        .accessibilityLabel(title)
+    }
+}
+
+extension View {
+    /// The hover bar at this view's upper inner corner, beside it: shown while the pointer is over the message's row, the
+    /// message has the keyboard's focus, or its reaction popover is open; only where the timeline is wide enough.
+    func hoverBar(message: MessageView, rowID: UInt64?, hovering: Bool, context: RowContext) -> some View {
+        let shown = context.wide && !message.deleted
+            && (hovering || (rowID != nil && context.model.focusedRow == rowID) || context.model.reactingTo == message.id)
+        return overlay(alignment: message.own ? .topLeading : .topTrailing) {
+            // Made only while shown: what it offers is asked of the core then. Its room beside the bubble is kept
+            // by the row (`RowContext.innerRoom`), so nothing moves.
+            if shown {
+                HoverBar(message: message, context: context)
+                    .alignmentGuide(.leading) { dimensions in dimensions[.trailing] + 6 }
+                    .alignmentGuide(.trailing) { dimensions in dimensions[.leading] - 6 }
+                    .alignmentGuide(.top) { dimensions in dimensions[.top] + 2 }
+                    .accessibilityHidden(true)
+            }
+        }
+    }
+
+    /// A message's actions for VoiceOver (VO-Command-Space), as the hover bar and the menu have them, so VoiceOver
+    /// reaches them without the pointer: Add Reaction, Reply, Copy, Copy Link to Message, Edit, Delete…, and the menu
+    /// itself (VO-Shift-M).
+    func messageActions(message: MessageView, context: RowContext) -> some View {
+        let offers = context.model.offers(for: message)
+        return accessibilityActions {
+            if offers.react {
+                Button("Add Reaction") { context.table.showReactions(for: message.id) }
+            }
+            if offers.reply {
+                Button("Reply") { context.model.reply(to: message) }
+            }
+            if offers.copy {
+                Button("Copy") { TimelineTable.copy(message.plain) }
+                Button("Copy Link to Message") { if let link = context.model.messageLink(message.id) { TimelineTable.copy(link) } }
+            }
+            if offers.edit {
+                Button("Edit") { context.model.startEdit(message) }
+            }
+            if offers.delete {
+                Button("Delete…") { context.table.confirmDelete(message) }
+            }
+        }
+        .accessibilityAction(.showMenu) { context.table.showMenu(forMessage: message.id) }
     }
 }

@@ -280,10 +280,11 @@ final class ConversationList {
     // MARK: The row's actions
 
     /// Runs a row action; the list is read again when the bridge says so, and a failure is said at the sidebar's top.
-    private func act(_ what: String, _ work: @escaping @MainActor () async throws -> Void) {
+    private func act(_ what: String, _ work: @escaping @MainActor () async throws -> Void, done: (@MainActor () -> Void)? = nil) {
         Task {
             do {
                 try await work()
+                done?()
                 Log.app.info("list: \(what, privacy: .public) done")
             } catch {
                 failure = "\(what.prefix(1).uppercased() + what.dropFirst()) failed. \(error.briefly)"
@@ -296,8 +297,21 @@ final class ConversationList {
         act(favorite ? "adding to Favorites" : "removing from Favorites") { [account] in try await account.setFavorite(token: token, favorite: favorite) }
     }
 
+    /// Archive and Unarchive. Archived, Edit > Undo Archive brings it back, on the undo manager of the window it was
+    /// archived in (Linux's toast's Undo), once the server took it; Redo archives it again.
     func setArchived(_ token: String, _ archived: Bool) {
-        act(archived ? "archiving" : "unarchiving") { [account] in try await account.setArchived(token: token, archived: archived) }
+        let manager = archived ? UndoAction.manager : nil
+        act(archived ? "archiving" : "unarchiving", { [account] in try await account.setArchived(token: token, archived: archived) },
+            done: { [weak self] in self?.archived(token, manager: manager) })
+    }
+
+    private func archived(_ token: String, manager: UndoManager?) {
+        UndoAction.register(manager, name: "Archive") { [weak self] in
+            guard let self else { return }
+            self.act("unarchiving") { [account] in try await account.setArchived(token: token, archived: false) }
+            Log.app.info("list: undid Archive")
+            UndoAction.register(manager, name: "Archive") { [weak self] in self?.setArchived(token, true) }
+        }
     }
 
     func toggleRead(_ row: ConversationRow) {

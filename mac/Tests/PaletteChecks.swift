@@ -25,6 +25,17 @@ final class Ignore: AccountListener {
     func event(event: AccountEvent) {}
 }
 
+/// The modifiers a `.keyboardShortcut(` line writes: ⌘ alone where it names none.
+func modifiers(of line: Substring) -> EventModifiers {
+    guard line.contains("modifiers") else { return .command }
+    var found: EventModifiers = []
+    if line.contains(".command") { found.insert(.command) }
+    if line.contains(".shift") { found.insert(.shift) }
+    if line.contains(".option") { found.insert(.option) }
+    if line.contains(".control") { found.insert(.control) }
+    return found
+}
+
 @main
 struct PaletteChecks {
     static func main() async {
@@ -66,7 +77,7 @@ struct PaletteChecks {
         for line in menus.split(separator: "\n") where line.contains(".keyboardShortcut(") {
             let owned = tableKeys.contains { key in
                 guard let shortcut = KeyboardShortcut(menuKey: key) else { return false }
-                return line.contains("\"\(shortcut.key.character)\"") && (shortcut.modifiers == .command) == !line.contains("modifiers")
+                return line.contains("\"\(shortcut.key.character)\"") && shortcut.modifiers == modifiers(of: line)
             }
             expect(!owned, "a key of the table is written by hand: \(line.trimmingCharacters(in: .whitespaces))")
         }

@@ -37,6 +37,13 @@ struct VoxNubisApp: App {
         .defaultSize(width: 520, height: 640)
         .windowResizability(.contentMinSize)
 
+        // Help > Keyboard Shortcuts: the menu bar's keys, read from the menus.
+        Window("Keyboard Shortcuts", id: "shortcuts") {
+            KeyboardShortcutsView()
+        }
+        .defaultSize(width: 520, height: 600)
+        .windowResizability(.contentMinSize)
+
         // Settings, Accounts until Settings' tabs come (step 9): the account and Sign Out.
         Settings {
             if model.account.phase == .signedIn {

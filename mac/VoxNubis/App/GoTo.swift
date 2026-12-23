@@ -30,7 +30,36 @@ struct WindowCommands {
     let search: () -> Void
 
     /// The composer of the conversation in the window.
-    var composer: ComposerModel? { (row?.token).flatMap { TimelineModel.find($0)?.composer } }
+    var composer: ComposerModel? { timeline?.composer }
+
+    /// The timeline of the conversation in the window.
+    var timeline: TimelineModel? { (row?.token).flatMap { TimelineModel.find($0) } }
+
+    /// Shows a conversation: its own window where it has one, else the main window (a conversation window keeps its
+    /// own conversation, so its choices open there too).
+    func show(_ token: String) {
+        if list.windowTokens.contains(token) {
+            openWindow(token)
+            return
+        }
+        if ownToken != nil { openMain() }
+        list.open(token)
+    }
+
+    /// Next and Previous Conversation (⌃Tab, ⌃⇧Tab), Next and Previous Unread (⌥⌘↓, ⌥⌘↑): the conversation `by` rows on
+    /// in the sidebar as shown, among the unread ones for `unread`, wrapping round (`vox_core::sidebar::step`, as on
+    /// Linux).
+    func step(by: Int32, unread: Bool) {
+        let sections = list.sections
+        let archived = UserDefaults.standard.bool(forKey: "sidebar.archivedExpanded") ? sections.archived : []
+        let shown = (sections.favorites + sections.conversations + archived).filter { !unread || $0.unread > 0 }.map(\.token)
+        if let next = stepConversation(shown: shown, open: ownToken ?? list.openToken, by: by) {
+            show(next)
+        }
+    }
+
+    /// The first nine favourites, for ⌘1 to ⌘9, as Messages' pinned conversations.
+    var favorites: [ConversationRow] { Array(list.sections.favorites.prefix(9)) }
 
     /// Runs one of the table's commands (`MenuCommand.runs`), as its menu item does.
     func run(_ name: String) {
@@ -48,6 +77,7 @@ struct WindowCommands {
         case "open-in-browser": if let row { list.openInBrowser(row) }
         case "open-in-new-window": if let row { openWindow(row.token) }
         case "attach-file": composer?.chooseFiles()
+        case "find-in-conversation": timeline?.finding.show()
         case "leave-conversation": if let row { leave(row) }
         case "status-online": account.setStatus(.online)
         case "status-away": account.setStatus(.away)

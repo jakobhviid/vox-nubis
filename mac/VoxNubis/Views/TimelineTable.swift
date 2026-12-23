@@ -73,6 +73,10 @@ final class TimelineTable: NSObject, NSTableViewDataSource, NSTableViewDelegate,
         observers.append(NotificationCenter.default.addObserver(forName: NSView.frameDidChangeNotification, object: clip, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.resized() }
         })
+        // View > Make Text Bigger or Smaller: every row measured and drawn again, the view held.
+        observers.append(NotificationCenter.default.addObserver(forName: TextSize.changed, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.textSizeChanged() }
+        })
         for name in [NSWindow.didBecomeKeyNotification, NSApplication.didBecomeActiveNotification] {
             observers.append(NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated { self?.scheduleRead() }
@@ -88,13 +92,21 @@ final class TimelineTable: NSObject, NSTableViewDataSource, NSTableViewDelegate,
         DispatchQueue.main.async { [weak self] in self?.settleOpening() }
     }
 
-    /// The room at the table's top: the toolbar's height, and the pin bar's while it shows, so the first row can still
-    /// be scrolled clear of both.
-    private var topInset: CGFloat { underToolbar + (model.pin == nil ? 8 : 52) }
+    /// The room at the table's top: the toolbar's height, and the pin bar's and the find bar's while they show, so the
+    /// first row can still be scrolled clear of them.
+    private var topInset: CGFloat { underToolbar + (model.pin == nil ? 8 : 52) + (model.finding.showing ? 46 : 0) }
 
-    /// The pin bar lies over the timeline's top: while it shows, the first row can still be scrolled clear of it.
+    /// The pin bar (or the find bar) lies over the timeline's top: while it shows, the first row can still be scrolled
+    /// clear of it.
     func pinChanged() {
         insetsChanged()
+    }
+
+    private func textSizeChanged() {
+        let anchor = firstOnScreen()
+        heights = [:]
+        table.reloadData()
+        place(keeping: anchor)
     }
 
     /// The toolbar's height, as SwiftUI lays the table out under it.
@@ -167,7 +179,7 @@ final class TimelineTable: NSObject, NSTableViewDataSource, NSTableViewDelegate,
     private func rowView(_ index: Int) -> AnyView {
         let row = model.rows[index]
         let next = index + 1 < model.rows.count ? model.rows[index + 1] : nil
-        let context = RowContext(isGroup: model.isGroup, lastOfRun: Self.lastOfRun(row, next: next), model: model, table: self)
+        let context = RowContext(isGroup: model.isGroup, lastOfRun: Self.lastOfRun(row, next: next), model: model, table: self, wide: wide)
         // Its own identity per row: a reused cell starts with fresh state (a picture, who reacted), not the last row's.
         return AnyView(TimelineRowView(row: row, context: context).id(row.id))
     }
@@ -279,6 +291,15 @@ final class TimelineTable: NSObject, NSTableViewDataSource, NSTableViewDelegate,
         scheduleRead()
     }
 
+    /// View > Jump to New Messages (⇧⌘J): the "New Messages" line at the view's top, as the timeline opens with it.
+    func scrollToNewMessages() {
+        guard let line = model.rows.firstIndex(where: { if case .newMessages = $0.content { true } else { false } }) else { return }
+        stuck = false
+        model.atFoot = false
+        scroll(to: table.rect(ofRow: line).minY - scrollView.contentInsets.top)
+        scheduleRead()
+    }
+
     func scrollTo(message id: Int64) {
         guard let index = model.rows.firstIndex(where: { $0.content.holds(id) }) else { return }
         stuck = false
@@ -320,8 +341,31 @@ final class TimelineTable: NSObject, NSTableViewDataSource, NSTableViewDelegate,
         let anchor = firstOnScreen()
         heights = [:]
         measuredWidth = width
+        // Across 520 points the hover bar's room comes or goes: the rows are made again with it.
+        if wide != (width >= 520) {
+            wide = width >= 520
+            table.reloadData()
+        }
         table.noteHeightOfRows(withIndexesChanged: IndexSet(integersIn: 0..<model.rows.count))
         place(keeping: anchor)
+    }
+
+    /// Wide enough for the hover bar's room (docs/mac-design.md, "Narrow sizes").
+    private var wide = true
+
+    /// The hover bar's More, or VoiceOver's Show Menu: the message's menu, at the pointer where it is over the message,
+    /// else at the message's top.
+    func showMenu(forMessage id: Int64) {
+        guard let index = model.rows.firstIndex(where: { $0.content.holds(id) }) else { return }
+        let menu = NSMenu()
+        menu.delegate = self
+        for item in menuItems(for: index, selection: nil) { menu.addItem(item) }
+        let rect = table.rect(ofRow: index)
+        var point = table.convert(table.window?.mouseLocationOutsideOfEventStream ?? .zero, from: nil)
+        if !rect.contains(point) { point = NSPoint(x: rect.midX, y: rect.minY + 12) }
+        menuOpen = true
+        table.selectRowIndexes([index], byExtendingSelection: false)
+        menu.popUp(positioning: nil, at: point, in: table)
     }
 
     /// Read marks: once the view rests for half a second, with the window in front, the newest message on screen is
@@ -395,26 +439,21 @@ final class TimelineTable: NSObject, NSTableViewDataSource, NSTableViewDelegate,
     private func menuItems(for index: Int, selection: String?) -> [NSMenuItem] {
         let row = model.rows[index]
         var groups: [[NSMenuItem]] = []
-        func item(_ title: String, _ key: String = "", _ modifiers: NSEvent.ModifierFlags = .command, _ action: @escaping @MainActor () -> Void) -> NSMenuItem {
-            let item = ClosureMenuItem(title: title, action: action)
-            item.keyEquivalent = key
-            item.keyEquivalentModifierMask = modifiers
-            return item
-        }
         switch row.content {
-        case .message(let message), .threadReply(let message):
-            groups = messageGroups(message, selection: selection, item: item)
-        case .pictures(let messages):
-            if let last = messages.last { groups = messageGroups(last, selection: selection, item: item, files: messages.flatMap(\.files)) }
+        case .message, .threadReply, .pictures:
+            if let (message, files) = row.content.messageAndFiles {
+                groups = messageGroups(message, files: files, selection: selection)
+            }
         case .pending(let pending):
+            // A message not sent yet (docs/mac-design.md, "The message menu"): Retry, Edit, Copy, Discard.
             var group: [NSMenuItem] = []
-            if case .failed = pending.state { group.append(item("Retry") { [model] in model.retry(pending.referenceId) }) }
-            if pending.canTakeBack { group.append(item("Edit") { [model] in model.takeBack(pending.referenceId) }) }
+            if case .failed = pending.state { group.append(Self.item("Retry") { [model] in model.retry(pending.referenceId) }) }
+            if pending.canTakeBack { group.append(Self.item("Edit") { [model] in model.takeBack(pending.referenceId) }) }
             var copy: [NSMenuItem] = []
-            if !pending.text.isEmpty { copy.append(item("Copy") { Self.copy(pending.text) }) }
+            if !pending.text.isEmpty { copy.append(Self.item("Copy", key: "c") { Self.copy(pending.text) }) }
             // While it is on its way its outcome is not known yet: nothing to discard.
             var last: [NSMenuItem] = []
-            if pending.canDiscard { last.append(item("Discard") { [model] in model.discard(pending.referenceId) }) }
+            if pending.canDiscard { last.append(Self.item("Discard") { [model] in model.discard(pending.referenceId) }) }
             groups = [group, copy, last]
         default:
             break
@@ -427,60 +466,122 @@ final class TimelineTable: NSObject, NSTableViewDataSource, NSTableViewDelegate,
         return items
     }
 
-    private func messageGroups(_ message: MessageView, selection: String?, item: (String, String, NSEvent.ModifierFlags, @escaping @MainActor () -> Void) -> NSMenuItem,
-                               files: [FileView]? = nil) -> [[NSMenuItem]] {
-        guard !message.deleted else { return [] }
-        let model = self.model
-        // What the person may do to it now (the core's `allowed`): what they cannot is not offered.
-        let may = model.actions(message.id)
-        var first: [NSMenuItem] = []
-        if message.replyable && may.reply {
-            first.append(item("Reply", "r", .command) { model.reply(to: message) })
-        }
-        let react = NSMenuItem(title: "Add Reaction", action: nil, keyEquivalent: "")
-        let reactions = NSMenu()
-        for emoji in model.quickReactions() {
-            reactions.addItem(item(emoji, "", []) { model.react(message.id, emoji) })
-        }
-        react.submenu = reactions
-        var fileGroup: [NSMenuItem] = []
-        for file in files ?? message.files {
-            fileGroup.append(item("Save “\(file.name)” to Downloads", "", []) { [weak self] in self?.saveToDownloads(file) })
-            fileGroup.append(item("Quick Look “\(file.name)”", "", []) { [weak self] in self?.quickLook(file, among: files ?? message.files) })
-            fileGroup.append(item("Open “\(file.name)”", "", []) { [weak self] in self?.openFile(file) })
-        }
-        if !(files ?? message.files).isEmpty {
-            fileGroup.append(item("Share…", "", []) { [weak self] in self?.share(message, files: files ?? message.files) })
-        }
-        var copyGroup: [NSMenuItem] = []
-        copyGroup.append(item("Copy", "", []) { Self.copy(selection?.isEmpty == false ? selection! : message.plain) })
-        if let link = model.messageLink(message.id) {
-            copyGroup.append(item("Copy Link to Message", "c", [.command, .option]) { Self.copy(link) })
-            copyGroup.append(item("Open in Browser", "", []) { if let url = URL(string: link) { NSWorkspace.shared.open(url) } })
-        }
-        var changeGroup: [NSMenuItem] = []
-        if message.own && message.files.isEmpty && may.edit {
-            changeGroup.append(item("Edit", "", []) { model.startEdit(message) })
-        }
-        if may.pin {
-            changeGroup.append(item(message.pinned ? "Unpin" : "Pin for Everyone", "", []) { model.pin(message.id, !message.pinned) })
-        }
-        if !message.own {
-            changeGroup.append(item("Mark Unread from Here", "", []) { model.markUnread(from: message.id) })
-        }
-        var last: [NSMenuItem] = []
-        if may.delete {
-            last.append(item("Delete…", "", []) { [weak self] in self?.confirmDelete(message) })
-        }
-        return [first, may.react ? [react] : [], fileGroup, copyGroup, changeGroup, last]
+    /// A menu item that runs `action`, its key shown as the Message menu's (a context menu's keys are for learning
+    /// them: the menu bar's item takes the key).
+    static func item(_ title: String, key: String = "", _ modifiers: NSEvent.ModifierFlags = .command, _ action: @escaping @MainActor () -> Void) -> NSMenuItem {
+        let item = ClosureMenuItem(title: title, action: action)
+        item.keyEquivalent = key
+        item.keyEquivalentModifierMask = key.isEmpty ? [] : modifiers
+        return item
     }
 
-    private static func copy(_ text: String) {
+    /// The message's menu, in the design's groups by meaning (docs/mac-design.md, "The message menu"): what is done with
+    /// it (Reply), reacting, its files, copying and its link, changing it and coming back to it, then Delete…, last.
+    /// What it offers is `TimelineModel.offers(for:)`'s, as the Message menu's and the hover bar's.
+    private func messageGroups(_ message: MessageView, files: [FileView], selection: String?) -> [[NSMenuItem]] {
+        let offers = model.offers(for: message)
+        guard offers.copy else { return [] }
+        let model = self.model
+        var respond: [NSMenuItem] = []
+        if offers.reply {
+            respond.append(Self.item("Reply", key: "r") { model.reply(to: message) })
+        }
+        var react: [NSMenuItem] = []
+        if offers.react {
+            react.append(Self.item("Add Reaction…", key: "t") { [weak self] in self?.showReactions(for: message.id) })
+        }
+        var fileGroup: [NSMenuItem] = []
+        let several = files.count > 1
+        for (index, file) in files.enumerated() {
+            // The first file's items carry the Message menu's keys, which act on it.
+            let first = index == 0
+            fileGroup.append(Self.item(several ? "Save “\(file.name)” to Downloads" : "Save to Downloads") { [weak self] in self?.saveToDownloads(file) })
+            fileGroup.append(Self.item(several ? "Save “\(file.name)” As…" : "Save As…", key: first ? "s" : "", [.command, .shift]) { [weak self] in self?.saveAs(file) })
+            fileGroup.append(Self.item(several ? "Quick Look “\(file.name)”" : "Quick Look", key: first ? "y" : "") { [weak self] in self?.quickLook(file, among: files) })
+            fileGroup.append(openWithItem(file, title: several ? "Open “\(file.name)” With" : "Open With"))
+        }
+        fileGroup.append(shareItem(message, files: files))
+        var copyGroup: [NSMenuItem] = []
+        copyGroup.append(Self.item("Copy", key: "c") { Self.copy(selection?.isEmpty == false ? selection! : message.plain) })
+        if let link = model.messageLink(message.id) {
+            copyGroup.append(Self.item("Copy Link to Message", key: "c", [.command, .option]) { Self.copy(link) })
+            copyGroup.append(Self.item("Open in Browser") { if let url = URL(string: link) { NSWorkspace.shared.open(url) } })
+        }
+        var changeGroup: [NSMenuItem] = []
+        if offers.edit {
+            changeGroup.append(Self.item("Edit") { model.startEdit(message) })
+        }
+        if offers.pin {
+            changeGroup.append(Self.item(message.pinned ? "Unpin" : "Pin for Everyone", key: "p", [.command, .option]) { model.pin(message.id, !message.pinned) })
+        }
+        if offers.markUnread {
+            changeGroup.append(Self.item("Mark Unread from Here", key: "u", [.command, .option, .shift]) { model.markUnread(from: message.id) })
+        }
+        if offers.remind {
+            let remind = NSMenuItem(title: "Remind Me", action: nil, keyEquivalent: "")
+            let submenu = NSMenu()
+            for (title, date) in RemindMe.choices() {
+                submenu.addItem(Self.item(title) { model.remind(message.id, at: date()) })
+            }
+            remind.submenu = submenu
+            changeGroup.append(remind)
+        }
+        var last: [NSMenuItem] = []
+        if offers.delete {
+            last.append(Self.item("Delete…", key: "\u{8}") { [weak self] in self?.confirmDelete(message) })
+        }
+        return [respond, react, fileGroup, copyGroup, changeGroup, last]
+    }
+
+    /// Open With: the apps that open the file's type, its default first, as Finder's submenu lists them.
+    private func openWithItem(_ file: FileView, title: String) -> NSMenuItem {
+        let item = NSMenuItem(title: title, action: nil, keyEquivalent: "")
+        let submenu = NSMenu()
+        for app in Self.apps(for: file) {
+            let entry = Self.item(app.name) { [weak self] in self?.open(file, with: app.url) }
+            entry.image = app.icon
+            submenu.addItem(entry)
+        }
+        if submenu.items.isEmpty {
+            submenu.addItem(NSMenuItem(title: "No Apps", action: nil, keyEquivalent: ""))
+            submenu.items.first?.isEnabled = false
+        }
+        item.submenu = submenu
+        return item
+    }
+
+    /// The apps that open a file's type, its default first.
+    static func apps(for file: FileView) -> [(name: String, url: URL, icon: NSImage)] {
+        let type = UTType(mimeType: file.mimetype) ?? UTType(filenameExtension: (file.name as NSString).pathExtension) ?? .data
+        let workspace = NSWorkspace.shared
+        var urls = workspace.urlsForApplications(toOpen: type)
+        if let preferred = workspace.urlForApplication(toOpen: type) {
+            urls.removeAll { $0 == preferred }
+            urls.insert(preferred, at: 0)
+        }
+        var seen = Set<String>()
+        return urls.compactMap { url in
+            let name = FileManager.default.displayName(atPath: url.path(percentEncoded: false)).replacingOccurrences(of: ".app", with: "")
+            guard seen.insert(name).inserted else { return nil }
+            let icon = workspace.icon(forFile: url.path(percentEncoded: false))
+            icon.size = NSSize(width: 16, height: 16)
+            return (name, url, icon)
+        }
+    }
+
+    /// Share: the system's share submenu (`standardShareMenuItem`), with the message's files (downloaded when a service
+    /// asks for them) or its text.
+    private func shareItem(_ message: MessageView, files: [FileView]) -> NSMenuItem {
+        let items: [Any] = files.isEmpty ? [message.plain] : files.map { dragProvider($0) }
+        return NSSharingServicePicker(items: items).standardShareMenuItem
+    }
+
+    static func copy(_ text: String) {
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(text, forType: .string)
     }
 
-    private func confirmDelete(_ message: MessageView) {
+    func confirmDelete(_ message: MessageView) {
         let alert = NSAlert()
         alert.messageText = "Delete this message?"
         alert.informativeText = "It is deleted for everyone in the conversation."
@@ -490,6 +591,97 @@ final class TimelineTable: NSObject, NSTableViewDataSource, NSTableViewDelegate,
         alert.beginSheetModal(for: window) { [model] response in
             if response == .alertFirstButtonReturn { model.delete(message.id) }
         }
+    }
+
+    // MARK: Adding a reaction
+
+    private var reactionPopover: NSPopover?
+
+    /// Add Reaction… (⌘T, the hover bar's first button, the menus): a small popover over the message with the quick
+    /// reactions and a search into the full emoji set (docs/mac-design.md, "Reactions"). With no message given, the
+    /// focused one, else the newest from someone else, as Messages does.
+    func showReactions(for id: Int64? = nil) {
+        guard let id = id ?? model.focused?.message.id ?? model.newestFromOthers?.id,
+              let index = model.rows.firstIndex(where: { $0.content.holds(id) }) else { return }
+        reactionPopover?.close()
+        if !table.rows(in: table.visibleRect).contains(index) { scrollTo(message: id) }
+        let popover = NSPopover()
+        popover.behavior = .transient
+        let picker = ReactionPicker(quick: model.quickReactions()) { [weak self, weak popover] emoji in
+            popover?.close()
+            self?.model.react(id, emoji)
+        }
+        popover.contentViewController = NSHostingController(rootView: picker)
+        popover.delegate = self
+        reactionPopover = popover
+        model.reactingTo = id
+        var rect = table.rect(ofRow: index)
+        if let cell = table.view(atColumn: 0, row: index, makeIfNecessary: false) {
+            rect = cell.frame
+        }
+        popover.show(relativeTo: rect.insetBy(dx: rect.width * 0.2, dy: 0), of: table, preferredEdge: .minY)
+    }
+
+    // MARK: Files and the focused message
+
+    /// Save As… (⇧⌘S): where the person picks, as a sheet on the window, then downloaded there.
+    func saveAs(_ file: FileView) {
+        guard let window = table.window else { return }
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = file.name
+        panel.canCreateDirectories = true
+        panel.beginSheetModal(for: window) { [weak self] response in
+            guard response == .OK, let target = panel.url else { return }
+            Task { @MainActor in
+                guard let self, let url = await self.download(file) else { return }
+                do {
+                    if FileManager.default.fileExists(atPath: target.path(percentEncoded: false)) {
+                        try FileManager.default.removeItem(at: target)
+                    }
+                    try FileManager.default.copyItem(at: url, to: target)
+                    Log.app.info("timeline: saved a file where the person chose")
+                } catch {
+                    self.model.problem = "“\(file.name)” could not be saved. \(error.briefly)"
+                }
+            }
+        }
+    }
+
+    /// Open With: the file, downloaded, in the app chosen.
+    func open(_ file: FileView, with app: URL) {
+        Task {
+            guard let url = await download(file) else { return }
+            do {
+                _ = try await NSWorkspace.shared.open([url], withApplicationAt: app, configuration: NSWorkspace.OpenConfiguration())
+            } catch {
+                Log.app.error("open with: \(error.localizedDescription, privacy: .public)")
+            }
+        }
+    }
+
+    /// The table's selected row, while the timeline or a bubble's text has the focus: the focused message.
+    func focusMayHaveMoved() {
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            let responder = self.table.window?.firstResponder as? NSView
+            let inside = responder.map { $0 === self.table || $0.isDescendant(of: self.table) } ?? false
+            let index = self.table.selectedRow
+            let row = inside && index >= 0 && index < self.model.rows.count && self.tableView(self.table, shouldSelectRow: index)
+                ? self.model.rows[index].id : nil
+            self.model.focusChanged(row: row)
+        }
+    }
+
+    func tableViewSelectionDidChange(_ notification: Notification) {
+        focusMayHaveMoved()
+    }
+
+    /// A click on a bubble's text focuses its message, as a click beside it does.
+    func select(rowOf view: NSView) {
+        let index = table.row(for: view)
+        guard index >= 0 else { return }
+        if table.selectedRow != index { table.selectRowIndexes([index], byExtendingSelection: false) }
+        focusMayHaveMoved()
     }
 
     // MARK: Drops
@@ -630,6 +822,14 @@ final class TimelineTable: NSObject, NSTableViewDataSource, NSTableViewDelegate,
     }
 }
 
+extension TimelineTable: NSPopoverDelegate {
+    func popoverDidClose(_ notification: Notification) {
+        guard (notification.object as? NSPopover) === reactionPopover else { return }
+        reactionPopover = nil
+        model.reactingTo = nil
+    }
+}
+
 extension TimelineTable: @preconcurrency QLPreviewPanelDataSource, QLPreviewPanelDelegate {
     func numberOfPreviewItems(in panel: QLPreviewPanel!) -> Int { previewItems.count }
 
@@ -648,6 +848,18 @@ final class TimelineTableView: NSTableView {
     private var swiping = false
 
     override func acceptsPreviewPanelControl(_ panel: QLPreviewPanel!) -> Bool { true }
+
+    override func becomeFirstResponder() -> Bool {
+        let became = super.becomeFirstResponder()
+        MainActor.assumeIsolated { controller?.focusMayHaveMoved() }
+        return became
+    }
+
+    override func resignFirstResponder() -> Bool {
+        let resigned = super.resignFirstResponder()
+        MainActor.assumeIsolated { controller?.focusMayHaveMoved() }
+        return resigned
+    }
 
     override func draggingEntered(_ sender: any NSDraggingInfo) -> NSDragOperation {
         MainActor.assumeIsolated { controller?.dropOperation(sender) ?? [] }
@@ -701,6 +913,21 @@ final class TimelineTableView: NSTableView {
             return
         }
         super.keyDown(with: event)
+    }
+
+    /// Edit > Copy (⌘C) on the focused message: its whole text, as the message menu's Copy without a selection.
+    @objc func copy(_ sender: Any?) {
+        MainActor.assumeIsolated {
+            guard let message = controller?.model.focused?.message else { return }
+            TimelineTable.copy(message.plain)
+        }
+    }
+
+    override func validateUserInterfaceItem(_ item: any NSValidatedUserInterfaceItem) -> Bool {
+        if item.action == #selector(copy(_:)) {
+            return MainActor.assumeIsolated { controller?.model.focused != nil }
+        }
+        return super.validateUserInterfaceItem(item)
     }
 
     /// Escape in the messages goes back to the composer (docs/palette.md, "Keyboard areas").
@@ -814,6 +1041,15 @@ extension RowContent {
         case .thread(let thread): thread.root == id
         case .system(let shown, let more, _): shown.id == id || more.contains { $0.id == id }
         default: false
+        }
+    }
+
+    /// The message a row stands for (a run of pictures: its last) and all the row's files, for its menus.
+    var messageAndFiles: (MessageView, [FileView])? {
+        switch self {
+        case .message(let message), .threadReply(let message): (message, message.files)
+        case .pictures(let messages): messages.last.map { ($0, messages.flatMap(\.files)) }
+        default: nil
         }
     }
 
