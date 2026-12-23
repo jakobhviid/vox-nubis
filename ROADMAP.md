@@ -1306,7 +1306,9 @@ Still open:
     for its first frames (DESIGN.md, "The timeline"). Checked in the GNOME VM against a 350-message conversation:
     scrolled from the foot to the first message by hand and by flings, with screenshots before and after each page
     (no jump; the rows on screen moved by 0 px as each page landed). Not checked: Plasma, a touchpad's kinetic
-    scrolling on hardware (the VM's flings are synthetic).
+    scrolling on hardware (the VM's flings are synthetic). Between the shots before and after a page lands
+    (`older-pages-3`, `-4`) the same rows sit about 100 px lower; the sweep puts it down to the scroll's own
+    momentum, worth a look on a real touchpad.
   - **A reaction refused with "403"** (the maintainer reacted where he had no permission; likely a read-only
     conversation such as Talk updates). Done on Linux and in the core (`feat/errors-permissions`), checked in the lab
     GNOME VM against Talk 25: `vox_core::allowed` answers what may be done per conversation and message, and
