@@ -445,6 +445,16 @@ server before the next:
    and its release notes, and the running system on the test VM, not in the models' memory, which predates 27.
    `docs/mac-design.md` revised to match; its PNG mockups are layout references only, drawn in an older style. The
    maintainer looks at the screenshots before it is merged. The steps after it build on this look.
+5b. **Keyboard areas and the palette, on both platforms** (the maintainer, 2026-12-23, after 5a): moving between the
+   window's areas by key (F6 and Shift+F6 through sidebar, timeline, composer and details; ⌘L / Ctrl+L to the
+   composer; Escape from the timeline to the composer; typing in the timeline goes to the composer; arrows select a
+   message, single keys act on it). One palette in the style of VS Code's: ⌘K / Ctrl+K goes to conversations, people
+   and messages, recently used first; ⌘⇧P / Ctrl+Shift+P, or ">" in the same box, runs commands (calls, new group,
+   status, Do Not Disturb, the current conversation's actions, a Settings page), the current conversation's first; on
+   a picked item, → or Tab shows what can be done with it (Chat, Call, Video Call, Details, Mute). The commands, when
+   each applies and the ranking live in the core, so both apps behave alike; each platform draws it natively and
+   runs the actions. VoiceOver and Orca from the start. It replaces Linux's Ctrl+K sidebar filter and grows step 4's
+   ⌘K box. Open: whether the palette finds more than conversations, people and messages.
 6. **The composer** on `NSTextView`: replies, edits, mentions as tokens, the Character Viewer, attachments, the paste
    shelf, drag and drop, Send Later, drafts and the outbox's states.
 7. **The menu bar,** every menu and key of the design, the message menu, the hover bar, Undo for what Linux undoes in
