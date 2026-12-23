@@ -1,6 +1,7 @@
 # Shared settings for the gnome-vm scripts. Sourced, not run.
 #
-#   GNOME_VM   instance name (default ind-vox-gnome-1)
+#   GNOME_VM      instance name (default ind-vox-gnome-1)
+#   GNOME_DISTRO  the system up.sh builds a new VM with: fedora/44 (default), ubuntu/26.04 or archlinux
 #   EREBUS_DIR path to the erebus repo (default: an erebus checkout next to this repository)
 
 EREBUS_DIR=${EREBUS_DIR:-$(cd "$(dirname "$0")/../../.." && pwd)/erebus}
@@ -10,6 +11,7 @@ EREBUS_DIR=${EREBUS_DIR:-$(cd "$(dirname "$0")/../../.." && pwd)/erebus}
 
 P=lab
 VM=${GNOME_VM:-ind-vox-gnome-1}
+DISTRO=${GNOME_DISTRO:-fedora/44}
 TESTER=tester
 
 # vm <cmd …>: run a command as root in the VM, never reading our stdin.

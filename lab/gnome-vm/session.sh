@@ -25,9 +25,12 @@ is gsettings set org.gnome.shell welcome-dialog-last-shown-version "'9999'"
 # `incus exec`, and its log lands in tester's journal.
 is systemctl --user stop gnome-headless.service 2>/dev/null || true
 is systemctl --user reset-failed gnome-headless.service 2>/dev/null || true
-step "starting gnome-shell --headless --unsafe-mode --virtual-monitor $size"
-is systemd-run --user --unit=gnome-headless --collect -E XDG_SESSION_TYPE=wayland \
-  gnome-shell --headless --unsafe-mode --virtual-monitor "$size"
+# Ubuntu's session is GNOME in its own mode (its dock and its AppIndicator extension on), as its login starts it.
+mode=() desktop=GNOME
+if vm test -f /usr/share/gnome-shell/modes/ubuntu.json; then mode=(--mode=ubuntu) desktop=ubuntu:GNOME; fi
+step "starting gnome-shell --headless --unsafe-mode ${mode[*]} --virtual-monitor $size"
+is systemd-run --user --unit=gnome-headless --collect -E XDG_SESSION_TYPE=wayland -E XDG_CURRENT_DESKTOP=$desktop \
+  gnome-shell --headless --unsafe-mode ${mode[@]+"${mode[@]}"} --virtual-monitor "$size"
 
 wait_for "$P" "$VM" "the Wayland socket" test -S "/run/user/$uid/wayland-0"
 wait_for "$P" "$VM" "org.gnome.Shell on the session bus" /usr/local/bin/in-session \
@@ -39,7 +42,7 @@ wait_for "$P" "$VM" "org.gnome.Shell on the session bus" /usr/local/bin/in-sessi
 # XDG_SESSION_CLASS=user is what a real logind login would provide; without it
 # localsearch-3.service is skipped (ConditionEnvironment=XDG_SESSION_CLASS=user).
 is systemctl --user set-environment WAYLAND_DISPLAY=wayland-0 XDG_SESSION_TYPE=wayland \
-  XDG_SESSION_CLASS=user XDG_CURRENT_DESKTOP=GNOME
+  XDG_SESSION_CLASS=user XDG_CURRENT_DESKTOP=$desktop
 
 # The portals (xdg-desktop-portal, its GNOME and GTK backends, the document portal) are Requisite= and PartOf=
 # graphical-session.target, which only a real login's gnome-session brings up: the target refuses a manual start

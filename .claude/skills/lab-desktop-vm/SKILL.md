@@ -18,6 +18,11 @@ stop each other's checks. Agents working in parallel each take a VM of their own
 lab/gnome-vm/up.sh`, then `session.sh` with the same `GNOME_VM`): it builds in about 140 s, and Erebus has room for
 several at 8 GiB each. Sharing one VM through a lock was tried and cost more in waiting and mistakes than a VM costs.
 
+**Other distributions:** `GNOME_DISTRO=ubuntu/26.04` (Ubuntu's own session, `ubuntu-desktop-minimal`, GNOME 50, with
+its dock and AppIndicator) or `GNOME_DISTRO=archlinux` (GNOME 51, without AppIndicator) with a VM name of its own
+(`GNOME_VM=ind-vox-ubuntu2604-1`, `ind-vox-arch-1`) build those instead; the rest is the same. They check the release
+tarball as a user installs it (README.md, "Install"; the `lab-packaging-matrix` skill checks it without a desktop).
+
 ## The loop
 
 ```sh
@@ -94,11 +99,14 @@ pactl set-default-source lab_mic; pactl set-default-sink lab_speakers
 lab/gnome-vm/run-in-session.sh -d gst-launch-1.0 -q audiotestsrc freq=440 volume=0.3 is-live=true ! pulsesink device=mic_feed
 ```
 
-The first null sink becomes the default sink, which would loop the call into the microphone: set the defaults after
-making both. `pactl list source-outputs` and `sink-inputs` show the app's streams; `parec -d lab_speakers.monitor`
-records what it plays. The `peer` example (WORKFLOWS.md) runs in the VM as the other participant: build it in the
-toolbox (Fedora 44, as the VM), push it, and give it `VOX_SERVER=http://ind-vox-nc-1.incus:8280`; on one machine the
-two connect over their host candidates, without TURN.
+`exp/devices.sh` does the same, in the session (`/opt/exp/devices.sh setup`, `tone [HZ]`), and also gives a camera
+(`camera`, a test picture through PipeWire, as a webcam would be) and says the tone the app plays (`heard [SECONDS]`:
+the frequency on `lab_speakers`, for a call's audio from the other side). Start `tone` and `camera` with
+`run-in-session.sh -d`. The first null sink becomes the default sink, which would loop the call into the microphone: set
+the defaults after making both. `pactl list source-outputs` and `sink-inputs` show the app's streams; `parec -d
+lab_speakers.monitor` records what it plays. The `peer` example (WORKFLOWS.md) runs in the VM as the other participant:
+build it in the toolbox (Fedora 44, as the VM), push it, and give it `VOX_SERVER=http://ind-vox-nc-1.incus:8280`; on one
+machine the two connect over their host candidates, without TURN.
 
 ## Traps
 
@@ -151,6 +159,13 @@ two connect over their host candidates, without TURN.
   "['appindicatorsupport@rgcjonas.gmail.com']"`, and `session.sh` again (the shell loads a newly installed
   extension only when it starts; stop the app first, as the restart takes its display). Its log lines (`journalctl
   --user | grep appindicator`) say when it cannot find an item's icon. The `fresh` snapshot does not have it.
+- **A group conversation notifies only on mentions** (Talk's default for a group room), so a test message there needs
+  `@user` to show a notification; a one-to-one conversation notifies on every message.
+- **A camera through PipeWire shows no picture in Vox Nubis:** `pipewiresrc` gives the lab camera's stream a
+  `pixel-aspect-ratio` of `1/2147483647`, and the scaler fails ("Can't calculate borders"). Until the app fixes that
+  (ROADMAP.md, "First release"), send a picture with `VOX_NUBIS_CAMERA="videotestsrc is-live=true pattern=smpte"`.
+- **GNOME 51 has no `Clutter.get_default_backend`:** `exp/input.sh` takes the backend from the stage's context
+  there.
 - **A banner GNOME is showing stays up** without pointer activity, and a newer notification waits behind it, even an
   urgent one: open the message list (click the clock) to see what arrived.
 - **`pkill -f <name>` inside `in-session sh -c`** kills its own shell, whose command line holds the name; match the

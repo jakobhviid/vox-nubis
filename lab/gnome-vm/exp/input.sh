@@ -21,12 +21,14 @@
 #  - the Eval scope has no Clutter global: use imports.gi
 #  - timestamps: Clutter.CURRENT_TIME; made-up monotonic times dropped the clicks
 #  - one Eval per event, with the devices kept on the shell's global object
+#  - GNOME 51 has no Clutter.get_default_backend: the stage's context gives the backend
 set -euo pipefail
 ev() {
   local out
   out=$(/usr/local/bin/in-session gdbus call --session --dest org.gnome.Shell \
     --object-path /org/gnome/Shell --method org.gnome.Shell.Eval \
-    "const {Clutter} = imports.gi; const seat = Clutter.get_default_backend().get_default_seat();
+    "const {Clutter} = imports.gi;
+     const seat = (Clutter.get_default_backend?.() ?? global.stage.context.get_backend()).get_default_seat();
      global._labPointer ??= seat.create_virtual_device(Clutter.InputDeviceType.POINTER_DEVICE);
      global._labKeyboard ??= seat.create_virtual_device(Clutter.InputDeviceType.KEYBOARD_DEVICE);
      $1; true")
