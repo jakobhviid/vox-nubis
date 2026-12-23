@@ -13,6 +13,12 @@ address=https://github.com/jakobhviid/vox-nubis#install
 here=$(dirname "$(readlink -f "$0" 2>/dev/null || printf '%s\n' "$0")")
 window=$(dirname "$here")/libexec/vox-nubis
 
+# This machine's name for its libraries, in the loader's cache (`libc6,x86-64`) and in Debian's folders.
+case $(uname -m) in
+    aarch64) abi=AArch64 triplet=aarch64-linux-gnu ;;
+    *) abi=x86-64 triplet=x86_64-linux-gnu ;;
+esac
+
 # The library in the first of the folders on standard input, one a line, that holds it.
 holding() {
     while IFS= read -r folder; do
@@ -29,14 +35,14 @@ library=$(printf '%s\n' "${LD_LIBRARY_PATH-}" | tr ':' '\n' | holding)
 if [ -z "$library" ]; then
     for ldconfig in ldconfig /sbin/ldconfig /usr/sbin/ldconfig; do
         if cache=$("$ldconfig" -p 2>/dev/null); then
-            library=$(printf '%s\n' "$cache" | sed -n 's/^[[:space:]]*libadwaita-1\.so\.0 (.*x86-64.*) => //p' |
+            library=$(printf '%s\n' "$cache" | sed -n "s/^[[:space:]]*libadwaita-1\\.so\\.0 (.*$abi.*) => //p" |
                 head -n 1)
             break
         fi
     done
 fi
 if [ -z "$library" ]; then
-    library=$(printf '%s\n' /usr/lib64 /usr/lib/x86_64-linux-gnu /lib64 /lib/x86_64-linux-gnu /usr/lib /lib | holding)
+    library=$(printf '%s\n' /usr/lib64 "/usr/lib/$triplet" /lib64 "/lib/$triplet" /usr/lib /lib | holding)
 fi
 
 # The C library's version, as `glibc 2.43`; the window takes a function at its 2.43 version (log10f).

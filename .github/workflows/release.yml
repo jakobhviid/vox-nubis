@@ -2,11 +2,12 @@ name: release
 
 # A release, built and published from its tag (AGENTS.md, "Versioning"; ARCHITECTURE.md, "Releases"): `ci/release.sh
 # tag` pushes a signed tag (v0.1.0-beta.1 for a beta, v0.1.0 for a stable release), and this builds the tarball from
-# it, makes the draft release with the tarball and its checksum (`ci/release.sh build`), builds the Flatpak from the
-# same tree and attaches it (`ci/release.sh flatpak`), then publishes the release, a beta as a pre-release and a stable
-# release as GitHub's Latest, and moves the tap's casks to it (`ci/release.sh publish`). By hand, `gh workflow run
-# release.yml -f tag=TAG` builds a tag again once its draft is deleted; with dry_run it builds and changes nothing, and
-# the run keeps the bundle as an artifact.
+# it for x86_64 and for aarch64, each on a runner of its own (`ci/release.sh build --no-draft`), then the Flatpak of
+# each from the same tree, held to its tarball (`ci/release.sh flatpak --no-draft`), then makes the draft release of
+# the four with their checksums (`ci/release.sh draft`), then publishes it, a beta as a pre-release and a stable release
+# as GitHub's Latest, and moves the tap's casks to it (`ci/release.sh publish`). By hand, `gh workflow run release.yml
+# -f tag=TAG` builds a tag again once its draft is deleted; with dry_run it builds and changes nothing, and the run
+# keeps the tarballs and bundles as artifacts.
 #
 # Its one secret (Settings, Secrets and variables, Actions): TAP_DEPLOY_KEY, the private half of an SSH deploy key with
 # write access on jakobhviid/homebrew-tap, as the maintainer's other projects push to the tap with. Without it the
@@ -34,8 +35,16 @@ concurrency:
 
 jobs:
   linux:
-    # The tarball links Fedora 44's GTK, libadwaita and GStreamer, as the casks expect (ARCHITECTURE.md, "Packaging").
-    runs-on: ubuntu-latest
+    # The tarball links Fedora 44's GTK, libadwaita and GStreamer, as the casks expect (ARCHITECTURE.md, "Packaging"),
+    # built in Fedora's own image for each architecture, on GitHub's runner of that architecture: no cross-compiling.
+    strategy:
+      matrix:
+        include:
+          - arch: x86_64
+            runner: ubuntu-latest
+          - arch: aarch64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
     container: fedora:44
     steps:
       - name: Build dependencies
@@ -53,9 +62,9 @@ jobs:
           path: |
             /github/home/.cargo/registry
             /github/home/vox-nubis-target
-          key: vox-nubis-linux-${{ hashFiles('Cargo.lock') }}-${{ github.run_id }}
-          restore-keys: vox-nubis-linux-
-      - name: Build, and make the draft release
+          key: vox-nubis-linux-${{ matrix.arch }}-${{ hashFiles('Cargo.lock') }}-${{ github.run_id }}
+          restore-keys: vox-nubis-linux-${{ matrix.arch }}-
+      - name: Build
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ inputs.tag || github.ref_name }}
@@ -63,28 +72,40 @@ jobs:
           VOX_NUBIS_TARGET_ROOT: /github/home/vox-nubis-target
         run: |
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
-          ci/release.sh build "$TAG" $DRY_RUN
-      # The Flatpak's source that `build` made from the tag (the archive with the crates and the release's AppStream
-      # metadata, and the manifest with its checksum), for the flatpak job; with the tarball, which the bundle is held
-      # to.
+          ci/release.sh build "$TAG" --no-draft $DRY_RUN
       - uses: actions/upload-artifact@v7
         with:
+          name: linux-${{ matrix.arch }}
+          path: target/dist/${{ inputs.tag || github.ref_name }}/vox-nubis-${{ matrix.arch }}.tar.gz
+          retention-days: 5
+          if-no-files-found: error
+      # The Flatpak's source that `build` made from the tag (the archive with the crates and the release's AppStream
+      # metadata, and the manifest with its checksum): x86_64's, which both architectures' Flatpaks build from.
+      - uses: actions/upload-artifact@v7
+        if: matrix.arch == 'x86_64'
+        with:
           name: flatpak-source
-          path: |
-            target/dist/${{ inputs.tag || github.ref_name }}/flatpak/
-            target/dist/${{ inputs.tag || github.ref_name }}/vox-nubis-x86_64.tar.gz
-            target/dist/${{ inputs.tag || github.ref_name }}/SHA256SUMS
+          path: target/dist/${{ inputs.tag || github.ref_name }}/flatpak/
           retention-days: 5
           if-no-files-found: error
 
-  # The Flatpak (ARCHITECTURE.md, "Vox Nubis as a Flatpak"), built with Flatpak's own GitHub action in its image, which
-  # carries GNOME 51's runtime and SDK, so only the Rust extension is fetched. Both are pinned: the action by its commit
-  # (v6.8), the image by its digest (the gnome-51 tag of 2026-12-21); move them together, and the image's tag with the
-  # manifest's runtime-version. The action keeps flatpak-builder's state in GitHub's cache, which the manifest's
-  # checksum of the source makes safe (source-archive.sh); a tag's run restores only caches saved on the default branch.
+  # The Flatpak (ARCHITECTURE.md, "Vox Nubis as a Flatpak") for each architecture, built with Flatpak's own GitHub
+  # action in its image, which carries GNOME 51's runtime and SDK, so only the Rust extension is fetched. Both are
+  # pinned: the action by its commit (v6.8), the image by its digest (the gnome-51 tag of 2026-12-21, an index with
+  # amd64 and arm64); move them together, and the image's tag with the manifest's runtime-version. The action keeps
+  # flatpak-builder's state in GitHub's cache, which the manifest's checksum of the source makes safe
+  # (source-archive.sh); a tag's run restores only caches saved on the default branch. The image has no gh, so the
+  # bundle is held to its tarball here and attached by the draft's job.
   flatpak:
     needs: linux
-    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        include:
+          - arch: x86_64
+            runner: ubuntu-latest
+          - arch: aarch64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
     container:
       image: ghcr.io/flathub-infra/flatpak-github-actions@sha256:054452fe719c80961f921376e429917d9134e5068c3e011a0204a7a6f153cc3c
       # flatpak-builder's sandbox.
@@ -95,28 +116,59 @@ jobs:
       - uses: actions/checkout@v5
         with:
           ref: ${{ inputs.tag || github.ref }}
+      # One source for both architectures, so the two bundles carry the same files but the program; and the tarball
+      # of this one, which the bundle is held to.
       - uses: actions/download-artifact@v8
         with:
           name: flatpak-source
+          path: target/dist/${{ inputs.tag || github.ref_name }}/flatpak
+      - uses: actions/download-artifact@v8
+        with:
+          name: linux-${{ matrix.arch }}
           path: target/dist/${{ inputs.tag || github.ref_name }}
       - uses: flatpak/flatpak-github-actions/flatpak-builder@79327416609af08178ad73b352877e51450790b3 # v6.8
         with:
           manifest-path: target/dist/${{ inputs.tag || github.ref_name }}/flatpak/dev.hviid.VoxNubis.yml
-          bundle: vox-nubis-x86_64.flatpak
+          arch: ${{ matrix.arch }}
+          bundle: vox-nubis-${{ matrix.arch }}.flatpak
           # The bundle names Flathub as its runtime's home, so `flatpak install` of the file fetches GNOME's runtime.
           repository-url: https://dl.flathub.org/repo/flathub.flatpakrepo
-          artifact-name: vox-nubis-x86_64.flatpak
-      - name: Hold it to the tarball, and attach it to the draft
+          artifact-name: vox-nubis-${{ matrix.arch }}.flatpak
+      - name: Hold it to its tarball
+        run: ci/release.sh flatpak "$TAG" vox-nubis-${{ matrix.arch }}.flatpak --no-draft
+
+  # The draft release of every architecture's tarball and Flatpak with their checksums, on a runner with gh.
+  draft:
+    needs: [linux, flatpak]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          # The notes count from the last release, and its tag's date goes into them.
+          fetch-depth: 0
+          ref: ${{ inputs.tag || github.ref }}
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: linux-*
+          path: target/dist/${{ inputs.tag || github.ref_name }}
+          merge-multiple: true
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: vox-nubis-*.flatpak
+          path: target/dist/${{ inputs.tag || github.ref_name }}
+          merge-multiple: true
+      - name: Make the draft release
         env:
           GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag || github.ref_name }}
           DRY_RUN: ${{ inputs.dry_run && '--dry-run' || '' }}
-        run: ci/release.sh flatpak "$TAG" vox-nubis-x86_64.flatpak $DRY_RUN
+        run: ci/release.sh draft "$TAG" $DRY_RUN
 
   # The Mac joins here when it is released (ROADMAP.md, M3): a job that builds its disk image and attaches it to the
   # draft, which `publish` then waits for, as Verso's release does.
 
   publish:
-    needs: [linux, flatpak]
+    needs: [linux, flatpak, draft]
     if: ${{ !inputs.dry_run }}
     runs-on: ubuntu-latest
     steps:

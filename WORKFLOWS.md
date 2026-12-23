@@ -25,11 +25,11 @@ install -Dm644 linux/packaging/dev.hviid.VoxNubis.desktop ~/.local/share/applica
 
 ## The Flatpak
 
-`dev.hviid.VoxNubis` (ARCHITECTURE.md, "Vox Nubis as a Flatpak") is on each release as `vox-nubis-x86_64.flatpak`,
-which `flatpak install --user ./vox-nubis-x86_64.flatpak` installs with GNOME's runtime from Flathub. A build of one's
-own is made from what git holds at HEAD, so commit first. On a host with podman or docker and without flatpak-builder
-(Silverblue), one script builds it in a Fedora 44 container, the GNOME runtime and SDK included the first time (a few
-GB, kept in `~/.cache/vox-nubis-flatpak`):
+`dev.hviid.VoxNubis` (ARCHITECTURE.md, "Vox Nubis as a Flatpak") is on each release as `vox-nubis-x86_64.flatpak` (and
+`vox-nubis-aarch64.flatpak`), which `flatpak install --user ./vox-nubis-x86_64.flatpak` installs with GNOME's runtime
+from Flathub. A build of one's own is made from what git holds at HEAD, so commit first. On a host with podman or docker
+and without flatpak-builder (Silverblue), one script builds it in a Fedora 44 container, the GNOME runtime and SDK
+included the first time (a few GB, kept in `~/.cache/vox-nubis-flatpak`):
 
 ```sh
 linux/packaging/flatpak/build.sh /tmp/vox-flatpak      # gives /tmp/vox-flatpak/vox-nubis-x86_64.flatpak
@@ -106,17 +106,18 @@ workstation, with `gh` signed in, the SSH agent holding the signing key, and the
 
 ```sh
 ci/release.sh                    # the next version, and its notes
-ci/release.sh internal --vm      # the tarball from HEAD, unpacked in the GNOME lab VM as /opt/vox-nubis
+ci/release.sh internal --vm      # the tarball from HEAD, unpacked in the GNOME lab VM in ~/.local/opt/vox-nubis
 ci/release.sh beta --dry-run     # what the beta would run
 ci/release.sh beta               # check, layout, push develop, tag v0.1.0-beta.1, follow the release workflow
 ```
 
-The tag starts the release workflow: it builds `vox-nubis-x86_64.tar.gz` from the tag, publishes the pre-release with
-it and `SHA256SUMS`, and moves the tap's `vox-nubis@beta` cask to it, with the repository's `TAP_DEPLOY_KEY` secret
-(the private half of a deploy key with write access on `jakobhviid/homebrew-tap`). Without the secret the casks stay,
-and `ci/release.sh publish v0.1.0-beta.1` moves them from here. With GitHub's runners away, the workstation does the
-workflow's two steps: `ci/release.sh build TAG`, then `ci/release.sh publish TAG`. A stable release, later, is
-`ci/release.sh stable`: the last published beta, made `main`'s and tagged `v0.1.0`.
+The tag starts the release workflow: it builds `vox-nubis-x86_64.tar.gz` and `vox-nubis-aarch64.tar.gz` and the Flatpaks
+from the tag, publishes the pre-release with them and `SHA256SUMS`, and moves the tap's `vox-nubis@beta` cask to it,
+with the repository's `TAP_DEPLOY_KEY` secret (the private half of a deploy key with write access on
+`jakobhviid/homebrew-tap`). Without the secret the casks stay, and `ci/release.sh publish v0.1.0-beta.1` moves them from
+here. With GitHub's runners away, the workstation does the workflow's steps for x86_64 alone, with
+`VOX_NUBIS_ARCHES=x86_64` exported: `ci/release.sh build TAG`, `ci/release.sh flatpak TAG`, then `ci/release.sh publish
+TAG`. A stable release, later, is `ci/release.sh stable`: the last published beta, made `main`'s and tagged `v0.1.0`.
 
 A tarball alone, to try, from the toolbox (with a version given until the first tag):
 

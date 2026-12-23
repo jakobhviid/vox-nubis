@@ -2,12 +2,12 @@
 # Vox Nubis's releases (AGENTS.md, "Versioning"; ARCHITECTURE.md, "Releases"): Verso's three stages, for Linux, each
 # one command that ends in a line a step, ok or failed, with its log's path and a failed step's error lines; and the
 # steps they are made of, which also run alone. A tag starts the release workflow (.github/workflows/release.yml),
-# which runs `build`, `flatpak` and `publish` on GitHub's runners; run here, the same three steps are its backup.
+# which runs `build`, `flatpak`, `draft` and `publish` on GitHub's runners; run here, the same steps are its backup.
 #
 #   ci/release.sh internal [--vm]  internal testing, no tag: the tarball from HEAD into target/dist/internal, after
 #                                  clippy and the tests where Rust changed since the last internal build
-#                                  (target/release-state), and with --vm installed in the GNOME lab VM as
-#                                  /opt/vox-nubis
+#                                  (target/release-state), and with --vm unpacked in the GNOME lab VM as tester
+#                                  would, into ~/.local/opt/vox-nubis
 #   ci/release.sh beta             external testing: check, layout, push develop, tag the next beta (v0.1.0-beta.1),
 #                                  then follow the release workflow the tag starts, which builds the tarball and the
 #                                  Flatpak, publishes the pre-release with their checksums, and moves the
@@ -31,22 +31,28 @@
 #                                  tag HEAD (or COMMIT), clean, checked and on origin/main (a beta's on
 #                                  origin/develop), as vVERSION (for HEAD the suggested one when not given), signed,
 #                                  and push the tag, which starts the release workflow
-#   ci/release.sh build TAG        build the tarball from the tag, in a worktree of its own, into target/dist/TAG with
-#                                  its checksum (SHA256SUMS), the release's `<releases>` written into the AppStream
-#                                  metadata first, and make a draft release of them; and make the Flatpak's source
-#                                  from the same tree into target/dist/TAG/flatpak
-#   ci/release.sh flatpak TAG [BUNDLE]
-#                                  the Flatpak of the tag: BUNDLE where given (the release workflow's), else built here
-#                                  from target/dist/TAG/flatpak in a container (linux/packaging/flatpak/build.sh);
-#                                  checked against the tarball, then attached to the draft, its line added to
-#                                  SHA256SUMS
-#   ci/release.sh publish TAG      publish the draft, which must hold the tarball and the Flatpak (a beta as a
-#                                  pre-release), then move the tap's casks to it:
+#   ci/release.sh build TAG [--no-draft]
+#                                  build this machine's tarball (x86_64 or aarch64) from the tag, in a worktree of its
+#                                  own, into target/dist/TAG, the release's `<releases>` written into the AppStream
+#                                  metadata first; make the Flatpak's source from the same tree into
+#                                  target/dist/TAG/flatpak; then, but with --no-draft, `draft`
+#   ci/release.sh flatpak TAG [BUNDLE] [--no-draft]
+#                                  the Flatpak of the tag: BUNDLE where given (the release workflow's,
+#                                  vox-nubis-ARCH.flatpak), else built here for this machine from
+#                                  target/dist/TAG/flatpak in a container (linux/packaging/flatpak/build.sh); checked against the tarball of its
+#                                  architecture; then, but with --no-draft, `draft`
+#   ci/release.sh draft TAG        the tag's draft release, of what target/dist/TAG holds (each architecture's tarball
+#                                  and Flatpak built so far) with their checksums (SHA256SUMS): made where there is
+#                                  none, else the files added to it
+#   ci/release.sh publish TAG      publish the draft, which must hold the tarball and the Flatpak of each architecture
+#                                  (a beta as a pre-release), then move the tap's casks to it:
 #                                  vox-nubis@beta for every release, vox-nubis too for a stable one
 #   ci/release.sh watch TAG        follow the release workflow's run for the tag until it ends
 #
-# The stages' logs go into target/release-logs/STAGE-WHEN/, a file a step. Temporary files go into target/release-tmp
-# unless TMPDIR says otherwise. The casks are changed in a clone of the tap (VOX_NUBIS_TAP_URL, by default
+# A release carries x86_64 and aarch64 (VOX_NUBIS_ARCHES, default "x86_64 aarch64"), each built on a machine of its
+# own (the release workflow's runners); this machine builds its own. The stages' logs go into
+# target/release-logs/STAGE-WHEN/, a file a step. Temporary files go into target/release-tmp unless TMPDIR says
+# otherwise. The casks are changed in a clone of the tap (VOX_NUBIS_TAP_URL, by default
 # git@github.com:jakobhviid/homebrew-tap.git), committed to its main and pushed; with VOX_NUBIS_NO_TAP set, `publish`
 # leaves them, and says so.
 #
@@ -63,9 +69,14 @@ tap_url=${VOX_NUBIS_TAP_URL:-git@github.com:jakobhviid/homebrew-tap.git}
 # The two channels' casks (AGENTS.md, "Versioning"): stable's from main's releases, beta's from develop's betas too.
 cask=Casks/vox-nubis.rb
 beta_cask=Casks/vox-nubis@beta.rb
-tarball=vox-nubis-x86_64.tar.gz
-# The Flatpak's bundle (linux/packaging/flatpak/build.sh and the release workflow name it alike), and its app.
-bundle=vox-nubis-x86_64.flatpak
+# The architectures a release carries, each with its tarball and its Flatpak's bundle (vox-nubis-tarball.sh,
+# linux/packaging/flatpak/build.sh and the release workflow name them alike); and this machine's, which it builds.
+# VOX_NUBIS_ARCHES=x86_64 makes a release without aarch64, from this machine alone, where the workflow cannot run.
+read -r -a arches <<<"${VOX_NUBIS_ARCHES:-x86_64 aarch64}"
+tarball_of() { echo "vox-nubis-$1.tar.gz"; }
+bundle_of() { echo "vox-nubis-$1.flatpak"; }
+this_arch=$(uname -m)
+tarball=$(tarball_of "$this_arch")
 app_id=dev.hviid.VoxNubis
 metainfo=linux/packaging/$app_id.metainfo.xml
 sums=SHA256SUMS
@@ -82,7 +93,8 @@ contract_port=8380
 
 usage() {
   echo "usage: ci/release.sh [internal [--vm] | beta | stable | check [REF] | layout [BUNDLE] |" \
-    "tag [VERSION [COMMIT]] | build TAG | flatpak TAG [BUNDLE] | publish TAG | watch TAG] [--dry-run]" >&2
+    "tag [VERSION [COMMIT]] | build TAG [--no-draft] | flatpak TAG [BUNDLE] [--no-draft] | draft TAG |" \
+    "publish TAG | watch TAG] [--dry-run]" >&2
   exit 2
 }
 
@@ -92,7 +104,7 @@ for argument in "$@"; do
   case "$argument" in
     --dry-run) dry_run=yes ;;
     -h | --help) sed -n '2,/^set /{/^set /d;s/^# \{0,1\}//;p}' "$0"; exit 0 ;;
-    --vm) arguments+=("$argument") ;;
+    --vm | --no-draft) arguments+=("$argument") ;;
     -*) usage ;;
     *) arguments+=("$argument") ;;
   esac
@@ -218,12 +230,18 @@ release_text() {
   install='Install it with `brew install --cask jakobhviid/tap/vox-nubis`, and upgrade with `brew upgrade vox-nubis`.'
   is_prerelease "$version" &&
     install='A beta, from the beta channel: `brew install --cask jakobhviid/tap/vox-nubis@beta` takes it, and every release after it.'
-  printf 'Vox Nubis for x86_64 Linux. The tarball, which Homebrew installs, needs glibc 2.43 and GNOME 49'"'"'s '
-  printf 'libraries or newer (libadwaita 1.8 and GTK 4.18): Fedora 44 and newer, Ubuntu 26.04 LTS and newer, Arch; '
-  printf 'on an older system Vox Nubis says so as it starts, and the Flatpak runs there. %s\n\n' "$install"
-  printf '`%s` unpacks anywhere as `vox-nubis/`, whose `bin/vox-nubis` starts it. ' "$tarball"
-  printf '`%s` is the Flatpak: `flatpak install --user ./%s` installs it, ' "$bundle" "$bundle"
-  printf 'with GNOME'"'"'s runtime from Flathub. `%s` holds their checksums.\n\n' "$sums"
+  local arch tarballs="" bundles=""
+  for arch in "${arches[@]}"; do
+    tarballs+="${tarballs:+ and }\`$(tarball_of "$arch")\`"
+    bundles+="${bundles:+ and }\`$(bundle_of "$arch")\`"
+  done
+  printf 'Vox Nubis for Linux, on %s. ' "$(sed 's/ / and /g' <<<"${arches[*]}")"
+  printf 'The tarball, which Homebrew installs, needs glibc 2.43 and GNOME 49'"'"'s libraries or newer (libadwaita 1.8 '
+  printf 'and GTK 4.18): Fedora 44 and newer, Ubuntu 26.04 LTS and newer, Arch; on an older system Vox Nubis says so '
+  printf 'as it starts, and the Flatpak runs there. %s\n\n' "$install"
+  printf 'The tarball, %s, unpacks anywhere as `vox-nubis/`, whose `bin/vox-nubis` starts it. ' "$tarballs"
+  printf 'The Flatpak, %s, installs with `flatpak install --user ./%s` ' "$bundles" "$(bundle_of "${arches[0]}")"
+  printf '(and GNOME'"'"'s runtime from Flathub). `%s` holds their checksums.\n\n' "$sums"
   if [ -z "$base" ]; then
     printf 'The first release of Vox Nubis: [what it does](https://github.com/%s#status).\n' "$repository"
     return
@@ -459,9 +477,11 @@ tag_head() {
 }
 
 build() {
+  local draft=yes
+  [ "${2:-}" != --no-draft ] || { draft=no; set -- "$1"; }
   [ $# -eq 1 ] || usage
   # `work` is global: the trap that removes it runs after this returns.
-  local tag=$1 version commit base out title prerelease=()
+  local tag=$1 version commit base out
   version=$(version_of "$tag")
   signed_in_to_github
   need_space 10
@@ -501,6 +521,7 @@ build() {
   out=$root/target/dist/$tag
   rm -rf "$out"
   mkdir -p "$out"
+  echo "For $this_arch"
   # The release's `<releases>` in the tree's AppStream metadata, which the tarball and the Flatpak both carry.
   base=$(notes_base "$commit")
   release_metainfo "$tag" "$base" "$commit" "$work/vox-nubis/$metainfo"
@@ -508,37 +529,77 @@ build() {
     'if command -v appstreamcli >/dev/null; then appstreamcli validate --no-net "$1"; else echo "no appstreamcli"; fi' \
     _ "$metainfo")
   (cd "$work/vox-nubis" && in_build_environment linux/packaging/vox-nubis-tarball.sh "$out")
-  (cd "$out" && sha256sum "$tarball" > "$sums")
   # The Flatpak's source, from the same tree and metainfo, for `flatpak` (here, or the release workflow's job).
   (cd "$work/vox-nubis" && VOX_NUBIS_METAINFO=$work/vox-nubis/$metainfo \
     in_build_environment linux/packaging/flatpak/source-archive.sh "$out/flatpak")
+  echo
+  echo "Built into $out:"
+  (cd "$out" && sha256sum "$tarball")
+  [ "$draft" = yes ] || return 0
+  echo
+  draft_release "$tag"
+  echo
+  echo "Next: ci/release.sh flatpak $tag, then publish $tag (the release workflow runs them after this)"
+}
+
+# The files of the tag's release that target/dist/TAG holds: each architecture's tarball and bundle, built so far.
+built_files() {
+  local out=$1 arch file
+  for arch in "${arches[@]}"; do
+    for file in "$(tarball_of "$arch")" "$(bundle_of "$arch")"; do
+      [ ! -f "$out/$file" ] || echo "$file"
+    done
+  done
+}
+
+# The tag's draft release, of the files built for it in target/dist/TAG with SHA256SUMS of them all: made, with the
+# release's title and notes, where GitHub has no release of the tag; else the files added to the draft (the release
+# workflow builds each architecture on a runner of its own, and makes the draft once all are built).
+draft_release() {
+  [ $# -eq 1 ] || usage
+  local tag=$1 version out commit base title files=() file state prerelease=()
+  version=$(version_of "$tag")
+  out=$root/target/dist/$tag
+  mapfile -t files < <(built_files "$out")
+  [ ${#files[@]} -gt 0 ] || die "nothing built for $tag in $out (ci/release.sh build $tag)"
+  (cd "$out" && sha256sum "${files[@]}" > "$sums")
+  echo "The draft of $tag, with $sums:"
+  cat "$out/$sums"
+  signed_in_to_github
+  state=$(gh release view "$tag" --repo "$repository" --json isDraft --jq .isDraft 2>/dev/null || true)
+  [ "$state" != false ] || refuse "$repository's $tag is published already; its files stay"
+  if [ "$state" = true ]; then
+    change gh release upload "$tag" --repo "$repository" --clobber "${files[@]/#/$out/}" "$out/$sums"
+    return
+  fi
+  commit=$(git rev-parse --quiet --verify "refs/tags/$tag^{commit}" || git rev-parse HEAD)
+  base=$(notes_base "$commit")
   release_text "$version" "$base" "$commit" > "$out/notes.md"
   title="Vox Nubis $version (Linux)"
   is_prerelease "$version" && prerelease=(--prerelease)
-  echo
-  echo "Built into $out:"
-  cat "$out/$sums"
   echo
   echo "The draft release, \"$title\":"
   echo
   cat "$out/notes.md"
   echo
   change gh release create "$tag" --repo "$repository" --draft --verify-tag --title "$title" \
-    --notes-file "$out/notes.md" ${prerelease[@]+"${prerelease[@]}"} "$out/$tarball" "$out/$sums"
-  echo
-  echo "Next: ci/release.sh flatpak $tag, then publish $tag (the release workflow runs them after this)"
+    --notes-file "$out/notes.md" ${prerelease[@]+"${prerelease[@]}"} "${files[@]/#/$out/}" "$out/$sums"
 }
 
-# The cask from stdin with version $2 and sha256 $3 in its `on_$1` part, and the placeholder's note in that part gone.
-# Each part has a version of its own, as a release carries the Mac only when it was built for it: the Mac's disk image
-# moves `on_macos` the same way, once there is one (ROADMAP.md, M3).
+# The cask from stdin with version $2 in its `on_$1` part, the sha256 of x86_64's tarball $3 and of aarch64's $4 (empty
+# where there is none), and the placeholder's note in that part gone. The part has one sha256 for x86_64 alone, or one
+# for each architecture (`sha256 arm: "...",` then `intel: "..."` on the next line, beside `arch arm: "aarch64", intel:
+# "x86_64"` and a URL that names `#{arch}`). Each part has a version of its own, as a release carries the Mac only
+# when it was built for it: the Mac's disk image moves `on_macos` the same way, once there is one (ROADMAP.md, M3).
 cask_at() {
-  awk -v part="  on_$1 do" -v version="$2" -v sha="$3" '
+  awk -v part="  on_$1 do" -v version="$2" -v intel="$3" -v arm="$4" '
     $0 == part { inside = 1 }
     inside && $0 == "  end" { inside = 0 }
     inside && /^    # Placeholder until / { next }
     inside && /^    version "[^"]*"$/ { $0 = "    version \"" version "\"" }
-    inside && /^    sha256 "[0-9a-f]+"$/ { $0 = "    sha256 \"" sha "\"" }
+    inside && /^    sha256 "[0-9a-f]+"$/ { $0 = "    sha256 \"" intel "\"" }
+    inside && arm != "" && /^    sha256 arm: +"[0-9a-f]+",$/ { sub(/"[0-9a-f]+"/, "\"" arm "\"") }
+    inside && /^           intel: +"[0-9a-f]+"$/ { sub(/"[0-9a-f]+"/, "\"" intel "\"") }
     { print }'
 }
 
@@ -549,12 +610,20 @@ cask_released() {
     cat -s
 }
 
-# Move one cask in the tap's clone FOLDER to version $3 with the tarball's sha256 $4; says whether it moved.
+# Move one cask in the tap's clone FOLDER to version $3 with the sha256 of x86_64's tarball $4 and of aarch64's $5;
+# says whether it moved.
 bump_cask() {
-  local folder=$1 file=$2 version=$3 sha=$4 current at updated
+  local folder=$1 file=$2 version=$3 sha=$4 arm_sha=$5 current at updated
   current=$(cat "$folder/$file") || die "the tap has no $file"
   at=$(printf '%s\n' "$current" | awk '$0 == "  on_linux do" { inside = 1 } inside && !found && /^    version / { gsub(/[^0-9a-z.~-]/, "", $2); print $2; found = 1 }')
-  updated=$(printf '%s\n' "$current" | cask_at linux "$version" "$sha" | cask_released)
+  # A cask with an arm part takes the version only with aarch64's tarball, as its arm part would name a file the
+  # release lacks; one without takes it with x86_64's alone (and the arm part is the tap's change to make).
+  if grep -q '^    sha256 arm: ' <<<"$current"; then
+    [ -n "$arm_sha" ] || die "the tap's $file has an arm part, and the release no aarch64 tarball"
+  elif [ -n "$arm_sha" ]; then
+    echo "$file has no arm part: it installs x86_64's tarball alone, and aarch64's is on the release."
+  fi
+  updated=$(printf '%s\n' "$current" | cask_at linux "$version" "$sha" "$arm_sha" | cask_released)
   if [ "$current" = "$updated" ]; then
     echo "$file is at $version already."
     return 1
@@ -562,7 +631,11 @@ bump_cask() {
     echo "$file is at $at, after $version: it stays."
     return 1
   fi
-  grep -q "^    sha256 \"$sha\"$" <<< "$updated" || die "the tap's $file has no on_linux sha256 line to set; move it by hand"
+  grep -q -E "^    sha256 \"$sha\"$|^           intel: +\"$sha\"$" <<< "$updated" ||
+    die "the tap's $file has no on_linux sha256 line to set; move it by hand"
+  [ -z "$arm_sha" ] || ! grep -q '^    sha256 arm: ' <<<"$updated" ||
+    grep -q "^    sha256 arm: *\"$arm_sha\",$" <<<"$updated" ||
+    die "the tap's $file has an arm sha256 this could not set; move it by hand"
   echo "$file, moved:"
   diff -u --label "a/$file" --label "b/$file" <(printf '%s\n' "$current") <(printf '%s\n' "$updated") || true
   printf '%s\n' "$updated" > "$folder/$file"
@@ -571,7 +644,7 @@ bump_cask() {
 # The casks a release moves, in a clone of the tap, committed to its main and pushed: a beta reaches the beta channel's
 # alone, a stable release both, so the beta channel takes it too.
 bump_casks() {
-  local version=$1 sha=$2 clone files=("$beta_cask") file moved=()
+  local version=$1 sha=$2 arm_sha=$3 clone files=("$beta_cask") file moved=()
   is_prerelease "$version" || files=("$cask" "$beta_cask")
   if [ -n "${VOX_NUBIS_NO_TAP:-}" ]; then
     echo "VOX_NUBIS_NO_TAP is set: the casks stay. Move them with ci/release.sh publish v$version where the tap is reached."
@@ -580,7 +653,7 @@ bump_casks() {
   clone=$(mktemp -d)
   git clone --quiet --depth 1 "$tap_url" "$clone/tap"
   for file in "${files[@]}"; do
-    if bump_cask "$clone/tap" "$file" "$version" "$sha"; then moved+=("$file"); fi
+    if bump_cask "$clone/tap" "$file" "$version" "$sha" "$arm_sha"; then moved+=("$file"); fi
   done
   if [ ${#moved[@]} -eq 0 ]; then
     rm -rf "$clone"
@@ -600,16 +673,26 @@ bump_casks() {
   rm -rf "$clone"
 }
 
-# The tag's Flatpak, attached to its draft beside the tarball: BUNDLE where given (the release workflow's, from
-# flatpak-builder's action), else built here from the source `build` made, in a container (build.sh --from). Before it
-# is attached, its files are held to the tarball's, byte for byte but the window (layout-check.py --bundle), and its
-# checksum joins the tarball's in SHA256SUMS.
+# The tag's Flatpak for one architecture: BUNDLE where given (the release workflow's, from flatpak-builder's action,
+# named vox-nubis-ARCH.flatpak), else built here for this machine from the source `build` made, in a container
+# (build.sh --from). Its files are held to the tarball's of the same architecture, byte for byte but the window
+# (layout-check.py --bundle); then `draft` adds it, and its checksum, to the draft.
 flatpak_release() {
+  local draft=yes arguments=() argument
+  for argument in "$@"; do
+    if [ "$argument" = --no-draft ]; then draft=no; else arguments+=("$argument"); fi
+  done
+  set -- "${arguments[@]}"
   [ $# -ge 1 ] && [ $# -le 2 ] || usage
-  local tag=$1 given=${2:-} out
+  local tag=$1 given=${2:-} out arch=$this_arch bundle
   version_of "$tag" >/dev/null
   out=$root/target/dist/$tag
-  [ -f "$out/$tarball" ] && [ -f "$out/$sums" ] || die "no $tarball and $sums in $out (ci/release.sh build $tag)"
+  if [ -n "$given" ]; then
+    arch=$(basename "$given" | sed -n 's/^vox-nubis-\(.*\)\.flatpak$/\1/p')
+    [[ " ${arches[*]} " == *" $arch "* ]] || die "$given is not named vox-nubis-ARCH.flatpak, for one of ${arches[*]}"
+  fi
+  bundle=$(bundle_of "$arch")
+  [ -f "$out/$(tarball_of "$arch")" ] || die "no $(tarball_of "$arch") in $out (ci/release.sh build $tag)"
   if [ -z "$given" ]; then
     [ -f "$out/flatpak/vox-nubis-source.tar.gz" ] || die "no Flatpak source in $out/flatpak (ci/release.sh build $tag)"
     need_space 15
@@ -618,48 +701,46 @@ flatpak_release() {
     [ -f "$given" ] || die "no bundle $given"
     [ "$(realpath "$given")" = "$(realpath -m "$out/$bundle")" ] || cp "$given" "$out/$bundle"
   fi
-  echo "The bundle's files, against the tarball's"
-  bundle_files "$out/$bundle" "$TMPDIR/flatpak-$tag"
-  python3 -I linux/packaging/layout-check.py --bundle "$TMPDIR/flatpak-$tag/app/files" "$out/$tarball" ||
-    die "the bundle does not agree with the tarball"
-  rm -rf "$TMPDIR/flatpak-$tag"
-  (cd "$out" && { grep -v "  $bundle\$" "$sums" || true; sha256sum "$bundle"; } > "$sums.new" && mv "$sums.new" "$sums")
+  echo "The bundle's files, against the tarball's ($arch)"
+  bundle_files "$out/$bundle" "$TMPDIR/flatpak-$tag-$arch"
+  python3 -I linux/packaging/layout-check.py --bundle "$TMPDIR/flatpak-$tag-$arch/app/files" \
+    "$out/$(tarball_of "$arch")" || die "the bundle does not agree with the tarball"
+  rm -rf "$TMPDIR/flatpak-$tag-$arch"
+  [ "$draft" = yes ] || return 0
   echo
-  cat "$out/$sums"
-  signed_in_to_github
-  if [ "$dry_run" = no ]; then
-    [ "$(gh release view "$tag" --repo "$repository" --json isDraft --jq .isDraft 2>/dev/null)" = true ] ||
-      die "$repository has no draft $tag to attach it to (a release goes out whole: ci/release.sh build $tag)"
-  fi
-  change gh release upload "$tag" --repo "$repository" --clobber "$out/$bundle" "$out/$sums"
+  draft_release "$tag"
   echo
   echo "Next: ci/release.sh publish $tag (the release workflow runs it after this)"
 }
 
 publish() {
   [ $# -eq 1 ] || usage
-  local tag=$1 version draft digest latest=(--latest)
+  local tag=$1 version draft assets listed arch file digest intel_sha="" arm_sha="" latest=(--latest)
   version=$(version_of "$tag")
   signed_in_to_github
   draft=$(gh release view "$tag" --repo "$repository" --json isDraft --jq .isDraft 2>/dev/null) ||
     die "$repository has no release $tag; build it first (ci/release.sh build $tag)"
-  digest=$(gh release view "$tag" --repo "$repository" --json assets \
-    --jq ".assets[] | select(.name == \"$tarball\") | .digest")
-  [ -n "$digest" ] || die "$repository's $tag has no $tarball"
-  grep -qx "$sums" <<<"$(gh release view "$tag" --repo "$repository" --json assets --jq '.assets[].name')" ||
-    die "$repository's $tag has no $sums"
-  # A release goes out whole: the Flatpak beside the tarball, and both in the checksums.
-  grep -qx "$bundle" <<<"$(gh release view "$tag" --repo "$repository" --json assets --jq '.assets[].name')" ||
-    die "$repository's $tag has no $bundle; attach it first (ci/release.sh flatpak $tag)"
-  local listed
+  assets=$(gh release view "$tag" --repo "$repository" --json assets --jq '.assets[] | .name + " " + .digest')
+  grep -q "^$sums " <<<"$assets" || die "$repository's $tag has no $sums"
   listed=$(gh release download "$tag" --repo "$repository" --pattern "$sums" --output -)
-  grep -q "  $tarball\$" <<<"$listed" && grep -q "  $bundle\$" <<<"$listed" ||
-    die "$repository's $tag has a $sums without $tarball's or $bundle's line"
-  echo "$tag: $([ "$draft" = true ] && echo a draft || echo published), $tarball $digest"
+  # A release goes out whole: each architecture's tarball and Flatpak, and all of them in the checksums.
+  for arch in "${arches[@]}"; do
+    for file in "$(tarball_of "$arch")" "$(bundle_of "$arch")"; do
+      grep -q "^$file " <<<"$assets" || die "$repository's $tag has no $file (ci/release.sh build and flatpak, on $arch)"
+      grep -q "  $file\$" <<<"$listed" || die "$repository's $tag has a $sums without $file's line"
+    done
+    digest=$(awk -v name="$(tarball_of "$arch")" '$1 == name { print $2 }' <<<"$assets")
+    echo "$tag: $([ "$draft" = true ] && echo a draft || echo published), $(tarball_of "$arch") $digest"
+    case $arch in
+      x86_64) intel_sha=${digest#sha256:} ;;
+      aarch64) arm_sha=${digest#sha256:} ;;
+    esac
+  done
   is_prerelease "$version" && latest=(--prerelease --latest=false)
   [ "$draft" != true ] || change gh release edit "$tag" --repo "$repository" --draft=false "${latest[@]}"
   is_prerelease "$version" && echo "A beta: vox-nubis@beta takes it, and vox-nubis stays at the last stable release."
-  bump_casks "$version" "${digest#sha256:}"
+  [ -n "$intel_sha" ] || die "a release without x86_64's tarball moves no cask"
+  bump_casks "$version" "$intel_sha" "$arm_sha"
 }
 
 # The release workflow's run for a tag, followed until it ends: it appears a few seconds after the tag's push.
@@ -763,18 +844,21 @@ internal_base() {
   fi
 }
 
-# The tarball from HEAD, and with `yes` unpacked into /opt/vox-nubis in the GNOME lab VM (the lab-desktop-vm skill).
+# The tarball from HEAD, and with `yes` unpacked as tester would, into ~/.local/opt/vox-nubis in the GNOME lab VM (the
+# lab-desktop-vm skill). That leaves deploy.sh's /opt/vox-nubis and launcher entry alone, which other checks may run.
 internal_linux() {
-  local out=$root/target/dist/internal vm=${GNOME_VM:-ind-vox-gnome-1} erebus
+  local out=$root/target/dist/internal vm=${GNOME_VM:-ind-vox-gnome-1} erebus home=/home/tester
   export VOX_NUBIS_TARGET_ROOT=${VOX_NUBIS_TARGET_ROOT:-$root/target/release-cache}
   VOX_NUBIS_VERSION=$(next_version) in_build_environment linux/packaging/vox-nubis-tarball.sh "$out"
   [ "$1" = yes ] || return 0
   erebus=${EREBUS_DIR:-$(cd "$root/.." && pwd)/erebus}
   [ "$("$erebus/bin/incus" list --project lab --format csv --columns s "^$vm\$" </dev/null)" = RUNNING ] ||
     die "the GNOME lab VM $vm is not running: lab/gnome-vm/up.sh (the lab-desktop-vm skill)"
-  "$erebus/bin/incus" file push --project lab "$out/$tarball" "$vm/root/$tarball" </dev/null
-  "$erebus/bin/incus" exec --project lab "$vm" -- sh -c "rm -rf /opt/vox-nubis && tar -xzf /root/$tarball -C /opt" </dev/null
-  echo "Installed in $vm as /opt/vox-nubis: /opt/vox-nubis/bin/vox-nubis starts it"
+  "$erebus/bin/incus" file push --project lab "$out/$tarball" "$vm/tmp/$tarball" --mode 0644 </dev/null
+  "$erebus/bin/incus" exec --project lab "$vm" -- su - tester -c \
+    "mkdir -p ~/.local/opt && rm -rf ~/.local/opt/vox-nubis && tar -xzf /tmp/$tarball -C ~/.local/opt" </dev/null
+  "$erebus/bin/incus" exec --project lab "$vm" -- rm -f "/tmp/$tarball" </dev/null
+  echo "Installed in $vm as $home/.local/opt/vox-nubis: run-in-session.sh -d $home/.local/opt/vox-nubis/bin/vox-nubis"
 }
 
 internal() {
@@ -881,6 +965,7 @@ case "${1:-}" in
   check) shift; check "$@" ;;
   layout) shift; layout "$@" ;;
   flatpak) shift; flatpak_release "$@" ;;
+  draft) shift; draft_release "$@" ;;
   tag) shift; tag_head "$@" ;;
   build) shift; build "$@" ;;
   publish) shift; publish "$@" ;;

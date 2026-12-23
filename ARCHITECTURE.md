@@ -1263,8 +1263,8 @@ the Flatpak portal, which every sandbox may reach.
 Vox Nubis installs from two channels, as Verso does: the release tarball, which Homebrew's casks install, and the
 Flatpak (below), a bundle on each release beside the tarball.
 
-**The release tarball** (`linux/packaging/vox-nubis-tarball.sh`, built for x86_64 in Fedora 44: the toolbox, or the
-release workflow's container) is laid out as a prefix, `vox-nubis/`:
+**The release tarball** (`linux/packaging/vox-nubis-tarball.sh`, built in Fedora 44 for the machine it runs on: the
+toolbox, or the release workflow's container, on x86_64 and on aarch64) is laid out as a prefix, `vox-nubis/`:
 - `bin/vox-nubis`, the launcher (below), and the window behind it, `libexec/vox-nubis`, with libvpx beside it in
   `libexec/lib/` (its run path is `$ORIGIN/lib`): distributions ship libvpx under different versions (Fedora 44's is
   `libvpx.so.9`), and a desktop may have none.
@@ -1320,12 +1320,12 @@ rather than fetch nothing.
 
 ### Vox Nubis as a Flatpak
 
-`dev.hviid.VoxNubis` in a Flatpak is the same program as every other build, with nothing left out on purpose: every
-part that reaches outside the window has a portal (AGENTS.md, "Keep a Flatpak possible"). The manifest is
+`dev.hviid.VoxNubis` in a Flatpak is the same program as every other build, with nothing left out on purpose: every part
+that reaches outside the window has a portal (AGENTS.md, "Keep a Flatpak possible"). The manifest is
 `linux/packaging/flatpak/dev.hviid.VoxNubis.yml`, built as WORKFLOWS.md, "The Flatpak" has it. It is the manifest for
-our own builds, for testing and for the bundle on each release (`vox-nubis-x86_64.flatpak`, "Releases"); Flathub's
-rules (2026-11) want the maintainer to write the one submitted there, and forbid AI tools for it (ROADMAP.md, "First
-release").
+our own builds, for testing and for the bundles on each release (`vox-nubis-x86_64.flatpak` and
+`vox-nubis-aarch64.flatpak`, "Releases"); Flathub's rules (2026-11) want the maintainer to write the one submitted
+there, and forbid AI tools for it (ROADMAP.md, "First release").
 
 - **The runtime is GNOME's** (`org.gnome.Platform` 51) with the `rust-stable` SDK extension: it has GTK 4.24,
   libadwaita 1.10, GStreamer with its PipeWire, PulseAudio, VP8 and VA-API plugins, libvpx 1.17 (which `libvpx-native-sys` has
@@ -1526,7 +1526,7 @@ Verso's three stages and two channels (AGENTS.md, "Versioning"; PRINCIPLES.md, 1
 adapted: `ci/release.sh`, whose procedure is the `release` skill.
 
 - **Internal testing, untagged:** `ci/release.sh internal --vm` builds the tarball from a commit and unpacks it in the
-  GNOME lab VM.
+  GNOME lab VM, in tester's `~/.local/opt` as a user would.
 - **A beta from `develop`,** tagged `v0.1.0-beta.N`: a GitHub pre-release and the `vox-nubis@beta` cask. **Stable from
   `main`,** tagged `v0.1.0`: GitHub's Latest, the `vox-nubis` cask, and `vox-nubis@beta` too, so the beta channel
   takes every release. A stable release ships what its beta tested: the beta's commit, or `develop`'s head where only
@@ -1534,16 +1534,19 @@ adapted: `ci/release.sh`, whose procedure is the `release` skill.
 - **Checked on the workstation, before the tag:** `ci/release.sh check` runs the green gate, the portable crates for
   macOS and the chat's contract tests against the lab's Nextcloud on Erebus, from a clean worktree of the commit, and
   `tag` takes only a commit that passed; `layout` is the packaging check.
-- **Built and published on GitHub's runners, from the tag** (`.github/workflows/release.yml`): the tarball in a
-  `fedora:44` container (`ci/release.sh build`), the draft release made with it and its `SHA256SUMS`; the Flatpak
-  from the same tree in a second job, attached to the draft with its line added to `SHA256SUMS` (`ci/release.sh
-  flatpak`); then the release published and the casks moved (`ci/release.sh publish`, which refuses a draft without
-  the Flatpak), pushed to the tap with a deploy key (the `TAP_DEPLOY_KEY` secret, as the maintainer's other projects
-  push there). The workstation runs the same three steps where the runners are away or the key is not set. This is
-  the other way round from Verso, whose workstation builds with the runners as its backup: Verso's release is five
-  Linux packages in three lanes from warm caches and the Mac's disk image, where Vox Nubis's is a tarball and a
-  Flatpak, an optimised build each, which runners make in minutes; and the maintainer tries the tarball in the GNOME
-  VM before the tag (`internal --vm`) rather than a draft after it.
+- **Built and published on GitHub's runners, from the tag** (`.github/workflows/release.yml`), each architecture on a
+  runner of its own (x86_64 on `ubuntu-latest`, aarch64 on `ubuntu-24.04-arm`), with no cross-compiling: the tarball in
+  a `fedora:44` container (`ci/release.sh build --no-draft`); the Flatpak from x86_64's source archive in Flatpak's
+  image, for each architecture, held to that architecture's tarball (`ci/release.sh flatpak --no-draft`); then one job
+  makes the draft release with all four and their `SHA256SUMS` (`ci/release.sh draft`), and the release is published and
+  the casks moved (`ci/release.sh publish`, which refuses a draft without each architecture's tarball and Flatpak),
+  pushed to the tap with a deploy key (the `TAP_DEPLOY_KEY` secret, as the maintainer's other projects push there). The
+  workstation runs the same steps where the runners are away or the key is not set, for its own architecture
+  (`VOX_NUBIS_ARCHES=x86_64` for a release without aarch64; `build` and `flatpak` without `--no-draft` add to the draft
+  themselves). This is the other way round from Verso, whose workstation builds with the runners as its backup: Verso's
+  release is five Linux packages in three lanes from warm caches and the Mac's disk image, where Vox Nubis's is a
+  tarball and a Flatpak, an optimised build each, which runners make in minutes; and the maintainer tries the tarball in
+  the GNOME VM before the tag (`internal --vm`) rather than a draft after it.
 - **One tree, one metadata, two packages.** `build` writes the release's `<releases>` into the AppStream metadata of
   the tag's worktree before anything is built (`linux/packaging/metainfo-releases.py`): the release with its date and
   its notes (`ci/release-notes.sh`, as the GitHub release has them), then the published releases before it, every

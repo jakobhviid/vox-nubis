@@ -1,6 +1,7 @@
 #!/bin/bash
-# Build Vox Nubis's release tarball for x86_64 Linux into OUT_DIR, as OUT_DIR/vox-nubis-x86_64.tar.gz, which Homebrew's
-# casks install (ARCHITECTURE.md, "Packaging"). It is laid out as a prefix, `vox-nubis/`:
+# Build Vox Nubis's release tarball for this machine's Linux (x86_64 or aarch64) into OUT_DIR, as
+# OUT_DIR/vox-nubis-ARCH.tar.gz (vox-nubis-x86_64.tar.gz, vox-nubis-aarch64.tar.gz), which Homebrew's casks install
+# (ARCHITECTURE.md, "Packaging"). It is laid out as a prefix, `vox-nubis/`:
 #
 #   bin/vox-nubis                 the launcher (vox-nubis-launcher.sh), which says why on a system too old for the window
 #   libexec/vox-nubis             the window, whose run path, $ORIGIN/lib, finds the libraries it carries
@@ -25,6 +26,12 @@ trap 'echo "vox-nubis-tarball.sh: line $LINENO failed: $BASH_COMMAND" >&2' ERR
 out=${1:?usage: linux/packaging/vox-nubis-tarball.sh OUT_DIR}
 mkdir -p "$out"
 out=$(cd "$out" && pwd)
+# Built where it runs, as the release workflow builds each on a runner of its own: no cross-compiling.
+arch=$(uname -m)
+case $arch in
+    x86_64 | aarch64) ;;
+    *) echo "vox-nubis-tarball.sh: no tarball for $arch, only x86_64 and aarch64" >&2; exit 1 ;;
+esac
 VOX_NUBIS_VERSION=${VOX_NUBIS_VERSION:-$(ci/version.sh)}
 export VOX_NUBIS_VERSION
 # A fixed place for the build where one is given (VOX_NUBIS_TARGET_ROOT, the release workflow's cache), else the tree's:
@@ -100,6 +107,6 @@ grep -q "=> $stage/libexec/lib/libvpx.so" <<<"$(ldd "$stage/libexec/vox-nubis")"
 built=$("$stage/bin/vox-nubis" --version)
 [ "$built" = "Vox Nubis $VOX_NUBIS_VERSION" ] || { echo "the window says \"$built\", not Vox Nubis $VOX_NUBIS_VERSION" >&2; exit 1; }
 cd "$out"
-tar --owner=0 --group=0 --numeric-owner -czf vox-nubis-x86_64.tar.gz vox-nubis
+tar --owner=0 --group=0 --numeric-owner -czf "vox-nubis-$arch.tar.gz" vox-nubis
 echo "$built"
-sha256sum vox-nubis-x86_64.tar.gz
+sha256sum "vox-nubis-$arch.tar.gz"
