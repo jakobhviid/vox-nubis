@@ -105,8 +105,9 @@ Still open:
   shows at 38 and 48 s; the caller hanging up at 40 s takes it away and a missed call notifies (through the portal,
   as before); Decline stops the ring and nothing comes back within 40 s; Answer opens the call's window in front and
   the peer has the call; Answer with Video joins with the camera on (the Camera portal asks) and the peer receives
-  video; after the ring rings out the popup stays until the caller hangs up, as outside a sandbox; with the window
-  focused its dialog shows and the popup is closed at once; quitting while it rings closes it. On GNOME 50 (Fedora
+  video; after the ring rings out the popup stays until the caller hangs up, as outside a sandbox; answered on
+  another device (the same user joining from a browser) the popup goes within a second and nothing comes back within
+  40 s; with the window focused its dialog shows and no popup is sent; quitting while it rings closes it. On GNOME 50 (Fedora
   44) the same Flatpak still rings through the portal (an urgent banner with the three buttons, still up at 37 s,
   Decline takes it away) and sends nothing to `org.freedesktop.Notifications`. Left:
   - **The KDE bug report on the notification portal,** for the maintainer to file. Vox Nubis no longer meets the bug
@@ -171,24 +172,14 @@ Still open:
     call's notification should go (or become a missed call) is a decision for the maintainer.
   - **A Plasma popup left by a stopped app:** when the Flatpak is killed while a call rings, Plasma drops the popup's
     buttons but keeps it on screen until it is closed by hand (Quit closes it; a crash cannot).
-  - **The ring's pause hung the window once,** in the Kinoite VM with only PipeWire's `auto_null` sink (before the
-    lab's null sinks were made): as the ring rang out, the main thread waited in `libgstplay` (GTK's media file
-    pausing) and never returned, so the window and the tray's Open did nothing. With the lab's sinks it did not
-    repeat. Not looked into: a machine with no sound device may meet it. Likely cause, from reading the code (not
-    confirmed by a backtrace): not the pause, but dropping the last `gtk::MediaFile` in `sounds::stop_ringing`, whose
-    GstPlay joins its own thread from the main thread while that thread waits on the sink's state change. Smallest
-    fix: keep one `MediaFile` per sound and reuse it; `vox_linux::playback::Playback`'s synchronous `set_state(Null)`
-    on drop may hang voice messages the same way. Confirm first: a VM with only `auto_null`, then
-    `gdb -batch -ex 'thread apply all bt'` while it hangs.
-  - **A ring answered on another device keeps its popup** (found in review, 2026-12-23): `RingStopped` with
-    `missed: None` (`window.rs`, the `RingStopped` arm) withdraws nothing, and the core gives `None` both for a ring
-    that rang out and for the server's Stop (joined elsewhere). So after answering on the phone the desktop keeps an
-    urgent popup whose Answer joins a second time, until the whole call ends. A bug, not the maintainer's decision
-    above: the core should tell the two apart, and a Stop should withdraw.
-  - **Smaller, from the same review** (`ring_notification.rs`): `withdraw_all` on quit cannot close a ring whose id
-    has not come back yet (the main loop no longer runs); with the window focused, the critical popup flashes before
-    the app's dialog withdraws it (skip it when the dialog will show); a failed `Notify` removes the entry even when
-    a later send's id is there; `Notify` waits the default 25 s before falling back to GLib (3 s would do).
+  - **The window hung once as a ring rang out,** in the Kinoite VM with only PipeWire's `auto_null` sink, the main
+    thread waiting in `libgstplay` (a GTK media file). Sounds and voice messages change GStreamer state only off
+    the main thread (ARCHITECTURE.md, "Voice messages"), so a sink that never answers cannot stop the window. The
+    hang itself never came back with only `auto_null` (four ring-outs on the old build, two on the new), so its
+    cause was not confirmed by a backtrace.
+  - **Quitting within moments of a ring on Plasma:** a ring whose `Notify` id has not come back yet is closed once
+    the id comes (the main loop runs up to 500 ms more). Not checked in the VM: the id comes back too fast to quit
+    in between.
 - **Preferences' sidebar icons** (Notifications, Appearance, Privacy) come with the app from GNOME's Icon
   Development Kit, under Adwaita's names; where `adwaita-icon-theme-legacy` is installed (the lab VM) the theme's
   own still win, so the app's drawings were checked only side by side with the kit's, not in the window.
@@ -271,13 +262,9 @@ in `lab/gnome-vm/evidence/talk-compat/`.
 - **Reactions are up to 30 s late** in every client, Talk's web client too: the server's chat cache
   (`docs/talk-compat.md`, "Delays"). Not checked with the HPB. Talk Desktop showing Vox's replies late is Talk
   Desktop's own.
-- **Who reacted can be stale:** the names are kept until the message's reaction counts (or one's own) change, so
-  one person taking a reaction back while another gives the same one, between two looks, keeps the old names until
-  the next change. Talk gives no more than the counts with a message. Fix found (2026-12-23, not applied, waits for
-  the Mac timeline's move of the session into the core): a client-only `reactions_seen` on `talk_api::chat::Message`,
-  set to the id of the last `reaction`, `reaction_revoked` or `reaction_deleted` system message applied in
-  `Timeline::apply_one`, and hashed into both `reactions::fingerprint` and Linux's `fingerprint_message`. It also
-  covers an answer that lands under counts that later come back.
+- **Who reacted on the Mac:** a reaction taken back and given by another with the same counts asks for the names
+  again (the core's `reactions_seen`), checked on Linux on Plasma; the Mac takes the same fingerprints from the core,
+  not checked there.
 - **Own screen share:** Vox shows no preview of what it shares, only the pressed button and GNOME's indicator
   (178-vox-share-1s).
 - **End for everyone in a one-to-one:** Talk Desktop offers it there, Vox in groups only (SPEC). Design, kept.
