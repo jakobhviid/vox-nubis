@@ -133,9 +133,10 @@ Seen on macOS 27.2.1:
   Tools have `swiftc`; the SSH session is trusted for accessibility).
 - **A synthetic drag in a list may hang at the drop:** `drag` leaves the row under the pointer until the pointer
   moves again; a `move` a few points away ends it.
-- **Keep the screenshots that show the result:** `vm.sh` writes its pictures to `~/.cache/vox-vmshot/`. Before the
-  round ends, copy the ones that show each checked state to `/tmp/vox-mac-shots/` (named in order, `01-...png`) and
-  list them in the report: the work is not merged before they are looked at. Delete only the rest.
+- **Screenshots:** `vm.sh` writes its pictures to `~/.cache/vox-vmshot/`; delete them once read. Where a round changes
+  how the app looks, keep a few that show the result in `/tmp/vox-mac-shots/` (named in order, `01-...png`) and list
+  them in the report, so they can be looked at before the work is merged. Not every screenshot, and not for rounds
+  that change no look.
 
 ## Record
 
