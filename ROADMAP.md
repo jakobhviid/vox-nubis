@@ -407,7 +407,7 @@ server before the next:
    opening an archived conversation (its section unfolding, the row scrolled into view); a conversation window by
    double click, brought forward by its row, closed with ⌘W; status and status message set and cleared; the banner
    and a failed favourite with the tunnel cut, and the recovery; the rows' labels and actions read through the
-   accessibility API.
+   accessibility API; Sign Out from Settings (⌘,), which then says Not Signed In.
    Still open from it:
    - **Linux's window keeps its own row actions** (favourite, archive, read and unread, notifications, leave): moving
      it onto the driver's is a Linux change of its own, with its checks.

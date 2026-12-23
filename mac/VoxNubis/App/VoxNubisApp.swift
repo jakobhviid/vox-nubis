@@ -39,9 +39,15 @@ struct VoxNubisApp: App {
 
         // Settings, Accounts until Settings' tabs come (step 9): the account and Sign Out.
         Settings {
-            AccountView(model: model)
-                .frame(width: 520)
-                .fixedSize(horizontal: false, vertical: true)
+            if model.account.phase == .signedIn {
+                AccountView(model: model)
+                    .frame(width: 520)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else {
+                ContentUnavailableView("Not Signed In", systemImage: "person.crop.circle",
+                                       description: Text("Sign in to your Nextcloud in the main window."))
+                    .frame(width: 520, height: 240)
+            }
         }
     }
 }
