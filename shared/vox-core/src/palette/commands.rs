@@ -152,8 +152,10 @@ pub const COMMANDS: &[Definition] = &[
     Definition { mac: Some("⇧⌘N"), only: Some(Platform::Mac), ..command("new-group", to_translate("New Group…"), |context| context.signed_in) },
     command("join-open-conversation", to_translate("Join Open Conversation…"), |context| context.signed_in && context.open_conversations_listed),
     Definition { linux: Some("<Control><Shift>k"), mac: Some("⇧⌘K"), ..command("search-messages", to_translate("Search Messages"), |context| context.signed_in) },
-    Definition { linux: Some("<Control>f"), mac: Some("⌘F"), ..command("find-in-conversation", to_translate("Find in Conversation"), |context| open(context).is_some()) },
-    Definition { aliases: crate::to_translate_in!("keywords", "info"), linux: Some("F9"), mac: Some("⌥⌘I"), ..command("conversation-details", to_translate("Conversation Details"), |context| open(context).is_some()) },
+    // The Mac's Find… opens a bar that asks for the term first, hence its ellipsis (Edit > Find, as Notes' and Mail's).
+    Definition { mac_title: Some(to_translate("Find in Conversation…")), linux: Some("<Control>f"), mac: Some("⌘F"), ..command("find-in-conversation", to_translate("Find in Conversation"), |context| open(context).is_some()) },
+    // The Mac's inspector key and words, as Messages' Show Details (View > Show Details).
+    Definition { mac_title: Some(to_translate("Show Details")), aliases: crate::to_translate_in!("keywords", "info"), linux: Some("F9"), mac: Some("⌥⌘I"), ..command("conversation-details", to_translate("Conversation Details"), |context| open(context).is_some()) },
     command("threads", to_translate("Threads"), |context| with(context, |conversation| conversation.has_threads)),
     command("scheduled-messages", to_translate("Scheduled Messages"), |context| with(context, |conversation| conversation.has_scheduled)),
     command("breakout-rooms", to_translate("Breakout Rooms…"), |context| with(context, |conversation| conversation.group && (conversation.moderator || conversation.has_breakout_rooms))),

@@ -288,15 +288,29 @@ pub struct PinView {
 pub struct MessageActions {
     pub react: bool,
     pub reply: bool,
+    pub reply_in_thread: bool,
     pub edit: bool,
     pub delete: bool,
     pub pin: bool,
     pub forward: bool,
+    pub remind: bool,
+    /// Mark Unread from Here (`vox_core::timeline::offers_unread_from_here`, where the server has a read marker).
+    pub mark_unread: bool,
 }
 
 impl From<vox_core::allowed::MessageActions> for MessageActions {
     fn from(actions: vox_core::allowed::MessageActions) -> Self {
-        MessageActions { react: actions.react, reply: actions.reply, edit: actions.edit, delete: actions.delete, pin: actions.pin, forward: actions.forward }
+        MessageActions {
+            react: actions.react,
+            reply: actions.reply,
+            reply_in_thread: actions.reply_in_thread,
+            edit: actions.edit,
+            delete: actions.delete,
+            pin: actions.pin,
+            forward: actions.forward,
+            remind: actions.remind,
+            mark_unread: false,
+        }
     }
 }
 
@@ -332,8 +346,9 @@ pub enum TimelineEvent {
     Revealed { id: i64, found: Option<bool> },
     /// An edit the server did not take, and why; its text, so nothing typed is lost.
     EditFailed { id: i64, text: String, reason: String },
-    /// Mark Unread from Here was taken, or failed and was taken back.
-    MarkedUnread { done: bool },
+    /// Mark Unread from Here was taken, or failed and was taken back. Taken, `before` is the read marker it moved
+    /// back from, for Undo ([`Conversation::undo_mark_unread`] while open, [`Account::move_read_marker`] after).
+    MarkedUnread { done: bool, before: Option<i64> },
     /// The composer's bar says something new: a reply kept in a draft was named once its message came.
     ComposerBar { bar: Option<String> },
 }
@@ -351,7 +366,8 @@ pub(crate) struct Shown {
     /// "New Messages" goes after this message (0: no line).
     unread_from: i64,
     pub(crate) read: ReadMarker,
-    /// Before Mark Unread from Here: the read marker and the line, for its failure.
+    /// Before Mark Unread from Here: the read marker and the line, for its failure and for Undo, until the person
+    /// writes or comes back.
     unread_before: Option<(i64, i64)>,
     pins: Option<Pins>,
     /// The newest pin or unpin notice the pins have followed, and the pin the account hid.
@@ -712,8 +728,8 @@ impl ConversationPlatform for Platform {
                 if let Some(conversation) = conversation {
                     inner.account.hold_change(*conversation);
                 }
-                locked(&inner.shown).unread_before = None;
-                TimelineEvent::MarkedUnread { done: true }
+                let before = locked(&inner.shown).unread_before.map(|(marker, _)| marker);
+                TimelineEvent::MarkedUnread { done: true, before }
             }
             ConversationEvent::MarkUnreadFailed => {
                 let mut shown = locked(&inner.shown);
@@ -722,7 +738,7 @@ impl ConversationPlatform for Platform {
                     shown.read.release();
                     inner.relayout(&mut shown, false, false);
                 }
-                TimelineEvent::MarkedUnread { done: false }
+                TimelineEvent::MarkedUnread { done: false, before: None }
             }
             ConversationEvent::SignedOut => TimelineEvent::SignedOut,
             ConversationEvent::Gone => {
@@ -839,7 +855,11 @@ impl Conversation {
 
     /// Sends a text, replying to `reply_to` if given. Writing reads the conversation.
     pub fn send_text(&self, text: String, reply_to: Option<i64>) {
-        locked(&self.inner.shown).read.release();
+        {
+            let mut shown = locked(&self.inner.shown);
+            shown.read.release();
+            shown.unread_before = None;
+        }
         self.driver.typed(false);
         self.driver.send(Command::SendText { text, reply_to });
     }
@@ -954,7 +974,32 @@ impl Conversation {
 
     /// The person came back to the conversation: what is on screen reads it again.
     pub fn came_back(&self) {
-        locked(&self.inner.shown).read.release();
+        let mut shown = locked(&self.inner.shown);
+        shown.read.release();
+        shown.unread_before = None;
+    }
+
+    /// Undo after Mark Unread from Here, as Linux's toast's Undo: the line and the read marker go back to where they
+    /// were, and what is on screen reads again. False when there is nothing to take back (the person wrote or came
+    /// back since).
+    pub fn undo_mark_unread(&self) -> bool {
+        let marker = {
+            let mut shown = locked(&self.inner.shown);
+            let Some((marker, line)) = shown.unread_before.take() else { return false };
+            shown.unread_from = line;
+            shown.read.release();
+            self.inner.relayout(&mut shown, false, false);
+            marker
+        };
+        self.driver.send(Command::MoveReadMarker { to: marker });
+        true
+    }
+
+    /// Remind Me: Talk notifies the account about the message at `at` (seconds since the epoch). Where the server has
+    /// reminders ([`Conversation::has_feature`] `remind-me-later`).
+    pub async fn set_reminder(&self, id: i64, at: i64) -> Result<(), BridgeError> {
+        let (client, token) = (self.inner.session.client.clone(), self.inner.token.clone());
+        cancellable(None, async move { Ok(client.set_reminder(&token, id, at).await.map(|_| ())?) }).await
     }
 
     /// What the person may do to a message now (`vox_core::allowed`), for its menu: asked as the menu opens, so it
@@ -965,7 +1010,10 @@ impl Conversation {
         let shown = locked(&self.inner.shown);
         let Some(message) = held_messages(&shown.items).find(|message| message.id == id) else { return MessageActions::default() };
         let own = message.actor_type == talk_api::chat::ActorType::Users && message.actor_id == self.inner.own_user;
-        MessageActions::from(here.message(message, own, vox_core::now_seconds()))
+        let mut actions = MessageActions::from(here.message(message, own, vox_core::now_seconds()));
+        // As Linux's menu: on others' messages, where the server keeps a read marker.
+        actions.mark_unread = vox_core::timeline::offers_unread_from_here(message, &self.inner.own_user) && self.inner.session.talk().has("chat-read-marker");
+        actions
     }
 
     /// The quick reactions to offer: the person's most used, then Talk's usual ones.

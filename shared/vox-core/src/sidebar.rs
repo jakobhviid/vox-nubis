@@ -109,6 +109,22 @@ pub fn held_order(shown: &[String], wanted: &[String]) -> Vec<String> {
     order
 }
 
+/// Next or Previous Conversation (and Unread, given only the unread rows): the conversation `by` rows on from `open`
+/// among `shown`, the list as shown, wrapping round; the first (or, going back, the last) when none of them is open.
+/// None when nothing is shown.
+pub fn step(shown: &[String], open: Option<&str>, by: isize) -> Option<String> {
+    if shown.is_empty() {
+        return None;
+    }
+    let count = shown.len() as isize;
+    let next = match open.and_then(|open| shown.iter().position(|token| token == open)) {
+        Some(at) => (at as isize + by).rem_euclid(count),
+        None if by > 0 => 0,
+        None => count - 1,
+    };
+    shown.get(next as usize).cloned()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -190,5 +206,16 @@ mod tests {
         let shown: Vec<String> = ["a", "b", "c"].map(String::from).to_vec();
         let wanted: Vec<String> = ["new", "c", "a"].map(String::from).to_vec();
         assert_eq!(held_order(&shown, &wanted), ["a", "c", "new"]);
+    }
+
+    #[test]
+    fn stepping_wraps_round_and_starts_at_an_end() {
+        let shown: Vec<String> = ["a", "b", "c"].iter().map(|token| token.to_string()).collect();
+        assert_eq!(step(&shown, Some("b"), 1).as_deref(), Some("c"));
+        assert_eq!(step(&shown, Some("c"), 1).as_deref(), Some("a"), "past the last, the first");
+        assert_eq!(step(&shown, Some("a"), -1).as_deref(), Some("c"), "before the first, the last");
+        assert_eq!(step(&shown, None, 1).as_deref(), Some("a"), "none open: the first going on");
+        assert_eq!(step(&shown, Some("gone"), -1).as_deref(), Some("c"), "one not shown: the last going back");
+        assert_eq!(step(&[], Some("a"), 1), None);
     }
 }

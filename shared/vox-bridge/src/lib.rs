@@ -49,6 +49,8 @@ pub struct Product {
     pub notice: String,
     /// What the app calls itself to the server, which Nextcloud names its app password after.
     pub user_agent: String,
+    /// Where an issue is reported (Help > Report an Issue…), as Linux's About window has it.
+    pub issues: String,
 }
 
 /// A server's `status.php`: whether it is a Nextcloud that can be signed in to.
@@ -139,6 +141,7 @@ pub fn product() -> Product {
         version: product::VERSION.into(),
         notice: product::NOTICE.into(),
         user_agent: product::user_agent(PLATFORM),
+        issues: concat!(env!("CARGO_PKG_REPOSITORY"), "/issues").into(),
     }
 }
 

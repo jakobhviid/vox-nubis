@@ -286,6 +286,13 @@ pub fn held_order(shown: Vec<String>, wanted: Vec<String>) -> Vec<String> {
     sidebar::held_order(&shown, &wanted)
 }
 
+/// Next or Previous Conversation (and Unread, given the unread rows alone): the conversation `by` rows on from `open`
+/// in the list as shown, wrapping round.
+#[uniffi::export]
+pub fn step_conversation(shown: Vec<String>, open: Option<String>, by: i32) -> Option<String> {
+    sidebar::step(&shown, open.as_deref(), by as isize)
+}
+
 /// How long the rows hold still after the pointer moved over the list, in milliseconds.
 #[uniffi::export]
 pub fn pointer_rest_millis() -> u64 {
@@ -376,6 +383,22 @@ impl Account {
     pub async fn mark_read(&self, token: String) -> Result<(), BridgeError> {
         let driver = self.driver.clone();
         let result = cancellable(None, async move { driver.mark_read(&token).await.map(|_| ()).map_err(BridgeError::from) }).await;
+        self.list_changed();
+        result
+    }
+
+    /// Puts a conversation's read marker at `marker`: Undo after Mark Unread from Here, once its timeline has closed.
+    pub async fn move_read_marker(&self, token: String, marker: i64) -> Result<(), BridgeError> {
+        let Some(session) = self.driver.session() else { return Ok(()) };
+        let driver = self.driver.clone();
+        let result = cancellable(None, async move {
+            driver.forget_read_mark(&token);
+            if let Some(conversation) = session.client.mark_read(&token, marker).await? {
+                driver.hold_change(conversation);
+            }
+            Ok(())
+        })
+        .await;
         self.list_changed();
         result
     }

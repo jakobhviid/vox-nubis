@@ -2252,17 +2252,10 @@ impl Window {
             }
             index += 1;
         }
-        if tokens.is_empty() {
-            return;
-        }
         let open = self.state.borrow().open.as_ref().map(|(token, _)| token.clone());
-        let next = match open.and_then(|open| tokens.iter().position(|token| *token == open)) {
-            Some(at) => (at as isize + by).rem_euclid(tokens.len() as isize) as usize,
-            None if by > 0 => 0,
-            None => tokens.len() - 1,
-        };
-        let token = tokens[next].clone();
-        self.open_conversation(&token);
+        if let Some(token) = vox_core::sidebar::step(&tokens, open.as_deref(), by) {
+            self.open_conversation(&token);
+        }
     }
 
     /// The conversation list's order, as chosen.
