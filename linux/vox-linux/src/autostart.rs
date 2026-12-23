@@ -4,6 +4,7 @@
 //! no window open (SPEC.md, "Running in the background").
 
 use std::path::{Path, PathBuf};
+use vox_core::i18n::tr;
 
 /// The entry's file name, in the autostart folder.
 pub const ENTRY: &str = "dev.hviid.VoxNubis.desktop";
@@ -81,13 +82,16 @@ pub async fn set_sandboxed(enabled: bool) -> Result<(), String> {
     use ashpd::desktop::background::Background;
     crate::portal::introduce().await;
     let request = Background::request()
-        .reason("Start Vox Nubis at login, for notifications and calls")
+        // Translators: why the app asks the system to start it at login; the system shows it in its question (in a
+        // Flatpak).
+        .reason(tr("Start Vox Nubis at login, for notifications and calls"))
         .auto_start(enabled)
         .command(["vox-nubis", BACKGROUND_ARGUMENT])
         .dbus_activatable(false);
     let answer = request.send().await.map_err(|error| error.to_string())?.response().map_err(|error| error.to_string())?;
     if enabled && !answer.auto_start() {
-        return Err("starting at login was not allowed".into());
+        // Translators: why Start at Login did not turn on, after "Cannot start at login:".
+        return Err(tr("starting at login was not allowed").into());
     }
     Ok(())
 }
@@ -100,17 +104,20 @@ pub async fn request_background(start_at_login: bool) -> Result<(), String> {
     use ashpd::desktop::background::Background;
     crate::portal::introduce().await;
     let request = Background::request()
-        .reason("Keep notifications and calls coming when the window is closed")
+        // Translators: why the app asks the system to run with no window open; the system shows it in its question
+        // (in a Flatpak).
+        .reason(tr("Keep notifications and calls coming when the window is closed"))
         .auto_start(start_at_login)
         .command(["vox-nubis", BACKGROUND_ARGUMENT])
         .dbus_activatable(false);
-    const REFUSED: &str = "running in the background is not allowed (Settings, Apps)";
+    // Translators: why the app cannot run with its window closed: GNOME's Settings, on its Apps page, has the switch.
+    let refused = tr("running in the background is not allowed (Settings, Apps)");
     let answer = request.send().await.map_err(|error| error.to_string())?.response().map_err(|error| match error {
-        ashpd::Error::Response(_) => REFUSED.to_string(),
+        ashpd::Error::Response(_) => refused.to_string(),
         error => error.to_string(),
     })?;
     if !answer.run_in_background() {
-        return Err(REFUSED.into());
+        return Err(refused.into());
     }
     Ok(())
 }

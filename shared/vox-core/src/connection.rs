@@ -11,6 +11,7 @@
 //!   back, or on Retry. Each try has its number, so a sooner try ends the one waiting.
 
 use std::time::Duration;
+use crate::i18n::{tr, tr_in};
 
 /// Why the banner shows.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -27,9 +28,11 @@ impl Banner {
     /// The banner's words.
     pub fn title(self) -> &'static str {
         match self {
-            Banner::Offline => "Offline",
-            Banner::Unreachable => "Cannot reach the server",
-            Banner::Maintenance => "The server is in maintenance",
+            // Translators: the banner at the top of the window while the computer has no network.
+            Banner::Offline => tr_in("network", "Offline"),
+            // Translators: the banner at the top of the window while the Nextcloud server does not answer.
+            Banner::Unreachable => tr("Cannot reach the server"),
+            Banner::Maintenance => tr("The server is in maintenance"),
         }
     }
 }

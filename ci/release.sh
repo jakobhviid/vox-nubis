@@ -20,10 +20,10 @@
 #   ci/release.sh                  the version the next release would take (ci/version.sh; 0.1.0 before the first
 #                                  tag) and its notes
 #   ci/release.sh check [REF]      check REF (HEAD when not given) from a clean worktree of it, as a release needs:
-#                                  clippy and the tests in the toolbox; the portable crates for macOS in a container
-#                                  with rustup; the chat's contract tests against the lab's Nextcloud on Erebus (the
-#                                  lab-nextcloud-server skill). A commit that passes is noted in target/release-checks,
-#                                  which `tag` asks for
+#                                  clippy, the tests and the catalogs (po/i18n.py check) in the toolbox; the
+#                                  portable crates for macOS in a container with rustup; the chat's contract tests
+#                                  against the lab's Nextcloud on Erebus (the lab-nextcloud-server skill). A commit
+#                                  that passes is noted in target/release-checks, which `tag` asks for
 #   ci/release.sh layout [BUNDLE]  the packaging check: the tarball's files laid out in the toolbox, building nothing,
 #                                  against the Flatpak's manifest and the tap's casks (linux/packaging/layout-check.py),
 #                                  and against the files of the Flatpak BUNDLE where one is given
@@ -373,9 +373,9 @@ check() {
   git worktree add --quiet --detach "$worktree" "$commit"
   SECONDS=0
 
-  check_step "the gate: clippy (warnings are errors) and the tests, in the toolbox"
+  check_step "the gate: clippy (warnings are errors), the tests and the translations' catalogs, in the toolbox"
   (cd "$worktree" && in_build_environment env CARGO_TARGET_DIR="$root/target/release-cache/check" bash -c \
-    'cargo clippy -q --workspace --all-targets -- -D warnings && cargo test -q --workspace') ||
+    'cargo clippy -q --workspace --all-targets -- -D warnings && cargo test -q --workspace && python3 -I po/i18n.py check') ||
     die "the gate failed"
 
   # Fedora's Rust has no rustup to add the target, so a container with rustup checks it.
@@ -884,6 +884,9 @@ internal() {
   if grep -q -E '\.rs$|(^|/)Cargo\.(toml|lock)$' <<<"$changed"; then
     step rust-gate in_build_environment bash -c \
       'cargo clippy -q --workspace --all-targets -- -D warnings && cargo test -q --workspace'
+  fi
+  if grep -q -E '\.rs$|^po/|\.desktop$' <<<"$changed"; then
+    step translations in_build_environment python3 -I po/i18n.py check
   fi
   step linux internal_linux "$vm"
   if [ "$dry_run" = no ] && [ "$steps_failed" = no ]; then

@@ -23,40 +23,48 @@ use vox_core::talk_api::chat::SharedKind;
 use vox_core::talk_api::conversations::{permissions, Conversation, ConversationType, Listable, NotificationLevel};
 use vox_core::talk_api::participants::{Ban, Participant, ParticipantSource, PermissionMethod};
 use vox_core::talk_api::Client;
+use vox_core::i18n::{fill, to_translate, tr, tr_n};
 
 /// Message expiration choices, in seconds.
-const EXPIRATIONS: [(&str, u64); 6] = [("Off", 0), ("1 hour", 3600), ("8 hours", 8 * 3600), ("1 day", 86_400), ("1 week", 7 * 86_400), ("4 weeks", 28 * 86_400)];
+// Translators: a conversation's settings, Message Expiration: how long until messages disappear.
+const EXPIRATIONS: [(&str, u64); 6] = [(to_translate("Off"), 0), (to_translate("1 hour"), 3600), (to_translate("8 hours"), 8 * 3600), (to_translate("1 day"), 86_400), (to_translate("1 week"), 7 * 86_400), (to_translate("4 weeks"), 28 * 86_400)];
 
 /// Notification levels as the panel offers them.
-const LEVELS: [(&str, NotificationLevel); 3] = [("All Messages", NotificationLevel::Always), ("Mentions Only", NotificationLevel::Mention), ("Off", NotificationLevel::Never)];
+// Translators: a conversation's notifications: which messages notify.
+const LEVELS: [(&str, NotificationLevel); 3] = [(to_translate("All Messages"), NotificationLevel::Always), (to_translate("Mentions Only"), NotificationLevel::Mention), (to_translate("Off"), NotificationLevel::Never)];
 
 /// The permissions a moderator turns on and off, each with its name. Reacting is left out: before Nextcloud 34 it
 /// goes with sending messages, so its bit is kept as it is rather than shown.
 const PERMISSIONS: [(u32, &str); 7] = [
-    (permissions::START_CALL, "Start a Call"),
-    (permissions::JOIN_CALL, "Join a Call"),
-    (permissions::IGNORE_LOBBY, "Skip the Lobby"),
-    (permissions::PUBLISH_AUDIO, "Use the Microphone"),
-    (permissions::PUBLISH_VIDEO, "Use the Camera"),
-    (permissions::PUBLISH_SCREEN, "Share the Screen"),
-    (permissions::CHAT, "Send Messages"),
+    // Translators: a conversation's permissions, each a switch: what participants may do.
+    (permissions::START_CALL, to_translate("Start a Call")),
+    (permissions::JOIN_CALL, to_translate("Join a Call")),
+    (permissions::IGNORE_LOBBY, to_translate("Skip the Lobby")),
+    (permissions::PUBLISH_AUDIO, to_translate("Use the Microphone")),
+    (permissions::PUBLISH_VIDEO, to_translate("Use the Camera")),
+    (permissions::PUBLISH_SCREEN, to_translate("Share the Screen")),
+    (permissions::CHAT, to_translate("Send Messages")),
 ];
 
 /// Who can find the conversation and join without an invitation (Talk's "open conversation"): short, for the
 /// narrow panel. Everyone is users and guest accounts (the Guests app's).
-const LISTABLE: [(&str, Listable); 3] = [("No One", Listable::None), ("Users", Listable::Users), ("Everyone", Listable::Everyone)];
+// Translators: a conversation's settings, Open Conversation: who can join without an invitation. Users: people with
+// an account on the server. Keep them short.
+const LISTABLE: [(&str, Listable); 3] = [(to_translate("No One"), Listable::None), (to_translate("Users"), Listable::Users), (to_translate("Everyone"), Listable::Everyone)];
 
 /// The colours an emoji picture may have behind it, after GNOME's accent colours; Talk takes six hex digits.
 const EMOJI_COLORS: [(&str, &str); 9] = [
-    ("Blue", "3584e4"),
-    ("Teal", "2190a4"),
-    ("Green", "3a944a"),
-    ("Yellow", "c88800"),
-    ("Orange", "ed5b00"),
-    ("Red", "e62d42"),
-    ("Pink", "d56199"),
-    ("Purple", "9141ac"),
-    ("Slate", "6f8396"),
+    // Translators: colours behind an emoji used as a conversation's picture, after GNOME's accent colours. Use the
+    // names GNOME's Settings gives them.
+    (to_translate("Blue"), "3584e4"),
+    (to_translate("Teal"), "2190a4"),
+    (to_translate("Green"), "3a944a"),
+    (to_translate("Yellow"), "c88800"),
+    (to_translate("Orange"), "ed5b00"),
+    (to_translate("Red"), "e62d42"),
+    (to_translate("Pink"), "d56199"),
+    (to_translate("Purple"), "9141ac"),
+    (to_translate("Slate"), "6f8396"),
 ];
 
 /// A change to make on the server, given the client and the conversation's token.
@@ -360,7 +368,8 @@ impl Details {
         let description = gtk::Label::builder().wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).css_classes(["dim-label"]).build();
         about.append(&description);
         let full_description = Rc::new(RefCell::new(String::new()));
-        let more = gtk::Button::builder().label("Show More").halign(gtk::Align::Start).css_classes(["flat", "small"]).visible(false).build();
+        // Translators: under a conversation's description that is longer than shown.
+        let more = gtk::Button::builder().label(tr("Show More")).halign(gtk::Align::Start).css_classes(["flat", "small"]).visible(false).build();
         more.connect_clicked(glib::clone!(
             #[weak]
             description,
@@ -369,12 +378,13 @@ impl Details {
             move |button| {
                 let clamped = description.lines() > 0;
                 show_description(&description, &full_description.borrow(), !clamped);
-                button.set_label(if clamped { "Show Less" } else { "Show More" });
+                button.set_label(if clamped { tr("Show Less") } else { tr("Show More") });
             }
         ));
         about.append(&more);
         if shape.moderator && shape.is_group() {
-            let edit = gtk::Button::builder().label("Edit…").halign(gtk::Align::Center).margin_top(6).css_classes(["pill", "small"]).build();
+            // Translators: opens a dialog to change a conversation's name, description and picture.
+            let edit = gtk::Button::builder().label(tr("Edit…")).halign(gtk::Align::Center).margin_top(6).css_classes(["pill", "small"]).build();
             edit.connect_clicked(glib::clone!(
                 #[weak(rename_to = this)]
                 self,
@@ -389,7 +399,7 @@ impl Details {
         // What people open the panel for first, Participants and Shared Items, then Notifications.
         let sections = adw::PreferencesGroup::new();
         if shape.has_people() {
-            let participants = navigation_row("Participants", "system-users-symbolic");
+            let participants = navigation_row(tr("Participants"), "system-users-symbolic");
             participants.connect_activated(glib::clone!(
                 #[weak(rename_to = this)]
                 self,
@@ -398,14 +408,15 @@ impl Details {
             sections.add(&participants);
             self.rows.borrow_mut().participants = Some(participants);
         }
-        let shared = navigation_row("Shared Items", "folder-symbolic");
+        // Translators: pictures, files, links and polls shared in a conversation.
+        let shared = navigation_row(tr("Shared Items"), "folder-symbolic");
         shared.connect_activated(glib::clone!(
             #[weak(rename_to = this)]
             self,
             move |_| this.show_shared_items()
         ));
         sections.add(&shared);
-        let settings = navigation_row("Settings", "preferences-system-symbolic");
+        let settings = navigation_row(tr("Settings"), "preferences-system-symbolic");
         settings.connect_activated(glib::clone!(
             #[weak(rename_to = this)]
             self,
@@ -418,9 +429,10 @@ impl Details {
         page.add(&sections);
 
         if shape.has_people() {
-            let notifications = adw::PreferencesGroup::builder().title("Notifications").build();
-            let labels: Vec<&str> = LEVELS.iter().map(|(label, _)| *label).collect();
-            let level = adw::ComboRow::builder().title("Messages").model(&gtk::StringList::new(&labels)).build();
+            let notifications = adw::PreferencesGroup::builder().title(tr("Notifications")).build();
+            let labels: Vec<&str> = LEVELS.iter().map(|(label, _)| tr(label)).collect();
+            // Translators: a conversation's notifications: which messages notify (All Messages, Mentions Only, Off).
+            let level = adw::ComboRow::builder().title(tr("Messages")).model(&gtk::StringList::new(&labels)).build();
             level.connect_selected_notify(glib::clone!(
                 #[weak(rename_to = this)]
                 self,
@@ -438,7 +450,7 @@ impl Details {
                 self.rows.borrow_mut().notifications = Some(level);
             }
             if self.session.talk().has("notification-calls") {
-                let calls = adw::SwitchRow::builder().title("Calls").subtitle("Ring when a call starts").build();
+                let calls = adw::SwitchRow::builder().title(tr("Calls")).subtitle(tr("Ring when a call starts")).build();
                 calls.connect_active_notify(glib::clone!(
                     #[weak(rename_to = this)]
                     self,
@@ -455,13 +467,16 @@ impl Details {
             }
             let mut flags = false;
             if self.session.talk().has("important-conversations") {
-                let important = self.flag_row("Important", "Notify even on Do Not Disturb", |client, token, on| Box::pin(async move { client.set_important(&token, on).await.map(|_| ()) }));
+                // Translators: a conversation marked important notifies even when one's status is Do not disturb.
+                let important = self.flag_row(tr("Important"), tr("Notify even on Do Not Disturb"), |client, token, on| Box::pin(async move { client.set_important(&token, on).await.map(|_| ()) }));
                 notifications.add(&important);
                 self.rows.borrow_mut().important = Some(important);
                 flags = true;
             }
             if self.session.talk().has("sensitive-conversations") {
-                let sensitive = self.flag_row("Sensitive", "Hide message previews in notifications and the list", |client, token, on| Box::pin(async move { client.set_sensitive(&token, on).await.map(|_| ()) }));
+                // Translators: a conversation marked sensitive does not show its messages' text in notifications and
+                // in the conversation list.
+                let sensitive = self.flag_row(tr("Sensitive"), tr("Hide message previews in notifications and the list"), |client, token, on| Box::pin(async move { client.set_sensitive(&token, on).await.map(|_| ()) }));
                 notifications.add(&sensitive);
                 self.rows.borrow_mut().sensitive = Some(sensitive);
                 flags = true;
@@ -473,7 +488,8 @@ impl Details {
         // Archived: out of the list, with its notifications as set above (`Window::set_archived`).
         if self.session.talk().has("archived-conversations-v2") {
             let archiving = adw::PreferencesGroup::new();
-            let archived = adw::SwitchRow::builder().title("Archived").subtitle("Out of the list, in Archived and in search; notifications as set").build();
+            // Translators: an archived conversation leaves the conversation list for its Archived view.
+            let archived = adw::SwitchRow::builder().title(tr("Archived")).subtitle(tr("Out of the list, in Archived and in search; notifications as set")).build();
             archived.connect_active_notify(glib::clone!(
                 #[weak(rename_to = this)]
                 self,
@@ -502,7 +518,7 @@ impl Details {
         }
         // The first page has nowhere to go back to: in a narrow window, the header would otherwise offer the window's
         // own way back to the conversation list.
-        let root = navigation_page_with("Conversation Details", "details", &page, |header| header.set_show_back_button(false));
+        let root = navigation_page_with(tr("Conversation Details"), "details", &page, |header| header.set_show_back_button(false));
         self.navigation.replace(&[root]);
         self.fill();
         if self.split.shows_sidebar() {
@@ -540,7 +556,7 @@ impl Details {
             show_description(description, &conversation.description, !short);
             if let Some(more) = &rows.description_more {
                 more.set_visible(!short);
-                more.set_label("Show More");
+                more.set_label(tr("Show More"));
             }
         }
         if let Some(row) = &rows.notifications {
@@ -562,8 +578,9 @@ impl Details {
         if let Some(row) = &rows.lobby_time {
             row.set_visible(conversation.lobby_on());
             row.set_subtitle(&match conversation.lobby_opens_at() {
-                Some(at) => format!("Opens by itself on {}", util::date_and_time(at)),
-                None => "None: a moderator turns the lobby off".to_string(),
+                // Translators: a conversation's lobby start time: {date} is a date and a time.
+                Some(at) => fill(tr("Opens by itself on {date}"), &[("date", &util::date_and_time(at))]),
+                None => tr("None: a moderator turns the lobby off").to_string(),
             });
         }
         if let Some(button) = &rows.lobby_time_clear {
@@ -590,10 +607,11 @@ impl Details {
         }
         if let Some(row) = &rows.password {
             row.set_visible(public);
-            row.set_subtitle(if conversation.has_password { "Set: guests type it to join" } else { "Not set" });
+            // Translators: the password guests type to join a conversation: whether one is set.
+            row.set_subtitle(if conversation.has_password { tr("Set: guests type it to join") } else { tr("Not set") });
         }
         if let Some(button) = &rows.password_set {
-            button.set_label(if conversation.has_password { "Change…" } else { "Set…" });
+            button.set_label(if conversation.has_password { tr("Change…") } else { tr("Set…") });
         }
         if let Some(button) = &rows.password_remove {
             button.set_visible(conversation.has_password && !self.passwords_forced());
@@ -669,17 +687,18 @@ impl Details {
     fn editable_avatar(self: &Rc<Self>, avatar: &adw::Avatar) -> gtk::Overlay {
         let menu = gio::Menu::new();
         let choose = gio::Menu::new();
-        choose.append(Some("Choose Image…"), Some("picture.image"));
-        choose.append(Some("Choose Emoji…"), Some("picture.emoji"));
+        // Translators: a conversation's picture: an image, or an emoji on a colour.
+        choose.append(Some(tr("Choose Image…")), Some("picture.image"));
+        choose.append(Some(tr("Choose Emoji…")), Some("picture.emoji"));
         menu.append_section(None, &choose);
         let remove_section = gio::Menu::new();
-        let remove_item = gio::MenuItem::new(Some("Remove Picture"), Some("picture.remove"));
+        let remove_item = gio::MenuItem::new(Some(tr("Remove Picture")), Some("picture.remove"));
         remove_item.set_attribute_value("hidden-when", Some(&"action-disabled".to_variant()));
         remove_section.append_item(&remove_item);
         menu.append_section(None, &remove_section);
         let button = gtk::MenuButton::builder()
             .icon_name("document-edit-symbolic")
-            .tooltip_text("Change Picture")
+            .tooltip_text(tr("Change Picture"))
             .menu_model(&menu)
             .halign(gtk::Align::End)
             .valign(gtk::Align::End)
@@ -726,20 +745,21 @@ impl Details {
     /// the picture, upright and at most 512 pixels wide, uploaded as a PNG (`vox_core::pictures::square_avatar`).
     fn choose_picture(self: &Rc<Self>) {
         let filter = gtk::FileFilter::new();
-        filter.set_name(Some("Pictures"));
+        // Translators: the file chooser's filter for pictures.
+        filter.set_name(Some(tr("Pictures")));
         for mime_type in ["image/png", "image/jpeg", "image/webp", "image/bmp"] {
             filter.add_mime_type(mime_type);
         }
         let filters = gio::ListStore::new::<gtk::FileFilter>();
         filters.append(&filter);
-        let dialog = gtk::FileDialog::builder().title("Choose a Picture").filters(&filters).default_filter(&filter).modal(true).build();
+        let dialog = gtk::FileDialog::builder().title(tr("Choose a Picture")).filters(&filters).default_filter(&filter).modal(true).build();
         let parent = self.bin.root().and_downcast::<gtk::Window>();
         dialog.open(parent.as_ref(), None::<&gio::Cancellable>, glib::clone!(
             #[weak(rename_to = this)]
             self,
             move |result| {
                 let Ok(file) = result else { return };
-                let Some(path) = file.path() else { return this.toast("Choose a picture on this computer") };
+                let Some(path) = file.path() else { return this.toast(tr("Choose a picture on this computer")) };
                 this.set_picture(PictureSource::File(path));
             }
         ));
@@ -811,17 +831,19 @@ impl Details {
         let face = gtk::Overlay::builder().child(&preview).build();
         face.add_overlay(&glyph);
         let chooser = gtk::EmojiChooser::new();
-        let pick = gtk::MenuButton::builder().child(&face).popover(&chooser).halign(gtk::Align::Center).tooltip_text("Choose an Emoji").css_classes(["flat", "circular"]).build();
+        let pick = gtk::MenuButton::builder().child(&face).popover(&chooser).halign(gtk::Align::Center).tooltip_text(tr("Choose an Emoji")).css_classes(["flat", "circular"]).build();
 
         let page = adw::PreferencesPage::new();
-        let face_group = adw::PreferencesGroup::builder().description("Choose an emoji, then the colour behind it.").build();
+        let face_group = adw::PreferencesGroup::builder().description(tr("Choose an emoji, then the colour behind it.")).build();
         face_group.add(&pick);
         page.add(&face_group);
 
-        let colors_group = adw::PreferencesGroup::builder().title("Background").build();
+        // Translators: the colour behind an emoji used as a conversation's picture.
+        let colors_group = adw::PreferencesGroup::builder().title(tr("Background")).build();
         let swatches = gtk::FlowBox::builder().selection_mode(gtk::SelectionMode::None).homogeneous(true).min_children_per_line(5).max_children_per_line(10).row_spacing(6).column_spacing(6).build();
         let mut first: Option<gtk::ToggleButton> = None;
-        let choices = std::iter::once(("Default", None)).chain(EMOJI_COLORS.iter().map(|(name, hex)| (*name, Some(*hex))));
+        // Translators: the colour Talk gives an emoji picture when none is chosen.
+        let choices = std::iter::once((tr("Default"), None)).chain(EMOJI_COLORS.iter().map(|(name, hex)| (tr(name), Some(*hex))));
         for (name, hex) in choices {
             let disc = gtk::DrawingArea::builder().content_width(28).content_height(28).build();
             disc.set_draw_func(move |area, cairo, width, height| draw_disc(area, cairo, width, height, hex));
@@ -853,7 +875,8 @@ impl Details {
         colors_group.add(&swatches);
         page.add(&colors_group);
 
-        let set = gtk::Button::builder().label("Set").sensitive(false).css_classes(["suggested-action"]).build();
+        // Translators: sets the chosen emoji as the conversation's picture.
+        let set = gtk::Button::builder().label(tr("Set")).sensitive(false).css_classes(["suggested-action"]).build();
         chooser.connect_emoji_picked(glib::clone!(
             #[strong]
             emoji,
@@ -867,7 +890,7 @@ impl Details {
                 set.set_sensitive(true);
             }
         ));
-        let navigation_page = navigation_page_with("Emoji", "emoji", &page, |header| header.pack_end(&set));
+        let navigation_page = navigation_page_with(tr("Emoji"), "emoji", &page, |header| header.pack_end(&set));
         set.connect_clicked(glib::clone!(
             #[weak(rename_to = this)]
             self,
@@ -891,18 +914,18 @@ impl Details {
         let conversation = self.conversation.borrow().clone();
         let page = adw::PreferencesPage::new();
         let group = adw::PreferencesGroup::new();
-        let name = adw::EntryRow::builder().title("Name").text(&conversation.name).build();
+        let name = adw::EntryRow::builder().title(tr("Name")).text(&conversation.name).build();
         group.add(&name);
         page.add(&group);
-        let description_group = adw::PreferencesGroup::builder().title("Description").build();
+        let description_group = adw::PreferencesGroup::builder().title(tr("Description")).build();
         let description = gtk::TextView::builder().wrap_mode(gtk::WrapMode::WordChar).accepts_tab(false).top_margin(12).bottom_margin(12).left_margin(12).right_margin(12).height_request(120).build();
         description.buffer().set_text(&conversation.description);
         description.add_css_class("inline");
         let frame = gtk::Frame::builder().child(&description).css_classes(["card"]).build();
         description_group.add(&frame);
         page.add(&description_group);
-        let cancel = gtk::Button::builder().label("Cancel").build();
-        let save = gtk::Button::builder().label("Save").css_classes(["suggested-action"]).build();
+        let cancel = gtk::Button::builder().label(tr("Cancel")).build();
+        let save = gtk::Button::builder().label(tr("Save")).css_classes(["suggested-action"]).build();
         let header = adw::HeaderBar::builder().show_start_title_buttons(false).show_end_title_buttons(false).build();
         header.pack_start(&cancel);
         header.pack_end(&save);
@@ -911,7 +934,7 @@ impl Details {
         toolbar.set_content(Some(&page));
         let toasts = adw::ToastOverlay::new();
         toasts.set_child(Some(&toolbar));
-        let dialog = adw::Dialog::builder().title("Edit Conversation").content_width(420).child(&toasts).default_widget(&save).build();
+        let dialog = adw::Dialog::builder().title(tr("Edit Conversation")).content_width(420).child(&toasts).default_widget(&save).build();
         cancel.connect_clicked(glib::clone!(
             #[weak]
             dialog,
@@ -979,7 +1002,7 @@ impl Details {
         let toolbar = adw::ToolbarView::new();
         toolbar.add_top_bar(&adw::HeaderBar::new());
         toolbar.set_content(Some(&loading()));
-        let page = adw::NavigationPage::builder().title("Participants").tag("participants").child(&toolbar).build();
+        let page = adw::NavigationPage::builder().title(tr("Participants")).tag("participants").child(&toolbar).build();
         self.navigation.push(&page);
         self.load_participants(&toolbar);
     }
@@ -1019,7 +1042,7 @@ impl Details {
                             ));
                         }
                     }
-                    Err(error) => toolbar.set_content(Some(&adw::StatusPage::builder().icon_name("dialog-error-symbolic").title("Cannot Show the Participants").description(glib::markup_escape_text(&error.to_string())).build())),
+                    Err(error) => toolbar.set_content(Some(&adw::StatusPage::builder().icon_name("dialog-error-symbolic").title(tr("Cannot Show the Participants")).description(glib::markup_escape_text(&error.to_string())).build())),
                 }
             ),
         );
@@ -1031,7 +1054,7 @@ impl Details {
         let page = adw::PreferencesPage::new();
         if shape.moderator && (shape.is_group() || conversation.kind == ConversationType::OneToOne) {
             let add_group = adw::PreferencesGroup::new();
-            let add = adw::ButtonRow::builder().title("Add People").start_icon_name("list-add-symbolic").build();
+            let add = adw::ButtonRow::builder().title(tr("Add People")).start_icon_name("list-add-symbolic").build();
             let participants = participants.to_vec();
             add.connect_activated(glib::clone!(
                 #[weak(rename_to = this)]
@@ -1059,8 +1082,9 @@ impl Details {
         }
         let online = vox_core::participants::online_count(participants);
         let group = adw::PreferencesGroup::builder()
-            .title(if participants.len() == 1 { "1 Participant".to_string() } else { format!("{} Participants", participants.len()) })
-            .description(format!("{online} online"))
+            // Translators: the heading of a conversation's participants, and how many of them are online under it.
+            .title(fill(tr_n("{count} Participant", "{count} Participants", participants.len() as u64), &[("count", &participants.len())]))
+            .description(fill(tr_n("{count} online", "{count} online", online as u64), &[("count", &online)]))
             .build();
         let can_ban = self.session.talk().has("ban-v1");
         for participant in vox_core::participants::ordered(participants) {
@@ -1069,11 +1093,13 @@ impl Details {
         }
         page.add(&group);
         if let Some(bans) = bans.filter(|bans| !bans.is_empty()) {
-            let banned = adw::PreferencesGroup::builder().title("Banned").build();
+            // Translators: people banned from a conversation, who cannot join again until a moderator lifts the ban
+            // (Unban).
+            let banned = adw::PreferencesGroup::builder().title(tr("Banned")).build();
             for ban in bans {
                 let name = if ban.banned_display_name.is_empty() { &ban.banned_actor_id } else { &ban.banned_display_name };
                 let row = adw::ActionRow::builder().title(glib::markup_escape_text(name)).subtitle(glib::markup_escape_text(&ban.internal_note)).build();
-                let unban = gtk::Button::builder().label("Unban").valign(gtk::Align::Center).build();
+                let unban = gtk::Button::builder().label(tr("Unban")).valign(gtk::Align::Center).build();
                 let id = ban.id;
                 unban.connect_clicked(glib::clone!(
                     #[weak(rename_to = this)]
@@ -1155,7 +1181,7 @@ impl Details {
             hand.append(&number);
             row.add_suffix(&hand);
             self.hand_marks.borrow_mut().push((participant.session_ids.clone(), hand, number));
-            row.add_suffix(&gtk::Image::builder().icon_name("call-start-symbolic").tooltip_text("In the Call").build());
+            row.add_suffix(&gtk::Image::builder().icon_name("call-start-symbolic").tooltip_text(tr("In the Call")).build());
         }
         if !actions.any() {
             return row;
@@ -1163,27 +1189,29 @@ impl Details {
         let menu = gio::Menu::new();
         let first = gio::Menu::new();
         if actions.promote {
-            first.append(Some("Make Moderator"), Some("participant.promote"));
+            // Translators: a participant's menu, for a moderator.
+            first.append(Some(tr("Make Moderator")), Some("participant.promote"));
         }
         if actions.demote {
-            first.append(Some("Remove as Moderator"), Some("participant.demote"));
+            first.append(Some(tr("Remove as Moderator")), Some("participant.demote"));
         }
         if actions.set_permissions {
-            first.append(Some("Permissions…"), Some("participant.permissions"));
+            first.append(Some(tr("Permissions…")), Some("participant.permissions"));
         }
         if actions.resend_invitation {
-            first.append(Some("Send Invitation Again"), Some("participant.resend"));
+            // Translators: for someone invited by email who has not joined yet.
+            first.append(Some(tr("Send Invitation Again")), Some("participant.resend"));
         }
         menu.append_section(None, &first);
         let last = gio::Menu::new();
         if actions.remove {
-            last.append(Some("Remove from Conversation"), Some("participant.remove"));
+            last.append(Some(tr("Remove from Conversation")), Some("participant.remove"));
         }
         if actions.ban {
-            last.append(Some("Ban…"), Some("participant.ban"));
+            last.append(Some(tr("Ban…")), Some("participant.ban"));
         }
         menu.append_section(None, &last);
-        let button = gtk::MenuButton::builder().icon_name("view-more-symbolic").tooltip_text("Participant Actions").menu_model(&menu).valign(gtk::Align::Center).css_classes(["flat"]).build();
+        let button = gtk::MenuButton::builder().icon_name("view-more-symbolic").tooltip_text(tr("Participant Actions")).menu_model(&menu).valign(gtk::Align::Center).css_classes(["flat"]).build();
         row.add_suffix(&button);
 
         let group = gio::SimpleActionGroup::new();
@@ -1233,7 +1261,8 @@ impl Details {
                         this.act(async move { client.set_attendee_permissions(&token, attendee, PermissionMethod::Set, bits).await }, reload.clone());
                     }
                 };
-                let page = permissions_page("Permissions", &format!("What {name} may do here."), current, set);
+                // Translators: above one participant's permissions; {name} is the participant's name.
+                let page = permissions_page(tr("Permissions"), &fill(tr("What {name} may do here."), &[("name", &name)]), current, set);
                 this.navigation.push(&page);
             }
         ));
@@ -1247,10 +1276,13 @@ impl Details {
             #[strong]
             reload,
             move |_, _| {
-                let confirm = adw::AlertDialog::new(Some(&format!("Ban {name}?")), Some("They are removed and cannot join again until the ban is lifted."));
-                let note = gtk::Entry::builder().placeholder_text("Note for moderators (optional)").build();
+                // Translators: asks before a participant is banned from the conversation; {name} is the participant's
+                // name.
+                let confirm = adw::AlertDialog::new(Some(&fill(tr("Ban {name}?"), &[("name", &name)])), Some(tr("They are removed and cannot join again until the ban is lifted.")));
+                // Translators: a note with the ban, which only moderators see.
+                let note = gtk::Entry::builder().placeholder_text(tr("Note for moderators (optional)")).build();
                 confirm.set_extra_child(Some(&note));
-                confirm.add_responses(&[("cancel", "Cancel"), ("ban", "Ban")]);
+                confirm.add_responses(&[("cancel", tr("Cancel")), ("ban", tr("Ban"))]);
                 confirm.set_response_appearance("ban", adw::ResponseAppearance::Destructive);
                 confirm.connect_response(Some("ban"), glib::clone!(
                     #[weak]
@@ -1282,7 +1314,7 @@ impl Details {
         let toolbar = adw::ToolbarView::new();
         toolbar.add_top_bar(&adw::HeaderBar::new());
         toolbar.set_content(Some(&loading()));
-        let page = adw::NavigationPage::builder().title("Shared Items").tag("shared").child(&toolbar).build();
+        let page = adw::NavigationPage::builder().title(tr("Shared Items")).tag("shared").child(&toolbar).build();
         self.navigation.push(&page);
         let (client, token) = (self.client(), self.token.clone());
         let pins = self.session.talk().has("pinned-messages");
@@ -1309,17 +1341,18 @@ impl Details {
                 let sections = match result {
                     Ok(overview) => shared_items::sections(&overview),
                     Err(error) => {
-                        toolbar.set_content(Some(&adw::StatusPage::builder().icon_name("dialog-error-symbolic").title("Cannot Show the Shared Items").description(glib::markup_escape_text(&error.to_string())).build()));
+                        toolbar.set_content(Some(&adw::StatusPage::builder().icon_name("dialog-error-symbolic").title(tr("Cannot Show the Shared Items")).description(glib::markup_escape_text(&error.to_string())).build()));
                         return;
                     }
                 };
                 if sections.is_empty() && pinned.is_empty() {
-                    toolbar.set_content(Some(&adw::StatusPage::builder().icon_name("folder-symbolic").title("Nothing Shared Yet").description("Pictures, files, links and polls shared here show up here.").build()));
+                    toolbar.set_content(Some(&adw::StatusPage::builder().icon_name("folder-symbolic").title(tr("Nothing Shared Yet")).description(tr("Pictures, files, links and polls shared here show up here.")).build()));
                     return;
                 }
                 let page = adw::PreferencesPage::new();
                 if !pinned.is_empty() {
-                    let group = adw::PreferencesGroup::builder().title("Pinned").build();
+                    // Translators: messages pinned to the top of the conversation.
+                    let group = adw::PreferencesGroup::builder().title(tr("Pinned")).build();
                     for message in pinned {
                         group.add(&this.pinned_row(message));
                     }
@@ -1328,7 +1361,7 @@ impl Details {
                 for section in sections {
                     let group = adw::PreferencesGroup::builder().title(shared_items::title(section.kind)).build();
                     if section.items.len() >= OVERVIEW_LIMIT as usize {
-                        let all = gtk::Button::builder().label("Show All").valign(gtk::Align::Center).css_classes(["flat"]).build();
+                        let all = gtk::Button::builder().label(tr("Show All")).valign(gtk::Align::Center).css_classes(["flat"]).build();
                         let kind = section.kind;
                         all.connect_clicked(glib::clone!(
                             #[weak]
@@ -1378,7 +1411,7 @@ impl Details {
                 page.add(&group);
                 if let (true, Some(oldest)) = (more, oldest) {
                     let load_more = adw::PreferencesGroup::new();
-                    let button = adw::ButtonRow::builder().title("Load More").build();
+                    let button = adw::ButtonRow::builder().title(tr("Load More")).build();
                     button.connect_activated(glib::clone!(
                         #[weak]
                         this,
@@ -1466,7 +1499,7 @@ impl Details {
     fn pinned_row(self: &Rc<Self>, message: &vox_core::talk_api::chat::Message) -> adw::ActionRow {
         let text = vox_core::talk_api::rich::plain_text(&message.message, &message.message_parameters).replace('\n', " ");
         let byline = format!("{} · {}", message.actor_display_name, util::short_time(message.timestamp));
-        let row = adw::ActionRow::builder().title(glib::markup_escape_text(&text)).title_lines(2).subtitle(glib::markup_escape_text(&byline)).activatable(true).tooltip_text("Go to the Message").build();
+        let row = adw::ActionRow::builder().title(glib::markup_escape_text(&text)).title_lines(2).subtitle(glib::markup_escape_text(&byline)).activatable(true).tooltip_text(tr("Go to the Message")).build();
         row.add_prefix(&gtk::Image::from_icon_name("view-pin-symbolic"));
         let id = message.id;
         row.connect_activated(glib::clone!(
@@ -1480,7 +1513,7 @@ impl Details {
                         this.split.set_show_sidebar(false);
                     }
                 } else {
-                    this.toast("That message is older than those loaded");
+                    this.toast(tr("That message is older than those loaded"));
                 }
             }
         ));
@@ -1497,7 +1530,7 @@ impl Details {
                     row.set_subtitle(&glib::markup_escape_text(&format!("{} · {byline}", util::file_size(size))));
                 }
                 row.add_prefix(&gtk::Image::from_gicon(&gio::content_type_get_symbolic_icon(&file.mimetype)));
-                let save = gtk::Button::builder().icon_name("document-save-symbolic").tooltip_text("Save As…").valign(gtk::Align::Center).css_classes(["flat"]).build();
+                let save = gtk::Button::builder().icon_name("document-save-symbolic").tooltip_text(tr("Save As…")).valign(gtk::Align::Center).css_classes(["flat"]).build();
                 let saved = file.clone();
                 save.connect_clicked(glib::clone!(
                     #[weak(rename_to = this)]
@@ -1510,7 +1543,7 @@ impl Details {
                 ));
                 row.add_suffix(&save);
                 if let Some(link) = file.link.clone() {
-                    row.set_tooltip_text(Some("Open in Browser"));
+                    row.set_tooltip_text(Some(tr("Open in Browser")));
                     row.set_activatable(true);
                     row.connect_activated(move |_| util::open_uri(&link));
                 }
@@ -1561,10 +1594,10 @@ impl Details {
         let talk = self.session.talk();
         let page = adw::PreferencesPage::new();
 
-        let general = adw::PreferencesGroup::builder().title("Conversation").build();
+        let general = adw::PreferencesGroup::builder().title(tr("Conversation")).build();
         let mut has_general = false;
         if shape.moderator && shape.is_group() {
-            let read_only = adw::SwitchRow::builder().title("Read-Only").subtitle("Nobody can write until it is turned off").build();
+            let read_only = adw::SwitchRow::builder().title(tr("Read-Only")).subtitle(tr("Nobody can write until it is turned off")).build();
             read_only.connect_active_notify(glib::clone!(
                 #[weak(rename_to = this)]
                 self,
@@ -1581,8 +1614,8 @@ impl Details {
             self.rows.borrow_mut().read_only = Some(read_only);
         }
         if shape.moderator && shape.has_people() && talk.has("message-expiration") {
-            let labels: Vec<&str> = EXPIRATIONS.iter().map(|(label, _)| *label).collect();
-            let expiration = adw::ComboRow::builder().title("Message Expiration").subtitle("Messages disappear after this long").model(&gtk::StringList::new(&labels)).build();
+            let labels: Vec<&str> = EXPIRATIONS.iter().map(|(label, _)| tr(label)).collect();
+            let expiration = adw::ComboRow::builder().title(tr("Message Expiration")).subtitle(tr("Messages disappear after this long")).model(&gtk::StringList::new(&labels)).build();
             expiration.connect_selected_notify(glib::clone!(
                 #[weak(rename_to = this)]
                 self,
@@ -1600,7 +1633,8 @@ impl Details {
             self.rows.borrow_mut().expiration = Some(expiration);
         }
         if shape.moderator && shape.is_group() && talk.has("webinary-lobby") {
-            let lobby = adw::SwitchRow::builder().title("Lobby").subtitle("Only moderators can chat and call until it is turned off").build();
+            // Translators: a conversation's lobby: while it is on, others wait until a moderator lets them in.
+            let lobby = adw::SwitchRow::builder().title(tr("Lobby")).subtitle(tr("Only moderators can chat and call until it is turned off")).build();
             lobby.connect_active_notify(glib::clone!(
                 #[weak(rename_to = this)]
                 self,
@@ -1619,7 +1653,8 @@ impl Details {
             self.rows.borrow_mut().lobby = Some(lobby);
         }
         if shape.moderator && shape.is_group() && talk.has("mention-permissions") {
-            let mentions = adw::SwitchRow::builder().title("Only Moderators Mention Everyone").subtitle("Others cannot write @all").build();
+            // Translators: @all is what one types to mention everyone; keep it as it is.
+            let mentions = adw::SwitchRow::builder().title(tr("Only Moderators Mention Everyone")).subtitle(tr("Others cannot write @all")).build();
             mentions.connect_active_notify(glib::clone!(
                 #[weak(rename_to = this)]
                 self,
@@ -1637,8 +1672,10 @@ impl Details {
         }
         let breakout_room = conversation.object_type == "room";
         if shape.moderator && shape.is_group() && !breakout_room && talk.has("listable-rooms") {
-            let labels: Vec<&str> = LISTABLE.iter().map(|(label, _)| *label).collect();
-            let listable = adw::ComboRow::builder().title("Open Conversation").subtitle("Who can join without an invitation").model(&gtk::StringList::new(&labels)).build();
+            let labels: Vec<&str> = LISTABLE.iter().map(|(label, _)| tr(label)).collect();
+            // Translators: Talk's open conversations, which people can find and join without an invitation (not the
+            // verb).
+            let listable = adw::ComboRow::builder().title(tr("Open Conversation")).subtitle(tr("Who can join without an invitation")).model(&gtk::StringList::new(&labels)).build();
             listable.connect_selected_notify(glib::clone!(
                 #[weak(rename_to = this)]
                 self,
@@ -1656,8 +1693,8 @@ impl Details {
             self.rows.borrow_mut().listable = Some(listable);
         }
         if shape.moderator && shape.is_group() {
-            let defaults = navigation_row("Permissions", "channel-secure-symbolic");
-            defaults.set_subtitle("What participants may do");
+            let defaults = navigation_row(tr("Permissions"), "channel-secure-symbolic");
+            defaults.set_subtitle(tr("What participants may do"));
             defaults.connect_activated(glib::clone!(
                 #[weak(rename_to = this)]
                 self,
@@ -1674,7 +1711,7 @@ impl Details {
                             this.act(async move { client.set_default_permissions(&token, bits).await }, |_| {});
                         }
                     };
-                    let page = permissions_page("Permissions", "What participants may do here, unless a moderator sets their own.", current, set);
+                    let page = permissions_page(tr("Permissions"), tr("What participants may do here, unless a moderator sets their own."), current, set);
                     this.navigation.push(&page);
                 }
             ));
@@ -1697,16 +1734,16 @@ impl Details {
         if shape.can_leave || shape.can_delete || can_clear {
             let danger = adw::PreferencesGroup::new();
             if can_clear {
-                let clear = util::button_row(adw::ButtonRow::builder().title("Clear History").build(), "destructive-action");
+                let clear = util::button_row(adw::ButtonRow::builder().title(tr("Clear History")).build(), "destructive-action");
                 clear.connect_activated(glib::clone!(
                     #[weak(rename_to = this)]
                     self,
-                    move |_| this.confirm("Clear History?", "Every message is deleted for everyone. This cannot be undone.", "Clear", false, |client: Client, token: String| -> Work { Box::pin(async move { client.clear_history(&token).await.map(|_| ()) }) })
+                    move |_| this.confirm(tr("Clear History?"), tr("Every message is deleted for everyone. This cannot be undone."), tr("Clear"), false, |client: Client, token: String| -> Work { Box::pin(async move { client.clear_history(&token).await.map(|_| ()) }) })
                 ));
                 danger.add(&clear);
             }
             if shape.can_leave {
-                let leave = util::button_row(adw::ButtonRow::builder().title("Leave Conversation").build(), "destructive-action");
+                let leave = util::button_row(adw::ButtonRow::builder().title(tr("Leave Conversation")).build(), "destructive-action");
                 leave.connect_activated(glib::clone!(
                     #[weak(rename_to = this)]
                     self,
@@ -1719,24 +1756,24 @@ impl Details {
                 danger.add(&leave);
             }
             if shape.can_delete {
-                let delete = util::button_row(adw::ButtonRow::builder().title("Delete Conversation").build(), "destructive-action");
+                let delete = util::button_row(adw::ButtonRow::builder().title(tr("Delete Conversation")).build(), "destructive-action");
                 delete.connect_activated(glib::clone!(
                     #[weak(rename_to = this)]
                     self,
-                    move |_| this.confirm("Delete Conversation?", "It is deleted for everyone, with its messages.", "Delete", true, |client: Client, token: String| -> Work { Box::pin(async move { client.delete_conversation(&token).await }) })
+                    move |_| this.confirm(tr("Delete Conversation?"), tr("It is deleted for everyone, with its messages."), tr("Delete"), true, |client: Client, token: String| -> Work { Box::pin(async move { client.delete_conversation(&token).await }) })
                 ));
                 danger.add(&delete);
             }
             page.add(&danger);
         }
         if !has_general && !(guest_settings || public || shape.can_leave || shape.can_delete || can_clear) {
-            let empty = adw::StatusPage::builder().icon_name("preferences-system-symbolic").title("No Settings").description("Moderators change this conversation's settings.").build();
+            let empty = adw::StatusPage::builder().icon_name("preferences-system-symbolic").title(tr("No Settings")).description(tr("Moderators change this conversation's settings.")).build();
             let toolbar = adw::ToolbarView::new();
             toolbar.add_top_bar(&adw::HeaderBar::new());
             toolbar.set_content(Some(&empty));
-            return adw::NavigationPage::builder().title("Settings").tag("settings").child(&toolbar).build();
+            return adw::NavigationPage::builder().title(tr("Settings")).tag("settings").child(&toolbar).build();
         }
-        let navigation_page = navigation_page("Settings", "settings", &page);
+        let navigation_page = navigation_page(tr("Settings"), "settings", &page);
         // Rows built now show the conversation as it is.
         self.fill();
         navigation_page
@@ -1744,14 +1781,15 @@ impl Details {
 
     /// When the lobby opens by itself: shown while it is on, set with a date and a time (`time_picker`), and cleared.
     fn lobby_time_row(self: &Rc<Self>) -> adw::ActionRow {
-        let row = adw::ActionRow::builder().title("Start Time").build();
+        // Translators: when the lobby opens by itself.
+        let row = adw::ActionRow::builder().title(tr("Start Time")).build();
         let picker = Rc::new(crate::time_picker::TimePicker::new());
-        let set = gtk::Button::builder().label("Set").css_classes(["suggested-action"]).build();
+        let set = gtk::Button::builder().label(tr("Set")).css_classes(["suggested-action"]).build();
         let content = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(12).build();
         content.append(picker.widget());
         content.append(&set);
         let popover = gtk::Popover::builder().child(&content).build();
-        let choose = gtk::MenuButton::builder().icon_name("x-office-calendar-symbolic").tooltip_text("Set Start Time").popover(&popover).valign(gtk::Align::Center).css_classes(["flat"]).build();
+        let choose = gtk::MenuButton::builder().icon_name("x-office-calendar-symbolic").tooltip_text(tr("Set Start Time")).popover(&popover).valign(gtk::Align::Center).css_classes(["flat"]).build();
         // Opened, the picker shows the time set, or the next full hour.
         popover.connect_show(glib::clone!(
             #[weak(rename_to = this)]
@@ -1774,13 +1812,13 @@ impl Details {
             picker,
             move |_| {
                 let now = glib::DateTime::now_local().map(|now| now.to_unix()).unwrap_or_default();
-                let Some(at) = picker.chosen().filter(|at| *at > now) else { return this.toast("Choose a time still to come") };
+                let Some(at) = picker.chosen().filter(|at| *at > now) else { return this.toast(tr("Choose a time still to come")) };
                 popover.popdown();
                 let (client, token) = (this.client(), this.token.clone());
                 this.act(async move { client.set_lobby(&token, true, Some(at)).await }, |_| {});
             }
         ));
-        let clear = gtk::Button::builder().icon_name("edit-clear-symbolic").tooltip_text("Clear Start Time").valign(gtk::Align::Center).css_classes(["flat"]).build();
+        let clear = gtk::Button::builder().icon_name("edit-clear-symbolic").tooltip_text(tr("Clear Start Time")).valign(gtk::Align::Center).css_classes(["flat"]).build();
         clear.connect_clicked(glib::clone!(
             #[weak(rename_to = this)]
             self,
@@ -1805,9 +1843,10 @@ impl Details {
 
     /// Guests: for moderators, Allow Guests and the password; for everyone it is shown to, the link.
     fn guests_group(self: &Rc<Self>, moderator: bool) -> adw::PreferencesGroup {
-        let group = adw::PreferencesGroup::builder().title("Guests").build();
+        // Translators: people without an account, who join a conversation by its link.
+        let group = adw::PreferencesGroup::builder().title(tr("Guests")).build();
         if moderator {
-            let allow = adw::SwitchRow::builder().title("Allow Guests").subtitle("Anyone with the link can join").build();
+            let allow = adw::SwitchRow::builder().title(tr("Allow Guests")).subtitle(tr("Anyone with the link can join")).build();
             allow.connect_active_notify(glib::clone!(
                 #[weak(rename_to = this)]
                 self,
@@ -1826,17 +1865,17 @@ impl Details {
                 }
             ));
             group.add(&allow);
-            let password = adw::ActionRow::builder().title("Password").build();
-            let remove = gtk::Button::builder().icon_name("user-trash-symbolic").tooltip_text("Remove Password").valign(gtk::Align::Center).css_classes(["flat"]).build();
+            let password = adw::ActionRow::builder().title(tr("Password")).build();
+            let remove = gtk::Button::builder().icon_name("user-trash-symbolic").tooltip_text(tr("Remove Password")).valign(gtk::Align::Center).css_classes(["flat"]).build();
             remove.connect_clicked(glib::clone!(
                 #[weak(rename_to = this)]
                 self,
                 move |_| {
                     let (client, token) = (this.client(), this.token.clone());
-                    this.act(async move { client.set_password(&token, "").await }, |this| this.toast("Password removed"));
+                    this.act(async move { client.set_password(&token, "").await }, |this| this.toast(tr("Password removed")));
                 }
             ));
-            let set = gtk::Button::builder().label("Set…").valign(gtk::Align::Center).build();
+            let set = gtk::Button::builder().label(tr("Set…")).valign(gtk::Align::Center).build();
             set.connect_clicked(glib::clone!(
                 #[weak(rename_to = this)]
                 self,
@@ -1852,14 +1891,14 @@ impl Details {
             rows.password_remove = Some(remove);
         }
         let link_text = self.client().conversation_link(&self.token);
-        let link = adw::ActionRow::builder().title("Copy Link").subtitle(glib::markup_escape_text(&link_text)).subtitle_lines(1).activatable(true).build();
+        let link = adw::ActionRow::builder().title(tr("Copy Link")).subtitle(glib::markup_escape_text(&link_text)).subtitle_lines(1).activatable(true).build();
         link.add_suffix(&gtk::Image::from_icon_name("edit-copy-symbolic"));
         link.connect_activated(glib::clone!(
             #[weak(rename_to = this)]
             self,
             move |row| {
                 row.clipboard().set_text(&link_text);
-                this.toast("Link copied");
+                this.toast(tr("Link copied"));
             }
         ));
         group.add(&link);
@@ -1871,14 +1910,15 @@ impl Details {
     /// guests with it. Talk's words say why a password is refused.
     fn ask_password(self: &Rc<Self>, opening: bool) {
         let has = self.conversation.borrow().has_password;
-        let heading = if opening { "Allow Guests" } else if has { "Change Password" } else { "Set Password" };
-        let body = if opening { "This server asks for a password: guests type it to join." } else { "Guests type it to join." };
+        // Translators: a dialog that asks for the password guests type to join.
+        let heading = if opening { tr("Allow Guests") } else if has { tr("Change Password") } else { tr("Set Password") };
+        let body = if opening { tr("This server asks for a password: guests type it to join.") } else { tr("Guests type it to join.") };
         let dialog = adw::AlertDialog::new(Some(heading), Some(body));
-        let entry = adw::PasswordEntryRow::builder().title("Password").activates_default(true).build();
+        let entry = adw::PasswordEntryRow::builder().title(tr("Password")).activates_default(true).build();
         let list = gtk::ListBox::builder().selection_mode(gtk::SelectionMode::None).css_classes(["boxed-list"]).build();
         list.append(&entry);
         dialog.set_extra_child(Some(&list));
-        dialog.add_responses(&[("cancel", "Cancel"), ("set", if opening { "Allow" } else { "Set" })]);
+        dialog.add_responses(&[("cancel", tr("Cancel")), ("set", if opening { tr("Allow") } else { tr("Set") })]);
         dialog.set_response_appearance("set", adw::ResponseAppearance::Suggested);
         dialog.set_default_response(Some("set"));
         dialog.set_response_enabled("set", false);
@@ -1907,7 +1947,7 @@ impl Details {
                         this,
                         move |result| {
                             if result.is_ok() {
-                                this.toast(if opening { "Guests can join with the password" } else { "Password set" });
+                                this.toast(if opening { tr("Guests can join with the password") } else { tr("Password set") });
                             }
                             this.settle(result.map(|conversation| Box::new(conversation) as Box<dyn std::any::Any>));
                         }
@@ -1923,7 +1963,7 @@ impl Details {
     /// With `gone` (deleting), the conversation leaves the list and closes as soon as the server says it is done.
     fn confirm(self: &Rc<Self>, heading: &str, body: &str, verb: &str, gone: bool, work: impl FnOnce(Client, String) -> Work + 'static) {
         let dialog = adw::AlertDialog::new(Some(heading), Some(body));
-        dialog.add_responses(&[("cancel", "Cancel"), ("confirm", verb)]);
+        dialog.add_responses(&[("cancel", tr("Cancel")), ("confirm", verb)]);
         dialog.set_response_appearance("confirm", adw::ResponseAppearance::Destructive);
         let work = RefCell::new(Some(work));
         dialog.connect_response(Some("confirm"), glib::clone!(
@@ -1969,7 +2009,7 @@ fn add_people_page(session: &Session, token: &str, participants: &[Participant],
     let group = adw::PreferencesGroup::new();
     group.add(&picker.widget());
     page.add(&group);
-    let navigation_page = navigation_page("Add People", "add-people", &page);
+    let navigation_page = navigation_page(tr("Add People"), "add-people", &page);
     let (token, added) = (token.to_string(), Rc::new(added));
     picker.connect_picked(glib::clone!(
         #[weak]
@@ -1981,8 +2021,10 @@ fn add_people_page(session: &Session, token: &str, participants: &[Participant],
                 navigation_page,
                 move |result| {
                     let said = match result {
-                        Ok(_) => format!("{name} added"),
-                        Err(error) => format!("Could not add {name}: {}", vox_core::talk_api::participants::not_added_because(&error)),
+                        // Translators: a toast after a person was added to the conversation; {name} is their name.
+                        Ok(_) => fill(tr("{name} added"), &[("name", &name)]),
+                        // Translators: {reason} says why, as in: they are already in it.
+                        Err(error) => fill(tr("Could not add {name}: {reason}"), &[("name", &name), ("reason", &tr(&vox_core::talk_api::participants::not_added_because(&error)))]),
                     };
                     if let Some(overlay) = navigation_page.child().and_downcast::<adw::ToastOverlay>() {
                         overlay.add_toast(adw::Toast::new(&said));
@@ -2006,7 +2048,7 @@ fn permissions_page(title: &str, description: &str, current: u32, set: impl Fn(O
     let page = adw::PreferencesPage::new();
     let group = adw::PreferencesGroup::builder().description(description).build();
     for (bit, label) in PERMISSIONS {
-        let row = adw::SwitchRow::builder().title(label).active(current & bit != 0).build();
+        let row = adw::SwitchRow::builder().title(tr(label)).active(current & bit != 0).build();
         row.connect_active_notify(glib::clone!(
             #[strong]
             bits,
@@ -2024,7 +2066,8 @@ fn permissions_page(title: &str, description: &str, current: u32, set: impl Fn(O
     }
     page.add(&group);
     let reset_group = adw::PreferencesGroup::new();
-    let reset = adw::ButtonRow::builder().title("Reset to Default").build();
+    // Translators: sets a participant's permissions back to the conversation's.
+    let reset = adw::ButtonRow::builder().title(tr("Reset to Default")).build();
     reset.connect_activated(move |row| {
         set(None);
         // What the defaults are shows on the page of the person, or of the conversation, when it opens again.
@@ -2107,23 +2150,24 @@ fn loading() -> gtk::Widget {
 fn participant_details(participant: &Participant) -> String {
     let mut details = Vec::new();
     match participant.participant_type {
-        vox_core::talk_api::conversations::ParticipantType::Owner => details.push("Owner".to_string()),
-        kind if kind.is_moderator() => details.push("Moderator".to_string()),
-        _ if participant.is_guest() => details.push("Guest".to_string()),
+        // Translators: a participant's role, under their name: the one who made the conversation.
+        vox_core::talk_api::conversations::ParticipantType::Owner => details.push(tr("Owner").to_string()),
+        kind if kind.is_moderator() => details.push(tr("Moderator").to_string()),
+        _ if participant.is_guest() => details.push(tr("Guest").to_string()),
         _ => {}
     }
     if participant.is_collective() {
-        details.push(if participant.actor_type == "groups" { "Group".to_string() } else { "Team".to_string() });
+        details.push(if participant.actor_type == "groups" { tr("Group").to_string() } else { tr("Team").to_string() });
     }
     if let Some(message) = participant.status_message.as_ref().filter(|message| !message.is_empty()) {
         let icon = participant.status_icon.as_deref().unwrap_or_default();
         details.push(format!("{icon} {message}").trim().to_string());
     } else if let Some(status) = participant.status.as_deref() {
         let word = match status {
-            "online" => "Online",
-            "away" => "Away",
-            "busy" => "Busy",
-            "dnd" => "Do not disturb",
+            "online" => tr("Online"),
+            "away" => tr("Away"),
+            "busy" => tr("Busy"),
+            "dnd" => tr("Do not disturb"),
             _ => "",
         };
         if !word.is_empty() {
@@ -2131,7 +2175,7 @@ fn participant_details(participant: &Participant) -> String {
         }
     }
     if participant.in_call() {
-        details.push("In the call".to_string());
+        details.push(tr("In the call").to_string());
     }
     details.join(" · ")
 }

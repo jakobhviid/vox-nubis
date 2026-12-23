@@ -7,9 +7,11 @@ use gtk::glib;
 use std::rc::Rc;
 use vox_core::talk_api::polls::{NewPoll, Poll, PollResultMode, PollStatus};
 use vox_core::talk_api::Client;
+use vox_core::i18n::{fill, tr, tr_in, tr_n};
 
 pub fn show(client: Client, token: String, poll_id: i64, moderator: bool, own_user: String, parent: Option<gtk::Widget>) {
-    let dialog = adw::Dialog::builder().title("Poll").content_width(420).build();
+    // Translators: the title of the dialog that shows a poll, to vote in it.
+    let dialog = adw::Dialog::builder().title(tr("Poll")).content_width(420).build();
     let column = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(12).margin_start(18).margin_end(18).margin_top(6).margin_bottom(18).build();
     let view = adw::ToolbarView::new();
     view.add_top_bar(&adw::HeaderBar::new());
@@ -67,15 +69,19 @@ fn draw(state: &State, poll: &Poll) {
     let view = vox_core::polls::view(poll, author || state.3);
     column.append(&gtk::Label::builder().label(&poll.question).wrap(true).xalign(0.0).css_classes(["title-3"]).build());
     let status = match poll.status {
-        PollStatus::Closed => "Closed".to_string(),
-        PollStatus::Draft => "Draft".to_string(),
+        // Translators: a poll's state, after who made it (By Alice · Closed).
+        PollStatus::Closed => tr_in("poll", "Closed").to_string(),
+        PollStatus::Draft => tr_in("poll", "Draft").to_string(),
         PollStatus::Open => match view.max_choices {
-            Some(1) => "Pick one".to_string(),
-            Some(count) => format!("Pick up to {count}"),
-            None => "Pick any".to_string(),
+            // Translators: how many of a poll's answers may be chosen, after who made it (By Alice · Pick one).
+            // {count} is 2 or more.
+            Some(1) => tr("Pick one").to_string(),
+            Some(count) => fill(tr("Pick up to {count}"), &[("count", &count)]),
+            None => tr("Pick any").to_string(),
         },
     };
-    column.append(&gtk::Label::builder().label(format!("By {} · {status}", poll.actor_display_name)).xalign(0.0).css_classes(["dim-label"]).build());
+    // Translators: under a poll's question: {name} made it, {status} is its state or how many answers may be chosen.
+    column.append(&gtk::Label::builder().label(fill(tr("By {name} · {status}"), &[("name", &poll.actor_display_name), ("status", &status)])).xalign(0.0).css_classes(["dim-label"]).build());
     let mut checks: Vec<(u32, gtk::CheckButton)> = Vec::new();
     let mut group: Option<gtk::CheckButton> = None;
     for option in &view.options {
@@ -91,17 +97,20 @@ fn draw(state: &State, poll: &Poll) {
         if view.results_visible {
             let bar = gtk::LevelBar::builder().value(option.share as f64).build();
             row.append(&bar);
-            row.append(&gtk::Label::builder().label(format!("{} · {:.0}%", if option.votes == 1 { "1 vote".to_string() } else { format!("{} votes", option.votes) }, option.share * 100.0)).xalign(0.0).css_classes(["dim-label", "caption"]).build());
+            // Translators: under a poll's answer: its votes and its share of them.
+            row.append(&gtk::Label::builder().label(fill(tr_n("{count} vote · {percent}%", "{count} votes · {percent}%", option.votes as u64), &[("count", &option.votes), ("percent", &format!("{:.0}", option.share * 100.0))])).xalign(0.0).css_classes(["dim-label", "caption"]).build());
         }
         checks.push((option.index, check));
         column.append(&row);
     }
     if let Some(voters) = view.voters {
-        column.append(&gtk::Label::builder().label(format!("{voters} voted")).xalign(0.0).css_classes(["dim-label"]).build());
+        // Translators: under a poll's answers: how many people voted.
+        column.append(&gtk::Label::builder().label(fill(tr_n("{count} person voted", "{count} people voted", voters as u64), &[("count", &voters)])).xalign(0.0).css_classes(["dim-label"]).build());
     }
     let buttons = gtk::Box::builder().spacing(8).halign(gtk::Align::End).build();
     if view.can_close {
-        let close = gtk::Button::builder().label("End Poll").css_classes(["destructive-action"]).build();
+        // Translators: a button that closes a poll, so nobody votes any more.
+        let close = gtk::Button::builder().label(tr("End Poll")).css_classes(["destructive-action"]).build();
         close.connect_clicked(glib::clone!(
             #[strong]
             state,
@@ -114,7 +123,8 @@ fn draw(state: &State, poll: &Poll) {
                     move |result| match result {
                         Ok(Some(poll)) => draw(&state, &poll),
                         Ok(None) => load(&state),
-                        Err(error) => refused(&state, &format!("Cannot end the poll: {error}")),
+                        // Translators: {error} is the failure in technical words.
+                        Err(error) => refused(&state, &fill(tr("Cannot end the poll: {error}"), &[("error", &error)])),
                     }
                 ));
             }
@@ -122,7 +132,7 @@ fn draw(state: &State, poll: &Poll) {
         buttons.append(&close);
     }
     if view.can_vote {
-        let vote = gtk::Button::builder().label("Vote").css_classes(["suggested-action"]).build();
+        let vote = gtk::Button::builder().label(tr("Vote")).css_classes(["suggested-action"]).build();
         let poll = poll.clone();
         vote.connect_clicked(glib::clone!(
             #[strong]
@@ -139,7 +149,7 @@ fn draw(state: &State, poll: &Poll) {
                     state,
                     move |result| match result {
                         Ok(poll) => draw(&state, &poll),
-                        Err(error) => refused(&state, &format!("Cannot vote: {error}")),
+                        Err(error) => refused(&state, &fill(tr("Cannot vote: {error}"), &[("error", &error)])),
                     }
                 ));
             }
@@ -152,16 +162,19 @@ fn draw(state: &State, poll: &Poll) {
 /// The dialog that makes a poll: a question, options (more as they are filled), one or many choices, results shown
 /// as votes come or when it ends.
 pub fn create(client: Client, token: String, parent: Option<gtk::Widget>, done: impl Fn() + 'static) {
-    let dialog = adw::Dialog::builder().title("New Poll").content_width(420).build();
+    let dialog = adw::Dialog::builder().title(tr("New Poll")).content_width(420).build();
     let page = adw::PreferencesPage::new();
-    let group = adw::PreferencesGroup::builder().title("Question").build();
-    let question = adw::EntryRow::builder().title("Question").build();
+    // Translators: a new poll's question, and the field it is typed in.
+    let group = adw::PreferencesGroup::builder().title(tr("Question")).build();
+    let question = adw::EntryRow::builder().title(tr("Question")).build();
     group.add(&question);
     page.add(&group);
-    let options_group = adw::PreferencesGroup::builder().title("Options").build();
+    // Translators: the heading over a new poll's answers to choose from.
+    let options_group = adw::PreferencesGroup::builder().title(tr("Options")).build();
     let options: Rc<std::cell::RefCell<Vec<adw::EntryRow>>> = Rc::new(std::cell::RefCell::new(Vec::new()));
     fn add_option(group: &adw::PreferencesGroup, options: &Rc<std::cell::RefCell<Vec<adw::EntryRow>>>) {
-        let row = adw::EntryRow::builder().title(format!("Option {}", options.borrow().len() + 1)).build();
+        // Translators: the field of a new poll's answer: {number} is its place (Option 3).
+        let row = adw::EntryRow::builder().title(fill(tr("Option {number}"), &[("number", &(options.borrow().len() + 1))])).build();
         // Filling the last option adds another.
         row.connect_changed(glib::clone!(
             #[weak]
@@ -182,12 +195,12 @@ pub fn create(client: Client, token: String, parent: Option<gtk::Widget>, done: 
     add_option(&options_group, &options);
     page.add(&options_group);
     let settings = adw::PreferencesGroup::new();
-    let multiple = adw::SwitchRow::builder().title("Allow Several Choices").build();
-    let hidden = adw::SwitchRow::builder().title("Hide Results Until It Ends").build();
+    let multiple = adw::SwitchRow::builder().title(tr("Allow Several Choices")).build();
+    let hidden = adw::SwitchRow::builder().title(tr("Hide Results Until It Ends")).build();
     settings.add(&multiple);
     settings.add(&hidden);
     page.add(&settings);
-    let create = gtk::Button::builder().label("Create Poll").css_classes(["suggested-action", "pill"]).halign(gtk::Align::Center).margin_bottom(18).build();
+    let create = gtk::Button::builder().label(tr("Create Poll")).css_classes(["suggested-action", "pill"]).halign(gtk::Align::Center).margin_bottom(18).build();
     let column = gtk::Box::new(gtk::Orientation::Vertical, 0);
     column.append(&page);
     column.append(&create);

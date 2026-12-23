@@ -1635,8 +1635,56 @@ the app and the helper both sandboxed:
 
 ### Translations
 
-From Verso, when the first texts settle: gettext catalogs in `po/`, one source for Linux and the Mac, every text
-with a comment for translators. English first; the languages follow Verso's list.
+From Verso: gettext catalogs in `po/`, one source for Linux and the Mac, in English and Verso's nine languages
+(Danish, German, French, Spanish, Italian, Dutch, Portuguese, Chinese (Simplified) and Japanese; Verso's
+ARCHITECTURE.md says why these). How a translation is made, and the terms, are in `po/style/README.md` and
+`po/glossary.md`.
+
+- **The catalogs:** `po/<language>.po`, keyed by the English text and made from `po/vox-nubis.pot`, in the domain
+  `vox-nubis`. `po/i18n.py extract` writes the template from the sources and brings every catalog in line with it:
+  Rust's `tr`, `tr_in` and `tr_n`, and `to_translate` (`to_translate_in!` with a context) in a table of texts
+  translated where they show, everywhere in `linux/` and `shared/` but tests; Swift's `tr` in `mac/`; and the desktop
+  entry's `Comment` and `Keywords`. The names that stay as they are (Vox Nubis, Nextcloud, Talk, RNNoise) are left
+  out. A text's comment for translators is a `// Translators:` comment on the lines just above its call, where the
+  English alone does not say what it means or where it shows; `po/i18n.py check` counts the texts without one.
+- **A context tells one English text's meanings apart** (`msgctxt`: Talk the verb and Talk the app, Offline the
+  banner and Offline the status); the key is then the context and the English joined by U+0004, as gettext joins
+  them. Values are `{name}` placeholders, filled in after the lookup by `vox_core::i18n::fill` in one pass, so a
+  translation may move them and a value that holds braces is put in as it is. A count has its language's plural forms
+  (`msgid_plural`; `po/i18n.py`'s `PLURALS`).
+- **`po/i18n.py check`** (in the gate, `ci/release.sh check`, and in CI's gate job) fails when the template is stale,
+  a catalog does not match it, gettext's `msgfmt --check` refuses a catalog, or a translation drops a placeholder, a
+  plural form or its mnemonic, or holds an em-dash; an untranslated text shows in English.
+- **The core marks its texts and looks them up through a hook** (`vox_core::i18n`): a notification's words, a call's
+  announcements, the banners, a conversation's preview line, the people picker's lines, the names of the statuses.
+  The platform installs its lookup once, first thing (`set_translator`); without one, every text is its English. So
+  the core holds no catalog and no gettext, and stays portable, and one marked text serves both apps. What the core
+  says went wrong (`talk_api::Error`, the core's error enums) stays in English technical words, put inside a
+  translated sentence as `{error}`, as Verso's core says it in English for logs; talk-api, which does not depend on
+  the core, marks its reasons why a person was not added with a `to_translate` of its own, and the app looks them up.
+  Logs, the command line's help and the About window's debug information stay English.
+- **Linux** (`vox_linux::i18n`, Verso's reader): reads `vox-nubis.mo` without the C library's gettext, by gettext's
+  rules for the language (`LANGUAGE`, unless the locale is C, then `LC_ALL`, `LC_MESSAGES`, `LANG`; `da_DK` then
+  `da`), and picks a plural's form by the catalog's own `Plural-Forms`. It looks in `../share/locale` beside the
+  program (the tarball's `libexec/vox-nubis` finds its `share/locale`, the Flatpak's `/app/bin` finds
+  `/app/share/locale`), then in a checkout's `target/locale` (`po/i18n.py mo target/locale`, for a run from the tree).
+  `po/i18n.py mo` compiles the catalogs; the tarball's script and the Flatpak's manifest both run it, and
+  `layout-check.py` holds the two to the same files. The Flatpak keeps its catalogs in the app
+  (`separate-locales: false`), as a single-file bundle leaves out the `.Locale` extension they would go to. The desktop
+  entry is written by `po/i18n.py desktop` with its `Comment` and `Keywords` in every language; the metainfo stays
+  English, as Verso's does. GTK's and libadwaita's own texts (a search entry's, the About window's headings) come from
+  their own catalogs on the system or in the GNOME runtime.
+- **Dates on Linux:** a date's order and marks are a text translated with the others, in GLib's strftime codes (`%e %B
+  %Y`, `%A, %e %B %Y`, `%e %B`; Danish `%-d. %B %Y`), formatted by `glib::DateTime`; the names of the months and the
+  days come from the C library's `LC_TIME`, so they follow the system's region setting rather than the texts'
+  language (Verso's `pure-rust-locales` way is not taken yet; ROADMAP.md, "Translations"). Times follow the desktop's
+  24-hour or 12-hour setting.
+- **No language setting:** the app follows the desktop's language, as GNOME has no language per app; `LANGUAGE=da
+  vox-nubis` in a terminal chooses one.
+- **The Mac (later):** the bridge installs a translator that asks Swift's lookup, and the Mac's build writes the
+  tables from the same catalogs (`po/i18n.py apple`: `<language>.lproj/VoxNubis.strings` and `.stringsdict`, for the
+  languages with 95% of their texts translated), which Swift's `tr` reads, as Verso's Mac app does (ROADMAP.md,
+  "Translations").
 
 ### Releases
 

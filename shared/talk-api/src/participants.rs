@@ -214,19 +214,27 @@ impl crate::capabilities::TalkCapabilities {
     }
 }
 
+/// Marks a text the app translates where it shows it (`vox_core::i18n::tr`), for `po/i18n.py`, which finds it here.
+/// This crate holds no translations: the core and the apps do (ARCHITECTURE.md, "Translations").
+pub const fn to_translate(text: &'static str) -> &'static str {
+    text
+}
+
 /// Why someone was not added ([`Client::add_participant`]), in plain words: Talk answers a refusal with a key
-/// (`ban`, `reach-remote`, ...), said here as the person would understand it; any other error as it is.
+/// (`ban`, `reach-remote`, ...), said here as the person would understand it, in English, marked for translation
+/// ([`to_translate`]), which the app looks up as it shows it; any other error as it is.
 pub fn not_added_because(error: &crate::Error) -> String {
     let crate::Error::Status { message: Some(key), .. } = error else { return error.to_string() };
     match key.as_str() {
-        "ban" => "they are banned from this conversation",
-        "cloud-id" => "that is not a user of another server",
-        "federation" => "this server does not invite users of other servers",
-        "outgoing" => "this server does not send invitations to other servers",
-        "trusted-servers" => "their server is not among this server's trusted servers",
-        "reach-remote" => "their server did not take the invitation",
-        "sip" => "this conversation cannot call phone numbers",
-        "room-type" => "this kind of conversation takes no one else",
+        // Translators: why the server did not add a person to a conversation, after "Could not add Bob:".
+        "ban" => to_translate("they are banned from this conversation"),
+        "cloud-id" => to_translate("that is not a user of another server"),
+        "federation" => to_translate("this server does not invite users of other servers"),
+        "outgoing" => to_translate("this server does not send invitations to other servers"),
+        "trusted-servers" => to_translate("their server is not among this server's trusted servers"),
+        "reach-remote" => to_translate("their server did not take the invitation"),
+        "sip" => to_translate("this conversation cannot call phone numbers"),
+        "room-type" => to_translate("this kind of conversation takes no one else"),
         _ => return error.to_string(),
     }
     .into()

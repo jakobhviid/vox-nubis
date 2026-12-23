@@ -17,6 +17,9 @@ sdk: org.gnome.Sdk
 sdk-extensions:
   - org.freedesktop.Sdk.Extension.rust-stable
 command: vox-nubis
+# The translations stay in the app, rather than in a .Locale extension of their own, which a single-file bundle leaves
+# out.
+separate-locales: false
 finish-args:
   - --share=network
   - --share=ipc
@@ -51,7 +54,10 @@ modules:
     build-commands:
       - cargo build --release --offline --locked -p vox-nubis
       - install -Dm755 target/release/vox-nubis /app/bin/vox-nubis
-      - install -Dm644 linux/packaging/dev.hviid.VoxNubis.desktop /app/share/applications/dev.hviid.VoxNubis.desktop
+      # The launcher entry, its description and keywords in every language.
+      - python3 -I po/i18n.py desktop linux/packaging/dev.hviid.VoxNubis.desktop /app/share/applications/dev.hviid.VoxNubis.desktop
+      # The texts in the person's language, in /app/share/locale, where the window looks beside its folder.
+      - python3 -I po/i18n.py mo /app/share/locale
       - install -Dm644 linux/packaging/dev.hviid.VoxNubis.metainfo.xml /app/share/metainfo/dev.hviid.VoxNubis.metainfo.xml
       - desktop-file-validate /app/share/applications/dev.hviid.VoxNubis.desktop
       - appstreamcli validate --no-net /app/share/metainfo/dev.hviid.VoxNubis.metainfo.xml

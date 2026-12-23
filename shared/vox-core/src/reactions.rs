@@ -9,6 +9,7 @@ use std::collections::HashMap;
 use std::hash::{Hash, Hasher};
 use talk_api::chat::Message;
 use talk_api::reactions::{Reactions, Reactor};
+use crate::i18n::{fill, tr, tr_n};
 
 /// The most names a line gives before "and N others".
 pub const MOST_NAMES: usize = 10;
@@ -52,19 +53,23 @@ pub fn names(reactors: &[Reactor], own_user: &str) -> String {
     let mut shown: Vec<String> = ordered
         .iter()
         .take(MOST_NAMES)
-        .map(|reactor| if is_own(reactor, own_user) { "You".to_string() } else { display_name(reactor) })
+        // Translators: oneself, among the names of who reacted to a message with an emoji ("You, Bob and Carol").
+        .map(|reactor| if is_own(reactor, own_user) { tr("You").to_string() } else { display_name(reactor) })
         .collect();
     let others = ordered.len().saturating_sub(MOST_NAMES);
     if others > 0 {
-        let rest = if others == 1 { "1 other".to_string() } else { format!("{others} others") };
-        return format!("{} and {rest}", shown.join(", "));
+        // Translators: who reacted to a message with an emoji, when there are more than a few: "Bob, Carol and 4
+        // others". {names} is the first names, apart by commas.
+        return fill(tr_n("{names} and {count} other", "{names} and {count} others", others as u64), &[("names", &shown.join(", ")), ("count", &others)]);
     }
     match shown.len() {
         0 => String::new(),
         1 => shown.remove(0),
         _ => {
             let last = shown.pop().expect("two or more");
-            format!("{} and {last}", shown.join(", "))
+            // Translators: who reacted to a message with an emoji: "You, Bob and Carol". {names} is the first names,
+            // apart by commas, and {last} the last.
+            fill(tr("{names} and {last}"), &[("names", &shown.join(", ")), ("last", &last)])
         }
     }
 }
@@ -76,7 +81,8 @@ fn is_own(reactor: &Reactor, own_user: &str) -> bool {
 /// The reactor's name; a guest without one is "Guest", as the timeline names them.
 fn display_name(reactor: &Reactor) -> String {
     match reactor.actor_display_name.trim() {
-        "" if reactor.actor_type == "guests" || reactor.actor_type == "emails" => "Guest".to_string(),
+        // Translators: a guest's name where a guest left none.
+        "" if reactor.actor_type == "guests" || reactor.actor_type == "emails" => tr("Guest").to_string(),
         "" => reactor.actor_id.clone(),
         name => name.to_string(),
     }

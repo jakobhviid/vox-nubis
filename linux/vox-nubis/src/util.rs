@@ -1,6 +1,7 @@
 //! Small helpers the pages share: textures from bytes, times as people read them, file sizes.
 
 use gtk::{gdk, glib};
+use vox_core::i18n::{fill, tr};
 
 /// A texture from image bytes (PNG, JPEG, SVG as GdkPixbuf reads them). Talk's emoji pictures are drawn here
 /// (`vox_core::pictures::EmojiAvatar`): librsvg draws their text as outlines, which loses a colour emoji.
@@ -56,8 +57,12 @@ pub fn clock(timestamp: i64) -> String {
 /// A date with its time of day: "24 December 2026, 14:00".
 pub fn date_and_time(timestamp: i64) -> String {
     let Ok(time) = glib::DateTime::from_unix_local(timestamp) else { return String::new() };
-    let date = time.format("%e %B %Y").map(|text| text.trim().to_string()).unwrap_or_default();
-    format!("{date}, {}", clock_of(&time))
+    // Translators: a date, as GLib formats one with strftime's codes: %e the day of the month, %B the month's name,
+    // %Y the year. Keep the codes; reorder them and add the language's own marks (Danish: %-d. %B %Y). The month's
+    // name comes from the system.
+    let date = time.format(tr("%e %B %Y")).map(|text| text.trim().to_string()).unwrap_or_default();
+    // Translators: a date with its time of day: "24 December 2026, 14:00".
+    fill(tr("{date}, {clock}"), &[("date", &date), ("clock", &clock_of(&time))])
 }
 
 /// When someone is back, from the time their status message clears: "Back at 14:00" today, "Back tomorrow at 9:00",
@@ -65,15 +70,22 @@ pub fn date_and_time(timestamp: i64) -> String {
 pub fn back_at(timestamp: i64) -> String {
     let (Ok(time), Ok(now)) = (glib::DateTime::from_unix_local(timestamp), glib::DateTime::now_local()) else { return String::new() };
     if time.ymd() == now.ymd() {
-        return format!("Back at {}", clock_of(&time));
+        // Translators: when someone is back, under their status: {clock} is a time of day today (14:00).
+        return fill(tr("Back at {clock}"), &[("clock", &clock_of(&time))]);
     }
     if now.add_days(1).is_ok_and(|tomorrow| tomorrow.ymd() == time.ymd()) {
-        return format!("Back tomorrow at {}", clock_of(&time));
+        return fill(tr("Back tomorrow at {clock}"), &[("clock", &clock_of(&time))]);
     }
     if time.difference(&now).as_seconds() < 6 * 24 * 3600 {
-        return format!("Back on {} at {}", time.format("%A").map(|text| text.to_string()).unwrap_or_default(), clock_of(&time));
+        // Translators: when someone is back, under their status: {weekday} is a day of this week, its name from the
+        // system (Tuesday).
+        return fill(tr("Back on {weekday} at {clock}"), &[("weekday", &time.format("%A").map(|text| text.to_string()).unwrap_or_default()), ("clock", &clock_of(&time))]);
     }
-    format!("Back on {}", time.format("%e %B").map(|text| text.trim().to_string()).unwrap_or_default())
+    // Translators: a day and month, as GLib formats them with strftime's codes: %e the day of the month, %B the month's
+    // name, from the system. Keep the codes; reorder them and add the language's own marks (Danish: %-d. %B).
+    let date = time.format(tr("%e %B")).map(|text| text.trim().to_string()).unwrap_or_default();
+    // Translators: when someone is back, under their status: {date} is a day and month (24 December).
+    fill(tr("Back on {date}"), &[("date", &date)])
 }
 
 fn clock_of(time: &glib::DateTime) -> String {
@@ -297,14 +309,18 @@ pub fn day(timestamp: i64) -> String {
     let Ok(time) = glib::DateTime::from_unix_local(timestamp) else { return String::new() };
     let Ok(now) = glib::DateTime::now_local() else { return String::new() };
     if time.ymd() == now.ymd() {
-        return "Today".into();
+        // Translators: a day's heading in a conversation's messages.
+        return tr("Today").into();
     }
     if let Ok(yesterday) = now.add_days(-1) {
         if time.ymd() == yesterday.ymd() {
-            return "Yesterday".into();
+            return tr("Yesterday").into();
         }
     }
-    time.format("%A, %e %B %Y").map(|text| text.trim().to_string()).unwrap_or_default()
+    // Translators: a day's heading in a conversation's messages, as GLib formats one with strftime's codes: %A the
+    // day of the week, %e the day of the month, %B the month's name, %Y the year. Keep the codes; reorder them and
+    // add the language's own marks (Danish: %A den %-d. %B %Y).
+    time.format(tr("%A, %e %B %Y")).map(|text| text.trim().to_string()).unwrap_or_default()
 }
 
 pub fn day_key(timestamp: i64) -> (i32, i32, i32) {

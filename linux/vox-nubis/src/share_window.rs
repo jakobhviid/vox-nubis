@@ -6,6 +6,7 @@ use adw::prelude::*;
 use gtk::{gdk, glib};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
+use vox_core::i18n::tr;
 
 /// The zoom's steps, as a share of the screen's own pixels.
 const STEPS: [f64; 8] = [0.25, 0.5, 0.75, 1.0, 1.5, 2.0, 3.0, 4.0];
@@ -33,9 +34,11 @@ impl ShareWindow {
         }
         let picture = gtk::Picture::builder().content_fit(gtk::ContentFit::Contain).can_shrink(true).hexpand(true).vexpand(true).build();
         let scroller = gtk::ScrolledWindow::builder().child(&picture).hexpand(true).vexpand(true).kinetic_scrolling(false).css_classes(["call-share-view"]).build();
-        let zoom_out = gtk::Button::builder().icon_name("zoom-out-symbolic").tooltip_text("Zoom Out (Ctrl+−)").build();
-        let zoom_in = gtk::Button::builder().icon_name("zoom-in-symbolic").tooltip_text("Zoom In (Ctrl++)").build();
-        let zoom_label = gtk::Button::builder().label("Fit").tooltip_text("Fit to Window (Ctrl+0)").css_classes(["flat", "numeric"]).width_request(64).build();
+        // Translators: tooltips of the buttons that zoom a shared screen in its own window, with their keys.
+        let zoom_out = gtk::Button::builder().icon_name("zoom-out-symbolic").tooltip_text(tr("Zoom Out (Ctrl+−)")).build();
+        let zoom_in = gtk::Button::builder().icon_name("zoom-in-symbolic").tooltip_text(tr("Zoom In (Ctrl++)")).build();
+        // Translators: a button that fits a shared screen to its window; it shows the zoom's percentage otherwise.
+        let zoom_label = gtk::Button::builder().label(tr("Fit")).tooltip_text(tr("Fit to Window (Ctrl+0)")).css_classes(["flat", "numeric"]).width_request(64).build();
         let zoom = gtk::Box::builder().css_classes(["linked"]).build();
         zoom.append(&zoom_out);
         zoom.append(&zoom_label);
@@ -298,7 +301,7 @@ impl ShareWindow {
                 self.picture.set_content_fit(gtk::ContentFit::Contain);
                 self.picture.set_size_request(-1, -1);
                 self.picture.set_cursor(None);
-                self.zoom_label.set_label("Fit");
+                self.zoom_label.set_label(tr("Fit"));
             }
         }
     }

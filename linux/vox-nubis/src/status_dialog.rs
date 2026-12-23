@@ -8,16 +8,19 @@ use gtk::glib;
 use std::cell::RefCell;
 use std::rc::Rc;
 use vox_core::talk_api::user_status::{ClearAt, PredefinedStatus};
+use vox_core::i18n::{fill, tr};
 
 /// When a message clears, as offered: its label and rule (`None` for never).
 fn clear_choices() -> Vec<(&'static str, Option<ClearAt>)> {
     vec![
-        ("Don't Clear", None),
-        ("30 Minutes", Some(ClearAt::Period { time: 30 * 60 })),
-        ("1 Hour", Some(ClearAt::Period { time: 60 * 60 })),
-        ("4 Hours", Some(ClearAt::Period { time: 4 * 60 * 60 })),
-        ("Today", Some(ClearAt::EndOf { time: "day".into() })),
-        ("This Week", Some(ClearAt::EndOf { time: "week".into() })),
+        // Translators: when one's status message clears by itself: never, after a while, or at the end of the day or
+        // week.
+        (tr("Don't Clear"), None),
+        (tr("30 Minutes"), Some(ClearAt::Period { time: 30 * 60 })),
+        (tr("1 Hour"), Some(ClearAt::Period { time: 60 * 60 })),
+        (tr("4 Hours"), Some(ClearAt::Period { time: 4 * 60 * 60 })),
+        (tr("Today"), Some(ClearAt::EndOf { time: "day".into() })),
+        (tr("This Week"), Some(ClearAt::EndOf { time: "week".into() })),
     ]
 }
 
@@ -28,8 +31,9 @@ fn utc_offset() -> i64 {
 
 pub fn show(window: &Rc<Window>, current_icon: Option<String>, current_message: Option<String>) {
     let Some(session) = window.session() else { return };
-    let dialog = adw::Dialog::builder().title("Status Message").content_width(420).content_height(560).build();
-    let emoji = gtk::MenuButton::builder().label(current_icon.as_deref().unwrap_or("💬")).valign(gtk::Align::Center).css_classes(["flat"]).tooltip_text("Choose an Emoji").build();
+    // Translators: the dialog that sets one's status message (an emoji and a few words others see).
+    let dialog = adw::Dialog::builder().title(tr("Status Message")).content_width(420).content_height(560).build();
+    let emoji = gtk::MenuButton::builder().label(current_icon.as_deref().unwrap_or("💬")).valign(gtk::Align::Center).css_classes(["flat"]).tooltip_text(tr("Choose an Emoji")).build();
     let chooser = gtk::EmojiChooser::new();
     emoji.set_popover(Some(&chooser));
     chooser.connect_emoji_picked(glib::clone!(
@@ -37,23 +41,25 @@ pub fn show(window: &Rc<Window>, current_icon: Option<String>, current_message: 
         emoji,
         move |_, picked| emoji.set_label(picked)
     ));
-    let message = adw::EntryRow::builder().title("What's your status?").text(current_message.as_deref().unwrap_or("")).build();
+    let message = adw::EntryRow::builder().title(tr("What's your status?")).text(current_message.as_deref().unwrap_or("")).build();
     message.add_prefix(&emoji);
-    let clear = adw::ComboRow::builder().title("Clear After").model(&gtk::StringList::new(&clear_choices().iter().map(|(label, _)| *label).collect::<Vec<_>>())).build();
+    let clear = adw::ComboRow::builder().title(tr("Clear After")).model(&gtk::StringList::new(&clear_choices().iter().map(|(label, _)| *label).collect::<Vec<_>>())).build();
     let own = adw::PreferencesGroup::new();
     own.add(&message);
     own.add(&clear);
-    let predefined_group = adw::PreferencesGroup::builder().title("Suggestions").build();
+    // Translators: the heading over the status messages the server suggests (In a meeting, Commuting).
+    let predefined_group = adw::PreferencesGroup::builder().title(tr("Suggestions")).build();
     // A predefined message picked, until the text is changed by hand.
     let picked: Rc<RefCell<Option<PredefinedStatus>>> = Rc::new(RefCell::new(None));
     let page = adw::PreferencesPage::new();
     page.add(&own);
     page.add(&predefined_group);
 
-    let set = gtk::Button::builder().label("Set").css_classes(["suggested-action"]).build();
-    let remove = gtk::Button::builder().label("Clear Message").build();
+    // Translators: the button that sets the status message.
+    let set = gtk::Button::builder().label(tr("Set")).css_classes(["suggested-action"]).build();
+    let remove = gtk::Button::builder().label(tr("Clear Message")).build();
     let header = adw::HeaderBar::builder().show_end_title_buttons(false).show_start_title_buttons(false).build();
-    let cancel = gtk::Button::builder().label("Cancel").build();
+    let cancel = gtk::Button::builder().label(tr("Cancel")).build();
     header.pack_start(&cancel);
     header.pack_end(&set);
     let bottom = gtk::Box::builder().halign(gtk::Align::Center).margin_top(6).margin_bottom(12).build();
@@ -114,7 +120,7 @@ pub fn show(window: &Rc<Window>, current_icon: Option<String>, current_message: 
                     window,
                     move |result| match result {
                         Ok(()) => window.refresh_own_status(),
-                        Err(error) => window.toast(&format!("Cannot set the status message: {error}")),
+                        Err(error) => window.toast(&fill(tr("Cannot set the status message: {error}"), &[("error", &error)])),
                     }
                 ),
             );
@@ -135,7 +141,7 @@ pub fn show(window: &Rc<Window>, current_icon: Option<String>, current_message: 
                 window,
                 move |result| match result {
                     Ok(()) => window.refresh_own_status(),
-                    Err(error) => window.toast(&format!("Cannot clear the status message: {error}")),
+                    Err(error) => window.toast(&fill(tr("Cannot clear the status message: {error}"), &[("error", &error)])),
                 }
             ));
             dialog.close();

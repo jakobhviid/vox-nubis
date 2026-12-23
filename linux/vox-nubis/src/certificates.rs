@@ -9,6 +9,7 @@ use std::cell::RefCell;
 use std::collections::HashSet;
 use std::rc::Rc;
 use vox_core::talk_api::{Client, PresentedCertificate};
+use vox_core::i18n::{fill, tr};
 
 thread_local! {
     /// The certificates being asked about, by host and fingerprint: each is asked about once at a time.
@@ -57,14 +58,20 @@ fn ask_about(
 fn dialog(certificate: &PresentedCertificate, used_for: Option<&str>) -> adw::AlertDialog {
     let host = &certificate.host;
     let (heading, first) = match &certificate.trusted_before {
-        Some(_) => ("Certificate Changed", format!("The certificate of {host} is not the one you trusted for it before.")),
+        // Translators: the dialog when a server's TLS certificate differs from the one trusted before. {host} is the
+        // server's name (cloud.example.org).
+        Some(_) => (tr("Certificate Changed"), fill(tr("The certificate of {host} is not the one you trusted for it before."), &[("host", host)])),
         None => match &certificate.problem {
-            Some(problem) => ("Untrusted Certificate", format!("This system does not trust the certificate of {host}: {problem}.")),
-            None => ("Untrusted Certificate", format!("The certificate of {host} is not trusted.")),
+            // Translators: the dialog when the system does not trust a server's TLS certificate. {host} is the
+            // server's name, {problem} the reason in technical words.
+            Some(problem) => (tr("Untrusted Certificate"), fill(tr("This system does not trust the certificate of {host}: {problem}."), &[("host", host), ("problem", problem)])),
+            None => (tr("Untrusted Certificate"), fill(tr("The certificate of {host} is not trusted."), &[("host", host)])),
         },
     };
+    // Translators: the second paragraph of the dialog about a server's untrusted certificate.
     let body = format!(
-        "{first}\n\nTrust it only if its fingerprint below matches the one your server's administrator gave you. If it does not, someone may be between you and the server."
+        "{first}\n\n{}",
+        tr("Trust it only if its fingerprint below matches the one your server's administrator gave you. If it does not, someone may be between you and the server.")
     );
     let dialog = adw::AlertDialog::new(Some(heading), Some(&body));
 
@@ -74,24 +81,31 @@ fn dialog(certificate: &PresentedCertificate, used_for: Option<&str>) -> adw::Al
         list.append(&row);
         row
     };
-    property("Server", host);
+    // Translators: the rows of the dialog about a server's TLS certificate: the server, what it is used for, who the
+    // certificate names (Subject) and who signed it (Issuer), its dates, the names it was made for, and its
+    // fingerprint.
+    property(tr("Server"), host);
     if let Some(used_for) = used_for {
-        property("Used For", used_for);
+        property(tr("Used For"), used_for);
     }
-    property("Subject", &certificate.subject);
-    property("Issuer", if certificate.is_self_signed() { "The certificate itself (self-signed)" } else { &certificate.issuer });
-    property("Valid", &format!("From {} until {}", date(certificate.not_before), date(certificate.not_after)));
+    property(tr("Subject"), &certificate.subject);
+    property(tr("Issuer"), if certificate.is_self_signed() { tr("The certificate itself (self-signed)") } else { &certificate.issuer });
+    // Translators: the dates a certificate is valid between. {start} and {end} are dates (5 March 2026).
+    property(tr("Valid"), &fill(tr("From {start} until {end}"), &[("start", &date(certificate.not_before)), ("end", &date(certificate.not_after))]));
     if !certificate.is_for_host() {
-        let names = if certificate.names.is_empty() { "no names".to_string() } else { certificate.names.join(", ") };
-        property("Made For", &format!("{names}, not {host}"));
+        // Translators: the names a certificate was made for, where it names none.
+        let names = if certificate.names.is_empty() { tr("no names").to_string() } else { certificate.names.join(", ") };
+        // Translators: the names a certificate was made for, which do not include the server's: {names} are those
+        // names, {host} the server's.
+        property(tr("Made For"), &fill(tr("{names}, not {host}"), &[("names", &names), ("host", host)]));
     }
     if certificate.is_out_of_date(vox_core::now_seconds()) {
-        property("Warning", "It is not valid today");
+        property(tr("Warning"), tr("It is not valid today"));
     }
-    property("Fingerprint (SHA-256)", &two_lines(&certificate.fingerprint())).add_css_class("monospace");
+    property(tr("Fingerprint (SHA-256)"), &two_lines(&certificate.fingerprint())).add_css_class("monospace");
     dialog.set_extra_child(Some(&list));
 
-    dialog.add_responses(&[("cancel", "Cancel"), ("trust", "Trust This Certificate")]);
+    dialog.add_responses(&[("cancel", tr("Cancel")), ("trust", tr("Trust This Certificate"))]);
     dialog.set_default_response(Some("cancel"));
     dialog.set_close_response("cancel");
     dialog
@@ -104,7 +118,7 @@ fn two_lines(fingerprint: &str) -> String {
 }
 
 fn date(seconds: i64) -> String {
-    glib::DateTime::from_unix_local(seconds).ok().and_then(|date| date.format("%-d %B %Y").ok()).map(|text| text.to_string()).unwrap_or_else(|| "an unknown date".into())
+    glib::DateTime::from_unix_local(seconds).ok().and_then(|date| date.format(tr("%e %B %Y")).ok()).map(|text| text.trim().to_string()).unwrap_or_else(|| tr("an unknown date").into())
 }
 
 /// A request of the signed-in account was refused for the server's certificate: it changed, or the system stopped
@@ -129,8 +143,11 @@ fn refused(window: &Rc<Window>, certificate: &PresentedCertificate, used_for: Op
     let Some(session) = window.session() else { return };
     let trusted = certificate.to_trusted();
     let declined = match used_for {
-        None => format!("Not connected: the certificate of {} is not trusted", certificate.host),
-        Some(_) => format!("{} is not used: its certificate is not trusted", certificate.host),
+        // Translators: a toast after one did not trust a server's certificate. {host} is the server's name.
+        None => fill(tr("Not connected: the certificate of {host} is not trusted"), &[("host", &certificate.host)]),
+        // Translators: a toast after one did not trust the certificate of a server the account uses beside its own
+        // (for updates or calls). {host} is its name.
+        Some(_) => fill(tr("{host} is not used: its certificate is not trusted"), &[("host", &certificate.host)]),
     };
     ask_about(
         window,
@@ -154,7 +171,7 @@ fn keep(window: &Window, client: &Client) {
     let Some(mut account) = window.store.account() else { return };
     account.trusted_certificates = client.trust().certificates();
     if let Err(error) = window.store.save_account(&account) {
-        window.toast(&format!("The trusted certificates could not be kept: {error}"));
+        window.toast(&fill(tr("The trusted certificates could not be kept: {error}"), &[("error", &error)]));
     }
 }
 
@@ -166,14 +183,16 @@ pub fn preferences_group(window: &Rc<Window>) -> Option<adw::PreferencesGroup> {
         return None;
     }
     let group = adw::PreferencesGroup::builder()
-        .title("Trusted Certificates")
-        .description("Certificates this system does not trust, trusted after checking their fingerprint. Once one is removed, Vox Nubis asks again the next time it connects.")
+        // Translators: a group in Preferences listing the servers' certificates one trusted by hand.
+        .title(tr("Trusted Certificates"))
+        .description(tr("Certificates this system does not trust, trusted after checking their fingerprint. Once one is removed, Vox Nubis asks again the next time it connects."))
         .build();
     for certificate in certificates {
         let fingerprint = vox_core::talk_api::tls::grouped_fingerprint(&certificate.sha256);
-        let subtitle = format!("{}\nUntil {}\n{}", certificate.subject, date(certificate.not_after), two_lines(&fingerprint));
+        // Translators: under a trusted certificate in Preferences: the date it expires.
+        let subtitle = format!("{}\n{}\n{}", certificate.subject, fill(tr("Until {date}"), &[("date", &date(certificate.not_after))]), two_lines(&fingerprint));
         let row = adw::ActionRow::builder().title(&certificate.host).subtitle(&subtitle).use_markup(false).subtitle_selectable(true).build();
-        let remove = gtk::Button::builder().icon_name("user-trash-symbolic").tooltip_text("Remove").valign(gtk::Align::Center).css_classes(["flat"]).build();
+        let remove = gtk::Button::builder().icon_name("user-trash-symbolic").tooltip_text(tr("Remove")).valign(gtk::Align::Center).css_classes(["flat"]).build();
         let client = session.client.clone();
         let host = certificate.host.clone();
         remove.connect_clicked(glib::clone!(

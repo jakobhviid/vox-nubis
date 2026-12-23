@@ -11,6 +11,7 @@ use gtk::glib;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use vox_core::talk_api::conversations::Conversation;
+use vox_core::i18n::tr;
 
 thread_local! {
     /// The dialog showing, and its call's conversation: one at a time.
@@ -43,7 +44,8 @@ pub fn show(window: &Rc<Window>, conversation: &Conversation, parent: &gtk::Wind
         return;
     }
     let announcement = vox_core::calls::announce(conversation);
-    let dialog = adw::Dialog::builder().title("Incoming Call").content_width(420).build();
+    // Translators: the title of the dialog that rings for a call.
+    let dialog = adw::Dialog::builder().title(tr("Incoming Call")).content_width(420).build();
     let name = announcement.caller.as_ref().map(|(_, name)| name.clone()).unwrap_or_else(|| conversation.display_name.clone());
     let avatar = adw::Avatar::new(96, Some(&name), true);
     match announcement.caller.as_ref().and_then(|(user, _)| user.clone()).filter(|_| announcement.conversation.is_some()) {

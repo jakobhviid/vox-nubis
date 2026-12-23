@@ -10,10 +10,12 @@ matrix's in `lab/packaging/` among them), Flatpak build scripts and manifest (`l
 release tarball's scripts (`linux/packaging/`: `vox-nubis-tarball.sh`, `vox-nubis-launcher.sh`, `layout-check.py`,
 `third-party-licenses.py`), the app icon's choice in the launcher entry (`linux/vox-linux/src/app_icon.rs`), the
 Preferences window's sidebar of pages (`linux/vox-nubis/src/preferences.rs`), the top bar icon
-(`linux/vox-linux/src/tray.rs`), and the Mac's build (the bridge's setup in `shared/vox-bridge/`, `mac/build-rust.sh`,
-`mac/project.yml`, `mac/dev-app.sh`, `mac/check.py`, `ci/mac.sh`, `lab/mac-vm/`, and the `mac-dev` and `mac-test-vm`
-skills) are adapted from [Verso](https://github.com/jakobhviid/verso), by the same author, under the MIT license (the
-same as this project's, [LICENSE](LICENSE)).
+(`linux/vox-linux/src/tray.rs`), the translations' tool, catalog reader and guides (`po/i18n.py`,
+`linux/vox-linux/src/i18n.rs`, `po/glossary.md`, `po/style/`), and the Mac's build (the bridge's setup in
+`shared/vox-bridge/`, `mac/build-rust.sh`, `mac/project.yml`, `mac/dev-app.sh`, `mac/check.py`, `ci/mac.sh`,
+`lab/mac-vm/`, and the `mac-dev` and `mac-test-vm` skills) are adapted from
+[Verso](https://github.com/jakobhviid/verso), by the same author, under the MIT license (the same as this project's,
+[LICENSE](LICENSE)).
 
 ## Immich Mount
 

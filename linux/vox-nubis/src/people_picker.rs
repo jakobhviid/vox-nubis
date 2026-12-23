@@ -19,6 +19,7 @@ use vox_core::people::{Person, Picker, Plan};
 use vox_core::talk_api::capabilities::TalkCapabilities;
 use vox_core::talk_api::participants::ParticipantSource;
 use vox_core::talk_api::Client;
+use vox_core::i18n::{fill, tr};
 
 /// How many answers to ask for.
 const LIMIT: u32 = 20;
@@ -74,20 +75,25 @@ const PLACEHOLDER_FITS: usize = 47;
 fn placeholder(sources: &[ParticipantSource]) -> String {
     let said = |short: bool| {
         let words: Vec<&str> = [
-            (ParticipantSource::Users, "people", "people"),
-            (ParticipantSource::Groups, "groups", "groups"),
-            (ParticipantSource::Teams, "teams", "teams"),
-            (ParticipantSource::Emails, "email addresses", "emails"),
-            (ParticipantSource::Phones, "phone numbers", "phones"),
+            // Translators: the kinds of participants the people picker searches, put in its placeholder (Search
+            // people, groups or teams). The second of each pair is a short form, used where the whole does not fit.
+            (ParticipantSource::Users, tr("people"), tr("people")),
+            (ParticipantSource::Groups, tr("groups"), tr("groups")),
+            (ParticipantSource::Teams, tr("teams"), tr("teams")),
+            (ParticipantSource::Emails, tr("email addresses"), tr("emails")),
+            (ParticipantSource::Phones, tr("phone numbers"), tr("phones")),
         ]
         .into_iter()
         .filter(|(source, _, _)| sources.contains(source))
         .map(|(_, long, brief)| if short { brief } else { long })
         .collect();
         match words.split_last() {
-            Some((last, [])) => format!("Search {last}"),
-            Some((last, rest)) => format!("Search {} or {last}", rest.join(", ")),
-            None => "Search".into(),
+            // Translators: the people picker's placeholder: {kinds} is one of the kinds above (Search people).
+            Some((last, [])) => fill(tr("Search {kinds}"), &[("kinds", last)]),
+            // Translators: the people picker's placeholder: {kinds} is kinds of participants apart by commas, {last}
+            // the last kind (Search people, groups or teams).
+            Some((last, rest)) => fill(tr("Search {kinds} or {last}"), &[("kinds", &rest.join(", ")), ("last", last)]),
+            None => tr("Search").into(),
         }
     };
     let long = said(false);
@@ -128,7 +134,8 @@ impl PeoplePicker {
             entry: gtk::SearchEntry::builder().placeholder_text(&placeholder).search_delay(DELAY_MS).hexpand(true).build(),
             chips: adw::WrapBox::builder().child_spacing(6).line_spacing(6).visible(false).build(),
             extra: gtk::Box::builder().orientation(gtk::Orientation::Vertical).visible(false).build(),
-            heading: gtk::Label::builder().label("People").xalign(0.0).css_classes(["heading"]).visible(false).build(),
+            // Translators: the heading over the people found in the people picker.
+            heading: gtk::Label::builder().label(tr("People")).xalign(0.0).css_classes(["heading"]).visible(false).build(),
             results: gtk::ListBox::builder().css_classes(["boxed-list"]).selection_mode(gtk::SelectionMode::None).valign(gtk::Align::Start).visible(false).build(),
             status: gtk::Label::builder().wrap(true).css_classes(["dim-label"]).margin_top(12).visible(false).build(),
             client,
@@ -145,7 +152,7 @@ impl PeoplePicker {
     }
 
     fn build(self: &Rc<Self>) {
-        self.entry.update_property(&[gtk::accessible::Property::Label("Search people")]);
+        self.entry.update_property(&[gtk::accessible::Property::Label(tr("Search people"))]);
         self.root.append(&self.entry);
         self.root.append(&self.chips);
         let below = gtk::Box::new(gtk::Orientation::Vertical, 12);
@@ -297,7 +304,8 @@ impl PeoplePicker {
                 Err(error) => {
                     // Only the newest search's failure is worth showing.
                     if this.state.borrow().is_current(search.number) {
-                        this.status.set_label(&format!("Cannot search: {error}"));
+                        // Translators: {error} is the failure in technical words.
+                        this.status.set_label(&fill(tr("Cannot search: {error}"), &[("error", &error)]));
                         this.status.set_visible(true);
                     }
                 }
@@ -353,7 +361,8 @@ impl PeoplePicker {
         self.extra.set_visible(has_extra && !typed && state.selected().is_empty());
         let nobody = typed && results.is_empty();
         if nobody {
-            self.status.set_label(&format!("No one found for “{}”", self.entry.text().trim()));
+            // Translators: {term} is what was typed in the people picker.
+            self.status.set_label(&fill(tr("No one found for “{term}”"), &[("term", &self.entry.text().trim())]));
         }
         self.status.set_visible(nobody);
     }
@@ -388,7 +397,8 @@ impl PeoplePicker {
         content.append(&gtk::Label::builder().label(&person.name).ellipsize(gtk::pango::EllipsizeMode::End).max_width_chars(24).build());
         let remove = gtk::Button::builder()
             .icon_name("window-close-symbolic")
-            .tooltip_text(format!("Remove {}", person.name))
+            // Translators: the tooltip of the button that takes a chosen person out of the people picker's choice.
+            .tooltip_text(fill(tr("Remove {name}"), &[("name", &person.name)]))
             .valign(gtk::Align::Center)
             .css_classes(["flat", "circular"])
             .margin_end(2)

@@ -18,6 +18,7 @@ use std::time::Duration;
 use vox_core::call_basics::{self, JoinChoices};
 use vox_linux::media::DeviceKind;
 use vox_linux::store::Store;
+use vox_core::i18n::tr;
 
 /// The preview's size: 16:9, as the camera is asked for.
 const PREVIEW_WIDTH: i32 = 352;
@@ -54,7 +55,8 @@ impl Prejoin {
         let settings = store.settings();
         let chosen = |name: &str| (!name.is_empty()).then(|| name.to_string());
         let initial = JoinChoices::new(video, chosen(&settings.microphone), chosen(&settings.speakers), chosen(&settings.camera));
-        let dialog = adw::Dialog::builder().title("Join Call").content_width(440).build();
+        // Translators: the title of the sheet before joining a call, with the microphone, speakers and camera.
+        let dialog = adw::Dialog::builder().title(tr("Join Call")).content_width(440).build();
         let this = Rc::new(Prejoin {
             dialog: dialog.clone(),
             running: Arc::new(AtomicBool::new(true)),
@@ -65,7 +67,8 @@ impl Prejoin {
             camera_changes: Arc::new(AtomicU64::new(0)),
             speakers: RefCell::new(initial.speakers.clone()),
             // A click on them keeps the focus on Join, so Enter still joins after them.
-            muted: gtk::ToggleButton::builder().icon_name("audio-input-microphone-symbolic").tooltip_text("Mute").focus_on_click(false).css_classes(["circular", "osd"]).build(),
+            // Translators: the tooltip of the microphone's button: Mute turns the microphone off, Unmute on.
+            muted: gtk::ToggleButton::builder().icon_name("audio-input-microphone-symbolic").tooltip_text(tr("Mute")).focus_on_click(false).css_classes(["circular", "osd"]).build(),
             camera_button: gtk::ToggleButton::builder().active(initial.camera).focus_on_click(false).css_classes(["circular", "osd"]).build(),
             decided: Cell::new(false),
         });
@@ -93,7 +96,7 @@ impl Prejoin {
         this.muted.connect_toggled(|button| {
             let muted = button.is_active();
             button.set_icon_name(if muted { "microphone-disabled-symbolic" } else { "audio-input-microphone-symbolic" });
-            button.set_tooltip_text(Some(if muted { "Unmute" } else { "Mute" }));
+            button.set_tooltip_text(Some(if muted { tr("Unmute") } else { tr("Mute") }));
         });
         this.camera_button.connect_toggled(glib::clone!(
             #[weak(rename_to = this)]
@@ -109,7 +112,8 @@ impl Prejoin {
         ));
 
         // The microphone's level, under the preview.
-        let level = gtk::LevelBar::builder().min_value(0.0).max_value(1.0).hexpand(true).valign(gtk::Align::Center).tooltip_text("Microphone Level").build();
+        // Translators: the tooltip of the bar that shows how loud the microphone hears.
+        let level = gtk::LevelBar::builder().min_value(0.0).max_value(1.0).hexpand(true).valign(gtk::Align::Center).tooltip_text(tr("Microphone Level")).build();
         // The bar's own colours mark a "low" and a "high" share; a level is one colour, the accent's.
         for offset in ["low", "high", "full"] {
             level.remove_offset_value(Some(offset));
@@ -120,9 +124,9 @@ impl Prejoin {
 
         // The devices, as Preferences and the call's menus have them; filled once they are read.
         let devices = adw::PreferencesGroup::new();
-        let microphone_row = adw::ComboRow::builder().title("Microphone").build();
-        let speakers_row = adw::ComboRow::builder().title("Speakers").build();
-        let camera_row = adw::ComboRow::builder().title("Camera").build();
+        let microphone_row = adw::ComboRow::builder().title(tr("Microphone")).build();
+        let speakers_row = adw::ComboRow::builder().title(tr("Speakers")).build();
+        let camera_row = adw::ComboRow::builder().title(tr("Camera")).build();
         for row in [&microphone_row, &speakers_row, &camera_row] {
             devices.add(row);
         }
@@ -136,10 +140,10 @@ impl Prejoin {
         content.append(&level_row);
         content.append(&devices);
         if consent {
-            content.append(&gtk::Label::builder().label(call_basics::RECORDING_LINE).wrap(true).justify(gtk::Justification::Center).build());
+            content.append(&gtk::Label::builder().label(tr(call_basics::RECORDING_LINE)).wrap(true).justify(gtk::Justification::Center).build());
         }
         content.append(&join);
-        let header = adw::HeaderBar::builder().title_widget(&adw::WindowTitle::new("Join Call", conversation)).build();
+        let header = adw::HeaderBar::builder().title_widget(&adw::WindowTitle::new(tr("Join Call"), conversation)).build();
         let view = adw::ToolbarView::new();
         view.add_top_bar(&header);
         view.set_content(Some(&gtk::ScrolledWindow::builder().child(&content).hscrollbar_policy(gtk::PolicyType::Never).propagate_natural_height(true).build()));
@@ -207,7 +211,7 @@ impl Prejoin {
     fn show_camera_state(&self, picture: &gtk::Picture, avatar: &adw::Avatar) {
         let on = self.camera_button.is_active();
         self.camera_button.set_icon_name(if on { "camera-video-symbolic" } else { "camera-disabled-symbolic" });
-        self.camera_button.set_tooltip_text(Some(if on { "Turn Camera Off" } else { "Turn Camera On" }));
+        self.camera_button.set_tooltip_text(Some(if on { tr("Turn Camera Off") } else { tr("Turn Camera On") }));
         if !on {
             picture.set_visible(false);
             avatar.set_visible(true);
@@ -235,7 +239,9 @@ impl Prejoin {
                     let kinds = [DeviceKind::Microphone, DeviceKind::Speakers, DeviceKind::Camera];
                     for ((row, names), kind) in rows.into_iter().zip(lists).zip(kinds) {
                         let mut seen = std::collections::HashSet::new();
-                        let names: Vec<String> = std::iter::once("System Default".to_string()).chain(names.into_iter().filter(|name| seen.insert(name.clone()))).collect();
+                        // Translators: the first choice of a microphone, speakers or camera: whichever the system
+                        // uses.
+                        let names: Vec<String> = std::iter::once(tr("System Default").to_string()).chain(names.into_iter().filter(|name| seen.insert(name.clone()))).collect();
                         let labels: Vec<&str> = names.iter().map(String::as_str).collect();
                         row.set_model(Some(&gtk::StringList::new(&labels)));
                         let current = match kind {

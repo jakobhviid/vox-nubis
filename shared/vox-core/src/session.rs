@@ -13,6 +13,7 @@ use talk_api::chat::{ChatPage, SendMessage};
 use talk_api::conversations::Conversation;
 use talk_api::files::{AttachTarget, AttachmentMeta};
 use talk_api::Client;
+use crate::i18n::{fill, tr, tr_n};
 
 /// How many recent messages are checked for unconfirmed messages' echoes before they are sent again.
 const ECHO_CHECK_LIMIT: u32 = 100;
@@ -233,7 +234,8 @@ impl ChatSession {
             OutgoingContent::File { source, .. } => return Ok(SendOutcome::NeedsFile { reference_id: next.reference_id.clone(), source: source.clone() }),
         };
         if text.chars().count() > self.talk.chat.max_length {
-            let reason = format!("longer than the server's limit of {} characters", self.talk.chat.max_length);
+            // Translators: why a message was not sent, after "Not sent:". {count} is the server's limit.
+            let reason = fill(tr_n("longer than the server's limit of {count} character", "longer than the server's limit of {count} characters", self.talk.chat.max_length as u64), &[("count", &self.talk.chat.max_length)]);
             self.timeline.set_state(&next.reference_id, OutgoingState::Failed { reason: reason.clone() });
             return Ok(SendOutcome::Failed { reference_id: next.reference_id, reason });
         }
@@ -281,7 +283,8 @@ impl ChatSession {
         };
         let OutgoingContent::File { name, caption, voice, .. } = &outgoing.content else { return Err(SendOutcome::Idle) };
         if !self.talk.attachments.allowed {
-            let reason = "the server does not allow attachments for this account".to_string();
+            // Translators: why a file was not sent, after "Not sent:".
+            let reason = tr("the server does not allow attachments for this account").to_string();
             self.timeline.set_state(reference_id, OutgoingState::Failed { reason: reason.clone() });
             return Err(SendOutcome::Failed { reference_id: reference_id.to_string(), reason });
         }
@@ -314,7 +317,8 @@ impl ChatSession {
                 SendOutcome::Unconfirmed { reference_id: reference_id.to_string() }
             }
             Err(error) => {
-                let reason = format!("the file could not be sent: {error}");
+                // Translators: why a file was not sent, after "Not sent:". {error} is the failure in technical words.
+                let reason = fill(tr("the file could not be sent: {error}"), &[("error", &error)]);
                 self.timeline.set_state(reference_id, OutgoingState::Failed { reason: reason.clone() });
                 SendOutcome::Failed { reference_id: reference_id.to_string(), reason }
             }
@@ -329,7 +333,8 @@ impl ChatSession {
         };
         let OutgoingContent::File { name, caption, voice, .. } = &outgoing.content else { return Ok(SendOutcome::Idle) };
         if !self.talk.attachments.allowed {
-            let reason = "the server does not allow attachments for this account".to_string();
+            // Translators: why a file was not sent, after "Not sent:".
+            let reason = tr("the server does not allow attachments for this account").to_string();
             self.timeline.set_state(reference_id, OutgoingState::Failed { reason: reason.clone() });
             return Ok(SendOutcome::Failed { reference_id: reference_id.to_string(), reason });
         }
@@ -358,7 +363,8 @@ impl ChatSession {
             // An upload that did not finish is failed, not unconfirmed: waiting for the echo of a file that may never
             // have been posted would hold the queue for good. Retry uploads it again.
             Err(error) => {
-                let reason = format!("the file could not be sent: {error}");
+                // Translators: why a file was not sent, after "Not sent:". {error} is the failure in technical words.
+                let reason = fill(tr("the file could not be sent: {error}"), &[("error", &error)]);
                 self.timeline.set_state(reference_id, OutgoingState::Failed { reason: reason.clone() });
                 Ok(SendOutcome::Failed { reference_id: reference_id.to_string(), reason })
             }
@@ -415,7 +421,8 @@ impl ChatSession {
             .map(|outgoing| outgoing.reference_id.clone())
             .collect();
         for reference_id in stale {
-            self.timeline.set_state(&reference_id, OutgoingState::Failed { reason: "the server has not confirmed the file".into() });
+            // Translators: why a file was not sent, after "Not sent:": the server never said it arrived.
+            self.timeline.set_state(&reference_id, OutgoingState::Failed { reason: tr("the server has not confirmed the file").into() });
         }
         Ok(())
     }

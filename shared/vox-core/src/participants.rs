@@ -14,6 +14,7 @@ use crate::user_status::presence_rank;
 use std::cmp::Ordering;
 use talk_api::conversations::ParticipantType;
 use talk_api::participants::Participant;
+use crate::i18n::{fill, tr_n};
 
 /// The participants in the order the apps show them ([module docs](self)).
 pub fn ordered(participants: &[Participant]) -> Vec<&Participant> {
@@ -91,8 +92,9 @@ pub fn online_count(participants: &[Participant]) -> usize {
 /// group or team added as a whole is not one person.
 pub fn summary(participants: &[Participant]) -> String {
     let people = participants.iter().filter(|participant| !participant.is_collective()).count();
-    let people = if people == 1 { "1 person".to_string() } else { format!("{people} people") };
-    format!("{people} · {} online", online_count(participants))
+    // Translators: a group conversation's participants in one line, under its name: "4 people · 1 online". {count}
+    // is how many people take part, {online} how many of them are online.
+    fill(tr_n("{count} person · {online} online", "{count} people · {online} online", people as u64), &[("count", &people), ("online", &online_count(participants))])
 }
 
 #[cfg(test)]

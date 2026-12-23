@@ -5,11 +5,14 @@
 #
 #   bin/vox-nubis                 the launcher (vox-nubis-launcher.sh), which says why on a system too old for the window
 #   libexec/vox-nubis             the window, with libvpx built in (below)
-#   share/applications/           the desktop entry, `Exec=vox-nubis`, which the cask writes its own path into
+#   share/applications/           the desktop entry, `Exec=vox-nubis`, which the cask writes its own path into, its
+#                                 Comment and Keywords in every language (po/i18n.py desktop)
 #   share/metainfo/               the AppStream metadata
 #   share/icons/hicolor/          the app icon and the symbolic one, for the icon theme
 #   share/vox-nubis/icons/        the app's own icons, which the window looks for beside its folder (`add_icon_folders`),
 #                                 and the top bar icon's
+#   share/locale/                 the translations, vox-nubis.mo for each language (po/i18n.py mo), where the window
+#                                 looks for them beside its folder (`vox_linux::i18n::locale_directory`)
 #   share/doc/vox-nubis/          the license, and every crate the window links with its license
 #
 # The sound theme is the system's (SPEC.md, "Sounds"), so none is carried. Run in the Fedora 44 toolbox, from the
@@ -81,8 +84,13 @@ install -m 0755 "$programs/vox-nubis" "$stage/libexec/vox-nubis"
 if [ -z "$layout_only" ]; then
     strip "$stage/libexec/vox-nubis"
 fi
-install -D -m 0644 linux/packaging/dev.hviid.VoxNubis.desktop "$stage/share/applications/dev.hviid.VoxNubis.desktop"
+# The launcher entry, its description and keywords in every language.
+python3 -I po/i18n.py desktop linux/packaging/dev.hviid.VoxNubis.desktop "$stage/share/applications/dev.hviid.VoxNubis.desktop"
 grep -qx 'Exec=vox-nubis' "$stage/share/applications/dev.hviid.VoxNubis.desktop"
+# The texts in the person's language: the catalogs compiled where the window looks for them, `share/locale` beside its
+# folder (`vox_linux::i18n::locale_directory`).
+python3 -I po/i18n.py mo "$stage/share/locale"
+test -f "$stage/share/locale/da/LC_MESSAGES/vox-nubis.mo"
 install -D -m 0644 linux/packaging/dev.hviid.VoxNubis.metainfo.xml "$stage/share/metainfo/dev.hviid.VoxNubis.metainfo.xml"
 install -D -m 0644 linux/packaging/icons/dev.hviid.VoxNubis.svg "$stage/share/icons/hicolor/scalable/apps/dev.hviid.VoxNubis.svg"
 install -D -m 0644 linux/packaging/icons/dev.hviid.VoxNubis-symbolic.svg \

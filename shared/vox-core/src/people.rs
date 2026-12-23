@@ -23,6 +23,7 @@ use std::collections::HashSet;
 use talk_api::conversations::{Conversation, ConversationType, NewConversation};
 use talk_api::participants::{ParticipantSource, PersonSuggestion};
 use talk_api::Client;
+use crate::i18n::{fill, tr};
 
 /// The longest name Talk takes for a conversation, in characters.
 pub const NAME_LIMIT: usize = 255;
@@ -52,18 +53,24 @@ impl Person {
             ParticipantSource::Users => {
                 if suggestion.share_with_display_name_unique.is_empty() { suggestion.id.clone() } else { suggestion.share_with_display_name_unique.clone() }
             }
-            ParticipantSource::Groups => "Group".into(),
-            ParticipantSource::Teams if suggestion.subline.is_empty() => "Team".into(),
-            ParticipantSource::Teams => format!("Team · {}", suggestion.subline),
+            // Translators: the line under a group of the server's users, in the people picker.
+            ParticipantSource::Groups => tr("Group").into(),
+            // Translators: the line under a Nextcloud team (a circle of people), in the people picker.
+            ParticipantSource::Teams if suggestion.subline.is_empty() => tr("Team").into(),
+            // Translators: the line under a Nextcloud team in the people picker. {detail} is the server's own line.
+            ParticipantSource::Teams => fill(tr("Team · {detail}"), &[("detail", &suggestion.subline)]),
             ParticipantSource::Emails => {
                 // An address from the address book comes as "Name (address)": the name, with the address beneath.
                 if let Some(bare) = name.strip_suffix(&format!(" ({})", suggestion.id)) {
                     name = bare.to_string();
                 }
-                if name == suggestion.id { "Email".into() } else { format!("Email · {}", suggestion.id) }
+                // Translators: the line under a person to invite by email, in the people picker. {address} is the
+                // address.
+                if name == suggestion.id { tr("Email").into() } else { fill(tr("Email · {address}"), &[("address", &suggestion.id)]) }
             }
             ParticipantSource::FederatedUsers => suggestion.id.clone(),
-            ParticipantSource::Phones => "Phone number".into(),
+            // Translators: the line under a phone number to add, in the people picker.
+            ParticipantSource::Phones => tr("Phone number").into(),
         };
         Some(Person { source, id: suggestion.id, name, status: suggestion.status, detail })
     }
@@ -80,7 +87,7 @@ impl Person {
             id: term.to_string(),
             name: term.to_string(),
             status: None,
-            detail: "Phone number".into(),
+            detail: tr("Phone number").into(),
         })
     }
 

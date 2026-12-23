@@ -7,6 +7,7 @@
 use std::collections::HashMap;
 use talk_api::chat::Message;
 use talk_api::conversations::{Conversation, ConversationList as Fetched};
+use crate::i18n::{fill, tr, tr_n};
 
 /// How often a full list replaces incremental ones, in seconds.
 pub const FULL_REFRESH_EVERY: i64 = 300;
@@ -70,7 +71,8 @@ pub fn last_message_preview(conversation: &Conversation, own_user: &str) -> Stri
     // A Markdown message without its marks: "## Settings" is "Settings", as a reply's quote shows it.
     let text = one_line(if message.markdown { crate::text::markdown_plain(&text) } else { text });
     if message.actor_id == own_user && message.actor_type == talk_api::chat::ActorType::Users {
-        format!("You: {text}")
+        // Translators: the conversation list's preview of one's own last message. {text} is the message.
+        fill(tr("You: {text}"), &[("text", &text)])
     } else if conversation.kind == ConversationType::OneToOne || message.actor_display_name.is_empty() {
         text
     } else {
@@ -98,7 +100,9 @@ impl RowPreview {
 
     /// The preview as one string, the mark with it, for a screen reader's [`row_label`].
     pub fn spoken(&self) -> String {
-        if self.draft { format!("Draft: {}", self.text) } else { self.text.clone() }
+        // Translators: what a screen reader says for a conversation whose typed and unsent message shows in the
+        // list. {text} is that message.
+        if self.draft { fill(tr("Draft: {text}"), &[("text", &self.text)]) } else { self.text.clone() }
     }
 }
 
@@ -112,8 +116,11 @@ pub fn last_message_is_call(conversation: &Conversation) -> bool {
 pub fn header_subtitle(in_call: bool, one_to_one: bool, line: &str) -> String {
     match (in_call, one_to_one || line.is_empty()) {
         (false, _) => line.to_string(),
-        (true, true) => "In a call".to_string(),
-        (true, false) => format!("In a call · {line}"),
+        // Translators: the open conversation's subtitle while one is in its call.
+        (true, true) => tr("In a call").to_string(),
+        // Translators: the open conversation's subtitle while one is in its call. {line} is the rest of the subtitle
+        // ("4 people · 1 online").
+        (true, false) => fill(tr("In a call · {line}"), &[("line", &line)]),
     }
 }
 
@@ -163,8 +170,11 @@ pub fn archived_badge<'a>(archived: impl IntoIterator<Item = &'a Conversation>, 
 
 /// An unread count in words, for a badge's accessible label: "1 unread message", "4 unread messages, mentioned".
 pub fn unread_words(count: u32, mentioned: bool) -> String {
-    let words = if count == 1 { "1 unread message".to_string() } else { format!("{count} unread messages") };
-    if mentioned { format!("{words}, mentioned") } else { words }
+    // Translators: what a screen reader says for a conversation's unread badge.
+    let words = fill(tr_n("{count} unread message", "{count} unread messages", u64::from(count)), &[("count", &count)]);
+    // Translators: what a screen reader says for a conversation's unread badge when one was mentioned. {words} is
+    // "4 unread messages".
+    if mentioned { fill(tr("{words}, mentioned"), &[("words", &words)]) } else { words }
 }
 
 /// What a screen reader says for a conversation's row, in the order the eye reads it: "Carol, 08:56: can you check
@@ -181,7 +191,8 @@ pub fn row_label(name: &str, time: &str, preview: &str, unread: u32, mentioned: 
         label.push_str(&format!(". {}", unread_words(unread, mentioned)));
     }
     if has_call {
-        label.push_str(". A call is on");
+        // Translators: what a screen reader says at the end of a conversation's row while it has a call.
+        label.push_str(&format!(". {}", tr("A call is on")));
     }
     label
 }

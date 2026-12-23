@@ -7,6 +7,7 @@
 //! server leaves to the client.
 
 use talk_api::user_status::{ClearAt, OwnStatus, PredefinedStatus, StatusType};
+use crate::i18n::tr;
 
 /// Where a status sorts among others: online, away, busy, do not disturb, then offline, invisible or none.
 pub fn presence_rank(status: Option<&str>) -> u8 {
@@ -42,11 +43,13 @@ pub fn shown(status: StatusType, icon: Option<&str>, message: Option<&str>, clea
 /// Empty when the server tells no status (its user status app is off).
 pub fn presence_line(status: Option<&str>, icon: Option<&str>, message: Option<&str>, clear_at: Option<i64>, now: i64, back: impl Fn(i64) -> String) -> String {
     let name = match status {
-        Some("online") => "Online",
-        Some("away") => "Away",
-        Some("busy") => "Busy",
-        Some("dnd") => "Do not disturb",
-        Some("offline" | "invisible") => "Offline",
+        // Translators: a person's status, as Nextcloud names them.
+        Some("online") => tr("Online"),
+        Some("away") => tr("Away"),
+        Some("busy") => tr("Busy"),
+        Some("dnd") => tr("Do not disturb"),
+        // Translators: a person's status: they are not connected.
+        Some("offline" | "invisible") => tr("Offline"),
         _ => return String::new(),
     };
     let cleared = clear_at.is_some_and(|at| at <= now);

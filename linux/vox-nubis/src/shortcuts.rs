@@ -2,65 +2,67 @@
 //! conventions where there are some, Talk's own in a call, and what chat apps share for moving between conversations.
 
 use adw::prelude::*;
+use vox_core::i18n::{to_translate, tr};
 
 /// Each section's shortcuts: its title, then each shortcut's description and accelerator.
+// Translators: the keyboard shortcuts dialog: its sections' titles and what each key does.
 const SECTIONS: &[(&str, &[(&str, &str)])] = &[
     (
-        "General",
+        to_translate("General"),
         &[
-            ("New Conversation", "<Control>n"),
-            ("Preferences", "<Control>comma"),
-            ("Keyboard Shortcuts", "<Control>question"),
-            ("Close Window", "<Control>w"),
-            ("Quit", "<Control>q"),
+            (to_translate("New Conversation"), "<Control>n"),
+            (to_translate("Preferences"), "<Control>comma"),
+            (to_translate("Keyboard Shortcuts"), "<Control>question"),
+            (to_translate("Close Window"), "<Control>w"),
+            (to_translate("Quit"), "<Control>q"),
         ],
     ),
     (
-        "Conversations",
+        to_translate("Conversations"),
         &[
-            ("Search Conversations", "<Control>k"),
-            ("Search All Messages", "<Control><Shift>f"),
-            ("Previous Conversation", "<Alt>Up"),
-            ("Next Conversation", "<Alt>Down"),
-            ("Previous Unread Conversation", "<Alt><Shift>Up"),
-            ("Next Unread Conversation", "<Alt><Shift>Down"),
+            (to_translate("Search Conversations"), "<Control>k"),
+            (to_translate("Search All Messages"), "<Control><Shift>f"),
+            (to_translate("Previous Conversation"), "<Alt>Up"),
+            (to_translate("Next Conversation"), "<Alt>Down"),
+            (to_translate("Previous Unread Conversation"), "<Alt><Shift>Up"),
+            (to_translate("Next Unread Conversation"), "<Alt><Shift>Down"),
         ],
     ),
     (
-        "In a Conversation",
+        to_translate("In a Conversation"),
         &[
-            ("Find in Conversation", "<Control>f"),
-            ("Conversation Details", "F9"),
-            ("Send", "Return"),
-            ("New Line", "<Shift>Return"),
-            ("Edit Your Last Message", "Up"),
-            ("Cancel Reply or Edit", "Escape"),
-            ("Attach File", "<Control>o"),
-            ("Insert Emoji", "<Control>period"),
+            (to_translate("Find in Conversation"), "<Control>f"),
+            (to_translate("Conversation Details"), "F9"),
+            (to_translate("Send"), "Return"),
+            (to_translate("New Line"), "<Shift>Return"),
+            (to_translate("Edit Your Last Message"), "Up"),
+            (to_translate("Cancel Reply or Edit"), "Escape"),
+            (to_translate("Attach File"), "<Control>o"),
+            (to_translate("Insert Emoji"), "<Control>period"),
         ],
     ),
     (
-        "In a Call",
+        to_translate("In a Call"),
         &[
-            ("Join (Before Joining)", "Return"),
-            ("Mute or Unmute", "m"),
-            ("Push to Talk (Hold)", "space"),
-            ("Camera On or Off", "v"),
-            ("Raise or Lower Hand", "r"),
-            ("Full Screen", "F11"),
+            (to_translate("Join (Before Joining)"), "Return"),
+            (to_translate("Mute or Unmute"), "m"),
+            (to_translate("Push to Talk (Hold)"), "space"),
+            (to_translate("Camera On or Off"), "v"),
+            (to_translate("Raise or Lower Hand"), "r"),
+            (to_translate("Full Screen"), "F11"),
         ],
     ),
     (
-        "Call Layout",
+        to_translate("Call Layout"),
         &[
-            ("Grid or Speaker View", "l"),
-            ("Pin or Unpin Who Speaks", "p"),
-            ("Next Shared Screen", "s"),
-            ("Back to the Layout", "Escape"),
-            ("Previous Page", "Page_Up"),
-            ("Next Page", "Page_Down"),
-            ("Zoom a Shared Screen In or Out", "<Control>plus <Control>minus"),
-            ("Fit a Shared Screen", "<Control>0"),
+            (to_translate("Grid or Speaker View"), "l"),
+            (to_translate("Pin or Unpin Who Speaks"), "p"),
+            (to_translate("Next Shared Screen"), "s"),
+            (to_translate("Back to the Layout"), "Escape"),
+            (to_translate("Previous Page"), "Page_Up"),
+            (to_translate("Next Page"), "Page_Down"),
+            (to_translate("Zoom a Shared Screen In or Out"), "<Control>plus <Control>minus"),
+            (to_translate("Fit a Shared Screen"), "<Control>0"),
         ],
     ),
 ];
@@ -80,9 +82,9 @@ pub const ACCELERATORS: &[(&str, &[&str])] = &[
 pub fn show(parent: &impl IsA<gtk::Widget>) {
     let dialog = adw::ShortcutsDialog::new();
     for (title, shortcuts) in SECTIONS {
-        let section = adw::ShortcutsSection::new(Some(title));
+        let section = adw::ShortcutsSection::new(Some(tr(title)));
         for (description, accelerator) in *shortcuts {
-            section.add(adw::ShortcutsItem::new(description, accelerator));
+            section.add(adw::ShortcutsItem::new(tr(description), accelerator));
         }
         dialog.add(section);
     }

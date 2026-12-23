@@ -17,6 +17,7 @@ use vox_core::talk_api::references::LinkPreview;
 use vox_core::talk_api::rich::{FileRef, MentionKind, Segment};
 use crate::shrink::ShrinkBin;
 use vox_core::timeline::{Gap, Outgoing, OutgoingContent, OutgoingState};
+use vox_core::i18n::{fill, to_translate, tr, tr_in, tr_n};
 
 /// What the timeline shows.
 #[derive(Clone, Debug)]
@@ -274,7 +275,8 @@ fn build(view: &Rc<ConversationView>, plan: &Plan) -> gtk::Widget {
     match plan {
         Plan::NewMessages => {
             let widget = new_messages_line();
-            view.describe_row(&widget, RowInfo::text("New messages"));
+            // Translators: what a screen reader says for the line above the first unread message.
+            view.describe_row(&widget, RowInfo::text(tr("New messages")));
             widget
         }
         Plan::Day(text) => {
@@ -319,7 +321,8 @@ fn build(view: &Rc<ConversationView>, plan: &Plan) -> gtk::Widget {
                 parent.remove(label);
             }
             row.append(label);
-            view.describe_row(&row, RowInfo::text("Who is typing"));
+            // Translators: what a screen reader says for the line under the timeline naming who is typing.
+            view.describe_row(&row, RowInfo::text(tr("Who is typing")));
             row.upcast()
         }
     }
@@ -498,8 +501,9 @@ const THREAD_INDENT: i32 = 28;
 fn gap_row(view: &Rc<ConversationView>, gap: Gap) -> gtk::Widget {
     let row = gtk::Box::builder().spacing(8).halign(gtk::Align::Center).margin_top(12).margin_bottom(12).css_classes(["timeline-gap"]).build();
     row.append(&adw::Spinner::builder().width_request(16).height_request(16).build());
-    row.append(&gtk::Label::builder().label("Loading Messages").css_classes(["dim-label", "caption"]).build());
-    view.describe_row(&row, RowInfo { gap: Some(gap), ..RowInfo::text("Messages not loaded yet") });
+    // Translators: in the timeline, where older messages are being fetched.
+    row.append(&gtk::Label::builder().label(tr("Loading Messages")).css_classes(["dim-label", "caption"]).build());
+    view.describe_row(&row, RowInfo { gap: Some(gap), ..RowInfo::text(tr("Messages not loaded yet")) });
     row.upcast()
 }
 
@@ -518,11 +522,12 @@ fn thread_row(view: &Rc<ConversationView>, thread: &ThreadItem) -> gtk::Widget {
         row.set_margin_end(INSET);
     }
     let count = match thread.replies {
-        0 => "No replies yet".to_string(),
-        1 => "1 reply".to_string(),
-        count => format!("{count} replies"),
+        0 => tr("No replies yet").to_string(),
+        count => fill(tr_n("{count} reply", "{count} replies", count as u64), &[("count", &count)]),
     };
-    let last = thread.last.as_ref().map(|(author, time)| format!("Last reply from {author}, {}", util::short_time(*time)));
+    // Translators: under a thread in the timeline: {author} wrote the newest reply, {time} is when (a clock time or a
+    // date).
+    let last = thread.last.as_ref().map(|(author, time)| fill(tr("Last reply from {author}, {time}"), &[("author", author), ("time", &util::short_time(*time))]));
     let toggle_box = gtk::Box::builder().spacing(6).build();
     toggle_box.append(&gtk::Image::from_icon_name(if thread.open { "pan-down-symbolic" } else { "pan-end-symbolic" }));
     toggle_box.append(&gtk::Label::builder().label(&count).css_classes(["heading"]).build());
@@ -530,9 +535,10 @@ fn thread_row(view: &Rc<ConversationView>, thread: &ThreadItem) -> gtk::Widget {
         toggle_box.append(&gtk::Label::builder().label(last).ellipsize(gtk::pango::EllipsizeMode::End).css_classes(["dim-label", "caption"]).build());
     }
     let toggle = gtk::Button::builder().child(&toggle_box).css_classes(["flat", "thread-toggle"]).sensitive(thread.replies > 0).build();
-    let title = if thread.title.is_empty() { "Thread".to_string() } else { format!("Thread “{}”", thread.title) };
-    toggle.set_tooltip_text(Some(if thread.open { "Hide Replies" } else { "Show Replies" }));
-    toggle.update_property(&[gtk::accessible::Property::Label(&format!("{title}, {count}. {}", if thread.open { "Hide Replies" } else { "Show Replies" }))]);
+    // Translators: what a screen reader says for a thread in the timeline; {title} is its title.
+    let title = if thread.title.is_empty() { tr("Thread").to_string() } else { fill(tr("Thread “{title}”"), &[("title", &thread.title)]) };
+    toggle.set_tooltip_text(Some(if thread.open { tr("Hide Replies") } else { tr("Show Replies") }));
+    toggle.update_property(&[gtk::accessible::Property::Label(&format!("{title}, {count}. {}", if thread.open { tr("Hide Replies") } else { tr("Show Replies") }))]);
     let (root, open) = (thread.root, thread.open);
     toggle.connect_clicked(glib::clone!(
         #[weak]
@@ -540,7 +546,7 @@ fn thread_row(view: &Rc<ConversationView>, thread: &ThreadItem) -> gtk::Widget {
         move |_| view.send(Command::OpenThread { id: root, open: !open })
     ));
     row.append(&toggle);
-    let reply = gtk::Button::builder().label("Reply").tooltip_text("Reply in Thread").css_classes(["flat"]).build();
+    let reply = gtk::Button::builder().label(tr("Reply")).tooltip_text(tr("Reply in Thread")).css_classes(["flat"]).build();
     let thread_title = thread.title.clone();
     reply.connect_clicked(glib::clone!(
         #[weak]
@@ -549,7 +555,8 @@ fn thread_row(view: &Rc<ConversationView>, thread: &ThreadItem) -> gtk::Widget {
     ));
     row.append(&reply);
     if thread.not_shown > 0 {
-        let all = gtk::Button::builder().label(format!("All {} Replies", thread.replies)).tooltip_text("Open the Thread View").css_classes(["flat"]).build();
+        // Translators: a button under a thread with more replies than the timeline shows.
+        let all = gtk::Button::builder().label(fill(tr_n("All {count} Replies", "All {count} Replies", thread.replies as u64), &[("count", &thread.replies)])).tooltip_text(tr("Open the Thread View")).css_classes(["flat"]).build();
         let thread_title = thread.title.clone();
         all.connect_clicked(glib::clone!(
             #[weak]
@@ -567,7 +574,8 @@ fn thread_row(view: &Rc<ConversationView>, thread: &ThreadItem) -> gtk::Widget {
 fn new_messages_line() -> gtk::Widget {
     let line = gtk::Box::builder().spacing(10).margin_start(INSET).margin_end(INSET).margin_top(10).margin_bottom(4).css_classes(["new-messages"]).build();
     line.append(&gtk::Separator::builder().hexpand(true).valign(gtk::Align::Center).build());
-    line.append(&gtk::Label::builder().label("New Messages").css_classes(["caption-heading"]).build());
+    // Translators: the line above the first unread message in the timeline.
+    line.append(&gtk::Label::builder().label(tr("New Messages")).css_classes(["caption-heading"]).build());
     line.append(&gtk::Separator::builder().hexpand(true).valign(gtk::Align::Center).build());
     line.upcast()
 }
@@ -618,7 +626,9 @@ fn system_run_row(events: &[&Message]) -> gtk::Widget {
     let column = gtk::Box::builder().orientation(gtk::Orientation::Vertical).margin_start(INSET).margin_end(INSET).margin_top(4).margin_bottom(4).build();
     let line = gtk::Box::builder().spacing(6).build();
     line.append(&gtk::Label::builder().label(format!("{}  ·  {}", system_text(telling), util::clock(telling.timestamp))).wrap(true).justify(gtk::Justification::Center).css_classes(["dim-label", "system-message"]).build());
-    let more = gtk::ToggleButton::builder().label(format!("{} more", events.len() - 1)).css_classes(["flat", "system-more"]).valign(gtk::Align::Center).build();
+    // Translators: a button beside a folded run of events in the timeline (someone joined, left, the call ended) that
+    // shows the others.
+    let more = gtk::ToggleButton::builder().label(fill(tr_n("{count} more", "{count} more", (events.len() - 1) as u64), &[("count", &(events.len() - 1))])).css_classes(["flat", "system-more"]).valign(gtk::Align::Center).build();
     line.append(&more);
     column.append(&ShrinkBin::aligned(&line, gtk::Align::Center));
     let all = gtk::Box::builder().orientation(gtk::Orientation::Vertical).build();
@@ -635,11 +645,12 @@ fn system_run_row(events: &[&Message]) -> gtk::Widget {
     more.set_active(open);
     revealer.set_reveal_child(open);
     let hidden = events.len() - 1;
-    more.update_property(&[gtk::accessible::Property::Label(&format!("Show {hidden} more events", hidden = events.len() - 1))]);
+    more.update_property(&[gtk::accessible::Property::Label(&fill(tr_n("Show {count} more event", "Show {count} more events", hidden as u64), &[("count", &hidden)]))]);
     more.connect_toggled(move |button| {
         let open = button.is_active();
         revealer.set_reveal_child(open);
-        button.set_label(&if open { "Fewer".to_string() } else { format!("{hidden} more") });
+        // Translators: the button beside an unfolded run of events, which folds it again.
+        button.set_label(&if open { tr("Fewer").to_string() } else { fill(tr_n("{count} more", "{count} more", hidden as u64), &[("count", &hidden)]) });
         OPEN_RUNS.with(|runs| {
             let mut runs = runs.borrow_mut();
             if open {
@@ -650,7 +661,7 @@ fn system_run_row(events: &[&Message]) -> gtk::Widget {
         });
     });
     if open {
-        more.set_label("Fewer");
+        more.set_label(tr("Fewer"));
     }
     column.upcast()
 }
@@ -658,7 +669,8 @@ fn system_run_row(events: &[&Message]) -> gtk::Widget {
 /// What a screen reader says for a folded run: the line shown, and how many more there are.
 fn system_run_label(events: &[&Message]) -> String {
     let telling = events.iter().rev().find(|event| matches!(event.system_message.as_str(), "call_ended" | "call_ended_everyone" | "call_missed")).unwrap_or(&events[events.len() - 1]);
-    format!("{}, {}, and {} more events", system_text(telling), util::clock(telling.timestamp), events.len() - 1)
+    // Translators: what a screen reader says for a folded run of events: {text} is the event shown, {clock} its time.
+    fill(tr_n("{text}, {clock}, and {count} more event", "{text}, {clock}, and {count} more events", (events.len() - 1) as u64), &[("text", &system_text(telling)), ("clock", &util::clock(telling.timestamp)), ("count", &(events.len() - 1))])
 }
 
 /// A system message's text, people by name (without the `@` of a mention).
@@ -957,7 +969,8 @@ fn row_start(view: &Rc<ConversationView>, message: &Message, grouped: bool, own:
 }
 
 fn author_name(message: &Message) -> String {
-    if message.actor_display_name.is_empty() { "Guest".to_string() } else { message.actor_display_name.clone() }
+    // Translators: the name of a guest who gave none.
+    if message.actor_display_name.is_empty() { tr("Guest").to_string() } else { message.actor_display_name.clone() }
 }
 
 /// The state mark at a bubble's foot for one's own message, which the server has: sent, or read by everyone. It
@@ -971,7 +984,9 @@ fn status_mark(view: &ConversationView, foot: &gtk::Box, id: i64) -> glib::WeakR
 
 /// The state mark's icon, tooltip and name: one tick once the server has the message, two once everyone read it.
 pub fn set_status(image: &gtk::Image, read: bool) {
-    let (icon, name) = if read { ("vox-read-symbolic", "Read by everyone") } else { ("object-select-symbolic", "Sent") };
+    // Translators: the mark at the foot of one's own message: the server has it (Sent), or everyone in the
+    // conversation read it.
+    let (icon, name) = if read { ("vox-read-symbolic", tr("Read by everyone")) } else { ("object-select-symbolic", tr("Sent")) };
     if image.icon_name().as_deref() != Some(icon) {
         image.set_icon_name(Some(icon));
         image.set_tooltip_text(Some(name));
@@ -987,17 +1002,20 @@ fn is_pinned(message: &Message) -> bool {
 }
 
 fn message_label(message: &Message, own: bool) -> String {
-    let author = if own { "You".to_string() } else { author_name(message) };
-    let mut parts = vec![format!("{author}, {}", util::clock(message.timestamp))];
+    // Translators: what a screen reader says first for a message: who wrote it (You for one's own) and when.
+    let author = if own { tr("You").to_string() } else { author_name(message) };
+    let mut parts = vec![fill(tr("{author}, {clock}"), &[("author", &author), ("clock", &util::clock(message.timestamp))])];
     if message.is_deleted() {
-        parts.push("Message deleted".into());
+        parts.push(tr("Message deleted").into());
         return parts.join(". ");
     }
     if is_pinned(message) {
-        parts.push("Pinned".into());
+        // Translators: a message pinned to the top of its conversation.
+        parts.push(tr("Pinned").into());
     }
     if let Some(Parent::Message(parent)) = &message.parent {
-        parts.push(format!("Replying to {}", if parent.actor_display_name.is_empty() { "Guest" } else { parent.actor_display_name.as_str() }));
+        // Translators: what a screen reader says for a reply: {name} wrote the message it answers.
+        parts.push(fill(tr("Replying to {name}"), &[("name", &if parent.actor_display_name.is_empty() { tr("Guest") } else { parent.actor_display_name.as_str() })]));
     }
     let text = vox_core::talk_api::rich::plain_text(&message.message, &message.message_parameters);
     let text = if message.markdown { vox_core::text::markdown_plain(&text) } else { text };
@@ -1008,42 +1026,48 @@ fn message_label(message: &Message, own: bool) -> String {
         parts.push(text.to_string());
     }
     for file in &files {
-        let kind = if file.is_image() { "Picture" } else if crate::heif::shows_as_picture(file) { "Video" } else { "File" };
-        parts.push(format!("{kind} {}", file.name));
+        // Translators: what a screen reader says for a file in a message; {name} is the file's name.
+        let kind = if file.is_image() { tr("Picture {name}") } else if crate::heif::shows_as_picture(file) { tr("Video {name}") } else { tr("File {name}") };
+        parts.push(fill(kind, &[("name", &file.name)]));
     }
     if message.last_edit_timestamp.is_some() {
-        parts.push("Edited".into());
+        // Translators: a message changed after it was sent.
+        parts.push(tr("Edited").into());
     }
     if !message.reactions.is_empty() {
         let reactions: Vec<String> = message.reactions.iter().map(|(emoji, count)| reaction_label(emoji, *count, message.reactions_self.contains(emoji))).collect();
-        parts.push(format!("Reactions: {}", reactions.join("; ")));
+        parts.push(fill(tr("Reactions: {reactions}"), &[("reactions", &reactions.join("; "))]));
     }
     parts.join(". ")
 }
 
 /// A reaction as words, for a screen reader: "Thumbs up, 2, including you".
 fn reaction_label(emoji: &str, count: u32, mine: bool) -> String {
-    let name = emoji_name(emoji).map(str::to_string).unwrap_or_else(|| emoji.to_string());
-    if mine { format!("{name}, {count}, including you") } else { format!("{name}, {count}") }
+    let name = emoji_name(emoji).map(|name| tr(name).to_string()).unwrap_or_else(|| emoji.to_string());
+    // Translators: what a screen reader says for a reaction one gave too: {name} is the emoji's name (Thumbs up),
+    // {count} how many gave it.
+    if mine { fill(tr("{name}, {count}, including you"), &[("name", &name), ("count", &count)]) } else { format!("{name}, {count}") }
 }
 
 /// Names for the usual reactions; others are left to the screen reader's own emoji names.
 fn emoji_name(emoji: &str) -> Option<&'static str> {
     Some(match emoji.trim_end_matches('\u{FE0F}') {
-        "👍" => "Thumbs up",
-        "👎" => "Thumbs down",
-        "❤" => "Red heart",
-        "😂" => "Face with tears of joy",
-        "😮" => "Face with open mouth",
-        "😢" => "Crying face",
-        "🎉" => "Party popper",
-        "🙏" => "Folded hands",
-        "👀" => "Eyes",
-        "🔥" => "Fire",
-        "🚀" => "Rocket",
-        "✅" => "Check mark",
-        "😊" => "Smiling face",
-        "😅" => "Grinning face with sweat",
+        // Translators: names of emoji, which a screen reader says for a reaction. Use the names the language's emoji
+        // keyboard has.
+        "👍" => to_translate("Thumbs up"),
+        "👎" => to_translate("Thumbs down"),
+        "❤" => to_translate("Red heart"),
+        "😂" => to_translate("Face with tears of joy"),
+        "😮" => to_translate("Face with open mouth"),
+        "😢" => to_translate("Crying face"),
+        "🎉" => to_translate("Party popper"),
+        "🙏" => to_translate("Folded hands"),
+        "👀" => to_translate("Eyes"),
+        "🔥" => to_translate("Fire"),
+        "🚀" => to_translate("Rocket"),
+        "✅" => to_translate("Check mark"),
+        "😊" => to_translate("Smiling face"),
+        "😅" => to_translate("Grinning face with sweat"),
         _ => return None,
     })
 }
@@ -1064,7 +1088,8 @@ fn message_row(view: &Rc<ConversationView>, message: &Message, grouped: bool, ow
     }
     let mut text_label = None;
     if message.is_deleted() {
-        bubble.append(&gtk::Label::builder().label("Message deleted").xalign(0.0).css_classes(["dim-label"]).build());
+        // Translators: in place of a deleted message's text.
+        bubble.append(&gtk::Label::builder().label(tr("Message deleted")).xalign(0.0).css_classes(["dim-label"]).build());
     } else if let Some(emoji) = large_emoji(message) {
         // One to three emoji alone: large, without a bubble, the time and state still under them.
         bubble.set_css_classes(&["bubble", "emoji-only"]);
@@ -1121,7 +1146,7 @@ fn message_row(view: &Rc<ConversationView>, message: &Message, grouped: bool, ow
         foot.append(&gtk::Label::builder().label("edited").css_classes(["message-time"]).build());
     }
     if is_pinned(message) {
-        foot.append(&gtk::Image::builder().icon_name("view-pin-symbolic").pixel_size(12).tooltip_text("Pinned").css_classes(["message-time"]).build());
+        foot.append(&gtk::Image::builder().icon_name("view-pin-symbolic").pixel_size(12).tooltip_text(tr("Pinned")).css_classes(["message-time"]).build());
     }
     foot.append(&gtk::Label::builder().label(util::clock(message.timestamp)).css_classes(["message-time"]).build());
     let status = own.then(|| (message.id, status_mark(view, &foot, message.id)));
@@ -1207,7 +1232,8 @@ fn who_reacted_on(view: &Rc<ConversationView>, chip: &gtk::ToggleButton, message
                 glib::idle_add_local_once(move || popover.unparent());
             });
             let line = who_reacted_line(&view, &message, &emoji, label.upcast_ref());
-            label.set_label(line.as_deref().unwrap_or("Loading…"));
+            // Translators: while the names of those who gave a reaction are fetched.
+            label.set_label(line.as_deref().unwrap_or(tr("Loading…")));
             popover.popup();
         }
     ));
@@ -1224,7 +1250,8 @@ fn who_reacted_line(view: &Rc<ConversationView>, message: &Rc<Message>, emoji: &
             return None;
         }
         let names = vox_core::reactions::names(reactors, &own_user);
-        return Some(format!("{names} reacted with {emoji}"));
+        // Translators: {names} is a list (Bob, Carol and you), {emoji} the reaction.
+        return Some(fill(tr("{names} reacted with {emoji}"), &[("names", &names), ("emoji", &emoji)]));
     }
     if view.who_reacted_asking.borrow_mut().insert(message.id) {
         let (client, token, id) = (view.session.client.clone(), view.token.clone(), message.id);
@@ -1292,15 +1319,17 @@ fn picture_group_row(view: &Rc<ConversationView>, run: &[&Message], grouped: boo
     }
     bubble.append(&grid);
     let foot = gtk::Box::builder().spacing(4).halign(gtk::Align::End).css_classes(["bubble-foot"]).build();
-    foot.append(&gtk::Label::builder().label(format!("{} pictures · {}", run.len(), util::clock(last.timestamp))).css_classes(["message-time"]).build());
+    // Translators: at the foot of pictures sent together, shown as one grid; {clock} is when.
+    foot.append(&gtk::Label::builder().label(fill(tr_n("{count} picture · {clock}", "{count} pictures · {clock}", run.len() as u64), &[("count", &run.len()), ("clock", &util::clock(last.timestamp))])).css_classes(["message-time"]).build());
     let status = own.then(|| (last.id, status_mark(view, &foot, last.id)));
     bubble.append(&foot);
     let actions = hover_actions(view, last, own, None);
     column.append(&bubble_line(&bubble, &actions, own));
     attach_menu(view, &row, &bubble, last, own, None);
-    let author = if own { "You".to_string() } else { author_name(first) };
+    let author = if own { tr("You").to_string() } else { author_name(first) };
     let names: Vec<String> = run.iter().filter_map(|message| message.files().into_iter().next().map(|file| file.name)).collect();
-    let label = format!("{author}, {}. {} pictures: {}", util::clock(last.timestamp), run.len(), names.join(", "));
+    // Translators: what a screen reader says for pictures sent together: {names} are the files' names.
+    let label = fill(tr_n("{author}, {clock}. {count} picture: {names}", "{author}, {clock}. {count} pictures: {names}", run.len() as u64), &[("author", &author), ("clock", &util::clock(last.timestamp)), ("count", &run.len()), ("names", &names.join(", "))]);
     view.describe_row(&row, RowInfo { label, newest: last.id, status, actions: Some(actions.downgrade()), gap: None });
     row.upcast()
 }
@@ -1351,7 +1380,8 @@ fn poll_card(view: &Rc<ConversationView>, message: &Message, poll_id: i64) -> gt
     text.append(&gtk::Label::builder().label(&name).xalign(0.0).wrap(true).css_classes(["heading"]).build());
     // Ended once the timeline holds its `poll_closed` notice (which shows as a card of its own).
     let ended = view.poll_ended(poll_id);
-    let state = if ended { "Poll · ended, see the results" } else { "Poll · open to vote or see the results" };
+    // Translators: under a poll's question in the timeline; a click opens the poll.
+    let state = if ended { tr("Poll · ended, see the results") } else { tr("Poll · open to vote or see the results") };
     text.append(&gtk::Label::builder().label(state).xalign(0.0).wrap(true).css_classes(["dim-label", "caption"]).build());
     card.append(&text);
     let click = gtk::GestureClick::new();
@@ -1389,7 +1419,7 @@ fn quote(view: &Rc<ConversationView>, parent: &Parent) -> gtk::Widget {
     let quote = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(1).css_classes(["quote"]).build();
     match parent {
         Parent::Message(parent) => {
-            let author = if parent.actor_display_name.is_empty() { "Guest" } else { parent.actor_display_name.as_str() };
+            let author = if parent.actor_display_name.is_empty() { tr("Guest") } else { parent.actor_display_name.as_str() };
             quote.append(&gtk::Label::builder().label(author).xalign(0.0).ellipsize(gtk::pango::EllipsizeMode::End).max_width_chars(1).css_classes(["caption-heading"]).build());
             let text = vox_core::talk_api::rich::plain_text(&parent.message, &parent.message_parameters);
             let text = if parent.markdown { vox_core::text::markdown_plain(&text) } else { text };
@@ -1407,7 +1437,7 @@ fn quote(view: &Rc<ConversationView>, parent: &Parent) -> gtk::Widget {
                     .build(),
             );
         }
-        Parent::Deleted { .. } => quote.append(&gtk::Label::builder().label("Message deleted").xalign(0.0).css_classes(["quote-text"]).build()),
+        Parent::Deleted { .. } => quote.append(&gtk::Label::builder().label(tr("Message deleted")).xalign(0.0).css_classes(["quote-text"]).build()),
     }
     let id = parent.id();
     let click = gtk::GestureClick::new();
@@ -1416,20 +1446,21 @@ fn quote(view: &Rc<ConversationView>, parent: &Parent) -> gtk::Widget {
         view,
         move |_, _, _, _| {
             if !view.reveal_message(id, None) {
-                view.toast("The quoted message is older than those loaded");
+                view.toast(tr("The quoted message is older than those loaded"));
             }
         }
     ));
     quote.add_controller(click);
     quote.set_cursor_from_name(Some("pointer"));
-    quote.set_tooltip_text(Some("Go to the Quoted Message"));
+    quote.set_tooltip_text(Some(tr("Go to the Quoted Message")));
     quote.upcast()
 }
 
 /// "In thread “Title”" over a reply whose thread's first message is not loaded: a click loads around that message and
 /// opens the thread under it.
 fn thread_link(view: &Rc<ConversationView>, thread: i64, title: &str) -> gtk::Widget {
-    let text = if title.is_empty() { "In a thread".to_string() } else { format!("In thread “{title}”") };
+    // Translators: above a message that is a reply in a thread; {title} is the thread's title.
+    let text = if title.is_empty() { tr("In a thread").to_string() } else { fill(tr("In thread “{title}”"), &[("title", &title)]) };
     let link = gtk::Box::builder().spacing(4).css_classes(["thread-link"]).build();
     link.append(&gtk::Image::from_icon_name("mail-reply-all-symbolic"));
     link.append(&gtk::Label::builder().label(&text).xalign(0.0).ellipsize(gtk::pango::EllipsizeMode::End).css_classes(["caption-heading"]).build());
@@ -1441,7 +1472,7 @@ fn thread_link(view: &Rc<ConversationView>, thread: i64, title: &str) -> gtk::Wi
     ));
     link.add_controller(click);
     link.set_cursor_from_name(Some("pointer"));
-    link.set_tooltip_text(Some("Go to the Thread"));
+    link.set_tooltip_text(Some(tr("Go to the Thread")));
     link.upcast()
 }
 
@@ -1542,7 +1573,8 @@ fn clock(duration: Duration) -> String {
 
 fn show_voice_paused(button: &gtk::Button, playing: bool) {
     button.set_icon_name(if playing { "media-playback-pause-symbolic" } else { "media-playback-start-symbolic" });
-    let name = if playing { "Pause" } else { "Play" };
+    // Translators: the button of a voice message's player.
+    let name = if playing { tr("Pause") } else { tr("Play") };
     button.set_tooltip_text(Some(name));
     button.update_property(&[gtk::accessible::Property::Label(name)]);
 }
@@ -1559,7 +1591,7 @@ fn voice_player(view: &Rc<ConversationView>, file: &FileRef) -> gtk::Widget {
     player.append(&button);
     player.append(&bar);
     player.append(&time);
-    player.update_property(&[gtk::accessible::Property::Label("Voice message")]);
+    player.update_property(&[gtk::accessible::Property::Label(tr("Voice message"))]);
     drag_file(view, &player, file);
     let id = file.id.clone();
     // Playing or paused here before the row was made again (a reaction): it takes over the new row's controls.
@@ -1679,10 +1711,11 @@ fn toggle_voice(view: &Rc<ConversationView>, file: &FileRef, button: &gtk::Butto
             let opened = fetched.and_then(|path| vox_linux::playback::Playback::open(&path, sink.as_deref()).map_err(|error| error.to_string()));
             let playback = match opened {
                 Ok(playback) => playback,
-                Err(error) => return view.toast(&format!("Cannot play the voice message: {error}")),
+                // Translators: {error} is a technical reason, in English.
+                Err(error) => return view.toast(&fill(tr("Cannot play the voice message: {error}"), &[("error", &error)])),
             };
             if let Err(error) = playback.play() {
-                return view.toast(&format!("Cannot play the voice message: {error}"));
+                return view.toast(&fill(tr("Cannot play the voice message: {error}"), &[("error", &error)]));
             }
             show_voice_paused(&button, true);
             *view.voice_playing.borrow_mut() = Some(VoicePlaying { file_id: id, playback, button: button.downgrade(), bar: bar.downgrade(), time: time.downgrade(), ticking: Some(tick_voice(&view)) });
@@ -1812,8 +1845,9 @@ fn pending_row(view: &Rc<ConversationView>, outgoing: &Outgoing) -> gtk::Widget 
         OutgoingState::Failed { reason } => {
             bubble.remove_css_class("message-pending");
             row.append(&gtk::Image::builder().icon_name("dialog-error-symbolic").tooltip_text(reason).css_classes(["message-failed"]).build());
-            let retry = gtk::Button::builder().label("Retry").css_classes(["flat"]).build();
-            let discard = gtk::Button::builder().label("Discard").css_classes(["flat"]).build();
+            // Translators: beside a message that could not be sent.
+            let retry = gtk::Button::builder().label(tr("Retry")).css_classes(["flat"]).build();
+            let discard = gtk::Button::builder().label(tr("Discard")).css_classes(["flat"]).build();
             let reference = outgoing.reference_id.clone();
             retry.connect_clicked(glib::clone!(
                 #[weak]
@@ -1832,14 +1866,16 @@ fn pending_row(view: &Rc<ConversationView>, outgoing: &Outgoing) -> gtk::Widget 
         }
         state => {
             let tooltip = match state {
-                OutgoingState::Unconfirmed => "Not confirmed by the server yet",
-                OutgoingState::Sending => "Sending",
-                _ => "Waiting to send",
+                // Translators: the state of one's own message that the server does not have yet. Waiting to send:
+                // offline, it goes once the connection is back.
+                OutgoingState::Unconfirmed => tr("Not confirmed by the server yet"),
+                OutgoingState::Sending => tr("Sending"),
+                _ => tr("Waiting to send"),
             };
             row.append(&gtk::Image::builder().icon_name("document-open-recent-symbolic").tooltip_text(tooltip).css_classes(["dim-label"]).build());
             // An unconfirmed message can be dropped too, rather than wait on an echo that may not come.
             if *state == OutgoingState::Unconfirmed {
-                let discard = gtk::Button::builder().label("Discard").css_classes(["flat"]).build();
+                let discard = gtk::Button::builder().label(tr("Discard")).css_classes(["flat"]).build();
                 let reference = outgoing.reference_id.clone();
                 discard.connect_clicked(glib::clone!(
                     #[weak]
@@ -1858,12 +1894,14 @@ fn pending_row(view: &Rc<ConversationView>, outgoing: &Outgoing) -> gtk::Widget 
         pending_menu(&view, &anchor, &pending, at);
     });
     let state = match &outgoing.state {
-        OutgoingState::Failed { reason } => format!("Not sent: {reason}"),
-        OutgoingState::Unconfirmed => "Not confirmed by the server yet".into(),
-        OutgoingState::Sending => "Sending".into(),
-        OutgoingState::Queued => "Waiting to send".into(),
+        OutgoingState::Failed { reason } => fill(tr("Not sent: {reason}"), &[("reason", reason)]),
+        OutgoingState::Unconfirmed => tr("Not confirmed by the server yet").into(),
+        OutgoingState::Sending => tr("Sending").into(),
+        OutgoingState::Queued => tr("Waiting to send").into(),
     };
-    view.describe_row(&row, RowInfo::text(&format!("You: {text}. {state}")));
+    // Translators: what a screen reader says for one's own message the server does not have yet: {state} is Sending,
+    // Waiting to send and so on.
+    view.describe_row(&row, RowInfo::text(&fill(tr("You: {text}. {state}"), &[("text", &text), ("state", &state)])));
     row.upcast()
 }
 
@@ -1887,11 +1925,11 @@ fn pending_menu(view: &Rc<ConversationView>, anchor: &gtk::Widget, outgoing: &Ou
     let failed = matches!(outgoing.state, OutgoingState::Failed { .. });
     let first = gio::Menu::new();
     if failed {
-        first.append(Some("Retry"), Some("pending.retry"));
+        first.append(Some(tr("Retry")), Some("pending.retry"));
         add("retry", |reference_id| Command::Retry { reference_id });
     }
     if outgoing.can_take_back() {
-        first.append(Some("Edit"), Some("pending.edit"));
+        first.append(Some(tr("Edit")), Some("pending.edit"));
         // Not over something being written: the composer must be free for it.
         add("edit", |reference_id| Command::TakeBack { reference_id }).set_enabled(view.composer_is_free());
     }
@@ -1900,7 +1938,7 @@ fn pending_menu(view: &Rc<ConversationView>, anchor: &gtk::Widget, outgoing: &Ou
     }
     if let OutgoingContent::Text(text) = &outgoing.content {
         let copy = gio::Menu::new();
-        copy.append(Some("Copy Text"), Some("pending.copy"));
+        copy.append(Some(tr("Copy Text")), Some("pending.copy"));
         menu.append_section(None, &copy);
         let action = gio::SimpleAction::new("copy", None);
         let (clipboard, text) = (anchor.clipboard(), text.clone());
@@ -1910,7 +1948,7 @@ fn pending_menu(view: &Rc<ConversationView>, anchor: &gtk::Widget, outgoing: &Ou
     // While it is on its way, its outcome is not known yet: nothing to discard.
     if outgoing.state != OutgoingState::Sending {
         let last = gio::Menu::new();
-        last.append(Some("Discard"), Some("pending.discard"));
+        last.append(Some(tr("Discard")), Some("pending.discard"));
         menu.append_section(None, &last);
         add("discard", |reference_id| Command::Discard { reference_id });
     }
@@ -1958,7 +1996,8 @@ fn reaction_row(view: &Rc<ConversationView>, message: &Message) -> gtk::Widget {
     let row = gtk::Box::builder().spacing(2).halign(gtk::Align::Center).css_classes(["quick-reactions"]).build();
     for emoji in quick_reactions(view) {
         let mine = message.reactions_self.contains(&emoji);
-        let name = if mine { format!("Take Back {emoji}") } else { format!("React with {emoji}") };
+        // Translators: the quick reactions above a message's menu: one already given is taken back.
+        let name = if mine { fill(tr("Take Back {emoji}"), &[("emoji", &emoji)]) } else { fill(tr("React with {emoji}"), &[("emoji", &emoji)]) };
         let button = gtk::Button::builder().label(&emoji).css_classes(["flat", "circular", "quick-reaction"]).tooltip_text(&name).build();
         button.update_property(&[gtk::accessible::Property::Label(&name)]);
         if mine {
@@ -1978,8 +2017,8 @@ fn reaction_row(view: &Rc<ConversationView>, message: &Message) -> gtk::Widget {
         row.append(&button);
     }
     // Any other reaction, from GTK's emoji chooser.
-    let more = gtk::Button::builder().icon_name("list-add-symbolic").css_classes(["flat", "circular", "quick-reaction"]).tooltip_text("More Reactions").build();
-    more.update_property(&[gtk::accessible::Property::Label("More Reactions")]);
+    let more = gtk::Button::builder().icon_name("list-add-symbolic").css_classes(["flat", "circular", "quick-reaction"]).tooltip_text(tr("More Reactions")).build();
+    more.update_property(&[gtk::accessible::Property::Label(tr("More Reactions"))]);
     more.connect_clicked(|button| {
         let _ = button.activate_action("message.more-reactions", None);
         if let Some(popover) = button.ancestor(gtk::Popover::static_type()).and_downcast::<gtk::Popover>() {
@@ -2049,7 +2088,8 @@ fn open_menu(view: &Rc<ConversationView>, anchor: &gtk::Widget, message: &Messag
     if !reactions_only {
         let respond = gio::Menu::new();
         if message.is_replyable && !deleted {
-            respond.append(Some("Reply"), Some("message.reply"));
+            // Translators: a message's menu.
+            respond.append(Some(tr("Reply")), Some("message.reply"));
             let (weak, message) = (weak.clone(), message.clone());
             add("reply", Box::new(move |_| {
                 if let Some(view) = weak.upgrade() {
@@ -2060,7 +2100,7 @@ fn open_menu(view: &Rc<ConversationView>, anchor: &gtk::Widget, message: &Messag
         // Into the thread the message is in, from the composer (where the server has threads).
         if let (Some(thread_id), false) = (message.thread(), deleted) {
             if view.session.talk().has("threads") && view.can_chat() {
-                respond.append(Some("Reply in Thread"), Some("message.reply-in-thread"));
+                respond.append(Some(tr("Reply in Thread")), Some("message.reply-in-thread"));
                 let (weak, title) = (weak.clone(), message.thread_title.clone());
                 add("reply-in-thread", Box::new(move |_| {
                     if let Some(view) = weak.upgrade() {
@@ -2072,7 +2112,7 @@ fn open_menu(view: &Rc<ConversationView>, anchor: &gtk::Widget, message: &Messag
         // To another conversation: its files shared there, its text quoted as forwarded.
         let forwarded = vox_core::forward::Forwarded::of(message);
         if !deleted && !message.is_system() && !forwarded.is_empty() {
-            respond.append(Some("Forward…"), Some("message.forward"));
+            respond.append(Some(tr("Forward…")), Some("message.forward"));
             let (weak, author) = (weak.clone(), message.actor_display_name.clone());
             add("forward", Box::new(move |_| {
                 if let Some(view) = weak.upgrade() {
@@ -2088,15 +2128,15 @@ fn open_menu(view: &Rc<ConversationView>, anchor: &gtk::Widget, message: &Messag
         // The selection if there is one, else the whole message.
         let text = selected_text(label).unwrap_or_else(|| vox_core::talk_api::rich::plain_text(&message.message, &message.message_parameters));
         if !deleted && !text.trim().is_empty() {
-            copy.append(Some("Copy Text"), Some("message.copy"));
+            copy.append(Some(tr("Copy Text")), Some("message.copy"));
             let clipboard = clipboard.clone();
             add("copy", Box::new(move |_| clipboard.set_text(&text)), None);
         }
         let link = format!("{}#message_{id}", view.session.client.conversation_link(&view.token));
-        copy.append(Some("Copy Link to Message"), Some("message.copy-link"));
+        copy.append(Some(tr("Copy Link to Message")), Some("message.copy-link"));
         let copied = link.clone();
         add("copy-link", Box::new(move |_| clipboard.set_text(&copied)), None);
-        copy.append(Some("Open in Browser"), Some("message.open"));
+        copy.append(Some(tr("Open in Browser")), Some("message.open"));
         add("open", Box::new(move |_| util::open_uri(&link)), None);
         if copy.n_items() > 0 {
             menu.append_section(None, &copy);
@@ -2107,7 +2147,9 @@ fn open_menu(view: &Rc<ConversationView>, anchor: &gtk::Widget, message: &Messag
             let files = message.files();
             let several = files.len() > 1;
             for (index, file) in files.iter().enumerate() {
-                let (save, open) = if several { (format!("Save {}…", file.name), format!("Open {} With…", file.name)) } else { ("Save As…".to_string(), "Open With…".to_string()) };
+                // Translators: a message's menu, for each of its files when it has several; {name} is the file's
+                // name.
+                let (save, open) = if several { (fill(tr("Save {name}…"), &[("name", &file.name)]), fill(tr("Open {name} With…"), &[("name", &file.name)])) } else { (tr("Save As…").to_string(), tr("Open With…").to_string()) };
                 files_section.append_item(&menus::item(&save, "message.save", Some(&(index as u32).to_variant())));
                 files_section.append_item(&menus::item(&open, "message.open-with", Some(&(index as u32).to_variant())));
             }
@@ -2132,7 +2174,7 @@ fn open_menu(view: &Rc<ConversationView>, anchor: &gtk::Widget, message: &Messag
 
         let manage = gio::Menu::new();
         if own && !deleted {
-            manage.append(Some("Edit"), Some("message.edit"));
+            manage.append(Some(tr("Edit")), Some("message.edit"));
             let (weak, original) = (weak.clone(), editable_text(message));
             add("edit", Box::new(move |_| {
                 if let Some(view) = weak.upgrade() {
@@ -2143,7 +2185,8 @@ fn open_menu(view: &Rc<ConversationView>, anchor: &gtk::Widget, message: &Messag
         // Pinning is for moderators, and both people in a one-to-one, who own it (Talk refuses the others).
         if view.is_moderator() && !deleted && view.session.talk().has("pinned-messages") {
             let pinned = is_pinned(message);
-            manage.append(Some(if pinned { "Unpin" } else { "Pin" }), Some("message.pin"));
+            // Translators: pins the message to the top of its conversation.
+            manage.append(Some(if pinned { tr("Unpin") } else { tr_in("verb", "Pin") }), Some("message.pin"));
             let weak = weak.clone();
             add("pin", Box::new(move |_| {
                 if let Some(view) = weak.upgrade() {
@@ -2158,7 +2201,7 @@ fn open_menu(view: &Rc<ConversationView>, anchor: &gtk::Widget, message: &Messag
         // For the person alone: coming back to the message later.
         let later = gio::Menu::new();
         if vox_core::timeline::offers_unread_from_here(message, view.own_user()) && view.session.talk().has("chat-read-marker") {
-            later.append(Some("Mark Unread from Here"), Some("message.unread-from-here"));
+            later.append(Some(tr("Mark Unread from Here")), Some("message.unread-from-here"));
             let weak = weak.clone();
             add("unread-from-here", Box::new(move |_| {
                 if let Some(view) = weak.upgrade() {
@@ -2169,10 +2212,11 @@ fn open_menu(view: &Rc<ConversationView>, anchor: &gtk::Widget, message: &Messag
         // Reminders: Talk notifies the account about the message at the time chosen.
         if !deleted {
             let remind = gio::Menu::new();
-            remind.append_item(&menus::item("In an Hour", "message.remind", Some(&"hour".to_variant())));
-            remind.append_item(&menus::item("Tomorrow at 9:00", "message.remind", Some(&"tomorrow".to_variant())));
-            remind.append_item(&menus::item("Next Week", "message.remind", Some(&"week".to_variant())));
-            later.append_submenu(Some("Remind Me"), &remind);
+            // Translators: a message's menu, Remind Me: when a notification brings the message back.
+            remind.append_item(&menus::item(tr("In an Hour"), "message.remind", Some(&"hour".to_variant())));
+            remind.append_item(&menus::item(tr("Tomorrow at 9:00"), "message.remind", Some(&"tomorrow".to_variant())));
+            remind.append_item(&menus::item(tr("Next Week"), "message.remind", Some(&"week".to_variant())));
+            later.append_submenu(Some(tr("Remind Me")), &remind);
             let weak = weak.clone();
             add("remind", Box::new(move |parameter| {
                 let Some(view) = weak.upgrade() else { return };
@@ -2196,7 +2240,7 @@ fn open_menu(view: &Rc<ConversationView>, anchor: &gtk::Widget, message: &Messag
                     #[weak]
                     view,
                     move |result| match result {
-                        Ok(()) => view.toast("Reminder set"),
+                        Ok(()) => view.toast(tr("Reminder set")),
                         Err(error) => view.toast(&error.to_string()),
                     }
                 ));
@@ -2208,13 +2252,13 @@ fn open_menu(view: &Rc<ConversationView>, anchor: &gtk::Widget, message: &Messag
 
         if own && !deleted {
             let danger = gio::Menu::new();
-            danger.append(Some("Delete…"), Some("message.delete"));
+            danger.append(Some(tr("Delete…")), Some("message.delete"));
             menu.append_section(None, &danger);
             let (weak, anchor) = (weak.clone(), anchor.downgrade());
             add("delete", Box::new(move |_| {
                 let Some(view) = weak.upgrade() else { return };
-                let dialog = adw::AlertDialog::new(Some("Delete Message?"), Some("It is deleted for everyone in the conversation."));
-                dialog.add_responses(&[("cancel", "Cancel"), ("delete", "Delete")]);
+                let dialog = adw::AlertDialog::new(Some(tr("Delete Message?")), Some(tr("It is deleted for everyone in the conversation.")));
+                dialog.add_responses(&[("cancel", tr("Cancel")), ("delete", tr("Delete"))]);
                 dialog.set_response_appearance("delete", adw::ResponseAppearance::Destructive);
                 dialog.set_default_response(Some("cancel"));
                 dialog.connect_response(Some("delete"), move |_, _| view.send(Command::Delete { id }));
@@ -2273,7 +2317,8 @@ fn open_with(view: &Rc<ConversationView>, file: &FileRef) {
     let (client, user, folder) = (view.session.client.clone(), view.own_user().to_string(), view.store.dragged_folder());
     let name = file.name.clone();
     // Dismissed once the file is here, so what comes next does not wait behind it in the toasts' queue.
-    let opening = adw::Toast::new(&format!("Opening {name}…"));
+    // Translators: a toast while a file is fetched to open it; {name} is the file's name.
+    let opening = adw::Toast::new(&fill(tr("Opening {name}…"), &[("name", &name)]));
     view.add_toast(opening.clone());
     tasks::run(fetch_to_cache(client, user, file.clone(), folder), glib::clone!(
         #[weak]
@@ -2292,7 +2337,8 @@ fn open_with(view: &Rc<ConversationView>, file: &FileRef) {
             }
             Err(error) => {
                 opening.dismiss();
-                view.toast(&format!("Cannot open {name}: {error}"));
+                // Translators: {name} is a file's name, {error} a technical reason, in English.
+                view.toast(&fill(tr("Cannot open {name}: {error}"), &[("name", &name), ("error", &error)]));
             }
         }
     ));
@@ -2328,7 +2374,7 @@ fn choose_app(view: &Rc<ConversationView>, path: &std::path::Path, name: String)
             // Dismissing the app chooser is no error worth a toast.
             if let Err(error) = launched {
                 if !error.matches(gtk::DialogError::Dismissed) && !error.matches(gtk::DialogError::Cancelled) {
-                    view.toast(&format!("Cannot open {name}: {}", error.message()));
+                    view.toast(&fill(tr("Cannot open {name}: {error}"), &[("name", &name), ("error", &error.message())]));
                 }
             }
         }
@@ -2340,12 +2386,13 @@ fn open_in_default_app(view: &Rc<ConversationView>, path: &std::path::Path, name
     let file = gio::File::for_path(path);
     let (content_type, _) = gio::content_type_guess(Some(path), None);
     let Some(app) = gio::AppInfo::default_for_type(&content_type, false) else {
-        view.toast(&format!("No app here opens {name}, and choosing one needs the desktop portal, which is not running"));
+        // Translators: the desktop portal is the part of the desktop that lets a person pick an app.
+        view.toast(&fill(tr("No app here opens {name}, and choosing one needs the desktop portal, which is not running"), &[("name", &name)]));
         return;
     };
     match app.launch(&[file], None::<&gio::AppLaunchContext>) {
-        Ok(()) => view.toast(&format!("Opened in {}: choosing another app needs the desktop portal, which is not running", app.display_name())),
-        Err(error) => view.toast(&format!("Cannot open {name}: {}", error.message())),
+        Ok(()) => view.toast(&fill(tr("Opened in {app}: choosing another app needs the desktop portal, which is not running"), &[("app", &app.display_name())])),
+        Err(error) => view.toast(&fill(tr("Cannot open {name}: {error}"), &[("name", &name), ("error", &error.message())])),
     }
 }
 
@@ -2372,9 +2419,10 @@ fn hover_actions(view: &Rc<ConversationView>, message: &Message, own: bool, labe
         button.update_property(&[gtk::accessible::Property::Label(name)]);
         button
     };
-    let react = button("face-smile-symbolic", "Add Reaction");
-    let reply = button("mail-reply-sender-symbolic", "Reply");
-    let more = button("view-more-symbolic", "More");
+    // Translators: the small toolbar beside a message under the pointer; More opens the message's menu.
+    let react = button("face-smile-symbolic", tr("Add Reaction"));
+    let reply = button("mail-reply-sender-symbolic", tr("Reply"));
+    let more = button("view-more-symbolic", tr("More"));
     for (button, reactions_only) in [(&react, true), (&more, false)] {
         let (weak, message, label, holder) = (Rc::downgrade(view), message.clone(), label.map(|label| label.downgrade()), actions.downgrade());
         button.connect_clicked(move |button| {

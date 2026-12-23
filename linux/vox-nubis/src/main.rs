@@ -40,6 +40,8 @@ use gtk::{gio, glib};
 use vox_core::product;
 
 fn main() -> glib::ExitCode {
+    // The person's language for every text, before the first is looked up (ARCHITECTURE.md, "Translations").
+    vox_linux::i18n::install();
     // The name desktops show for the app where they do not look it up by its ID: GLib's freedesktop.org notification
     // backend sends it (KDE Plasma's notifications headed "vox-nubis" without it).
     glib::set_application_name(product::NAME);

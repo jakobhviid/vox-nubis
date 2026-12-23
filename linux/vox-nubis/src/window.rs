@@ -18,6 +18,7 @@ use vox_core::product;
 use vox_core::talk_api::conversations::{Conversation, ConversationType};
 use vox_core::talk_api::{Client, Credentials};
 use vox_linux::store::Store;
+use vox_core::i18n::{fill, to_translate, tr, tr_in, tr_n};
 
 /// A signed-in account, ready to use: the core's (`vox_core::driver`).
 pub use vox_core::driver::Session;
@@ -146,7 +147,7 @@ impl Window {
             account_status: gtk::Label::builder().xalign(0.0).ellipsize(gtk::pango::EllipsizeMode::End).use_markup(true).css_classes(["caption", "dim-label"]).build(),
             account_card_name: gtk::Label::builder().xalign(0.0).css_classes(["heading"]).build(),
             search_bar: gtk::SearchBar::new(),
-            search_entry: gtk::SearchEntry::builder().placeholder_text("Search conversations").hexpand(true).build(),
+            search_entry: gtk::SearchEntry::builder().placeholder_text(tr("Search conversations")).hexpand(true).build(),
             toasts,
             store,
             driver,
@@ -170,15 +171,17 @@ impl Window {
             main_column: gtk::Box::new(gtk::Orientation::Vertical, 0),
             archive_stack: gtk::Stack::new(),
             archive_holder: gtk::Box::new(gtk::Orientation::Vertical, 0),
-            connection_banner: adw::Banner::builder().button_label("Retry").build(),
-            archive_banner: adw::Banner::builder().button_label("Retry").build(),
+            connection_banner: adw::Banner::builder().button_label(tr("Retry")).build(),
+            archive_banner: adw::Banner::builder().button_label(tr("Retry")).build(),
             view_banner: RefCell::new(None),
-            favorites_header: section_header("Favorites", "vox:header:favorites"),
-            conversations_header: section_header("Conversations", "vox:header:conversations"),
+            // Translators: the headings of the conversation list: favourite conversations first, then the rest.
+            favorites_header: section_header(tr("Favorites"), "vox:header:favorites"),
+            conversations_header: section_header(tr("Conversations"), "vox:header:conversations"),
             search_row: footer_row("vox:search-messages", "system-search-symbolic", false),
             archived_row: {
                 let row = footer_row("vox:archived", "folder-symbolic", false);
-                row.label.set_label("Archived");
+                // Translators: the row at the foot of the conversation list that opens the archived conversations.
+                row.label.set_label(tr("Archived"));
                 row
             },
         });
@@ -343,19 +346,21 @@ impl Window {
         // The sidebar: its header with Search at its start, Sort and New Conversation at its end, the list, and the
         // account at its foot.
         let header = adw::HeaderBar::new();
-        let new_button = gtk::Button::builder().icon_name("list-add-symbolic").tooltip_text("New Conversation").action_name("app.new-conversation").build();
+        let new_button = gtk::Button::builder().icon_name("list-add-symbolic").tooltip_text(tr("New Conversation")).action_name("app.new-conversation").build();
         header.pack_end(&new_button);
-        let search_button = gtk::ToggleButton::builder().icon_name("system-search-symbolic").tooltip_text("Search Conversations").build();
+        let search_button = gtk::ToggleButton::builder().icon_name("system-search-symbolic").tooltip_text(tr("Search Conversations")).build();
         search_button.bind_property("active", &self.search_bar, "search-mode-enabled").bidirectional().sync_create().build();
         header.pack_start(&search_button);
         header.set_title_widget(Some(&self.sidebar_title));
         let sort = gio::Menu::new();
-        for (label, order) in [("Latest Activity", SortOrder::LatestActivity), ("Oldest Activity", SortOrder::OldestActivity), ("Name", SortOrder::Name), ("Unread First", SortOrder::UnreadFirst), ("Manual (Drag to Order)", SortOrder::Manual)] {
+        // Translators: the orders of the conversation list: by the latest message, the oldest, the name, unread
+        // first, or as one drags them.
+        for (label, order) in [(tr("Latest Activity"), SortOrder::LatestActivity), (tr("Oldest Activity"), SortOrder::OldestActivity), (tr("Name"), SortOrder::Name), (tr("Unread First"), SortOrder::UnreadFirst), (tr("Manual (Drag to Order)"), SortOrder::Manual)] {
             sort.append(Some(label), Some(&format!("app.sort-order::{}", order.key())));
         }
         let sort_menu = gio::Menu::new();
-        sort_menu.append_section(Some("Sort Conversations"), &sort);
-        header.pack_end(&gtk::MenuButton::builder().icon_name("view-sort-descending-symbolic").menu_model(&sort_menu).tooltip_text("Sort Conversations").build());
+        sort_menu.append_section(Some(tr("Sort Conversations")), &sort);
+        header.pack_end(&gtk::MenuButton::builder().icon_name("view-sort-descending-symbolic").menu_model(&sort_menu).tooltip_text(tr("Sort Conversations")).build());
 
         self.search_bar.set_child(Some(&self.search_entry));
         self.search_bar.connect_entry(&self.search_entry);
@@ -426,13 +431,14 @@ impl Window {
         sidebar_view.set_content(Some(&sidebar_box));
         // The archive is a page of its own over the conversations (the HIG's sub-list): "Archived" with the back
         // button (Escape and Alt+Left go back too), no sort, and an empty state.
-        self.sidebar_pages.add(&adw::NavigationPage::with_tag(&sidebar_view, "Conversations", "conversations"));
+        self.sidebar_pages.add(&adw::NavigationPage::with_tag(&sidebar_view, tr("Conversations"), "conversations"));
         let archive_header = adw::HeaderBar::new();
-        archive_header.set_title_widget(Some(&adw::WindowTitle::new("Archived", "")));
+        archive_header.set_title_widget(Some(&adw::WindowTitle::new(tr("Archived"), "")));
         let empty_archive = adw::StatusPage::builder()
             .icon_name("folder-symbolic")
-            .title("No Archived Conversations")
-            .description("Archive a conversation from its menu to tidy the list. Whether one comes back when someone writes is set in Preferences, General.")
+            .title(tr("No Archived Conversations"))
+            // Translators: Preferences, General names the place in Preferences: its General page.
+            .description(tr("Archive a conversation from its menu to tidy the list. Whether one comes back when someone writes is set in Preferences, General."))
             .css_classes(["compact"])
             .build();
         self.archive_holder.set_vexpand(true);
@@ -442,7 +448,7 @@ impl Window {
         archive_view.add_top_bar(&archive_header);
         archive_view.add_top_bar(&self.archive_banner);
         archive_view.set_content(Some(&self.archive_stack));
-        let archive_page = adw::NavigationPage::with_tag(&archive_view, "Archived", "archived");
+        let archive_page = adw::NavigationPage::with_tag(&archive_view, tr("Archived"), "archived");
         self.sidebar_pages.connect_popped(glib::clone!(
             #[weak(rename_to = this)]
             self,
@@ -456,7 +462,7 @@ impl Window {
         // The account at the foot of both pages, still while they slide.
         let sidebar_column = adw::ToolbarView::builder().content(&self.sidebar_pages).build();
         sidebar_column.add_bottom_bar(&self.account_foot());
-        self.split.set_sidebar(Some(&adw::NavigationPage::new(&sidebar_column, "Conversations")));
+        self.split.set_sidebar(Some(&adw::NavigationPage::new(&sidebar_column, tr("Conversations"))));
         self.split.set_content(Some(&self.content));
         // The selection is the open conversation's row: GTK moves it with the keyboard's focus, and it is put back,
         // so browsing the list leaves the highlight where the conversation is (`sync_selection`).
@@ -497,7 +503,8 @@ impl Window {
 
         self.stack.add_named(&self.sign_in_page(), Some("sign-in"));
         self.stack.add_named(&self.split, Some("main"));
-        let loading = adw::StatusPage::builder().title("Connecting").child(&adw::Spinner::new()).build();
+        // Translators: while the window connects to the server as it starts.
+        let loading = adw::StatusPage::builder().title(tr("Connecting")).child(&adw::Spinner::new()).build();
         self.stack.add_named(&with_bare_header(&loading), Some("loading"));
         self.toasts.set_child(Some(&self.stack));
         self.window.set_content(Some(&self.toasts));
@@ -734,7 +741,7 @@ impl Window {
         let shown = self.window.is_visible();
         let (Some(session), Some(conversation)) = (self.session(), self.driver.conversation(token)) else {
             self.window.present();
-            self.toast("The call's conversation is not in the list");
+            self.toast(tr("The call's conversation is not in the list"));
             return;
         };
         if shown {
@@ -837,7 +844,7 @@ impl Window {
                 if let Err(error) = ended {
                     // The words are plain; the request's error, with its address, goes to the log.
                     glib::g_warning!("vox-nubis", "ending the call for everyone: {error}");
-                    this.toast("The call could not be ended for everyone. You left it; it goes on for the others.");
+                    this.toast(tr("The call could not be ended for everyone. You left it; it goes on for the others."));
                 }
                 this.leave_answered(generation, outcome);
             }
@@ -954,7 +961,7 @@ impl Window {
     fn call_over(self: &Rc<Self>, generation: Generation) {
         let window = self.call.borrow().clone().filter(|window| window.generation() == generation);
         if let Some(window) = window {
-            window.ended("The call has ended");
+            window.ended(tr("The call has ended"));
         }
         self.refresh_call_buttons();
     }
@@ -1050,7 +1057,7 @@ impl Window {
         }
         self.content.set_child(Some(&empty_content()));
         self.stack.set_visible_child_name("sign-in");
-        self.toast("The server no longer accepts this sign-in: sign in again");
+        self.toast(tr("The server no longer accepts this sign-in: sign in again"));
         self.update_tray();
     }
 
@@ -1122,7 +1129,8 @@ impl Window {
             *self.suspended.borrow_mut() = Some(token);
         }
         if vox_linux::autostart::sandboxed() {
-            tasks::runtime().spawn(vox_linux::autostart::background_status("Waiting for messages and calls"));
+            // Translators: what GNOME's quick settings say under the app while it runs with no window (in a Flatpak).
+            tasks::runtime().spawn(vox_linux::autostart::background_status(tr("Waiting for messages and calls")));
         }
         let mut settings = self.store.settings();
         if settings.told_running_in_background {
@@ -1131,17 +1139,21 @@ impl Window {
         settings.told_running_in_background = true;
         let _ = self.store.save_settings(&settings);
         let Some(app) = self.window.application() else { return };
-        let notification = gio::Notification::new(&format!("{} is still running", product::NAME));
+        // Translators: the notification the first time the window closes and the app goes on in the background. {app}
+        // is Vox Nubis.
+        let notification = gio::Notification::new(&fill(tr("{app} is still running"), &[("app", &product::NAME)]));
         let body = if crate::tray::is_shown() && util::on_plasma() {
-            "Messages and calls still reach you. Quit from its system tray icon or with Ctrl+Q."
+            // Translators: the body of the notification after the window closed: where to quit (KDE Plasma's system
+            // tray icon, GNOME's top bar icon, or the account menu at the foot of the conversation list).
+            tr("Messages and calls still reach you. Quit from its system tray icon or with Ctrl+Q.")
         } else if crate::tray::is_shown() {
-            "Messages and calls still reach you. Quit from its top bar icon or with Ctrl+Q."
+            tr("Messages and calls still reach you. Quit from its top bar icon or with Ctrl+Q.")
         } else {
-            "Messages and calls still reach you. Quit from the account menu or with Ctrl+Q."
+            tr("Messages and calls still reach you. Quit from the account menu or with Ctrl+Q.")
         };
         notification.set_body(Some(body));
         notification.set_priority(gio::NotificationPriority::Low);
-        notification.add_button("Quit", "app.quit");
+        notification.add_button(tr("Quit"), "app.quit");
         app.send_notification(Some("running-in-background"), &notification);
     }
 
@@ -1165,7 +1177,9 @@ impl Window {
                     let _ = this.store.save_settings(&settings);
                     this.set_background(false);
                     this.window.present();
-                    this.toast(&format!("Closing the window quits Vox Nubis: {error}"));
+                    // Translators: a toast when the system did not let the app run with its window closed. {error} is
+                    // the system's reason.
+                    this.toast(&fill(tr("Closing the window quits Vox Nubis: {error}"), &[("error", &error)]));
                 }
             }
         ));
@@ -1182,20 +1196,22 @@ impl Window {
         who.append_item(&card);
         menu.append_section(None, &who);
         let status = gio::Menu::new();
-        for (label, value) in [("Online", "online"), ("Away", "away"), ("Busy", "busy"), ("Do Not Disturb", "dnd"), ("Invisible", "invisible")] {
+        for (label, value) in [(tr("Online"), "online"), (tr("Away"), "away"), (tr("Busy"), "busy"), (tr("Do Not Disturb"), "dnd"), (tr("Invisible"), "invisible")] {
             status.append(Some(label), Some(&format!("app.status::{value}")));
         }
-        status.append(Some("Set Status Message…"), Some("app.status-message"));
-        menu.append_section(Some("Status"), &status);
+        // Translators: the account menu at the foot of the conversation list.
+        status.append(Some(tr("Set Status Message…")), Some("app.status-message"));
+        menu.append_section(Some(tr("Status")), &status);
         let app_items = gio::Menu::new();
-        app_items.append(Some("Preferences"), Some("app.preferences"));
-        app_items.append(Some("Keyboard Shortcuts"), Some("app.shortcuts"));
-        app_items.append(Some(&format!("About {}", product::NAME)), Some("app.about"));
+        app_items.append(Some(tr("Preferences")), Some("app.preferences"));
+        app_items.append(Some(tr("Keyboard Shortcuts")), Some("app.shortcuts"));
+        // Translators: {app} is Vox Nubis.
+        app_items.append(Some(&fill(tr("About {app}"), &[("app", &product::NAME)])), Some("app.about"));
         menu.append_section(None, &app_items);
         let leaving = gio::Menu::new();
-        leaving.append(Some("Sign Out…"), Some("app.sign-out"));
+        leaving.append(Some(tr("Sign Out…")), Some("app.sign-out"));
         // Closing the window leaves the app running in the background, so quitting has a place of its own.
-        leaving.append(Some("Quit"), Some("app.quit"));
+        leaving.append(Some(tr("Quit")), Some("app.quit"));
         menu.append_section(None, &leaving);
 
         let labels = gtk::Box::builder().orientation(gtk::Orientation::Vertical).valign(gtk::Align::Center).hexpand(true).build();
@@ -1205,7 +1221,7 @@ impl Window {
         content.append(&self.account_avatar);
         content.append(&labels);
         content.append(&gtk::Image::builder().icon_name("pan-up-symbolic").css_classes(["dim-label"]).valign(gtk::Align::Center).build());
-        let button = gtk::MenuButton::builder().child(&content).menu_model(&menu).direction(gtk::ArrowType::Up).hexpand(true).css_classes(["vox-account"]).tooltip_text("Account").build();
+        let button = gtk::MenuButton::builder().child(&content).menu_model(&menu).direction(gtk::ArrowType::Up).hexpand(true).css_classes(["vox-account"]).tooltip_text(tr("Account")).build();
         if let Some(popover) = button.popover().and_downcast::<gtk::PopoverMenu>() {
             let details = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(2).margin_start(12).margin_end(12).margin_top(6).margin_bottom(6).build();
             details.append(&self.account_card_name);
@@ -1220,11 +1236,11 @@ impl Window {
     fn show_own_status(&self, status: Option<vox_core::talk_api::user_status::StatusType>, message: Option<&str>) {
         use vox_core::talk_api::user_status::StatusType;
         let (colour, name) = match status {
-            Some(StatusType::Away) => ("#e5a50a", "Away"),
-            Some(StatusType::Busy) => ("#e66100", "Busy"),
-            Some(StatusType::Dnd) => ("#e01b24", "Do Not Disturb"),
-            Some(StatusType::Invisible) | Some(StatusType::Offline) => ("#9a9996", "Invisible"),
-            _ => ("#2ec27e", "Online"),
+            Some(StatusType::Away) => ("#e5a50a", tr("Away")),
+            Some(StatusType::Busy) => ("#e66100", tr("Busy")),
+            Some(StatusType::Dnd) => ("#e01b24", tr("Do Not Disturb")),
+            Some(StatusType::Invisible) | Some(StatusType::Offline) => ("#9a9996", tr("Invisible")),
+            _ => ("#2ec27e", tr("Online")),
         };
         let mut text = format!("<span foreground=\"{colour}\">●</span> {name}");
         if let Some(message) = message.map(str::trim).filter(|message| !message.is_empty()) {
@@ -1266,7 +1282,7 @@ impl Window {
         let mut settings = self.store.settings();
         settings.start_at_login = false;
         let _ = self.store.save_settings(&settings);
-        self.toast(&format!("Cannot start at login: {error}"));
+        self.toast(&fill(tr("Cannot start at login: {error}"), &[("error", &error)]));
     }
 
     pub fn toast(&self, text: &str) {
@@ -1280,7 +1296,7 @@ impl Window {
 
     /// A toast with Undo, for an action the person may take back at once.
     pub fn toast_with_undo(self: &Rc<Self>, text: &str, undo: impl Fn(&Rc<Self>) + 'static) {
-        let toast = adw::Toast::builder().title(text).button_label("Undo").build();
+        let toast = adw::Toast::builder().title(text).button_label(tr("Undo")).build();
         let weak = Rc::downgrade(self);
         toast.connect_button_clicked(move |_| {
             if let Some(this) = weak.upgrade() {
@@ -1308,7 +1324,9 @@ impl Window {
                 Ok(Some(conversation)) => this.apply_conversation(conversation),
                 Ok(None) => {}
                 Err(error) => {
-                    this.toast(&format!("Cannot mark as read: {error}"));
+                    // Translators: toasts when the server refused a change to a conversation. {error} is the failure
+                    // in technical words.
+                    this.toast(&fill(tr("Cannot mark as read: {error}"), &[("error", &error)]));
                     this.refresh_fully();
                 }
             }
@@ -1325,7 +1343,7 @@ impl Window {
             self,
             move |result| match result {
                 Ok(conversation) => this.conversation_marked_unread(&token, conversation),
-                Err(error) => this.toast(&format!("Cannot mark as unread: {error}")),
+                Err(error) => this.toast(&fill(tr("Cannot mark as unread: {error}"), &[("error", &error)])),
             }
         ));
     }
@@ -1348,7 +1366,7 @@ impl Window {
             move |result| {
                 // Refused: the whole list again, from the server, puts it back.
                 if let Err(error) = result {
-                    this.toast(&format!("Cannot change Favorite: {error}"));
+                    this.toast(&fill(tr("Cannot change Favorite: {error}"), &[("error", &error)]));
                     this.refresh_fully();
                 }
             }
@@ -1385,7 +1403,7 @@ impl Window {
                 let (conversation, comes_back) = match result {
                     Ok(done) => done,
                     Err(error) => {
-                        this.toast(&format!("{}: {error}", if archived { "Cannot archive" } else { "Cannot unarchive" }));
+                        this.toast(&fill(if archived { tr("Cannot archive: {error}") } else { tr("Cannot unarchive: {error}") }, &[("error", &error)]));
                         return;
                     }
                 };
@@ -1404,7 +1422,8 @@ impl Window {
                     return;
                 }
                 if !archived {
-                    this.toast("Moved to Conversations");
+                    // Translators: a toast after a conversation was unarchived: it is back in the list.
+                    this.toast(tr("Moved to Conversations"));
                     return;
                 }
                 let undo_token = token.clone();
@@ -1412,7 +1431,8 @@ impl Window {
                 if comes_back {
                     this.first_archive_toast(undo);
                 } else {
-                    this.toast_with_undo("Archived", undo);
+                    // Translators: a toast after a conversation was archived.
+                    this.toast_with_undo(tr("Archived"), undo);
                 }
             }
         ));
@@ -1421,10 +1441,12 @@ impl Window {
     /// The first archive's toast: what archiving does from here on, a button to the setting, and Undo.
     fn first_archive_toast(self: &Rc<Self>, undo: impl Fn(&Rc<Self>) + 'static) {
         let title = gtk::Box::new(gtk::Orientation::Horizontal, 12);
-        title.append(&gtk::Label::builder().label("Archived. It comes back when someone writes.").wrap(true).build());
-        let setting = gtk::Button::builder().label("Change…").valign(gtk::Align::Center).css_classes(["flat"]).build();
+        title.append(&gtk::Label::builder().label(tr("Archived. It comes back when someone writes.")).wrap(true).build());
+        // Translators: a button in the toast after archiving, which opens the setting of whether a conversation comes
+        // back.
+        let setting = gtk::Button::builder().label(tr("Change…")).valign(gtk::Align::Center).css_classes(["flat"]).build();
         title.append(&setting);
-        let toast = adw::Toast::builder().custom_title(&title).button_label("Undo").timeout(10).build();
+        let toast = adw::Toast::builder().custom_title(&title).button_label(tr("Undo")).timeout(10).build();
         setting.connect_clicked(glib::clone!(
             #[weak(rename_to = this)]
             self,
@@ -1449,16 +1471,17 @@ impl Window {
         let Some(conversation) = self.driver.conversation(token) else { return };
         let can_archive = !conversation.is_archived && self.session().is_some_and(|session| session.talk().has("archived-conversations-v2"));
         let body = if can_archive {
-            "You can only come back if someone adds you, or it is open to join. Archived instead, it stays yours, out of the list."
+            // Translators: the dialog before leaving a conversation.
+            tr("You can only come back if someone adds you, or it is open to join. Archived instead, it stays yours, out of the list.")
         } else {
-            "You can only come back if someone adds you, or it is open to join."
+            tr("You can only come back if someone adds you, or it is open to join.")
         };
-        let dialog = adw::AlertDialog::new(Some("Leave Conversation?"), Some(body));
-        dialog.add_response("cancel", "Cancel");
+        let dialog = adw::AlertDialog::new(Some(tr("Leave Conversation?")), Some(body));
+        dialog.add_response("cancel", tr("Cancel"));
         if can_archive {
-            dialog.add_response("archive", "Archive Instead");
+            dialog.add_response("archive", tr("Archive Instead"));
         }
-        dialog.add_response("leave", "Leave");
+        dialog.add_response("leave", tr("Leave"));
         dialog.set_response_appearance("leave", adw::ResponseAppearance::Destructive);
         dialog.set_default_response(Some("cancel"));
         dialog.set_close_response("cancel");
@@ -1588,7 +1611,9 @@ impl Window {
         match event {
             AccountEvent::Connected => self.connected(),
             AccountEvent::SignInNeeded => self.stack.set_visible_child_name("sign-in"),
-            AccountEvent::CredentialNotKept { reason } => self.toast(&format!("The credential could not be kept: {reason}")),
+            // Translators: a toast when the sign-in could not be stored in the keyring. {reason} is the system's
+            // reason.
+            AccountEvent::CredentialNotKept { reason } => self.toast(&fill(tr("The credential could not be kept: {reason}"), &[("reason", &reason)])),
             // Said by the banner until it connects, not by a toast at each try; the driver tries again.
             AccountEvent::ConnectFailed => self.stack.set_visible_child_name("main"),
             AccountEvent::UntrustedCertificate(certificate) => {
@@ -1601,13 +1626,15 @@ impl Window {
                         let _ = this.store.save_account(&account);
                         this.stack.set_visible_child_name("loading");
                     }
-                }, move |this| this.toast(&format!("Not connected: the certificate of {host} is not trusted")));
+                }, move |this| this.toast(&fill(tr("Not connected: the certificate of {host} is not trusted"), &[("host", &host)])));
             }
             AccountEvent::ListCertificateUntrusted(certificate) => crate::certificates::refused_while_signed_in(self, &certificate),
             // A push server on another host whose certificate the system does not trust: asked about as the server's
             // is, and connected at once once trusted (ARCHITECTURE.md, "Certificates").
             AccountEvent::PushCertificateUntrusted(certificate) => {
-                crate::certificates::refused_elsewhere(self, &certificate, "Client Push (updates as they happen)", None, |this| this.driver.connect_push_again());
+                // Translators: what a server is used for, in the dialog about its untrusted certificate: Nextcloud's
+                // Client Push, by its name.
+                crate::certificates::refused_elsewhere(self, &certificate, tr("Client Push (updates as they happen)"), None, |this| this.driver.connect_push_again());
             }
             AccountEvent::Banner(_) => self.show_connection(),
             AccountEvent::ListUpdated { removed, call_over } => self.list_updated(&removed, call_over),
@@ -1884,7 +1911,9 @@ impl Window {
         }
         // Searching names, the messages can be searched too (Ctrl+Shift+F), the term carried over.
         if !filter.is_empty() {
-            self.search_row.label.set_label(&format!("Search messages for \u{201c}{}\u{201d}", self.search_entry.text()));
+            // Translators: a row under the conversation list's search, which searches the messages. {term} is what
+            // was typed.
+            self.search_row.label.set_label(&fill(tr("Search messages for “{term}”"), &[("term", &self.search_entry.text())]));
             wanted.push(self.search_row.row.clone());
         }
         // The archived conversations sit behind a row at the foot, its badge counting what in them needs the person
@@ -1898,9 +1927,11 @@ impl Window {
                 self.archived_row.badge.remove_css_class("mentioned");
             }
             let label = match archived_badge {
-                0 => "Archived".to_string(),
-                count if count_all => format!("Archived, {count} unread"),
-                count => format!("Archived, {count} need attention"),
+                // Translators: what a screen reader says for the Archived row with its badge: how many archived
+                // conversations have unread messages, or need one (a mention, a direct message, a call).
+                0 => tr("Archived").to_string(),
+                count if count_all => fill(tr_n("Archived, {count} unread", "Archived, {count} unread", count as u64), &[("count", &count)]),
+                count => fill(tr_n("Archived, {count} needs attention", "Archived, {count} need attention", count as u64), &[("count", &count)]),
             };
             self.archived_row.row.update_property(&[gtk::accessible::Property::Label(&label)]);
             wanted.push(self.archived_row.row.clone());
@@ -2175,8 +2206,9 @@ impl Window {
         let name = self.driver.conversation(token).map(|conversation| conversation.display_name.clone()).unwrap_or_default();
         let (client, target, author) = (session.client.clone(), token.to_string(), author.to_string());
         let (done, failed) = match (forwarded.files.as_slice(), &forwarded.text) {
-            ([file], None) => (format!("Shared {} in {name}", file.name), format!("Cannot share {} in {name}", file.name)),
-            _ => (format!("Forwarded to {name}"), format!("Cannot forward to {name}")),
+            // Translators: toasts after forwarding: {file} is a file's name, {name} the conversation's.
+            ([file], None) => (fill(tr("Shared {file} in {name}"), &[("file", &file.name), ("name", &name)]), fill(tr("Cannot share {file} in {name}"), &[("file", &file.name), ("name", &name)])),
+            _ => (fill(tr("Forwarded to {name}"), &[("name", &name)]), fill(tr("Cannot forward to {name}"), &[("name", &name)])),
         };
         tasks::run(
             async move {
@@ -2235,7 +2267,8 @@ impl Window {
     fn conversation_menu(self: &Rc<Self>, row: &gtk::ListBoxRow, token: &str, at: Option<(f64, f64)>) {
         let Some(conversation) = self.driver.conversation(token) else { return };
         use vox_core::talk_api::conversations::NotificationLevel;
-        const LEVELS: [(&str, &str, NotificationLevel); 3] = [("always", "All Messages", NotificationLevel::Always), ("mention", "Mentions Only", NotificationLevel::Mention), ("never", "Off", NotificationLevel::Never)];
+        // Translators: a conversation's notifications: for every message, only when one is mentioned, or none.
+        const LEVELS: [(&str, &str, NotificationLevel); 3] = [("always", to_translate("All Messages"), NotificationLevel::Always), ("mention", to_translate("Mentions Only"), NotificationLevel::Mention), ("never", to_translate("Off"), NotificationLevel::Never)];
         let actions = gio::SimpleActionGroup::new();
         let menu = gio::Menu::new();
         let token = conversation.token.clone();
@@ -2244,7 +2277,8 @@ impl Window {
         let first = gio::Menu::new();
         let read = gio::SimpleAction::new("read", None);
         let unread = conversation.unread_messages > 0;
-        first.append(Some(if unread { "Mark as Read" } else { "Mark as Unread" }), Some("row.read"));
+        // Translators: the menu of a conversation in the list.
+        first.append(Some(if unread { tr("Mark as Read") } else { tr("Mark as Unread") }), Some("row.read"));
         let (weak, read_token) = (Rc::downgrade(self), token.clone());
         read.connect_activate(move |_, _| {
             let Some(this) = weak.upgrade() else { return };
@@ -2255,7 +2289,8 @@ impl Window {
             }
         });
         actions.add_action(&read);
-        first.append(Some("Favorite"), Some("row.favorite"));
+        // Translators: a check in a conversation's menu: the conversation is a favourite, at the top of the list.
+        first.append(Some(tr("Favorite")), Some("row.favorite"));
         let favorite = gio::SimpleAction::new_stateful("favorite", None, &conversation.is_favorite.to_variant());
         let (weak, favorite_token) = (Rc::downgrade(self), token.clone());
         favorite.connect_activate(move |action, _| {
@@ -2272,7 +2307,7 @@ impl Window {
         let current = conversation.notifications().effective(conversation.kind);
         let current = LEVELS.iter().find(|(_, _, level)| *level == current).map(|(key, _, _)| *key).unwrap_or("mention");
         for (key, label, _) in LEVELS {
-            levels.append_item(&crate::menus::item(label, "row.notify", Some(&key.to_variant())));
+            levels.append_item(&crate::menus::item(tr(label), "row.notify", Some(&key.to_variant())));
         }
         let notify = gio::SimpleAction::new_stateful("notify", Some(glib::VariantTy::STRING), &current.to_variant());
         let (weak, notify_token) = (Rc::downgrade(self), token.clone());
@@ -2288,17 +2323,18 @@ impl Window {
                 this,
                 move |result| match result {
                     Ok(conversation) => this.apply_conversation(conversation),
-                    Err(error) => this.toast(&format!("Cannot change the notifications: {error}")),
+                    Err(error) => this.toast(&fill(tr("Cannot change the notifications: {error}"), &[("error", &error)])),
                 }
             ));
         });
         actions.add_action(&notify);
         let notifications = gio::Menu::new();
-        notifications.append_submenu(Some("Notifications"), &levels);
+        notifications.append_submenu(Some(tr("Notifications")), &levels);
         menu.append_section(None, &notifications);
         let archiving_section = gio::Menu::new();
         let archive = !conversation.is_archived;
-        archiving_section.append(Some(if archive { "Archive" } else { "Unarchive" }), Some("row.archive"));
+        // Translators: the action that archives a conversation, or brings it back.
+        archiving_section.append(Some(if archive { tr_in("verb", "Archive") } else { tr("Unarchive") }), Some("row.archive"));
         let archiving = gio::SimpleAction::new("archive", None);
         let (weak, archive_token) = (Rc::downgrade(self), token.clone());
         archiving.connect_activate(move |_, _| {
@@ -2311,7 +2347,7 @@ impl Window {
 
         if conversation.can_leave_conversation {
             let danger = gio::Menu::new();
-            danger.append(Some("Leave Conversation…"), Some("row.leave"));
+            danger.append(Some(tr("Leave Conversation…")), Some("row.leave"));
             menu.append_section(None, &danger);
             let leave = gio::SimpleAction::new("leave", None);
             let (weak, leave_token) = (Rc::downgrade(self), token.clone());
@@ -2389,7 +2425,7 @@ impl Window {
         }
         let view = ConversationView::new(self, session, conversation.clone());
         // The connection's banner under its header, for when the sidebar's is out of sight (collapsed).
-        let banner = adw::Banner::builder().button_label("Retry").build();
+        let banner = adw::Banner::builder().button_label(tr("Retry")).build();
         banner.connect_button_clicked(glib::clone!(
             #[weak(rename_to = this)]
             self,
@@ -2414,14 +2450,15 @@ impl Window {
     }
 
     fn sign_in_page(self: &Rc<Self>) -> gtk::Widget {
-        let entry = adw::EntryRow::builder().title("Server address").build();
+        // Translators: the sign-in page: the Nextcloud server's address, typed before signing in through the browser.
+        let entry = adw::EntryRow::builder().title(tr("Server address")).build();
         let list = gtk::ListBox::builder().css_classes(["boxed-list"]).selection_mode(gtk::SelectionMode::None).build();
         list.append(&entry);
-        let button = gtk::Button::builder().label("Sign In").css_classes(["suggested-action", "pill"]).halign(gtk::Align::Center).build();
+        let button = gtk::Button::builder().label(tr("Sign In")).css_classes(["suggested-action", "pill"]).halign(gtk::Align::Center).build();
         let waiting = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(12).visible(false).build();
         waiting.append(&adw::Spinner::builder().height_request(32).build());
-        waiting.append(&gtk::Label::new(Some("Finish signing in in your browser.")));
-        let cancel = gtk::Button::builder().label("Cancel").halign(gtk::Align::Center).css_classes(["pill"]).build();
+        waiting.append(&gtk::Label::new(Some(tr("Finish signing in in your browser."))));
+        let cancel = gtk::Button::builder().label(tr("Cancel")).halign(gtk::Align::Center).css_classes(["pill"]).build();
         waiting.append(&cancel);
         let column = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(18).build();
         column.append(&list);
@@ -2433,8 +2470,9 @@ impl Window {
         outer.append(&clamp);
         outer.append(&notice);
         let page = adw::StatusPage::builder()
-            .title(format!("Welcome to {}", product::NAME))
-            .description("Sign in to your Nextcloud to talk.")
+            // Translators: the sign-in page's heading. {app} is Vox Nubis.
+            .title(fill(tr("Welcome to {app}"), &[("app", &product::NAME)]))
+            .description(tr("Sign in to your Nextcloud to talk."))
             .child(&outer)
             .build();
         crate::app_icon::show_in(&page);
@@ -2542,10 +2580,12 @@ impl Window {
             return;
         }
         let dialog = adw::AlertDialog::new(
-            Some("Sign Out?"),
-            Some("The app password Vox Nubis signed in with is revoked on the server, and the messages, drafts and unsent messages kept on this computer are removed. You can sign in again at any time."),
+            Some(tr("Sign Out?")),
+            // Translators: the dialog before signing out. An app password is the password Nextcloud made for this app
+            // alone.
+            Some(tr("The app password Vox Nubis signed in with is revoked on the server, and the messages, drafts and unsent messages kept on this computer are removed. You can sign in again at any time.")),
         );
-        dialog.add_responses(&[("cancel", "Cancel"), ("sign-out", "Sign Out")]);
+        dialog.add_responses(&[("cancel", tr("Cancel")), ("sign-out", tr("Sign Out"))]);
         dialog.set_response_appearance("sign-out", adw::ResponseAppearance::Destructive);
         dialog.set_default_response(Some("cancel"));
         dialog.set_close_response("cancel");
@@ -2613,7 +2653,7 @@ impl Window {
             .website(env!("CARGO_PKG_REPOSITORY"))
             .issue_url(concat!(env!("CARGO_PKG_REPOSITORY"), "/issues"))
             .license_type(gtk::License::MitX11)
-            .comments(product::NOTICE)
+            .comments(tr(product::NOTICE))
             .debug_info(debug_info())
             .debug_info_filename("vox-nubis-debug-info.txt")
             .build();
@@ -2702,11 +2742,11 @@ impl Window {
 
 fn empty_content() -> gtk::Widget {
     // The app's own mark, and the way to begin, rather than a generic picture.
-    let new = gtk::Button::builder().label("New Conversation").action_name("app.new-conversation").halign(gtk::Align::Center).css_classes(["pill", "suggested-action"]).build();
+    let new = gtk::Button::builder().label(tr("New Conversation")).action_name("app.new-conversation").halign(gtk::Align::Center).css_classes(["pill", "suggested-action"]).build();
     let page = adw::StatusPage::builder()
         .icon_name("dev.hviid.VoxNubis-symbolic")
-        .title("No Conversation Open")
-        .description("Choose one from the list, or start a new one.")
+        .title(tr("No Conversation Open"))
+        .description(tr("Choose one from the list, or start a new one."))
         .child(&new)
         .build();
     // Its own header bar, as a conversation has: the window's minimize, maximize and close buttons are in it.
@@ -2742,7 +2782,7 @@ fn notification_id(id: i64) -> String {
 
 /// "No Conversations Found", quiet, over "Search messages for ..." when a search matches no name.
 fn no_match_row() -> gtk::ListBoxRow {
-    let label = gtk::Label::builder().label("No Conversations Found").margin_top(18).margin_bottom(12).css_classes(["dim-label"]).build();
+    let label = gtk::Label::builder().label(tr("No Conversations Found")).margin_top(18).margin_bottom(12).css_classes(["dim-label"]).build();
     let row = gtk::ListBoxRow::builder().child(&label).selectable(false).activatable(false).build();
     row.set_widget_name("vox:no-match");
     row
@@ -2832,9 +2872,10 @@ impl ConversationRow {
         let avatar = adw::Avatar::new(40, None, true);
         let (avatar_overlay, status_dot) = util::avatar_with_status(&avatar);
         let name = gtk::Label::builder().xalign(0.0).ellipsize(gtk::pango::EllipsizeMode::End).hexpand(true).build();
-        let call = gtk::Image::builder().icon_name("call-start-symbolic").tooltip_text("A call is on").css_classes(["accent"]).visible(false).build();
-        let star = gtk::Image::builder().icon_name("starred-symbolic").pixel_size(12).tooltip_text("Favorite").css_classes(["dim-label"]).visible(false).build();
-        let archived = gtk::Image::builder().icon_name("folder-symbolic").pixel_size(12).tooltip_text("Archived").css_classes(["dim-label"]).visible(false).build();
+        // Translators: tooltips of the marks on a conversation's row: a call, a favourite, archived.
+        let call = gtk::Image::builder().icon_name("call-start-symbolic").tooltip_text(tr("A call is on")).css_classes(["accent"]).visible(false).build();
+        let star = gtk::Image::builder().icon_name("starred-symbolic").pixel_size(12).tooltip_text(tr("Favorite")).css_classes(["dim-label"]).visible(false).build();
+        let archived = gtk::Image::builder().icon_name("folder-symbolic").pixel_size(12).tooltip_text(tr("Archived")).css_classes(["dim-label"]).visible(false).build();
         let time = gtk::Label::builder().css_classes(["dim-label", "caption", "numeric"]).build();
         let top = gtk::Box::new(gtk::Orientation::Horizontal, 6);
         top.append(&name);
@@ -2844,7 +2885,8 @@ impl ConversationRow {
         top.append(&time);
         // A symbolic icon rather than an emoji before a call's events: the app's own marks draw without an emoji font.
         let preview_icon = gtk::Image::builder().icon_name("call-start-symbolic").pixel_size(12).css_classes(["dim-label"]).visible(false).build();
-        let draft_mark = gtk::Label::builder().label("Draft:").css_classes(["accent"]).visible(false).build();
+        // Translators: the mark before a conversation's typed and unsent message, in the list.
+        let draft_mark = gtk::Label::builder().label(tr("Draft:")).css_classes(["accent"]).visible(false).build();
         let preview = gtk::Label::builder().xalign(0.0).ellipsize(gtk::pango::EllipsizeMode::End).hexpand(true).css_classes(["dim-label"]).build();
         let badge = gtk::Label::builder().css_classes(["unread-badge"]).valign(gtk::Align::Center).visible(false).build();
         let bottom = gtk::Box::new(gtk::Orientation::Horizontal, 6);
@@ -2917,7 +2959,8 @@ impl ConversationRow {
         util::show_status(&self.status_dot, face.status.as_deref());
         let mut label = vox_core::conversations::row_label(&face.name, &face.time, &face.preview.spoken(), face.unread, face.mentioned, face.has_call);
         if face.archived {
-            label.push_str(", archived");
+            // Translators: what a screen reader says at the end of an archived conversation's row.
+            label.push_str(&format!(", {}", tr("archived")));
         }
         self.row.update_property(&[gtk::accessible::Property::Label(&label)]);
         *self.face.borrow_mut() = Some(face);

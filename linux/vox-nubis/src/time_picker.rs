@@ -5,6 +5,7 @@
 use crate::util;
 use adw::prelude::*;
 use gtk::glib;
+use vox_core::i18n::tr;
 
 pub struct TimePicker {
     content: gtk::Box,
@@ -29,10 +30,12 @@ impl TimePicker {
             });
             button
         };
-        let (hours, minutes) = (spin(23.0, "Hour"), spin(59.0, "Minute"));
-        let afternoon = gtk::DropDown::from_strings(&["AM", "PM"]);
+        // Translators: what a screen reader says for the fields of a time picker.
+        let (hours, minutes) = (spin(23.0, tr("Hour")), spin(59.0, tr("Minute")));
+        // Translators: the morning and the afternoon of a 12-hour clock, in a time picker.
+        let afternoon = gtk::DropDown::from_strings(&[tr("AM"), tr("PM")]);
         afternoon.set_valign(gtk::Align::Center);
-        afternoon.update_property(&[gtk::accessible::Property::Label("AM or PM")]);
+        afternoon.update_property(&[gtk::accessible::Property::Label(tr("AM or PM"))]);
         let clock = gtk::Box::builder().spacing(6).halign(gtk::Align::Center).build();
         clock.append(&hours);
         clock.append(&gtk::Label::new(Some(":")));

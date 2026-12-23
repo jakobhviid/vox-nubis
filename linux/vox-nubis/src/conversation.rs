@@ -24,6 +24,7 @@ use vox_core::talk_api::chat::{ChatPage, MentionSuggestion, Message};
 use vox_core::talk_api::conversations::{Conversation, ConversationType};
 use vox_core::timeline::{Entry, Gap, GapEdge, Outgoing, OutgoingContent, ReadMarker};
 use vox_linux::store::Store;
+use vox_core::i18n::{fill, tr, tr_in, tr_n};
 
 /// What the view asks of its session.
 pub enum Command {
@@ -407,7 +408,8 @@ impl ConversationView {
             staged_label: gtk::Label::builder().xalign(0.0).hexpand(true).ellipsize(gtk::pango::EllipsizeMode::Middle).build(),
             // Flat until there is something to send (`update_send_button`): an insensitive suggested button draws as a
             // muddy half-strength accent.
-            send_button: gtk::Button::builder().icon_name("vox-send-symbolic").tooltip_text("Send").css_classes(["flat", "circular"]).valign(gtk::Align::End).build(),
+            // Translators: the button that sends a typed message.
+            send_button: gtk::Button::builder().icon_name("vox-send-symbolic").tooltip_text(tr("Send")).css_classes(["flat", "circular"]).valign(gtk::Align::End).build(),
             schedule_action: std::cell::OnceCell::new(),
             mentions: gtk::Popover::builder().autohide(false).has_arrow(false).position(gtk::PositionType::Top).build(),
             mention_list: gtk::ListBox::builder().css_classes(["navigation-sidebar"]).build(),
@@ -449,7 +451,8 @@ impl ConversationView {
             hold_generation: std::cell::Cell::new(0),
             unread: std::cell::Cell::new((unread_from, false)),
             unread_before: std::cell::Cell::new(None),
-            jump_down: gtk::Button::builder().icon_name("go-down-symbolic").tooltip_text("Jump to the Newest").css_classes(["osd", "circular", "jump-down"]).build(),
+            // Translators: the button that scrolls a conversation down to its newest message.
+            jump_down: gtk::Button::builder().icon_name("go-down-symbolic").tooltip_text(tr("Jump to the Newest")).css_classes(["osd", "circular", "jump-down"]).build(),
             jump_revealer: gtk::Revealer::builder().transition_type(gtk::RevealerTransitionType::Crossfade).transition_duration(150).visible(false).build(),
             jump_badge: gtk::Label::builder().css_classes(["jump-badge", "numeric"]).halign(gtk::Align::Center).valign(gtk::Align::Start).visible(false).can_target(false).accessible_role(gtk::AccessibleRole::Presentation).build(),
             read: std::cell::Cell::new(ReadMarker::new(read_from)),
@@ -465,16 +468,16 @@ impl ConversationView {
             pin_hidden: std::cell::Cell::new(0),
             breakout_banner,
             call_bar,
-            call_button: gtk::Button::builder().icon_name("call-start-symbolic").tooltip_text("Start Audio Call").build(),
-            video_button: gtk::Button::builder().icon_name("camera-video-symbolic").tooltip_text("Start Video Call").build(),
-            leave_button: gtk::Button::builder().icon_name("call-stop-symbolic").tooltip_text("Leave Call").css_classes(["call-hang-up"]).visible(false).build(),
+            call_button: gtk::Button::builder().icon_name("call-start-symbolic").tooltip_text(tr("Start Audio Call")).build(),
+            video_button: gtk::Button::builder().icon_name("camera-video-symbolic").tooltip_text(tr("Start Video Call")).build(),
+            leave_button: gtk::Button::builder().icon_name("call-stop-symbolic").tooltip_text(tr("Leave Call")).css_classes(["call-hang-up"]).visible(false).build(),
             typing_label: gtk::Label::builder().xalign(0.0).ellipsize(gtk::pango::EllipsizeMode::End).css_classes(["dim-label", "caption"]).build(),
             typing: RefCell::new(HashMap::new()),
             own_typing: RefCell::new((None, false)),
             signaling: Arc::new(Mutex::new(Signaling::default())),
             typing_client: session_client_fresh.clone(),
             find_bar: gtk::SearchBar::new(),
-            find_entry: gtk::SearchEntry::builder().placeholder_text("Find in conversation").hexpand(true).search_delay(300).build(),
+            find_entry: gtk::SearchEntry::builder().placeholder_text(tr("Find in conversation")).hexpand(true).search_delay(300).build(),
             find_position: gtk::Label::builder().css_classes(["dim-label", "numeric"]).width_chars(8).build(),
             find_hits: RefCell::new((Vec::new(), 0)),
             details: std::cell::OnceCell::new(),
@@ -666,7 +669,8 @@ impl ConversationView {
         window.conversation_marked_unread(&self.token, conversation);
         let Some((before, _)) = self.unread_before.get() else { return };
         let (weak, token) = (Rc::downgrade(self), self.token.clone());
-        window.toast_with_undo("Marked unread", move |window| match weak.upgrade().filter(|view| view.alive.load(Ordering::Relaxed)) {
+        // Translators: a toast after a conversation was marked unread from a message.
+        window.toast_with_undo(tr("Marked unread"), move |window| match weak.upgrade().filter(|view| view.alive.load(Ordering::Relaxed)) {
             Some(view) => view.undo_unread(),
             // Closed since: the marker goes back without it.
             None => window.move_read_marker(&token, before),
@@ -726,7 +730,7 @@ impl ConversationView {
         if self.gone.replace(true) {
             return;
         }
-        self.toast("This conversation is gone: it was deleted, or you were removed from it");
+        self.toast(tr("This conversation is gone: it was deleted, or you were removed from it"));
         if let Some(window) = self.window.upgrade() {
             window.refresh_fully();
         }
@@ -814,41 +818,43 @@ impl ConversationView {
             }
         ));
         let details = crate::details::Details::new(self, self.window.clone(), &conversation, &self.root);
-        let details_button = gtk::ToggleButton::builder().icon_name("sidebar-show-right-symbolic").tooltip_text("Conversation Details").build();
+        // Translators: the panel beside a conversation with its participants, shared items and settings.
+        let details_button = gtk::ToggleButton::builder().icon_name("sidebar-show-right-symbolic").tooltip_text(tr("Conversation Details")).build();
         details.split().bind_property("show-sidebar", &details_button, "active").bidirectional().sync_create().build();
         let _ = self.details.set(details);
         let menu = gio::Menu::new();
         // Narrow, Video Call is here rather than in the header (`update_video_menu`).
         menu.append_section(None, &self.video_menu);
         let section = gio::Menu::new();
-        section.append(Some("Conversation Details"), Some("conversation.details"));
-        section.append(Some("Find in Conversation"), Some("app.find"));
+        // Translators: the conversation's menu, in its header.
+        section.append(Some(tr("Conversation Details")), Some("conversation.details"));
+        section.append(Some(tr("Find in Conversation")), Some("app.find"));
         menu.append_section(None, &section);
         let section = gio::Menu::new();
         if self.session.talk().has("threads") {
-            section.append(Some("Threads"), Some("conversation.threads"));
+            section.append(Some(tr("Threads")), Some("conversation.threads"));
         }
-        section.append(Some("Scheduled Messages"), Some("conversation.scheduled"));
+        section.append(Some(tr("Scheduled Messages")), Some("conversation.scheduled"));
         menu.append_section(None, &section);
         if crate::breakout_rooms::can_manage(&self.session, &conversation) {
             let section = gio::Menu::new();
-            section.append(Some("Breakout Rooms"), Some("conversation.breakout-rooms"));
+            section.append(Some(tr("Breakout Rooms")), Some("conversation.breakout-rooms"));
             menu.append_section(None, &section);
         }
         let section = gio::Menu::new();
-        section.append(Some("Mark as Unread"), Some("conversation.mark-unread"));
-        section.append(Some("Favorite"), Some("conversation.favorite"));
+        section.append(Some(tr("Mark as Unread")), Some("conversation.mark-unread"));
+        section.append(Some(tr("Favorite")), Some("conversation.favorite"));
         menu.append_section(None, &section);
         if self.session.talk().has("archived-conversations-v2") {
             let section = gio::Menu::new();
-            for (label, action) in [("Archive", "conversation.archive"), ("Unarchive", "conversation.unarchive")] {
+            for (label, action) in [(tr_in("verb", "Archive"), "conversation.archive"), (tr("Unarchive"), "conversation.unarchive")] {
                 let item = gio::MenuItem::new(Some(label), Some(action));
                 item.set_attribute_value("hidden-when", Some(&"action-disabled".to_variant()));
                 section.append_item(&item);
             }
             menu.append_section(None, &section);
         }
-        let menu_button = gtk::MenuButton::builder().icon_name("view-more-symbolic").menu_model(&menu).tooltip_text("Conversation Menu").build();
+        let menu_button = gtk::MenuButton::builder().icon_name("view-more-symbolic").menu_model(&menu).tooltip_text(tr("Conversation Menu")).build();
         header.pack_end(&menu_button);
         header.pack_end(&details_button);
         // The video button sits in a slot of its own, which the narrow layout hides: its own visibility is the call's.
@@ -958,7 +964,8 @@ impl ConversationView {
         self.timeline.set_vscroll_policy(gtk::ScrollablePolicy::Natural);
         let clamp = adw::ClampScrollable::builder().maximum_size(900).tightening_threshold(600).vscroll_policy(gtk::ScrollablePolicy::Natural).child(&self.timeline).build();
         self.scrolled.set_child(Some(&clamp));
-        self.timeline.update_property(&[gtk::accessible::Property::Label("Messages")]);
+        // Translators: what a screen reader says for a conversation's list of messages.
+        self.timeline.update_property(&[gtk::accessible::Property::Label(tr("Messages"))]);
         self.follow_style();
         // Stuck to the foot while the person is there: the list growing (new messages, pictures loading) keeps the
         // newest in view; scrolling up lets go.
@@ -1059,8 +1066,9 @@ impl ConversationView {
         ));
 
         // The composer.
-        let close_context = gtk::Button::builder().icon_name("window-close-symbolic").tooltip_text("Cancel (Escape)").css_classes(["flat", "circular"]).build();
-        close_context.update_property(&[gtk::accessible::Property::Label("Cancel Reply or Edit")]);
+        // Translators: the button that stops replying to or editing a message, with its key.
+        let close_context = gtk::Button::builder().icon_name("window-close-symbolic").tooltip_text(tr("Cancel (Escape)")).css_classes(["flat", "circular"]).build();
+        close_context.update_property(&[gtk::accessible::Property::Label(tr("Cancel Reply or Edit"))]);
         close_context.connect_clicked(glib::clone!(
             #[weak(rename_to = this)]
             self,
@@ -1083,7 +1091,9 @@ impl ConversationView {
 
         // A dim hint in the empty composer, as a text view has none of its own.
         let placeholder = gtk::Label::builder()
-            .label(format!("Message {}", self.conversation.borrow().display_name))
+            // Translators: the placeholder of the field a message is typed in: {name} is the conversation's name
+            // (Message Alice).
+            .label(fill(tr("Message {name}"), &[("name", &self.conversation.borrow().display_name)]))
             .xalign(0.0)
             .ellipsize(gtk::pango::EllipsizeMode::End)
             .margin_start(8)
@@ -1096,7 +1106,7 @@ impl ConversationView {
             move |buffer| placeholder.set_visible(buffer.char_count() == 0)
         ));
         // The placeholder is a label drawn over the text view, so the text view is named for screen readers itself.
-        self.composer.update_property(&[gtk::accessible::Property::Label(&format!("Message {}", self.conversation.borrow().display_name))]);
+        self.composer.update_property(&[gtk::accessible::Property::Label(&fill(tr("Message {name}"), &[("name", &self.conversation.borrow().display_name)]))]);
         let _ = self.composer_hint.set(placeholder.clone());
         let composer_scroll = gtk::ScrolledWindow::builder()
             .child(&self.composer)
@@ -1122,17 +1132,18 @@ impl ConversationView {
         // Add: a file (Ctrl+O goes straight to the chooser), a poll, or the message scheduled (Send Later, also by a
         // right click on Send).
         let attach_menu = gio::Menu::new();
-        attach_menu.append(Some("File…"), Some("conversation.attach-file"));
-        attach_menu.append(Some("Poll…"), Some("conversation.new-poll"));
-        attach_menu.append(Some("Schedule Message…"), Some("conversation.schedule"));
-        let attach = gtk::MenuButton::builder().icon_name("list-add-symbolic").tooltip_text("Add").menu_model(&attach_menu).css_classes(["flat", "circular"]).valign(gtk::Align::End).build();
+        // Translators: the menu of the Add button beside the message field.
+        attach_menu.append(Some(tr("File…")), Some("conversation.attach-file"));
+        attach_menu.append(Some(tr("Poll…")), Some("conversation.new-poll"));
+        attach_menu.append(Some(tr("Schedule Message…")), Some("conversation.schedule"));
+        let attach = gtk::MenuButton::builder().icon_name("list-add-symbolic").tooltip_text(tr("Add")).menu_model(&attach_menu).css_classes(["flat", "circular"]).valign(gtk::Align::End).build();
         let emoji_chooser = gtk::EmojiChooser::new();
         emoji_chooser.connect_emoji_picked(glib::clone!(
             #[weak(rename_to = this)]
             self,
             move |_, emoji| this.composer.buffer().insert_at_cursor(emoji)
         ));
-        let emoji = gtk::MenuButton::builder().icon_name("face-smile-symbolic").tooltip_text("Insert Emoji").popover(&emoji_chooser).css_classes(["flat", "circular"]).valign(gtk::Align::End).build();
+        let emoji = gtk::MenuButton::builder().icon_name("face-smile-symbolic").tooltip_text(tr("Insert Emoji")).popover(&emoji_chooser).css_classes(["flat", "circular"]).valign(gtk::Align::End).build();
         let send = self.send_button.clone();
         // Nothing to send, nothing to press: the button wakes with the first character, or a pasted file.
         self.update_send_button();
@@ -1241,7 +1252,7 @@ impl ConversationView {
                 Some(gdk::Rectangle::new(x.max(0), y.max(0), width, height))
             }
         ));
-        self.jump_down.update_property(&[gtk::accessible::Property::Label("Jump to the Newest")]);
+        self.jump_down.update_property(&[gtk::accessible::Property::Label(tr("Jump to the Newest"))]);
         self.jump_down.connect_clicked(glib::clone!(
             #[weak(rename_to = this)]
             self,
@@ -1255,7 +1266,7 @@ impl ConversationView {
         bottom_box.append(&composer_row);
         bottom.set_child(Some(&bottom_box));
         column.append(&bottom);
-        let read_only = gtk::Label::builder().label("This conversation is read-only.").css_classes(["dim-label"]).margin_bottom(12).build();
+        let read_only = gtk::Label::builder().label(tr("This conversation is read-only.")).css_classes(["dim-label"]).margin_bottom(12).build();
         column.append(&read_only);
         let _ = self.composer_area.set((bottom, read_only));
         self.show_composer(conversation.can_chat());
@@ -1858,9 +1869,10 @@ impl ConversationView {
         self.jump_badge.set_visible(count > 0);
         self.jump_badge.set_label(&if count > 99 { "99+".to_string() } else { count.to_string() });
         let name = match count {
-            0 => "Jump to the Newest".to_string(),
-            1 => "Jump to the Newest, 1 unread message".to_string(),
-            count => format!("Jump to the Newest, {count} unread messages"),
+            // Translators: what a screen reader says for the button that scrolls down to the newest message, with how
+            // many are unread.
+            0 => tr("Jump to the Newest").to_string(),
+            count => fill(tr_n("Jump to the Newest, {count} unread message", "Jump to the Newest, {count} unread messages", count as u64), &[("count", &count)]),
         };
         self.jump_down.update_property(&[gtk::accessible::Property::Label(&name)]);
     }
@@ -2117,7 +2129,9 @@ impl ConversationView {
             .map(|time| time.to_unix())
             .unwrap_or(now + 86_400);
         let menu = gio::Menu::new();
-        for (label, when) in [("Send in an Hour", now + 3600), ("Send Tomorrow at 9:00", tomorrow_nine)] {
+        // Translators: the menu of the send button that schedules a message: in an hour, or tomorrow morning at 9
+        // o'clock.
+        for (label, when) in [(tr("Send in an Hour"), now + 3600), (tr("Send Tomorrow at 9:00"), tomorrow_nine)] {
             menu.append_item(&crate::menus::item(label, "later.send", Some(&when.to_variant())));
         }
         let actions = gio::SimpleActionGroup::new();
@@ -2147,7 +2161,7 @@ impl ConversationView {
                     this.composer.buffer().set_text("");
                     this.clear_context();
                     this.save_draft();
-                    this.toast(&format!("Scheduled for {}", crate::util::date_and_time(at)));
+                    this.toast(&fill(tr("Scheduled for {when}"), &[("when", &crate::util::date_and_time(at))]));
                 }
                 // The text stays in the composer, so nothing typed is lost.
                 Err(error) => this.toast(&error.to_string()),
@@ -2158,7 +2172,9 @@ impl ConversationView {
     pub fn start_reply(self: &Rc<Self>, message: &Message) {
         let text = vox_core::talk_api::rich::plain_text(&message.message, &message.message_parameters);
         let label = vox_core::drafts::reply_label(&message.actor_display_name, &text);
-        self.context_label.set_label(&format!("Replying to {label}"));
+        // Translators: above the message field while replying: {name} is the author and the start of the message
+        // replied to (Alice: see you).
+        self.context_label.set_label(&fill(tr("Replying to {name}"), &[("name", &label)]));
         self.state.borrow_mut().reply_to = Some((message.id, label));
         self.state.borrow_mut().editing = None;
         self.context_bar.set_visible(true);
@@ -2189,7 +2205,7 @@ impl ConversationView {
             match message {
                 Some(message) => self.start_reply(&message),
                 None => {
-                    self.context_label.set_label("Replying to an earlier message");
+                    self.context_label.set_label(tr("Replying to an earlier message"));
                     self.state.borrow_mut().reply_to = Some((id, String::new()));
                     self.context_bar.set_visible(true);
                 }
@@ -2208,7 +2224,8 @@ impl ConversationView {
             return;
         }
         let Some(window) = self.window.upgrade() else { return };
-        let toast = adw::Toast::builder().title(format!("The edit was not saved: {reason}")).button_label("Copy Text").timeout(10).build();
+        // Translators: a toast when the server refused an edit; Copy Text keeps what was typed. {reason} is why.
+        let toast = adw::Toast::builder().title(fill(tr("The edit was not saved: {reason}"), &[("reason", &reason)])).button_label(tr("Copy Text")).timeout(10).build();
         let (composer, text) = (self.composer.downgrade(), text.to_string());
         toast.connect_button_clicked(move |_| {
             if let Some(composer) = composer.upgrade() {
@@ -2221,7 +2238,8 @@ impl ConversationView {
     pub fn start_edit(self: &Rc<Self>, id: i64, text: &str) {
         self.state.borrow_mut().editing = Some(id);
         self.state.borrow_mut().reply_to = None;
-        self.context_label.set_label("Editing message");
+        // Translators: above the message field while editing a message.
+        self.context_label.set_label(tr("Editing message"));
         self.context_bar.set_visible(true);
         self.composer.buffer().set_text(text);
         self.composer.grab_focus();
@@ -2252,7 +2270,7 @@ impl ConversationView {
             _ => None,
         });
         if let Some(label) = found {
-            self.context_label.set_label(&format!("Replying to {label}"));
+            self.context_label.set_label(&fill(tr("Replying to {name}"), &[("name", &label)]));
             if let Some(reply) = self.state.borrow_mut().reply_to.as_mut() {
                 reply.1 = label;
             }
@@ -2267,7 +2285,7 @@ impl ConversationView {
                 // Named as the draft kept it; a draft kept without its name has it once the message it answers is
                 // loaded (`name_reply`).
                 let label = draft.reply_label.unwrap_or_default();
-                self.context_label.set_label(&if label.is_empty() { "Replying to an earlier message".to_string() } else { format!("Replying to {label}") });
+                self.context_label.set_label(&if label.is_empty() { tr("Replying to an earlier message").to_string() } else { fill(tr("Replying to {name}"), &[("name", &label)]) });
                 self.state.borrow_mut().reply_to = Some((reply_to, label));
                 self.context_bar.set_visible(true);
             }
@@ -2287,7 +2305,7 @@ impl ConversationView {
     }
 
     pub fn choose_file(self: &Rc<Self>) {
-        let dialog = gtk::FileDialog::builder().title("Attach File").build();
+        let dialog = gtk::FileDialog::builder().title(tr("Attach File")).build();
         let parent = self.root.root().and_downcast::<gtk::Window>();
         dialog.open_multiple(parent.as_ref(), None::<&gio::Cancellable>, glib::clone!(
             #[weak(rename_to = this)]
@@ -2315,7 +2333,7 @@ impl ConversationView {
             self.insert_into_composer(text);
         }
         if brought.failed {
-            self.toast("The dropped picture cannot be sent");
+            self.toast(tr("The dropped picture cannot be sent"));
         }
         taken
     }
@@ -2371,7 +2389,7 @@ impl ConversationView {
                 self,
                 move |result| match result {
                     Ok(value) => this.stage(this.brought(&value)),
-                    Err(_) => this.toast("The copied files cannot be read"),
+                    Err(_) => this.toast(tr("The copied files cannot be read")),
                 }
             ));
             return true;
@@ -2396,7 +2414,7 @@ impl ConversationView {
                 self,
                 move |result| match result {
                     Ok(Some(texture)) => this.stage(this.brought(&texture.to_value())),
-                    _ => this.toast("The copied picture cannot be read"),
+                    _ => this.toast(tr("The copied picture cannot be read")),
                 }
             ));
             return true;
@@ -2411,7 +2429,7 @@ impl ConversationView {
             self.insert_into_composer(text);
         }
         if brought.failed {
-            self.toast("The pasted picture cannot be attached");
+            self.toast(tr("The pasted picture cannot be attached"));
         }
         if brought.files.is_empty() {
             return;
@@ -2424,8 +2442,9 @@ impl ConversationView {
     /// The bar for pasted files: a thumbnail (a picture's, else its type's icon), the name or how many, and Cancel
     /// and Send.
     fn build_staged_bar(self: &Rc<Self>) {
-        let cancel = gtk::Button::builder().label("Cancel").tooltip_text("Cancel (Escape)").valign(gtk::Align::Center).build();
-        let send = gtk::Button::builder().label("Send").tooltip_text("Send (Enter)").css_classes(["suggested-action"]).valign(gtk::Align::Center).build();
+        // Translators: the bar of files chosen to send, before they go.
+        let cancel = gtk::Button::builder().label(tr("Cancel")).tooltip_text(tr("Cancel (Escape)")).valign(gtk::Align::Center).build();
+        let send = gtk::Button::builder().label(tr("Send")).tooltip_text(tr("Send (Enter)")).css_classes(["suggested-action"]).valign(gtk::Align::Center).build();
         cancel.connect_clicked(glib::clone!(
             #[weak(rename_to = this)]
             self,
@@ -2459,7 +2478,8 @@ impl ConversationView {
             return;
         };
         let name = first.file_name().map(|name| name.to_string_lossy().to_string()).unwrap_or_default();
-        self.staged_label.set_label(&if count == 1 { name } else { format!("{count} files") });
+        // Translators: how many files are chosen to send (only shown for 2 or more).
+        self.staged_label.set_label(&if count == 1 { name } else { fill(tr_n("{count} file", "{count} files", count as u64), &[("count", &count)]) });
         let (content_type, _) = gio::content_type_guess(Some(&first), None);
         self.staged_icon.set_from_gicon(&gio::content_type_get_icon(&content_type));
         self.staged_icon.set_pixel_size(32);
@@ -2630,7 +2650,7 @@ impl ConversationView {
     pub fn update_conversation(self: &Rc<Self>, conversation: Conversation) {
         self.title.set_title(&conversation.display_name);
         if conversation.display_name != self.conversation.borrow().display_name {
-            let hint = format!("Message {}", conversation.display_name);
+            let hint = fill(tr("Message {name}"), &[("name", &conversation.display_name)]);
             if let Some(label) = self.composer_hint.get() {
                 label.set_label(&hint);
             }
@@ -2773,9 +2793,9 @@ impl ConversationView {
         let kind = self.conversation.borrow().kind;
         let calls = kind != ConversationType::NoteToSelf && kind != ConversationType::Changelog;
         let (label, enabled) = match buttons {
-            Buttons::Start { enabled } => ("Start Video Call", enabled),
-            Buttons::Join => ("Join Call with Video", true),
-            Buttons::Joining | Buttons::InCall => ("Start Video Call", false),
+            Buttons::Start { enabled } => (tr("Start Video Call"), enabled),
+            Buttons::Join => (tr("Join Call with Video"), true),
+            Buttons::Joining | Buttons::InCall => (tr("Start Video Call"), false),
         };
         let shown = calls && self.header_narrow.get() && !matches!(buttons, Buttons::Joining | Buttons::InCall);
         if let Some(action) = self.video_action.get() {
@@ -2873,7 +2893,7 @@ impl ConversationView {
         };
         self.pinned_shown.set(message.id);
         let text = vox_core::talk_api::rich::plain_text(&message.message, &message.message_parameters).replace('\n', " ");
-        let author = if message.actor_display_name.is_empty() { "Guest" } else { message.actor_display_name.as_str() };
+        let author = if message.actor_display_name.is_empty() { tr("Guest") } else { message.actor_display_name.as_str() };
         self.pin_text.set_markup(&format!("<b>{}</b>  {}", glib::markup_escape_text(author), glib::markup_escape_text(&text)));
         self.pin_banner.set_reveal_child(true);
     }
@@ -2883,7 +2903,8 @@ impl ConversationView {
         let bar = gtk::Box::builder().spacing(10).css_classes(["pin-bar"]).build();
         bar.append(&gtk::Image::builder().icon_name("view-pin-symbolic").css_classes(["accent"]).build());
         bar.append(&self.pin_text);
-        let hide = gtk::Button::builder().icon_name("window-close-symbolic").tooltip_text("Hide Pinned Message").css_classes(["flat", "circular"]).valign(gtk::Align::Center).build();
+        // Translators: the banner of a pinned message at the top of a conversation.
+        let hide = gtk::Button::builder().icon_name("window-close-symbolic").tooltip_text(tr("Hide Pinned Message")).css_classes(["flat", "circular"]).valign(gtk::Align::Center).build();
         hide.connect_clicked(glib::clone!(
             #[weak(rename_to = this)]
             self,
@@ -2896,13 +2917,13 @@ impl ConversationView {
             self,
             move |_, _, _, _| {
                 if !this.reveal_message(this.pinned_shown.get(), None) {
-                    this.toast("The pinned message is older than those loaded");
+                    this.toast(tr("The pinned message is older than those loaded"));
                 }
             }
         ));
         bar.add_controller(click);
         bar.set_cursor_from_name(Some("pointer"));
-        bar.set_tooltip_text(Some("Go to the Pinned Message"));
+        bar.set_tooltip_text(Some(tr("Go to the Pinned Message")));
         self.pin_banner.set_child(Some(&bar));
     }
 
@@ -2920,7 +2941,7 @@ impl ConversationView {
                 if let Err(error) = result {
                     this.pin_hidden.set(before);
                     this.show_pin();
-                    this.toast(&format!("Cannot hide the pinned message: {error}"));
+                    this.toast(&fill(tr("Cannot hide the pinned message: {error}"), &[("error", &error)]));
                 }
             }
         ));
@@ -2949,21 +2970,21 @@ impl ConversationView {
         match buttons {
             Buttons::Start { enabled } => {
                 audio.remove_css_class("suggested-action");
-                audio.set_tooltip_text(Some(if enabled { "Start Audio Call" } else { "You cannot start a call here" }));
-                video.set_tooltip_text(Some(if enabled { "Start Video Call" } else { "You cannot start a call here" }));
+                audio.set_tooltip_text(Some(if enabled { tr("Start Audio Call") } else { tr("You cannot start a call here") }));
+                video.set_tooltip_text(Some(if enabled { tr("Start Video Call") } else { tr("You cannot start a call here") }));
                 audio.set_sensitive(enabled);
                 video.set_sensitive(enabled);
             }
             Buttons::Join => {
                 audio.add_css_class("suggested-action");
-                audio.set_tooltip_text(Some("Join Call"));
-                video.set_tooltip_text(Some("Join Call with Video"));
+                audio.set_tooltip_text(Some(tr("Join Call")));
+                video.set_tooltip_text(Some(tr("Join Call with Video")));
                 audio.set_sensitive(true);
                 video.set_sensitive(true);
             }
             Buttons::Joining | Buttons::InCall => {
                 audio.remove_css_class("suggested-action");
-                audio.set_tooltip_text(Some(if buttons == Buttons::Joining { "Show Call (Joining)" } else { "Show Call" }));
+                audio.set_tooltip_text(Some(if buttons == Buttons::Joining { tr("Show Call (Joining)") } else { tr("Show Call") }));
                 audio.set_sensitive(true);
             }
         }
@@ -3042,21 +3063,24 @@ impl ConversationView {
             items.iter().rev().find_map(|item| match item {
                 Item::Message(message) if message.actor_id == user && !message.actor_display_name.is_empty() => Some(message.actor_display_name.clone()),
                 _ => None,
-            }).unwrap_or_else(|| if user.is_empty() { "A guest".to_string() } else { user.to_string() })
+            // Translators: a guest who types, without a name, in the line under the messages (A guest is typing…).
+            }).unwrap_or_else(|| if user.is_empty() { tr("A guest").to_string() } else { user.to_string() })
         };
         let mut names: Vec<String> = self
             .typing
             .borrow()
             .keys()
-            .map(|session| sessions.iter().find(|(known, _)| known == session).map(|(_, user)| name_of(user)).unwrap_or_else(|| "Someone".into()))
+            .map(|session| sessions.iter().find(|(known, _)| known == session).map(|(_, user)| name_of(user)).unwrap_or_else(|| tr("Someone").into()))
             .collect();
         names.sort();
         names.dedup();
         let text = match names.as_slice() {
             [] => String::new(),
-            [one] => format!("{one} is typing…"),
-            [one, two] => format!("{one} and {two} are typing…"),
-            [one, ..] => format!("{one} and {} others are typing…", names.len() - 1),
+            // Translators: the line under a conversation's messages while others type. {one} and {two} are names,
+            // {count} how many more type.
+            [one] => fill(tr("{one} is typing…"), &[("one", one)]),
+            [one, two] => fill(tr("{one} and {two} are typing…"), &[("one", one), ("two", two)]),
+            [one, ..] => fill(tr_n("{one} and {count} other are typing…", "{one} and {count} others are typing…", (names.len() - 1) as u64), &[("one", one), ("count", &(names.len() - 1))]),
         };
         self.typing_label.set_label(&text);
     }
@@ -3074,8 +3098,9 @@ impl ConversationView {
     /// composer has the focus again. The server finds the messages (Talk's message
     /// search); a hit that is loaded is scrolled to and highlighted, an older one opens in the browser.
     fn build_find_bar(self: &Rc<Self>) -> gtk::Widget {
-        let previous = gtk::Button::builder().icon_name("go-up-symbolic").tooltip_text("Previous Match (Shift+Enter)").css_classes(["flat"]).build();
-        let next = gtk::Button::builder().icon_name("go-down-symbolic").tooltip_text("Next Match (Enter)").css_classes(["flat"]).build();
+        // Translators: the find bar in a conversation, with its keys.
+        let previous = gtk::Button::builder().icon_name("go-up-symbolic").tooltip_text(tr("Previous Match (Shift+Enter)")).css_classes(["flat"]).build();
+        let next = gtk::Button::builder().icon_name("go-down-symbolic").tooltip_text(tr("Next Match (Enter)")).css_classes(["flat"]).build();
         let row = gtk::Box::builder().spacing(6).build();
         row.append(&self.find_entry);
         row.append(&self.find_position);
@@ -3087,7 +3112,7 @@ impl ConversationView {
         // GtkSearchBar's close button at its end, as GNOME's in-content search bars have; it has no tooltip of its own.
         self.find_bar.set_show_close_button(true);
         if let Some(close) = close_button(self.find_bar.upcast_ref()) {
-            close.set_tooltip_text(Some("Close (Escape)"));
+            close.set_tooltip_text(Some(tr("Close (Escape)")));
         }
         // Closed by its button or by Escape, the bar gives the focus back to the composer.
         self.find_bar.connect_search_mode_enabled_notify(glib::clone!(
@@ -3157,7 +3182,7 @@ impl ConversationView {
                             }
                             let hits = result.map(|page| page.hits).unwrap_or_default();
                             if hits.is_empty() {
-                                this.find_position.set_label("No matches");
+                                this.find_position.set_label(tr("No matches"));
                                 return;
                             }
                             *this.find_hits.borrow_mut() = (hits, 0);
@@ -3189,9 +3214,9 @@ impl ConversationView {
             let Some(hit) = hits.0.get(hits.1).cloned() else { return };
             (hit, hits.1, hits.0.len())
         };
-        self.find_position.set_label(&format!("{} of {count}", at + 1));
+        self.find_position.set_label(&fill(tr("{position} of {count}"), &[("position", &(at + 1)), ("count", &count)]));
         if !self.reveal_message(hit.message_id, Some(hit.resource_url.clone())) {
-            self.toast("That message is older than those loaded: it opens in the browser");
+            self.toast(tr("That message is older than those loaded: it opens in the browser"));
             crate::util::open_uri(&hit.resource_url);
         }
     }
@@ -3230,7 +3255,7 @@ impl ConversationView {
             Some(true) => {
                 // Held but not shown: a reply beyond those an open thread shows in place.
                 if !self.scroll_to_message(id) {
-                    self.toast("That message is in a thread: it opens in the thread view");
+                    self.toast(tr("That message is in a thread: it opens in the thread view"));
                     let thread = self.state.borrow().items.iter().find_map(|item| match item {
                         Item::Thread(thread) if thread.held.iter().any(|message| message.id == id) => Some((thread.root, thread.title.clone())),
                         _ => None,
@@ -3240,13 +3265,13 @@ impl ConversationView {
                     }
                 }
             }
-            Some(false) => self.toast("That message is no longer in the conversation"),
+            Some(false) => self.toast(tr("That message is no longer in the conversation")),
             None => match fallback {
                 Some(link) => {
-                    self.toast("That message is older than those loaded: it opens in the browser");
+                    self.toast(tr("That message is older than those loaded: it opens in the browser"));
                     crate::util::open_uri(&link);
                 }
-                None => self.toast("That message is older than those loaded"),
+                None => self.toast(tr("That message is older than those loaded")),
             },
         }
     }
@@ -3260,8 +3285,11 @@ impl ConversationView {
     /// Reply in Thread: the composer replies to the thread's first message, which Talk puts in the thread; the thread
     /// opens under it, so the reply shows there when it arrives.
     pub fn start_thread_reply(self: &Rc<Self>, root: i64, title: &str) {
-        let label = if title.is_empty() { "a thread".to_string() } else { format!("thread “{title}”") };
-        self.context_label.set_label(&format!("Replying in {label}"));
+        // Translators: a thread, named above the message field while replying in it (Replying in thread “Plans”), and
+        // in a draft's reply. {title} is the thread's title.
+        let label = if title.is_empty() { tr("a thread").to_string() } else { fill(tr("thread “{title}”"), &[("title", &title)]) };
+        // Translators: above the message field while replying in a thread: {thread} is the text above.
+        self.context_label.set_label(&fill(tr("Replying in {thread}"), &[("thread", &label)]));
         self.state.borrow_mut().reply_to = Some((root, label));
         self.state.borrow_mut().editing = None;
         self.context_bar.set_visible(true);
@@ -3620,7 +3648,8 @@ const PARTICIPANTS_FRESH: Duration = Duration::from_secs(300);
 fn edit_refusal(error: &vox_core::talk_api::Error) -> String {
     match error {
         vox_core::talk_api::Error::Status { status: 400, message: Some(message), .. } if message == "age" => {
-            "Talk lets a message be edited for a day only".to_string()
+            // Translators: why an edit was refused: Talk refuses edits to a message older than a day.
+            tr("Talk lets a message be edited for a day only").to_string()
         }
         _ => error.to_string(),
     }
@@ -3773,7 +3802,9 @@ async fn run_commands(
                 let result = if pinned { chat.pin(id, None).await } else { chat.unpin(id).await };
                 if result.is_ok() {
                     answered.insert(id, std::time::Instant::now());
-                    let _ = updates.send(Update::Done(if pinned { "Pinned for everyone" } else { "Unpinned" })).await;
+                    // Translators: toasts after pinning a message at the top of a conversation for every participant,
+                    // or unpinning it.
+                    let _ = updates.send(Update::Done(if pinned { tr("Pinned for everyone") } else { tr("Unpinned") })).await;
                 }
                 result.map(|_| ()).map_err(|error| error.to_string())
             }
@@ -3795,7 +3826,7 @@ async fn run_commands(
                     }
                     failed => {
                         let _ = updates.send(Update::MarkUnreadFailed).await;
-                        Err(failed.err().map_or_else(|| "The message is gone from the conversation".to_string(), |error| error.to_string()))
+                        Err(failed.err().map_or_else(|| tr("The message is gone from the conversation").to_string(), |error| error.to_string()))
                     }
                 }
             }
@@ -3848,7 +3879,7 @@ async fn run_commands(
                     Ok(())
                 }
                 // It left meanwhile: it is the server's now, and edited as a message once it shows.
-                _ => Err("The message was sent already".to_string()),
+                _ => Err(tr("The message was sent already").to_string()),
             },
             Command::Preview { id } => {
                 changed = false;
@@ -3952,7 +3983,8 @@ async fn send_all(chat: &mut ChatSession, store: &Store, account: &str, updates:
                 let (file, size) = match vox_core::session::open_file(&files, &source).await {
                     Ok(opened) => opened,
                     Err(error) => {
-                        chat.timeline_mut().set_state(&reference_id, OutgoingState::Failed { reason: format!("the file cannot be read: {error}") });
+                        // Translators: why a file was not sent, after "Not sent:". {error} is the system's reason.
+                        chat.timeline_mut().set_state(&reference_id, OutgoingState::Failed { reason: fill(tr("the file cannot be read: {error}"), &[("error", &error)]) });
                         let _ = store.save_outbox(account, &token, chat.timeline().outbox());
                         vox_core::session::FileReferences::release(&files, &source);
                         return Err(format!("{source}: {error}"));

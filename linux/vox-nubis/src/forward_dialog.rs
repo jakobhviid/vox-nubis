@@ -7,15 +7,16 @@ use adw::prelude::*;
 use gtk::glib;
 use std::rc::Rc;
 use vox_core::forward::Forwarded;
+use vox_core::i18n::tr;
 
 pub fn show(view: &Rc<ConversationView>, author: &str, forwarded: Forwarded) {
     let Some(window) = view.window() else { return };
-    let dialog = adw::Dialog::builder().title("Forward Message").content_width(400).content_height(520).build();
-    let search = gtk::SearchEntry::builder().placeholder_text("Search conversations").hexpand(true).build();
+    let dialog = adw::Dialog::builder().title(tr("Forward Message")).content_width(400).content_height(520).build();
+    let search = gtk::SearchEntry::builder().placeholder_text(tr("Search conversations")).hexpand(true).build();
     let header = adw::HeaderBar::new();
     let list = gtk::ListBox::builder().css_classes(["boxed-list"]).selection_mode(gtk::SelectionMode::None).valign(gtk::Align::Start).build();
-    list.update_property(&[gtk::accessible::Property::Label("Conversations")]);
-    let empty = adw::StatusPage::builder().icon_name("system-search-symbolic").title("No Conversations Found").css_classes(["compact"]).vexpand(true).visible(false).build();
+    list.update_property(&[gtk::accessible::Property::Label(tr("Conversations"))]);
+    let empty = adw::StatusPage::builder().icon_name("system-search-symbolic").title(tr("No Conversations Found")).css_classes(["compact"]).vexpand(true).visible(false).build();
     let column = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(12).margin_start(12).margin_end(12).margin_top(6).margin_bottom(12).build();
     column.append(&search);
     column.append(&list);

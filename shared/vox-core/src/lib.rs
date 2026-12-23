@@ -32,6 +32,7 @@
 //! - [`connection`]: the connection's banner, and connecting again after a failed start.
 //! - [`ringing`]: which calls ring, and how a ring ends.
 //! - [`presence`]: the status heartbeat.
+//! - [`i18n`]: the texts a person sees, marked for translation and looked up in the platform's catalogs.
 
 pub use talk_api;
 
@@ -47,6 +48,7 @@ pub mod driver;
 pub mod drafts;
 pub mod files;
 pub mod forward;
+pub mod i18n;
 pub mod links;
 pub mod notifications;
 pub mod participants;

@@ -16,6 +16,8 @@
 //!
 //! The apps feed them what happened, with the time in milliseconds of a clock of their own, and show what they say.
 
+use crate::i18n::{fill, to_translate, tr, tr_n};
+
 /// How a call is entered.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Entry {
@@ -55,11 +57,13 @@ impl JoinChoices {
 
 /// The sheet's button: Join, or Agree and Join where the call may be recorded, so agreeing is the person's own act.
 pub fn join_label(consent: bool) -> &'static str {
-    if consent { "Agree and Join" } else { "Join" }
+    // Translators: the button that joins a call where the server asks the participants to agree to its recording.
+    if consent { tr("Agree and Join") } else { tr("Join") }
 }
 
 /// The sheet's line about the recording, where the server asks for consent.
-pub const RECORDING_LINE: &str = "This call may be recorded. Join only if you agree to being recorded.";
+// Translators: shown above the join button before a call that the server may record.
+pub const RECORDING_LINE: &str = to_translate("This call may be recorded. Join only if you agree to being recorded.");
 
 /// Speech heard while muted shows the notice once it has gone on this long (milliseconds of the speaking state,
 /// which lasts a second past the last loud frame): a cough or a word does not.
@@ -218,7 +222,8 @@ impl RaisedHands {
 
 /// A raised hand's words beside its number: "Hand 2 of 3", or "Hand raised" when it is the only one.
 pub fn hand_tooltip(position: usize, count: usize) -> String {
-    if count <= 1 { "Hand raised".to_string() } else { format!("Hand {position} of {count}") }
+    // Translators: the tooltip of a raised hand in a call. {position} is its place in the order the hands went up.
+    if count <= 1 { tr("Hand raised").to_string() } else { fill(tr("Hand {position} of {count}"), &[("position", &position), ("count", &count)]) }
 }
 
 /// How long after a hand is said another one joins its toast rather than making one of its own.
@@ -279,10 +284,12 @@ impl HandToast {
 pub fn hands_raised(names: &[String]) -> String {
     match names {
         [] => String::new(),
-        [one] => format!("{one} raised a hand"),
-        [one, two] => format!("{one} and {two} raised their hands"),
-        [one, two, three] => format!("{one}, {two} and {three} raised their hands"),
-        [one, rest @ ..] => format!("{one} and {} others raised their hands", rest.len()),
+        // Translators: a toast in a call. {one}, {two} and {three} are participants' names.
+        [one] => fill(tr("{one} raised a hand"), &[("one", one)]),
+        [one, two] => fill(tr("{one} and {two} raised their hands"), &[("one", one), ("two", two)]),
+        [one, two, three] => fill(tr("{one}, {two} and {three} raised their hands"), &[("one", one), ("two", two), ("three", three)]),
+        // Translators: a toast in a call. {one} is a participant's name, {count} how many more raised a hand.
+        [one, rest @ ..] => fill(tr_n("{one} and {count} other raised their hands", "{one} and {count} others raised their hands", rest.len() as u64), &[("one", one), ("count", &rest.len())]),
     }
 }
 
@@ -327,9 +334,11 @@ impl Shared {
     /// What the call says while sharing: "Sharing Your Screen", "Sharing Keynote", "Sharing a Window".
     pub fn title(&self) -> String {
         match self {
-            Shared::Screen => "Sharing Your Screen".to_string(),
-            Shared::Window(Some(name)) if !name.trim().is_empty() => format!("Sharing {}", name.trim()),
-            Shared::Window(_) => "Sharing a Window".to_string(),
+            // Translators: the title of a call's window while one shares one's whole screen.
+            Shared::Screen => tr("Sharing Your Screen").to_string(),
+            // Translators: the title of a call's window while one shares a window. {name} is its app's name or title.
+            Shared::Window(Some(name)) if !name.trim().is_empty() => fill(tr("Sharing {name}"), &[("name", &name.trim())]),
+            Shared::Window(_) => tr("Sharing a Window").to_string(),
         }
     }
 }

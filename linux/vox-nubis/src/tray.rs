@@ -10,6 +10,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::{Arc, Mutex};
 use vox_linux::tray::{Command, Tray, View};
+use vox_core::i18n::tr;
 
 thread_local! {
     /// Where the window's views go: the task on the runtime that keeps the icon up to date.
@@ -114,13 +115,18 @@ pub fn preferences_group(window: &Rc<Window>) -> adw::PreferencesGroup {
     let settings = window.store.settings();
     // Named as each desktop names the place: KDE Plasma's is the system tray, in a panel.
     let (title, description, show, hidden, own_colour) = if crate::util::on_plasma() {
-        ("System Tray Icon", "A click shows its menu.", "Show in System Tray", "Hidden, Vox Nubis still runs; open it from the application launcher", "The blue cloud, rather than the panel's own colour")
+        // Translators: Preferences' group for the app's icon in KDE Plasma's system tray: its title, its description,
+        // the switch that shows it and the line under it, and the line under the Colour switch.
+        (tr("System Tray Icon"), tr("A click shows its menu."), tr("Show in System Tray"), tr("Hidden, Vox Nubis still runs; open it from the application launcher"), tr("The blue cloud, rather than the panel's own colour"))
     } else {
-        ("Top Bar Icon", "A click shows its menu. GNOME shows it with the AppIndicator extension.", "Show in Top Bar", "Hidden, Vox Nubis still runs; open it from the app grid", "The blue cloud, rather than the top bar's own colour")
+        // Translators: Preferences' group for the app's icon in GNOME's top bar: its title, its description, the
+        // switch that shows it and the line under it, and the line under the Colour switch.
+        (tr("Top Bar Icon"), tr("A click shows its menu. GNOME shows it with the AppIndicator extension."), tr("Show in Top Bar"), tr("Hidden, Vox Nubis still runs; open it from the app grid"), tr("The blue cloud, rather than the top bar's own colour"))
     };
     let group = adw::PreferencesGroup::builder().title(title).description(description).build();
     let shown = adw::SwitchRow::builder().title(show).subtitle(hidden).active(settings.tray_show).build();
-    let colour = adw::SwitchRow::builder().title("Colour").subtitle(own_colour).active(settings.tray_colour).sensitive(settings.tray_show).build();
+    // Translators: a switch: the top bar's icon in its own colour rather than the bar's.
+    let colour = adw::SwitchRow::builder().title(tr("Colour")).subtitle(own_colour).active(settings.tray_colour).sensitive(settings.tray_show).build();
     shown.connect_active_notify(glib::clone!(
         #[weak]
         window,

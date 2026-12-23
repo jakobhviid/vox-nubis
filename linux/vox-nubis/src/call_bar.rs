@@ -15,6 +15,7 @@ use std::rc::{Rc, Weak};
 use std::time::{Duration, Instant};
 use vox_core::calls::Buttons;
 use vox_core::talk_api::Client;
+use vox_core::i18n::tr;
 
 /// How often the count is fetched again at most, while the bar shows.
 const COUNT_EVERY: Duration = Duration::from_secs(10);
@@ -39,8 +40,9 @@ impl CallBar {
         let icon = gtk::Image::builder().icon_name("call-start-symbolic").css_classes(["accent"]).build();
         let label = gtk::Label::builder().xalign(0.0).hexpand(true).ellipsize(gtk::pango::EllipsizeMode::End).build();
         let menu = gio::Menu::new();
-        menu.append(Some("Join with Video"), Some("call-bar.join-video"));
-        let join = adw::SplitButton::builder().label("Join").menu_model(&menu).dropdown_tooltip("More Ways to Join").action_name("call-bar.join").valign(gtk::Align::Center).css_classes(["suggested-action"]).build();
+        // Translators: in the menu beside Join on the bar of a call one is not in.
+    menu.append(Some(tr("Join with Video")), Some("call-bar.join-video"));
+        let join = adw::SplitButton::builder().label(tr("Join")).menu_model(&menu).dropdown_tooltip(tr("More Ways to Join")).action_name("call-bar.join").valign(gtk::Align::Center).css_classes(["suggested-action"]).build();
         let bar = gtk::Box::builder().spacing(10).css_classes(["call-bar"]).build();
         bar.append(&icon);
         bar.append(&label);

@@ -11,6 +11,7 @@ use std::rc::Rc;
 use vox_core::talk_api::chat::{Message, SendMessage};
 use vox_core::threads::ThreadList;
 use vox_core::talk_api::Client;
+use vox_core::i18n::{fill, tr, tr_n};
 
 pub fn show(view: &Rc<ConversationView>) {
     show_at(view, None);
@@ -22,13 +23,14 @@ pub fn show(view: &Rc<ConversationView>) {
 pub fn show_at(conversation: &Rc<ConversationView>, thread: Option<(i64, String)>) {
     let (client, token) = (conversation.session.client.clone(), conversation.token.clone());
     let parent = conversation.widget().root().map(|root| root.upcast::<gtk::Widget>());
-    let dialog = adw::Dialog::builder().title("Threads").content_width(480).content_height(600).build();
+    // Translators: the title of the dialog listing a conversation's threads (replies gathered under a first message).
+    let dialog = adw::Dialog::builder().title(tr("Threads")).content_width(480).content_height(600).build();
     let navigation = adw::NavigationView::new();
     let list = gtk::ListBox::builder().css_classes(["boxed-list"]).selection_mode(gtk::SelectionMode::None).margin_start(12).margin_end(12).margin_top(12).margin_bottom(12).valign(gtk::Align::Start).build();
     let view = adw::ToolbarView::new();
     view.add_top_bar(&adw::HeaderBar::new());
     view.set_content(Some(&gtk::ScrolledWindow::builder().child(&list).vexpand(true).build()));
-    navigation.push(&adw::NavigationPage::new(&view, "Threads"));
+    navigation.push(&adw::NavigationPage::new(&view, tr("Threads")));
     dialog.set_child(Some(&navigation));
     dialog.present(parent.as_ref());
 
@@ -80,11 +82,12 @@ fn fill_list(list: &gtk::ListBox, state: &State, threads: Option<&ThreadList>) {
     list.remove_all();
     let ordered = threads.ordered();
     if ordered.is_empty() {
-        list.append(&adw::ActionRow::builder().title("No threads yet").build());
+        list.append(&adw::ActionRow::builder().title(tr("No threads yet")).build());
     }
     for info in ordered {
         let thread = &info.thread;
-        let replies = if thread.num_replies == 1 { "1 reply".to_string() } else { format!("{} replies", thread.num_replies) };
+        // Translators: under a thread's title in the list of threads, before the time of its last reply.
+        let replies = fill(tr_n("{count} reply", "{count} replies", thread.num_replies as u64), &[("count", &thread.num_replies)]);
         let row = adw::ActionRow::builder()
             .title(glib::markup_escape_text(&thread.title))
             .subtitle(format!("{replies} · {}", crate::util::short_time(thread.last_activity)))
@@ -105,7 +108,8 @@ type State = Rc<(Client, String, adw::NavigationView)>;
 
 fn open_thread(state: &State, thread_id: i64, title: &str) {
     let messages = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(10).margin_start(12).margin_end(12).margin_top(12).build();
-    let entry = gtk::Entry::builder().placeholder_text("Reply in thread").hexpand(true).build();
+    // Translators: the placeholder of the field that replies in a thread.
+    let entry = gtk::Entry::builder().placeholder_text(tr("Reply in thread")).hexpand(true).build();
     let send = gtk::Button::builder().icon_name("vox-send-symbolic").css_classes(["suggested-action", "circular"]).build();
     let composer = gtk::Box::builder().spacing(6).margin_start(12).margin_end(12).margin_top(6).margin_bottom(12).build();
     composer.append(&entry);

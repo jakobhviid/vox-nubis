@@ -8,15 +8,17 @@ use adw::prelude::*;
 use gtk::glib;
 use std::rc::Rc;
 use vox_core::talk_api::scheduled::{ScheduledChange, ScheduledMessage};
+use vox_core::i18n::{fill, tr};
 
 pub fn show(view: &Rc<ConversationView>) {
-    let dialog = adw::Dialog::builder().title("Scheduled Messages").content_width(440).content_height(480).build();
+    // Translators: the dialog listing messages set to be sent later.
+    let dialog = adw::Dialog::builder().title(tr("Scheduled Messages")).content_width(440).content_height(480).build();
     let navigation = adw::NavigationView::new();
     let list = gtk::ListBox::builder().css_classes(["boxed-list"]).selection_mode(gtk::SelectionMode::None).margin_start(12).margin_end(12).margin_top(12).margin_bottom(12).valign(gtk::Align::Start).build();
     let toolbar = adw::ToolbarView::new();
     toolbar.add_top_bar(&adw::HeaderBar::new());
     toolbar.set_content(Some(&gtk::ScrolledWindow::builder().child(&list).vexpand(true).build()));
-    navigation.push(&adw::NavigationPage::new(&toolbar, "Scheduled Messages"));
+    navigation.push(&adw::NavigationPage::new(&toolbar, tr("Scheduled Messages")));
     dialog.set_child(Some(&navigation));
     dialog.present(view.widget().root().as_ref());
     load(view, &list, &navigation);
@@ -44,7 +46,7 @@ fn load(view: &Rc<ConversationView>, list: &gtk::ListBox, navigation: &adw::Navi
                 }
             };
             if messages.is_empty() {
-                list.append(&adw::ActionRow::builder().title("Nothing scheduled").build());
+                list.append(&adw::ActionRow::builder().title(tr("Nothing scheduled")).build());
             }
             messages.sort_by_key(|message| message.send_at);
             for message in messages {
@@ -56,10 +58,12 @@ fn load(view: &Rc<ConversationView>, list: &gtk::ListBox, navigation: &adw::Navi
 
 fn row(view: &Rc<ConversationView>, list: &gtk::ListBox, navigation: &adw::NavigationView, message: ScheduledMessage) -> adw::ActionRow {
     let when = util::date_and_time(message.send_at);
-    let subtitle = if message.failed() { format!("{when} · Not sent") } else { when };
+    // Translators: under a scheduled message the server failed to send: {when} is the date and time it was due.
+    let subtitle = if message.failed() { fill(tr("{when} · Not sent"), &[("when", &when)]) } else { when };
     let title = message.message.split_whitespace().collect::<Vec<_>>().join(" ");
     let row = adw::ActionRow::builder().title(glib::markup_escape_text(&title)).title_lines(2).subtitle(subtitle).activatable(true).build();
-    let cancel = gtk::Button::builder().icon_name("user-trash-symbolic").tooltip_text("Cancel Message").valign(gtk::Align::Center).css_classes(["flat"]).build();
+    // Translators: the button that deletes a scheduled message, so it is never sent.
+    let cancel = gtk::Button::builder().icon_name("user-trash-symbolic").tooltip_text(tr("Cancel Message")).valign(gtk::Align::Center).css_classes(["flat"]).build();
     let id = message.id.clone();
     cancel.connect_clicked(glib::clone!(
         #[weak]
@@ -103,12 +107,14 @@ fn row(view: &Rc<ConversationView>, list: &gtk::ListBox, navigation: &adw::Navig
 fn edit(view: &Rc<ConversationView>, list: &gtk::ListBox, navigation: &adw::NavigationView, message: &ScheduledMessage) {
     let text = gtk::TextView::builder().wrap_mode(gtk::WrapMode::WordChar).accepts_tab(false).top_margin(8).bottom_margin(8).left_margin(8).right_margin(8).build();
     text.buffer().set_text(&message.message);
-    text.update_property(&[gtk::accessible::Property::Label("Message")]);
+    // Translators: what a screen reader says for the text field of a scheduled message.
+    text.update_property(&[gtk::accessible::Property::Label(tr("Message"))]);
     let frame = gtk::ScrolledWindow::builder().child(&text).min_content_height(96).max_content_height(240).propagate_natural_height(true).hscrollbar_policy(gtk::PolicyType::Never).css_classes(["card"]).build();
     let picker = TimePicker::new(message.send_at);
-    let when = adw::PreferencesGroup::builder().title("Send At").build();
+    // Translators: the heading over the date and time a scheduled message goes.
+    let when = adw::PreferencesGroup::builder().title(tr("Send At")).build();
     when.add(&picker.widget);
-    let save = gtk::Button::builder().label("Save").css_classes(["suggested-action"]).build();
+    let save = gtk::Button::builder().label(tr("Save")).css_classes(["suggested-action"]).build();
     let header = adw::HeaderBar::new();
     header.pack_end(&save);
     let column = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(18).margin_start(12).margin_end(12).margin_top(12).margin_bottom(12).build();
@@ -117,7 +123,7 @@ fn edit(view: &Rc<ConversationView>, list: &gtk::ListBox, navigation: &adw::Navi
     let toolbar = adw::ToolbarView::new();
     toolbar.add_top_bar(&header);
     toolbar.set_content(Some(&gtk::ScrolledWindow::builder().child(&column).vexpand(true).hscrollbar_policy(gtk::PolicyType::Never).build()));
-    let page = adw::NavigationPage::new(&toolbar, "Edit Scheduled Message");
+    let page = adw::NavigationPage::new(&toolbar, tr("Edit Scheduled Message"));
     navigation.push(&page);
     text.grab_focus();
     let (id, silent, thread_title) = (message.id.clone(), message.silent, message.thread_title.clone());
@@ -137,10 +143,11 @@ fn edit(view: &Rc<ConversationView>, list: &gtk::ListBox, navigation: &adw::Navi
             let buffer = text.buffer();
             let message = buffer.text(&buffer.start_iter(), &buffer.end_iter(), false).trim().to_string();
             if message.is_empty() {
-                return view.toast("A scheduled message needs text; Cancel it to send nothing");
+                // Translators: Cancel names the Cancel Message button.
+                return view.toast(tr("A scheduled message needs text; Cancel it to send nothing"));
             }
             let Some(send_at) = picker.chosen().filter(|at| *at > vox_core::now_seconds()) else {
-                return view.toast("Choose a time still to come");
+                return view.toast(tr("Choose a time still to come"));
             };
             save.set_sensitive(false);
             let change = ScheduledChange { message, send_at, silent, thread_title: thread_title.clone() };
@@ -156,7 +163,8 @@ fn edit(view: &Rc<ConversationView>, list: &gtk::ListBox, navigation: &adw::Navi
                 save,
                 move |result| match result {
                     Ok(changed) => {
-                        view.toast(&format!("Scheduled for {}", util::date_and_time(changed.send_at)));
+                        // Translators: a toast: {when} is a date with its time of day.
+                        view.toast(&fill(tr("Scheduled for {when}"), &[("when", &util::date_and_time(changed.send_at))]));
                         navigation.pop();
                         load(&view, &list, &navigation);
                     }
@@ -182,7 +190,7 @@ impl TimePicker {
         let picker = crate::time_picker::TimePicker::new();
         picker.set(at);
         let popover = gtk::Popover::builder().child(picker.widget()).build();
-        let choose = gtk::MenuButton::builder().icon_name("x-office-calendar-symbolic").tooltip_text("Choose Date and Time").popover(&popover).valign(gtk::Align::Center).css_classes(["flat"]).build();
+        let choose = gtk::MenuButton::builder().icon_name("x-office-calendar-symbolic").tooltip_text(tr("Choose Date and Time")).popover(&popover).valign(gtk::Align::Center).css_classes(["flat"]).build();
         let widget = adw::ActionRow::builder().title(util::date_and_time(at)).activatable_widget(&choose).build();
         widget.add_suffix(&choose);
         // The row says what is chosen as it changes.

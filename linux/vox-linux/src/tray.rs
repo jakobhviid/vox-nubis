@@ -11,6 +11,7 @@
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::{Arc, Mutex};
+use vox_core::i18n::{fill, to_translate, tr};
 
 use tokio::sync::mpsc::UnboundedSender;
 use zbus::object_server::SignalEmitter;
@@ -30,7 +31,9 @@ type Pixmaps = Vec<(i32, i32, Vec<u8>)>;
 
 /// The account's statuses, as the account menu at the sidebar's foot has them: the key the window's `status` action
 /// takes, and the label.
-pub const STATUSES: [(&str, &str); 5] = [("online", "Online"), ("away", "Away"), ("busy", "Busy"), ("dnd", "Do Not Disturb"), ("invisible", "Invisible")];
+// Translators: the statuses one may set, in the account menu and the top bar icon's menu. Invisible: others see one
+// as offline.
+pub const STATUSES: [(&str, &str); 5] = [("online", to_translate("Online")), ("away", to_translate("Away")), ("busy", to_translate("Busy")), ("dnd", to_translate("Do Not Disturb")), ("invisible", to_translate("Invisible"))];
 
 /// A call ringing here: its conversation and what the menu says of it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -144,13 +147,16 @@ impl View {
             return ringing.title.clone();
         }
         if let Some(call) = &self.call {
-            return format!("Call: {call}");
+            // Translators: the top bar icon's tooltip and menu while one is in a call: {name} is the conversation's
+            // name.
+            return fill(tr("Call: {name}"), &[("name", call)]);
         }
         if self.signed_in.is_none() {
-            return "Not signed in".into();
+            return tr("Not signed in").into();
         }
         if self.unread {
-            return "Unread messages".into();
+            // Translators: the top bar icon's tooltip while there are unread messages.
+            return tr("Unread messages").into();
         }
         String::new()
     }
@@ -166,27 +172,30 @@ impl View {
         }
         if let Some(call) = &self.call {
             // The call window's own title.
-            lines.push(Line::Text(format!("Call: {call}")));
-            lines.push(Line::Action("Show Call".into(), Command::ShowCall));
-            lines.push(Line::Action("Leave Call".into(), Command::LeaveCall));
+            lines.push(Line::Text(fill(tr("Call: {name}"), &[("name", call)])));
+            // Translators: items of the top bar icon's menu.
+            lines.push(Line::Action(tr("Show Call").into(), Command::ShowCall));
+            lines.push(Line::Action(tr("Leave Call").into(), Command::LeaveCall));
             lines.push(Line::Separator);
         }
         match &self.signed_in {
-            Some(_) => lines.push(Line::Action(format!("Open {}", product::NAME), Command::Open)),
+            // Translators: an item of the top bar icon's menu that opens the window. {app} is Vox Nubis.
+            Some(_) => lines.push(Line::Action(fill(tr("Open {app}"), &[("app", &product::NAME)]), Command::Open)),
             None => {
-                lines.push(Line::Text("Not signed in".into()));
-                lines.push(Line::Action("Sign In…".into(), Command::Open));
+                lines.push(Line::Text(tr("Not signed in").into()));
+                lines.push(Line::Action(tr("Sign In…").into(), Command::Open));
             }
         }
         if self.signed_in.is_some() {
             lines.push(Line::Separator);
             for (key, label) in STATUSES {
-                lines.push(Line::Radio(label.into(), Command::Status(key.into()), self.status == key));
+                lines.push(Line::Radio(tr(label).into(), Command::Status(key.into()), self.status == key));
             }
         }
         lines.push(Line::Separator);
-        lines.push(Line::Action("Preferences…".into(), Command::Preferences));
-        lines.push(Line::Action(format!("Quit {}", product::NAME), Command::Quit));
+        lines.push(Line::Action(tr("Preferences…").into(), Command::Preferences));
+        // Translators: {app} is Vox Nubis.
+        lines.push(Line::Action(fill(tr("Quit {app}"), &[("app", &product::NAME)]), Command::Quit));
         lines
     }
 }

@@ -31,6 +31,8 @@ jobs:
         run: cargo test --workspace --exclude vox-nubis
       - name: the core stays portable
         run: cargo check -p talk-api -p vox-core --no-default-features --target aarch64-apple-darwin
+      - name: the translations' template and catalogs (po/i18n.py check, with gettext's msgfmt)
+        run: sudo apt-get install -y -q gettext && python3 -I po/i18n.py check
 
   contract:
     # The chat's contract tests against the lab's Nextcloud in the runner's Docker (lab/nextcloud-server/ci.sh), on

@@ -6,6 +6,7 @@
 use talk_api::chat::Message;
 use talk_api::conversations::{Conversation, ConversationType};
 use talk_api::rich::{FileRef, Segment};
+use crate::i18n::{fill, tr};
 
 /// What forwarding a message posts: its files, each shared on its own, and its text (without the files' names, which
 /// stand in for them in the text), if it has any.
@@ -38,9 +39,11 @@ impl Forwarded {
 
 /// The message posted for forwarded text: who wrote it, then the text as a Markdown quote.
 pub fn forwarded_text(author: &str, text: &str) -> String {
-    let author = if author.is_empty() { "Guest" } else { author };
+    // Translators: a guest's name where a guest left none, in a forwarded message.
+    let author = if author.is_empty() { tr("Guest") } else { author };
     let quoted = text.lines().map(|line| if line.is_empty() { ">".to_string() } else { format!("> {line}") }).collect::<Vec<_>>().join("\n");
-    format!("Forwarded from {author}:\n{quoted}")
+    // Translators: the line before a forwarded message, which is sent as the person's own message. {author} wrote it.
+    format!("{}\n{quoted}", fill(tr("Forwarded from {author}:"), &[("author", &author)]))
 }
 
 /// The conversations a message can be forwarded to, as the chooser lists them: those the account can write in, other

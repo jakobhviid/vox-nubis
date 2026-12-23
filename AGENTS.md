@@ -114,6 +114,7 @@ Before every push, run in the toolbox:
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 cargo check -p talk-api -p vox-core --no-default-features --target aarch64-apple-darwin   # the core stays portable
+python3 -I po/i18n.py check                                                                # the translations
 ```
 
 The third line needs `rustup`, which Fedora's Rust lacks; CI runs it (`.github/workflows/ci.yml`). CI runs on pull
@@ -126,6 +127,32 @@ single-letter bindings), per the house style.
 
 Before a milestone closes, and before every release, an independent agent runs an adversarial review covering
 safety, correctness, and docs against behaviour.
+
+## Texts a person sees
+
+Every text a person sees or hears (a label, a tooltip, a toast, a notification, what a screen reader says) is marked
+for translation where it is written, in `linux/` and `shared/` alike (ARCHITECTURE.md, "Translations"):
+
+```rust
+use vox_core::i18n::{fill, tr, tr_in, tr_n, to_translate};
+
+// Translators: the button that sends a typed message.
+button.set_label(tr("Send"));
+// Translators: {name} is the conversation's name.
+fill(tr("Call in {name}"), &[("name", &name)])
+fill(tr_n("{count} person", "{count} people", count as u64), &[("count", &count)])
+tr_in("verb", "Pin")                  // one English text with two meanings
+const LEVELS: [&str; 2] = [to_translate("All Messages"), to_translate("Off")];   // then tr(label) where it shows
+```
+
+- **One sentence is one text,** its values `{name}` placeholders filled in by `fill`, never pieces joined with
+  `format!`, so a translation may reorder them. A count is `tr_n`, even where English says the same in both forms.
+- **A `// Translators:` comment** on the lines just above, where the words alone do not say what the text means,
+  where it shows or what a placeholder holds. It covers every call on the line below it.
+- **Not marked:** logs, the command line's help, the About window's debug information, names (Vox Nubis, Nextcloud,
+  Talk), and the core's errors, which stay English inside a translated sentence (`{error}`).
+- **Then run `python3 -I po/i18n.py extract`** and commit the template and the catalogs with the code; `check` (in
+  the gate) fails when they are stale.
 
 ## Reference material
 

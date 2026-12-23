@@ -15,16 +15,19 @@ use vox_core::breakout::{BreakoutRooms, Draft, Place};
 use vox_core::talk_api::breakout::{BreakoutRoomMode, MAX_ROOMS, MIN_ROOMS};
 use vox_core::talk_api::conversations::{Conversation, ConversationType};
 use vox_core::talk_api::Client;
+use vox_core::i18n::{fill, to_translate, tr, tr_in, tr_n};
 
 /// The modes a moderator picks from, in the order the dialog lists them.
 const MODES: [(BreakoutRoomMode, &str, &str); 3] = [
-    (BreakoutRoomMode::Automatic, "Automatic", "Spread evenly at random"),
-    (BreakoutRoomMode::Manual, "Manual", "You choose who goes where"),
-    (BreakoutRoomMode::Free, "Free", "Each participant picks a room"),
+    // Translators: how participants are put in breakout rooms, with a line under each: at random, by the moderator,
+    // or each picks one.
+    (BreakoutRoomMode::Automatic, to_translate("Automatic"), to_translate("Spread evenly at random")),
+    (BreakoutRoomMode::Manual, to_translate("Manual"), to_translate("You choose who goes where")),
+    (BreakoutRoomMode::Free, to_translate("Free"), to_translate("Each participant picks a room")),
 ];
 
 fn mode_label(mode: BreakoutRoomMode) -> &'static str {
-    MODES.iter().find(|(known, _, _)| *known == mode).map(|(_, label, _)| *label).unwrap_or("Unknown mode")
+    MODES.iter().find(|(known, _, _)| *known == mode).map(|(_, label, _)| tr(label)).unwrap_or(tr("Unknown mode"))
 }
 
 /// Whether the account may manage breakout rooms here: a moderator of a group or public conversation that is not a
@@ -76,7 +79,8 @@ fn open(window: &Rc<Window>, session: Session, token: &str, call: Option<bool>) 
                     window.start_call(session, conversation, video, vox_core::call_basics::Entry::Move);
                 }
             }
-            Err(error) => window.toast(&format!("Cannot open the conversation: {error}")),
+            // Translators: {error} is the failure in technical words.
+            Err(error) => window.toast(&fill(tr("Cannot open the conversation: {error}"), &[("error", &error)])),
         }
     ));
 }
@@ -128,7 +132,7 @@ fn choose_room(window: &Rc<Window>, client: Client, parent: String, anchor: &gtk
                         parent,
                         move |result| match result {
                             Ok(joined) => go(&window, &parent, &joined.token),
-                            Err(error) => window.toast(&format!("Cannot join the room: {error}")),
+                            Err(error) => window.toast(&fill(tr("Cannot join the room: {error}"), &[("error", &error)])),
                         }
                     ));
                 }
@@ -157,7 +161,8 @@ pub struct Banner {
 impl Banner {
     pub fn new(window: &Rc<Window>, session: &Session, token: &str) -> Rc<Self> {
         let title = gtk::Label::builder().xalign(0.0).hexpand(true).wrap(true).build();
-        let help = gtk::Button::builder().label("Ask for Help").valign(gtk::Align::Center).build();
+        // Translators: the bar in a breakout room: asking for help calls a moderator to the room.
+        let help = gtk::Button::builder().label(tr("Ask for Help")).valign(gtk::Align::Center).build();
         let go = gtk::Button::builder().valign(gtk::Align::Center).css_classes(["suggested-action"]).build();
         let bar = gtk::Box::builder().spacing(12).margin_start(12).margin_end(12).margin_top(6).margin_bottom(6).build();
         bar.append(&title);
@@ -218,20 +223,21 @@ impl Banner {
         let place = vox_core::breakout::place(conversation, conversations.iter().filter(|known| known.token != conversation.token).chain([conversation]));
         match &place {
             Place::InRoom { moderator, asking_for_help, .. } => {
-                self.title.set_label(if *asking_for_help { "You asked a moderator for help" } else { "You are in a breakout room" });
+                self.title.set_label(if *asking_for_help { tr("You asked a moderator for help") } else { tr("You are in a breakout room") });
                 self.help.set_visible(!moderator);
-                self.help.set_label(if *asking_for_help { "Withdraw Request" } else { "Ask for Help" });
-                self.go.set_label("Back to Main Room");
+                self.help.set_label(if *asking_for_help { tr("Withdraw Request") } else { tr("Ask for Help") });
+                self.go.set_label(tr("Back to Main Room"));
                 self.go.set_visible(true);
             }
             Place::ParentOpen { own_room, free } => {
                 self.help.set_visible(false);
                 self.go.set_visible(own_room.is_some() || *free);
                 if own_room.is_some() || *free {
-                    self.title.set_label("Breakout rooms are open");
-                    self.go.set_label(if own_room.is_some() { "Go to Your Room" } else { "Choose a Room" });
+                    // Translators: the bar in the main conversation while its breakout rooms are open.
+                    self.title.set_label(tr("Breakout rooms are open"));
+                    self.go.set_label(if own_room.is_some() { tr("Go to Your Room") } else { tr("Choose a Room") });
                 } else {
-                    self.title.set_label("Breakout rooms are open; you stay in the main room");
+                    self.title.set_label(tr("Breakout rooms are open; you stay in the main room"));
                 }
             }
             Place::Elsewhere => {}
@@ -257,7 +263,7 @@ impl Banner {
                     }
                     Err(error) => {
                         if let Some(window) = this.window.upgrade() {
-                            window.toast(&format!("Cannot ask for help: {error}"));
+                            window.toast(&fill(tr("Cannot ask for help: {error}"), &[("error", &error)]));
                         }
                     }
                 }
@@ -297,7 +303,9 @@ struct Dialog {
 
 /// The "Breakout Rooms" dialog for a moderator of `parent` ([`can_manage`]).
 pub fn show(window: &Rc<Window>, session: &Session, parent: &Conversation, root: Option<&gtk::Widget>) {
-    let dialog = adw::Dialog::builder().title("Breakout Rooms").content_width(480).content_height(640).build();
+    // Translators: the moderators' dialog of breakout rooms: smaller conversations split off a conversation for a
+    // while.
+    let dialog = adw::Dialog::builder().title(tr("Breakout Rooms")).content_width(480).content_height(640).build();
     let view = adw::ToolbarView::new();
     view.add_top_bar(&adw::HeaderBar::new());
     view.set_content(Some(&adw::Spinner::new()));
@@ -429,9 +437,10 @@ impl Dialog {
 
     /// No rooms yet: how many, and how they are filled.
     fn render_new(self: &Rc<Self>, page: &adw::PreferencesPage) {
-        let group = adw::PreferencesGroup::builder().title("New Breakout Rooms").description("Split the participants into smaller conversations for a while, then bring them back.").build();
+        let group = adw::PreferencesGroup::builder().title(tr("New Breakout Rooms")).description(tr("Split the participants into smaller conversations for a while, then bring them back.")).build();
         let amount = adw::SpinRow::with_range(MIN_ROOMS as f64, MAX_ROOMS as f64, 1.0);
-        amount.set_title("Rooms");
+        // Translators: the number of breakout rooms to make.
+        amount.set_title(tr("Rooms"));
         amount.set_value(self.draft.borrow().amount() as f64);
         amount.connect_value_notify(glib::clone!(
             #[weak(rename_to = this)]
@@ -442,23 +451,24 @@ impl Dialog {
             }
         ));
         group.add(&amount);
-        let labels: Vec<&str> = MODES.iter().map(|(_, label, _)| *label).collect();
-        let mode = adw::ComboRow::builder().title("Participants").model(&gtk::StringList::new(&labels)).build();
+        let labels: Vec<&str> = MODES.iter().map(|(_, label, _)| tr(label)).collect();
+        // Translators: the choice of how participants are put in breakout rooms.
+        let mode = adw::ComboRow::builder().title(tr("Participants")).model(&gtk::StringList::new(&labels)).build();
         let current = MODES.iter().position(|(known, _, _)| *known == self.draft.borrow().mode()).unwrap_or(0);
         mode.set_selected(current as u32);
-        mode.set_subtitle(MODES[current].2);
+        mode.set_subtitle(tr(MODES[current].2));
         mode.connect_selected_notify(glib::clone!(
             #[weak(rename_to = this)]
             self,
             move |row| {
                 let (chosen, _, about) = MODES[(row.selected() as usize).min(MODES.len() - 1)];
-                row.set_subtitle(about);
+                row.set_subtitle(tr(about));
                 this.draft.borrow_mut().set_mode(chosen);
                 this.render_assignments();
             }
         ));
         group.add(&mode);
-        let create = util::button_row(adw::ButtonRow::builder().title("Create Rooms").build(), "suggested-action");
+        let create = util::button_row(adw::ButtonRow::builder().title(tr("Create Rooms")).build(), "suggested-action");
         create.connect_activated(glib::clone!(
             #[weak(rename_to = this)]
             self,
@@ -476,11 +486,14 @@ impl Dialog {
     /// removing them.
     fn render_configured(self: &Rc<Self>, page: &adw::PreferencesPage) {
         let rooms = self.rooms.borrow().clone().expect("loaded");
-        let state = if rooms.started() { "Open" } else { "Closed" };
-        let count = if rooms.rooms.len() == 1 { "1 room".to_string() } else { format!("{} rooms", rooms.rooms.len()) };
+        // Translators: the heading over breakout rooms that are open (participants are in them) or closed.
+        let state = if rooms.started() { tr_in("rooms", "Open") } else { tr_in("rooms", "Closed") };
+        // Translators: how many breakout rooms there are, before how participants are put in them (3 rooms ·
+        // Automatic).
+        let count = fill(tr_n("{count} room", "{count} rooms", rooms.rooms.len() as u64), &[("count", &rooms.rooms.len())]);
         let session = adw::PreferencesGroup::builder().title(state).description(format!("{count} · {}", mode_label(rooms.mode))).build();
         let toggle = util::button_row(
-            adw::ButtonRow::builder().title(if rooms.started() { "Close Rooms" } else { "Open Rooms" }).build(),
+            adw::ButtonRow::builder().title(if rooms.started() { tr("Close Rooms") } else { tr("Open Rooms") }).build(),
             if rooms.started() { "destructive-action" } else { "suggested-action" },
         );
         let started = rooms.started();
@@ -490,9 +503,9 @@ impl Dialog {
             move |_| {
                 let (client, parent) = (this.client.clone(), this.parent.clone());
                 if started {
-                    this.act(async move { client.stop_breakout_rooms(&parent).await.map(|_| ()) }, Some("Everyone is back in the main room"));
+                    this.act(async move { client.stop_breakout_rooms(&parent).await.map(|_| ()) }, Some(tr("Everyone is back in the main room")));
                 } else {
-                    this.act(async move { client.start_breakout_rooms(&parent).await.map(|_| ()) }, Some("The breakout rooms are open"));
+                    this.act(async move { client.start_breakout_rooms(&parent).await.map(|_| ()) }, Some(tr("The breakout rooms are open")));
                 }
             }
         ));
@@ -501,11 +514,12 @@ impl Dialog {
 
         let asking = rooms.asking_for_help();
         if !asking.is_empty() {
-            let help = adw::PreferencesGroup::builder().title("Asking for Help").build();
+            // Translators: the breakout rooms whose participants asked a moderator for help.
+            let help = adw::PreferencesGroup::builder().title(tr("Asking for Help")).build();
             for room in asking {
                 let row = adw::ActionRow::builder().title(glib::markup_escape_text(&room.name)).build();
                 row.add_prefix(&gtk::Image::from_icon_name("dialog-question-symbolic"));
-                let dismiss = gtk::Button::builder().label("Dismiss").valign(gtk::Align::Center).css_classes(["flat"]).build();
+                let dismiss = gtk::Button::builder().label(tr("Dismiss")).valign(gtk::Align::Center).css_classes(["flat"]).build();
                 let token = room.token.clone();
                 dismiss.connect_clicked(glib::clone!(
                     #[weak(rename_to = this)]
@@ -522,15 +536,16 @@ impl Dialog {
             page.add(&help);
         }
 
-        let list = adw::PreferencesGroup::builder().title("Rooms").build();
+        let list = adw::PreferencesGroup::builder().title(tr("Rooms")).build();
         for room in &rooms.rooms {
             let members: Vec<&str> = rooms.members(&room.token).iter().map(|person| person.name.as_str()).collect();
-            let subtitle = if members.is_empty() { "Nobody yet".to_string() } else { members.join(", ") };
+            // Translators: under a breakout room nobody is in yet.
+            let subtitle = if members.is_empty() { tr("Nobody yet").to_string() } else { members.join(", ") };
             let row = adw::ActionRow::builder().title(glib::markup_escape_text(&room.name)).subtitle(glib::markup_escape_text(&subtitle)).build();
             if room.assistance_requested {
                 row.add_prefix(&gtk::Image::from_icon_name("dialog-question-symbolic"));
             }
-            let rename = gtk::Button::builder().icon_name("document-edit-symbolic").tooltip_text("Rename Room").valign(gtk::Align::Center).css_classes(["flat"]).build();
+            let rename = gtk::Button::builder().icon_name("document-edit-symbolic").tooltip_text(tr("Rename Room")).valign(gtk::Align::Center).css_classes(["flat"]).build();
             let (token, name) = (room.token.clone(), room.name.clone());
             rename.connect_clicked(glib::clone!(
                 #[weak(rename_to = this)]
@@ -543,8 +558,9 @@ impl Dialog {
         }
         page.add(&list);
 
-        let broadcast = adw::PreferencesGroup::builder().title("Message All Rooms").build();
-        let message = adw::EntryRow::builder().title("Message").show_apply_button(true).build();
+        let broadcast = adw::PreferencesGroup::builder().title(tr("Message All Rooms")).build();
+        // Translators: the field of a message sent to every breakout room.
+        let message = adw::EntryRow::builder().title(tr("Message")).show_apply_button(true).build();
         message.connect_apply(glib::clone!(
             #[weak(rename_to = this)]
             self,
@@ -555,7 +571,7 @@ impl Dialog {
                 }
                 row.set_text("");
                 let (client, parent) = (this.client.clone(), this.parent.clone());
-                this.act(async move { client.broadcast_to_breakout_rooms(&parent, &text).await.map(|_| ()) }, Some("Sent to every room"));
+                this.act(async move { client.broadcast_to_breakout_rooms(&parent, &text).await.map(|_| ()) }, Some(tr("Sent to every room")));
             }
         ));
         broadcast.add(&message);
@@ -565,13 +581,13 @@ impl Dialog {
         // Removing them while they are open would end the calls in them; closing comes first.
         if !rooms.started() {
             let danger = adw::PreferencesGroup::new();
-            let remove = util::button_row(adw::ButtonRow::builder().title("Remove Breakout Rooms").build(), "destructive-action");
+            let remove = util::button_row(adw::ButtonRow::builder().title(tr("Remove Breakout Rooms")).build(), "destructive-action");
             remove.connect_activated(glib::clone!(
                 #[weak(rename_to = this)]
                 self,
                 move |_| {
-                    let confirm = adw::AlertDialog::new(Some("Remove Breakout Rooms?"), Some("The rooms are deleted, with their messages."));
-                    confirm.add_responses(&[("cancel", "Cancel"), ("remove", "Remove")]);
+                    let confirm = adw::AlertDialog::new(Some(tr("Remove Breakout Rooms?")), Some(tr("The rooms are deleted, with their messages.")));
+                    confirm.add_responses(&[("cancel", tr("Cancel")), ("remove", tr("Remove"))]);
                     confirm.set_response_appearance("remove", adw::ResponseAppearance::Destructive);
                     confirm.connect_response(Some("remove"), glib::clone!(
                         #[weak]
@@ -592,8 +608,8 @@ impl Dialog {
     /// Asks for a room's new name, and renames it (a breakout room is a conversation, renamed as any other).
     fn rename(self: &Rc<Self>, token: &str, name: &str) {
         let entry = gtk::Entry::builder().text(name).activates_default(true).build();
-        let dialog = adw::AlertDialog::builder().heading("Rename Room").extra_child(&entry).build();
-        dialog.add_responses(&[("cancel", "Cancel"), ("rename", "Rename")]);
+        let dialog = adw::AlertDialog::builder().heading(tr("Rename Room")).extra_child(&entry).build();
+        dialog.add_responses(&[("cancel", tr("Cancel")), ("rename", tr("Rename"))]);
         dialog.set_response_appearance("rename", adw::ResponseAppearance::Suggested);
         dialog.set_default_response(Some("rename"));
         dialog.set_close_response("cancel");
@@ -626,7 +642,8 @@ impl Dialog {
 
     /// Joins a room as a moderator (they are in every room): the call moves along when it is open.
     fn join_button(self: &Rc<Self>, token: &str) -> gtk::Button {
-        let button = gtk::Button::builder().label("Join").valign(gtk::Align::Center).build();
+        // Translators: beside a breakout room one may join.
+        let button = gtk::Button::builder().label(tr("Join")).valign(gtk::Align::Center).build();
         let token = token.to_string();
         button.connect_clicked(glib::clone!(
             #[weak(rename_to = this)]
@@ -655,17 +672,19 @@ impl Dialog {
         if !configured && draft.mode() != BreakoutRoomMode::Manual {
             return;
         }
-        let names: Vec<String> = if configured { rooms.rooms.iter().map(|room| room.name.clone()).collect() } else { (1..=draft.amount()).map(|number| format!("Room {number}")).collect() };
-        let mut labels = vec!["No Room".to_string()];
+        // Translators: a breakout room's name before the rooms are made: Room 1, Room 2.
+        let names: Vec<String> = if configured { rooms.rooms.iter().map(|room| room.name.clone()).collect() } else { (1..=draft.amount()).map(|number| fill(tr("Room {number}"), &[("number", &number)])).collect() };
+        // Translators: the choice that puts a participant in no breakout room.
+        let mut labels = vec![tr("No Room").to_string()];
         labels.extend(names);
         let labels: Vec<&str> = labels.iter().map(String::as_str).collect();
         let group = adw::PreferencesGroup::builder()
-            .title("Who Goes Where")
-            .description("Moderators are in every room. Guests stay in the main room.")
+            .title(tr("Who Goes Where"))
+            .description(tr("Moderators are in every room. Guests stay in the main room."))
             .build();
         let placeable: Vec<_> = rooms.people.iter().filter(|person| person.placeable()).collect();
         if placeable.is_empty() {
-            group.add(&adw::ActionRow::builder().title("Nobody to place").subtitle("Only users who are not moderators go to a room").build());
+            group.add(&adw::ActionRow::builder().title(tr("Nobody to place")).subtitle(tr("Only users who are not moderators go to a room")).build());
         }
         for person in placeable {
             let row = adw::ComboRow::builder().title(glib::markup_escape_text(&person.name)).model(&gtk::StringList::new(&labels)).build();
@@ -682,7 +701,7 @@ impl Dialog {
             group.add(&row);
         }
         if configured {
-            let apply = util::button_row(adw::ButtonRow::builder().title("Apply Changes").sensitive(false).build(), "suggested-action");
+            let apply = util::button_row(adw::ButtonRow::builder().title(tr("Apply Changes")).sensitive(false).build(), "suggested-action");
             apply.connect_activated(glib::clone!(
                 #[weak(rename_to = this)]
                 self,

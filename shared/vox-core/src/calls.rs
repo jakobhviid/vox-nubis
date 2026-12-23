@@ -25,6 +25,7 @@
 
 use talk_api::chat::ActorType;
 use talk_api::conversations::{Conversation, ConversationType};
+use crate::i18n::{fill, tr, tr_n};
 
 /// A call of this client's, told apart from the ones before and after it.
 pub type Generation = u64;
@@ -135,9 +136,10 @@ impl LeaveFailure {
     /// error with its address.
     pub fn notice(self) -> &'static str {
         match self {
-            LeaveFailure::Unreachable => "Cannot reach the server to leave the call. Trying again.",
-            LeaveFailure::NoAnswer => "The server did not answer when leaving the call. Trying again.",
-            LeaveFailure::Refused => "The server did not take you out of the call. Trying again.",
+            // Translators: a notice after one left a call and the server could not be told yet; it is tried again.
+            LeaveFailure::Unreachable => tr("Cannot reach the server to leave the call. Trying again."),
+            LeaveFailure::NoAnswer => tr("The server did not answer when leaving the call. Trying again."),
+            LeaveFailure::Refused => tr("The server did not take you out of the call. Trying again."),
         }
     }
 }
@@ -353,7 +355,9 @@ impl Announcement {
     /// The notification's title: who is calling in a one-to-one, the conversation in a group.
     pub fn notification_title(&self) -> String {
         match &self.conversation {
-            Some(name) => format!("Call in {name}"),
+            // Translators: the title of a notification of a call starting in a group conversation. {name} is the
+            // conversation's name.
+            Some(name) => fill(tr("Call in {name}"), &[("name", name)]),
             None => self.heading.clone(),
         }
     }
@@ -366,8 +370,10 @@ impl Announcement {
     /// The missed call's notification title: who called in a one-to-one, the conversation in a group.
     pub fn missed_title(&self) -> String {
         match &self.conversation {
-            Some(name) => format!("Missed call in {name}"),
-            None => format!("Missed call from {}", self.partner),
+            // Translators: the title of a notification of a call nobody answered. {name} is a group conversation's
+            // name, and in the second text a person's.
+            Some(name) => fill(tr("Missed call in {name}"), &[("name", name)]),
+            None => fill(tr("Missed call from {name}"), &[("name", &self.partner)]),
         }
     }
 
@@ -375,8 +381,10 @@ impl Announcement {
     /// a group who started it.
     pub fn missed_body(&self, clock: &str) -> String {
         match (&self.conversation, &self.caller) {
-            (Some(_), Some((_, name))) => format!("{name} started it at {clock}"),
-            _ => format!("At {clock}"),
+            // Translators: the body of a missed call's notification. {name} is who started the call, {clock} the time
+            // of day it rang (14:05).
+            (Some(_), Some((_, name))) => fill(tr("{name} started it at {clock}"), &[("name", name), ("clock", &clock)]),
+            _ => fill(tr("At {clock}"), &[("clock", &clock)]),
         }
     }
 
@@ -384,8 +392,10 @@ impl Announcement {
     /// a group's call goes on without one, so it is joined or dismissed. Each pair is (join, join with video, not now).
     pub fn buttons(&self) -> (&'static str, &'static str, &'static str) {
         match self.conversation {
-            None => ("Answer", "Answer with Video", "Decline"),
-            Some(_) => ("Join", "Join with Video", "Dismiss"),
+            // Translators: the buttons of an incoming call from one person, as a phone call is answered.
+            None => (tr("Answer"), tr("Answer with Video"), tr("Decline")),
+            // Translators: the buttons of a call that started in a group: Dismiss stops the ringing without joining.
+            Some(_) => (tr("Join"), tr("Join with Video"), tr("Dismiss")),
         }
     }
 }
@@ -398,11 +408,13 @@ pub fn announce(conversation: &Conversation) -> Announcement {
         .filter(|message| message.system_message == "call_started" && !message.actor_display_name.is_empty())
         .map(|message| ((message.actor_type == ActorType::Users).then(|| message.actor_id.clone()), message.actor_display_name.clone()));
     if matches!(conversation.kind, ConversationType::OneToOne | ConversationType::FormerOneToOne) {
-        return Announcement { caller, heading: format!("{} is calling", conversation.display_name), conversation: None, partner: conversation.display_name.clone() };
+        // Translators: the heading of an incoming call from one person. {name} is their name.
+        return Announcement { caller, heading: fill(tr("{name} is calling"), &[("name", &conversation.display_name)]), conversation: None, partner: conversation.display_name.clone() };
     }
     let heading = match &caller {
-        Some((_, name)) => format!("{name} started a call"),
-        None => "A call has started".to_string(),
+        // Translators: the heading of a call that started in a group conversation. {name} is who started it.
+        Some((_, name)) => fill(tr("{name} started a call"), &[("name", name)]),
+        None => tr("A call has started").to_string(),
     };
     Announcement { caller, heading, conversation: Some(conversation.display_name.clone()), partner: conversation.display_name.clone() }
 }
@@ -416,9 +428,10 @@ pub fn people_in_call<'a>(actors: impl IntoIterator<Item = (&'a str, &'a str)>) 
 /// What the call bar says of a call the person is not in: "Call in progress", with how many are in it once known.
 pub fn call_bar_text(people: Option<usize>) -> String {
     match people {
-        None | Some(0) => "Call in progress".to_string(),
-        Some(1) => "Call in progress · 1 person".to_string(),
-        Some(count) => format!("Call in progress · {count} people"),
+        // Translators: the bar above a conversation whose call one is not in.
+        None | Some(0) => tr("Call in progress").to_string(),
+        // Translators: the bar above a conversation whose call one is not in, with how many people are in it.
+        Some(count) => fill(tr_n("Call in progress · {count} person", "Call in progress · {count} people", count as u64), &[("count", &count)]),
     }
 }
 

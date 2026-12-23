@@ -16,10 +16,12 @@ pub const VERSION: &str = match option_env!("VOX_NUBIS_VERSION") {
     _ => env!("CARGO_PKG_VERSION"),
 };
 
-/// The non-affiliation notice (SPEC.md, "The non-affiliation notice"), word for word everywhere it shows.
-pub const NOTICE: &str = "Vox Nubis is an independent, unofficial project. It is not affiliated with, endorsed by, \
+/// The non-affiliation notice (SPEC.md, "The non-affiliation notice"), word for word everywhere it shows, and in the
+/// person's language where it is translated (`i18n::tr` as it shows).
+// Translators: the non-affiliation notice in the About window. Keep its meaning exactly; the names stay as they are.
+pub const NOTICE: &str = crate::i18n::to_translate("Vox Nubis is an independent, unofficial project. It is not affiliated with, endorsed by, \
 or sponsored by Nextcloud GmbH. \u{201c}Nextcloud\u{201d} and \u{201c}Nextcloud Talk\u{201d} are used only to describe \
-the server this software works with, and remain the marks of their owner.";
+the server this software works with, and remain the marks of their owner.");
 
 /// The app icon's four drawings (DESIGN.md, "The icon"): the cloud on its tile or alone, each by day or by night.
 /// Preferences chooses one for the desktop's light style and one for its dark style (`AppIcon::DEFAULT_LIGHT`,

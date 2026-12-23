@@ -5,6 +5,7 @@
 pub mod app_icon;
 pub mod autostart;
 pub mod encoder;
+pub mod i18n;
 pub mod keyring;
 pub mod media;
 pub mod playback;

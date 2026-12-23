@@ -8,14 +8,16 @@ use gtk::glib;
 use std::rc::Rc;
 use std::time::Duration;
 use vox_core::talk_api::search::{MessageSearch, SearchHit};
+use vox_core::i18n::tr;
 
 /// Shows the search, its entry focused, with a term to begin with (the conversation list's filter) or none.
 pub fn show(window: &Rc<Window>, term: &str) {
     let Some(session) = window.session() else { return };
-    let dialog = adw::Dialog::builder().title("Search All Conversations").content_width(560).content_height(620).build();
-    let entry = gtk::SearchEntry::builder().placeholder_text("Search messages in every conversation").search_delay(300).hexpand(true).build();
+    let dialog = adw::Dialog::builder().title(tr("Search All Conversations")).content_width(560).content_height(620).build();
+    let entry = gtk::SearchEntry::builder().placeholder_text(tr("Search messages in every conversation")).search_delay(300).hexpand(true).build();
     let results = gtk::ListBox::builder().css_classes(["boxed-list"]).selection_mode(gtk::SelectionMode::None).valign(gtk::Align::Start).build();
-    let status = adw::StatusPage::builder().icon_name("system-search-symbolic").title("Search Messages").description("Type at least two letters.").vexpand(true).build();
+    // Translators: the empty page of the search across all conversations, before anything is typed.
+    let status = adw::StatusPage::builder().icon_name("system-search-symbolic").title(tr("Search Messages")).description(tr("Type at least two letters.")).vexpand(true).build();
     let stack = gtk::Stack::new();
     stack.add_named(&status, Some("status"));
     stack.add_named(&gtk::ScrolledWindow::builder().child(&adw::Clamp::builder().child(&results).margin_top(12).margin_bottom(12).margin_start(12).margin_end(12).build()).vexpand(true).build(), Some("results"));
@@ -47,8 +49,8 @@ pub fn show(window: &Rc<Window>, term: &str) {
                 results.remove(&child);
             }
             if term.chars().count() < 2 {
-                status.set_title("Search Messages");
-                status.set_description(Some("Type at least two letters."));
+                status.set_title(tr("Search Messages"));
+                status.set_description(Some(tr("Type at least two letters.")));
                 stack.set_visible_child_name("status");
                 return;
             }
@@ -77,8 +79,8 @@ pub fn show(window: &Rc<Window>, term: &str) {
                         }
                         let hits = result.map(|page| page.hits).unwrap_or_default();
                         if hits.is_empty() {
-                            status.set_title("No Messages Found");
-                            status.set_description(Some("Try other words."));
+                            status.set_title(tr("No Messages Found"));
+                            status.set_description(Some(tr("Try other words.")));
                             stack.set_visible_child_name("status");
                             return;
                         }
@@ -134,7 +136,9 @@ fn open_at(window: &Rc<Window>, hit: &SearchHit) {
     glib::timeout_add_local(Duration::from_millis(100), move || {
         if let Some(view) = window.open_view().filter(|view| view.token == token) {
             if !view.reveal_message(id, Some(url.clone())) {
-                window.toast("That message is older than those loaded: it opens in the browser");
+                // Translators: a toast after choosing a search's hit in a message the window has not loaded; Talk's
+                // web app opens on it.
+                window.toast(tr("That message is older than those loaded: it opens in the browser"));
                 crate::util::open_uri(&url);
             }
             return glib::ControlFlow::Break;

@@ -42,6 +42,7 @@ use vox_core::call_layout::{self, Arrangement, LayoutChoice, LayoutState, StripP
 use vox_core::calls::Generation;
 use vox_core::talk_api::conversations::Conversation;
 use vox_linux::media::DeviceKind;
+use vox_core::i18n::{fill, to_translate, tr};
 
 /// The latest call's video, for the About window's debug information: the codecs it offered, then a line per stream
 /// with its codec and what encodes or decodes it.
@@ -290,9 +291,11 @@ fn tile(key: &str, name: &str, avatar_size: i32) -> Tile {
     avatar.set_valign(gtk::Align::Center);
     let label = gtk::Label::builder().label(name).ellipsize(gtk::pango::EllipsizeMode::End).build();
     let muted = gtk::Image::builder().icon_name("microphone-disabled-symbolic").visible(false).build();
-    let hand = gtk::Image::builder().icon_name("vox-raise-hand-symbolic").tooltip_text("Hand raised").visible(false).build();
+    // Translators: the tooltip of a raised hand on a participant's tile in a call.
+    let hand = gtk::Image::builder().icon_name("vox-raise-hand-symbolic").tooltip_text(tr("Hand raised")).visible(false).build();
     let hand_number = gtk::Label::builder().css_classes(["numeric", "call-hand-number"]).visible(false).build();
-    let pin = gtk::Image::builder().icon_name("view-pin-symbolic").tooltip_text("Pinned for you").visible(false).build();
+    // Translators: the tooltip of the pin on a tile one pinned to the stage of a call, for oneself alone.
+    let pin = gtk::Image::builder().icon_name("view-pin-symbolic").tooltip_text(tr("Pinned for you")).visible(false).build();
     let bar = gtk::Box::builder().spacing(6).halign(gtk::Align::Start).valign(gtk::Align::End).margin_start(8).margin_end(8).margin_bottom(8).css_classes(["osd", "call-tile-label"]).build();
     bar.append(&pin);
     bar.append(&muted);
@@ -304,7 +307,8 @@ fn tile(key: &str, name: &str, avatar_size: i32) -> Tile {
     overlay.add_overlay(&bar);
     let menu = gtk::MenuButton::builder()
         .icon_name("view-more-symbolic")
-        .tooltip_text("Tile Menu")
+        // Translators: the button that opens the menu of a participant's tile in a call.
+        .tooltip_text(tr("Tile Menu"))
         .halign(gtk::Align::End)
         .valign(gtk::Align::Start)
         .margin_top(6)
@@ -363,16 +367,18 @@ fn paired(button: &gtk::Widget, menu: &gtk::MenuButton, class: &str) -> gtk::Box
 }
 
 /// What the status line says when the camera did not start; it goes once the camera's pictures come.
-const NO_CAMERA_FOUND: &str = "No camera found";
-const CAMERA_NOT_ALLOWED: &str = "The camera is not allowed for Vox Nubis: Settings, Apps";
+const NO_CAMERA_FOUND: &str = to_translate("No camera found");
+// Translators: in a call's window, when the system refuses the camera: GNOME's Settings, on its Apps page, allows it.
+const CAMERA_NOT_ALLOWED: &str = to_translate("The camera is not allowed for Vox Nubis: Settings, Apps");
 
 /// What the header says of the call's recording (`talk_api::signaling::recording`), if anything.
 fn recording_label(status: u8) -> Option<(&'static str, &'static str)> {
     use vox_core::talk_api::signaling::recording;
     match status {
-        recording::VIDEO | recording::AUDIO => Some(("Recording", "This call is being recorded")),
-        recording::STARTING_VIDEO | recording::STARTING_AUDIO => Some(("Recording Soon", "The recording of this call is starting")),
-        recording::FAILED => Some(("Recording Failed", "The recording of this call stopped with an error")),
+        // Translators: the mark in a call's header while the server records the call, and its tooltip.
+        recording::VIDEO | recording::AUDIO => Some((tr("Recording"), tr("This call is being recorded"))),
+        recording::STARTING_VIDEO | recording::STARTING_AUDIO => Some((tr("Recording Soon"), tr("The recording of this call is starting"))),
+        recording::FAILED => Some((tr("Recording Failed"), tr("The recording of this call stopped with an error"))),
         _ => None,
     }
 }
@@ -392,11 +398,13 @@ fn epoch_ms() -> i64 {
 /// What the call window says when a call ended without this client leaving (`CallEvent::Ended`).
 fn ended_label(reason: &str) -> String {
     if reason == "ended for everyone" {
-        "A moderator ended the call for everyone".to_string()
+        // Translators: in a call's window after the call ended without one leaving it.
+        tr("A moderator ended the call for everyone").to_string()
     } else if reason.starts_with("signaling") {
-        "The connection to the call was lost".to_string()
+        tr("The connection to the call was lost").to_string()
     } else {
-        format!("The call ended ({reason})")
+        // Translators: {reason} is why, in technical words.
+        fill(tr("The call ended ({reason})"), &[("reason", &reason)])
     }
 }
 
@@ -404,13 +412,15 @@ impl CallWindow {
     /// Opens the call's window and joins, after the sheet before joining where `sheet` says
     /// (`vox_core::call_basics::shows_sheet`).
     pub fn start(parent: &Rc<Window>, generation: Generation, session: Session, conversation: Conversation, video: bool, sheet: bool) -> Rc<Self> {
-        let window = adw::Window::builder().title(format!("Call: {}", conversation.display_name)).default_width(900).default_height(620).build();
+        // Translators: the title of a call's window: {name} is the conversation's name.
+        let window = adw::Window::builder().title(fill(tr("Call: {name}"), &[("name", &conversation.display_name)])).default_width(900).default_height(620).build();
         if let Some(app) = parent.window.application() {
             window.set_application(Some(&app));
         }
         let grid = gtk::FlowBox::builder().selection_mode(gtk::SelectionMode::None).homogeneous(true).min_children_per_line(1).max_children_per_line(1).row_spacing(8).column_spacing(8).margin_start(12).margin_end(12).margin_top(12).margin_bottom(12).valign(gtk::Align::Fill).build();
-        let status = gtk::Label::builder().label("Joining…").css_classes(["dim-label"]).wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).justify(gtk::Justification::Center).margin_start(12).margin_end(12).build();
-        let own_tile = tile(OWN, &format!("{} (you)", session.account.display_name), 48);
+        let status = gtk::Label::builder().label(tr("Joining…")).css_classes(["dim-label"]).wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).justify(gtk::Justification::Center).margin_start(12).margin_end(12).build();
+        // Translators: the name on one's own tile in a call: {name} is one's own name.
+        let own_tile = tile(OWN, &fill(tr("{name} (you)"), &[("name", &session.account.display_name)]), 48);
         let settings = parent.store.settings();
         let account_key = session.account.key();
         let layout = LayoutState::new(parent.store.call_layout(&account_key, &conversation.token), StripPlacement::parse(&settings.call_strip));
@@ -433,8 +443,9 @@ impl CallWindow {
             strip_scroller: gtk::ScrolledWindow::new(),
             pager: gtk::Box::builder().spacing(6).halign(gtk::Align::Center).margin_top(8).visible(false).css_classes(["osd", "call-pager"]).build(),
             page_label: gtk::Label::builder().css_classes(["numeric"]).build(),
-            page_previous: gtk::Button::builder().icon_name("go-previous-symbolic").tooltip_text("Previous Page (Page Up)").css_classes(["flat", "circular"]).build(),
-            page_next: gtk::Button::builder().icon_name("go-next-symbolic").tooltip_text("Next Page (Page Down)").css_classes(["flat", "circular"]).build(),
+            // Translators: the buttons that move between pages of tiles in a call, with their keys.
+            page_previous: gtk::Button::builder().icon_name("go-previous-symbolic").tooltip_text(tr("Previous Page (Page Up)")).css_classes(["flat", "circular"]).build(),
+            page_next: gtk::Button::builder().icon_name("go-next-symbolic").tooltip_text(tr("Next Page (Page Down)")).css_classes(["flat", "circular"]).build(),
             pages: std::cell::Cell::new(1),
             grid_fillers: RefCell::new(Vec::new()),
             order: RefCell::new(Vec::new()),
@@ -461,10 +472,12 @@ impl CallWindow {
             closed: std::cell::Cell::new(false),
             last_frame: RefCell::new(HashMap::new()),
             screen: RefCell::new(None),
-            title: adw::WindowTitle::new(&conversation.display_name, "Joining"),
+            // Translators: the subtitle of a call's window while it joins.
+            title: adw::WindowTitle::new(&conversation.display_name, tr("Joining")),
             camera_on: Arc::new(AtomicBool::new(video)),
             camera_button: RefCell::new(None),
-            mute_button: gtk::ToggleButton::builder().icon_name("audio-input-microphone-symbolic").tooltip_text("Mute (M)").css_classes(["circular"]).build(),
+            // Translators: the tooltips of a call's buttons, each with its key.
+            mute_button: gtk::ToggleButton::builder().icon_name("audio-input-microphone-symbolic").tooltip_text(tr("Mute (M)")).css_classes(["circular"]).build(),
             connected_at: std::cell::Cell::new(None),
             reconnecting: std::cell::Cell::new(false),
             parent: Rc::downgrade(parent),
@@ -482,9 +495,10 @@ impl CallWindow {
             hand_button: gtk::ToggleButton::builder().icon_name("vox-raise-hand-symbolic").css_classes(["circular"]).build(),
             recording: gtk::Box::builder().spacing(6).valign(gtk::Align::Center).margin_start(6).css_classes(["recording-indicator"]).visible(false).build(),
             recording_icon: gtk::Image::from_icon_name("media-record-symbolic"),
-            recording_text: gtk::Label::new(Some("Recording")),
+            recording_text: gtk::Label::new(Some(tr("Recording"))),
             caption: gtk::Label::builder().wrap(true).justify(gtk::Justification::Center).margin_start(12).margin_end(12).visible(false).build(),
-            transcription_button: gtk::ToggleButton::builder().icon_name("media-view-subtitles-symbolic").tooltip_text("Live Transcription").css_classes(["circular"]).build(),
+            // Translators: a call's button that shows the server's live captions of what is said.
+            transcription_button: gtk::ToggleButton::builder().icon_name("media-view-subtitles-symbolic").tooltip_text(tr("Live Transcription")).css_classes(["circular"]).build(),
             own_session: RefCell::new(String::new()),
             video: crate::video::VideoDisplay::new(&gtk::prelude::WidgetExt::display(&parent.window)),
             logged: RefCell::new(std::collections::HashSet::new()),
@@ -499,10 +513,12 @@ impl CallWindow {
             push_to_talk: RefCell::new(PushToTalk::default()),
             shrunk: std::cell::Cell::new(None),
             sharing_label: gtk::Label::builder().css_classes(["heading"]).ellipsize(gtk::pango::EllipsizeMode::End).margin_top(6).visible(false).build(),
-            stop_sharing: gtk::Button::builder().label("Stop").tooltip_text("Stop Sharing").css_classes(["pill", "destructive-action"]).visible(false).build(),
+            // Translators: the button that stops sharing one's screen in a call.
+            stop_sharing: gtk::Button::builder().label(tr("Stop")).tooltip_text(tr("Stop Sharing")).css_classes(["pill", "destructive-action"]).visible(false).build(),
             share_button: RefCell::new(None),
             while_sharing_hidden: RefCell::new(Vec::new()),
-            view_button: gtk::MenuButton::builder().icon_name("view-more-symbolic").tooltip_text("View").build(),
+            // Translators: the button of a call's menu of how it is laid out.
+            view_button: gtk::MenuButton::builder().icon_name("view-more-symbolic").tooltip_text(tr("View")).build(),
         });
         let talk = session.talk();
         // The reactions the server takes in a call, else Talk's own list.
@@ -521,7 +537,7 @@ impl CallWindow {
         this.window.present();
         let consent = needs_consent(&session, &conversation);
         if sheet {
-            this.title.set_subtitle("Not Joined Yet");
+            this.title.set_subtitle(tr("Not Joined Yet"));
             this.status.set_label("");
             let name = conversation.display_name.clone();
             let prejoin = crate::prejoin::Prejoin::show(&this.window, &parent.store, &name, &this.own_tile.avatar, video, consent, glib::clone!(
@@ -556,7 +572,7 @@ impl CallWindow {
     /// Joins the call, with `recording_consent` where the person agreed to being recorded.
     fn join(self: &Rc<Self>, parent: &Rc<Window>, session: Session, conversation: &Conversation, video: bool, recording_consent: bool) {
         let this = self.clone();
-        this.status.set_label("Joining…");
+        this.status.set_label(tr("Joining…"));
         let settings = parent.store.settings();
         // The camera can be turned on in a call started as audio: the call sends video whenever the camera is on, and
         // starts with it off (its capture runs only while it is on).
@@ -638,15 +654,18 @@ impl CallWindow {
                 }
                 Err((error, certificate)) => {
                     if this.open.get() {
-                        this.status.set_label(&format!("Could not join: {error}"));
-                        this.title.set_subtitle("Could not join");
+                        // Translators: {error} is the failure in technical words.
+                        this.status.set_label(&fill(tr("Could not join: {error}"), &[("error", &error)]));
+                        this.title.set_subtitle(tr("Could not join"));
                     }
                     parent.call_failed(generation);
                     // The High Performance Backend on another host, with a certificate the system does not trust:
                     // asked about, and once trusted the call is joined again.
                     if let Some(certificate) = certificate {
                         let token = this.token.clone();
-                        crate::certificates::refused_elsewhere(&parent, &certificate, "The High Performance Backend (calls)", Some(this.window.upcast_ref()), move |window| {
+                        // Translators: what a server is used for, in the dialog about its untrusted certificate:
+                        // Nextcloud's signaling server for calls, by its name.
+                        crate::certificates::refused_elsewhere(&parent, &certificate, tr("The High Performance Backend (calls)"), Some(this.window.upcast_ref()), move |window| {
                             window.join_call(&token, video, call_basics::Entry::Move);
                         });
                     }
@@ -708,7 +727,7 @@ impl CallWindow {
             move |button| {
                 let muted = button.is_active();
                 button.set_icon_name(if muted { "microphone-disabled-symbolic" } else { "audio-input-microphone-symbolic" });
-                toggle_tooltip(button, "Unmute (M)", "Mute (M)");
+                toggle_tooltip(button, tr("Unmute (M)"), tr("Mute (M)"));
                 this.own_tile.muted.set_visible(muted);
                 if let Some(call) = this.call.borrow().as_ref() {
                     call.set_muted(muted);
@@ -718,14 +737,14 @@ impl CallWindow {
             }
         ));
         let camera = gtk::ToggleButton::builder().icon_name(if video { "camera-video-symbolic" } else { "camera-disabled-symbolic" }).active(video).css_classes(["circular"]).build();
-        toggle_tooltip(&camera, "Turn Camera Off (V)", "Turn Camera On (V)");
+        toggle_tooltip(&camera, tr("Turn Camera Off (V)"), tr("Turn Camera On (V)"));
         camera.connect_toggled(glib::clone!(
             #[weak(rename_to = this)]
             self,
             move |button| {
                 let on = button.is_active();
                 button.set_icon_name(if on { "camera-video-symbolic" } else { "camera-disabled-symbolic" });
-                toggle_tooltip(button, "Turn Camera Off (V)", "Turn Camera On (V)");
+                toggle_tooltip(button, tr("Turn Camera Off (V)"), tr("Turn Camera On (V)"));
                 this.camera_on.store(on, Ordering::Relaxed);
                 // One's own tile shows the avatar while the camera is off, and until its first picture once on.
                 this.own_tile.picture.set_visible(false);
@@ -739,12 +758,12 @@ impl CallWindow {
         ));
         *self.camera_button.borrow_mut() = Some(camera.clone());
         let hand = self.hand_button.clone();
-        hand.set_tooltip_text(Some("Raise Hand (R)"));
+        hand.set_tooltip_text(Some(tr("Raise Hand (R)")));
         hand.connect_toggled(glib::clone!(
             #[weak(rename_to = this)]
             self,
             move |button| {
-                toggle_tooltip(button, "Lower Hand (R)", "Raise Hand (R)");
+                toggle_tooltip(button, tr("Lower Hand (R)"), tr("Raise Hand (R)"));
                 if let Some(call) = this.call.borrow().as_ref() {
                     call.raise_hand(button.is_active());
                 }
@@ -753,7 +772,7 @@ impl CallWindow {
                 }
             }
         ));
-        let share = gtk::ToggleButton::builder().icon_name("video-display-symbolic").tooltip_text("Share Screen").css_classes(["circular"]).build();
+        let share = gtk::ToggleButton::builder().icon_name("video-display-symbolic").tooltip_text(tr("Share Screen")).css_classes(["circular"]).build();
         *self.share_button.borrow_mut() = Some(share.clone());
         // While sharing, the small window's Stop.
         self.stop_sharing.connect_clicked(glib::clone!(
@@ -783,13 +802,15 @@ impl CallWindow {
                 move |_| {
                     if let Some(call) = this.call.borrow().as_ref() {
                         call.send_reaction(&emoji);
-                        this.float_reaction(&emoji, "You");
+                        // Translators: oneself, beside an emoji one sent as a reaction in a call.
+                        this.float_reaction(&emoji, tr("You"));
                     }
                 }
             ));
             reactions.attach(&button, (index % 6) as i32, (index / 6) as i32, 1, 1);
         }
-        let react = gtk::MenuButton::builder().icon_name("face-smile-symbolic").tooltip_text("React").popover(&gtk::Popover::builder().child(&reactions).build()).css_classes(["circular"]).build();
+        // Translators: the button that sends an emoji as a reaction in a call.
+        let react = gtk::MenuButton::builder().icon_name("face-smile-symbolic").tooltip_text(tr("React")).popover(&gtk::Popover::builder().child(&reactions).build()).css_classes(["circular"]).build();
         let transcription = self.transcription_button.clone();
         transcription.set_visible(live_transcription);
         transcription.connect_toggled(glib::clone!(
@@ -804,7 +825,7 @@ impl CallWindow {
                 }
             }
         ));
-        let leave = gtk::Button::builder().icon_name("call-stop-symbolic").tooltip_text("Leave Call").css_classes(["circular", "call-hang-up"]).build();
+        let leave = gtk::Button::builder().icon_name("call-stop-symbolic").tooltip_text(tr("Leave Call")).css_classes(["circular", "call-hang-up"]).build();
         leave.connect_clicked(glib::clone!(
             #[weak(rename_to = this)]
             self,
@@ -825,13 +846,15 @@ impl CallWindow {
             ));
             button
         };
-        let microphone_pair = paired(mute.upcast_ref(), &devices_button(&self.microphone_menu, "Microphone and Speakers"), "call-control-pair");
-        let camera_pair = paired(camera.upcast_ref(), &devices_button(&self.camera_menu, "Camera"), "call-control-pair");
+        // Translators: the tooltip of the button beside Mute that chooses the microphone and the speakers.
+        let microphone_pair = paired(mute.upcast_ref(), &devices_button(&self.microphone_menu, tr("Microphone and Speakers")), "call-control-pair");
+        let camera_pair = paired(camera.upcast_ref(), &devices_button(&self.camera_menu, tr("Camera")), "call-control-pair");
         // Ending for everyone is a moderator's, kept apart from Leave in its own menu, and asked about first.
         let leave_control: gtk::Widget = if self.moderator {
             let menu = gio::Menu::new();
-            menu.append(Some("End Call for Everyone…"), Some("call.end-for-everyone"));
-            let more = gtk::MenuButton::builder().icon_name("pan-up-symbolic").menu_model(&menu).tooltip_text("More Ways to Leave").direction(gtk::ArrowType::Up).css_classes(["call-hang-up"]).build();
+            // Translators: in the menu beside Leave Call, for moderators.
+            menu.append(Some(tr("End Call for Everyone…")), Some("call.end-for-everyone"));
+            let more = gtk::MenuButton::builder().icon_name("pan-up-symbolic").menu_model(&menu).tooltip_text(tr("More Ways to Leave")).direction(gtk::ArrowType::Up).css_classes(["call-hang-up"]).build();
             paired(leave.upcast_ref(), &more, "call-hang-up-pair").upcast()
         } else {
             leave.clone().upcast()
@@ -871,12 +894,12 @@ impl CallWindow {
         self.stage_box.append(&self.stage_main);
         self.stage_box.append(&self.strip_scroller);
         // Everyone shown hidden (without video, and one's own).
-        let hidden = adw::StatusPage::builder().icon_name("camera-disabled-symbolic").title("Nobody Shown").description("Participants without video are hidden").build();
+        let hidden = adw::StatusPage::builder().icon_name("camera-disabled-symbolic").title(tr("Nobody Shown")).description(tr("Participants without video are hidden")).build();
         // Nobody else in the call yet: the conversation's picture and name, rather than one's own tile filling it.
         let waiting = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(12).valign(gtk::Align::Center).halign(gtk::Align::Center).build();
         waiting.append(&self.waiting_avatar);
         waiting.append(&gtk::Label::builder().label(self.title.title()).css_classes(["title-2"]).wrap(true).justify(gtk::Justification::Center).build());
-        waiting.append(&gtk::Label::builder().label("Waiting for others to join").css_classes(["dim-label"]).build());
+        waiting.append(&gtk::Label::builder().label(tr("Waiting for others to join")).css_classes(["dim-label"]).build());
         self.stage.add_named(&waiting, Some("waiting"));
         self.stage.add_named(&grid_view, Some("grid"));
         self.stage.add_named(&self.stage_box, Some("stage"));
@@ -915,19 +938,21 @@ impl CallWindow {
         // The view's menu: where the strip goes, and what is hidden.
         let view_menu = gio::Menu::new();
         let strip = gio::Menu::new();
-        for (label, placement) in [("Automatic", StripPlacement::Auto), ("At the Side", StripPlacement::Side), ("Below", StripPlacement::Below)] {
+        // Translators: where the row of participants' tiles goes while a shared screen fills the call.
+        for (label, placement) in [(tr("Automatic"), StripPlacement::Auto), (tr("At the Side"), StripPlacement::Side), (tr("Below"), StripPlacement::Below)] {
             strip.append_item(&crate::menus::item(label, "call.strip", Some(&placement.key().to_variant())));
         }
-        view_menu.append_section(Some("People Strip"), &strip);
+        view_menu.append_section(Some(tr("People Strip")), &strip);
         let hide = gio::Menu::new();
-        hide.append(Some("Hide Participants Without Video"), Some("call.hide-without-video"));
-        hide.append(Some("Hide My Video"), Some("call.hide-own"));
+        hide.append(Some(tr("Hide Participants Without Video")), Some("call.hide-without-video"));
+        hide.append(Some(tr("Hide My Video")), Some("call.hide-own"));
         view_menu.append_section(None, &hide);
         self.view_button.set_menu_model(Some(&view_menu));
         header.pack_end(&self.view_button);
         // The grid or the speaker view, while more than one other is in the call: the choice holds, and is kept for
         // the conversation's next call.
-        for (name, icon, tooltip) in [("grid", "view-grid-symbolic", "Grid (L)"), ("speaker", "vox-speaker-view-symbolic", "Speaker View (L)")] {
+        // Translators: a call's two layouts: every tile in a grid, or the one who speaks large; L switches.
+        for (name, icon, tooltip) in [("grid", "view-grid-symbolic", tr("Grid (L)")), ("speaker", "vox-speaker-view-symbolic", tr("Speaker View (L)"))] {
             self.layout_switch.add(adw::Toggle::builder().name(name).icon_name(icon).tooltip(tooltip).build());
         }
         self.show_choice();
@@ -1270,7 +1295,7 @@ impl CallWindow {
                 move |[microphones, speakers, cameras]: [Vec<String>; 3]| {
                     let section = |title: &str, action: &str, names: &[String]| {
                         let section = gio::Menu::new();
-                        section.append_item(&crate::menus::item("System Default", &format!("call.{action}"), Some(&"".to_variant())));
+                        section.append_item(&crate::menus::item(tr("System Default"), &format!("call.{action}"), Some(&"".to_variant())));
                         let mut seen = std::collections::HashSet::new();
                         for name in names.iter().filter(|name| seen.insert(name.as_str())) {
                             // A menu's label takes an underscore as its mnemonic's mark: doubled, it shows as itself.
@@ -1279,10 +1304,10 @@ impl CallWindow {
                         gio::MenuItem::new_section(Some(title), &section)
                     };
                     this.microphone_menu.remove_all();
-                    this.microphone_menu.append_item(&section("Microphone", "microphone", &microphones));
-                    this.microphone_menu.append_item(&section("Speakers", "speakers", &speakers));
+                    this.microphone_menu.append_item(&section(tr("Microphone"), "microphone", &microphones));
+                    this.microphone_menu.append_item(&section(tr("Speakers"), "speakers", &speakers));
                     this.camera_menu.remove_all();
-                    this.camera_menu.append_item(&section("Camera", "camera", &cameras));
+                    this.camera_menu.append_item(&section(tr("Camera"), "camera", &cameras));
                 }
             ),
         );
@@ -1290,8 +1315,8 @@ impl CallWindow {
 
     /// Asks before ending the call for everyone, as it disconnects them all.
     fn confirm_end_for_everyone(self: &Rc<Self>) {
-        let dialog = adw::AlertDialog::new(Some("End the Call for Everyone?"), Some("Everyone is disconnected and the call ends."));
-        dialog.add_responses(&[("cancel", "Cancel"), ("end", "End Call")]);
+        let dialog = adw::AlertDialog::new(Some(tr("End the Call for Everyone?")), Some(tr("Everyone is disconnected and the call ends.")));
+        dialog.add_responses(&[("cancel", tr("Cancel")), ("end", tr("End Call"))]);
         dialog.set_response_appearance("end", adw::ResponseAppearance::Destructive);
         dialog.set_default_response(Some("cancel"));
         dialog.set_close_response("cancel");
@@ -1341,14 +1366,16 @@ impl CallWindow {
             let open_microphone = |device: Option<&str>| match vox_linux::media::microphone_from(microphone_source.as_deref(), device) {
                 Ok(microphone) => Some(microphone),
                 Err(error) => {
-                    let _ = audio_problem.send_blocking(format!("No microphone: {error}"));
+                    // Translators: in a call's window when the microphone or the speakers could not start: {error} is
+                    // the system's reason.
+                    let _ = audio_problem.send_blocking(fill(tr("No microphone: {error}"), &[("error", &error)]));
                     None
                 }
             };
             let open_speaker = |device: Option<&str>| match vox_linux::media::Speaker::start_on(speaker_sink.as_deref(), device) {
                 Ok(speaker) => Some(speaker),
                 Err(error) => {
-                    let _ = audio_problem.send_blocking(format!("No speakers: {error}"));
+                    let _ = audio_problem.send_blocking(fill(tr("No speakers: {error}"), &[("error", &error)]));
                     None
                 }
             };
@@ -1456,7 +1483,7 @@ impl CallWindow {
                         this.own_tile.picture.set_visible(true);
                         this.own_tile.avatar.set_visible(false);
                     }
-                    if [NO_CAMERA_FOUND, CAMERA_NOT_ALLOWED].contains(&this.status.label().as_str()) {
+                    if [tr(NO_CAMERA_FOUND), tr(CAMERA_NOT_ALLOWED)].contains(&this.status.label().as_str()) {
                         this.status.set_label("");
                     }
                 }
@@ -1471,8 +1498,8 @@ impl CallWindow {
                 let no_camera = problem.starts_with("No camera");
                 let not_allowed = problem.ends_with(&vox_linux::media::MediaError::CameraNotAllowed.to_string());
                 this.status.set_label(match (no_camera, not_allowed) {
-                    (true, true) => CAMERA_NOT_ALLOWED,
-                    (true, false) => NO_CAMERA_FOUND,
+                    (true, true) => tr(CAMERA_NOT_ALLOWED),
+                    (true, false) => tr(NO_CAMERA_FOUND),
                     _ => &problem,
                 });
                 if no_camera {
@@ -1500,7 +1527,8 @@ impl CallWindow {
                     }
                     Ok(share) => share,
                     Err(error) => {
-                        this.status.set_label(&format!("Screen sharing: {error}"));
+                        // Translators: in a call's window when sharing the screen failed: {error} is the reason.
+                        this.status.set_label(&fill(tr("Screen sharing: {error}"), &[("error", &error)]));
                         button.set_active(false);
                         return;
                     }
@@ -1509,7 +1537,7 @@ impl CallWindow {
                 let frames = match vox_linux::media::screen_frames(&share, 1280, 720) {
                     Ok(frames) => frames,
                     Err(error) => {
-                        this.status.set_label(&format!("Screen sharing: {error}"));
+                        this.status.set_label(&fill(tr("Screen sharing: {error}"), &[("error", &error)]));
                         button.set_active(false);
                         return;
                     }
@@ -1617,7 +1645,8 @@ impl CallWindow {
     fn show_muted_notice(self: &Rc<Self>, change: Option<bool>) {
         match change {
             Some(true) => {
-                let toast = adw::Toast::builder().title("You are muted").button_label("Unmute").timeout(0).priority(adw::ToastPriority::High).build();
+                // Translators: a toast in a call when one speaks while muted.
+                let toast = adw::Toast::builder().title(tr("You are muted")).button_label(tr("Unmute")).timeout(0).priority(adw::ToastPriority::High).build();
                 toast.connect_button_clicked(glib::clone!(
                     #[weak(rename_to = this)]
                     self,
@@ -1785,8 +1814,8 @@ impl CallWindow {
             }
             CallEvent::Reconnecting => {
                 self.reconnecting.set(true);
-                self.status.set_label("Reconnecting…");
-                self.title.set_subtitle("Reconnecting");
+                self.status.set_label(tr("Reconnecting…"));
+                self.title.set_subtitle(tr("Reconnecting"));
             }
             CallEvent::Reconnected { .. } => {
                 self.reconnecting.set(false);
@@ -1812,7 +1841,8 @@ impl CallWindow {
                     let tiles = self.tiles.borrow();
                     let name = match tiles.get(&speaker) {
                         Some(tile) => tile.name.label().to_string(),
-                        None if *self.own_session.borrow() == speaker => "You".to_string(),
+                        // Translators: oneself, before the caption of what one said in a call's live transcription.
+                        None if *self.own_session.borrow() == speaker => tr("You").to_string(),
                         None => String::new(),
                     };
                     self.caption.set_label(&if name.is_empty() { text } else { format!("{name}: {text}") });
@@ -1845,11 +1875,12 @@ impl CallWindow {
                 }
             }
             CallEvent::Reaction { from, emoji } => {
-                let name = self.tiles.borrow().get(&from).map(|tile| tile.name.label().to_string()).unwrap_or_else(|| "Someone".to_string());
+                // Translators: a participant whose name is not known yet, in a call.
+                let name = self.tiles.borrow().get(&from).map(|tile| tile.name.label().to_string()).unwrap_or_else(|| tr("Someone").to_string());
                 self.float_reaction(&emoji, &name);
             }
             CallEvent::ForceMuted => {
-                self.status.set_label("A moderator muted you");
+                self.status.set_label(tr("A moderator muted you"));
                 // The button shows it; unmuting stays the person's choice.
                 self.mute_button.set_active(true);
             }
@@ -1901,7 +1932,8 @@ impl CallWindow {
     /// call's media and objects, which leave the conversation's session).
     pub fn ended(self: &Rc<Self>, why: &str) {
         self.status.set_label(why);
-        self.title.set_subtitle("Ended");
+        // Translators: the subtitle of a call's window after the call ended.
+        self.title.set_subtitle(tr("Ended"));
         self.running.store(false, Ordering::Relaxed);
         glib::timeout_add_seconds_local_once(2, glib::clone!(
             #[weak(rename_to = this)]
@@ -2065,7 +2097,7 @@ impl CallWindow {
         };
         self.pages.set(pages);
         self.pager.set_visible(pages > 1);
-        self.page_label.set_label(&format!("{} of {pages}", page + 1));
+        self.page_label.set_label(&fill(tr("{position} of {count}"), &[("position", &(page + 1)), ("count", &pages)]));
         self.page_previous.set_sensitive(page > 0);
         self.page_next.set_sensitive(page + 1 < pages);
         // The switch shows while there is a choice (none in the small window while sharing).
@@ -2171,14 +2203,16 @@ impl CallWindow {
         // On the stage by itself (the share shown, the speaker), it has nowhere to be put.
         let on_stage = matches!(&*self.arranged.borrow(), Some(Arrangement::Stage { stage, .. }) if stage == key);
         if staged || !on_stage {
-            menu.append_item(&crate::menus::item(if staged { "Back to Layout" } else { "Put on Stage" }, "call.stage", Some(&target)));
+            // Translators: items of a tile's menu in a call: the stage is the large place in the middle of the call.
+            menu.append_item(&crate::menus::item(if staged { tr("Back to Layout") } else { tr("Put on Stage") }, "call.stage", Some(&target)));
         }
         if key == OWN {
-            menu.append(Some("Hide My Video"), Some("call.hide-own"));
+            menu.append(Some(tr("Hide My Video")), Some("call.hide-own"));
         } else if key.starts_with("screen:") {
-            menu.append_item(&crate::menus::item("Open in New Window", "call.pop-out", Some(&target)));
+            menu.append_item(&crate::menus::item(tr("Open in New Window"), "call.pop-out", Some(&target)));
         } else {
-            menu.append_item(&crate::menus::item(if layout.pinned() == Some(key) { "Unpin" } else { "Pin for Me" }, "call.pin", Some(&target)));
+            // Translators: pinning a tile keeps it on the stage of the call, for oneself alone.
+            menu.append_item(&crate::menus::item(if layout.pinned() == Some(key) { tr("Unpin") } else { tr("Pin for Me") }, "call.pin", Some(&target)));
         }
         menu
     }
@@ -2438,7 +2472,7 @@ impl CallWindow {
             .or_else(|| names.get(&format!("u:{}", participant.user_id)).filter(|_| !participant.user_id.is_empty()))
             .cloned()
             .or_else(|| participant.state.nick.clone().filter(|nick| !nick.is_empty()))
-            .unwrap_or_else(|| if participant.user_id.is_empty() { "Guest".to_string() } else { participant.user_id.clone() })
+            .unwrap_or_else(|| if participant.user_id.is_empty() { tr("Guest").to_string() } else { participant.user_id.clone() })
     }
 
     /// Asks the conversation's participants for the names of those in the call, at most every few seconds, when
@@ -2484,7 +2518,8 @@ impl CallWindow {
             };
             let user = tile.user.borrow().clone();
             let Some(name) = names.get(&format!("s:{session}")).or_else(|| names.get(&format!("u:{user}")).filter(|_| !user.is_empty())) else { continue };
-            tile.name.set_label(&if screen { format!("{name}'s screen") } else { name.clone() });
+            // Translators: the name on the tile of a screen someone shares in a call: {name} is theirs.
+            tile.name.set_label(&if screen { fill(tr("{name}'s screen"), &[("name", &name)]) } else { name.clone() });
             tile.avatar.set_text(Some(name));
         }
     }
@@ -2550,7 +2585,7 @@ impl CallWindow {
         if self.connected_at.get().is_some() || self.own_session.borrow().is_empty() {
             return;
         }
-        self.title.set_subtitle(if self.tiles.borrow().is_empty() { "Waiting for Others" } else { "Connecting" });
+        self.title.set_subtitle(if self.tiles.borrow().is_empty() { tr("Waiting for Others") } else { tr("Connecting") });
     }
 
     /// Logs a line at info level (`G_MESSAGES_DEBUG=vox-nubis`), once per call.
@@ -2573,7 +2608,7 @@ impl CallWindow {
         self.last_frame.borrow_mut().insert(tile_key.clone(), now);
         if key.room_type == "screen" && !self.tiles.borrow().contains_key(&tile_key) {
             let owner = self.tiles.borrow().get(&key.session).map(|tile| tile.name.label().to_string()).unwrap_or_default();
-            let screen = tile(&tile_key, &format!("{owner}'s screen"), 96);
+            let screen = tile(&tile_key, &fill(tr("{name}'s screen"), &[("name", &owner)]), 96);
             self.wire_tile(&screen);
             // A screen is read, not filled: all of it shows.
             screen.picture.set_content_fit(gtk::ContentFit::Contain);

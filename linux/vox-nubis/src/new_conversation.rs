@@ -12,6 +12,7 @@ use std::rc::Rc;
 use vox_core::people::{self, Person, Plan};
 use vox_core::talk_api::conversations::{Conversation, ConversationType};
 use vox_core::talk_api::Client;
+use vox_core::i18n::{fill, tr, tr_in};
 
 /// What the pages share. The dialog's widgets are held weakly: the pages' handlers hold this.
 struct Context {
@@ -47,7 +48,7 @@ impl Context {
 pub fn show(window: &Rc<Window>) {
     let Some(session) = window.session() else { return };
     let talk = session.talk();
-    let dialog = adw::Dialog::builder().title("New Conversation").content_width(480).content_height(640).build();
+    let dialog = adw::Dialog::builder().title(tr("New Conversation")).content_width(480).content_height(640).build();
     let navigation = adw::NavigationView::new();
     let toasts = adw::ToastOverlay::new();
     toasts.set_child(Some(&navigation));
@@ -61,16 +62,19 @@ pub fn show(window: &Rc<Window>) {
     });
 
     let picker = PeoplePicker::new(session.client.clone(), &talk, Options { item: "new".into(), mode: Mode::Collect, suggest_when_empty: true, fill: true });
-    let next = gtk::Button::builder().label("Talk").css_classes(["suggested-action"]).visible(false).build();
+    // Translators: the button that opens a one-to-one conversation with the person chosen in New Conversation: to
+    // talk, the verb.
+    let next = gtk::Button::builder().label(tr_in("verb", "Talk")).css_classes(["suggested-action"]).visible(false).build();
     let header = adw::HeaderBar::new();
     header.pack_end(&next);
 
     // The other ways to start, while nothing is typed or chosen.
     let others = gtk::ListBox::builder().css_classes(["boxed-list"]).selection_mode(gtk::SelectionMode::None).build();
     if talk.has("listable-rooms") {
-        others.append(&next_row("open", "Join an Open Conversation", "Conversations anyone here may join", "network-workgroup-symbolic"));
+        // Translators: in New Conversation: open conversations are those any user of the server may join.
+        others.append(&next_row("open", tr("Join an Open Conversation"), tr("Conversations anyone here may join"), "network-workgroup-symbolic"));
     }
-    others.append(&next_row("group", "New Group Without People", "Name it now, add people later", "chat-message-new-symbolic"));
+    others.append(&next_row("group", tr("New Group Without People"), tr("Name it now, add people later"), "chat-message-new-symbolic"));
     let weak_picker = Rc::downgrade(&picker);
     others.connect_row_activated(glib::clone!(
         #[strong]
@@ -93,13 +97,14 @@ pub fn show(window: &Rc<Window>) {
         move |selected| match Plan::for_people(&selected) {
             None => next.set_visible(false),
             Some(Plan::OneToOne { .. }) => {
-                next.set_label("Talk");
-                next.set_tooltip_text(Some("Open the one-to-one conversation"));
+                next.set_label(tr_in("verb", "Talk"));
+                next.set_tooltip_text(Some(tr("Open the one-to-one conversation")));
                 next.set_visible(true);
             }
             Some(Plan::Group { .. }) => {
-                next.set_label("Next");
-                next.set_tooltip_text(Some("Name the group conversation"));
+                // Translators: the button that goes on to name a new group conversation.
+                next.set_label(tr("Next"));
+                next.set_tooltip_text(Some(tr("Name the group conversation")));
                 next.set_visible(true);
             }
         }
@@ -134,7 +139,7 @@ pub fn show(window: &Rc<Window>) {
     let view = adw::ToolbarView::new();
     view.add_top_bar(&header);
     view.set_content(Some(&content));
-    navigation.add(&adw::NavigationPage::builder().title("New Conversation").tag("people").child(&view).build());
+    navigation.add(&adw::NavigationPage::builder().title(tr("New Conversation")).tag("people").child(&view).build());
     dialog.present(Some(&window.window));
     picker.start();
     // The picker's handlers hold it weakly: the dialog keeps it while it shows.
@@ -167,7 +172,9 @@ fn start(context: &Rc<Context>, plan: Plan, name: String, button: &gtk::Button) 
             Ok(started) => {
                 context.open(started.conversation);
                 for (person, error) in started.not_added {
-                    context.window.toast(&format!("Could not add {}: {}", person.name, vox_core::talk_api::participants::not_added_because(&error)));
+                    // Translators: a toast: {name} is a person, {reason} why the server did not add them (they are
+                    // banned from this conversation).
+                    context.window.toast(&fill(tr("Could not add {name}: {reason}"), &[("name", &person.name), ("reason", &tr(&vox_core::talk_api::participants::not_added_because(&error)))]));
                 }
             }
             Err(error) => {
@@ -180,13 +187,14 @@ fn start(context: &Rc<Context>, plan: Plan, name: String, button: &gtk::Button) 
 
 /// Naming a group conversation, with who will be added to it (none, for a group without people).
 fn group_page(context: &Rc<Context>, picker: &Rc<PeoplePicker>, members: Vec<Person>) -> adw::NavigationPage {
-    let name = adw::EntryRow::builder().title("Name").text(people::group_name(&members)).build();
+    // Translators: the field of a new group conversation's name.
+    let name = adw::EntryRow::builder().title(tr("Name")).text(people::group_name(&members)).build();
     let naming = adw::PreferencesGroup::new();
     naming.add(&name);
     let page = adw::PreferencesPage::new();
     page.add(&naming);
     if !members.is_empty() {
-        let listed = adw::PreferencesGroup::builder().title("Participants").build();
+        let listed = adw::PreferencesGroup::builder().title(tr("Participants")).build();
         for member in &members {
             let row = adw::ActionRow::builder().title(glib::markup_escape_text(&member.name)).subtitle(glib::markup_escape_text(member.detail())).build();
             row.add_prefix(&picker.avatar(member, 32));
@@ -194,7 +202,7 @@ fn group_page(context: &Rc<Context>, picker: &Rc<PeoplePicker>, members: Vec<Per
         }
         page.add(&listed);
     }
-    let create = gtk::Button::builder().label("Create Group").css_classes(["suggested-action", "pill"]).halign(gtk::Align::Center).build();
+    let create = gtk::Button::builder().label(tr("Create Group")).css_classes(["suggested-action", "pill"]).halign(gtk::Align::Center).build();
     let footer = adw::PreferencesGroup::new();
     footer.add(&create);
     page.add(&footer);
@@ -228,7 +236,7 @@ fn group_page(context: &Rc<Context>, picker: &Rc<PeoplePicker>, members: Vec<Per
     let view = adw::ToolbarView::new();
     view.add_top_bar(&adw::HeaderBar::new());
     view.set_content(Some(&page));
-    let navigation_page = adw::NavigationPage::builder().title("New Group").child(&view).build();
+    let navigation_page = adw::NavigationPage::builder().title(tr("New Group")).child(&view).build();
     navigation_page.connect_shown(glib::clone!(
         #[weak]
         name,
@@ -241,9 +249,9 @@ fn group_page(context: &Rc<Context>, picker: &Rc<PeoplePicker>, members: Vec<Per
 
 /// Open conversations (listed for the account), with a search, each joined with a click.
 fn open_page(context: &Rc<Context>) -> adw::NavigationPage {
-    let entry = gtk::SearchEntry::builder().placeholder_text("Search open conversations").search_delay(250).hexpand(true).build();
+    let entry = gtk::SearchEntry::builder().placeholder_text(tr("Search open conversations")).search_delay(250).hexpand(true).build();
     let results = gtk::ListBox::builder().css_classes(["boxed-list"]).selection_mode(gtk::SelectionMode::None).valign(gtk::Align::Start).build();
-    let status = adw::StatusPage::builder().icon_name("network-workgroup-symbolic").title("No Open Conversations").vexpand(true).build();
+    let status = adw::StatusPage::builder().icon_name("network-workgroup-symbolic").title(tr("No Open Conversations")).vexpand(true).build();
     let stack = gtk::Stack::new();
     stack.add_named(&gtk::ScrolledWindow::builder().hscrollbar_policy(gtk::PolicyType::Never).child(&results).vexpand(true).build(), Some("results"));
     stack.add_named(&status, Some("status"));
@@ -292,12 +300,13 @@ fn open_page(context: &Rc<Context>) -> adw::NavigationPage {
                             stack.set_visible_child_name("results");
                         }
                         Ok(_) => {
-                            status.set_title("No Open Conversations");
-                            status.set_description(Some("None here is open to everyone, or none matches."));
+                            status.set_title(tr("No Open Conversations"));
+                            status.set_description(Some(tr("None here is open to everyone, or none matches.")));
                             stack.set_visible_child_name("status");
                         }
                         Err(error) => {
-                            status.set_title("Cannot List Them");
+                            // Translators: the open conversations could not be listed.
+                            status.set_title(tr("Cannot List Them"));
                             status.set_description(Some(&error.to_string()));
                             stack.set_visible_child_name("status");
                         }
@@ -341,7 +350,7 @@ fn open_page(context: &Rc<Context>) -> adw::NavigationPage {
     let view = adw::ToolbarView::new();
     view.add_top_bar(&adw::HeaderBar::new());
     view.set_content(Some(&column));
-    let page = adw::NavigationPage::builder().title("Open Conversations").child(&view).build();
+    let page = adw::NavigationPage::builder().title(tr("Open Conversations")).child(&view).build();
     page.connect_shown(glib::clone!(
         #[weak]
         entry,
@@ -360,9 +369,11 @@ fn open_row(context: &Rc<Context>, conversation: Conversation) -> adw::ActionRow
     let about = if !about.is_empty() {
         about
     } else if conversation.kind == ConversationType::Public {
-        "Public conversation".to_string()
+        // Translators: under an open conversation without a description: public ones take guests with a link, group
+        // ones only the server's users.
+        tr("Public conversation").to_string()
     } else {
-        "Group conversation".to_string()
+        tr("Group conversation").to_string()
     };
     let row = adw::ActionRow::builder()
         .title(glib::markup_escape_text(&conversation.display_name))
@@ -372,7 +383,8 @@ fn open_row(context: &Rc<Context>, conversation: Conversation) -> adw::ActionRow
     let avatar = adw::Avatar::new(32, Some(&conversation.display_name), true);
     context.window.load_conversation_avatar(&conversation, &avatar);
     row.add_prefix(&avatar);
-    let join = gtk::Label::builder().label("Join").css_classes(["dim-label"]).build();
+    // Translators: beside an open conversation one is not in: choosing it joins it.
+    let join = gtk::Label::builder().label(tr("Join")).css_classes(["dim-label"]).build();
     row.add_suffix(&join);
     let token = conversation.token.clone();
     row.connect_activated(glib::clone!(

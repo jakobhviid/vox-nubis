@@ -9,7 +9,8 @@ out fails in seconds rather than in a tagged build or a `brew install`.
 TARBALL is the tarball's folder, `vox-nubis/`, as `vox-nubis-tarball.sh` with VOX_NUBIS_LAYOUT_ONLY lays it out (every
 file, with a stand-in for the window, nothing built), or a built `vox-nubis-x86_64.tar.gz`. The first form checks that
 the tarball and the Flatpak install the same files, each in its own place (the manifest's `install` lines in the
-vox-nubis module, under /app; PLACES), but for those one of them alone holds (TARBALL_ONLY, FLATPAK_ONLY); that every
+vox-nubis module, under /app, and its `po/i18n.py` lines: the desktop entry, and a catalog for each language in po/;
+PLACES), but for those one of them alone holds (TARBALL_ONLY, FLATPAK_ONLY); that every
 file a cask names (`binary`, `artifact`, and the desktop entry its `inreplace` edits) is in the tarball, as Homebrew
 stops at a missing one; and that every screenshot the AppStream metadata names is in this repository, at the path its
 URL gives. With --bundle, the files of a built Flatpak (FLATPAK_FILES, a bundle's `files/`, which is /app) take the
@@ -42,6 +43,8 @@ TOP = "vox-nubis/"
 METAINFO = "share/metainfo/dev.hviid.VoxNubis.metainfo.xml"
 SCREENSHOTS = "https://raw.githubusercontent.com/jakobhviid/vox-nubis/main/"
 REPOSITORY = Path(__file__).resolve().parents[2]
+# The languages with a catalog, each of which `po/i18n.py mo` compiles.
+CATALOGS = sorted(path.stem for path in (REPOSITORY / "po").glob("*.po"))
 
 
 class Tarball:
@@ -81,16 +84,26 @@ def screenshots(metainfo):
 
 
 def flatpak_files(manifest):
-    """The paths the manifest's vox-nubis module installs, from its `install -D... SOURCE /app/...` lines."""
+    """The paths the manifest's vox-nubis module installs, from its `install -D... SOURCE /app/...` lines, and its
+    `po/i18n.py` lines: `desktop SOURCE /app/...` writes the one file, and `mo /app/...` a catalog for each language
+    with one in po/ (CATALOGS)."""
     paths, inside = set(), False
     for line in Path(manifest).read_text().splitlines():
         stripped = line.strip()
         if stripped.startswith("- name:"):
             inside = stripped == "- name: vox-nubis"
             continue
+        if not inside:
+            continue
         match = re.match(r"- install\s+-D\S*\s+(?:-m\s*\S+\s+)?(\S+)\s+(/app/\S+)$", stripped)
-        if inside and match:
+        if match:
             paths.add(match.group(2))
+        match = re.match(r"- python3 (?:-I )?po/i18n\.py desktop \S+ (/app/\S+)$", stripped)
+        if match:
+            paths.add(match.group(1))
+        match = re.match(r"- python3 (?:-I )?po/i18n\.py mo (/app/\S+)$", stripped)
+        if match:
+            paths.update(f"{match.group(1)}/{language}/LC_MESSAGES/vox-nubis.mo" for language in CATALOGS)
     return paths
 
 

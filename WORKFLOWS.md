@@ -17,6 +17,14 @@ Video decoded and the camera converted on the GPU need GStreamer's `va` plugin a
 the CPU does it (ARCHITECTURE.md, "Video efficiency"). `cargo run -p vox-linux --example video-probe` prints what this
 machine offers, codec by codec.
 
+The texts follow the desktop's language. A run from the tree reads the catalogs compiled into `target/locale`;
+`LANGUAGE` picks another language for one run:
+
+```sh
+python3 -I po/i18n.py mo target/locale
+LANGUAGE=da cargo run -p vox-nubis
+```
+
 Notifications show under the app's name once its desktop entry is installed for the user:
 
 ```sh
@@ -65,7 +73,11 @@ The green gate (AGENTS.md):
 ```sh
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
+python3 -I po/i18n.py check     # needs gettext's msgfmt
 ```
+
+After changing a text a person sees, `python3 -I po/i18n.py extract` brings the template and the catalogs in line
+(AGENTS.md, "Texts a person sees").
 
 ## Measure the audio processing
 

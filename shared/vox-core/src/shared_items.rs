@@ -13,6 +13,7 @@ use crate::links::links_in;
 use std::collections::BTreeMap;
 use talk_api::chat::{Message, SharedKind};
 use talk_api::rich::{self, FileRef};
+use crate::i18n::tr;
 
 /// The sections' order ([module docs](self)).
 pub const ORDER: [SharedKind; 10] = [
@@ -31,17 +32,22 @@ pub const ORDER: [SharedKind; 10] = [
 /// A section's heading.
 pub fn title(kind: SharedKind) -> &'static str {
     match kind {
-        SharedKind::Media => "Photos and Videos",
-        SharedKind::File => "Files",
-        SharedKind::Voice => "Voice Messages",
-        SharedKind::Audio => "Audio",
-        SharedKind::Recording => "Recordings",
-        SharedKind::Link => "Links",
-        SharedKind::Poll => "Polls",
-        SharedKind::Location => "Locations",
-        SharedKind::DeckCard => "Deck Cards",
-        SharedKind::Other => "Other",
-        SharedKind::Pinned => "Pinned Messages",
+        // Translators: the headings of a conversation's shared items, in its details.
+        SharedKind::Media => tr("Photos and Videos"),
+        SharedKind::File => tr("Files"),
+        SharedKind::Voice => tr("Voice Messages"),
+        // Translators: the heading of a conversation's shared audio files, in its details.
+        SharedKind::Audio => tr("Audio"),
+        // Translators: the heading of a conversation's call recordings, in its details.
+        SharedKind::Recording => tr("Recordings"),
+        SharedKind::Link => tr("Links"),
+        SharedKind::Poll => tr("Polls"),
+        SharedKind::Location => tr("Locations"),
+        // Translators: the heading of cards of Nextcloud Deck (its boards' tasks) shared in a conversation.
+        SharedKind::DeckCard => tr("Deck Cards"),
+        // Translators: the heading of shared items of no other kind, in a conversation's details.
+        SharedKind::Other => tr("Other"),
+        SharedKind::Pinned => tr("Pinned Messages"),
     }
 }
 

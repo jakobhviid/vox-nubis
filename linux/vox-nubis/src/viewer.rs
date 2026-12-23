@@ -12,6 +12,7 @@ use gtk::{gdk, gio, glib};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use vox_core::talk_api::rich::FileRef;
+use vox_core::i18n::{fill, tr};
 
 /// The pictures of the conversation as loaded, in the timeline's order, with their message's id: one file may be
 /// shared in more than one message.
@@ -49,8 +50,9 @@ pub fn show_pictures(view: &Rc<ConversationView>, set: Vec<FileRef>, start: usiz
 
     let picture = gtk::Picture::builder().content_fit(gtk::ContentFit::Contain).can_shrink(true).vexpand(true).hexpand(true).build();
     let spinner = adw::Spinner::builder().width_request(32).height_request(32).halign(gtk::Align::Center).valign(gtk::Align::Center).build();
-    let previous = gtk::Button::builder().icon_name("go-previous-symbolic").tooltip_text("Previous Picture").css_classes(["osd", "circular"]).halign(gtk::Align::Start).valign(gtk::Align::Center).margin_start(12).build();
-    let next = gtk::Button::builder().icon_name("go-next-symbolic").tooltip_text("Next Picture").css_classes(["osd", "circular"]).halign(gtk::Align::End).valign(gtk::Align::Center).margin_end(12).build();
+    // Translators: buttons of the picture viewer, which shows a conversation's pictures one at a time.
+    let previous = gtk::Button::builder().icon_name("go-previous-symbolic").tooltip_text(tr("Previous Picture")).css_classes(["osd", "circular"]).halign(gtk::Align::Start).valign(gtk::Align::Center).margin_start(12).build();
+    let next = gtk::Button::builder().icon_name("go-next-symbolic").tooltip_text(tr("Next Picture")).css_classes(["osd", "circular"]).halign(gtk::Align::End).valign(gtk::Align::Center).margin_end(12).build();
     let overlay = gtk::Overlay::builder().child(&picture).build();
     overlay.add_overlay(&spinner);
     overlay.add_overlay(&previous);
@@ -59,8 +61,8 @@ pub fn show_pictures(view: &Rc<ConversationView>, set: Vec<FileRef>, start: usiz
     let title = adw::WindowTitle::new("", "");
     let header = adw::HeaderBar::new();
     header.set_title_widget(Some(&title));
-    let save = gtk::Button::builder().icon_name("document-save-symbolic").tooltip_text("Save As…").build();
-    let browser = gtk::Button::builder().icon_name("web-browser-symbolic").tooltip_text("Open in Browser").build();
+    let save = gtk::Button::builder().icon_name("document-save-symbolic").tooltip_text(tr("Save As…")).build();
+    let browser = gtk::Button::builder().icon_name("web-browser-symbolic").tooltip_text(tr("Open in Browser")).build();
     header.pack_start(&save);
     header.pack_start(&browser);
     let toolbar = adw::ToolbarView::new();
@@ -78,7 +80,8 @@ pub fn show_pictures(view: &Rc<ConversationView>, set: Vec<FileRef>, start: usiz
         Rc::new(move || {
             let file = set[at.get()].clone();
             title.set_title(&file.name);
-            title.set_subtitle(&if set.len() > 1 { format!("{} of {}", at.get() + 1, set.len()) } else { String::new() });
+            // Translators: the picture viewer's subtitle: which picture of how many (3 of 12).
+            title.set_subtitle(&if set.len() > 1 { fill(tr("{position} of {count}"), &[("position", &(at.get() + 1)), ("count", &set.len())]) } else { String::new() });
             previous.set_visible(at.get() > 0);
             next.set_visible(at.get() + 1 < set.len());
             picture.set_paintable(gdk::Paintable::NONE);
@@ -151,7 +154,8 @@ pub fn show_pictures(view: &Rc<ConversationView>, set: Vec<FileRef>, start: usiz
 
 /// Downloads a file to where the person picks, saying when it is saved or why not.
 pub fn save_as(view: &Rc<ConversationView>, file: &FileRef) {
-    let chooser = gtk::FileDialog::builder().title("Save As").initial_name(&file.name).modal(true).build();
+    // Translators: the title of the file chooser that saves a picture or a file.
+    let chooser = gtk::FileDialog::builder().title(tr("Save As")).initial_name(&file.name).modal(true).build();
     let parent = view.widget().root().and_downcast::<gtk::Window>();
     let (view, file) = (view.clone(), file.clone());
     chooser.save(parent.as_ref(), gio::Cancellable::NONE, move |chosen| {
@@ -166,8 +170,10 @@ pub fn save_as(view: &Rc<ConversationView>, file: &FileRef) {
                 tokio::io::AsyncWriteExt::flush(&mut writer).await.map_err(|error| error.to_string())
             },
             move |result: Result<(), String>| match result {
-                Ok(()) => view.toast(&format!("Saved {name}")),
-                Err(error) => view.toast(&format!("Cannot save {name}: {error}")),
+                // Translators: a toast after a file was saved. {name} is the file's name.
+                Ok(()) => view.toast(&fill(tr("Saved {name}"), &[("name", &name)])),
+                // Translators: a toast when a file cannot be saved. {name} is its name, {error} the system's reason.
+                Err(error) => view.toast(&fill(tr("Cannot save {name}: {error}"), &[("name", &name), ("error", &error)])),
             },
         );
     });
