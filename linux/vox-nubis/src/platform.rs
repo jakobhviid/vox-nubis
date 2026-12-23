@@ -27,6 +27,7 @@ impl AccountPlatform for Platform {
 /// The account's driver on the app's runtime, and its events to take on the main loop.
 pub fn driver(store: Store) -> (AccountDriver, async_channel::Receiver<AccountEvent>) {
     let (events, receiver) = async_channel::unbounded();
-    let driver = AccountDriver::new(tasks::runtime().handle().clone(), Arc::new(Platform { events, store }), &crate::window::user_agent());
+    let platform = Arc::new(Platform { events, store });
+    let driver = AccountDriver::new(tasks::runtime().handle().clone(), platform, Arc::new(vox_linux::keyring::Keyring), &crate::window::user_agent());
     (driver, receiver)
 }

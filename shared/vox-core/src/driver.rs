@@ -18,7 +18,7 @@
 //! The driver holds its state behind one lock, never held across a request nor while an event is told, so a platform
 //! may call back into it from [`AccountPlatform::event`].
 
-use crate::account::Account;
+use crate::account::{Account, CredentialStore};
 use crate::account_list::{AccountList, ReadMark};
 use crate::calls::{CallControls, Generation, LeaveFailure};
 use crate::connection::{Banner, Connection};
@@ -57,6 +57,10 @@ impl Session {
 pub enum AccountEvent {
     /// Connected: [`AccountDriver::session`] has the session. The list and the notifications follow.
     Connected,
+    /// No credential is kept for the account, or the store could not give it: the person signs in.
+    SignInNeeded,
+    /// The credential could not be kept (the store's words): signed in for now, and asked again at the next start.
+    CredentialNotKept { reason: String },
     /// Connecting failed; the banner says why, and it is tried again by itself.
     ConnectFailed,
     /// Connecting stopped at a certificate the system does not trust: ask the person, and
@@ -146,6 +150,7 @@ struct State {
 struct Inner {
     runtime: Handle,
     platform: Arc<dyn AccountPlatform>,
+    credentials: Arc<dyn CredentialStore>,
     user_agent: String,
     state: Mutex<State>,
     /// Each sign-in's number: its loops and late answers end when it changes.
@@ -159,8 +164,9 @@ pub struct AccountDriver {
 }
 
 impl AccountDriver {
-    /// A driver for one account, not yet connected, doing its work on `runtime` and telling `platform`.
-    pub fn new(runtime: Handle, platform: Arc<dyn AccountPlatform>, user_agent: &str) -> Self {
+    /// A driver for one account, not yet connected, doing its work on `runtime`, telling `platform`, and keeping the
+    /// credential in `credentials`.
+    pub fn new(runtime: Handle, platform: Arc<dyn AccountPlatform>, credentials: Arc<dyn CredentialStore>, user_agent: &str) -> Self {
         let state = State {
             session: None,
             pending: None,
@@ -179,7 +185,7 @@ impl AccountDriver {
             status_asked: 0,
             capabilities_asked: 0,
         };
-        let inner = Inner { runtime, platform, user_agent: user_agent.to_string(), state: Mutex::new(state), signin: watch::channel(0).0 };
+        let inner = Inner { runtime, platform, credentials, user_agent: user_agent.to_string(), state: Mutex::new(state), signin: watch::channel(0).0 };
         Self { inner: Arc::new(inner) }
     }
 
@@ -226,6 +232,31 @@ impl AccountDriver {
     }
 
     // Connecting.
+
+    /// Starts with the credential kept for `account`: connects, or [`AccountEvent::SignInNeeded`] when none is kept
+    /// or the store cannot give it.
+    pub fn start(&self, account: Account) {
+        let driver = self.clone();
+        self.spawn(async move {
+            match driver.inner.credentials.load(&account.key()).await {
+                Ok(Some(credentials)) => driver.connect(account, credentials),
+                Ok(None) | Err(_) => driver.tell(vec![AccountEvent::SignInNeeded]),
+            }
+        });
+    }
+
+    /// Signed in (in the browser, or a lab session's credential): the credential is kept in the store, and the
+    /// driver connects. Not kept, [`AccountEvent::CredentialNotKept`] says why; the session goes on.
+    pub fn signed_in(&self, account: Account, credentials: Credentials) {
+        let driver = self.clone();
+        let (key, kept) = (account.key(), credentials.clone());
+        self.spawn(async move {
+            if let Err(reason) = driver.inner.credentials.save(&key, &kept).await {
+                driver.tell(vec![AccountEvent::CredentialNotKept { reason }]);
+            }
+        });
+        self.connect(account, credentials);
+    }
 
     /// Connects with the account's credential: the session, then the list, the notifications, Client Push and the
     /// heartbeat. Failing, the banner says why and it is tried again (`connection`'s rules).
@@ -357,8 +388,8 @@ impl AccountDriver {
         }
     }
 
-    /// Signs out here: everything stops, and what the account had goes. The session, for the platform to revoke its
-    /// app password and forget its credential.
+    /// Signs out here: everything stops, what the account had in memory goes, the app password is revoked on the
+    /// server and the credential forgotten. The session that ended, for the platform to forget what it kept.
     pub fn sign_out(&self) -> Option<Session> {
         let session = {
             let mut state = self.state();
@@ -369,6 +400,13 @@ impl AccountDriver {
             state.session.take()
         };
         self.inner.signin.send_modify(|signin| *signin += 1);
+        if let Some(session) = &session {
+            let (client, key, credentials) = (session.client.clone(), session.account.key(), self.inner.credentials.clone());
+            self.spawn(async move {
+                let _ = client.revoke_app_password().await;
+                let _ = credentials.delete(&key).await;
+            });
+        }
         session
     }
 
@@ -868,6 +906,8 @@ impl AccountDriver {
 mod tests {
     use super::*;
 
+    use crate::account::MemoryCredentials;
+
     #[test]
     fn a_leave_the_server_no_longer_knows_is_confirmed() {
         let status = |status: u16| Ok(Err(talk_api::Error::Status { what: "a test", status, message: None }));
@@ -890,7 +930,7 @@ mod tests {
     #[tokio::test]
     async fn without_a_session_the_inputs_wait_and_the_banner_follows_the_network() {
         let recorder = Arc::new(Recorder(Mutex::new(Vec::new())));
-        let driver = AccountDriver::new(Handle::current(), recorder.clone(), "test");
+        let driver = AccountDriver::new(Handle::current(), recorder.clone(), Arc::new(MemoryCredentials::default()), "test");
         driver.refresh();
         driver.fetch_notifications();
         driver.retry();
@@ -906,7 +946,7 @@ mod tests {
     #[tokio::test]
     async fn connecting_to_nothing_fails_and_says_so() {
         let recorder = Arc::new(Recorder(Mutex::new(Vec::new())));
-        let driver = AccountDriver::new(Handle::current(), recorder.clone(), "test");
+        let driver = AccountDriver::new(Handle::current(), recorder.clone(), Arc::new(MemoryCredentials::default()), "test");
         // A port nothing listens on.
         let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let server = format!("http://{}/", listener.local_addr().unwrap());
@@ -920,5 +960,18 @@ mod tests {
         assert_eq!(*recorder.0.lock().unwrap(), ["Banner(Some(Unreachable))", "ConnectFailed"]);
         assert_eq!(driver.banner(), Some(Banner::Unreachable));
         driver.sign_out();
+    }
+
+    #[tokio::test]
+    async fn a_start_without_a_kept_credential_asks_to_sign_in() {
+        let recorder = Arc::new(Recorder(Mutex::new(Vec::new())));
+        let driver = AccountDriver::new(Handle::current(), recorder.clone(), Arc::new(MemoryCredentials::default()), "test");
+        let account = Account { server: "http://127.0.0.1:9/".into(), user_id: "alice".into(), ..Default::default() };
+        driver.start(account);
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while recorder.0.lock().unwrap().is_empty() && Instant::now() < deadline {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        assert_eq!(*recorder.0.lock().unwrap(), ["SignInNeeded"]);
     }
 }

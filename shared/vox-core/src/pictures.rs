@@ -4,8 +4,10 @@
 //! clearly smaller, is sent as it is.
 //!
 //! A HEIF picture (HEIC, a phone camera's) is always sent as a JPEG, as many clients and servers cannot show HEIC.
-//! This crate does not decode it (HEVC is no pure, portable crate's): the platform does, through the hook
-//! [`smaller`] takes, and hands over the pixels as [`Decoded`] (ARCHITECTURE.md, "Pictures in HEIF").
+//! This crate does not decode it (HEVC is no pure, portable crate's): the platform does, through its
+//! [`PictureDecoder`], and hands over the pixels as [`Decoded`] (ARCHITECTURE.md, "Pictures in HEIF"). A platform
+//! with a decoder of its own for every format (the Mac's ImageIO) may take them all; the rules of what is sent stay
+//! here.
 //!
 //! A conversation's picture is made square before it is uploaded, because Talk refuses any other shape
 //! ([`square_avatar`]). Talk draws an emoji picture as an SVG with the emoji as text, which SVG renderers that draw
@@ -45,14 +47,36 @@ pub struct Decoded {
     pub rgba: Vec<u8>,
 }
 
+/// The platform's picture decoder: the formats it reads, as pixels at full size, upright. Linux's reads HEIF through
+/// GdkPixbuf's loaders (`vox-nubis`'s `heif`); the Mac's reads every format with ImageIO. A closure is one too.
+pub trait PictureDecoder: Send + Sync {
+    /// Whether the platform decodes this picture rather than this crate: HEIF by default, which this crate cannot.
+    fn decodes(&self, bytes: &[u8]) -> bool {
+        is_heif(bytes)
+    }
+
+    /// The picture's pixels; `None` when it cannot read it.
+    fn decode(&self, bytes: &[u8]) -> Option<Decoded>;
+}
+
+impl<Decode: Fn(&[u8]) -> Option<Decoded> + Send + Sync> PictureDecoder for Decode {
+    fn decode(&self, bytes: &[u8]) -> Option<Decoded> {
+        self(bytes)
+    }
+}
+
 /// The picture in `bytes` (its file name `name`) made smaller, or `None` to send it as it is: it is no picture this
 /// can shrink (a GIF may move; SVG is not read), it is small already, or shrinking would not save enough. A HEIF
-/// still picture ([`is_heif`]) is decoded by `decode_heif` and always becomes a JPEG (a PNG with transparency);
-/// `None` from the hook sends it as it is.
-pub fn smaller(bytes: &[u8], name: &str, decode_heif: impl FnOnce(&[u8]) -> Option<Decoded>) -> Option<Smaller> {
+/// still picture ([`is_heif`]) is decoded by the platform's `decoder` and always becomes a JPEG (a PNG with
+/// transparency); one the decoder cannot read is sent as it is.
+pub fn smaller(bytes: &[u8], name: &str, decoder: &dyn PictureDecoder) -> Option<Smaller> {
     let reader = ImageReader::new(Cursor::new(bytes)).with_guessed_format().ok()?;
     let heif = is_heif(bytes);
     let mut picture = match reader.format() {
+        _ if decoder.decodes(bytes) => {
+            let decoded = decoder.decode(bytes)?;
+            DynamicImage::ImageRgba8(image::RgbaImage::from_raw(decoded.width, decoded.height, decoded.rgba)?)
+        }
         Some(ImageFormat::Jpeg | ImageFormat::Png | ImageFormat::WebP | ImageFormat::Bmp) => {
             let mut decoder = reader.into_decoder().ok()?;
             let orientation = decoder.orientation().ok();
@@ -61,10 +85,6 @@ pub fn smaller(bytes: &[u8], name: &str, decode_heif: impl FnOnce(&[u8]) -> Opti
                 picture.apply_orientation(orientation);
             }
             picture
-        }
-        _ if heif => {
-            let decoded = decode_heif(bytes)?;
-            DynamicImage::ImageRgba8(image::RgbaImage::from_raw(decoded.width, decoded.height, decoded.rgba)?)
         }
         _ => return None,
     };
@@ -199,7 +219,7 @@ mod tests {
     #[test]
     fn a_large_photo_is_scaled_and_sent_as_a_jpeg() {
         let original = photo(3000, 2000);
-        let smaller = smaller(&original, "holiday.png", no_heif).expect("made smaller");
+        let smaller = smaller(&original, "holiday.png", &no_heif).expect("made smaller");
         assert_eq!(smaller.name, "holiday.jpg");
         assert!(smaller.bytes.len() < original.len());
         let sent = image::load_from_memory(&smaller.bytes).unwrap();
@@ -212,7 +232,7 @@ mod tests {
         let picture = RgbaImage::from_fn(2400, 1200, |x, y| Rgba([(x % 256) as u8, (y % 256) as u8, ((x * y) % 251) as u8, if x < 100 { 0 } else { 255 }]));
         let mut original = Vec::new();
         DynamicImage::ImageRgba8(picture).write_to(&mut Cursor::new(&mut original), ImageFormat::Png).unwrap();
-        let smaller = smaller(&original, "logo.png", no_heif).expect("made smaller");
+        let smaller = smaller(&original, "logo.png", &no_heif).expect("made smaller");
         assert_eq!(smaller.name, "logo.png");
         let sent = image::load_from_memory(&smaller.bytes).unwrap();
         assert_eq!(sent.width(), 1600);
@@ -221,9 +241,9 @@ mod tests {
 
     #[test]
     fn a_small_picture_and_what_is_no_picture_are_sent_as_they_are() {
-        assert_eq!(smaller(&photo(300, 200), "small.png", no_heif), None);
-        assert_eq!(smaller(b"GIF89a not really", "moving.gif", no_heif), None);
-        assert_eq!(smaller(b"%PDF-1.7", "paper.pdf", no_heif), None);
+        assert_eq!(smaller(&photo(300, 200), "small.png", &no_heif), None);
+        assert_eq!(smaller(b"GIF89a not really", "moving.gif", &no_heif), None);
+        assert_eq!(smaller(b"%PDF-1.7", "paper.pdf", &no_heif), None);
     }
 
     fn no_heif(_: &[u8]) -> Option<Decoded> {
@@ -254,17 +274,17 @@ mod tests {
     fn heic_becomes_a_jpeg_through_the_platform() {
         // Small and already within the longest edge: a HEIC is converted all the same, turned as decoded.
         let decode = |_: &[u8]| Some(Decoded { width: 300, height: 400, rgba: [200, 120, 40, 255].repeat(300 * 400) });
-        let sent = smaller(&heic(b"heic"), "IMG_0001.HEIC", decode).expect("converted");
+        let sent = smaller(&heic(b"heic"), "IMG_0001.HEIC", &decode).expect("converted");
         assert_eq!(sent.name, "IMG_0001.jpg");
         assert_eq!(image::guess_format(&sent.bytes).unwrap(), ImageFormat::Jpeg);
         let picture = image::load_from_memory(&sent.bytes).unwrap();
         assert_eq!((picture.width(), picture.height()), (300, 400));
         // A large one is scaled to fit, as other pictures are.
         let decode = |_: &[u8]| Some(Decoded { width: 3200, height: 2400, rgba: [90, 90, 90, 255].repeat(3200 * 2400) });
-        let picture = image::load_from_memory(&smaller(&heic(b"heic"), "big.heic", decode).unwrap().bytes).unwrap();
+        let picture = image::load_from_memory(&smaller(&heic(b"heic"), "big.heic", &decode).unwrap().bytes).unwrap();
         assert_eq!((picture.width(), picture.height()), (1600, 1200));
         // Where the platform cannot decode it, it goes as it is; pixels of the wrong length are refused.
-        assert_eq!(smaller(&heic(b"heic"), "a.heic", |_| None), None);
-        assert_eq!(smaller(&heic(b"heic"), "a.heic", |_| Some(Decoded { width: 10, height: 10, rgba: vec![0; 3] })), None);
+        assert_eq!(smaller(&heic(b"heic"), "a.heic", &|_: &[u8]| None), None);
+        assert_eq!(smaller(&heic(b"heic"), "a.heic", &|_: &[u8]| Some(Decoded { width: 10, height: 10, rgba: vec![0; 3] })), None);
     }
 }

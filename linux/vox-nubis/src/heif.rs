@@ -136,6 +136,15 @@ pub fn decode(bytes: &[u8], longest: Option<u32>) -> Option<Decoded> {
     Some(Decoded { width: width as u32, height: height as u32, rgba })
 }
 
+/// Linux's picture decoder for the core (`vox_core::pictures::PictureDecoder`): HEIF through GdkPixbuf's loaders.
+pub struct Decoder;
+
+impl vox_core::pictures::PictureDecoder for Decoder {
+    fn decode(&self, bytes: &[u8]) -> Option<Decoded> {
+        decode(bytes, None)
+    }
+}
+
 /// A picture file decoded, for a thumbnail before it is sent; `None` for anything larger than a HEIC is fetched at.
 pub fn decode_file(path: &std::path::Path, longest: u32) -> Option<Decoded> {
     if std::fs::metadata(path).ok()?.len() > LARGEST {

@@ -1,28 +1,25 @@
-//! The files Vox Nubis keeps, under the XDG folders (`$XDG_CONFIG_HOME/vox-nubis`, `$XDG_DATA_HOME/vox-nubis`):
-//! the account (never its credential, which is the keyring's), settings, drafts and the outbox per conversation, so
-//! nothing typed is lost through a crash (PRINCIPLES.md, 1). Files are written whole to a temporary name and renamed
-//! into place, so a crash mid-write leaves the old file.
+//! The files Vox Nubis keeps, under the XDG folders (`$XDG_CONFIG_HOME/vox-nubis`, `$XDG_DATA_HOME/vox-nubis`,
+//! `$XDG_CACHE_HOME/vox-nubis`): the account's, which the core keeps in the folders Linux gives it
+//! (`vox_core::files`), and the app's own settings, the app icon's copy and the folders the window uses.
 
-use serde::{de::DeserializeOwned, Deserialize, Serialize};
+use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use vox_core::account::Account;
-use vox_core::product::AppIcon;
 use vox_core::drafts::{Draft, DraftStore};
+use vox_core::files::{read_json, write_json, AccountFiles, Paths};
+use vox_core::product::AppIcon;
 use vox_core::timeline::Outgoing;
 
 /// Where the files are: the real XDG folders, or a test's own.
 #[derive(Clone, Debug)]
 pub struct Store {
-    config: PathBuf,
-    data: PathBuf,
-    cache: PathBuf,
+    files: AccountFiles,
 }
 
 /// The folder in the app's data that signing out leaves (`Store::icons_folder`).
 const ICONS: &str = "icons";
 
-/// How many of a conversation's newest messages the cache keeps.
-pub const CACHED_MESSAGES: usize = 100;
+pub use vox_core::files::CACHED_MESSAGES;
 
 fn xdg(variable: &str, fallback: &str) -> PathBuf {
     std::env::var_os(variable)
@@ -115,7 +112,12 @@ impl Default for Settings {
 
 impl Store {
     pub fn new() -> Self {
-        Self {
+        Self::with_paths(Self::xdg_paths())
+    }
+
+    /// The account's folders on Linux: the XDG ones, for the core's files (`vox_core::files::Paths`).
+    pub fn xdg_paths() -> Paths {
+        Paths {
             config: xdg("XDG_CONFIG_HOME", ".config").join("vox-nubis"),
             data: xdg("XDG_DATA_HOME", ".local/share").join("vox-nubis"),
             cache: xdg("XDG_CACHE_HOME", ".cache").join("vox-nubis"),
@@ -123,74 +125,49 @@ impl Store {
     }
 
     pub fn at(root: &Path) -> Self {
-        Self { config: root.join("config"), data: root.join("data"), cache: root.join("cache") }
+        Self::with_paths(Paths::under(root))
     }
 
-    fn read<T: DeserializeOwned>(path: &Path) -> Option<T> {
-        serde_json::from_slice(&std::fs::read(path).ok()?).ok()
+    fn with_paths(paths: Paths) -> Self {
+        Self { files: AccountFiles::new(paths) }
     }
 
-    /// Written whole to a temporary file and renamed into place; private to its owner (folders 0700, files 0600), as
-    /// drafts, the outbox and the cache hold message text.
-    fn write<T: Serialize>(path: &Path, value: &T) -> std::io::Result<()> {
-        use std::io::Write;
-        use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
-        if let Some(parent) = path.parent() {
-            std::fs::DirBuilder::new().recursive(true).mode(0o700).create(parent)?;
-            // A folder made before (by an earlier version) is made private too.
-            use std::os::unix::fs::PermissionsExt;
-            let _ = std::fs::set_permissions(parent, std::fs::Permissions::from_mode(0o700));
-        }
-        let temporary = path.with_extension("partial");
-        let _ = std::fs::remove_file(&temporary);
-        let mut file = std::fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(&temporary)?;
-        file.write_all(&serde_json::to_vec_pretty(value).expect("serialisable"))?;
-        std::fs::rename(temporary, path)
+    fn paths(&self) -> &Paths {
+        self.files.paths()
+    }
+
+    /// The account's files, as the core keeps them.
+    pub fn files(&self) -> &AccountFiles {
+        &self.files
     }
 
     pub fn account(&self) -> Option<Account> {
-        Self::read(&self.config.join("account.json"))
+        self.files.account()
     }
 
     pub fn save_account(&self, account: &Account) -> std::io::Result<()> {
-        Self::write(&self.config.join("account.json"), account)
+        self.files.save_account(account)
     }
 
     /// Signing out: the account and everything kept for it go. The app icon's copy (`icons_folder`) is the settings',
     /// not the account's, and stays, as the launcher entry may name it.
     pub fn forget_account(&self) -> std::io::Result<()> {
-        let _ = std::fs::remove_file(self.config.join("account.json"));
-        let _ = std::fs::remove_dir_all(&self.cache);
-        let listing = match std::fs::read_dir(&self.data) {
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
-            listing => listing?,
-        };
-        for entry in listing {
-            let entry = entry?;
-            if entry.file_name() == ICONS {
-                continue;
-            }
-            if entry.file_type()?.is_dir() {
-                std::fs::remove_dir_all(entry.path())?;
-            } else {
-                std::fs::remove_file(entry.path())?;
-            }
-        }
-        Ok(())
+        self.files.forget_account(&[ICONS])
     }
 
     /// Where the app icon chosen in Preferences is copied to, for the launcher entry to name (`app_icon`).
     pub fn icons_folder(&self) -> PathBuf {
-        self.data.join(ICONS)
+        self.paths().data.join(ICONS)
     }
 
     /// The user's own folder of launcher entries, beside the app's data (`$XDG_DATA_HOME/applications`).
     pub fn applications_folder(&self) -> PathBuf {
-        self.data.parent().unwrap_or(&self.data).join("applications")
+        let data = &self.paths().data;
+        data.parent().unwrap_or(data).join("applications")
     }
 
     pub fn settings(&self) -> Settings {
-        let mut settings: Settings = Self::read(&self.config.join("settings.json")).unwrap_or_default();
+        let mut settings: Settings = read_json(&self.paths().config.join("settings.json")).unwrap_or_default();
         if settings.app_icon_dark.is_empty() {
             settings.app_icon_dark = settings.app_icon(false).by_night().key().to_owned();
         }
@@ -198,60 +175,43 @@ impl Store {
     }
 
     pub fn save_settings(&self, settings: &Settings) -> std::io::Result<()> {
-        Self::write(&self.config.join("settings.json"), settings)
+        write_json(&self.paths().config.join("settings.json"), settings)
     }
 
-    fn conversation_file(&self, kind: &str, account: &str, token: &str) -> PathBuf {
-        self.file_under(&self.data, kind, account, token)
-    }
-
-    fn file_under(&self, root: &Path, kind: &str, account: &str, token: &str) -> PathBuf {
-        let safe = |text: &str| text.chars().map(|character| if character.is_ascii_alphanumeric() || "-_.".contains(character) { character } else { '_' }).collect::<String>();
-        root.join(safe(account)).join(kind).join(format!("{}.json", safe(token)))
-    }
-
-    /// A conversation's newest messages as last seen, to show at once while the server is asked (PRINCIPLES.md, 5:
-    /// a cache, not a store; the server's answer replaces it).
     /// Where pictures made smaller wait to be sent; each is deleted once it is.
     pub fn outgoing_folder(&self) -> PathBuf {
-        self.cache.join("outgoing")
+        self.paths().cache.join("outgoing")
     }
 
     /// Where files dragged out of a conversation are fetched to, for the app they are dropped on to copy.
     pub fn dragged_folder(&self) -> PathBuf {
-        self.cache.join("dragged")
+        self.paths().cache.join("dragged")
     }
 
     pub fn cached_messages(&self, account: &str, token: &str) -> Vec<vox_core::talk_api::chat::Message> {
-        Self::read(&self.file_under(&self.cache, "timeline", account, token)).unwrap_or_default()
+        self.files.cached_messages(account, token)
     }
 
     pub fn cache_messages(&self, account: &str, token: &str, messages: &[vox_core::talk_api::chat::Message]) -> std::io::Result<()> {
-        let start = messages.len().saturating_sub(CACHED_MESSAGES);
-        Self::write(&self.file_under(&self.cache, "timeline", account, token), &messages[start..].to_vec())
+        self.files.cache_messages(account, token, messages)
     }
 
     /// The layout a conversation's calls had last (`vox_core::call_layout::Remembered`); the default before any.
     pub fn call_layout(&self, account: &str, token: &str) -> vox_core::call_layout::Remembered {
-        Self::read(&self.conversation_file("call-layout", account, token)).unwrap_or_default()
+        self.files.call_layout(account, token)
     }
 
     pub fn save_call_layout(&self, account: &str, token: &str, layout: &vox_core::call_layout::Remembered) -> std::io::Result<()> {
-        Self::write(&self.conversation_file("call-layout", account, token), layout)
+        self.files.save_call_layout(account, token, layout)
     }
 
     /// The messages not yet confirmed in a conversation, as the timeline's outbox has them.
     pub fn outbox(&self, account: &str, token: &str) -> Vec<Outgoing> {
-        Self::read(&self.conversation_file("outbox", account, token)).unwrap_or_default()
+        self.files.outbox(account, token)
     }
 
     pub fn save_outbox(&self, account: &str, token: &str, outbox: &[Outgoing]) -> std::io::Result<()> {
-        let path = self.conversation_file("outbox", account, token);
-        if outbox.is_empty() {
-            let _ = std::fs::remove_file(path);
-            return Ok(());
-        }
-        Self::write(&path, &outbox)
+        self.files.save_outbox(account, token, outbox)
     }
 }
 
@@ -263,16 +223,11 @@ impl Default for Store {
 
 impl DraftStore for Store {
     fn load(&self, account: &str, token: &str) -> Option<Draft> {
-        Self::read(&self.conversation_file("drafts", account, token))
+        self.files.load(account, token)
     }
 
     fn save(&self, account: &str, token: &str, draft: &Draft) {
-        let path = self.conversation_file("drafts", account, token);
-        if draft.is_empty() {
-            let _ = std::fs::remove_file(path);
-        } else {
-            let _ = Self::write(&path, draft);
-        }
+        self.files.save(account, token, draft)
     }
 }
 
@@ -294,20 +249,7 @@ mod tests {
     }
 
     #[test]
-    fn keeps_each_conversations_call_layout() {
-        let folder = tempfile::tempdir().unwrap();
-        let store = Store::at(folder.path());
-        use vox_core::call_layout::{LayoutChoice, Remembered};
-        assert_eq!(store.call_layout("alice@cloud", "abc"), Remembered::default());
-        let speaker = Remembered { layout: LayoutChoice::Speaker, hide_without_video: true };
-        store.save_call_layout("alice@cloud", "abc", &speaker).unwrap();
-        assert_eq!(store.call_layout("alice@cloud", "abc"), speaker);
-        assert_eq!(store.call_layout("alice@cloud", "other"), Remembered::default(), "per conversation");
-        assert_eq!(store.settings().call_strip, "auto");
-    }
-
-    #[test]
-    fn keeps_the_account_settings_drafts_and_outbox() {
+    fn keeps_the_settings_and_the_accounts_files_where_linux_has_them() {
         let folder = tempfile::tempdir().unwrap();
         let store = Store::at(folder.path());
         assert!(store.account().is_none());
@@ -331,29 +273,18 @@ mod tests {
         store.save_settings(&settings).unwrap();
         assert_eq!(store.settings().window_width, 1000);
 
+        // The account's files are the core's (`vox_core::files`), in the XDG folders.
         let key = account.key();
-        store.save(&key, "abc/../x", &Draft { text: "half".into(), reply_to: Some(3), reply_label: Some("Bob: the plan".into()) });
-        assert_eq!(DraftStore::load(&store, &key, "abc/../x").unwrap().reply_to, Some(3));
-        let mut timeline = vox_core::timeline::Timeline::new();
-        timeline.queue(vox_core::timeline::OutgoingContent::Text("pending".into()), None, false, 0);
-        store.save_outbox(&key, "abc", timeline.outbox()).unwrap();
-        assert_eq!(store.outbox(&key, "abc").len(), 1);
-        store.save_outbox(&key, "abc", &[]).unwrap();
-        assert!(store.outbox(&key, "abc").is_empty());
-
-        let message: vox_core::talk_api::chat::Message = serde_json::from_value(serde_json::json!({
-            "id": 1, "token": "abc", "actorType": "users", "actorId": "alice", "timestamp": 1, "messageType": "comment", "message": "cached"
-        }))
-        .unwrap();
-        store.cache_messages(&key, "abc", &vec![message; CACHED_MESSAGES + 5]).unwrap();
-        assert_eq!(store.cached_messages(&key, "abc").len(), CACHED_MESSAGES);
+        store.save(&key, "abc", &Draft { text: "half".into(), ..Default::default() });
+        assert_eq!(DraftStore::load(&store, &key, "abc").unwrap().text, "half");
+        assert!(folder.path().join("data/alice_cloud.example.com/drafts/abc.json").is_file());
+        assert_eq!(store.settings().call_strip, "auto");
 
         std::fs::create_dir_all(store.icons_folder()).unwrap();
         std::fs::write(store.icons_folder().join("dev.hviid.VoxNubis-cloud.svg"), "<svg/>").unwrap();
         store.forget_account().unwrap();
-        assert!(store.cached_messages(&key, "abc").is_empty());
         assert!(store.account().is_none());
-        assert!(DraftStore::load(&store, &key, "abc/../x").is_none());
+        assert!(DraftStore::load(&store, &key, "abc").is_none());
         assert!(store.icons_folder().join("dev.hviid.VoxNubis-cloud.svg").is_file(), "the app icon's copy is the settings'");
         let left: Vec<_> = std::fs::read_dir(folder.path().join("data")).unwrap().flatten().map(|entry| entry.file_name()).collect();
         assert_eq!(left, ["icons"]);

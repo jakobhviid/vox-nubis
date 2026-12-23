@@ -3586,11 +3586,10 @@ async fn send_all(chat: &mut ChatSession, store: &Store, account: &str, updates:
             SendOutcome::Sent { .. } => continue,
             SendOutcome::Failed { reason, .. } => return Err(reason),
             SendOutcome::NeedsFile { reference_id, source } => {
-                // Streamed from disk in chunks, never held whole, with its progress shown.
-                let opened = match tokio::fs::File::open(&source).await {
-                    Ok(file) => file.metadata().await.map(|metadata| (file, metadata.len())),
-                    Err(error) => Err(error),
-                };
+                // Streamed from disk in chunks, never held whole, with its progress shown. The outbox keeps the file as a
+                // path (`vox_core::session::FileReferences`).
+                let files = vox_core::session::PathReferences;
+                let opened = vox_core::session::open_file(&files, &source).await;
                 let result = match opened {
                     Ok((file, size)) => {
                         // Shown as sending first, so its row has the progress bar the upload fills.
@@ -3609,6 +3608,7 @@ async fn send_all(chat: &mut ChatSession, store: &Store, account: &str, updates:
                     }
                 };
                 let _ = store.save_outbox(account, &token, chat.timeline().outbox());
+                vox_core::session::FileReferences::release(&files, &source);
                 // A picture made smaller for sending is not needed once it is sent.
                 let sent_copy = std::path::Path::new(&source);
                 if matches!(result, Ok(SendOutcome::Sent { .. })) && sent_copy.starts_with(store.outgoing_folder()) {
@@ -3640,7 +3640,7 @@ async fn smaller_picture(path: std::path::PathBuf, name: String, folder: std::pa
             return None;
         }
         // A HEIC is decoded by the system's image loading (`crate::heif`), the core turning it into a JPEG.
-        let smaller = vox_core::pictures::smaller(&std::fs::read(&path).ok()?, &name, |bytes| crate::heif::decode(bytes, None))?;
+        let smaller = vox_core::pictures::smaller(&std::fs::read(&path).ok()?, &name, &crate::heif::Decoder)?;
         let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).ok()?.as_nanos();
         let own = folder.join(format!("{stamp:x}"));
         std::fs::DirBuilder::new().recursive(true).mode(0o700).create(&own).ok()?;

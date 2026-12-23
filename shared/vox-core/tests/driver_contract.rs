@@ -55,7 +55,8 @@ async fn wait_for<Found>(events: &mut tokio::sync::mpsc::UnboundedReceiver<Accou
 #[ignore]
 async fn the_driver_connects_follows_the_list_and_posts_a_mention() {
     let (sender, mut events) = tokio::sync::mpsc::unbounded_channel();
-    let driver = AccountDriver::new(tokio::runtime::Handle::current(), Arc::new(Events(sender)), &vox_core::product::user_agent("contract tests"));
+    let store = Arc::new(vox_core::account::MemoryCredentials::default());
+    let driver = AccountDriver::new(tokio::runtime::Handle::current(), Arc::new(Events(sender)), store, &vox_core::product::user_agent("contract tests"));
     let bob = env("NC_BOB_USER");
     let account = Account { server: format!("{}/", env("NEXTCLOUD_URL").trim_end_matches('/')), login_name: bob.clone(), user_id: bob.clone(), display_name: "Bob".into(), trusted_certificates: Vec::new() };
     driver.connect(account, credentials("bob"));
@@ -97,7 +98,5 @@ async fn the_driver_connects_follows_the_list_and_posts_a_mention() {
     assert_eq!(driver.conversation(&token).unwrap().unread_messages, 0);
 
     alice.delete_conversation(&conversation.token).await.unwrap();
-    // Signing out here stops everything (the seeded app password is not revoked by the driver).
-    assert!(driver.sign_out().is_some());
-    assert!(driver.session().is_none() && driver.list().all().next().is_none());
+    // Not signed out here: that would revoke the seeded app password the other contract tests use.
 }

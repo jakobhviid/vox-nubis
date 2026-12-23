@@ -1496,37 +1496,14 @@ impl Window {
             return;
         };
         self.stack.set_visible_child_name("loading");
-        let key = account.key();
-        let work = async move {
-            let credentials = vox_linux::keyring::load(&key).await.map_err(|error| error.to_string())?.ok_or("signed out")?;
-            Ok::<_, String>((account, credentials))
-        };
-        tasks::run(work, glib::clone!(
-            #[weak(rename_to = this)]
-            self,
-            move |result| match result {
-                Ok((account, credentials)) => this.connect(account, credentials),
-                Err(_) => this.stack.set_visible_child_name("sign-in"),
-            }
-        ));
+        self.driver.start(account);
     }
 
     fn signed_in(self: &Rc<Self>, result: Result<(Account, Credentials), String>) {
         match result {
             Ok((account, credentials)) => {
                 let _ = self.store.save_account(&account);
-                let key = account.key();
-                let kept = credentials.clone();
-                tasks::run(async move { vox_linux::keyring::store(&key, &kept).await.map_err(|error| error.to_string()) }, glib::clone!(
-                    #[weak(rename_to = this)]
-                    self,
-                    move |result: Result<(), String>| {
-                        if let Err(error) = result {
-                            this.toast(&format!("The credential could not be kept: {error}"));
-                        }
-                    }
-                ));
-                self.connect(account, credentials);
+                self.driver.signed_in(account, credentials);
             }
             Err(error) => {
                 self.stack.set_visible_child_name("sign-in");
@@ -1535,14 +1512,12 @@ impl Window {
         }
     }
 
-    fn connect(self: &Rc<Self>, account: Account, credentials: Credentials) {
-        self.driver.connect(account, credentials);
-    }
-
     /// What the driver says, on the main loop.
     fn account_event(self: &Rc<Self>, event: AccountEvent) {
         match event {
             AccountEvent::Connected => self.connected(),
+            AccountEvent::SignInNeeded => self.stack.set_visible_child_name("sign-in"),
+            AccountEvent::CredentialNotKept { reason } => self.toast(&format!("The credential could not be kept: {reason}")),
             // Said by the banner until it connects, not by a toast at each try; the driver tries again.
             AccountEvent::ConnectFailed => self.stack.set_visible_child_name("main"),
             AccountEvent::UntrustedCertificate(certificate) => {
@@ -2508,7 +2483,9 @@ impl Window {
     }
 
     fn sign_out_now(self: &Rc<Self>) {
-        let Some(session) = self.driver.sign_out() else { return };
+        if self.driver.sign_out().is_none() {
+            return;
+        }
         // Preferences showed the account that is gone.
         crate::preferences::close();
         while let Some(dialog) = self.window.visible_dialog() {
@@ -2520,12 +2497,7 @@ impl Window {
         if let Some((_, view)) = open {
             view.close();
         }
-        let key = session.account.key();
-        let client = session.client.clone();
-        tasks::run(async move {
-            let _ = client.revoke_app_password().await;
-            let _ = vox_linux::keyring::remove(&key).await;
-        }, |_| {});
+        // The driver revokes the app password and forgets the credential; the files kept for the account go here.
         let _ = self.store.forget_account();
         self.sidebar_pages.pop_to_tag("conversations");
         self.render_list();

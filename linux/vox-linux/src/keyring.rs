@@ -87,6 +87,25 @@ pub async fn remove(account_key: &str) -> Result<(), KeyringError> {
     keyring.delete(&attributes(account_key)).await.map_err(classify)
 }
 
+/// The keyring (or the credential file) as the core's credential store, which the account's driver keeps the
+/// credential in (`vox_core::driver`).
+pub struct Keyring;
+
+#[async_trait::async_trait]
+impl vox_core::account::CredentialStore for Keyring {
+    async fn save(&self, account_key: &str, credentials: &Credentials) -> Result<(), String> {
+        store(account_key, credentials).await.map_err(|error| error.to_string())
+    }
+
+    async fn load(&self, account_key: &str) -> Result<Option<Credentials>, String> {
+        load(account_key).await.map_err(|error| error.to_string())
+    }
+
+    async fn delete(&self, account_key: &str) -> Result<(), String> {
+        remove(account_key).await.map_err(|error| error.to_string())
+    }
+}
+
 fn store_file(path: &Path, credentials: &Credentials) -> Result<(), KeyringError> {
     use std::io::Write;
     use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};

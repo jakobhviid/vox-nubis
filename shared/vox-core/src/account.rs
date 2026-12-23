@@ -3,7 +3,7 @@
 //! The flow: [`begin_sign_in`] checks the server (installed, not in maintenance) and starts Login Flow v2; the app
 //! opens [`PendingSignIn::login_url`] in the system browser; [`PendingSignIn::wait`] polls until the person has
 //! signed in there, then checks that Talk is enabled for them and returns the account with its credential, which the
-//! app keeps in its [`KeyStore`].
+//! app keeps in its [`CredentialStore`].
 //!
 //! **A certificate the system does not trust** stops sign-in with its details
 //! ([`SignInError::untrusted_certificate`]). Once the person has checked its fingerprint and trusts it, sign-in starts
@@ -77,30 +77,37 @@ impl Account {
     }
 }
 
-/// Where credentials are kept: the keyring on Linux, the Keychain on the Mac.
-pub trait KeyStore: Send + Sync {
-    fn save(&self, account_key: &str, credentials: &Credentials) -> Result<(), String>;
-    fn load(&self, account_key: &str) -> Result<Option<Credentials>, String>;
-    fn delete(&self, account_key: &str) -> Result<(), String>;
+/// Where the account's credential is kept: a platform's own store (ARCHITECTURE.md, "Native first on the Mac"). On
+/// Linux the Secret Service through `oo7` (the Secret portal in a Flatpak), or a private file where a session has no
+/// keyring; on the Mac the data-protection Keychain, this device only. Errors are the store's own words.
+#[async_trait::async_trait]
+pub trait CredentialStore: Send + Sync {
+    /// Keeps the credential for an account, replacing one kept before.
+    async fn save(&self, account_key: &str, credentials: &Credentials) -> Result<(), String>;
+    /// The credential kept for an account, if any.
+    async fn load(&self, account_key: &str) -> Result<Option<Credentials>, String>;
+    /// Forgets it (signing out).
+    async fn delete(&self, account_key: &str) -> Result<(), String>;
 }
 
 /// Credentials in memory: for tests.
 #[derive(Default)]
-pub struct MemoryKeyStore {
+pub struct MemoryCredentials {
     entries: Mutex<HashMap<String, Credentials>>,
 }
 
-impl KeyStore for MemoryKeyStore {
-    fn save(&self, account_key: &str, credentials: &Credentials) -> Result<(), String> {
+#[async_trait::async_trait]
+impl CredentialStore for MemoryCredentials {
+    async fn save(&self, account_key: &str, credentials: &Credentials) -> Result<(), String> {
         self.entries.lock().map_err(|error| error.to_string())?.insert(account_key.to_string(), credentials.clone());
         Ok(())
     }
 
-    fn load(&self, account_key: &str) -> Result<Option<Credentials>, String> {
+    async fn load(&self, account_key: &str) -> Result<Option<Credentials>, String> {
         Ok(self.entries.lock().map_err(|error| error.to_string())?.get(account_key).cloned())
     }
 
-    fn delete(&self, account_key: &str) -> Result<(), String> {
+    async fn delete(&self, account_key: &str) -> Result<(), String> {
         self.entries.lock().map_err(|error| error.to_string())?.remove(account_key);
         Ok(())
     }
@@ -223,13 +230,13 @@ mod tests {
         assert_eq!(client.trust().trusted_for("nc.home.test"), Some("bb".repeat(32)));
     }
 
-    #[test]
-    fn the_memory_key_store_keeps_and_forgets() {
-        let store = MemoryKeyStore::default();
+    #[tokio::test]
+    async fn the_memory_store_keeps_and_forgets() {
+        let store = MemoryCredentials::default();
         let credentials = Credentials { login_name: "alice".into(), app_password: "p".into() };
-        store.save("k", &credentials).unwrap();
-        assert_eq!(store.load("k").unwrap(), Some(credentials));
-        store.delete("k").unwrap();
-        assert_eq!(store.load("k").unwrap(), None);
+        store.save("k", &credentials).await.unwrap();
+        assert!(store.load("k").await.unwrap() == Some(credentials));
+        store.delete("k").await.unwrap();
+        assert!(store.load("k").await.unwrap().is_none());
     }
 }

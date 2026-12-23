@@ -148,6 +148,18 @@ driver only runs them.
   and `vox-core`'s `driver_contract` against the lab's Nextcloud (connect, the list, the heartbeat, a mention posted
   through Client Push, opening and reading it).
 
+What only a platform can do well, the core asks for through a trait, and each app gives its own:
+
+| Trait | What it is for | Linux | Mac |
+|---|---|---|---|
+| `account::CredentialStore` | Keeps, loads and forgets the app password; the driver loads it on start, keeps it on sign-in, forgets it on sign-out | `vox_linux::keyring::Keyring`: Secret Service (oo7), a private file where there is none | Keychain |
+| `files::Paths`, `files::AccountFiles` | Where the account's files are (config, data, cache); the core keeps the account, its drafts, cached messages, call layout and outbox under them | XDG folders (`vox_linux::store`) | The app's container |
+| `pictures::PictureDecoder` | Decodes what the core cannot (HEIF) for Send Pictures Smaller | `heif::Decoder` (GdkPixbuf) | ImageIO |
+| `session::FileReferences` | An outbox file is kept as an opaque reference, opened when it is sent and released after | `PathReferences`: the path | A security-scoped bookmark |
+
+The network's reachability is an input (`AccountDriver::network_changed`), not a trait: the platform watches it and
+tells the driver.
+
 ### Chat
 
 Two layers, as everywhere in the core: `talk-api` speaks the protocol and types what Nextcloud sends; `vox-core`
@@ -1140,9 +1152,9 @@ GdkPixbuf** (`vox-nubis`, `heif.rs`), and never with a library of its own:
 - **Shown:** a HEIF picture the server has no preview of (or whose preview fails) is fetched once into the cache,
   where a drag out finds it too, and decoded off the main loop at the size it is shown (SPEC.md, "The window").
 - **Sent:** with Send Pictures Smaller on, a HEIF still picture becomes a JPEG (SPEC.md, "Attachments"). The core
-  does the scaling and encoding as for every picture (`vox_core::pictures::smaller`), and takes the decoding as a hook
-  that returns `pictures::Decoded`, pixels already turned, so `shared/` stays free of HEVC and of GTK; the Mac's
-  hook will be ImageIO.
+  does the scaling and encoding as for every picture (`vox_core::pictures::smaller`), and takes the decoding from the
+  platform's `pictures::PictureDecoder`, which returns `pictures::Decoded`, pixels already turned, so `shared/` stays
+  free of HEVC and of GTK; the Mac's decoder will be ImageIO.
 - **Whether the system decodes HEIC** is learned once per run, off the main loop as a conversation opens, by
   decoding a 64-pixel HEIC made for it (`probe.heic`). Where it cannot, a HEIC stays a file card that opens in the
   browser, and is sent as it is.

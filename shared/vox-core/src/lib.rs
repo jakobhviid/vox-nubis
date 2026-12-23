@@ -1,12 +1,13 @@
 //! Vox Nubis's portable core. No GTK, D-Bus or OS-specific code here (AGENTS.md, "Hard rules"): platform specifics
 //! come in through traits, and each platform's app is a thin layer over this.
 //!
-//! - [`account`]: signing in through the browser, and where the credential is kept ([`account::KeyStore`]).
+//! - [`account`]: signing in through the browser, and where the credential is kept ([`account::CredentialStore`]).
 //! - [`conversations`]: the conversation list, its order and incremental updates.
 //! - [`timeline`]: one conversation's messages as a pure state machine: pages, new messages, edits, reactions,
 //!   deletions and the outgoing queue merged into what the app shows.
 //! - [`session`]: drives a timeline against the server: loading, waiting for new messages, sending, attaching.
 //! - [`drafts`]: what is typed and not sent, kept through a crash ([`drafts::DraftStore`]).
+//! - [`files`]: the account's files (the account, drafts, the outbox, the cache) in the folders the platform gives.
 //! - [`links`]: finding links in a message, and their previews.
 //! - [`text`]: a message's text without its Markdown, where only plain text fits (a reply's quote).
 //! - [`participants`]: a conversation's participants in order, and what the account may do to each.
@@ -44,6 +45,7 @@ pub mod connection;
 pub mod conversations;
 pub mod driver;
 pub mod drafts;
+pub mod files;
 pub mod forward;
 pub mod links;
 pub mod notifications;

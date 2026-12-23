@@ -19,6 +19,36 @@ const ECHO_CHECK_LIMIT: u32 = 100;
 /// How long a posted file may wait for its echo before it is shown failed.
 const UNCONFIRMED_FILE_SECONDS: i64 = 120;
 
+/// Where the outbox's files are read from (SPEC.md, "Sending"): a file waits in the outbox as the platform's own
+/// reference to it (`OutgoingContent::File`'s `source`), kept through restarts, and is read when its turn comes. On
+/// Linux the reference is the file's path ([`PathReferences`]). In the Mac's sandbox a path alone is not readable after
+/// a restart, so there it is a security-scoped bookmark, which the platform resolves and holds open while the file is
+/// read.
+pub trait FileReferences: Send + Sync {
+    /// Makes a kept reference readable: the path to read it at, until [`FileReferences::release`].
+    fn open(&self, reference: &str) -> std::io::Result<std::path::PathBuf>;
+    /// Reading it is done (sent, failed, or taken back).
+    fn release(&self, _reference: &str) {}
+}
+
+/// References that are paths: Linux's.
+pub struct PathReferences;
+
+impl FileReferences for PathReferences {
+    fn open(&self, reference: &str) -> std::io::Result<std::path::PathBuf> {
+        Ok(std::path::PathBuf::from(reference))
+    }
+}
+
+/// Opens a queued file by its reference ([`SendOutcome::NeedsFile`]'s `source`), for
+/// [`ChatSession::send_file_stream`]: the file and its size. [`FileReferences::release`] it once sent.
+pub async fn open_file(files: &dyn FileReferences, source: &str) -> std::io::Result<(tokio::fs::File, u64)> {
+    let path = files.open(source)?;
+    let file = tokio::fs::File::open(path).await?;
+    let size = file.metadata().await?.len();
+    Ok((file, size))
+}
+
 pub struct ChatSession {
     client: Client,
     token: String,
