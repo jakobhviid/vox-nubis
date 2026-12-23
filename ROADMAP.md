@@ -514,6 +514,9 @@ server before the next:
    for the menu, as designed) may be the answer; → acts only with the caret at the end, and Tab is caught on the
    entry (as the mentions popover does); `docs/mac-design.md` (⌘K at about lines 170 and 446) and Linux's
    shortcuts dialog (`shortcuts.rs`, Ctrl+K) change with it.
+   Later, from the palette's own sources (the maintainer, 2026-12-23): conversations and people in the system's
+   search, GNOME Shell's search provider and Plasma's KRunner on Linux, Spotlight and App Intents on the Mac (step 13).
+   The palette's design keeps its sources usable for that.
 6. **The composer** on `NSTextView`: replies, edits, mentions as tokens, the Character Viewer, attachments, the paste
    shelf, drag and drop, Send Later, drafts and the outbox's states.
 7. **The menu bar,** every menu and key of the design, the message menu, the hover bar, Undo for what Linux undoes in
