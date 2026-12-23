@@ -235,7 +235,7 @@ From inside out:
 
 ## M3. Chat on the Mac
 
-Step 1 is built; the rest is to come. The design is `docs/mac-design.md` (second draft, December 2026, after the UX review; its two open
+Steps 1 and 2 are built; the rest is to come. The design is `docs/mac-design.md` (second draft, December 2026, after the UX review; its two open
 questions, the merged accounts and the ringtone, are to be settled before the steps they touch). The steps, in order; each is checked on the macOS test VM against the lab
 server before the next:
 
@@ -261,12 +261,38 @@ server before the next:
      deletes Vox Nubis Dev's Keychain items too (Verso's deletes the VM's whole data-protection keychain, which
      Verso's own account shares there).
    - **No app icon yet** (step 9), and the window's texts are English only until the catalogs in `po/` come.
-2. **The core made ready for a second app** (the design, "What the Mac needs from the core"): the account's running
-   logic moved from `linux/vox-nubis/src/window.rs` into `vox-core` (refreshes, the connection, Client Push, which
-   notifications alert and which calls ring, the status heartbeat, unconfirmed leaves, changes made here), Linux moved
-   onto it first; the credential store, paths, network and picture decoding as platform traits; the outbox's files as
-   platform references (security-scoped bookmarks on the Mac); the draft in the list's rows, who reacted, and a gate
-   on joining a conversation opened in passing, after measuring what a join does to the account's other devices.
+2. **Built: the core made ready for a second app** (the design, "What the Mac needs from the core"; ARCHITECTURE.md,
+   "The account's driver"): the account's running logic is `vox_core::driver::AccountDriver` (connecting and its
+   back-off, the banner, the list's refreshes on Client Push and timers, the notifications to post, withdraw and
+   dismiss, the calls that ring and the missed ones, the status heartbeat, this client's call and its unconfirmed
+   leaves, the changes made here and the read marks), with its rules in pure modules (`account_list`, `connection`,
+   `ringing`, `presence`, `notifications::posting`); Linux runs on it (`window.rs` from 3464 lines to 2851). The
+   platform traits: `account::CredentialStore`, `files::Paths` and `AccountFiles`, `pictures::PictureDecoder`,
+   `session::FileReferences` (the outbox's files as opaque references); the network as the driver's input. The draft
+   in a row (`conversations::RowPreview`), the gate on opening in passing (`conversations::Passing`), after measuring
+   what a join does to the other devices (nothing; ARCHITECTURE.md, "Opening a conversation in passing"); who reacted
+   fits as it is (`reactions::WhoReacted` and `names`, which Linux uses). Checked: the gate; the driver and the join
+   against the lab (`driver_contract`, `join_contract`); in the GNOME VM against the lab server, signed in from a
+   credential file: the list following a new conversation and messages, the unread badge, the banner, read marks
+   and Mark as Unread (held after 40 s), a reaction and taking it back, the Offline banner with the network cut and
+   the recovery, a ring from Talk's web client dismissed and answered (in the call, the peer hearing its tone), the
+   leave confirmed, a missed call's notification, and the heartbeat.
+   Still open from it:
+   - **The bridge exposes none of it yet:** the driver with its events and the credential store as uniffi records
+     and a foreign trait (async) come with step 3, shaped with the Swift side. The bridge builds and its tests pass on
+     Linux; `mac/build-rust.sh` was not run again on the Mac for this step (its dependencies gained only
+     `async-trait` and tokio's `fs`).
+   - **The open conversation's own loops stay in Linux's `conversation.rs`:** waiting for messages, the typing
+     signaling session and the session's state (looking or not). The Mac needs them with its timeline (step 5), so
+     they move into the core then, as the driver did.
+   - **Linux does not show the draft in its rows yet:** `RowPreview` is there for both apps, and Linux would need its
+     drafts kept in memory to show them without reading a file per row (SPEC.md then says so).
+   - **Linux's list needs no gate:** its arrow keys move the focus and Enter opens, so `Passing` is the Mac's alone
+     until Linux opens as the selection moves.
+   - **Two read-mark misses in the VM, not explained:** twice, right after the app started, a conversation opened by
+     clicking its row after closing a banner did not send its read marker; it did in two later runs of the same
+     steps, in one without the banner, and with the previous build. Watch for it in step 4's checks.
+
 3. **Sign-in and the account:** Login Flow v2 in the default browser, the Keychain, the certificate sheet, sign out,
    and the Open at Login sheet after the first sign-in.
 4. **The main window and the sidebar:** the split view, the toolbar (Threads, the call group, Details), the

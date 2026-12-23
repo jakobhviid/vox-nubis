@@ -797,29 +797,30 @@ or behind a trait the platforms fill:
 - **`vox-bridge`** (uniffi), exposing the session, the conversation list, the timeline and its outbox, drafts,
   participants, the people search, shared items, polls, threads, pins, breakout rooms, statuses, notifications and the
   call, with async calls and callbacks (foreign traits) for what the platform answers.
-- **The account's running logic moved out of `linux/vox-nubis/src/window.rs` into `vox-core`,** before the Mac starts:
-  the refresh loop and its timers, the connection's state and back-off, following Client Push, which notifications to
-  show, withdraw and dismiss, which calls ring and when they become missed (`notify_calls`), the status heartbeat (fed
-  the person's activity by the platform), the leaves not yet confirmed (`reconcile_leaves`), and the changes made here
-  that a later list must not undo (`hold_change`, `keep_changes_made_here`, `keep_read_marks`). These are some 2,000
-  of `window.rs`'s 3,400 lines of behaviour, not GTK; written again in Swift they would drift from Linux's.
-- **A credential store trait** (Linux's Secret Service, the Mac's data-protection Keychain, `ThisDeviceOnly`, as
-  Verso's `AccountVault`), and **the account's paths** given by the platform (the app's container).
-- **Files kept as platform references:** the outbox keeps a picked file to read "when its turn comes" (SPEC.md,
-  "Sending"), and survives restarts. In the sandbox a path alone is not readable after a restart; the outbox must keep
-  an opaque reference the platform gives (a security-scoped bookmark on the Mac, the path on Linux) and ask the
-  platform to open it.
-- **Picture decoding through the platform** (`pictures::Decoded`, as Linux's HEIF path): ImageIO on the Mac, for HEIC
-  and for scaling pictures down before sending.
-- **Network reachability from the platform** (`NWPathMonitor` on the Mac, GIO's monitor on Linux) into the core's
-  network-changed input.
+- **The account's running logic in `vox-core`** (built: `vox_core::driver::AccountDriver`, ARCHITECTURE.md, "The
+  account's driver"): the refreshes and their timers, the connection's state and back-off, following Client Push,
+  which notifications to show, withdraw and dismiss, which calls ring and when they become missed, the status
+  heartbeat (fed the person's activity by the platform), the leaves not yet confirmed, and the changes made here that
+  a later list must not undo. Linux runs on it, so Swift does not write it again.
+- **A credential store trait** (built: `account::CredentialStore`; Linux's Secret Service, the Mac's data-protection
+  Keychain, `ThisDeviceOnly`, as Verso's `AccountVault`), and **the account's paths** given by the platform (built:
+  `files::Paths`, the app's container on the Mac).
+- **Files kept as platform references** (built: `session::FileReferences`): the outbox keeps a picked file to read
+  "when its turn comes" (SPEC.md, "Sending"), and survives restarts. In the sandbox a path alone is not readable after
+  a restart; the outbox keeps an opaque reference the platform gives (a security-scoped bookmark on the Mac, the path
+  on Linux) and asks the platform to open it.
+- **Picture decoding through the platform** (built: `pictures::PictureDecoder`): ImageIO on the Mac, for HEIC and for
+  scaling pictures down before sending.
+- **Network reachability from the platform** (`NWPathMonitor` on the Mac, GIO's monitor on Linux) into the driver's
+  `network_changed`.
 - **The sounds rule with a Focus input** (`vox_core::sounds`): "Unless Do Not Disturb" counts the Mac's Focus too,
   for the ring; a message's sound is left to the notification.
 - **Who reacted** (Talk's reactions endpoint, per message and emoji), asked on demand for the chip's tooltip and
-  VoiceOver label; Linux can use it too.
-- **The sidebar's draft** in the conversation list's row model, so both apps show "Draft:" the same way.
-- **A gate on joining** for a conversation opened in passing (the 300 ms rest), and what a join does to the account's
-  other devices, measured; Linux's arrow keys can use the same rule.
+  VoiceOver label: `vox_core::reactions`, which Linux uses.
+- **The sidebar's draft** in the conversation list's row model (built: `conversations::RowPreview`), so both apps show
+  "Draft:" the same way.
+- **A gate on joining** for a conversation opened in passing (built: `conversations::Passing`, the 300 ms rest); a join
+  touches nothing on the account's other devices (measured, ARCHITECTURE.md, "Opening a conversation in passing").
 - **The call's own events for the Teams basics** (both apps, ROADMAP.md, M4): speech heard while muted, the order of
   raised hands, the pre-join state (devices, muted, camera) carried into the join.
 - **Search tokens** ("From:", "In:") passed to the server's message search where it filters.
