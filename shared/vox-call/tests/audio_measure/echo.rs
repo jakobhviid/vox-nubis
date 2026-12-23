@@ -10,8 +10,8 @@ use crate::{aligned, candidates, fixtures, lag, metrics, run};
 use vox_call::audio::{FRAME, SAMPLE_RATE};
 
 /// The far end's level as played, and the person's at the microphone.
-const FAR_DBFS: f64 = -26.0;
-const NEAR_DBFS: f64 = -26.0;
+pub const FAR_DBFS: f64 = -26.0;
+pub const NEAR_DBFS: f64 = -26.0;
 /// The microphone's own noise.
 const NOISE_DBFS: f64 = -65.0;
 /// The far end alone until here, then the person speaks over it.
@@ -38,7 +38,7 @@ const PATHS: [EchoPath; 6] = [
 ];
 
 /// A room's impulse response: the direct path after 0.5 ms, then a decaying tail from 2 ms.
-fn room(rt60: f64, seed: u64) -> Vec<f32> {
+pub fn room(rt60: f64, seed: u64) -> Vec<f32> {
     let rate = SAMPLE_RATE as f64;
     let length = (rt60 * rate) as usize;
     let mut random = Random::new(seed);

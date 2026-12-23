@@ -461,10 +461,13 @@ Still open:
 - **A real room:** the echo canceller was measured on a simulated echo path only. A check with real speakers and a
   real microphone (a laptop's own, loud, with someone speaking over the far end) is left for the maintainer: the lab
   has neither.
-- **Through PipeWire:** the far end reaches the canceller when the call hands a frame to the speakers, and the delay
-  from there to the microphone is GStreamer's and PipeWire's buffers. The canceller found its delay at 40 and 150 ms
-  in the simulation; a PipeWire loopback (a virtual speaker feeding a virtual microphone, with a delay and a filter)
-  in the GNOME VM would check the app's own timing.
+- **The echo's delay steps through PipeWire:** in the GNOME VM's check (`lab/gnome-vm/exp/echo-check.sh`), in three
+  runs of nine the delay from the frame handed to the speakers to its echo at the microphone stepped by 40 ms a few
+  seconds in (180 to 140 ms, say), and the echo came through (ERLE about 5 dB) for three to four seconds until AEC3
+  found the new delay. A wider `alignment-threshold` on the speakers' `pulsesink` did not stop it. To find: whether
+  the speakers' side (`vox_linux::media::Speaker` stamps its frames from zero, paced by the microphone) or the
+  microphone's (`pulsesrc`, and the frames dropped when nobody reads fast enough) loses or gains the 40 ms, and keep
+  the two in step.
 - **Double talk:** speaking over a loud echo, the canceller lowers the person's voice by about 8 dB, and by about
   5 dB with headphones, where there is nothing to cancel. Worth trying: AEC3's own configuration
   (`webrtc-audio-processing`'s `experimental-aec3-config`), or the canceller off while the output is headphones.

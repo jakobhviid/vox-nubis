@@ -79,6 +79,21 @@ cargo test -p vox-call --release --features apm --test audio_measure -- --ignore
 
 Without `--features apm` only RNNoise and no processing are measured.
 
+The echo canceller through PipeWire, in the GNOME VM: the example `echo-check` plays a far end to virtual speakers
+and records a virtual microphone as a call does, the person's voice joins after ten seconds, and the measurement
+scores what it recorded.
+
+```sh
+cargo build --release -p vox-linux --features vox-call/apm --example echo-check
+cargo test -p vox-call --release --features apm --test audio_measure pipewire_inputs -- --ignored   # /tmp/vox-echo-check
+# copy echo-check and /tmp/vox-echo-check/* into the VM's /tmp/vox-echo-check (tester's), then:
+lab/gnome-vm/run-in-session.sh /opt/exp/echo-check.sh /tmp/vox-echo-check
+# copy heard.f32 and sent.f32 back to /tmp/vox-echo-check, then:
+cargo test -p vox-call --release --features apm --test audio_measure pipewire_recording -- --ignored --nocapture
+```
+
+The VM needs `webrtc-audio-processing` (`dnf install`) for the example built with `apm`.
+
 ## The version
 
 `ci/version.sh` prints the version the tree would have, from the tags; until the first tag it stops and says there

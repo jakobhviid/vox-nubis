@@ -13,6 +13,7 @@ mod dsp;
 mod echo;
 mod fixtures;
 mod metrics;
+mod pipewire;
 
 use dsp::db;
 use std::time::{Duration, Instant};
@@ -225,6 +226,20 @@ fn gain_control() {
 #[ignore = "needs the fetched recordings (tests/fixtures/fetch.sh); run with --release"]
 fn echo_cancellation() {
     echo::measure();
+}
+
+/// The inputs for the check through PipeWire (`lab/gnome-vm/exp/echo-check.sh`).
+#[test]
+#[ignore = "needs the fetched recordings (tests/fixtures/fetch.sh)"]
+fn pipewire_inputs() {
+    pipewire::write_inputs();
+}
+
+/// The score of what the check through PipeWire recorded.
+#[test]
+#[ignore = "needs a recording from lab/gnome-vm/exp/echo-check.sh; run with --release"]
+fn pipewire_recording() {
+    pipewire::score();
 }
 
 #[test]

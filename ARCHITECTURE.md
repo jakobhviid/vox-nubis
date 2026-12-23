@@ -660,7 +660,13 @@ in what is sent:
 | Loud, distorting speakers | 38 / 61 dB | 0.81 / 0.64 | -9 dB |
 | Headphones (no echo) | - | 1.00 / 0.98 | -5 dB |
 
-RNNoise alone takes none of an echo out (it is speech), nor does any chain without the echo canceller. What follows:
+RNNoise alone takes none of an echo out (it is speech), nor does any chain without the echo canceller. Through
+PipeWire, in the GNOME VM, with `vox-linux`'s own speakers and microphone (virtual, joined by a filter chain with the
+same office, a gain and a 40 ms delay: `lab/gnome-vm/exp/echo-check.sh`), the canceller does as simulated while the
+delay holds: about 180 ms from the frame handed to the speakers to its echo, ERLE 40 to 51 dB with the far end
+alone, and speaking over it, STOI 0.67 (0.85 as heard) with the voice 8 dB quieter. In some runs the delay steps by
+40 ms a few seconds in, and the echo comes through for three to four seconds until AEC3 finds it again (ROADMAP.md,
+M5). What follows:
 - **RNNoise suppresses noise best,** on every noise and SNR: the pauses 22 dB quieter and the voice more
   intelligible than with no processing (STOI +0.03 at 0 dB). The module's noise suppression takes 5 to 11 dB, and at
   its high and very high levels the voice is less intelligible than with none. So the module's noise suppression is
@@ -1566,7 +1572,7 @@ adapted: `ci/release.sh`, whose procedure is the `release` skill.
 | Unit | Address parsing, the API's models against what Nextcloud sends, the core's state machines, the certificate verifier (with certificates made by `rcgen`, and TLS servers in the test: `-p talk-api --test certificates`) | `cargo test` |
 | Contract | `talk-api` and `vox-core`'s session against a real Nextcloud with Talk, run on demand and before milestones (`cargo test -p talk-api --test contract` and `-p vox-core --test session_contract`, with `--ignored` and the lab's `.env.local`; the `lab-nextcloud-server` skill); Client Push likewise (`-p talk-api --test push_contract`, `-p vox-core --test updates_contract`); what a join does to the account's other devices (`-p talk-api --test join_contract`); the account's driver (`-p vox-core --test driver_contract`); a self-signed certificate in front of it, through a TLS proxy the test runs (`-p vox-core --test certificates_contract`) | Erebus `lab/nextcloud-server` |
 | Calls | Two Vox Nubis clients in one call through the lab's Talk, audio and video both ways, typing and reactions (`cargo test -p vox-call --test call_contract -- --ignored`); Vox Nubis with Talk's own web client in a browser, over the internal signaling and the HPB, and through TURN alone (`lab/nextcloud-server/call-interop.sh [--hpb] [--relay] [--video]`) | Erebus |
-| Audio processing | Each noise suppressor and the echo canceller over recorded speech and noise and a simulated echo, scored against the clean voice ("Audio"; `cargo test -p vox-call --release --features apm --test audio_measure -- --ignored`, after `tests/fixtures/fetch.sh`) | Any machine |
+| Audio processing | Each noise suppressor and the echo canceller over recorded speech and noise and a simulated echo, scored against the clean voice ("Audio"; `cargo test -p vox-call --release --features apm --test audio_measure -- --ignored`, after `tests/fixtures/fetch.sh`); the echo canceller through PipeWire with virtual speakers and microphone (`lab/gnome-vm/exp/echo-check.sh`) | Any machine; `lab/gnome-vm` |
 | Desktop | The window, notifications, the keyring, PipeWire audio in a real session, screenshots | `lab/gnome-vm` |
 | The Mac | The bridge's tests (`cargo test -p vox-bridge`, on Linux too); the app built and its offline checks (`mac/check.py`); the app run on the macOS test VM (the `mac-dev` and `mac-test-vm` skills) | CI's `macos` job, the maintainer's Mac, the test VM |
 
