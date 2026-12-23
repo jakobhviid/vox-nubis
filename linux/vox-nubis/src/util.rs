@@ -129,13 +129,79 @@ fn says_one_for_thirteen(text: &str) -> bool {
     !text.contains("13")
 }
 
+/// Whether the C library writes times in the locale the environment names (`LC_ALL`, `LC_TIME` or `LANG`): false where
+/// that locale's data is missing, as in a Flatpak whose runtime lacks the language, and times would come out in C's
+/// 24-hour format whatever the region.
+fn time_locale_in_effect() -> bool {
+    // SAFETY: setlocale with a null locale only reads the current one; GTK set it as it started.
+    let current = unsafe { libc::setlocale(libc::LC_TIME, std::ptr::null()) };
+    let current = if current.is_null() { String::new() } else { unsafe { std::ffi::CStr::from_ptr(current) }.to_string_lossy().into_owned() };
+    let named = ["LC_ALL", "LC_TIME", "LANG"].iter().find_map(|name| std::env::var(name).ok().filter(|value| !value.is_empty())).unwrap_or_default();
+    let plain = |locale: &str| locale.is_empty() || locale == "C" || locale == "POSIX" || locale.starts_with("C.");
+    plain(&named) || !plain(&current)
+}
+
+/// Plasma's layout file, where each of its widgets keeps its settings (`plasmashell` writes it).
+fn plasma_layout_file() -> std::path::PathBuf {
+    glib::user_config_dir().join("plasma-org.kde.plasma.desktop-appletsrc")
+}
+
+/// The 12 or 24-hour choice of Plasma's digital clocks, from the layout file's text: each clock's `use24hFormat`
+/// (Appearance, "Use 24-hour clock"), 0 for 12 hours, 2 for 24, 1 (its default) to follow the region. Some when the
+/// clocks that choose agree (true for 12 hours); None when none chooses, or they differ.
+fn plasma_clock_choice(layout: &str) -> Option<bool> {
+    const CLOCK: &str = "org.kde.plasma.digitalclock";
+    let mut clocks = Vec::new();
+    let mut choices = Vec::new();
+    let mut group = String::new();
+    for line in layout.lines().map(str::trim) {
+        if line.starts_with('[') && line.ends_with(']') {
+            group = line.to_owned();
+            continue;
+        }
+        let Some((key, value)) = line.split_once('=') else { continue };
+        // A key may carry a KConfig mark, `use24hFormat[$i]`.
+        let key = key.split('[').next().unwrap_or_default().trim();
+        if key == "plugin" && value.trim() == CLOCK {
+            clocks.push(group.clone());
+        } else if key == "use24hFormat" {
+            choices.push((group.clone(), value.trim().to_owned()));
+        }
+    }
+    let mut chosen = None;
+    for (group, value) in choices {
+        let Some(clock) = group.strip_suffix("[Configuration][Appearance]") else { continue };
+        if !clocks.iter().any(|known| known == clock) {
+            continue;
+        }
+        let twelve = match value.as_str() {
+            "0" => true,
+            "2" => false,
+            _ => continue,
+        };
+        if chosen.is_some_and(|earlier| earlier != twelve) {
+            return None;
+        }
+        chosen = Some(twelve);
+    }
+    chosen
+}
+
+/// Whether times are 12-hour on Plasma: as its clock in the panel shows them, which follows the region unless the
+/// clock's own settings choose (`plasma_clock_choice`).
+fn plasma_twelve_hour() -> bool {
+    std::fs::read_to_string(plasma_layout_file()).ok().and_then(|layout| plasma_clock_choice(&layout)).unwrap_or_else(locale_twelve_hour)
+}
+
 /// Follows the desktop's clock format (12 or 24 hours) for every time the app shows, calling `changed` when it
-/// changes so what shows times draws them again. In a Flatpak the setting is read through the Settings portal, as
-/// the sandbox's own GSettings are the app's, not the desktop's. Outside one: on KDE Plasma, the time locale's
-/// (`locale_twelve_hour`, as Plasma's clock follows it; a new login takes a change), as Plasma sets no `clock-format`
-/// and GSettings' default for it is 12-hour only where gsettings-desktop-schemas translates it so (American English,
-/// not Canadian or Indian); elsewhere GNOME's `clock-format`, from GSettings, where the portal may not run. GTK and
-/// libadwaita do not expose it. Without either, times stay 24-hour.
+/// changes so what shows times draws them again. On KDE Plasma, as its clock in the panel shows times
+/// (`plasma_twelve_hour`): the clock's own choice where it makes one, followed as Plasma saves it, else the time
+/// locale's (`locale_twelve_hour`; a new login takes a change of region). Plasma sets no `clock-format`, and
+/// GSettings' default for it is 12-hour only where gsettings-desktop-schemas translates it so (American English, not
+/// Canadian or Indian). A Flatpak cannot read the clock's file, so it follows the region alone there, and the portal
+/// where the sandbox lacks the region's locale. Elsewhere, in a Flatpak, the setting is read through the Settings
+/// portal, as the sandbox's own GSettings are the app's, not the desktop's; outside one, GNOME's `clock-format` from
+/// GSettings, where the portal may not run. GTK and libadwaita do not expose it. Without either, times stay 24-hour.
 pub fn follow_clock_format(changed: impl Fn() + 'static) {
     use gtk::gio;
     use gtk::prelude::*;
@@ -146,8 +212,16 @@ pub fn follow_clock_format(changed: impl Fn() + 'static) {
             changed();
         }
     };
-    if on_plasma() && !vox_linux::autostart::sandboxed() {
-        take(if locale_twelve_hour() { "12h" } else { "24h" });
+    if on_plasma() && (!vox_linux::autostart::sandboxed() || time_locale_in_effect()) {
+        let format = || if plasma_twelve_hour() { "12h" } else { "24h" };
+        take(format());
+        let Ok(monitor) = gio::File::for_path(plasma_layout_file()).monitor_file(gio::FileMonitorFlags::WATCH_MOVES, gio::Cancellable::NONE) else { return };
+        monitor.connect_changed(move |_, _, _, event| {
+            if matches!(event, gio::FileMonitorEvent::ChangesDoneHint | gio::FileMonitorEvent::Created | gio::FileMonitorEvent::MovedIn | gio::FileMonitorEvent::Renamed) {
+                take(format());
+            }
+        });
+        CLOCK_SOURCE.with(|source| *source.borrow_mut() = Some(monitor.upcast()));
         return;
     }
     if vox_linux::autostart::sandboxed() {
@@ -362,6 +436,26 @@ mod tests {
         assert!(!says_one_for_thirteen("kl. 13.00 +0000"));
         assert!(says_one_for_thirteen("01:00:00 PM"));
         assert!(says_one_for_thirteen("01:00:00 अपराह्न UTC"));
+    }
+
+    #[test]
+    fn plasmas_clocks_choice_is_read_from_its_layout() {
+        let layout = |choice: &str| {
+            format!(
+                "[Containments][2][Applets][23]\nimmutability=1\nplugin=org.kde.plasma.digitalclock\n\n\
+                 [Containments][2][Applets][23][Configuration][Appearance]\n{choice}\n\n\
+                 [Containments][2][Applets][5]\nplugin=org.kde.plasma.systemtray\n\n\
+                 [Containments][2][Applets][5][Configuration][Appearance]\nuse24hFormat=0\n"
+            )
+        };
+        assert_eq!(plasma_clock_choice(&layout("use24hFormat=2")), Some(false), "24 hours");
+        assert_eq!(plasma_clock_choice(&layout("use24hFormat=0")), Some(true), "12 hours");
+        assert_eq!(plasma_clock_choice(&layout("use24hFormat[$i]=2")), Some(false), "a locked choice");
+        assert_eq!(plasma_clock_choice(&layout("use24hFormat=1")), None, "the region's");
+        assert_eq!(plasma_clock_choice(&layout("showDate=false")), None, "no choice, the region's");
+        let two = format!("{}\n[Containments][9][Applets][40]\nplugin=org.kde.plasma.digitalclock\n[Containments][9][Applets][40][Configuration][Appearance]\nuse24hFormat=0\n", layout("use24hFormat=2"));
+        assert_eq!(plasma_clock_choice(&two), None, "two clocks that differ");
+        assert_eq!(plasma_clock_choice(""), None);
     }
 
     #[test]
