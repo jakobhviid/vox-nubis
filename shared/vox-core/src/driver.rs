@@ -610,6 +610,113 @@ impl AccountDriver {
         self.state().list.timeline_newest(token, newest)
     }
 
+    // The row's actions (the row menu, swipes, the Conversation menu), as Linux's window does them: each shows its
+    // result in the list at once, held against lists asked for before it (`AccountList::hold_change`), from the
+    // server's answer where it gives the conversation. A refusal fetches the whole list again, which puts the row
+    // back. The platform renders the list again once each returns, and says why where one failed.
+
+    fn client(&self, what: &'static str) -> talk_api::Result<Client> {
+        self.state().session.as_ref().map(|session| session.client.clone()).ok_or(talk_api::Error::SignedOut { what })
+    }
+
+    /// Favourite or not: the row moves at once, and back if the server refuses (its answer has no conversation).
+    pub async fn set_favorite(&self, token: &str, favorite: bool) -> talk_api::Result<()> {
+        let client = self.client("a favourite")?;
+        let before = self.conversation(token);
+        if let Some(mut conversation) = before.clone() {
+            conversation.is_favorite = favorite;
+            self.hold_change(conversation);
+        }
+        let result = client.set_favorite(token, favorite).await;
+        if result.is_err() {
+            // Back where it was until the whole list says otherwise.
+            if let Some(before) = before {
+                self.hold_change(before);
+            }
+            self.refresh_fully();
+        }
+        result
+    }
+
+    /// Archives a conversation or brings it back: the server's answer goes into the list. Archiving only tidies the
+    /// list; the notifications stay as set.
+    pub async fn set_archived(&self, token: &str, archived: bool) -> talk_api::Result<()> {
+        let client = self.client("archiving")?;
+        let conversation = client.set_archived(token, archived).await?;
+        self.hold_change(conversation);
+        Ok(())
+    }
+
+    /// Mark as Read: the row reads at once up to the last message, its notifications go (dismissed on the server,
+    /// [`AccountDriver::read`]); the server's answer then has the last word. The notifications to take off the
+    /// desktop are in the answer.
+    pub async fn mark_read(&self, token: &str) -> talk_api::Result<Read> {
+        let client = self.client("marking read")?;
+        let Some(last) = self.conversation(token).and_then(|conversation| conversation.last_message.map(|message| message.id)) else {
+            return Ok(Read::default());
+        };
+        let read = self.read(token, ReadMark { marker: last, left: 0, newest: last });
+        // Held like a change answered, as the read marks hold only the open conversation's.
+        if let Some(conversation) = self.conversation(token) {
+            self.hold_change(conversation);
+        }
+        match client.mark_read(token, last).await {
+            Ok(Some(conversation)) => self.hold_change(conversation),
+            Ok(None) => {}
+            Err(error) => {
+                self.refresh_fully();
+                return Err(error);
+            }
+        }
+        Ok(read)
+    }
+
+    /// Mark as Unread: the count is the server's answer; without the conversation in it (servers without
+    /// `federation-v1`), the whole list again.
+    pub async fn mark_unread(&self, token: &str) -> talk_api::Result<()> {
+        let client = self.client("marking unread")?;
+        self.forget_read_mark(token);
+        match client.mark_unread(token).await? {
+            Some(conversation) => self.hold_change(conversation),
+            None => self.refresh_fully(),
+        }
+        Ok(())
+    }
+
+    /// The conversation's notifications: All Messages, Mentions Only or Off; the server's answer goes into the list.
+    pub async fn set_notification_level(&self, token: &str, level: talk_api::conversations::NotificationLevel) -> talk_api::Result<()> {
+        let client = self.client("the notifications")?;
+        let conversation = client.set_notification_level(token, level).await?;
+        self.hold_change(conversation);
+        Ok(())
+    }
+
+    /// Leaves a conversation for good: out of the list at once, and kept out of lists asked for before; the whole
+    /// list follows either way.
+    pub async fn leave(&self, token: &str) -> talk_api::Result<()> {
+        let client = self.client("leaving")?;
+        let result = client.remove_self(token).await;
+        if result.is_ok() {
+            self.gone(token);
+        }
+        self.refresh_fully();
+        result
+    }
+
+    /// Starts a one-to-one with a user, or finds the one there is (Talk answers the existing one): into the list,
+    /// held against lists asked for before it.
+    pub async fn one_to_one(&self, user_id: &str) -> talk_api::Result<Conversation> {
+        let client = self.client("starting a conversation")?;
+        let new = talk_api::conversations::NewConversation {
+            room_type: talk_api::conversations::ConversationType::OneToOne,
+            invite: Some(user_id.to_string()),
+            room_name: None,
+        };
+        let conversation = client.create_conversation(&new).await?;
+        self.hold_change(conversation.clone());
+        Ok(conversation)
+    }
+
     // Notifications.
 
     /// The window came into use or went out of it: notifications about the conversation open in a window in use do

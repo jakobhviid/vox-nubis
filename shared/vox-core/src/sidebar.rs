@@ -1,0 +1,171 @@
+//! The sidebar's conversation list in its sections, as the Mac shows it (docs/mac-design.md, "The sidebar"), on the
+//! rules Linux's list follows (`vox-nubis`'s `render_list`): breakout rooms are reached from their main conversation
+//! and not listed; a search filters by name and finds archived conversations too, after the rest; favourites come
+//! first in every order ([`ConversationList::ordered_by`]); the Archived badge counts what needs the person
+//! ([`archived_badge`]). Go to Conversation (⌘K) ranks its matches here ([`quick_switch`]), and rows that hold still
+//! under the pointer keep their places here ([`held_order`]).
+
+use crate::conversations::{archived_badge, ConversationList, SortOrder};
+use talk_api::conversations::Conversation;
+
+/// How long rows hold still after the pointer moved over the list, so a click aimed at one row never opens another:
+/// a list that changes meanwhile keeps the rows shown in their places until the pointer rests or leaves.
+pub const POINTER_REST: std::time::Duration = std::time::Duration::from_secs(4);
+
+/// The list in the sidebar's sections, each in the chosen order.
+#[derive(Debug, Default)]
+pub struct Sections<'a> {
+    /// Talk's favourites, the same on every device.
+    pub favorites: Vec<&'a Conversation>,
+    /// The rest not archived; while searching, the archived matches after them.
+    pub conversations: Vec<&'a Conversation>,
+    /// The archived conversations, folded at the foot; empty while searching (they are among the conversations).
+    pub archived: Vec<&'a Conversation>,
+    /// The Archived header's badge ([`archived_badge`]): what in them needs the person, or with `count_all` every
+    /// unread one.
+    pub archived_badge: usize,
+    /// Whether something archived needs the person (a mention, a one-to-one's message, a call): the badge in the
+    /// accent colour.
+    pub archived_attention: bool,
+}
+
+/// Whether a conversation has a row of its own: breakout rooms are reached from their main conversation, as in
+/// Talk's web client.
+pub fn listed(conversation: &Conversation) -> bool {
+    conversation.breakout_parent().is_none()
+}
+
+/// Whether a conversation's name matches what is typed in the search field: the words, in any case, anywhere in it.
+pub fn matches(conversation: &Conversation, filter: &str) -> bool {
+    let filter = filter.trim().to_lowercase();
+    filter.is_empty() || conversation.display_name.to_lowercase().contains(&filter)
+}
+
+/// The list in its sections, in `order` (`manual`: the person's own order, by token, for [`SortOrder::Manual`]),
+/// filtered by `filter` (empty: no search). `count_all`: the Archived badge counts every unread one.
+pub fn sections<'a>(list: &'a ConversationList, order: SortOrder, manual: &[String], filter: &str, count_all: bool) -> Sections<'a> {
+    let archived: Vec<&Conversation> = list.archived().into_iter().filter(|conversation| listed(conversation)).collect();
+    let badge = archived_badge(archived.iter().copied(), count_all);
+    let attention = archived_badge(archived.iter().copied(), false) > 0;
+    let shown = |conversation: &&Conversation| listed(conversation) && matches(conversation, filter);
+    let (favorites, mut conversations): (Vec<&Conversation>, Vec<&Conversation>) =
+        list.ordered_by(order, manual).into_iter().filter(shown).partition(|conversation| conversation.is_favorite);
+    let searching = !filter.trim().is_empty();
+    let archived = if searching {
+        conversations.extend(archived.iter().copied().filter(shown));
+        Vec::new()
+    } else {
+        archived
+    };
+    Sections { favorites, conversations, archived, archived_badge: badge, archived_attention: attention }
+}
+
+/// Go to Conversation's matches for what is typed, at most `limit`: names that match ([`matches`]), archived ones too,
+/// unread first, then the most recent; with nothing typed, the most recent. A name that starts with the term goes
+/// before one that only contains it.
+pub fn quick_switch<'a>(list: &'a ConversationList, term: &str, limit: usize) -> Vec<&'a Conversation> {
+    let term = term.trim().to_lowercase();
+    let mut found: Vec<&Conversation> = list.all().filter(|conversation| listed(conversation) && matches(conversation, &term)).collect();
+    let starts = |conversation: &Conversation| {
+        let name = conversation.display_name.to_lowercase();
+        !term.is_empty() && (name.starts_with(&term) || name.split_whitespace().any(|word| word.starts_with(&term)))
+    };
+    found.sort_by(|left, right| {
+        starts(right)
+            .cmp(&starts(left))
+            .then((right.unread_messages > 0).cmp(&(left.unread_messages > 0)))
+            .then(right.last_activity.cmp(&left.last_activity))
+            .then_with(|| left.display_name.to_lowercase().cmp(&right.display_name.to_lowercase()))
+    });
+    found.truncate(limit);
+    found
+}
+
+/// The order to show while the pointer is over the list ([`POINTER_REST`]): the rows `shown` keep their places, those
+/// gone leave, and new ones come in below them, so nothing under the pointer moves. `wanted` is the order the list
+/// would have; it takes over once the pointer rests.
+pub fn held_order(shown: &[String], wanted: &[String]) -> Vec<String> {
+    let mut order: Vec<String> = shown.iter().filter(|token| wanted.contains(token)).cloned().collect();
+    order.extend(wanted.iter().filter(|token| !shown.contains(token)).cloned());
+    order
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use talk_api::conversations::ConversationList as Fetched;
+
+    fn conversation(token: &str, name: &str, activity: i64, favorite: bool, archived: bool, unread: u32) -> Conversation {
+        serde_json::from_value(serde_json::json!({
+            "id": 1, "token": token, "type": 2, "displayName": name, "participantType": 3, "lastActivity": activity,
+            "isFavorite": favorite, "isArchived": archived, "unreadMessages": unread
+        }))
+        .unwrap()
+    }
+
+    fn list(conversations: Vec<Conversation>) -> ConversationList {
+        let mut list = ConversationList::default();
+        list.apply(Fetched { conversations, talk_hash: None, modified_before: Some(1) }, None, 0);
+        list
+    }
+
+    fn tokens(conversations: &[&Conversation]) -> Vec<String> {
+        conversations.iter().map(|conversation| conversation.token.clone()).collect()
+    }
+
+    #[test]
+    fn the_sections_split_favourites_and_fold_the_archive() {
+        let mut room = conversation("room", "Room 1", 9, false, false, 0);
+        room.object_type = "room".into();
+        room.object_id = "design".into();
+        let mut mention = conversation("old", "Old project", 1, false, true, 2);
+        mention.unread_mention = true;
+        let all = list(vec![
+            conversation("design", "Design review", 5, true, false, 1),
+            conversation("lunch", "Lunch", 7, false, false, 0),
+            conversation("release", "Release planning", 8, false, false, 3),
+            mention,
+            conversation("quiet", "Quiet archive", 2, false, true, 4),
+            room,
+        ]);
+        let shown = sections(&all, SortOrder::LatestActivity, &[], "", false);
+        assert_eq!(tokens(&shown.favorites), ["design"]);
+        assert_eq!(tokens(&shown.conversations), ["release", "lunch"], "the breakout room is not listed");
+        assert_eq!(tokens(&shown.archived), ["quiet", "old"]);
+        assert_eq!((shown.archived_badge, shown.archived_attention), (1, true));
+        assert_eq!(sections(&all, SortOrder::LatestActivity, &[], "", true).archived_badge, 2);
+    }
+
+    #[test]
+    fn a_search_filters_by_name_and_finds_the_archive_after_the_rest() {
+        let all = list(vec![
+            conversation("design", "Design review", 5, true, false, 1),
+            conversation("review", "Code Review", 7, false, false, 0),
+            conversation("old", "Old review", 9, false, true, 0),
+            conversation("lunch", "Lunch", 8, false, false, 0),
+        ]);
+        let shown = sections(&all, SortOrder::LatestActivity, &[], " REVIEW", false);
+        assert_eq!(tokens(&shown.favorites), ["design"]);
+        assert_eq!(tokens(&shown.conversations), ["review", "old"]);
+        assert!(shown.archived.is_empty());
+    }
+
+    #[test]
+    fn go_to_conversation_puts_names_that_start_with_the_term_then_unread_then_recent_first() {
+        let all = list(vec![
+            conversation("a", "Weekly sync", 9, false, false, 0),
+            conversation("b", "Sync notes", 1, false, false, 0),
+            conversation("c", "Async ideas", 5, false, true, 2),
+            conversation("d", "Lunch", 10, false, false, 0),
+        ]);
+        assert_eq!(tokens(&quick_switch(&all, "sync", 10)), ["a", "b", "c"]);
+        assert_eq!(tokens(&quick_switch(&all, "", 2)), ["c", "d"], "nothing typed: unread, then recent");
+    }
+
+    #[test]
+    fn rows_under_the_pointer_keep_their_places() {
+        let shown: Vec<String> = ["a", "b", "c"].map(String::from).to_vec();
+        let wanted: Vec<String> = ["new", "c", "a"].map(String::from).to_vec();
+        assert_eq!(held_order(&shown, &wanted), ["a", "c", "new"]);
+    }
+}

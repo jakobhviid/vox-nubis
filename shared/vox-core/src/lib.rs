@@ -29,6 +29,8 @@
 //! - [`updates`]: when to fetch the conversation list and the notifications: on Client Push's events, or on a timer.
 //! - [`driver`]: the account while it runs, on all of the above: what every platform's app renders from.
 //! - [`account_list`]: the list as this client keeps it, with what was done here and not yet in a list.
+//! - [`sidebar`]: the list in the sidebar's sections, the search by name, Go to Conversation's matches, and rows that
+//!   hold still under the pointer.
 //! - [`connection`]: the connection's banner, and connecting again after a failed start.
 //! - [`ringing`]: which calls ring, and how a ring ends.
 //! - [`presence`]: the status heartbeat.
@@ -60,6 +62,7 @@ pub mod presence;
 pub mod product;
 pub mod reactions;
 pub mod ringing;
+pub mod sidebar;
 pub mod session;
 pub mod shared_items;
 pub mod sounds;
