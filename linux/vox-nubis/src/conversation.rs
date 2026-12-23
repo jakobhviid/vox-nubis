@@ -329,8 +329,8 @@ pub struct ConversationView {
     /// and the newest message that changed who is in it, to fetch again after the next one.
     participants: RefCell<Option<(String, std::time::Instant)>>,
     membership_seen: std::cell::Cell<i64>,
-    /// The newest system message seen that changed the conversation's settings (read-only, its name, the lobby): a
-    /// newer one fetches the conversation at once, rather than wait for the list (`follow_settings`).
+    /// The newest system message seen that changed the conversation's settings (read-only, its name, the lobby) or its
+    /// call: a newer one fetches the conversation at once, rather than wait for the list (`follow_settings`).
     settings_seen: std::cell::Cell<i64>,
     /// The server said the conversation is gone (`gone`), once.
     gone: std::cell::Cell<bool>,
@@ -2698,12 +2698,13 @@ impl ConversationView {
         read_only.set_visible(!can_chat);
     }
 
-    /// A system message that changed the conversation's settings (made read-only, renamed, the lobby) came into the
-    /// timeline: the conversation is fetched at once, and its header, composer, details and row follow it. The list
-    /// would bring it only with its next refresh, as Client Push says nothing of such changes.
+    /// A system message that changed the conversation's settings (made read-only, renamed, the lobby) or its call
+    /// (started, ended) came into the timeline: the conversation is fetched at once, and its header, composer, details,
+    /// call bar and row follow it. The list would bring it only with its next refresh, as Client Push says nothing of
+    /// such changes.
     fn follow_settings(self: &Rc<Self>) {
         let newest = message::held_messages(&self.state.borrow().items)
-            .filter(|message| SETTING_CHANGES.contains(&message.system_message.as_str()))
+            .filter(|message| changes_conversation(&message.system_message))
             .map(|message| message.id)
             .max()
             .unwrap_or(0);
@@ -3598,7 +3599,6 @@ fn has_participant_line(conversation: &Conversation) -> bool {
     matches!(conversation.kind, ConversationType::Group | ConversationType::Public | ConversationType::FormerOneToOne)
 }
 
-/// System messages that change who is in a conversation: the header's count is fetched again after one.
 /// The notices in the timeline that a message was pinned or unpinned (whose parent is the message as it is after),
 /// threads' replies held included.
 fn pin_notices(items: &[Item]) -> Vec<&Message> {
@@ -3639,6 +3639,16 @@ const SETTING_CHANGES: [&str; 21] = [
     "moderator_demoted",
 ];
 
+/// System messages that start or end the conversation's call: the call bar and the header's buttons follow the
+/// conversation fetched after one, not the list's next refresh up to 30 seconds later.
+const CALL_CHANGES: [&str; 5] = ["call_started", "call_ended", "call_ended_everyone", "call_missed", "call_tried"];
+
+/// Whether a system message changes the conversation as the list has it, so that it is fetched at once.
+fn changes_conversation(system_message: &str) -> bool {
+    SETTING_CHANGES.contains(&system_message) || CALL_CHANGES.contains(&system_message)
+}
+
+/// System messages that change who is in a conversation: the header's count is fetched again after one.
 const MEMBERSHIP_CHANGES: [&str; 8] = ["user_added", "user_removed", "group_added", "group_removed", "circle_added", "circle_removed", "federated_user_added", "federated_user_removed"];
 
 /// How long the header's count of who is online stands before a refresh, with the window in use, fetches it again.
@@ -4265,7 +4275,17 @@ async fn typing_over_hpb(
 
 #[cfg(test)]
 mod tests {
-    use super::parse_copied_files;
+    use super::{changes_conversation, parse_copied_files};
+
+    #[test]
+    fn a_call_starting_or_ending_fetches_the_conversation() {
+        for kind in ["call_started", "call_ended", "call_ended_everyone", "call_missed", "read_only", "lobby_none"] {
+            assert!(changes_conversation(kind), "{kind}");
+        }
+        for kind in ["call_joined", "call_left", "reaction", ""] {
+            assert!(!changes_conversation(kind), "{kind}");
+        }
+    }
 
     #[test]
     fn files_list_of_copied_files_is_read() {

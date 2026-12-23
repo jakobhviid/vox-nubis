@@ -247,12 +247,13 @@ DESIGN.md, "The GNOME interface", has the look; this is the behaviour.
   asked for before a change made here and answered after it does not undo it: the conversation stays as the change
   left it until a list asked for later (`Window::apply_conversation`). A setting changed elsewhere shows in the open
   conversation as soon as its notice arrives in the timeline (read-only, the lobby, the name, the description,
-  guests, the password, message expiration, the picture, a moderator promoted or demoted): the conversation is
-  fetched then, so a conversation made read-only hides its composer at once (its draft kept). Where the server
-  forces passwords (`force-passwords`), allowing guests asks for one first, and it cannot be removed; where an admin
-  turned that on since sign-in (Talk's hash does not change with it, so the capabilities read then do not say so),
-  the server's refusal asks for it. A refused password shows the server's password policy's own words. The link is
-  the server's `index.php/call/<token>`, which every server answers.
+  guests, the password, message expiration, the picture, a moderator promoted or demoted, a call started or ended):
+  the conversation is fetched then, so a conversation made read-only hides its composer at once (its draft kept),
+  and the call bar goes as the call ends. Where the server forces passwords (`force-passwords`), allowing guests asks
+  for one first, and it cannot be removed; where an admin turned that on since sign-in (Talk's hash does not change
+  with it, so the capabilities read then do not say so), the server's refusal asks for it. A refused password shows
+  the server's password policy's own words. The link is the server's `index.php/call/<token>`, which every server
+  answers.
 - **Polls** show as a card, which says whether the poll is open to vote or has ended (once the timeline holds the
   notice of its end); it opens the poll, to vote (one or several choices, as the poll allows) and to see the
   results when Talk shows them (to voters in a public poll, to everyone once it ends); its author and moderators
