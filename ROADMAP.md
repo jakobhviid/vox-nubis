@@ -558,28 +558,54 @@ server before the next:
    against the lab: an edit by Up ended by Escape, then saved with its mention kept; a reply from the menu with a
    mention picked from the list, kept as a draft with its reply across switching conversations, then sent with its
    parent and the mention; Edit no longer in a file's menu.
+   **Follow-ups built** (`feat/composer-followups`): a send refused at the connection (nothing reached the server:
+   `talk_api::Error::nothing_sent`) waits to send again rather than showing "Not confirmed"; a file offline waits in
+   order with the texts around it and goes by itself when the connection is back (by the step it failed at,
+   `AttachFailure`: refused at the connection it waits; lost on the way up it goes again, three times at most; lost
+   while posting it waits for its echo), with Retry and Discard kept for real failures; a check for echoes the network
+   refuses no longer adds a problem every flush; the list's draft reads a mention by name ("Draft: Hi @Bea Probe"), from
+   the names the draft keeps (Linux keeps them now); the mention list leaves oneself out
+   (`composer::mention_choices`, in the bridge too). Checked: the gate, with new tests for each rule (a refused and a
+   lost answer, a file waiting in order, a file lost on the way and while posting, names in the draft line, oneself
+   left out), the session and conversation contract tests against the lab; on Plasma (kde-2, the release tarball of
+   the tree) against the lab with throwaway users: the mention list without oneself (the server offered them); a
+   mention picked, the draft line by name, held after 40 s, then sent as a proper mention; with port 8280 refused by
+   an nftables rule in the VM, a text, a file (File...) and a text each "Waiting to send", held after 40 s, then sent
+   by themselves once the rule was gone, in order and once each on the server; a file dropped offline and removed
+   before the connection came back, "Not sent: the file cannot be read" with Retry and Discard, then discarded.
+   Checked on Linux too, after the move into the core: a file pasted from Dolphin waits in the bar; with a reply,
+   Escape drops the file first and the reply next; a reply, a pasted file and text sent by Return as the file (with
+   the reply) then the text; a file dropped from Dolphin onto the timeline sent at once.
    Still open from it:
-   - **A send refused at the connection shows "Not confirmed by the server yet",** not "Waiting to send": the core
-     counts any failed request as possibly sent and checks for its echo before sending again. Telling a refused
-     connection apart (nothing left) would show the truer state, on Linux too.
+   - **The Mac's half of the follow-ups is unbuilt and unverified:** no Swift changed (the draft line and the mention
+     list come through the bridge, the outbox's states through the core), but the bridge was built on Linux only, and
+     a file waiting offline (its security-scoped bookmark opened again at each try) is not checked on the test VM.
+   - **A cut that answers nothing** (packets dropped, not refused) was not checked: each try waits the connect timeout
+     (10 s), a file shows Sending meanwhile, and a text sent on a kept-alive connection is "Not confirmed" (truly
+     unknown), settled by its echo once the connection is back.
+   - **Seen once on Plasma, not looked into:** after File... and a name typed and Return in KDE's file dialog, the file
+     was queued and a second Attach File dialog stood open, which took the next text typed.
    - **The problem bar keeps the core's raw error** ("cannot reach the server: error sending request for url ...",
      the conversation's token in it) and stays after the connection is back (step 5's item above).
    - **"Cannot reach the server" for about 30 s twice** on the test VM, each just after a send, with the lab answering
-     at once from Linux (as step 4 saw). Not explained.
-   - **The sidebar's draft shows a token as `@id`** ("Draft: Hi @alice"), as Linux's does; the name would read better.
+     at once from Linux (as step 4 saw). Not explained, and not reproduced: the banner shows when the list's refresh
+     fails with no answer at all (a network error; an error the server answered is not the connection's), and goes
+     with the next refresh, every 30 s, which fits "about 30 s". Ruled out by reading and in the lab: the send itself
+     (it never touches the banner), the list failing to read (a conversation that does not read is skipped, the list
+     goes on), and the core's sending with the list around it: a new ignored contract test
+     (`driver_contract::sending_does_not_take_the_server_away`, the account's driver and an open conversation on one
+     client, twelve sends with refreshes, through this machine's tunnel) saw no banner, nor did the sends on Plasma
+     going to the lab directly. Step 4 saw a network error on Set Status Message too, so a request through the test
+     VM's path stalled or broke: the VM reaches the lab through `ssh -R` into this machine's tunnel, which starts one
+     `incus exec` per connection against Erebus's API, and that tunnel's log has such connections reset after
+     `incus exec` timed out ("context deadline exceeded"). To settle it: note the time when it shows and read the
+     tunnel's log (`$XDG_RUNTIME_DIR/vox-lab-tunnel/ind-vox-nc-1/8280.log`) for it.
    - **Not built yet:** Message > Send Later and the Format menu (step 7), Conversation > Scheduled Messages… and
      Poll… (step 8), files dropped on the Dock icon or a sidebar row (step 8 and step 4's item), the placeholder
      naming the account (step 9).
-   - **A file sent while offline fails at once** ("Not sent: the file could not be sent: cannot reach the server:
-     ..."), with Retry; it is not sent by itself when the connection returns, as a text is (the core's rule, on Linux
-     too).
-   - **Not checked on Linux:** the staged files (paste and drop) and Escape's order with them, after the move into the
-     core; the core's tests cover the order.
    - **Not checked on the test VM:** Photos… (the VM's library is empty), the upload's progress bar (the lab answers
      too fast), ⌘B and the other marks, Option-Return, copying tokens out and back in, and VoiceOver on the tokens and
      the mention list.
-   - **The mention list offers oneself** (Talk's autocomplete gives the asking user too). To do: leave one out
-     (one does not mention oneself), on both apps.
    - **Two pictures sent in a row** join one gallery bubble drawn at the full width with the tiles in its middle (the
      timeline's, step 5). The maintainer, 2026-12-23: "a very wide bubble, that is not nice; it should fit the content
      and the amount of images attached". Being fixed with the Mac palette (`feat/mac-palette`).
