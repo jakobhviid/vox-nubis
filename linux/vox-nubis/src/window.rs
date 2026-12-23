@@ -2150,8 +2150,8 @@ impl Window {
     }
 
     /// A notification with Join when a call starts in a conversation (not one this client started), naming who
-    /// started it, and the ring. While Vox Nubis has the focus, when GNOME shows no banner, the window's own dialog
-    /// too (`incoming_call`).
+    /// started it, and the ring. While Vox Nubis has the focus, the window's own dialog in the notification's place
+    /// (`incoming_call`).
     fn notify_calls(self: &Rc<Self>) {
         let Some(app) = self.window.application() else { return };
         let calling = self.open_calls().into_iter().next();

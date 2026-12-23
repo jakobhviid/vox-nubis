@@ -1008,7 +1008,8 @@ Two crates, as Verso splits its own: `vox-linux` holds what Linux needs without 
       or closed. GLib's backend for it heads the popup with the application name (`glib::set_application_name`,
       else the binary's) and passes on a picture only as a file or an icon name, so the conversation's picture is
       written to the cache folder and given as that file (`util::notification_icon`); GNOME and the portal take it
-      as bytes. Plasma shows its popup also while the app has the focus, beside the window's dialog.
+      as bytes. Plasma shows its popup also while the app has the focus, so the window's dialog withdraws it, as on
+      GNOME.
   - **The top bar icon** (`vox_linux::tray`, `tray.rs`), as Verso's tray: a StatusNotifierItem with a
     `com.canonical.dbusmenu` menu, D-Bus alone, served from the app's own process on a zbus connection of its own on
     the runtime, registered with the desktop's tray and again whenever a tray starts. The window hands it a view

@@ -90,8 +90,9 @@ DESIGN.md, "The GNOME interface", has the look; this is the behaviour.
   calls are off (its details' Calls switch): in a one-to-one titled "Bob is calling", in a group "Call in Design
   review" with "Bob started a call." (who started it, from the conversation's last message; "A call has started."
   when that is something else), with the conversation's picture where it is loaded.
-- **An incoming call while Vox Nubis has the focus** (GNOME shows no banner for the app in front) also shows a
-  dialog over the focused window: the caller's picture (in a group, theirs; in a one-to-one, the conversation's),
+- **An incoming call while Vox Nubis has the focus** shows a dialog over the focused window instead of the
+  notification, whose banner GNOME and Plasma would show beside it (the notification is withdrawn as the dialog
+  shows): the caller's picture (in a group, theirs; in a one-to-one, the conversation's),
   "Bob is calling" or "Bob started a call" with the conversation's name, and Decline, Answer with Video and Answer
   (Dismiss, Join with Video and Join for a group's call). Decline has the focus, so Enter typed in the composer never
   joins a call; Decline, Escape and the dialog's close

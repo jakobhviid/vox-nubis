@@ -1,5 +1,5 @@
-//! An incoming call while Vox Nubis has the focus (DESIGN.md, "The call window"): GNOME shows no banner for the app
-//! in front, so the window shows a dialog of its own, with the caller's picture and name, the conversation, and Answer,
+//! An incoming call while Vox Nubis has the focus (DESIGN.md, "The call window"): the window shows a dialog of its
+//! own, in place of the desktop's notification, with the caller's picture and name, the conversation, and Answer,
 //! Answer with Video and Decline (Join, Join with Video and Dismiss for a group's call). It lasts as long as the call
 //! rings (`sounds`): it goes when the call is joined here, answered or declined elsewhere, ends, or rings out. Decline
 //! stops that call's ringing, and only that call's.
@@ -147,6 +147,11 @@ pub fn show(window: &Rc<Window>, conversation: &Conversation, parent: &gtk::Wind
             }
         ),
     );
+    // One is enough: with the dialog showing, the desktop's notification of the same call goes (GNOME shows an
+    // urgent one's banner even over the focused app). A missed call is still told by a notification of its own.
+    if let Some(app) = window.window.application() {
+        app.withdraw_notification(&format!("call-{token}"));
+    }
     SHOWN.with(|shown| *shown.borrow_mut() = Some((token, dialog.clone())));
     dialog.present(Some(parent));
 }
