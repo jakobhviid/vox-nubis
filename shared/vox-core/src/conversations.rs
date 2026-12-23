@@ -10,6 +10,9 @@ use talk_api::conversations::{Conversation, ConversationList as Fetched};
 
 /// How often a full list replaces incremental ones, in seconds.
 pub const FULL_REFRESH_EVERY: i64 = 300;
+/// A window coming back into use fetches a full list when the last is older than this, in seconds
+/// ([`ConversationList::due_on_return`]).
+pub const FULL_ON_RETURN_AFTER: i64 = 60;
 
 #[derive(Clone, Debug, Default)]
 pub struct ConversationList {
@@ -256,6 +259,13 @@ impl ConversationList {
 
     pub fn needs_full_refresh(&self, now: i64) -> bool {
         self.last_full.is_none_or(|last| now - last >= FULL_REFRESH_EVERY)
+    }
+
+    /// Whether the person coming back to the window calls for a full list: an incremental one does not say what went
+    /// (a conversation deleted elsewhere, or that the account was removed from), and the person is about to look.
+    /// Once a minute at most, so switching between windows costs little.
+    pub fn due_on_return(&self, now: i64) -> bool {
+        self.last_full.is_some_and(|last| now - last >= FULL_ON_RETURN_AFTER)
     }
 
     /// Applies a list fetched with `since` (`None`: a full list, which replaces the set).
@@ -510,6 +520,15 @@ mod tests {
         for order in SortOrder::ALL {
             assert_eq!(SortOrder::parse(order.key()), order);
         }
+    }
+
+    #[test]
+    fn coming_back_asks_for_a_full_list_once_a_minute_at_most() {
+        let mut list = ConversationList::default();
+        assert!(!list.due_on_return(0), "a full list is due anyway before the first");
+        list.apply(fetched(vec![conversation("a", 3, false)], "h"), None, 100);
+        assert!(!list.due_on_return(100 + FULL_ON_RETURN_AFTER - 1));
+        assert!(list.due_on_return(100 + FULL_ON_RETURN_AFTER));
     }
 
     #[test]

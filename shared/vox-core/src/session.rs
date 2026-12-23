@@ -78,6 +78,30 @@ pub enum SendOutcome {
     NeedsFile { reference_id: String, source: String },
 }
 
+/// A queued file on its way ([`ChatSession::begin_upload`]): everything its upload needs, owned, so it runs beside the
+/// session.
+pub struct Upload {
+    client: Client,
+    token: String,
+    user_id: String,
+    folder: String,
+    conversation_subfolders: bool,
+    name: String,
+    meta: AttachmentMeta,
+}
+
+impl Upload {
+    /// Uploads the file from a stream of `size` bytes, chunked when large, calling `progress` as it goes, and posts it.
+    pub async fn run<R, P>(self, reader: R, size: u64, progress: P) -> talk_api::Result<()>
+    where
+        R: tokio::io::AsyncRead + Unpin + Send,
+        P: FnMut(talk_api::files::Transfer) + Send,
+    {
+        let target = AttachTarget { token: &self.token, user_id: &self.user_id, folder: &self.folder, conversation_subfolders: self.conversation_subfolders };
+        self.client.attach_stream(&target, &self.name, reader, size, &self.meta, progress).await.map(|_| ())
+    }
+}
+
 impl ChatSession {
     pub fn new(client: Client, talk: TalkCapabilities, reference_api: bool, user_id: &str, token: &str) -> Self {
         Self {
@@ -232,46 +256,67 @@ impl ChatSession {
     }
 
     /// Sends a queued file from a stream of `size` bytes, chunked when large, calling `progress` as it goes: what
-    /// [`ChatSession::send_file`] does without holding the file in memory.
+    /// [`ChatSession::send_file`] does without holding the file in memory. The session waits for it; an app that
+    /// goes on with other changes meanwhile uses [`ChatSession::begin_upload`] instead.
     pub async fn send_file_stream<R, P>(&mut self, reference_id: &str, reader: R, size: u64, progress: P) -> talk_api::Result<SendOutcome>
     where
         R: tokio::io::AsyncRead + Unpin + Send,
         P: FnMut(talk_api::files::Transfer) + Send,
     {
-        let Some(outgoing) = self.timeline.outbox().iter().find(|outgoing| outgoing.reference_id == reference_id).cloned() else {
-            return Ok(SendOutcome::Idle);
+        let upload = match self.begin_upload(reference_id) {
+            Ok(upload) => upload,
+            Err(outcome) => return Ok(outcome),
         };
-        let OutgoingContent::File { name, caption, voice, .. } = &outgoing.content else { return Ok(SendOutcome::Idle) };
+        let result = upload.run(reader, size, progress).await;
+        Ok(self.finish_upload(reference_id, result))
+    }
+
+    /// Starts sending a queued file: marks it sending and gives what uploads it, which holds nothing of the session,
+    /// so the app can run it beside the session's other work (a reaction or an edit need not wait for a large file).
+    /// Nothing else in the outbox leaves meanwhile ([`Timeline::next_to_send`]), so messages keep their order. Hand
+    /// the upload's result to [`ChatSession::finish_upload`]. `Err` is the outcome when there is nothing to upload.
+    pub fn begin_upload(&mut self, reference_id: &str) -> Result<Upload, SendOutcome> {
+        let Some(outgoing) = self.timeline.outbox().iter().find(|outgoing| outgoing.reference_id == reference_id).cloned() else {
+            return Err(SendOutcome::Idle);
+        };
+        let OutgoingContent::File { name, caption, voice, .. } = &outgoing.content else { return Err(SendOutcome::Idle) };
         if !self.talk.attachments.allowed {
             let reason = "the server does not allow attachments for this account".to_string();
             self.timeline.set_state(reference_id, OutgoingState::Failed { reason: reason.clone() });
-            return Ok(SendOutcome::Failed { reference_id: reference_id.to_string(), reason });
+            return Err(SendOutcome::Failed { reference_id: reference_id.to_string(), reason });
         }
         self.timeline.set_state(reference_id, OutgoingState::Sending);
-        let target = AttachTarget {
-            token: &self.token,
-            user_id: &self.user_id,
-            folder: &self.talk.attachments.folder,
+        Ok(Upload {
+            client: self.client.clone(),
+            token: self.token.clone(),
+            user_id: self.user_id.clone(),
+            folder: self.talk.attachments.folder.clone(),
             conversation_subfolders: self.talk.attachments.conversation_subfolders,
-        };
-        let meta = AttachmentMeta {
-            reference_id: reference_id.to_string(),
-            caption: caption.clone().filter(|_| self.talk.has("media-caption")),
-            reply_to: outgoing.reply_to,
-            silent: outgoing.silent,
-            message_type: voice.then(|| talk_api::files::VOICE_MESSAGE.to_string()),
-            ..Default::default()
-        };
-        match self.client.attach_stream(&target, name, reader, size, &meta, progress).await {
-            Ok(_) => {
+            name: name.clone(),
+            meta: AttachmentMeta {
+                reference_id: reference_id.to_string(),
+                caption: caption.clone().filter(|_| self.talk.has("media-caption")),
+                reply_to: outgoing.reply_to,
+                silent: outgoing.silent,
+                message_type: voice.then(|| talk_api::files::VOICE_MESSAGE.to_string()),
+                ..Default::default()
+            },
+        })
+    }
+
+    /// An upload from [`ChatSession::begin_upload`] is done: posted, it waits for its echo (unconfirmed, so nothing
+    /// overtakes it); failed, it is marked so, for Retry.
+    pub fn finish_upload(&mut self, reference_id: &str, result: talk_api::Result<()>) -> SendOutcome {
+        match result {
+            Ok(()) => {
                 self.timeline.touch(reference_id, crate::now_seconds());
                 self.timeline.set_state(reference_id, OutgoingState::Unconfirmed);
-                Ok(SendOutcome::Unconfirmed { reference_id: reference_id.to_string() })
+                SendOutcome::Unconfirmed { reference_id: reference_id.to_string() }
             }
             Err(error) => {
                 let reason = format!("the file could not be sent: {error}");
                 self.timeline.set_state(reference_id, OutgoingState::Failed { reason: reason.clone() });
-                Ok(SendOutcome::Failed { reference_id: reference_id.to_string(), reason })
+                SendOutcome::Failed { reference_id: reference_id.to_string(), reason }
             }
         }
     }

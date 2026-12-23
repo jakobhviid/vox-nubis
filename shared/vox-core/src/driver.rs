@@ -614,14 +614,21 @@ impl AccountDriver {
 
     /// The window came into use or went out of it: notifications about the conversation open in a window in use do
     /// not alert, and the heartbeat counts it.
+    /// Coming back into use, the list is fetched whole when the last full list is a minute old, so a conversation
+    /// deleted elsewhere leaves it as the person looks (`AccountList::coming_back`).
     pub fn set_in_use(&self, in_use: bool) {
-        let beat = {
+        let (beat, full) = {
             let mut state = self.state();
+            let returned = in_use && !state.in_use;
             state.in_use = in_use;
-            state.heartbeat.in_use(in_use, Instant::now()) && state.session.is_some()
+            let full = returned && state.session.is_some() && state.list.coming_back(crate::now_seconds());
+            (state.heartbeat.in_use(in_use, Instant::now()) && state.session.is_some(), full)
         };
         if beat {
             self.beat();
+        }
+        if full {
+            self.refresh();
         }
     }
 

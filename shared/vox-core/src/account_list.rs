@@ -104,6 +104,16 @@ impl AccountList {
         self.list_mut().force_full_refresh();
     }
 
+    /// The window came back into use: the next list is a full one when the last is a minute old
+    /// ([`ConversationList::due_on_return`]). True when one is to be asked for.
+    pub fn coming_back(&mut self, now: i64) -> bool {
+        let due = self.list.due_on_return(now);
+        if due {
+            self.list_mut().force_full_refresh();
+        }
+        due
+    }
+
     /// Asks for a list at `now` (seconds since the epoch). `None` while one is on its way: another follows it.
     pub fn request(&mut self, now: i64) -> Option<Request> {
         if self.refreshing {

@@ -160,6 +160,23 @@ impl AccountFiles {
     }
 }
 
+impl AccountFiles {
+    /// Every draft kept for an account, by conversation: one read of its folder, for a list that shows them. A
+    /// conversation is named by its file (a Talk token is kept as it is).
+    pub fn drafts(&self, account: &str) -> std::collections::HashMap<String, Draft> {
+        let folder = self.conversation_file(&self.paths.data, "drafts", account, "x");
+        let Some(entries) = folder.parent().and_then(|folder| std::fs::read_dir(folder).ok()) else { return Default::default() };
+        entries
+            .filter_map(Result::ok)
+            .filter_map(|entry| {
+                let path = entry.path();
+                let token = path.file_name()?.to_str()?.strip_suffix(".json")?.to_string();
+                Some((token, read_json::<Draft>(&path)?))
+            })
+            .collect()
+    }
+}
+
 impl DraftStore for AccountFiles {
     fn load(&self, account: &str, token: &str) -> Option<Draft> {
         read_json(&self.conversation_file(&self.paths.data, "drafts", account, token))
@@ -214,6 +231,11 @@ mod tests {
 
         let key = account.key();
         files.save(&key, "abc/../x", &Draft { text: "half".into(), reply_to: Some(3), reply_label: Some("Bob: the plan".into()) });
+        files.save(&key, "token1", &Draft { text: "later".into(), ..Default::default() });
+        let drafts = files.drafts(&key);
+        assert_eq!(drafts.get("token1").map(|draft| draft.text.as_str()), Some("later"), "listed by token");
+        assert_eq!(drafts.len(), 2);
+        files.save(&key, "token1", &Draft::default());
         assert_eq!(DraftStore::load(&files, &key, "abc/../x").unwrap().reply_to, Some(3));
         let mut timeline = crate::timeline::Timeline::new();
         timeline.queue(crate::timeline::OutgoingContent::Text("pending".into()), None, false, 0);
