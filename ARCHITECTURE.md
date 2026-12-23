@@ -318,14 +318,19 @@ Two small, pure parts of the core decide what the person is offered and what the
 both apps offer and say the same (SPEC.md, "What may be done" and "Errors in words"; DESIGN.md, "What cannot be done"
 and "Errors").
 
-- **`allowed`:** `Here::of(conversation, capabilities)` is the answer for a conversation (writing, reacting, the
-  call, moderating, pinning, files, polls, the lobby, and why there is no composer, `Silence`), as an `Offer`: `Yes`,
+- **`allowed`:** `Here::of(conversation, capabilities)` is the answer for a conversation (writing, reacting, the call,
+  moderating, pinning, files, polls, the lobby, and why there is no composer, `Silence`), as an `Offer`: `Yes`,
   `NotNow(why)` (shown disabled) or `No` (hidden). `Here::message(message, own, now)` is the answer for one message
   (`MessageActions`). The rules are what the lab's Talk answered, written down in the module's docs; the existing
   `participants::actions` keeps the rules for acting on a participant. Linux keeps the conversation's `Here` in its
-  view, takes it again with each update of the conversation, and draws the rows again when it changed; the bridge
-  answers `Conversation::actions(id)` when a Mac menu or the hover bar asks, with Mark Unread from Here added
-  (`timeline::offers_unread_from_here` where the server keeps a read marker, as Linux's menu decides it).
+  view, takes it again with each update of the conversation, and draws the rows again when it changed. The Mac has it
+  on each conversation's row (the bridge's `ConversationRow.here`, made from `Here::of` with the session's
+  capabilities, or none known before there is a session), so the open conversation's composer, call buttons, menus and
+  rows follow each list update; the bridge answers `Conversation::actions(id)` when a Mac menu or the hover bar asks,
+  with Mark Unread from Here added (`timeline::offers_unread_from_here` where the server keeps a read marker, as
+  Linux's menu decides it). A system message that changes the conversation's settings or its call
+  (`conversations::changes_conversation`: read-only, the lobby, a moderator's role, a call started) fetches the
+  conversation at once on both, Linux's view and the bridge's timeline, rather than wait for the list's refresh.
 - **`failure`:** `say(action, error)` makes an `Action` (what the person tried) and a `talk_api::Error` into the
   person's sentence; `why` gives the reason alone, for a line that names what failed ("Not sent: …"); `briefly` gives
   the reason as sentences of their own, for the bridge's errors and a status page. Each logs the technical reason
@@ -339,8 +344,16 @@ and "Errors").
   `edit_refusal` and the drivers' `error.to_string()` are gone into it; `calls::LeaveFailure` keeps its own notices.
 - **Where it is used:** the conversation's driver for every command and the outbox's reasons (`session`), the
   account's sign-in (`SignInError::words`), each Linux toast, status page and dialog line that showed an error's text,
-  and the bridge's `BridgeError` (a status is `Failed` with the core's words; `Unreachable` keeps the system's words for
-  the log only).
+  and the bridge's `BridgeError` (a status is `Failed` with the core's words and its `FailureKind`; `Unreachable`
+  keeps the system's words for the log only). Swift names what was tried (the bridge's `Attempt`) and hands the error
+  back: `failure_words` and `failure_words_on` make the same sentence Linux's toast says (`failure::said`, `said_on`),
+  from the kind alone, as the error crossed without the server's answer; a failure Swift found itself (a file that
+  cannot be written) is a kind of its own (`FailureKind.of`); `failure_because` puts a reason the core gave in words
+  after what failed (`failure::because`); `error_words` words an error alone (signing in), the sign-in's failures in
+  `SignInError::words`. So the Mac words no failure the core has a sentence for; what is left of its own has none
+  there (an edit's text kept on the clipboard, signing out without the server, the Keychain's). Talk's own words in a
+  refusal (a password policy's) do not cross: the Mac says "the server did not accept it" there, until a Mac view
+  needs them.
 
 ### Chat
 

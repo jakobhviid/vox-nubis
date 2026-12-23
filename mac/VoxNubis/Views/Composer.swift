@@ -10,10 +10,11 @@ import VoxCore
 /// Viewer's button in a glass circle at the trailing side. The reply or edit line and the shelf of pasted files sit
 /// inside the field's glass, one shape, as Messages has it; the send arrow shows in the field once there is something
 /// to send (Return sends; Messages shows none, a mouse needs one). Liquid Glass for these controls over the content,
-/// and nothing else (HIG, "Materials").
+/// and nothing else (HIG, "Materials"). It shows only where the person may write (`Here.silence` is none); the + menu
+/// offers files and polls where the core's `Here` does, as Linux's Add menu.
 struct Composer: View {
     @Bindable var composer: ComposerModel
-    let canChat: Bool
+    let here: Here
     @State private var height: CGFloat = 30
     @State private var photos: [PhotosPickerItem] = []
     @State private var laterDate = SendLater.tomorrowAtNine()
@@ -37,7 +38,6 @@ struct Composer: View {
             .accessibilityLabel("Emoji & Symbols")
         }
         .padding(.horizontal, 12).padding(.bottom, 10).padding(.top, 4)
-        .disabled(!canChat)
         .overlay(alignment: .topLeading) { mentionList }
         .photosPicker(isPresented: $composer.photosPicking, selection: $photos, matching: .any(of: [.images, .videos]))
         .onChange(of: photos) { _, items in
@@ -58,12 +58,18 @@ struct Composer: View {
         Menu {
             // With their symbols, as Messages' + menu has them; macOS leaves a menu's symbols out unless asked.
             Group {
-                Button("Photos…", systemImage: "photo.on.rectangle") { composer.photosPicking = true }
-                // ⇧⌘A is File > Attach Files…, Mail's key (`ComposerCommands`).
-                Button("Files…", systemImage: "doc") { composer.chooseFiles() }
-                // Polls come with the rest of M2's chat (step 8): dimmed, so its place is learned.
-                Button("Poll…", systemImage: "chart.bar.xaxis") {}.disabled(true)
-                Divider()
+                // Where the server takes files from the person here (`Here.attach`); else not offered.
+                if here.attach {
+                    Button("Photos…", systemImage: "photo.on.rectangle") { composer.photosPicking = true }
+                    // ⇧⌘A is File > Attach Files…, Mail's key (`ComposerCommands`).
+                    Button("Files…", systemImage: "doc") { composer.chooseFiles() }
+                }
+                // Polls come with the rest of M2's chat (step 8): dimmed where they may be made, so its place is
+                // learned; not offered where they may not (a one-to-one, `Here.polls`).
+                if here.polls {
+                    Button("Poll…", systemImage: "chart.bar.xaxis") {}.disabled(true)
+                }
+                if here.attach || here.polls { Divider() }
                 Menu("Send Later", systemImage: "clock") {
                     Button("In an Hour") { composer.sendLater(at: SendLater.inAnHour()) }
                     Button("Tomorrow at 9:00") { composer.sendLater(at: SendLater.tomorrowAtNine()) }
@@ -81,8 +87,8 @@ struct Composer: View {
         .buttonStyle(.glass)
         .buttonBorderShape(.circle)
         .fixedSize()
-        .help("Attach or Send Later")
-        .accessibilityLabel("Attach")
+        .help(here.attach ? "Attach or Send Later" : "Send Later")
+        .accessibilityLabel(here.attach ? "Attach" : "Send Later")
     }
 
     // MARK: The field
@@ -177,7 +183,7 @@ struct Composer: View {
         for item in items {
             if let picked = try? await item.loadTransferable(type: PickedFile.self) { urls.append(picked.url) }
         }
-        if urls.count < items.count { composer.timeline?.problem = "A photo could not be read." }
+        if urls.count < items.count { composer.timeline?.problem = failureFound(.sendFile, .local) }
         composer.send(urls: urls)
     }
 }

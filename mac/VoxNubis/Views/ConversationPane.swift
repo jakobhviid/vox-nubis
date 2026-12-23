@@ -3,7 +3,10 @@ import SwiftUI
 import VoxCore
 
 /// The open conversation (docs/mac-design.md, "The conversation"): the pin bar under the toolbar, the timeline, the
-/// jump button at its lower trailing corner, and the composer at the foot (`Composer`). Files dragged over the
+/// jump button at its lower trailing corner, and the composer at the foot (`Composer`), or in its place a dim line
+/// that says why the person cannot write here (`SilenceLine`; DESIGN.md, "What cannot be done"). What the person may
+/// do comes with the conversation's row (`ConversationRow.here`, the core's `allowed`), so the composer, the menus and
+/// the rows follow the list as it changes. Files dragged over the
 /// conversation light it up with the conversation's name ("Send to Design review"), as the drop sends them.
 /// The timeline runs on under the toolbar, as Messages' and Mail's content does, so the toolbar's glass and its scroll
 /// edge effect lie over the messages (HIG, "Materials", Liquid Glass; "Toolbars"); the table keeps the toolbar's
@@ -16,12 +19,13 @@ struct ConversationPane: View {
     @Environment(\.controlActiveState) private var activeState
     @Environment(\.scenePhase) private var scenePhase
 
-    private let canChat: Bool
+    /// What the person may do here now: the row is made again with each change of the list.
+    private let here: Here
 
     init(row: ConversationRow, account: Account) {
         let model = TimelineModel(token: row.token, name: row.name, isGroup: row.kind != .oneToOne && row.kind != .formerOneToOne && row.kind != .noteToSelf, account: account)
         _model = State(initialValue: model)
-        canChat = row.canChat
+        here = row.here
     }
 
     var body: some View {
@@ -45,12 +49,17 @@ struct ConversationPane: View {
             .overlay(alignment: .bottomTrailing) {
                 if !model.atFoot { JumpButton(model: model).padding(14) }
             }
-            Composer(composer: model.composer, canChat: canChat)
+            if let line = here.silence {
+                SilenceLine(text: line)
+            } else {
+                Composer(composer: model.composer, here: here)
+            }
         }
         .overlay { if model.composer.dropTargeted { DropHighlight(name: model.composer.name) } }
         .focusedSceneValue(\.composer, model.composer)
         .focusedSceneValue(\.timeline, model)
         .onChange(of: model.finding.showing) { _, _ in model.table?.pinChanged() }
+        .onChange(of: here, initial: true) { _, here in model.follow(here) }
         .onAppear { model.open(shown: true) }
         .onDisappear { model.close() }
         .onChange(of: activeState) { _, state in
@@ -87,6 +96,23 @@ struct PinBar: View {
         .glassEffect(.regular, in: .capsule)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Pinned message from \(pin.author): \(pin.text)")
+    }
+}
+
+/// In the composer's place while the person cannot write here: a dim line that says why ("This conversation is
+/// read-only.", "You cannot write in this conversation.", the lobby's words), never an empty space, as Linux has it.
+/// It takes the composer's room at the window's foot, so the timeline does not jump as it comes and goes.
+struct SilenceLine: View {
+    let text: String
+
+    var body: some View {
+        Text(text)
+            .font(.callout)
+            .foregroundStyle(.secondary)
+            .multilineTextAlignment(.center)
+            .frame(maxWidth: .infinity, minHeight: 34)
+            .padding(.horizontal, 16).padding(.bottom, 10).padding(.top, 4)
+            .accessibilityAddTraits(.isStaticText)
     }
 }
 

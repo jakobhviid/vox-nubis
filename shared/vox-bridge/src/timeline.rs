@@ -375,6 +375,9 @@ pub(crate) struct Shown {
     pin_hidden: i64,
     pin_shown: Option<i64>,
     who_reacted: vox_core::reactions::WhoReacted,
+    /// The newest system message followed that changed the conversation's settings or its call (read-only, the lobby,
+    /// a call started): a newer one fetches the conversation at once (`follow_settings`).
+    settings_seen: i64,
 }
 
 pub(crate) fn locked<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -575,11 +578,46 @@ impl Inner {
                 self.account_listener.event(crate::account::AccountEvent::ListUpdated { removed: Vec::new() });
             }
         }
+        let settings_changed = !snapshot.cached && self.settings_changed(&mut shown);
         if !snapshot.cached {
             self.follow_pins(&mut shown);
         }
         drop(shown);
         self.name_reply();
+        if settings_changed {
+            self.follow_settings();
+        }
+    }
+
+    /// Whether a system message newer than those followed changed the conversation's settings or its call.
+    fn settings_changed(&self, shown: &mut Shown) -> bool {
+        let newest = held_messages(&shown.items)
+            .filter(|message| vox_core::conversations::changes_conversation(&message.system_message))
+            .map(|message| message.id)
+            .max()
+            .unwrap_or(0);
+        if newest <= shown.settings_seen {
+            return false;
+        }
+        shown.settings_seen = newest;
+        true
+    }
+
+    /// The conversation is fetched at once after a change of its settings (made read-only, the lobby, a moderator's
+    /// role) or its call, as Linux's view fetches it: the list holds it, and the row's `here` brings the composer,
+    /// the menus and the call buttons along, rather than wait for the list's next refresh.
+    fn follow_settings(&self) {
+        let (client, token, account, listener) = (self.session.client.clone(), self.token.clone(), self.account.clone(), self.account_listener.clone());
+        runtime().spawn(async move {
+            match client.conversation(&token).await {
+                Ok(conversation) => {
+                    account.hold_change(conversation);
+                    listener.event(crate::account::AccountEvent::ListUpdated { removed: Vec::new() });
+                }
+                // Not answered: the list's next refresh brings it.
+                Err(error) => log::info!("following a conversation's settings: {}", vox_core::failure::redact(&error.to_string())),
+            }
+        });
     }
 
     /// The pins follow the chat's notices newer than those followed, once they are loaded.
@@ -779,7 +817,7 @@ impl Account {
         files: Arc<dyn crate::composer::FileKeeper>,
         shown: bool,
     ) -> Result<Arc<Conversation>, BridgeError> {
-        let Some(session) = self.driver.session() else { return Err(BridgeError::Failed { reason: "not connected".into() }) };
+        let Some(session) = self.driver.session() else { return Err(BridgeError::Unreachable { reason: "not connected".into() }) };
         let conversation = self.driver.conversation(&token);
         let unread_from = conversation.as_ref().filter(|conversation| conversation.unread_messages > 0).map_or(0, |conversation| conversation.last_read_message);
         let read_from = conversation.as_ref().map_or(0, |conversation| conversation.last_read_message);
@@ -801,6 +839,8 @@ impl Account {
             pin_hidden,
             pin_shown: None,
             who_reacted: vox_core::reactions::WhoReacted::new(),
+            // What the list has already follows the last message it knows; only newer changes fetch it again.
+            settings_seen: conversation.as_ref().and_then(|conversation| conversation.last_message.as_ref()).map_or(0, |message| message.id),
         };
         let inner = Arc::new(Inner {
             listener,

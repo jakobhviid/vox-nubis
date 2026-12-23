@@ -84,7 +84,9 @@ final class OutgoingFiles: FileKeeper, @unchecked Sendable {
             lock.withLock { opened[reference] = url }
             return url.path(percentEncoded: false)
         } catch {
-            throw BridgeError.Failed(reason: error.localizedDescription)
+            // The system's words to the log; the core words the failure by its kind.
+            Log.app.error("outgoing: a file could not be opened: \(error.localizedDescription, privacy: .public)")
+            throw BridgeError.Failed(reason: "", kind: FailureKind.of(error))
         }
     }
 

@@ -230,22 +230,27 @@ impl Kind {
             Error::Local { source, .. } if source.kind() == std::io::ErrorKind::TimedOut => Kind::Timeout,
             Error::Local { source, .. } => Kind::Local(source.kind()),
             Error::Address(_) => Kind::Address,
-            Error::Status { status, message, .. } => match status {
-                400 if message.as_deref() == Some("age") => Kind::TooOld,
-                401 => Kind::SignedOut,
-                403 => Kind::Forbidden,
-                404 | 410 => Kind::NotFound,
-                408 | 425 | 504 => Kind::Timeout,
-                409 => Kind::Conflict,
-                412 => Kind::Lobby,
-                413 => Kind::TooLarge,
-                423 => Kind::Locked,
-                429 => Kind::TooMany,
-                503 => Kind::Maintenance,
-                507 => Kind::NoSpace,
-                500..=599 => Kind::ServerError,
-                _ => Kind::Refused,
-            },
+            Error::Status { status, message, .. } => Kind::of_status(*status, message.as_deref()),
+        }
+    }
+
+    /// The kind of an answer with `status`, and Talk's `message` with it (`age` for an edit after a day).
+    pub fn of_status(status: u16, message: Option<&str>) -> Self {
+        match status {
+            400 if message == Some("age") => Kind::TooOld,
+            401 => Kind::SignedOut,
+            403 => Kind::Forbidden,
+            404 | 410 => Kind::NotFound,
+            408 | 425 | 504 => Kind::Timeout,
+            409 => Kind::Conflict,
+            412 => Kind::Lobby,
+            413 => Kind::TooLarge,
+            423 => Kind::Locked,
+            429 => Kind::TooMany,
+            503 => Kind::Maintenance,
+            507 => Kind::NoSpace,
+            500..=599 => Kind::ServerError,
+            _ => Kind::Refused,
         }
     }
 
@@ -305,6 +310,19 @@ pub fn say_on(action: Action, name: &str, error: &talk_api::Error) -> String {
         }
     }
     named(action, name, Kind::of(error), prose(error))
+}
+
+/// The sentence for `action` failing, where only the failure's kind is known: a failure the app found itself, or one
+/// that crossed to another language without the server's answer (the Mac's bridge). The app logs its technical reason.
+pub fn said(action: Action, kind: Kind) -> String {
+    sentence(action, kind, None)
+}
+
+/// What failed and why, for a reason already in words ([`why`]): "The edit was not saved: you cannot edit this
+/// message."
+pub fn because(action: Action, why: &str) -> String {
+    let why = why.trim_end_matches('.');
+    fill(tr("{failed}: {why}."), &[("failed", &action.failed()), ("why", &why)])
 }
 
 /// The sentence for `action` done to something named, for a failure the app found itself (no app opens the file, the
@@ -564,10 +582,6 @@ mod tests {
         talk_api::Error::Status { what: "a test", status, message: None }
     }
 
-    fn said(action: Action, kind: Kind) -> String {
-        sentence(action, kind, None)
-    }
-
     #[test]
     fn a_refused_reaction_says_what_the_person_cannot_do() {
         assert_eq!(say(Action::React, &status(403)), "You cannot react in this conversation.");
@@ -723,6 +737,15 @@ mod tests {
         assert_eq!(redact(text), "cannot reach the server: error sending request for url (https://cloud.example.com/…)");
         assert_eq!(redact("http://user:secret@host:8080/x and https://other"), "http://host:8080/… and https://other");
         assert_eq!(redact("no address here"), "no address here");
+    }
+
+    #[test]
+    fn a_kind_alone_or_a_reason_alone_makes_the_same_sentence() {
+        assert_eq!(said(Action::Remind, Kind::of_status(503, None)), say(Action::Remind, &status(503)));
+        assert_eq!(Kind::of_status(400, Some("age")), Kind::TooOld);
+        assert_eq!(said(Action::Favorite, Kind::Forbidden), "Only moderators can change this.");
+        assert_eq!(because(Action::Edit, "you cannot edit this message"), "The edit was not saved: you cannot edit this message.");
+        assert_eq!(because(Action::Edit, "Talk lets a message be edited for a day only."), "The edit was not saved: Talk lets a message be edited for a day only.");
     }
 
     #[test]

@@ -91,13 +91,8 @@ struct ConnectionBanner: View {
         .accessibilityElement(children: .combine)
     }
 
-    private var title: String {
-        switch banner {
-        case .offline: "Offline"
-        case .unreachable: "Cannot reach the server"
-        case .maintenance: "The server is in maintenance"
-        }
-    }
+    /// The core's words, as Linux's banner says them (`vox_core::connection::Banner`).
+    private var title: String { bannerWords(banner: banner) }
 
     private var symbol: String {
         switch banner {

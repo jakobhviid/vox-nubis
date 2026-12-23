@@ -31,6 +31,8 @@ tokio = { version = "1", features = ["rt-multi-thread", "time"] }
 async-trait = "0.1"
 thiserror = "2"
 log = "0.4"
+# Talk's capabilities before a session are made with no settings (`allowed::nothing_known`).
+serde_json = "1"
 
 # The bridge's log lines go to the unified log: `log stream --predicate 'subsystem == "dev.hviid.VoxNubis"'`.
 [target.'cfg(target_vendor = "apple")'.dependencies]
@@ -38,4 +40,3 @@ oslog = "0.2"
 
 [dev-dependencies]
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "net", "io-util"] }
-serde_json = "1"

@@ -111,7 +111,7 @@ final class AccountModel {
         notice = nil
         do {
             let login = try await account.beginSignIn(typed: typed, cancel: cancel)
-            guard let page = URL(string: login) else { throw BridgeError.Failed(reason: "The server gave no page to sign in at.") }
+            guard let page = URL(string: login) else { throw BridgeError.Failed(reason: "", kind: .unreadable) }
             Log.app.info("sign-in: opening the browser at \(page.host() ?? "?", privacy: .public)")
             NSWorkspace.shared.open(page)
             signIn = .waiting(page)
@@ -206,7 +206,7 @@ final class AccountModel {
                 try await account.setStatus(status: status)
                 Log.app.info("account: status set to \(String(describing: status), privacy: .public)")
             } catch {
-                list.failure = "Setting the status failed. \(error.briefly)"
+                list.failure = error.saying(.setStatus)
                 Log.app.error("account: setting the status failed: \(error.localizedDescription, privacy: .public)")
             }
         }
@@ -219,7 +219,7 @@ final class AccountModel {
                 try await account.setStatusMessage(message: message)
                 Log.app.info("account: status message set")
             } catch {
-                list.failure = "Setting the status message failed. \(error.briefly)"
+                list.failure = error.saying(message.isEmpty ? .clearStatus : .setStatus)
                 Log.app.error("account: setting the status message failed: \(error.localizedDescription, privacy: .public)")
             }
         }

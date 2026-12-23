@@ -24,6 +24,8 @@ extension TimelineModel {
     /// What may be done to `message` now. Asked as a menu opens or the focus moves, so it follows the conversation's
     /// permissions as they change.
     func offers(for message: MessageView) -> MessageOffers {
+        // Read so a view that asks is drawn again when what may be done here changes (Observation).
+        _ = here
         guard !message.deleted else { return .none }
         let may = actions(message.id)
         return MessageOffers(reply: may.reply, react: may.react, edit: may.edit, pin: may.pin, markUnread: may.markUnread,

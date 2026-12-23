@@ -59,9 +59,12 @@ final class ComposerModel {
     var placeholder: String { "Message \(name)" }
     var mentionsOpen: Bool { !mentions.isEmpty }
     var isEditing: Bool { conversation?.isEditing() ?? false }
-    /// Send Later needs text, and not an edit.
-    var canSendLater: Bool { hasText && !isEditing }
-    var canSend: Bool { hasText || !shelf.isEmpty }
+    /// Send Later needs text, not an edit, and writing allowed here.
+    var canSendLater: Bool { hasText && !isEditing && mayWrite }
+    var canSend: Bool { (hasText || !shelf.isEmpty) && mayWrite }
+    /// The person may write here, and send files (the core's `allowed`, with the conversation's row).
+    var mayWrite: Bool { timeline?.here?.write.usable ?? true }
+    var mayAttach: Bool { timeline?.here?.attach ?? true }
 
     // MARK: The field's text
 
@@ -102,11 +105,21 @@ final class ComposerModel {
         }
     }
 
+    /// The composer gives way to the line that says why the person cannot write here: nothing typed is lost, as the
+    /// draft keeps it and the field brings it back when writing is allowed again.
+    func silenced() {
+        closeMentions()
+        saveDraft()
+        restored = false
+        focused = false
+    }
+
     /// Keeps the draft now: when the conversation closes, or the reply changes.
     func saveDraft() {
         draftTask?.cancel()
         draftTask = nil
-        guard restored, let conversation else { return }
+        // Without the field (it gave way to the line in its place), there is nothing newer than the draft kept.
+        guard restored, let conversation, textView != nil else { return }
         conversation.saveDraft(parts: parts)
     }
 
@@ -194,11 +207,11 @@ final class ComposerModel {
             _ = conversation?.startEdit(id: id)
             bar = conversation?.composerBar()
             setText([.text(text: text)])
-            timeline?.problem = "The edit was not saved: \(reason)"
+            timeline?.problem = failureBecause(attempt: .edit, why: reason)
         } else {
             NSPasteboard.general.clearContents()
             NSPasteboard.general.setString(text, forType: .string)
-            timeline?.problem = "The edit was not saved: \(reason). Its text is on the clipboard."
+            timeline?.problem = "\(failureBecause(attempt: .edit, why: reason)) Its text is on the clipboard."
         }
     }
 
@@ -237,10 +250,10 @@ final class ComposerModel {
 
     /// Files chosen with Files… or dropped: sent at once, the first replying where a reply is being written.
     func send(urls: [URL]) {
-        guard let conversation else { return }
+        guard let conversation, mayAttach else { return }
         let files = urls.compactMap { url in OutgoingFiles.reference(for: url).map { OutgoingFile(reference: $0, name: url.lastPathComponent) } }
         guard !files.isEmpty else {
-            if !urls.isEmpty { timeline?.problem = "The file could not be read." }
+            if !urls.isEmpty { timeline?.problem = failureFound(.sendFile, .local) }
             return
         }
         let toFoot = conversation.sendFiles(files: files)
@@ -283,7 +296,7 @@ final class ComposerModel {
                 Log.app.info("composer: scheduled a message")
             } catch {
                 // The text stays in the field, so nothing typed is lost.
-                timeline?.problem = "The message could not be scheduled. \(error.briefly)"
+                timeline?.problem = error.saying(.schedule)
             }
         }
     }
@@ -313,12 +326,18 @@ final class ComposerModel {
     /// wait on the shelf. Whether it took the paste; text is the field's.
     func paste(from pasteboard: NSPasteboard) -> Bool {
         let files = Self.fileURLs(on: pasteboard)
+        let picture = pasteboard.string(forType: .string) == nil ? NSImage(pasteboard: pasteboard) : nil
+        if (!files.isEmpty || picture != nil) && !mayAttach {
+            // Files may not be sent here (`Here.attach`): nothing is shelved.
+            NSSound.beep()
+            return true
+        }
         if !files.isEmpty {
             shelve(files, own: false)
             return true
         }
-        if pasteboard.string(forType: .string) == nil, let image = NSImage(pasteboard: pasteboard) {
-            if let url = OutgoingFiles.write(image: image) { shelve([url], own: true) } else { timeline?.problem = "The pasted picture could not be attached." }
+        if let image = picture {
+            if let url = OutgoingFiles.write(image: image) { shelve([url], own: true) } else { timeline?.problem = failureFound(.sendFile, .local) }
             return true
         }
         return false
@@ -329,12 +348,15 @@ final class ComposerModel {
     func drop(from pasteboard: NSPasteboard) -> Bool {
         let files = Self.fileURLs(on: pasteboard)
         if !files.isEmpty {
+            guard mayAttach else { return false }
             send(urls: files)
             return true
         }
+        guard mayWrite else { return false }
         if let image = NSImage(pasteboard: pasteboard), pasteboard.availableType(from: [.png, .tiff]) != nil,
            pasteboard.string(forType: .string) == nil {
-            if let url = OutgoingFiles.write(image: image) { send(urls: [url]) } else { timeline?.problem = "The dropped picture could not be sent." }
+            guard mayAttach else { return false }
+            if let url = OutgoingFiles.write(image: image) { send(urls: [url]) } else { timeline?.problem = failureFound(.sendFile, .local) }
             return true
         }
         if let link = (pasteboard.readObjects(forClasses: [NSURL.self], options: nil) as? [URL])?.first(where: { !$0.isFileURL }) {

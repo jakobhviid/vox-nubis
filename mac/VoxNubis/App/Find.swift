@@ -104,7 +104,7 @@ final class FindModel {
             } catch {
                 guard self.generation == mine else { return }
                 self.searching = false
-                self.failure = "Not searched. \(error.briefly)"
+                self.failure = error.saying(.search)
                 self.announce(self.failure ?? "")
             }
         }

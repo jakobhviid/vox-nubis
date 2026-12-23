@@ -119,7 +119,17 @@ pub(crate) struct ForeignReferences(pub(crate) Arc<dyn FileKeeper>);
 
 impl vox_core::session::FileReferences for ForeignReferences {
     fn open(&self, reference: &str) -> std::io::Result<std::path::PathBuf> {
-        self.0.open_file(reference.to_string()).map(std::path::PathBuf::from).map_err(|error| std::io::Error::other(error.to_string()))
+        self.0.open_file(reference.to_string()).map(std::path::PathBuf::from).map_err(|error| {
+            // The kind Swift found (a file gone, a folder not allowed), for the core's words.
+            let kind = match &error {
+                BridgeError::Failed { kind, .. } => match vox_core::failure::Kind::from(*kind) {
+                    vox_core::failure::Kind::Local(kind) => kind,
+                    _ => std::io::ErrorKind::Other,
+                },
+                _ => std::io::ErrorKind::Other,
+            };
+            std::io::Error::new(kind, error.to_string())
+        })
     }
 
     fn release(&self, reference: &str) {

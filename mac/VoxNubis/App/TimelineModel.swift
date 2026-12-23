@@ -54,6 +54,9 @@ final class TimelineModel {
     var reactingTo: Int64?
     /// Find in Conversation (⌘F): the find bar and what it found (`FindModel`).
     let finding = FindModel()
+    /// What the person may do here now (the core's `allowed`, with the conversation's row): observed, so the rows'
+    /// chips, hover bars and VoiceOver actions, and the composer, are drawn again when it changes.
+    private(set) var here: Here?
 
     /// The table, told each change after the rows are updated.
     @ObservationIgnored weak var table: TimelineTable?
@@ -91,7 +94,7 @@ final class TimelineModel {
             registerOpen()
             composer.restoreDraft()
         } catch {
-            problem = "The conversation could not be opened. \(error.briefly)"
+            problem = error.saying(.openConversation)
             Log.app.error("timeline: opening failed: \(error.localizedDescription, privacy: .public)")
         }
     }
@@ -122,7 +125,8 @@ final class TimelineModel {
             self.pin = pin
             table?.pinChanged()
         case .problem(let text):
-            problem = text
+            // The line in the composer's place already says it (the lobby holding the history back), as on Linux.
+            if here?.silence != text { problem = text }
         case .problemOver(let text):
             // The connection is back: the bar goes if it still says that.
             if problem == text { problem = nil }
@@ -167,6 +171,17 @@ final class TimelineModel {
         if !change.cached { loaded = true }
         loadingOlder = false
         table?.apply(change, commonReadMoved: commonReadMoved)
+    }
+
+    /// What the person may do here changed (the list brought the conversation again): the composer gives way to the
+    /// line, or comes back with its draft, and the rows follow.
+    func follow(_ here: Here) {
+        guard here != self.here else { return }
+        let wrote = self.here.map { $0.silence == nil } ?? true
+        self.here = here
+        if wrote && here.silence != nil { composer.silenced() }
+        if problem != nil && problem == here.silence { problem = nil }
+        Log.app.info("timeline: what may be done here changed")
     }
 
     // MARK: What the table asks
@@ -240,7 +255,7 @@ final class TimelineModel {
                 notice = "Reminder set for \(date.formatted(date: .abbreviated, time: .shortened))"
                 Log.app.info("timeline: reminder set")
             } catch {
-                problem = "The reminder could not be set. \(error.briefly)"
+                problem = error.saying(.remind)
             }
         }
     }

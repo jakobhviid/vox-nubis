@@ -214,14 +214,20 @@ struct ConversationDetail: View {
         }
     }
 
-    /// Start Audio Call and Start Video Call, side by side in one glass.
+    /// Start Audio Call and Start Video Call, side by side in one glass, as the core's `Here.call` says (DESIGN.md,
+    /// "What cannot be done"): hidden where the person can never be in a call here (a read-only conversation, a note to
+    /// self, the join permission taken), disabled with why while it is only for now (the lobby, a call one may join
+    /// but not start). Hidden rather than left out, so the toolbar keeps the same items in every window of its kind.
     @ToolbarContentBuilder private var callItems: some CustomizableToolbarContent {
+        let call = row?.here.call ?? .no
         ToolbarItem(id: "audioCall", placement: .primaryAction) {
-            Button("Start Audio Call", systemImage: "phone") {}.help("Start Audio Call").disabled(true)
+            CallButton(title: "Start Audio Call", symbol: "phone", call: call)
         }
+        .hidden(!call.shown)
         ToolbarItem(id: "videoCall", placement: .primaryAction) {
-            Button("Start Video Call", systemImage: "video") {}.help("Start Video Call").disabled(true)
+            CallButton(title: "Start Video Call", symbol: "video", call: call)
         }
+        .hidden(!call.shown)
     }
 
     /// The header's line: a one-to-one's status message or status; a call that is on.
@@ -232,6 +238,22 @@ struct ConversationDetail: View {
             if let message = row.statusMessage { parts.append(message) } else if let status = row.otherStatus { parts.append(status.words) }
         }
         return parts.joined(separator: " · ")
+    }
+}
+
+/// A call button in the toolbar. Calls come with step 12, so it stays disabled; where the core says it is only for now
+/// (`Offer.notNow`), its tooltip and VoiceOver's hint say why ("You are waiting in the lobby until a moderator opens
+/// the conversation.").
+struct CallButton: View {
+    let title: String
+    let symbol: String
+    let call: Offer
+
+    var body: some View {
+        Button(title, systemImage: symbol) {}
+            .help(call.reason ?? title)
+            .accessibilityHint(call.reason ?? "")
+            .disabled(true)
     }
 }
 

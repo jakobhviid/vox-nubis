@@ -48,7 +48,9 @@ struct ListChecks {
 
         let row = ConversationRow(token: "t", name: "Release planning", kind: .group, lastActivity: 10, preview: "Leon: can you check",
                                   draft: false, lastIsCall: false, unread: 3, mentioned: true, badgeAccent: true, hasCall: true,
-                                  favorite: false, archived: false, notifications: .mentionsOnly, canLeave: true, canChat: true,
+                                  favorite: false, archived: false, notifications: .mentionsOnly, canLeave: true,
+                                  here: Here(write: .yes, silence: nil, react: true, call: .yes, moderate: false, pin: false,
+                                             attach: true, polls: true, inLobby: false),
                                   otherStatus: nil, statusMessage: nil, avatarVersion: "", link: "")
         expect(rowLabel(row: row, time: "12:48") == "Release planning, 12:48: Leon: can you check. 3 unread messages, mentioned. A call is on",
                "a row reads in Linux's words: \(rowLabel(row: row, time: "12:48"))")

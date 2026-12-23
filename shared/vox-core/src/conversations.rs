@@ -115,6 +115,42 @@ pub fn last_message_is_call(conversation: &Conversation) -> bool {
     conversation.last_message.as_ref().is_some_and(|message| message.is_system() && message.system_message.starts_with("call_"))
 }
 
+/// System messages that change the conversation's settings (what the person may do there among them: read-only, the
+/// lobby, a moderator's role): a newer one in the open timeline fetches the conversation at once.
+const SETTING_CHANGES: [&str; 21] = [
+    "read_only",
+    "read_only_off",
+    "conversation_renamed",
+    "description_set",
+    "description_removed",
+    "lobby_none",
+    "lobby_non_moderators",
+    "lobby_timer_reached",
+    "listable_none",
+    "listable_users",
+    "listable_all",
+    "guests_allowed",
+    "guests_disallowed",
+    "password_set",
+    "password_removed",
+    "message_expiration_enabled",
+    "message_expiration_disabled",
+    "avatar_set",
+    "avatar_removed",
+    "moderator_promoted",
+    "moderator_demoted",
+];
+
+/// System messages that start or end the conversation's call: the call's buttons follow the conversation fetched after
+/// one, not the list's next refresh up to 30 seconds later.
+const CALL_CHANGES: [&str; 5] = ["call_started", "call_ended", "call_ended_everyone", "call_missed", "call_tried"];
+
+/// Whether a system message changes the conversation as the list has it, so that the open conversation fetches it at
+/// once (Client Push says nothing of such changes), and its composer, menus and call buttons follow it.
+pub fn changes_conversation(system_message: &str) -> bool {
+    SETTING_CHANGES.contains(&system_message) || CALL_CHANGES.contains(&system_message)
+}
+
 /// The open conversation's subtitle: `line` (the other person's presence in a one-to-one, "4 people · 1 online" in a
 /// group), led by "In a call" while this client is in the conversation's call. In a one-to-one the call says it all.
 pub fn header_subtitle(in_call: bool, one_to_one: bool, line: &str) -> String {
@@ -379,6 +415,16 @@ impl ConversationList {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_call_starting_or_ending_or_a_setting_changed_fetches_the_conversation() {
+        for kind in ["call_started", "call_ended", "call_ended_everyone", "call_missed", "read_only", "read_only_off", "lobby_none", "lobby_non_moderators"] {
+            assert!(changes_conversation(kind), "{kind}");
+        }
+        for kind in ["call_joined", "call_left", "reaction", ""] {
+            assert!(!changes_conversation(kind), "{kind}");
+        }
+    }
 
     fn conversation(token: &str, activity: i64, favorite: bool) -> Conversation {
         serde_json::from_value(serde_json::json!({

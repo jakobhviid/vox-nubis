@@ -252,8 +252,8 @@ The rows behind each are marked **gap** in the tables below.
 | Shared items | Built | Not built | not yet (step 8) |
 | Clear History, Delete Conversation | Built | Not built | not yet (step 8) |
 | Breakout rooms: dialog and bar | Built | Not built | not yet (step 8) |
-| Only what may be done is offered | In work | In work [4] | in work |
-| Failures said in words | In work | In work [4] | in work |
+| Only what may be done is offered | In work | Built [4] | in work |
+| Failures said in words | In work | Built [4] | in work |
 
 1. The Mac's row menu adds Open in New Window, Copy Link and Open in Browser; Linux has the last two as Go To's
    commands for the open conversation.
@@ -261,8 +261,10 @@ The rows behind each are marked **gap** in the tables below.
    opens after 300 ms (`conversations::Passing`).
 3. Read-only, message expiration, the lobby and its start time, who may mention everyone, open conversation,
    permissions, guests with a password and the link.
-4. `feat/errors-permissions`: the core's `allowed` and `failure` for both apps; Linux's toasts and menus move onto
-   them, the bridge's errors carry the words, and the Mac's menus asking the bridge are not built.
+4. The core's `allowed` and `failure` for both apps. On the Mac each row carries `Here`: the composer gives way to
+   the core's line, the call group hides or shows disabled with why, chips do not toggle where reacting is not
+   allowed, and the + menu, File > Attach Files… and drops follow; its failures are the core's sentences through the
+   bridge (`failure_words`). Polls and Scheduled Messages are not built on the Mac yet (step 8).
 
 ## Search and Go To
 

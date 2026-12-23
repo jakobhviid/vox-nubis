@@ -23,8 +23,10 @@ use std::time::Duration;
 use vox_core::product;
 
 pub mod account;
+pub mod allowed;
 pub mod composer;
 pub mod conversations;
+pub mod failure;
 pub mod palette;
 pub mod timeline;
 
@@ -65,9 +67,9 @@ pub struct ServerStatus {
     pub needs_db_upgrade: bool,
 }
 
-/// Why a call failed, in the kinds the app tells apart. The core holds no translation: the app words each kind in
-/// the person's language, quoting only what a kind carries in the server's or the system's own words. The English
-/// texts (`Display`) are for logs.
+/// Why a call failed, in the kinds the app tells apart. The app words it with the core ([`failure::failure_words`],
+/// with what the person tried, or [`failure::error_words`]), so the Mac says what Linux says. The English texts
+/// (`Display`) are for logs.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error, uniffi::Error)]
 pub enum BridgeError {
     /// What was typed is not a server address: `reason` says why, in English.
@@ -101,9 +103,10 @@ pub enum BridgeError {
     /// The app cancelled the call (`Cancel`).
     #[error("cancelled")]
     Cancelled,
-    /// Anything else: an answer that is not Nextcloud's, a call the app should not have made.
+    /// Anything else: a refusal, an answer that is not Nextcloud's, a call the app should not have made. `reason` is
+    /// why in the person's words (`vox_core::failure::briefly`); `kind` makes the sentence with what was tried.
     #[error("{reason}")]
-    Failed { reason: String },
+    Failed { reason: String, kind: failure::FailureKind },
 }
 
 impl BridgeError {
@@ -126,7 +129,7 @@ impl From<talk_api::Error> for BridgeError {
             }
             talk_api::Error::Status { status: 503, .. } => BridgeError::Maintenance,
             // The person's words for why (`vox_core::failure::briefly`); the technical reason goes to the log.
-            other => BridgeError::Failed { reason: vox_core::failure::briefly(&other) },
+            other => BridgeError::Failed { reason: vox_core::failure::briefly(&other), kind: vox_core::failure::Kind::of(&other).into() },
         }
     }
 }
@@ -267,7 +270,10 @@ pub(crate) async fn cancellable<Output: Send + 'static>(
     match task.await {
         Ok(result) => result,
         Err(error) if error.is_cancelled() => Err(BridgeError::Cancelled),
-        Err(error) => Err(BridgeError::Failed { reason: format!("the bridge's task ended: {error}") }),
+        Err(error) => {
+            log::error!("the bridge's task ended: {error}");
+            Err(BridgeError::Failed { reason: String::new(), kind: failure::FailureKind::Local })
+        }
     }
 }
 

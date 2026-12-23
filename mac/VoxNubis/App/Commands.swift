@@ -67,10 +67,11 @@ struct ListCommands: Commands {
             Button(MenuCommand.title("open-in-new-window")) { commands?.run("open-in-new-window") }
                 .disabled(commands?.row == nil || commands?.ownToken != nil)
             Divider()
-            // Mail's key (docs/mac-design.md, "The menu bar"); chosen files are sent at once.
+            // Mail's key (docs/mac-design.md, "The menu bar"); chosen files are sent at once. Dimmed where the person
+            // may not send files here (the core's `Here.attach`), as a menu bar item is never hidden.
             Button(MenuCommand.title("attach-file")) { composer?.chooseFiles() }
                 .menuKey("attach-file")
-                .disabled(composer == nil || commands?.row?.canChat != true)
+                .disabled(composer == nil || commands?.row?.here.attach != true)
             Divider()
             // The focused message's first file, as Mail's Save As… saves the message in front.
             let file = timeline?.focused?.files.first
@@ -136,7 +137,7 @@ struct ListCommands: Commands {
                 .disabled(commands?.row == nil)
             Button(MenuCommand.title("go-to-message-field")) { commands?.run("go-to-message-field") }
                 .menuKey("go-to-message-field")
-                .disabled(commands?.row?.canChat != true)
+                .disabled(commands?.row?.here.write.usable != true)
             NotBuilt(name: "go-to-details")
             Divider()
             NotBuilt(name: "conversation-details")

@@ -482,7 +482,7 @@ impl Account {
     /// Waits until the person has signed in in the browser (polling, for up to 20 minutes), then keeps the account
     /// and its credential and connects. [`Cancel`] stops waiting.
     pub async fn finish_sign_in(&self, cancel: Arc<Cancel>) -> Result<AccountDetails, BridgeError> {
-        let pending = locked(&self.pending).take().ok_or(BridgeError::Failed { reason: "no sign-in was started".into() })?;
+        let pending = locked(&self.pending).take().ok_or(BridgeError::Failed { reason: String::new(), kind: crate::failure::FailureKind::Local })?;
         let shared = self.shared.clone();
         let (account, credentials) = cancellable(Some(cancel), async move {
             pending.wait(POLL_EVERY, SIGN_IN_TIMEOUT).await.map_err(|error| sign_in_error(error, &shared))

@@ -305,15 +305,19 @@ struct Foot: View {
 }
 
 /// Reactions as chips under the bubble: the emoji and the count, one's own outlined in the accent; a click adds or
-/// takes back that reaction; who reacted is the tooltip, asked once the pointer reaches the chip.
+/// takes back that reaction; who reacted is the tooltip, asked once the pointer reaches the chip. Where the person
+/// may not react (the core's `allowed`: a read-only conversation, the react permission taken, the lobby), the chips
+/// still say who reacted, and are not buttons: a click changes nothing, they do not look pressable, and VoiceOver
+/// reads them as text (DESIGN.md, "What cannot be done").
 struct Reactions: View {
     let message: MessageView
     let context: RowContext
 
     var body: some View {
+        let mayReact = context.model.offers(for: message).react
         HStack(spacing: 4) {
             ForEach(message.reactions, id: \.emoji) { reaction in
-                ReactionChip(message: message.id, reaction: reaction, context: context)
+                ReactionChip(message: message.id, reaction: reaction, mayReact: mayReact, context: context)
             }
         }
     }
@@ -322,26 +326,41 @@ struct Reactions: View {
 struct ReactionChip: View {
     let message: Int64
     let reaction: ReactionView
+    let mayReact: Bool
     let context: RowContext
     @State private var who = ""
 
     var body: some View {
-        Button { context.model.react(message, reaction.emoji) } label: {
-            HStack(spacing: 3) {
-                Text(reaction.emoji)
-                Text("\(reaction.count)").font(.caption.monospacedDigit())
+        Group {
+            if mayReact {
+                Button { context.model.react(message, reaction.emoji) } label: { chip }
+                    .buttonStyle(.plain)
+            } else {
+                chip
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityAddTraits(.isStaticText)
+                    // Why it is not a button, in the core's words.
+                    .accessibilityHint(failureFound(.react, .forbidden))
             }
-            .padding(.horizontal, 7).padding(.vertical, 2)
-            .background(Capsule().fill(reaction.own ? Color.accentColor.opacity(0.18) : Color.primary.opacity(0.07)))
-            .overlay(Capsule().stroke(reaction.own ? Color.accentColor : Color.clear, lineWidth: 1))
         }
-        .buttonStyle(.plain)
         .help(who.isEmpty ? reaction.label : who)
         .accessibilityLabel(who.isEmpty ? reaction.label : "\(reaction.label): \(who)")
         .onHover { inside in
             guard inside, who.isEmpty, let conversation = context.model.conversation else { return }
             Task { who = (try? await conversation.whoReacted(id: message, emoji: reaction.emoji)) ?? "" }
         }
+    }
+
+    /// The emoji and the count in a capsule; one's own outlined in the accent. Where a click changes nothing, the fill
+    /// is the plainer one, so it does not read as a control.
+    private var chip: some View {
+        HStack(spacing: 3) {
+            Text(reaction.emoji)
+            Text("\(reaction.count)").font(.caption.monospacedDigit())
+        }
+        .padding(.horizontal, 7).padding(.vertical, 2)
+        .background(Capsule().fill(reaction.own ? Color.accentColor.opacity(mayReact ? 0.18 : 0.1) : Color.primary.opacity(mayReact ? 0.07 : 0.04)))
+        .overlay(Capsule().stroke(reaction.own ? Color.accentColor.opacity(mayReact ? 1 : 0.5) : Color.clear, lineWidth: 1))
     }
 }
 

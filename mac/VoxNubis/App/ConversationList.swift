@@ -280,35 +280,35 @@ final class ConversationList {
     // MARK: The row's actions
 
     /// Runs a row action; the list is read again when the bridge says so, and a failure is said at the sidebar's top.
-    private func act(_ what: String, _ work: @escaping @MainActor () async throws -> Void, done: (@MainActor () -> Void)? = nil) {
+    private func act(_ what: String, _ attempt: Attempt, _ work: @escaping @MainActor () async throws -> Void, done: (@MainActor () -> Void)? = nil) {
         Task {
             do {
                 try await work()
                 done?()
                 Log.app.info("list: \(what, privacy: .public) done")
             } catch {
-                failure = "\(what.prefix(1).uppercased() + what.dropFirst()) failed. \(error.briefly)"
+                failure = error.saying(attempt)
                 Log.app.error("list: \(what, privacy: .public) failed: \(error.localizedDescription, privacy: .public)")
             }
         }
     }
 
     func setFavorite(_ token: String, _ favorite: Bool) {
-        act(favorite ? "adding to Favorites" : "removing from Favorites") { [account] in try await account.setFavorite(token: token, favorite: favorite) }
+        act(favorite ? "adding to Favorites" : "removing from Favorites", .favorite) { [account] in try await account.setFavorite(token: token, favorite: favorite) }
     }
 
     /// Archive and Unarchive. Archived, Edit > Undo Archive brings it back, on the undo manager of the window it was
     /// archived in (Linux's toast's Undo), once the server took it; Redo archives it again.
     func setArchived(_ token: String, _ archived: Bool) {
         let manager = archived ? UndoAction.manager : nil
-        act(archived ? "archiving" : "unarchiving", { [account] in try await account.setArchived(token: token, archived: archived) },
+        act(archived ? "archiving" : "unarchiving", archived ? .archive : .unarchive, { [account] in try await account.setArchived(token: token, archived: archived) },
             done: { [weak self] in self?.archived(token, manager: manager) })
     }
 
     private func archived(_ token: String, manager: UndoManager?) {
         UndoAction.register(manager, name: "Archive") { [weak self] in
             guard let self else { return }
-            self.act("unarchiving") { [account] in try await account.setArchived(token: token, archived: false) }
+            self.act("unarchiving", .unarchive) { [account] in try await account.setArchived(token: token, archived: false) }
             Log.app.info("list: undid Archive")
             UndoAction.register(manager, name: "Archive") { [weak self] in self?.setArchived(token, true) }
         }
@@ -316,18 +316,18 @@ final class ConversationList {
 
     func toggleRead(_ row: ConversationRow) {
         if row.unread > 0 {
-            act("marking as read") { [account] in try await account.markRead(token: row.token) }
+            act("marking as read", .markRead) { [account] in try await account.markRead(token: row.token) }
         } else {
-            act("marking as unread") { [account] in try await account.markUnread(token: row.token) }
+            act("marking as unread", .markUnread) { [account] in try await account.markUnread(token: row.token) }
         }
     }
 
     func setNotifications(_ token: String, _ level: Notifications) {
-        act("setting the notifications") { [account] in try await account.setNotifications(token: token, level: level) }
+        act("setting the notifications", .notifications) { [account] in try await account.setNotifications(token: token, level: level) }
     }
 
     func leave(_ token: String) {
-        act("leaving") { [account] in try await account.leave(token: token) }
+        act("leaving", .leave) { [account] in try await account.leave(token: token) }
     }
 
     func copyLink(_ row: ConversationRow) {
@@ -356,7 +356,7 @@ final class ConversationList {
         do {
             return try await account.oneToOne(userId: person.userId)
         } catch {
-            failure = "Starting a conversation with \(person.name) failed. \(error.briefly)"
+            failure = error.saying(.startConversation)
             return nil
         }
     }
@@ -392,7 +392,7 @@ final class ConversationList {
         do {
             return try await account.oneToOne(userId: user)
         } catch {
-            failure = "Starting a conversation with \(name) failed. \(error.briefly)"
+            failure = error.saying(.startConversation)
             return nil
         }
     }
@@ -581,16 +581,5 @@ extension ListOrder {
         case .unreadFirst: "Unread First"
         case .manual: "Manual"
         }
-    }
-}
-
-extension Error {
-    /// Why an action failed, in a sentence for the sidebar's notice: without the system's own words on a network
-    /// failure (a URL and a library's message), which go to the log.
-    var briefly: String {
-        if case .Unreachable(let reason)? = self as? BridgeError {
-            return reason.isEmpty ? "The server did not answer in time." : "The server cannot be reached."
-        }
-        return localizedDescription
     }
 }

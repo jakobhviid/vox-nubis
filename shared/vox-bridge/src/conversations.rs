@@ -15,11 +15,13 @@
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
+use talk_api::capabilities::TalkCapabilities;
 use talk_api::conversations::{Conversation, ConversationType, NotificationLevel};
 use talk_api::search::MessageSearch;
 use talk_api::user_status::StatusType;
 use vox_core::conversations::{self as core_conversations, RowPreview, SortOrder as CoreOrder};
 use vox_core::pictures::EmojiAvatar;
+use vox_core::driver::Session;
 use vox_core::sidebar;
 
 use crate::account::{Account, AccountEvent, Status};
@@ -122,8 +124,9 @@ pub struct ConversationRow {
     pub notifications: Notifications,
     /// Talk lets the account leave it (not the last moderator of a group, say).
     pub can_leave: bool,
-    /// The account can post in it.
-    pub can_chat: bool,
+    /// What the person may do in it now (`vox_core::allowed`): the open conversation's composer, menus and call
+    /// buttons follow it.
+    pub here: crate::allowed::Here,
     /// The other person's status in a one-to-one, and its message.
     pub other_status: Option<Status>,
     pub status_message: Option<String>,
@@ -134,7 +137,7 @@ pub struct ConversationRow {
 }
 
 impl ConversationRow {
-    fn of(conversation: &Conversation, own_user: &str, draft: Option<&vox_core::drafts::Draft>, link: String) -> Self {
+    fn of(conversation: &Conversation, own_user: &str, draft: Option<&vox_core::drafts::Draft>, link: String, talk: &TalkCapabilities) -> Self {
         let preview = RowPreview::new(conversation, own_user, draft);
         let one_to_one = conversation.kind == ConversationType::OneToOne;
         let other_status = conversation.status.as_deref().filter(|_| one_to_one).map(|status| match status {
@@ -167,7 +170,7 @@ impl ConversationRow {
             archived: conversation.is_archived,
             notifications,
             can_leave: conversation.can_leave_conversation,
-            can_chat: conversation.can_chat(),
+            here: crate::allowed::Here::of(conversation, talk),
             other_status,
             status_message: conversation.status_message.clone().filter(|message| one_to_one && !message.is_empty()),
             avatar_version: conversation.avatar_version.clone(),
@@ -309,9 +312,10 @@ impl Account {
         let own_user = session.as_ref().map(|session| session.account.user_id.clone()).unwrap_or_default();
         let drafts = session.as_ref().map(|session| self.files.drafts(&session.account.key())).unwrap_or_default();
         let link = |token: &str| session.as_ref().map(|session| session.client.conversation_link(token)).unwrap_or_default();
+        let talk = session.as_ref().map_or_else(crate::allowed::nothing_known, Session::talk);
         conversations
             .into_iter()
-            .map(|conversation| ConversationRow::of(conversation, &own_user, drafts.get(&conversation.token), link(&conversation.token)))
+            .map(|conversation| ConversationRow::of(conversation, &own_user, drafts.get(&conversation.token), link(&conversation.token), &talk))
             .collect()
     }
 
@@ -497,14 +501,14 @@ impl Account {
 
     /// A conversation's picture (`dark`: the dark appearance's), as the server has it.
     pub async fn picture(&self, token: String, dark: bool) -> Result<PictureData, BridgeError> {
-        let Some(session) = self.driver.session() else { return Err(BridgeError::Failed { reason: "not connected".into() }) };
+        let Some(session) = self.driver.session() else { return Err(BridgeError::Unreachable { reason: "not connected".into() }) };
         let bytes = cancellable(None, async move { Ok(session.client.conversation_avatar(&token, dark).await?) }).await?;
         Ok(PictureData::of(bytes))
     }
 
     /// The account's own picture at `size` pixels (Nextcloud's sizes: 64, 128, 256, 512).
     pub async fn own_picture(&self, size: u32, dark: bool) -> Result<PictureData, BridgeError> {
-        let Some(session) = self.driver.session() else { return Err(BridgeError::Failed { reason: "not connected".into() }) };
+        let Some(session) = self.driver.session() else { return Err(BridgeError::Unreachable { reason: "not connected".into() }) };
         let user = self.own_user();
         let bytes = cancellable(None, async move { Ok(session.client.user_avatar(&user, size, dark).await?) }).await?;
         Ok(PictureData::of(bytes))
@@ -518,7 +522,7 @@ impl Account {
 
     /// Sets the status message, or clears it when `message` is empty; [`AccountEvent::OwnStatus`] follows.
     pub async fn set_status_message(&self, message: String) -> Result<(), BridgeError> {
-        let Some(session) = self.driver.session() else { return Err(BridgeError::Failed { reason: "not connected".into() }) };
+        let Some(session) = self.driver.session() else { return Err(BridgeError::Unreachable { reason: "not connected".into() }) };
         let driver = self.driver.clone();
         cancellable(None, async move {
             let message = message.trim().to_string();
@@ -592,7 +596,7 @@ mod tests {
             "lastMessage": {"id": 5, "token": "t", "actorType": "users", "actorId": "leon", "actorDisplayName": "Leon",
                 "timestamp": 10, "message": "can you check", "messageType": "comment", "systemMessage": ""}
         }));
-        let row = ConversationRow::of(&group, "alice", None, "https://cloud.example.com/index.php/call/t".into());
+        let row = ConversationRow::of(&group, "alice", None, "https://cloud.example.com/index.php/call/t".into(), &crate::allowed::nothing_known());
         assert_eq!(row.preview, "Leon: can you check");
         assert!(row.badge_accent && row.has_call && row.favorite && !row.draft);
         assert_eq!(row.notifications, Notifications::MentionsOnly, "a group's default is mentions");
@@ -600,7 +604,7 @@ mod tests {
 
         let draft = vox_core::drafts::Draft { text: "see you".into(), ..Default::default() };
         let one = conversation(serde_json::json!({"type": 1, "name": "bob", "status": "dnd", "statusMessage": "Away today", "unreadMessages": 1}));
-        let row = ConversationRow::of(&one, "alice", Some(&draft), String::new());
+        let row = ConversationRow::of(&one, "alice", Some(&draft), String::new(), &crate::allowed::nothing_known());
         assert_eq!((row.preview.as_str(), row.draft), ("see you", true));
         assert_eq!(row.other_status, Some(Status::DoNotDisturb));
         assert_eq!(row.status_message.as_deref(), Some("Away today"));

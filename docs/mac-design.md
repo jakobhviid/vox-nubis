@@ -139,6 +139,12 @@ The toolbar is unified with the title bar, as Mail's and Messages' are, its butt
   Join; in the call, a green capsule with the call's length, which shows the call window, and a red Leave Call); then
   Details (`sidebar.trailing`, ⌥⌘I). No More menu: its items are the Conversation menu's and the row's, and a menu of
   leftovers in the toolbar is a GNOME habit.
+- **The call group follows what may be done** (`ConversationRow.here.call`, the core's `allowed`): hidden where the
+  person can never be in a call there (a read-only conversation such as Talk updates, a note to self, the join
+  permission taken), shown disabled while it is only for now (waiting in the lobby, a call one may join but not
+  start), its tooltip and VoiceOver's hint saying why ("You are waiting in the lobby until a moderator opens the
+  conversation."). The items are hidden (`hidden(_:)`), never left out, so every toolbar of one identifier keeps the
+  same items, as AppKit asserts. Until calls come (step 12) the buttons stay disabled where they show.
 - **Customizable,** as Mac toolbars are (`toolbar(id:)`): Find, Mark as Read and Archive can be added.
 - **Narrow,** the toolbar's items fold into its overflow chevron by themselves, the call group last, so calling stays
   one click away longest.
@@ -366,7 +372,10 @@ do the same, natively. Not built yet (ROADMAP.md).
 ### Reactions
 
 - **Chips under the bubble,** on its side, each the emoji and the count, one's own outlined in the accent; a click
-  adds or takes back that reaction. Who reacted is the chip's tooltip and its VoiceOver label ("Thumbs up: Carol,
+  adds or takes back that reaction. Where the person may not react (a read-only conversation, the react permission
+  taken, the lobby; the core's `actions`), the chips still say who reacted, but are not buttons: a click changes
+  nothing, their fill is fainter so they do not look pressable, and VoiceOver reads them as text, its hint the core's
+  words for why (as a refusal says it). Who reacted is the chip's tooltip and its VoiceOver label ("Thumbs up: Carol,
   Leon and you"), from Talk's reactions endpoint, asked when the pointer or VoiceOver reaches the chip. Talk's reactions are any emoji with counts, which chips show honestly; Messages'
   Tapbacks are a fixed few on the bubble's corner and would hide the counts.
 - **Adding one:** the hover bar's first button, or Add Reaction… (⌘T, as Messages' Tapback key, unverified) in the
@@ -487,7 +496,16 @@ button in a glass circle at the trailing side. Not SwiftUI's `TextField` or `Tex
 - **The + menu** has Photos…, Files… (`NSOpenPanel` as a sheet, its button "Send"; also File > Attach Files…, ⇧⌘A,
   Mail's key), Poll… (dimmed until step 8) and Send Later, each with its symbol, as Messages' + menu shows them.
   Chosen photos and files are sent at once, as on Linux, as choosing is the act of sending; a reply goes with the
-  first.
+  first. Photos… and Files… are there only where the server takes files from the person (`Here.attach`), Poll… only
+  where polls may be made (`Here.polls`, not in a one-to-one), as Linux's Add menu hides File… and Poll…; File >
+  Attach Files… is dimmed instead, as a menu bar item is never hidden, and a drop or paste of files is not taken.
+- **Where the person may not write** (a read-only conversation, the chat permission taken, waiting in the lobby;
+  `Here.silence`), the composer gives way to a dim line in its place that says why ("This conversation is
+  read-only.", "You cannot write in this conversation.", the lobby's words), as Linux has it, never an empty space.
+  It follows the list: a moderator who makes the conversation read-only or turns the lobby on is followed within
+  seconds, as the system message fetches the conversation at once. Nothing typed is lost: the draft keeps it, and the
+  field brings it back when writing is allowed again. View > Go to Message Field is dimmed meanwhile, and the problem
+  bar does not repeat the lobby's words the line already says.
 - **Drag and drop:** files and pictures dragged over the conversation light it up in the accent with "Send to Design
   review", and dropped on the timeline or the field they are sent. The highlight shows only while the drag is over
   it (HIG, "Drag and drop"). A link or text goes into the composer; text dropped in the field lands where it is
@@ -1039,12 +1057,12 @@ or behind a trait the platforms fill:
 - **Notification texts from the core** (title, body, the group's sender), so Linux's and the Mac's notifications say
   the same words; they may be there already (`vox_core::notifications`), to check.
 - **What may be done, and failures in words** (built: `vox_core::allowed` and `vox_core::failure`, ARCHITECTURE.md,
-  "What may be done, and failures in words"): the message menu asks `Conversation.actions(id:)`; the problem bar shows
-  the core's sentence (`TimelineEvent.problem`) and goes by itself once a failure of the connection is over
-  (`TimelineEvent.problemOver`); a `BridgeError` from a refusal carries the core's words. Still the Mac's to follow
-  (unbuilt): the composer's place saying why there is none (`Here.silence`, Linux's dim line) rather than a disabled
-  field, the call buttons hidden or disabled as `Here.call` says, and the reaction chips and VoiceOver actions on a
-  row following `actions` too.
+  "What may be done, and failures in words"): each row carries `Here` (`ConversationRow.here`), which the composer's
+  line, the call group, the + menu, File > Attach Files…, Go to Message Field and drops follow; the message menu, the
+  hover bar, the chips and a row's VoiceOver actions ask `Conversation.actions(id:)`; the problem bar shows the core's
+  sentence (`TimelineEvent.problem`) and goes by itself once a failure of the connection is over
+  (`TimelineEvent.problemOver`); Swift words every failure with the core (`failure_words` with what was tried, an
+  `Attempt`; `error_words` for an error alone; `banner_words` for the connection's banner).
 
 ## Open questions
 

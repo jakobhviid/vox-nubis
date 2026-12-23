@@ -72,7 +72,7 @@ struct AccountChecks {
         } catch {
             expect(false, "a cancelled sign-in says so: \(error)")
         }
-        expect(BridgeError.Cancelled.localizedDescription == "Cancelled.", "the bridge's kinds are worded")
+        expect(BridgeError.NotInstalled.localizedDescription == "The server is not set up yet.", "the bridge's kinds are worded by the core")
         expect(!account.trust(fingerprint: "AB:CD"), "a fingerprint never shown is not trusted")
         expect(!account.signOut(), "nothing to sign out of")
 

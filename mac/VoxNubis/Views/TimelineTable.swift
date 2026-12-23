@@ -663,7 +663,7 @@ final class TimelineTable: NSObject, NSTableViewDataSource, NSTableViewDelegate,
                     try FileManager.default.copyItem(at: url, to: target)
                     Log.app.info("timeline: saved a file where the person chose")
                 } catch {
-                    self.model.problem = "“\(file.name)” could not be saved. \(error.briefly)"
+                    self.model.problem = error.saying(.saveFile, on: file.name)
                 }
             }
         }
@@ -710,10 +710,12 @@ final class TimelineTable: NSObject, NSTableViewDataSource, NSTableViewDelegate,
 
     /// What a drag over the timeline would do: files and pictures are sent (the conversation lights up), links and
     /// text go into the composer. A drag from the app itself (a file card) is not taken, so nothing is sent twice.
+    /// Where the person may not send files or write here (the core's `Here`), the drop is not taken at all.
     func dropOperation(_ info: any NSDraggingInfo) -> NSDragOperation {
-        guard info.draggingSource == nil else { return [] }
+        guard info.draggingSource == nil, model.composer.mayWrite else { return [] }
         let pasteboard = info.draggingPasteboard
         let files = !ComposerModel.fileURLs(on: pasteboard).isEmpty || ComposerTextView.imageWithoutFile(pasteboard)
+        if files && !model.composer.mayAttach { return [] }
         model.composer.dropTargeted = files
         if files { return .copy }
         return pasteboard.availableType(from: [.URL, .string]) != nil ? .copy : []
@@ -754,7 +756,7 @@ final class TimelineTable: NSObject, NSTableViewDataSource, NSTableViewDelegate,
         do {
             return URL(fileURLWithPath: try await conversation.download(file: file, folder: cacheFolder))
         } catch {
-            model.problem = "“\(file.name)” could not be downloaded. \(error.briefly)"
+            model.problem = error.saying(.download, on: file.name)
             return nil
         }
     }
@@ -810,7 +812,7 @@ final class TimelineTable: NSObject, NSTableViewDataSource, NSTableViewDelegate,
                 DistributedNotificationCenter.default().post(name: .init("com.apple.DownloadFileFinished"), object: target.path(percentEncoded: false))
                 Log.app.info("timeline: saved a file to Downloads")
             } catch {
-                model.problem = "“\(file.name)” could not be saved to Downloads. \(error.briefly)"
+                model.problem = error.saying(.saveFile, on: file.name)
             }
         }
     }

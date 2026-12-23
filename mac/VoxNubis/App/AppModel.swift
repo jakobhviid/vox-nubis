@@ -46,7 +46,7 @@ final class AppModel {
     /// The address as the core reads it, or why it is not one; nil while nothing is typed.
     var address: Result<String, BridgeError>? {
         guard !typedAddress.trimmingCharacters(in: .whitespaces).isEmpty else { return nil }
-        return Result { try serverAddress(typed: typedAddress) }.mapError { $0 as? BridgeError ?? .Failed(reason: "\($0)") }
+        return Result { try serverAddress(typed: typedAddress) }.mapError { $0.asBridgeError }
     }
 
     /// Reads the server's status.php through the core.
