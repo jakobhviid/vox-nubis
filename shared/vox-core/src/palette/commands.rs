@@ -197,6 +197,12 @@ pub const COMMANDS: &[Definition] = &[
     // Linux's Preferences and the Mac's Settings… are each other's alias.
     Definition { mac_title: Some(to_translate("Settings…")), aliases: to_translate("settings, options"), mac_aliases: Some(to_translate("preferences, options")), linux: Some("<Control>comma"), mac: Some("⌘,"), ..command("preferences", to_translate("Preferences"), |_| true) },
     Definition { linux: Some("<Control>question"), only: Some(Platform::Linux), ..command("keyboard-shortcuts", to_translate("Keyboard Shortcuts"), |_| true) },
+    // The window's areas (Linux's `areas.rs`): Alt+1 to Alt+4, F6 being a laptop's media key. The Mac picks its own
+    // keys in its palette step.
+    Definition { aliases: to_translate("list"), linux: Some("<Alt>1"), only: Some(Platform::Linux), ..command("go-to-sidebar", to_translate("Go to Sidebar"), |context| context.signed_in) },
+    Definition { aliases: to_translate("timeline"), linux: Some("<Alt>2"), only: Some(Platform::Linux), ..command("go-to-messages", to_translate("Go to Messages"), |context| open(context).is_some()) },
+    Definition { aliases: to_translate("composer, write"), linux: Some("<Alt>3"), only: Some(Platform::Linux), ..command("go-to-message-field", to_translate("Go to Message Field"), |context| with(context, |conversation| conversation.can_chat)) },
+    Definition { aliases: to_translate("panel"), linux: Some("<Alt>4"), only: Some(Platform::Linux), ..command("go-to-details", to_translate("Go to Details"), |context| open(context).is_some()) },
 ];
 
 /// A command's entry id.

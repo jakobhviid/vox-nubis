@@ -15,6 +15,7 @@
 //! What it learns is kept per device in the app's data folder (`vox_core::palette::STORE_FILE`), written a few seconds
 //! after a change and when the app quits, never on a timer of its own.
 
+use crate::areas::Area;
 use crate::tasks;
 use crate::window::Window;
 use adw::prelude::*;
@@ -934,6 +935,19 @@ fn run(window: &Rc<Window>, name: &str) {
         "status-message" => app_action("status-message", None),
         "preferences" => app_action("preferences", None),
         "keyboard-shortcuts" => app_action("shortcuts", None),
+        "go-to-sidebar" | "go-to-messages" | "go-to-message-field" | "go-to-details" => {
+            let area = match name {
+                "go-to-sidebar" => Area::Sidebar,
+                "go-to-messages" => Area::Timeline,
+                "go-to-message-field" => Area::Composer,
+                _ => Area::Details,
+            };
+            // After Go To has closed and given the focus back, so the area keeps it.
+            let window = window.clone();
+            glib::idle_add_local_once(move || {
+                window.go_to_area(area);
+            });
+        }
         _ => {}
     }
 }

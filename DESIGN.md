@@ -431,9 +431,14 @@ and next conversation in the list as shown, with Shift only those unread. In a c
 sends, Shift+Enter a new line, Up in an empty composer edits one's last message, Escape cancels pasted files, a reply or an edit,
 Ctrl+O attaches a file, Ctrl+. inserts an emoji (GTK's own), F9 shows or hides the conversation's details (GNOME's
 key for a window's side pane, as Files and gedit have it; Ctrl+I is italics in a text field, where a composer may
-want it). Moving around the window (`docs/palette.md`, 7; `areas.rs`): F6 and Shift+F6 go round the sidebar, the
-messages, the composer and the details, those that show (collapsed to one page, only that page's), as GNOME's apps
-move between panes; the window has no `GtkPaned`, and libadwaita's split views bind no F6 (1.8 and 1.9 read). Each
+want it). Moving around the window (`docs/palette.md`, 7; `areas.rs`): Alt+1 to Alt+4 go straight to the sidebar,
+the messages, the composer and the details (listed under General, and in Go To as Go to Sidebar, Go to Messages, Go
+to Message Field and Go to Details with their keys), because F6 on a laptop is a media key behind Fn. Collapsed to one
+page, Alt+1 brings the sidebar forward and the others the conversation, as Ctrl+L does; Alt+4 opens the details when
+they are closed. Alt with a digit is free in the window: GTK's mnemonics take Alt with a letter, and the window has
+no tabs. F6 and Shift+F6 stay as the second way, GNOME's convention: they go round the sidebar, the messages, the
+composer and the details, those that show (collapsed to one page, only that page's), as GNOME's apps move between
+panes; the window has no `GtkPaned`, and libadwaita's split views bind no F6 (1.8 and 1.9 read). Each
 area takes the focus on its place: the open conversation's row, the message focused last while it is still on screen
 (else the newest on screen; nothing scrolls), the composer, the details' first control. Ctrl+L goes to the composer
 from anywhere in the window. In the messages, Escape goes back to the composer, and a key that types a character goes

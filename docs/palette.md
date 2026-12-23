@@ -646,12 +646,18 @@ in particular):
 
 | | Linux | Mac |
 |---|---|---|
-| Cycle sidebar, timeline, composer, details | F6, Shift+F6 | Tab, Shift+Tab with Full Keyboard Access (as `docs/mac-design.md` has it); the system's own keys (Control-F6, F6 "first or next panel" in the HIG) left to the system |
+| Straight to sidebar, timeline, composer, details | Alt+1, Alt+2, Alt+3, Alt+4 (primary; F6 is a laptop's media key behind Fn), also Go To's Go to Sidebar, Go to Messages, Go to Message Field and Go to Details | Chosen in the Mac's palette step: ⌘1 to ⌘9 are favourites there, so ⌃1 to ⌃4 is the likely choice |
+| Cycle sidebar, timeline, composer, details | F6, Shift+F6 (secondary, GNOME's convention) | Tab, Shift+Tab with Full Keyboard Access (as `docs/mac-design.md` has it); the system's own keys (Control-F6, F6 "first or next panel" in the HIG) left to the system |
 | The composer | Ctrl+L | ⌘L |
 | Back to the composer from the timeline | Escape | Escape |
 | The sidebar's search | Ctrl+K opens the palette | ⌥⌘F |
 | Details | F9 | ⌥⌘I |
 
+- **Linux, Alt+1 to Alt+4** (the maintainer, 2026-12-23): the primary keys, as a laptop's F6 needs Fn. Each goes to
+  its area's place as F6 does, bringing its page forward in a narrow window as Ctrl+L does, and Alt+4 opens the
+  details first when they are closed. Alt with a digit is free in the window: GTK's mnemonics are Alt with a letter,
+  and nothing in the window has tabs (`AdwTabView` binds Alt+1 to Alt+9). They are Go To's commands too, so "side"
+  typed in Go To shows Alt+1.
 - **Linux, F6:** the window has no `GtkPaned` (its tree is an `AdwNavigationSplitView` for the sidebar and an
   `AdwOverlaySplitView` for the details, and nothing in `linux/vox-nubis/src/` uses `GtkPaned`, which is what binds F6
   in GTK), so F6 is free and the window adds it as a shortcut on itself: sidebar, timeline, composer, details if shown, round;

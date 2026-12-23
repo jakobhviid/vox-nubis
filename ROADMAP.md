@@ -585,6 +585,7 @@ seconds, whether Preferences were open or not. Checked in the GNOME VM. Still op
   in Color, its Ring for Incoming Calls); the catalog's Mac platforms follow `docs/mac-design.md` until then.
 - **Titles that say little alone:** Colour (the top bar icon's) and New Messages and Incoming Calls (the sounds) show
   as "Colour · Appearance" and "New Messages · Notifications"; their group's name in the detail line may read better.
+
 **Built on Linux** (build order, `docs/palette.md` section 9):
 1. `quickpick`'s folding and matching (ARCHITECTURE.md, "The palette's engine"), checked by unit tests: Danish and
    German names both ways, initials, words in any order, aliases as word starts, members for two words, highlights.
@@ -603,6 +604,10 @@ seconds, whether Preferences were open or not. Checked in the GNOME VM. Still op
    "Search messages for" last; a person without a one-to-one opens an empty composer (`person_composer.rs`); each
    Linux command runs as its menu item does (a test checks each has a case). Checked by the gate's unit tests (bold
    letters, type to search's keys, every command runs); the VM check is below.
+- Alt+1 to Alt+4 on Linux (the maintainer's addition): straight to the sidebar, the messages, the composer and the
+  details (`areas.rs`, `Window::go_to_area`), read from Go To's table, where they are Go to Sidebar, Go to Messages,
+  Go to Message Field and Go to Details; listed under General in the shortcuts dialog. F6 and Ctrl+L stay. The Mac
+  picks its own area keys in its palette step (⌘1 to ⌘9 are favourites there; ⌃1 to ⌃4 is the likely choice).
 
 **Decided while building** (the doc did not settle them; the maintainer may change them):
 - **Aliases that would collide were changed:** "mute" and "unmute" on Notifications: Off and All Messages would equal

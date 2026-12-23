@@ -138,8 +138,12 @@ DESIGN.md, "The GNOME interface", has the look; this is the behaviour.
   `chat-get-context`; else a match opens in Talk's web app, and a quote or a pin says it is older), and scrolls it
   to the middle of the view (its top to the top, when it is taller than the view). Between those and the newest is a gap, filled 60 at a time from the side being read as it comes into view,
   the messages on screen keeping their place. A message deleted for good is said to be gone.
-- **The keyboard between the window's areas:** F6 and Shift+F6 move the focus round the sidebar, the messages, the
-  composer and the details, those that show, onto the open conversation's row, a message on screen (the one focused
+- **The keyboard between the window's areas:** Alt+1, Alt+2, Alt+3 and Alt+4 move the focus straight to the sidebar,
+  the messages, the composer and the details, from anywhere in the window: in a narrow window, the sidebar's page or
+  the conversation's is brought forward first; Alt+4 opens the details when they are closed; while no conversation is
+  open, only Alt+1 does anything, and Alt+3 nothing in a read-only conversation. Go To has them as commands (Go to
+  Sidebar, Go to Messages, Go to Message Field, Go to Details), showing their keys. F6 and Shift+F6 move the focus
+  round the sidebar, the messages, the composer and the details, those that show, onto the open conversation's row, a message on screen (the one focused
   last, else the newest), the composer and the details' first control. Ctrl+L goes to the composer from anywhere in
   the window (bringing the conversation forward in a narrow window). In the messages, Escape goes back to the
   composer, and a key that types a character (no Ctrl, Alt or Super; not Space, Enter or Tab) goes into the composer,

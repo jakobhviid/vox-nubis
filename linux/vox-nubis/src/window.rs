@@ -1084,22 +1084,51 @@ impl Window {
         self.sidebar_pages.child_focus(gtk::DirectionType::TabForward)
     }
 
-    /// Ctrl+L: the open conversation's composer, from anywhere in the window (its page brought forward when the
-    /// window shows one page at a time, as its row would). Nothing while none is open, or the conversation is
-    /// read-only.
-    pub fn focus_composer_from_anywhere(self: &Rc<Self>) -> bool {
+    /// Alt+1 to Alt+4 (and Go To's Go to Sidebar and the rest): an area, from anywhere in the window, on its place for
+    /// the keyboard. Collapsed to one page at a time, its page is brought forward first, as Ctrl+L brings the
+    /// conversation's; Alt+4 opens the details when they are closed. Nothing for an area that has nothing to show: the
+    /// conversation's three while none is open, the composer while it is read-only.
+    pub fn go_to_area(self: &Rc<Self>, area: Area) -> bool {
         if self.stack.visible_child_name().as_deref() != Some("main") {
             return false;
         }
-        let open = self.state.borrow().open.clone();
-        let Some((token, view)) = open else { return false };
-        if !view.areas().contains(&Area::Composer) {
+        let collapsed = self.split.is_collapsed();
+        let mut shown_now = false;
+        if area == Area::Sidebar {
+            if collapsed && self.split.shows_content() {
+                self.split.set_show_content(false);
+                shown_now = true;
+            }
+        } else {
+            let open = self.state.borrow().open.clone();
+            let Some((token, view)) = open else { return false };
+            if area == Area::Composer && !view.areas().contains(&Area::Composer) {
+                return false;
+            }
+            if collapsed && !self.split.shows_content() {
+                self.open_conversation(&token);
+                shown_now = true;
+            }
+            if area == Area::Details && !view.areas().contains(&Area::Details) {
+                let Some(details) = view.details() else { return false };
+                details.show();
+                shown_now = true;
+            }
+        }
+        if self.focus_area(area) {
+            return true;
+        }
+        if !shown_now {
             return false;
         }
-        if self.split.is_collapsed() && !self.split.shows_content() {
-            self.open_conversation(&token);
-        }
-        view.focus_area(Area::Composer)
+        // A page or panel just brought forward takes the focus once it is on screen.
+        let weak = Rc::downgrade(self);
+        glib::idle_add_local_once(move || {
+            if let Some(this) = weak.upgrade() {
+                this.focus_area(area);
+            }
+        });
+        true
     }
 
     /// Shows a page of the app's own where a conversation would be (Go To's composer for someone without a

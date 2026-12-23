@@ -1,6 +1,7 @@
-//! The main window's areas and the keys between them (docs/palette.md, 7; DESIGN.md, "Keyboard shortcuts"): F6 and
-//! Shift+F6 go round the sidebar, the timeline, the composer and the details, each only where it shows; Ctrl+L goes to
-//! the composer from anywhere in the window. Escape in the timeline and typing there are the conversation's own
+//! The main window's areas and the keys between them (docs/palette.md, 7; DESIGN.md, "Keyboard shortcuts"): Alt+1 to
+//! Alt+4 go straight to the sidebar, the timeline, the composer and the details (`Window::go_to_area`), F6 is a
+//! laptop's media key behind Fn; F6 and Shift+F6 go round them, each only where it shows; Ctrl+L goes to the composer
+//! from anywhere in the window, as Alt+3 does. Escape in the timeline and typing there are the conversation's own
 //! (`ConversationView::timeline_key`).
 
 use std::rc::Rc;
@@ -63,15 +64,32 @@ pub fn types_into_composer(key: gdk::Key, modifiers: gdk::ModifierType) -> bool 
 enum Step {
     Next,
     Previous,
-    Composer,
+    To(Area),
 }
 
-/// F6, Shift+F6 and Ctrl+L on the main window's split view, wherever the focus is in it (as F9 is, `details.rs`). Not
-/// while a dialog is open over the window: the keys stay the dialog's.
+/// The command in Go To's table (`vox_core::palette::commands`) that goes to an area, whose key Alt+1 to Alt+4 is.
+pub fn command(area: Area) -> &'static str {
+    match area {
+        Area::Sidebar => "go-to-sidebar",
+        Area::Timeline => "go-to-messages",
+        Area::Composer => "go-to-message-field",
+        Area::Details => "go-to-details",
+    }
+}
+
+/// Alt+1 to Alt+4, F6, Shift+F6 and Ctrl+L on the main window's split view, wherever the focus is in it (as F9 is,
+/// `details.rs`). Not while a dialog is open over the window: the keys stay the dialog's. Alt+1 to Alt+4 are read from
+/// Go To's table, so the shortcuts dialog and Go To's rows say the same keys.
 pub fn install(window: &Rc<Window>, on: &impl IsA<gtk::Widget>) {
     let keys = gtk::ShortcutController::new();
     keys.set_scope(gtk::ShortcutScope::Managed);
-    for (trigger, step) in [("F6", Step::Next), ("<Shift>F6", Step::Previous), ("<Control>l", Step::Composer)] {
+    let mut triggers = vec![("F6", Step::Next), ("<Shift>F6", Step::Previous), ("<Control>l", Step::To(Area::Composer))];
+    for area in ORDER {
+        if let Some(key) = vox_core::palette::commands::definition(command(area)).and_then(|definition| definition.linux) {
+            triggers.push((key, Step::To(area)));
+        }
+    }
+    for (trigger, step) in triggers {
         let weak = Rc::downgrade(window);
         let action = gtk::CallbackAction::new(move |_, _| {
             let Some(window) = weak.upgrade() else { return glib::Propagation::Proceed };
@@ -79,7 +97,7 @@ pub fn install(window: &Rc<Window>, on: &impl IsA<gtk::Widget>) {
                 return glib::Propagation::Proceed;
             }
             let moved = match step {
-                Step::Composer => window.focus_composer_from_anywhere(),
+                Step::To(area) => window.go_to_area(area),
                 Step::Next | Step::Previous => cycle(&window.areas(), window.focused_area(), step == Step::Next).into_iter().any(|area| window.focus_area(area)),
             };
             if moved { glib::Propagation::Stop } else { glib::Propagation::Proceed }

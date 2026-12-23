@@ -26,6 +26,10 @@ const SECTIONS: &[(&str, &[Item])] = &[
             Command("new-conversation"),
             Command("preferences"),
             Command("keyboard-shortcuts"),
+            Command("go-to-sidebar"),
+            Command("go-to-messages"),
+            Command("go-to-message-field"),
+            Command("go-to-details"),
             // Translators: an area is a part of the window the keyboard moves between with F6: the conversation list,
             // the messages, the message field and the details.
             Key(to_translate("Next Area"), "F6"),
@@ -49,7 +53,7 @@ const SECTIONS: &[(&str, &[Item])] = &[
         &[
             Command("find-in-conversation"),
             Command("conversation-details"),
-            Key(to_translate("Go to the Message Field"), "<Control>l"),
+            Key(to_translate("Go to Message Field"), "<Control>l"),
             Key(to_translate("From the Messages to the Message Field"), "Escape"),
             Key(to_translate("Send"), "Return"),
             Key(to_translate("New Line"), "<Shift>Return"),
