@@ -490,24 +490,59 @@ workflow builds in Flatpak's own image and attaches to each release beside the t
 Built and installed from the file the way the workflow builds it, in the GNOME VM (Fedora 44) and on Ubuntu 24.04
 (glibc 2.39, GNOME 46), signed in with a lab user; a newer bundle installs over it.
 
+The tarball (0.1.0-beta.5) on Ubuntu 26.04 (GNOME 50) and Arch (GNOME 51) in lab VMs, installed as README.md says and
+from the `vox-nubis@beta` cask with Homebrew: the window, the sign-in kept in GNOME Keyring, messages both ways, a
+mention's notification with the window closed, the app grid's entry and icon, the top bar icon (Ubuntu's AppIndicator;
+on Arch with `gnome-shell-extension-appindicator`, which README.md names), a call with a browser peer with audio and
+video both ways, and a shared file opened; a tarball from `develop` (`ci/release.sh internal`) signed in, sent and
+received, and notified the same way. README.md's tarball lines now add the app grid's entry and icons, without which
+there are no notifications. The packaging matrix (`lab/packaging/matrix.sh`, the `lab-packaging-matrix` skill) runs
+README.md's lines in throwaway containers: the tarball starts on Fedora 44, Ubuntu 26.04 and Arch, Ubuntu 24.04 gets the
+launcher's reason, and the Flatpak installs and starts there.
+
+aarch64: the release workflow builds the tarball and the Flatpak on GitHub's arm runners (`ubuntu-24.04-arm`, the
+same `fedora:44` container and Flatpak image), a `draft` job makes the release of all four, and `publish` sets a
+cask's arm sha256 where the cask has an arm part. `lab/packaging/aarch64.sh` builds the tarball under qemu in a lab VM
+in the workflow's `fedora:44` image: built from this tree, it finds every library and says its version, and
+README.md's lines install it and start its window in arm64 containers of Fedora 44 and Ubuntu 26.04.
+
 The tarball needs glibc 2.43 and GNOME 49's libraries (Fedora 44, Ubuntu 26.04, rolling distributions). Older systems
 are served by the Flatpak alone: no build against an older base, and no rpm or deb packages.
 
 Still open:
 - **The first stable release:** what it waits for (the betas used for a while, the checks below), then
   `ci/release.sh stable`, which takes the stable cask out of `disable!`.
-- **Each beta in the GNOME VM before its tag** (`ci/release.sh internal --vm`), which the first betas skipped.
-- **The tarball on Ubuntu 26.04 and Arch,** which it claims and has not been run on.
+- **Each beta in the GNOME VM before its tag** (`ci/release.sh internal --vm`, which unpacks it in tester's
+  `~/.local/opt` and leaves `deploy.sh`'s build alone), and on the packaging matrix (`lab/packaging/matrix.sh --dist
+  target/dist/internal`); the first betas skipped both.
+- **VP9 in calls from the tarball fails on Ubuntu 26.04 and Arch:** the tarball's own `libvpx.so.9` is loaded into
+  the process's global scope, and GStreamer's vpx plugin, linked to the system's newer libvpx (`.so.12`), binds to it,
+  so `vp9enc` fails ("abi mismatch") and calls send VP8. Fedora 44, whose libvpx the tarball carries, is not
+  affected. Link libvpx statically with its symbols hidden, or load the carried one with `RTLD_LOCAL` (an app and
+  build change).
+- **A PipeWire camera shows no picture:** `pipewiresrc` gives the lab's camera a `pixel-aspect-ratio` of
+  `1/2147483647`, and `videoscale` fails ("Can't calculate borders"); `media.rs` sets square pixels for screen shares
+  only. Seen on Ubuntu 26.04 and Arch with the lab's PipeWire camera; a real webcam is unchecked. A test picture
+  (`VOX_NUBIS_CAMERA`) reached the peer on both.
 - **The Flatpak's first run in the release workflow,** at the next beta's tag: the action in its container on
-  GitHub's runner, the artifact handed from the `linux` job, the upload to the draft and `publish`'s check of it. Run
-  by hand in the same image only.
+  GitHub's runner, the artifacts handed from the `linux` job, `layout-check.py --bundle` in Flatpak's image, the
+  `draft` job, and `publish`'s check of it. Run by hand in the same image only.
 - **The screenshots' addresses** point at `main`, which has them only from the next stable release. Until then the
   metadata's screenshots do not load, and `flatpak-builder-lint` reports them.
 - **Caches across tags:** a tag's run restores only caches saved on `main`, and the release workflow saves none there,
   so the Flatpak's job (and the `linux` job's cargo cache) builds from nothing on each tag.
 - **The manifest for Flathub,** which Flathub's rules want the maintainer to write. Flathub mirrors the screenshots
   itself (`flatpak-builder-lint` reports them as not mirrored on our bundle).
-- **ARM Linux (aarch64):** a tarball and the casks' `arm` part, and the Flatpak for it.
+- **aarch64's first run in the release workflow,** at the next beta's tag: the `ubuntu-24.04-arm` runners with a
+  `fedora:44` container, the Flatpak action with `arch: aarch64` in the arm64 image, and the bundle's layout check.
+  Only the tarball was built here, under qemu, and run without a desktop; the aarch64 Flatpak was not built anywhere
+  yet (`lab/packaging/aarch64.sh flatpak` is untried), and neither has run on ARM hardware.
+- **The casks' arm part,** in the tap by hand once a release carries aarch64 (until then `publish` says the casks have
+  none, and they install x86_64's): in each cask's `on_linux`, after `version` and a blank line, an `on_arm do` block
+  with `sha256` and `url ".../vox-nubis-aarch64.tar.gz"` (a blank line between) and an `on_intel do` block the same
+  for x86_64, in place of the one `sha256` and `url`, and no `depends_on arch: :x86_64`. `publish` then sets both
+  checksums. Checked with Homebrew 7.0.22 on a copy of the beta cask: `brew style` and `brew audit --strict` pass,
+  and the `arm64_linux` variation names aarch64's tarball; installing it on an ARM machine is unchecked.
 - **Translations** in `po/` (ARCHITECTURE.md, "Translations").
 
 ## Parked on purpose

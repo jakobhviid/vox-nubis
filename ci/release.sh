@@ -39,8 +39,9 @@
 #   ci/release.sh flatpak TAG [BUNDLE] [--no-draft]
 #                                  the Flatpak of the tag: BUNDLE where given (the release workflow's,
 #                                  vox-nubis-ARCH.flatpak), else built here for this machine from
-#                                  target/dist/TAG/flatpak in a container (linux/packaging/flatpak/build.sh); checked against the tarball of its
-#                                  architecture; then, but with --no-draft, `draft`
+#                                  target/dist/TAG/flatpak in a container (linux/packaging/flatpak/build.sh);
+#                                  checked against the tarball of its architecture; then, but with --no-draft,
+#                                  `draft`
 #   ci/release.sh draft TAG        the tag's draft release, of what target/dist/TAG holds (each architecture's tarball
 #                                  and Flatpak built so far) with their checksums (SHA256SUMS): made where there is
 #                                  none, else the files added to it

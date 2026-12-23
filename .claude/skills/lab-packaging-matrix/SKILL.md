@@ -46,14 +46,16 @@ a Fedora 44 VM on Erebus (`ind-vox-arm-1`, 8 vCPUs, with a `user.expires`) that 
 qemu-user:
 
 ```sh
-lab/packaging/aarch64.sh tarball target/arm                # the tarball from this tree: about 2 hours under qemu
+lab/packaging/aarch64.sh tarball target/arm                # the tarball from this tree, under qemu
 lab/packaging/aarch64.sh run fedora:44 target/arm/vox-nubis-aarch64.tar.gz      # install-test.sh, arm64
 lab/packaging/aarch64.sh run ubuntu:26.04 target/arm/vox-nubis-aarch64.tar.gz
 lab/packaging/aarch64.sh flatpak target/arm                # the Flatpak from HEAD, longer still
 lab/packaging/aarch64.sh down                              # delete the VM
 ```
 
-The build keeps cargo's target folder in the VM, so a second build of the same tree only links. `run` checks in a
+The build keeps cargo's target folder in the VM: from nothing it takes about an hour, and where only Vox Nubis's own
+crates changed about half an hour (the window's crate with LTO, on one core). The VM has 12 GiB; once, with Erebus
+busy, it stopped in the middle of a build, and `tarball` again took it up from the kept target folder. `run` checks in a
 container without a desktop the same way as the rows above, but slower under qemu.
 
 When a row fails, rerun just that row, then look inside a kept container: launch one without `--ephemeral` (with a
