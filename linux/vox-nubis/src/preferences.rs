@@ -390,15 +390,21 @@ fn notifications_page(window: &Rc<Window>) -> adw::PreferencesPage {
     page
 }
 
-/// Calls: noise suppression and push to talk, the microphone, speakers and camera (the same choice as the call
-/// window's menus and the sheet before joining), and where the strip of people goes.
+/// Calls: echo cancellation, noise suppression and push to talk, the microphone, speakers and camera (the same choice
+/// as the call window's menus and the sheet before joining), and where the strip of people goes.
 fn calls_page(window: &Rc<Window>) -> adw::PreferencesPage {
     let page = adw::PreferencesPage::new();
     let settings = window.store.settings();
-    let microphone = adw::PreferencesGroup::new();
+    // Translators: under the first group of Preferences' Calls page: Echo Cancellation and Noise Suppression are read
+    // as a call starts.
+    let microphone = adw::PreferencesGroup::builder().description(tr("Echo cancellation and noise suppression change from the next call")).build();
+    // AEC3, on by default; an escape hatch for a speakerphone that cancels its own echo, a studio, or a room where it
+    // misbehaves (ARCHITECTURE.md, "Audio").
+    // Translators: a switch in Preferences, Calls: removing the speakers' sound from what the microphone picks up.
+    microphone.add(&setting_switch(window, to_translate("Echo Cancellation"), to_translate("Removes your speakers' sound from the microphone"), settings.echo_cancellation, |settings, on| settings.echo_cancellation = on));
     let suppressing = settings.noise_suppression_on();
     let noise = adw::SwitchRow::builder().title(tr("Noise Suppression")).subtitle(tr("Cleans the microphone before it is sent")).active(suppressing).build();
-    // Echo cancellation is not a choice: it always runs (ARCHITECTURE.md, "Audio"). The switch is RNNoise's.
+    // RNNoise's switch, kept as `rnnoise` or `off` for the setting's older values.
     noise.connect_active_notify(glib::clone!(
         #[weak]
         window,

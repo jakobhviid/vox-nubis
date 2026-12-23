@@ -674,18 +674,24 @@ participant's playback stream for the app to pull, mixed, every 10 ms. Only nego
 
 48 kHz, mono, 10 ms frames, the native rate and frame of Opus and of both noise suppressors.
 
-**Echo cancellation is always on; noise suppression is the person's choice** (`vox_call::audio::Processing`). What
-the microphone gives goes through the echo canceller, fed every frame the speakers play (`Call::pull_speaker`), then
-RNNoise, then Opus:
+**Echo cancellation and noise suppression are on by default, and each can be turned off**
+(`vox_call::audio::Processing`). What the microphone gives goes through the echo canceller, fed every frame the
+speakers play (`Call::pull_speaker`), then RNNoise, then Opus:
 - **Echo cancellation** (`EchoCancellation`): `Aec3`, the AEC3 echo canceller and high-pass filter of Google's audio
-  processing module, or `Platform`, where the system cancels the echo below the app. Preferences has no switch for
-  it: an echo is heard by everyone else in the call, never by the person who causes it, so nobody could tell when to
-  turn it on. On Linux the window takes `Aec3` in every build and release, behind PipeWire's echo-cancel too (below).
-  **On the Mac `Platform` is the default:** macOS's voice processing cancels the echo below the app ("Audio on the
-  Mac").
+  processing module; `Platform`, where the system cancels the echo below the app; or `Off`. On Linux the window takes
+  `Aec3` in every build and release, behind PipeWire's echo-cancel too (below), unless the person turns off
+  Preferences' Echo Cancellation switch (on by default, `echoCancellation` in the settings). It is an escape hatch,
+  not a tuning knob: an echo is heard by everyone else in the call, never by the person who causes it, so it stays on
+  unless they have a reason (a speakerphone that cancels its own echo, a studio, a room where it misbehaves). A
+  settings file from before the switch has no key and reads as on, whatever its noise suppression says. **On the Mac
+  `Platform` is the default:** macOS's voice processing cancels the echo below the app ("Audio on the Mac").
 - **Noise suppression** (Preferences' Noise Suppression switch, on by default): RNNoise, in pure Rust
   (`nnnoiseless`). Off sends what the canceller leaves. The setting's older values read as before: `webrtc` as on,
   `platform` as off.
+- **The four choices:** both on, AEC3 then RNNoise; echo cancellation alone, AEC3; noise suppression alone, RNNoise;
+  both off, the microphone as it comes. Both are read as a call starts, so a change applies to the next call
+  (Preferences says so), and the journal says what was chosen and what the call built (`audio: the microphone goes
+  through webrtc-apm then rnnoise`; `none` with both off), which shows a module that failed to start.
 
 Google's audio processing module (feature `apm`) is the parts of libwebrtc a call needs, without the rest of it:
 AEC3, noise suppression, the high-pass filter and the second gain controller (`ApmSettings` picks which run). The

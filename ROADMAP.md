@@ -672,10 +672,11 @@ Open on Intel's hybrid chips:
 
 ## M5. Audio processing
 
-Built (ARCHITECTURE.md, "Audio"): echo cancellation always on, in every Linux build and release: Google's AEC3
+Built (ARCHITECTURE.md, "Audio"): echo cancellation on by default, in every Linux build and release: Google's AEC3
 (the `apm` feature, the system's library in the Flatpak and a build of one's own, built into the release tarball with
-`apm-bundled`), behind PipeWire's echo-cancel too where the person set it up, then RNNoise, which the person can
-turn off. The measurement (`shared/vox-call/tests/audio_measure`): three public-domain voices and four
+`apm-bundled`), behind PipeWire's echo-cancel too where the person set it up, then RNNoise. Each has its own switch
+in Preferences (Echo Cancellation, the maintainer's escape hatch for rooms where it misbehaves, speakerphones and
+studios; Noise Suppression), read as a call starts. The measurement (`shared/vox-call/tests/audio_measure`): three public-domain voices and four
 recorded noises at four SNRs, and simulated echo paths (delays up to 500 ms, a reverberant room, delay steps, two
 clocks drifting), scored against the clean voice; the `recording` measurement of a call's own three tracks
 (`VOX_NUBIS_AUDIO_DUMP`); and the speakers playing each frame as it comes, so a drifting microphone never silences

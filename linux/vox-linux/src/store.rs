@@ -36,9 +36,11 @@ fn xdg(variable: &str, fallback: &str) -> PathBuf {
 #[serde(default, rename_all = "camelCase")]
 pub struct Settings {
     /// Noise suppression (RNNoise): `rnnoise`, on by default, or `off` (`platform`, an older name, reads as off, and
-    /// `webrtc`, an older name, as on). It says nothing of echo cancellation, which is always on
-    /// (`vox_call::audio::Processing`).
+    /// `webrtc`, an older name, as on). It says nothing of echo cancellation, which has its own key.
     pub noise_suppression: String,
+    /// Echo cancellation (AEC3, `vox_call::audio::Processing`): on by default. A settings file written before there
+    /// was a choice has no key, and reads as on, whatever its noise suppression says.
+    pub echo_cancellation: bool,
     pub notifications: bool,
     pub send_typing: bool,
     pub window_width: i32,
@@ -111,7 +113,7 @@ impl Settings {
 
 impl Default for Settings {
     fn default() -> Self {
-        Self { noise_suppression: "rnnoise".into(), notifications: true, send_typing: true, window_width: 0, window_height: 0, window_maximized: false, run_in_background: true, told_running_in_background: false, tray_show: true, tray_colour: false, microphone: String::new(), speakers: String::new(), camera: String::new(), send_smaller_pictures: true, message_sound: "unless-dnd".into(), call_sound: "unless-dnd".into(), start_at_login: false, conversation_order: "latest".into(), manual_order: Default::default(), local_link_previews: false, app_icon: AppIcon::DEFAULT_LIGHT.key().into(), app_icon_dark: AppIcon::DEFAULT_DARK.key().into(), archived_badge_all: false, archived_before: Vec::new(), unarchive_chosen: Vec::new(), call_strip: "auto".into(), push_to_talk: true }
+        Self { noise_suppression: "rnnoise".into(), echo_cancellation: true, notifications: true, send_typing: true, window_width: 0, window_height: 0, window_maximized: false, run_in_background: true, told_running_in_background: false, tray_show: true, tray_colour: false, microphone: String::new(), speakers: String::new(), camera: String::new(), send_smaller_pictures: true, message_sound: "unless-dnd".into(), call_sound: "unless-dnd".into(), start_at_login: false, conversation_order: "latest".into(), manual_order: Default::default(), local_link_previews: false, app_icon: AppIcon::DEFAULT_LIGHT.key().into(), app_icon_dark: AppIcon::DEFAULT_DARK.key().into(), archived_badge_all: false, archived_before: Vec::new(), unarchive_chosen: Vec::new(), call_strip: "auto".into(), push_to_talk: true }
     }
 }
 
@@ -286,6 +288,12 @@ mod tests {
             settings.noise_suppression = value.into();
             assert_eq!(settings.noise_suppression_on(), on, "{value}");
         }
+        assert!(settings.echo_cancellation, "echo cancellation is on by default");
+        // Written before echo cancellation was a choice, with noise suppression off: echo cancellation stays on.
+        let older: Settings = serde_json::from_str(r#"{"noiseSuppression": "off"}"#).unwrap();
+        assert!(older.echo_cancellation && !older.noise_suppression_on());
+        let chosen: Settings = serde_json::from_str(r#"{"echoCancellation": false}"#).unwrap();
+        assert!(!chosen.echo_cancellation && chosen.noise_suppression_on());
         assert!(settings.run_in_background, "closing the window keeps the app running by default");
         assert!(settings.tray_show && !settings.tray_colour);
         settings.noise_suppression = "rnnoise".into();

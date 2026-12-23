@@ -314,8 +314,8 @@ DESIGN.md, "The GNOME interface", has the look; this is the behaviour.
 - **Preferences:** the account and Sign Out (which asks first: it revokes the app password on the server and removes
   the account's data on this computer); notifications on or off; Unarchive on New Messages and what the Archived
   badge counts ("Archived conversations"); Run in Background (on by default: closing the
-  window hides it, and notifications and calls keep coming until Quit; "Running in the background"); Noise Suppression (RNNoise), on by default;
-  echo cancellation has no setting, as it is always on; the microphone, speakers and camera, by name, or the system's default
+  window hides it, and notifications and calls keep coming until Quit; "Running in the background"); Echo Cancellation (AEC3) and Noise Suppression (RNNoise),
+  each on by default and each changing from the next call; the microphone, speakers and camera, by name, or the system's default
   (a device that is gone falls back to the default); read status and typing privacy, where the server has
   `chat-read-status` and `typing-privacy`, each changing Talk's user setting (`read_status_privacy`,
   `typing_privacy`) at once, put back with a toast if the server refuses; where a call's strip of people goes (`callStrip`: `auto`, `side` or `below`); push to talk (`pushToTalk`, on by default); the app icon, one for the desktop's light style
@@ -743,9 +743,9 @@ come (ROADMAP.md, M4).
 - **Muted,** silence is still sent, so the stream keeps its timing.
 - **Typing** goes to every session in the conversation, not only the call; the app sends it only where the person's
   typing privacy is public (`config => chat => typing-privacy` is 0).
-- **Audio:** 48 kHz mono Opus, 20 ms packets, with in-band error correction. Echo cancellation is always on: Google's AEC3,
-  after PipeWire's echo-cancel too where the person set it up. Noise suppression is RNNoise, after
-  it, unless the person turned it off. On the Mac, macOS's voice processing does both, below the app. Speaking is
+- **Audio:** 48 kHz mono Opus, 20 ms packets, with in-band error correction. Echo cancellation is Google's AEC3,
+  after PipeWire's echo-cancel too where the person set it up, unless the person turned it off. Noise suppression is
+  RNNoise, after it, unless the person turned it off. On the Mac, macOS's voice processing does both, below the app. Speaking is
   read from the level of what is sent: on after 100 ms at or above -45 dBFS, off after a second below -55 dBFS, and off at once when muted. While muted
   the microphone's level is still read, never sent, and speech by the same measure is reported to the app (for "You
   are muted").

@@ -47,6 +47,10 @@ pub trait CaptureProcessor: Send {
     /// The far end: a frame that went to the speakers, for echo cancellation.
     fn process_render(&mut self, _frame: &[f32]) {}
     fn name(&self) -> &'static str;
+    /// What runs, in order, for the log: its name, or a chain's names (`webrtc-apm then rnnoise`).
+    fn describe(&self) -> String {
+        self.name().to_string()
+    }
     /// Whether it cancels echo.
     fn cancels_echo(&self) -> bool {
         false
@@ -82,6 +86,10 @@ impl CaptureProcessor for Chain {
 
     fn name(&self) -> &'static str {
         "chain"
+    }
+
+    fn describe(&self) -> String {
+        self.0.iter().map(|processor| processor.describe()).collect::<Vec<_>>().join(" then ")
     }
 
     fn cancels_echo(&self) -> bool {
@@ -262,10 +270,13 @@ pub enum EchoCancellation {
     /// The platform, below the app: macOS's voice processing, or PipeWire's echo-cancel where the microphone is its
     /// source. A second canceller after one would only take more of the voice.
     Platform,
+    /// None: the person turned it off (Preferences' Echo Cancellation), for a speakerphone that cancels its own echo,
+    /// a studio, or a room where it misbehaves.
+    Off,
 }
 
-/// How the microphone is cleaned before it is sent (ARCHITECTURE.md, "Audio"): echo cancellation, which is not a
-/// choice, then RNNoise, which the person can turn off (Preferences' Noise Suppression).
+/// How the microphone is cleaned before it is sent (ARCHITECTURE.md, "Audio"): echo cancellation, then RNNoise, each
+/// on by default and each the person can turn off (Preferences' Echo Cancellation and Noise Suppression).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Processing {
     pub echo_cancellation: EchoCancellation,
@@ -460,6 +471,11 @@ impl CapturePipeline {
 
     pub fn processor_name(&self) -> &'static str {
         self.processor.name()
+    }
+
+    /// What cleans the microphone, in order (`CaptureProcessor::describe`).
+    pub fn processor_description(&self) -> String {
+        self.processor.describe()
     }
 
     /// Another processing, from the next frame on (the microphone changed to PipeWire's echo-cancel source, say).
@@ -749,6 +765,17 @@ mod tests {
         // Noise suppression off leaves the echo canceller on.
         let echo_only = processor_for(Processing { noise_suppression: false, ..Default::default() });
         assert_eq!(echo_only.cancels_echo(), APM_BUILT_IN);
+    }
+
+    #[test]
+    fn echo_cancellation_and_noise_suppression_turn_off_each_on_its_own() {
+        let chain = |echo_cancellation, noise_suppression| processor_for(Processing { echo_cancellation, noise_suppression }).describe();
+        let module = if APM_BUILT_IN { "webrtc-apm then " } else { "" };
+        assert_eq!(chain(EchoCancellation::Aec3, true), format!("{module}rnnoise"));
+        assert_eq!(chain(EchoCancellation::Aec3, false), if APM_BUILT_IN { "webrtc-apm" } else { "none" });
+        assert_eq!(chain(EchoCancellation::Off, true), "rnnoise");
+        assert_eq!(chain(EchoCancellation::Off, false), "none");
+        assert!(!processor_for(Processing { echo_cancellation: EchoCancellation::Off, noise_suppression: true }).cancels_echo());
     }
 
     #[test]

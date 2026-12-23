@@ -272,10 +272,11 @@ pub struct CallWindow {
     view_button: gtk::MenuButton,
 }
 
-/// The processing for a call: AEC3 always (behind PipeWire's echo-cancel too, ARCHITECTURE.md, "Audio"), then RNNoise
-/// where the person keeps noise suppression on.
-fn processing(noise_suppression: bool) -> Processing {
-    Processing { echo_cancellation: EchoCancellation::Aec3, noise_suppression }
+/// The processing for a call, as the person chose it (both on by default): AEC3 (behind PipeWire's echo-cancel too,
+/// ARCHITECTURE.md, "Audio"), then RNNoise. Read as the call starts: a change applies to the next call.
+fn processing(settings: &vox_linux::store::Settings) -> Processing {
+    let echo_cancellation = if settings.echo_cancellation { EchoCancellation::Aec3 } else { EchoCancellation::Off };
+    Processing { echo_cancellation, noise_suppression: settings.noise_suppression_on() }
 }
 
 /// A participant's tile: their avatar, centred, and their video over it once it comes; their name, a muted
@@ -578,7 +579,7 @@ impl CallWindow {
             video: true,
             nick: session.account.display_name.clone(),
             silent: false,
-            processing: processing(settings.noise_suppression_on()),
+            processing: processing(&settings),
             recording_consent,
             ..Default::default()
         };
@@ -1352,6 +1353,7 @@ impl CallWindow {
         let chosen = |name: &str| (!name.is_empty()).then(|| name.to_string());
         let (microphone_device, speakers_device) = (chosen(&settings.microphone), chosen(&settings.speakers));
         let noise_suppression = settings.noise_suppression_on();
+        let echo_cancellation = settings.echo_cancellation;
         let running = self.running.clone();
         let audio_call = call.clone();
         let (problem_tx, problem_rx) = async_channel::unbounded::<String>();
@@ -1380,13 +1382,21 @@ impl CallWindow {
             let (mut microphone_device, mut speakers_device) = (microphone_device, speakers_device);
             let mut microphone = open_microphone(microphone_device.as_deref());
             let mut speaker = open_speaker(speakers_device.as_deref());
-            // What cancels the echo, for the journal: AEC3 always, and PipeWire's echo-cancel before it where it serves
-            // this microphone and these speakers.
+            // What cancels the echo, for the journal: AEC3 unless the person turned it off, and PipeWire's echo-cancel
+            // before it where it serves this microphone and these speakers.
             let follow_devices = |microphone_device: Option<&str>, speakers_device: Option<&str>| {
                 let system = microphone_source.is_none() && speaker_sink.is_none() && vox_linux::media::system_cancels_echo(microphone_device, speakers_device);
-                glib::g_info!("vox-nubis", "audio: echo cancellation {}, noise suppression {}", if system { "AEC3 after PipeWire's echo-cancel" } else { "AEC3" }, if noise_suppression { "RNNoise" } else { "off" });
+                let echo = match (echo_cancellation, system) {
+                    (true, true) => "AEC3 after PipeWire's echo-cancel",
+                    (true, false) => "AEC3",
+                    (false, true) => "off (PipeWire's echo-cancel only)",
+                    (false, false) => "off",
+                };
+                glib::g_info!("vox-nubis", "audio: echo cancellation {echo}, noise suppression {}", if noise_suppression { "RNNoise" } else { "off" });
             };
             follow_devices(microphone_device.as_deref(), speakers_device.as_deref());
+            // What the call built, which says whether AEC3 really runs (the module may fail to start).
+            glib::g_info!("vox-nubis", "audio: the microphone goes through {}", runtime.block_on(audio_call.audio_chain()));
             // A recording of the far end, the microphone and what is sent, for a real room's check
             // (docs/echo-test-plan.md).
             if let Some(folder) = std::env::var_os("VOX_NUBIS_AUDIO_DUMP") {

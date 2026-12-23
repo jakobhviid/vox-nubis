@@ -560,6 +560,11 @@ impl Call {
         mixed
     }
 
+    /// What cleans the microphone, in order, for the log (`webrtc-apm then rnnoise`, `none`).
+    pub async fn audio_chain(&self) -> String {
+        self.capture.lock().await.processor_description()
+    }
+
     /// Another processing for the microphone from the next frame (the microphone changed, say).
     pub async fn set_processing(&self, processing: Processing) {
         self.capture.lock().await.set_processor(processor_for(processing));
