@@ -707,8 +707,10 @@ seconds, whether Preferences were open or not. Checked in the GNOME VM. Still op
 - **The Mac's rows and titles** come with its Settings (M3 step 9): its own rows (Stay in the Dock without a Window,
   Ring in a Panel, Video Effects, Mic Mode) and its own names for shared ones (Open at Login, Show in Menu Bar, Show
   in Color, its Ring for Incoming Calls); the catalog's Mac platforms follow `docs/mac-design.md` until then.
-- **Titles that say little alone:** Colour (the top bar icon's) and New Messages and Incoming Calls (the sounds) show
-  as "Colour · Appearance" and "New Messages · Notifications"; their group's name in the detail line may read better.
+- **Titles that say little alone, done** (`feat/goto-fixes`): the catalog names the group of a row whose title says
+  little alone (`SettingRow::group`: Sounds for New Messages and Incoming Calls, Top Bar Icon, System Tray Icon on
+  Plasma, for Colour), Go To shows it before the page ("Top Bar Icon · Appearance", "Sounds · Notifications"), and
+  Preferences titles those groups from the same `Group`. The Mac names its own groups with its Settings (M3 step 9).
 
 **Built on Linux** (build order, `docs/palette.md` section 9):
 1. `quickpick`'s folding and matching (ARCHITECTURE.md, "The palette's engine"), checked by unit tests: Danish and
@@ -750,15 +752,17 @@ seconds, whether Preferences were open or not. Checked in the GNOME VM. Still op
   Checked on the GNOME VM, a screenshot after each key: Alt+1 onto the open conversation's row, Alt+2 onto the last
   message, Alt+4 opening the closed details onto Participants, Alt+3 into the composer (Orca: "Message Jens Hansen
   text"); Go To's "side" showing Go to Sidebar with Alt+1, and Enter on it focusing the row. Alt with a digit binds
-  nothing else in the window (no tabs; mnemonics are Alt with a letter). Not checked: a narrow window.
+  nothing else in the window (no tabs; mnemonics are Alt with a letter). Checked later in a narrow window (420 px,
+  collapsed): Alt+1 bringing the sidebar forward onto the open conversation's row, Alt+2 the conversation onto its
+  last message, Alt+4 the details over it onto their first control.
 7. The settings in Go To (`palette::sources::settings` over `settings_rows`, `feat/settings-rows`'s catalog): the
    rows `preferences::shows` says show now, the page as the detail line, the English title matched too; picking one
    opens Preferences at it (`preferences::show_row`). Commands and the catalog share one `Platform`, and the
    commands' aliases moved into the catalog's "keywords" context; a test holds the alias rules over both (it caught
-   Go to Details' "panel", Top Bar Icon's keyword, now "pane"). The detail line is the page ("Colour" says
-   "Appearance"), not the group: the page is where the window opens. Checked on the GNOME VM: "mic" showing
-   Microphone with Calls under it (Orca: "Microphone, Setting, Calls"), and Enter opening Preferences on Calls with
-   the Microphone row focused and lit (Orca: "Microphone combo box System Default.").
+   Go to Details' "panel", Top Bar Icon's keyword, now "pane"). The detail line is the page, where the window opens,
+   after the group for a title that says little alone ("Colour" says "Top Bar Icon · Appearance", above). Checked on
+   the GNOME VM: "mic" showing Microphone with Calls under it (Orca: "Microphone, Setting, Calls"), and Enter opening
+   Preferences on Calls with the Microphone row focused and lit (Orca: "Microphone combo box System Default.").
 8. Message mode on Linux (`vox_core::palette::messages`, `Mode::Messages` in `palette.rs`; `search.rs`'s dialog is
    gone): Ctrl+Shift+K (the timeline's selected text as the term), Ctrl+Shift+F unlisted, and the main list's last row
    carrying the text over; the "Messages" chip; the open timeline's messages at once, the server's below after 250 ms,
@@ -806,8 +810,10 @@ seconds, whether Preferences were open or not. Checked in the GNOME VM. Still op
    file (1,187 bytes to 39, mode 600; toast "Go To has forgotten what it learned"), the empty list in the first
    run's order after. Found and fixed in the VM: the list's single-click mode selected the row under a pointer
    resting over the window whenever the rows changed, taking the selection from the keys (a click on a row now does
-   its thing, and the pointer only highlights). Not checked: Call and Video Call from the actions (they run the
-   header's buttons' code), End Call for Everyone's new heading (no call was made).
+   its thing, and the pointer only highlights). Checked later: Call and Video Call from a group's actions opening the
+   conversation and the call's join sheet as the header's buttons do (the camera off, then on), the video call
+   joined and left; End Call for Everyone from Go To in a call asking "End the Call in “Fix group 4” for
+   Everyone?", and ending it.
 
 **Decided while building** (the doc did not settle them; the maintainer may change them):
 - **Aliases that would collide were changed:** "mute" and "unmute" on Notifications: Off and All Messages would equal
@@ -840,6 +846,9 @@ seconds, whether Preferences were open or not. Checked in the GNOME VM. Still op
   typing goes back to results for the new text.
 - **Conversations with Anna asks the server** for the members of up to 30 groups not seen yet (the doc said the app
   does not fetch members to search; this is a list asked for, not a search), and keeps them for two-name matching.
+  Each group holding the person is added as its answer comes, at the end: sorting each in by activity would move
+  rows already shown under the selection or the pointer. The groups are asked most recently active first, so the
+  answers come mostly in that order.
 - **Ctrl+Delete forgets what was learned** about a row; the row may come back by its unread count or activity, as on
   a first run, since the empty list fills with those after the recent ones.
 - **Privacy always shows** now, with Forget at its foot; the Talk settings group above only where the server has them.
@@ -848,9 +857,9 @@ seconds, whether Preferences were open or not. Checked in the GNOME VM. Still op
   modes, not "Searching…". A message row's second line is "author · when", and "In a thread" for a thread's message.
 
 **Open:**
-- Keyboard areas, not checked: a read-only conversation (typing and Escape there do nothing, by the code), a dead key
-  or an input method typed on a message (forwarded to the composer's own handling, by the code), the Archived page's
-  list as the sidebar's place. The composer shows the focus by its caret only; it has no focus ring of its own.
+- Keyboard areas, not checked: a dead key or an input method typed on a message (forwarded to the composer's own
+  handling, by the code), the Archived page's list as the sidebar's place. Checked on the GNOME VM since: in a
+  read-only conversation, letters typed on a message, Escape and Alt+3 do nothing, the focus staying on the message.
 - Checked when built, on the VMs: that an app's ⇧⌘Y wins over the Stickies service's; how the glass card looks over
   the timeline's glass on macOS 27 (over the bubbles it was seen; the pin bar and the jump button not); whether
   SwiftUI's `Form` can scroll to and highlight a row. VoiceOver follows the selected row from the text field on the
@@ -881,13 +890,39 @@ seconds, whether Preferences were open or not. Checked in the GNOME VM. Still op
   ⌃ and ⌘ with a digit or a letter wrongly while a text field has the focus; real key codes (System Events) were used.
 - **The sidebar's Messages section** keeps the bridge's `search_messages` (both tokens at once); message mode takes one
   filter, the first token, so "Search messages for" with both tokens narrows by the conversation only.
-- Seen in the VM, not fixed: a one-to-one's row keeps no user id line when the server's person with the same name is
-  added below it (the two Jens Hansens: the server's says peer84, the one-to-one says nothing until the next
-  opening); the status commands (Away, Busy) have no "Status" line to say what they set; the open conversation's
-  unread count in Go To can be the list's older one; "Type two letters to search" is said twice when message mode
-  opens; Conversations with Anna shows the server's answers only once all groups have answered.
-- Not checked on the VM: Alt+1 to Alt+4 in a narrow window, Call and Video Call from a row's actions, End Call for
-  Everyone's heading. The lab VM's input tool drops text after a comma and types `>` only as Shift with "greater".
+- **Fixed** (`feat/goto-fixes`), what was seen in the VM; checked on the GNOME VM (GNOME 50, libadwaita 1.9.4) as a
+  throwaway user with a one-to-one with one Jens Hansen (peer85), the other (peer84) only on the server, twelve
+  groups, a screenshot after each step:
+  - A one-to-one's row gets its user id line as soon as the server's person of the same name is added below it
+    (`sources::told_apart`): "jens" showed the one-to-one alone, then "peer85" under it with "peer84" below, the
+    selection kept on it and not said again.
+  - The statuses say "Status" on their second line (the command table's `detail`, both apps): "busy" showed Busy
+    with Status (Orca: "Busy, Command, Status"); Enter set Busy, still Busy after 40 s; Online set it back.
+  - Go To's unread counts follow the list while it shows (`Palette::list_changed` from `render_list`): a message from
+    Jens while "jens" showed turned 3 into 4 in place. Once, a conversation opened from Go To and covered by Go To at
+    once stayed unread after Go To closed, until another was opened (the timeline looks at the screen only when
+    something moves): Go To's closing now has the open conversation look again (`ConversationView::look_again`).
+    Not seen again in one more try, so the cause is not certain.
+  - "Type two letters to search" once: the entry's active descendant is let go before the rows are replaced (the
+    recycled row's new name was said too), and a first row is said once (it was said by the selection's change
+    and again after it, also as message mode opened on a text). Checked with the accessibility events logged in the
+    VM (Orca 50.3 stopped answering after a few events there, in an AT-SPI call to the app, with espeak and with a
+    silent speech server alike): message mode opening announced "Type two letters to search" once, and the first
+    message found once as message mode opened from the main list on a text. The double was not seen again before
+    the fix, as the listener came after it; the cause given is the one the code shows.
+  - Conversations with Anna adds each group as its members come, below the rows shown, never above them; "Searching
+    the server…" stays until the last answer and the count is said once then (`ask_members`): four groups showed
+    with "Searching the server…", then six, the selection on the one-to-one throughout; announced "Conversations
+    with Jens Hansen, 1 conversation, Jens Hansen, Conversation", then "6 more results".
+  - The composer reached by a key is ringed as libadwaita rings a focused entry (DESIGN.md, "Keyboard shortcuts"):
+    ringed after Alt+3, Ctrl+L, F6 and Escape from the messages, in light and dark; not after a click, nor while
+    typing after one; Tab onto the emoji button moves the ring to the button.
+- Checked on the GNOME VM since: Alt+1 to Alt+4 in a narrow window, Call and Video Call from a row's actions, End Call
+  for Everyone's heading (step 6 and 9 above). The lab VM's input tool drops text after a comma and types `>` only as
+  Shift with "greater"; it also loses a word after a space at times (type the words with `key space` between).
+- Orca in the lab VM stops answering after a few events (the speech log ends inside an AT-SPI call to the app, with
+  espeak and with a silent speech server). Not looked into: whether the app or Orca waits, and whether it happens
+  on a real desktop. Until then a passive AT-SPI listener logs what the app tells a screen reader.
 - When built, these change with it: DESIGN.md ("Search", "Keyboard shortcuts"), `docs/mac-design.md` (⌘K in
   "Conversation windows", "The sidebar" and the menu bar; Raise Hand in the Call menu and both key tables), and
   `shortcuts.rs`.
