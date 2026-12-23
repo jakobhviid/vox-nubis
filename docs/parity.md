@@ -25,16 +25,16 @@ part of the release's checks (ROADMAP.md, M3, "A feature parity list").
 
 | State | Linux | Mac |
 |---|---|---|
-| Built | 192 | 91 |
-| Partly | 3 | 17 |
+| Built | 193 | 91 |
+| Partly | 2 | 17 |
 | Not built | 28 | 130 |
 | N/A | 35 | 18 |
 | In work | 2 | 2 |
 | Unclear | 0 | 2 |
 | Of the built, unchecked | 2 | 11 |
 
-Of the 260 rows, 68 are the same on both apps; of the rest, 115 are **not yet** (a step brings it), 41 **on
-purpose**, 30 **gaps**, 3 **in work**, 1 **not yet** (the Mac's player, step 16) and 2 **unclear**. The 30 gap rows make the 23 items below.
+Of the 260 rows, 69 are the same on both apps; of the rest, 115 are **not yet** (a step brings it), 41 **on
+purpose**, 29 **gaps**, 3 **in work**, 1 **not yet** (the Mac's player, step 16) and 2 **unclear**. The 29 gap rows make the 22 items below.
 
 ### The gaps, with a recommendation
 
@@ -68,28 +68,26 @@ Linux only:
     edit in Scheduled Messages). Recommend: M2, small, with the same picker.
 12. **New messages announced to a screen reader** in the open conversation (the Mac plans it, step 14). Recommend: M2,
     with the Orca item already open.
-13. **Older pages move the view** (it shows the top of the loaded page; the Mac holds the row). Already in M3 step
-    5's open list. Recommend: the next release's fixes ("Found in use").
-14. **The chat inside the call window, and the controls hiding over video** (both designed for the Mac's call window,
+13. **The chat inside the call window, and the controls hiding over video** (both designed for the Mac's call window,
     step 12). Recommend: M4, "Call basics from Teams"; fine to differ if the maintainer prefers the main window for
     chat.
-15. **Conversation windows** (the Mac opens a conversation in a window of its own). Recommend: fine to differ;
+14. **Conversation windows** (the Mac opens a conversation in a window of its own). Recommend: fine to differ;
     record as on purpose (GNOME's chat apps keep one window).
 
 Mac only (open items or designed parts that no step owns):
-16. **Pictures sent smaller, and HEIC sent as JPEG:** the Mac sends the original (the bridge's platform has no
+15. **Pictures sent smaller, and HEIC sent as JPEG:** the Mac sends the original (the bridge's platform has no
     `prepare_file`). Recommend: step 9, with its Send Pictures Smaller setting.
-17. **HEIC with no server preview** is not decoded (designed: ImageIO). Recommend: step 8, or a follow-up of step 5.
-18. **A voice message player:** a voice message is a file card (Quick Look plays it once downloaded). Recommend: step
+16. **HEIC with no server preview** is not decoded (designed: ImageIO). Recommend: step 8, or a follow-up of step 5.
+17. **A voice message player:** a voice message is a file card (Quick Look plays it once downloaded). Recommend: step
     8.
-19. **Drops on a sidebar row** (files, a link, a message to forward), open from step 4. Recommend: step 8, with
+18. **Drops on a sidebar row** (files, a link, a message to forward), open from step 4. Recommend: step 8, with
     Forward.
-20. **The first archive's nudge** (Unarchive on New Messages), open from step 4. Recommend: step 7, with Undo.
-21. **The status message's emoji, the server's suggestions and when it clears:** the Mac sets text only. Recommend:
+19. **The first archive's nudge** (Unarchive on New Messages), open from step 4. Recommend: step 7, with Undo.
+20. **The status message's emoji, the server's suggestions and when it clears:** the Mac sets text only. Recommend:
     step 9, Accounts.
-22. **The sidebar's message hits:** the first 25 only, and a hit opens the conversation, not the message (step 4's
+21. **The sidebar's message hits:** the first 25 only, and a hit opens the conversation, not the message (step 4's
     open item). Recommend: step 7.
-23. **The Mac's texts in other languages:** planned in ROADMAP.md, "Translations", with no M3 step. Recommend: a step
+22. **The Mac's texts in other languages:** planned in ROADMAP.md, "Translations", with no M3 step. Recommend: a step
     of its own before the release (step 15), as Linux's catalogs exist.
 
 The rows behind each are marked **gap** in the tables below.
@@ -108,7 +106,7 @@ The rows behind each are marked **gap** in the tables below.
 | Read ticks | Built | Built | |
 | "New Messages" line, jump button | Built [1] | Built | |
 | Jump keys (⌘J, ⇧⌘J) | N/A | Built | |
-| Older pages keep the view still | Partly [2] | Built | gap |
+| Older pages keep the view still | Built [2] | Built | |
 | Going to a message, gaps filling | Built | Built | |
 | Reactions shown, who reacted | Built | Built (unchecked) [3] | |
 | Adding any reaction | Built | Built [4] | |
@@ -142,8 +140,8 @@ The rows behind each are marked **gap** in the tables below.
 
 1. Linux's "New Messages" placement: opened with unread messages the line sometimes ends 250 to 300 points above the
    view's top as link cards fill in (M3 step 5's open list).
-2. After an older page loads, Linux shows the top of the loaded page instead of holding the row on screen (M3 step
-   5's open list).
+2. Linux stops a fling under way where a page lands (GTK's deceleration would otherwise carry the view up by the
+   page's height); the Mac's momentum goes on.
 3. The Mac asks for the names again by the core's fingerprints, as Linux; not checked on the Mac (M2, "Who reacted on
    the Mac").
 4. The Mac's Add Reaction (the hover bar, the menus, ⌘T) opens a popover with the quick reactions and a search of

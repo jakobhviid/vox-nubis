@@ -350,7 +350,6 @@ to decide**:
 - **A mark on a sidebar row whose notifications are off,** as the Mac's crossed-out bell.
 - **A custom time in Schedule Message,** with the lobby's picker (the Mac's Send Later has Custom…).
 - **New messages announced to Orca** in the open conversation, at a low priority (the Mac's VoiceOver, M3 step 14).
-- **Older pages holding the view** (M3 step 5's open item): for the next release's fixes.
 - **Conversation windows** stay the Mac's: proposed as a difference on purpose, GNOME's chat apps keeping one window.
 
 ## M3. Chat on the Mac
@@ -508,8 +507,6 @@ server before the next:
    - **Linux's "New Messages" placement:** opening with unread messages puts the line at the view's top in some runs;
      in most it ends 250 to 300 points above it as link cards fill in. The develop build lost the second step and left
      the line at the foot. The view does not hold while rows above it grow.
-   - **Linux's older pages:** after a page loads the view shows the top of the loaded page instead of holding the row
-     on screen, in the develop build as well. The Mac holds it.
    - **Linux's pins and read logic** stay in its view; the Mac's come from the driver.
    - **The Mac's texts are English only:** `tr(_:comment:)` and `po/i18n.py apple` are not wired for Swift yet.
    - **Quick Look's list** holds the clicked message's files, not the conversation's; dragging out gives the
@@ -1287,6 +1284,15 @@ Still open:
     wait at their end (ARCHITECTURE.md, "Voice messages"). Not reproduced on this host: no abort in 150 runs before
     the fix nor in 60 after, so the fix rests on the threads seen at `exit` under gdb (a player's thread in `dlclose`
     before, none after), not on a count of aborts. The app's own exit with a stop under way is reasoned, not seen.
+  - **Older messages moved the view on Linux** (M3 step 5's open list): a page landing as one scrolled up showed
+    the top of the loaded page, or carried the view up by the page's height while a fling went on. **Fixed on Linux,
+    not yet released:** a page is asked for a view's height before the top (as the Mac), the list keeps the rows on
+    screen where they are as it lands, a fling under way stops there (GTK's deceleration sets positions from where
+    it started, so it undid the list's hold), and a page landing at the very top holds the lowest message on screen
+    for its first frames (DESIGN.md, "The timeline"). Checked in the GNOME VM against a 350-message conversation:
+    scrolled from the foot to the first message by hand and by flings, with screenshots before and after each page
+    (no jump; the rows on screen moved by 0 px as each page landed). Not checked: Plasma, a touchpad's kinetic
+    scrolling on hardware (the VM's flings are synthetic).
   - **A reaction refused with "403"** (the maintainer reacted where he had no permission; likely a read-only
     conversation such as Talk updates). Done on Linux and in the core (`feat/errors-permissions`), checked in the lab
     GNOME VM against Talk 25: `vox_core::allowed` answers what may be done per conversation and message, and

@@ -84,11 +84,8 @@ struct ViewState {
     items: Vec<Item>,
     last_common_read: Option<i64>,
     has_older: bool,
+    /// Older messages were asked for: the view leaves its place to the list until they come.
     loading_older: bool,
-    keep_from_bottom: Option<f64>,
-    /// The first row when older messages were asked for (or the row beside a gap being filled), to keep in view when
-    /// they come.
-    anchor: Option<RowObject>,
     /// A message to go to once it is loaded or its thread opened, and where it opens when the server cannot load it.
     jump: Option<(i64, Option<String>)>,
     /// A page into a gap is on its way, and the place to keep when it comes.
@@ -175,6 +172,10 @@ pub struct ConversationView {
     wheeled: std::cell::Cell<Option<std::time::Instant>>,
     /// Counts the holds of the view (`hold_view`): only the newest corrects the scroll position.
     hold_generation: std::cell::Cell<u64>,
+    /// An older page landed with the view at the very top, where the list keeps the top in view rather than the rows
+    /// that were there: the distance from the view's top to the list's foot, kept as the list grows (in rows' heights
+    /// it measures) until the person scrolls or a few frames pass.
+    edge_hold: std::cell::Cell<Option<f64>>,
     /// Catching up: the newest message read when the conversation was opened, or before the one Mark Unread from
     /// Here was chosen on (the "New messages" line goes after it), and whether the timeline was scrolled to that line
     /// yet.
@@ -301,8 +302,6 @@ impl ConversationView {
                 last_common_read: None,
                 has_older: true,
                 loading_older: false,
-                keep_from_bottom: None,
-                anchor: None,
                 jump: None,
                 filling_gap: false,
                 place: None,
@@ -325,6 +324,7 @@ impl ConversationView {
             handled: std::cell::Cell::new(None),
             wheeled: std::cell::Cell::new(None),
             hold_generation: std::cell::Cell::new(0),
+            edge_hold: std::cell::Cell::new(None),
             unread: std::cell::Cell::new((unread_from, false)),
             unread_before: std::cell::Cell::new(None),
             // Translators: the button that scrolls a conversation down to its newest message.
@@ -969,6 +969,11 @@ impl ConversationView {
                 } else if up && by_hand {
                     this.stuck.set(false);
                 }
+                // Older messages are asked for a view's height before the top, as the Mac does, so they are there
+                // before the person reaches it and scrolling up goes on through them.
+                if up && by_hand && adjustment.value() < adjustment.page_size() {
+                    this.load_older();
+                }
                 this.show_jump(below);
                 this.schedule_seen();
             }
@@ -984,6 +989,7 @@ impl ConversationView {
             move |_, _, _| {
                 this.handled.set(Some(std::time::Instant::now()));
                 this.wheeled.set(Some(std::time::Instant::now()));
+                this.edge_hold.set(None);
                 glib::Propagation::Proceed
             }
         ));
@@ -1035,7 +1041,9 @@ impl ConversationView {
             #[weak(rename_to = this)]
             self,
             move |adjustment| {
-                if this.stuck.get() && this.state.borrow().keep_from_bottom.is_none() && !this.holds_still() {
+                if let Some(below) = this.edge_hold.get() {
+                    adjustment.set_value(adjustment.upper() - below);
+                } else if this.stuck.get() && !this.state.borrow().loading_older && !this.holds_still() {
                     adjustment.set_value(adjustment.upper() - adjustment.page_size());
                 }
             }
@@ -1493,11 +1501,27 @@ impl ConversationView {
     }
 
     fn render(self: &Rc<Self>, snapshot: Snapshot) {
-        let keep = self.state.borrow().keep_from_bottom;
+        let older_page = self.state.borrow().loading_older;
         let place = if snapshot.filled_gap { self.state.borrow_mut().place.take() } else { None };
         // Where the rows on screen are before the change, to keep them there (`hold_view`), unless the view goes
         // somewhere of its own (below).
         let on_screen = self.rows_on_screen();
+        if older_page {
+            // An older page: the rows on screen stay where they are, as the list view keeps the row it shows at the
+            // place it shows it while rows come in above (DESIGN.md, "The timeline"). Nothing scrolls to a row: the
+            // first, which older messages were asked for at, is the day's heading or the "New Messages" line, and
+            // stays first. A fling under way would undo it, as GTK's deceleration sets the view's place from where
+            // the fling started, the rows that came in above not counted (the view jumped up by the page's height):
+            // it stops where the page lands.
+            self.scrolled.set_kinetic_scrolling(false);
+            self.scrolled.set_kinetic_scrolling(true);
+            // At the very top the list keeps the top in view, the new rows under it: the place is kept by the
+            // distance to the foot instead, then by the rows that were on screen.
+            let adjustment = self.scrolled.vadjustment();
+            if adjustment.value() < 1.0 {
+                self.hold_at_edge(adjustment.upper() - adjustment.value(), on_screen.clone());
+            }
+        }
         {
             let mut state = self.state.borrow_mut();
             if snapshot.filled_gap {
@@ -1527,10 +1551,6 @@ impl ConversationView {
         if let Some(place) = place {
             self.keep_place(place);
         }
-        // Stay at the foot when reading the newest; keep the place when older messages came in above (the row that
-        // was first stays in view).
-        let anchor = keep.and(self.state.borrow_mut().anchor.take());
-        let anchor = anchor.filter(|anchor| rows.contains(anchor));
         // Opened with unread messages: the first time the "New messages" line is there, it is scrolled to, unless the
         // person has scrolled already; what is below it is not read until it is seen.
         let (unread_from, scrolled_to_line) = self.unread.get();
@@ -1542,7 +1562,7 @@ impl ConversationView {
         }
         // A change while the person reads further up (a reaction, a picture deleted from a run, a thread opened in
         // place, an edit): what they read stays where it is on screen.
-        let goes_elsewhere = place.is_some() || anchor.is_some() || line.is_some() || keep.is_some() || jumped || self.placing_line.get();
+        let goes_elsewhere = place.is_some() || older_page || line.is_some() || jumped || self.placing_line.get();
         if !goes_elsewhere {
             self.hold_view(on_screen);
         }
@@ -1555,9 +1575,6 @@ impl ConversationView {
                     this.keep_place(place);
                 // Rows are found where they are now: another snapshot may have changed the list since (the cached
                 // messages a conversation opens with, then the server's).
-                } else if let Some(position) = anchor.and_then(|anchor| this.position_of(&anchor)) {
-                    this.scroll_rows(position);
-                    this.state.borrow_mut().keep_from_bottom = None;
                 } else if let Some(position) = line.and_then(|line| this.position_of(&line)) {
                     // Two steps: the line into view (at the view's foot, as a list scrolls), then, once it is laid
                     // out, to the view's top. Only what shows after the second is read.
@@ -1580,6 +1597,39 @@ impl ConversationView {
                 this.schedule_seen();
             }
         ));
+    }
+
+    /// Keeps the view `below` from the list's foot over the next frames, while an older page that landed at the very
+    /// top is laid out (`edge_hold`), and then the lowest message of `rows` (on screen before, with where its top
+    /// was) where it was: the first may lose height at its top (the sender's name, as the page continues their run).
+    /// The person scrolling ends it sooner.
+    fn hold_at_edge(self: &Rc<Self>, below: f64, rows: Vec<(RowObject, f32)>) {
+        self.edge_hold.set(Some(below));
+        let messages: Vec<(RowObject, f32)> = {
+            let state = self.state.borrow();
+            rows.into_iter().filter(|(row, _)| message::built(row).and_then(|widget| state.info.get(&widget).map(|info| info.newest > 0)).unwrap_or(false)).collect()
+        };
+        let weak = Rc::downgrade(self);
+        let frames = std::cell::Cell::new(10);
+        self.timeline.add_tick_callback(move |_, _| {
+            let Some(this) = weak.upgrade() else { return glib::ControlFlow::Break };
+            frames.set(frames.get() - 1);
+            if frames.get() == 0 || this.edge_hold.get().is_none() {
+                this.edge_hold.set(None);
+                return glib::ControlFlow::Break;
+            }
+            let moved = messages.iter().rev().find_map(|(row, top)| {
+                let widget = message::built(row).filter(|widget| widget.is_drawable())?;
+                this.position_of(row)?;
+                Some(widget.compute_bounds(&this.scrolled)?.y() - top)
+            });
+            if let Some(moved) = moved.filter(|moved| moved.abs() >= 0.5) {
+                let adjustment = this.scrolled.vadjustment();
+                adjustment.set_value(adjustment.value() + f64::from(moved));
+                this.edge_hold.set(Some(adjustment.upper() - adjustment.value()));
+            }
+            glib::ControlFlow::Continue
+        });
     }
 
     /// The rows on screen, from the top of the view down, with where their tops are in it: what `hold_view` keeps
@@ -2017,9 +2067,6 @@ impl ConversationView {
             return;
         }
         state.loading_older = true;
-        let adjustment = self.scrolled.vadjustment();
-        state.keep_from_bottom = Some(adjustment.upper() - adjustment.value());
-        state.anchor = self.rows_model.item(0).and_downcast::<RowObject>();
         drop(state);
         self.send(Command::LoadOlder);
     }

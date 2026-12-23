@@ -165,7 +165,8 @@ half-screen window), the split view collapses to one page at a time, with the ba
   when the server answers; collapsed, the open conversation has it under its header too.
   No toast repeats it.
 - **The timeline:** a `GtkListView` whose rows are built as they come into view, newest at the foot, older pages
-  loading as it scrolls up (`ChatSession::load_older`). Messages are bubbles, as Talk's own phone apps, GNOME's Chatty and the
+  asked for a view's height before the top as it scrolls up (`ChatSession::load_older`), and the rows on screen held
+  where they are as each lands (a fling under way stops there). Messages are bubbles, as Talk's own phone apps, GNOME's Chatty and the
   Mac's Messages show them (Talk's web client lists everyone on the left instead): one's own on the right in a soft
   tint of the accent colour (18 % of it over the window's background, from libadwaita's accent and window colours,
   so it follows the desktop's accent and the light or dark style) with the window's own text colour, as Fractal and
