@@ -472,8 +472,8 @@ server before the next:
    - **Message results show the first page (25);** more on scrolling, and the conversation opening at the message
      found (the timeline can go to a message since step 5), are still to come.
    - **New Conversation, Threads, the call group and Details are dimmed** until steps 8, 5 and 12.
-   - **Undo for Archive and Leave** comes with the menu bar's Undo (step 7); Linux's first-archive nudge
-     ("Unarchive on New Messages") has no Mac form yet.
+   - **Linux's first-archive nudge** ("Unarchive on New Messages") has no Mac form yet; Undo for Archive and Leave's
+     Archive Instead is the Edit menu's (step 7).
    - **Drops on a row** (files, links, a message): the conversation and the composer take drops since step 6; the
      sidebar's rows do not yet.
    - **Not checked on the VM:** a real two-finger swipe (cliclick cannot make one; the swipes' actions were read
@@ -512,14 +512,12 @@ server before the next:
      on screen, in the develop build as well. The Mac holds it.
    - **Linux's pins and read logic** stay in its view; the Mac's come from the driver.
    - **The Mac's texts are English only:** `tr(_:comment:)` and `po/i18n.py apple` are not wired for Swift yet.
-   - **Reacting:** the hover bar, the reaction popover with search and ⌘T (step 7). Add Reaction is a submenu of the
-     quick reactions until then.
    - **Quick Look's list** holds the clicked message's files, not the conversation's; dragging out gives the
      downloaded file, not a file promise.
    - **VoiceOver:** the rows have labels and actions; rotors (messages, mentions, links) and announcements of new
      messages are still to come, and nothing was listened to with VoiceOver itself.
    - **HEIC without a server preview** is not decoded on the Mac yet (ImageIO, as the design has it).
-   - **The thread pane** (step 8), the Message menu in the menu bar and Bigger and Smaller text (step 7).
+   - **The thread pane** (step 8).
    - **A failed request shows the core's error text** in the problem bar ("cannot reach the server: error sending
      request for url ..."), as on Linux; plain words for it are the core's to give. The core and the bridge give them
      now (`vox_core::failure`, `feat/errors-permissions`); the Swift side is moved but not built or run on the Mac.
@@ -623,14 +621,14 @@ server before the next:
      `incus exec` per connection against Erebus's API, and that tunnel's log has such connections reset after
      `incus exec` timed out ("context deadline exceeded"). To settle it: note the time when it shows and read the
      tunnel's log (`$XDG_RUNTIME_DIR/vox-lab-tunnel/ind-vox-nc-1/8280.log`) for it.
-   - **Not built yet:** Message > Send Later and the Format menu (step 7), Conversation > Scheduled Messages… and
-     Poll… (step 8), files dropped on the Dock icon or a sidebar row (step 8 and step 4's item), the placeholder
+   - **Not built yet:** Conversation > Scheduled Messages… and Poll… (step 8), files dropped on the Dock icon or a sidebar row (step 8 and step 4's item), the placeholder
      naming the account (step 9).
    - **Photos… checked on the test VM** (2026-12-23): seven CC0 photos from Wikimedia Commons imported into the VM's
      Photos library, one and then two picked in Photos… and sent; all three reached the lab's server (`photo-1.jpeg`,
      `photo-7.jpeg`, `photo-3.jpeg`, with their sizes). The picker offers "Private Access to Photos", as the system's
      own picker does, and asks for no permission.
-   - **Not checked on the test VM:** the upload's progress bar (the lab answers too fast), ⌘B and the other marks,
+   - **Not checked on the test VM:** the upload's progress bar (the lab answers too fast), the Format menu's marks
+     other than ⌘B and Link… (step 7),
      Option-Return, copying tokens out and back in, and VoiceOver on the tokens and
      the mention list.
    - **Fixed: pictures sent in a row** joined one gallery bubble drawn at the full width with the tiles in its middle.
@@ -639,8 +637,54 @@ server before the next:
      side; checked on the VM with free photos (portrait, landscape, mixed; light and dark). Messages' own layout of
      several photos was not seen on macOS 27 (the VM has no Apple Account to send with); the layout follows Photos'
      grid and the chat apps' rows.
-7. **The menu bar,** every menu and key of the design, the message menu, the hover bar, Undo for what Linux undoes in
-   a toast, Find in Conversation, the help's page of keys.
+7. **Built: the menu bar,** every menu and key of the design, the message menu, the hover bar, Undo for what Linux
+   undoes in a toast, Find in Conversation, the page of keys (the design, "The menu bar", "The message menu", "The
+   hover bar"; ARCHITECTURE.md, "The menu bar on the Mac"). macOS 27's Messages, Mail, Notes and Finder menus, Notes'
+   find bar and the Tips app's user guides were looked at on the test VM first. File, Edit with Find, Format, View,
+   Conversation, Message, Call, Window's Show Call and Help, each Go To command with the table's title and key, the
+   ones of later steps dimmed. The context menu, the Message menu and the hover bar offer what the core's
+   `Conversation.actions(id)` allows (`feat/errors-permissions`), decided in one place (`MessageOffers.swift`).
+   Undo for Archive, Leave's Archive Instead and Mark Unread from Here, with Redo. Find in Conversation as a find bar
+   over the server's search. A reaction popover with an emoji search, Make Text Bigger, Smaller and Normal Size, Next
+   and Previous Conversation and Unread through the core's `sidebar::step` (Linux's too), ⌘1 to ⌘9 for the
+   favourites, the Format menu on the composer, Send Later in the Message menu, and Keyboard Shortcuts as a window read
+   from the menus. Checked: the Linux gate; on the maintainer's Mac, the app unsigned and signed and `check.py` (the
+   `palette` check compares a hand key's modifiers exactly now). On the test VM against the lab, with a lab user made
+   for it, dark and light: every menu opened and read; the hover bar beside others' and one's own bubbles, by pointer
+   and by focus, and in a read-only conversation (More only); Add Reaction from the hover bar and by ⌘T with the
+   composer focused (the newest message from someone else), the search finding 🪨 and 🚀 for "rock", the reaction on
+   the server; Find by menu and ⌘F ("hello": 1 of 3, Return and ⌘G to 3 of 3, the marks, Escape back to the
+   composer); Mark Unread from Here by ⌥⇧⌘U, Undo Mark Unread, Redo and Undo again, each read back from the server's
+   read marker; Archive by ⌃⌘A, Undo Archive, Redo Archive offered; Leave's Archive Instead and its Undo; ⌘C on a
+   focused message (its whole text), Copy Link to Message enabled with a focus; Edit and Delete… (the sheet) on one's
+   own, both dimmed on others'; ⌘⌫ in the composer deleting text, not the message; ⌘B and Link… in the composer;
+   Quick Look (⌘Y), Save As… (⇧⌘S), Open With's apps, Share… at the message; Send Later's Custom… from the menu;
+   ⌃Tab, ⌃⇧Tab, ⌥⌘↓, ⌘1; Make Text Bigger (⌘+ and ⌘=), Normal Size; Keyboard Shortcuts with its search; Copy
+   Troubleshooting Information; VoiceOver on a focused message (read as its row, the hover bar not read) and on the
+   find bar's field and buttons by their names.
+   Still open from it:
+   - **VoiceOver's actions on a message:** on the row VoiceOver lands on, its Actions menu has only Show Menu (which
+     opens the message menu with everything); the bubble's own actions are inside the row, and VO-Command-Space there
+     listed one oddly named item. The row's own custom actions (`NSTableRowView`) did not show either. To look into
+     with step 14.
+   - **A hover bar can stay** on a row the pointer left while a popover or menu was open, until the pointer passes
+     over it again.
+   - **Undo's name** read "Undo" once instead of "Undo Mark Unread", when the menu was used with SwiftUI's focus
+     elsewhere; with the timeline or the composer focused it is named.
+   - **Not in the Edit menu:** the system's Spelling and Grammar, Substitutions, Transformations and Speech (the design
+     lists them): SwiftUI's `TextEditingCommands` brings them only with Find items that take ⌥⌘F and ⌘J. The composer's
+     context menu has them.
+   - **No Apple Help Book:** Help has no Vox Nubis Help; Keyboard Shortcuts is a window, not a help page. Whether the
+     Tips app shows a third-party help book on macOS 27 is unchecked. Recommended: keep the window until a help book
+     is written, then make Keyboard Shortcuts its page.
+   - **Reply in Thread** in the hover bar and the menus comes with the thread pane (step 8), Forward… with step 8.
+   - **Window > Show Call** sits at the Window menu's end, not beside Vox Nubis (⌘0); it comes alive with calls.
+   - **Not checked on the test VM:** Jump to New Messages (⇧⌘J) in a long conversation, Remind Me reaching the
+     server (Talk's notification at the time), Pin for Everyone (the lab user was no moderator), Retry and Discard on
+     a failed send, Use Selection for Find, Report an Issue… and Open Talk in Browser opening the browser, a
+     conversation window's menus, narrow windows (no hover bar below 520 points), and the Format menu's other marks.
+   - **Once, "Unarchiving failed. The server cannot be reached."** on Undo after Leave's Archive Instead; the next
+     try and every other unarchive worked. The VM's tunnel to the lab, as step 4 saw.
 8. **The rest of M2's chat:** the details inspector (Info, People, Shared) with moderation and conversation settings,
    New Conversation and the people picker, Forward, polls, Scheduled Messages, the thread pane, breakout rooms.
 9. **The Mac's app icons** drawn on Apple's grid (Day and Night, an Icon Composer document with its light and dark

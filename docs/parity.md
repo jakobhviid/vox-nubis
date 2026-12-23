@@ -107,25 +107,25 @@ The rows behind each are marked **gap** in the tables below.
 | Typing line, and telling others | Built | Built (unchecked) | |
 | Read ticks | Built | Built | |
 | "New Messages" line, jump button | Built [1] | Built | |
-| Jump keys (⌘J, ⇧⌘J) | N/A | Not built | not yet (step 7) |
+| Jump keys (⌘J, ⇧⌘J) | N/A | Built | |
 | Older pages keep the view still | Partly [2] | Built | gap |
 | Going to a message, gaps filling | Built | Built | |
 | Reactions shown, who reacted | Built | Built (unchecked) [3] | |
-| Adding any reaction | Built | Partly [4] | not yet (step 7) |
-| Hover bar on a message | Built | Not built | not yet (step 7) |
+| Adding any reaction | Built | Built [4] | |
+| Hover bar on a message | Built | Built | |
 | Reply | Built | Built | |
 | Reply by a two-finger swipe | N/A | Built (unchecked) | on purpose |
 | Edit, Up edits the last | Built | Built | |
 | Delete | Built | Built | |
 | Copy, copy link, open in browser | Built | Built | |
 | Forward | Built | Not built | not yet (step 8) |
-| Pin and unpin | Built | Partly [5] | in work |
+| Pin and unpin | Built | Built (unchecked) [5] | |
 | Pin bar, hide | Built | Built | |
 | Mark Unread from Here | Built | Built | |
-| Its Undo | Built (toast) | Not built | not yet (step 7, ⌘Z) |
-| Remind Me | Built | Not built | not yet (step 7) |
-| Message menu complete | Built | Partly [6] | not yet (step 7) |
-| A message's menu by keyboard | Built | Not built | not yet (step 7) |
+| Its Undo | Built (toast) | Built (⌘Z) | on purpose |
+| Remind Me | Built | Built (unchecked) | |
+| Message menu complete | Built | Partly [6] | not yet (step 8) |
+| A message's menu by keyboard | Built | Built (the Message menu) | on purpose |
 | Pending message: Retry, Edit, Discard | Built | Built | |
 | Threads summarised in place | Built | Built | |
 | Threads list and a thread's view | Built (dialog) | Not built | not yet (step 8); pane on purpose |
@@ -135,7 +135,7 @@ The rows behind each are marked **gap** in the tables below.
 | Following a thread | Not built | Not built | gap |
 | Poll card | Built | Partly [7] | not yet (step 8) |
 | Voting, results, ending a poll | Built | Not built | not yet (step 8) |
-| Find in Conversation | Built | Not built | not yet (step 7) |
+| Find in Conversation | Built | Built | |
 | Look Up, Translate, Services on text | N/A | Built | on purpose |
 | Translate a whole message | N/A | Not built | not yet (step 13) |
 | Message hits paging in the sidebar | N/A | Partly [8] | gap |
@@ -146,13 +146,10 @@ The rows behind each are marked **gap** in the tables below.
    5's open list).
 3. The Mac asks for the names again by the core's fingerprints, as Linux; not checked on the Mac (M2, "Who reacted on
    the Mac").
-4. The Mac's Add Reaction is a submenu of the six quick reactions; any other emoji, the popover with search and ⌘T
-   come with step 7. A chip's click adds or takes back as on Linux.
-5. The Mac offers Pin for Everyone on every message, to everyone; the server refuses where not allowed. Linux offers
-   it to moderators and both people in a one-to-one. What may be done, for both apps, is on `feat/errors-permissions`.
-6. The Mac's menu has Reply, Add Reaction, per file Save to Downloads, Quick Look and Open, Share…, Copy, Copy Link to
-   Message, Open in Browser, Edit, Pin, Mark Unread from Here and Delete…. Missing: Reply in Thread, Forward…, Remind
-   Me, Save As…, Open With, and the Message menu in the menu bar (step 7).
+4. The Mac's Add Reaction (the hover bar, the menus, ⌘T) opens a popover with the quick reactions and a search of
+   every emoji. A chip's click adds or takes back as on Linux.
+5. Both apps offer what the core's `allowed` answers; the Mac's pinning was not tried with a moderator.
+6. The Mac's menus have every item of the design but Reply in Thread and Forward… (step 8).
 7. The Mac's poll card shows the poll's name only; it does not open.
 8. The Mac's sidebar shows the server's first 25 message hits, and a hit opens the conversation, not the message
    (step 4's open item); "Search messages for" goes on in Go To's message mode, which pages.
@@ -173,7 +170,7 @@ The rows behind each are marked **gap** in the tables below.
 | Send later: a custom time | Not built [2] | Built | gap |
 | Scheduled messages list, edit, cancel | Built | Not built | not yet (step 8) |
 | Keys for bold, italic, struck | Not built | Built (unchecked) | gap |
-| Format menu | N/A | Not built | not yet (step 7) |
+| Format menu | N/A | Built | |
 | Spell checking | Not built | Built (system's) | gap |
 | Writing Tools, dictation, substitutions | N/A | Built (system's) | on purpose |
 | Captions sent with a file | Not built | Not built | gap |
@@ -235,7 +232,7 @@ The rows behind each are marked **gap** in the tables below.
 | Swipes on a row | N/A | Built (unchecked) | on purpose |
 | Arrow keys open after a rest | N/A [2] | Built | on purpose |
 | Archived | Built (a page) | Built (a folded section) | on purpose |
-| Archive's Undo | Built (toast) | Not built | not yet (step 7, ⌘Z) |
+| Archive's Undo | Built (toast) | Built (⌘Z) | on purpose |
 | The first archive's nudge | Built | Not built | gap |
 | Leave, with Archive Instead | Built | Built | |
 | Next and previous conversation keys | Built | Not built | not yet (step 7) |
@@ -464,7 +461,7 @@ The Mac has no notifications yet: they are step 11.
 | Heard end to end with a screen reader | Not built [2] | Not built | (Linux: M2; Mac: step 14) |
 | Reduced motion | Built [3] | Not built | not yet (step 14) |
 | High or increased contrast | Built [3] | Not built | not yet (step 14) |
-| Text size | Built (the system's) | Not built | not yet (step 7); on purpose [4] |
+| Text size | Built (the system's) | Built (View menu) | on purpose [4] |
 | Touch: long press | Built (unchecked) | N/A | on purpose |
 
 1. Read through the accessibility tree (AT-SPI, the Mac's accessibility API); Orca was heard for Go To and the
@@ -472,25 +469,26 @@ The Mac has no notifications yet: they are step 11.
 2. M2's open accessibility item; Orca in the lab VM stops answering after a few events.
 3. Linux follows GTK's animations switch (the call's reactions, Preferences' row light) and libadwaita's high
    contrast (the composer's ring).
-4. GNOME scales text for every app; macOS has no system text size for Mac apps, so the Mac's View menu has Bigger and
-   Smaller.
+4. GNOME scales text for every app; macOS has no system text size for Mac apps, so the Mac's View menu has Make Text
+   Bigger, Smaller and Normal Size, as Messages.
 
 ## Keyboard
 
 | Feature | Linux | Mac | Why they differ |
 |---|---|---|---|
 | Ctrl or ⌘ for the common keys | Built | Built | on purpose |
-| Every command in the menu bar | N/A | Partly [1] | not yet (step 7) |
-| A list of the keys | Built (dialog) | Not built | not yet (step 7); on purpose [2] |
+| Every command in the menu bar | N/A | Built [1] | |
+| A list of the keys | Built (dialog) | Built (window) [2] | on purpose |
 | Straight to an area | Built (Alt+1 to 4) | Partly [3] | not yet (step 8); keys on purpose |
 | Round the areas | Built (F6) | Built (unchecked) [4] | on purpose |
 | Message field from anywhere | Built (Ctrl+L) | Built (⌘L) | |
 | Typing in the messages goes to the field | Built | Built | |
-| Undo for what a toast undoes | Built (toast) | Not built | not yet (step 7, ⌘Z) |
+| Undo for what a toast undoes | Built (toast) | Built (⌘Z) | on purpose |
 
-1. The Mac's menus so far: the app menu's Status, File > Attach Files…, View's areas, sorting and Show Archived, Edit >
-   Search All Conversations, and the Conversation menu; the rest is step 7.
-2. Linux's shortcuts dialog (Ctrl+?); the Mac's menus show each key and the help gets a page of them.
+1. Every menu of the design; the commands of later steps (New Conversation, Details, Threads, calls) are there,
+   dimmed, with their keys.
+2. Linux's shortcuts dialog (Ctrl+?); the Mac's menus show each key, and Help > Keyboard Shortcuts lists them in a
+   window read from the menus (no Apple Help Book yet).
 3. The Mac has ⌃1 to ⌃3; ⌃4 (the details) comes with them in step 8.
 4. Full Keyboard Access's Tab between the Mac's focus sections, unchecked.
 
@@ -523,7 +521,7 @@ The Mac has no notifications yet: they are step 11.
 | Release notes per platform | Built | Not built | not yet (step 15) |
 | Sandboxed | Built (Flatpak) | Built | |
 | About with the non-affiliation notice | Built | Built | |
-| Troubleshooting information | Built (About) | Not built | not yet (step 7, Help) |
+| Troubleshooting information | Built (About) | Built (Help) | on purpose |
 
 1. aarch64 is built by the release workflow but has not run on ARM hardware with a desktop.
 2. Sparkle installs from inside the sandbox (checked); its feed and key come with the first Mac release (step 15).

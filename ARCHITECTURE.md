@@ -324,7 +324,8 @@ and "Errors").
   (`MessageActions`). The rules are what the lab's Talk answered, written down in the module's docs; the existing
   `participants::actions` keeps the rules for acting on a participant. Linux keeps the conversation's `Here` in its
   view, takes it again with each update of the conversation, and draws the rows again when it changed; the bridge
-  answers `Conversation::actions(id)` when the Mac's menu opens.
+  answers `Conversation::actions(id)` when a Mac menu or the hover bar asks, with Mark Unread from Here added
+  (`timeline::offers_unread_from_here` where the server keeps a read marker, as Linux's menu decides it).
 - **`failure`:** `say(action, error)` makes an `Action` (what the person tried) and a `talk_api::Error` into the
   person's sentence; `why` gives the reason alone, for a line that names what failed ("Not sent: …"); `briefly` gives
   the reason as sentences of their own, for the bridge's errors and a status page. Each logs the technical reason
@@ -2059,7 +2060,10 @@ The open conversation crosses the bridge as `vox_bridge::timeline::Conversation`
   Here's answer, the conversation gone, signed out.
 - **Calls.** Send (with a reply), edit, delete, react, pin, hide the pin, retry, discard, take back, older messages,
   a page into a gap, reveal a message and find its row, open a thread in place, a link card, `saw(newest)` (the read
-  marker follows `timeline::ReadMarker`, as on Linux), Mark Unread from Here, the quick reactions, and async reads:
+  marker follows `timeline::ReadMarker`, as on Linux), Mark Unread from Here and its undo (`MarkedUnread` tells the
+  marker it was at; `undo_mark_unread` puts the line and the server's marker back while the conversation is open, and
+  `Account::move_read_marker` does it for a closed one), a reminder (`set_reminder`), what may be done to a message
+  (`actions`), the quick reactions, and async reads:
   who reacted (`vox_core::reactions`), a file's preview, a link card's picture, a person's picture, and a file
   downloaded into the app's cache for Quick Look, Save to Downloads and drags.
 - **The list follows.** As the timeline takes messages and read marks, the bridge moves the list's row
@@ -2093,8 +2097,24 @@ On the Swift side (`mac/VoxNubis/App/TimelineModel.swift`, `mac/VoxNubis/Views/T
 - **Files.** A file is downloaded into the app's cache by the bridge, then shown in Quick Look (`QLPreviewPanel`, Space
   or a click), opened, shared (`NSSharingServicePicker`), saved to Downloads (the downloads entitlement), or dragged out
   as a file (`NSItemProvider`).
+- **What a message offers** is decided in one place, `TimelineModel.offers(for:)` (`MessageOffers.swift`), from the
+  core's `actions(id)`: the context menu, the Message menu and the hover bar all ask it, so they never disagree.
 - **The menu.** The table's menu is filled for the clicked row; a right click on a bubble's text gives the same items
-  followed by the system's items for the selection.
+  followed by the system's items for read-only text with a selection.
+- **The focused message.** The table's selected row, while the table or a bubble's text has the focus, is the
+  model's `focusedRow` (`TimelineTable.focusMayHaveMoved`): the Message menu, File's Save items and Edit's Copy Link
+  to Message act on it, and its hover bar shows. Edit > Copy on the table copies its whole text.
+- **The hover bar** (`HoverBar` in `TimelineRows.swift`) is an overlay drawn beside the bubble from a frame of no
+  width at its edge, made only while shown; the row keeps its room (`RowContext.innerRoom`) whether it shows or not.
+  The reaction popover is an `NSPopover` hosting `ReactionPicker`, whose emoji come from the Unicode blocks of emoji
+  with their scalar names (`EmojiSet`).
+- **Find in Conversation** (`Find.swift`): `FindModel` belongs to the timeline and asks the bridge's
+  `search_messages` with the conversation as its filter (300 ms after typing rests, two letters at least), pages on
+  as the steps reach the end, and has the timeline go to each match; the bubbles mark the term
+  (`FindMarks.marked`), the current match brighter. The bar is an `NSSearchField` that takes the focus as it comes
+  into the window.
+- **Text size** (`TextSize.swift`): a step kept in the app's defaults scales the messages' and the composer's font;
+  a change is posted, and the table measures its rows again and the composer sets its font.
 
 ### The composer on the Mac
 
@@ -2133,7 +2153,9 @@ On the Swift side (`ComposerModel.swift`, `ComposerText.swift`, `OutgoingFiles.s
   (`MentionAttachment`) holding its `@id` and name, its pill drawn for the appearance it is drawn in and again when the
   appearance changes. Copying writes the parts in a type of the app's own and the readable text ("@Name") beside it.
 - **Keys** go through `doCommand(by:)`: Return, Shift- and Option-Return, Tab, Up and Down (the mention list, or Up
-  to edit), Escape (`cancelOperation`). ⌘B, ⌘I and ⇧⌘X are key equivalents on the field.
+  to edit), Escape (`cancelOperation`). The Format menu's items (⌘B, ⌘I, ⇧⌘X, ⌘' and the rest) call the field's `format`,
+  which wraps or prefixes the selection in Talk's Markdown; the field tells the model when it has the focus
+  (`ComposerModel.focused`), which enables the menu.
 - **Paste and drops.** Paste reads, in order, the app's parts, files, a picture, then text. The field and the
   timeline take files and pictures from outside the app (a drag whose source is the app, a file card, is not taken),
   and the conversation lights up while they are over it.
@@ -2180,6 +2202,26 @@ sidebar's field.
 - **Keyboard areas.** `WindowCommands.focus` moves the focus to the sidebar's list, the timeline's table or the
   composer's text view (⌃1 to ⌃3, ⌘L); the timeline's table hands a typed character to the composer by giving it the
   focus and posting the key again, so its input method takes it, and Escape in the timeline goes back there.
+
+### The menu bar on the Mac
+
+The menus are SwiftUI `Commands` (`mac/VoxNubis/App/Commands.swift`) acting on the key window's state through focused
+scene values: `windowCommands` (`WindowCommands`, the window's conversation and list), `composer` and `timeline`.
+Each of Go To's commands is an item with its title and key from the core's table (`MenuCommand`, above); one not run
+yet is a dimmed `NotBuilt` item with its title and key. Menus are grouped as SwiftUI places them: File's items replace
+the `newItem` group (an app with no documents has no Save group), Edit's Find submenu replaces `textEditing`, the
+Format menu replaces `textFormatting`, and Conversation, Message and Call are menus of their own. A submenu's own
+`disabled` does not dim it in the menu bar, so its items are dimmed instead.
+
+- **Moving between conversations.** `vox_core::sidebar::step` (the bridge's `step_conversation`) gives the next or
+  previous conversation among those shown, or among the unread ones, wrapping round; Linux's Alt+Up and Down use it
+  too, and `WindowCommands.step` hands it the sidebar's sections as shown.
+- **Undo** (`Undo.swift`): what Linux takes back in a toast (Archive, Leave's Archive Instead, Mark Unread from Here)
+  registers on the key window's `UndoManager` once the server took it, named after the act; undoing registers the act
+  again for Redo.
+- **⌘=** makes the text bigger as Make Text Bigger's ⌘+ does, through a local key monitor (a menu item has one key).
+- **Help > Keyboard Shortcuts** (`Views/KeyboardShortcuts.swift`) reads `NSApp.mainMenu` as its window opens: every
+  item with a key, by menu, without the Services menu or alternates.
 
 ### Audio on the Mac
 

@@ -380,9 +380,17 @@ do the same, natively. Not built yet (ROADMAP.md).
 
 ### The hover bar
 
-A small glass bar at the bubble's upper inner corner while the pointer is over the message or the message has the
-keyboard's focus: Add Reaction, Reply, Reply in Thread, More (the context menu). It keeps its room while hidden, so
-nothing moves when it shows, as on Linux.
+A small glass capsule beside the bubble, at its upper inner corner, while the pointer is over the message, the message
+has the keyboard's focus, or its reaction popover is open: Add Reaction, Reply, Reply in Thread (with the thread pane,
+step 8), More (the context menu, at the pointer). Each button's tooltip names it and its key ("Add Reaction (⌘T)").
+It offers what the message menu offers (the core's answer, below): in a read-only conversation only More shows. The
+row keeps its room while it is hidden, so nothing moves when it shows, as on Linux; below 520 points of timeline it
+does not show, and the menus and keys do the same. VoiceOver does not see it: the message's own actions (Add
+Reaction, Reply, Copy, Copy Link to Message, Edit, Delete…) and its menu (VO-Shift-M) reach the same.
+
+- **The reaction popover:** the quick reactions in a row, a Search Emoji field with the focus (Return takes the first
+  match), and the emoji in a grid under it, found by the words of their Unicode names ("rock" finds 🪨 and 🚀). It
+  points at the hover bar's button that was clicked, else at the bubble's side of the row.
 
 ### Threads
 
@@ -414,14 +422,15 @@ Access, opens a context menu in groups, by meaning (`message-menu.png`):
 1. Reply (⌘R), Reply in Thread (⇧⌘R, on a thread's message), Forward… (⇧⌘F)
 2. Add Reaction… (⌘T)
 3. For each file: Save to Downloads, Save "name" As… (⇧⌘S), Quick Look "name" (⌘Y), Open With (a submenu of apps, as
-   Finder's), Share (the system's share submenu)
+   Finder's, the default first), then Share… (the system's share picker at the message, with the files or the text)
 4. Copy (⌘C: the selection, else the whole text), Copy Link to Message (⌥⌘C), Open in Browser
 5. Edit (one's own), Pin for Everyone or Unpin (⌥⌘P; moderators, and both people in a one-to-one), Mark Unread from
    Here (others' messages), Remind Me (In an Hour, Tomorrow at 9:00, Next Monday at 9:00)
 6. Delete… (one's own, ⌘⌫), last, which asks first, as it deletes for everyone
 
 A message not sent yet has its own: Retry (failed), Edit (back into the composer), Copy, Discard. With text selected
-in a bubble, the system adds Look Up, Translate and Services after our groups.
+in a bubble, the system's items for text that cannot be edited follow our groups, as in Mail's menu for a message:
+Look Up, Translate, Search With, Speech, Services (no Cut, Paste, Font, Spelling or a second Share).
 
 - **Order:** Mac menus group by meaning, the way the item is seen, what is done with it, then what takes it away
   (Verso's rule). Reply is first because it is the most common act on a message in a chat, and it is "what is done
@@ -432,7 +441,10 @@ in a bubble, the system adds Look Up, Translate and Services after our groups.
 - **What the menu acts on:** the message under the pointer, which gets a focus ring while the menu is open; the
   timeline holds still while the menu is open, as on Linux.
 - **The Message menu in the menu bar** holds the same items for the focused message (a click on a bubble focuses it;
-  the arrow keys move between messages), dimmed where they do not apply.
+  the arrow keys move between messages), dimmed where they do not apply, the file items on its first file, then Send
+  Later (the composer's text), New Poll… (step 8), Retry and Discard (a message not sent yet), and Delete… (⌘⌫) last.
+  With no message focused, Reply (⌘R) and Add Reaction… (⌘T) act on the newest message from someone else. ⌘⌫ deletes
+  only while a message has the focus; in the composer it is the text's own key.
 - **What the person may do** decides the items, from the core's answer asked as the menu opens
   (`Conversation.actions(id:)`, `vox_core::allowed`; SPEC.md, "What may be done"): Reply, Add Reaction, Edit, Pin and
   Delete are left out where the person cannot do them there (a read-only conversation such as Talk updates, the chat
@@ -527,11 +539,17 @@ stack (Xcode's, Keynote's and Finder's Get Info do), so each part is one click f
   names the account, as Mail's New Message does.
 - **Open at Login is offered once,** after the first sign-in, in an alert: "Open Vox Nubis at login? Messages and calls
   reach this Mac only while Vox Nubis runs.", with Open at Login and Not Now. Settings keeps the switch.
-- **Forward…, Polls, Scheduled Messages, Breakout Rooms, Find in Conversation:** sheets as on Linux, in the Mac's
-  controls. Find (⌘F) is a find bar under the toolbar, as Safari's and Mail's, with ⌘G and ⇧⌘G for the next and
-  previous match.
+- **Forward…, Polls, Scheduled Messages, Breakout Rooms:** sheets as on Linux, in the Mac's controls.
+- **Find in Conversation… (⌘F)** is a find bar under the toolbar, as Notes' on macOS 27: a strip with a search field
+  (the count inside it on Notes; "2 of 3" beside it here, with "No Matches" and "Searching…"), a ‹ › pair and Done.
+  It searches the server, as Linux's find bar does (the conversation's messages, newest first, more pages as the
+  steps reach them): Return and ⌘G go to the next (older) match, Shift-Return and ⇧⌘G to the previous, wrapping round;
+  the timeline goes to the match and the words found are marked in the bubbles, the current match brighter. Escape
+  or Done closes it and gives the composer the focus. Use Selection for Find (⌘E) searches for the words selected in a
+  bubble. VoiceOver hears the field, the count and the buttons by name.
 - **Toasts do not exist on the Mac.** Linux's toasts become: Undo in the Edit menu (⌘Z) for what can be taken back at
-  once (Archive, Mark Unread from Here, Leave's Archive Instead), named after the act ("Undo Archive"); the change
+  once (Archive, Mark Unread from Here, Leave's Archive Instead), named after the act ("Undo Archive", "Undo Mark
+  Unread"), with Redo, on the window's undo manager as Mail's Undo Archive is; the change
   itself, shown in place, for what needs no word ("Pinned" shows as the pin); and a short banner at the top of the
   conversation for a failure ("Could not pin the message: the server refused."), gone after a while or on a click.
 
@@ -543,15 +561,42 @@ ringing call, the focused message) are dimmed otherwise, never hidden, so their 
 | Menu | Items (key) |
 |---|---|
 | **Vox Nubis** | About Vox Nubis · Check for Updates… · Settings… (⌘,) · Status (Online, Away, Busy, Do Not Disturb, Invisible; Set Status Message…) · Services · Hide Vox Nubis (⌘H) · Hide Others (⌥⌘H) · Show All · Quit Vox Nubis (⌘Q) |
-| **File** | New Conversation… (⌘N) · New Group… (⇧⌘N) · Join Open Conversation… · Open in New Window · Close Window (⌘W) · Attach Files… (⇧⌘A) · Save to Downloads · Save As… (⇧⌘S, the focused message's file) |
-| **Edit** | Undo (⌘Z) · Redo (⇧⌘Z) · Cut, Copy, Paste (⌘X, ⌘C, ⌘V) · Paste and Match Style (⌥⇧⌘V) · Delete · Select All (⌘A) · Copy Link to Message (⌥⌘C) · Find (Find in Conversation… ⌘F, Find Next ⌘G, Find Previous ⇧⌘G, Search All Conversations ⌥⌘F, Use Selection for Find ⌘E) · the system's Spelling and Grammar, Substitutions, Transformations, Speech, Writing Tools, AutoFill, Start Dictation, Emoji & Symbols |
+| **File** | New Conversation… (⌘N) · New Group… (⇧⌘N) · Join Open Conversation… · Open in New Window · Attach Files… (⇧⌘A) · Save to Downloads · Save As… (⇧⌘S, the focused message's first file) · Close (⌘W) |
+| **Edit** | Undo (⌘Z) · Redo (⇧⌘Z) · Cut, Copy, Paste (⌘X, ⌘C, ⌘V) · Delete · Select All (⌘A) · Copy Link to Message (⌥⌘C) · Find (Search All Conversations ⌥⌘F, Find in Conversation… ⌘F, Find Next ⌘G, Find Previous ⇧⌘G, Use Selection for Find ⌘E) · the system's AutoFill, Start Dictation, Emoji & Symbols |
 | **Format** | Bold (⌘B) · Italic (⌘I) · Strikethrough (⇧⌘X) · Code · Code Block · Quote (⌘') · Bulleted List · Numbered List · Link… (all on the composer's selection, as Talk's Markdown) |
-| **View** | Go to Sidebar (⌃1) · Go to Messages (⌃2) · Go to Message Field (⌃3; ⌘L too) · Go to Details (⌃4) · Show Sidebar (⌃⌘S) · Show Details (⌥⌘I) · Sort Conversations By (Latest Activity, Oldest Activity, Name, Unread First, Manual) · Show Archived · Show Accounts (All, or one; with more than one account) · Threads · Jump to New Messages (⇧⌘J) · Jump to Newest (⌘J) · Bigger (⌘+) · Smaller (⌘−) · Actual Size · Enter Full Screen (⌃⌘F) |
+| **View** | Go to Sidebar (⌃1) · Go to Messages (⌃2) · Go to Message Field (⌃3; ⌘L too) · Go to Details (⌃4) · Show Sidebar (⌃⌘S) · Show Details (⌥⌘I) · Sort Conversations By (Latest Activity, Oldest Activity, Name, Unread First, Manual) · Show Archived · Show Accounts (All, or one; with more than one account) · Threads · Jump to New Messages (⇧⌘J) · Jump to Newest (⌘J) · Make Text Bigger (⌘+, ⌘= too) · Make Text Normal Size (⌥⌘0) · Make Text Smaller (⌘−) · Enter Full Screen (⌃⌘F) |
 | **Conversation** | Next Conversation (⌃Tab) · Previous Conversation (⌃⇧Tab) · Next Unread (⌥⌘↓) · Previous Unread (⌥⌘↑) · Go To… (⌘K) · Search Messages (⇧⌘K) · Favorites (the first nine, ⌘1 to ⌘9) · Mark as Read or Unread (⇧⌘U) · Add to Favorites or Remove from Favorites · Notifications (All Messages, Mentions Only, Off) · Scheduled Messages… · Breakout Rooms… · Copy Link · Open in Browser · Archive (⌃⌘A) · Leave Conversation… · Delete Conversation… |
-| **Message** | Reply (⌘R) · Reply in Thread (⇧⌘R) · Forward… (⇧⌘F) · Add Reaction… (⌘T) · Edit · Pin for Everyone (⌥⌘P) · Mark Unread from Here (⌥⇧⌘U) · Remind Me · Quick Look (⌘Y) · Open With · Share · Send Later · New Poll… · Retry · Discard · Delete… (⌘⌫) |
+| **Message** | Reply (⌘R) · Reply in Thread (⇧⌘R) · Forward… (⇧⌘F) · Add Reaction… (⌘T) · Edit · Pin for Everyone (⌥⌘P) · Mark Unread from Here (⌥⇧⌘U) · Remind Me · Quick Look (⌘Y) · Open With · Share… · Send Later · New Poll… · Retry · Discard · Delete… (⌘⌫) |
 | **Call** | Start Audio Call or Join Call · Start Video Call or Join with Video · Answer (⇧⌘↩) · Answer with Video (⌥⇧⌘↩) · Decline (⇧⌘D) · Mute (⇧⌘M) · Turn Camera On or Off (⇧⌘O) · Share Screen… (⇧⌘E) · Raise Hand (⇧⌘Y) · Push to Talk (hold ⌥Space) · Reactions · Live Transcription · Layout (Grid ⌥⌘1, Speaker View ⌥⌘2) · Microphone, Speakers, Camera (devices as radio items) · Video Effects… · Leave Call (⇧⌘H) · End Call for Everyone… |
 | **Window** | Minimize (⌘M) · Zoom · the system's Fill, Center, Move & Resize · Vox Nubis (⌘0) · Call (⇧⌘0) · Bring All to Front · the open windows |
-| **Help** | Search · Vox Nubis Help · Keyboard Shortcuts (a page of the help) · Report an Issue… · Open Talk in Browser · Copy Troubleshooting Information |
+| **Help** | Search · Keyboard Shortcuts · Report an Issue… · Open Talk in Browser · Copy Troubleshooting Information (the app's name and version, macOS's version, the processor; no server or account) |
+
+How the menus are built (ROADMAP.md, M3 step 7):
+- **Looked at on macOS 27 first** (the test VM): Messages' menus (Edit > Search with Find…, Reply to Message…,
+  Tapback Message…, Send Later…; View's Make Text Bigger, Normal Size and Smaller; Window's Go to Next and Previous
+  Conversation; Conversation > Show Details), Mail's (File's Attach Files…, Save As…, Quick Look Attachments; Edit >
+  Find with Mailbox Search first; Message's Reply, Forward, Remind Me, Archive; Format; Mailbox > Go to Favorite
+  Mailbox ⌘1 to ⌘9), Notes' (Edit > Find; its find bar under the toolbar) and Finder's and Mail's Help, which open the
+  Tips app's user guide with a "Keyboard shortcuts" page (Action, Shortcut).
+- **Every command of Go To's table is an item,** its title and key the table's (`MenuCommand`, `mac/check.py palette`).
+  One the Mac does not run yet shows dimmed with its title and key (`NotBuilt`): New Conversation…, New Group…, Join
+  Open Conversation…, Go to Details, Show Details, Threads, Add People…, Rename Conversation…, Scheduled Messages,
+  Breakout Rooms…, Delete Conversation…, New Poll…, Reply in Thread, Forward…, the Call menu and Window > Show Call.
+- **Open in New Window is in the File menu,** as Mail's Open Conversation in New Window, and the conversation
+  windows' own New Window item is gone: ⌘N is New Conversation.
+- **Edit > Find has no system Find items:** SwiftUI's `TextEditingCommands` would add Find and Replace (⌥⌘F, which
+  is Search All Conversations) and Jump to Selection (⌘J, Jump to Newest), and with them Spelling and Grammar,
+  Substitutions, Transformations and Speech for the composer. The composer's own context menu keeps the system's
+  spelling and substitutions.
+- **The Format menu** acts on the composer's selection while it has the focus (Talk's Markdown: `**`, `*`, `~~`,
+  `` ` ``, a code block, `> `, `- `, `1. `, and Link… asking for the address in a sheet), dimmed otherwise. It has no
+  Show Fonts, so ⌘T stays Add Reaction.
+- **Conversation > Favorites** lists the first nine favourites with ⌘1 to ⌘9; Next and Previous Conversation and
+  Unread step through the sidebar as it shows (`vox_core::sidebar::step`, Linux's Alt+Up and Down), wrapping round.
+- **Help has no Apple Help Book yet.** Keyboard Shortcuts is a window that reads the menu bar as it opens (every item
+  with a key, by menu, submenus as "Find › Find Next"), with a search field, so it cannot disagree with the menus;
+  VoiceOver hears each row's key in words. The system's "Vox Nubis Help" item, which would only say that help is not
+  available, is replaced.
 
 Why these keys:
 - **Mail's where Mail has the act:** Reply ⌘R, Forward ⇧⌘F, Attach ⇧⌘A, Archive ⌃⌘A, Mark Unread ⇧⌘U, Search ⌥⌘F,
@@ -584,7 +629,7 @@ Why these keys:
 | Linux | Mac | Why it changed |
 |---|---|---|
 | Ctrl+N, Ctrl+, Ctrl+W, Ctrl+Q | ⌘N, ⌘,, ⌘W, ⌘Q | Ctrl becomes ⌘ |
-| Ctrl+? (shortcuts dialog) | Help > Keyboard Shortcuts | ⌘? is the Help menu's search on the Mac; the menus show every key already, and the help has a page listing them |
+| Ctrl+? (shortcuts dialog) | Help > Keyboard Shortcuts | ⌘? is the Help menu's search on the Mac; the menus show every key already, and Keyboard Shortcuts lists them in a window |
 | Ctrl+K (Go To) | ⌘K (Go To) and ⌥⌘F (the sidebar's search, on the same engine) | ⌥⌘F is Mail's search field; ⌘K the chat apps' quick switcher |
 | Ctrl+Shift+K (message mode) | ⇧⌘K | the same key with ⌘ |
 | Ctrl+Shift+F (search all) | ⌥⌘F | the sidebar's field where it shows, message mode where it does not; ⇧⌘F is Mail's Forward |
@@ -900,8 +945,9 @@ with the call's length brings the call window forward.
   colours (bubbles, the badge, the "New Messages" line) take the darker or lighter variant of the asset catalog's
   high-contrast appearance, and bubbles get an outline.
 - **Text size:** macOS has no system-wide Dynamic Type for Mac apps (macOS 14's Text Size setting covers Apple's apps;
-  unverified whether third-party apps can follow it on macOS 27). View > Bigger, Smaller and Actual Size (⌘+, ⌘−) set the
-  timeline's and the composer's size, remembered, as Messages and Mail do; the sidebar follows System Settings' sidebar
+  unverified whether third-party apps can follow it on macOS 27). View > Make Text Bigger, Make Text
+  Smaller and Make Text Normal Size (⌘+, ⌘−, ⌥⌘0, Messages' words and keys on macOS 27) set the timeline's and the
+  composer's size in seven steps, remembered; the sidebar follows System Settings' sidebar
   icon size.
 
 ## What the Mac adds
