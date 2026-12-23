@@ -484,6 +484,25 @@ server before the next:
    and its release notes, and the running system on the test VM, not in the models' memory, which predates 27.
    `docs/mac-design.md` revised to match; its PNG mockups are layout references only, drawn in an older style. The
    maintainer looks at the screenshots before it is merged. The steps after it build on this look.
+   **Built** on `feat/mac-27-design` (`docs/mac-design.md`, "macOS 27's look", has each change and its Apple source):
+   the conversation on the text background with the timeline under the toolbar's scroll edge effect, the toolbar in
+   three groups with the call pair folding last, no app name as a title, the connection banner and notices as list
+   rows, the pin and problem bars in one glass container, the reply and edit line inside the send field's glass,
+   Open at Login as an alert, no default button for Sign Out, Leave and the untrusted certificate, a titled Set Status
+   sheet, and Go to Conversation's chosen row drawn as a selected row. Checked: `check.py`, the app unsigned and signed,
+   and on the test VM in light and dark against the lab: sign-in by Login Flow, the Open at Login alert (Not Now, no
+   login item made), the list, a conversation with pictures, a link card, reactions, a pin, code and big emoji, search
+   with a message hit, Go to Conversation, the status message set and cleared on the server, a reply and a reaction
+   from the message menu reaching the server, an edit opened and cancelled, the row menu, a conversation window, Quick
+   Look, the connection banner and Try Again, Settings, Sign Out's alert, the certificate sheet, and the sidebar hiding
+   in a narrow window.
+   Still open from it:
+   - **Go to Conversation's look** is only restyled; the palette (5b) replaces it.
+   - **Escape does not end a reply or an edit** in the send field, in the develop build as well; the composer (step 6)
+     has it.
+   - **Not checked on the test VM:** a real two-finger swipe (the sidebar's and the reply's), VoiceOver, Increase
+     Contrast and Reduce Transparency, and a conversation window in dark mode.
+   - **The mockups** (`docs/mac-design/*.png`) are not redrawn in macOS 27's look.
 5b. **Keyboard areas and the palette, on both platforms** (the maintainer, 2026-12-23, after 5a): designed in
    `docs/palette.md`, built in the order its section 9 gives; what is open is in "The palette and keyboard areas
    (both apps)" below, after this list.

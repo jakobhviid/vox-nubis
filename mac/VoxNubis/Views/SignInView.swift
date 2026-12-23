@@ -17,14 +17,19 @@ struct SignInView: View {
                 .accessibilityHidden(true)
             Text("Welcome to \(model.product.name)").font(.title.bold())
             Text("Sign in to your Nextcloud to talk.").foregroundStyle(.secondary)
-            if let notice = account.notice {
-                NoticeView(text: notice) { account.notice = nil }
-            }
             Form {
-                TextField("Server Address", text: $model.typedAddress, prompt: Text("cloud.example.com"))
-                    .onSubmit(start)
-                    .disabled(account.signIn != .idle && !isFailed)
-                addressLine
+                // A sign-out by the server: the form's first row.
+                if let notice = account.notice {
+                    Section {
+                        NoticeView(text: notice) { account.notice = nil }
+                    }
+                }
+                Section {
+                    TextField("Server Address", text: $model.typedAddress, prompt: Text("cloud.example.com"))
+                        .onSubmit(start)
+                        .disabled(account.signIn != .idle && !isFailed)
+                    addressLine
+                }
             }
             .formStyle(.grouped)
             .scrollDisabled(true)

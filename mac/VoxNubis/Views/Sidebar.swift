@@ -5,7 +5,7 @@ import VoxCore
 /// The sidebar (docs/mac-design.md, "The sidebar"): a source list with Favorites, Conversations and Archived (folded
 /// by default, its header carrying the badge of what needs the person), each a disclosure; while searching, the
 /// names that match and, once typing rests, a Messages section with the server's matches. The connection's banner
-/// sits at its top, under the search field, and the account at its foot.
+/// and a notice sit at its top, under the search field, as the list's first rows, and the account at its foot.
 struct Sidebar: View {
     @Bindable var list: ConversationList
     let account: AccountModel
@@ -21,15 +21,6 @@ struct Sidebar: View {
         let sections = list.sections
         let searching = !list.filter.isEmpty
         VStack(spacing: 0) {
-            VStack(spacing: 6) {
-                if let banner = account.banner {
-                    ConnectionBanner(banner: banner, retry: account.retry, inset: 10)
-                }
-                if let failure = list.failure {
-                    NoticeView(text: failure, inset: 10) { list.failure = nil }
-                }
-            }
-            .padding(.vertical, account.banner == nil && list.failure == nil ? 0 : 6)
             conversations(sections, searching: searching)
             Divider()
             AccountFoot(account: account)
@@ -44,6 +35,20 @@ struct Sidebar: View {
 
     private func rowList(_ sections: ConversationSections, searching: Bool, proxy: ScrollViewProxy) -> some View {
         List(selection: $list.selection) {
+            // The connection's banner and a failure's notice: rows of the source list, not boxes of a colour of
+            // their own over it (docs/mac-design.md, "macOS 27's look").
+            if account.banner != nil || list.failure != nil {
+                Section {
+                    if let banner = account.banner {
+                        ConnectionBanner(banner: banner, retry: account.retry)
+                            .selectionDisabled()
+                    }
+                    if let failure = list.failure {
+                        NoticeView(text: failure) { list.failure = nil }
+                            .selectionDisabled()
+                    }
+                }
+            }
             if !sections.favorites.isEmpty {
                 Section(isExpanded: $favoritesExpanded) {
                     rows(sections.favorites, searching: searching)

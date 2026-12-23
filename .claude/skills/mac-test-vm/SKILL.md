@@ -133,6 +133,9 @@ Seen on macOS 27.2.1:
   Tools have `swiftc`; the SSH session is trusted for accessibility).
 - **A synthetic drag in a list may hang at the drop:** `drag` leaves the row under the pointer until the pointer
   moves again; a `move` a few points away ends it.
+- **The lab's sign-in page throttles:** after several Login Flow runs in a session, Nextcloud's page says "Too many
+  failed login attempts ... Try again in 30 seconds" before anything was typed. Wait the 30 seconds, then type.
+- **⌘Space opens Spotlight's first-run panel** on this VM, once; Escape does not close it, its Continue button does.
 - **Screenshots:** `vm.sh` writes its pictures to `~/.cache/vox-vmshot/`; delete them once read. Where a round changes
   how the app looks, keep a few that show the result in `/tmp/vox-mac-shots/` (named in order, `01-...png`) and list
   them in the report, so they can be looked at before the work is merged. Not every screenshot, and not for rounds

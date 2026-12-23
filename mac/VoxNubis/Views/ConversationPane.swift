@@ -4,9 +4,14 @@ import VoxCore
 
 /// The open conversation (docs/mac-design.md, "The conversation"): the pin bar under the toolbar, the timeline, the
 /// jump button at its lower trailing corner, and a minimal send field until the composer (ROADMAP.md, M3, step 6).
-/// The pin bar and the jump button are the system's glass (`glassEffect`), as the design has them.
+/// The timeline runs on under the toolbar, as Messages' and Mail's content does, so the toolbar's glass and its scroll
+/// edge effect lie over the messages (HIG, "Materials", Liquid Glass; "Toolbars"); the table keeps the toolbar's
+/// height as its inset, so nothing rests under it. The pin bar, the problem bar and the jump button are the system's
+/// glass (`glassEffect`, the glass button style), floating controls over the content, as the design has them.
 struct ConversationPane: View {
     @State private var model: TimelineModel
+    /// The toolbar's height over the timeline, which runs on under it.
+    @State private var underToolbar: CGFloat = 0
     @Environment(\.controlActiveState) private var activeState
     @Environment(\.scenePhase) private var scenePhase
 
@@ -16,17 +21,23 @@ struct ConversationPane: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            TimelineTableRepresentable(model: model)
-                .overlay(alignment: .top) {
+            ZStack {
+                TimelineTableRepresentable(model: model, underToolbar: underToolbar)
+                    .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.top } action: { underToolbar = $0 }
+                    .ignoresSafeArea(.container, edges: .top)
+            }
+            .overlay(alignment: .top) {
+                GlassEffectContainer(spacing: 6) {
                     VStack(spacing: 6) {
                         if let pin = model.pin { PinBar(pin: pin, model: model) }
                         if let problem = model.problem { ProblemBar(text: problem) { model.problem = nil } }
                     }
-                    .padding(.horizontal, 12).padding(.top, 6)
                 }
-                .overlay(alignment: .bottomTrailing) {
-                    if !model.atFoot { JumpButton(model: model).padding(14) }
-                }
+                .padding(.horizontal, 12).padding(.top, 6)
+            }
+            .overlay(alignment: .bottomTrailing) {
+                if !model.atFoot { JumpButton(model: model).padding(14) }
+            }
             SendField(model: model)
         }
         .onAppear { model.open(shown: true) }
@@ -110,13 +121,15 @@ struct JumpButton: View {
     }
 }
 
-/// A minimal send field until the composer (step 6): a line of text, Return sends; a reply or an edit shows above it.
+/// A minimal send field until the composer (step 6): a line of text, Return sends. A reply or an edit shows inside the
+/// field's glass, above the text, as one control, as Messages' compose field is (HIG, "Materials": use Liquid Glass
+/// effects sparingly).
 struct SendField: View {
     @Bindable var model: TimelineModel
     @FocusState private var focused: Bool
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: 6) {
             if let reply = model.replyingTo {
                 HStack {
                     Image(systemName: "arrowshape.turn.up.left").foregroundStyle(.secondary)
@@ -124,6 +137,7 @@ struct SendField: View {
                     Text(reply.plain).lineLimit(1).foregroundStyle(.secondary)
                     Spacer()
                     Button { model.replyingTo = nil } label: { Image(systemName: "xmark") }.buttonStyle(.borderless)
+                        .help("Cancel the Reply")
                         .accessibilityLabel("Cancel the Reply")
                 }
                 .font(.callout)
@@ -134,6 +148,7 @@ struct SendField: View {
                     Text("Editing message").bold()
                     Spacer()
                     Button { model.editing = nil; model.draft = "" } label: { Image(systemName: "xmark") }.buttonStyle(.borderless)
+                        .help("Cancel the Edit")
                         .accessibilityLabel("Cancel the Edit")
                 }
                 .font(.callout)
@@ -152,9 +167,9 @@ struct SendField: View {
                     .help("Send")
                     .accessibilityLabel("Send")
             }
-            .padding(.horizontal, 12).padding(.vertical, 8)
-            .glassEffect(.regular, in: .rect(cornerRadius: 18))
         }
+        .padding(.horizontal, 12).padding(.vertical, 8)
+        .glassEffect(.regular, in: .rect(cornerRadius: 18))
         .padding(.horizontal, 12).padding(.bottom, 10).padding(.top, 4)
         .onChange(of: model.replyingTo?.id) { if model.replyingTo != nil { focused = true } }
         .onChange(of: model.editing?.id) { if model.editing != nil { focused = true } }

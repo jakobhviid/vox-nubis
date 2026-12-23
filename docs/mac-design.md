@@ -35,7 +35,8 @@ against macOS 27 itself: claims about macOS that are not from Apple's documentat
    picker, the camera's video effects, Notification Center, the Keychain, Login Items, Translate, Writing Tools. Each is
    already learned, accessible and maintained by Apple; drawing our own would be worse and more work.
 4. **The look of macOS 26 and later** (Liquid Glass) through the standard SwiftUI and AppKit controls, with no
-   restyling: the identity is the icon (DESIGN.md, "Principles").
+   restyling: the identity is the icon (DESIGN.md, "Principles"). Where this document's mockups and macOS 27 differ on
+   look, macOS 27 wins ("macOS 27's look", below).
 5. **Kind to the battery** (PRINCIPLES.md, 14): no timers of the app's own where the core has them, nothing drawn for a
    window nobody sees, video on VideoToolbox.
 
@@ -59,6 +60,52 @@ against macOS 27 itself: claims about macOS that are not from Apple's documentat
 - **The time format** is the Mac's own (`Date.FormatStyle`, which follows System Settings' 24-hour choice), where Linux
   reads GNOME's `clock-format`.
 - **Words** are Talk's and Linux's, in Apple's title case for menus and buttons, as the GNOME app already writes them.
+
+## macOS 27's look
+
+Checked in December 2026 against macOS 27.2.1 on the test VM (Notes, Mail, Messages and Finder beside the app), the
+macOS 27.3 SDK in Xcode 27.3, and Apple's Human Interface Guidelines (HIG). The mockups above give the layout; where
+they and Apple differ on look, the app follows Apple, as listed here.
+
+- **The window's two surfaces,** as Notes, Mail and Messages draw them: the sidebar is the system's (`List` in the
+  sidebar style, flush with the window), the conversation is the text background (`NSColor.textBackgroundColor`:
+  white in light mode, near black in dark mode), not the window's grey. The bubbles' tints are worked out over that
+  colour (`BubbleColors`), and `Tests/BubbleColorChecks.swift` still passes.
+- **The timeline runs under the toolbar,** so the toolbar's scroll edge effect blurs what scrolls under it, as in Mail
+  and Notes (HIG, Materials: "Scroll edge effects further enhance legibility"). The table takes the toolbar's height as
+  a content inset, so the first row can still be scrolled clear, and the inset's change keeps the view at the foot.
+- **The toolbar over a conversation is three groups:** Threads; Start Audio Call with Start Video Call; Details
+  (HIG, Toolbars: "Minimize the number of groups ... aim for a maximum of three"; `ToolbarSpacer`, macOS 26). The two
+  call buttons are separate toolbar items sharing one glass capsule; as a `ControlGroup` they drew an empty capsule
+  on macOS 27.2 (on develop too). They carry `visibilityPriority(.high)` (macOS 26.1), so they fold into the overflow
+  menu last.
+- **No window title while no conversation is open** (`toolbar(removing: .title)`), where it was the app's name (HIG,
+  Toolbars: "Don't title windows with your app name").
+- **The connection banner and the sidebar's notices are list rows** in the list's first section: a symbol, one line
+  and a small button, with no fill of their own, as Mail shows its tips as rows. The yellow card was a custom
+  background in the content (HIG, Toolbars: "Reduce the use of toolbar backgrounds and tinted controls"; Materials:
+  no glass in the content layer). Settings and the sign-in window show them as their form's first section.
+- **The pin bar and the bars over the timeline** stay Liquid Glass, as controls over content, in one
+  `GlassEffectContainer` (HIG, Materials: "Use Liquid Glass effects sparingly"; SwiftUI, "Applying Liquid Glass to
+  custom views").
+- **The send field's reply and edit line is inside its glass shape,** one shape as Messages' compose field is, not a
+  second strip above it.
+- **Open at Login is asked in an alert,** not a sheet of our own (HIG, Sheets: "Use a sheet only when your modal task
+  requires a custom title or custom content presentation"). Open at Login is the default button, Not Now cancels.
+- **No default button where the choice deletes or trusts:** Sign Out, Leave Conversation and the untrusted
+  certificate have none, so Return does nothing and Escape cancels (HIG, Alerts: "you don't want to make a Cancel
+  button the default button. If you want to encourage people to read an alert and not just automatically press Return
+  to dismiss it, avoid making any button the default button").
+- **Set Status Message's sheet** has a centred bold title over a grouped form, and its buttons in a bar under a
+  separator, as Mail's Add Account sheet on macOS 27.
+- **Go to Conversation** draws its chosen row as a selected sidebar row: a rounded fill in the selection colour
+  (`selectedContentBackgroundColor`), white text, and no separators between rows.
+- **Menus:** our items carry no images. From macOS 27, AppKit decides whether a menu item's image shows and usually
+  hides it (`NSMenuItem.h`, `preferredImageVisibility`, new in 27). On the VM the system still shows the images of
+  its own items (Look Up, Translate, Share, Font, Services).
+- **Already the system's, so unchanged:** the sidebar's selection in the accent's fill, title-case section headers,
+  the search field at the top of the sidebar (HIG, Search fields), the sidebar hiding itself when the window is narrow
+  (seen at 560 points), the system's alerts, context menus and Quick Look.
 
 ## The window structure
 
@@ -193,8 +240,9 @@ A source list (`List` with `.sidebar` style), as Mail's and Messages' sidebars a
   radio items: Online, Away, Busy, Do Not Disturb, Invisible), Set Status Message…, Settings…. The same items are in
   the app menu and the menu bar item, so this is a shortcut. Sign Out is in Settings, Accounts, only. The menu opens
   upward from the foot. Set Status Message… is a sheet with the message, Clear Message, Cancel and Set.
-- **The connection** (offline, the server unreachable or in maintenance) is a banner at the top of the sidebar, under
-  the search field, with Try Again, as Verso's Mac app shows it (`ServerUnreachableBanner`).
+- **The connection** (offline, the server unreachable or in maintenance) is a row at the top of the sidebar, under
+  the search field, with Try Again, as Verso's Mac app shows it (`ServerUnreachableBanner`), drawn as a list row
+  ("macOS 27's look").
 
 ## The conversation
 
@@ -335,9 +383,9 @@ in a bubble, the system adds Look Up, Translate and Services after our groups.
 - **Order:** Mac menus group by meaning, the way the item is seen, what is done with it, then what takes it away
   (Verso's rule). Reply is first because it is the most common act on a message in a chat, and it is "what is done
   with it".
-- **Icons only where the system draws them** (Copy, Share, Open With); our own items are words. macOS 26 put an icon
-  beside most items and macOS 27's own apps use them sparingly again (the review; unverified here, as the VM was off),
-  so the app leaves it to the system rather than drawing its own.
+- **Icons only where the system draws them;** our own items are words. macOS 26 put an icon beside most items; in
+  macOS 27 AppKit decides and usually hides them (`NSMenuItem.h`, `preferredImageVisibility`), and on the VM only the
+  system's own items show one (Look Up, Translate, Share, Font, Services).
 - **What the menu acts on:** the message under the pointer, which gets a focus ring while the menu is open; the
   timeline holds still while the menu is open, as on Linux.
 - **The Message menu in the menu bar** holds the same items for the focused message (a click on a bubble focuses it;
@@ -405,12 +453,13 @@ stack (Xcode's, Keynote's and Finder's Get Info do), so each part is one click f
   v2 and waits with a spinner and Cancel, as on Linux. The default browser has the person's passwords, passkeys and
   single sign-on; an in-app web view would have none.
 - **An untrusted certificate:** a sheet with Linux's details (server, subject, issuer, validity, the SHA-256
-  fingerprint) and Show Certificate… (the system's `SFCertificatePanel`), Cancel as the default. The trust is kept by
+  fingerprint) and Show Certificate… (the system's `SFCertificatePanel`), and no default button ("macOS 27's look");
+  Escape cancels. The trust is kept by
   the app for that host, never added to the system's trust settings (PRINCIPLES.md, 6).
 - **New Conversation (⌘N)** is a sheet with the people picker (tokens for the chosen, as Mail's address field), Talk
   or Next, and Join an Open Conversation… and New Group… (⇧⌘N). With more than one account, a From pop-up at its top
   names the account, as Mail's New Message does.
-- **Open at Login is offered once,** after the first sign-in, in a sheet: "Open Vox Nubis at login? Messages and calls
+- **Open at Login is offered once,** after the first sign-in, in an alert: "Open Vox Nubis at login? Messages and calls
   reach this Mac only while Vox Nubis runs.", with Open at Login and Not Now. Settings keeps the switch.
 - **Forward…, Polls, Scheduled Messages, Breakout Rooms, Find in Conversation:** sheets as on Linux, in the Mac's
   controls. Find (⌘F) is a find bar under the toolbar, as Safari's and Mail's, with ⌘G and ⇧⌘G for the next and
@@ -484,7 +533,7 @@ the window's height following the tab, animated, as the system's settings window
 Accounts, Notifications, Audio and Video, Appearance, Privacy.
 
 - **General:** Background: **Open at Login** ("Messages and calls reach this Mac only while Vox Nubis runs", off until
-  the person says yes, in the sheet after the first sign-in or here) and **Stay in the Dock without a Window** (on;
+  the person says yes, in the alert after the first sign-in or here) and **Stay in the Dock without a Window** (on;
   off, the app leaves the Dock when its last window closes and stays in the menu bar). While the menu bar item is off,
   Stay in the Dock is on and dimmed, its line saying why: "On while the menu bar item is off, so Vox Nubis can always
   be found." Messages: Send Pictures Smaller, Look Up Link Previews Here. Archived Conversations: Unarchive on New
@@ -493,8 +542,8 @@ Accounts, Notifications, Audio and Video, Appearance, Privacy.
   name, server and login; Status and Status Message; Trusted Certificates (a table: host, subject, expiry, fingerprint,
   with Remove); Open Account Settings in Browser; and its colour (with more than one). − is Sign Out, which asks first
   in an alert, Sign Out destructive (Linux's words: the app password is revoked, the messages, drafts and unsent
-  messages kept on this Mac are removed), Cancel the default. Opening Settings on this tab puts the focus on the list,
-  never on −. + signs in another account once more than one is decided (open question 1); until then it is dimmed
+  messages kept on this Mac are removed), and no default button ("macOS 27's look"). Opening Settings on this tab
+  puts the focus on the list, never on −. + signs in another account once more than one is decided (open question 1); until then it is dimmed
   while signed in.
 - **Notifications:** whether macOS allows them (System Settings decides on the Mac: "Allowed", or "Turned off in
   System Settings" with Open Notification Settings…); **Ring** (Always, Unless a Focus or Do Not Disturb, Never), and

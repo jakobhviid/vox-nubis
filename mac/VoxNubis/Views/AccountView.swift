@@ -9,54 +9,58 @@ struct AccountView: View {
 
     var body: some View {
         let account = model.account
-        VStack(spacing: 12) {
-            if let banner = account.banner {
-                ConnectionBanner(banner: banner, retry: account.retry)
-            }
-            if let notice = account.notice {
-                NoticeView(text: notice) { account.notice = nil }
-            }
-            Form {
+        Form {
+            // The connection's banner and a notice are the form's first rows, with no fill of their own, as in the
+            // sidebar (docs/mac-design.md, "macOS 27's look").
+            if account.banner != nil || account.notice != nil {
                 Section {
-                    HStack(spacing: 12) {
-                        Initials(name: account.details?.displayName ?? "")
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(account.details?.displayName ?? "").font(.title2.bold())
-                            StatusLine(status: account.status, message: account.statusMessage)
+                    if let banner = account.banner {
+                        ConnectionBanner(banner: banner, retry: account.retry)
+                    }
+                    if let notice = account.notice {
+                        NoticeView(text: notice) { account.notice = nil }
+                    }
+                }
+            }
+            Section {
+                HStack(spacing: 12) {
+                    Initials(name: account.details?.displayName ?? "")
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(account.details?.displayName ?? "").font(.title2.bold())
+                        StatusLine(status: account.status, message: account.statusMessage)
+                    }
+                }
+                .padding(.vertical, 4)
+            }
+            Section {
+                LabeledContent("Server", value: account.details?.server ?? "")
+                LabeledContent("Login", value: account.details?.loginName ?? "")
+                LabeledContent("Connection") {
+                    if account.connected {
+                        Text("Connected")
+                    } else {
+                        HStack(spacing: 6) {
+                            ProgressView().controlSize(.mini)
+                            Text("Connecting…")
                         }
                     }
-                    .padding(.vertical, 4)
                 }
-                Section {
-                    LabeledContent("Server", value: account.details?.server ?? "")
-                    LabeledContent("Login", value: account.details?.loginName ?? "")
-                    LabeledContent("Connection") {
-                        if account.connected {
-                            Text("Connected")
-                        } else {
-                            HStack(spacing: 6) {
-                                ProgressView().controlSize(.mini)
-                                Text("Connecting…")
-                            }
-                        }
-                    }
-                    LabeledContent("Conversations", value: account.connected ? "\(account.list.allRows.count)" : "–")
-                    LabeledContent("Open at Login", value: model.opensAtLogin ? "On" : "Off")
-                }
-                Section {
-                    HStack {
-                        Spacer()
-                        Button("Sign Out…") { confirmingSignOut = true }
-                    }
+                LabeledContent("Conversations", value: account.connected ? "\(account.list.allRows.count)" : "–")
+                LabeledContent("Open at Login", value: model.opensAtLogin ? "On" : "Off")
+            }
+            Section {
+                HStack {
+                    Spacer()
+                    Button("Sign Out…") { confirmingSignOut = true }
                 }
             }
-            .formStyle(.grouped)
-            .scrollDisabled(true)
         }
-        .padding(.top, account.banner == nil && account.notice == nil ? 0 : 12)
+        .formStyle(.grouped)
+        .scrollDisabled(true)
+        // No default button: signing out removes what this Mac keeps, so Return does not answer for the person, and
+        // Cancel is never the default (HIG, "Alerts").
         .alert("Sign Out?", isPresented: $confirmingSignOut) {
             Button("Cancel", role: .cancel) {}
-                .keyboardShortcut(.defaultAction)
             Button("Sign Out", role: .destructive) { account.signOut() }
         } message: {
             Text("The app password \(model.product.name) signed in with is revoked on the server, and the messages, drafts and unsent messages kept on this Mac are removed. You can sign in again at any time.")
@@ -66,22 +70,24 @@ struct AccountView: View {
 }
 
 /// The connection's banner (docs/mac-design.md, "The sidebar": offline, the server unreachable or in maintenance),
-/// with Try Again.
+/// with Try Again: a row of the list or form it is in, the symbol saying what is wrong, with no tinted fill, as the
+/// system's sidebars and forms draw a status (HIG, "Toolbars": reduce custom backgrounds; "Materials": no Liquid Glass
+/// in the content layer).
 struct ConnectionBanner: View {
     let banner: Banner
     let retry: () -> Void
-    var inset: CGFloat = 20
 
     var body: some View {
-        HStack {
-            Image(systemName: symbol).foregroundStyle(.secondary)
-            Text(title).fontWeight(.medium)
-            Spacer()
+        LabeledContent {
             Button("Try Again", action: retry)
+                .controlSize(.small)
+        } label: {
+            Label {
+                Text(title).fontWeight(.medium)
+            } icon: {
+                Image(systemName: symbol).foregroundStyle(.orange)
+            }
         }
-        .padding(10)
-        .background(.yellow.opacity(0.18), in: RoundedRectangle(cornerRadius: 8))
-        .padding(.horizontal, inset)
         .accessibilityElement(children: .combine)
     }
 

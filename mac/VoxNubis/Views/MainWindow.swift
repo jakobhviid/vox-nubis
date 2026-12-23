@@ -103,31 +103,47 @@ struct ConversationDetail: View {
             } else {
                 ContentUnavailableView("No Conversation Open", systemImage: "bubble.left.and.bubble.right",
                                        description: Text("Choose one from the list, or press ⌘K to go to one."))
-                    .navigationTitle(AppModel.shared.product.name)
+                    // No title over nothing: a window is not titled with the app's name (HIG, "Toolbars", titles);
+                    // the Window menu keeps the scene's name.
+                    .toolbar(removing: .title)
             }
         }
         // A conversation window's toolbar has other items than the main window's (no sidebar), so it is its own
         // family: AppKit keeps the toolbars of one identifier alike across windows, and asserts when they differ.
+        // Three groups, each its own glass (HIG, "Toolbars", item groupings): Threads; the call, whose two buttons
+        // share one glass as neighbours do; and Details at the trailing edge, where inspectors' buttons go. The call
+        // stays longest as the window narrows. The flexible space keeps them at the trailing edge when no title is
+        // shown.
         .toolbar(id: inOwnWindow ? "conversationWindow" : "conversation") {
+            ToolbarSpacer(.flexible, placement: .primaryAction)
             ToolbarItem(id: "threads", placement: .primaryAction) {
                 // A popover of the recent threads, with the timeline's threads (step 5).
                 Button("Threads", systemImage: "bubble.left.and.text.bubble.right") {}
                     .disabled(true).help("Threads")
             }
-            ToolbarItem(id: "call", placement: .primaryAction) {
-                // Calling comes with step 12.
-                ControlGroup {
-                    Button("Start Audio Call", systemImage: "phone") {}.help("Start Audio Call").disabled(true)
-                    Button("Start Video Call", systemImage: "video") {}.help("Start Video Call").disabled(true)
-                } label: {
-                    Label("Call", systemImage: "phone")
-                }
+            ToolbarSpacer(.fixed, placement: .primaryAction)
+            // Calling comes with step 12.
+            if #available(macOS 26.1, *) {
+                callItems.visibilityPriority(.high)
+            } else {
+                callItems
             }
+            ToolbarSpacer(.fixed, placement: .primaryAction)
             ToolbarItem(id: "details", placement: .primaryAction) {
                 // The details inspector comes with step 8.
                 Button("Details", systemImage: "sidebar.trailing") {}
                     .disabled(true).help("Show Details (⌥⌘I)")
             }
+        }
+    }
+
+    /// Start Audio Call and Start Video Call, side by side in one glass.
+    @ToolbarContentBuilder private var callItems: some CustomizableToolbarContent {
+        ToolbarItem(id: "audioCall", placement: .primaryAction) {
+            Button("Start Audio Call", systemImage: "phone") {}.help("Start Audio Call").disabled(true)
+        }
+        ToolbarItem(id: "videoCall", placement: .primaryAction) {
+            Button("Start Video Call", systemImage: "video") {}.help("Start Video Call").disabled(true)
         }
     }
 
@@ -155,8 +171,8 @@ struct LeaveQuestion: ViewModifier {
             if list.sections.canArchive && !row.archived {
                 Button("Archive Instead") { list.setArchived(row.token, true) }
             }
+            // No default button, and Cancel never the default (HIG, "Alerts"): Escape cancels.
             Button("Cancel", role: .cancel) {}
-                .keyboardShortcut(.defaultAction)
         } message: { row in
             Text(list.sections.canArchive && !row.archived
                  ? "You can only come back if someone adds you, or it is open to join. Archived instead, it stays yours, out of the list."

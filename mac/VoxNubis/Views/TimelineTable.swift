@@ -32,6 +32,8 @@ final class TimelineTable: NSObject, NSTableViewDataSource, NSTableViewDelegate,
     private var gapsAsked: Set<UInt64> = []
     private var previewItems: [URL] = []
     private var observers: [NSObjectProtocol] = []
+    /// The toolbar's height: the table runs on under the toolbar's glass, and keeps this much room at its top.
+    private var underToolbar: CGFloat = 0
 
     init(model: TimelineModel) {
         self.model = model
@@ -43,7 +45,9 @@ final class TimelineTable: NSObject, NSTableViewDataSource, NSTableViewDelegate,
         table.style = .plain
         table.intercellSpacing = .zero
         table.selectionHighlightStyle = .none
-        table.backgroundColor = .windowBackgroundColor
+        // The content's background, as Messages' transcript and Mail's message have it on macOS 27 (white in light
+        // mode), under the sidebar's and the toolbar's glass, not the window's grey.
+        table.backgroundColor = .textBackgroundColor
         table.usesAutomaticRowHeights = false
         table.columnAutoresizingStyle = .uniformColumnAutoresizingStyle
         table.dataSource = self
@@ -57,7 +61,7 @@ final class TimelineTable: NSObject, NSTableViewDataSource, NSTableViewDelegate,
         scrollView.hasVerticalScroller = true
         scrollView.autohidesScrollers = true
         scrollView.drawsBackground = true
-        scrollView.backgroundColor = .windowBackgroundColor
+        scrollView.backgroundColor = .textBackgroundColor
         scrollView.automaticallyAdjustsContentInsets = false
         scrollView.contentInsets = NSEdgeInsets(top: 8, left: 0, bottom: 8, right: 0)
         let clip = scrollView.contentView
@@ -75,18 +79,36 @@ final class TimelineTable: NSObject, NSTableViewDataSource, NSTableViewDelegate,
             })
         }
         model.table = self
-        scrollView.contentInsets.top = model.pin == nil ? 8 : 52
+        scrollView.contentInsets.top = topInset
         shown = model.rows.map(\.id)
         table.reloadData()
         DispatchQueue.main.async { [weak self] in self?.settleOpening() }
     }
 
+    /// The room at the table's top: the toolbar's height, and the pin bar's while it shows, so the first row can still
+    /// be scrolled clear of both.
+    private var topInset: CGFloat { underToolbar + (model.pin == nil ? 8 : 52) }
+
     /// The pin bar lies over the timeline's top: while it shows, the first row can still be scrolled clear of it.
     func pinChanged() {
-        let top: CGFloat = model.pin == nil ? 8 : 52
+        insetsChanged()
+    }
+
+    /// The toolbar's height, as SwiftUI lays the table out under it.
+    func toolbarChanged(_ height: CGFloat) {
+        guard underToolbar != height else { return }
+        underToolbar = height
+        insetsChanged()
+    }
+
+    private func insetsChanged() {
+        let top = topInset
         guard scrollView.contentInsets.top != top else { return }
         let anchor = firstOnScreen()
+        // The inset's change scrolls the clip view; ours, so following the foot goes on.
+        scrollingOurselves = true
         scrollView.contentInsets.top = top
+        scrollingOurselves = false
         place(keeping: anchor)
     }
 
@@ -259,7 +281,10 @@ final class TimelineTable: NSObject, NSTableViewDataSource, NSTableViewDelegate,
         stuck = false
         model.atFoot = false
         // A cut, not a scroll, so Reduce Motion has nothing to reduce.
-        scroll(to: table.rect(ofRow: index).midY - scrollView.contentView.bounds.height / 2)
+        // In the middle of what shows, under the toolbar and the pin bar.
+        let insets = scrollView.contentInsets
+        let shown = scrollView.contentView.bounds.height - insets.top - insets.bottom
+        scroll(to: table.rect(ofRow: index).midY - insets.top - shown / 2)
         table.selectRowIndexes([index], byExtendingSelection: false)
         scheduleRead()
     }
@@ -309,7 +334,11 @@ final class TimelineTable: NSObject, NSTableViewDataSource, NSTableViewDelegate,
 
     private func markSeen() {
         guard let window = table.window, window.isKeyWindow, NSApp.isActive, window.occlusionState.contains(.visible) else { return }
-        let range = table.rows(in: scrollView.contentView.bounds)
+        // What the person can see: not what lies under the toolbar or the pin bar.
+        var seen = scrollView.contentView.bounds
+        seen.origin.y += scrollView.contentInsets.top
+        seen.size.height = max(0, seen.height - scrollView.contentInsets.top)
+        let range = table.rows(in: seen)
         var newest: Int64 = 0
         for index in range.location..<(range.location + range.length) where index < model.rows.count {
             newest = max(newest, model.rows[index].newest)
@@ -709,15 +738,22 @@ extension RowContent {
     }
 }
 
-/// The table in SwiftUI.
+/// The table in SwiftUI, laid out under the toolbar: `underToolbar` is the toolbar's height, which the table keeps as
+/// room at its top.
 struct TimelineTableRepresentable: NSViewRepresentable {
     let model: TimelineModel
+    var underToolbar: CGFloat = 0
 
     func makeCoordinator() -> TimelineTable { TimelineTable(model: model) }
 
-    func makeNSView(context: Context) -> NSScrollView { context.coordinator.scrollView }
+    func makeNSView(context: Context) -> NSScrollView {
+        context.coordinator.toolbarChanged(underToolbar)
+        return context.coordinator.scrollView
+    }
 
-    func updateNSView(_ nsView: NSScrollView, context: Context) {}
+    func updateNSView(_ nsView: NSScrollView, context: Context) {
+        context.coordinator.toolbarChanged(underToolbar)
+    }
 
     static func dismantleNSView(_ nsView: NSScrollView, coordinator: TimelineTable) {
         coordinator.stop()

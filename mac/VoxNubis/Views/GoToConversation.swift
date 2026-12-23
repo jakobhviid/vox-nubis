@@ -52,7 +52,10 @@ struct GoToConversation: View {
                 List {
                     ForEach(Array(matches.enumerated()), id: \.element.id) { index, match in
                         matchRow(match)
-                            .listRowBackground(index == chosen ? Color.accentColor.opacity(0.25) : Color.clear)
+                            .foregroundStyle(index == chosen ? AnyShapeStyle(.white) : AnyShapeStyle(.primary))
+                            .environment(\.backgroundProminence, index == chosen ? .increased : .standard)
+                            .listRowSeparator(.hidden)
+                            .listRowBackground(chosenBackground(index == chosen))
                             .contentShape(Rectangle())
                             .onTapGesture { chosen = index; choose(matches) }
                             .id(index)
@@ -75,6 +78,14 @@ struct GoToConversation: View {
             guard !Task.isCancelled else { return }
             people = await list.people(term)
         }
+    }
+
+    /// The chosen row looks like a selected row in a macOS 27 list: a rounded accent fill inset from the edges, no
+    /// separators (docs/mac-design.md, "macOS 27's look").
+    private func chosenBackground(_ isChosen: Bool) -> some View {
+        RoundedRectangle(cornerRadius: 8)
+            .fill(isChosen ? Color(nsColor: .selectedContentBackgroundColor) : .clear)
+            .padding(.horizontal, 6)
     }
 
     @ViewBuilder private func matchRow(_ match: Match) -> some View {

@@ -4,7 +4,9 @@ import SwiftUI
 import VoxCore
 
 /// A certificate the system does not trust (docs/mac-design.md, "Other parts, briefly"; ARCHITECTURE.md,
-/// "Certificates"): Linux's details and words, Show Certificate… (the system's own panel), and Cancel as the default.
+/// "Certificates"): Linux's details and words, Show Certificate… (the system's own panel), and no default button, so
+/// Return does nothing and the fingerprint is read first (HIG, Alerts: "avoid making any button the default button";
+/// docs/mac-design.md, "macOS 27's look"). Escape cancels.
 /// Trusting it trusts its fingerprint for that host in Vox Nubis alone, never in the system's trust settings
 /// (PRINCIPLES.md, 6).
 struct CertificateSheet: View {
@@ -54,7 +56,6 @@ struct CertificateSheet: View {
                     .disabled(certificate.der.isEmpty)
                 Spacer()
                 Button("Cancel", action: cancel)
-                    .keyboardShortcut(.defaultAction)
                 Button("Trust This Certificate", action: trust)
             }
         }
@@ -94,33 +95,5 @@ struct CertificateSheet: View {
         return stride(from: 0, to: pairs.count, by: 16)
             .map { pairs[$0..<min($0 + 16, pairs.count)].joined(separator: ":") }
             .joined(separator: "\n")
-    }
-}
-
-/// Open at Login, offered once after the first sign-in (docs/mac-design.md, "Other parts, briefly"); Settings keeps
-/// the switch (step 9).
-struct OpenAtLoginSheet: View {
-    let name: String
-    let answer: (Bool) -> Void
-
-    var body: some View {
-        VStack(spacing: 14) {
-            Image(nsImage: NSApp.applicationIconImage)
-                .resizable().frame(width: 64, height: 64)
-                .accessibilityHidden(true)
-            Text("Open \(name) at login?").font(.headline)
-            Text("Messages and calls reach this Mac only while \(name) runs.")
-                .multilineTextAlignment(.center)
-                .fixedSize(horizontal: false, vertical: true)
-            HStack {
-                Button("Not Now") { answer(false) }
-                    .keyboardShortcut(.cancelAction)
-                Button("Open at Login") { answer(true) }
-                    .keyboardShortcut(.defaultAction)
-            }
-            .padding(.top, 4)
-        }
-        .padding(24)
-        .frame(width: 340)
     }
 }

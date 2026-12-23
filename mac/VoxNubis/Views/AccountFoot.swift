@@ -82,8 +82,15 @@ struct StatusMessageSheet: View {
 
     var body: some View {
         Form {
-            TextField("Status Message", text: $message, prompt: Text("What are you up to?"))
-                .onSubmit { done(message) }
+            // The sheet's title over its form, as the system's sheets have one (Mail's Add Account).
+            Section {
+                TextField("Status Message", text: $message, prompt: Text("What are you up to?"))
+                    .onSubmit { done(message) }
+            } header: {
+                Text("Set Status Message").font(.title3.bold()).foregroundStyle(.primary)
+                    .frame(maxWidth: .infinity)
+                    .accessibilityAddTraits(.isHeader)
+            }
         }
         .formStyle(.grouped)
         .frame(width: 380)

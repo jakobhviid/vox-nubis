@@ -1,10 +1,10 @@
 import AppKit
 
 /// The timeline's colours (docs/mac-design.md, "The timeline"): one's own bubble a light tint of the accent, 18% over
-/// the window's background in light mode and 30% in dark mode, with the label colour for its text; the time and the
-/// read mark the label colour at 65% (light) and 75% (dark); mentions and links the accent, darkened in light mode or
-/// lightened in dark mode as far as it takes to read at 4.5:1 on the bubble (WCAG AA). `Tests/BubbleColorChecks.swift`
-/// checks all of it for the Mac's eight accent colours in both appearances.
+/// the timeline's background (the content's, `textBackgroundColor`) in light mode and 30% in dark mode, with the label
+/// colour for its text; the time and the read mark the label colour at 65% (light) and 75% (dark); mentions and links
+/// the accent, darkened in light mode or lightened in dark mode as far as it takes to read at 4.5:1 on the bubble
+/// (WCAG AA). `Tests/BubbleColorChecks.swift` checks all of it for the Mac's eight accent colours in both appearances.
 enum BubbleColors {
     static func tintOpacity(dark: Bool) -> CGFloat { dark ? 0.30 : 0.18 }
     static func footOpacity(dark: Bool) -> CGFloat { dark ? 0.75 : 0.65 }
@@ -55,7 +55,8 @@ enum BubbleColors {
         return (lighter + 0.05) / (darker + 0.05)
     }
 
-    static func background(dark: Bool) -> RGB { RGB(.windowBackgroundColor, dark: dark) }
+    /// The timeline's background: the content's, white in light mode, as Messages' transcript is on macOS 27.
+    static func background(dark: Bool) -> RGB { RGB(.textBackgroundColor, dark: dark) }
 
     /// One's own bubble with this accent.
     static func ownBubble(accent: NSColor, dark: Bool) -> RGB {

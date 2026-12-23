@@ -2,7 +2,7 @@ import SwiftUI
 import VoxCore
 
 /// The main window: signing in, or, signed in, the split view (MainWindow), with the certificate sheet and the Open at
-/// Login sheet over it.
+/// Login question over it.
 struct ContentView: View {
     @Bindable var model: AppModel
 
@@ -28,28 +28,36 @@ struct ContentView: View {
                                  cancel: account.declineCertificate)
             }
         }
-        .sheet(isPresented: $account.offerOpenAtLogin) {
-            OpenAtLoginSheet(name: model.product.name, answer: account.answerOpenAtLogin)
+        // Open at Login, asked once after the first sign-in (docs/mac-design.md, "Other parts, briefly"): a yes or no
+        // question, so the system's alert, which carries the app's icon by itself (HIG, "Alerts" and "Sheets").
+        .alert("Open \(model.product.name) at login?", isPresented: $account.offerOpenAtLogin) {
+            Button("Open at Login") { account.answerOpenAtLogin(true) }
+                .keyboardShortcut(.defaultAction)
+            Button("Not Now", role: .cancel) { account.answerOpenAtLogin(false) }
+        } message: {
+            Text("Messages and calls reach this Mac only while \(model.product.name) runs.")
         }
     }
 }
 
-/// A line the window says once: a sign-out by the server, a credential the Keychain did not keep.
+/// A line the window says once: a sign-out by the server, a credential the Keychain did not keep, a change the server
+/// refused. A row of the list or form it is in (the sidebar, Settings, the sign-in form), drawn by that container with
+/// no background of its own, as the system's rows are (docs/mac-design.md, "macOS 27's look").
 struct NoticeView: View {
     let text: String
-    var inset: CGFloat = 20
     let close: () -> Void
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline) {
-            Image(systemName: "info.circle.fill").foregroundStyle(.secondary)
-            Text(text).lineLimit(4).fixedSize(horizontal: false, vertical: true)
-            Spacer()
+        LabeledContent {
             Button("Close", systemImage: "xmark", action: close)
                 .labelStyle(.iconOnly).buttonStyle(.borderless)
+                .help("Close")
+        } label: {
+            Label {
+                Text(text).lineLimit(4).fixedSize(horizontal: false, vertical: true)
+            } icon: {
+                Image(systemName: "info.circle").foregroundStyle(.secondary)
+            }
         }
-        .padding(10)
-        .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 8))
-        .padding(.horizontal, inset)
     }
 }
