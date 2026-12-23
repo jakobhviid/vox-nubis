@@ -145,8 +145,10 @@ safety, correctness, and docs against behaviour.
 
 ## Development environment
 
-The repository is sorted by where the code runs: `shared/` (`talk-api`, `vox-core`), `linux/` (the window,
-`vox-nubis`) and, when the Mac starts, `mac/`.
+The repository is sorted by where the code runs: `shared/` (`talk-api`, `vox-core`, `vox-call`, and `vox-bridge`,
+the Mac's bridge), `linux/` (the window, `vox-nubis`) and `mac/` (the Mac app: `project.yml`, the app's sources in
+`mac/VoxNubis/`, the bridge's Swift wrapper in `mac/VoxCore/`, the login item helper in `mac/LoginItem/`, the checks
+in `mac/Tests/`).
 
 Build on Fedora 44, or in a Fedora 44 toolbox (the easy way on an immutable host such as Silverblue or Bazzite:
 `toolbox create -r 44 vox-nubis`).
@@ -166,8 +168,12 @@ Build on Fedora 44, or in a Fedora 44 toolbox (the easy way on an immutable host
 
 - **Anything that needs a desktop session** (the window, notifications, the keyring, audio and video in a call) is
   tested in a VM (below).
-- **The Mac** builds only on a Mac with Xcode, as Verso's does; its setup comes over from Verso with the Mac's
-  milestone (ROADMAP.md, M3), and with it the `mac-dev` and `mac-test-vm` skills.
+- **The Mac** builds only on a Mac with Xcode and XcodeGen, as Verso's does (ARCHITECTURE.md, "The Mac's build"):
+  `mac/build-rust.sh debug` builds the bridge into `mac/build/`, `xcodegen` in `mac/` writes the project, `xcodebuild`
+  builds it, and `python3 mac/check.py` runs the offline checks. The bridge itself builds and is tested on Linux with
+  the rest of the workspace. The maintainer's Mac is reached from Linux (`ci/mac.sh`, the `mac-dev` skill), and a
+  build runs for checks on the macOS test VM (`lab/mac-vm/vm.sh`, the `mac-test-vm` skill). A build of one's own is
+  Vox Nubis Dev (`dev.hviid.VoxNubis.Dev`), with its own container and settings, beside a release.
 
 ## Testing on Erebus
 

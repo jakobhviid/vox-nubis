@@ -42,10 +42,10 @@ the same Rust the Linux window does, so the two behave alike and a fix lands onc
 | `vox-call` | every platform | lib | Calls: the controller, the WebRTC engine (webrtc-rs), the audio pipeline (RNNoise or Google's audio processing module, Opus) and VP8 video ("Calls") |
 | `vox-linux` | Linux | lib | What Linux needs without a toolkit: the keyring, the files kept, media through GStreamer, the video probe, video's encoders and decoders on the GPU and in software, and the top bar icon on D-Bus ("Linux", "Video efficiency") |
 | `vox-nubis` | Linux (GNOME) | bin | The window, GTK 4 and libadwaita over `vox-core` |
+| `vox-bridge` | the Mac | lib | The bridge the Mac's Swift calls, through uniffi: the core's answers as plain records ("The Mac") |
 
-To come, as Verso has them: a bridge crate for the Mac (`vox-bridge`,
-through uniffi), and on Linux, if the window and a background part need splitting, a toolkit-free crate between them
-(Verso's `verso-desktop`).
+To come, as Verso has it: on Linux, if the window and a background part need splitting, a toolkit-free crate between
+them (Verso's `verso-desktop`).
 
 **What keeps the boundary honest:**
 - The core is compiled for `aarch64-apple-darwin` without a Mac (the green gate's portability check, AGENTS.md).
@@ -62,7 +62,7 @@ through uniffi), and on Linux, if the window and a background part need splittin
 | Core | `reqwest` (rustls with the system's root certificates, no OpenSSL; `multipart` for a conversation's picture), `serde`, `thiserror`, `url`, `tokio` (timers, channels, and the I/O traits streamed files go through), `tokio-tungstenite` (Client Push's WebSocket), `getrandom` (reference ids), `rustls`, `rustls-native-certs`, `tokio-rustls`, `x509-parser` and `sha2` (trusted certificates: "Certificates") |
 | Calls | `webrtc` and `rtc` (webrtc-rs 0.21), `tokio-tungstenite` (the HPB), `opus` (libopus), `nnnoiseless`, `libvpx-native-sys` (libvpx), and with `apm` `webrtc-audio-processing` |
 | Window | `gtk4`, `libadwaita`; for media `gstreamer` with its `app`, `video` and `allocators` crates, and `yuvutils-rs` (I420 to RGB with SIMD) |
-| Mac bridge (to come) | `uniffi` |
+| Mac bridge | `uniffi`, `oslog` (its log lines in the unified log) |
 
 **Error types:** the core uses typed errors (`thiserror`), so each app can tell offline from signed out from a
 refused request from a server that answers strangely. `anyhow` with context is for the edges, if a command line comes.
@@ -1276,10 +1276,116 @@ release").
 
 ## The Mac
 
-To come (ROADMAP.md, M3), the way Verso's Mac app is built: SwiftUI and AppKit, an XcodeGen project, the core
-through a uniffi bridge (`vox-bridge`) built by a script into `mac/build/`, and a Dev build with an identity of its
-own (`dev.hviid.VoxNubis.Dev`) so it runs beside a release. Its design, with what it needs from the core, is
-`docs/mac-design.md`.
+The Mac app is SwiftUI and AppKit over the same core, through a uniffi bridge, built the way Verso's Mac app is. Its
+design, with what it needs from the core, is `docs/mac-design.md`; ROADMAP.md, M3, has the steps. It builds only on a
+Mac with Xcode (the `mac-dev` skill), and runs for checks on the macOS test VM (the `mac-test-vm` skill).
+
+### Native first on the Mac
+
+Where macOS already does something well, the Mac app uses the system's way rather than a port of Linux's: voice
+processing and noise suppression, Video Effects and Mic Mode, Continuity Camera, the Keychain, notifications, Quick
+Look, sharing, the screen capture picker, login items (`SMAppService`), updates (Sparkle). Linux's implementations of
+these (`vox-linux`, GStreamer, the portals) never cross into the bridge: `vox-bridge` depends on the portable crates
+alone, and its surface takes what the platform knows (a credential, a frame, a network change) through calls and
+callbacks, so each of these stays on the Swift side. What the app decides (which notifications alert, what a call
+does, what the outbox sends) stays in the core, so the two apps agree.
+
+### The Mac's build
+
+```
+ mac/VoxNubis (SwiftUI and AppKit: the app)        mac/LoginItem (the login item helper)
+        │
+ VoxCore (the bridge's generated Swift and mac/VoxCore's wrapper, a module of its own)
+        │ uniffi
+ vox-bridge (mac/build/VoxBridge.xcframework) ─▶ vox-core, talk-api ─▶ Nextcloud
+```
+
+- **`mac/build-rust.sh [debug|release]`** builds `vox-bridge` as a static library for both Mac architectures, joins
+  them with `lipo`, writes the Swift bindings from the library's own metadata (`uniffi-bindgen`, a binary of the
+  bridge behind its `bindgen` feature, so they always match), wraps library and headers in
+  `mac/build/VoxBridge.xcframework`, and writes `mac/build/Version.xcconfig`: the release line's version
+  (`ci/version.sh`, also built into the core as `VOX_NUBIS_VERSION`, so the window and the user agent say it) and a
+  build number, the build's UTC time to the minute, which rises with every build as Sparkle needs.
+  `MACOSX_DEPLOYMENT_TARGET` is the app's, macOS 26, so ring's C code is built for it.
+- **`mac/project.yml`**, from which `xcodegen` writes `mac/VoxNubis.xcodeproj` (not committed): `VoxCore`, a static
+  library with the generated bindings and `mac/VoxCore/` (the bindings in Swift 5's checking, as uniffi writes them,
+  and in a module of their own so their types never meet the app's), `VoxNubis`, the app (Swift 6), and
+  `VoxNubisLoginItem`, the helper, embedded in `Contents/Library/LoginItems`. Sparkle 2.10.1 is a Swift package.
+  The app loads VoxCore whole (`-force_load`): an object file that only a conformance needs (`BridgeError`'s words)
+  is otherwise left out of the link.
+- **`mac/Config/`:** the Info.plists, the entitlements and `Base.xcconfig`, which includes the version and the
+  git-ignored `Local.xcconfig` with the developer's signing team.
+- **Vox Nubis Dev:** the Debug configuration is `dev.hviid.VoxNubis.Dev`, named Vox Nubis Dev, with its own container,
+  App Group, URL scheme (`vox-nubis-dev:`) and settings, so it runs beside a release. It takes launch arguments for
+  scripts (`LaunchArguments.swift`: a server address to check, a login item to register, a feed to update from); a
+  release takes none. `mac/dev-app.sh` builds it signed with Apple Development, installs it in `/Applications` and
+  starts it. Its entitlements need no provisioning profile, so it runs on any Mac, the test VM included.
+- **Checks:** `mac/check.py` compiles each check in `mac/Tests/` with the app's sources it checks, linking VoxCore and
+  the bridge where it calls the core, and runs it. CI's `macos` job runs the bridge's clippy and tests, builds the app
+  unsigned and runs the checks; the bridge's tests run on Linux too (the green gate).
+
+### The bridge
+
+`vox-bridge` hands Swift the core's answers as records (`uniffi::Record`) and its failures as kinds
+(`BridgeError`), which the app words in the person's language (`mac/VoxCore/BridgeErrors.swift`): the core holds no
+translation, and a kind carries only the server's or the system's own words. Async calls run on the bridge's own
+tokio runtime, which the core's client needs; Swift's executor only polls the result. A Swift task's cancellation
+does not reach the Rust future (uniffi's Swift), so a call that must stop early takes a cancel handle of its own, as
+Verso's bridge has, when one first needs it. The bridge's log lines go to the unified log under `dev.hviid.VoxNubis`, category `vox_bridge` (`oslog`).
+
+The first slice proves the path, end to end: the product's names, version, notice and user agent
+(`Vox Nubis (macOS)`), a typed server address as the core reads it, and the server's `status.php` read with the
+core's client, over the core's TLS with the system's roots, from inside the sandbox. The session, the conversation
+list and the rest come as the steps need them (ROADMAP.md, M3, step 2).
+
+### The sandbox
+
+The app is sandboxed from the start, with the hardened runtime, as `docs/mac-design.md` decides, with these
+entitlements (`mac/Config/VoxNubis.entitlements`):
+
+| Entitlement | For |
+|---|---|
+| `app-sandbox` | The sandbox |
+| `network.client` | The server, Client Push, the call's signaling and media |
+| `device.camera`, `device.audio-input` | Calls, under the sandbox and the hardened runtime both |
+| `files.user-selected.read-write` | Attachments picked or dropped, files saved where the person chooses |
+| `files.downloads.read-write` | Save to Downloads |
+| `application-groups` (`<team>.dev.hviid.VoxNubis`) | The container the share extension will share with the app |
+| `temporary-exception.mach-lookup.global-name` (`<id>-spks`, `<id>-spki`) | Sparkle's installer (below) |
+
+The app's home is its container (`~/Library/Containers/dev.hviid.VoxNubis[.Dev]`). The Keychain's access group and
+the notifications that need Apple's provisioning (Communication Notifications, Time Sensitive) come with the steps
+that use them (sign-in, notifications), with a provisioning profile then.
+
+### Updates with Sparkle
+
+Sparkle updates the app in place from Vox Nubis's own appcast, checking each update against Vox Nubis's own Ed25519
+key (`SUPublicEDKey`), as Verso's Mac app does. Inside the sandbox it installs through its installer service:
+`SUEnableInstallerLauncherService` in the Info.plist, and the mach-lookup exceptions for `<bundle id>-spks` and
+`-spki`. Without the exceptions the sandbox refuses the installer's connection (`deny mach-lookup
+dev.hviid.VoxNubis.Dev-spks`) and Sparkle reports "An error occurred while running the updater"; with them, a
+sandboxed Vox Nubis Dev found an update in a feed, downloaded it, checked its signature, replaced itself in
+`/Applications` and started again as the new build, its signature valid (*verified* on the macOS test VM, macOS
+27.2.1). The app's own network entitlement is enough for the feed and the download, so Sparkle's downloader service
+stays off. The release's feed and key come with the first Mac release (ROADMAP.md, M3, step 15); until then a
+release starts no updater, and Vox Nubis Dev updates only from a feed given on its command line (`-updateFeed`), so
+no release ever replaces it.
+
+### Open at Login
+
+Open at Login registers a login item helper with `SMAppService.loginItem`; at login macOS starts the helper, which
+opens the app without bringing it forward and quits (`mac/LoginItem/main.swift`). The helper tells the app that it was
+a login by the URL it opens the app with, `vox-nubis://launched-at-login` (`vox-nubis-dev:` for Vox Nubis Dev), which
+AppKit hands the app before `applicationDidFinishLaunching` (`Launch.swift`). Measured on the test VM (macOS 27.2.1),
+the app and the helper both sandboxed:
+- Registering works from inside the sandbox, without the person's approval: its status is enabled at once, macOS
+  starts the helper right away (so the helper must do nothing harmful when the app already runs), and posts "App
+  Background Activity" with the item listed in Login Items & Extensions.
+- At login the helper starts and opens the app as non-focal. The launch arguments and the environment the sandboxed
+  helper passes never reach the app; the URL does, and AppKit then calls the launch not a default one.
+- Not chosen: the app itself as its login item (`SMAppService.mainApp`). loginwindow starts it at login, but with no
+  login mark in its launch event (`keyAELaunchedAsLogInItem`) and as a default launch, so it cannot be told from a
+  click, and the app would open its window at every login.
 
 ## Across the platforms
 
@@ -1341,7 +1447,7 @@ adapted: `ci/release.sh`, whose procedure is the `release` skill.
 | Contract | `talk-api` and `vox-core`'s session against a real Nextcloud with Talk, run on demand and before milestones (`cargo test -p talk-api --test contract` and `-p vox-core --test session_contract`, with `--ignored` and the lab's `.env.local`; the `lab-nextcloud-server` skill); Client Push likewise (`-p talk-api --test push_contract`, `-p vox-core --test updates_contract`); a self-signed certificate in front of it, through a TLS proxy the test runs (`-p vox-core --test certificates_contract`) | Erebus `lab/nextcloud-server` |
 | Calls | Two Vox Nubis clients in one call through the lab's Talk, audio and video both ways, typing and reactions (`cargo test -p vox-call --test call_contract -- --ignored`); Vox Nubis with Talk's own web client in a browser, over the internal signaling and the HPB, and through TURN alone (`lab/nextcloud-server/call-interop.sh [--hpb] [--relay] [--video]`) | Erebus |
 | Desktop | The window, notifications, the keyring, PipeWire audio in a real session, screenshots | `lab/gnome-vm` |
-| The Mac | As Verso's: CI's macOS job, and the maintainer's Mac | To come |
+| The Mac | The bridge's tests (`cargo test -p vox-bridge`, on Linux too); the app built and its offline checks (`mac/check.py`); the app run on the macOS test VM (the `mac-dev` and `mac-test-vm` skills) | CI's `macos` job, the maintainer's Mac, the test VM |
 
 ### Prior art
 

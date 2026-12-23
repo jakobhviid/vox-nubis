@@ -544,9 +544,10 @@ With one account nothing of this shows.
   under its name; it is offered once after the first sign-in (above, "Other parts") and never turned on unasked.
   Settings shows when macOS wants it approved ("Allow in Login Items Settings…",
   `SMAppService.openSystemSettingsLoginItems`). It starts without a window. A small login item helper in the bundle
-  (`SMAppService.loginItem`) opens the app with `--background`, because the app registered itself cannot tell a login
-  from a click on its icon (unverified whether macOS 27 marks a launch at login). Sparkle inside the sandbox (its
-  installer service) and the helper are measured on the VM before M3's first step is called done.
+  (`SMAppService.loginItem`) opens the app with a URL that marks a login, because the app registered itself cannot
+  tell a login from a click on its icon, and a sandboxed helper's launch arguments never reach the app (measured on
+  macOS 27; ARCHITECTURE.md, "Open at Login"). Sparkle installs updates from inside the sandbox through its installer
+  service (ARCHITECTURE.md, "Updates with Sparkle").
 
 ## Notifications
 
@@ -858,8 +859,8 @@ Only what the maintainer still decides:
   them; our own audio processing off while the system's is on.
 - **Gesture reactions are not sent as Talk reactions;** Video Effects… stays one click away in the call.
 - **No third app icon drawing yet:** Day and Night, and the Icon Composer looks.
-- **Sandboxed from the start,** released with Developer ID; Sparkle and the login item helper measured in the sandbox
-  before M3's first step is done.
+- **Sandboxed from the start,** released with Developer ID; Sparkle and the login item helper work in the sandbox
+  (measured in M3's first step).
 - **Conversation windows are in,** with ⌘K.
 - **The timeline on `NSTableView`,** after a day's spike with SwiftUI's scroll APIs on macOS 26.
 - **More than one account has its places from the start** (above), and follows Linux's decision for the list.
@@ -874,7 +875,7 @@ The review's items not applied, or applied in part, with the reason:
   "the call group" as it is.
 - **No setting for the Dock badge,** where P4 has a fixed rule: the review agreed that counting conversations whose
   messages alert follows the person's Talk levels and needs no setting.
-- **Measurements the review asks for are listed, not done:** what a join does to the other devices, Sparkle and the
-  login item helper in the sandbox, `INFocusStatusCenter`, the ring panel over full-screen apps, the context menus'
+- **Measurements the review asks for are listed, not done:** what a join does to the other devices,
+  `INFocusStatusCenter`, the ring panel over full-screen apps, the context menus'
   icons on macOS 27, and VoiceOver on the ring and the call. The macOS VM was off while this was revised; they are in
   ROADMAP.md, M3, "Still open".

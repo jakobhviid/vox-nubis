@@ -238,15 +238,32 @@ From inside out:
 
 ## M3. Chat on the Mac
 
-Not started. The design is `docs/mac-design.md` (second draft, December 2026, after the UX review; its two open
+Step 1 is built; the rest is to come. The design is `docs/mac-design.md` (second draft, December 2026, after the UX review; its two open
 questions, the merged accounts and the ringtone, are to be settled before the steps they touch). The steps, in order; each is checked on the macOS test VM against the lab
 server before the next:
 
-1. **Verso's Mac setup brought over:** the uniffi bridge (`shared/vox-bridge`, built by `mac/build-rust.sh` into
-   `mac/build/`), the XcodeGen project (`mac/project.yml`; the app, its `VoxCore` module and its checks), the Dev build
-   (`dev.hviid.VoxNubis.Dev`, signed in from launch arguments for scripts), the `mac-dev` and `mac-test-vm` skills, and
-   CI's macOS job. Sandboxed from the start, with the entitlements the design lists; Sparkle's installer and the login
-   item helper measured inside the sandbox before this step is done.
+1. **Built: Verso's Mac setup brought over** (ARCHITECTURE.md, "The Mac"): `shared/vox-bridge` with a first slice
+   (the product, a server address, the server's status), `mac/build-rust.sh`, `mac/project.yml` (the app, `VoxCore`,
+   the login item helper), `mac/check.py`, Vox Nubis Dev with its launch arguments, `ci/mac.sh`, `lab/mac-vm/vm.sh`,
+   the `mac-dev` and `mac-test-vm` skills, and CI's `macos` job. Sandboxed, with the design's entitlements. Checked:
+   the bridge's tests on Linux; on the maintainer's Mac, the bridge for both architectures, the app built unsigned
+   and signed (Apple Development, no profile needed) and `check.py`; on the test VM, Vox Nubis Dev started sandboxed
+   in its container, read a typed address through the core and fetched a Nextcloud's status over TLS; Sparkle
+   installed an update from inside the sandbox, and failed without its mach-lookup exceptions; the login item helper
+   registered and started the app at a real login, where only its URL told the app so.
+   Still open from it:
+   - **CI's `macos` job has not run on GitHub yet** (it runs on a pull request, weekly or by hand); its runner label,
+     `xcode-27`, is Verso's.
+   - **Checked against Nextcloud's own public server, not the lab's:** the lab server on the VM, through a tunnel to
+     its loopback as Verso's lab server is, comes with sign-in (step 3).
+   - **Sparkle's release feed, key and `SUFeedURL`** come with the first Mac release (step 15), and with it
+     `vm.sh install-release` and a smoke test of the disk image, as Verso's VM helper has them.
+   - **At login the app still opens its window;** starting without one is step 10's. The helper's URL is not yet
+     limited to the launch (a later open of the same URL would count too).
+   - **The Keychain's access group and a provisioning profile** come with sign-in (step 3), and `vm.sh reset` then
+     deletes Vox Nubis Dev's Keychain items too (Verso's deletes the VM's whole data-protection keychain, which
+     Verso's own account shares there).
+   - **No app icon yet** (step 9), and the window's texts are English only until the catalogs in `po/` come.
 2. **The core made ready for a second app** (the design, "What the Mac needs from the core"): the account's running
    logic moved from `linux/vox-nubis/src/window.rs` into `vox-core` (refreshes, the connection, Client Push, which
    notifications alert and which calls ring, the status heartbeat, unconfirmed leaves, changes made here), Linux moved
@@ -293,8 +310,7 @@ server before the next:
 
 Still open from the design: everything it marks unverified, to be checked on the macOS test VM (it was off while the
 design was written): CallKit's absence for native Mac apps in practice, a panel over full-screen apps, the screen
-picker without the Screen Recording permission, whether a launch at login can be told apart, Sparkle and the login
-item helper in the sandbox, what `INFocusStatusCenter` reports to a Mac app and whether it asks for permission, the
+picker without the Screen Recording permission, what `INFocusStatusCenter` reports to a Mac app and whether it asks for permission, the
 Dock badge and the system's Badges switch, `inspector` at narrow widths, context menus' icons on macOS 27, which
 Talk versions filter message search by person and conversation, whether Talk's push proxy could serve a third-party
 Mac app, and how Messages, FaceTime and Mail look on macOS 27. Decided by the maintainer and still to come: more

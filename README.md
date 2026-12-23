@@ -81,9 +81,10 @@ For video on the GPU, add `gstreamer1-plugins-bad-free` and a VA-API driver (`li
 
 The repository is sorted by where the code runs:
 - `shared/`: what every platform uses: `talk-api`, the client for Nextcloud and Talk; `vox-core`, the portable core;
-  and `vox-call`, calls on WebRTC (webrtc-rs) with the audio and video pipeline.
+  `vox-call`, calls on WebRTC (webrtc-rs) with the audio and video pipeline; and `vox-bridge`, the core for the
+  Mac's Swift.
 - `linux/`: `vox-linux` (the keyring, files, GStreamer media) and the GNOME window, `vox-nubis`.
-- `mac/`: the Mac app, when it starts.
+- `mac/`: the Mac app, SwiftUI and AppKit over the core, in development.
 
 Read on:
 - [ARCHITECTURE.md](ARCHITECTURE.md): how the parts fit, and each design decision with its reason.
