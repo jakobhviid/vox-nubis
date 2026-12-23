@@ -335,15 +335,34 @@ From inside out:
 11. A link preview card or a link dragged out: its address (`text/uri-list` and text).
 12. A message dragged out: its text.
 
+### Proposed from the feature parity list (GNOME)
+
+What the Mac has or plans and Linux has not, nothing planning it (`docs/parity.md`, "The gaps"), **for the maintainer
+to decide**:
+- **An unread count on the launcher:** `com.canonical.Unity.LauncherEntry`, which Ubuntu's dock, Dash to Dock and
+  Plasma's task manager show (the Mac's Dock badge is M3 step 10). Its Flatpak impact to check.
+- **Mark as Read on a message's notification;** with it, whether a reply field is possible (the notification portal's
+  newer button purposes, Plasma's own), unclear.
+- **GNOME Shell's search provider and KRunner,** as `docs/palette.md` section 8 designs them, on Go To's sources
+  (the Mac's Spotlight is M3 step 13).
+- **Spell checking in the composer** (libspelling; the Flatpak's dictionaries to check), and **Ctrl+B and Ctrl+I**
+  for bold and italic (the Mac has ⌘B, ⌘I and ⇧⌘X).
+- **A mark on a sidebar row whose notifications are off,** as the Mac's crossed-out bell.
+- **A custom time in Schedule Message,** with the lobby's picker (the Mac's Send Later has Custom…).
+- **New messages announced to Orca** in the open conversation, at a low priority (the Mac's VoiceOver, M3 step 14).
+- **Older pages holding the view** (M3 step 5's open item): for the next release's fixes.
+- **Conversation windows** stay the Mac's: proposed as a difference on purpose, GNOME's chat apps keeping one window.
+
 ## M3. Chat on the Mac
 
 **A feature parity list** (the maintainer, 2026-12-23: "at some point we need to make a list of features to ensure
-feature parity and know what differs"): every feature of both apps in one table (`docs/parity.md`), by area (chat,
-files and media, calls, notifications, search and Go To, settings, accounts, the desktop's integration), each row
-saying Linux, Mac, and why they differ where they do on purpose (a platform's own way, such as the Mac's share
-extension or GNOME's top bar icon) or not yet (a step still to come). Built from SPEC.md, DESIGN.md,
-`docs/mac-design.md` and the code, and kept current with each step; the Mac's steps below then read from it. Not
-started.
+feature parity and know what differs"): written, `docs/parity.md`, from the code on `develop` at 45e8a45 with
+SPEC.md, DESIGN.md, `docs/mac-design.md` and this file. Every user-facing feature of both apps by area, each row with
+Linux's state, the Mac's, and why they differ: on purpose, not yet (the step that brings it), gap (nothing plans it),
+or in work. Kept current: a change that adds or changes a user-facing feature updates its rows in the same commit
+(each step below updates the rows it builds), and before each release the list is read against both apps. Its gaps,
+with a recommendation each, are at its top; those proposed as items are below ("Proposed from the feature parity
+list") and in M2 and M4, for the maintainer to decide.
 
 Steps 1 to 4 are built; the rest is to come. The design is `docs/mac-design.md` (second draft, December 2026, after the UX review; its two open
 questions, the merged accounts and the ringtone, are to be settled before the steps they touch). The steps, in order; each is checked on the macOS test VM against the lab
@@ -655,6 +674,25 @@ Dock badge and the system's Badges switch, `inspector` at narrow widths, context
 Talk versions before 25 filter message search by person and conversation (Talk 25 does), whether Talk's push proxy could serve a third-party
 Mac app, and how Messages, FaceTime and Mail look on macOS 27. Decided by the maintainer and still to come: more
 than one account (M2) and the ringtone.
+
+### Proposed from the feature parity list
+
+Gaps `docs/parity.md` found, each proposed for a step, **for the maintainer to decide**:
+- **The Mac** (designed or open, owned by no step):
+  - Step 7: the first archive's nudge (Unarchive on New Messages), with Undo; the sidebar's message hits paging past
+    25 and opening at the message.
+  - Step 8: HEIC with no server preview decoded with ImageIO; a voice message player (a file card today); drops on a
+    sidebar row (files, a link, a message forwarded), with Forward.
+  - Step 9: pictures sent smaller and HEIC sent as JPEG (the bridge's platform `prepare_file` with ImageIO), with Send
+    Pictures Smaller; the status message's emoji, the server's suggestions and when it clears, in Accounts.
+  - A step for the Mac's translations before the release (step 15): the catalogs, `tr(_:comment:)` and
+    `po/i18n.py apple` ("Translations", below "First release").
+- **Both apps:**
+  - Threads: starting one, its title in the timeline, and following it (`talk-api` has it): in step 8 for the Mac
+    with the thread pane, and in the same round for Linux.
+  - Recording a voice message (MP3 or WAV), after the video player, the recording's rules in the core.
+  - Captions on files: whether to send them as Talk does (M2, "Left open from the Talk compatibility round"); fine to
+    keep as is until decided.
 
 ### The palette and keyboard areas (both apps)
 
@@ -993,6 +1031,10 @@ own stop in the top bar, the window back at its size each time, and a window, th
 - While push to talk is on, Space does not press a focused button in the call window (Enter does).
 - Not checked: the toast's hold-off in its first three seconds after muting, and the five minutes after its X running
   out (unit tests only); the hand order by Talk's timestamp against another client's clock that is off.
+- **Proposed from the feature parity list, for the maintainer to decide** (`docs/parity.md`): a preview of one's own
+  screen share, in both apps (Linux's small sharing window, the Mac's mini window; M2, "Own screen share"); and on
+  Linux the chat inside the call window and the controls hiding over video, as the Mac's call window has them (M3 step
+  12), or kept as a difference on purpose.
 
 ### Video efficiency
 

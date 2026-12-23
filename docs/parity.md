@@ -1,0 +1,553 @@
+# Feature parity: Linux and the Mac
+
+Every user-facing feature of the GNOME app (`linux/`, released as 1.0.0) and the Mac app (`mac/`, M3), side by side,
+and why they differ where they do. Read from the code on `develop` at 45e8a45 (2026-12-23), with SPEC.md, DESIGN.md,
+`docs/mac-design.md`, `docs/palette.md` and ROADMAP.md; a doc's "planned" is not counted as built.
+
+**States:** Built; Partly (what is missing is in the notes); Not built; N/A (not applicable on that platform); In
+work (on a branch now); Unclear (the note says why). "(unchecked)" after Built: built, but not checked on that
+platform's lab VM.
+
+**Why they differ:**
+- **on purpose:** the platform's own way (Ctrl and ⌘, a share extension, the top bar icon).
+- **not yet (step N):** a step of ROADMAP.md, M3 (or the milestone named) brings it.
+- **gap:** nothing plans it yet. Gaps are listed together below, each with a recommendation.
+- **in work:** a branch is building it now.
+- **unclear:** the code and the docs do not settle it; the note says what is open.
+
+A blank "why", or a milestone in brackets, means both apps are the same there.
+
+**Kept current:** a change that adds or changes a user-facing feature on either app updates its row here in the same
+commit (each M3 step updates the rows it builds), and before each release the list is read against both apps, as
+part of the release's checks (ROADMAP.md, M3, "A feature parity list").
+
+## Summary
+
+| State | Linux | Mac |
+|---|---|---|
+| Built | 191 | 91 |
+| Partly | 3 | 17 |
+| Not built | 28 | 130 |
+| N/A | 35 | 18 |
+| In work | 3 | 2 |
+| Unclear | 0 | 2 |
+| Of the built, unchecked | 2 | 11 |
+
+Of the 260 rows, 68 are the same on both apps; of the rest, 115 are **not yet** (a step brings it), 41 **on
+purpose**, 30 **gaps**, 4 **in work** and 2 **unclear**. The 30 gap rows make the 23 items below.
+
+### The gaps, with a recommendation
+
+Both apps:
+1. **Starting a thread, a thread's title, and following a thread** (notifications per thread): neither app; Talk
+   Desktop starts threads, and `talk-api` has following. Recommend: M3 step 8 for the Mac with the thread pane, and
+   the same round for Linux, as one item for both.
+2. **Recording a voice message:** neither (ROADMAP.md, M2, "Left open from the Talk compatibility round", has no
+   milestone). Recommend: one item for both after the video player, the recording (MP3 or WAV) in the core's terms.
+3. **Captions on files** (Talk's `media-caption`): both send the text as a message of its own. A design question
+   already in M2's Talk compatibility list. Recommend: the maintainer decides; fine to keep as is meanwhile.
+4. **A preview of one's own screen share:** neither. Recommend: M4, "Call basics from Teams" (Linux's small sharing
+   window, the Mac's mini window).
+
+Linux only:
+5. **An unread count on the launcher** (dash, dock, task manager): the Mac plans its Dock badge (step 10); Linux shows
+   a count only in the top bar icon. Ubuntu's dock, Dash to Dock and Plasma's task manager read
+   `com.canonical.Unity.LauncherEntry`. Recommend: M2, with its Flatpak impact checked.
+6. **Mark as Read on a message's notification** (the Mac plans Reply and Mark as Read, step 11). Recommend: M2. Reply
+   in the notification depends on the desktop (unclear: the notification portal's newer button purposes, Plasma's own
+   reply field); look into it with Mark as Read.
+7. **GNOME Shell's search provider and KRunner:** designed in `docs/palette.md`, section 8, on no milestone, while the
+   Mac's Spotlight is step 13. Recommend: an M2 item after 1.x, built on Go To's sources.
+8. **Spell checking in the composer** (the Mac has the system's, Writing Tools and dictation with `NSTextView`).
+   Recommend: M2, with libspelling; check the Flatpak's dictionaries.
+9. **Keys for bold, italic and struck text** (the Mac has ⌘B, ⌘I, ⇧⌘X). Recommend: M2 (Ctrl+B, Ctrl+I; DESIGN.md
+   already keeps Ctrl+I free for it).
+10. **A mark for a conversation whose notifications are off** in the sidebar (the Mac has a crossed-out bell).
+    Recommend: M2, small.
+11. **A custom time when scheduling** (the Mac's Send Later has Custom…; Linux offers an hour and tomorrow, then an
+    edit in Scheduled Messages). Recommend: M2, small, with the same picker.
+12. **New messages announced to a screen reader** in the open conversation (the Mac plans it, step 14). Recommend: M2,
+    with the Orca item already open.
+13. **Older pages move the view** (it shows the top of the loaded page; the Mac holds the row). Already in M3 step
+    5's open list. Recommend: the next release's fixes ("Found in use").
+14. **The chat inside the call window, and the controls hiding over video** (both designed for the Mac's call window,
+    step 12). Recommend: M4, "Call basics from Teams"; fine to differ if the maintainer prefers the main window for
+    chat.
+15. **Conversation windows** (the Mac opens a conversation in a window of its own). Recommend: fine to differ;
+    record as on purpose (GNOME's chat apps keep one window).
+
+Mac only (open items or designed parts that no step owns):
+16. **Pictures sent smaller, and HEIC sent as JPEG:** the Mac sends the original (the bridge's platform has no
+    `prepare_file`). Recommend: step 9, with its Send Pictures Smaller setting.
+17. **HEIC with no server preview** is not decoded (designed: ImageIO). Recommend: step 8, or a follow-up of step 5.
+18. **A voice message player:** a voice message is a file card (Quick Look plays it once downloaded). Recommend: step
+    8.
+19. **Drops on a sidebar row** (files, a link, a message to forward), open from step 4. Recommend: step 8, with
+    Forward.
+20. **The first archive's nudge** (Unarchive on New Messages), open from step 4. Recommend: step 7, with Undo.
+21. **The status message's emoji, the server's suggestions and when it clears:** the Mac sets text only. Recommend:
+    step 9, Accounts.
+22. **The sidebar's message hits:** the first 25 only, and a hit opens the conversation, not the message (step 4's
+    open item). Recommend: step 7.
+23. **The Mac's texts in other languages:** planned in ROADMAP.md, "Translations", with no M3 step. Recommend: a step
+    of its own before the release (step 15), as Linux's catalogs exist.
+
+The rows behind each are marked **gap** in the tables below.
+
+## Chat: the timeline
+
+| Feature | Linux | Mac | Why they differ |
+|---|---|---|---|
+| Bubbles, runs, days, big emoji | Built | Built | |
+| Markdown, mentions, links | Built | Built | |
+| Cached messages at once on opening | Built | Built | |
+| Link preview cards | Built | Built | |
+| Pictures and picture groups | Built | Built | |
+| System lines, folded runs | Built | Built | |
+| Typing line, and telling others | Built | Built (unchecked) | |
+| Read ticks | Built | Built | |
+| "New Messages" line, jump button | Built [1] | Built | |
+| Jump keys (⌘J, ⇧⌘J) | N/A | Not built | not yet (step 7) |
+| Older pages keep the view still | Partly [2] | Built | gap |
+| Going to a message, gaps filling | Built | Built | |
+| Reactions shown, who reacted | Built | Built (unchecked) [3] | |
+| Adding any reaction | Built | Partly [4] | not yet (step 7) |
+| Hover bar on a message | Built | Not built | not yet (step 7) |
+| Reply | Built | Built | |
+| Reply by a two-finger swipe | N/A | Built (unchecked) | on purpose |
+| Edit, Up edits the last | Built | Built | |
+| Delete | Built | Built | |
+| Copy, copy link, open in browser | Built | Built | |
+| Forward | Built | Not built | not yet (step 8) |
+| Pin and unpin | Built | Partly [5] | in work |
+| Pin bar, hide | Built | Built | |
+| Mark Unread from Here | Built | Built | |
+| Its Undo | Built (toast) | Not built | not yet (step 7, ⌘Z) |
+| Remind Me | Built | Not built | not yet (step 7) |
+| Message menu complete | Built | Partly [6] | not yet (step 7) |
+| A message's menu by keyboard | Built | Not built | not yet (step 7) |
+| Pending message: Retry, Edit, Discard | Built | Built | |
+| Threads summarised in place | Built | Built | |
+| Threads list and a thread's view | Built (dialog) | Not built | not yet (step 8); pane on purpose |
+| Reply in Thread | Built | Not built | not yet (step 8) |
+| Start a thread | Not built | Not built | gap |
+| A thread's title in the timeline | Not built | Not built | gap |
+| Following a thread | Not built | Not built | gap |
+| Poll card | Built | Partly [7] | not yet (step 8) |
+| Voting, results, ending a poll | Built | Not built | not yet (step 8) |
+| Find in Conversation | Built | Not built | not yet (step 7) |
+| Look Up, Translate, Services on text | N/A | Built | on purpose |
+| Translate a whole message | N/A | Not built | not yet (step 13) |
+| Message hits paging in the sidebar | N/A | Partly [8] | gap |
+
+1. Linux's "New Messages" placement: opened with unread messages the line sometimes ends 250 to 300 points above the
+   view's top as link cards fill in (M3 step 5's open list).
+2. After an older page loads, Linux shows the top of the loaded page instead of holding the row on screen (M3 step
+   5's open list).
+3. The Mac asks for the names again by the core's fingerprints, as Linux; not checked on the Mac (M2, "Who reacted on
+   the Mac").
+4. The Mac's Add Reaction is a submenu of the six quick reactions; any other emoji, the popover with search and ⌘T
+   come with step 7. A chip's click adds or takes back as on Linux.
+5. The Mac offers Pin for Everyone on every message, to everyone; the server refuses where not allowed. Linux offers
+   it to moderators and both people in a one-to-one. What may be done, for both apps, is on `feat/errors-permissions`.
+6. The Mac's menu has Reply, Add Reaction, per file Save to Downloads, Quick Look and Open, Share…, Copy, Copy Link to
+   Message, Open in Browser, Edit, Pin, Mark Unread from Here and Delete…. Missing: Reply in Thread, Forward…, Remind
+   Me, Save As…, Open With, and the Message menu in the menu bar (step 7).
+7. The Mac's poll card shows the poll's name only; it does not open.
+8. The Mac's sidebar shows the server's first 25 message hits, and a hit opens the conversation, not the message
+   (step 4's open item); "Search messages for" goes on in Go To's message mode, which pages.
+
+## Chat: the composer
+
+| Feature | Linux | Mac | Why they differ |
+|---|---|---|---|
+| Send, new line | Built | Built | |
+| Mentions with suggestions | Built | Built (tokens) [1] | |
+| Emoji picker | Built (GTK's chooser) | Built (Character Viewer) | on purpose |
+| Reply and edit bar, Escape's order | Built | Built | |
+| Drafts per conversation, with reply | Built | Built | |
+| Draft shown in the sidebar row | Built | Built | |
+| Outbox states, Retry, Discard | Built | Built [1] | |
+| Waiting offline, sent when back | Built | Built (unchecked) [1] | |
+| Send later: in an hour, tomorrow 9:00 | Built | Built | |
+| Send later: a custom time | Not built [2] | Built | gap |
+| Scheduled messages list, edit, cancel | Built | Not built | not yet (step 8) |
+| Keys for bold, italic, struck | Not built | Built (unchecked) | gap |
+| Format menu | N/A | Not built | not yet (step 7) |
+| Spell checking | Not built | Built (system's) | gap |
+| Writing Tools, dictation, substitutions | N/A | Built (system's) | on purpose |
+| Captions sent with a file | Not built | Not built | gap |
+| Placeholder names the account | N/A | Not built | not yet (step 9, with accounts) |
+
+1. The composer's follow-ups (waiting to send, a file waiting offline, the draft line naming mentions, oneself left
+   out of mentions) are in the core and reach the Mac through the bridge, but no Swift changed and the Mac's half is
+   not checked (M3, step 6).
+2. Linux schedules in an hour or tomorrow at 9:00, then the time can be changed in Scheduled Messages.
+
+## Files and media
+
+| Feature | Linux | Mac | Why they differ |
+|---|---|---|---|
+| Attach files | Built (Ctrl+O) | Built (⇧⌘A) | on purpose (keys) |
+| Photos library picker | N/A | Built | on purpose |
+| Paste files and pictures (a shelf) | Built | Built | |
+| Drop files on the conversation | Built | Built | |
+| Drop on a sidebar row | Built | Not built | gap |
+| Drag a message to a row (forward) | Built | Not built | gap |
+| Drop on the Dock icon | N/A | Not built | not yet (step 13) |
+| A link or text dragged in | Built | Built | |
+| Drag files out | Built | Built [1] | |
+| Large files in chunks, with progress | Built | Built (unchecked) | |
+| Picture viewer | Built (its own) | Built (Quick Look) | on purpose |
+| HEIC with no server preview | Built | Not built | gap |
+| Pictures sent smaller | Built | Not built [2] | gap |
+| HEIC sent as JPEG | Built | Not built [2] | gap |
+| Save a file | Built (Save As…) | Built (to Downloads) | on purpose |
+| Save As… on the Mac | N/A | Not built | not yet (step 7) |
+| Open With (choose the app) | Built | Partly [3] | not yet (step 7) |
+| Share a file (system's share menu) | N/A | Built | on purpose |
+| Videos play | In work [4] | Partly [4] | in work |
+| Voice messages play | Built | Partly [5] | gap |
+| Recording a voice message | Not built | Not built | gap |
+
+1. Linux fetches the file as the drag starts (a link above 20 MB); the Mac gives the downloaded file, not yet a file
+   promise (M3 step 5's open list).
+2. The Mac's bridge queues the picked file as it is (the core's default `prepare_file`); the setting is in step 9's
+   design, but nothing on the Mac makes the smaller copy (ImageIO, `pictures::PictureDecoder`).
+3. The Mac's Open opens the file in its default app; the submenu of apps comes with step 7's message menu.
+4. Linux opens a video's link in the browser today; `feat/video-player` plays it in the app, streamed with range
+   requests. The Mac's Quick Look plays MP4 and MOV once the whole file is downloaded, never WebM or MKV; streaming,
+   the cache's limits and what plays go in the core for both, and the Mac's AVKit player and its WebM and MKV
+   question are decided with that work (ROADMAP.md, "Found in use").
+5. The Mac shows a voice message as a file card; Quick Look plays it after downloading it. No step names a player.
+
+## Conversations
+
+| Feature | Linux | Mac | Why they differ |
+|---|---|---|---|
+| The list: favourites, sections | Built | Built | |
+| Sort orders, Manual by dragging | Built | Built | |
+| Rows hold still under the pointer | Built | Built | |
+| Unread badge, mention accent, status dot | Built | Built | |
+| A call on, in the row | Built | Built | |
+| Notifications-off mark in the row | Not built | Built | gap |
+| Row menu | Built | Built [1] | |
+| Swipes on a row | N/A | Built (unchecked) | on purpose |
+| Arrow keys open after a rest | N/A [2] | Built | on purpose |
+| Archived | Built (a page) | Built (a folded section) | on purpose |
+| Archive's Undo | Built (toast) | Not built | not yet (step 7, ⌘Z) |
+| The first archive's nudge | Built | Not built | gap |
+| Leave, with Archive Instead | Built | Built | |
+| Next and previous conversation keys | Built | Not built | not yet (step 7) |
+| Favourites by number (⌘1 to ⌘9) | N/A | Not built | not yet (step 7); on purpose |
+| Conversation windows | Not built | Built | gap |
+| One page at a time when narrow | Built | N/A | on purpose |
+| Connection banner, Try Again | Built | Built | |
+| Header: name, status, people online | Built | Built | |
+| New Conversation, people picker | Built | Not built | not yet (step 8) |
+| New Group, Join Open Conversation | Built | Not built | not yet (step 8) |
+| First message to someone new | Built | Built | |
+| Details panel or inspector | Built (pages) | Not built | not yet (step 8); tabs on purpose |
+| Edit name, description, picture | Built | Not built | not yet (step 8) |
+| Participants, moderation, bans | Built | Not built | not yet (step 8) |
+| Add People | Built | Not built | not yet (step 8) |
+| Conversation settings [3] | Built | Not built | not yet (step 8) |
+| Notification level | Built | Built | |
+| Calls switch, important, sensitive | Built | Not built | not yet (step 8) |
+| Shared items | Built | Not built | not yet (step 8) |
+| Clear History, Delete Conversation | Built | Not built | not yet (step 8) |
+| Breakout rooms: dialog and bar | Built | Not built | not yet (step 8) |
+| Only what may be done is offered | In work | In work [4] | in work |
+| Failures said in words | In work | In work [4] | in work |
+
+1. The Mac's row menu adds Open in New Window, Copy Link and Open in Browser; Linux has the last two as Go To's
+   commands for the open conversation.
+2. Linux moves the keyboard's focus and Enter opens, as GNOME's lists do; the Mac's source list selects at once and
+   opens after 300 ms (`conversations::Passing`).
+3. Read-only, message expiration, the lobby and its start time, who may mention everyone, open conversation,
+   permissions, guests with a password and the link.
+4. `feat/errors-permissions`: the core's `allowed` and `failure` for both apps; Linux's toasts and menus move onto
+   them, the bridge's errors carry the words, and the Mac's menus asking the bridge are not built.
+
+## Search and Go To
+
+| Feature | Linux | Mac | Why they differ |
+|---|---|---|---|
+| Go To (Ctrl+K, ⌘K) | Built | Built | on purpose (keys) |
+| Sidebar search | Built (opens Go To) | Built (in place) [1] | on purpose |
+| Message mode (Ctrl+Shift+K, ⇧⌘K) | Built | Built | |
+| In: and From: filters | Built | Built [2] | |
+| A row's actions (→, Tab) | Built | Partly [3] | not yet (steps 8, 12) |
+| Commands | Built | Partly [4] | not yet (steps 7, 8, 12) |
+| Settings found by name | Built | Not built | not yet (step 9) |
+| Forget a row (Ctrl+Delete, ⌘⌫) | Built | Built (unchecked) | |
+| Forget What Go To Has Learned | Built | Not built | not yet (step 9) |
+| Learned order kept on the device | Built | Built | |
+| Open in a new window (⌘Return) | N/A | Built | on purpose |
+
+1. The maintainer's decision 7 (`docs/palette.md`): on Linux the search button and typing in the list open Go To; on
+   the Mac the sidebar's field shows the same engine's rows in place, and ⌘K opens the card. ⌥⌘F focuses the field,
+   or message mode where the field does not show.
+2. The Mac's sidebar takes Mail's tokens, both at once; message mode takes the first.
+3. The Mac lacks a row's Call and Video Call (step 12; they open the conversation meanwhile) and Details (step 8).
+4. On the Mac `MenuCommand.notBuilt` names each missing command's step: new conversation and group, join, find,
+   details, threads, scheduled messages, breakout rooms, add people, rename, new poll, delete (steps 7 and 8), and the
+   call's (step 12).
+
+## Calls
+
+The Mac has no calls yet: they are step 12 (the core's `vox-call` with the Mac's audio, video and screen edges).
+
+| Feature | Linux | Mac | Why they differ |
+|---|---|---|---|
+| Audio and video calls | Built | Not built | not yet (step 12) |
+| Mesh, HPB, TURN, ICE restarts | Built | Not built | not yet (step 12) |
+| Sheet before joining | Built | Not built | not yet (step 12) |
+| Recording consent | Built | Not built | not yet (step 12) |
+| Ringing: dialog or panel | Built (dialog) | Not built | not yet (step 12); panel on purpose |
+| Call bar in a conversation, Join | Built | Not built | not yet (step 12) |
+| Mute, camera, device menus | Built | Not built | not yet (step 12) |
+| Switching devices mid-call | Built | Not built | not yet (step 12) |
+| USB cameras (MJPEG, H.264), named | Built [1] | Not built | not yet (step 12) |
+| A camera's failure said | Built [1] | Not built | not yet (step 12) |
+| Continuity Camera | N/A | Not built | not yet (step 12); on purpose |
+| Screen sharing | Built (portal) | Not built | not yet (step 12) |
+| Small window while sharing | Built | Not built | not yet (step 12) |
+| A preview of one's own share | Not built | Not built | gap |
+| Grid, speaker view, pages, pin | Built | Not built | not yet (step 12) |
+| A share in its own window, zoom | Built | Not built | not yet (step 12) |
+| Raised hands numbered, hand toast | Built | Not built | not yet (step 12) |
+| Reactions in a call | Built | Not built | not yet (step 12) |
+| "You are muted" | Built | Not built | not yet (step 12) |
+| Push to talk | Built (Space) | Not built | not yet (step 12); key on purpose |
+| Call keys | Built (M, V, R) | Not built | not yet (step 12); ⇧⌘ on purpose |
+| Full screen | Built (F11) | Not built | not yet (step 12) |
+| End Call for Everyone (groups) | Built | Not built | not yet (step 12) |
+| Recording state shown | Built | Not built | not yet (step 12) |
+| Live transcription | Built (unchecked) [2] | Not built | not yet (step 12) |
+| Calls follow breakout rooms | Built [3] | Not built | not yet (step 12) |
+| Echo cancellation, noise suppression | Built [4] | Not built | not yet (step 12); system's on purpose |
+| Video on the GPU | Built [5] | Not built | not yet (step 12) |
+| Mini window when hidden or closed | N/A [6] | Not built | not yet (step 12); on purpose |
+| Closing the call window hangs up | Built | N/A [6] | on purpose |
+| Chat inside the call window | Not built | Not built | not yet (step 12); gap on Linux |
+| Controls hide over video | Not built | Not built | not yet (step 12); gap on Linux |
+| Background blur, video effects | Not built | Not built | on purpose [7] |
+| End-to-end encrypted calls | Not built | Not built | (M4) |
+| Dial-out to a phone | Not built | Not built | (parked) |
+| Start or stop a recording | N/A | N/A | on purpose (web client) |
+
+1. On `develop` after 1.0.0, checked with the lab's PipeWire camera; a real UVC camera, `vajpegdec` with one, and the
+   Flatpak with an MJPEG camera are unchecked ("Found in use").
+2. Built from Talk's documentation; the lab has no transcription service.
+3. Checked on the internal signaling; the HPB's `switchto` is unchecked (M2).
+4. AEC3 and RNNoise, each with a switch; checked on simulated rooms only (`docs/echo-test-plan.md`, M5). The Mac uses
+   macOS's voice processing, below the app (designed: ARCHITECTURE.md, "Audio on the Mac").
+5. VA-API on Intel; AMD, NVIDIA and H.264 in hardware unchecked (M4, "Video efficiency"). The Mac's is VideoToolbox.
+6. GNOME lets no app keep a window on top, so Linux has no mini window and closing the call window hangs up; the Mac
+   keeps the call in its mini window (`docs/mac-design.md`, "The mini window").
+7. The Mac's are the system's (Control Center), at no cost of ours; Linux's background blur is M4's "later, for
+   their cost".
+
+## Notifications
+
+The Mac has no notifications yet: they are step 11.
+
+| Feature | Linux | Mac | Why they differ |
+|---|---|---|---|
+| A message's notification | Built | Not built | not yet (step 11) |
+| A picture on it | Built [1] | Not built | not yet (step 11) |
+| Important: urgent, time-sensitive | Built | Not built | not yet (step 11) |
+| Sensitive: no text | Built | Not built | not yet (step 11) |
+| Withdrawn when read elsewhere | Built | Not built | not yet (step 11) |
+| Reply in the notification | Not built [2] | Not built | not yet (step 11); unclear on Linux |
+| Mark as Read in the notification | Not built | Not built | not yet (step 11); gap on Linux |
+| Grouped by conversation | N/A | Not built | not yet (step 11); system's |
+| Missed calls, with Join | Built | Not built | not yet (step 11) |
+| A message's sound | Built (a setting) | Not built [3] | on purpose |
+| The ring's sound | Built | Not built | not yet (steps 11, 12) [4] |
+| Do Not Disturb or a Focus | Built (the status) | Not built | not yet (step 11) |
+| A notification while not running | Not built | Not built | (M1: push proxy) |
+
+1. Linux shows the conversation's picture; the Mac's communication notifications show the sender's, with the app's
+   icon small.
+2. GNOME's notifications through the portal take buttons only; whether a reply field is possible through the portal's
+   newer button purposes, or Plasma's own, is unclear.
+3. On the Mac a message's sound is its notification's, under System Settings; Settings has only the ring.
+4. The Mac's ringtone is an open question (`docs/mac-design.md`, "Open questions", 2).
+
+## Settings
+
+| Feature | Linux | Mac | Why they differ |
+|---|---|---|---|
+| The window | Built (pages) | Partly [1] | not yet (step 9); tabs on purpose |
+| The account and Sign Out | Built | Built | |
+| Trusted certificates, Remove | Built | Not built | not yet (step 9) |
+| Run in Background | Built | N/A | on purpose |
+| Start or Open at Login | Built | Partly [2] | not yet (step 9) |
+| Send Pictures Smaller | Built | Not built | gap (see Files) |
+| Look Up Link Previews Here | Built | Not built | not yet (step 9) |
+| Unarchive on New Messages | Built | Not built | not yet (step 9) |
+| Count Every Unread Conversation | Built | Not built | not yet (step 9) |
+| Show Notifications | Built | N/A | on purpose (System Settings) |
+| Sounds for messages and calls | Built | Not built [3] | not yet (step 9); on purpose |
+| Ring in a Panel | N/A | Not built | not yet (step 9) |
+| Echo and noise switches | Built | Not built | not yet (step 9); on purpose [4] |
+| Push to talk switch | Built | Unclear [5] | unclear |
+| Devices | Built | Not built | not yet (step 9) |
+| People strip | Built | Not built | not yet (step 9) |
+| Video Effects…, Mic Mode… | N/A | Not built | not yet (step 9) |
+| App icon | Built [6] | Not built | not yet (step 9); on purpose |
+| Top bar or menu bar icon | Built (on) | Not built (off) | not yet (steps 9, 10); on purpose |
+| Read status, typing privacy | Built | Not built | not yet (step 9) |
+| A language setting | Not built | N/A [7] | on purpose |
+
+1. The Mac's Settings window is step 3's account view: who, the server, the connection, Open at Login's state and
+   Sign Out…. Its six tabs are step 9.
+2. The Mac offers Open at Login once, in an alert after the first sign-in. Settings shows it as On or Off, with no
+   switch: turning it off is in System Settings, Login Items. ROADMAP.md, step 3, says the switch is in Settings; the
+   code shows a label (`AccountView.swift`).
+3. The Mac has one sound setting, Ring; a message's sound is the system's (`docs/mac-design.md`, "Settings").
+4. The Mac's Noise Suppression is a choice (macOS, RNNoise, WebRTC's, Off), the system's by default.
+5. The Mac's design has push to talk (⌥Space) in the Call menu but no setting for it in Settings; whether it is always
+   on is not said.
+6. Not offered in the Flatpak (ARCHITECTURE.md, "The app icon's choice"). The Mac's offers its two tiles only.
+7. Linux has none (`LANGUAGE` chooses; ROADMAP.md, "Translations"); the Mac gets the system's per-app language once it
+   has catalogs.
+
+## Accounts and sign-in
+
+| Feature | Linux | Mac | Why they differ |
+|---|---|---|---|
+| Login Flow v2 in the browser | Built | Built | |
+| Untrusted certificate, trust by fingerprint | Built | Built [1] | |
+| Certificate changed, Client Push's own | Built | Built (unchecked) | |
+| Where the app password is kept | Built (keyring) | Built (Keychain) | on purpose |
+| Sign Out revokes the app password | Built | Built | |
+| Signed out by the server | Built | Built (unchecked) | |
+| Status | Built | Built | |
+| Status message | Built | Partly [2] | gap |
+| Presence heartbeat | Built | Built | |
+| The account at the sidebar's foot | Built | Built | |
+| More than one account | Not built | Not built | (M2, to be designed) |
+
+1. The Mac adds Show Certificate… (the system's panel). Its browser half is unchecked: the lab has no HTTPS.
+2. The Mac sets a text, or clears it; Linux also takes an emoji, the server's suggested messages and when it clears.
+
+## Running in the background
+
+| Feature | Linux | Mac | Why they differ |
+|---|---|---|---|
+| Closing the window keeps it running | Built (a setting) | Not built [1] | not yet (step 10); on purpose |
+| The first close's notification | Built | N/A | on purpose |
+| Top bar icon or menu bar item | Built | Not built | not yet (step 10) |
+| Its badges and menu | Built | Not built | not yet (step 10) |
+| Unread count on the Dock or launcher | Not built | Not built | not yet (step 10); gap on Linux |
+| Starting at login, hidden | Built | Partly [2] | not yet (step 10) |
+| Stay in the Dock without a Window | N/A | Not built | not yet (step 10) |
+| Quitting during a call asks | N/A | Not built | not yet (step 10); on purpose |
+| State restored at the next launch | Partly [3] | Partly [3] | not yet (step 10) |
+
+1. Whether the Mac app quits today when its main window closes was not checked; step 10 makes closing never quit.
+2. The Mac's login item helper starts the app at login, but it opens its window (step 10 starts it without one).
+3. Linux keeps the window's size and maximised state, not the open conversation across a restart; the Mac restores
+   its conversation windows with the system's, and the rest is step 10's state restoration.
+
+## Accessibility
+
+| Feature | Linux | Mac | Why they differ |
+|---|---|---|---|
+| Rows and messages named for a reader | Built [1] | Built [1] | |
+| A message's actions as reader actions | N/A | Built | on purpose |
+| New messages announced | Not built | Not built | not yet (step 14); gap on Linux |
+| Rotors (messages, mentions, links) | N/A | Not built | not yet (step 14) |
+| Heard end to end with a screen reader | Not built [2] | Not built | (Linux: M2; Mac: step 14) |
+| Reduced motion | Built [3] | Not built | not yet (step 14) |
+| High or increased contrast | Built [3] | Not built | not yet (step 14) |
+| Text size | Built (the system's) | Not built | not yet (step 7); on purpose [4] |
+| Touch: long press | Built (unchecked) | N/A | on purpose |
+
+1. Read through the accessibility tree (AT-SPI, the Mac's accessibility API); Orca was heard for Go To and the
+   keyboard areas only, VoiceOver's caption panel read for Go To only.
+2. M2's open accessibility item; Orca in the lab VM stops answering after a few events.
+3. Linux follows GTK's animations switch (the call's reactions, Preferences' row light) and libadwaita's high
+   contrast (the composer's ring).
+4. GNOME scales text for every app; macOS has no system text size for Mac apps, so the Mac's View menu has Bigger and
+   Smaller.
+
+## Keyboard
+
+| Feature | Linux | Mac | Why they differ |
+|---|---|---|---|
+| Ctrl or ⌘ for the common keys | Built | Built | on purpose |
+| Every command in the menu bar | N/A | Partly [1] | not yet (step 7) |
+| A list of the keys | Built (dialog) | Not built | not yet (step 7); on purpose [2] |
+| Straight to an area | Built (Alt+1 to 4) | Partly [3] | not yet (step 8); keys on purpose |
+| Round the areas | Built (F6) | Built (unchecked) [4] | on purpose |
+| Message field from anywhere | Built (Ctrl+L) | Built (⌘L) | |
+| Typing in the messages goes to the field | Built | Built | |
+| Undo for what a toast undoes | Built (toast) | Not built | not yet (step 7, ⌘Z) |
+
+1. The Mac's menus so far: the app menu's Status, File > Attach Files…, View's areas, sorting and Show Archived, Edit >
+   Search All Conversations, and the Conversation menu; the rest is step 7.
+2. Linux's shortcuts dialog (Ctrl+?); the Mac's menus show each key and the help gets a page of them.
+3. The Mac has ⌃1 to ⌃3; ⌃4 (the details) comes with them in step 8.
+4. Full Keyboard Access's Tab between the Mac's focus sections, unchecked.
+
+## Localisation
+
+| Feature | Linux | Mac | Why they differ |
+|---|---|---|---|
+| The app's texts translated | Built [1] | Not built | gap |
+| Launcher entry translated | Built | N/A | on purpose |
+| Clock format followed | Built [2] | Built (the system's) | on purpose |
+| Dates in the texts' language | Partly [3] | Unclear | unclear |
+| What the server says, in its language | Built | Built | |
+
+1. Danish in full, not yet read by a Danish speaker; eight more languages hold Verso's 22 glossary terms (ROADMAP.md,
+   "Translations"). The Mac's English only: the catalogs and `tr(_:comment:)` are designed there, with no M3 step.
+2. GNOME's clock format, Plasma's clock or region; in the Flatpak on Plasma, the region's.
+3. Month and day names follow `LC_TIME`, not the texts' language (ROADMAP.md, "Translations"). Not looked at on the
+   Mac.
+
+## Packaging and updates
+
+| Feature | Linux | Mac | Why they differ |
+|---|---|---|---|
+| Release tarball, x86_64 and aarch64 | Built [1] | N/A | on purpose |
+| Flatpak bundle | Built | N/A | on purpose |
+| Flathub | Not built | N/A | on purpose; Linux: First release |
+| Homebrew cask | Built | Not built | not yet (step 15) |
+| Signed, notarized disk image | N/A | Not built | not yet (step 15) |
+| In-app updates | N/A | Built [2] | on purpose |
+| Release notes per platform | Built | Not built | not yet (step 15) |
+| Sandboxed | Built (Flatpak) | Built | |
+| About with the non-affiliation notice | Built | Built | |
+| Troubleshooting information | Built (About) | Not built | not yet (step 7, Help) |
+
+1. aarch64 is built by the release workflow but has not run on ARM hardware with a desktop.
+2. Sparkle installs from inside the sandbox (checked); its feed and key come with the first Mac release (step 15).
+   Linux updates through Homebrew or Flatpak.
+
+## The desktop's own integration
+
+Each platform's own; a row only one platform can have is N/A on the other.
+
+| Feature | Linux | Mac | Why they differ |
+|---|---|---|---|
+| AppIndicator top bar icon | Built | N/A | on purpose |
+| Plasma's system tray, critical ring | Built | N/A | on purpose |
+| GNOME's background apps (Flatpak) | Built | N/A | on purpose |
+| Portals: files, camera, screen, secret | Built | N/A | on purpose |
+| App icon following the style | Built [1] | Not built | not yet (step 9) |
+| GNOME Shell search provider | Not built | N/A | gap |
+| KRunner | Not built | N/A | gap |
+| Spotlight: conversations | N/A | Not built | not yet (step 13) |
+| Share extension | N/A | Not built | not yet (step 13) |
+| Handoff | N/A | Not built | not yet (step 13) |
+| Quick Look | N/A | Built | on purpose |
+| Login item helper | N/A | Built | on purpose |
+| App Intents, Focus filter, widgets | N/A | Not built | not yet (after the release) |
+| Talk links open in the app | Not built | Not built | (later, both) |
+
+1. Outside the Flatpak; the Mac's sets the Dock's icon while it runs.
