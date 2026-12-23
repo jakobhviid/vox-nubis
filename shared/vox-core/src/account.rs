@@ -33,6 +33,20 @@ pub enum SignInError {
 }
 
 impl SignInError {
+    /// What the person is told (`crate::failure`); the technical reason goes to the log.
+    pub fn words(&self) -> String {
+        use crate::i18n::{fill, tr};
+        match self {
+            SignInError::Api(error) => crate::failure::say(crate::failure::Action::SignIn, error),
+            SignInError::Maintenance => tr("The server is in maintenance. Try again later.").to_string(),
+            SignInError::NotInstalled => tr("The server is not set up yet.").to_string(),
+            SignInError::TalkNotEnabled => tr("Nextcloud Talk is not enabled for this account on the server.").to_string(),
+            SignInError::Expired => tr("The sign-in in the browser was not finished in time. Sign in again.").to_string(),
+            // Translators: {server} is the address the server gave for itself.
+            SignInError::OtherServer(server) => fill(tr("The server answered for another address ({server}) than the one signed in to."), &[("server", server)]),
+        }
+    }
+
     /// The server's certificate, when sign-in stopped because it is not trusted: the app shows it and asks.
     pub fn untrusted_certificate(&self) -> Option<&PresentedCertificate> {
         match self {

@@ -16,6 +16,7 @@ use std::collections::HashMap;
 use std::rc::{Rc, Weak};
 use std::sync::Arc;
 use std::time::Duration;
+use vox_core::allowed::{Here, MessageActions, Offer};
 use vox_core::calls::Buttons;
 use vox_core::composer::{self, Context, Escape, Submit};
 use vox_core::drafts::DraftStore;
@@ -106,6 +107,10 @@ pub struct ConversationView {
     pub session: Session,
     pub token: String,
     conversation: RefCell<Conversation>,
+    /// What the person may do here, from the conversation as last fetched (`vox_core::allowed`).
+    here: RefCell<Here>,
+    /// The toast of a failure of the connection, taken away once the server answers again.
+    connection_toast: RefCell<Option<(String, adw::Toast)>>,
     /// The conversation's driver in the core: its commands, waiting, the outbox and typing.
     driver: ConversationDriver,
     root: adw::ToolbarView,
@@ -227,12 +232,14 @@ pub struct ConversationView {
     /// The server said the conversation is gone (`gone`), once.
     gone: std::cell::Cell<bool>,
     /// The composer, and the line said in its place while the account cannot write here: one shows, as
-    /// `Conversation::can_chat` says.
+    /// `vox_core::allowed::Here::silence` says.
     composer_area: std::cell::OnceCell<(adw::Clamp, gtk::Label)>,
     /// Narrow (a phone), Video Call moves from the header into the menu: the menu's section that holds it then.
     header_narrow: std::cell::Cell<bool>,
     video_menu: gio::Menu,
     video_action: std::cell::OnceCell<gio::SimpleAction>,
+    /// Add's File… and Poll…, hidden where the person may not send files or make polls (`vox_core::allowed`).
+    add_actions: std::cell::OnceCell<(gio::SimpleAction, gio::SimpleAction)>,
     /// The message that had the keyboard's focus when it last left the timeline, for F6 to come back to
     /// (`focus_timeline`).
     last_focused: RefCell<Option<glib::WeakRef<RowObject>>>,
@@ -241,6 +248,7 @@ pub struct ConversationView {
 impl ConversationView {
     pub fn new(window: &Rc<Window>, session: Session, conversation: Conversation) -> Rc<Self> {
         let token = conversation.token.clone();
+        let talk = session.talk();
         let (updates, updates_receiver) = async_channel::unbounded::<ConversationEvent>();
         let store = window.store.clone();
         let shown = window.window.is_visible() && !window.window.is_suspended();
@@ -255,6 +263,8 @@ impl ConversationView {
             window: Rc::downgrade(window),
             session,
             token,
+            here: RefCell::new(Here::of(&conversation, &talk)),
+            connection_toast: RefCell::new(None),
             conversation: RefCell::new(conversation),
             driver,
             root: adw::ToolbarView::new(),
@@ -354,6 +364,7 @@ impl ConversationView {
             header_narrow: std::cell::Cell::new(false),
             video_menu: gio::Menu::new(),
             video_action: std::cell::OnceCell::new(),
+            add_actions: std::cell::OnceCell::new(),
             last_focused: RefCell::new(None),
         });
         {
@@ -689,18 +700,14 @@ impl ConversationView {
         }
     }
 
-    pub fn is_moderator(&self) -> bool {
-        self.conversation.borrow().participant_type.is_moderator()
-    }
-
     /// A one-to-one conversation (or one that was): its messages need no names over them.
     pub fn is_one_to_one(&self) -> bool {
         matches!(self.conversation.borrow().kind, ConversationType::OneToOne | ConversationType::FormerOneToOne)
     }
 
-    /// Whether the account can write here now.
-    pub fn can_chat(&self) -> bool {
-        self.conversation.borrow().can_chat()
+    /// What the person may do to `message` now; `own` when it is the account's.
+    pub fn actions(&self, message: &Message, own: bool) -> MessageActions {
+        self.here.borrow().message(message, own, vox_core::now_seconds())
     }
 
     pub fn window(&self) -> Option<Rc<Window>> {
@@ -1111,8 +1118,12 @@ impl ConversationView {
         // right click on Send).
         let attach_menu = gio::Menu::new();
         // Translators: the menu of the Add button beside the message field.
-        attach_menu.append(Some(tr("File…")), Some("conversation.attach-file"));
-        attach_menu.append(Some(tr("Poll…")), Some("conversation.new-poll"));
+        for (label, action) in [(tr("File…"), "conversation.attach-file"), (tr("Poll…"), "conversation.new-poll")] {
+            let item = gio::MenuItem::new(Some(label), Some(action));
+            // Not offered where it cannot be done (`show_composer` turns the actions off).
+            item.set_attribute_value("hidden-when", Some(&"action-disabled".to_variant()));
+            attach_menu.append_item(&item);
+        }
         attach_menu.append(Some(tr("Schedule Message…")), Some("conversation.schedule"));
         let attach = gtk::MenuButton::builder().icon_name("list-add-symbolic").tooltip_text(tr("Add")).menu_model(&attach_menu).css_classes(["flat", "circular"]).valign(gtk::Align::End).build();
         let emoji_chooser = gtk::EmojiChooser::new();
@@ -1245,10 +1256,10 @@ impl ConversationView {
         bottom_box.append(&composer_row);
         bottom.set_child(Some(&bottom_box));
         column.append(&bottom);
-        let read_only = gtk::Label::builder().label(tr("This conversation is read-only.")).css_classes(["dim-label"]).margin_bottom(12).build();
-        column.append(&read_only);
-        let _ = self.composer_area.set((bottom, read_only));
-        self.show_composer(conversation.can_chat());
+        let silence = gtk::Label::builder().css_classes(["dim-label"]).wrap(true).justify(gtk::Justification::Center).margin_bottom(12).margin_start(12).margin_end(12).build();
+        column.append(&silence);
+        let _ = self.composer_area.set((bottom, silence));
+        self.show_composer();
         self.root.add_top_bar(&header);
         self.root.set_content(Some(&column));
         self.pins_from(&conversation);
@@ -1376,6 +1387,8 @@ impl ConversationView {
             }
         ));
         group.add_action(&new_poll);
+        let _ = self.add_actions.set((attach_file.clone(), new_poll.clone()));
+        self.show_composer();
         let schedule = gio::SimpleAction::new("schedule", None);
         schedule.connect_activate(glib::clone!(
             #[weak(rename_to = this)]
@@ -1424,7 +1437,18 @@ impl ConversationView {
                     message::fill_preview(self, &slot, &preview);
                 }
             }
-            ConversationEvent::Problem(text) => self.toast(&text),
+            ConversationEvent::Problem(text) => self.problem(text),
+            ConversationEvent::ProblemOver(text) => {
+                let shown = self.connection_toast.borrow_mut().take_if(|(shown, _)| *shown == text);
+                if let Some((_, toast)) = shown {
+                    toast.dismiss();
+                }
+            }
+            ConversationEvent::Changed(conversation) => {
+                if let Some(window) = self.window.upgrade() {
+                    window.apply_conversation(*conversation);
+                }
+            }
             ConversationEvent::Done(text) => self.toast(text),
             ConversationEvent::Progress { reference_id, done, total } => {
                 let bar = self.state.borrow().progress_bars.get(&reference_id).and_then(|weak| weak.upgrade());
@@ -2031,8 +2055,9 @@ impl ConversationView {
                 glib::Propagation::Stop
             }
             gdk::Key::Up if self.composer_text().is_empty() => {
-                // As the menu's Edit has it: mentions as `@id`, never the raw `{mention-user1}` placeholders.
-                if let Some(message) = self.last_own_message() {
+                // As the menu's Edit has it: mentions as `@id`, never the raw `{mention-user1}` placeholders; only
+                // where it may still be edited (`vox_core::allowed`).
+                if let Some(message) = self.last_own_message().filter(|message| self.actions(message, true).edit) {
                     self.start_edit(message.id, &composer::editable_text(&message));
                 }
                 glib::Propagation::Stop
@@ -2147,7 +2172,7 @@ impl ConversationView {
                     this.toast(&fill(tr("Scheduled for {when}"), &[("when", &crate::util::date_and_time(at))]));
                 }
                 // The text stays in the composer, so nothing typed is lost.
-                Err(error) => this.toast(&error.to_string()),
+                Err(error) => this.toast(&vox_core::failure::say(vox_core::failure::Action::Schedule, &error)),
             }
         ));
     }
@@ -2196,14 +2221,15 @@ impl ConversationView {
     /// An edit the server refused: back in the composer to try again where the composer is free; where the person
     /// typed something else meanwhile, that stays, and the edit's text is a toast's Copy Text away.
     fn edit_refused(self: &Rc<Self>, id: i64, text: &str, reason: &str) {
-        if self.composer_is_free() {
+        // Translators: a toast when the server refused an edit; Copy Text keeps what was typed. {reason} is why.
+        let said = fill(tr("The edit was not saved: {reason}"), &[("reason", &reason)]);
+        if self.composer_is_free() && self.here.borrow().write.usable() {
             self.start_edit(id, text);
-            self.toast(reason);
+            self.toast(&said);
             return;
         }
         let Some(window) = self.window.upgrade() else { return };
-        // Translators: a toast when the server refused an edit; Copy Text keeps what was typed. {reason} is why.
-        let toast = adw::Toast::builder().title(fill(tr("The edit was not saved: {reason}"), &[("reason", &reason)])).button_label(tr("Copy Text")).timeout(10).build();
+        let toast = adw::Toast::builder().title(said).button_label(tr("Copy Text")).timeout(10).build();
         let (composer, text) = (self.composer.downgrade(), text.to_string());
         toast.connect_button_clicked(move |_| {
             if let Some(composer) = composer.upgrade() {
@@ -2660,8 +2686,15 @@ impl ConversationView {
             unarchive.set_enabled(conversation.is_archived);
         }
         let participant_line = has_participant_line(&conversation);
-        self.show_composer(conversation.can_chat());
+        let here = Here::of(&conversation, &self.session.talk());
+        let changed = here != *self.here.borrow();
+        *self.here.borrow_mut() = here;
         *self.conversation.borrow_mut() = conversation;
+        self.show_composer();
+        if changed {
+            // The rows' actions follow what the person may do now (reacting, replying).
+            self.redraw_times();
+        }
         self.show_subtitle();
         if participant_line && (membership || (stale && looking)) {
             self.load_participants();
@@ -2669,17 +2702,35 @@ impl ConversationView {
         self.update_call_buttons();
     }
 
-    /// The composer while the account can write here; else a dim line in its place. It follows a change made from
-    /// another client (made read-only, the chat permission taken) as the conversation's update brings it.
-    fn show_composer(&self, can_chat: bool) {
-        let Some((composer, read_only)) = self.composer_area.get() else { return };
+    /// The composer while the account can write here; else a dim line in its place that says why (read-only, the
+    /// chat permission taken, the lobby: `vox_core::allowed::Silence`). It follows a change made from another client
+    /// as the conversation's update brings it.
+    fn show_composer(&self) {
+        let Some((composer, silence_line)) = self.composer_area.get() else { return };
+        let silence = self.here.borrow().silence;
+        let can_chat = silence.is_none();
         if composer.is_visible() && !can_chat {
             self.mentions.popdown();
             // Nothing typed is lost: the draft stays, and shows again once the account can write.
             self.save_draft();
         }
         composer.set_visible(can_chat);
-        read_only.set_visible(!can_chat);
+        if let Some((attach_file, new_poll)) = self.add_actions.get() {
+            attach_file.set_enabled(self.here.borrow().attach);
+            new_poll.set_enabled(self.here.borrow().polls);
+        }
+        silence_line.set_label(silence.map_or("", |silence| silence.line()));
+        silence_line.set_visible(!can_chat);
+    }
+
+    /// Something the person asked for failed (the core's words, `vox_core::failure`): a toast. A failure of the
+    /// connection is kept, to go once the server answers again (`ConversationEvent::ProblemOver`).
+    fn problem(&self, text: String) {
+        let toast = adw::Toast::builder().title(&text).timeout(8).build();
+        if let Some(window) = self.window.upgrade() {
+            window.add_toast(toast.clone());
+        }
+        *self.connection_toast.borrow_mut() = Some((text, toast));
     }
 
     /// A system message that changed the conversation's settings (made read-only, renamed, the lobby) or its call
@@ -2778,9 +2829,7 @@ impl ConversationView {
     }
 
     /// Video Call in the menu while the layout is narrow, worded as the header's button would be.
-    fn update_video_menu(&self, buttons: Buttons) {
-        let kind = self.conversation.borrow().kind;
-        let calls = kind != ConversationType::NoteToSelf && kind != ConversationType::Changelog;
+    fn update_video_menu(&self, buttons: Buttons, calls: bool) {
         let (label, enabled) = match buttons {
             Buttons::Start { enabled } => (tr("Start Video Call"), enabled),
             Buttons::Join => (tr("Join Call with Video"), true),
@@ -2930,7 +2979,7 @@ impl ConversationView {
                 if let Err(error) = result {
                     this.pin_hidden.set(before);
                     this.show_pin();
-                    this.toast(&fill(tr("Cannot hide the pinned message: {error}"), &[("error", &error)]));
+                    this.toast(&vox_core::failure::say(vox_core::failure::Action::HidePin, &error));
                 }
             }
         ));
@@ -2954,13 +3003,27 @@ impl ConversationView {
             let conversation = self.conversation.borrow();
             (conversation.has_call, conversation.can_start_call)
         };
-        let buttons = window.call_buttons(&self.token, has_call, can_start);
+        let own = window.call_buttons(&self.token, has_call, can_start);
+        let in_call = matches!(own, Buttons::Joining | Buttons::InCall);
+        // What the person may do here (`vox_core::allowed`): no call buttons where they can never be in a call (a
+        // read-only conversation, the join permission taken), disabled with why while it is only for now (the lobby).
+        // Their own call shows whatever the conversation says now.
+        let call = self.here.borrow().call;
+        let buttons = match (in_call, call) {
+            (true, _) | (false, Offer::Yes) => own,
+            (false, _) => Buttons::Start { enabled: false },
+        };
         let (audio, video) = (&self.call_button, &self.video_button);
+        let shown = in_call || call.shown();
+        audio.set_visible(shown);
         match buttons {
             Buttons::Start { enabled } => {
                 audio.remove_css_class("suggested-action");
-                audio.set_tooltip_text(Some(if enabled { tr("Start Audio Call") } else { tr("You cannot start a call here") }));
-                video.set_tooltip_text(Some(if enabled { tr("Start Video Call") } else { tr("You cannot start a call here") }));
+                // Translators: the tooltip of the disabled call buttons where the server says the person may not
+                // start a call.
+                let why = call.reason().unwrap_or(tr("You cannot start a call here"));
+                audio.set_tooltip_text(Some(if enabled { tr("Start Audio Call") } else { why }));
+                video.set_tooltip_text(Some(if enabled { tr("Start Video Call") } else { why }));
                 audio.set_sensitive(enabled);
                 video.set_sensitive(enabled);
             }
@@ -2977,11 +3040,10 @@ impl ConversationView {
                 audio.set_sensitive(true);
             }
         }
-        let in_call = matches!(buttons, Buttons::Joining | Buttons::InCall);
         self.show_subtitle();
-        video.set_visible(!in_call);
+        video.set_visible(shown && !in_call);
         self.leave_button.set_visible(in_call);
-        self.update_video_menu(buttons);
+        self.update_video_menu(buttons, shown);
         self.call_bar.update(buttons);
     }
 

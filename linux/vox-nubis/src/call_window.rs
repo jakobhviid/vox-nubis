@@ -435,8 +435,8 @@ fn ended_label(reason: &str) -> String {
     } else if reason.starts_with("signaling") {
         tr("The connection to the call was lost").to_string()
     } else {
-        // Translators: {reason} is why, in technical words.
-        fill(tr("The call ended ({reason})"), &[("reason", &reason)])
+        eprintln!("vox-nubis: the call ended: {}", vox_core::failure::redact(reason));
+        tr("The call ended").to_string()
     }
 }
 
@@ -646,7 +646,15 @@ impl CallWindow {
                     vox_call::call::CallError::Api(api) => api.untrusted_certificate().cloned(),
                     _ => None,
                 };
-                (error.to_string(), certificate)
+                // In words (`vox_core::failure`); the technical reason goes to the log.
+                let words = match &error {
+                    vox_call::call::CallError::Api(api) => vox_core::failure::say(vox_core::failure::Action::JoinCall, api),
+                    other => {
+                        eprintln!("vox-nubis: joining the call failed: {}", vox_core::failure::redact(&other.to_string()));
+                        format!("{}.", vox_core::failure::Action::JoinCall.failed())
+                    }
+                };
+                (words, certificate)
             };
             let (call, mut events) = Call::start(client, &token, options).await.map_err(refused)?;
             if !video {
@@ -691,8 +699,7 @@ impl CallWindow {
                 }
                 Err((error, certificate)) => {
                     if this.open.get() {
-                        // Translators: {error} is the failure in technical words.
-                        this.status.set_label(&fill(tr("Could not join: {error}"), &[("error", &error)]));
+                        this.status.set_label(&error);
                         this.title.set_subtitle(tr("Could not join"));
                     }
                     parent.call_failed(generation);
@@ -1454,16 +1461,17 @@ impl CallWindow {
             let open_microphone = |device: Option<&str>| match vox_linux::media::microphone_from(microphone_source.as_deref(), device) {
                 Ok(microphone) => Some(microphone),
                 Err(error) => {
-                    // Translators: in a call's window when the microphone or the speakers could not start: {error} is
-                    // the system's reason.
-                    let _ = audio_problem.send_blocking(Problem::Audio(fill(tr("No microphone: {error}"), &[("error", &error)])));
+                    eprintln!("vox-nubis: no microphone: {error}");
+                    // Translators: in a call's window when the microphone or the speakers could not start.
+                    let _ = audio_problem.send_blocking(Problem::Audio(tr("The microphone could not be opened.").to_string()));
                     None
                 }
             };
             let open_speaker = |device: Option<&str>| match vox_linux::media::Speaker::start_on(speaker_sink.as_deref(), device) {
                 Ok(speaker) => Some(speaker),
                 Err(error) => {
-                    let _ = audio_problem.send_blocking(Problem::Audio(fill(tr("No speakers: {error}"), &[("error", &error)])));
+                    eprintln!("vox-nubis: no speakers: {error}");
+                    let _ = audio_problem.send_blocking(Problem::Audio(tr("The speakers could not be opened.").to_string()));
                     None
                 }
             };
@@ -1672,8 +1680,9 @@ impl CallWindow {
                     }
                     Ok(share) => share,
                     Err(error) => {
-                        // Translators: in a call's window when sharing the screen failed: {error} is the reason.
-                        this.status.set_label(&fill(tr("Screen sharing: {error}"), &[("error", &error)]));
+                        eprintln!("vox-nubis: screen sharing: {error}");
+                        // Translators: in a call's window when sharing the screen failed (or the person cancelled it).
+                        this.status.set_label(tr("Screen sharing did not start."));
                         button.set_active(false);
                         return;
                     }
@@ -1682,7 +1691,8 @@ impl CallWindow {
                 let frames = match vox_linux::media::screen_frames(&share, 1280, 720) {
                     Ok(frames) => frames,
                     Err(error) => {
-                        this.status.set_label(&fill(tr("Screen sharing: {error}"), &[("error", &error)]));
+                        eprintln!("vox-nubis: screen sharing: {error}");
+                        this.status.set_label(tr("Screen sharing did not start."));
                         button.set_active(false);
                         return;
                     }

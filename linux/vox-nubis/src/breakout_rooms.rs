@@ -79,8 +79,7 @@ fn open(window: &Rc<Window>, session: Session, token: &str, call: Option<bool>) 
                     window.start_call(session, conversation, video, vox_core::call_basics::Entry::Move);
                 }
             }
-            // Translators: {error} is the failure in technical words.
-            Err(error) => window.toast(&fill(tr("Cannot open the conversation: {error}"), &[("error", &error)])),
+            Err(error) => window.toast(&vox_core::failure::say(vox_core::failure::Action::OpenConversation, &error)),
         }
     ));
 }
@@ -106,7 +105,7 @@ fn choose_room(window: &Rc<Window>, client: Client, parent: String, anchor: &gtk
         move |result| {
             let rooms = match result {
                 Ok(rooms) => rooms,
-                Err(error) => return window.toast(&error.to_string()),
+                Err(error) => return window.toast(&vox_core::failure::say(vox_core::failure::Action::BreakoutRooms, &error)),
             };
             // A menu of the rooms, as GNOME's menus are (DESIGN.md, "Menus").
             let menu = gio::Menu::new();
@@ -132,7 +131,7 @@ fn choose_room(window: &Rc<Window>, client: Client, parent: String, anchor: &gtk
                         parent,
                         move |result| match result {
                             Ok(joined) => go(&window, &parent, &joined.token),
-                            Err(error) => window.toast(&fill(tr("Cannot join the room: {error}"), &[("error", &error)])),
+                            Err(error) => window.toast(&vox_core::failure::say(vox_core::failure::Action::JoinRoom, &error)),
                         }
                     ));
                 }
@@ -263,7 +262,7 @@ impl Banner {
                     }
                     Err(error) => {
                         if let Some(window) = this.window.upgrade() {
-                            window.toast(&fill(tr("Cannot ask for help: {error}"), &[("error", &error)]));
+                            window.toast(&vox_core::failure::say(vox_core::failure::Action::AskForHelp, &error));
                         }
                     }
                 }
@@ -376,7 +375,7 @@ impl Dialog {
             move |result| {
                 let rooms = match result {
                     Ok(rooms) => rooms,
-                    Err(error) => return this.toast(&error.to_string()),
+                    Err(error) => return this.toast(&vox_core::failure::say(vox_core::failure::Action::BreakoutRooms, &error)),
                 };
                 let was_configured = this.rooms.borrow().as_ref().is_some_and(|known| known.configured());
                 // A poll only comes while nothing is being edited, so the draft is the server's state anyway.
@@ -409,7 +408,7 @@ impl Dialog {
                             this.toast(text);
                         }
                     }
-                    Err(error) => this.toast(&error.to_string()),
+                    Err(error) => this.toast(&vox_core::failure::say(vox_core::failure::Action::BreakoutRooms, &error)),
                 }
                 this.load(true);
                 if let Some(window) = this.window.upgrade() {

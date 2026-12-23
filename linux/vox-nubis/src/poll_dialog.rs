@@ -33,7 +33,7 @@ fn load(state: &State) {
             Ok(poll) => draw(&state, &poll),
             Err(error) => {
                 clear(&state.5);
-                state.5.append(&gtk::Label::new(Some(&error.to_string())));
+                state.5.append(&gtk::Label::builder().label(vox_core::failure::say(vox_core::failure::Action::ShowPoll, &error)).wrap(true).build());
             }
         }
     ));
@@ -123,8 +123,7 @@ fn draw(state: &State, poll: &Poll) {
                     move |result| match result {
                         Ok(Some(poll)) => draw(&state, &poll),
                         Ok(None) => load(&state),
-                        // Translators: {error} is the failure in technical words.
-                        Err(error) => refused(&state, &fill(tr("Cannot end the poll: {error}"), &[("error", &error)])),
+                        Err(error) => refused(&state, &vox_core::failure::say(vox_core::failure::Action::EndPoll, &error)),
                     }
                 ));
             }
@@ -149,7 +148,7 @@ fn draw(state: &State, poll: &Poll) {
                     state,
                     move |result| match result {
                         Ok(poll) => draw(&state, &poll),
-                        Err(error) => refused(&state, &fill(tr("Cannot vote: {error}"), &[("error", &error)])),
+                        Err(error) => refused(&state, &vox_core::failure::say(vox_core::failure::Action::Vote, &error)),
                     }
                 ));
             }

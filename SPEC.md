@@ -647,6 +647,66 @@ it went, or why it could not.
 - A choice is checked before it is sent: something picked, nothing twice, nothing that is not an option, no more
   than the poll allows, and only while it is open. Closing is offered to the poll's author and moderators.
 
+### What may be done
+
+One answer per conversation and per message to "what may I do here" (`vox_core::allowed`), read from the
+conversation as the server last gave it (`permissions`, `readOnly`, the lobby, the account's role), the server's
+capabilities, and the message (its kind, its author, its age). Both apps offer what it says and nothing more: what
+the person can never do there is not shown; what is only for now is shown disabled with why (DESIGN.md, "What cannot
+be done").
+
+| Where | Writing (the composer, Reply, files, polls) | Reacting | The call | Moderating, pinning |
+|---|---|---|---|---|
+| A member with the default permissions | Yes | Yes | Yes | No |
+| A read-only conversation (Talk updates, a former one-to-one) | Hidden: "This conversation is read-only." | Hidden | Hidden | Moderators still pin |
+| The chat permission taken (custom permissions) | Hidden: "You cannot write in this conversation." | Where the react permission stays (`react-permission`), else hidden | As its own permissions say | No |
+| Waiting in the lobby (not a moderator, no Skip the Lobby) | Disabled: "You are waiting in the lobby until a moderator opens the conversation." | Hidden | Disabled, with the same words | No |
+| May join a call but not start one, no call on | Yes | Yes | Disabled: "You can join a call here once someone starts one." | No |
+| No join permission, a note to self | Yes | Yes | Hidden | As the role says |
+| A moderator or owner | Yes | Yes | Yes | Yes; in a one-to-one both people pin, nobody moderates |
+
+Per message, beyond what the conversation allows:
+
+- **React:** not to a system or deleted message (Talk answers 400).
+- **Reply:** where the server says the message is replyable.
+- **Edit:** one's own message, not a file's or a poll's, within a day of sending (`edit-messages`); a note to self
+  without a limit (`edit-messages-note-to-self`).
+- **Delete:** one's own, or anyone's for a moderator outside a one-to-one; within six hours unless the server has
+  `delete-messages-unlimited`. Not in a read-only conversation, even for moderators (Talk answers 403).
+- **Pin:** moderators, and both people in a one-to-one (`pinned-messages`), also in a read-only conversation.
+- **Remind Me, Forward:** any message that is not a system or deleted message; Copy and Open in Browser always.
+
+What the person may do changes while a conversation is open (a moderator changes their permissions, makes it
+read-only, turns the lobby on): the composer, the menus, the hover toolbar, the reaction chips and the call buttons
+follow the conversation's update as it comes. A refusal that still happens (403, or 412 for the lobby) fetches the
+conversation at once, and the view follows it.
+
+### Errors in words
+
+Every failure the person sees says what failed and what to do, in their language, from one place in the core
+(`vox_core::failure`): what the person tried and the server's answer make a sentence. The technical reason goes to the
+log only, with any address in it cut to its host (a request's URL carries the conversation's token); a sentence never
+holds a status code, a URL, a library's words or an "Error:".
+
+| The answer | The words |
+|---|---|
+| 403 | What the person cannot do: "You cannot react in this conversation.", "You cannot write in this conversation.", "Only moderators can pin messages here.", "Only moderators can change this." |
+| 404 | What is gone: "This message was deleted.", "This conversation is gone.", "The file is no longer on the server." |
+| 412 | "You are waiting in the lobby until a moderator opens the conversation." |
+| 413, 507 | "The file is too large for the server.", "Your storage on the server is full." |
+| 400 | Talk's own words where they are a person's (a password policy), else "… the server did not accept it."; an edit after a day: "Talk lets a message be edited for a day only."; a deletion after six hours: "The message is too old to delete." |
+| 409 | "…: it changed on the server meanwhile. Try again in a moment." |
+| 429 | "…: the server has had too many requests. Try again in a minute." |
+| 503, other 5xx | "…: the server is in maintenance. Try again later.", "…: the server had a problem. Try again later." |
+| The network, a timeout | "Cannot change the reaction: the server cannot be reached. Try again when the connection is back."; a message: "The message was not sent yet: the server cannot be reached. It will be sent when the connection is back." |
+| 401 | "The account needs to sign in again." (and the app signs out, as before) |
+
+- "…" is what failed: "Cannot change the reaction", "Cannot set the reminder", "The edit was not saved".
+- A failure of the connection is told once, not again at each retry, and is taken back when the server answers again
+  (the Mac's problem bar goes; Linux's toast goes if it still shows).
+- A conversation opened without the server (its cached messages showing) asks for its messages again every ten
+  seconds until they come.
+
 ### Participants
 
 - In order: people before groups and teams; those in the call; owners and moderators, then members, then guests;

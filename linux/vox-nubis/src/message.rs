@@ -899,6 +899,8 @@ fn reaction_chips(view: &Rc<ConversationView>, message: &Message, own: bool) -> 
         reactions.set_align(1.0);
     }
     let shared = Rc::new(message.clone());
+    // Where the person may not react, the chips still say who reacted, and a click changes nothing.
+    let may_react = view.actions(message, own).react;
     for emoji in view.chip_order(message.id, message.reactions.keys()) {
         let count = message.reactions[&emoji];
         let mine = message.reactions_self.contains(&emoji);
@@ -907,11 +909,16 @@ fn reaction_chips(view: &Rc<ConversationView>, message: &Message, own: bool) -> 
         chip.update_property(&[gtk::accessible::Property::Label(&name)]);
         who_reacted_on(view, &chip, &shared, &emoji, name);
         let id = message.id;
-        chip.connect_clicked(glib::clone!(
-            #[weak]
-            view,
-            move |_| view.send(Command::React { id, emoji: emoji.clone() })
-        ));
+        if may_react {
+            chip.connect_clicked(glib::clone!(
+                #[weak]
+                view,
+                move |_| view.send(Command::React { id, emoji: emoji.clone() })
+            ));
+        } else {
+            chip.add_css_class("read-only");
+            chip.connect_clicked(move |chip| chip.set_active(mine));
+        }
         reactions.append(&chip);
     }
     ShrinkBin::aligned(&reactions, if own { gtk::Align::End } else { gtk::Align::Start }).upcast()
@@ -1431,16 +1438,22 @@ fn toggle_voice(view: &Rc<ConversationView>, file: &FileRef, button: &gtk::Butto
             let opened = fetched.and_then(|path| vox_linux::playback::Playback::open(&path, sink.as_deref()).map_err(|error| error.to_string()));
             let playback = match opened {
                 Ok(playback) => playback,
-                // Translators: {error} is a technical reason, in English.
-                Err(error) => return view.toast(&fill(tr("Cannot play the voice message: {error}"), &[("error", &error)])),
+                Err(error) => return voice_failed(&view, &error),
             };
             if let Err(error) = playback.play() {
-                return view.toast(&fill(tr("Cannot play the voice message: {error}"), &[("error", &error)]));
+                return voice_failed(&view, &error.to_string());
             }
             show_voice_paused(&button, true);
             *view.voice_playing.borrow_mut() = Some(VoicePlaying { file_id: id, playback, button: button.downgrade(), bar: bar.downgrade(), time: time.downgrade(), ticking: Some(tick_voice(&view)) });
         }
     ));
+}
+
+/// A voice message that does not play: said plainly, its technical reason in the log.
+fn voice_failed(view: &ConversationView, error: &str) {
+    eprintln!("vox-nubis: a voice message does not play: {}", vox_core::failure::redact(error));
+    // Translators: a toast when a voice message could not be fetched or played.
+    view.toast(tr("Cannot play the voice message."));
 }
 
 /// While a voice message plays: its bar and time follow, and at its end it is ready to play again.
@@ -1464,8 +1477,7 @@ fn tick_voice(view: &Rc<ConversationView>) -> glib::SourceId {
                 now.ticking = None;
                 show_voice_paused(&button, false);
                 if let Some(error) = &progress.error {
-                    // Translators: {error} is a technical reason, in English.
-                    view.toast(&fill(tr("Cannot play the voice message: {error}"), &[("error", error)]));
+                    voice_failed(&view, error);
                 }
                 bar.set_fraction(0.0);
                 if let Some(duration) = progress.duration {
@@ -1784,7 +1796,9 @@ fn open_menu(view: &Rc<ConversationView>, anchor: &gtk::Widget, message: &Messag
     let deleted = message.is_deleted();
     let id = message.id;
     let weak = Rc::downgrade(view);
-    if !deleted {
+    // What the person may do to it now (`vox_core::allowed`): what they cannot is not offered.
+    let may = view.actions(message, own);
+    if may.react {
         let react = gio::Menu::new();
         react.append_item(&menus::custom("reactions"));
         menu.append_section(None, &react);
@@ -1797,7 +1811,7 @@ fn open_menu(view: &Rc<ConversationView>, anchor: &gtk::Widget, message: &Messag
     }
     if !reactions_only {
         let respond = gio::Menu::new();
-        if message.is_replyable && !deleted {
+        if may.reply {
             // Translators: a message's menu.
             respond.append(Some(tr("Reply")), Some("message.reply"));
             let (weak, message) = (weak.clone(), message.clone());
@@ -1808,20 +1822,18 @@ fn open_menu(view: &Rc<ConversationView>, anchor: &gtk::Widget, message: &Messag
             }), None);
         }
         // Into the thread the message is in, from the composer (where the server has threads).
-        if let (Some(thread_id), false) = (message.thread(), deleted) {
-            if view.session.talk().has("threads") && view.can_chat() {
-                respond.append(Some(tr("Reply in Thread")), Some("message.reply-in-thread"));
-                let (weak, title) = (weak.clone(), message.thread_title.clone());
-                add("reply-in-thread", Box::new(move |_| {
-                    if let Some(view) = weak.upgrade() {
-                        view.reply_in_thread(thread_id, title.as_deref());
-                    }
-                }), None);
-            }
+        if let (Some(thread_id), true) = (message.thread(), may.reply_in_thread) {
+            respond.append(Some(tr("Reply in Thread")), Some("message.reply-in-thread"));
+            let (weak, title) = (weak.clone(), message.thread_title.clone());
+            add("reply-in-thread", Box::new(move |_| {
+                if let Some(view) = weak.upgrade() {
+                    view.reply_in_thread(thread_id, title.as_deref());
+                }
+            }), None);
         }
         // To another conversation: its files shared there, its text quoted as forwarded.
         let forwarded = vox_core::forward::Forwarded::of(message);
-        if !deleted && !message.is_system() && !forwarded.is_empty() {
+        if may.forward && !forwarded.is_empty() {
             respond.append(Some(tr("Forward…")), Some("message.forward"));
             let (weak, author) = (weak.clone(), message.actor_display_name.clone());
             add("forward", Box::new(move |_| {
@@ -1884,7 +1896,7 @@ fn open_menu(view: &Rc<ConversationView>, anchor: &gtk::Widget, message: &Messag
 
         let manage = gio::Menu::new();
         // Not a file's: its text is the file's name, and saved as an edit it would lose the file (as the Mac's menu).
-        if own && !deleted && message.files().is_empty() {
+        if may.edit {
             manage.append(Some(tr("Edit")), Some("message.edit"));
             let (weak, original) = (weak.clone(), vox_core::composer::editable_text(message));
             add("edit", Box::new(move |_| {
@@ -1894,7 +1906,7 @@ fn open_menu(view: &Rc<ConversationView>, anchor: &gtk::Widget, message: &Messag
             }), None);
         }
         // Pinning is for moderators, and both people in a one-to-one, who own it (Talk refuses the others).
-        if view.is_moderator() && !deleted && view.session.talk().has("pinned-messages") {
+        if may.pin {
             let pinned = is_pinned(message);
             // Translators: pins the message to the top of its conversation.
             manage.append(Some(if pinned { tr("Unpin") } else { tr_in("verb", "Pin") }), Some("message.pin"));
@@ -1921,7 +1933,7 @@ fn open_menu(view: &Rc<ConversationView>, anchor: &gtk::Widget, message: &Messag
             }), None);
         }
         // Reminders: Talk notifies the account about the message at the time chosen.
-        if !deleted {
+        if may.remind {
             let remind = gio::Menu::new();
             // Translators: a message's menu, Remind Me: when a notification brings the message back.
             remind.append_item(&menus::item(tr("In an Hour"), "message.remind", Some(&"hour".to_variant())));
@@ -1952,7 +1964,7 @@ fn open_menu(view: &Rc<ConversationView>, anchor: &gtk::Widget, message: &Messag
                     view,
                     move |result| match result {
                         Ok(()) => view.toast(tr("Reminder set")),
-                        Err(error) => view.toast(&error.to_string()),
+                        Err(error) => view.toast(&vox_core::failure::say(vox_core::failure::Action::Remind, &error)),
                     }
                 ));
             }), Some(glib::VariantTy::STRING));
@@ -1961,7 +1973,7 @@ fn open_menu(view: &Rc<ConversationView>, anchor: &gtk::Widget, message: &Messag
             menu.append_section(None, &later);
         }
 
-        if own && !deleted {
+        if may.delete {
             let danger = gio::Menu::new();
             danger.append(Some(tr("Delete…")), Some("message.delete"));
             menu.append_section(None, &danger);
@@ -1978,7 +1990,7 @@ fn open_menu(view: &Rc<ConversationView>, anchor: &gtk::Widget, message: &Messag
         }
     }
     let popover = menus::popover(anchor, &menu, "message", &actions);
-    if !deleted {
+    if may.react {
         popover.add_child(&reaction_row(view, message), "reactions");
     }
     // Closed, the menu gives the focus back to the row, which hands it to its text; a selectable label selects all of
@@ -2158,9 +2170,9 @@ fn hover_actions(view: &Rc<ConversationView>, message: &Message, own: bool, labe
             view.start_reply(&replied);
         }
     });
-    let deleted = message.is_deleted();
-    react.set_visible(!deleted);
-    reply.set_visible(!deleted && message.is_replyable);
+    let may = view.actions(message, own);
+    react.set_visible(may.react);
+    reply.set_visible(may.reply);
     actions.append(&react);
     actions.append(&reply);
     actions.append(&more);

@@ -171,7 +171,9 @@ fn keep(window: &Window, client: &Client) {
     let Some(mut account) = window.store.account() else { return };
     account.trusted_certificates = client.trust().certificates();
     if let Err(error) = window.store.save_account(&account) {
-        window.toast(&fill(tr("The trusted certificates could not be kept: {error}"), &[("error", &error)]));
+        eprintln!("vox-nubis: the trusted certificates could not be kept: {error}");
+        // Translators: a toast when the certificates the person trusted could not be written on this computer.
+        window.toast(tr("The trusted certificates could not be kept on this computer."));
     }
 }
 

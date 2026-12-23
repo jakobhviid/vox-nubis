@@ -76,8 +76,8 @@ pub fn show(window: &Rc<Window>, user: &str, name: &str) {
                     Err(error) => {
                         entry.set_sensitive(true);
                         send.set_sensitive(true);
-                        // Translators: starting a conversation from Go To failed. {name} is the person, {error} why.
-                        window.toast(&fill(tr("Cannot start a conversation with {name}: {error}"), &[("name", &name), ("error", &error)]));
+                        // Translators: starting a conversation from Go To failed. {name} is the person, {why} why, in words.
+                        window.toast(&fill(tr("Cannot start a conversation with {name}: {why}."), &[("name", &name), ("why", &vox_core::failure::why(vox_core::failure::Action::StartConversation, &error))]));
                     }
                 }
             ));

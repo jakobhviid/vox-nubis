@@ -41,7 +41,7 @@ fn load(view: &Rc<ConversationView>, list: &gtk::ListBox, navigation: &adw::Navi
             let mut messages = match result {
                 Ok(messages) => messages,
                 Err(error) => {
-                    list.append(&adw::ActionRow::builder().title(glib::markup_escape_text(&error.to_string())).build());
+                    list.append(&adw::ActionRow::builder().title(glib::markup_escape_text(&vox_core::failure::say(vox_core::failure::Action::ShowScheduled, &error))).build());
                     return;
                 }
             };
@@ -81,7 +81,7 @@ fn row(view: &Rc<ConversationView>, list: &gtk::ListBox, navigation: &adw::Navig
                 move |result| {
                     if let Err(error) = result {
                         row.set_visible(true);
-                        view.toast(&error.to_string());
+                        view.toast(&vox_core::failure::say(vox_core::failure::Action::ChangeScheduled, &error));
                     }
                 }
             ));
@@ -171,7 +171,7 @@ fn edit(view: &Rc<ConversationView>, list: &gtk::ListBox, navigation: &adw::Navi
                     // The page stays, with what was typed.
                     Err(error) => {
                         save.set_sensitive(true);
-                        view.toast(&error.to_string());
+                        view.toast(&vox_core::failure::say(vox_core::failure::Action::ChangeScheduled, &error));
                     }
                 }
             ));

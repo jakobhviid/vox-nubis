@@ -8,7 +8,7 @@ use gtk::glib;
 use std::cell::RefCell;
 use std::rc::Rc;
 use vox_core::talk_api::user_status::{ClearAt, PredefinedStatus};
-use vox_core::i18n::{fill, tr};
+use vox_core::i18n::tr;
 
 /// When a message clears, as offered: its label and rule (`None` for never).
 fn clear_choices() -> Vec<(&'static str, Option<ClearAt>)> {
@@ -120,7 +120,7 @@ pub fn show(window: &Rc<Window>, current_icon: Option<String>, current_message: 
                     window,
                     move |result| match result {
                         Ok(()) => window.refresh_own_status(),
-                        Err(error) => window.toast(&fill(tr("Cannot set the status message: {error}"), &[("error", &error)])),
+                        Err(error) => window.toast(&vox_core::failure::say(vox_core::failure::Action::SetStatus, &error)),
                     }
                 ),
             );
@@ -141,7 +141,7 @@ pub fn show(window: &Rc<Window>, current_icon: Option<String>, current_message: 
                 window,
                 move |result| match result {
                     Ok(()) => window.refresh_own_status(),
-                    Err(error) => window.toast(&fill(tr("Cannot clear the status message: {error}"), &[("error", &error)])),
+                    Err(error) => window.toast(&vox_core::failure::say(vox_core::failure::Action::ClearStatus, &error)),
                 }
             ));
             dialog.close();

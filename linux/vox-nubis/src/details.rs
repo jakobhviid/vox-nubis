@@ -360,7 +360,8 @@ impl Details {
                 }
                 _ => {}
             },
-            Err(error) => self.toast(&error.server_message().filter(|_| error.status() == Some(400)).map(str::to_string).unwrap_or_else(|| error.to_string())),
+            // Talk's own words where it words the reason (a password the policy refuses), `vox_core::failure`.
+            Err(error) => self.toast(&vox_core::failure::say(vox_core::failure::Action::ChangeSetting, &error)),
         }
         if let Some(window) = window {
             window.refresh();
@@ -1011,7 +1012,7 @@ impl Details {
                             }
                             Err(error) => {
                                 save.set_sensitive(true);
-                                let why = error.server_message().filter(|_| error.status() == Some(400)).map(str::to_string).unwrap_or_else(|| error.to_string());
+                                let why = vox_core::failure::say(vox_core::failure::Action::ChangeSetting, &error);
                                 toasts.add_toast(adw::Toast::new(&why));
                             }
                         }
@@ -1068,7 +1069,7 @@ impl Details {
                             ));
                         }
                     }
-                    Err(error) => toolbar.set_content(Some(&adw::StatusPage::builder().icon_name("dialog-error-symbolic").title(tr("Cannot Show the Participants")).description(glib::markup_escape_text(&error.to_string())).build())),
+                    Err(error) => toolbar.set_content(Some(&adw::StatusPage::builder().icon_name("dialog-error-symbolic").title(tr("Cannot Show the Participants")).description(glib::markup_escape_text(&vox_core::failure::briefly(&error))).build())),
                 }
             ),
         );
@@ -1367,7 +1368,7 @@ impl Details {
                 let sections = match result {
                     Ok(overview) => shared_items::sections(&overview),
                     Err(error) => {
-                        toolbar.set_content(Some(&adw::StatusPage::builder().icon_name("dialog-error-symbolic").title(tr("Cannot Show the Shared Items")).description(glib::markup_escape_text(&error.to_string())).build()));
+                        toolbar.set_content(Some(&adw::StatusPage::builder().icon_name("dialog-error-symbolic").title(tr("Cannot Show the Shared Items")).description(glib::markup_escape_text(&vox_core::failure::briefly(&error))).build()));
                         return;
                     }
                 };
@@ -1424,7 +1425,7 @@ impl Details {
             move |result| {
                 let chat_page = match result {
                     Ok(chat_page) => chat_page,
-                    Err(error) => return this.toast(&error.to_string()),
+                    Err(error) => return this.toast(&vox_core::failure::say(vox_core::failure::Action::ShowSharedItems, &error)),
                 };
                 let more = chat_page.messages.len() >= PAGE_LIMIT as usize;
                 let oldest = chat_page.messages.iter().map(|message| message.id).min();
@@ -2032,7 +2033,7 @@ impl Details {
                         match result {
                             Ok(()) if gone => window.conversation_gone(&this.token),
                             Ok(()) => {}
-                            Err(error) => this.toast(&error.to_string()),
+                            Err(error) => this.toast(&vox_core::failure::say(if gone { vox_core::failure::Action::DeleteConversation } else { vox_core::failure::Action::ChangeSetting }, &error)),
                         }
                         window.refresh_fully();
                     }

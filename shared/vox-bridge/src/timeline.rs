@@ -283,6 +283,23 @@ pub struct PinView {
     pub text: String,
 }
 
+/// What the person may do to one message (`vox_core::allowed::MessageActions`): what its menu offers.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, uniffi::Record)]
+pub struct MessageActions {
+    pub react: bool,
+    pub reply: bool,
+    pub edit: bool,
+    pub delete: bool,
+    pub pin: bool,
+    pub forward: bool,
+}
+
+impl From<vox_core::allowed::MessageActions> for MessageActions {
+    fn from(actions: vox_core::allowed::MessageActions) -> Self {
+        MessageActions { react: actions.react, reply: actions.reply, edit: actions.edit, delete: actions.delete, pin: actions.pin, forward: actions.forward }
+    }
+}
+
 /// What the timeline tells Swift.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
 pub enum TimelineEvent {
@@ -293,8 +310,11 @@ pub enum TimelineEvent {
     Preview { id: i64, card: Option<LinkCard> },
     /// The pin bar's message changed; none hides the bar.
     Pin { pin: Option<PinView> },
-    /// Something asked for failed: the words to show.
+    /// Something asked for failed: the words to show (`vox_core::failure`).
     Problem { text: String },
+    /// A problem told before, a failure of the connection, is over: the server answers again. Its words go where
+    /// they still show (the problem bar).
+    ProblemOver { text: String },
     /// A change the server took, said in passing.
     Done { text: String },
     /// The server took a read marker; `unread_below` as [`TimelineChange::unread_below`].
@@ -679,6 +699,14 @@ impl ConversationPlatform for Platform {
             ConversationEvent::Typing(line) => TimelineEvent::Typing { line },
             ConversationEvent::Preview { id, state } => TimelineEvent::Preview { id, card: link_card(state) },
             ConversationEvent::Problem(text) => TimelineEvent::Problem { text },
+            ConversationEvent::ProblemOver(text) => TimelineEvent::ProblemOver { text },
+            // The server refused something for what the person may do here: the list brings the conversation as it
+            // is now, and the app follows it (its composer, its menus through `Conversation::actions`).
+            ConversationEvent::Changed(conversation) => {
+                inner.account.hold_change(*conversation);
+                inner.account.refresh();
+                return;
+            }
             ConversationEvent::Done(text) => TimelineEvent::Done { text: text.to_string() },
             ConversationEvent::MarkedUnread { conversation, .. } => {
                 if let Some(conversation) = conversation {
@@ -929,6 +957,17 @@ impl Conversation {
         locked(&self.inner.shown).read.release();
     }
 
+    /// What the person may do to a message now (`vox_core::allowed`), for its menu: asked as the menu opens, so it
+    /// follows the conversation's permissions as they change. Nothing for a message not held.
+    pub fn actions(&self, id: i64) -> MessageActions {
+        let Some(conversation) = self.inner.account.conversation(&self.inner.token) else { return MessageActions::default() };
+        let here = vox_core::allowed::Here::of(&conversation, &self.inner.session.talk());
+        let shown = locked(&self.inner.shown);
+        let Some(message) = held_messages(&shown.items).find(|message| message.id == id) else { return MessageActions::default() };
+        let own = message.actor_type == talk_api::chat::ActorType::Users && message.actor_id == self.inner.own_user;
+        MessageActions::from(here.message(message, own, vox_core::now_seconds()))
+    }
+
     /// The quick reactions to offer: the person's most used, then Talk's usual ones.
     pub fn quick_reactions(&self) -> Vec<String> {
         let shown = locked(&self.inner.shown);
@@ -986,12 +1025,13 @@ impl Conversation {
             if file.size.is_some_and(|size| std::fs::metadata(&target).is_ok_and(|metadata| metadata.len() == size)) {
                 return Ok(target.to_string_lossy().to_string());
             }
-            std::fs::create_dir_all(&own).map_err(|error| BridgeError::Failed { reason: error.to_string() })?;
+            let local = |error: std::io::Error| BridgeError::of(talk_api::Error::Local { what: "keeping a downloaded file", source: error });
+            std::fs::create_dir_all(&own).map_err(local)?;
             let partial = own.join(format!(".{}.part", sanitized(&file.name)));
-            let mut writer = tokio::fs::File::create(&partial).await.map_err(|error| BridgeError::Failed { reason: error.to_string() })?;
-            client.download_to(&user_id, &file.path, &mut writer, |_| {}).await?;
+            let mut writer = tokio::fs::File::create(&partial).await.map_err(local)?;
+            client.download_to(&user_id, &file.path, &mut writer, |_| {}).await.map_err(BridgeError::of)?;
             drop(writer);
-            std::fs::rename(&partial, &target).map_err(|error| BridgeError::Failed { reason: error.to_string() })?;
+            std::fs::rename(&partial, &target).map_err(local)?;
             Ok(target.to_string_lossy().to_string())
         })
         .await

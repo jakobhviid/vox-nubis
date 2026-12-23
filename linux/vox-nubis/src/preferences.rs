@@ -461,7 +461,7 @@ fn archived_group(window: &Rc<Window>) -> adw::PreferencesGroup {
                     move |result| {
                         window.refresh_capabilities();
                         if let Err(error) = result {
-                            toast(&window, &fill(tr("Cannot change this setting: {error}"), &[("error", &error)]));
+                            toast(&window, &vox_core::failure::say(vox_core::failure::Action::ChangePreference, &error));
                             shown.set(before);
                             row.set_selected(Unarchive::ALL.iter().position(|known| *known == before).unwrap_or(0) as u32);
                         }
@@ -690,7 +690,9 @@ fn app_icon_group(window: &Rc<Window>) -> Option<adw::PreferencesGroup> {
                             return;
                         }
                         if let Err(error) = crate::app_icon::choose(&window.store, dark, icon) {
-                            toast(&window, &fill(tr("Cannot keep the app icon: {error}"), &[("error", &error)]));
+                            eprintln!("vox-nubis: the app icon could not be kept: {error}");
+                            // Translators: a toast when the chosen app icon could not be written on this computer.
+                            toast(&window, tr("Cannot keep the app icon on this computer."));
                         }
                     }
                 ));
@@ -800,7 +802,7 @@ fn talk_privacy(window: &Rc<Window>) -> Option<adw::PreferencesGroup> {
                         // The capabilities carry the setting: fetched again, so the app follows it.
                         window.refresh_capabilities();
                         if let Err(error) = result {
-                            toast(&window, &fill(tr("Cannot change this setting: {error}"), &[("error", &error)]));
+                            toast(&window, &vox_core::failure::say(vox_core::failure::Action::ChangePreference, &error));
                             row.set_active(!shared);
                         }
                     }

@@ -361,8 +361,7 @@ impl ChatSession {
             }
         }
         self.upload_retries.remove(reference_id);
-        // Translators: why a file was not sent, after "Not sent:". {error} is the failure in technical words.
-        let reason = fill(tr("the file could not be sent: {error}"), &[("error", &failure.error)]);
+        let reason = crate::failure::why(crate::failure::Action::SendFile, &failure.error);
         self.timeline.set_state(reference_id, OutgoingState::Failed { reason: reason.clone() });
         SendOutcome::Failed { reference_id: reference, reason }
     }
@@ -386,7 +385,7 @@ impl ChatSession {
             _ => false,
         };
         if refused {
-            let reason = error.to_string();
+            let reason = crate::failure::why(crate::failure::Action::Send, error);
             self.timeline.set_state(reference_id, OutgoingState::Failed { reason: reason.clone() });
             SendOutcome::Failed { reference_id: reference_id.to_string(), reason }
         } else if error.nothing_sent() {

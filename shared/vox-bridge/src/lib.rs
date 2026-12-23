@@ -104,16 +104,27 @@ pub enum BridgeError {
     Failed { reason: String },
 }
 
+impl BridgeError {
+    /// A request's error, as `From` makes it: for `map_err`.
+    pub(crate) fn of(error: talk_api::Error) -> Self {
+        BridgeError::from(error)
+    }
+}
+
 impl From<talk_api::Error> for BridgeError {
     fn from(error: talk_api::Error) -> Self {
         match error {
             talk_api::Error::Address(reason) => BridgeError::NotAnAddress { reason },
-            talk_api::Error::Network(error) => BridgeError::Unreachable { reason: error.to_string() },
+            // The system's words, for the log: Swift says "The server cannot be reached." (with its address cut to
+            // its host, as a request's URL carries the conversation's token).
+            talk_api::Error::Network(error) if error.is_timeout() => BridgeError::Unreachable { reason: String::new() },
+            talk_api::Error::Network(error) => BridgeError::Unreachable { reason: vox_core::failure::redact(&error.to_string()) },
             talk_api::Error::UntrustedCertificate(certificate) => {
                 BridgeError::UntrustedCertificate { certificate: account::Certificate::from(certificate.as_ref()) }
             }
-            talk_api::Error::Status { status, .. } => BridgeError::Refused { status },
-            other => BridgeError::Failed { reason: other.to_string() },
+            talk_api::Error::Status { status: 503, .. } => BridgeError::Maintenance,
+            // The person's words for why (`vox_core::failure::briefly`); the technical reason goes to the log.
+            other => BridgeError::Failed { reason: vox_core::failure::briefly(&other) },
         }
     }
 }

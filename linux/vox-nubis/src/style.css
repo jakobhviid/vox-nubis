@@ -142,6 +142,13 @@ listview > row:focus-within .message-actions,
   border-radius: 999px;
 }
 
+/* Where the person may not react: the chips say who reacted, and do not look pressable. */
+.reaction-chip.read-only,
+.reaction-chip.read-only:hover,
+.reaction-chip.read-only:active {
+  background-image: none;
+}
+
 /* One's own reaction: an accent outline, which shows in both styles. */
 .reaction-chip:checked {
   box-shadow: inset 0 0 0 1px var(--accent-color);

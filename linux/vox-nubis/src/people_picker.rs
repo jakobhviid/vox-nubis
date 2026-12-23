@@ -304,8 +304,7 @@ impl PeoplePicker {
                 Err(error) => {
                     // Only the newest search's failure is worth showing.
                     if this.state.borrow().is_current(search.number) {
-                        // Translators: {error} is the failure in technical words.
-                        this.status.set_label(&fill(tr("Cannot search: {error}"), &[("error", &error)]));
+                        this.status.set_label(&vox_core::failure::say(vox_core::failure::Action::Search, &error));
                         this.status.set_visible(true);
                     }
                 }

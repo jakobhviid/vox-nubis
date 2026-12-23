@@ -286,7 +286,8 @@ session's state, looking or not.
   (the window shows or not) and `close`; `left()` is done once the signaling session has left, for Quit to wait on.
   The driver tells `ConversationEvent`s from its runtime: a `Snapshot` of the timeline after each change (its entries
   owned, `rows::Item`), the typing line, a preview, a read marker the server took, Mark Unread from Here's answer, a
-  message taken back into the composer, an upload's progress, a revealed message, an edit refused, and what failed.
+  message taken back into the composer, an upload's progress, a revealed message, an edit refused, what failed (in
+  words, `failure`), that a failure of the connection is over, and the conversation fetched again after a refusal.
 - **Rows in the core.** `rows::layout` makes a snapshot's items the list's rows, each with a key that names it across
   layouts and a fingerprint of what it shows: days apart, "New Messages" before the first unread message from someone
   else, one person's messages within five minutes grouped, three or more system messages folded, pictures sent alone
@@ -310,6 +311,31 @@ session's state, looking or not.
 - **Tested** by the rows', typing's and timeline's unit tests, and `conversation_contract` against the lab's
   Nextcloud (open, a message arriving, sending with its pending state and read marker, an edit, a reaction, a read
   mark, another session's typing heard and named, closing with the signaling session left and the cache written).
+
+### What may be done, and failures in words
+
+Two small, pure parts of the core decide what the person is offered and what they are told when something fails, so
+both apps offer and say the same (SPEC.md, "What may be done" and "Errors in words"; DESIGN.md, "What cannot be done"
+and "Errors").
+
+- **`allowed`:** `Here::of(conversation, capabilities)` is the answer for a conversation (writing, reacting, the
+  call, moderating, pinning, files, polls, the lobby, and why there is no composer, `Silence`), as an `Offer`: `Yes`,
+  `NotNow(why)` (shown disabled) or `No` (hidden). `Here::message(message, own, now)` is the answer for one message
+  (`MessageActions`). The rules are what the lab's Talk answered, written down in the module's docs; the existing
+  `participants::actions` keeps the rules for acting on a participant. Linux keeps the conversation's `Here` in its
+  view, takes it again with each update of the conversation, and draws the rows again when it changed; the bridge
+  answers `Conversation::actions(id)` when the Mac's menu opens.
+- **`failure`:** `say(action, error)` makes an `Action` (what the person tried) and a `talk_api::Error` into the
+  person's sentence; `why` gives the reason alone, for a line that names what failed ("Not sent: …"); `briefly` gives
+  the reason as sentences of their own, for the bridge's errors and a status page. Each logs the technical reason
+  (`eprintln!`) with addresses cut to their hosts (`redact`). `Kind::of(error)` is what the drivers act on: a refusal
+  (403, 412) fetches the conversation again (`ConversationEvent::Changed`), a failure of the connection is told once
+  and taken back when the server answers (`ConversationEvent::ProblemOver`), a refused credential signs out.
+  `edit_refusal` and the drivers' `error.to_string()` are gone into it; `calls::LeaveFailure` keeps its own notices.
+- **Where it is used:** the conversation's driver for every command and the outbox's reasons (`session`), the
+  account's sign-in (`SignInError::words`), each Linux toast, status page and dialog line that showed an error's text,
+  and the bridge's `BridgeError` (a status is `Failed` with the core's words; `Unreachable` keeps the system's words for
+  the log only).
 
 ### Chat
 
@@ -1924,7 +1950,8 @@ The choices made so far, each the system's own:
 
 `vox-bridge` hands Swift the core's answers as records (`uniffi::Record`) and its failures as kinds
 (`BridgeError`), which the app words in the person's language (`mac/VoxCore/BridgeErrors.swift`): the core holds no
-translation, and a kind carries only the server's or the system's own words. Async calls run on the bridge's own
+translation, and a kind carries only the server's or the system's own words; a refusal by the server comes as
+`Failed` with the core's words (`failure::briefly`), and `Unreachable`'s are for the log only. Async calls run on the bridge's own
 tokio runtime, which the core's client needs; Swift's executor only polls the result. A Swift task's cancellation
 does not reach the Rust future (uniffi's Swift), so a call that must stop early takes a `Cancel` of its own, as
 Verso's bridge has; signing in is the first. The bridge's log lines go to the unified log under `dev.hviid.VoxNubis`,

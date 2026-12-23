@@ -431,8 +431,10 @@ final class TimelineTable: NSObject, NSTableViewDataSource, NSTableViewDelegate,
                                files: [FileView]? = nil) -> [[NSMenuItem]] {
         guard !message.deleted else { return [] }
         let model = self.model
+        // What the person may do to it now (the core's `allowed`): what they cannot is not offered.
+        let may = model.actions(message.id)
         var first: [NSMenuItem] = []
-        if message.replyable {
+        if message.replyable && may.reply {
             first.append(item("Reply", "r", .command) { model.reply(to: message) })
         }
         let react = NSMenuItem(title: "Add Reaction", action: nil, keyEquivalent: "")
@@ -457,18 +459,20 @@ final class TimelineTable: NSObject, NSTableViewDataSource, NSTableViewDelegate,
             copyGroup.append(item("Open in Browser", "", []) { if let url = URL(string: link) { NSWorkspace.shared.open(url) } })
         }
         var changeGroup: [NSMenuItem] = []
-        if message.own && message.files.isEmpty {
+        if message.own && message.files.isEmpty && may.edit {
             changeGroup.append(item("Edit", "", []) { model.startEdit(message) })
         }
-        changeGroup.append(item(message.pinned ? "Unpin" : "Pin for Everyone", "", []) { model.pin(message.id, !message.pinned) })
+        if may.pin {
+            changeGroup.append(item(message.pinned ? "Unpin" : "Pin for Everyone", "", []) { model.pin(message.id, !message.pinned) })
+        }
         if !message.own {
             changeGroup.append(item("Mark Unread from Here", "", []) { model.markUnread(from: message.id) })
         }
         var last: [NSMenuItem] = []
-        if message.own {
+        if may.delete {
             last.append(item("Delete…", "", []) { [weak self] in self?.confirmDelete(message) })
         }
-        return [first, [react], fileGroup, copyGroup, changeGroup, last]
+        return [first, may.react ? [react] : [], fileGroup, copyGroup, changeGroup, last]
     }
 
     private static func copy(_ text: String) {

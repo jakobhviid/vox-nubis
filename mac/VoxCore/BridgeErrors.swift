@@ -9,11 +9,12 @@ extension BridgeError: LocalizedError {
         case .NotAnAddress(let reason):
             return "This is not a server address (\(reason))."
         case .Unreachable(let reason):
-            return reason.isEmpty ? "The server did not answer in time." : "The server cannot be reached: \(reason)."
+            // The system's reason (an address, a library's words) is for the log only.
+            return reason.isEmpty ? "The server did not answer in time. Try again in a moment." : "The server cannot be reached. Try again when the connection is back."
         case .UntrustedCertificate(let certificate):
             return "The certificate of \(certificate.host) is not trusted yet. Sign In shows it before anything is trusted."
-        case .Refused(let status):
-            return "The server answered with status \(status)."
+        case .Refused:
+            return "The server did not accept it."
         case .Maintenance:
             return "The server is in maintenance. Try again later."
         case .NotInstalled:

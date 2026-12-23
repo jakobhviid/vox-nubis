@@ -15,6 +15,7 @@ use vox_core::account::{self, Account};
 use vox_core::calls::{Buttons, Generation, LeaveFailure, Start};
 use vox_core::conversations::SortOrder;
 use vox_core::driver::{AccountDriver, AccountEvent};
+use vox_core::failure::{self, Action};
 use vox_core::product;
 use vox_core::ringing::RingEnd;
 use vox_core::talk_api::conversations::{Conversation, ConversationType};
@@ -552,7 +553,7 @@ impl Window {
                     this,
                     move |result| {
                         if let Err(error) = result {
-                            this.toast(&error.to_string());
+                            this.toast(&failure::say(Action::SetStatus, &error));
                         }
                     }
                 ));
@@ -1340,9 +1341,9 @@ impl Window {
                     let _ = this.store.save_settings(&settings);
                     this.set_background(false);
                     this.window.present();
-                    // Translators: a toast when the system did not let the app run with its window closed. {error} is
-                    // the system's reason.
-                    this.toast(&fill(tr("Closing the window quits Vox Nubis: {error}"), &[("error", &error)]));
+                    eprintln!("vox-nubis: running in the background was refused: {error}");
+                    // Translators: a toast when the system did not let the app run with its window closed.
+                    this.toast(tr("Closing the window quits Vox Nubis: the system does not let it run in the background."));
                 }
             }
         ));
@@ -1436,7 +1437,9 @@ impl Window {
         let mut settings = self.store.settings();
         settings.start_at_login = false;
         let _ = self.store.save_settings(&settings);
-        self.toast(&fill(tr("Cannot start at login: {error}"), &[("error", &error)]));
+        eprintln!("vox-nubis: starting at login was refused: {error}");
+        // Translators: a toast when the system did not let the app start at login.
+        self.toast(tr("Cannot start at login: the system did not allow it."));
     }
 
     pub fn toast(&self, text: &str) {
@@ -1478,9 +1481,7 @@ impl Window {
                 Ok(Some(conversation)) => this.apply_conversation(conversation),
                 Ok(None) => {}
                 Err(error) => {
-                    // Translators: toasts when the server refused a change to a conversation. {error} is the failure
-                    // in technical words.
-                    this.toast(&fill(tr("Cannot mark as read: {error}"), &[("error", &error)]));
+                    this.toast(&failure::say(Action::MarkRead, &error));
                     this.refresh_fully();
                 }
             }
@@ -1497,7 +1498,7 @@ impl Window {
             self,
             move |result| match result {
                 Ok(conversation) => this.conversation_marked_unread(&token, conversation),
-                Err(error) => this.toast(&fill(tr("Cannot mark as unread: {error}"), &[("error", &error)])),
+                Err(error) => this.toast(&failure::say(Action::MarkUnread, &error)),
             }
         ));
     }
@@ -1520,7 +1521,7 @@ impl Window {
             move |result| {
                 // Refused: the whole list again, from the server, puts it back.
                 if let Err(error) = result {
-                    this.toast(&fill(tr("Cannot change Favorite: {error}"), &[("error", &error)]));
+                    this.toast(&failure::say(Action::Favorite, &error));
                     this.refresh_fully();
                 }
             }
@@ -1557,7 +1558,7 @@ impl Window {
                 let (conversation, comes_back) = match result {
                     Ok(done) => done,
                     Err(error) => {
-                        this.toast(&fill(if archived { tr("Cannot archive: {error}") } else { tr("Cannot unarchive: {error}") }, &[("error", &error)]));
+                        this.toast(&failure::say(if archived { Action::Archive } else { Action::Unarchive }, &error));
                         return;
                     }
                 };
@@ -1658,7 +1659,7 @@ impl Window {
                             match result {
                                 // Gone from the list at once, and closed if open.
                                 Ok(()) => this.conversation_gone(&token),
-                                Err(error) => this.toast(&error.to_string()),
+                                Err(error) => this.toast(&failure::say(Action::Leave, &error)),
                             }
                             this.refresh_fully();
                         }
@@ -1731,8 +1732,8 @@ impl Window {
             self.stack.set_visible_child_name("loading");
             let credentials = Credentials { login_name: login, app_password: password };
             let work = async move {
-                let client = Client::new(&server, &user_agent()).map_err(|error| error.to_string())?.signed_in(credentials.clone());
-                account::sign_in_with(&client, credentials).await.map_err(|error| error.to_string())
+                let client = Client::new(&server, &user_agent()).map_err(|error| failure::say(Action::SignIn, &error))?.signed_in(credentials.clone());
+                account::sign_in_with(&client, credentials).await.map_err(|error| error.words())
             };
             tasks::run(work, glib::clone!(
                 #[weak(rename_to = this)]
@@ -1767,9 +1768,11 @@ impl Window {
         match event {
             AccountEvent::Connected => self.connected(),
             AccountEvent::SignInNeeded => self.stack.set_visible_child_name("sign-in"),
-            // Translators: a toast when the sign-in could not be stored in the keyring. {reason} is the system's
-            // reason.
-            AccountEvent::CredentialNotKept { reason } => self.toast(&fill(tr("The credential could not be kept: {reason}"), &[("reason", &reason)])),
+            AccountEvent::CredentialNotKept { reason } => {
+                eprintln!("vox-nubis: the credential could not be kept: {reason}");
+                // Translators: a toast when the sign-in could not be stored in the keyring.
+                self.toast(tr("The sign-in could not be kept in the keyring. You are asked again at the next start."));
+            }
             // Said by the banner until it connects, not by a toast at each try; the driver tries again.
             AccountEvent::ConnectFailed => self.stack.set_visible_child_name("main"),
             AccountEvent::UntrustedCertificate(certificate) => {
@@ -2395,7 +2398,7 @@ impl Window {
                 move |result| {
                     match result {
                         Ok(()) => this.toast(&done),
-                        Err(error) => this.toast(&format!("{failed}: {error}")),
+                        Err(error) => this.toast(&fill(tr("{failed}: {why}."), &[("failed", &failed), ("why", &failure::why(Action::Send, &error))])),
                     }
                     this.refresh();
                 }
@@ -2490,7 +2493,7 @@ impl Window {
                 this,
                 move |result| match result {
                     Ok(conversation) => this.apply_conversation(conversation),
-                    Err(error) => this.toast(&fill(tr("Cannot change the notifications: {error}"), &[("error", &error)])),
+                    Err(error) => this.toast(&failure::say(Action::Notifications, &error)),
                 }
             ));
         });
@@ -2687,7 +2690,7 @@ impl Window {
                         Ok(pending) => {
                             util::open_uri(pending.login_url());
                             waiting.set_visible(true);
-                            tasks::run(async move { pending.wait(Duration::from_secs(2), Duration::from_secs(20 * 60)).await.map_err(|error| error.to_string()) }, glib::clone!(
+                            tasks::run(async move { pending.wait(Duration::from_secs(2), Duration::from_secs(20 * 60)).await.map_err(|error| error.words()) }, glib::clone!(
                                 #[weak]
                                 this,
                                 #[weak]
@@ -2715,7 +2718,7 @@ impl Window {
                                         button.emit_clicked();
                                     }, |_| {});
                                 }
-                                None => this.toast(&error.to_string()),
+                                None => this.toast(&error.words()),
                             }
                         }
                     }
@@ -2906,7 +2909,7 @@ impl Window {
                     this.conversation_marked_unread(&token, Some(conversation));
                 }
                 Ok(None) => this.refresh_fully(),
-                Err(error) => this.toast(&error.to_string()),
+                Err(error) => this.toast(&failure::say(Action::MarkUnread, &error)),
             }
         ));
     }

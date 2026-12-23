@@ -53,6 +53,7 @@ pub use talk_api;
 
 pub mod account;
 pub mod account_list;
+pub mod allowed;
 pub mod breakout;
 pub mod call_basics;
 pub mod call_layout;
@@ -63,6 +64,7 @@ pub mod conversation;
 pub mod conversations;
 pub mod driver;
 pub mod drafts;
+pub mod failure;
 pub mod files;
 pub mod forward;
 pub mod i18n;

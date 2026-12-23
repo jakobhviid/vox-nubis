@@ -16,6 +16,7 @@
 //! picture before it is sent ([`ConversationPlatform::prepare_file`]).
 
 use crate::driver::Session;
+use crate::failure::{Action, Failure, Kind};
 use crate::files::AccountFiles;
 use crate::i18n::{fill, tr};
 use crate::links::PreviewState;
@@ -97,8 +98,15 @@ pub enum ConversationEvent {
     Typing(String),
     /// A message's link preview, after [`Command::Preview`]: `None` when it has none.
     Preview { id: i64, state: Option<PreviewState> },
-    /// Something the person asked for failed: the words to show.
+    /// Something the person asked for failed: the words to show ([`crate::failure`]).
     Problem(String),
+    /// A problem told before, a failure of the connection, is over: the server answers again. The app takes its
+    /// words away where they still show.
+    ProblemOver(String),
+    /// The conversation as the server has it now, fetched after the server refused something for what the person
+    /// may do there (its permissions, read-only state or lobby changed while it was open): the app follows it
+    /// ([`crate::allowed`]).
+    Changed(Box<Conversation>),
     /// A change the server took, said in passing.
     Done(&'static str),
     /// The server took a read marker.
@@ -191,6 +199,8 @@ enum Work {
     Apply { page: ChatPage, received: Instant },
     /// The server no longer has the conversation for this account (its chat answers 404).
     Gone,
+    /// Waiting for new messages is answered again after it failed: the connection is back.
+    Reachable,
     /// A session said it started or stopped typing.
     Typing { session: String, typing: bool },
     /// One's own typing started: the typing deadline is looked at again.
@@ -290,6 +300,7 @@ impl ConversationDriver {
         let typing_client = session.client.fresh_session();
         let cursor = Arc::new(Mutex::new((None, None)));
         let task = CommandTask {
+            client: session.client.clone(),
             typing_client: typing_client.clone(),
             chat,
             commands: receiver,
@@ -420,20 +431,11 @@ fn tell_typing(runtime: &Handle, shared: &Shared, client: &Client, token: &str, 
     });
 }
 
-/// Why the server did not take an edit, in words: Talk answers `age` for a message older than a day.
-fn edit_refusal(error: &talk_api::Error) -> String {
-    match error {
-        talk_api::Error::Status { status: 400, message: Some(message), .. } if message == "age" => {
-            // Translators: why an edit was refused: Talk refuses edits to a message older than a day.
-            tr("Talk lets a message be edited for a day only").to_string()
-        }
-        _ => error.to_string(),
-    }
-}
-
 /// The command task: the session's commands one at a time, a snapshot after each.
 struct CommandTask {
     chat: ChatSession,
+    /// The account's client, to fetch the conversation again after a refusal.
+    client: Client,
     commands: tokio::sync::mpsc::UnboundedReceiver<Work>,
     platform: Arc<dyn ConversationPlatform>,
     files: Arc<dyn FileReferences>,
@@ -469,6 +471,8 @@ impl CommandTask {
         // The view closed while a file was on its way: the task ends once it is sent.
         let mut closing = false;
         let mut typing_line = String::new();
+        // The words of a failure of the connection told and not yet over.
+        let mut connection_problem: Option<String> = None;
         loop {
             let upload_done = async {
                 match uploading.as_mut() {
@@ -497,7 +501,7 @@ impl CommandTask {
             };
             let mut changed = true;
             let mut filled_gap = false;
-            let result: Result<(), String> = match next {
+            let result: Result<(), Failure> = match next {
                 Next::Uploaded(result) => {
                     let current = uploading.take().expect("an upload finished");
                     let posted = result.is_ok();
@@ -507,18 +511,27 @@ impl CommandTask {
                         self.platform.file_sent(&current.source);
                     }
                     match outcome {
-                        SendOutcome::Failed { reason, .. } => Err(reason),
+                        SendOutcome::Failed { reason, .. } => Err(reason.into()),
                         // Posted: the queue waits for its echo.
                         _ => Ok(()),
                     }
                 }
                 Next::Flush => {
-                    if self.chat.timeline().outbox().is_empty() {
+                    let result = if self.chat.timeline().newest_seen().is_none() && connection_problem.is_some() {
+                        // Opened without the server: its messages are asked for again until they come.
+                        self.person(Command::LoadLatest, &mut changed, &mut answered, &mut held_previews, &mut uploading).await
+                    } else if self.chat.timeline().outbox().is_empty() {
                         changed = false;
                         Ok(())
                     } else {
                         self.send_all(&mut uploading).await
+                    };
+                    if result.is_ok() && changed {
+                        if let Some(text) = connection_problem.take() {
+                            self.tell(ConversationEvent::ProblemOver(text));
+                        }
                     }
+                    result
                 }
                 Next::TypingDue | Next::Work(Work::TypingChanged) => {
                     changed = false;
@@ -531,6 +544,13 @@ impl CommandTask {
                 Next::Work(Work::Typing { session, typing }) => {
                     changed = false;
                     lock(&self.shared.typing).heard(&session, typing, Instant::now());
+                    Ok(())
+                }
+                Next::Work(Work::Reachable) => {
+                    changed = false;
+                    if let Some(text) = connection_problem.take() {
+                        self.tell(ConversationEvent::ProblemOver(text));
+                    }
                     Ok(())
                 }
                 Next::Work(Work::Gone) => {
@@ -570,12 +590,29 @@ impl CommandTask {
                 cursor.1 = self.chat.timeline().last_common_read();
             }
             self.save_outbox();
-            if let Err(problem) = result {
-                let refused = problem.contains("refused the credential");
-                self.tell(if refused { ConversationEvent::SignedOut } else { ConversationEvent::Problem(problem) });
-                if refused {
+            match result {
+                Err(Failure { kind: Some(Kind::SignedOut), .. }) => {
+                    self.tell(ConversationEvent::SignedOut);
                     break;
                 }
+                Err(Failure { text, kind }) => {
+                    let connection = kind.is_some_and(Kind::is_connection);
+                    // A failure of the connection is told once, until the server answers again (the outbox tries
+                    // every few seconds meanwhile).
+                    if !(connection && connection_problem.as_ref() == Some(&text)) {
+                        self.tell(ConversationEvent::Problem(text.clone()));
+                    }
+                    if connection {
+                        connection_problem = Some(text);
+                    } else if let Some(over) = connection_problem.take() {
+                        // The server answered, if only to refuse.
+                        self.tell(ConversationEvent::ProblemOver(over));
+                    }
+                    if kind.is_some_and(Kind::is_refusal) {
+                        self.refetch();
+                    }
+                }
+                Ok(()) => {}
             }
             if changed && !held_previews.is_empty() {
                 for id in std::mem::take(&mut held_previews) {
@@ -631,6 +668,17 @@ impl CommandTask {
         crate::typing::line(&names)
     }
 
+    /// Fetches the conversation after the server refused something for what the person may do there: the app
+    /// follows what it says now ([`ConversationEvent::Changed`]).
+    fn refetch(&self) {
+        let (client, token, platform) = (self.client.clone(), self.chat.token().to_string(), self.platform.clone());
+        tokio::spawn(async move {
+            if let Ok(conversation) = client.conversation(&token).await {
+                platform.event(ConversationEvent::Changed(Box::new(conversation)));
+            }
+        });
+    }
+
     fn stop_typing(&self) {
         tell_typing(&Handle::current(), &self.shared, &self.typing_client, self.chat.token(), false);
     }
@@ -642,16 +690,16 @@ impl CommandTask {
         answered: &mut HashMap<i64, Instant>,
         held_previews: &mut Vec<i64>,
         uploading: &mut Option<Uploading>,
-    ) -> Result<(), String> {
+    ) -> Result<(), Failure> {
         match command {
             Command::LoadLatest => match self.chat.load_latest(PAGE).await {
                 Err(error) if error.status() == Some(404) => {
                     self.tell(ConversationEvent::Gone);
                     Ok(())
                 }
-                other => other.map(|_| ()).map_err(|error| error.to_string()),
+                other => other.map(|_| ()).map_err(|error| Failure::of(Action::LoadMessages, &error)),
             },
-            Command::LoadOlder => self.chat.load_older(PAGE).await.map(|_| ()).map_err(|error| error.to_string()),
+            Command::LoadOlder => self.chat.load_older(PAGE).await.map(|_| ()).map_err(|error| Failure::of(Action::LoadMessages, &error)),
             Command::Reveal { id } => {
                 let found = match self.chat.timeline().folded_into(id) {
                     Some(thread) => self.chat.set_thread_open(thread, true).await.map(|_| Some(true)),
@@ -675,12 +723,12 @@ impl CommandTask {
                     // Not loaded: it opens where it would without a gap (the browser, for a search hit).
                     Err(error) => {
                         self.tell(ConversationEvent::Revealed { id, found: None });
-                        Err(error.to_string())
+                        Err(Failure::of(Action::ShowMessage, &error))
                     }
                 }
             }
-            Command::OpenThread { id, open } => self.chat.set_thread_open(id, open).await.map(|_| ()).map_err(|error| error.to_string()),
-            Command::FillGap { gap, edge } => self.chat.fill_gap(gap, edge, PAGE).await.map(|_| ()).map_err(|error| error.to_string()),
+            Command::OpenThread { id, open } => self.chat.set_thread_open(id, open).await.map(|_| ()).map_err(|error| Failure::of(Action::ShowThread, &error)),
+            Command::FillGap { gap, edge } => self.chat.fill_gap(gap, edge, PAGE).await.map(|_| ()).map_err(|error| Failure::of(Action::LoadMessages, &error)),
             Command::SendText { text, reply_to } => {
                 self.chat.queue_text(&text, reply_to, false);
                 // Kept on disk before anything goes out, so a crash or Quit loses nothing (PRINCIPLES.md, 1).
@@ -697,7 +745,10 @@ impl CommandTask {
                 let (platform, files) = (self.platform.clone(), self.files.clone());
                 let prepared = tokio::task::spawn_blocking(move || platform.prepare_file(&source, &name, files.as_ref()))
                     .await
-                    .map_err(|error| error.to_string())?;
+                    .map_err(|error| {
+                        eprintln!("vox-nubis: preparing a file failed: {error}");
+                        Failure::from(format!("{}.", Action::SendFile.failed()))
+                    })?;
                 self.chat.queue_file(&prepared.name, &prepared.source, prepared.size, None, reply_to);
                 self.save_outbox();
                 self.tell(ConversationEvent::Timeline(snapshot(self.chat.timeline())));
@@ -708,9 +759,13 @@ impl CommandTask {
                     answered.insert(id, Instant::now());
                     Ok(())
                 }
-                Err(error @ talk_api::Error::Unauthorized { .. }) => Err(error.to_string()),
+                Err(error @ talk_api::Error::Unauthorized { .. }) => Err(Failure::of(Action::Edit, &error)),
                 Err(error) => {
-                    self.tell(ConversationEvent::EditFailed { id, text, reason: edit_refusal(&error) });
+                    let kind = Kind::of(&error);
+                    self.tell(ConversationEvent::EditFailed { id, text, reason: crate::failure::why(Action::Edit, &error) });
+                    if kind.is_refusal() {
+                        self.refetch();
+                    }
                     Ok(())
                 }
             },
@@ -721,7 +776,7 @@ impl CommandTask {
                 .map(|_| {
                     answered.insert(id, Instant::now());
                 })
-                .map_err(|error| error.to_string()),
+                .map_err(|error| Failure::of(Action::Delete, &error)),
             Command::React { id, emoji } => self
                 .chat
                 .toggle_reaction(id, &emoji)
@@ -729,7 +784,7 @@ impl CommandTask {
                 .map(|_| {
                     answered.insert(id, Instant::now());
                 })
-                .map_err(|error| error.to_string()),
+                .map_err(|error| Failure::of(Action::React, &error)),
             Command::Pin { id, pinned } => {
                 let result = if pinned { self.chat.pin(id, None).await } else { self.chat.unpin(id).await };
                 if result.is_ok() {
@@ -738,7 +793,7 @@ impl CommandTask {
                     // or unpinning it.
                     self.tell(ConversationEvent::Done(if pinned { tr("Pinned for everyone") } else { tr("Unpinned") }));
                 }
-                result.map(|_| ()).map_err(|error| error.to_string())
+                result.map(|_| ()).map_err(|error| Failure::of(if pinned { Action::Pin } else { Action::Unpin }, &error))
             }
             Command::MarkRead { up_to } => {
                 *changed = false;
@@ -758,7 +813,7 @@ impl CommandTask {
                     }
                     failed => {
                         self.tell(ConversationEvent::MarkUnreadFailed);
-                        Err(failed.err().map_or_else(|| tr("The message is gone from the conversation").to_string(), |error| error.to_string()))
+                        Err(failed.err().map_or_else(|| Failure::from(tr("The message is gone from the conversation").to_string()), |error| Failure::of(Action::MarkUnread, &error)))
                     }
                 }
             }
@@ -769,7 +824,7 @@ impl CommandTask {
                         self.tell(ConversationEvent::Read { marker: to });
                         Ok(())
                     }
-                    Err(error) => Err(error.to_string()),
+                    Err(error) => Err(Failure::of(Action::MarkUnread, &error)),
                 }
             }
             Command::Retry { reference_id } => {
@@ -787,7 +842,7 @@ impl CommandTask {
                     Ok(())
                 }
                 // It left meanwhile: it is the server's now, and edited as a message once it shows.
-                _ => Err(tr("The message was sent already").to_string()),
+                _ => Err(tr("The message was sent already").to_string().into()),
             },
             Command::Preview { id } => {
                 *changed = false;
@@ -808,7 +863,7 @@ impl CommandTask {
     /// something. The outbox is on disk before each send, with the message about to go marked as sending, so a crash
     /// in the middle comes back unconfirmed and is settled by its echo, never sent twice blindly. A file's upload is
     /// started into `uploading`, and runs beside the other commands; nothing after it leaves meanwhile.
-    async fn send_all(&mut self, uploading: &mut Option<Uploading>) -> Result<(), String> {
+    async fn send_all(&mut self, uploading: &mut Option<Uploading>) -> Result<(), Failure> {
         let token = self.chat.token().to_string();
         loop {
             let mut saved = self.chat.timeline().outbox().to_vec();
@@ -818,11 +873,11 @@ impl CommandTask {
                 }
             }
             let _ = self.store.save_outbox(&self.account, &token, &saved);
-            let outcome = self.chat.send_next().await.map_err(|error| error.to_string());
+            let outcome = self.chat.send_next().await.map_err(|error| Failure::of(Action::Send, &error));
             self.save_outbox();
             match outcome? {
                 SendOutcome::Sent { .. } => continue,
-                SendOutcome::Failed { reason, .. } => return Err(reason),
+                SendOutcome::Failed { reason, .. } => return Err(reason.into()),
                 // One upload at a time; the queue does not offer another while one is on its way.
                 SendOutcome::NeedsFile { .. } if uploading.is_some() => return Ok(()),
                 SendOutcome::NeedsFile { reference_id, source } => {
@@ -830,11 +885,13 @@ impl CommandTask {
                     let (file, size) = match crate::session::open_file(self.files.as_ref(), &source).await {
                         Ok(opened) => opened,
                         Err(error) => {
-                            // Translators: why a file was not sent, after "Not sent:". {error} is the system's reason.
-                            self.chat.timeline_mut().set_state(&reference_id, OutgoingState::Failed { reason: fill(tr("the file cannot be read: {error}"), &[("error", &error)]) });
+                            // Translators: why a file was not sent, after "Not sent:".
+                            let why = tr("the file cannot be read on this computer");
+                            self.chat.timeline_mut().set_state(&reference_id, OutgoingState::Failed { reason: why.to_string() });
                             self.save_outbox();
                             self.files.release(&source);
-                            return Err(format!("{source}: {error}"));
+                            eprintln!("vox-nubis: a queued file cannot be read: {error}");
+                            return Err(fill(tr("{failed}: {why}."), &[("failed", &Action::SendFile.failed()), ("why", &why)]).into());
                         }
                     };
                     let upload = match self.chat.begin_upload(&reference_id) {
@@ -843,7 +900,7 @@ impl CommandTask {
                             self.save_outbox();
                             self.files.release(&source);
                             return match outcome {
-                                SendOutcome::Failed { reason, .. } => Err(reason),
+                                SendOutcome::Failed { reason, .. } => Err(reason.into()),
                                 _ => Ok(()),
                             };
                         }
@@ -873,6 +930,8 @@ async fn wait_for_messages(
     alive: Arc<AtomicBool>,
     shared: Arc<Shared>,
 ) {
+    // Whether the last wait failed: the next answer means the connection is back.
+    let mut failing = false;
     while alive.load(Ordering::Relaxed) {
         let (after, read) = *lock(&cursor);
         let Some(after) = after else {
@@ -887,6 +946,9 @@ async fn wait_for_messages(
         };
         match answer {
             Ok(page) => {
+                if std::mem::take(&mut failing) && commands.send(Work::Reachable).is_err() {
+                    break;
+                }
                 let empty = page.messages.is_empty() && page.last_common_read.is_none();
                 // The cursor moves here too, so a busy command task (an upload) does not make this ask again for the
                 // same page.
@@ -906,7 +968,10 @@ async fn wait_for_messages(
                 let _ = commands.send(Work::Gone);
                 break;
             }
-            Err(_) => tokio::time::sleep(Duration::from_secs(3)).await,
+            Err(_) => {
+                failing = true;
+                tokio::time::sleep(Duration::from_secs(3)).await
+            }
         }
     }
 }

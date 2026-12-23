@@ -433,6 +433,11 @@ in a bubble, the system adds Look Up, Translate and Services after our groups.
   timeline holds still while the menu is open, as on Linux.
 - **The Message menu in the menu bar** holds the same items for the focused message (a click on a bubble focuses it;
   the arrow keys move between messages), dimmed where they do not apply.
+- **What the person may do** decides the items, from the core's answer asked as the menu opens
+  (`Conversation.actions(id:)`, `vox_core::allowed`; SPEC.md, "What may be done"): Reply, Add Reaction, Edit, Pin and
+  Delete are left out where the person cannot do them there (a read-only conversation such as Talk updates, the chat
+  permission taken, not a moderator), never shown dimmed for good. As Linux has it (DESIGN.md, "What cannot be done"),
+  only what is for now (the lobby, a call not started) is shown disabled, with why.
 
 ### The composer
 
@@ -987,6 +992,13 @@ or behind a trait the platforms fill:
   process, through the outbox in the App Group's container.
 - **Notification texts from the core** (title, body, the group's sender), so Linux's and the Mac's notifications say
   the same words; they may be there already (`vox_core::notifications`), to check.
+- **What may be done, and failures in words** (built: `vox_core::allowed` and `vox_core::failure`, ARCHITECTURE.md,
+  "What may be done, and failures in words"): the message menu asks `Conversation.actions(id:)`; the problem bar shows
+  the core's sentence (`TimelineEvent.problem`) and goes by itself once a failure of the connection is over
+  (`TimelineEvent.problemOver`); a `BridgeError` from a refusal carries the core's words. Still the Mac's to follow
+  (unbuilt): the composer's place saying why there is none (`Here.silence`, Linux's dim line) rather than a disabled
+  field, the call buttons hidden or disabled as `Here.call` says, and the reaction chips and VoiceOver actions on a
+  row following `actions` too.
 
 ## Open questions
 

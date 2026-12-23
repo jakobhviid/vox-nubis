@@ -56,7 +56,7 @@ pub fn show_at(conversation: &Rc<ConversationView>, thread: Option<(i64, String)
                     threads.replace(Some(known));
                     fill_list(&list, &state, threads.borrow().as_ref());
                 }
-                Err(error) => list.append(&adw::ActionRow::builder().title(glib::markup_escape_text(&error.to_string())).build()),
+                Err(error) => list.append(&adw::ActionRow::builder().title(glib::markup_escape_text(&vox_core::failure::say(vox_core::failure::Action::ShowThread, &error))).build()),
             }
         }
     ));

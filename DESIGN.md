@@ -302,6 +302,42 @@ them (`menus.rs`), never a popover of hand-made buttons:
 - Items that open a dialog end in an ellipsis; accelerators are shown where the action has one.
 - A popover that is a form (the lobby's start time, the emoji chooser) is not a menu and stays a popover.
 
+### What cannot be done
+
+What the person may do follows the core's answer (`vox_core::allowed`; SPEC.md, "What may be done"), with one rule
+for both apps:
+
+- **Hidden** where the person can never do it there and cannot change that: reactions, Reply, Edit and Delete in a
+  read-only conversation such as Talk updates; the composer where the chat permission is taken; the call buttons
+  where the person may never join; Pin and moderation for those who are not moderators. A menu that offers what the
+  server refuses teaches people to distrust the menu; an item greyed out for good is noise.
+- **Disabled, with why**, where it is only for now: the call buttons while the lobby holds the person back, or before
+  anyone has started a call they may join but not start. The tooltip says why.
+- **The composer's place** is a dim line that says why there is no composer ("This conversation is read-only.", "You
+  cannot write in this conversation.", the lobby's words), never an empty space.
+- **Reaction chips** stay where the person may not react: they say who reacted; a click changes nothing, and they do
+  not look pressable.
+- Add's File… and Poll… are hidden (`hidden-when`, `action-disabled`) where the person may not send files or make
+  polls.
+- What the person may do is asked when a menu opens, and the rows, the composer and the call buttons are drawn again
+  when the conversation's update changes it, so nothing stale is offered.
+
+### Errors
+
+Every failure says what failed and what to do, in the person's language, in words the core gives
+(`vox_core::failure`; SPEC.md, "Errors in words"):
+
+- **One or two short sentences:** "{what failed}: {why}." and, where something helps, what to do: "Cannot set the
+  reminder: the server cannot be reached. Try again when the connection is back." Where the reason says it all, it
+  stands alone: "You cannot react in this conversation.", "This message was deleted."
+- **What failed** begins "Cannot …" for something the person asked for ("Cannot change the reaction"), or says
+  what did not happen ("The edit was not saved", "The message was not sent").
+- **Never** a status code, a URL, an exception's or a library's words, "Error:", or "failed"; the technical reason
+  goes to the log. Talk's own words show only where they are a sentence for a person (a password policy).
+- **Where it shows:** a toast on Linux for what the person did; a status page where a panel could not load (its
+  title says what, the core's `briefly` says why); the call window's status line in a call. On the Mac, the problem
+  bar above the composer, which goes by itself once a failure of the connection is over.
+
 ### The conversation details
 
 A panel at the end of the open conversation, as Fractal's room details and Talk's web client's sidebar: an

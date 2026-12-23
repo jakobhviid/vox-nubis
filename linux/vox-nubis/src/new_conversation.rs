@@ -191,7 +191,7 @@ fn start(context: &Rc<Context>, plan: Plan, name: String, button: &gtk::Button) 
             }
             Err(error) => {
                 button.set_sensitive(true);
-                context.toast(&error.to_string());
+                context.toast(&vox_core::failure::say(vox_core::failure::Action::StartConversation, &error));
             }
         }
     ));
@@ -319,7 +319,7 @@ fn open_page(context: &Rc<Context>) -> adw::NavigationPage {
                         Err(error) => {
                             // Translators: the open conversations could not be listed.
                             status.set_title(tr("Cannot List Them"));
-                            status.set_description(Some(&error.to_string()));
+                            status.set_description(Some(&vox_core::failure::briefly(&error)));
                             stack.set_visible_child_name("status");
                         }
                     }
@@ -414,7 +414,7 @@ fn open_row(context: &Rc<Context>, conversation: Conversation) -> adw::ActionRow
                     Ok(conversation) => context.open(conversation),
                     Err(error) => {
                         row.set_sensitive(true);
-                        context.toast(&error.to_string());
+                        context.toast(&vox_core::failure::say(vox_core::failure::Action::OpenConversation, &error));
                     }
                 }
             ));

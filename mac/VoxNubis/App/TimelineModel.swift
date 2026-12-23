@@ -112,6 +112,9 @@ final class TimelineModel {
             table?.pinChanged()
         case .problem(let text):
             problem = text
+        case .problemOver(let text):
+            // The connection is back: the bar goes if it still says that.
+            if problem == text { problem = nil }
         case .done:
             break
         case .read(_, let unreadBelow):
@@ -208,6 +211,10 @@ final class TimelineModel {
     func fillGap(after: Int64, before: Int64) { conversation?.fillGap(after: after, before: before, fromNewer: true) }
     func quickReactions() -> [String] { conversation?.quickReactions() ?? ["👍", "❤️", "😂", "😮", "😢", "🎉"] }
     func messageLink(_ message: Int64) -> String? { conversation?.messageLink(id: message) }
+    /// What the person may do to a message now (the core's `allowed`), asked as its menu opens.
+    func actions(_ message: Int64) -> MessageActions {
+        conversation?.actions(id: message) ?? MessageActions(react: false, reply: false, edit: false, delete: false, pin: false, forward: false)
+    }
 
     /// Goes to a message: its row if shown, else the server loads around it.
     func goTo(_ message: Int64) {
