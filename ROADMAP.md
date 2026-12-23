@@ -615,7 +615,7 @@ late from the server and would push the names down and make the list jump.
 - The Mac's sidebar search field: Apple's guidelines expect one; it may stay as the visible way in and show the same
   results. To be checked against the macOS 27 guidelines, not guessed.
 
-**Finding conversations and people, carefully** (the maintainer asked whether finding a conversation should follow
+**Finding conversations and people, carefully** (proposed, not yet agreed; the maintainer asked whether finding a conversation should follow
 the message-mode pattern, and noted that a person could also show the conversations they are in):
 - It does follow the pattern: the main list fills in as one types, local at once, the server's people below, nothing
   moving under the cursor. Each conversation row shows why it matched where that is not its name (a member's name,
