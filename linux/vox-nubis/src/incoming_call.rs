@@ -152,7 +152,7 @@ pub fn show(window: &Rc<Window>, conversation: &Conversation, parent: &gtk::Wind
     // One is enough: with the dialog showing, the desktop's notification of the same call goes (GNOME shows an
     // urgent one's banner even over the focused app). A missed call is still told by a notification of its own.
     if let Some(app) = window.window.application() {
-        app.withdraw_notification(&format!("call-{token}"));
+        crate::ring_notification::withdraw(&app, &token);
     }
     SHOWN.with(|shown| *shown.borrow_mut() = Some((token, dialog.clone())));
     dialog.present(Some(parent));

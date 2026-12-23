@@ -19,6 +19,7 @@ mod platform;
 mod poll_dialog;
 mod prejoin;
 mod preferences;
+mod ring_notification;
 mod scheduled_dialog;
 mod search;
 mod share_window;

@@ -257,6 +257,7 @@ impl Window {
             #[weak(rename_to = this)]
             this,
             move |_| {
+                crate::ring_notification::withdraw_all();
                 let leave = this.hang_up_for_quit();
                 let leaving: Vec<Arc<vox_call::call::Call>> = this.leaving_calls.borrow_mut().drain(..).collect();
                 // The open conversation's own session (for typing) leaves it as well.
@@ -707,7 +708,7 @@ impl Window {
         let token = conversation.token.clone();
         self.stop_ringing(&token);
         if let Some(app) = self.window.application() {
-            app.withdraw_notification(&format!("call-{token}"));
+            crate::ring_notification::withdraw(&app, &token);
         }
         let sheet = vox_core::call_basics::shows_sheet(entry, crate::call_window::needs_consent(&session, &conversation));
         let start = self.driver.calls(|controls| controls.start(&token, sheet));
@@ -779,7 +780,7 @@ impl Window {
     pub fn dismiss_call(&self, token: &str) {
         self.stop_ringing(token);
         if let Some(app) = self.window.application() {
-            app.withdraw_notification(&format!("call-{token}"));
+            crate::ring_notification::withdraw(&app, token);
         }
     }
 
@@ -1653,7 +1654,7 @@ impl Window {
             AccountEvent::Ring { conversation, audible } => self.ring(&conversation, audible),
             AccountEvent::CallOver { token } => {
                 if let Some(app) = self.window.application() {
-                    app.withdraw_notification(&format!("call-{token}"));
+                    crate::ring_notification::withdraw(&app, &token);
                 }
             }
             // It ended while it rang, or the server says it was missed.
@@ -1823,16 +1824,18 @@ impl Window {
     /// (`incoming_call`).
     fn ring(self: &Rc<Self>, conversation: &Conversation, audible: bool) {
         let Some(app) = self.window.application() else { return };
-        let id = format!("call-{}", conversation.token);
         let announcement = vox_core::calls::announce(conversation);
-        let notification = gio::Notification::new(&announcement.notification_title());
-        if let Some(body) = announcement.notification_body() {
-            notification.set_body(Some(&body));
+        let title = announcement.notification_title();
+        let body = announcement.notification_body();
+        let notification = gio::Notification::new(&title);
+        if let Some(body) = &body {
+            notification.set_body(Some(body));
         }
         notification.set_priority(gio::NotificationPriority::Urgent);
         // The conversation's picture, where the list has fetched it.
         let key = format!("{}:{}", conversation.token, conversation.avatar_version);
-        if let Some(texture) = self.state.borrow().avatars.get(&key) {
+        let picture = self.state.borrow().avatars.get(&key).cloned();
+        if let Some(texture) = &picture {
             notification.set_icon(&util::notification_icon(texture, &key));
         }
         // Not now first and the answer last, as the dialog and a phone have them; with video between, as GNOME
@@ -1842,7 +1845,15 @@ impl Window {
         notification.add_button_with_target_value(with_video, "app.join-call-video", Some(&conversation.token.to_variant()));
         notification.add_button_with_target_value(answer, "app.join-call", Some(&conversation.token.to_variant()));
         notification.set_default_action_and_target_value("app.open-conversation", Some(&conversation.token.to_variant()));
-        app.send_notification(Some(&id), &notification);
+        // In a sandbox on KDE Plasma, straight to Plasma's server, where it stays as long as it rings.
+        let ringing = crate::ring_notification::Ringing {
+            token: &conversation.token,
+            title: &title,
+            body: body.as_deref(),
+            picture: picture.as_ref(),
+            buttons: [(decline, crate::ring_notification::Action::Decline), (with_video, crate::ring_notification::Action::AnswerWithVideo), (answer, crate::ring_notification::Action::Answer)],
+        };
+        crate::ring_notification::send(&app, &ringing, &notification);
         crate::sounds::ring(&conversation.token, audible);
         // The top bar icon shows the ring while it lasts (it shows it from the refresh that started it).
         let weak = Rc::downgrade(self);
@@ -2774,7 +2785,7 @@ pub fn load_css() {
 /// A call that rang here and was answered by no one: its notification becomes a missed call, saying who called and
 /// when it rang ("Missed call from Bob", "At 14:05").
 fn missed_call(app: &gtk::Application, token: &str, missed: &vox_core::ringing::Missed) {
-    app.withdraw_notification(&format!("call-{token}"));
+    crate::ring_notification::withdraw(app, token);
     let notification = gio::Notification::new(&missed.announcement.missed_title());
     notification.set_body(Some(&missed.announcement.missed_body(&util::clock(missed.rang_at))));
     notification.set_default_action_and_target_value("app.open-conversation", Some(&token.to_variant()));

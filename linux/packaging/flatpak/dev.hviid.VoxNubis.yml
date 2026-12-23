@@ -28,6 +28,10 @@ finish-args:
   - --device=dri
   - --socket=pulseaudio
   - --talk-name=org.kde.StatusNotifierWatcher
+  # A ringing call's notification on KDE Plasma, sent to Plasma's server as critical: Plasma's notification portal
+  # shows an urgent one as a normal popup that hides after a few seconds while the call rings on. Every other
+  # notification, and every notification on GNOME, goes through the portal.
+  - --talk-name=org.freedesktop.Notifications
 build-options:
   append-path: /usr/lib/sdk/rust-stable/bin
 modules:
