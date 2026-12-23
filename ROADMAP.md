@@ -596,6 +596,11 @@ The tarball needs glibc 2.43 and GNOME 49's libraries (Fedora 44, Ubuntu 26.04, 
 are served by the Flatpak alone: no build against an older base, and no rpm or deb packages.
 
 Still open:
+- **The website, a priority before the public release** (the maintainer, 2026-12-23): Vox Nubis's page at
+  `jakob.hviid.phd/vox-nubis/`, on the pattern of Verso's (`site/` in Verso's repository: `build.py`, `index.html`,
+  `style.css`, the screenshots, `llms.txt`, the social preview; Verso's DESIGN.md, "The website"), served from this
+  repository's GitHub Pages and rebuilt by `ci/release.sh publish`, and its place on `jakob.hviid.phd` (the
+  `jakobhviid.github.io` repository) beside Verso and Immich Mount.
 - **The first stable release:** what it waits for (the betas used for a while, the checks below), then
   `ci/release.sh stable`, which takes the stable cask out of `disable!`.
 - **Each beta in the GNOME VM before its tag** (`ci/release.sh internal --vm`, which unpacks it in tester's
