@@ -445,9 +445,35 @@ Open on Intel's hybrid chips:
 
 ## M5. Audio processing
 
-Built: Google's audio processing module (AEC3, noise suppression, gain control) behind the `apm` feature, beside
-RNNoise. Still open: measure both on recorded speech and noise (a fixture set with a known clean voice), choose the
-default per platform, and check echo cancellation with a real speaker and microphone.
+Built (ARCHITECTURE.md, "Audio"): Google's audio processing module (AEC3, noise suppression, gain control) behind
+the `apm` feature, beside RNNoise; the measurement (`shared/vox-call/tests/audio_measure`): three public-domain
+voices and four recorded noises at four SNRs, and a simulated echo path, scored against the clean voice; and the
+default it chose: the module's echo canceller, then RNNoise, where `apm` is built in, and RNNoise alone where it is
+not. On the Mac, macOS's voice processing (M3, step 12).
+
+Still open:
+- **Echo cancellation in the releases:** neither the tarball nor the Flatpak builds `apm`, so a release has RNNoise
+  and no echo cancellation, and on a laptop's speakers the others hear themselves come back. The Flatpak's runtime
+  has the library, so its build needs only the feature (`--features vox-call/apm`). The tarball would need
+  `webrtc-audio-processing` 2 on the system (a new dependency: Fedora's Atomic desktops, for one, do not have it) or
+  `apm-bundled`, which builds the module from source (meson and ninja in the release's build). The maintainer's
+  choice, then the packaging's (`linux/packaging/`).
+- **A real room:** the echo canceller was measured on a simulated echo path only. A check with real speakers and a
+  real microphone (a laptop's own, loud, with someone speaking over the far end) is left for the maintainer: the lab
+  has neither.
+- **Through PipeWire:** the far end reaches the canceller when the call hands a frame to the speakers, and the delay
+  from there to the microphone is GStreamer's and PipeWire's buffers. The canceller found its delay at 40 and 150 ms
+  in the simulation; a PipeWire loopback (a virtual speaker feeding a virtual microphone, with a delay and a filter)
+  in the GNOME VM would check the app's own timing.
+- **Double talk:** speaking over a loud echo, the canceller lowers the person's voice by about 8 dB, and by about
+  5 dB with headphones, where there is nothing to cancel. Worth trying: AEC3's own configuration
+  (`webrtc-audio-processing`'s `experimental-aec3-config`), or the canceller off while the output is headphones.
+- **Reverberant rooms:** a room with a 0.6 s reverberation keeps more of its echo (15 dB less, against 37 dB in an
+  office), as AEC3's filter is shorter than the room's tail.
+- **Gain control** is off, as it raises what is left of the echo and the noise, so a quiet microphone stays quiet.
+  A preference for it (the module's adaptive gain, -40 dBFS to -21 dBFS in the measurement) could come later.
+- **More recordings:** three voices, all English read aloud in quiet rooms, and four noises. Other languages,
+  children's voices, music and a noisier microphone would make the choice firmer.
 
 ## First release
 

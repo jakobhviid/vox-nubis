@@ -67,6 +67,18 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 ```
 
+## Measure the audio processing
+
+The recordings are fetched once, each checked against its checksum, into `shared/vox-call/tests/fixtures/cache/`
+(not in git); then the measurement prints its tables (ARCHITECTURE.md, "Audio"), in about a minute:
+
+```sh
+shared/vox-call/tests/fixtures/fetch.sh
+cargo test -p vox-call --release --features apm --test audio_measure -- --ignored --nocapture --test-threads=1
+```
+
+Without `--features apm` only RNNoise and no processing are measured.
+
 ## The version
 
 `ci/version.sh` prints the version the tree would have, from the tags; until the first tag it stops and says there

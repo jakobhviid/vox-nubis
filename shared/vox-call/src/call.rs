@@ -92,7 +92,7 @@ impl Default for CallOptions {
             video: false,
             nick: String::new(),
             silent: false,
-            processing: Processing::RnNoise,
+            processing: Processing::default(),
             relay_only: false,
             ice_servers: None,
             signaling_url: None,

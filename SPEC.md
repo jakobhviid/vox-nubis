@@ -278,7 +278,8 @@ DESIGN.md, "The GNOME interface", has the look; this is the behaviour.
   the account's data on this computer); notifications on or off; Unarchive on New Messages and what the Archived
   badge counts ("Archived conversations"); Run in Background (on by default: closing the
   window hides it, and notifications and calls keep coming until Quit; "Running in the background"); Noise Suppression, on by default, and
-  which suppressor while it is on (RNNoise, or WebRTC's with echo cancellation); turned off, the microphone is sent
+  which suppressor while it is on (RNNoise, or RNNoise after WebRTC's echo cancellation, offered and the default
+  where Google's audio processing module is built in); turned off, the microphone is sent
   as the system gives it (with the system's own processing, where it has any); the microphone, speakers and camera, by name, or the system's default
   (a device that is gone falls back to the default); read status and typing privacy, where the server has
   `chat-read-status` and `typing-privacy`, each changing Talk's user setting (`read_status_privacy`,
@@ -704,9 +705,10 @@ come (ROADMAP.md, M4).
 - **Muted,** silence is still sent, so the stream keeps its timing.
 - **Typing** goes to every session in the conversation, not only the call; the app sends it only where the person's
   typing privacy is public (`config => chat => typing-privacy` is 0).
-- **Audio:** 48 kHz mono Opus, 20 ms packets, with in-band error correction. Noise suppression is RNNoise unless the
-  person chose Google's audio processing module, or turned it off (the platform's own processing, or none). Speaking is read from the level of what is sent:
-  on after 100 ms at or above -45 dBFS, off after a second below -55 dBFS, and off at once when muted. While muted
+- **Audio:** 48 kHz mono Opus, 20 ms packets, with in-band error correction. Noise suppression is RNNoise, after the
+  echo cancellation of Google's audio processing module where it is built in, unless the person turned it off (the
+  platform's own processing, or none). On the Mac, macOS's voice processing does both, below the app. Speaking is
+  read from the level of what is sent: on after 100 ms at or above -45 dBFS, off after a second below -55 dBFS, and off at once when muted. While muted
   the microphone's level is still read, never sent, and speech by the same measure is reported to the app (for "You
   are muted").
 - **Video:** AV1, VP9 or H.264 where both sides have it and this machine encodes it on the GPU, else VP8 (libvpx),

@@ -606,17 +606,79 @@ participant's playback stream for the app to pull, mixed, every 10 ms. Only nego
 
 48 kHz, mono, 10 ms frames, the native rate and frame of Opus and of both noise suppressors.
 
-**Processing is a choice** (`vox_call::audio::Processing`):
-- **RNNoise** (the default): noise suppression in pure Rust (`nnnoiseless`). On recorded room noise it is good; on synthetic white noise it is uneven (about 11 dB less at
-  -55 dBFS, little at -25 dBFS), so its quality is to be measured on recorded noise (ROADMAP.md).
-- **Google's audio processing module** (feature `apm`): AEC3 echo cancellation, noise suppression, the high-pass
-  filter and the second gain controller, the parts of libwebrtc a call needs, without the rest of it. Linked from the
-  system on Linux (Fedora's and Debian's `webrtc-audio-processing` 2, which PipeWire uses), built from source with
-  `apm-bundled` (the Mac). This is the "parts of libwebrtc" path the maintainer chose for later, taken through the
-  module packaged on its own rather than LiveKit's whole `libwebrtc`: much smaller, and enough (*verified*: it builds
-  against Fedora 44's library and cuts noise).
-- **The platform's own:** macOS's voice processing and PipeWire's echo-cancel module do the same below the app;
-  then the pipeline passes frames through.
+**Processing is a choice** (`vox_call::audio::Processing`, Preferences' Noise Suppression), and its default was
+measured (below):
+- **Echo cancellation, then RNNoise** (`webrtc`; the default where the `apm` feature is built in): the AEC3 echo
+  canceller and high-pass filter of Google's audio processing module, then RNNoise.
+- **RNNoise** (`rnnoise`; the default without `apm`, which is how the releases are built today): noise suppression
+  in pure Rust (`nnnoiseless`), no echo cancellation.
+- **The platform's own** (`off`): the pipeline passes frames through, and PipeWire's echo-cancel module, where the
+  person set it up, does the work below the app. **On the Mac this is the default:** macOS's voice processing
+  (AVAudioEngine's voice processing I/O) cancels echo and suppresses noise below the app ("Native first on the Mac"),
+  so the Mac app passes `Platform` and builds nothing of this for itself.
+
+Google's audio processing module (feature `apm`) is the parts of libwebrtc a call needs, without the rest of it:
+AEC3, noise suppression, the high-pass filter and the second gain controller (`ApmSettings` picks which run). It is
+linked from the system on Linux (Fedora's and Debian's `webrtc-audio-processing` 2, which PipeWire's echo-cancel
+module uses), or built from source with `apm-bundled`. This is the "parts of libwebrtc" path the maintainer chose
+for later, taken through the module packaged on its own rather than LiveKit's whole `libwebrtc`: much smaller, and
+enough. Where the module is not built in, `webrtc` gives RNNoise alone and Preferences does not offer it.
+
+**How the default was chosen** (`shared/vox-call/tests/audio_measure`, WORKFLOWS.md, "Measure the audio
+processing"): three voices read for LibriVox (median pitch 210, 181 and 119 Hz) and four recorded noises (a fan,
+typing, a café, a street), all public domain or CC0 (`tests/fixtures/sources.tsv`), the voice at -26 dBFS and the
+noise mixed at 0, 5, 10 and 20 dB SNR after two seconds of noise alone. Each chain's output is scored against the
+clean voice: STOI (intelligibility, 0 to 1), the log-spectral distance (how much the voice's spectrum changed) and
+how much quieter the pauses became relative to the speech. All are written in Rust from their papers; PESQ and
+POLQA are licensed by the ITU and their patent holders, so they are not used. Means over the twelve pairs, on an
+Intel Core Ultra 5 235:
+
+| Chain | STOI, 0 / 5 / 10 / 20 dB SNR / clean | Pauses, at 5 dB | Spectral distance, 5 dB / clean | CPU per 10 ms frame | Delay |
+|---|---|---:|---:|---:|---:|
+| None | 0.747 / 0.825 / 0.888 / 0.965 / 1.000 | 0 dB | 18.4 / 0.0 dB | 0 | 0 |
+| RNNoise | 0.777 / 0.853 / 0.907 / 0.967 / 0.998 | 23.2 dB | 13.5 / 1.3 dB | 31 µs | 10 ms |
+| Module NS low | 0.751 / 0.827 / 0.889 / 0.963 / 0.994 | 4.7 dB | 16.8 / 4.2 dB | 14 µs | 11 ms |
+| Module NS moderate | 0.746 / 0.822 / 0.882 / 0.958 / 0.984 | 7.7 dB | 15.3 / 5.6 dB | 14 µs | 11 ms |
+| Module NS high | 0.730 / 0.808 / 0.871 / 0.952 / 0.974 | 9.7 dB | 14.7 / 6.8 dB | 14 µs | 11 ms |
+| Module NS very high | 0.719 / 0.798 / 0.863 / 0.948 / 0.968 | 10.9 dB | 14.7 / 7.5 dB | 14 µs | 11 ms |
+| Module NS moderate, then RNNoise | 0.766 / 0.838 / 0.893 / 0.958 / 0.983 | 26.1 dB | 13.7 / 6.1 dB | 45 µs | 21 ms |
+| **Module AEC, then RNNoise** | 0.780 / 0.852 / 0.906 / 0.966 / 0.994 | 22.3 dB | 13.7 / 3.8 dB | 40 µs | 15 ms |
+
+The module's rows run its echo canceller too, as in a call; alone, with nothing to cancel, it changes little (STOI
+as none's, 8 µs). Echo cancellation was measured over a simulated echo: the far end's voice played into a room (a
+direct path and a decaying tail, RT60 0.25 s, or 0.6 s for a reverberant room) and into the microphone 40 or 150 ms
+after it reached the processor, alone for ten seconds, then with the person speaking over it. ERLE is how much the
+echo dropped once converged (3 to 10 s); with the person speaking over a loud echo, STOI and the level of their voice
+in what is sent:
+
+| Echo path | ERLE: module AEC / AEC, then RNNoise | Speaking over it, STOI: none / AEC, then RNNoise | Their voice |
+|---|---:|---:|---:|
+| Loud (-30 dBFS at the microphone), 40 ms | 37 / 47 dB | 0.83 / 0.68 | -8 dB |
+| Moderate (-40 dBFS), 40 ms | 28 / 62 dB | 0.94 / 0.78 | -7 dB |
+| Loud, 150 ms | 36 / 44 dB | 0.84 / 0.65 | -9 dB |
+| Loud, reverberant room | 15 / 15 dB | 0.82 / 0.61 | -9 dB |
+| Loud, distorting speakers | 38 / 61 dB | 0.81 / 0.64 | -9 dB |
+| Headphones (no echo) | - | 1.00 / 0.98 | -5 dB |
+
+RNNoise alone takes none of an echo out (it is speech), nor does any chain without the echo canceller. What follows:
+- **RNNoise suppresses noise best,** on every noise and SNR: the pauses 22 dB quieter and the voice more
+  intelligible than with no processing (STOI +0.03 at 0 dB). The module's noise suppression takes 5 to 11 dB, and at
+  its high and very high levels the voice is less intelligible than with none. So the module's noise suppression is
+  not used.
+- **The module's echo canceller is worth its cost.** It takes a loud echo down 37 dB, 27 dB within its first two
+  seconds, and RNNoise after it takes the rest further (47 dB). Its price is in double talk: speaking over a loud
+  echo, the person is about 8 dB quieter and less intelligible (its suppressor's half-duplex behaviour), and with
+  headphones, where there is nothing to cancel, about 5 dB quieter. An echo heard by everyone else is the worse
+  fault, so where the module is built in, echo cancellation is on by default.
+- **No gain control.** The second gain controller's adaptive gain brings a quiet microphone (-40 dBFS) to -21 dBFS,
+  but it also raises what is left of the echo (ERLE 55 to 40 dB with the module's noise suppression) and of the
+  noise. Its limiter alone runs.
+- **CPU is no reason to choose:** the default chain takes 40 µs per 10 ms frame, 0.4 % of one core.
+- **SI-SDR** (scale-invariant signal-to-distortion ratio) was measured too and left out of the choice: the module's
+  band splitting and high-pass filter change the voice's waveform without changing how it sounds, so even a clean
+  voice through it scores 9 dB, and the measure cannot compare it with RNNoise.
+- **Not chosen: the module's noise suppression before RNNoise:** 4 dB quieter pauses, but a voice changed more (a
+  spectral distance of 6.1 dB rather than 3.8 on a clean voice) and less intelligible at high SNR.
 
 Echo cancellation needs the far end: every frame the speakers play goes to the processor (`Call::pull_speaker`
 does it).
@@ -1262,8 +1324,9 @@ release").
 - **The runtime is GNOME's** (`org.gnome.Platform` 51) with the `rust-stable` SDK extension: it has GTK 4.24,
   libadwaita 1.10, GStreamer with its PipeWire, PulseAudio, VP8 and VA-API plugins, libvpx 1.17 (which `libvpx-native-sys` has
   bindings for), libopus and webrtc-audio-processing 2, so no library is built as a module of the Flatpak's own.
-- **The `apm` feature is off,** as in the default build: RNNoise is the default noise suppression, and the Flatpak
-  is the default build. The runtime has the library `apm` links, so turning it on later needs no module.
+- **The `apm` feature is off,** as in the default build: RNNoise is the default noise suppression, without echo
+  cancellation ("Audio"), and the Flatpak is the default build. The runtime has the library `apm` links, so turning
+  it on needs no module (ROADMAP.md, M5).
 - **Built offline:** `source-archive.sh` makes the source archive from what git holds at HEAD with every crate
   vendored (`cargo vendor`) and a `.cargo/config.toml` that points cargo at them, and the build runs `cargo build
   --offline --locked` without the network. `build.sh` does it in a Fedora container with flatpak-builder, for a host
@@ -1503,6 +1566,7 @@ adapted: `ci/release.sh`, whose procedure is the `release` skill.
 | Unit | Address parsing, the API's models against what Nextcloud sends, the core's state machines, the certificate verifier (with certificates made by `rcgen`, and TLS servers in the test: `-p talk-api --test certificates`) | `cargo test` |
 | Contract | `talk-api` and `vox-core`'s session against a real Nextcloud with Talk, run on demand and before milestones (`cargo test -p talk-api --test contract` and `-p vox-core --test session_contract`, with `--ignored` and the lab's `.env.local`; the `lab-nextcloud-server` skill); Client Push likewise (`-p talk-api --test push_contract`, `-p vox-core --test updates_contract`); what a join does to the account's other devices (`-p talk-api --test join_contract`); the account's driver (`-p vox-core --test driver_contract`); a self-signed certificate in front of it, through a TLS proxy the test runs (`-p vox-core --test certificates_contract`) | Erebus `lab/nextcloud-server` |
 | Calls | Two Vox Nubis clients in one call through the lab's Talk, audio and video both ways, typing and reactions (`cargo test -p vox-call --test call_contract -- --ignored`); Vox Nubis with Talk's own web client in a browser, over the internal signaling and the HPB, and through TURN alone (`lab/nextcloud-server/call-interop.sh [--hpb] [--relay] [--video]`) | Erebus |
+| Audio processing | Each noise suppressor and the echo canceller over recorded speech and noise and a simulated echo, scored against the clean voice ("Audio"; `cargo test -p vox-call --release --features apm --test audio_measure -- --ignored`, after `tests/fixtures/fetch.sh`) | Any machine |
 | Desktop | The window, notifications, the keyring, PipeWire audio in a real session, screenshots | `lab/gnome-vm` |
 | The Mac | The bridge's tests (`cargo test -p vox-bridge`, on Linux too); the app built and its offline checks (`mac/check.py`); the app run on the macOS test VM (the `mac-dev` and `mac-test-vm` skills) | CI's `macos` job, the maintainer's Mac, the test VM |
 

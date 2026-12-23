@@ -18,7 +18,12 @@ const SOUND_CHOICES: [(vox_core::sounds::SoundChoice, &str); 3] = [
     (vox_core::sounds::SoundChoice::Never, "Never"),
 ];
 /// The noise suppressors, while noise suppression is on; off is `off` (`vox_linux::store::Settings`).
-const NOISE_CHOICES: [(&str, &str); 2] = [("rnnoise", "RNNoise"), ("webrtc", "WebRTC (with echo cancellation)")];
+/// The noise suppressors: RNNoise, and with Google's audio processing module built in, its echo cancellation before
+/// RNNoise.
+fn noise_choices() -> &'static [(&'static str, &'static str)] {
+    const CHOICES: [(&str, &str); 2] = [("rnnoise", "RNNoise"), ("webrtc", "RNNoise and Echo Cancellation")];
+    if vox_call::audio::APM_BUILT_IN { &CHOICES } else { &CHOICES[..1] }
+}
 
 thread_local! {
     /// The Preferences window while it is open, and where its toasts show.
@@ -388,10 +393,11 @@ fn calls_page(window: &Rc<Window>) -> adw::PreferencesPage {
     let microphone = adw::PreferencesGroup::new();
     let suppressing = settings.noise_suppression_on();
     let noise = adw::SwitchRow::builder().title("Noise Suppression").subtitle("Cleans the microphone before it is sent").active(suppressing).build();
-    let labels: Vec<&str> = NOISE_CHOICES.iter().map(|(_, label)| *label).collect();
-    let suppressor = adw::ComboRow::builder().title("Noise Suppressor").model(&gtk::StringList::new(&labels)).sensitive(suppressing).build();
-    suppressor.set_selected(NOISE_CHOICES.iter().position(|(key, _)| *key == settings.noise_suppression).unwrap_or(0) as u32);
-    let chosen = |row: &adw::ComboRow| NOISE_CHOICES.get(row.selected() as usize).map(|(key, _)| key.to_string()).unwrap_or_else(|| "rnnoise".into());
+    let labels: Vec<&str> = noise_choices().iter().map(|(_, label)| *label).collect();
+    // With one suppressor there is nothing to choose, and the row is hidden.
+    let suppressor = adw::ComboRow::builder().title("Noise Suppressor").model(&gtk::StringList::new(&labels)).sensitive(suppressing).visible(labels.len() > 1).build();
+    suppressor.set_selected(noise_choices().iter().position(|(key, _)| *key == settings.noise_suppression).unwrap_or(0) as u32);
+    let chosen = |row: &adw::ComboRow| noise_choices().get(row.selected() as usize).map(|(key, _)| key.to_string()).unwrap_or_else(|| "rnnoise".into());
     noise.connect_active_notify(glib::clone!(
         #[weak]
         window,

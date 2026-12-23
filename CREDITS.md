@@ -69,3 +69,19 @@ These are read to learn how Talk's API and signaling behave. Their licenses diff
   GPL-2.0-or-later), bundled in the Flatpak with its credits, unchanged: the message sound and the ring.
 - The other Rust crates we depend on are listed with their licenses in `Cargo.lock`'s dependency tree; a generated
   list comes with the first release.
+
+## The audio measurement's recordings
+
+The audio measurement (`shared/vox-call/tests/audio_measure`) fetches its recordings rather than keeping them in
+git; `shared/vox-call/tests/fixtures/sources.tsv` lists each with its address and checksum.
+- **Voices:** three readings from LibriVox's
+  [Children's Short Works, Vol. 027](https://archive.org/details/childrensshortworks027_1902_librivox), read by
+  LibriVox's volunteers into the public domain (Public Domain Mark 1.0).
+- **Noises,** from Wikimedia Commons: [Table ventilator](https://commons.wikimedia.org/wiki/File:Table_ventilator.ogg)
+  and [Typing fast](https://commons.wikimedia.org/wiki/File:Typing_fast.ogg) by stephan (public domain, from
+  pdsounds.org), [Cafe ambiance](https://commons.wikimedia.org/wiki/File:Cafe_ambiance.ogg) by Marble Toast (CC0 1.0),
+  and [Karlova 0001](https://commons.wikimedia.org/wiki/File:Karlova_0001.ogg) by Juan de Vojníkov (public domain).
+- **The measures** are written from their papers: STOI (Taal, Hendriks, Heusdens and Jensen, IEEE TASLP, 2011) and
+  SI-SDR (Le Roux, Wisdom, Erdogan and Hershey, ICASSP 2019). The recordings are decoded with
+  [lewton](https://github.com/RustAudio/lewton) (MIT OR Apache-2.0), and the measures' FFTs are
+  [RustFFT](https://github.com/ejmahler/RustFFT)'s (MIT OR Apache-2.0), both only in the test.

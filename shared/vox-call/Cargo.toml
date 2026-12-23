@@ -37,6 +37,9 @@ apm-bundled = ["apm", "webrtc-audio-processing/bundled"]
 
 [dev-dependencies]
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "time"] }
+# The audio measurement (tests/audio_measure): its recordings are Ogg Vorbis, and its metrics take FFTs.
+lewton = "0.10"
+rustfft = "6"
 
 [[example]]
 name = "peer"

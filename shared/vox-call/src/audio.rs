@@ -4,9 +4,10 @@
 //! Everything runs at 48 kHz, mono, in 10 ms frames of 480 samples (`f32`, -1.0 to 1.0): Opus's native rate, and the
 //! frame size of both noise suppressors. Opus packets carry 20 ms, two frames.
 //!
-//! **Capture:** echo cancellation (when a canceller is set: the platform's own, or Google's audio processing module
-//! with the `apm` feature), then noise suppression (RNNoise in pure Rust, `nnnoiseless`, or the module's), then the
-//! encoder. The level of what is sent says when the person is speaking ([`SpeakingDetector`]).
+//! **Capture:** echo cancellation (Google's audio processing module with the `apm` feature, or the platform's own),
+//! then noise suppression (RNNoise in pure Rust, `nnnoiseless`), then the encoder. The level of what is sent says when
+//! the person is speaking ([`SpeakingDetector`]). Which chain is the default, and why, is measured
+//! (`tests/audio_measure`; ARCHITECTURE.md, "Audio").
 //!
 //! **Playback:** each remote participant's Opus packets decoded on their own, a lost packet concealed by the
 //! decoder; the decoded frames go to the canceller as the far end, then to the speakers.
@@ -45,6 +46,23 @@ pub trait CaptureProcessor: Send {
     /// The far end: a frame that went to the speakers, for echo cancellation.
     fn process_render(&mut self, _frame: &[f32]) {}
     fn name(&self) -> &'static str;
+}
+
+/// Processors run one after another, each given the far end.
+pub struct Chain(pub Vec<Box<dyn CaptureProcessor>>);
+
+impl CaptureProcessor for Chain {
+    fn process_capture(&mut self, frame: &mut [f32]) {
+        self.0.iter_mut().for_each(|processor| processor.process_capture(frame));
+    }
+
+    fn process_render(&mut self, frame: &[f32]) {
+        self.0.iter_mut().for_each(|processor| processor.process_render(frame));
+    }
+
+    fn name(&self) -> &'static str {
+        "chain"
+    }
 }
 
 /// No processing: the platform cleans the microphone itself (macOS's voice processing, PipeWire's echo-cancel).
@@ -95,6 +113,36 @@ impl CaptureProcessor for RnNoise {
     }
 }
 
+/// How hard the module's noise suppression works: more takes more noise and more of the voice with it.
+#[cfg(feature = "apm")]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ApmNoiseLevel {
+    Low,
+    Moderate,
+    High,
+    VeryHigh,
+}
+
+/// What the module runs. The high-pass filter always runs (echo cancellation needs it). The default is echo
+/// cancellation alone: RNNoise suppresses noise better than the module does, and its gain controller raises what is
+/// left of the echo (ARCHITECTURE.md, "Audio").
+#[cfg(feature = "apm")]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ApmSettings {
+    /// AEC3, fed the far end through [`CaptureProcessor::process_render`].
+    pub echo_cancellation: bool,
+    pub noise_suppression: Option<ApmNoiseLevel>,
+    /// The second gain controller's adaptive digital gain, towards a steady speech level. Off, only its limiter runs.
+    pub gain_control: bool,
+}
+
+#[cfg(feature = "apm")]
+impl Default for ApmSettings {
+    fn default() -> Self {
+        Self { echo_cancellation: true, noise_suppression: None, gain_control: false }
+    }
+}
+
 /// Google's audio processing module: AEC3 echo cancellation, noise suppression and the second gain controller
 /// (feature `apm`).
 #[cfg(feature = "apm")]
@@ -105,13 +153,26 @@ pub struct WebRtcProcessing {
 #[cfg(feature = "apm")]
 impl WebRtcProcessing {
     pub fn new() -> Result<Self, AudioError> {
-        use webrtc_audio_processing::config::{Config, EchoCanceller, GainController, GainController2, HighPassFilter, NoiseSuppression, NoiseSuppressionLevel};
+        Self::with_settings(ApmSettings::default())
+    }
+
+    pub fn with_settings(settings: ApmSettings) -> Result<Self, AudioError> {
+        use webrtc_audio_processing::config::{AdaptiveDigital, Config, EchoCanceller, GainController, GainController2, HighPassFilter, NoiseSuppression, NoiseSuppressionLevel};
         let processor = webrtc_audio_processing::Processor::new(SAMPLE_RATE).map_err(|error| AudioError::Processing(format!("{error:?}")))?;
+        let level = |level: ApmNoiseLevel| match level {
+            ApmNoiseLevel::Low => NoiseSuppressionLevel::Low,
+            ApmNoiseLevel::Moderate => NoiseSuppressionLevel::Moderate,
+            ApmNoiseLevel::High => NoiseSuppressionLevel::High,
+            ApmNoiseLevel::VeryHigh => NoiseSuppressionLevel::VeryHigh,
+        };
         processor.set_config(Config {
-            echo_canceller: Some(EchoCanceller::default()),
-            noise_suppression: Some(NoiseSuppression { level: NoiseSuppressionLevel::High, ..Default::default() }),
+            echo_canceller: settings.echo_cancellation.then(EchoCanceller::default),
+            noise_suppression: settings.noise_suppression.map(|chosen| NoiseSuppression { level: level(chosen), ..Default::default() }),
             high_pass_filter: Some(HighPassFilter::default()),
-            gain_controller: Some(GainController::GainController2(GainController2::default())),
+            gain_controller: Some(GainController::GainController2(GainController2 {
+                adaptive_digital: settings.gain_control.then(AdaptiveDigital::default),
+                ..Default::default()
+            })),
             ..Default::default()
         });
         Ok(Self { processor })
@@ -125,14 +186,16 @@ impl CaptureProcessor for WebRtcProcessing {
     }
 
     fn process_render(&mut self, frame: &[f32]) {
-        let mut copy = frame.to_vec();
-        let _ = self.processor.process_render_frame([&mut copy[..]]);
+        let _ = self.processor.analyze_render_frame([frame]);
     }
 
     fn name(&self) -> &'static str {
         "webrtc-apm"
     }
 }
+
+/// Whether Google's audio processing module is built in (the `apm` feature).
+pub const APM_BUILT_IN: bool = cfg!(feature = "apm");
 
 /// Which processing to use, as the person chose it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -141,11 +204,19 @@ pub enum Processing {
     Platform,
     /// RNNoise noise suppression.
     RnNoise,
-    /// Google's audio processing module: echo cancellation, noise suppression, gain (feature `apm`).
+    /// The module's echo cancellation, then RNNoise (feature `apm`).
     WebRtc,
 }
 
-/// A processor for the choice; the module falls back to RNNoise when it is not built in or fails to start.
+/// Echo cancellation with RNNoise where the module is built in, RNNoise alone where it is not. The Mac passes
+/// [`Processing::Platform`]: macOS's voice processing does both below the app.
+impl Default for Processing {
+    fn default() -> Self {
+        if APM_BUILT_IN { Self::WebRtc } else { Self::RnNoise }
+    }
+}
+
+/// A processor for the choice; echo cancellation is left out when the module is not built in or fails to start.
 pub fn processor_for(processing: Processing) -> Box<dyn CaptureProcessor> {
     match processing {
         Processing::Platform => Box::new(Passthrough),
@@ -153,7 +224,7 @@ pub fn processor_for(processing: Processing) -> Box<dyn CaptureProcessor> {
         Processing::WebRtc => {
             #[cfg(feature = "apm")]
             if let Ok(module) = WebRtcProcessing::new() {
-                return Box::new(module);
+                return Box::new(Chain(vec![Box::new(module), Box::new(RnNoise::default())]));
             }
             Box::new(RnNoise::default())
         }
@@ -497,7 +568,7 @@ mod tests {
     #[test]
     fn rnnoise_quietens_room_noise() {
         // Room noise, about -55 dBFS. RNNoise is trained on recorded noise, and synthetic white noise at other
-        // levels is a poor measure of it (ROADMAP.md: recorded fixtures).
+        // levels is a poor measure of it (tests/audio_measure measures it on recorded noise).
         let (before, after) = suppression(&mut RnNoise::default(), 0.003);
         assert!(after < before - 6.0, "room noise loses at least 6 dB: {before} -> {after}");
     }
@@ -505,9 +576,37 @@ mod tests {
     #[cfg(feature = "apm")]
     #[test]
     fn the_webrtc_module_quietens_noise() {
-        let mut module = WebRtcProcessing::new().unwrap();
+        let mut module = WebRtcProcessing::with_settings(ApmSettings { noise_suppression: Some(ApmNoiseLevel::High), ..Default::default() }).unwrap();
         let (before, after) = suppression(&mut module, 0.01);
         assert!(after < before - 6.0, "noise loses at least 6 dB: {before} -> {after}");
+    }
+
+    #[test]
+    fn the_default_cancels_echo_where_it_can() {
+        let expected = if APM_BUILT_IN { Processing::WebRtc } else { Processing::RnNoise };
+        assert_eq!(Processing::default(), expected);
+    }
+
+    /// A far-end tone played back into the microphone 30 ms later, at half its level: the default with the module
+    /// takes most of it out once it has converged.
+    #[cfg(feature = "apm")]
+    #[test]
+    fn the_default_with_the_module_cancels_an_echo() {
+        let mut processor = processor_for(Processing::WebRtc);
+        let mut seed = 3;
+        let far: Vec<Vec<f32>> = (0..400).map(|_| noise_frame(&mut seed, 0.1)).collect();
+        let (mut before, mut after) = (0.0, 0.0);
+        for index in 0..far.len() {
+            processor.process_render(&far[index]);
+            let mut near: Vec<f32> = if index >= 3 { far[index - 3].iter().map(|sample| sample * 0.5).collect() } else { vec![0.0; FRAME] };
+            let input = level_dbfs(&near);
+            processor.process_capture(&mut near);
+            if index >= 300 {
+                before += input / 100.0;
+                after += level_dbfs(&near) / 100.0;
+            }
+        }
+        assert!(after < before - 20.0, "the echo loses at least 20 dB: {before} -> {after}");
     }
 
     #[test]
