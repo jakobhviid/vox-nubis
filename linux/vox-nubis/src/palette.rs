@@ -170,6 +170,13 @@ impl Palette {
         glib::timeout_add_local_once(OPENING_PAUSE, move || {
             if let Some(ui) = weak.upgrade() {
                 ui.opening.set(false);
+                // The first time, the entry took the focus before its accessible was there, and Orca was not told:
+                // it is given the focus again, the caret kept at the end.
+                if ui.first_opening.replace(false) && ui.dialog.focus().is_some_and(|focus| focus.is_ancestor(&ui.entry)) {
+                    ui.dialog.set_focus(None::<&gtk::Widget>);
+                    ui.entry.grab_focus();
+                    ui.entry.set_position(-1);
+                }
                 ui.selection_moved();
             }
         });
@@ -271,6 +278,8 @@ struct Ui {
     server_wait: RefCell<Option<glib::SourceId>>,
     /// Just opened: the selected row is said a moment later (`Palette::open`).
     opening: Cell<bool>,
+    /// Not opened yet since it was built.
+    first_opening: Cell<bool>,
 }
 
 /// The row widget's parts, kept on it for binding.
@@ -319,6 +328,7 @@ impl Ui {
             generation: Cell::new(0),
             server_wait: RefCell::new(None),
             opening: Cell::new(false),
+            first_opening: Cell::new(true),
         });
         ui.connect(&factory);
         ui

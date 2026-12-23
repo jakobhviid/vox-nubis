@@ -603,11 +603,30 @@ seconds, whether Preferences were open or not. Checked in the GNOME VM. Still op
    open it (the sidebar's own filter is gone); places, people, the server's people below the rest, `>` for commands,
    "Search messages for" last; a person without a one-to-one opens an empty composer (`person_composer.rs`); each
    Linux command runs as its menu item does (a test checks each has a case). Checked by the gate's unit tests (bold
-   letters, type to search's keys, every command runs); the VM check is below.
+   letters, type to search's keys, every command runs). Checked on the GNOME VM (GNOME 50, Orca 50.3) as `peer80`
+   with 37 conversations named in Danish (æ, ø, å), two users named Jens Hansen and three archived conversations,
+   a screenshot after each step: the empty list (recent first, the open conversation left out, the two Jens Hansens
+   told apart by user id); "aarhus" finding Århus kontoret; "soren bjorn" finding Ærø sommerhus with "Søren Ærø Kjær
+   and Bjørn Aagaard are in it"; type to search from the list ("aero", its first letter kept); "jens" with the second
+   Jens Hansen added from the server below the one-to-one, the selection not moving; Enter on him opening the empty
+   composer, and the first message creating the one-to-one, opening it and sending (the sidebar showing it at once and
+   after 40 s); `>` listing the commands, Go to Sidebar first once used; Add to Favorites and back with Remove from
+   Favorites, both rechecked after the server's echo and after 40 s. Orca (its debug log, with a silent speech server:
+   speech-dispatcher hangs in the VM) said, the focus staying in the field: "Go To dialog", "Go to a conversation,
+   person or command entry.", then "Mette Østergaard, Conversation, 1 unread message" for the first row, each row as
+   Down moved ("Jürgen Größe, Conversation, 1 unread message"), the top row after typing ("Jens Hansen, Conversation,
+   1 unread message"), "1 more result" when the server's person came, and "Jens Hansen, Person, peer85" on Down.
+   Found and fixed in the VM: the first opening's focus was not told to Orca (the entry is now focused again once it
+   shows), the first row's announcement was cut off by the focus change (now said 300 ms after opening), and letters
+   scattered across words matched too much ("jens" found Jürgen Größe, "karo" Keyboard Shortcuts).
 - Alt+1 to Alt+4 on Linux (the maintainer's addition): straight to the sidebar, the messages, the composer and the
   details (`areas.rs`, `Window::go_to_area`), read from Go To's table, where they are Go to Sidebar, Go to Messages,
   Go to Message Field and Go to Details; listed under General in the shortcuts dialog. F6 and Ctrl+L stay. The Mac
   picks its own area keys in its palette step (⌘1 to ⌘9 are favourites there; ⌃1 to ⌃4 is the likely choice).
+  Checked on the GNOME VM, a screenshot after each key: Alt+1 onto the open conversation's row, Alt+2 onto the last
+  message, Alt+4 opening the closed details onto Participants, Alt+3 into the composer (Orca: "Message Jens Hansen
+  text"); Go To's "side" showing Go to Sidebar with Alt+1, and Enter on it focusing the row. Alt with a digit binds
+  nothing else in the window (no tabs; mnemonics are Alt with a letter). Not checked: a narrow window.
 
 **Decided while building** (the doc did not settle them; the maintainer may change them):
 - **Aliases that would collide were changed:** "mute" and "unmute" on Notifications: Off and All Messages would equal
@@ -635,8 +654,8 @@ seconds, whether Preferences were open or not. Checked in the GNOME VM. Still op
 - Keyboard areas, not checked: a read-only conversation (typing and Escape there do nothing, by the code), a dead key
   or an input method typed on a message (forwarded to the composer's own handling, by the code), the Archived page's
   list as the sidebar's place. The composer shows the focus by its caret only; it has no focus ring of its own.
-- Checked when built, on the VMs: whether Orca follows the selected row from the entry (active descendant) and
-  VoiceOver from the text field; that an app's ⇧⌘Y wins over
+- Checked when built, on the VMs: whether VoiceOver follows the selected row from the text field; that an app's ⇧⌘Y
+  wins over
   the Stickies service's; how the glass card looks over the timeline's glass on macOS 27; whether SwiftUI's `Form` can
   scroll to and highlight a row.
 - Apple's HIG pages read for the Mac part carry no macOS 27 changes (their change logs run to June 2026); no new
