@@ -149,9 +149,9 @@ A source list (`List` with `.sidebar` style), as Mail's and Messages' sidebars a
 - **Selection:** the open conversation's row is selected, in the accent's fill. The arrow keys move the selection at
   once, as Mac source lists choose, and the conversation opens once the selection has rested for about 300 ms, as Mail
   shows a message in a long mailbox. Opening a conversation joins its room in Talk and marks the session active, so
-  passing twenty rows must not make twenty joins; the read marker moves only on what is seen. Unverified: what a join
-  does to the same account's other devices (on Linux, opening a conversation once cleared a stale call session of the
-  account and posted "You left the call"); to be measured on the lab server before the delay is settled.
+  passing twenty rows must not make twenty joins; the read marker moves only on what is seen. Measured on the lab, a
+  join touches nothing on the account's other devices (ARCHITECTURE.md, "Opening a conversation in passing"), so the
+  rest is about the requests; the rule is `vox_core::conversations::Passing`.
 - **Rows hold still under the pointer** as on Linux (`vox_core::conversations`' rule: rows wait while the pointer has
   moved over the list in the last 4 seconds), so a click aimed at one row never opens another.
 - **Search** (the field at the top, ⌥⌘F): the list filters by name as one types, archived conversations included (with

@@ -424,6 +424,19 @@ an item that still cannot be read left out (`EachOrSkip`), so one conversation o
 does not lose the whole list. The chat's offsets come from its headers, not from the messages, so a message left out
 leaves no gap behind it.
 
+**Opening a conversation in passing.** Opening a conversation joins its room for the chat's typing session, and
+closing it leaves; measured on the lab (Talk 25 through the tunnel, `talk-api`'s `join_contract`), a join takes
+about 50 ms and a leave about 45 ms. A join from one Nextcloud session touches nothing on the account's other
+devices: their Client Push hears nothing, a waiting notification stays, the unread count, the read marker and the
+conversation's last activity stay, their own Talk sessions keep signalling, and a call one of them is in stays, even
+with `force`. A mention sent while a session of the account is joined still notifies the other devices. Only the
+same Nextcloud session joining again while its own Talk session is in a call conflicts: 409 without `force`, and
+with it that call session ends (`call_left`, then `call_ended` when it was the last one in it). That is what Linux
+once showed, opening a conversation whose stale call session was its own. So the gate on opening in passing is about
+the requests, not the other devices: a selection moved by the keyboard opens its conversation once it has rested
+300 ms, and a click opens at once (`vox_core::conversations::Passing`); and an open in passing never joins with
+`force`.
+
 **A cache, not a store** (PRINCIPLES.md, 5): a conversation's newest 100 messages (of its newest run) are kept in the user's cache folder
 (as `talk-api`'s own JSON) and shown the moment it opens, so it opens at once and reads offline; the server's answer
 replaces them, and nothing is decided from them.
@@ -1488,7 +1501,7 @@ adapted: `ci/release.sh`, whose procedure is the `release` skill.
 | Layer | What | Where |
 |---|---|---|
 | Unit | Address parsing, the API's models against what Nextcloud sends, the core's state machines, the certificate verifier (with certificates made by `rcgen`, and TLS servers in the test: `-p talk-api --test certificates`) | `cargo test` |
-| Contract | `talk-api` and `vox-core`'s session against a real Nextcloud with Talk, run on demand and before milestones (`cargo test -p talk-api --test contract` and `-p vox-core --test session_contract`, with `--ignored` and the lab's `.env.local`; the `lab-nextcloud-server` skill); Client Push likewise (`-p talk-api --test push_contract`, `-p vox-core --test updates_contract`); a self-signed certificate in front of it, through a TLS proxy the test runs (`-p vox-core --test certificates_contract`) | Erebus `lab/nextcloud-server` |
+| Contract | `talk-api` and `vox-core`'s session against a real Nextcloud with Talk, run on demand and before milestones (`cargo test -p talk-api --test contract` and `-p vox-core --test session_contract`, with `--ignored` and the lab's `.env.local`; the `lab-nextcloud-server` skill); Client Push likewise (`-p talk-api --test push_contract`, `-p vox-core --test updates_contract`); what a join does to the account's other devices (`-p talk-api --test join_contract`); the account's driver (`-p vox-core --test driver_contract`); a self-signed certificate in front of it, through a TLS proxy the test runs (`-p vox-core --test certificates_contract`) | Erebus `lab/nextcloud-server` |
 | Calls | Two Vox Nubis clients in one call through the lab's Talk, audio and video both ways, typing and reactions (`cargo test -p vox-call --test call_contract -- --ignored`); Vox Nubis with Talk's own web client in a browser, over the internal signaling and the HPB, and through TURN alone (`lab/nextcloud-server/call-interop.sh [--hpb] [--relay] [--video]`) | Erebus |
 | Desktop | The window, notifications, the keyring, PipeWire audio in a real session, screenshots | `lab/gnome-vm` |
 | The Mac | The bridge's tests (`cargo test -p vox-bridge`, on Linux too); the app built and its offline checks (`mac/check.py`); the app run on the macOS test VM (the `mac-dev` and `mac-test-vm` skills) | CI's `macos` job, the maintainer's Mac, the test VM |

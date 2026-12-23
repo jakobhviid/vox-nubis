@@ -75,6 +75,30 @@ pub fn last_message_preview(conversation: &Conversation, own_user: &str) -> Stri
     }
 }
 
+/// What a row shows under the name: the draft when one is typed there, marked "Draft:" (in the accent colour), as
+/// Slack and Messages show one; the last message otherwise ([`last_message_preview`]). A draft that only replies,
+/// with nothing typed, shows the last message.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RowPreview {
+    pub draft: bool,
+    /// The text after the mark, on one line.
+    pub text: String,
+}
+
+impl RowPreview {
+    pub fn new(conversation: &Conversation, own_user: &str, draft: Option<&crate::drafts::Draft>) -> Self {
+        match draft.filter(|draft| !draft.text.trim().is_empty()) {
+            Some(draft) => Self { draft: true, text: draft.text.split_whitespace().collect::<Vec<_>>().join(" ") },
+            None => Self { draft: false, text: last_message_preview(conversation, own_user) },
+        }
+    }
+
+    /// The preview as one string, the mark with it, for a screen reader's [`row_label`].
+    pub fn spoken(&self) -> String {
+        if self.draft { format!("Draft: {}", self.text) } else { self.text.clone() }
+    }
+}
+
 /// Whether the last message is a call's start, end or miss, which the list marks with a call icon.
 pub fn last_message_is_call(conversation: &Conversation) -> bool {
     conversation.last_message.as_ref().is_some_and(|message| message.is_system() && message.system_message.starts_with("call_"))
@@ -157,6 +181,40 @@ pub fn row_label(name: &str, time: &str, preview: &str, unread: u32, mentioned: 
         label.push_str(". A call is on");
     }
     label
+}
+
+/// How long the list's selection rests on a row before its conversation opens, when the selection moves through the
+/// list (arrow keys), as Mail shows a message in a long mailbox.
+pub const OPEN_AFTER_REST: std::time::Duration = std::time::Duration::from_millis(300);
+
+/// The gate on opening a conversation in passing. Opening one joins its room, a request each way (about 50 ms each
+/// on the lab), and passing twenty rows must not make twenty joins. A join from this app touches nothing on the
+/// account's other devices (ARCHITECTURE.md, "Opening a conversation in passing"), so the gate is about the requests,
+/// and a click opens at once.
+#[derive(Debug, Default)]
+pub struct Passing {
+    selected: Option<(String, std::time::Instant)>,
+}
+
+impl Passing {
+    /// The selection moved to `token` by the keyboard: how long to wait before asking [`Passing::rested`].
+    pub fn moved_to(&mut self, token: &str, now: std::time::Instant) -> std::time::Duration {
+        self.selected = Some((token.to_string(), now));
+        OPEN_AFTER_REST
+    }
+
+    /// The conversation to open, once the selection has rested on it; None while it still moves, or once opened.
+    pub fn rested(&mut self, now: std::time::Instant) -> Option<String> {
+        match &self.selected {
+            Some((_, since)) if now.duration_since(*since) >= OPEN_AFTER_REST => self.selected.take().map(|(token, _)| token),
+            _ => None,
+        }
+    }
+
+    /// A conversation opened another way (a click, a notification, a link): nothing waits to open.
+    pub fn opened(&mut self) {
+        self.selected = None;
+    }
 }
 
 /// The manual order after moving `moved` to just before `before` (or to the end), given the order shown: what is
@@ -314,6 +372,37 @@ mod tests {
         assert_eq!(unread_words(4, true), "4 unread messages, mentioned");
         assert_eq!(row_label("Carol", "08:56", "can you check", 4, false, false), "Carol, 08:56: can you check. 4 unread messages");
         assert_eq!(row_label("Design", "", "", 0, false, true), "Design. A call is on");
+    }
+
+    #[test]
+    fn a_typed_draft_shows_in_place_of_the_last_message() {
+        let mut conversation = conversation("abc", 10, false);
+        conversation.last_message = Some(serde_json::from_value(serde_json::json!({
+            "id": 5, "token": "abc", "actorType": "users", "actorId": "bob", "actorDisplayName": "Bob",
+            "timestamp": 10, "message": "the notes", "messageType": "comment", "systemMessage": ""
+        })).unwrap());
+        let draft = crate::drafts::Draft { text: "can you\n check".into(), ..Default::default() };
+        let shown = RowPreview::new(&conversation, "alice", Some(&draft));
+        assert_eq!(shown, RowPreview { draft: true, text: "can you check".into() });
+        assert_eq!(shown.spoken(), "Draft: can you check");
+        let replying = crate::drafts::Draft { text: " ".into(), reply_to: Some(5), reply_label: None };
+        assert_eq!(RowPreview::new(&conversation, "alice", Some(&replying)), RowPreview { draft: false, text: "Bob: the notes".into() });
+        assert_eq!(RowPreview::new(&conversation, "alice", None).spoken(), "Bob: the notes");
+    }
+
+    #[test]
+    fn passing_rows_opens_only_where_the_selection_rests() {
+        let start = std::time::Instant::now();
+        let at = |millis| start + std::time::Duration::from_millis(millis);
+        let mut passing = Passing::default();
+        assert_eq!(passing.moved_to("a", at(0)), OPEN_AFTER_REST);
+        passing.moved_to("b", at(100));
+        assert_eq!(passing.rested(at(300)), None, "a's wait ends while b is selected, 200 ms in");
+        assert_eq!(passing.rested(at(400)), Some("b".into()));
+        assert_eq!(passing.rested(at(800)), None, "opened once");
+        passing.moved_to("c", at(900));
+        passing.opened();
+        assert_eq!(passing.rested(at(1300)), None, "a click opened another");
     }
 
     #[test]
