@@ -514,7 +514,9 @@ server before the next:
 11. **Notifications:** communication notifications with Reply and Mark as Read, withdrawing, time-sensitive for
     important conversations, missed calls, the notification's own sound, the ring with the Focus.
 12. **Calls on the Mac:** `vox-call`'s platform edges (audio frames, video frames, the codec factory with VideoToolbox
-    and libvpx, the Mac's probe), Core Audio with voice processing, the camera with Continuity Camera, the call window
+    and libvpx, the Mac's probe), Core Audio with voice processing (designed: ARCHITECTURE.md, "Audio on the Mac"; one
+    AVAudioEngine records and plays, so the canceller hears what the call plays; our own processing off while the
+    system's is on; its *unconfirmed* points checked on the VM and in `docs/echo-test-plan.md`'s runs), the camera with Continuity Camera, the call window
     with M4's layouts and its basics (the pre-join sheet, "You are muted", push to talk, numbered hands), the ⇧⌘ keys,
     the incoming call panel, the call bar, ScreenCaptureKit's picker with the mini window while sharing, the system's
     video effects, the mini window when the call window closes.

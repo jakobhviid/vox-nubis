@@ -1593,7 +1593,7 @@ Mac with Xcode (the `mac-dev` skill), and runs for checks on the macOS test VM (
 ### Native first on the Mac
 
 Where macOS already does something well, the Mac app uses the system's way rather than a port of Linux's: voice
-processing and noise suppression, Video Effects and Mic Mode, Continuity Camera, the Keychain, notifications, Quick
+processing and noise suppression ("Audio on the Mac"), Video Effects and Mic Mode, Continuity Camera, the Keychain, notifications, Quick
 Look, sharing, the screen capture picker, login items (`SMAppService`), updates (Sparkle). Linux's implementations of
 these (`vox-linux`, GStreamer, the portals) never cross into the bridge: `vox-bridge` depends on the portable crates
 alone, and its surface takes what the platform knows (a credential, a frame, a network change) through calls and
@@ -1795,6 +1795,60 @@ On the Swift side (`mac/VoxNubis/App/TimelineModel.swift`, `mac/VoxNubis/Views/T
   as a file (`NSItemProvider`).
 - **The menu.** The table's menu is filled for the clicked row; a right click on a bubble's text gives the same items
   followed by the system's items for the selection.
+
+### Audio on the Mac
+
+The design for M3's step 12, not built yet. Apple's pages for it were read for the macOS 27 SDK (December 2026); what
+they do not say is marked *unconfirmed*, to check on the macOS test VM and on a real Mac (`docs/echo-test-plan.md`).
+
+**One AVAudioEngine records and plays, with voice processing on** (`AVAudioInputNode.setVoiceProcessingEnabled(true)`,
+macOS 10.15, set before the engine starts). Below it is AUVoiceIO (`kAudioUnitSubType_VoiceProcessingIO`), whose
+bus 0 plays to the device and bus 1 records from it: macOS's echo cancellation, noise suppression and gain control.
+- **The hard rule: the call's remote audio plays through the same engine's output node,** the voice-processing unit
+  that records. The canceller takes out what that unit plays; anything played another way (a second engine, an
+  `AVAudioPlayer`, a sound through `NSSound` during the call) is not in its reference and comes back as echo. So
+  every sound of a call (the remote voices, a join or leave chime) is mixed into that engine; the ring and Settings'
+  Play Test Sound play only outside a call. That the reference is the unit's own output is how voice processing works
+  everywhere but is not written on Apple's pages (*unconfirmed* in their words); so are, from the framework's headers
+  rather than its pages, that turning it on for the input node turns it on for the output node, that it changes only
+  while the engine is stopped, and that the two nodes' formats must match. One voice processor per process:
+  `kAudioUnitErr_MultipleVoiceProcessors` exists, without a description.
+- **10 ms frames each way through the bridge:** a tap on the input node at its own format (the device's rate and
+  channels: the input node converts nothing), `AVAudioConverter` to 48 kHz mono, cut into 480-sample frames for
+  `vox-call`'s capture; playback through an `AVAudioSourceNode` that pulls 48 kHz mono frames (`Call::pull_speaker`)
+  into the main mixer. The render callbacks never wait on the bridge: a lock-free ring each way, with at most 40 ms
+  queued for the speakers and the oldest dropped past that, as Linux's `appsrc` has ("Linux"), so the echo's delay
+  stays bounded when the device's clock and the network's differ.
+- **Our own processing is off while the system's is on** (`Processing::PLATFORM`): echo cancelled once, noise
+  suppressed once. AEC3 and RNNoise on top would take more of the voice for nothing ("Audio": two cancellers in a
+  row cost another 0.7 dB of the voice). So the Mac's build needs no `apm` for it, and Settings' Noise
+  Suppression is macOS's (the default) or RNNoise after it. Should the real room's check find voice processing
+  leaving echo, as PipeWire's echo-cancel did in the lab ("Audio"), AEC3 after it is the remedy, as on Linux.
+- **If voice processing will not start** (`kAUVoiceIOErr_UnexpectedNumberOfInputChannels`, macOS's own, says a
+  device with an unexpected channel count fails it), echo cancellation is still a must: the engine runs without it
+  and `vox-call` gets `EchoCancellation::Aec3`, which needs `apm-bundled` in the Mac's build (meson and ninja from
+  Homebrew on the build Mac). The call says so in its log.
+- **Mic Mode is the person's, in Control Center** (`AVCaptureDevice.preferredMicrophoneMode` and
+  `activeMicrophoneMode`, macOS 12, read-only: Standard, Wide Spectrum, Voice Isolation). The app reads it and opens
+  the system's menu (`AVCaptureDevice.showSystemUserInterface(.microphoneModes)`, Settings' Mic Mode… and the call's
+  menu). That the mode applies to AVAudioEngine's voice processing, and not only to AVCaptureSession, is *unconfirmed*.
+  The system's noise settings for the microphone (Voice Isolation, Wide Spectrum) are these modes; Wide Spectrum
+  turns the system's noise suppression nearly off, which is what RNNoise after it is for.
+- **Gain control stays macOS's** (`isVoiceProcessingAGCEnabled`, on by default), unmeasured; Linux runs none.
+- **Ducking:** voice processing lowers other audio during a call. `voiceProcessingOtherAudioDuckingConfiguration`
+  (macOS 14) defaults to advanced ducking off and the `default` level; the app sets advanced ducking on (others are
+  lowered only while someone speaks) at the `min` level, so music in another app is not flattened for the whole
+  call. That "other audio" is other apps' and how much the default lowers it on macOS are *unconfirmed*.
+- **Mute** is the voice-processing input's (`isVoiceProcessingInputMuted`), and "You are muted" comes from
+  `setMutedSpeechActivityEventListener` (macOS 14, `.started` and `.ended`), which needs that mute (AUVoiceIO's page:
+  mute through `kAUVoiceIOProperty_MuteOutput`). `AVAudioApplication.setInputMuted` (macOS 14) joins AirPods' mute
+  gesture to it. Which of the two a Mac app should use, and whether they agree, is *unconfirmed*.
+- **Devices:** System Default follows the system; a microphone or speakers chosen by name are set on the engine's
+  nodes. Voice processing with two devices (a USB microphone, the Mac's speakers) is *unconfirmed*; Apple's
+  macOS 27 notes fix a crash in AudioDSP when a device's properties change (163978549), so a device switch restarts
+  the engine rather than changing it live.
+- **Not used:** `AVAudioSession` (no native macOS), the microphone injection of iOS 18.2, and Core Audio taps
+  (`AudioHardwareCreateProcessTap`, macOS 14.2), which record other apps' output and have no part in a call.
 
 ### The Keychain
 
