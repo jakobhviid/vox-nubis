@@ -1895,6 +1895,14 @@ impl Window {
         self.driver.retry();
     }
 
+    /// An open conversation heard from the server again: the connection's banner does not wait for the list's next
+    /// refresh to go.
+    pub fn server_answered(self: &Rc<Self>) {
+        if self.driver.banner().is_some() {
+            self.driver.retry();
+        }
+    }
+
     /// The connection's banner (PRINCIPLES.md, 2): "Offline" while the network is down, else why the server is not
     /// answering, or hidden (`vox_core::connection`). At the top of the sidebar, and under the conversation's header
     /// while the split view is collapsed.

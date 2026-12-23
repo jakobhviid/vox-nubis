@@ -910,10 +910,15 @@ fn reaction_chips(view: &Rc<ConversationView>, message: &Message, own: bool) -> 
         who_reacted_on(view, &chip, &shared, &emoji, name);
         let id = message.id;
         if may_react {
+            // The chip keeps what the server holds until it answers (the row is drawn again then): a refused or
+            // failed change leaves it as it was.
             chip.connect_clicked(glib::clone!(
                 #[weak]
                 view,
-                move |_| view.send(Command::React { id, emoji: emoji.clone() })
+                move |chip| {
+                    chip.set_active(mine);
+                    view.send(Command::React { id, emoji: emoji.clone() });
+                }
             ));
         } else {
             chip.add_css_class("read-only");

@@ -471,7 +471,7 @@ impl CommandTask {
         // The view closed while a file was on its way: the task ends once it is sent.
         let mut closing = false;
         let mut typing_line = String::new();
-        // The words of a failure of the connection told and not yet over.
+        // The words of a failure told and not yet over: the connection's, or the lobby's holding the messages back.
         let mut connection_problem: Option<String> = None;
         loop {
             let upload_done = async {
@@ -511,17 +511,28 @@ impl CommandTask {
                         self.platform.file_sent(&current.source);
                     }
                     match outcome {
-                        SendOutcome::Failed { reason, .. } => Err(reason.into()),
+                        SendOutcome::Failed { reason, .. } => Err(self.not_sent(Action::SendFile, &reason)),
                         // Posted: the queue waits for its echo.
                         _ => Ok(()),
                     }
                 }
                 Next::Flush => {
-                    let result = if self.chat.timeline().newest_seen().is_none() && connection_problem.is_some() {
-                        // Opened without the server: its messages are asked for again until they come.
+                    let unloaded = self.chat.timeline().newest_seen().is_none() && connection_problem.is_some();
+                    let result = if unloaded {
+                        // Opened without the server, or in the lobby: its messages are asked for again until they come.
                         self.person(Command::LoadLatest, &mut changed, &mut answered, &mut held_previews, &mut uploading).await
                     } else if self.chat.timeline().outbox().is_empty() {
                         changed = false;
+                        if connection_problem.is_some() {
+                            // Nothing to send to find out: the conversation is asked for, so a failure told goes
+                            // once the server answers, without waiting for the messages' wait to give up.
+                            if let Ok(conversation) = self.client.conversation(self.chat.token()).await {
+                                self.tell(ConversationEvent::Changed(Box::new(conversation)));
+                                if let Some(text) = connection_problem.take() {
+                                    self.tell(ConversationEvent::ProblemOver(text));
+                                }
+                            }
+                        }
                         Ok(())
                     } else {
                         self.send_all(&mut uploading).await
@@ -529,6 +540,10 @@ impl CommandTask {
                     if result.is_ok() && changed {
                         if let Some(text) = connection_problem.take() {
                             self.tell(ConversationEvent::ProblemOver(text));
+                            if unloaded {
+                                // The lobby may have opened: the view follows the conversation at once.
+                                self.refetch();
+                            }
                         }
                     }
                     result
@@ -596,19 +611,23 @@ impl CommandTask {
                     break;
                 }
                 Err(Failure { text, kind }) => {
-                    let connection = kind.is_some_and(Kind::is_connection);
-                    // A failure of the connection is told once, until the server answers again (the outbox tries
-                    // every few seconds meanwhile).
-                    if !(connection && connection_problem.as_ref() == Some(&text)) {
+                    // A failure of the connection, or the lobby holding the messages back, is told once, until it
+                    // is over (the outbox and the messages are tried every few seconds meanwhile).
+                    let lingers = kind.is_some_and(|kind| kind.is_connection() || kind == Kind::Lobby);
+                    let again = lingers && connection_problem.as_ref() == Some(&text);
+                    if !again {
                         self.tell(ConversationEvent::Problem(text.clone()));
                     }
-                    if connection {
-                        connection_problem = Some(text);
+                    if lingers {
+                        // One lingering failure gives way to another (the connection back, into the lobby).
+                        if let Some(over) = connection_problem.replace(text).filter(|_| !again) {
+                            self.tell(ConversationEvent::ProblemOver(over));
+                        }
                     } else if let Some(over) = connection_problem.take() {
                         // The server answered, if only to refuse.
                         self.tell(ConversationEvent::ProblemOver(over));
                     }
-                    if kind.is_some_and(Kind::is_refusal) {
+                    if kind.is_some_and(Kind::is_refusal) && !again {
                         self.refetch();
                     }
                 }
@@ -666,6 +685,14 @@ impl CommandTask {
             .map(|session| crate::typing::name(users.iter().find(|(known, _)| known == session).map(|(_, user)| user.as_str()), display_name))
             .collect();
         crate::typing::line(&names)
+    }
+
+    /// A message or file the outbox marked failed, with its reason (`failure::why`'s words, shown after "Not sent:"):
+    /// the sentence to tell. The conversation is fetched again, as the refusal may be the person's permissions
+    /// changing while it is open.
+    fn not_sent(&self, action: Action, reason: &str) -> Failure {
+        self.refetch();
+        fill(tr("{failed}: {why}."), &[("failed", &action.failed()), ("why", &reason)]).into()
     }
 
     /// Fetches the conversation after the server refused something for what the person may do there: the app
@@ -877,7 +904,7 @@ impl CommandTask {
             self.save_outbox();
             match outcome? {
                 SendOutcome::Sent { .. } => continue,
-                SendOutcome::Failed { reason, .. } => return Err(reason.into()),
+                SendOutcome::Failed { reason, .. } => return Err(self.not_sent(Action::Send, &reason)),
                 // One upload at a time; the queue does not offer another while one is on its way.
                 SendOutcome::NeedsFile { .. } if uploading.is_some() => return Ok(()),
                 SendOutcome::NeedsFile { reference_id, source } => {
@@ -900,7 +927,7 @@ impl CommandTask {
                             self.save_outbox();
                             self.files.release(&source);
                             return match outcome {
-                                SendOutcome::Failed { reason, .. } => Err(reason.into()),
+                                SendOutcome::Failed { reason, .. } => Err(self.not_sent(Action::SendFile, &reason)),
                                 _ => Ok(()),
                             };
                         }

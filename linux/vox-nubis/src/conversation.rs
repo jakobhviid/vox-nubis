@@ -1443,6 +1443,9 @@ impl ConversationView {
                 if let Some((_, toast)) = shown {
                     toast.dismiss();
                 }
+                if let Some(window) = self.window.upgrade() {
+                    window.server_answered();
+                }
             }
             ConversationEvent::Changed(conversation) => {
                 if let Some(window) = self.window.upgrade() {
@@ -2726,6 +2729,10 @@ impl ConversationView {
     /// Something the person asked for failed (the core's words, `vox_core::failure`): a toast. A failure of the
     /// connection is kept, to go once the server answers again (`ConversationEvent::ProblemOver`).
     fn problem(&self, text: String) {
+        // The line in the composer's place already says it (the lobby holding the history back).
+        if self.here.borrow().silence.is_some_and(|silence| silence.line() == text) {
+            return;
+        }
         let toast = adw::Toast::builder().title(&text).timeout(8).build();
         if let Some(window) = self.window.upgrade() {
             window.add_toast(toast.clone());

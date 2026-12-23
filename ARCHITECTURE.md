@@ -330,7 +330,11 @@ and "Errors").
   the reason as sentences of their own, for the bridge's errors and a status page. Each logs the technical reason
   (`eprintln!`) with addresses cut to their hosts (`redact`). `Kind::of(error)` is what the drivers act on: a refusal
   (403, 412) fetches the conversation again (`ConversationEvent::Changed`), a failure of the connection is told once
-  and taken back when the server answers (`ConversationEvent::ProblemOver`), a refused credential signs out.
+  and taken back when the server answers (`ConversationEvent::ProblemOver`; while one is told, the driver asks for the
+  conversation every ten seconds when it has nothing to send, so the answer comes without waiting for the messages'
+  wait to give up, and Linux then asks the account's driver to retry, so its banner goes too), a refused credential
+  signs out. The lobby holding the history back is told once too, and the history is asked for again every ten
+  seconds until the lobby opens; Linux shows no toast for it, as the composer's line already says it.
   `edit_refusal` and the drivers' `error.to_string()` are gone into it; `calls::LeaveFailure` keeps its own notices.
 - **Where it is used:** the conversation's driver for every command and the outbox's reasons (`session`), the
   account's sign-in (`SignInError::words`), each Linux toast, status page and dialog line that showed an error's text,
