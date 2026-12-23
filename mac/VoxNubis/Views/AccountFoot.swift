@@ -1,0 +1,97 @@
+import SwiftUI
+import VoxCore
+
+/// The account at the sidebar's foot (docs/mac-design.md, "The sidebar"), as Linux and Verso have it: picture, name,
+/// status, and a menu: Status (as radio items), Set Status Message…, Settings…. A shortcut to what the app menu has;
+/// Sign Out is in Settings, Accounts, only.
+struct AccountFoot: View {
+    let account: AccountModel
+    @Environment(\.colorScheme) private var colorScheme
+    @State private var picture: Pictures.Drawn?
+    @State private var editingMessage = false
+
+    var body: some View {
+        Menu {
+            StatusPicker(account: account)
+            Button("Set Status Message…") { editingMessage = true }
+            Divider()
+            SettingsLink { Text("Settings…") }
+        } label: {
+            HStack(spacing: 8) {
+                PictureCircle(drawn: picture, fallback: .initials(account.details?.displayName ?? ""), size: 28)
+                    .overlay(alignment: .bottomTrailing) {
+                        if let status = account.status, status != .offline, status != .other {
+                            StatusDot(status: status, size: 9)
+                        }
+                    }
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(account.details?.displayName ?? "").lineLimit(1)
+                    Text(statusLine).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                }
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.up").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                    .accessibilityHidden(true)
+            }
+            .contentShape(Rectangle())
+        }
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+        .menuIndicator(.hidden)
+        .padding(.horizontal, 12).padding(.vertical, 8)
+        .help("Account")
+        .accessibilityLabel("\(account.details?.displayName ?? "Account"), \(statusLine)")
+        .task(id: "\(account.connected):\(colorScheme == .dark)") {
+            guard account.connected else { return }
+            picture = await Pictures.shared.own(dark: colorScheme == .dark, points: 28, account: account.account)
+        }
+        .sheet(isPresented: $editingMessage) {
+            StatusMessageSheet(message: account.statusMessage ?? "") { message in
+                editingMessage = false
+                if let message { account.setStatusMessage(message) }
+            }
+        }
+    }
+
+    private var statusLine: String {
+        guard account.connected else { return "Connecting…" }
+        let words = account.status?.words ?? "No status yet"
+        if let message = account.statusMessage, !message.isEmpty { return "\(words) · \(message)" }
+        return words
+    }
+}
+
+/// Status, as radio items: Online, Away, Busy, Do Not Disturb, Invisible.
+struct StatusPicker: View {
+    let account: AccountModel
+
+    var body: some View {
+        Picker("Status", selection: Binding(get: { account.status ?? .offline }, set: { account.setStatus($0) })) {
+            ForEach([Status.online, .away, .busy, .doNotDisturb, .invisible], id: \.self) { status in
+                Text(status.words).tag(status)
+            }
+        }
+        .pickerStyle(.inline)
+        .disabled(!account.connected)
+    }
+}
+
+/// Set Status Message…: the message others see beside the status, or none.
+struct StatusMessageSheet: View {
+    @State var message: String
+    let done: (String?) -> Void
+
+    var body: some View {
+        Form {
+            TextField("Status Message", text: $message, prompt: Text("What are you up to?"))
+                .onSubmit { done(message) }
+        }
+        .formStyle(.grouped)
+        .frame(width: 380)
+        .fixedSize(horizontal: false, vertical: true)
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) { Button("Cancel") { done(nil) } }
+            ToolbarItem(placement: .destructiveAction) { Button("Clear Message") { done("") }.disabled(message.isEmpty) }
+            ToolbarItem(placement: .confirmationAction) { Button("Set") { done(message) } }
+        }
+    }
+}

@@ -1,0 +1,442 @@
+import AppKit
+import Foundation
+import Observation
+import VoxCore
+
+/// The conversation list as the sidebar shows it (ROADMAP.md, M3, step 4; docs/mac-design.md, "The sidebar"): the
+/// core's sections and rows through the bridge (`Account.conversations`), read again on each `ListUpdated`; the order
+/// and the Manual order kept in the app's settings; the search's text, tokens and message results; which conversation
+/// is open in the main window and which in windows of their own; and the rows holding still under the pointer. The
+/// rules are the core's (`vox_core::sidebar`, `vox_core::conversations`, the driver's row actions); this keeps what
+/// only the window knows.
+@MainActor
+@Observable
+final class ConversationList {
+    /// The sections as shown: the core's, in the order held while the pointer moves over the list.
+    private(set) var sections = ConversationSections(favorites: [], conversations: [], archived: [], archivedBadge: 0,
+                                                     archivedAttention: false, canArchive: false)
+
+    /// The list's order (View > Sort Conversations By), kept in the app's settings.
+    var order: ListOrder = ConversationList.storedOrder {
+        didSet {
+            guard order != oldValue else { return }
+            UserDefaults.standard.set(order.key, forKey: Self.orderKey)
+            // Manual starts from the order shown, so nothing jumps.
+            if order == .manual && manualOrder.isEmpty {
+                manualOrder = (sections.favorites + sections.conversations).map(\.token)
+            }
+            reload()
+        }
+    }
+
+    /// The search field's text: the list filters by name as it is typed.
+    var filter = "" {
+        didSet { if filter != oldValue { reload() } }
+    }
+
+    /// The search's tokens, Mail's "From:" and "In:", which narrow the message results.
+    var tokens: [SearchToken] = []
+
+    /// Tokens to offer for the text typed: people and conversations whose names match.
+    var suggestions: [SearchToken] = []
+
+    /// The server's messages matching the search, once typing rests; nil while there is nothing to search for.
+    private(set) var messageHits: [MessageHit]?
+    private(set) var searchingMessages = false
+
+    /// The main window's selection: a conversation's token, or a message found (`MessageHitTag`).
+    var selection: String?
+
+    /// The conversation open in the main window.
+    private(set) var openToken: String?
+
+    /// Conversations open in windows of their own: a click in the sidebar brings their window forward instead.
+    private(set) var windowTokens: Set<String> = []
+
+    /// Why the last row action failed, shown at the top of the sidebar until closed.
+    var failure: String?
+
+    /// The gate on opening in passing: the keyboard moves the selection at once, the conversation opens once it rests.
+    let passing = Passing()
+
+    private let account: Account
+    private var accountKey = ""
+    private var pointerInList = false
+    private var pointerMoved = Date.distantPast
+    private var resortPending = false
+
+    init(account: Account) {
+        self.account = account
+    }
+
+    // MARK: The list
+
+    /// Every conversation shown, the archived ones too.
+    var allRows: [ConversationRow] { sections.favorites + sections.conversations + sections.archived }
+
+    func row(_ token: String) -> ConversationRow? {
+        allRows.first { $0.token == token } ?? account.conversation(token: token)
+    }
+
+    var openRow: ConversationRow? { openToken.flatMap(row) }
+
+    /// Signed in, connected or not: the account's key names its Manual order.
+    func signedIn(key: String) {
+        accountKey = key
+        reload()
+    }
+
+    /// Signed out: nothing is shown or open.
+    func clear() {
+        accountKey = ""
+        sections = ConversationSections(favorites: [], conversations: [], archived: [], archivedBadge: 0,
+                                        archivedAttention: false, canArchive: false)
+        openToken = nil
+        selection = nil
+        messageHits = nil
+        account.setOpen(token: nil)
+    }
+
+    /// Reads the list again from the core (`ListUpdated`, an action, the order, the search). `removed`: conversations
+    /// gone, closed where they are open.
+    func reload(removed: [String] = []) {
+        let wanted = account.conversations(order: order, manual: manualOrder, filter: filter, archivedBadgeAll: false)
+        if pointerBusy {
+            // Rows keep their places under the pointer; the order catches up once it rests.
+            sections = ConversationSections(
+                favorites: held(sections.favorites, wanted.favorites),
+                conversations: held(sections.conversations, wanted.conversations),
+                archived: held(sections.archived, wanted.archived),
+                archivedBadge: wanted.archivedBadge, archivedAttention: wanted.archivedAttention, canArchive: wanted.canArchive)
+            resortWhenPointerRests()
+        } else {
+            sections = wanted
+        }
+        if let open = openToken, removed.contains(open) {
+            close()
+        }
+    }
+
+    private func held(_ shown: [ConversationRow], _ wanted: [ConversationRow]) -> [ConversationRow] {
+        let byToken = Dictionary(wanted.map { ($0.token, $0) }, uniquingKeysWith: { first, _ in first })
+        return heldOrder(shown: shown.map(\.token), wanted: wanted.map(\.token)).compactMap { byToken[$0] }
+    }
+
+    // MARK: Holding still under the pointer
+
+    private var pointerBusy: Bool {
+        pointerInList && Date().timeIntervalSince(pointerMoved) * 1000 < Double(pointerRestMillis())
+    }
+
+    /// The pointer moved over the list.
+    func pointerMovedInList() {
+        pointerInList = true
+        pointerMoved = Date()
+    }
+
+    /// The pointer left the list: a sort held back for it happens now.
+    func pointerLeftList() {
+        pointerInList = false
+        if resortPending {
+            resortPending = false
+            reload()
+        }
+    }
+
+    private func resortWhenPointerRests() {
+        guard !resortPending else { return }
+        resortPending = true
+        Task { [weak self] in
+            while let self, self.resortPending {
+                let rest = Double(pointerRestMillis()) / 1000 - Date().timeIntervalSince(self.pointerMoved)
+                try? await Task.sleep(for: .seconds(max(rest, 0) + 0.05))
+                guard self.resortPending else { return }
+                if !self.pointerBusy {
+                    self.resortPending = false
+                    self.reload()
+                    return
+                }
+            }
+        }
+    }
+
+    // MARK: The order
+
+    private static let orderKey = "conversationOrder"
+    private static var storedOrder: ListOrder {
+        ListOrder(key: UserDefaults.standard.string(forKey: orderKey) ?? "")
+    }
+
+    /// The account's own order, for Manual: kept per account, by token.
+    private var manualOrder: [String] {
+        get { UserDefaults.standard.stringArray(forKey: "manualOrder." + accountKey) ?? [] }
+        set { UserDefaults.standard.set(newValue, forKey: "manualOrder." + accountKey) }
+    }
+
+    /// Whether rows can be dragged into another place: in Manual order, while not searching.
+    var reorderable: Bool { order == .manual && filter.isEmpty && tokens.isEmpty }
+
+    /// A row dragged within its section, from `offsets` to before the row at `destination` (or to the section's end).
+    func move(in section: [ConversationRow], from offsets: IndexSet, to destination: Int) {
+        guard reorderable, let moved = offsets.first.map({ section[$0].token }) else { return }
+        let shown = (sections.favorites + sections.conversations).map(\.token)
+        // Before the row now at the destination, or before the next section's first (the end of the list for the last).
+        let before = destination < section.count ? section[destination].token : nextToken(after: section)
+        manualOrder = moveInOrder(shown: shown, moved: moved, before: before)
+        reload()
+    }
+
+    private func nextToken(after section: [ConversationRow]) -> String? {
+        guard let last = section.last?.token else { return nil }
+        let shown = (sections.favorites + sections.conversations).map(\.token)
+        guard let index = shown.firstIndex(of: last), index + 1 < shown.count else { return nil }
+        return shown[index + 1]
+    }
+
+    // MARK: Opening
+
+    /// The selection moved in the main window's list. The keyboard moves it at once and the conversation opens once
+    /// it rests (`Passing`); a click opens at once. A conversation open in a window of its own is not opened here too:
+    /// `bringForward` shows its window, and the selection goes back.
+    func selectionChanged(to tag: String?, byKeyboard: Bool, bringForward: (String) -> Void) {
+        guard let tag else { return }
+        let token = MessageHitTag(tag)?.token ?? tag
+        if windowTokens.contains(token) {
+            bringForward(token)
+            selection = openToken
+            return
+        }
+        guard byKeyboard else {
+            passing.opened()
+            open(token)
+            return
+        }
+        let wait = passing.movedTo(token: token)
+        Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(Int(wait)))
+            guard let self, let rested = self.passing.rested() else { return }
+            self.open(rested)
+        }
+    }
+
+    /// Opens a conversation in the main window (a click, Go to Conversation, a message found).
+    func open(_ token: String) {
+        passing.opened()
+        if openToken != token {
+            openToken = token
+            account.setOpen(token: token)
+            Log.app.info("list: opened a conversation in the main window")
+        }
+        if selection != token, MessageHitTag(selection ?? "")?.token != token {
+            selection = token
+        }
+    }
+
+    /// Closes the main window's conversation (it was left, or it went).
+    func close() {
+        openToken = nil
+        selection = nil
+        account.setOpen(token: nil)
+    }
+
+    /// A window of its own opened or closed for a conversation. Opened, it is closed in the main window.
+    func windowOpened(_ token: String) {
+        windowTokens.insert(token)
+        if openToken == token { close() }
+    }
+
+    func windowClosed(_ token: String) {
+        windowTokens.remove(token)
+        account.setOpen(token: openToken)
+    }
+
+    /// A conversation window became the key window: the list follows its conversation.
+    func windowBecameKey(_ token: String?) {
+        account.setOpen(token: token ?? openToken)
+    }
+
+    // MARK: The row's actions
+
+    /// Runs a row action; the list is read again when the bridge says so, and a failure is said at the sidebar's top.
+    private func act(_ what: String, _ work: @escaping @MainActor () async throws -> Void) {
+        Task {
+            do {
+                try await work()
+                Log.app.info("list: \(what, privacy: .public) done")
+            } catch {
+                failure = "\(what.prefix(1).uppercased() + what.dropFirst()) failed. \(error.briefly)"
+                Log.app.error("list: \(what, privacy: .public) failed: \(error.localizedDescription, privacy: .public)")
+            }
+        }
+    }
+
+    func setFavorite(_ token: String, _ favorite: Bool) {
+        act(favorite ? "adding to Favorites" : "removing from Favorites") { [account] in try await account.setFavorite(token: token, favorite: favorite) }
+    }
+
+    func setArchived(_ token: String, _ archived: Bool) {
+        act(archived ? "archiving" : "unarchiving") { [account] in try await account.setArchived(token: token, archived: archived) }
+    }
+
+    func toggleRead(_ row: ConversationRow) {
+        if row.unread > 0 {
+            act("marking as read") { [account] in try await account.markRead(token: row.token) }
+        } else {
+            act("marking as unread") { [account] in try await account.markUnread(token: row.token) }
+        }
+    }
+
+    func setNotifications(_ token: String, _ level: Notifications) {
+        act("setting the notifications") { [account] in try await account.setNotifications(token: token, level: level) }
+    }
+
+    func leave(_ token: String) {
+        act("leaving") { [account] in try await account.leave(token: token) }
+    }
+
+    func copyLink(_ row: ConversationRow) {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(row.link, forType: .string)
+    }
+
+    func openInBrowser(_ row: ConversationRow) {
+        if let url = URL(string: row.link) { NSWorkspace.shared.open(url) }
+    }
+
+    // MARK: Go to Conversation
+
+    func quickSwitch(_ term: String) -> [ConversationRow] {
+        account.quickSwitch(term: term, limit: 8)
+    }
+
+    func people(_ term: String) async -> [PersonHit] {
+        guard term.trimmingCharacters(in: .whitespaces).count >= 2 else { return [] }
+        return (try? await account.people(term: term, limit: 5)) ?? []
+    }
+
+    /// The one-to-one with someone, started if there is none yet.
+    func oneToOne(with person: PersonHit) async -> String? {
+        if let token = person.oneToOne { return token }
+        do {
+            return try await account.oneToOne(userId: person.userId)
+        } catch {
+            failure = "Starting a conversation with \(person.name) failed. \(error.briefly)"
+            return nil
+        }
+    }
+
+    // MARK: Searching messages
+
+    /// Searches the server's messages for the field's text and tokens, once typing rests.
+    func searchMessages() async {
+        let term = filter.trimmingCharacters(in: .whitespaces)
+        guard term.count >= 2 else {
+            messageHits = nil
+            return
+        }
+        searchingMessages = true
+        defer { searchingMessages = false }
+        let conversation = tokens.lazy.compactMap(\.conversationToken).first
+        let person = tokens.lazy.compactMap(\.userId).first
+        do {
+            let page = try await account.searchMessages(term: term, conversation: conversation, person: person, cursor: nil)
+            guard term == filter.trimmingCharacters(in: .whitespaces) else { return }
+            messageHits = page.hits
+            Log.app.info("search: \(page.hits.count, privacy: .public) messages found")
+        } catch {
+            messageHits = []
+            Log.app.error("search failed: \(error.localizedDescription, privacy: .public)")
+        }
+    }
+
+    func clearMessageHits() {
+        messageHits = nil
+    }
+
+    /// Suggestions for tokens as the text is typed: In: for conversations whose names match, From: for people.
+    func tokenSuggestions(_ term: String) async -> [SearchToken] {
+        let term = term.trimmingCharacters(in: .whitespaces)
+        guard term.count >= 2 else { return [] }
+        let conversations = quickSwitch(term).prefix(3).map { SearchToken.in(token: $0.token, name: $0.name) }
+        let people = await people(term).prefix(3).map { SearchToken.from(userId: $0.userId, name: $0.name) }
+        return people + conversations
+    }
+}
+
+/// A token in the search field, as Mail's: messages from someone, or in one conversation.
+enum SearchToken: Identifiable, Hashable {
+    case from(userId: String, name: String)
+    case `in`(token: String, name: String)
+
+    var id: String {
+        switch self {
+        case .from(let userId, _): "from:" + userId
+        case .in(let token, _): "in:" + token
+        }
+    }
+
+    var title: String {
+        switch self {
+        case .from(_, let name): "From: \(name)"
+        case .in(_, let name): "In: \(name)"
+        }
+    }
+
+    var userId: String? { if case .from(let userId, _) = self { userId } else { nil } }
+    var conversationToken: String? { if case .in(let token, _) = self { token } else { nil } }
+}
+
+/// A found message's tag in the list's selection: `message:<token>:<id>`.
+struct MessageHitTag {
+    let token: String
+    let messageId: Int64
+
+    init?(_ tag: String) {
+        let parts = tag.split(separator: ":", maxSplits: 2).map(String.init)
+        guard parts.count == 3, parts[0] == "message", let id = Int64(parts[2]) else { return nil }
+        token = parts[1]
+        messageId = id
+    }
+
+    static func tag(_ hit: MessageHit) -> String { "message:\(hit.token):\(hit.messageId)" }
+}
+
+extension ListOrder {
+    /// Its name in the settings, the same as Linux's.
+    var key: String {
+        switch self {
+        case .latestActivity: "latest"
+        case .oldestActivity: "oldest"
+        case .name: "name"
+        case .unreadFirst: "unread"
+        case .manual: "manual"
+        }
+    }
+
+    init(key: String) {
+        self = ListOrder.all.first { $0.key == key } ?? .latestActivity
+    }
+
+    static let all: [ListOrder] = [.latestActivity, .oldestActivity, .name, .unreadFirst, .manual]
+
+    var title: String {
+        switch self {
+        case .latestActivity: "Latest Activity"
+        case .oldestActivity: "Oldest Activity"
+        case .name: "Name"
+        case .unreadFirst: "Unread First"
+        case .manual: "Manual"
+        }
+    }
+}
+
+extension Error {
+    /// Why an action failed, in a sentence for the sidebar's notice: without the system's own words on a network
+    /// failure (a URL and a library's message), which go to the log.
+    var briefly: String {
+        if case .Unreachable(let reason)? = self as? BridgeError {
+            return reason.isEmpty ? "The server did not answer in time." : "The server cannot be reached."
+        }
+        return localizedDescription
+    }
+}

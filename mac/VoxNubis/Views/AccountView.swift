@@ -1,9 +1,8 @@
 import SwiftUI
 import VoxCore
 
-/// The account signed in to, until the main window comes (ROADMAP.md, M3, step 4): who, on which server, the status
-/// the heartbeat keeps, the connection's banner with Try Again, and Sign Out…, which asks first. Sign Out moves to
-/// Settings, Accounts, with Settings (step 9).
+/// Settings, Accounts, until Settings' own tabs come (ROADMAP.md, M3, step 9): who, on which server, the status the
+/// heartbeat keeps, the connection's banner with Try Again, and Sign Out…, which asks first.
 struct AccountView: View {
     @Bindable var model: AppModel
     @State private var confirmingSignOut = false
@@ -41,7 +40,7 @@ struct AccountView: View {
                             }
                         }
                     }
-                    LabeledContent("Conversations", value: account.connected ? "\(account.conversationCount)" : "–")
+                    LabeledContent("Conversations", value: account.connected ? "\(account.list.allRows.count)" : "–")
                     LabeledContent("Open at Login", value: model.opensAtLogin ? "On" : "Off")
                 }
                 Section {
@@ -71,6 +70,7 @@ struct AccountView: View {
 struct ConnectionBanner: View {
     let banner: Banner
     let retry: () -> Void
+    var inset: CGFloat = 20
 
     var body: some View {
         HStack {
@@ -81,7 +81,7 @@ struct ConnectionBanner: View {
         }
         .padding(10)
         .background(.yellow.opacity(0.18), in: RoundedRectangle(cornerRadius: 8))
-        .padding(.horizontal, 20)
+        .padding(.horizontal, inset)
         .accessibilityElement(children: .combine)
     }
 

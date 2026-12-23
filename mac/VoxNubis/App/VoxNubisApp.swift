@@ -15,12 +15,34 @@ struct VoxNubisApp: App {
     @State private var model = AppModel.shared
 
     var body: some Scene {
+        // The one main window, as Messages has one (docs/mac-design.md, "The main window"); ⌘0 brings it back.
         Window(model.product.name, id: "main") {
             ContentView(model: model)
                 .task { await model.followLaunchArguments() }
         }
-        .windowResizability(.contentSize)
-        .commands { UpdateCommands() }
+        .defaultSize(width: 980, height: 680)
+        .windowResizability(.contentMinSize)
+        .keyboardShortcut("0")
+        .commands {
+            UpdateCommands()
+            ListCommands(model: model)
+        }
+
+        // Conversation windows, by token, restored at the next launch with the system's windows.
+        WindowGroup("Conversation", id: "conversation", for: String.self) { $token in
+            if let token {
+                ConversationWindow(token: token, model: model)
+            }
+        }
+        .defaultSize(width: 520, height: 640)
+        .windowResizability(.contentMinSize)
+
+        // Settings, Accounts until Settings' tabs come (step 9): the account and Sign Out.
+        Settings {
+            AccountView(model: model)
+                .frame(width: 520)
+                .fixedSize(horizontal: false, vertical: true)
+        }
     }
 }
 

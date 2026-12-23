@@ -1,8 +1,8 @@
 import SwiftUI
 import VoxCore
 
-/// The main window until the split view comes (ROADMAP.md, M3, step 4): signing in, or the account signed in to, with
-/// the certificate sheet and the Open at Login sheet over it.
+/// The main window: signing in, or, signed in, the split view (MainWindow), with the certificate sheet and the Open at
+/// Login sheet over it.
 struct ContentView: View {
     @Bindable var model: AppModel
 
@@ -14,12 +14,13 @@ struct ContentView: View {
                 ProgressView().padding(60)
             case .signIn:
                 SignInView(model: model)
+                    .frame(width: 520)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
             case .signedIn:
-                AccountView(model: model)
+                MainWindow(account: account, list: account.list)
             }
         }
-        .frame(width: 520)
-        .fixedSize(horizontal: false, vertical: true)
         .sheet(isPresented: Binding(get: { account.certificate != nil },
                                     set: { if !$0 { account.declineCertificate() } })) {
             if let certificate = account.certificate {
@@ -36,18 +37,19 @@ struct ContentView: View {
 /// A line the window says once: a sign-out by the server, a credential the Keychain did not keep.
 struct NoticeView: View {
     let text: String
+    var inset: CGFloat = 20
     let close: () -> Void
 
     var body: some View {
         HStack(alignment: .firstTextBaseline) {
             Image(systemName: "info.circle.fill").foregroundStyle(.secondary)
-            Text(text).fixedSize(horizontal: false, vertical: true)
+            Text(text).lineLimit(4).fixedSize(horizontal: false, vertical: true)
             Spacer()
             Button("Close", systemImage: "xmark", action: close)
                 .labelStyle(.iconOnly).buttonStyle(.borderless)
         }
         .padding(10)
         .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 8))
-        .padding(.horizontal, 20)
+        .padding(.horizontal, inset)
     }
 }

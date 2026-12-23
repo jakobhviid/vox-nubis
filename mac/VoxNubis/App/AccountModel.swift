@@ -25,7 +25,9 @@ final class AccountModel {
     private(set) var banner: Banner?
     private(set) var status: Status?
     private(set) var statusMessage: String?
-    private(set) var conversationCount: UInt32 = 0
+
+    /// The conversation list (step 4), over the same account.
+    let list: ConversationList
 
     /// Where signing in is.
     enum SignIn: Equatable {
@@ -48,18 +50,22 @@ final class AccountModel {
     /// Whether the certificate came from signing in, which starts again once it is trusted.
     private var certificateSigningIn: String?
 
+    /// Signed in in this run, from the sign-in window: the main window grows to its own size once.
+    var signedInThisRun = false
+
     /// The Open at Login sheet, after the first sign-in.
     var offerOpenAtLogin = false
     /// Whether the person was asked already: once, after the first sign-in (docs/mac-design.md).
     private static let offeredKey = "openAtLoginOffered"
 
-    private let account: Account
+    let account: Account
     private let network = NetworkWatch()
     private var cancel: Cancel?
 
     init() {
         let (events, continuation) = AsyncStream<AccountEvent>.makeStream()
         account = Account(paths: Self.paths(), listener: Listener(continuation), keeper: Keychain())
+        list = ConversationList(account: account)
         Task { [weak self] in
             for await event in events {
                 self?.handle(event)
@@ -71,6 +77,7 @@ final class AccountModel {
     func start() {
         details = account.start()
         phase = details == nil ? .signIn : .signedIn
+        if let details { list.signedIn(key: details.key) }
         Log.app.info("account: \(self.details == nil ? "none kept" : "kept, connecting", privacy: .public)")
         let account = account
         network.start { available in account.networkChanged(available: available) }
@@ -109,7 +116,9 @@ final class AccountModel {
             guard self.cancel === cancel else { return }
             self.details = details
             signIn = .idle
+            signedInThisRun = true
             phase = .signedIn
+            list.signedIn(key: details.key)
             Log.app.info("sign-in: signed in to \(details.server, privacy: .public)")
             // Back from the browser, in front, where the Open at Login sheet can be answered.
             NSApp.activate()
@@ -180,10 +189,36 @@ final class AccountModel {
         banner = nil
         status = nil
         statusMessage = nil
-        conversationCount = 0
+        list.clear()
         phase = .signIn
         if !toldServer {
             notice = "Signed out on this Mac. The app password could not be revoked while not connected: remove it in your Nextcloud's settings, Security."
+        }
+    }
+
+    /// Sets the account's status (the sidebar's foot, the app menu); the server's then follows as `ownStatus`.
+    func setStatus(_ status: Status) {
+        Task {
+            do {
+                try await account.setStatus(status: status)
+                Log.app.info("account: status set to \(String(describing: status), privacy: .public)")
+            } catch {
+                list.failure = "Setting the status failed. \(error.briefly)"
+                Log.app.error("account: setting the status failed: \(error.localizedDescription, privacy: .public)")
+            }
+        }
+    }
+
+    /// Sets the status message, or clears it when empty.
+    func setStatusMessage(_ message: String) {
+        Task {
+            do {
+                try await account.setStatusMessage(message: message)
+                Log.app.info("account: status message set")
+            } catch {
+                list.failure = "Setting the status message failed. \(error.briefly)"
+                Log.app.error("account: setting the status message failed: \(error.localizedDescription, privacy: .public)")
+            }
         }
     }
 
@@ -205,6 +240,7 @@ final class AccountModel {
             details = account.details()
             phase = .signedIn
             notice = nil
+            if let details { list.signedIn(key: details.key) }
             Log.app.info("account: connected")
         case .signInNeeded:
             connected = false
@@ -224,8 +260,8 @@ final class AccountModel {
         case .bannerChanged(let banner):
             self.banner = banner
             Log.app.info("account: banner \(banner.map { "\($0)" } ?? "none", privacy: .public)")
-        case .listUpdated:
-            conversationCount = account.conversationCount()
+        case .listUpdated(let removed):
+            list.reload(removed: removed)
         case .signedOutByServer:
             connected = false
             phase = .signIn

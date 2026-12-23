@@ -1,0 +1,78 @@
+// The conversation list's bridge as the sidebar calls it (check.py, `list`): the sections of an account not yet
+// connected, the core's words for a row, the Manual order after a drag, rows held under the pointer, and the gate on
+// opening in passing. The list against a server is checked in the app on the test VM (the mac-test-vm skill).
+
+import Foundation
+import VoxCore
+
+nonisolated(unsafe) var failures = 0
+func expect(_ condition: Bool, _ what: String) {
+    if !condition {
+        failures += 1
+        print("FAIL: \(what)")
+    }
+}
+
+final class NoKeeper: CredentialKeeper, @unchecked Sendable {
+    func save(accountKey: String, credential: Credential) throws {}
+    func load(accountKey: String) throws -> Credential? { nil }
+    func delete(accountKey: String) throws {}
+}
+
+final class Ignore: AccountListener {
+    func event(event: AccountEvent) {}
+}
+
+@main
+struct ListChecks {
+    static func main() async {
+        let root = FileManager.default.temporaryDirectory.appending(path: "vox-list-checks-\(getpid())")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let paths = AccountPaths(config: root.appending(path: "config").path, data: root.appending(path: "data").path,
+                                 cache: root.appending(path: "cache").path)
+        let account = Account(paths: paths, listener: Ignore(), keeper: NoKeeper())
+
+        let sections = account.conversations(order: .latestActivity, manual: [], filter: "", archivedBadgeAll: false)
+        expect(sections.favorites.isEmpty && sections.conversations.isEmpty && sections.archived.isEmpty, "not connected, nothing listed")
+        expect(!sections.canArchive && sections.archivedBadge == 0, "no server, no archive")
+        expect(account.quickSwitch(term: "", limit: 5).isEmpty, "nothing to go to")
+        expect(account.conversation(token: "abc") == nil, "no such conversation")
+        do {
+            try await account.setFavorite(token: "abc", favorite: true)
+            expect(false, "a favourite needs a session")
+        } catch {
+            expect(error is BridgeError, "the error is the bridge's: \(error)")
+        }
+        let hits = try? await account.searchMessages(term: "notes", conversation: nil, person: nil, cursor: nil)
+        expect(hits?.hits.isEmpty == true, "no session, no messages found")
+
+        let row = ConversationRow(token: "t", name: "Release planning", kind: .group, lastActivity: 10, preview: "Leon: can you check",
+                                  draft: false, lastIsCall: false, unread: 3, mentioned: true, badgeAccent: true, hasCall: true,
+                                  favorite: false, archived: false, notifications: .mentionsOnly, canLeave: true, canChat: true,
+                                  otherStatus: nil, statusMessage: nil, avatarVersion: "", link: "")
+        expect(rowLabel(row: row, time: "12:48") == "Release planning, 12:48: Leon: can you check. 3 unread messages, mentioned. A call is on",
+               "a row reads in Linux's words: \(rowLabel(row: row, time: "12:48"))")
+        var draft = row
+        draft.draft = true
+        draft.unread = 0
+        draft.hasCall = false
+        expect(rowLabel(row: draft, time: "") == "Release planning: Draft: Leon: can you check", "a draft is said as one")
+
+        expect(moveInOrder(shown: ["a", "b", "c"], moved: "c", before: "a") == ["c", "a", "b"], "a drag sets the Manual order")
+        expect(moveInOrder(shown: ["a", "b", "c"], moved: "a", before: nil) == ["b", "c", "a"], "a drag to the end")
+        expect(heldOrder(shown: ["a", "b", "c"], wanted: ["new", "c", "a"]) == ["a", "c", "new"], "rows hold still, new ones below")
+        expect(pointerRestMillis() == 4000, "rows hold for 4 s")
+
+        let passing = Passing()
+        let wait = passing.movedTo(token: "a")
+        expect(wait == 300, "the selection rests 300 ms: \(wait)")
+        expect(passing.rested() == nil, "not rested at once")
+        _ = passing.movedTo(token: "b")
+        try? await Task.sleep(for: .milliseconds(Int(wait) + 50))
+        expect(passing.rested() == "b", "opens where the selection rested")
+        expect(passing.rested() == nil, "once")
+
+        print(failures == 0 ? "list: all checks passed" : "list: \(failures) failed")
+        exit(failures == 0 ? 0 : 1)
+    }
+}
