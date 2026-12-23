@@ -13,6 +13,9 @@
 #   input.sh combo <modifier> <keysym-name>   a key with a modifier held, e.g. combo Control_L v
 #   input.sh scroll <x> <y> <steps> <dy> <ms>   a touchpad scroll, as below
 #   input.sh swipe <x> <y> <steps> <dx> <ms>    the same sideways (negative dx moves the content right)
+#   input.sh wheel <x> <y> up|down <count>      a mouse wheel's clicks there (with down Control_L first: Ctrl+wheel)
+#   input.sh pinch <x> <y> <from> <to> <steps>  two fingers on a touchscreen about x y, <from> to <to> pixels apart
+#   input.sh touchdrag <x> <y> <x2> <y2> <steps> one finger on a touchscreen, from x y to x2 y2
 #
 # What made it work on GNOME 50 (each found the hard way):
 #  - the Eval scope has no Clutter global: use imports.gi
@@ -95,6 +98,38 @@ swipe)
       GLib.timeout_add(GLib.PRIORITY_DEFAULT, $6, () => {
         if (left-- > 0) { global._labPointer.notify_scroll_continuous(Clutter.CURRENT_TIME, $5, 0, Clutter.ScrollSource.FINGER, Clutter.ScrollFinishFlags.NONE); return true; }
         global._labPointer.notify_scroll_continuous(Clutter.CURRENT_TIME, 0, 0, Clutter.ScrollSource.FINGER, Clutter.ScrollFinishFlags.HORIZONTAL);
+        return false; })"
+  ;;
+wheel)
+  ev "global._labPointer.notify_absolute_motion(Clutter.CURRENT_TIME, $2, $3)"
+  direction=UP; [ "$4" = down ] && direction=DOWN
+  for _ in $(seq "$5"); do
+    ev "global._labPointer.notify_discrete_scroll(Clutter.CURRENT_TIME, Clutter.ScrollDirection.$direction, Clutter.ScrollSource.WHEEL)"
+    sleep 0.1
+  done
+  ;;
+# Two touch points moving apart (or together) along the horizontal through x y, run in the shell for its timing.
+pinch)
+  ev "global._labTouch ??= seat.create_virtual_device(Clutter.InputDeviceType.TOUCHSCREEN_DEVICE);
+      const GLib = imports.gi.GLib; const steps = $6; let step = 0;
+      const at = (gap) => [[$2 - gap / 2, $3], [$2 + gap / 2, $3]];
+      at($4).forEach(([x, y], slot) => global._labTouch.notify_touch_down(Clutter.CURRENT_TIME, slot, x, y));
+      GLib.timeout_add(GLib.PRIORITY_DEFAULT, 30, () => {
+        step++;
+        at($4 + ($5 - $4) * step / steps).forEach(([x, y], slot) => global._labTouch.notify_touch_motion(Clutter.CURRENT_TIME, slot, x, y));
+        if (step < steps) return true;
+        [0, 1].forEach((slot) => global._labTouch.notify_touch_up(Clutter.CURRENT_TIME, slot));
+        return false; })"
+  ;;
+touchdrag)
+  ev "global._labTouch ??= seat.create_virtual_device(Clutter.InputDeviceType.TOUCHSCREEN_DEVICE);
+      const GLib = imports.gi.GLib; const steps = $6; let step = 0;
+      global._labTouch.notify_touch_down(Clutter.CURRENT_TIME, 0, $2, $3);
+      GLib.timeout_add(GLib.PRIORITY_DEFAULT, 30, () => {
+        step++;
+        global._labTouch.notify_touch_motion(Clutter.CURRENT_TIME, 0, $2 + ($4 - $2) * step / steps, $3 + ($5 - $3) * step / steps);
+        if (step < steps) return true;
+        global._labTouch.notify_touch_up(Clutter.CURRENT_TIME, 0);
         return false; })"
   ;;
 esac

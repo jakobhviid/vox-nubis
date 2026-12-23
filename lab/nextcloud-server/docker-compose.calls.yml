@@ -29,6 +29,10 @@ services:
     profiles: [hpb]
     restart: unless-stopped
     network_mode: host
+    # Each subscriber's handle takes a few files, so Docker's default of 1024 ends Janus ("Too many open files") at
+    # about 19 people in a call, each receiving everyone.
+    ulimits:
+      nofile: 65536
     volumes:
       - ./calls/janus:/etc/janus:ro
 
