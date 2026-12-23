@@ -1308,10 +1308,22 @@ Still open:
     - **Not checked:** a guest (the app signs in as a user only), a moderator deleting another's message (new: the
       menu offers it in group conversations, as Talk allows it), a 429, a full storage, a file too large, and a
       certificate refused, each only by unit test of its sentence.
-    - **Left with their own words, for the agents working there:** opening and saving files (`message.rs`'s file
-      opening, `viewer.rs`), the camera's "No camera" line (`call_window.rs`), the certificate dialog's problem text,
-      the people picker's "not added because" lines, and the palette's own `ConversationContext` (not moved onto
-      `allowed::Here` yet).
+    - **The places left with their own words are moved** (`fix/errors-leftovers`), checked in the lab GNOME VM
+      against Talk 25: Open With… offline says "Cannot open “Budget 2027.pdf”: the server cannot be reached. Try again
+      when the connection is back."; Save As to a folder that cannot be written says "Cannot save “Budget 2027.pdf”:
+      that folder cannot be written to. Choose another folder." and leaves no empty file (offline, from the picture
+      viewer, the same in the viewer's own toast, no longer under the dialog); the picture viewer says "Cannot Show
+      the Picture" where a picture does not load; adding a banned person says "Cannot add Bo Errl: they are banned
+      from this conversation." (the panel's toast wraps), and once unbanned they are offered again and added; Go To in
+      a read-only conversation has no Start Call, Attach File…, New Poll…, Scheduled Messages or Go to Message Field,
+      and in the lobby shows them dim with the lobby's words, choosing one says them, and once a moderator opens the
+      lobby they are offered as usual. The player's "cannot play" words, the certificate's problem (now a kind,
+      `talk_api::tls::Distrust`, worded by the core), a poll's refused choice and the camera's lines hold no technical
+      text (the camera's were already plain). **Not checked in the VM:** the player's words (no video uploaded; unit
+      tests only), "no app on this computer opens it" (the VM has the portal, so the chooser asks), the certificate
+      dialog, the Mac's Go To rows (the bridge marks held commands not selectable; unbuilt). **Still with their own
+      words:** the Mac's Swift strings ("“a.pdf” could not be downloaded. {briefly}", the composer's), to move with
+      the Mac's errors work; the player window's Save As toast shows in the main window, not the player's.
     - **The edit and delete windows** (a day and six hours, Talk's own) hide Edit and Delete once passed; a clock that
       is wrong hides them too early or too late.
 - **The website, a priority before the public release** (the maintainer, 2026-12-23): Vox Nubis's page at
