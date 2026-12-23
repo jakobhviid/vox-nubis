@@ -353,6 +353,10 @@ framework as the call's devices, so no player of its own. MP3 and WAV take GStre
 (`mpg123audiodec`, `wavparse`), which the GNOME runtime has; a recording it cannot play says so in a toast. The length
 is read from the file (`playbin` paused, its duration asked), since Talk gives none. In a Flatpak nothing new is
 asked: the sound goes out as the call's does.
+The message sound and the ring play the same way (`vox_linux::playback::Sound`). Every pipeline's state changes and
+seeks run on a thread of its own, which the app only sends commands to: a sink waiting on a sound server that does not
+answer blocks them, and the window must never wait on that. Not chosen: GTK's media files for the sounds, as the last
+reference to one, dropped on the main thread, joins its player's thread there.
 
 **Link previews are resolved by the server** (Nextcloud's reference API), never fetched by the app: the person's
 address is not handed to every site a message links to, Nextcloud's own links (a file, a Deck card, a conversation)

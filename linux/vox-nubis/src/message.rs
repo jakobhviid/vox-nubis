@@ -1462,6 +1462,10 @@ fn tick_voice(view: &Rc<ConversationView>) -> glib::SourceId {
             if progress.ended {
                 now.ticking = None;
                 show_voice_paused(&button, false);
+                if let Some(error) = &progress.error {
+                    // Translators: {error} is a technical reason, in English.
+                    view.toast(&fill(tr("Cannot play the voice message: {error}"), &[("error", error)]));
+                }
                 bar.set_fraction(0.0);
                 if let Some(duration) = progress.duration {
                     time.set_label(&clock(duration));
