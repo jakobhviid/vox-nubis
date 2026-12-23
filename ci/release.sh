@@ -587,19 +587,23 @@ draft_release() {
 }
 
 # The cask from stdin with version $2 in its `on_$1` part, the sha256 of x86_64's tarball $3 and of aarch64's $4 (empty
-# where there is none), and the placeholder's note in that part gone. The part has one sha256 for x86_64 alone, or one
-# for each architecture (`sha256 arm: "...",` then `intel: "..."` on the next line, beside `arch arm: "aarch64", intel:
-# "x86_64"` and a URL that names `#{arch}`). Each part has a version of its own, as a release carries the Mac only
-# when it was built for it: the Mac's disk image moves `on_macos` the same way, once there is one (ROADMAP.md, M3).
+# where there is none), and the placeholder's note in that part gone. The part has one sha256 and URL for x86_64 alone,
+# or an `on_arm` and an `on_intel` block in it, each with its own (the form Homebrew resolves on Linux and its style
+# accepts: an `arch` with `sha256 arm: ..., intel: ...` leaves Linux without a sha256). Each part has a version of its
+# own, as a release carries the Mac only when it was built for it: the Mac's disk image moves `on_macos` the same way,
+# once there is one (ROADMAP.md, M3).
 cask_at() {
   awk -v part="  on_$1 do" -v version="$2" -v intel="$3" -v arm="$4" '
     $0 == part { inside = 1 }
     inside && $0 == "  end" { inside = 0 }
-    inside && /^    # Placeholder until / { next }
+    inside && $0 == "    on_arm do" { block = "arm" }
+    inside && $0 == "    on_intel do" { block = "intel" }
+    inside && $0 == "    end" { block = "" }
+    inside && /^ +# Placeholder until / { next }
     inside && /^    version "[^"]*"$/ { $0 = "    version \"" version "\"" }
     inside && /^    sha256 "[0-9a-f]+"$/ { $0 = "    sha256 \"" intel "\"" }
-    inside && arm != "" && /^    sha256 arm: +"[0-9a-f]+",$/ { sub(/"[0-9a-f]+"/, "\"" arm "\"") }
-    inside && /^           intel: +"[0-9a-f]+"$/ { sub(/"[0-9a-f]+"/, "\"" intel "\"") }
+    inside && block == "intel" && /^      sha256 "[0-9a-f]+"$/ { $0 = "      sha256 \"" intel "\"" }
+    inside && block == "arm" && arm != "" && /^      sha256 "[0-9a-f]+"$/ { $0 = "      sha256 \"" arm "\"" }
     { print }'
 }
 
@@ -618,7 +622,7 @@ bump_cask() {
   at=$(printf '%s\n' "$current" | awk '$0 == "  on_linux do" { inside = 1 } inside && !found && /^    version / { gsub(/[^0-9a-z.~-]/, "", $2); print $2; found = 1 }')
   # A cask with an arm part takes the version only with aarch64's tarball, as its arm part would name a file the
   # release lacks; one without takes it with x86_64's alone (and the arm part is the tap's change to make).
-  if grep -q '^    sha256 arm: ' <<<"$current"; then
+  if grep -q '^    on_arm do$' <<<"$current"; then
     [ -n "$arm_sha" ] || die "the tap's $file has an arm part, and the release no aarch64 tarball"
   elif [ -n "$arm_sha" ]; then
     echo "$file has no arm part: it installs x86_64's tarball alone, and aarch64's is on the release."
@@ -631,10 +635,9 @@ bump_cask() {
     echo "$file is at $at, after $version: it stays."
     return 1
   fi
-  grep -q -E "^    sha256 \"$sha\"$|^           intel: +\"$sha\"$" <<< "$updated" ||
+  grep -q -E "^ {4,6}sha256 \"$sha\"$" <<< "$updated" ||
     die "the tap's $file has no on_linux sha256 line to set; move it by hand"
-  [ -z "$arm_sha" ] || ! grep -q '^    sha256 arm: ' <<<"$updated" ||
-    grep -q "^    sha256 arm: *\"$arm_sha\",$" <<<"$updated" ||
+  [ -z "$arm_sha" ] || ! grep -q '^    on_arm do$' <<<"$updated" || grep -q "^      sha256 \"$arm_sha\"$" <<<"$updated" ||
     die "the tap's $file has an arm sha256 this could not set; move it by hand"
   echo "$file, moved:"
   diff -u --label "a/$file" --label "b/$file" <(printf '%s\n' "$current") <(printf '%s\n' "$updated") || true

@@ -100,10 +100,10 @@ with `linux/packaging/flatpak/build.sh --from target/dist/TAG/flatpak` (podman, 
   the casks where Homebrew should move it.
 - **The casks** (`Casks/vox-nubis@beta.rb`, `Casks/vox-nubis.rb` in the tap): an `on_linux` part with the version, the
   sha256 and the tarball's URL, which `publish` sets (`cask_at`). With x86_64's alone the part has one `sha256` and
-  `depends_on arch: :x86_64`; with both it has `arch arm: "aarch64", intel: "x86_64"`, a URL ending
-  `vox-nubis-#{arch}.tar.gz`, and `sha256 arm: "...",` with `intel: "..."` on the next line, and `publish` sets both.
-  The arm part is the tap's change, made by hand once a release carries aarch64; until then `publish` says the cask
-  has none. Until its first release a cask carries a placeholder
+  `depends_on arch: :x86_64`; with both it has an `on_arm` and an `on_intel` block, each with its `sha256` and `url`,
+  and `publish` sets both. (`arch` with `sha256 arm: ..., intel: ...`, which `brew style` suggests, leaves Linux with
+  no sha256 in Homebrew 7.0.) The arm part is the tap's change, made by hand once a release carries aarch64; until then
+  `publish` says the cask has none. Until its first release a cask carries a placeholder
   sha256 with a `# Placeholder until` line above it, and the stable one a `disable!` with the two lines that say why;
   the first bump takes both away.
 
