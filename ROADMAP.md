@@ -497,8 +497,9 @@ server before the next:
    and its release notes, and the running system on the test VM, not in the models' memory, which predates 27.
    `docs/mac-design.md` revised to match; its PNG mockups are layout references only, drawn in an older style. The
    maintainer looks at the screenshots before it is merged. The steps after it build on this look.
-5b. **Keyboard areas and the palette, on both platforms** (the maintainer, 2026-12-23, after 5a): the whole design
-   and its decisions so far are in "The palette and keyboard areas (both apps)" below, after this list.
+5b. **Keyboard areas and the palette, on both platforms** (the maintainer, 2026-12-23, after 5a): designed in
+   `docs/palette.md`, built in the order its section 9 gives; what is open is in "The palette and keyboard areas
+   (both apps)" below, after this list.
 6. **The composer** on `NSTextView`: replies, edits, mentions as tokens, the Character Viewer, attachments, the paste
    shelf, drag and drop, Send Later, drafts and the outbox's states.
 7. **The menu bar,** every menu and key of the design, the message menu, the hover bar, Undo for what Linux undoes in
@@ -539,130 +540,44 @@ than one account (M2) and the ringtone.
 
 ### The palette and keyboard areas (both apps)
 
-Agreed with the maintainer on 2026-12-23, in conversation, and recorded here so it is not lost. Step 5b above. Not
-built. The next step is a design agent that writes `docs/palette.md` from this (see "The design agent" at the end);
-nothing is built before the maintainer has read that.
+Agreed with the maintainer on 2026-12-23 (step 5b above). Not built. The design, with the agreed decisions at its
+top, is `docs/palette.md`: prior art, the generic guidelines, Vox's inventory judged entry by entry, behaviour, the
+shared crate (`quickpick`), both platforms, the keyboard areas, the system's search later, and the build order.
+Nothing is built before the maintainer has read it.
 
-**What it is for:** getting to a place, or starting something done often, in a few keystrokes, faster than the
-mouse. Not a second Settings window and not a search engine. Spotlight and VS Code's palette feel fast because what
-they return is predictable, not because they hold everything. If everything is in it, it bloats; it has to make sense
-and be quick to move through. The maintainer stopped using Raycast's style (everything in sections) quickly, while
-VS Code's stuck and became indispensable: that is the model.
-
-**Keyboard areas** (moving between the window's parts):
-- F6 and Shift+F6 cycle sidebar, timeline, composer and details on Linux (GNOME's own key). The Mac needs its own key:
-  F6 is Do Not Disturb on Apple keyboards and needs fn, and `docs/mac-design.md` already rejects F-keys and says Tab
-  moves between areas. Check whether the Linux window has a `GtkPaned`, which binds F6 itself.
-- ⌘L / Ctrl+L jumps to the composer (free on both). Escape in the timeline goes back to the composer.
-- Typing letters while the timeline has focus sends them to the composer (as Slack and Telegram do).
-- Arrows move from message to message (Linux's timeline already does, and Enter opens the message's menu). Bare
-  letters acting on a message pull against typing going to the composer, and the Mac design says a bare letter is no
-  command, so message actions use modifier keys (the Mac design's ⌘R reply, ⌘T reaction) and Enter for the menu.
-
-**One window, three ways in:**
-- ⌘K / Ctrl+K opens it empty: places and commands in one list.
-- No ⌘⇧P / Ctrl+Shift+P: the maintainer finds a second key for the same list confusing. The keys stay in one
-  family: ⌘K / Ctrl+K for the palette, and ⌘⇧K / Ctrl+Shift+K for message mode (the maintainer, 2026-12-23).
-  Raise Hand gives up ⇧⌘K on the Mac (Teams' key in `docs/mac-design.md`) and gets a new key: few use it. Ctrl+Shift+F
-  and the Mac's ⌥⌘F may keep working quietly for those used to them.
-- ">" typed in the box narrows to commands; nothing else gets a prefix (each extra one is bloat for few people).
-
-**One flat list, as VS Code, no sections.** Ordered by how well it matches and how much it is used. Each row says
-what kind of thing it is with a small icon and a dim label (conversation, person, command, setting), and shows its
-shortcut, always, on the right (where VS Code and every menu on both platforms put it).
-
-**It learns, on the device.** The order follows what is picked, how often and how recently, for commands as well as
-places, so the commands and places used most come first. Typing the same letters and picking the same thing a few
-times makes it the top hit for those letters (as VS Code and Raycast do). What it learns stays on the device, is never
-sent or synced, and Privacy settings get a Forget button.
-
-**What goes in: the rules** (written generically, so another app can use them):
-1. It has a name people would type: a place or a verb in one to three words ("Design review", "Call", "Do Not
-   Disturb"). If nobody would type it, it is out.
-2. It saves real effort: two or more clicks or a hunt otherwise. Common verbs count even with a visible button, as
-   keyboard users cannot see buttons.
-3. It applies now: filtered by context, never shown dimmed ("Mute this conversation" only with a conversation open).
-4. It is used often, or it is hard to find. Rare and easy to find stays out.
-5. Destructive actions are in, always with the same confirmation as elsewhere in the app (Delete Conversation is in,
-   and asks first).
-6. Aliases, with care: "trash" and "remove" find Delete, but the row always shows the real name. Only words people
-   really use, a few per command at most, none too short to mean anything, translated with the name. Too many and
-   everything matches.
-7. No fixed number as a budget (settings alone would break one): each command passes the rules, and the inventory
-   says why each one is in.
-- Out: actions on one message (they belong to the focused message), account plumbing such as certificates, debugging.
-
-**Settings are found by name and shown in the list** ("notification sound", "start at login"); picking one opens its
-page with the row highlighted, as macOS System Settings' search does. A searchable source like conversations, not
-commands. The few daily toggles (Do Not Disturb, status) are real commands.
-
-**Actions on a picked item:** Enter opens it, always the same kind of thing. → (only with the caret at the end of the
-text) or Tab (caught on the entry, as the mentions popover does) shows what can be done with it: Chat, Call, Video
-Call, Details, Mute; about five at most. Screen readers announce the change.
-
-**Message mode** (the maintainer's idea, 2026-12-23): search, Enter, write. The main list's last row is "Search
-messages for 'budget'"; Enter on it, or its own key straight away (see "Open"), turns the same window into message mode, and the
-list fills in as one types. Each result: the conversation, who wrote it, when, and the cut-out of what was said with
-the words marked; Enter jumps to the message in its conversation. Messages the app has stored come at once, the
-server's are added below; requests wait a little while typing and stale ones are cancelled; results never move
-under the cursor. One stays in a fast typing flow the whole way. Messages are not mixed into the main list: they come
-late from the server and would push the names down and make the list jump.
-
-**Which search bars it takes over** (the rule: what the search is for):
-- "Take me somewhere" searches move into it: Linux's Ctrl+K sidebar filter and the Ctrl+Shift+F message search.
-- "Narrow what I am looking at" stays where it is: Ctrl+F, Find in Conversation, marks matches in the open timeline
-  and steps through them; a floating window would hide what is being read.
-- Pickers inside a task (New Conversation, Add People, Forward) stay in their dialogs but use the same matching and
-  ranking.
-- The Mac's sidebar search field: Apple's guidelines expect one; it may stay as the visible way in and show the same
-  results. To be checked against the macOS 27 guidelines, not guessed.
-
-**Finding conversations and people, carefully** (agreed by the maintainer, 2026-12-23; the maintainer asked whether finding a conversation should follow
-the message-mode pattern, and noted that a person could also show the conversations they are in):
-- It does follow the pattern: the main list fills in as one types, local at once, the server's people below, nothing
-  moving under the cursor. Each conversation row shows why it matched where that is not its name (a member's name,
-  an alias).
-- One person is one row: a person and the one-to-one with them are the same thing, shown once; Enter opens the
-  one-to-one, or starts it where there is none.
-- A person does not bring every group they are in into the list (someone in 40 groups would flood it and push the
-  target down). Their shared conversations are an action on the person's row ("Conversations with Anna"), which
-  opens them in the same window.
-- Typing two names ("anna bo") finds the conversations with both (unnamed groups are named after their members
-  already).
-- Two people with the same name are told apart (user id, server for federated users, guest).
-- Archived conversations are found, lower and marked.
-- Every place that finds conversations (the palette, the Mac's sidebar field, the pickers) uses the one engine, so the
-  same text never gives different results in two places.
-
-**A shared Rust crate:** inside this repository first, with no Vox dependencies, moved to its own repository if Verso
-takes it up (the maintainer: the use case is much stronger for Vox Nubis than for Verso). In it: the fuzzy matcher
-(initials, "dr" finds "Design review", accents and Danish letters), the store of what is picked and when, the
-command model (id, translated title and aliases, kind, when it applies, shortcut, destructive), the ranking that
-merges sources and keeps the order stable, what shows before anything is typed (the five to eight places used last),
-the tests, and types that cross the bridge to Swift. Per app: the sources (Vox: conversations, people, settings,
-messages; Verso: albums, people, places, dates), the actions, and the native UI. Matching crates are checked for
-licence (nucleo is MPL-2.0, copyleft per file, a decision; fuzzy-matcher is MIT); no GPL.
-
-**Per platform:** Linux draws it with GTK and libadwaita. On the Mac the menu bar is the list of commands: the
-palette's commands match the menu items, same names and shortcuts, defined once; the Help menu's search already finds
-menu items, the palette adds places and context. The Mac's look follows macOS 27's design language, grounded in the
-HIG and the SDK for 27, not memory. VoiceOver and Orca from the start. Linux's shortcuts dialog (`shortcuts.rs`,
-Ctrl+K) and `docs/mac-design.md` (⌘K at about lines 170 and 446) change with it.
-
-**Speed:** it opens at once; local results within a frame; about eight to ten rows show; the first letters or initials
-hit.
-
-**Later, from the same sources:** conversations and people in the system's search: GNOME Shell's search provider and
-Plasma's KRunner on Linux, Spotlight and App Intents on the Mac (step 13). The design keeps its sources usable for it.
+**For the maintainer** (where the design adds to or questions what was agreed; nothing agreed was changed):
+1. **Enter on a person with no one-to-one creates one on the server,** as Go to Conversation does today. It is a side
+   effect from a search list: a wrong row and Enter make a conversation the other person may see. Kept in the design;
+   the alternative is to open an empty composer for that person and create the conversation with the first message.
+2. **Destructive commands never rise by learning,** and never show before anything is typed, so a habit and Enter
+   cannot land on Delete. An addition to "destructive actions are in"; it seemed needed.
+3. **The call window's bare keys on Linux** (M, V, R, L) show on their rows, as every shortcut does, but work only in
+   the call window. Proposed: shown as they are, with "in the call window" in the tooltip and the screen reader's
+   words.
+4. **What the palette learns is per account,** kept with the account's files, so Sign Out removes it. The other way is
+   one store per device.
+5. **The English title also matches in a translated app** (not the aliases), so a name learned from English help
+   still works. Proposed, not in the design's rules yet; it adds a few matches. VS Code is believed to do this, not
+   confirmed in its docs.
+6. **⌥⌘F on the Mac** focuses the sidebar's field where it shows (the HIG's "jump to the search field"), and opens
+   message mode where it does not (conversation window, full screen, narrow).
+7. **Linux's visible sidebar filter goes** (its search button and type to search open the palette), while the Mac's
+   sidebar field stays, as Apple's HIG expects one. The two apps differ here on purpose; worth a look.
+8. **The palette's visible name:** "Go To…" is the working name (the Mac's menu item, the Forget button's words).
+   Xcode's "Open Quickly…" is Apple's own precedent for such a window.
+9. **Raise Hand's new Mac key:** ⇧⌘Y proposed (the Call menu's ⇧⌘ family, Zoom's Y); ⌃⌘H (Google Meet's) the fallback.
 
 **Open:**
-- Raise Hand's new key on the Mac.
-- Whether the Mac's sidebar search field stays (macOS 27's guidelines).
-
-**The design agent** (next, once the maintainer says go): writes `docs/palette.md` from this section: what VS Code,
-Spotlight, Raycast, Slack, Linear and GNOME put in and leave out and why; the rules worked through, generic; every
-Vox candidate judged in or out with its reason; the crate's API with its bridge to Swift; the native UI on both
-platforms; the keyboard conflicts settled. ROADMAP updated to match. No code, and nothing in `mac/`.
+- Checked when built, on the VMs: whether Orca follows the selected row from the entry (active descendant) and
+  VoiceOver from the text field; that libadwaita binds no F6 in the window's split views; that an app's ⇧⌘Y wins over
+  the Stickies service's; how the glass card looks over the timeline's glass on macOS 27; whether SwiftUI's `Form` can
+  scroll to and highlight a row.
+- Apple's HIG pages read for the Mac part carry no macOS 27 changes (their change logs run to June 2026); no new
+  macOS 27 search or palette API was found. Rechecked when the Mac palette is built.
+- Two names finding a named group work only with members the app has seen; whether that is enough is seen in use.
+- When built, these change with it: DESIGN.md ("Search", "Keyboard shortcuts"), `docs/mac-design.md` (⌘K in
+  "Conversation windows", "The sidebar" and the menu bar; Raise Hand in the Call menu and both key tables), and
+  `shortcuts.rs`.
 
 ## M4. Calls
 
