@@ -193,12 +193,7 @@ first stable release.
   sent into a thread open in place, after a file was posted); they stay at one place on the screen while the
   messages move, and go with the next scroll, so they look like a region GTK did not paint again (not looked into
   further). Right-clicking a picture in a run gives the menu of the run's last picture (Open With… opens that one).
-- **Message menu and polls:** the scheduled message's date and time button opens nothing in the lab VM (1280 by 800),
-  with the build before the shared picker too, by a click on the button or on its row, with or without the desktop
-  portal; the lobby's button with the same picker opens it in the details panel. Opening the popover beside the
-  button (room for its height) did not change it, so the cause is still to be found (the dialog, or the row's
-  activatable widget). The poll card's icon (📊) needs an emoji font, which the lab VM lacks. Open With… without the portal
-  was checked with no app for the file only (the VM has no picture viewer), not with a default app.
+- **Message menu and polls:** the poll card's icon (📊) needs an emoji font, which the lab VM lacks.
 - **Sidebar:** the focus ring fades a few seconds after the last key press, refresh or not: GTK's own timeout for
   `focus-visible`, left as GTK has it. A conversation whose unread messages are a call's system messages keeping its
   badge after it is read was not seen again: a group call started and ended, and a missed one-to-one call, left

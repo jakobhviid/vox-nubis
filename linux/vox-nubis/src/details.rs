@@ -1789,7 +1789,7 @@ impl Details {
         content.append(picker.widget());
         content.append(&set);
         let popover = gtk::Popover::builder().child(&content).build();
-        let choose = gtk::MenuButton::builder().icon_name("x-office-calendar-symbolic").tooltip_text(tr("Set Start Time")).popover(&popover).valign(gtk::Align::Center).css_classes(["flat"]).build();
+        let choose = crate::time_picker::button(&popover, tr("Set Start Time"));
         // Opened, the picker shows the time set, or the next full hour.
         popover.connect_show(glib::clone!(
             #[weak(rename_to = this)]

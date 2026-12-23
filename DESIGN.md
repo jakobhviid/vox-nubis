@@ -338,7 +338,8 @@ as pages are pushed.
   Time under it while it is on: the time it opens by itself, a calendar button whose popover has the date, the hour
   and the minute in the desktop's clock format (on a 12-hour clock, the hour from 1 to 12 and AM or PM) and Set,
   opening on the time set or the next full hour, and a button that clears it; the picker is one widget,
-  `time_picker`, shared with the scheduled message's Send At), Only Moderators Mention Everyone, Open Conversation (No One, Users
+  `time_picker`, shared with the scheduled message's Send At, and opens to the left of its button, where its height
+  fits on a short screen), Only Moderators Mention Everyone, Open Conversation (No One, Users
   of this server, or Everyone, guest accounts too), and Permissions (what participants may do, the same page as a
   person's). Then Guests: Allow Guests, Password while it is allowed ("Set" or "Not set", never the password; Set…
   or Change… asks for it in a dialog, a bin removes it) and Copy Link (the link under it), which everyone sees while

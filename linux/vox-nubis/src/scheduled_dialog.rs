@@ -190,7 +190,7 @@ impl TimePicker {
         let picker = crate::time_picker::TimePicker::new();
         picker.set(at);
         let popover = gtk::Popover::builder().child(picker.widget()).build();
-        let choose = gtk::MenuButton::builder().icon_name("x-office-calendar-symbolic").tooltip_text(tr("Choose Date and Time")).popover(&popover).valign(gtk::Align::Center).css_classes(["flat"]).build();
+        let choose = crate::time_picker::button(&popover, tr("Choose Date and Time"));
         let widget = adw::ActionRow::builder().title(util::date_and_time(at)).activatable_widget(&choose).build();
         widget.add_suffix(&choose);
         // The row says what is chosen as it changes.

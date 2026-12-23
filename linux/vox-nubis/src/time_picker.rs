@@ -7,6 +7,22 @@ use adw::prelude::*;
 use gtk::glib;
 use vox_core::i18n::tr;
 
+/// The calendar button that opens the picker's `popover`, which opens beside it, to its left, rather than below or
+/// above it. The calendar and the clock are about 420 pixels tall, more than there is below or above a button in the
+/// middle of a short screen (1280 by 800, under GNOME's top bar); the compositor then gives the popover less than its
+/// height, and GTK closes a popover given less than it needs as it opens, so nothing showed. Beside the button it
+/// slides up or down to fit. The button's direction decides it: a menu button sets its popover's position.
+pub fn button(popover: &gtk::Popover, tooltip: &str) -> gtk::MenuButton {
+    gtk::MenuButton::builder()
+        .icon_name("vox-calendar-symbolic")
+        .tooltip_text(tooltip)
+        .popover(popover)
+        .direction(gtk::ArrowType::Left)
+        .valign(gtk::Align::Center)
+        .css_classes(["flat"])
+        .build()
+}
+
 pub struct TimePicker {
     content: gtk::Box,
     calendar: gtk::Calendar,
