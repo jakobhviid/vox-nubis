@@ -26,8 +26,8 @@ fn gst_error(error: impl std::fmt::Display) -> MediaError {
 enum Command {
     State(gst::State),
     Seek(gst::ClockTime),
-    /// The end: to `Null`, and the thread ends.
-    Finish,
+    /// The end: to `Null`, counted until it is there (`crate::teardown`), and the thread ends.
+    Finish(crate::teardown::Stopping),
 }
 
 /// A `playbin` for the file at `path`, audio only. `sink` replaces the system's speakers (a GStreamer description).
@@ -46,7 +46,8 @@ fn playbin(path: &Path, sink: Option<&str>) -> Result<gst::Element, MediaError> 
 }
 
 /// Starts the pipeline's own thread: it runs the commands in order until [`Command::Finish`] (or until nothing can
-/// send any more), then sets the pipeline to `Null`. Nobody waits for it to end (the handle is for the tests).
+/// send any more), then sets the pipeline to `Null`. Nobody waits for it where it is dropped (the handle is for the
+/// tests); the program waits for its stop as it ends (`crate::teardown`).
 fn spawn(playbin: gst::Element) -> Result<(mpsc::Sender<Command>, std::thread::JoinHandle<()>), MediaError> {
     let (sender, receiver) = mpsc::channel();
     let thread = std::thread::Builder::new()
@@ -62,16 +63,26 @@ fn spawn(playbin: gst::Element) -> Result<(mpsc::Sender<Command>, std::thread::J
                     Command::Seek(to) => {
                         let _ = playbin.seek_simple(gst::SeekFlags::FLUSH | gst::SeekFlags::KEY_UNIT, to);
                     }
-                    Command::Finish => break,
+                    Command::Finish(stopping) => {
+                        stop(&playbin);
+                        // Its last reference too, before the stop counts as done (`crate::player` says why).
+                        drop(playbin);
+                        drop(stopping);
+                        return;
+                    }
                 }
             }
-            let _ = playbin.set_state(gst::State::Null);
-            if let Some(bus) = playbin.bus() {
-                bus.unset_sync_handler();
-            }
+            stop(&playbin);
         })
         .map_err(gst_error)?;
     Ok((sender, thread))
+}
+
+fn stop(playbin: &gst::Element) {
+    let _ = playbin.set_state(gst::State::Null);
+    if let Some(bus) = playbin.bus() {
+        bus.unset_sync_handler();
+    }
 }
 
 fn clock_time(duration: Duration) -> gst::ClockTime {
@@ -165,7 +176,7 @@ impl Playback {
 
 impl Drop for Playback {
     fn drop(&mut self) {
-        let _ = self.send(Command::Finish);
+        let _ = self.send(Command::Finish(crate::teardown::Stopping::new()));
     }
 }
 
@@ -188,7 +199,7 @@ impl Sound {
 
 impl Drop for Sound {
     fn drop(&mut self) {
-        let _ = self.commands.send(Command::Finish);
+        let _ = self.commands.send(Command::Finish(crate::teardown::Stopping::new()));
     }
 }
 
@@ -202,10 +213,10 @@ fn start(path: &Path, sink: Option<&str>, looping: bool) -> Result<(mpsc::Sender
     bus.set_sync_handler(move |_, message| {
         let command = match message.view() {
             gst::MessageView::Eos(_) if looping => Some(Command::Seek(gst::ClockTime::ZERO)),
-            gst::MessageView::Eos(_) => Some(Command::Finish),
+            gst::MessageView::Eos(_) => Some(Command::Finish(crate::teardown::Stopping::new())),
             gst::MessageView::Error(error) => {
                 eprintln!("sound: {}", error.error());
-                Some(Command::Finish)
+                Some(Command::Finish(crate::teardown::Stopping::new()))
             }
             _ => None,
         };
@@ -254,6 +265,7 @@ mod tests {
 
     #[test]
     fn a_sound_plays_once_and_its_thread_ends() {
+        let _settled = crate::teardown::SettleAtEnd;
         let folder = tempfile::tempdir().unwrap();
         let path = folder.path().join("message.wav");
         silent_wav(&path);
@@ -267,6 +279,7 @@ mod tests {
 
     #[test]
     fn a_ring_goes_on_past_its_end_until_dropped_and_dropping_waits_for_nothing() {
+        let _settled = crate::teardown::SettleAtEnd;
         let folder = tempfile::tempdir().unwrap();
         let path = folder.path().join("ring.wav");
         silent_wav(&path);
@@ -287,6 +300,7 @@ mod tests {
 
     #[test]
     fn a_wav_plays_to_its_end_and_is_ready_again() {
+        let _settled = crate::teardown::SettleAtEnd;
         let folder = tempfile::tempdir().unwrap();
         let path = folder.path().join("Voice message.wav");
         silent_wav(&path);

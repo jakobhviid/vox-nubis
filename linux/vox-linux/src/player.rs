@@ -213,7 +213,8 @@ pub struct Status {
 enum Command {
     State(gst::State),
     Seek(gst::ClockTime, gst::SeekFlags),
-    Finish,
+    /// The end: to `Null`, counted until it is there (`crate::teardown`).
+    Finish(crate::teardown::Stopping),
 }
 
 /// What the feeding thread and the `appsrc`'s callbacks share.
@@ -498,7 +499,7 @@ impl Drop for Player {
     fn drop(&mut self) {
         self.shared.feed.lock().unwrap().finished = true;
         self.shared.wake.notify_all();
-        self.send(Command::Finish);
+        self.send(Command::Finish(crate::teardown::Stopping::new()));
     }
 }
 
@@ -559,7 +560,14 @@ fn spawn(playbin: gst::Element) -> Result<mpsc::Sender<Command>, MediaError> {
                     Command::Seek(to, flags) => {
                         let _ = playbin.seek_simple(flags, to);
                     }
-                    Command::Finish => break,
+                    Command::Finish(stopping) => {
+                        let _ = playbin.set_state(gst::State::Null);
+                        // Its last reference too, which unloads what its decoders loaded (a VA driver), before the
+                        // stop counts as done.
+                        drop(playbin);
+                        drop(stopping);
+                        return;
+                    }
                 }
             }
             let _ = playbin.set_state(gst::State::Null);
@@ -685,6 +693,7 @@ mod tests {
 
     #[test]
     fn a_video_streams_in_ranges_seeks_by_a_new_range_and_plays_to_its_end() {
+        let _settled = crate::teardown::SettleAtEnd;
         let Some(video) = test_video(20) else {
             eprintln!("no VP9 encoder or GStreamer here: skipped");
             return;
@@ -729,6 +738,7 @@ mod tests {
 
     #[test]
     fn a_source_that_fails_says_so_as_a_read_failure() {
+        let _settled = crate::teardown::SettleAtEnd;
         struct Broken;
         impl RangeSource for Broken {
             fn open_at(&mut self, _: u64) -> Result<u64, String> {
@@ -748,6 +758,7 @@ mod tests {
 
     #[test]
     fn a_missing_video_decoder_is_told_from_a_missing_sound_decoder() {
+        let _settled = crate::teardown::SettleAtEnd;
         let video = Missing { description: "H.264 decoder".into(), installer_detail: Some("gstreamer|1.0|vox-nubis|H.264 decoder|decoder-video/x-h264, profile=(string)high".into()) };
         let sound = Missing { description: "AAC decoder".into(), installer_detail: Some("gstreamer|1.0|vox-nubis|AAC decoder|decoder-audio/mpeg, mpegversion=(int)4".into()) };
         assert!(video.is_video_decoder());
@@ -756,6 +767,7 @@ mod tests {
 
     #[test]
     fn the_decoders_are_named_whether_found_or_not() {
+        let _settled = crate::teardown::SettleAtEnd;
         let found = decoders();
         assert_eq!(found.len(), 8);
         assert_eq!(found[0].0, "H.264");

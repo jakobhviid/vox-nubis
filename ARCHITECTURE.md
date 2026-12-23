@@ -501,6 +501,13 @@ The message sound and the ring play the same way (`vox_linux::playback::Sound`).
 seeks run on a thread of its own, which the app only sends commands to: a sink waiting on a sound server that does not
 answer blocks them, and the window must never wait on that. Not chosen: GTK's media files for the sounds, as the last
 reference to one, dropped on the main thread, joins its player's thread there.
+Nobody waits for a pipeline being stopped where it is dropped (a player closed, a sound, a camera that failed, an
+encoder that would not end), but the program does as it ends (`vox_linux::teardown`): each stop is counted until its
+pipeline is at `Null` and its last reference gone, and `main` waits up to 2 seconds for them after the main loop. A
+stop still running when `exit` ran the libraries' destructors under it (a VA driver unloaded as its last decoder went)
+aborted the process ("double free or corruption", seen in the tests). One still stopping after the wait (a camera that
+went away) is left behind by `_exit`, which runs no destructors. The tests that stop pipelines wait for them at their
+end in the same way.
 
 **Link previews are resolved by the server** (Nextcloud's reference API), never fetched by the app: the person's
 address is not handed to every site a message links to, Nextcloud's own links (a file, a Deck card, a conversation)

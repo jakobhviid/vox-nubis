@@ -1279,11 +1279,14 @@ Still open:
     Xing header shows an estimated length that settles as it plays.
     **The Mac** plays with AVFoundation (docs/mac-design.md, "Videos"; M3), which opens no WebM or MKV: a decision
     for the maintainer when the Mac's player is built (recommended: say so with Open With…, no second media stack).
-  - **`vox-linux`'s tests sometimes abort as the process exits** ("double free or corruption", SIGABRT) after all 73
-    pass: once in seven runs, seen after the camera and the video player were merged (2026-12-23), on the merged
-    tree and before the player alike. Likely GStreamer torn down at exit while a pipeline's shutdown still runs on
-    another thread (the camera now stops a failed pipeline on a thread of its own). The gate's `cargo test` fails when
-    it happens; to find and fix.
+  - **`vox-linux`'s tests aborted as the process exited** ("double free or corruption", SIGABRT, about once in seven
+    runs after all 73 passed). **Fixed on Linux, not yet released:** a pipeline stopped on a thread of its own (a
+    closed player's, a sound's, a failed camera's, an encoder's) could still be stopping, or dropping its last
+    reference with the VA driver its decoder loaded, while `exit` ran the libraries' destructors. Each stop is counted
+    until it is done, the window's `main` waits for them (up to 2 s, then `_exit`), and the tests that stop pipelines
+    wait at their end (ARCHITECTURE.md, "Voice messages"). Not reproduced on this host: no abort in 150 runs before
+    the fix nor in 60 after, so the fix rests on the threads seen at `exit` under gdb (a player's thread in `dlclose`
+    before, none after), not on a count of aborts. The app's own exit with a stop under way is reasoned, not seen.
   - **A reaction refused with "403"** (the maintainer reacted where he had no permission; likely a read-only
     conversation such as Talk updates). Done on Linux and in the core (`feat/errors-permissions`), checked in the lab
     GNOME VM against Talk 25: `vox_core::allowed` answers what may be done per conversation and message, and

@@ -85,7 +85,9 @@ impl Drop for GstEncoder {
             let _ = self.pipeline.set_state(gst::State::Null);
         } else {
             let pipeline = self.pipeline.clone();
-            std::thread::spawn(move || pipeline.set_state(gst::State::Null));
+            crate::teardown::spawn(move || {
+                let _ = pipeline.set_state(gst::State::Null);
+            });
         }
     }
 }
@@ -375,6 +377,7 @@ mod tests {
     /// with a keyframe, and makes one when asked.
     #[test]
     fn the_encoders_found_make_keyframes_when_asked() {
+        let _settled = crate::teardown::SettleAtEnd;
         let probe = crate::probe::probe();
         let factory = encoder_factory(probe);
         let settings = EncoderSettings { width: 320, height: 240, bitrate_kbps: 600, fps: 30 };

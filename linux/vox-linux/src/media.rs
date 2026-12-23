@@ -1092,7 +1092,7 @@ fn start(pipeline: Result<gst::Pipeline, MediaError>, path: &'static str, remote
     // A pipeline that failed is stopped on a thread of its own: PipeWire's source that lost its camera takes half a
     // minute to stop ("target not found"), which would hold back the next plan and the person's message.
     let failed = |running: Running, text: String| {
-        std::thread::spawn(move || drop(running));
+        crate::teardown::spawn(move || drop(running));
         match failure(&text) {
             Failure::Refused => Attempt::Refused(text),
             Failure::Busy => Attempt::Failed(MediaError::CameraBusy(text)),
@@ -1110,7 +1110,7 @@ fn start(pipeline: Result<gst::Pipeline, MediaError>, path: &'static str, remote
                 return failed(running, error_text(&message));
             }
             if started.elapsed() > wait {
-                std::thread::spawn(move || drop(running));
+                crate::teardown::spawn(move || drop(running));
                 return Attempt::Failed(MediaError::NoPicture(wait.as_secs()));
             }
         }
@@ -1281,6 +1281,7 @@ mod tests {
 
     #[test]
     fn a_test_tone_arrives_in_10_ms_frames() {
+        let _settled = crate::teardown::SettleAtEnd;
         let (_running, frames) = microphone(Some("audiotestsrc is-live=true freq=440 volume=0.5")).unwrap();
         let mut loud = 0;
         for _ in 0..20 {
@@ -1303,6 +1304,7 @@ mod tests {
 
     #[test]
     fn frames_play_into_a_sink() {
+        let _settled = crate::teardown::SettleAtEnd;
         let mut speaker = Speaker::start(Some("fakesink sync=false")).unwrap();
         for _ in 0..50 {
             speaker.push(&[0.1; FRAME]).unwrap();
@@ -1311,6 +1313,7 @@ mod tests {
 
     #[test]
     fn a_test_camera_gives_i420_pictures() {
+        let _settled = crate::teardown::SettleAtEnd;
         let (running, frames) = camera(Some("videotestsrc is-live=true ! video/x-raw,width=320,height=180"), 640, 360).unwrap();
         let frame = frames.recv_timeout(Duration::from_secs(5)).expect("a picture");
         assert_eq!((frame.width, frame.height), (640, 360));
@@ -1320,6 +1323,7 @@ mod tests {
 
     #[test]
     fn a_screen_with_gnomes_pixel_shape_gives_pictures() {
+        let _settled = crate::teardown::SettleAtEnd;
         // GNOME 50's screencast, as it came in the lab VM.
         let gnome = format!("videotestsrc is-live=true ! video/x-raw,format=BGRx,width=1920,height=1080,pixel-aspect-ratio=1/2147483647 ! {SQUARE_PIXELS}");
         let (_running, frames) = capture_screen(&gnome, 720).unwrap();
@@ -1345,6 +1349,7 @@ mod tests {
 
     #[test]
     fn a_camera_with_pipewires_pixel_shape_gives_pictures() {
+        let _settled = crate::teardown::SettleAtEnd;
         // The lab's PipeWire camera, as pipewiresrc gave it on Ubuntu 26.04 and Arch.
         let pipewire = "videotestsrc is-live=true ! video/x-raw,format=YUY2,width=1280,height=720,pixel-aspect-ratio=1/2147483647";
         let (_running, frames) = camera(Some(pipewire), 640, 360).unwrap();
@@ -1354,6 +1359,7 @@ mod tests {
 
     #[test]
     fn a_camera_keeps_its_shape() {
+        let _settled = crate::teardown::SettleAtEnd;
         // 4:3 is narrower, not squashed into 16:9.
         let (_running, frames) = camera(Some("videotestsrc is-live=true ! video/x-raw,width=640,height=480"), 640, 360).unwrap();
         let frame = frames.recv_timeout(Duration::from_secs(5)).expect("a picture");
@@ -1467,6 +1473,7 @@ mod tests {
 
     #[test]
     fn an_infrared_camera_is_known_by_its_grey_pictures() {
+        let _settled = crate::teardown::SettleAtEnd;
         assert!(sends_grey_alone(&caps("video/x-raw, format=GRAY8, width=640, height=360, framerate=30/1")));
         assert!(sends_grey_alone(&caps("video/x-raw, format={ GRAY8, GRAY16_LE }, width=340, height=340")));
         assert!(!sends_grey_alone(&caps("video/x-raw, format=GRAY8, width=640, height=360; image/jpeg, width=1280, height=720")));
@@ -1549,6 +1556,7 @@ mod tests {
 
     #[test]
     fn an_mjpeg_camera_gives_pictures_at_each_size() {
+        let _settled = crate::teardown::SettleAtEnd;
         // UVC cameras' MJPEG is 4:2:2.
         let mjpeg = |width: u32, height: u32, rate: &str| format!("videotestsrc is-live=true ! video/x-raw,format=Y42B,width={width},height={height},framerate={rate} ! jpegenc ! image/jpeg,width={width},height={height},framerate={rate}");
         for (width, height, rate, sent) in [(1280, 720, "30/1", (640, 360)), (1920, 1440, "30/1", (480, 360)), (3840, 2160, "10/1", (640, 360))] {
@@ -1559,6 +1567,7 @@ mod tests {
 
     #[test]
     fn raw_formats_give_pictures() {
+        let _settled = crate::teardown::SettleAtEnd;
         for format in ["NV12", "I420", "YUY2", "UYVY", "BGRx", "GRAY8"] {
             let (_running, _frames, frame) = pictures(&format!("videotestsrc is-live=true ! video/x-raw,format={format},width=1280,height=720,framerate=30/1"));
             assert_eq!((frame.width, frame.height), (640, 360), "{format}");
@@ -1567,6 +1576,7 @@ mod tests {
 
     #[test]
     fn odd_rates_and_pixel_shapes_give_pictures() {
+        let _settled = crate::teardown::SettleAtEnd;
         for rate in ["15/1", "24/1", "30000/1001", "60/1"] {
             let (_running, frames, _) = pictures(&format!("videotestsrc is-live=true ! video/x-raw,format=YUY2,width=640,height=480,framerate={rate}"));
             // Thirty a second whatever comes in (repeated or dropped by `videorate`).
@@ -1588,6 +1598,7 @@ mod tests {
 
     #[test]
     fn an_h264_camera_gives_pictures_where_a_decoder_is() {
+        let _settled = crate::teardown::SettleAtEnd;
         init().unwrap();
         let Some(_) = crate::probe::probe().row(crate::probe::Codec::H264, crate::probe::Direction::Decode).and_then(|row| row.software.as_ref()) else { return };
         if gst::ElementFactory::find("openh264enc").is_none() {
@@ -1599,6 +1610,7 @@ mod tests {
 
     #[test]
     fn a_camera_that_says_nothing_is_asked_raw_then_mjpeg() {
+        let _settled = crate::teardown::SettleAtEnd;
         init().unwrap();
         // An MJPEG camera behind a source that does not say what it sends (the portal's default, a device without
         // caps): raw is refused, then MJPEG taken.
@@ -1610,6 +1622,7 @@ mod tests {
 
     #[test]
     fn a_camera_whose_pictures_cannot_be_read_says_so() {
+        let _settled = crate::teardown::SettleAtEnd;
         init().unwrap();
         if gst::ElementFactory::find("pngenc").is_none() {
             return;
@@ -1621,6 +1634,7 @@ mod tests {
 
     #[test]
     fn a_camera_that_sends_no_picture_says_so_in_time() {
+        let _settled = crate::teardown::SettleAtEnd;
         init().unwrap();
         // It negotiates and then sends nothing (a camera another program holds, one that hangs).
         let source = CameraSource::Description("videotestsrc is-live=true ! video/x-raw,format=I420,width=640,height=360,framerate=30/1 ! valve drop=true".into());
@@ -1633,6 +1647,7 @@ mod tests {
 
     #[test]
     fn a_camera_that_goes_away_says_so() {
+        let _settled = crate::teardown::SettleAtEnd;
         // Its stream ends (unplugged), or it fails (taken, an error).
         for source in ["videotestsrc is-live=true num-buffers=10 ! video/x-raw,format=I420,width=640,height=360,framerate=30/1", "videotestsrc is-live=true ! video/x-raw,format=I420,width=640,height=360,framerate=30/1 ! identity error-after=10"] {
             let (running, _frames, _) = pictures(source);

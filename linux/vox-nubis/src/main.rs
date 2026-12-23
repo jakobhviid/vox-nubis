@@ -105,7 +105,19 @@ fn main() -> glib::ExitCode {
         }
     });
     app.connect_open(|app, _, _| app.activate());
-    app.run()
+    let code = app.run();
+    // A player closed or a camera that failed just before may still be stopping on a thread of its own
+    // (`vox_linux::teardown`): `exit` would run GStreamer's and its drivers' destructors under it, which can abort.
+    // It is waited for, briefly; one still stopping then (a camera that went away takes half a minute) is left behind
+    // by ending without those destructors.
+    if !vox_linux::teardown::settle(std::time::Duration::from_secs(2)) {
+        use std::io::Write;
+        let _ = std::io::stdout().flush();
+        let _ = std::io::stderr().flush();
+        // SAFETY: `_exit` ends the process at once; nothing after it runs, and the files' contents are written.
+        unsafe { libc::_exit(i32::from(code)) };
+    }
+    code
 }
 
 /// Stopped by the system (SIGTERM, as a session's end or a service manager sends it), from a terminal (SIGINT) or by a
