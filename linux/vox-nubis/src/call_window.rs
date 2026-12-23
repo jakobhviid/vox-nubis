@@ -163,6 +163,8 @@ pub struct CallWindow {
     page_previous: gtk::Button,
     page_next: gtk::Button,
     pages: std::cell::Cell<usize>,
+    /// Empty cells after a later page's tiles, so they keep the first page's size.
+    grid_fillers: RefCell<Vec<gtk::FlowBoxChild>>,
     /// The tiles' keys in the order they came.
     order: RefCell<Vec<String>>,
     /// The layout: what the person chose and did (`vox_core::call_layout`), and the arrangement shown.
@@ -432,6 +434,7 @@ impl CallWindow {
             page_previous: gtk::Button::builder().icon_name("go-previous-symbolic").tooltip_text("Previous Page (Page Up)").css_classes(["flat", "circular"]).build(),
             page_next: gtk::Button::builder().icon_name("go-next-symbolic").tooltip_text("Next Page (Page Down)").css_classes(["flat", "circular"]).build(),
             pages: std::cell::Cell::new(1),
+            grid_fillers: RefCell::new(Vec::new()),
             order: RefCell::new(Vec::new()),
             layout: RefCell::new(layout),
             arranged: RefCell::new(None),
@@ -1961,21 +1964,25 @@ impl CallWindow {
             _ => 48,
         };
         let mut placed: Vec<(&str, Place, i32)> = Vec::new();
+        let cells = arrangement.grid_cells();
         match &arrangement {
             Arrangement::Waiting { own } => placed.extend(own.iter().map(|own| (own.as_str(), Place::Corner, 48))),
             Arrangement::Solo { other, own } => {
                 placed.push((other, Place::Grid, 96));
                 placed.extend(own.iter().map(|own| (own.as_str(), Place::Corner, 48)));
             }
-            Arrangement::Grid { tiles, .. } => placed.extend(tiles.iter().map(|key| (key.as_str(), Place::Grid, grid_avatar(tiles.len())))),
+            Arrangement::Grid { tiles, .. } => placed.extend(tiles.iter().map(|key| (key.as_str(), Place::Grid, grid_avatar(cells)))),
             Arrangement::Stage { stage, strip, .. } => {
                 placed.push((stage, Place::Main, 96));
                 placed.extend(strip.iter().map(|key| (key.as_str(), Place::Strip, 48)));
             }
         }
-        // What is not shown goes first, so the grid's positions count only what is.
+        // What is not shown goes first, so the grid's positions count only what is, and the empty cells with it.
         for tile in tiles.iter().filter(|tile| !placed.iter().any(|(key, ..)| *key == tile.key)) {
             self.with_tile(&tile.key, |tile| self.detach(&tile.frame));
+        }
+        for filler in self.grid_fillers.take() {
+            self.grid.remove(&filler);
         }
         let mut in_grid = 0;
         let mut previous_in_strip: Option<gtk::Widget> = None;
@@ -1983,6 +1990,10 @@ impl CallWindow {
             self.with_tile(key, |tile| {
                 self.place(&tile.frame, *place, in_grid);
                 tile.avatar.set_size(*avatar);
+                // On the stage a picture is shown whole, whatever its shape; a tile elsewhere is filled. A shared
+                // screen is always shown whole.
+                let whole = *place == Place::Main || tile.key.starts_with("screen:");
+                tile.picture.set_content_fit(if whole { gtk::ContentFit::Contain } else { gtk::ContentFit::Cover });
                 // The strip in the layout's order.
                 if *place == Place::Strip {
                     self.strip.reorder_child_after(&tile.frame, previous_in_strip.as_ref());
@@ -1991,6 +2002,15 @@ impl CallWindow {
             });
             if *place == Place::Grid {
                 in_grid += 1;
+            }
+        }
+        // A later page that is not full keeps the first page's cells: the rest of them stay empty.
+        if let Arrangement::Grid { tiles, .. } = &arrangement {
+            let mut fillers = self.grid_fillers.borrow_mut();
+            for _ in tiles.len()..cells {
+                let filler = gtk::FlowBoxChild::builder().can_focus(false).can_target(false).build();
+                self.grid.append(&filler);
+                fillers.push(filler);
             }
         }
         let own = &self.own_tile.frame;

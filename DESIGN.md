@@ -481,11 +481,13 @@ nearest corner.
 With more, the layout the person chose holds, whatever the number of people, as Microsoft Teams' meeting views do:
 - **The grid:** everyone, the pinned person first, then one's own, two to four across by how many are on the page,
   one to a line below 600 points, at most sixteen to a page (four by four); more turn pages with a pill under the
-  grid (arrows and "1 of 2"). The avatars get smaller as a page fills (96, 64, 48). The first page takes in
+  grid (arrows and "1 of 2"), and a later page's tiles keep the first page's size, from its upper left, as Teams
+  keeps them. The avatars get smaller as a page fills (96, 64, 48). The first page takes in
   whoever speaks, then who spoke in the last 30 seconds, then a camera that is on, each in the place of one who is
   none of these; nobody else moves.
 - **The speaker view:** one tile on the stage (the pinned person, else whoever started speaking last) and the others
-  in a strip of small tiles (160 by 90), one's own first.
+  in a strip of small tiles (160 by 90), one's own first. The stage shows its picture whole, whatever its shape; the
+  other tiles are filled, cropping what overflows.
 
 The header's end has the switch between them (an `AdwToggleGroup`, Grid and Speaker View, by icon), shown while more
 than one other is in the call, and the View menu (`view-more-symbolic`): People Strip (Automatic, At the Side,

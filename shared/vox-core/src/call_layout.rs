@@ -10,7 +10,8 @@
 //!   first in the grid ([`LayoutState::toggle_pin`]).
 //! - **The grid** holds at most [`PAGE_SIZE`] tiles a page. Its order stays as it was shown, and changes only to bring
 //!   someone more relevant onto the first page: one who is speaking, then one who spoke in the last
-//!   [`RECENT_SPEAKER_MS`], then a camera that is on, over one who is none of these ([`LayoutState::arrange`]).
+//!   [`RECENT_SPEAKER_MS`], then a camera that is on, over one who is none of these ([`LayoutState::arrange`]). A
+//!   later page's tiles keep the first page's size, as Teams keeps them ([`Arrangement::grid_cells`]).
 //! - **Several shares:** one on the stage (the newest, or the one gone to), the others first in the strip, to click
 //!   or to go through ([`LayoutState::next_share`]).
 //! - **Hidden:** participants without video, and one's own tile, each where the person asked; a share shown in a
@@ -155,7 +156,8 @@ pub enum Arrangement {
     Waiting { own: Option<String> },
     /// One other, filling the stage, and one's own tile in a corner (unless hidden).
     Solo { other: String, own: Option<String> },
-    /// A page of the grid: its tiles in order, `across` to a line; `page` of `pages`, from 0.
+    /// A page of the grid: its tiles in order, `across` to a line; `page` of `pages`, from 0. `across` is the first
+    /// page's, so a last page that is not full keeps its tiles' size.
     Grid { tiles: Vec<String>, across: u32, page: usize, pages: usize },
     /// One tile on the stage, the rest in the strip at its side or below it.
     Stage { stage: String, strip: Vec<String>, side: StripSide },
@@ -169,6 +171,16 @@ impl Arrangement {
             Self::Solo { other, own } => other == key || own.as_deref() == Some(key),
             Self::Grid { tiles, .. } => tiles.iter().any(|tile| tile == key),
             Self::Stage { stage, strip, .. } => stage == key || strip.iter().any(|tile| tile == key),
+        }
+    }
+
+    /// The cells a page of the grid is laid out for: its tiles, or a full page's where there are several pages, so the
+    /// last one's tiles are as large as the first one's and the rest of it stays empty. 0 outside the grid.
+    pub fn grid_cells(&self) -> usize {
+        match self {
+            Self::Grid { pages, .. } if *pages > 1 => PAGE_SIZE,
+            Self::Grid { tiles, .. } => tiles.len(),
+            _ => 0,
         }
     }
 }
@@ -404,7 +416,8 @@ impl LayoutState {
         let pages = all.len().div_ceil(PAGE_SIZE).max(1);
         self.page = self.page.min(pages - 1);
         let tiles: Vec<String> = all.into_iter().skip(self.page * PAGE_SIZE).take(PAGE_SIZE).collect();
-        let across = match tiles.len() {
+        let cells = if pages > 1 { PAGE_SIZE } else { tiles.len() };
+        let across = match cells {
             _ if narrow => 1,
             0 | 1 => 1,
             2..=4 => 2,
@@ -452,7 +465,7 @@ impl LayoutState {
         }
         match arrangement {
             Arrangement::Solo { other, .. } if other == key => if self.compact { Layer::Medium } else { Layer::High },
-            Arrangement::Grid { tiles, .. } if tiles.iter().any(|tile| tile == key) => match tiles.len() {
+            Arrangement::Grid { tiles, .. } if tiles.iter().any(|tile| tile == key) => match arrangement.grid_cells() {
                 0..=4 => Layer::High,
                 5..=9 => Layer::Medium,
                 _ => Layer::Low,
@@ -686,12 +699,16 @@ mod tests {
         assert_eq!((first.len(), across, page, pages), (16, 4, 0, 2));
         assert_eq!(first[0], "own");
         assert!(state.turn_page(true, pages));
-        let (second, _, page, _) = grid(&arrange(&mut state, &tiles));
-        assert_eq!((second.len(), page), (5, 1));
+        let second_page = arrange(&mut state, &tiles);
+        let (second, across, page, _) = grid(&second_page);
+        // The last page keeps the first page's size: four across, laid out for sixteen, its video as small.
+        assert_eq!((second.len(), across, page, second_page.grid_cells()), (5, 4, 1, 16));
+        assert_eq!(state.layer(&second_page, "p20"), Layer::Low);
         assert_eq!(second[0], "p16");
         assert!(!state.turn_page(true, pages), "no third page");
-        // Fewer people: the page follows.
-        assert_eq!(grid(&arrange(&mut state, &people(10))).2, 0);
+        // Fewer people: the page follows, laid out for those on it.
+        let one_page = arrange(&mut state, &people(10));
+        assert_eq!((grid(&one_page).1, grid(&one_page).2, one_page.grid_cells()), (4, 0, 11));
         assert!(!state.turn_page(false, 1));
     }
 
