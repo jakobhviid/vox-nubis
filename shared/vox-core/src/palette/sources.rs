@@ -71,6 +71,9 @@ pub struct Places {
     pub entries: Vec<Entry>,
     /// The users who have a row (a one-to-one or their own), so the server's people do not add them again.
     pub users: HashSet<String>,
+    /// Each row that is one person's (a one-to-one, or someone seen) with their user id, by entry id: what tells
+    /// it apart from a same name found later on the server ([`told_apart`]).
+    pub owners: HashMap<String, String>,
 }
 
 /// Whether a conversation has a row: breakout rooms do not.
@@ -107,7 +110,8 @@ pub fn places<'a>(account: &str, conversations: impl IntoIterator<Item = &'a Con
         users_of.push(Some(member.user.clone()));
     }
     tell_apart(&mut entries, &users_of);
-    Places { entries, users }
+    let owners = entries.iter().zip(users_of).filter_map(|(entry, user)| Some((entry.id.clone(), user?))).collect();
+    Places { entries, users, owners }
 }
 
 /// Rows with the same name show the user id on their second line, where they are one person's.
@@ -123,6 +127,18 @@ fn tell_apart(entries: &mut [Entry], users: &[Option<String>]) {
             }
         }
     }
+}
+
+/// The rows shown that a person found later on the server shares a name with (the server's Jens Hansen under the
+/// one-to-one's), with the user id each shows from now on, so the two are told apart at once rather than at the next
+/// opening. Only rows that are one person's and show no line yet.
+pub fn told_apart(shown: &[&Entry], late: &[Entry], owners: &HashMap<String, String>) -> Vec<(String, String)> {
+    let names: HashSet<String> = late.iter().map(|entry| fold(&entry.title).as_string()).collect();
+    shown
+        .iter()
+        .filter(|entry| entry.detail.is_none() && names.contains(&fold(&entry.title).as_string()))
+        .filter_map(|entry| Some((entry.id.clone(), owners.get(&entry.id)?.clone())))
+        .collect()
 }
 
 /// What → or Tab offers on a row (docs/palette.md, "Actions on a picked row"), five at most, Enter's first.
@@ -195,15 +211,16 @@ pub fn members_unseen<'a>(conversations: impl IntoIterator<Item = &'a Conversati
 
 /// The settings Go To finds (`settings_rows`): each row the app shows now (`shown`, which only the app can tell), its
 /// title as the row has it on this desktop, the English title matched too, its keywords, and its page as the line
-/// under it, so a title that says little alone ("Colour") says where it is.
+/// under it, after its group where the title says little alone ("Colour" says "Top Bar Icon · Appearance").
 pub fn settings<'a>(rows: impl IntoIterator<Item = &'a SettingRow>, on_plasma: bool, shown: impl Fn(SettingId) -> bool) -> Vec<Entry> {
     rows.into_iter()
         .filter(|row| shown(row.id))
         .map(|row| {
-            Entry::new(super::setting_id(row.id.key()), Kind::Setting, row.title(on_plasma))
-                .other_title(row.english(on_plasma))
-                .keywords(row.keywords())
-                .detail(row.page.title())
+            let detail = match row.group(on_plasma) {
+                Some(group) => format!("{group} · {}", row.page.title()),
+                None => row.page.title().to_string(),
+            };
+            Entry::new(super::setting_id(row.id.key()), Kind::Setting, row.title(on_plasma)).other_title(row.english(on_plasma)).keywords(row.keywords()).detail(detail)
         })
         .collect()
 }
@@ -345,6 +362,18 @@ mod tests {
     }
 
     #[test]
+    fn a_same_name_found_on_the_server_tells_the_row_shown_apart() {
+        let list = [conversation("jens", 1, "jens", "Jens Hansen", false), conversation("bo", 1, "bo", "Bo Ågård", false)];
+        let places = places("me@cloud", &list, "me", &Members::default());
+        let suggestion = Person::from_suggestion(serde_json::from_value(serde_json::json!({"id": "jens2", "label": "Jens Hansen", "source": "users"})).unwrap()).unwrap();
+        let late = server_people("me@cloud", &[suggestion], &places.users);
+        let shown: Vec<&Entry> = places.entries.iter().collect();
+        // The one-to-one gets its user id; Bo's name is another.
+        assert_eq!(told_apart(&shown, &late, &places.owners), [(conversation_id("me@cloud", "jens"), "jens".to_string())]);
+        assert!(told_apart(&shown, &[], &places.owners).is_empty());
+    }
+
+    #[test]
     fn the_servers_people_are_users_not_shown_yet() {
         let suggestion = |id: &str, label: &str, source: &str| -> Person {
             Person::from_suggestion(serde_json::from_value(serde_json::json!({"id": id, "label": label, "source": source})).unwrap()).unwrap()
@@ -365,6 +394,10 @@ mod tests {
         assert_eq!(sign_out.title, "Sign Out…");
         assert_eq!(sign_out.detail.as_deref(), Some("Account"));
         assert!(sign_out.keywords.iter().any(|keyword| keyword == "log out"));
+        let detail = |key: &str, plasma: bool| settings(rows_on(Platform::Linux), plasma, |_| true).into_iter().find(|entry| entry.id == key).and_then(|entry| entry.detail);
+        assert_eq!(detail("set:top-bar-icon-colour", false).as_deref(), Some("Top Bar Icon · Appearance"), "a title that says little alone has its group");
+        assert_eq!(detail("set:top-bar-icon-colour", true).as_deref(), Some("System Tray Icon · Appearance"));
+        assert_eq!(detail("set:call-sound", false).as_deref(), Some("Sounds · Notifications"));
         let none = settings(rows_on(Platform::Linux), false, |id| id.key() != "sign-out");
         assert!(none.iter().all(|entry| entry.id != "set:sign-out"), "a row that does not show now is left out");
     }

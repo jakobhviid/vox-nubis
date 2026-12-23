@@ -117,6 +117,8 @@ pub struct Definition {
     pub applies: fn(&Context) -> bool,
     /// Commands of which one applies at a time (the one that differs from now).
     pub exclusive: Option<&'static str>,
+    /// The line under the title, where the title says little alone: what the statuses set ("Away" sets the status).
+    pub detail: Option<&'static str>,
 }
 
 fn open(context: &Context) -> Option<&ConversationContext> {
@@ -136,8 +138,11 @@ fn status_is_not(context: &Context, status: &str) -> bool {
 }
 
 const fn command(name: &'static str, title: &'static str, applies: fn(&Context) -> bool) -> Definition {
-    Definition { name, title, mac_title: None, aliases: "", mac_aliases: None, linux: None, mac: None, destructive: false, only: None, applies, exclusive: None }
+    Definition { name, title, mac_title: None, aliases: "", mac_aliases: None, linux: None, mac: None, destructive: false, only: None, applies, exclusive: None, detail: None }
 }
+
+// Translators: the line under the statuses in Go To (Online, Away, Busy…): what they set.
+const STATUS: &str = to_translate("Status");
 
 /// Every command, in the order `>` lists them by when none is used yet (they are sorted by title there).
 // Translators: Go To's commands. A text of aliases is a few words, separated by commas, that people type for the
@@ -186,11 +191,11 @@ pub const COMMANDS: &[Definition] = &[
     Definition { mac: Some("⇧⌘0"), ..command("show-call", to_translate("Show Call"), |context| context.call.is_some()) },
     Definition { aliases: crate::to_translate_in!("keywords", "hang up"), mac: Some("⇧⌘H"), ..command("leave-call", to_translate("Leave Call"), |context| context.call.is_some()) },
     Definition { destructive: true, ..command("end-call-for-everyone", to_translate("End Call for Everyone…"), |context| in_call(context, |call| call.moderator)) },
-    Definition { exclusive: Some("status"), ..command("status-online", to_translate("Online"), |context| status_is_not(context, "online")) },
-    Definition { exclusive: Some("status"), ..command("status-away", to_translate("Away"), |context| status_is_not(context, "away")) },
-    Definition { exclusive: Some("status"), ..command("status-busy", to_translate("Busy"), |context| status_is_not(context, "busy")) },
-    Definition { aliases: crate::to_translate_in!("keywords", "dnd"), exclusive: Some("status"), ..command("status-dnd", to_translate("Do Not Disturb"), |context| status_is_not(context, "dnd")) },
-    Definition { exclusive: Some("status"), ..command("status-invisible", to_translate("Invisible"), |context| status_is_not(context, "invisible")) },
+    Definition { exclusive: Some("status"), detail: Some(STATUS), ..command("status-online", to_translate("Online"), |context| status_is_not(context, "online")) },
+    Definition { exclusive: Some("status"), detail: Some(STATUS), ..command("status-away", to_translate("Away"), |context| status_is_not(context, "away")) },
+    Definition { exclusive: Some("status"), detail: Some(STATUS), ..command("status-busy", to_translate("Busy"), |context| status_is_not(context, "busy")) },
+    Definition { aliases: crate::to_translate_in!("keywords", "dnd"), exclusive: Some("status"), detail: Some(STATUS), ..command("status-dnd", to_translate("Do Not Disturb"), |context| status_is_not(context, "dnd")) },
+    Definition { exclusive: Some("status"), detail: Some(STATUS), ..command("status-invisible", to_translate("Invisible"), |context| status_is_not(context, "invisible")) },
     command("status-message", to_translate("Set Status Message…"), |context| context.signed_in),
     // Linux's Preferences and the Mac's Settings… are each other's alias.
     Definition { mac_title: Some(to_translate("Settings…")), aliases: crate::to_translate_in!("keywords", "settings, options"), mac_aliases: Some(crate::to_translate_in!("keywords", "preferences, options")), linux: Some("<Control>comma"), mac: Some("⌘,"), ..command("preferences", to_translate("Preferences"), |_| true) },
@@ -250,7 +255,11 @@ impl Definition {
             _ => self.aliases,
         };
         let aliases: Vec<String> = if aliases.is_empty() { Vec::new() } else { tr(aliases).split(',').map(|alias| alias.trim().to_string()).filter(|alias| !alias.is_empty()).collect() };
-        Entry::new(id(self.name), Kind::Command, title).other_title(english).aliases(aliases).shortcut(self.key(platform)).destructive(self.destructive)
+        let entry = Entry::new(id(self.name), Kind::Command, title).other_title(english).aliases(aliases).shortcut(self.key(platform)).destructive(self.destructive);
+        match self.detail {
+            Some(detail) => entry.detail(tr(detail)),
+            None => entry,
+        }
     }
 }
 
@@ -332,6 +341,8 @@ mod tests {
         assert_eq!(linux.aliases, ["settings", "options"]);
         assert_eq!(mac.aliases, ["preferences", "options"]);
         assert_eq!(definition("archive").unwrap().entry(Platform::Linux).title, "Archive", "its context is not shown");
+        assert_eq!(definition("status-away").unwrap().entry(Platform::Mac).detail.as_deref(), Some("Status"), "a status says what it sets");
+        assert_eq!(definition("archive").unwrap().entry(Platform::Linux).detail, None);
         assert!(registry(Platform::Linux).get("cmd:open-in-new-window").is_none());
         assert!(registry(Platform::Mac).get("cmd:keyboard-shortcuts").is_none());
         let accelerators = linux_accelerators(|name| (name == "new-conversation").then_some("app.new-conversation"));

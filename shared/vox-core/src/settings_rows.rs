@@ -65,6 +65,33 @@ impl Page {
     }
 }
 
+/// A group of rows in Preferences, by its title as the window shows it, translated with [`Group::title`]. The window
+/// titles the group with it too, so the two say the same.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Group {
+    pub title: &'static str,
+    /// The title on KDE Plasma, where the place is named otherwise.
+    pub plasma_title: Option<&'static str>,
+}
+
+impl Group {
+    /// The title on this desktop, translated.
+    pub fn title(&self, on_plasma: bool) -> &'static str {
+        tr(match self.plasma_title {
+            Some(title) if on_plasma => title,
+            _ => self.title,
+        })
+    }
+}
+
+/// Notifications' sounds: New Messages and Incoming Calls.
+// Translators: a group in Preferences, Notifications: the sounds for new messages and incoming calls.
+pub const SOUNDS: Group = Group { title: to_translate("Sounds"), plasma_title: None };
+
+/// The app's icon in the top bar (KDE Plasma's system tray): whether it shows, and in colour.
+// Translators: Preferences' group for the app's icon in GNOME's top bar, and in KDE Plasma's system tray.
+pub const TOP_BAR_ICON: Group = Group { title: to_translate("Top Bar Icon"), plasma_title: Some(to_translate("System Tray Icon")) };
+
 /// When a row shows, beyond its platform: each app decides it from what it knows (Linux: `preferences::shows`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Shown {
@@ -146,6 +173,9 @@ pub struct SettingRow {
     pub title: &'static str,
     /// The title on KDE Plasma, where the place is named otherwise (the system tray for the top bar).
     pub plasma_title: Option<&'static str>,
+    /// The group it is in, named where the title says little alone ("Colour" is the top bar icon's): Go To shows it
+    /// before the page. Linux's groups; the Mac's Settings name theirs when they come (M3 step 9).
+    pub group: Option<Group>,
     /// Its keywords in English, comma separated, translated as one text ([`SettingRow::keywords`]).
     pub keywords: Option<&'static str>,
     pub platforms: &'static [Platform],
@@ -169,6 +199,11 @@ impl SettingRow {
     /// The title as the row shows it on this desktop, translated.
     pub fn title(&self, on_plasma: bool) -> &'static str {
         tr(self.english(on_plasma))
+    }
+
+    /// Its group's title on this desktop, translated, where the row names it (`group`).
+    pub fn group(&self, on_plasma: bool) -> Option<&'static str> {
+        self.group.map(|group| group.title(on_plasma))
     }
 
     /// The keywords in the person's language, each trimmed; none for a row without.
@@ -195,6 +230,7 @@ pub const ROWS: &[SettingRow] = &[
         page: Page::Account,
         title: to_translate("Sign Out…"),
         plasma_title: None,
+        group: None,
         // Translators: words that find a setting in Go To (the palette), comma separated: at most three, each a word
         // people use for it and at least three letters, never another setting's name. Here: Sign Out….
         keywords: Some(crate::to_translate_in!("keywords", "log out, logout")),
@@ -207,6 +243,7 @@ pub const ROWS: &[SettingRow] = &[
         // Translators: a group in Preferences listing the servers' certificates one trusted by hand.
         title: to_translate("Trusted Certificates"),
         plasma_title: None,
+        group: None,
         // Translators: words that find Trusted Certificates in Go To, comma separated, as for Sign Out….
         keywords: Some(crate::to_translate_in!("keywords", "fingerprint, ssl, tls")),
         platforms: BOTH,
@@ -217,6 +254,7 @@ pub const ROWS: &[SettingRow] = &[
         page: Page::General,
         title: to_translate("Run in Background"),
         plasma_title: None,
+        group: None,
         // Translators: words that find Run in Background in Go To, comma separated, as for Sign Out….
         keywords: Some(crate::to_translate_in!("keywords", "keep running")),
         platforms: LINUX,
@@ -227,6 +265,7 @@ pub const ROWS: &[SettingRow] = &[
         page: Page::General,
         title: to_translate("Start at Login"),
         plasma_title: None,
+        group: None,
         // Translators: words that find Start at Login in Go To, comma separated, as for Sign Out….
         keywords: Some(crate::to_translate_in!("keywords", "autostart, startup, boot")),
         platforms: BOTH,
@@ -237,6 +276,7 @@ pub const ROWS: &[SettingRow] = &[
         page: Page::General,
         title: to_translate("Send Pictures Smaller"),
         plasma_title: None,
+        group: None,
         // Translators: words that find Send Pictures Smaller in Go To, comma separated, as for Sign Out….
         keywords: Some(crate::to_translate_in!("keywords", "photos, resize, location")),
         platforms: BOTH,
@@ -249,6 +289,7 @@ pub const ROWS: &[SettingRow] = &[
         // computer fetches the page itself.
         title: to_translate("Look Up Link Previews Here"),
         plasma_title: None,
+        group: None,
         // Translators: words that find Look Up Link Previews Here in Go To, comma separated, as for Sign Out….
         keywords: Some(crate::to_translate_in!("keywords", "url, thumbnail")),
         platforms: BOTH,
@@ -261,6 +302,7 @@ pub const ROWS: &[SettingRow] = &[
         // message arrives in it.
         title: to_translate("Unarchive on New Messages"),
         plasma_title: None,
+        group: None,
         // "archive" and "archived" are the Archive command's and the Archived place's; the title's word start finds it.
         keywords: None,
         platforms: BOTH,
@@ -273,6 +315,7 @@ pub const ROWS: &[SettingRow] = &[
         // conversation with unread messages.
         title: to_translate("Count Every Unread Conversation"),
         plasma_title: None,
+        group: None,
         // Translators: words that find Count Every Unread Conversation in Go To, comma separated, as for Sign Out….
         keywords: Some(crate::to_translate_in!("keywords", "badge, counter")),
         platforms: BOTH,
@@ -283,6 +326,7 @@ pub const ROWS: &[SettingRow] = &[
         page: Page::Notifications,
         title: to_translate("Show Notifications"),
         plasma_title: None,
+        group: None,
         // Translators: words that find Show Notifications in Go To, comma separated, as for Sign Out….
         keywords: Some(crate::to_translate_in!("keywords", "alerts, banners")),
         platforms: BOTH,
@@ -294,6 +338,7 @@ pub const ROWS: &[SettingRow] = &[
         // Translators: the sounds in Preferences: for new messages and for incoming calls.
         title: to_translate("New Messages"),
         plasma_title: None,
+        group: Some(SOUNDS),
         // Translators: words that find the sound for New Messages in Go To, comma separated, as for Sign Out….
         keywords: Some(crate::to_translate_in!("keywords", "sound, chime")),
         platforms: LINUX,
@@ -304,6 +349,7 @@ pub const ROWS: &[SettingRow] = &[
         page: Page::Notifications,
         title: to_translate("Incoming Calls"),
         plasma_title: None,
+        group: Some(SOUNDS),
         // Translators: words that find the sound for Incoming Calls in Go To, comma separated, as for Sign Out…
         // ("ring" is Start Call's).
         keywords: Some(crate::to_translate_in!("keywords", "ringtone")),
@@ -316,6 +362,7 @@ pub const ROWS: &[SettingRow] = &[
         // Translators: a switch in Preferences, Calls: removing the speakers' sound from what the microphone picks up.
         title: to_translate("Echo Cancellation"),
         plasma_title: None,
+        group: None,
         // Translators: words that find Echo Cancellation in Go To, comma separated, as for Sign Out….
         keywords: Some(crate::to_translate_in!("keywords", "feedback")),
         platforms: LINUX,
@@ -326,6 +373,7 @@ pub const ROWS: &[SettingRow] = &[
         page: Page::Calls,
         title: to_translate("Noise Suppression"),
         plasma_title: None,
+        group: None,
         // Translators: words that find Noise Suppression in Go To, comma separated, as for Sign Out….
         keywords: Some(crate::to_translate_in!("keywords", "denoise")),
         platforms: BOTH,
@@ -337,6 +385,7 @@ pub const ROWS: &[SettingRow] = &[
         // Translators: a switch in Preferences: while muted in a call, holding the Space key turns the microphone on.
         title: to_translate("Push to Talk"),
         plasma_title: None,
+        group: None,
         // Translators: words that find Push to Talk in Go To, comma separated, as for Sign Out….
         keywords: Some(crate::to_translate_in!("keywords", "ptt, spacebar")),
         platforms: BOTH,
@@ -347,6 +396,7 @@ pub const ROWS: &[SettingRow] = &[
         page: Page::Calls,
         title: to_translate("Microphone"),
         plasma_title: None,
+        group: None,
         // Translators: words that find Microphone in Go To, comma separated, as for Sign Out….
         keywords: Some(crate::to_translate_in!("keywords", "mic, input")),
         platforms: BOTH,
@@ -357,6 +407,7 @@ pub const ROWS: &[SettingRow] = &[
         page: Page::Calls,
         title: to_translate("Speakers"),
         plasma_title: None,
+        group: None,
         // Translators: words that find Speakers in Go To, comma separated, as for Sign Out….
         keywords: Some(crate::to_translate_in!("keywords", "headphones, headset, output")),
         platforms: BOTH,
@@ -367,6 +418,7 @@ pub const ROWS: &[SettingRow] = &[
         page: Page::Calls,
         title: to_translate("Camera"),
         plasma_title: None,
+        group: None,
         // Translators: words that find Camera in Go To, comma separated, as for Sign Out….
         keywords: Some(crate::to_translate_in!("keywords", "webcam")),
         platforms: BOTH,
@@ -379,6 +431,7 @@ pub const ROWS: &[SettingRow] = &[
         // the call.
         title: to_translate("People Strip"),
         plasma_title: None,
+        group: None,
         // Translators: words that find People Strip in Go To, comma separated, as for Sign Out….
         keywords: Some(crate::to_translate_in!("keywords", "layout, tiles, filmstrip")),
         platforms: BOTH,
@@ -389,6 +442,7 @@ pub const ROWS: &[SettingRow] = &[
         page: Page::Appearance,
         title: to_translate("App Icon"),
         plasma_title: None,
+        group: None,
         // Translators: words that find App Icon in Go To, comma separated, as for Sign Out….
         keywords: Some(crate::to_translate_in!("keywords", "logo")),
         platforms: BOTH,
@@ -401,6 +455,7 @@ pub const ROWS: &[SettingRow] = &[
         title: to_translate("Show in Top Bar"),
         // Translators: the switch that shows the app's icon in KDE Plasma's system tray, in Preferences.
         plasma_title: Some(to_translate("Show in System Tray")),
+        group: None,
         // Translators: words that find Show in Top Bar in Go To, comma separated, as for Sign Out….
         keywords: Some(crate::to_translate_in!("keywords", "tray, indicator, panel")),
         platforms: BOTH,
@@ -412,6 +467,7 @@ pub const ROWS: &[SettingRow] = &[
         // Translators: a switch: the top bar's icon in its own colour rather than the bar's.
         title: to_translate("Colour"),
         plasma_title: None,
+        group: Some(TOP_BAR_ICON),
         // Translators: words that find the top bar icon's Colour in Go To, comma separated, as for Sign Out….
         keywords: Some(crate::to_translate_in!("keywords", "color, monochrome")),
         platforms: BOTH,
@@ -424,6 +480,7 @@ pub const ROWS: &[SettingRow] = &[
         // others'.
         title: to_translate("Share Read Status"),
         plasma_title: None,
+        group: None,
         // Translators: words that find Share Read Status in Go To, comma separated, as for Sign Out….
         keywords: Some(crate::to_translate_in!("keywords", "read receipts, seen")),
         platforms: BOTH,
@@ -434,6 +491,7 @@ pub const ROWS: &[SettingRow] = &[
         page: Page::Privacy,
         title: to_translate("Share When You Are Typing"),
         plasma_title: None,
+        group: None,
         keywords: None,
         platforms: BOTH,
         shown: Shown::TalkFeature("typing-privacy"),
@@ -445,6 +503,7 @@ pub const ROWS: &[SettingRow] = &[
         // from what was picked in it.
         title: to_translate("Forget What Go To Has Learned"),
         plasma_title: None,
+        group: None,
         // Translators: words that find Forget What Go To Has Learned in Go To, comma separated, as for Sign Out….
         keywords: Some(crate::to_translate_in!("keywords", "history, clear, palette")),
         platforms: BOTH,
@@ -505,6 +564,10 @@ mod tests {
         let tray = SettingRow::of(SettingId::ShowInTopBar);
         assert_eq!((tray.title(false), tray.title(true)), ("Show in Top Bar", "Show in System Tray"));
         assert!(SettingRow::of(SettingId::ShareTyping).keywords().is_empty());
+        let colour = SettingRow::of(SettingId::TopBarIconColour);
+        assert_eq!((colour.group(false), colour.group(true)), (Some("Top Bar Icon"), Some("System Tray Icon")));
+        assert_eq!(SettingRow::of(SettingId::MessageSound).group(false), Some("Sounds"));
+        assert_eq!(login.group(false), None);
         assert!(rows_on(Platform::Mac).all(|row| row.id != SettingId::RunInBackground));
         assert_eq!(rows_on(Platform::Linux).count(), ROWS.len());
     }
