@@ -105,7 +105,7 @@ Still open:
   shows at 38 and 48 s; the caller hanging up at 40 s takes it away and a missed call notifies (through the portal,
   as before); Decline stops the ring and nothing comes back within 40 s; Answer opens the call's window in front and
   the peer has the call; Answer with Video joins with the camera on (the Camera portal asks) and the peer receives
-  video; after the ring rings out the popup stays until the caller hangs up, as outside a sandbox; answered on
+  video; after the ring rings out the popup stayed until the caller hung up (since: a missed call, below); answered on
   another device (the same user joining from a browser) the popup goes within a second and nothing comes back within
   40 s; with the window focused its dialog shows and no popup is sent; quitting while it rings closes it. On GNOME 50 (Fedora
   44) the same Flatpak still rings through the portal (an urgent banner with the three buttons, still up at 37 s,
@@ -166,10 +166,30 @@ Still open:
     region's locale, the portal's GSettings default as before.
   - On Fedora KDE, not checked: Start at Login, file choosers and drag and drop, the camera, App Icon and the clock
     (the same Plasma 6.8.4, GLib 2.90 and portals as Kinoite 45, so the same results are expected).
-  - **A ringing call's popup after it rings out:** the ring stops at 45 s, but the notification stays until the call
-    ends (Answer still joins it), on every desktop. On Plasma it is critical and stays on screen meanwhile, as it
-    already did outside a sandbox: a group call that goes on for an hour keeps it up for an hour. Whether a rung-out
-    call's notification should go (or become a missed call) is a decision for the maintainer.
+  - **A ringing call's popup after it rings out** (built, 2026-12-23, as the maintainer decided): at 45 s the urgent
+    ring notification is withdrawn and the missed call is posted in its place, as a call that ends while it rings
+    is: "Missed call from Bob", "At 14:05", normal priority, plus Join while the call goes on (`RingEnd::RangOut`
+    carries the missed call; the core keeps the rung-out calls until they end, `Ringer::missed_goes_on`). Join joins
+    as Answer did and takes the missed call away; a click on it opens the conversation. When the call ends
+    (`CallOver` brings the missed call), GNOME gets the same one without Join, at low priority, so no banner comes
+    again. Plasma has no quiet way to do that (replaced at normal urgency it pops up again, as `notify-send` showed;
+    a low one is kept neither as a popup nor in the history), so there the missed call stays as it was, and its
+    Join opens the conversation and says "The call has ended", with no call started. Answered elsewhere: withdrawn,
+    nothing posted, as before. With the window focused the dialog closes and the same missed call is posted, as
+    missed calls always are. Checked with a browser peer calling, window closed and focused, on GNOME 50 (the
+    native build, `ind-vox-gnome-7`, as peer74) and on Kinoite 45 (the Flatpak, `ind-vox-kde-1`, as carol): ring
+    out then Join (the call's window opens, the peer has audio both ways, the missed call goes, nothing comes back
+    at the call's end); ring out then the caller hangs up (one missed call, no Join on GNOME and no banner; on
+    Plasma kept with Join, which says the call has ended); answered elsewhere (nothing within 40 s); the ordinary
+    missed call (unchanged, no Join). On Plasma the missed call is not critical (the portal's `normal`), and its
+    popup has the timeout bar. Left:
+    - **A missed call dismissed by hand on GNOME comes back** quietly (in the list, no banner) when its call ends:
+      GNOME does not tell an app that its notification was dismissed. Opening it or joining keeps it away.
+    - **Not checked:** the Flatpak on GNOME (the portal on to GNOME Shell, so low priority should hold) and the
+      native build on Plasma (GLib's `org.freedesktop.Notifications` path, which skips the replace too, as it is
+      Plasma); a group call's missed call ("Missed call in ..."); the Mac app, which shows no ring yet.
+    - **Plasma popups of the portal's missed calls** were caught in some screenshots one second after they were
+      sent and not in others two seconds after; each was in the history every time.
   - **A Plasma popup left by a stopped app:** when the Flatpak is killed while a call rings, Plasma drops the popup's
     buttons but keeps it on screen until it is closed by hand (Quit closes it; a crash cannot).
   - **The window hung once as a ring rang out,** in the Kinoite VM with only PipeWire's `auto_null` sink, the main
