@@ -84,27 +84,76 @@ Still open:
   Kinoite among them). Checked from the Homebrew cask on Fedora Kinoite 45 (Plasma 6.8) in `lab/kde-vm/`, and in
   part from the Flatpak: notifications and their buttons with the window open and closed, the ringtone, the tray
   icon and its menu, closing into the background, Start at Login, the dark style, the launcher and task manager,
-  file choosers and drag and drop with Dolphin, the clock format. Left:
+  file choosers and drag and drop with Dolphin, the clock format. In the Flatpak since: Start at Login through the
+  Background portal (the entry written without a dialog, a login's autostart starts it hidden and signed in with its
+  tray icon, turning it off removes the entry), Attach File and Save As through KDE's file dialog, the Camera
+  portal's question and the camera's stream; before that the Secret portal through KWallet (the sign-in survives a
+  restart), running with the window closed, the tray icon, the ring, Answer and Decline, and the clock (through
+  xdg-desktop-portal-gtk, GSettings' translated default). From a build of the tree as a cask: the tray icon follows a live switch
+  to Breeze Dark and back, the clock follows the clock's own 12 or 24-hour choice at once, and App Icon's choice shows
+  at once in the launcher, the task manager and the window. Left:
   - **In the Flatpak, a ringing call's popup hides after a few seconds** while the ring goes on for 45: Plasma's
     notification portal (`plasmanotify` in plasmashell) shows an `urgent` notification as a normal one, with a
     timeout and no critical stripe; it stays in the notification history with its buttons, which work. Outside a
-    sandbox it is critical and stays. Options: tell KDE; or, on Plasma in the sandbox, GLib's freedesktop.org
-    backend (`GNOTIFICATION_BACKEND=freedesktop`, with `--talk-name=org.freedesktop.Notifications` and the picture
-    as a file under `~/.var/app`), a sandbox hole to decide on. Checked in the Flatpak otherwise: the Secret portal
-    through KWallet (the sign-in survives a restart), running with the window closed, the tray icon, the ring, Answer
-    and Decline, the clock (12-hour in American English, through xdg-desktop-portal-gtk, which gives GSettings'
-    translated default, so Canadian English shows 24 hours where Plasma shows 12). Not checked there: Start at Login
-    through the Background portal, the camera through the Camera portal, file choosers.
-  - Screen sharing's frames: Plasma's ScreenCast portal names the app, offers screens and windows, and the app
-    links KWin's stream, but the lab's headless KWin gives no frames (its virtual output cannot allocate buffers
-    there), so what a peer sees is not checked. The camera outside the sandbox is not checked on Plasma either.
-  - A live switch to Breeze Dark leaves the tray icon dark on the dark panel until the next login: Plasma recolours
-    an icon from the item's `IconThemePath` with the palette it had when it first loaded it, and a new `NewIcon` does
-    not change that. A session started dark shows it light. An icon the app installs in the hicolor theme and names
-    without `IconThemePath` (Plasma's shared icon loader) may follow; not tried.
-  - Plasma's own 12 or 24-hour choice in its clock's settings, which overrides the region's, is not read.
-  - Preferences' App Icon names GNOME's places (the dash, the app grid), and its choice is not checked in Plasma's
-    launcher and task manager, which show the light style's icon.
+    sandbox it is critical and stays. Options: tell KDE (the report below, for the maintainer to file); or, on Plasma
+    in the sandbox, GLib's freedesktop.org backend (`GNOTIFICATION_BACKEND=freedesktop`, with
+    `--talk-name=org.freedesktop.Notifications` and the picture as a file under `~/.var/app`), a sandbox hole the
+    maintainer has not decided on; or the portal's `persistent` display hint, which GLib's `GNotification` cannot
+    set (not tried). The report, as drafted:
+
+    > **Title:** Notification portal: an "urgent" notification from a sandboxed app shows as a normal popup and
+    > times out
+    >
+    > **Product:** plasmashell, Notifications (the `plasmanotify` portal backend)
+    >
+    > **Versions:** Plasma 6.8.4 (plasma-workspace 6.8.4), xdg-desktop-portal 1.22.2, xdg-desktop-portal-kde
+    > 6.8.4, KDE Frameworks 6.33.0, Flatpak 1.18.6, Fedora Kinoite 45, Wayland.
+    >
+    > **What happens:** a notification a Flatpak app sends through `org.freedesktop.portal.Notification` with
+    > `priority` `urgent` shows as a normal popup: it has the timeout bar, no critical stripe, and hides after a few
+    > seconds into the history. The same notification sent outside a sandbox to `org.freedesktop.Notifications`
+    > with `urgency` 2 is critical and stays until it is answered. For an incoming call, the popup with Answer and
+    > Decline goes while the call still rings.
+    >
+    > **How to reproduce:** with any Flatpak app installed (here `dev.hviid.VoxNubis`, on the GNOME 51 runtime):
+    >
+    >     flatpak run --command=gdbus dev.hviid.VoxNubis call --session \
+    >       --dest org.freedesktop.portal.Desktop --object-path /org/freedesktop/portal/desktop \
+    >       --method org.freedesktop.portal.Notification.AddNotification urgent-test \
+    >       "{'title': <'Urgent portal notification'>, 'body': <'priority urgent'>, 'priority': <'urgent'>,
+    >         'buttons': <[{'label': <'Answer'>, 'action': <'app.answer'>}]>}"
+    >
+    > The popup hides after about 5 to 10 seconds. For comparison, outside a sandbox:
+    >
+    >     gdbus call --session --dest org.freedesktop.Notifications \
+    >       --object-path /org/freedesktop/Notifications --method org.freedesktop.Notifications.Notify \
+    >       "Critical test" 0 "" "Critical notification" "urgency 2" "[]" "{'urgency': <byte 2>}" "int32 -1"
+    >
+    > stays, with the critical stripe.
+    >
+    > **Expected:** the portal's `urgent` priority treated as `urgency` 2 (critical): the popup stays until it is
+    > acted on or withdrawn, as GNOME Shell does with an urgent portal notification. GLib's `GNotification` sends
+    > `urgent` for `G_NOTIFICATION_PRIORITY_URGENT`, so every GTK app in a Flatpak meets this.
+  - **Screen sharing's frames to a peer:** KWin gives the headless session frames when it renders in software
+    (`SCREENCAST=1 lab/kde-vm/session.sh`):
+    the ScreenCast dialog's previews and the task manager's thumbnails move, and the app's stream links (BGRA,
+    1440 by 900). But the browser peer received no video on the screen's connection (no packets), in the Flatpak;
+    whether the pictures reach the app's encoder is not yet looked into.
+  - **The camera's picture:** in the Flatpak the Camera portal asks ("Allow Vox Nubis to Use the Camera?") and the
+    app's stream links to the lab's PipeWire test camera, but the self view stays the avatar, as with that test
+    camera on GNOME (the lab-desktop-vm skill's Traps); a real webcam is not checked on Plasma.
+  - **Icons Breeze lacks show as missing** on Plasma, in the cask and the Flatpak: GTK takes Breeze, the session's
+    icon theme, and finds no `sidebar-show-right-symbolic` (the header's Conversation Details button),
+    `camera-disabled-symbolic` (the call's camera button while off), `microphone-disabled-symbolic`,
+    `video-display-symbolic`, `chat-message-new-symbolic`, `view-list-bullet-symbolic`, `view-pin-symbolic` or
+    `x-office-calendar-symbolic`. The app could carry them as it carries `system-users-symbolic`
+    (`vox_linux::app_icon::EMBEDDED_ICONS`), from GNOME's Icon Development Kit (CC0), whose names differ (for
+    example `sidebar-right`, `video-camera-no`).
+  - **Plasma's clock choice in the Flatpak:** the sandbox cannot read Plasma's layout file, so the Flatpak on Plasma
+    follows the region's format (the time locale's) and not the clock's own choice; where the runtime lacks the
+    region's locale, the portal's GSettings default as before. Not checked in the VM: it needs a Flatpak built from
+    the tree.
+  - Save As in the Flatpak said "Saved kde-note.txt" for a file saved under another name.
   - Fedora KDE (the rpm edition) is not checked apart from Kinoite; the same Plasma and GLib, so the same results
     are expected.
 - **Preferences' sidebar icons** (Notifications, Appearance, Privacy) come with the app from GNOME's Icon

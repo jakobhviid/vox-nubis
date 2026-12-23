@@ -5,6 +5,7 @@
 # screenshots without asking (shot.sh). Idempotent: restarts the session.
 #
 #   lab/kde-vm/session.sh [WIDTHxHEIGHT]      (default 1440x900)
+#   SCREENCAST=1 lab/kde-vm/session.sh        KWin renders in software, so screen sharing gets frames
 #   logs:  lab/kde-vm/run-in-session.sh journalctl --user -u plasma-headless
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
@@ -27,6 +28,13 @@ is systemctl --user stop plasma-headless.service 2>/dev/null || true
 is systemctl --user reset-failed plasma-headless.service 2>/dev/null || true
 unit_environment=()
 for variable in "${environment[@]}"; do unit_environment+=(-E "$variable"); done
+# The virtual output cannot allocate its buffers on the VM's GPU, so a ScreenCast stream stays empty. With no
+# hardware render node (KWIN_RENDER_NODES set and empty), KWin renders in software into buffers from /dev/udmabuf,
+# which tester is given; screen sharing then has frames, and the screen repaints more slowly.
+if [ "${SCREENCAST:-}" = 1 ]; then
+  vm setfacl -m "u:$TESTER:rw" /dev/udmabuf
+  unit_environment+=(-E KWIN_RENDER_NODES=)
+fi
 step "starting kwin_wayland --virtual $size, with plasmashell"
 is systemd-run --user --unit=plasma-headless --collect "${unit_environment[@]}" \
   kwin_wayland --virtual --width "${size%x*}" --height "${size#*x}" --no-lockscreen --xwayland \

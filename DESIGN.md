@@ -37,12 +37,14 @@ thin bars blurred into a grey band at 32 pixels and could not be cut out of a 16
   states, the symbolic cloud with a badge cut clear of it (a dot at the upper right; a handset at the lower right; the
   handset cut out of a disc); and `dev.hviid.VoxNubis-tray.svg` with `-tray-unread`, `-tray-call` and
   `-tray-ringing`, the same on the tile-less cloud in colour (a red dot, a green handset, a green disc with a white
-  handset), for a top bar icon in colour ("Running in the background").
+  handset), for a top bar icon in colour ("Running in the background"). The symbolic ones carry KDE's
+  `current-color-scheme` stylesheet, so Plasma's tray draws them in its text colour and turns them with its colours
+  (a switch to Breeze Dark included); GTK and GNOME Shell colour them as any symbolic icon.
 
 Preferences, Appearance, App Icon chooses one of the four app icons for the desktop's light style (the tile by day,
 unless chosen) and one for its dark style (the tile by night), as Verso's does, on Linux, outside the Flatpak
 ("Sign-in and preferences"): for the dash, the window switcher, the app grid, About and the sign-in page, turning as
-the style does. The Flatpak shows the tile, by night in the dark style.
+the style does; on KDE Plasma, for the application launcher, the task manager and the windows, at once. The Flatpak shows the tile, by night in the dark style.
 
 The window finds them in the icon theme, else in `share/vox-nubis/icons` beside the program, or, run from a checkout,
 in `linux/packaging/icons`. Still to draw: the Mac's in Apple's grid, with a Dev variant (ROADMAP.md, M3).
@@ -81,8 +83,9 @@ Rust over the toolkit-free crates, as Verso's window is (Verso keeps its frame i
 small enough to stay in Rust until it grows).
 
 Every time shown follows the desktop's clock format: GNOME's (`org.gnome.desktop.interface clock-format`, read
-through the Settings portal in the Flatpak), and on KDE Plasma, which has none, the time format of the region Plasma
-sets: "14:05" or "2:05 PM", redrawn when it changes.
+through the Settings portal in the Flatpak), and on KDE Plasma the 12 or 24-hour choice in its clock's settings, else
+the time format of the region Plasma sets (in the Flatpak, the region's alone): "14:05" or "2:05 PM", redrawn when it
+changes.
 
 ### The main window
 

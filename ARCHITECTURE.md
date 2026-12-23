@@ -1165,7 +1165,12 @@ Two crates, as Verso splits its own: `vox-linux` holds what Linux needs without 
     menu holds, and says all its properties each time: GNOME's AppIndicator extension merges what it is told into what
     it knew of an id, and a reused id showed the old item's look. Its icons come from the app's own folder as files
     (`IconThemePath`; the extension does not read a folder as an icon theme), and in a Flatpak from the exported
-    hicolor ones. **GNOME** shows it only with the AppIndicator extension; stock GNOME has no tray and its
+    hicolor ones. They carry KDE's `current-color-scheme` stylesheet (`.ColorScheme-Text`, the fill
+    `currentColor`): Plasma's icon loader writes the panel's text colour into it each time its colours change, so
+    the icon follows a switch to Breeze Dark at once (*verified* in Plasma 6.8). An icon with a fixed fill, as
+    GNOME's are drawn, is drawn in that fill on Plasma, dark on a dark panel. Plasma prefers an icon theme's copy of
+    a name over `IconThemePath`'s, so an installed Flatpak's exported icons stand in for a tarball's of the same
+    name. **GNOME** shows it only with the AppIndicator extension; stock GNOME has no tray and its
     guidelines want none, so there the app grid and the dash, and in a Flatpak the background apps in the quick
     settings, are the way back. KDE Plasma shows it in its system tray.
   - **Not chosen: a separate service** as Verso's tray has: Verso's tray belongs to its drive, which outlives the
@@ -1193,7 +1198,9 @@ ARCHITECTURE.md, "The app icon's designs on Linux", where the alternatives below
 app's icon from its launcher entry, in the dash, the window switcher, the overview and the app grid, and knows the
 window by its app ID, `dev.hviid.VoxNubis`, as that entry's; on Wayland a window has no icon of its own. So the choice
 is made in the entry's `Icon` line (`vox_linux::app_icon`), which names the drawing of the desktop's current style: a
-desktop entry has one `Icon` and no icon per style.
+desktop entry has one `Icon` and no icon per style. KDE Plasma's application launcher and task manager take the
+same line and show a change at once, while the app runs (*verified* in Plasma 6.8), so Preferences words the choice for
+them there.
 - **Two keys, a drawing each,** as Verso's `app.icon` and `app.icon_dark`: `appIcon` keeps the name and the values
   it had when one choice served both styles, and settings written then, without `appIconDark`, read it as the light
   style's drawing by night (`Store::settings`), so a person who chose the cloud keeps the cloud, deep navy in the dark
@@ -1415,10 +1422,14 @@ there, and forbid AI tools for it (ROADMAP.md, "First release").
 - **The network's state:** GLib's network monitor has a portal.
 - **The clock format** (12 or 24 hours) through the Settings portal (`org.gnome.desktop.interface clock-format`,
   read and followed by `util::follow_clock_format`), as the sandbox has no GSettings of the host's; outside it,
-  GSettings itself, and on KDE Plasma the time locale's own format (`LC_TIME`, which Plasma's region settings set
-  and its clock follows), as Plasma sets no `clock-format` and GSettings' default for it is 12-hour only where its
-  schema's translation says so (American English, not Canadian). On Plasma the portal's answer comes from
-  xdg-desktop-portal-gtk, which gives that translated default. GTK and libadwaita do not offer it.
+  GSettings itself. KDE Plasma sets no `clock-format`, and GSettings' default for it is 12-hour only where its
+  schema's translation says so (American English, not Canadian). So on Plasma, outside a sandbox, the app reads the
+  choice in its digital clock's settings (`use24hFormat` in `plasma-org.kde.plasma.desktop-appletsrc`: 12-hour,
+  24-hour, or the region's, the default; clocks that disagree count as the region's), watching that file, and else
+  the time locale's own format (`LC_TIME`, which Plasma's region settings set). The file is Plasma's own, with no
+  promise kept for it, so anything it does not say plainly falls back to the region. In the Flatpak on Plasma, which
+  cannot see that file, the time locale's format where the runtime has the region's locale, else the portal's answer,
+  which comes from xdg-desktop-portal-gtk with that translated default. GTK and libadwaita do not offer it.
 - **The app's files** are under `~/.var/app/dev.hviid.VoxNubis/` (`config`, `data`, `cache`), which Flatpak sets the
   XDG folders to, so a Flatpak and another build keep their accounts apart.
 

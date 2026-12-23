@@ -100,18 +100,30 @@ the Secret portal in KWallet (Traps).
 - **Plasma's clock and GNOME's `clock-format` disagree by locale:** the VM runs under `LANG=en_US.UTF-8` in the user
   manager, where Plasma's clock is 12-hour and GSettings' translated default of `clock-format` is `12h`;
   `run-in-session.sh` without `-d` has `LANG=C.UTF-8`, where that default is `24h`. To see a 24-hour Plasma, set
-  `LC_TIME=en_DK.UTF-8` (or `da_DK.UTF-8`) in the user manager's environment and run `session.sh` again.
-- **A live style switch leaves the tray icon in the old colours:** Plasma recolours a symbolic icon read from the
-  item's `IconThemePath` with the palette it had when the icon was first loaded, so a switch to Breeze Dark leaves it
-  dark on the dark panel until the session restarts (`session.sh`). Check the tray in a session started in the style
-  you want to see.
+  `LC_TIME=en_DK.UTF-8` (or `da_DK.UTF-8`) in the user manager's environment and run `session.sh` again. Or set the
+  clock's own choice, which the app (outside the Flatpak) follows at once: right click the clock, Configure Digital
+  Clock, Time display (`use24hFormat` in `~/.config/plasma-org.kde.plasma.desktop-appletsrc`: 0 12-hour, 1 the
+  region's, 2 24-hour).
+- **The tray icon follows a style switch** only through KDE's `current-color-scheme` stylesheet in its SVG (DESIGN.md,
+  "The icon"); a fixed fill stays as drawn. Plasma prefers an icon theme's copy of the name over the item's
+  `IconThemePath`, so with the Flatpak installed its exported icons
+  (`~/.local/share/flatpak/exports/share/icons/hicolor/symbolic/apps/dev.hviid.VoxNubis-*`) stand in for a cask's:
+  to check a newer cask's icons beside an older Flatpak, move those aside and back after.
 - **The credential file's variable reaches a Flatpak too:** `flatpak run` passes the user manager's environment
   into the sandbox, where `/var/home/tester/.vox-credential` cannot be read, so a Flatpak started with `-d` shows the
   sign-in page. `run-in-session.sh systemctl --user unset-environment VOX_NUBIS_CREDENTIAL_FILE` before the Flatpak,
   and set it again for the cask.
 - **KWallet asks to make a wallet** the first time the Flatpak keeps its credential (no login made one): pick
   Blowfish, Finish, and give it a password twice (`input.py type`, `Tab`, `type`, then OK). The Secret portal waits
-  for it.
+  for it. After each `session.sh` the wallet is locked again (no PAM unlocks it) and its password prompt opens
+  behind the app's window, which stays on "Connecting": click the KDE Wallet button in the task manager and type the
+  password it was made with. A wallet whose password is lost: move
+  `~/.local/share/kwalletd/` and the Flatpak's `~/.var/app/dev.hviid.VoxNubis/data/keyrings/` aside, and sign in
+  again.
+- **Start at Login in the Flatpak** writes `~/.config/autostart/dev.hviid.VoxNubis.desktop` through the Background
+  portal. No login runs it in the lab; `run-in-session.sh systemctl --user daemon-reload` and `run-in-session.sh
+  systemctl --user start app-dev.hviid.VoxNubis@autostart.service` do as a login would (systemd's
+  xdg-autostart-generator).
 - **The Flatpak's notifications do not pass `org.freedesktop.Notifications`:** Plasma's portal backend
   (`plasmanotify`) is plasmashell itself, so watch `interface=org.freedesktop.impl.portal.Notification` instead. Its
   popups hide after a few seconds even for a ringing call: take the screenshot at once, or open the history (the
@@ -120,10 +132,15 @@ the Secret portal in KWallet (Traps).
   `app-<id>@*.service`): the ScreenCast dialog then asks for "an unidentifiable application". Start it from the
   launcher as a person would (click the launcher at 34,869, `input.py type vox`, `input.py key Return`): Plasma runs it
   as `app-dev.hviid.VoxNubis@*.service`, and the dialog names Vox Nubis.
-- **Screen sharing gives no frames in the lab:** the headless KWin's virtual output cannot allocate its buffers there
-  (`KMS: DRM_IOCTL_MODE_CREATE_DUMB failed: Permission denied` in the journal), so the ScreenCast stream links but
-  stays empty, and a peer receives nothing. The dialog, the choice and the app's side of the stream can be checked;
-  what a peer sees cannot. `KWIN_COMPOSE=Q` does not help (Spectacle then takes no screenshot).
+- **Screen sharing gives no frames in a plain session:** the headless KWin's virtual output cannot allocate its
+  buffers on the VM's GPU (`KMS: DRM_IOCTL_MODE_CREATE_DUMB failed: Permission denied` in the journal), so the
+  ScreenCast stream links but stays empty. `SCREENCAST=1 session.sh` has KWin render in software (no hardware render
+  node, buffers from `/dev/udmabuf`): the dialog's previews and the task manager's thumbnails then move. The screen
+  repaints more slowly, sometimes only as the pointer moves. `KWIN_COMPOSE=Q` does not help (Spectacle then takes no
+  screenshot). The portal's stream is for the app alone: `gst-launch-1.0 pipewiresrc path=<node>` says "target not
+  found".
+- **Icons Breeze lacks show as missing** in GTK apps (the session's icon theme is Breeze): an "image-missing" square
+  in the app is a name only Adwaita has (ROADMAP.md, KDE Plasma).
 - **`pkill -f <pattern>`** in a command line that itself holds the pattern kills its own shell: match the process
   name (`pkill -x vox-nubis`).
 - **An activation token Plasma gave for a notification's button** shows as a launching task in the task manager for
