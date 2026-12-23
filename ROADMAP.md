@@ -545,27 +545,27 @@ top, is `docs/palette.md`: prior art, the generic guidelines, Vox's inventory ju
 shared crate (`quickpick`), both platforms, the keyboard areas, the system's search later, and the build order.
 Nothing is built before the maintainer has read it.
 
-**For the maintainer** (where the design adds to or questions what was agreed; nothing agreed was changed):
-1. **Enter on a person with no one-to-one creates one on the server,** as Go to Conversation does today. It is a side
-   effect from a search list: a wrong row and Enter make a conversation the other person may see. Kept in the design;
-   the alternative is to open an empty composer for that person and create the conversation with the first message.
-2. **Destructive commands never rise by learning,** and never show before anything is typed, so a habit and Enter
-   cannot land on Delete. An addition to "destructive actions are in"; it seemed needed.
-3. **The call window's bare keys on Linux** (M, V, R, L) show on their rows, as every shortcut does, but work only in
-   the call window. Proposed: shown as they are, with "in the call window" in the tooltip and the screen reader's
-   words.
-4. **What the palette learns is per account,** kept with the account's files, so Sign Out removes it. The other way is
-   one store per device.
-5. **The English title also matches in a translated app** (not the aliases), so a name learned from English help
-   still works. Proposed, not in the design's rules yet; it adds a few matches. VS Code is believed to do this, not
-   confirmed in its docs.
-6. **⌥⌘F on the Mac** focuses the sidebar's field where it shows (the HIG's "jump to the search field"), and opens
-   message mode where it does not (conversation window, full screen, narrow).
-7. **Linux's visible sidebar filter goes** (its search button and type to search open the palette), while the Mac's
-   sidebar field stays, as Apple's HIG expects one. The two apps differ here on purpose; worth a look.
-8. **The palette's visible name:** "Go To…" is the working name (the Mac's menu item, the Forget button's words).
-   Xcode's "Open Quickly…" is Apple's own precedent for such a window.
-9. **Raise Hand's new Mac key:** ⇧⌘Y proposed (the Call menu's ⇧⌘ family, Zoom's Y); ⌃⌘H (Google Meet's) the fallback.
+**Decided by the maintainer** (2026-12-23, on the design's questions; `docs/palette.md` to be brought in line as the
+first step of the build):
+1. **Enter on a person with no one-to-one opens an empty composer** for them; the conversation is made with the first
+   message. No conversation is created from the search list.
+2. **Destructive commands learn like any other**, not pinned low: a hard "never rises" rule would sink Delete under
+   anything else that matches "trash". The safety is the confirmation, always. They stay out of the list shown before
+   anything is typed.
+3. **Call commands show only while in a call** (the "applies now" rule), with their keys.
+4. **What the palette learns is per device, not per account:** it is one person, with the same habits. Sign Out keeps
+   it (places of a removed account are dropped); Forget in Privacy clears it.
+5. **The English title also matches in a translated app** (not the aliases).
+6. **⌥⌘F on the Mac,** left to my judgement: focuses the sidebar's field where it shows (Mail's and Messages' key for
+   their search field), and opens message mode where it does not.
+7. **The search button opens the palette:** on Linux, the sidebar's search button (and type to search) opens Go To,
+   so mouse users reach the same thing in the right context. On the Mac the sidebar field stays, because macOS's own
+   Messages and Mail search in their sidebar, in place; it shows the palette engine's own rows (the same results for
+   the same text, "Search messages for" included) in the sidebar, while ⌘K opens the card. One engine, two
+   presentations on the Mac, each native; a field that turns into a pop-up card would not be. To be looked at again
+   with the macOS 27 design pass's screenshots.
+8. **The name is "Go To".**
+9. **Raise Hand on the Mac: ⇧⌘Y.**
 
 **Open:**
 - Checked when built, on the VMs: whether Orca follows the selected row from the entry (active descendant) and
