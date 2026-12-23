@@ -30,7 +30,7 @@ vm() { inc exec --project "$P" "$VM" -- "$@" </dev/null; }
 
 # The release workflow's packages for the tarball (.github/workflows/release.yml, the linux job), gh and appstream
 # aside: this builds the tarball alone.
-packages="git gcc gcc-c++ cmake cargo rust gtk4-devel libadwaita-devel libvpx-devel gstreamer1-devel
+packages="git gcc gcc-c++ cmake cargo rust gtk4-devel libadwaita-devel libvpx-devel nasm gstreamer1-devel
   gstreamer1-plugins-base-devel python3 binutils tar gzip findutils"
 builder=localhost/vox-nubis-aarch64-builder
 

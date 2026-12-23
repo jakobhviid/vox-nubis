@@ -25,9 +25,8 @@ from pathlib import Path
 
 # Where a file of the tarball is in the Flatpak, where that is not the same path under /app.
 PLACES = {"libexec/vox-nubis": "/app/bin/vox-nubis"}
-# The tarball's own: the launcher in front of the window, the libraries it carries, and the license notices (the
-# Flatpak's runtime brings its libraries, and Flatpak needs no launcher).
-TARBALL_ONLY = ["bin/vox-nubis", "libexec/lib/*", "share/doc/vox-nubis/*"]
+# The tarball's own: the launcher in front of the window, and the license notices (Flatpak needs no launcher).
+TARBALL_ONLY = ["bin/vox-nubis", "share/doc/vox-nubis/*"]
 # The top bar icon's icons: the tarball names its own folder of them to the desktop, the Flatpak exports them in hicolor.
 TARBALL_ONLY += [f"share/vox-nubis/icons/dev.hviid.VoxNubis-{icon}.svg" for icon in ("symbolic", "*-symbolic", "tray*")]
 # The Flatpak's own (the sound theme is a module of its own, not read here).

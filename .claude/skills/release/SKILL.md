@@ -83,9 +83,10 @@ with `linux/packaging/flatpak/build.sh --from target/dist/TAG/flatpak` (podman, 
 ## The pieces
 
 - **The tarball** (`vox-nubis-x86_64.tar.gz` and `vox-nubis-aarch64.tar.gz`, a prefix `vox-nubis/`): `bin/vox-nubis`,
-  the launcher, which checks glibc 2.43 and libadwaita 1.8 and then runs `libexec/vox-nubis`; libvpx in `libexec/lib/`;
-  the desktop entry, the AppStream metadata and the icons in `share/`; the licenses in `share/doc/vox-nubis/`. The
-  script checks every library is found and that `bin/vox-nubis --version` says the version it was built as.
+  the launcher, which checks glibc 2.43 and libadwaita 1.8 and then runs `libexec/vox-nubis`, with libvpx built in
+  (the script builds it from source; `nasm` on x86_64); the desktop entry, the AppStream metadata and the icons in
+  `share/`; the licenses in `share/doc/vox-nubis/`. The script checks every library is found, no `libvpx.so` is
+  linked and no libvpx symbol exported, and that `bin/vox-nubis --version` says the version it was built as.
 - **The Flatpak** (`vox-nubis-x86_64.flatpak` and `vox-nubis-aarch64.flatpak`): a bundle of
   `linux/packaging/flatpak/dev.hviid.VoxNubis.yml`, the GNOME 51 runtime's, which `flatpak install --user
   ./vox-nubis-x86_64.flatpak` fetches from Flathub, for systems the tarball's glibc 2.43 does not reach.

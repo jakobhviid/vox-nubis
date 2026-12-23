@@ -119,7 +119,8 @@ here. With GitHub's runners away, the workstation does the workflow's steps for 
 `VOX_NUBIS_ARCHES=x86_64` exported: `ci/release.sh build TAG`, `ci/release.sh flatpak TAG`, then `ci/release.sh publish
 TAG`. A stable release, later, is `ci/release.sh stable`: the last published beta, made `main`'s and tagged `v0.1.0`.
 
-A tarball alone, to try, from the toolbox (with a version given until the first tag):
+A tarball alone, to try, from the toolbox (with a version given until the first tag). It builds libvpx from source
+for the window to link, which needs `nasm` on x86_64 (`sudo dnf install nasm`):
 
 ```sh
 VOX_NUBIS_VERSION=0.1.0-beta.1 linux/packaging/vox-nubis-tarball.sh /tmp/vox-tarball

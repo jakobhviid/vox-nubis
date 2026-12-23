@@ -49,7 +49,7 @@ jobs:
     steps:
       - name: Build dependencies
         run: |
-          dnf install -y -q git gcc gcc-c++ cmake cargo rust gtk4-devel libadwaita-devel libvpx-devel \
+          dnf install -y -q git gcc gcc-c++ cmake cargo rust gtk4-devel libadwaita-devel libvpx-devel nasm \
             gstreamer1-devel gstreamer1-plugins-base-devel python3 binutils gh tar gzip findutils appstream
       - uses: actions/checkout@v5
         with:

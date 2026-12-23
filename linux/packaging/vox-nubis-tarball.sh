@@ -4,8 +4,7 @@
 # (ARCHITECTURE.md, "Packaging"). It is laid out as a prefix, `vox-nubis/`:
 #
 #   bin/vox-nubis                 the launcher (vox-nubis-launcher.sh), which says why on a system too old for the window
-#   libexec/vox-nubis             the window, whose run path, $ORIGIN/lib, finds the libraries it carries
-#   libexec/lib/                  the libraries a desktop may lack or carry under another version (libvpx)
+#   libexec/vox-nubis             the window, with libvpx built in (below)
 #   share/applications/           the desktop entry, `Exec=vox-nubis`, which the cask writes its own path into
 #   share/metainfo/               the AppStream metadata
 #   share/icons/hicolor/          the app icon and the symbolic one, for the icon theme
@@ -14,7 +13,12 @@
 #   share/doc/vox-nubis/          the license, and every crate the window links with its license
 #
 # The sound theme is the system's (SPEC.md, "Sounds"), so none is carried. Run in the Fedora 44 toolbox, from the
-# repository's root: linux/packaging/vox-nubis-tarball.sh OUT_DIR
+# repository's root: linux/packaging/vox-nubis-tarball.sh OUT_DIR. On x86_64 libvpx's build needs nasm on the PATH.
+#
+# libvpx is built here from its source, at a pinned commit, as a static library linked into the window, whose table of
+# exported symbols then has none of it (ARCHITECTURE.md, "Packaging"): a libvpx.so beside the window would be in the
+# process's global scope, where GStreamer's vpx plugin, linked to the system's own libvpx, binds to it and fails ("abi
+# mismatch"). It is built once into the target folder, and again only when its version changes.
 #
 # Its version is the tree's (ci/version.sh), or VOX_NUBIS_VERSION where that is given (ci/release.sh build, rehearsing a
 # tag not made yet), built into the window (`vox_core::product::VERSION`). With VOX_NUBIS_LAYOUT_ONLY set, it lays the
@@ -35,36 +39,47 @@ esac
 VOX_NUBIS_VERSION=${VOX_NUBIS_VERSION:-$(ci/version.sh)}
 export VOX_NUBIS_VERSION
 # A fixed place for the build where one is given (VOX_NUBIS_TARGET_ROOT, the release workflow's cache), else the tree's:
-# a folder of its own, as the run path below makes every crate build again.
+# a folder of its own, as libvpx built in makes the call's crates build again.
 target=${VOX_NUBIS_TARGET_ROOT:-$PWD/target}/package
 layout_only=${VOX_NUBIS_LAYOUT_ONLY:-}
-# The libraries the tarball carries, by the start of their names.
-carried=(libvpx.so)
+# libvpx's release, and its commit, which the clone must be.
+libvpx_version=1.17.0
+libvpx_commit=6df3ec34557879fff673706f4a1d9fbd0f3a6f0e
+libvpx=$target/libvpx-$libvpx_version
 if [ -n "$layout_only" ]; then
     programs=$(mktemp -d)
     touch "$programs/vox-nubis"
+    libvpx_license=/usr/share/licenses/libvpx/LICENSE
 else
-    CARGO_TARGET_DIR=$target RUSTFLAGS='-C link-arg=-Wl,--disable-new-dtags,-rpath,$ORIGIN/lib' \
+    if [ ! -f "$libvpx/lib/pkgconfig/vpx.pc" ]; then
+        rm -rf "$libvpx" "$libvpx-source"
+        git -c advice.detachedHead=false clone -q --depth 1 --branch "v$libvpx_version" \
+            https://chromium.googlesource.com/webm/libvpx "$libvpx-source"
+        [ "$(git -C "$libvpx-source" rev-parse HEAD)" = "$libvpx_commit" ] ||
+            { echo "libvpx's v$libvpx_version is not commit $libvpx_commit" >&2; exit 1; }
+        # Position independent, for the window's; VP8 and VP9 both ways, the codecs vox-call takes from it.
+        (
+            cd "$libvpx-source"
+            ./configure --prefix="$libvpx" --enable-pic --enable-static --disable-shared --enable-vp8 --enable-vp9 \
+                --disable-examples --disable-tools --disable-docs --disable-unit-tests >configure.log 2>&1 ||
+                { cat configure.log >&2; exit 1; }
+            make -s -j"$(nproc)" >/dev/null
+            make -s install >/dev/null
+        )
+    fi
+    libvpx_license=$libvpx-source/LICENSE
+    # libvpx-native-sys takes the static library through pkg-config (VPX_STATIC), and builds again when either changes.
+    CARGO_TARGET_DIR=$target PKG_CONFIG_PATH=$libvpx/lib/pkgconfig VPX_STATIC=1 \
         cargo build --release --locked -p vox-nubis
     programs=$target/release
 fi
 stage=$out/vox-nubis
 rm -rf "$stage"
-mkdir -p "$stage/bin" "$stage/libexec/lib"
+mkdir -p "$stage/bin" "$stage/libexec"
 install -m 0755 linux/packaging/vox-nubis-launcher.sh "$stage/bin/vox-nubis"
 install -m 0755 "$programs/vox-nubis" "$stage/libexec/vox-nubis"
 if [ -z "$layout_only" ]; then
     strip "$stage/libexec/vox-nubis"
-    for name in "${carried[@]}"; do
-        # awk reads all of ldd's lines: one that stopped at the first match would leave ldd to die of SIGPIPE, which
-        # pipefail turns into a silent failure, as it did on GitHub's runner.
-        library=$(ldd "$programs/vox-nubis" | awk -v name="$name" '!found && index($1, name) == 1 { print $3; found = 1 }')
-        [ -n "$library" ] || { echo "the window links no $name" >&2; exit 1; }
-        # Under the name the window asks for (libvpx.so.9), the file itself rather than the link.
-        cp -L "$library" "$stage/libexec/lib/$(ldd "$programs/vox-nubis" | awk -v name="$name" '!found && index($1, name) == 1 { print $1; found = 1 }')"
-    done
-else
-    touch "$stage/libexec/lib/libvpx.so.9"
 fi
 install -D -m 0644 linux/packaging/dev.hviid.VoxNubis.desktop "$stage/share/applications/dev.hviid.VoxNubis.desktop"
 grep -qx 'Exec=vox-nubis' "$stage/share/applications/dev.hviid.VoxNubis.desktop"
@@ -90,20 +105,28 @@ for icon in vox-send-symbolic system-users-symbolic web-browser-symbolic prefere
 done
 install -D -m 0644 LICENSE "$stage/share/doc/vox-nubis/LICENSE"
 # Our notices for code taken from others, then every crate the window links, with its license (CREDITS.md), then the
-# libraries it carries, with theirs as Fedora ships them.
+# libvpx, built in, with its source's (the laid-out stand-in takes Fedora's copy of the same).
 python3 linux/packaging/third-party-licenses.py "$stage/share/doc/vox-nubis/THIRD-PARTY-LICENSES.md" vox-nubis \
-    --library libvpx=/usr/share/licenses/libvpx/LICENSE
+    --library libvpx="$libvpx_license"
 if [ -n "$layout_only" ]; then
     rm -rf "$programs"
     echo "Laid out in $stage"
     exit 0
 fi
-# The window finds every library, the carried ones beside it, and says the version it was built as.
-if ldd "$stage/libexec/vox-nubis" | grep -E 'not found'; then
+# The window finds every library, links no libvpx.so, exports none of libvpx's symbols, and says the version it was
+# built as.
+libraries=$(ldd "$stage/libexec/vox-nubis")
+if grep -E 'not found' <<<"$libraries"; then
     exit 1
 fi
-grep -q "=> $stage/libexec/lib/libvpx.so" <<<"$(ldd "$stage/libexec/vox-nubis")" ||
-    { echo "the window does not take the libvpx it carries" >&2; exit 1; }
+if grep -E 'libvpx' <<<"$libraries"; then
+    echo "the window links a libvpx.so, where libvpx is to be built in" >&2
+    exit 1
+fi
+if nm -D --defined-only "$stage/libexec/vox-nubis" | grep -E ' vpx_'; then
+    echo "the window exports libvpx's symbols, which GStreamer's vpx plugin would bind to" >&2
+    exit 1
+fi
 built=$("$stage/bin/vox-nubis" --version)
 [ "$built" = "Vox Nubis $VOX_NUBIS_VERSION" ] || { echo "the window says \"$built\", not Vox Nubis $VOX_NUBIS_VERSION" >&2; exit 1; }
 cd "$out"

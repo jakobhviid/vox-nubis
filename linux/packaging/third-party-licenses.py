@@ -8,7 +8,7 @@ Verso's (THIRD-PARTY-NOTICES.md).
 PACKAGE is a workspace package (vox-nubis). The crates are those `cargo tree -e normal` lists for the target (default:
 the host), so build-only and test-only crates are left out; a crate that builds a C library from the source it ships
 (opusic-sys's libopus) has that source's license files too, from the folders right under its own. `--library` adds the
-license of a system library the package carries (libvpx, in the tarball), from its FILE. Run from the workspace root,
+license of a C library built into the package outside cargo (libvpx, in the tarball), from its FILE. Run from the workspace root,
 after a build has fetched the crates. Standard library only.
 """
 
@@ -107,7 +107,7 @@ def main(arguments):
             section.append(f"\nThe crate ships no license file; it is used under {expression}.\n")
         sections.append("".join(section))
     if libraries:
-        sections.append("# Libraries carried beside the program\n\nEach with its license, as its distribution ships it.\n")
+        sections.append("# Libraries built in\n\nEach with its license, from its source.\n")
     for name, path in libraries:
         with open(path, encoding="utf-8", errors="replace") as text:
             sections.append(f"\n## {name}\n\n```text\n{text.read().rstrip()}\n```\n")
