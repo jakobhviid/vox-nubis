@@ -25,16 +25,16 @@ part of the release's checks (ROADMAP.md, M3, "A feature parity list").
 
 | State | Linux | Mac |
 |---|---|---|
-| Built | 191 | 91 |
+| Built | 192 | 91 |
 | Partly | 3 | 17 |
 | Not built | 28 | 130 |
 | N/A | 35 | 18 |
-| In work | 3 | 2 |
+| In work | 2 | 2 |
 | Unclear | 0 | 2 |
 | Of the built, unchecked | 2 | 11 |
 
 Of the 260 rows, 68 are the same on both apps; of the rest, 115 are **not yet** (a step brings it), 41 **on
-purpose**, 30 **gaps**, 4 **in work** and 2 **unclear**. The 30 gap rows make the 23 items below.
+purpose**, 30 **gaps**, 3 **in work**, 1 **not yet** (the Mac's player, step 16) and 2 **unclear**. The 30 gap rows make the 23 items below.
 
 ### The gaps, with a recommendation
 
@@ -206,7 +206,7 @@ The rows behind each are marked **gap** in the tables below.
 | Save As… on the Mac | N/A | Not built | not yet (step 7) |
 | Open With (choose the app) | Built | Partly [3] | not yet (step 7) |
 | Share a file (system's share menu) | N/A | Built | on purpose |
-| Videos play | In work [4] | Partly [4] | in work |
+| Videos play | Built [4] | Partly [4] | not yet (step 16) |
 | Voice messages play | Built | Partly [5] | gap |
 | Recording a voice message | Not built | Not built | gap |
 
@@ -215,8 +215,8 @@ The rows behind each are marked **gap** in the tables below.
 2. The Mac's bridge queues the picked file as it is (the core's default `prepare_file`); the setting is in step 9's
    design, but nothing on the Mac makes the smaller copy (ImageIO, `pictures::PictureDecoder`).
 3. The Mac's Open opens the file in its default app; the submenu of apps comes with step 7's message menu.
-4. Linux opens a video's link in the browser today; `feat/video-player` plays it in the app, streamed with range
-   requests. The Mac's Quick Look plays MP4 and MOV once the whole file is downloaded, never WebM or MKV; streaming,
+4. Linux plays a video or sound file in the app, streamed with range requests (`vox_core::playing`; checked in the
+   GNOME VM, the Flatpak not yet). The Mac's Quick Look plays MP4 and MOV once the whole file is downloaded, never WebM or MKV; streaming,
    the cache's limits and what plays go in the core for both, and the Mac's AVKit player and its WebM and MKV
    question are decided with that work (ROADMAP.md, "Found in use").
 5. The Mac shows a voice message as a file card; Quick Look plays it after downloading it. No step names a player.
