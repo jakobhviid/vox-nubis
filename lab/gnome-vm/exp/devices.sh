@@ -6,8 +6,9 @@
 #                             defaults
 #   devices.sh tone [HZ]      a sine tone into the microphone (default 660), until stopped; start it detached
 #                             (run-in-session.sh -d /opt/exp/devices.sh tone)
-#   devices.sh camera         a camera (Video/Source, media.role Camera) with GStreamer's test picture, until stopped;
-#                             detached too
+#   devices.sh camera [mjpeg] a camera (Video/Source, media.role Camera) with GStreamer's test picture, until stopped;
+#                             detached too. With mjpeg it offers MJPEG alone, 1280x720 at 30 a second, as a webcam with
+#                             no raw format does (lab-mjpeg-camera)
 #   devices.sh heard [SECONDS]  what the speakers played: the strongest frequency, from 3 s (or SECONDS) of them
 set -eu
 case ${1:-} in
@@ -22,6 +23,14 @@ setup)
   ;;
 tone) exec gst-launch-1.0 -q audiotestsrc freq="${2:-660}" volume=0.3 is-live=true ! pulsesink device=mic_feed ;;
 camera)
+  if [ "${2:-}" = mjpeg ]; then
+    # 4:2:2, as a UVC camera's MJPEG is; the node offers only what reaches the sink, so image/jpeg alone.
+    exec gst-launch-1.0 -q videotestsrc is-live=true pattern=ball ! \
+      video/x-raw,format=Y42B,width=1280,height=720,framerate=30/1,pixel-aspect-ratio=1/1 ! jpegenc quality=80 ! \
+      image/jpeg,width=1280,height=720,framerate=30/1 ! \
+      pipewiresink mode=provide client-name=lab-mjpeg-camera \
+      stream-properties="props,media.class=Video/Source,media.role=Camera,node.description=lab-mjpeg-camera"
+  fi
   exec gst-launch-1.0 -q videotestsrc is-live=true ! video/x-raw,width=640,height=480,framerate=30/1,pixel-aspect-ratio=1/1 ! \
     pipewiresink mode=provide client-name=lab-camera \
     stream-properties="props,media.class=Video/Source,media.role=Camera,node.description=lab-camera"

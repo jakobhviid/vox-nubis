@@ -100,7 +100,8 @@ lab/gnome-vm/run-in-session.sh -d gst-launch-1.0 -q audiotestsrc freq=440 volume
 ```
 
 `exp/devices.sh` does the same, in the session (`/opt/exp/devices.sh setup`, `tone [HZ]`), and also gives a camera
-(`camera`, a test picture through PipeWire, as a webcam would be) and says the tone the app plays (`heard [SECONDS]`:
+(`camera`, a test picture through PipeWire, as a webcam would be; `camera mjpeg`, one that offers MJPEG alone at
+720p, as a webcam with no raw format does) and says the tone the app plays (`heard [SECONDS]`:
 the frequency on `lab_speakers`, for a call's audio from the other side). Start `tone` and `camera` with
 `run-in-session.sh -d`. The first null sink becomes the default sink, which would loop the call into the microphone: set
 the defaults after making both. `pactl list source-outputs` and `sink-inputs` show the app's streams; `parec -d
@@ -165,6 +166,10 @@ machine the two connect over their host candidates, without TURN.
   reach the others, then none (`pw-top` shows its node and the app's without a driver). Its first start in a call
   works. For a call that turns the camera off and on, send a picture with `VOX_NUBIS_CAMERA="videotestsrc
   is-live=true pattern=smpte"`.
+- **The lab camera dies with a consumer it cannot serve:** a `pipewiresink mode=provide` gets the consumer's
+  negotiation error too ("no more input formats") and exits, so `devices.sh camera mjpeg` is gone after something
+  asks it for raw pictures (`gst-launch-1.0 pipewiresrc ! videoconvert`, an old build). A real camera's node stays.
+  Start it again before the next check. A provider started twice gives two cameras of one name.
 - **GNOME 51 has no `Clutter.get_default_backend`:** `exp/input.sh` takes the backend from the stage's context
   there.
 - **A banner GNOME is showing stays up** without pointer activity, and a newer notification waits behind it, even an
