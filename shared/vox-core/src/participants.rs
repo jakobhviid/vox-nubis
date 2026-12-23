@@ -82,10 +82,12 @@ pub fn actions(own_type: ParticipantType, own_attendee_id: i64, target: &Partici
     }
 }
 
-/// How many are online, for a header ("3 of 7 online"): people only, whose status is Online. Away, busy and do not
-/// disturb are not counted: the line says who is there to talk to, as the status's own name does.
+/// How many are online, for a header ("3 of 7 online"): people only, whose status is Online or who are in the
+/// conversation's call. Away, busy and do not disturb are not counted otherwise: the line says who is there to talk
+/// to, as the status's own name does. Those in the call are, though Talk sets their status to Busy ("In a call") for
+/// as long as they are in one, which would leave a call of two at "0 online".
 pub fn online_count(participants: &[Participant]) -> usize {
-    participants.iter().filter(|participant| !participant.is_collective() && participant.status.as_deref() == Some("online")).count()
+    participants.iter().filter(|participant| !participant.is_collective() && (participant.status.as_deref() == Some("online") || participant.in_call != 0)).count()
 }
 
 /// The participants in one line, for a group's header and the details panel: "4 people · 1 online". People only: a
@@ -137,7 +139,14 @@ mod tests {
         ];
         let order: Vec<i64> = ordered(&list).iter().map(|participant| participant.attendee_id).collect();
         assert_eq!(order, vec![6, 5, 4, 8, 2, 3, 7, 1]);
-        assert_eq!(online_count(&list), 2);
+        // Dave is in the call.
+        assert_eq!(online_count(&list), 3);
+    }
+
+    #[test]
+    fn people_in_the_call_count_as_online_though_talk_says_busy() {
+        let list = vec![participant(1, "users", "Alice", 1, Some("busy"), 1), participant(2, "users", "Bob", 3, Some("busy"), 7), participant(3, "users", "Carol", 3, Some("busy"), 0)];
+        assert_eq!(summary(&list), "3 people · 2 online");
     }
 
     #[test]
