@@ -374,8 +374,8 @@ do the same, natively. Not built yet (ROADMAP.md).
 - **Chips under the bubble,** on its side, each the emoji and the count, one's own outlined in the accent; a click
   adds or takes back that reaction. Where the person may not react (a read-only conversation, the react permission
   taken, the lobby; the core's `actions`), the chips still say who reacted, but are not buttons: a click changes
-  nothing, their fill is fainter so they do not look pressable, and VoiceOver reads them as text, its hint the core's
-  words for why (as a refusal says it). Who reacted is the chip's tooltip and its VoiceOver label ("Thumbs up: Carol,
+  nothing, their fill is fainter so they do not look pressable, and the message row (one element for VoiceOver) has
+  no Add Reaction action and the core's words for why as its hint (as a refusal says it). Who reacted is the chip's tooltip and its VoiceOver label ("Thumbs up: Carol,
   Leon and you"), from Talk's reactions endpoint, asked when the pointer or VoiceOver reaches the chip. Talk's reactions are any emoji with counts, which chips show honestly; Messages'
   Tapbacks are a fixed few on the bubble's corner and would hide the counts.
 - **Adding one:** the hover bar's first button, or Add Reaction… (⌘T, as Messages' Tapback key, unverified) in the
