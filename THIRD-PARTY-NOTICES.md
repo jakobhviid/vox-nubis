@@ -5,15 +5,15 @@ Code adapted from other projects under the MIT license keeps its notice here, on
 ## Verso
 
 Vox Nubis's versioning and release scripts (`ci/version.sh`, `ci/release-notes.sh`, `ci/release.sh`), release workflow
-(`.github/workflows/release.yml`) and `release` skill (`.claude/skills/release/`), lab scripts (`lab/`), Flatpak build
-scripts and manifest (`linux/packaging/flatpak/`), and the release tarball's scripts (`linux/packaging/`:
-`vox-nubis-tarball.sh`, `vox-nubis-launcher.sh`, `layout-check.py`, `third-party-licenses.py`), the app icon's choice
-in the launcher entry (`linux/vox-linux/src/app_icon.rs`), the Preferences window's sidebar of pages
-(`linux/vox-nubis/src/preferences.rs`), the top bar icon (`linux/vox-linux/src/tray.rs`), and the Mac's build (the
-bridge's setup in `shared/vox-bridge/`, `mac/build-rust.sh`, `mac/project.yml`, `mac/dev-app.sh`, `mac/check.py`,
-`ci/mac.sh`, `lab/mac-vm/`, and the `mac-dev` and `mac-test-vm` skills) are adapted from
-[Verso](https://github.com/jakobhviid/verso), by the same author, under the MIT license (the same as this
-project's, [LICENSE](LICENSE)).
+(`.github/workflows/release.yml`), `release` and `lab-packaging-matrix` skills, lab scripts (`lab/`, the packaging
+matrix's in `lab/packaging/` among them), Flatpak build scripts and manifest (`linux/packaging/flatpak/`), and the
+release tarball's scripts (`linux/packaging/`: `vox-nubis-tarball.sh`, `vox-nubis-launcher.sh`, `layout-check.py`,
+`third-party-licenses.py`), the app icon's choice in the launcher entry (`linux/vox-linux/src/app_icon.rs`), the
+Preferences window's sidebar of pages (`linux/vox-nubis/src/preferences.rs`), the top bar icon
+(`linux/vox-linux/src/tray.rs`), and the Mac's build (the bridge's setup in `shared/vox-bridge/`, `mac/build-rust.sh`,
+`mac/project.yml`, `mac/dev-app.sh`, `mac/check.py`, `ci/mac.sh`, `lab/mac-vm/`, and the `mac-dev` and `mac-test-vm`
+skills) are adapted from [Verso](https://github.com/jakobhviid/verso), by the same author, under the MIT license (the
+same as this project's, [LICENSE](LICENSE)).
 
 ## Immich Mount
 
