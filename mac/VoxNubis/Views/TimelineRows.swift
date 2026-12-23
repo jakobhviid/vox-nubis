@@ -307,8 +307,9 @@ struct Foot: View {
 /// Reactions as chips under the bubble: the emoji and the count, one's own outlined in the accent; a click adds or
 /// takes back that reaction; who reacted is the tooltip, asked once the pointer reaches the chip. Where the person
 /// may not react (the core's `allowed`: a read-only conversation, the react permission taken, the lobby), the chips
-/// still say who reacted, and are not buttons: a click changes nothing, they do not look pressable, and VoiceOver
-/// reads them as text (DESIGN.md, "What cannot be done").
+/// still say who reacted, and are not buttons: a click changes nothing and they do not look pressable (DESIGN.md,
+/// "What cannot be done"). VoiceOver reads the message row as one element, so the reason is the row's hint
+/// (`messageActions`), not the chip's.
 struct Reactions: View {
     let message: MessageView
     let context: RowContext
@@ -337,10 +338,6 @@ struct ReactionChip: View {
                     .buttonStyle(.plain)
             } else {
                 chip
-                    .accessibilityElement(children: .ignore)
-                    .accessibilityAddTraits(.isStaticText)
-                    // Why it is not a button, in the core's words.
-                    .accessibilityHint(failureFound(.react, .forbidden))
             }
         }
         .help(who.isEmpty ? reaction.label : who)
@@ -785,7 +782,8 @@ extension View {
 
     /// A message's actions for VoiceOver (VO-Command-Space), as the hover bar and the menu have them, so VoiceOver
     /// reaches them without the pointer: Add Reaction, Reply, Copy, Copy Link to Message, Edit, Delete…, and the menu
-    /// itself (VO-Shift-M).
+    /// itself (VO-Shift-M). Where its reactions are read but reacting is not allowed, the hint says so in the core's
+    /// words.
     func messageActions(message: MessageView, context: RowContext) -> some View {
         let offers = context.model.offers(for: message)
         return accessibilityActions {
@@ -807,5 +805,6 @@ extension View {
             }
         }
         .accessibilityAction(.showMenu) { context.table.showMenu(forMessage: message.id) }
+        .accessibilityHint(!offers.react && !message.reactions.isEmpty ? failureFound(.react, .forbidden) : "")
     }
 }
