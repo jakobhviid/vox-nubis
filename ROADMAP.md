@@ -167,15 +167,12 @@ first stable release.
   the incremental list does not say what went (`vox_core::conversations`); a full list at each push event would cost
   a fetch of every conversation per message, so how to learn of it sooner is still to choose. A message search's "more" is counted from the hits read, so a hit
   left out as unreadable can end the paging one page early.
-- **Calls:** not checked in the VM: the toast after hanging up offline (with or without the HPB), a hand raised in
-  the moment before the join completes (a peer joining later is told), the speaker view chosen by itself at seven
-  people or for a shared screen (it was checked switched by hand, with four). The speaker view's main tile fills its space, so a picture of another shape is cropped. A
-  reaction floats up only with animations on; the lab VM has them off, where it stands still for three seconds.
-  In the speaker view, floating reactions start below the main tile, over the strip, rather than over the call.
-  With the window focused, a ringing call shows GNOME's notification and the app's own dialog at once: one is enough.
-  After a leave that fails (offline, server error), the server goes on counting this client's session until it
-  times out, so the call bar can offer Join into a call holding only oneself. Not handled or checked: the count
-  could leave out one's own session, or the leave be sent again when the connection returns.
+- **Calls:** hanging up offline was checked in the VM through the HPB only (no toast, as meant); not without it, where
+  the toast is to say so. An app stopped mid-call (SIGTERM, in the lab) left its session in the call over the HPB as a
+  second tile of oneself for at least 13 minutes; not looked into. After a leave that fails (offline, server error), the
+  server goes on counting this client's session until it times out, so the call bar can offer Join into a call holding
+  only oneself. Not handled or checked: the count could leave out one's own session, or the leave be sent again when the
+  connection returns.
 - **The Flatpak sends no H.264:** its runtime decodes it (FFmpeg's `avdec_h264`, through codecs-extra) but has no
   encoder the probe takes (no OpenH264), so a call there offers H.264 for receiving only.
 
@@ -327,15 +324,17 @@ server's publisher. Vox Nubis calls another Vox Nubis and Talk's own web client,
 internal signaling, through the HPB's Janus, and through TURN alone (`lab/nextcloud-server/call-interop.sh`).
 
 Still open:
-- The call window's recording, consent, transcription and reconnecting states: built and checked through the call
-  stack against Talk's web client, not yet looked at in the GNOME VM (microphone, camera, speaking and the raised
-  hand were, with Talk's web client in the call).
+- The call window's transcription state: built and checked through the call stack against Talk's web client, not
+  looked at in the GNOME VM, as the lab has no live transcription app (`live_transcription` on AppAPI). The
+  recording's states, its consent and reconnecting were looked at there, through the HPB with a stand-in recording
+  server (a failed recording's warning sign in place of the dot only in code: its label was seen).
 - Network changes for real: ICE restarts were checked with a connection cut on our side only; not yet a real
   interface change (Wi-Fi to cable) or the other side's network changing.
 - Live transcription against a real transcription service: the lab has none, so the switch and the lines are built
   from Talk's API documentation only. Recording was checked with a stand-in recording server.
-- Sharing a screen to Talk's web client: checked to Talk Desktop in a mesh after two fixes (`docs/talk-compat.md`),
-  not yet to the web client in a browser, nor through the HPB.
+- Sharing a screen to Talk's web client: checked to Talk Desktop in a mesh after two fixes (`docs/talk-compat.md`).
+  A window shared through the HPB reached Talk's web client in a browser (its frames decoded there), but its picture
+  there was not looked at; not yet the web client in a mesh.
 - Simulcast layers from the media server (`selectStream`, ARCHITECTURE.md, "Calls"): built, and Janus shows
   subscribers asking for the middle layer in a grid of sixteen, but not traced to Vox Nubis's own requests; pausing a
   tile's video (`update-sdp`) for another page of the grid and resuming it is not checked. Vox Nubis's own publisher
@@ -353,10 +352,8 @@ the HPB with Talk's web client as the others. Still open:
   app keep a window on top).
 - The first page taking in a camera or a recent speaker was checked in the unit tests only: in the lab every
   browser peer sends a tone, so everyone speaks at once.
-- A grid's last page sizes its tiles to the people on it (two people on page two get large tiles), where Teams keeps
-  the first page's size.
-- The share window's pinch and Ctrl and scroll zoom were not checked in the VM (the buttons and dragging were).
-- The speaker view's icon in the layout switch is faint beside the grid's.
+- The share window's pinch and finger panning were checked with the VM's virtual touchscreen only, not on a real
+  touchscreen or a touchpad's pinch.
 
 ### Call basics from Teams (both apps)
 
@@ -371,14 +368,10 @@ leaving without joining), answering a ring without it; the toast after two secon
 microphone, not again within the minute, Unmute, and not after its X; four hands raised in a known order (three
 peers and one's own), numbered alike on the tiles and in the participants, after 40 s, and renumbered as they were
 lowered; Space held and let go, and ignored in the main window; sharing the screen, stopped by Stop and by GNOME's
-own stop in the top bar, the window back at its size each time. Still open:
+own stop in the top bar, the window back at its size each time, and a window, through the HPB. Still open:
 - The Mac: all five, with the same core (the mini window saying "Sharing Keynote", and ⌥Space).
-- The recording's consent line was not seen in the lab: Talk asks for consent only where recording is set up (the
-  HPB and a recording server), and neither lab server has it on. Built from Talk's API and unit-tested.
 - GNOME's ScreenCast portal does not say which window is shared, so the small window says "Sharing a Window"
-  rather than its name. Sharing a window was not checked in the VM (the screen was).
-- A device chosen in the sheet leaves the focus on its row, so Enter opens that row again rather than joining;
-  Join is a Tab away.
+  rather than its name.
 - While push to talk is on, Space does not press a focused button in the call window (Enter does).
 - Not checked: the toast's hold-off in its first three seconds after muting, and the five minutes after its X running
   out (unit tests only); the hand order by Talk's timestamp against another client's clock that is off.
