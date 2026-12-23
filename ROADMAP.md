@@ -95,16 +95,25 @@ Still open:
   On Fedora KDE Plasma Desktop 45 (the rpm edition, Plasma 6.8.4, in an ad hoc VM): the tarball signs in, shows its
   tray icon and follows a switch to Breeze Dark, closes into the background, rings with a critical notification
   with Decline, Answer with Video and Answer (Answer opens the call), and leaves; the Flatpak signs in through
-  KWallet, rings (the popup hides, as below; Decline from the history stops the ring), and shares the screen to a
-  browser peer. Left:
-  - **In the Flatpak, a ringing call's popup hides after a few seconds** while the ring goes on for 45: Plasma's
-    notification portal (`plasmanotify` in plasmashell) shows an `urgent` notification as a normal one, with a
-    timeout and no critical stripe; it stays in the notification history with its buttons, which work. Outside a
-    sandbox it is critical and stays. Options: tell KDE (the report below, for the maintainer to file); or, on Plasma
-    in the sandbox, GLib's freedesktop.org backend (`GNOTIFICATION_BACKEND=freedesktop`, with
-    `--talk-name=org.freedesktop.Notifications` and the picture as a file under `~/.var/app`), a sandbox hole the
-    maintainer has not decided on; or the portal's `persistent` display hint, which GLib's `GNotification` cannot
-    set (not tried). The report, as drafted:
+  KWallet, rings (the popup hid then, as below; Decline from the history stops the ring), and shares the screen to a
+  browser peer. Since (2026-12-23), **a ringing call's popup stays in the Flatpak on Plasma:** Plasma's
+  notification portal showed it as a normal popup that hid after about 10 s while the call rang for 45. With the
+  maintainer's leave, the Flatpak may talk to `org.freedesktop.Notifications`, and on Plasma in a sandbox the ring
+  goes straight to Plasma's server as critical (`ring_notification`; ARCHITECTURE.md, "Vox Nubis as a Flatpak").
+  Checked on Kinoite 45 (Plasma 6.8.4) with a Flatpak built from the tree and a browser peer calling, the window
+  closed: the popup is critical, with the conversation's picture and Decline, Answer with Video and Answer, and still
+  shows at 38 and 48 s; the caller hanging up at 40 s takes it away and a missed call notifies (through the portal,
+  as before); Decline stops the ring and nothing comes back within 40 s; Answer opens the call's window in front and
+  the peer has the call; Answer with Video joins with the camera on (the Camera portal asks) and the peer receives
+  video; after the ring rings out the popup stays until the caller hangs up, as outside a sandbox; with the window
+  focused its dialog shows and the popup is closed at once; quitting while it rings closes it. On GNOME 50 (Fedora
+  44) the same Flatpak still rings through the portal (an urgent banner with the three buttons, still up at 37 s,
+  Decline takes it away) and sends nothing to `org.freedesktop.Notifications`. Left:
+  - **The KDE bug report on the notification portal,** for the maintainer to file. Vox Nubis no longer meets the bug
+    for a ringing call (above, built), but its other notifications go through the portal, and every GTK app in a
+    Flatpak meets it with an urgent one. Plasma's notification portal (`plasmanotify` in plasmashell) shows an
+    `urgent` notification as a normal one, with a timeout and no critical stripe; it stays in the notification
+    history with its buttons, which work. The report, as drafted:
 
     > **Title:** Notification portal: an "urgent" notification from a sandboxed app shows as a normal popup and
     > times out
@@ -156,6 +165,16 @@ Still open:
     region's locale, the portal's GSettings default as before.
   - On Fedora KDE, not checked: Start at Login, file choosers and drag and drop, the camera, App Icon and the clock
     (the same Plasma 6.8.4, GLib 2.90 and portals as Kinoite 45, so the same results are expected).
+  - **A ringing call's popup after it rings out:** the ring stops at 45 s, but the notification stays until the call
+    ends (Answer still joins it), on every desktop. On Plasma it is critical and stays on screen meanwhile, as it
+    already did outside a sandbox: a group call that goes on for an hour keeps it up for an hour. Whether a rung-out
+    call's notification should go (or become a missed call) is a decision for the maintainer.
+  - **A Plasma popup left by a stopped app:** when the Flatpak is killed while a call rings, Plasma drops the popup's
+    buttons but keeps it on screen until it is closed by hand (Quit closes it; a crash cannot).
+  - **The ring's pause hung the window once,** in the Kinoite VM with only PipeWire's `auto_null` sink (before the
+    lab's null sinks were made): as the ring rang out, the main thread waited in `libgstplay` (GTK's media file
+    pausing) and never returned, so the window and the tray's Open did nothing. With the lab's sinks it did not
+    repeat. Not looked into: a machine with no sound device may meet it.
 - **Preferences' sidebar icons** (Notifications, Appearance, Privacy) come with the app from GNOME's Icon
   Development Kit, under Adwaita's names; where `adwaita-icon-theme-legacy` is installed (the lab VM) the theme's
   own still win, so the app's drawings were checked only side by side with the kit's, not in the window.

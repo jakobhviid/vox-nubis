@@ -124,10 +124,14 @@ the Secret portal in KWallet (Traps).
   portal. No login runs it in the lab; `run-in-session.sh systemctl --user daemon-reload` and `run-in-session.sh
   systemctl --user start app-dev.hviid.VoxNubis@autostart.service` do as a login would (systemd's
   xdg-autostart-generator).
-- **The Flatpak's notifications do not pass `org.freedesktop.Notifications`:** Plasma's portal backend
-  (`plasmanotify`) is plasmashell itself, so watch `interface=org.freedesktop.impl.portal.Notification` instead. Its
-  popups hide after a few seconds even for a ringing call: take the screenshot at once, or open the history (the
-  bell in the tray).
+- **The Flatpak's notifications do not pass `org.freedesktop.Notifications`,** but a ringing call's: Plasma's portal
+  backend (`plasmanotify`) is plasmashell itself, so watch `interface=org.freedesktop.impl.portal.Notification` for
+  the rest. Their popups hide after a few seconds: take the screenshot at once, or open the history (the bell in
+  the tray). A ringing call's goes to `org.freedesktop.Notifications` as critical and stays.
+- **No sound device but PipeWire's `auto_null`:** the VM has none, and once the app's ring hung its window as it
+  stopped (ROADMAP.md, KDE Plasma). Make the lab's null sinks first: push `lab/gnome-vm/exp/devices.sh` to
+  `/var/home/tester/` and run it with `setup` in the session (`devices.sh camera`, detached, gives a camera for the
+  Camera portal). `up.sh` restores the `fresh` snapshot, which drops them and everything else put in since.
 - **The portals cannot name an app started with `run-in-session.sh -d`** (its unit is `run-*.service`, not
   `app-<id>@*.service`): the ScreenCast dialog then asks for "an unidentifiable application". Start it from the
   launcher as a person would (click the launcher at 34,869, `input.py type vox`, `input.py key Return`): Plasma runs it

@@ -1169,6 +1169,25 @@ Two crates, as Verso splits its own: `vox-linux` holds what Linux needs without 
       written to the cache folder and given as that file (`util::notification_icon`); GNOME and the portal take it
       as bytes. Plasma shows its popup also while the app has the focus, so the window's dialog withdraws it, as on
       GNOME.
+      - **In the Flatpak on Plasma** (*verified* in Plasma 6.8.4, Kinoite 45), GLib goes through the notification
+        portal, and Plasma's portal shows an urgent notification as a normal popup that hides after about 10 s while
+        the call rings on (ROADMAP.md has the bug report). So there a ringing call's notification goes straight to
+        `org.freedesktop.Notifications` (`ring_notification`; the sandbox may talk to it, "Vox Nubis as a Flatpak"),
+        as GLib sends it outside a sandbox: urgency 2, the three buttons and a click as actions, the conversation's
+        picture as `image-data` (no file for Plasma to read), and the app's desktop entry. Withdrawing it is
+        `CloseNotification` with the id the server gave; one withdrawn before that id comes back is closed as it
+        comes. The server's `ActionInvoked` runs the app's own action with the conversation's token; with the
+        `ActivationToken` before it, through the app's own `org.freedesktop.Application.ActivateAction` on the bus,
+        so GTK hands the token to the window it opens and KWin brings it to the front, as the portal's activation
+        does. Quitting closes the ones still shown, as their buttons would reach nothing. Should Plasma's server not
+        answer, the ring goes through GLib as before. GNOME stays on the portal, which shows an urgent banner that
+        stays.
+        - **Messages stay on the portal** in the Flatpak on Plasma: they are not urgent, so Plasma's portal shows them
+          as it should, and the portal keeps each app's notification settings and can start the app for a click
+          after it quit. Only the ring needed the critical popup.
+        - **Not chosen: GLib's own freedesktop.org backend** (`GNOTIFICATION_BACKEND=freedesktop`) for the whole app
+          in the Flatpak on Plasma: GLib picks one backend per process, so every notification would leave the portal,
+          and that backend passes a picture only as a file.
   - **The top bar icon** (`vox_linux::tray`, `tray.rs`), as Verso's tray: a StatusNotifierItem with a
     `com.canonical.dbusmenu` menu, D-Bus alone, served from the app's own process on a zbus connection of its own on
     the runtime, registered with the desktop's tray and again whenever a tray starts. The window hands it a view
@@ -1409,6 +1428,7 @@ there, and forbid AI tools for it (ROADMAP.md, "First release").
 | `--device=dri` | GTK's rendering on the GPU |
 | `--socket=pulseaudio` | The microphone and speakers in a call, the message sound and the ring, through the sound server (PipeWire's or PulseAudio's). PipeWire's own socket gives a sandbox only what a portal grants, and a call's audio has no portal |
 | `--talk-name=org.kde.StatusNotifierWatcher` | The top bar icon: registering it with the desktop's tray ("Running in the background"). There is no portal for it |
+| `--talk-name=org.freedesktop.Notifications` | A ringing call's notification on KDE Plasma, sent to Plasma's server as critical: Plasma's notification portal shows an urgent one as a normal popup that hides while the call rings on ("Answering with the window closed"). Every other notification, and every notification on GNOME, goes through the portal |
 
 **Nothing else is asked,** each because a portal does it:
 
@@ -1418,8 +1438,9 @@ there, and forbid AI tools for it (ROADMAP.md, "First release").
   made one). So no `--talk-name=org.freedesktop.secrets`: the host's Secret Service is out of
   sight, and a Flatpak signs in afresh. A desktop without the Secret portal cannot keep the sign-in.
 - **Notifications:** `GNotification` goes through the Notification portal in a sandbox by itself, under the app's
-  ID, so no `--talk-name=org.freedesktop.Notifications`. KDE Plasma's portal (6.8) shows an urgent one as a normal
-  popup that hides after a few seconds, into its notification history with its buttons (ROADMAP.md).
+  ID. KDE Plasma's portal (6.8) shows an urgent one as a normal popup that hides after a few seconds, into its
+  notification history with its buttons (ROADMAP.md), so on Plasma a ringing call's notification alone goes to
+  Plasma's own server, the one name on the bus the manifest adds for it (above).
 - **Files:** no home access. Attach File and a conversation's picture come through the file chooser portal, Save
   As goes out through it, and a dropped file through the document portal.
 - **Links and signing in:** the browser opens through the OpenURI portal (`g_app_info_launch_default_for_uri`).
