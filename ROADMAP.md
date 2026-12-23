@@ -1022,6 +1022,22 @@ Still open:
     listed), where PipeWire's device has the name "Insta360 Link 2: Insta360 Link". A name that is a path or an id should
     fall back to the device's `device.description` or `device.product.name`. And the two nodes of one camera should
     be told apart ("(V4L2)" is PipeWire's own suffix), as the menu's choice is kept by name.
+  - **Videos open in the browser instead of playing** (MP4, MOV, WebM and MKV alike): a file that is not a picture
+    opens its link (`util::open_uri`, `message.rs`), which is Nextcloud's web page. "This stuff should just play"
+    (the maintainer): a video plays in the app, in a viewer like the picture viewer's, streamed with the account's
+    credentials where it can be, or fetched to the cache first; a codec the system lacks (H.264 or HEVC without
+    `openh264` or `gst-libav`, the Flatpak without its codecs extension) says so plainly and offers Open With….
+    The Mac plays with AVKit, which has no WebM or MKV: those need a decision when the Mac's viewer is built.
+  - **A reaction refused with "403"** (the maintainer reacted where he had no permission; likely a read-only
+    conversation such as Talk updates). Two parts. Errors in words: every failure the person sees says what failed
+    and what to do, in their language, from one place in the core (an action and the server's answer to a sentence:
+    403 "You cannot react in this conversation", 404 "The message was deleted", 429, offline, and so on), with the
+    technical reason in the log only; both apps use it. And what cannot be done is not offered: the core gives one
+    answer per conversation and message to "what may I do here" (from `permissions`, `readOnly`, the lobby, the
+    role, the server's capabilities and the message's kind), and the apps hide what the person cannot do there and
+    cannot change (reactions, Reply and the composer in a read-only conversation), and show disabled, with the
+    reason, what is only for now (a call in the lobby). A 403 after all refreshes the conversation, as permissions
+    change while it is open.
 - **The website, a priority before the public release** (the maintainer, 2026-12-23): Vox Nubis's page at
   `jakob.hviid.phd/vox-nubis/`, on the pattern of Verso's (`site/` in Verso's repository: `build.py`, `index.html`,
   `style.css`, the screenshots, `llms.txt`, the social preview; Verso's DESIGN.md, "The website"), served from this
