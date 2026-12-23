@@ -297,7 +297,7 @@ impl Account {
         self.driver.session().map(|session| session.account.user_id).unwrap_or_default()
     }
 
-    fn rows<'a>(&self, conversations: impl IntoIterator<Item = &'a Conversation>) -> Vec<ConversationRow> {
+    pub(crate) fn rows<'a>(&self, conversations: impl IntoIterator<Item = &'a Conversation>) -> Vec<ConversationRow> {
         let session = self.driver.session();
         let own_user = session.as_ref().map(|session| session.account.user_id.clone()).unwrap_or_default();
         let drafts = session.as_ref().map(|session| self.files.drafts(&session.account.key())).unwrap_or_default();

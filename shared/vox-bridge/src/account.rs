@@ -368,6 +368,8 @@ pub struct Account {
     pub(crate) files: AccountFiles,
     /// Swift's listener, told by the list's own calls too ([`Account::conversations`]'s module).
     pub(crate) listener: Arc<dyn AccountListener>,
+    /// What Go To learned, for every palette of the app (`crate::palette`).
+    pub(crate) palette: Arc<crate::palette::PaletteShared>,
     keeper: Arc<dyn CredentialKeeper>,
     shared: Arc<Shared>,
     /// The sign-in waiting for the browser, between [`Account::begin_sign_in`] and [`Account::finish_sign_in`].
@@ -406,10 +408,12 @@ impl Account {
         let store = Arc::new(Keeper(keeper.clone()));
         let driver = AccountDriver::new(runtime().handle().clone(), platform, store, &product::user_agent(PLATFORM));
         let files = AccountFiles::new(Paths { config: paths.config.into(), data: paths.data.into(), cache: paths.cache.into() });
+        let palette = crate::palette::PaletteShared::open(&files.paths().data);
         Arc::new(Self {
             driver,
             files,
             listener,
+            palette,
             keeper,
             shared,
             pending: Mutex::new(None),
@@ -549,6 +553,10 @@ impl Account {
     pub fn sign_out(&self) -> bool {
         let key = self.details().map(|details| details.key);
         let told_server = self.driver.sign_out().is_some();
+        // What Go To learned is the device's: the account's places go, the rest stays.
+        if let Some(key) = &key {
+            self.palette.forget_account(key);
+        }
         if !told_server {
             // Not connected: the driver had no session to revoke the password with, nor forgot the credential.
             if let Some(key) = key {
@@ -560,7 +568,7 @@ impl Account {
                 });
             }
         }
-        if let Err(error) = self.files.forget_account(&[]) {
+        if let Err(error) = self.files.forget_account(&[vox_core::palette::STORE_FILE]) {
             log::error!("the account's files could not all be removed: {error}");
         }
         self.shared.refused().clear();
@@ -653,6 +661,54 @@ mod tests {
         wait_for(&recorder, 1).await;
         assert_eq!(*recorder.0.lock().unwrap(), [AccountEvent::SignInNeeded]);
         let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn signing_out_keeps_what_go_to_learned_but_the_accounts_places() {
+        use vox_core::palette::quickpick::FileStore;
+        let root = folder("palette-sign-out");
+        let kept = core_account::Account { server: "http://127.0.0.1:9/".into(), login_name: "alice".into(), user_id: "alice".into(), ..Default::default() };
+        let files = AccountFiles::new(Paths::under(&root));
+        files.save_account(&kept).unwrap();
+        let store_path = vox_core::palette::store_path(&files.paths().data);
+        let now = std::time::SystemTime::now();
+        let mine = vox_core::palette::conversation_id(&kept.key(), "abc");
+        let other = vox_core::palette::conversation_id("bob@cloud", "xyz");
+        let mut store = FileStore::open(&store_path);
+        store.change(|store| {
+            for id in [mine.as_str(), other.as_str(), "cmd:archive"] {
+                store.used(id, now);
+            }
+        });
+        store.save().unwrap();
+        std::fs::write(files.paths().data.join("drafts.json"), "{}").unwrap();
+
+        let account = Account::new(paths(&root), Arc::new(Recorder::default()), Arc::new(MemoryKeeper::default()));
+        assert!(!account.sign_out(), "not connected: only this Mac forgets");
+        let learned = FileStore::open(&store_path);
+        assert_eq!(learned.store().last_used(&mine), None, "the account's places go");
+        assert!(learned.store().last_used(&other).is_some() && learned.store().last_used("cmd:archive").is_some(), "the rest stays");
+        assert!(!files.paths().data.join("drafts.json").exists() && files.account().is_none(), "the account's own files go");
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[tokio::test]
+    async fn go_to_signed_out_finds_nothing_and_asks_nobody() {
+        use crate::palette::{MessageFilter, PaletteContext, PaletteRowKind, PaletteWindow};
+        let root = folder("palette-signed-out");
+        let account = Account::new(paths(&root), Arc::new(Recorder::default()), Arc::new(MemoryKeeper::default()));
+        let palette = account.clone().palette();
+        palette.open(PaletteContext { open: None, window: PaletteWindow::Main, commands: vec!["archive".into()] });
+        let results = palette.query("design".into());
+        assert!(results.rows.is_empty() && !results.ask_server);
+        assert!(palette.server_people("design".into(), results.generation, Cancel::new()).await.unwrap().is_empty());
+        let page = palette.messages("b".into(), MessageFilter::Everywhere, None, true);
+        assert_eq!(page.note.map(|note| (note.kind, note.title)), Some((PaletteRowKind::Note, "Type two letters to search".to_string())));
+        assert!(!page.ask_server);
+        let page = palette.messages("budget".into(), MessageFilter::Everywhere, None, false);
+        assert_eq!(page.note.map(|note| note.title).as_deref(), Some("Not connected: only messages already loaded are searched"));
+        let more = palette.more_messages("budget".into(), MessageFilter::Everywhere, page.generation, Cancel::new()).await.unwrap();
+        assert!(more.rows.is_empty() && more.note.is_none());
     }
 
     #[tokio::test]

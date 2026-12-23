@@ -154,7 +154,7 @@ pub const COMMANDS: &[Definition] = &[
     command("breakout-rooms", to_translate("Breakout Rooms…"), |context| with(context, |conversation| conversation.group && (conversation.moderator || conversation.has_breakout_rooms))),
     Definition { aliases: crate::to_translate_in!("keywords", "invite"), ..command("add-people", to_translate("Add People…"), |context| with(context, |conversation| conversation.group && conversation.moderator)) },
     command("rename-conversation", to_translate("Rename Conversation…"), |context| with(context, |conversation| conversation.can_rename)),
-    Definition { exclusive: Some("read"), ..command("mark-read", to_translate("Mark as Read"), |context| with(context, |conversation| conversation.unread)) },
+    Definition { mac: Some("⇧⌘U"), exclusive: Some("read"), ..command("mark-read", to_translate("Mark as Read"), |context| with(context, |conversation| conversation.unread)) },
     Definition { mac: Some("⇧⌘U"), exclusive: Some("read"), ..command("mark-unread", to_translate("Mark as Unread"), |context| with(context, |conversation| !conversation.unread)) },
     Definition { aliases: crate::to_translate_in!("keywords", "pin, star"), exclusive: Some("favorite"), ..command("add-favorite", to_translate("Add to Favorites"), |context| with(context, |conversation| !conversation.favorite)) },
     Definition { aliases: crate::to_translate_in!("keywords", "unpin, unstar"), exclusive: Some("favorite"), ..command("remove-favorite", to_translate("Remove from Favorites"), |context| with(context, |conversation| conversation.favorite)) },
@@ -166,7 +166,7 @@ pub const COMMANDS: &[Definition] = &[
     command("copy-link", to_translate("Copy Link"), |context| open(context).is_some()),
     command("open-in-browser", to_translate("Open in Browser"), |context| open(context).is_some()),
     Definition { only: Some(Platform::Mac), ..command("open-in-new-window", to_translate("Open in New Window"), |context| open(context).is_some()) },
-    Definition { linux: Some("<Control>o"), mac: Some("⇧⌘A"), ..command("attach-file", to_translate("Attach File…"), |context| with(context, |conversation| conversation.can_attach)) },
+    Definition { mac_title: Some(to_translate("Attach Files…")), linux: Some("<Control>o"), mac: Some("⇧⌘A"), ..command("attach-file", to_translate("Attach File…"), |context| with(context, |conversation| conversation.can_attach)) },
     command("new-poll", to_translate("New Poll…"), |context| with(context, |conversation| conversation.polls_allowed)),
     Definition { destructive: true, ..command("leave-conversation", to_translate("Leave Conversation…"), |context| with(context, |conversation| conversation.can_leave)) },
     Definition { aliases: crate::to_translate_in!("keywords", "trash, remove"), destructive: true, ..command("delete-conversation", to_translate("Delete Conversation…"), |context| with(context, |conversation| conversation.can_delete)) },
@@ -195,12 +195,12 @@ pub const COMMANDS: &[Definition] = &[
     // Linux's Preferences and the Mac's Settings… are each other's alias.
     Definition { mac_title: Some(to_translate("Settings…")), aliases: crate::to_translate_in!("keywords", "settings, options"), mac_aliases: Some(crate::to_translate_in!("keywords", "preferences, options")), linux: Some("<Control>comma"), mac: Some("⌘,"), ..command("preferences", to_translate("Preferences"), |_| true) },
     Definition { linux: Some("<Control>question"), only: Some(Platform::Linux), ..command("keyboard-shortcuts", to_translate("Keyboard Shortcuts"), |_| true) },
-    // The window's areas (Linux's `areas.rs`): Alt+1 to Alt+4, F6 being a laptop's media key. The Mac picks its own
-    // keys in its palette step.
-    Definition { aliases: crate::to_translate_in!("keywords", "list"), linux: Some("<Alt>1"), only: Some(Platform::Linux), ..command("go-to-sidebar", to_translate("Go to Sidebar"), |context| context.signed_in) },
-    Definition { aliases: crate::to_translate_in!("keywords", "timeline"), linux: Some("<Alt>2"), only: Some(Platform::Linux), ..command("go-to-messages", to_translate("Go to Messages"), |context| open(context).is_some()) },
-    Definition { aliases: crate::to_translate_in!("keywords", "composer, write"), linux: Some("<Alt>3"), only: Some(Platform::Linux), ..command("go-to-message-field", to_translate("Go to Message Field"), |context| with(context, |conversation| conversation.can_chat)) },
-    Definition { aliases: crate::to_translate_in!("keywords", "pane"), linux: Some("<Alt>4"), only: Some(Platform::Linux), ..command("go-to-details", to_translate("Go to Details"), |context| open(context).is_some()) },
+    // The window's areas (Linux's `areas.rs`): Alt+1 to Alt+4, F6 being a laptop's media key. On the Mac ⌃1 to ⌃4,
+    // as ⌘1 to ⌘9 are the favourites there (docs/palette.md, section 7).
+    Definition { aliases: crate::to_translate_in!("keywords", "list"), linux: Some("<Alt>1"), mac: Some("⌃1"), ..command("go-to-sidebar", to_translate("Go to Sidebar"), |context| context.signed_in) },
+    Definition { aliases: crate::to_translate_in!("keywords", "timeline"), linux: Some("<Alt>2"), mac: Some("⌃2"), ..command("go-to-messages", to_translate("Go to Messages"), |context| open(context).is_some()) },
+    Definition { aliases: crate::to_translate_in!("keywords", "composer, write"), linux: Some("<Alt>3"), mac: Some("⌃3"), ..command("go-to-message-field", to_translate("Go to Message Field"), |context| with(context, |conversation| conversation.can_chat)) },
+    Definition { aliases: crate::to_translate_in!("keywords", "pane"), linux: Some("<Alt>4"), mac: Some("⌃4"), ..command("go-to-details", to_translate("Go to Details"), |context| open(context).is_some()) },
 ];
 
 /// A command's entry id.
