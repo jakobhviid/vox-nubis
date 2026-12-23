@@ -172,7 +172,7 @@ struct MessageRow: View {
         .contentShape(Rectangle())
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(accessibleLabel)
-        .accessibilityAction(named: "Reply") { context.model.replyingTo = message }
+        .accessibilityAction(named: "Reply") { context.model.reply(to: message) }
         .accessibilityAction(named: "Copy") {
             NSPasteboard.general.clearContents()
             NSPasteboard.general.setString(message.plain, forType: .string)
@@ -495,7 +495,10 @@ struct PicturesRow: View {
     }
 }
 
-/// A message on its way: on one's own side, with a clock while it waits, and Retry and Discard once it failed.
+/// A message on its way (the outbox's states, docs/mac-design.md, "The timeline"): on one's own side, faded until the
+/// server has it, its state beside it in the core's words: a clock while it waits ("Waiting to send", offline too),
+/// how far a file got while it is sent, a clock and Discard while its arrival is not confirmed, and an error with the
+/// reason, Retry and Discard once it failed. Its menu has the same, with Edit while it has not left.
 struct PendingRow: View {
     let pending: PendingView
     let context: RowContext
@@ -503,29 +506,39 @@ struct PendingRow: View {
 
     var body: some View {
         let look = BubbleLook(own: true, dark: colorScheme == .dark)
+        let failed: String? = { if case .failed(let reason) = pending.state { return reason } else { return nil } }()
         HStack {
             Spacer(minLength: 60)
             VStack(alignment: .trailing, spacing: 4) {
                 BubbleStack(spacing: 4) {
-                    if let name = pending.fileName { Label(name, systemImage: "doc") }
+                    if let name = pending.fileName {
+                        Label(name, systemImage: "doc").lineLimit(1).truncationMode(.middle)
+                        if pending.state == .sending {
+                            if let done = context.model.progress[pending.referenceId] {
+                                ProgressView(value: done).progressViewStyle(.linear).frame(minWidth: 140)
+                            } else {
+                                ProgressView().progressViewStyle(.linear).frame(minWidth: 140)
+                            }
+                        }
+                    }
                     if !pending.text.isEmpty { Text(pending.text) }
                     HStack(spacing: 4) {
-                        if case .failed = pending.state {
-                            Image(systemName: "exclamationmark.circle.fill").foregroundStyle(.red)
-                        } else {
-                            Image(systemName: "clock")
-                        }
+                        Image(systemName: failed == nil ? "clock" : "exclamationmark.circle.fill")
+                            .foregroundStyle(failed == nil ? look.foot : Color.red)
+                        if failed == nil { Text(pending.stateText) }
                     }
                     .font(.caption2).foregroundStyle(look.foot)
                 }
                 .padding(.horizontal, 10).padding(.vertical, 7)
                 .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(look.fill))
-                .opacity(0.8)
-                if case .failed(let reason) = pending.state {
+                .opacity(failed == nil ? 0.75 : 1)
+                if failed != nil || pending.state == .unconfirmed {
                     HStack(spacing: 8) {
-                        Text(reason).font(.caption).foregroundStyle(.secondary).lineLimit(2)
-                        Button("Retry") { context.model.retry(pending.referenceId) }
-                        Button("Discard") { context.model.discard(pending.referenceId) }
+                        if failed != nil {
+                            Text(pending.stateText).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                            Button("Retry") { context.model.retry(pending.referenceId) }
+                        }
+                        if pending.canDiscard { Button("Discard") { context.model.discard(pending.referenceId) } }
                     }
                     .controlSize(.small)
                 }
@@ -533,7 +546,10 @@ struct PendingRow: View {
             .frame(maxWidth: 520, alignment: .trailing)
         }
         .padding(.top, 4)
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(pending.label)
+        .accessibilityAction(named: "Retry") { if failed != nil { context.model.retry(pending.referenceId) } }
+        .accessibilityAction(named: "Discard") { if pending.canDiscard { context.model.discard(pending.referenceId) } }
     }
 }
 

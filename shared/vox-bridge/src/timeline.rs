@@ -169,8 +169,14 @@ pub struct PendingView {
     pub state: PendingState,
     /// Edit takes it back into the composer while it has not left.
     pub can_take_back: bool,
+    /// Discard is offered: not while its request is on its way.
+    pub can_discard: bool,
     pub in_thread: bool,
     pub queued_at: i64,
+    /// Its state in words ("Waiting to send", "Not sent: ..."), beside it.
+    pub state_text: String,
+    /// What VoiceOver says for it ("You: the text. Waiting to send").
+    pub label: String,
 }
 
 /// A thread's summary under its first message.
@@ -297,7 +303,8 @@ pub enum TimelineEvent {
     Gone,
     /// The server refused the credential.
     SignedOut,
-    /// A pending or failed message taken back, to change in the composer.
+    /// A pending or failed message taken back, to change in the composer (`Conversation::start_reply` for its
+    /// reply, where the field is free).
     TakenBack { text: String, reply_to: Option<i64> },
     /// An upload's progress.
     Progress { reference_id: String, done: u64, total: u64 },
@@ -307,21 +314,23 @@ pub enum TimelineEvent {
     EditFailed { id: i64, text: String, reason: String },
     /// Mark Unread from Here was taken, or failed and was taken back.
     MarkedUnread { done: bool },
+    /// The composer's bar says something new: a reply kept in a draft was named once its message came.
+    ComposerBar { bar: Option<String> },
 }
 
 /// The rows Swift shows, by identity, and what the layout needs again.
-struct Shown {
+pub(crate) struct Shown {
     /// Each row's identity, key and fingerprint, in order.
     rows: Vec<(u64, String, u64)>,
     /// The messages each row holds, by row, for jumping to a message.
     members: Vec<Vec<i64>>,
     next_id: u64,
-    items: Vec<Item>,
+    pub(crate) items: Vec<Item>,
     has_older: bool,
     last_common_read: Option<i64>,
     /// "New Messages" goes after this message (0: no line).
     unread_from: i64,
-    read: ReadMarker,
+    pub(crate) read: ReadMarker,
     /// Before Mark Unread from Here: the read marker and the line, for its failure.
     unread_before: Option<(i64, i64)>,
     pins: Option<Pins>,
@@ -332,23 +341,29 @@ struct Shown {
     who_reacted: vox_core::reactions::WhoReacted,
 }
 
-fn locked<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+pub(crate) fn locked<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-struct Inner {
+pub(crate) struct Inner {
     listener: Arc<dyn TimelineListener>,
     /// The account's listener: the list changed under it as this timeline moved its row.
-    account_listener: Arc<dyn crate::account::AccountListener>,
-    shown: Mutex<Shown>,
-    own_user: String,
-    token: String,
+    pub(crate) account_listener: Arc<dyn crate::account::AccountListener>,
+    pub(crate) shown: Mutex<Shown>,
+    pub(crate) own_user: String,
+    pub(crate) token: String,
     account: AccountDriver,
-    session: Session,
+    pub(crate) session: Session,
+    /// The composer's reply or edit (`crate::composer`).
+    pub(crate) composer: Mutex<vox_core::composer::Context>,
+    /// The account's files, where the draft is kept.
+    pub(crate) files: vox_core::files::AccountFiles,
+    /// Where the outbox's files are opened, and told once sent.
+    keeper: Arc<dyn crate::composer::FileKeeper>,
 }
 
 impl Inner {
-    fn tell(&self, event: TimelineEvent) {
+    pub(crate) fn tell(&self, event: TimelineEvent) {
         self.listener.event(event);
     }
 
@@ -527,6 +542,8 @@ impl Inner {
         if !snapshot.cached {
             self.follow_pins(&mut shown);
         }
+        drop(shown);
+        self.name_reply();
     }
 
     /// The pins follow the chat's notices newer than those followed, once they are loaded.
@@ -625,7 +642,20 @@ fn pending(outgoing: &Outgoing, in_thread: bool) -> PendingView {
         OutgoingState::Unconfirmed => PendingState::Unconfirmed,
         OutgoingState::Failed { reason } => PendingState::Failed { reason: reason.clone() },
     };
-    PendingView { reference_id: outgoing.reference_id.clone(), text, file_name, size, state, can_take_back: outgoing.can_take_back(), in_thread, queued_at: outgoing.queued_at }
+    let shown = file_name.as_ref().map_or_else(|| text.clone(), |name| if text.is_empty() { name.clone() } else { format!("{name}, {text}") });
+    PendingView {
+        reference_id: outgoing.reference_id.clone(),
+        state_text: vox_core::labels::pending_state(&outgoing.state),
+        label: vox_core::labels::pending_label(&shown, &outgoing.state),
+        text,
+        file_name,
+        size,
+        state,
+        can_take_back: outgoing.can_take_back(),
+        can_discard: outgoing.can_discard(),
+        in_thread,
+        queued_at: outgoing.queued_at,
+    }
 }
 
 fn link_card(state: Option<PreviewState>) -> Option<LinkCard> {
@@ -678,22 +708,33 @@ impl ConversationPlatform for Platform {
         };
         inner.tell(event);
     }
+
+    fn file_sent(&self, source: &str) {
+        self.inner.keeper.file_sent(source.to_string());
+    }
 }
 
 /// The open conversation: its timeline's rows, what the person does to it, and what it tells. Made by
 /// [`Account::open_conversation`]; [`Conversation::close`] (or dropping it) closes it.
 #[derive(uniffi::Object)]
 pub struct Conversation {
-    driver: ConversationDriver,
-    inner: Arc<Inner>,
+    pub(crate) driver: ConversationDriver,
+    pub(crate) inner: Arc<Inner>,
 }
 
 #[uniffi::export]
 impl Account {
     /// Opens a conversation of the list: its timeline comes to `listener`, the cached newest messages at once (before
     /// this returns), then the server's. `shown`: whether its window shows. Which conversation is open for the list
-    /// stays the list's to say (`ConversationList::set_open`), as a conversation's own window may be in front.
-    pub fn open_conversation(&self, token: String, listener: Arc<dyn TimelineListener>, shown: bool) -> Result<Arc<Conversation>, BridgeError> {
+    /// stays the list's to say (`ConversationList::set_open`), as a conversation's own window may be in front. `files`
+    /// opens the outbox's files when their turn comes.
+    pub fn open_conversation(
+        &self,
+        token: String,
+        listener: Arc<dyn TimelineListener>,
+        files: Arc<dyn crate::composer::FileKeeper>,
+        shown: bool,
+    ) -> Result<Arc<Conversation>, BridgeError> {
         let Some(session) = self.driver.session() else { return Err(BridgeError::Failed { reason: "not connected".into() }) };
         let conversation = self.driver.conversation(&token);
         let unread_from = conversation.as_ref().filter(|conversation| conversation.unread_messages > 0).map_or(0, |conversation| conversation.last_read_message);
@@ -725,10 +766,13 @@ impl Account {
             token: token.clone(),
             account: self.driver.clone(),
             session: session.clone(),
+            composer: Mutex::new(vox_core::composer::Context::default()),
+            files: self.files.clone(),
+            keeper: files.clone(),
         });
         let platform = Arc::new(Platform { inner: inner.clone() });
         let opening = Opening { local_previews: false, shown };
-        let driver = ConversationDriver::open(runtime().handle().clone(), platform, Arc::new(vox_core::session::PathReferences), self.files.clone(), &session, &token, opening);
+        let driver = ConversationDriver::open(runtime().handle().clone(), platform, Arc::new(crate::composer::ForeignReferences(files)), self.files.clone(), &session, &token, opening);
         if last_pinned != 0 {
             let (client, pins_inner) = (session.client.clone(), inner.clone());
             runtime().spawn(async move {

@@ -22,14 +22,25 @@ final class TimelineModel {
     private(set) var cards: [Int64: LinkCard?] = [:]
     /// What failed, said under the toolbar until closed.
     var problem: String?
-    /// A reply being written: the message it answers.
-    var replyingTo: MessageView?
-    /// One's own message being edited in the send field.
-    var editing: MessageView?
+    /// An outcome said in passing under the toolbar ("Scheduled for ..."), for a few seconds.
+    var notice: String? {
+        didSet {
+            noticeTask?.cancel()
+            guard notice != nil else { return }
+            noticeTask = Task { [weak self] in
+                try? await Task.sleep(for: .seconds(6))
+                guard !Task.isCancelled else { return }
+                self?.notice = nil
+            }
+        }
+    }
+    @ObservationIgnored private var noticeTask: Task<Void, Never>?
     /// The view is at the foot, following it: the jump button hides.
     var atFoot = true
-    /// The text the minimal send field holds (the composer comes with step 6).
-    var draft = ""
+    /// The composer at the foot (step 6).
+    let composer: ComposerModel
+    /// Files on their way: how far each got, 0 to 1, by the pending message's reference.
+    private(set) var progress: [String: Double] = [:]
     /// Folded runs of system messages opened by a click on "N more".
     private(set) var unfolded: Set<UInt64> = []
     /// Waiting for older messages.
@@ -46,10 +57,12 @@ final class TimelineModel {
     @ObservationIgnored private var events: Task<Void, Never>?
     @ObservationIgnored private var asked: Set<Int64> = []
 
-    init(token: String, isGroup: Bool, account: Account) {
+    init(token: String, name: String, isGroup: Bool, account: Account) {
         self.token = token
         self.isGroup = isGroup
         self.account = account
+        composer = ComposerModel(name: name)
+        composer.timeline = self
     }
 
     /// Opens it: the cached newest messages come at once, then the server's.
@@ -62,8 +75,9 @@ final class TimelineModel {
             }
         }
         do {
-            conversation = try account.openConversation(token: token, listener: TimelineListenerBox(continuation), shown: shown)
+            conversation = try account.openConversation(token: token, listener: TimelineListenerBox(continuation), files: OutgoingFiles.shared, shown: shown)
             Log.app.info("timeline: opened a conversation")
+            composer.restoreDraft()
         } catch {
             problem = "The conversation could not be opened. \(error.briefly)"
             Log.app.error("timeline: opening failed: \(error.localizedDescription, privacy: .public)")
@@ -71,6 +85,7 @@ final class TimelineModel {
     }
 
     func close() {
+        composer.saveDraft()
         conversation?.close()
         conversation = nil
         events?.cancel()
@@ -101,16 +116,19 @@ final class TimelineModel {
             self.unreadBelow = unreadBelow
         case .gone, .signedOut:
             break
-        case .takenBack(let text, _):
-            draft = text
-        case .progress:
-            break
+        case .takenBack(let text, let replyTo):
+            composer.takenBack(text, replyTo: replyTo)
+        case .progress(let reference, let done, let total):
+            progress[reference] = total > 0 ? Double(done) / Double(total) : 0
+            if done >= total { progress[reference] = nil }
         case .revealed(let id, let found):
             if found == true { table?.scrollTo(message: id) }
-        case .editFailed(_, _, let reason):
-            problem = "The edit was not saved: \(reason)"
+        case .editFailed(let id, let text, let reason):
+            composer.editFailed(id, text: text, reason: reason)
         case .markedUnread:
             break
+        case .composerBar(let bar):
+            composer.barChanged(bar)
         }
     }
 
@@ -158,24 +176,15 @@ final class TimelineModel {
         conversation.loadOlder()
     }
 
-    /// Sends the send field's text, as a reply where one is being written.
-    func send() {
-        let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty, let conversation else { return }
-        if let editing {
-            conversation.edit(id: editing.id, text: text)
-            self.editing = nil
-            draft = ""
-            return
-        }
-        conversation.sendText(text: text, replyTo: replyingTo?.id)
-        draft = ""
-        replyingTo = nil
-        table?.scrollToBottom()
+    /// Reply: the composer replies to the message.
+    func reply(to message: MessageView) {
+        guard message.replyable else { return }
+        composer.startReply(message.id)
     }
 
-    func typed() {
-        conversation?.typed(hasText: !draft.trimmingCharacters(in: .whitespaces).isEmpty)
+    /// Edit: one's own message in the composer, mentions as tokens.
+    func startEdit(_ message: MessageView) {
+        composer.startEdit(message.id)
     }
 
     func seen(_ newest: Int64) {

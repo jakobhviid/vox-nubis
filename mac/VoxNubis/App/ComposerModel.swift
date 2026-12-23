@@ -1,0 +1,416 @@
+import AppKit
+import Foundation
+import Observation
+import UniformTypeIdentifiers
+import VoxCore
+
+/// The open conversation's composer (ROADMAP.md, M3, step 6; docs/mac-design.md, "The composer"; ARCHITECTURE.md, "The
+/// composer on the Mac"): what the text view (`ComposerTextView`) and its glass (`Composer`) show and do. The rules are
+/// the core's, through the bridge's `Conversation` (what a reply or an edit is and its bar, Return, Escape, the draft,
+/// the mention list's word, a message's text to edit, Up's message); this model holds what only the Mac has: the
+/// text view, the shelf of pasted files, the mention list's choices, Send Later's times.
+@MainActor
+@Observable
+final class ComposerModel {
+    /// A file waiting on the shelf above the field until Return sends it or Escape drops it.
+    struct ShelfItem: Identifiable, Equatable {
+        let id = UUID()
+        let url: URL
+        let reference: String
+        /// The app wrote it (a pasted picture): deleted if dropped.
+        let own: Bool
+        var name: String { url.lastPathComponent }
+    }
+
+    /// What the bar above the field says (`Replying to ...`, `Editing message`); none for a new message.
+    private(set) var bar: String?
+    private(set) var shelf: [ShelfItem] = []
+    /// The field holds text (not only spaces).
+    private(set) var hasText = false
+    /// The mention list's matches for the word after `@`, and the one chosen.
+    private(set) var mentions: [MentionChoice] = []
+    var mentionSelection = 0
+    /// Where the mention list opens: the caret's place in the field, from its leading edge.
+    private(set) var mentionX: CGFloat = 0
+    /// Files are dragged over the conversation: the drop highlight names it.
+    var dropTargeted = false
+    /// Send Later's Custom… sheet.
+    var choosingTime = false
+    var photosPicking = false
+
+    @ObservationIgnored weak var timeline: TimelineModel?
+    @ObservationIgnored weak var textView: ComposerTextView?
+    @ObservationIgnored private var draftTask: Task<Void, Never>?
+    @ObservationIgnored private var mentionTask: Task<Void, Never>?
+    /// The word the mention list was asked for, and where its `@` starts in the field.
+    @ObservationIgnored private var mentionWord: (query: String, start: Int)?
+    @ObservationIgnored private var restored = false
+
+    let name: String
+
+    init(name: String) {
+        self.name = name
+    }
+
+    private var conversation: Conversation? { timeline?.conversation }
+
+    var placeholder: String { "Message \(name)" }
+    var mentionsOpen: Bool { !mentions.isEmpty }
+    var isEditing: Bool { conversation?.isEditing() ?? false }
+    /// Send Later needs text, and not an edit.
+    var canSendLater: Bool { hasText && !isEditing }
+    var canSend: Bool { hasText || !shelf.isEmpty }
+
+    // MARK: The field's text
+
+    private var parts: [ComposerPart] { textView.map { ComposerText.parts($0.attributedString()) } ?? [] }
+
+    func setText(_ parts: [ComposerPart]) {
+        textView?.setParts(parts)
+        textChanged(saving: false)
+    }
+
+    /// The draft back in the field, once the conversation is open and the text view is there.
+    func restoreDraft() {
+        guard !restored, let conversation, textView != nil else { return }
+        restored = true
+        if let parts = conversation.restoreDraft() {
+            textView?.setParts(parts)
+            Log.app.info("composer: draft restored")
+        }
+        bar = conversation.composerBar()
+        textChanged(saving: false)
+    }
+
+    /// The text changed: the send button, typing, the draft (once typing rests a moment) and the mention list follow.
+    func textChanged(saving: Bool = true) {
+        let text = textView.map { ComposerText.sentText($0.attributedString()) } ?? ""
+        hasText = !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        conversation?.typed(hasText: hasText)
+        if saving { scheduleDraft() }
+        updateMentions()
+    }
+
+    private func scheduleDraft() {
+        draftTask?.cancel()
+        draftTask = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(400))
+            guard !Task.isCancelled else { return }
+            self?.saveDraft()
+        }
+    }
+
+    /// Keeps the draft now: when the conversation closes, or the reply changes.
+    func saveDraft() {
+        draftTask?.cancel()
+        draftTask = nil
+        guard restored, let conversation else { return }
+        conversation.saveDraft(parts: parts)
+    }
+
+    // MARK: Replies and edits
+
+    func startReply(_ message: Int64) {
+        conversation?.startReply(id: message)
+        bar = conversation?.composerBar()
+        saveDraft()
+        focus()
+    }
+
+    func startEdit(_ message: Int64) {
+        guard let conversation else { return }
+        // What was typed for a new message stays in its draft, as Linux keeps it, and comes back after the edit.
+        saveDraft()
+        let parts = conversation.startEdit(id: message)
+        bar = conversation.composerBar()
+        if let parts { setText(parts) }
+        focus()
+    }
+
+    /// The bar's cross: the reply or the edit ends; an edit's text leaves the field, and the draft comes back.
+    func endContext() {
+        guard let conversation else { return }
+        let wasEditing = conversation.endContext()
+        bar = nil
+        if wasEditing {
+            setText(conversation.restoreDraft() ?? [])
+            bar = conversation.composerBar()
+        } else {
+            saveDraft()
+        }
+        focus()
+    }
+
+    /// Up in an empty field edits one's own last message. Whether it did.
+    func editLast() -> Bool {
+        guard !hasText, shelf.isEmpty, let id = conversation?.lastOwnMessage() else { return false }
+        startEdit(id)
+        return true
+    }
+
+    /// Escape: the mention list, then the shelf, then the reply or the edit (the core's order). Whether it took it.
+    func escape() -> Bool {
+        guard let conversation else { return false }
+        switch conversation.escape(mentionsOpen: mentionsOpen, shelfWaiting: !shelf.isEmpty) {
+        case .mentions:
+            closeMentions()
+        case .shelf:
+            dropShelf()
+        case .context(let editTextGoes):
+            bar = nil
+            if editTextGoes {
+                setText(conversation.restoreDraft() ?? [])
+                bar = conversation.composerBar()
+            } else {
+                saveDraft()
+            }
+        case .nothing:
+            return false
+        }
+        return true
+    }
+
+    /// A pending message taken back with Edit: into the field to change and send again, replying to what it replied
+    /// to. Where something is typed already, it goes on after it, so nothing is lost (as on Linux).
+    func takenBack(_ text: String, replyTo: Int64?) {
+        guard let textView else { return }
+        if hasText || !shelf.isEmpty || isEditing {
+            textView.append("\n" + text)
+        } else {
+            if let replyTo { conversation?.startReply(id: replyTo) }
+            bar = conversation?.composerBar()
+            setText([.text(text: text)])
+        }
+        saveDraft()
+        focus()
+    }
+
+    /// An edit the server refused: back in the field to try again where it is free; else the reason says so and the
+    /// text is kept on the pasteboard's reach through the problem bar.
+    func editFailed(_ id: Int64, text: String, reason: String) {
+        if !hasText && shelf.isEmpty && !isEditing {
+            _ = conversation?.startEdit(id: id)
+            bar = conversation?.composerBar()
+            setText([.text(text: text)])
+            timeline?.problem = "The edit was not saved: \(reason)"
+        } else {
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(text, forType: .string)
+            timeline?.problem = "The edit was not saved: \(reason). Its text is on the clipboard."
+        }
+    }
+
+    /// A reply kept in the draft was named once its message came.
+    func barChanged(_ bar: String?) {
+        self.bar = bar
+    }
+
+    // MARK: Sending
+
+    /// Return: the shelf's files first, then the text, or the edit.
+    func submit() {
+        guard let conversation, let textView else { return }
+        if mentionsOpen {
+            pickMention(mentionSelection)
+            return
+        }
+        let files = shelf.map { OutgoingFile(reference: $0.reference, name: $0.name) }
+        let outcome = conversation.submit(parts: ComposerText.parts(textView.attributedString()), files: files)
+        switch outcome {
+        case .nothing:
+            return
+        case .sent(let intoOpenThread):
+            shelf = []
+            textView.setParts([])
+            if !intoOpenThread { timeline?.table?.scrollToBottom() }
+        case .edited:
+            textView.setParts([])
+            // What was typed before the edit comes back.
+            textView.setParts(conversation.restoreDraft() ?? [])
+        }
+        bar = conversation.composerBar()
+        textChanged(saving: false)
+        Log.app.info("composer: sent \(files.count, privacy: .public) files and text")
+    }
+
+    /// Files chosen with Files… or dropped: sent at once, the first replying where a reply is being written.
+    func send(urls: [URL]) {
+        guard let conversation else { return }
+        let files = urls.compactMap { url in OutgoingFiles.reference(for: url).map { OutgoingFile(reference: $0, name: url.lastPathComponent) } }
+        guard !files.isEmpty else {
+            if !urls.isEmpty { timeline?.problem = "The file could not be read." }
+            return
+        }
+        let toFoot = conversation.sendFiles(files: files)
+        bar = conversation.composerBar()
+        saveDraft()
+        if toFoot { timeline?.table?.scrollToBottom() }
+        Log.app.info("composer: sent \(files.count, privacy: .public) files")
+    }
+
+    /// Files… (⇧⌘A): the open panel, its choice sent at once.
+    func chooseFiles() {
+        let panel = NSOpenPanel()
+        panel.allowsMultipleSelection = true
+        panel.canChooseDirectories = false
+        panel.canChooseFiles = true
+        panel.prompt = "Send"
+        panel.message = "Choose files to send to \(name)."
+        let window = textView?.window ?? NSApp.keyWindow
+        let handle: (NSApplication.ModalResponse) -> Void = { [weak self] response in
+            guard response == .OK else { return }
+            self?.send(urls: panel.urls)
+        }
+        if let window { panel.beginSheetModal(for: window, completionHandler: handle) } else { handle(panel.runModal()) }
+    }
+
+    /// Send Later at `date`: scheduled on the server; the field empties once the server has it.
+    func sendLater(at date: Date) {
+        guard let conversation, let textView, canSendLater else { return }
+        let parts = ComposerText.parts(textView.attributedString())
+        let when = Int64(date.timeIntervalSince1970)
+        Task {
+            do {
+                try await conversation.sendLater(parts: parts, sendAt: when)
+                textView.setParts([])
+                bar = conversation.composerBar()
+                textChanged(saving: false)
+                timeline?.notice = "Scheduled for \(date.formatted(date: .abbreviated, time: .shortened))"
+                Log.app.info("composer: scheduled a message")
+            } catch {
+                // The text stays in the field, so nothing typed is lost.
+                timeline?.problem = "The message could not be scheduled. \(error.briefly)"
+            }
+        }
+    }
+
+    // MARK: The shelf
+
+    /// Pasted files and pictures wait on the shelf; text and links are the field's.
+    func shelve(_ urls: [URL], own: Bool) {
+        for url in urls {
+            guard let reference = OutgoingFiles.reference(for: url) else { continue }
+            shelf.append(ShelfItem(url: url, reference: reference, own: own))
+        }
+        focus()
+    }
+
+    func remove(_ item: ShelfItem) {
+        shelf.removeAll { $0.id == item.id }
+        if item.own { OutgoingFiles.discard(item.url) }
+    }
+
+    func dropShelf() {
+        for item in shelf where item.own { OutgoingFiles.discard(item.url) }
+        shelf = []
+    }
+
+    /// A paste: files copied in Finder, or a picture with no text beside it (a screenshot, an image copied in Safari),
+    /// wait on the shelf. Whether it took the paste; text is the field's.
+    func paste(from pasteboard: NSPasteboard) -> Bool {
+        let files = Self.fileURLs(on: pasteboard)
+        if !files.isEmpty {
+            shelve(files, own: false)
+            return true
+        }
+        if pasteboard.string(forType: .string) == nil, let image = NSImage(pasteboard: pasteboard) {
+            if let url = OutgoingFiles.write(image: image) { shelve([url], own: true) } else { timeline?.problem = "The pasted picture could not be attached." }
+            return true
+        }
+        return false
+    }
+
+    /// A drop on the conversation or the field: files and pictures are sent; links and text go into the field.
+    /// Whether it took the drop.
+    func drop(from pasteboard: NSPasteboard) -> Bool {
+        let files = Self.fileURLs(on: pasteboard)
+        if !files.isEmpty {
+            send(urls: files)
+            return true
+        }
+        if let image = NSImage(pasteboard: pasteboard), pasteboard.availableType(from: [.png, .tiff]) != nil,
+           pasteboard.string(forType: .string) == nil {
+            if let url = OutgoingFiles.write(image: image) { send(urls: [url]) } else { timeline?.problem = "The dropped picture could not be sent." }
+            return true
+        }
+        if let link = (pasteboard.readObjects(forClasses: [NSURL.self], options: nil) as? [URL])?.first(where: { !$0.isFileURL }) {
+            insert(link.absoluteString)
+            return true
+        }
+        if let text = pasteboard.string(forType: .string)?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty {
+            insert(text)
+            return true
+        }
+        return false
+    }
+
+    /// Text put in at the caret, with a space before it where it would run on from a word.
+    func insert(_ text: String) {
+        guard let textView else { return }
+        let string = textView.string as NSString
+        let caret = textView.selectedRange().location
+        let before = caret > 0 && caret <= string.length ? string.substring(with: NSRange(location: caret - 1, length: 1)) : nil
+        textView.insertText(spacedText(before: before, text: text), replacementRange: textView.selectedRange())
+        focus()
+    }
+
+    static func fileURLs(on pasteboard: NSPasteboard) -> [URL] {
+        (pasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL]) ?? []
+    }
+
+    // MARK: Mentions
+
+    /// The word after `@` at the caret (the core's rule) asks the server who matches, once typing rests.
+    private func updateMentions() {
+        guard let textView, textView.selectedRange().length == 0 else { return closeMentions() }
+        let caret = textView.selectedRange().location
+        let before = (textView.string as NSString).substring(to: min(caret, (textView.string as NSString).length))
+        guard let query = mentionQuery(beforeCaret: before) else { return closeMentions() }
+        mentionWord = (query, caret - (query as NSString).length - 1)
+        mentionX = textView.caretX()
+        mentionTask?.cancel()
+        mentionTask = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(150))
+            guard !Task.isCancelled, let conversation = self?.conversation else { return }
+            let found = (try? await conversation.mentionChoices(query: query)) ?? []
+            guard !Task.isCancelled, let self, self.mentionWord?.query == query else { return }
+            self.mentions = found
+            self.mentionSelection = 0
+        }
+    }
+
+    func closeMentions() {
+        mentionTask?.cancel()
+        mentionWord = nil
+        mentions = []
+    }
+
+    func moveMention(by step: Int) {
+        guard !mentions.isEmpty else { return }
+        mentionSelection = max(0, min(mentions.count - 1, mentionSelection + step))
+    }
+
+    /// The chosen person replaces `@` and the word as a token, with a space after it.
+    func pickMention(_ index: Int) {
+        guard let textView, let word = mentionWord, index < mentions.count else { return closeMentions() }
+        let choice = mentions[index]
+        let caret = textView.selectedRange().location
+        let range = NSRange(location: word.start, length: max(0, caret - word.start))
+        let token = NSMutableAttributedString(attributedString: ComposerText.token(text: choice.text, name: choice.name))
+        token.append(NSAttributedString(string: " ", attributes: ComposerText.typingAttributes))
+        textView.replace(range, with: token)
+        closeMentions()
+        Log.app.info("composer: a mention token put in")
+    }
+
+    func focus() {
+        guard let textView else { return }
+        textView.window?.makeFirstResponder(textView)
+    }
+
+    /// The emoji button: the system's Character Viewer, into the field, as Messages' button opens it.
+    func showCharacterViewer() {
+        focus()
+        NSApp.orderFrontCharacterPalette(textView)
+    }
+}

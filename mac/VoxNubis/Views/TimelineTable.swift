@@ -78,6 +78,9 @@ final class TimelineTable: NSObject, NSTableViewDataSource, NSTableViewDelegate,
                 MainActor.assumeIsolated { self?.scheduleRead() }
             })
         }
+        // Files and pictures dropped on the timeline are sent; links and text go into the composer.
+        table.registerForDraggedTypes([.fileURL, .URL, .string, .png, .tiff])
+        table.draggingDestinationFeedbackStyle = .none
         model.table = self
         scrollView.contentInsets.top = topInset
         shown = model.rows.map(\.id)
@@ -407,9 +410,12 @@ final class TimelineTable: NSObject, NSTableViewDataSource, NSTableViewDelegate,
             var group: [NSMenuItem] = []
             if case .failed = pending.state { group.append(item("Retry") { [model] in model.retry(pending.referenceId) }) }
             if pending.canTakeBack { group.append(item("Edit") { [model] in model.takeBack(pending.referenceId) }) }
-            group.append(item("Copy") { Self.copy(pending.text) })
-            group.append(item("Discard") { [model] in model.discard(pending.referenceId) })
-            groups = [group]
+            var copy: [NSMenuItem] = []
+            if !pending.text.isEmpty { copy.append(item("Copy") { Self.copy(pending.text) }) }
+            // While it is on its way its outcome is not known yet: nothing to discard.
+            var last: [NSMenuItem] = []
+            if pending.canDiscard { last.append(item("Discard") { [model] in model.discard(pending.referenceId) }) }
+            groups = [group, copy, last]
         default:
             break
         }
@@ -427,7 +433,7 @@ final class TimelineTable: NSObject, NSTableViewDataSource, NSTableViewDelegate,
         let model = self.model
         var first: [NSMenuItem] = []
         if message.replyable {
-            first.append(item("Reply", "r", .command) { model.replyingTo = message; model.editing = nil })
+            first.append(item("Reply", "r", .command) { model.reply(to: message) })
         }
         let react = NSMenuItem(title: "Add Reaction", action: nil, keyEquivalent: "")
         let reactions = NSMenu()
@@ -452,7 +458,7 @@ final class TimelineTable: NSObject, NSTableViewDataSource, NSTableViewDelegate,
         }
         var changeGroup: [NSMenuItem] = []
         if message.own && message.files.isEmpty {
-            changeGroup.append(item("Edit", "", []) { model.editing = message; model.replyingTo = nil; model.draft = message.plain })
+            changeGroup.append(item("Edit", "", []) { model.startEdit(message) })
         }
         changeGroup.append(item(message.pinned ? "Unpin" : "Pin for Everyone", "", []) { model.pin(message.id, !message.pinned) })
         if !message.own {
@@ -482,14 +488,37 @@ final class TimelineTable: NSObject, NSTableViewDataSource, NSTableViewDelegate,
         }
     }
 
+    // MARK: Drops
+
+    /// What a drag over the timeline would do: files and pictures are sent (the conversation lights up), links and
+    /// text go into the composer. A drag from the app itself (a file card) is not taken, so nothing is sent twice.
+    func dropOperation(_ info: any NSDraggingInfo) -> NSDragOperation {
+        guard info.draggingSource == nil else { return [] }
+        let pasteboard = info.draggingPasteboard
+        let files = !ComposerModel.fileURLs(on: pasteboard).isEmpty || ComposerTextView.imageWithoutFile(pasteboard)
+        model.composer.dropTargeted = files
+        if files { return .copy }
+        return pasteboard.availableType(from: [.URL, .string]) != nil ? .copy : []
+    }
+
+    func dropEnded() {
+        model.composer.dropTargeted = false
+    }
+
+    func performDrop(_ info: any NSDraggingInfo) -> Bool {
+        model.composer.dropTargeted = false
+        guard info.draggingSource == nil else { return false }
+        return model.composer.drop(from: info.draggingPasteboard)
+    }
+
     /// Replies to the message in a row (a swipe, the hover bar).
     func reply(row index: Int) {
         guard index >= 0, index < model.rows.count else { return }
         switch model.rows[index].content {
         case .message(let message), .threadReply(let message):
-            if message.replyable { model.replyingTo = message; model.editing = nil }
+            model.reply(to: message)
         case .pictures(let messages):
-            if let last = messages.last, last.replyable { model.replyingTo = last; model.editing = nil }
+            if let last = messages.last { model.reply(to: last) }
         default:
             break
         }
@@ -615,6 +644,28 @@ final class TimelineTableView: NSTableView {
     private var swiping = false
 
     override func acceptsPreviewPanelControl(_ panel: QLPreviewPanel!) -> Bool { true }
+
+    override func draggingEntered(_ sender: any NSDraggingInfo) -> NSDragOperation {
+        MainActor.assumeIsolated { controller?.dropOperation(sender) ?? [] }
+    }
+
+    override func draggingUpdated(_ sender: any NSDraggingInfo) -> NSDragOperation {
+        MainActor.assumeIsolated { controller?.dropOperation(sender) ?? [] }
+    }
+
+    override func draggingExited(_ sender: (any NSDraggingInfo)?) {
+        MainActor.assumeIsolated { controller?.dropEnded() }
+    }
+
+    override func prepareForDragOperation(_ sender: any NSDraggingInfo) -> Bool { true }
+
+    override func performDragOperation(_ sender: any NSDraggingInfo) -> Bool {
+        MainActor.assumeIsolated { controller?.performDrop(sender) ?? false }
+    }
+
+    override func concludeDragOperation(_ sender: (any NSDraggingInfo)?) {
+        MainActor.assumeIsolated { controller?.dropEnded() }
+    }
 
     override func beginPreviewPanelControl(_ panel: QLPreviewPanel!) {
         MainActor.assumeIsolated {

@@ -15,6 +15,8 @@ struct ConversationActions {
 
 extension FocusedValues {
     @Entry var conversationActions: ConversationActions?
+    /// The composer of the conversation in front, for File > Attach Files….
+    @Entry var composer: ComposerModel?
 }
 
 /// The list's commands in the menu bar (docs/mac-design.md, "The menu bar"), those step 4 brings: View > Sort
@@ -27,7 +29,15 @@ struct ListCommands: Commands {
     @Environment(\.openWindow) private var openWindow
     @AppStorage("sidebar.archivedExpanded") private var archivedExpanded = false
 
+    @FocusedValue(\.composer) private var composer
+
     var body: some Commands {
+        CommandGroup(after: .newItem) {
+            // Mail's key (docs/mac-design.md, "The menu bar"); chosen files are sent at once.
+            Button("Attach Files…") { composer?.chooseFiles() }
+                .keyboardShortcut("a", modifiers: [.command, .shift])
+                .disabled(composer == nil)
+        }
         CommandGroup(after: .sidebar) {
             Picker("Sort Conversations By", selection: Binding(get: { model.account.list.order }, set: { model.account.list.order = $0 })) {
                 ForEach(ListOrder.all, id: \.self) { order in

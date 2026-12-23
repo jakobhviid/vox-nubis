@@ -3,7 +3,8 @@ import SwiftUI
 import VoxCore
 
 /// The open conversation (docs/mac-design.md, "The conversation"): the pin bar under the toolbar, the timeline, the
-/// jump button at its lower trailing corner, and a minimal send field until the composer (ROADMAP.md, M3, step 6).
+/// jump button at its lower trailing corner, and the composer at the foot (`Composer`). Files dragged over the
+/// conversation light it up with the conversation's name ("Send to Design review"), as the drop sends them.
 /// The timeline runs on under the toolbar, as Messages' and Mail's content does, so the toolbar's glass and its scroll
 /// edge effect lie over the messages (HIG, "Materials", Liquid Glass; "Toolbars"); the table keeps the toolbar's
 /// height as its inset, so nothing rests under it. The pin bar, the problem bar and the jump button are the system's
@@ -15,8 +16,11 @@ struct ConversationPane: View {
     @Environment(\.controlActiveState) private var activeState
     @Environment(\.scenePhase) private var scenePhase
 
+    private let canChat: Bool
+
     init(row: ConversationRow, account: Account) {
-        _model = State(initialValue: TimelineModel(token: row.token, isGroup: row.kind != .oneToOne && row.kind != .formerOneToOne && row.kind != .noteToSelf, account: account))
+        _model = State(initialValue: TimelineModel(token: row.token, name: row.name, isGroup: row.kind != .oneToOne && row.kind != .formerOneToOne && row.kind != .noteToSelf, account: account))
+        canChat = row.canChat
     }
 
     var body: some View {
@@ -31,6 +35,7 @@ struct ConversationPane: View {
                     VStack(spacing: 6) {
                         if let pin = model.pin { PinBar(pin: pin, model: model) }
                         if let problem = model.problem { ProblemBar(text: problem) { model.problem = nil } }
+                        if let notice = model.notice { NoticeBar(text: notice) { model.notice = nil } }
                     }
                 }
                 .padding(.horizontal, 12).padding(.top, 6)
@@ -38,8 +43,10 @@ struct ConversationPane: View {
             .overlay(alignment: .bottomTrailing) {
                 if !model.atFoot { JumpButton(model: model).padding(14) }
             }
-            SendField(model: model)
+            Composer(composer: model.composer, canChat: canChat)
         }
+        .overlay { if model.composer.dropTargeted { DropHighlight(name: model.composer.name) } }
+        .focusedSceneValue(\.composer, model.composer)
         .onAppear { model.open(shown: true) }
         .onDisappear { model.close() }
         .onChange(of: activeState) { _, state in
@@ -121,57 +128,43 @@ struct JumpButton: View {
     }
 }
 
-/// A minimal send field until the composer (step 6): a line of text, Return sends. A reply or an edit shows inside the
-/// field's glass, above the text, as one control, as Messages' compose field is (HIG, "Materials": use Liquid Glass
-/// effects sparingly).
-struct SendField: View {
-    @Bindable var model: TimelineModel
-    @FocusState private var focused: Bool
+/// An outcome said in passing, until closed or for a few seconds.
+struct NoticeBar: View {
+    let text: String
+    let close: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            if let reply = model.replyingTo {
-                HStack {
-                    Image(systemName: "arrowshape.turn.up.left").foregroundStyle(.secondary)
-                    Text("Replying to \(reply.author)").bold()
-                    Text(reply.plain).lineLimit(1).foregroundStyle(.secondary)
-                    Spacer()
-                    Button { model.replyingTo = nil } label: { Image(systemName: "xmark") }.buttonStyle(.borderless)
-                        .help("Cancel the Reply")
-                        .accessibilityLabel("Cancel the Reply")
-                }
-                .font(.callout)
-            }
-            if model.editing != nil {
-                HStack {
-                    Image(systemName: "pencil").foregroundStyle(.secondary)
-                    Text("Editing message").bold()
-                    Spacer()
-                    Button { model.editing = nil; model.draft = "" } label: { Image(systemName: "xmark") }.buttonStyle(.borderless)
-                        .help("Cancel the Edit")
-                        .accessibilityLabel("Cancel the Edit")
-                }
-                .font(.callout)
-            }
-            HStack(spacing: 8) {
-                TextField("Message", text: $model.draft, axis: .vertical)
-                    .textFieldStyle(.plain)
-                    .lineLimit(1...6)
-                    .focused($focused)
-                    .onSubmit { model.send() }
-                    .onChange(of: model.draft) { model.typed() }
-                Button { model.send() } label: { Image(systemName: "arrow.up") }
-                    .buttonStyle(.glassProminent)
-                    .buttonBorderShape(.circle)
-                    .disabled(model.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                    .help("Send")
-                    .accessibilityLabel("Send")
-            }
+        HStack(spacing: 8) {
+            Image(systemName: "clock").foregroundStyle(.secondary)
+            Text(text).lineLimit(2)
+            Spacer(minLength: 0)
+            Button(action: close) { Image(systemName: "xmark") }.buttonStyle(.borderless).accessibilityLabel("Close")
         }
-        .padding(.horizontal, 12).padding(.vertical, 8)
-        .glassEffect(.regular, in: .rect(cornerRadius: 18))
-        .padding(.horizontal, 12).padding(.bottom, 10).padding(.top, 4)
-        .onChange(of: model.replyingTo?.id) { if model.replyingTo != nil { focused = true } }
-        .onChange(of: model.editing?.id) { if model.editing != nil { focused = true } }
+        .padding(.horizontal, 12).padding(.vertical, 7)
+        .glassEffect(.regular, in: .rect(cornerRadius: 12))
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// Files dragged over the conversation: the whole of it lights up in the accent, naming where the drop sends them, so
+/// a drop on the wrong conversation is seen before it is made (HIG, "Drag and drop": show whether a destination can
+/// accept the content, only while it is over it).
+struct DropHighlight: View {
+    let name: String
+
+    var body: some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .fill(Color.accentColor.opacity(0.08))
+                .strokeBorder(Color.accentColor, lineWidth: 2.5)
+            Label("Send to \(name)", systemImage: "arrow.up.doc")
+                .font(.title3.weight(.semibold))
+                .padding(.horizontal, 16).padding(.vertical, 10)
+                .glassEffect(.regular.tint(.accentColor), in: .capsule)
+                .foregroundStyle(.white)
+        }
+        .padding(6)
+        .allowsHitTesting(false)
+        .accessibilityLabel("Drop to send to \(name)")
     }
 }
