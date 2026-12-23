@@ -337,6 +337,14 @@ From inside out:
 
 ## M3. Chat on the Mac
 
+**A feature parity list** (the maintainer, 2026-12-23: "at some point we need to make a list of features to ensure
+feature parity and know what differs"): every feature of both apps in one table (`docs/parity.md`), by area (chat,
+files and media, calls, notifications, search and Go To, settings, accounts, the desktop's integration), each row
+saying Linux, Mac, and why they differ where they do on purpose (a platform's own way, such as the Mac's share
+extension or GNOME's top bar icon) or not yet (a step still to come). Built from SPEC.md, DESIGN.md,
+`docs/mac-design.md` and the code, and kept current with each step; the Mac's steps below then read from it. Not
+started.
+
 Steps 1 to 4 are built; the rest is to come. The design is `docs/mac-design.md` (second draft, December 2026, after the UX review; its two open
 questions, the merged accounts and the ringtone, are to be settled before the steps they touch). The steps, in order; each is checked on the macOS test VM against the lab
 server before the next:
@@ -1049,7 +1057,10 @@ Still open:
     credentials, with range requests, so it starts at once and seeks (the maintainer: "sometimes videos can be
     gigabytes"); fetching the whole file first only for small ones, and never gigabytes kept in the cache; a codec the system lacks (H.264 or HEVC without
     `openh264` or `gst-libav`, the Flatpak without its codecs extension) says so plainly and offers Open With….
-    The Mac plays with AVKit, which has no WebM or MKV: those need a decision when the Mac's viewer is built.
+    Videos must play on the Mac too (the maintainer, 2026-12-23): what both apps need (the address, the request's
+    authentication, streaming against fetching whole, the cache's limits, which formats play) goes in the core; the
+    Mac plays with AVKit (AVPlayer, range requests), which has no WebM or MKV, so those need a decision when the
+    Mac's viewer is built (the video agent writes the options and a recommendation).
   - **A reaction refused with "403"** (the maintainer reacted where he had no permission; likely a read-only
     conversation such as Talk updates). Two parts. Errors in words: every failure the person sees says what failed
     and what to do, in their language, from one place in the core (an action and the server's answer to a sentence:
