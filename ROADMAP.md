@@ -517,7 +517,8 @@ server before the next:
    - **The thread pane** (step 8).
    - **A failed request shows the core's error text** in the problem bar ("cannot reach the server: error sending
      request for url ..."), as on Linux; plain words for it are the core's to give. The core and the bridge give them
-     now (`vox_core::failure`, `feat/errors-permissions`); the Swift side is moved but not built or run on the Mac.
+     now (`vox_core::failure`, `feat/errors-permissions`), and the Mac uses them (`feat/mac-allowed`): the problem bar,
+     sign-in and the Swift side's own failures go through `failure_words` and its kin.
    - **Not checked on the test VM** (its network dropped for long stretches during the check): typing from another
      user, Quick Look, Save to Downloads, a conversation window, light mode, opening with unread messages, Delete, the
      text menu with a selection, and a real two-finger swipe (cliclick cannot make one).
@@ -1323,13 +1324,21 @@ Still open:
     the reaction: the server cannot be reached. Try again when the connection is back." and the banner "Cannot reach
     the server", gone about ten seconds after the connection is back; a non-moderator's Settings hold only Leave.
     Still open:
-    - **The Mac is moved but not built or run:** the bridge gives the core's words (`BridgeError`, the problem bar),
-      `Conversation::actions(id)` and `TimelineEvent::ProblemOver`; Swift uses them in the message menu, the problem
-      bar and `BridgeErrors.swift`. The composer's line in place of the composer, the call buttons following
-      `allowed::Here::call`, chips that do not toggle where reacting is not allowed, and their VoiceOver labels are
-      still to do on the Mac (docs/mac-design.md).
-    - **The tooltip of a disabled call button** (the lobby's reason) is set but was not seen: the lab's pointer did not
-      bring tooltips up on a disabled button.
+    - **The Mac follows it** (`feat/mac-allowed`), built and checked on the macOS 27 test VM against the lab's Talk:
+      each row carries the core's `Here`; the composer gives way to the core's line (read-only, no chat permission,
+      the lobby) within ten seconds of a system message, and the reverse the same; the call group hides in a note to
+      self and a read-only conversation, and in the lobby is disabled with the lobby's words as tooltip and
+      accessibility help (seen); chips do not toggle and the hover bar has no reaction button where reacting is not
+      allowed, and the message row's VoiceOver hint says "You cannot react in this conversation."; File > Attach
+      Files… and View > Go to Message Field dim in a read-only conversation. Not done or not seen on the Mac: a
+      permission taken without a system message (chat, reactions) is followed on the next list refresh (up to about
+      30 s), as on Linux; the + menu without Photos and Files where `Here.attach` is false, and without Poll… where
+      `polls` is false, was not seen (the lab allows both; code only); the call buttons stay disabled even on Yes
+      until calls are built (step 12); VoiceOver itself was not listened to (accessibility attributes read instead);
+      the draft kept while the composer is away was not checked; a failure's sentence on screen (offline, a refusal)
+      was not provoked on the Mac, only checked in `mac/check.py bridge`.
+    - **The tooltip of a disabled call button** (the lobby's reason) is seen on the Mac; on Linux it is set but was not
+      seen: the lab's pointer did not bring tooltips up on a disabled button.
     - **Not checked:** a guest (the app signs in as a user only), a moderator deleting another's message (new: the
       menu offers it in group conversations, as Talk allows it), a 429, a full storage, a file too large, and a
       certificate refused, each only by unit test of its sentence.
@@ -1346,9 +1355,12 @@ Still open:
       `talk_api::tls::Distrust`, worded by the core), a poll's refused choice and the camera's lines hold no technical
       text (the camera's were already plain). **Not checked in the VM:** the player's words (no video uploaded; unit
       tests only), "no app on this computer opens it" (the VM has the portal, so the chooser asks), the certificate
-      dialog, the Mac's Go To rows (the bridge marks held commands not selectable; unbuilt). **Still with their own
-      words:** the Mac's Swift strings ("“a.pdf” could not be downloaded. {briefly}", the composer's), to move with
-      the Mac's errors work; the player window's Save As toast shows in the main window, not the player's.
+      dialog, the Mac's Go To rows (the bridge marks held commands not selectable; unbuilt). The Mac's Swift strings are
+      moved onto the core's words (`feat/mac-allowed`). **Still with their own words:** on the Mac, "Its text is on the
+      clipboard." after a failed edit and the sign-out and Keychain notices (English, no core sentence yet), and a
+      status message's failure uses `SetStatus`'s words ("status" for both); the server's own prose (a password
+      policy's reason) does not cross the bridge; the player window's Save As toast shows in the main window, not the
+      player's.
     - **The edit and delete windows** (a day and six hours, Talk's own) hide Edit and Delete once passed; a clock that
       is wrong hides them too early or too late.
 - **The website, a priority before the public release** (the maintainer, 2026-12-23): Vox Nubis's page at
