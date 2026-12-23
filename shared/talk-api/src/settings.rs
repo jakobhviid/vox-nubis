@@ -39,7 +39,11 @@ impl Client {
     pub async fn set_public(&self, token: &str, public: bool, password: Option<&str>) -> Result<Conversation> {
         if public {
             let body = password.map(|password| serde_json::json!({ "password": password }));
-            self.room_setting(reqwest::Method::POST, token, "/public", body, "allowing guests").await
+            let answer = self.room_setting(reqwest::Method::POST, token, "/public", body, "allowing guests").await?;
+            if password_missing_from(&answer, password) {
+                return self.conversation(token).await;
+            }
+            Ok(answer)
         } else {
             self.room_setting(reqwest::Method::DELETE, token, "/public", None, "disallowing guests").await
         }
@@ -216,6 +220,13 @@ impl Client {
     }
 }
 
+/// Talk 24 answers opening a conversation with a password before it notes the password on the conversation it
+/// answers (`hasPassword` false, though the password is set and the last message is "You set a password"); Talk 25
+/// answers it after. Such an answer is read again.
+fn password_missing_from(answer: &Conversation, password: Option<&str>) -> bool {
+    password.is_some_and(|password| !password.is_empty()) && !answer.has_password
+}
+
 /// A tag the account sorts its conversations under.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -302,6 +313,17 @@ mod tests {
         assert_eq!(Unarchive::parse("mention"), Some(Unarchive::Mention));
         assert_eq!(Unarchive::parse("sometimes"), None);
         assert_eq!(TalkSetting::AttachmentFolder("/Chat".into()).key_value(), ("attachment_folder", "/Chat".into()));
+    }
+
+    #[test]
+    fn a_public_answer_without_its_new_password_is_read_again() {
+        // Talk 24.0.11's answer to `POST /room/{token}/public` with a password (Nextcloud 34.0.7, the lab's
+        // ind-vox-nc-old-1).
+        let answer: Conversation = serde_json::from_str(r#"{"id":53,"token":"hrzretos","type":3,"name":"Pw probe","displayName":"Pw probe","objectType":"","objectId":"","participantType":1,"participantFlags":0,"readOnly":0,"hasPassword":false,"hasCall":false,"callStartTime":0,"callRecording":0,"canStartCall":true,"lastActivity":1798015434,"lastReadMessage":355,"unreadMessages":0,"unreadMention":false,"unreadMentionDirect":false,"isFavorite":false,"canLeaveConversation":true,"canDeleteConversation":true,"notificationLevel":1,"notificationCalls":1,"lobbyState":0,"lobbyTimer":0,"lastPing":0,"sessionId":"0","sipEnabled":0,"actorType":"users","actorId":"alice","attendeeId":102,"permissions":510,"attendeePermissions":0,"callPermissions":0,"defaultPermissions":0,"canEnableSIP":false,"attendeePin":"","description":"","lastCommonReadMessage":355,"listable":0,"callFlag":0,"messageExpiration":0,"avatarVersion":"b17bd89d","isCustomAvatar":false,"breakoutRoomMode":0,"breakoutRoomStatus":0,"recordingConsent":0,"mentionPermissions":0,"liveTranscriptionLanguageId":"","lastPinnedId":0,"hiddenPinnedId":0,"isArchived":false,"isImportant":false,"isSensitive":false,"tagIds":[],"hasScheduledMessages":0,"attributes":0,"lastMessage":{"id":357,"token":"hrzretos","actorType":"users","actorId":"alice","actorDisplayName":"Alice","timestamp":1798015434,"message":"You set a password","messageParameters":{"actor":{"type":"user","id":"alice","name":"Alice","mention-id":"alice"}},"systemMessage":"password_set","messageType":"system","isReplyable":false,"referenceId":"","reactions":{},"expirationTimestamp":0,"markdown":false,"threadId":357}}"#).unwrap();
+        assert!(password_missing_from(&answer, Some("Contract-Test-Passw0rd!")));
+        assert!(!password_missing_from(&answer, None) && !password_missing_from(&answer, Some("")));
+        let talk_25 = Conversation { has_password: true, ..answer };
+        assert!(!password_missing_from(&talk_25, Some("Contract-Test-Passw0rd!")));
     }
 
     #[test]
