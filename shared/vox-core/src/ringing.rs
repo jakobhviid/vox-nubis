@@ -24,8 +24,19 @@ pub enum RingChange {
     Ring { conversation: Box<Conversation> },
     /// The conversation's call is over: its announcement goes.
     Over { token: String },
-    /// The ring stopped; with `missed`, the call is to be shown as missed.
-    Stopped { token: String, missed: Option<Missed> },
+    /// The ring stopped, and why.
+    Stopped { token: String, why: RingEnd },
+}
+
+/// Why a ring stopped by itself.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum RingEnd {
+    /// It rang for [`RING_SECONDS`] and nobody answered: the call goes on, and what shows it stays until it ends.
+    RangOut,
+    /// The server said to stop: the account answered or declined on another device. What shows it goes.
+    Elsewhere,
+    /// The call ended while it rang, or the server calls it missed: it is shown as missed.
+    Missed(Missed),
 }
 
 /// A missed call, as it was announced: who called, and when it rang (seconds since the epoch), for
@@ -62,7 +73,7 @@ impl Ringer {
                     changes.push(RingChange::Over { token: conversation.token.clone() });
                     // It ended while it rang: missed.
                     if let Some(ring) = self.rings.remove(&conversation.token) {
-                        changes.push(RingChange::Stopped { token: conversation.token.clone(), missed: Some(ring.missed) });
+                        changes.push(RingChange::Stopped { token: conversation.token.clone(), why: RingEnd::Missed(ring.missed) });
                     }
                 }
                 continue;
@@ -86,15 +97,15 @@ impl Ringer {
             return None;
         }
         self.rings.remove(token);
-        Some(RingChange::Stopped { token: token.to_string(), missed: None })
+        Some(RingChange::Stopped { token: token.to_string(), why: RingEnd::RangOut })
     }
 
     /// The server said whether the call in `token` should still ring.
     pub fn server_said(&mut self, token: &str, ringing: Ringing) -> Option<RingChange> {
         match ringing {
             Ringing::Ring => None,
-            Ringing::Missed => self.rings.remove(token).map(|ring| RingChange::Stopped { token: token.to_string(), missed: Some(ring.missed) }),
-            Ringing::Stop => self.rings.remove(token).map(|_| RingChange::Stopped { token: token.to_string(), missed: None }),
+            Ringing::Missed => self.rings.remove(token).map(|ring| RingChange::Stopped { token: token.to_string(), why: RingEnd::Missed(ring.missed) }),
+            Ringing::Stop => self.rings.remove(token).map(|_| RingChange::Stopped { token: token.to_string(), why: RingEnd::Elsewhere }),
         }
     }
 
@@ -163,7 +174,7 @@ mod tests {
         ringer.list(&[conversation("a", true)], None, now, 1000);
         let changes = ringer.list(&[conversation("a", false)], None, now, 0);
         assert!(matches!(&changes[0], RingChange::Over { token } if token == "a"));
-        let RingChange::Stopped { missed: Some(missed), .. } = &changes[1] else { panic!("{changes:?}") };
+        let RingChange::Stopped { why: RingEnd::Missed(missed), .. } = &changes[1] else { panic!("{changes:?}") };
         assert_eq!(missed.rang_at, 1000);
         assert!(!ringer.is_ringing("a"));
     }
@@ -175,15 +186,30 @@ mod tests {
         ringer.list(&[conversation("a", false), conversation("b", false), conversation("c", false), conversation("d", false)], None, now, 0);
         ringer.list(&[conversation("a", true), conversation("b", true), conversation("c", true), conversation("d", true)], None, now, 0);
         assert!(ringer.server_said("a", Ringing::Ring).is_none());
-        assert!(matches!(ringer.server_said("a", Ringing::Missed), Some(RingChange::Stopped { missed: Some(_), .. })));
-        assert!(matches!(ringer.server_said("b", Ringing::Stop), Some(RingChange::Stopped { missed: None, .. })));
+        assert!(matches!(ringer.server_said("a", Ringing::Missed), Some(RingChange::Stopped { why: RingEnd::Missed(_), .. })));
+        assert!(matches!(ringer.server_said("b", Ringing::Stop), Some(RingChange::Stopped { why: RingEnd::Elsewhere, .. })));
         assert!(ringer.stop("c"));
         assert!(!ringer.stop("c"));
         assert!(ringer.rang_out("d", now + Duration::from_secs(RING_SECONDS - 1)).is_none());
-        assert!(matches!(ringer.rang_out("d", now + Duration::from_secs(RING_SECONDS)), Some(RingChange::Stopped { token, missed: None }) if token == "d"));
+        assert!(matches!(ringer.rang_out("d", now + Duration::from_secs(RING_SECONDS)), Some(RingChange::Stopped { token, why: RingEnd::RangOut }) if token == "d"));
         assert!(ringer.ringing().is_empty());
         // Ended after: over, and not missed, as it no longer rang.
         let changes = ringer.list(&[conversation("d", false)], None, now, 0);
         assert!(matches!(changes.as_slice(), [RingChange::Over { token }] if token == "d"));
+    }
+
+    #[test]
+    fn answered_elsewhere_is_told_apart_from_ringing_out() {
+        let mut ringer = Ringer::default();
+        let now = Instant::now();
+        ringer.list(&[conversation("phone", false), conversation("nobody", false)], None, now, 0);
+        ringer.list(&[conversation("phone", true), conversation("nobody", true)], None, now, 0);
+        let elsewhere = ringer.server_said("phone", Ringing::Stop);
+        let rang_out = ringer.rang_out("nobody", now + Duration::from_secs(RING_SECONDS));
+        assert!(matches!(elsewhere, Some(RingChange::Stopped { why: RingEnd::Elsewhere, .. })), "{elsewhere:?}");
+        assert!(matches!(rang_out, Some(RingChange::Stopped { why: RingEnd::RangOut, .. })), "{rang_out:?}");
+        // Told once: a second Stop, or ringing out after it, says nothing.
+        assert!(ringer.server_said("phone", Ringing::Stop).is_none());
+        assert!(ringer.rang_out("phone", now + Duration::from_secs(RING_SECONDS)).is_none());
     }
 }

@@ -15,6 +15,7 @@ use vox_core::calls::{Buttons, Generation, LeaveFailure, Start};
 use vox_core::conversations::SortOrder;
 use vox_core::driver::{AccountDriver, AccountEvent};
 use vox_core::product;
+use vox_core::ringing::RingEnd;
 use vox_core::talk_api::conversations::{Conversation, ConversationType};
 use vox_core::talk_api::{Client, Credentials};
 use vox_linux::store::Store;
@@ -1657,11 +1658,17 @@ impl Window {
                     crate::ring_notification::withdraw(&app, &token);
                 }
             }
-            // It ended while it rang, or the server says it was missed.
-            AccountEvent::RingStopped { token, missed } => {
+            // Stopping the ring closes the incoming call dialog (`sounds::when_stopped`). A call missed is told as
+            // missed; one answered or declined on another device takes its notification away; one that rang out
+            // keeps it until the call ends (`CallOver`).
+            AccountEvent::RingStopped { token, why } => {
                 if crate::sounds::stop_ringing(&token) {
-                    if let (Some(missed), Some(app)) = (missed, self.window.application()) {
-                        missed_call(&app, &token, &missed);
+                    if let Some(app) = self.window.application() {
+                        match why {
+                            RingEnd::Missed(missed) => missed_call(&app, &token, &missed),
+                            RingEnd::Elsewhere => crate::ring_notification::withdraw(&app, &token),
+                            RingEnd::RangOut => {}
+                        }
                     }
                 }
             }

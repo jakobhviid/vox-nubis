@@ -25,7 +25,7 @@ use crate::connection::{Banner, Connection};
 use crate::conversations::ConversationList;
 use crate::notifications::{posting, Alerting, Inbox, Posting};
 use crate::presence::Heartbeat;
-use crate::ringing::{Missed, RingChange, Ringer};
+use crate::ringing::{RingChange, RingEnd, Ringer};
 use crate::sounds::RING_CHECK_SECONDS;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -84,8 +84,8 @@ pub enum AccountEvent {
     Ring { conversation: Box<Conversation>, audible: bool },
     /// The call in this conversation is over: its announcement goes.
     CallOver { token: String },
-    /// A ring stopped by itself; with `missed`, show a missed call.
-    RingStopped { token: String, missed: Option<Missed> },
+    /// A ring stopped by itself, and why.
+    RingStopped { token: String, why: RingEnd },
     /// The account's status, as the server has it now.
     OwnStatus { status: Option<StatusType>, message: Option<String> },
     /// A leave told again at a refresh was answered; `notice`: what to tell the person, once.
@@ -517,7 +517,7 @@ impl AccountDriver {
                         AccountEvent::Ring { conversation, audible }
                     }
                     RingChange::Over { token } => AccountEvent::CallOver { token },
-                    RingChange::Stopped { token, missed } => AccountEvent::RingStopped { token, missed },
+                    RingChange::Stopped { token, why } => AccountEvent::RingStopped { token, why },
                 });
             }
             // Unconfirmed leaves told again where the call is still on, forgotten where it is over.
@@ -870,8 +870,8 @@ impl AccountDriver {
     }
 
     fn tell_ring(&self, change: RingChange) {
-        if let RingChange::Stopped { token, missed } = change {
-            self.tell(vec![AccountEvent::RingStopped { token, missed }]);
+        if let RingChange::Stopped { token, why } = change {
+            self.tell(vec![AccountEvent::RingStopped { token, why }]);
         }
     }
 
