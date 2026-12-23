@@ -3591,8 +3591,9 @@ msgstr "Kan ikke videresende til {name}"
 #: linux/vox-nubis/src/window.rs:2402
 #: shared/vox-core/src/conversation.rs:695
 #: shared/vox-core/src/conversation.rs:921
-#: shared/vox-core/src/failure.rs:304
-#: shared/vox-core/src/failure.rs:369
+#: shared/vox-core/src/failure.rs:309
+#: shared/vox-core/src/failure.rs:325
+#: shared/vox-core/src/failure.rs:387
 msgid "{failed}: {why}."
 msgstr "{failed}: {why}."
 
@@ -3653,7 +3654,7 @@ msgstr "Vælg en fra listen, eller start en ny."
 #. tooltips of the marks on a conversation's row: a call, a favourite, archived.
 #. what a screen reader says at the end of a conversation's row while it has a call.
 #: linux/vox-nubis/src/window.rs:3083
-#: shared/vox-core/src/conversations.rs:212
+#: shared/vox-core/src/conversations.rs:248
 msgid "A call is on"
 msgstr "Der er et opkald i gang"
 
@@ -3688,7 +3689,7 @@ msgid "Comma"
 msgstr "Komma"
 
 #. what VoiceOver says for a thread's summary in the timeline: its title, and how many replies it has.
-#: shared/vox-bridge/src/timeline.rs:481
+#: shared/vox-bridge/src/timeline.rs:484
 msgid "Thread {title}, {count} reply"
 msgid_plural "Thread {title}, {count} replies"
 msgstr[0] "Tråd {title}, {count} svar"
@@ -3941,29 +3942,29 @@ msgid "Draft: {text}"
 msgstr "Kladde: {text}"
 
 #. the open conversation's subtitle while one is in its call.
-#: shared/vox-core/src/conversations.rs:124
+#: shared/vox-core/src/conversations.rs:160
 msgid "In a call"
 msgstr "I et opkald"
 
 #. the open conversation's subtitle while one is in its call. {line} is the rest of the subtitle ("4 people · 1 online").
-#: shared/vox-core/src/conversations.rs:127
+#: shared/vox-core/src/conversations.rs:163
 msgid "In a call · {line}"
 msgstr "I et opkald · {line}"
 
 #. the tooltip of the crossed-out bell on a conversation's row, and what a screen reader says at the end of the row, when the conversation's notifications are off.
-#: shared/vox-core/src/conversations.rs:169
+#: shared/vox-core/src/conversations.rs:205
 msgid "Notifications off"
 msgstr "Notifikationer slået fra"
 
 #. what a screen reader says for a conversation's unread badge.
-#: shared/vox-core/src/conversations.rs:191
+#: shared/vox-core/src/conversations.rs:227
 msgid "{count} unread message"
 msgid_plural "{count} unread messages"
 msgstr[0] "{count} ulæst besked"
 msgstr[1] "{count} ulæste beskeder"
 
 #. what a screen reader says for a conversation's unread badge when one was mentioned. {words} is "4 unread messages".
-#: shared/vox-core/src/conversations.rs:194
+#: shared/vox-core/src/conversations.rs:230
 msgid "{words}, mentioned"
 msgstr "{words}, du er omtalt"
 
@@ -4173,252 +4174,252 @@ msgid "Cannot add {name}"
 msgstr "Kan ikke tilføje {name}"
 
 #. a message could not leave yet; {why} says why ("the server cannot be reached").
-#: shared/vox-core/src/failure.rs:366
+#: shared/vox-core/src/failure.rs:384
 msgid "The message was not sent yet: {why}. It will be sent when the connection is back."
 msgstr "Beskeden er ikke sendt endnu: {why}. Den bliver sendt, når forbindelsen er tilbage."
 
-#: shared/vox-core/src/failure.rs:398
+#: shared/vox-core/src/failure.rs:416
 msgid "that folder cannot be written to"
 msgstr "der kan ikke skrives i den mappe"
 
-#: shared/vox-core/src/failure.rs:399
+#: shared/vox-core/src/failure.rs:417
 msgid "only moderators can add people here"
 msgstr "kun moderatorer kan tilføje personer her"
 
-#: shared/vox-core/src/failure.rs:400
+#: shared/vox-core/src/failure.rs:418
 msgid "they cannot be found on the server"
 msgstr "personen findes ikke på serveren"
 
-#: shared/vox-core/src/failure.rs:410
+#: shared/vox-core/src/failure.rs:428
 msgid "they are banned from this conversation"
 msgstr "personen er udelukket fra denne samtale"
 
-#: shared/vox-core/src/failure.rs:411
+#: shared/vox-core/src/failure.rs:429
 msgid "that is not a user of another server"
 msgstr "det er ikke en bruger på en anden server"
 
-#: shared/vox-core/src/failure.rs:412
+#: shared/vox-core/src/failure.rs:430
 msgid "this server does not invite users of other servers"
 msgstr "denne server inviterer ikke brugere fra andre servere"
 
-#: shared/vox-core/src/failure.rs:413
+#: shared/vox-core/src/failure.rs:431
 msgid "this server does not send invitations to other servers"
 msgstr "denne server sender ikke invitationer til andre servere"
 
-#: shared/vox-core/src/failure.rs:414
+#: shared/vox-core/src/failure.rs:432
 msgid "their server is not among this server's trusted servers"
 msgstr "personens server er ikke blandt denne servers betroede servere"
 
-#: shared/vox-core/src/failure.rs:415
+#: shared/vox-core/src/failure.rs:433
 msgid "their server did not take the invitation"
 msgstr "personens server tog ikke imod invitationen"
 
-#: shared/vox-core/src/failure.rs:416
+#: shared/vox-core/src/failure.rs:434
 msgid "this conversation cannot call phone numbers"
 msgstr "denne samtale kan ikke ringe til telefonnumre"
 
-#: shared/vox-core/src/failure.rs:417
+#: shared/vox-core/src/failure.rs:435
 msgid "this kind of conversation takes no one else"
 msgstr "denne slags samtale kan ikke have andre med"
 
-#: shared/vox-core/src/failure.rs:429
+#: shared/vox-core/src/failure.rs:447
 msgid "you cannot react in this conversation"
 msgstr "du kan ikke reagere i denne samtale"
 
-#: shared/vox-core/src/failure.rs:430
+#: shared/vox-core/src/failure.rs:448
 msgid "you cannot write in this conversation"
 msgstr "du kan ikke skrive i denne samtale"
 
-#: shared/vox-core/src/failure.rs:431
+#: shared/vox-core/src/failure.rs:449
 msgid "you cannot edit this message"
 msgstr "du kan ikke redigere denne besked"
 
-#: shared/vox-core/src/failure.rs:432
+#: shared/vox-core/src/failure.rs:450
 msgid "you cannot delete this message"
 msgstr "du kan ikke slette denne besked"
 
-#: shared/vox-core/src/failure.rs:433
+#: shared/vox-core/src/failure.rs:451
 msgid "only moderators can pin messages here"
 msgstr "kun moderatorer kan fastgøre beskeder her"
 
-#: shared/vox-core/src/failure.rs:434
+#: shared/vox-core/src/failure.rs:452
 msgid "only the poll's author and moderators can end it"
 msgstr "kun den, der oprettede afstemningen, og moderatorer kan afslutte den"
 
-#: shared/vox-core/src/failure.rs:435
+#: shared/vox-core/src/failure.rs:453
 msgid "you cannot join calls in this conversation"
 msgstr "du kan ikke deltage i opkald i denne samtale"
 
-#: shared/vox-core/src/failure.rs:436
+#: shared/vox-core/src/failure.rs:454
 msgid "only moderators can end the call for everyone"
 msgstr "kun moderatorer kan afslutte opkaldet for alle"
 
-#: shared/vox-core/src/failure.rs:437
+#: shared/vox-core/src/failure.rs:455
 msgid "only moderators can change this"
 msgstr "kun moderatorer kan ændre dette"
 
-#: shared/vox-core/src/failure.rs:438
+#: shared/vox-core/src/failure.rs:456
 msgid "this message was deleted"
 msgstr "denne besked er slettet"
 
-#: shared/vox-core/src/failure.rs:439
+#: shared/vox-core/src/failure.rs:457
 msgid "this conversation is gone"
 msgstr "denne samtale findes ikke længere"
 
-#: shared/vox-core/src/failure.rs:440
+#: shared/vox-core/src/failure.rs:458
 msgid "the file is no longer on the server"
 msgstr "filen er ikke længere på serveren"
 
-#: shared/vox-core/src/failure.rs:441
+#: shared/vox-core/src/failure.rs:459
 msgid "Talk lets a message be edited for a day only"
 msgstr "Talk tillader kun, at en besked redigeres i et døgn"
 
-#: shared/vox-core/src/failure.rs:442
+#: shared/vox-core/src/failure.rs:460
 msgid "the message is too old to delete"
 msgstr "beskeden er for gammel til at blive slettet"
 
-#: shared/vox-core/src/failure.rs:443
+#: shared/vox-core/src/failure.rs:461
 msgid "this message cannot have reactions"
 msgstr "denne besked kan ikke få reaktioner"
 
-#: shared/vox-core/src/failure.rs:445
-#: shared/vox-core/src/failure.rs:478
+#: shared/vox-core/src/failure.rs:463
+#: shared/vox-core/src/failure.rs:496
 msgid "the file is too large for the server"
 msgstr "filen er for stor til serveren"
 
-#: shared/vox-core/src/failure.rs:446
-#: shared/vox-core/src/failure.rs:479
+#: shared/vox-core/src/failure.rs:464
+#: shared/vox-core/src/failure.rs:497
 msgid "your storage on the server is full"
 msgstr "din lagerplads på serveren er fuld"
 
-#: shared/vox-core/src/failure.rs:447
-#: shared/vox-core/src/failure.rs:476
+#: shared/vox-core/src/failure.rs:465
+#: shared/vox-core/src/failure.rs:494
 msgid "the account needs to sign in again"
 msgstr "kontoen skal logge ind igen"
 
-#: shared/vox-core/src/failure.rs:457
+#: shared/vox-core/src/failure.rs:475
 msgid "the server cannot be reached"
 msgstr "serveren kan ikke nås"
 
-#: shared/vox-core/src/failure.rs:458
+#: shared/vox-core/src/failure.rs:476
 msgid "the server did not answer in time"
 msgstr "serveren svarede ikke i tide"
 
-#: shared/vox-core/src/failure.rs:459
+#: shared/vox-core/src/failure.rs:477
 msgid "the server's certificate is not trusted"
 msgstr "serverens certifikat er ikke betroet"
 
-#: shared/vox-core/src/failure.rs:460
+#: shared/vox-core/src/failure.rs:478
 msgid "you are not allowed to do that here"
 msgstr "du har ikke tilladelse til at gøre det her"
 
-#: shared/vox-core/src/failure.rs:461
+#: shared/vox-core/src/failure.rs:479
 msgid "it is no longer on the server"
 msgstr "det er ikke længere på serveren"
 
-#: shared/vox-core/src/failure.rs:462
+#: shared/vox-core/src/failure.rs:480
 msgid "it changed on the server meanwhile"
 msgstr "det blev ændret på serveren imens"
 
-#: shared/vox-core/src/failure.rs:463
+#: shared/vox-core/src/failure.rs:481
 msgid "it is locked on the server"
 msgstr "det er låst på serveren"
 
-#: shared/vox-core/src/failure.rs:464
+#: shared/vox-core/src/failure.rs:482
 msgid "the server has had too many requests"
 msgstr "serveren har fået for mange forespørgsler"
 
-#: shared/vox-core/src/failure.rs:465
+#: shared/vox-core/src/failure.rs:483
 msgid "the server is in maintenance"
 msgstr "serveren er under vedligeholdelse"
 
-#: shared/vox-core/src/failure.rs:466
+#: shared/vox-core/src/failure.rs:484
 msgid "the server had a problem"
 msgstr "serveren havde et problem"
 
-#: shared/vox-core/src/failure.rs:467
+#: shared/vox-core/src/failure.rs:485
 msgid "the server's answer could not be read"
 msgstr "serverens svar kunne ikke læses"
 
-#: shared/vox-core/src/failure.rs:468
+#: shared/vox-core/src/failure.rs:486
 msgid "the file is not on this computer any more"
 msgstr "filen er ikke længere på denne computer"
 
-#: shared/vox-core/src/failure.rs:469
+#: shared/vox-core/src/failure.rs:487
 msgid "this computer does not allow it"
 msgstr "denne computer tillader det ikke"
 
-#: shared/vox-core/src/failure.rs:470
+#: shared/vox-core/src/failure.rs:488
 msgid "the disk is full"
 msgstr "disken er fuld"
 
-#: shared/vox-core/src/failure.rs:471
+#: shared/vox-core/src/failure.rs:489
 msgid "it could not be read or written on this computer"
 msgstr "det kunne ikke læses eller skrives på denne computer"
 
-#: shared/vox-core/src/failure.rs:472
+#: shared/vox-core/src/failure.rs:490
 msgid "that is not a server address"
 msgstr "det er ikke en serveradresse"
 
-#: shared/vox-core/src/failure.rs:473
+#: shared/vox-core/src/failure.rs:491
 msgid "no app on this computer opens it"
 msgstr "ingen app på denne computer kan åbne den"
 
-#: shared/vox-core/src/failure.rs:474
+#: shared/vox-core/src/failure.rs:492
 msgid "the server did not accept it"
 msgstr "serveren tog ikke imod det"
 
-#: shared/vox-core/src/failure.rs:490
+#: shared/vox-core/src/failure.rs:508
 msgid "it is not issued by an authority this system trusts"
 msgstr "det er ikke udstedt af en myndighed, som dette system stoler på"
 
-#: shared/vox-core/src/failure.rs:491
+#: shared/vox-core/src/failure.rs:509
 msgid "it has expired"
 msgstr "det er udløbet"
 
-#: shared/vox-core/src/failure.rs:492
+#: shared/vox-core/src/failure.rs:510
 msgid "it is not valid yet"
 msgstr "det er ikke gyldigt endnu"
 
 #. {host} is the server's name (cloud.example.org).
-#: shared/vox-core/src/failure.rs:494
+#: shared/vox-core/src/failure.rs:512
 msgid "it is not made for {host}"
 msgstr "det er ikke lavet til {host}"
 
-#: shared/vox-core/src/failure.rs:495
+#: shared/vox-core/src/failure.rs:513
 msgid "it was revoked"
 msgstr "det er tilbagekaldt"
 
-#: shared/vox-core/src/failure.rs:496
+#: shared/vox-core/src/failure.rs:514
 msgid "its signature is wrong"
 msgstr "dets signatur er forkert"
 
-#: shared/vox-core/src/failure.rs:497
+#: shared/vox-core/src/failure.rs:515
 msgid "it is an authority's certificate, used as the server's own"
 msgstr "det er en myndigheds certifikat, brugt som serverens eget"
 
-#: shared/vox-core/src/failure.rs:498
+#: shared/vox-core/src/failure.rs:516
 msgid "the system cannot check it"
 msgstr "systemet kan ikke kontrollere det"
 
 #. what to do after a file could not be saved where the person chose.
-#: shared/vox-core/src/failure.rs:507
+#: shared/vox-core/src/failure.rs:525
 msgid "Choose another folder."
 msgstr "Vælg en anden mappe."
 
-#: shared/vox-core/src/failure.rs:516
+#: shared/vox-core/src/failure.rs:534
 msgid "Try again when the connection is back."
 msgstr "Prøv igen, når forbindelsen er tilbage."
 
-#: shared/vox-core/src/failure.rs:517
+#: shared/vox-core/src/failure.rs:535
 msgid "Try again in a moment."
 msgstr "Prøv igen om et øjeblik."
 
-#: shared/vox-core/src/failure.rs:518
+#: shared/vox-core/src/failure.rs:536
 msgid "Try again in a minute."
 msgstr "Prøv igen om et minut."
 
-#: shared/vox-core/src/failure.rs:519
+#: shared/vox-core/src/failure.rs:537
 msgid "Try again later."
 msgstr "Prøv igen senere."
 

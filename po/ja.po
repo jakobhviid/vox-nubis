@@ -3572,8 +3572,9 @@ msgstr ""
 #: linux/vox-nubis/src/window.rs:2402
 #: shared/vox-core/src/conversation.rs:695
 #: shared/vox-core/src/conversation.rs:921
-#: shared/vox-core/src/failure.rs:304
-#: shared/vox-core/src/failure.rs:369
+#: shared/vox-core/src/failure.rs:309
+#: shared/vox-core/src/failure.rs:325
+#: shared/vox-core/src/failure.rs:387
 msgid "{failed}: {why}."
 msgstr ""
 
@@ -3634,7 +3635,7 @@ msgstr ""
 #. tooltips of the marks on a conversation's row: a call, a favourite, archived.
 #. what a screen reader says at the end of a conversation's row while it has a call.
 #: linux/vox-nubis/src/window.rs:3083
-#: shared/vox-core/src/conversations.rs:212
+#: shared/vox-core/src/conversations.rs:248
 msgid "A call is on"
 msgstr ""
 
@@ -3669,7 +3670,7 @@ msgid "Comma"
 msgstr ""
 
 #. what VoiceOver says for a thread's summary in the timeline: its title, and how many replies it has.
-#: shared/vox-bridge/src/timeline.rs:481
+#: shared/vox-bridge/src/timeline.rs:484
 msgid "Thread {title}, {count} reply"
 msgid_plural "Thread {title}, {count} replies"
 msgstr[0] ""
@@ -3919,28 +3920,28 @@ msgid "Draft: {text}"
 msgstr ""
 
 #. the open conversation's subtitle while one is in its call.
-#: shared/vox-core/src/conversations.rs:124
+#: shared/vox-core/src/conversations.rs:160
 msgid "In a call"
 msgstr ""
 
 #. the open conversation's subtitle while one is in its call. {line} is the rest of the subtitle ("4 people · 1 online").
-#: shared/vox-core/src/conversations.rs:127
+#: shared/vox-core/src/conversations.rs:163
 msgid "In a call · {line}"
 msgstr ""
 
 #. the tooltip of the crossed-out bell on a conversation's row, and what a screen reader says at the end of the row, when the conversation's notifications are off.
-#: shared/vox-core/src/conversations.rs:169
+#: shared/vox-core/src/conversations.rs:205
 msgid "Notifications off"
 msgstr ""
 
 #. what a screen reader says for a conversation's unread badge.
-#: shared/vox-core/src/conversations.rs:191
+#: shared/vox-core/src/conversations.rs:227
 msgid "{count} unread message"
 msgid_plural "{count} unread messages"
 msgstr[0] ""
 
 #. what a screen reader says for a conversation's unread badge when one was mentioned. {words} is "4 unread messages".
-#: shared/vox-core/src/conversations.rs:194
+#: shared/vox-core/src/conversations.rs:230
 msgid "{words}, mentioned"
 msgstr ""
 
@@ -4150,252 +4151,252 @@ msgid "Cannot add {name}"
 msgstr ""
 
 #. a message could not leave yet; {why} says why ("the server cannot be reached").
-#: shared/vox-core/src/failure.rs:366
+#: shared/vox-core/src/failure.rs:384
 msgid "The message was not sent yet: {why}. It will be sent when the connection is back."
 msgstr ""
 
-#: shared/vox-core/src/failure.rs:398
+#: shared/vox-core/src/failure.rs:416
 msgid "that folder cannot be written to"
 msgstr ""
 
-#: shared/vox-core/src/failure.rs:399
+#: shared/vox-core/src/failure.rs:417
 msgid "only moderators can add people here"
 msgstr ""
 
-#: shared/vox-core/src/failure.rs:400
+#: shared/vox-core/src/failure.rs:418
 msgid "they cannot be found on the server"
 msgstr ""
 
-#: shared/vox-core/src/failure.rs:410
+#: shared/vox-core/src/failure.rs:428
 msgid "they are banned from this conversation"
 msgstr ""
 
-#: shared/vox-core/src/failure.rs:411
+#: shared/vox-core/src/failure.rs:429
 msgid "that is not a user of another server"
 msgstr ""
 
-#: shared/vox-core/src/failure.rs:412
+#: shared/vox-core/src/failure.rs:430
 msgid "this server does not invite users of other servers"
 msgstr ""
 
-#: shared/vox-core/src/failure.rs:413
+#: shared/vox-core/src/failure.rs:431
 msgid "this server does not send invitations to other servers"
 msgstr ""
 
-#: shared/vox-core/src/failure.rs:414
+#: shared/vox-core/src/failure.rs:432
 msgid "their server is not among this server's trusted servers"
 msgstr ""
 
-#: shared/vox-core/src/failure.rs:415
+#: shared/vox-core/src/failure.rs:433
 msgid "their server did not take the invitation"
 msgstr ""
 
-#: shared/vox-core/src/failure.rs:416
+#: shared/vox-core/src/failure.rs:434
 msgid "this conversation cannot call phone numbers"
 msgstr ""
 
-#: shared/vox-core/src/failure.rs:417
+#: shared/vox-core/src/failure.rs:435
 msgid "this kind of conversation takes no one else"
 msgstr ""
 
-#: shared/vox-core/src/failure.rs:429
+#: shared/vox-core/src/failure.rs:447
 msgid "you cannot react in this conversation"
 msgstr ""
 
-#: shared/vox-core/src/failure.rs:430
+#: shared/vox-core/src/failure.rs:448
 msgid "you cannot write in this conversation"
 msgstr ""
 
-#: shared/vox-core/src/failure.rs:431
+#: shared/vox-core/src/failure.rs:449
 msgid "you cannot edit this message"
 msgstr ""
 
-#: shared/vox-core/src/failure.rs:432
+#: shared/vox-core/src/failure.rs:450
 msgid "you cannot delete this message"
 msgstr ""
 
-#: shared/vox-core/src/failure.rs:433
+#: shared/vox-core/src/failure.rs:451
 msgid "only moderators can pin messages here"
 msgstr ""
 
-#: shared/vox-core/src/failure.rs:434
+#: shared/vox-core/src/failure.rs:452
 msgid "only the poll's author and moderators can end it"
 msgstr ""
 
-#: shared/vox-core/src/failure.rs:435
+#: shared/vox-core/src/failure.rs:453
 msgid "you cannot join calls in this conversation"
 msgstr ""
 
-#: shared/vox-core/src/failure.rs:436
+#: shared/vox-core/src/failure.rs:454
 msgid "only moderators can end the call for everyone"
 msgstr ""
 
-#: shared/vox-core/src/failure.rs:437
+#: shared/vox-core/src/failure.rs:455
 msgid "only moderators can change this"
 msgstr ""
 
-#: shared/vox-core/src/failure.rs:438
+#: shared/vox-core/src/failure.rs:456
 msgid "this message was deleted"
 msgstr ""
 
-#: shared/vox-core/src/failure.rs:439
+#: shared/vox-core/src/failure.rs:457
 msgid "this conversation is gone"
 msgstr ""
 
-#: shared/vox-core/src/failure.rs:440
+#: shared/vox-core/src/failure.rs:458
 msgid "the file is no longer on the server"
 msgstr ""
 
-#: shared/vox-core/src/failure.rs:441
+#: shared/vox-core/src/failure.rs:459
 msgid "Talk lets a message be edited for a day only"
 msgstr ""
 
-#: shared/vox-core/src/failure.rs:442
+#: shared/vox-core/src/failure.rs:460
 msgid "the message is too old to delete"
 msgstr ""
 
-#: shared/vox-core/src/failure.rs:443
+#: shared/vox-core/src/failure.rs:461
 msgid "this message cannot have reactions"
 msgstr ""
 
-#: shared/vox-core/src/failure.rs:445
-#: shared/vox-core/src/failure.rs:478
+#: shared/vox-core/src/failure.rs:463
+#: shared/vox-core/src/failure.rs:496
 msgid "the file is too large for the server"
 msgstr ""
 
-#: shared/vox-core/src/failure.rs:446
-#: shared/vox-core/src/failure.rs:479
+#: shared/vox-core/src/failure.rs:464
+#: shared/vox-core/src/failure.rs:497
 msgid "your storage on the server is full"
 msgstr ""
 
-#: shared/vox-core/src/failure.rs:447
-#: shared/vox-core/src/failure.rs:476
+#: shared/vox-core/src/failure.rs:465
+#: shared/vox-core/src/failure.rs:494
 msgid "the account needs to sign in again"
 msgstr ""
 
-#: shared/vox-core/src/failure.rs:457
+#: shared/vox-core/src/failure.rs:475
 msgid "the server cannot be reached"
 msgstr ""
 
-#: shared/vox-core/src/failure.rs:458
+#: shared/vox-core/src/failure.rs:476
 msgid "the server did not answer in time"
 msgstr ""
 
-#: shared/vox-core/src/failure.rs:459
+#: shared/vox-core/src/failure.rs:477
 msgid "the server's certificate is not trusted"
 msgstr ""
 
-#: shared/vox-core/src/failure.rs:460
+#: shared/vox-core/src/failure.rs:478
 msgid "you are not allowed to do that here"
 msgstr ""
 
-#: shared/vox-core/src/failure.rs:461
+#: shared/vox-core/src/failure.rs:479
 msgid "it is no longer on the server"
 msgstr ""
 
-#: shared/vox-core/src/failure.rs:462
+#: shared/vox-core/src/failure.rs:480
 msgid "it changed on the server meanwhile"
 msgstr ""
 
-#: shared/vox-core/src/failure.rs:463
+#: shared/vox-core/src/failure.rs:481
 msgid "it is locked on the server"
 msgstr ""
 
-#: shared/vox-core/src/failure.rs:464
+#: shared/vox-core/src/failure.rs:482
 msgid "the server has had too many requests"
 msgstr ""
 
-#: shared/vox-core/src/failure.rs:465
+#: shared/vox-core/src/failure.rs:483
 msgid "the server is in maintenance"
 msgstr ""
 
-#: shared/vox-core/src/failure.rs:466
+#: shared/vox-core/src/failure.rs:484
 msgid "the server had a problem"
 msgstr ""
 
-#: shared/vox-core/src/failure.rs:467
+#: shared/vox-core/src/failure.rs:485
 msgid "the server's answer could not be read"
 msgstr ""
 
-#: shared/vox-core/src/failure.rs:468
+#: shared/vox-core/src/failure.rs:486
 msgid "the file is not on this computer any more"
 msgstr ""
 
-#: shared/vox-core/src/failure.rs:469
+#: shared/vox-core/src/failure.rs:487
 msgid "this computer does not allow it"
 msgstr ""
 
-#: shared/vox-core/src/failure.rs:470
+#: shared/vox-core/src/failure.rs:488
 msgid "the disk is full"
 msgstr ""
 
-#: shared/vox-core/src/failure.rs:471
+#: shared/vox-core/src/failure.rs:489
 msgid "it could not be read or written on this computer"
 msgstr ""
 
-#: shared/vox-core/src/failure.rs:472
+#: shared/vox-core/src/failure.rs:490
 msgid "that is not a server address"
 msgstr ""
 
-#: shared/vox-core/src/failure.rs:473
+#: shared/vox-core/src/failure.rs:491
 msgid "no app on this computer opens it"
 msgstr ""
 
-#: shared/vox-core/src/failure.rs:474
+#: shared/vox-core/src/failure.rs:492
 msgid "the server did not accept it"
 msgstr ""
 
-#: shared/vox-core/src/failure.rs:490
+#: shared/vox-core/src/failure.rs:508
 msgid "it is not issued by an authority this system trusts"
 msgstr ""
 
-#: shared/vox-core/src/failure.rs:491
+#: shared/vox-core/src/failure.rs:509
 msgid "it has expired"
 msgstr ""
 
-#: shared/vox-core/src/failure.rs:492
+#: shared/vox-core/src/failure.rs:510
 msgid "it is not valid yet"
 msgstr ""
 
 #. {host} is the server's name (cloud.example.org).
-#: shared/vox-core/src/failure.rs:494
+#: shared/vox-core/src/failure.rs:512
 msgid "it is not made for {host}"
 msgstr ""
 
-#: shared/vox-core/src/failure.rs:495
+#: shared/vox-core/src/failure.rs:513
 msgid "it was revoked"
 msgstr ""
 
-#: shared/vox-core/src/failure.rs:496
+#: shared/vox-core/src/failure.rs:514
 msgid "its signature is wrong"
 msgstr ""
 
-#: shared/vox-core/src/failure.rs:497
+#: shared/vox-core/src/failure.rs:515
 msgid "it is an authority's certificate, used as the server's own"
 msgstr ""
 
-#: shared/vox-core/src/failure.rs:498
+#: shared/vox-core/src/failure.rs:516
 msgid "the system cannot check it"
 msgstr ""
 
 #. what to do after a file could not be saved where the person chose.
-#: shared/vox-core/src/failure.rs:507
+#: shared/vox-core/src/failure.rs:525
 msgid "Choose another folder."
 msgstr ""
 
-#: shared/vox-core/src/failure.rs:516
+#: shared/vox-core/src/failure.rs:534
 msgid "Try again when the connection is back."
 msgstr ""
 
-#: shared/vox-core/src/failure.rs:517
+#: shared/vox-core/src/failure.rs:535
 msgid "Try again in a moment."
 msgstr ""
 
-#: shared/vox-core/src/failure.rs:518
+#: shared/vox-core/src/failure.rs:536
 msgid "Try again in a minute."
 msgstr ""
 
-#: shared/vox-core/src/failure.rs:519
+#: shared/vox-core/src/failure.rs:537
 msgid "Try again later."
 msgstr ""
 
