@@ -687,6 +687,7 @@ final class TimelineTableView: NSTableView {
     }
 
     override func keyDown(with event: NSEvent) {
+        if MainActor.assumeIsolated({ typeIntoComposer(event) }) { return }
         if event.charactersIgnoringModifiers == " " {
             if let panel = QLPreviewPanel.sharedPreviewPanelExists() ? QLPreviewPanel.shared() : nil, panel.isVisible {
                 panel.orderOut(nil)
@@ -696,6 +697,33 @@ final class TimelineTableView: NSTableView {
             return
         }
         super.keyDown(with: event)
+    }
+
+    /// Escape in the messages goes back to the composer (docs/palette.md, "Keyboard areas").
+    override func cancelOperation(_ sender: Any?) {
+        MainActor.assumeIsolated {
+            guard let composer = controller?.model.composer, let field = composer.textView, field.window != nil else { return }
+            composer.focus()
+        }
+    }
+
+    /// A character typed while the messages have the focus goes to the composer, which takes the focus with it, as in
+    /// Slack and Telegram: letters, digits and punctuation, with Shift or Option for the character, never with ⌘ or ⌃.
+    /// The arrows, Page Up and Down, Home and End, Return, Space, Tab and Escape stay the timeline's. Only where the
+    /// composer can write: a read-only conversation has no field.
+    @MainActor
+    private func typeIntoComposer(_ event: NSEvent) -> Bool {
+        guard event.modifierFlags.intersection([.command, .control, .function]).isEmpty,
+              let characters = event.characters, let first = characters.unicodeScalars.first,
+              !CharacterSet.controlCharacters.contains(first), !CharacterSet.whitespacesAndNewlines.contains(first),
+              first.value < 0xF700 || first.value > 0xF8FF,
+              let composer = controller?.model.composer, let field = composer.textView, field.window === window, field.isEditable
+        else { return false }
+        composer.focus()
+        guard window?.firstResponder === field else { return false }
+        // The key again, to the field: its input method takes it as typed there (dead keys, accents).
+        NSApp.postEvent(event, atStart: true)
+        return true
     }
 
     override func scrollWheel(with event: NSEvent) {

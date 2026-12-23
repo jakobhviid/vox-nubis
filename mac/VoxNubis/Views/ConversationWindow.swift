@@ -12,9 +12,16 @@ struct ConversationWindow: View {
     let model: AppModel
     @Environment(\.openWindow) private var openWindow
     @Environment(\.dismissWindow) private var dismissWindow
-    @State private var goingTo = false
+    @Environment(\.openSettings) private var openSettings
     @State private var leaving: ConversationRow?
     @State private var window: NSWindow?
+    @State private var goTo: GoToModel
+
+    init(token: String, model: AppModel) {
+        self.token = token
+        self.model = model
+        _goTo = State(initialValue: GoToModel(account: model.account))
+    }
 
     var body: some View {
         let list = model.account.list
@@ -33,18 +40,41 @@ struct ConversationWindow: View {
             // Left, gone, or signed out: its window closes.
             if gone { dismissWindow() }
         }
-        .sheet(isPresented: $goingTo) {
-            GoToConversation(list: list, open: { chosen in
-                goingTo = false
-                openWindow(id: "main")
-                list.selectionChanged(to: chosen, byKeyboard: false) { openWindow(value: $0) }
-            }, cancel: { goingTo = false })
+        // Go To, as in the main window; a place picked here opens in the main window, so this one keeps its own.
+        .overlay {
+            if goTo.showing { GoToCard(model: goTo) }
         }
+        .animation(.easeOut(duration: 0.15), value: goTo.showing)
+        .background { MessageFieldKey { commands(row).run("go-to-message-field") } }
         .modifier(LeaveQuestion(leaving: $leaving, list: list))
-        .focusedSceneValue(\.conversationActions, ConversationActions(
-            row: row, list: list, canArchive: list.sections.canArchive,
-            goTo: { goingTo = true },
+        .focusedSceneValue(\.windowCommands, commands(row))
+    }
+
+    private func commands(_ row: ConversationRow?) -> WindowCommands {
+        let list = model.account.list
+        return WindowCommands(
+            row: row, list: list, account: model.account, canArchive: list.sections.canArchive, ownToken: token,
+            openWindow: { openWindow(value: $0) }, openMain: { openWindow(id: "main") },
+            openSettings: { openSettings() },
             leave: { leaving = $0 },
-            search: { openWindow(id: "main") }))
+            focus: { area in
+                switch area {
+                case .messages:
+                    if let table = TimelineModel.find(token)?.table?.table { table.window?.makeFirstResponder(table) }
+                case .composer:
+                    TimelineModel.find(token)?.composer.focus()
+                case .sidebar, .details:
+                    break
+                }
+            },
+            goTo: { mode in
+                goTo.commands = commands(row)
+                if mode == .main { goTo.toggle() } else { goTo.openMessages(term: GoToModel.selectedText()) }
+            },
+            // No sidebar here: ⌥⌘F opens message mode (the maintainer's decision 6).
+            search: {
+                goTo.commands = commands(row)
+                goTo.openMessages(term: nil)
+            })
     }
 }

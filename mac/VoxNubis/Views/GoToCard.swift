@@ -1,0 +1,288 @@
+import AppKit
+import SwiftUI
+import VoxCore
+
+/// Go To's card (docs/palette.md, "Mac"; ⌘K, ⇧⌘K): a glass card over the top centre of the window, as Spotlight's on
+/// macOS 27 (a field at its top, the results under it in the same glass, the chosen row on a quiet rounded fill),
+/// not a sheet and not a panel. The focus stays in the field; the arrows, Page Up and Page Down move the chosen row;
+/// Return does its one thing; → at the end of the text or Tab shows its actions; Escape goes back, then closes.
+/// VoiceOver hears the chosen row as one line, and the card is modal for it while it shows.
+struct GoToCard: View {
+    @Bindable var model: GoToModel
+    @FocusState private var fieldFocused: Bool
+    @State private var selection: TextSelection?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    /// About nine rows show without scrolling.
+    private let listHeight: CGFloat = 396
+
+    var body: some View {
+        ZStack(alignment: .top) {
+            // A click outside closes it, as Spotlight does.
+            Color.clear
+                .contentShape(Rectangle())
+                .onTapGesture { model.close() }
+                .accessibilityHidden(true)
+            card
+                .padding(.top, 52)
+                .padding(.horizontal, 24)
+                .transition(reduceMotion ? .identity : .opacity.combined(with: .scale(scale: 0.98, anchor: .top)))
+        }
+    }
+
+    private var card: some View {
+        VStack(spacing: 0) {
+            field
+            if !model.rows.isEmpty {
+                Divider().padding(.horizontal, 14)
+                rowList
+            }
+        }
+        .frame(maxWidth: 600)
+        .glassEffect(.regular, in: .rect(cornerRadius: 22))
+        .shadow(color: .black.opacity(0.18), radius: 24, y: 10)
+        .accessibilityElement(children: .contain)
+        .accessibilityAddTraits(.isModal)
+        .accessibilityLabel("Go To")
+        .onChange(of: model.selected) { _, _ in
+            if let row = model.selectedRow { AccessibilityNotification.Announcement(row.spoken).post() }
+        }
+        .onChange(of: model.announcement.serial) { _, _ in
+            var said = AttributedString(model.announcement.text)
+            said.accessibilitySpeechAnnouncementPriority = .low
+            AccessibilityNotification.Announcement(said).post()
+        }
+    }
+
+    private var field: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "magnifyingglass")
+                .font(.title3).foregroundStyle(.secondary)
+                .accessibilityHidden(true)
+            if model.mode == .messages {
+                Chip(text: "Messages")
+                if let chip = model.chip { Chip(text: chip) }
+            }
+            TextField(palettePlaceholder(messages: model.mode == .messages), text: $model.text, selection: $selection,
+                      prompt: Text(palettePlaceholder(messages: model.mode == .messages)))
+                .textFieldStyle(.plain)
+                .font(.title2)
+                .focused($fieldFocused)
+                .onSubmit { model.activate() }
+                .onKeyPress(keys: [.upArrow, .downArrow, .pageUp, .pageDown, .tab, .rightArrow, .leftArrow, .delete, .return, .escape],
+                            phases: [.down, .repeat]) { press in key(press) }
+                .accessibilityLabel(palettePlaceholder(messages: model.mode == .messages))
+        }
+        .padding(.horizontal, 16)
+        .frame(height: 52)
+        .onAppear { fieldFocused = true }
+        .onChange(of: model.focusSerial) { _, _ in fieldFocused = true }
+    }
+
+    /// The caret at the end of the text with nothing selected: → shows the actions only then.
+    private var caretAtEnd: Bool {
+        guard let selection else { return true }
+        switch selection.indices {
+        case .selection(let range): return range.isEmpty && range.lowerBound == model.text.endIndex
+        default: return false
+        }
+    }
+
+    private func key(_ press: KeyPress) -> KeyPress.Result {
+        switch press.key {
+        case .upArrow: model.move(by: -1)
+        case .downArrow: model.move(by: 1)
+        case .pageUp: model.move(by: -8)
+        case .pageDown: model.move(by: 8)
+        case .tab:
+            if press.modifiers.contains(.shift) { return model.leaveAside() ? .handled : .ignored }
+            _ = model.showActions()
+        case .rightArrow:
+            guard caretAtEnd, model.showActions() else { return .ignored }
+        case .leftArrow:
+            guard model.aside != nil, model.leaveAside() else { return .ignored }
+        case .delete:
+            if press.modifiers.contains(.command) { model.forgetSelected(); return .handled }
+            return (caretAtStart && model.backspaceAtStart()) ? .handled : .ignored
+        case .return:
+            guard press.modifiers.contains(.command) else { return .ignored }
+            model.activate(inNewWindow: true)
+        case .escape:
+            if !model.leaveAside() { model.close() }
+        default:
+            return .ignored
+        }
+        return .handled
+    }
+
+    private var caretAtStart: Bool {
+        guard let selection else { return model.text.isEmpty }
+        switch selection.indices {
+        case .selection(let range): return range.isEmpty && range.lowerBound == model.text.startIndex
+        default: return false
+        }
+    }
+
+    private var rowList: some View {
+        ScrollViewReader { scroll in
+            ScrollView {
+                LazyVStack(spacing: 2) {
+                    ForEach(Array(model.rows.enumerated()), id: \.offset) { index, row in
+                        GoToRowView(row: row, chosen: index == model.selected)
+                            .id(index)
+                            .contentShape(Rectangle())
+                            .onTapGesture {
+                                guard row.selectable else { return }
+                                model.selected = index
+                                model.activate()
+                            }
+                            // VoiceOver's default action chooses the row; a place's or a person's actions (→ and Tab)
+                            // are a custom action.
+                            .accessibilityAction {
+                                guard row.selectable else { return }
+                                model.selected = index
+                                model.activate()
+                            }
+                            .accessibilityAction(named: "Show Actions") {
+                                guard row.kind == .conversation || row.kind == .person else { return }
+                                model.selected = index
+                                _ = model.showActions()
+                            }
+                    }
+                }
+                .padding(8)
+            }
+            .frame(maxHeight: listHeight)
+            .fixedSize(horizontal: false, vertical: true)
+            .scrollIndicators(.automatic)
+            .onChange(of: model.selected) { _, index in
+                if let index { scroll.scrollTo(index) }
+            }
+        }
+    }
+}
+
+/// The small capsule before the field: "Messages", and a filter ("In: Design review").
+private struct Chip: View {
+    let text: String
+
+    var body: some View {
+        Text(text)
+            .font(.callout.weight(.medium))
+            .padding(.horizontal, 8).padding(.vertical, 3)
+            .background(Capsule().fill(.quaternary))
+            .accessibilityHidden(true)
+    }
+}
+
+/// A row: a picture or a symbol for its kind, the title with the letters that matched in bold, the second line dim,
+/// then the kind in a word and the key, always, as the menus draw keys.
+struct GoToRowView: View {
+    let row: PaletteRow
+    let chosen: Bool
+
+    var body: some View {
+        HStack(spacing: 10) {
+            icon.frame(width: 28, height: 28)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(title).lineLimit(1)
+                    .foregroundStyle(row.selectable || row.kind == .heading ? .primary : .secondary)
+                if let line = secondLine {
+                    Text(line).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                }
+                if let excerpt = row.excerpt {
+                    Text(Self.marked(excerpt, row.excerptMarks)).font(.callout).foregroundStyle(.secondary).lineLimit(2)
+                }
+            }
+            Spacer(minLength: 8)
+            if let conversation = row.conversation, row.kind == .conversation {
+                if conversation.archived {
+                    Image(systemName: "archivebox").font(.caption).foregroundStyle(.secondary)
+                        .help("Archived")
+                }
+                if conversation.unread > 0 { Badge(count: conversation.unread, accent: conversation.badgeAccent) }
+            }
+            if !row.kindLabel.isEmpty {
+                Text(row.kindLabel).font(.caption).foregroundStyle(.secondary)
+            }
+            if let key = row.shortcut {
+                Text(key).font(.callout.monospacedDigit()).foregroundStyle(.secondary)
+                    .frame(minWidth: 34, alignment: .trailing)
+            }
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, row.kind == .message ? 6 : 4)
+        .frame(minHeight: 40)
+        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(chosen ? Color.primary.opacity(0.1) : .clear))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(row.spoken)
+        .accessibilityAddTraits(chosen ? [.isSelected, .isButton] : (row.selectable ? .isButton : []))
+    }
+
+    private var title: AttributedString {
+        var text = Self.marked(row.title, row.marks)
+        if row.kind == .heading { text.font = .body.bold() }
+        return text
+    }
+
+    private var secondLine: String? {
+        if row.kind == .message {
+            let parts = [row.detail, ConversationRowView.time(row.timestamp), row.thread].compactMap { $0 }.filter { !$0.isEmpty }
+            return parts.isEmpty ? nil : parts.joined(separator: " · ")
+        }
+        return row.detail
+    }
+
+    /// `text` with the UTF-16 ranges in bold.
+    static func marked(_ text: String, _ marks: [MarkRange]) -> AttributedString {
+        let source = NSMutableAttributedString(string: text)
+        let length = (text as NSString).length
+        for mark in marks where Int(mark.start) + Int(mark.length) <= length {
+            source.addAttribute(.inlinePresentationIntent, value: InlinePresentationIntent.stronglyEmphasized.rawValue,
+                                range: NSRange(location: Int(mark.start), length: Int(mark.length)))
+        }
+        return (try? AttributedString(source, including: \.foundation)) ?? AttributedString(text)
+    }
+
+    @ViewBuilder private var icon: some View {
+        switch row.kind {
+        case .conversation, .heading, .message:
+            if let conversation = row.conversation {
+                ConversationPicture(row: conversation, size: 26)
+            } else if row.kind == .heading && row.id.isEmpty {
+                // Conversations with someone: a heading over several.
+                symbol("person.2")
+            } else {
+                PictureCircle(drawn: nil, fallback: .initials(row.title), size: 26)
+            }
+        case .person:
+            PictureCircle(drawn: nil, fallback: .initials(row.title), size: 26)
+        case .command:
+            symbol(row.destructive ? "exclamationmark.triangle" : "command")
+        case .setting:
+            symbol("gearshape")
+        case .searchMessages, .note:
+            symbol("text.magnifyingglass")
+        case .searching:
+            ProgressView().controlSize(.small)
+        case .action:
+            symbol(Self.symbol(row.action))
+        }
+    }
+
+    private func symbol(_ name: String) -> some View {
+        Image(systemName: name).font(.body).foregroundStyle(.secondary)
+    }
+
+    private static func symbol(_ action: PaletteAction?) -> String {
+        switch action {
+        case .open, .chat: "bubble.left"
+        case .call: "phone"
+        case .videoCall: "video"
+        case .details: "info.circle"
+        case .searchHere, .messagesFrom: "text.magnifyingglass"
+        case .conversationsWith: "person.2"
+        case nil: "circle"
+        }
+    }
+}

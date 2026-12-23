@@ -44,11 +44,19 @@ final class ConversationList {
     private(set) var messageHits: [MessageHit]?
     private(set) var searchingMessages = false
 
-    /// The main window's selection: a conversation's token, or a message found (`MessageHitTag`).
+    /// While searching, Go To's rows for the field's text (docs/palette.md, decision 7): the card's own for the same
+    /// text, ranked by the core, with the server's people put above "Search messages for" once typing rests.
+    private(set) var found: [PaletteRow] = []
+
+    /// The main window's selection: a conversation's token, a message found (`MessageHitTag`), or one of Go To's
+    /// other rows (`FoundTag`).
     var selection: String?
 
     /// The conversation open in the main window.
     private(set) var openToken: String?
+
+    /// Someone being written to for the first time, in place of the open conversation (`write(to:)`).
+    private(set) var writingTo: PersonDraft?
 
     /// Conversations open in windows of their own: a click in the sidebar brings their window forward instead.
     private(set) var windowTokens: Set<String> = []
@@ -60,6 +68,13 @@ final class ConversationList {
     let passing = Passing()
 
     private let account: Account
+    /// Go To's engine for the field, a palette of its own beside the card's (they share what is learned).
+    @ObservationIgnored private var engine: Palette?
+    @ObservationIgnored private var foundGeneration: UInt64 = 0
+    /// The server's people for `serverPeopleText`, kept while the list is read again under the same text.
+    @ObservationIgnored private var serverPeople: [PaletteRow] = []
+    @ObservationIgnored private var serverPeopleText = ""
+    @ObservationIgnored private var asksServer = false
     private var accountKey = ""
     private var pointerInList = false
     private var pointerMoved = Date.distantPast
@@ -94,6 +109,9 @@ final class ConversationList {
         openToken = nil
         selection = nil
         messageHits = nil
+        found = []
+        engine = nil
+        serverPeople = []
         account.setOpen(token: nil)
     }
 
@@ -115,6 +133,7 @@ final class ConversationList {
         if let open = openToken, removed.contains(open) {
             close()
         }
+        refreshFound()
     }
 
     private func held(_ shown: [ConversationRow], _ wanted: [ConversationRow]) -> [ConversationRow] {
@@ -219,12 +238,14 @@ final class ConversationList {
         }
     }
 
-    /// Opens a conversation in the main window (a click, Go to Conversation, a message found).
+    /// Opens a conversation in the main window (a click, Go To, a message found).
     func open(_ token: String) {
         passing.opened()
+        writingTo = nil
         if openToken != token {
             openToken = token
             account.setOpen(token: token)
+            account.paletteUsed(token: token)
             Log.app.info("list: opened a conversation in the main window")
         }
         if selection != token, MessageHitTag(selection ?? "")?.token != token {
@@ -242,6 +263,7 @@ final class ConversationList {
     /// A window of its own opened or closed for a conversation. Opened, it is closed in the main window.
     func windowOpened(_ token: String) {
         windowTokens.insert(token)
+        account.paletteUsed(token: token)
         if openToken == token { close() }
     }
 
@@ -325,6 +347,105 @@ final class ConversationList {
         }
     }
 
+    /// Someone Go To found with no one-to-one: the main window shows an empty composer for them, and nothing is made
+    /// on the server until the first message (docs/palette.md, the maintainer's first decision).
+    func write(to person: PersonDraft) {
+        writingTo = person
+        selection = nil
+    }
+
+    /// The first message to `person`: the one-to-one is made (or found, as Talk answers the one there is), opened, and
+    /// the message sent in it once its timeline is there. False where the conversation could not be made.
+    func start(with person: PersonDraft, text: String) async -> Bool {
+        guard let token = await oneToOne(withUser: person.user, name: person.name) else { return false }
+        open(token)
+        for _ in 0..<150 {
+            if let timeline = TimelineModel.find(token), let conversation = timeline.conversation, timeline.loaded {
+                _ = conversation.submit(parts: [.text(text: text)], files: [])
+                timeline.table?.scrollToBottom()
+                Log.app.info("list: started a one-to-one with its first message")
+                return true
+            }
+            try? await Task.sleep(for: .milliseconds(100))
+        }
+        // The timeline never came: the text waits in its composer, so nothing typed is lost.
+        TimelineModel.find(token)?.composer.setText([.text(text: text)])
+        return true
+    }
+
+    /// The one-to-one with a user, started if there is none yet.
+    func oneToOne(withUser user: String, name: String) async -> String? {
+        do {
+            return try await account.oneToOne(userId: user)
+        } catch {
+            failure = "Starting a conversation with \(name) failed. \(error.briefly)"
+            return nil
+        }
+    }
+
+    // MARK: The field on Go To's engine
+
+    /// Ranks the field's text with Go To's engine, as the card does: places, people and commands, then "Search
+    /// messages for". The list read again (an update, an action) ranks again under the same text.
+    private func refreshFound() {
+        let text = filter.trimmingCharacters(in: .whitespaces)
+        guard !text.isEmpty, !accountKey.isEmpty else {
+            found = []
+            asksServer = false
+            return
+        }
+        let engine = self.engine ?? account.palette()
+        self.engine = engine
+        engine.open(context: PaletteContext(open: openToken, window: .main, commands: MenuCommand.runs))
+        let results = engine.query(text: filter)
+        foundGeneration = results.generation
+        asksServer = results.askServer
+        var rows = results.rows
+        if serverPeopleText == filter, !serverPeople.isEmpty {
+            let shown = Set(rows.map(\.id))
+            let at = rows.firstIndex { $0.kind == .searchMessages } ?? rows.count
+            rows.insert(contentsOf: serverPeople.filter { !shown.contains($0.id) }, at: at)
+        }
+        found = rows
+    }
+
+    /// The server's people for the field's text, once typing rests: those not shown yet, above "Search messages for".
+    func searchPeople() async {
+        guard let engine, asksServer, serverPeopleText != filter else { return }
+        let (text, generation, cancel) = (filter, foundGeneration, Cancel())
+        let people = (try? await withTaskCancellationHandler {
+            try await engine.serverPeople(text: text, generation: generation, cancel: cancel)
+        } onCancel: {
+            cancel.cancel()
+        }) ?? []
+        guard !Task.isCancelled, text == filter else { return }
+        serverPeopleText = text
+        serverPeople = people
+        if !people.isEmpty { refreshFound() }
+    }
+
+    /// Message mode's filter from the field's tokens: In: first, else From: (message mode takes one).
+    var messageFilter: MessageFilter {
+        for token in tokens { if case .in(let token, let name) = token { return .in(token: token, name: name) } }
+        for token in tokens { if case .from(let user, let name) = token { return .from(user: user, name: name) } }
+        return .everywhere
+    }
+
+    /// A row of the field's chosen: what was typed is learned for it, as in the card.
+    func pickedFound(_ row: PaletteRow) {
+        engine?.picked(id: row.id, text: filter)
+    }
+
+    /// The found conversation `token`'s row, for learning when the sidebar opens it.
+    func foundConversation(_ token: String) -> PaletteRow? {
+        found.first { $0.kind == .conversation && $0.conversation?.token == token }
+    }
+
+    func foundRow(_ tag: String) -> PaletteRow? {
+        guard let id = FoundTag.id(tag) else { return nil }
+        return found.first { $0.id == id || $0.kind == .searchMessages && id == FoundTag.searchMessages }
+    }
+
     // MARK: Searching messages
 
     /// Searches the server's messages for the field's text and tokens, once typing rests.
@@ -384,6 +505,25 @@ enum SearchToken: Identifiable, Hashable {
 
     var userId: String? { if case .from(let userId, _) = self { userId } else { nil } }
     var conversationToken: String? { if case .in(let token, _) = self { token } else { nil } }
+}
+
+/// Someone to write to who has no one-to-one yet.
+struct PersonDraft: Equatable {
+    let user: String
+    let name: String
+}
+
+/// One of Go To's rows in the sidebar's selection (a person, a command, "Search messages for"): `found:<row id>`.
+enum FoundTag {
+    static let searchMessages = "search-messages"
+
+    static func tag(_ row: PaletteRow) -> String {
+        "found:" + (row.kind == .searchMessages ? searchMessages : row.id)
+    }
+
+    static func id(_ tag: String) -> String? {
+        tag.hasPrefix("found:") ? String(tag.dropFirst("found:".count)) : nil
+    }
 }
 
 /// A found message's tag in the list's selection: `message:<token>:<id>`.

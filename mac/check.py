@@ -22,10 +22,11 @@ cases = {
     'launch-arguments': [app('LaunchArguments'), 'Tests/LaunchArgumentChecks.swift'],
     'timeline': [app('BubbleColors'), app('MessageText'), 'Tests/TimelineChecks.swift'],
     'composer': [app('BubbleColors'), app('ComposerText'), app('OutgoingFiles'), 'Tests/ComposerChecks.swift'],
+    'palette': [app('MenuCommands'), 'Tests/PaletteChecks.swift'],
 }
 
 # The checks that link the shared core.
-with_core = {'bridge', 'account', 'list', 'timeline', 'composer'}
+with_core = {'bridge', 'account', 'list', 'timeline', 'composer', 'palette'}
 bridge = repo / 'build'
 core = out / 'core'
 # VoxCore loaded whole: an object file only a conformance needs (BridgeError's LocalizedError) is otherwise left out.

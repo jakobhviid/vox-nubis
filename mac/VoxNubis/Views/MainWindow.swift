@@ -10,14 +10,26 @@ struct MainWindow: View {
     let account: AccountModel
     @Bindable var list: ConversationList
     @Environment(\.openWindow) private var openWindow
+    @Environment(\.openSettings) private var openSettings
     @State private var columns = NavigationSplitViewVisibility.automatic
-    @State private var goingTo = false
     @State private var leaving: ConversationRow?
+    @State private var goTo: GoToModel
     @FocusState private var searchFocused: Bool
+    @FocusState private var sidebarFocused: Bool
+
+    init(account: AccountModel, list: ConversationList) {
+        self.account = account
+        self.list = list
+        _goTo = State(initialValue: GoToModel(account: account))
+    }
 
     var body: some View {
         NavigationSplitView(columnVisibility: $columns) {
-            Sidebar(list: list, account: account, leave: { leaving = $0 })
+            Sidebar(list: list, account: account, leave: { leaving = $0 }, focused: $sidebarFocused) { row in
+                goTo.commands = commands
+                goTo.run(row, typed: list.filter, filter: list.messageFilter)
+            }
+                .focusSection()
                 .navigationSplitViewColumnWidth(min: 220, ideal: 290, max: 400)
                 .toolbar {
                     ToolbarItem(placement: .primaryAction) {
@@ -28,7 +40,14 @@ struct MainWindow: View {
                     }
                 }
         } detail: {
-            ConversationDetail(row: list.openRow, inOwnWindow: false, account: account.account)
+            Group {
+                if let person = list.writingTo {
+                    PersonComposer(person: person, list: list)
+                } else {
+                    ConversationDetail(row: list.openRow, inOwnWindow: false, account: account.account)
+                }
+            }
+            .focusSection()
         }
         .searchable(text: $list.filter, tokens: $list.tokens, placement: .sidebar, prompt: Text("Search")) { token in
             Text(token.title)
@@ -50,6 +69,8 @@ struct MainWindow: View {
             let found = await list.tokenSuggestions(list.filter)
             guard !Task.isCancelled else { return }
             list.suggestions = found.filter { !list.tokens.contains($0) }
+            await list.searchPeople()
+            guard !Task.isCancelled else { return }
             try? await Task.sleep(for: .milliseconds(150))
             guard !Task.isCancelled else { return }
             await list.searchMessages()
@@ -71,18 +92,74 @@ struct MainWindow: View {
             }
         })
         .onAppear { KeyboardNavigation.start() }
-        .sheet(isPresented: $goingTo) {
-            GoToConversation(list: list, open: { token in
-                goingTo = false
-                list.selectionChanged(to: token, byKeyboard: false) { openWindow(value: $0) }
-            }, cancel: { goingTo = false })
+        // Go To, the glass card over the window (⌘K, ⇧⌘K), in place of a sheet.
+        .overlay {
+            if goTo.showing { GoToCard(model: goTo) }
         }
+        .animation(.easeOut(duration: 0.15), value: goTo.showing)
+        .background { MessageFieldKey { commands.run("go-to-message-field") } }
         .modifier(LeaveQuestion(leaving: $leaving, list: list))
-        .focusedSceneValue(\.conversationActions, ConversationActions(
-            row: list.openRow, list: list, canArchive: list.sections.canArchive,
-            goTo: { goingTo = true },
+        .sheet(isPresented: Binding(get: { account.editingStatusMessage }, set: { account.editingStatusMessage = $0 })) {
+            StatusMessageSheet(message: account.statusMessage ?? "") { message in
+                account.editingStatusMessage = false
+                if let message { account.setStatusMessage(message) }
+            }
+        }
+        .focusedSceneValue(\.windowCommands, commands)
+    }
+
+    /// The sidebar shows: not hidden by the window's width or by the person.
+    private var sidebarShows: Bool { columns != .detailOnly }
+
+    private var commands: WindowCommands {
+        WindowCommands(
+            row: list.openRow, list: list, account: account, canArchive: list.sections.canArchive, ownToken: nil,
+            openWindow: { openWindow(value: $0) }, openMain: {}, openSettings: { openSettings() },
             leave: { leaving = $0 },
-            search: { columns = .automatic; searchFocused = true }))
+            focus: { area in focus(area) },
+            goTo: { mode in
+                goTo.commands = self.commands
+                if mode == .main { goTo.toggle() } else { goTo.openMessages(term: GoToModel.selectedText()) }
+            },
+            search: {
+                if sidebarShows {
+                    goTo.close()
+                    searchFocused = true
+                } else {
+                    goTo.commands = self.commands
+                    goTo.openMessages(term: nil)
+                }
+            })
+    }
+
+    /// ⌃1 to ⌃3, ⌘L and Go To's Go to commands.
+    private func focus(_ area: WindowArea) {
+        switch area {
+        case .sidebar:
+            if !sidebarShows { columns = .automatic }
+            DispatchQueue.main.async { sidebarFocused = true }
+        case .messages:
+            if let table = list.openToken.flatMap(TimelineModel.find)?.table?.table {
+                table.window?.makeFirstResponder(table)
+            }
+        case .composer:
+            list.openToken.flatMap(TimelineModel.find)?.composer.focus()
+        case .details:
+            break
+        }
+    }
+}
+
+/// ⌘L to the message field, as Linux's Ctrl+L: a key of the window's own beside the menu's ⌃3, which shows in View.
+struct MessageFieldKey: View {
+    let action: () -> Void
+
+    var body: some View {
+        Button("Go to Message Field", action: action)
+            .keyboardShortcut("l", modifiers: .command)
+            .frame(width: 0, height: 0)
+            .opacity(0)
+            .accessibilityHidden(true)
     }
 }
 

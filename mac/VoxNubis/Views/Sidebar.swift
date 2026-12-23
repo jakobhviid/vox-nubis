@@ -3,14 +3,20 @@ import SwiftUI
 import VoxCore
 
 /// The sidebar (docs/mac-design.md, "The sidebar"): a source list with Favorites, Conversations and Archived (folded
-/// by default, its header carrying the badge of what needs the person), each a disclosure; while searching, the
-/// names that match and, once typing rests, a Messages section with the server's matches. The connection's banner
-/// and a notice sit at its top, under the search field, as the list's first rows, and the account at its foot.
+/// by default, its header carrying the badge of what needs the person), each a disclosure; while searching, Go To's
+/// rows for the text (docs/palette.md, decision 7: the card's engine, its results in the sidebar's own sections:
+/// Conversations, People, Commands) and, once typing rests, a Messages section with the server's matches, ending in
+/// "Search messages for", which opens Go To's message mode. The connection's banner and a notice sit at its top, under
+/// the search field, as the list's first rows, and the account at its foot.
 struct Sidebar: View {
     @Bindable var list: ConversationList
     let account: AccountModel
     /// Asks before leaving a conversation (the window's alert).
     let leave: (ConversationRow) -> Void
+    /// ⌃1 and Go To's Go to Sidebar put the focus in the list.
+    var focused: FocusState<Bool>.Binding
+    /// One of Go To's rows chosen while searching (a person, a command, "Search messages for").
+    let activate: (PaletteRow) -> Void
 
     @Environment(\.openWindow) private var openWindow
     @AppStorage("sidebar.favoritesExpanded") private var favoritesExpanded = true
@@ -49,37 +55,44 @@ struct Sidebar: View {
                     }
                 }
             }
-            if !sections.favorites.isEmpty {
-                Section(isExpanded: $favoritesExpanded) {
-                    rows(sections.favorites, searching: searching)
-                } header: {
-                    header("Favorites")
-                }
-            }
-            if !sections.conversations.isEmpty || sections.favorites.isEmpty && !searching {
-                Section(isExpanded: $conversationsExpanded) {
-                    rows(sections.conversations, searching: searching)
-                } header: {
-                    header("Conversations")
-                }
-            }
-            if !sections.archived.isEmpty {
-                Section(isExpanded: $archivedExpanded) {
-                    rows(sections.archived, searching: searching)
-                } header: {
-                    header("Archived", badge: sections.archivedBadge, accent: sections.archivedAttention)
-                }
-            }
             if searching {
+                foundSections
                 messagesSection
+            } else {
+                if !sections.favorites.isEmpty {
+                    Section(isExpanded: $favoritesExpanded) {
+                        rows(sections.favorites, searching: searching)
+                    } header: {
+                        header("Favorites")
+                    }
+                }
+                if !sections.conversations.isEmpty || sections.favorites.isEmpty {
+                    Section(isExpanded: $conversationsExpanded) {
+                        rows(sections.conversations, searching: searching)
+                    } header: {
+                        header("Conversations")
+                    }
+                }
+                if !sections.archived.isEmpty {
+                    Section(isExpanded: $archivedExpanded) {
+                        rows(sections.archived, searching: searching)
+                    } header: {
+                        header("Archived", badge: sections.archivedBadge, accent: sections.archivedAttention)
+                    }
+                }
             }
         }
         .listStyle(.sidebar)
+        .focused(focused)
         .contextMenu(forSelectionType: String.self) { tags in
             if let token = tags.first, let row = list.row(token) {
                 RowMenu(row: row, list: list, canArchive: sections.canArchive, openInWindow: { openWindow(value: $0) }, leave: leave)
             }
         } primaryAction: { tags in
+            if let tag = tags.first, let found = list.foundRow(tag) {
+                choose(found)
+                return
+            }
             // A double click (or Return) opens the conversation in its own window, as Mail opens a message.
             if let token = tags.first.map({ MessageHitTag($0)?.token ?? $0 }) {
                 openWindow(value: token)
@@ -92,6 +105,14 @@ struct Sidebar: View {
             }
         }
         .onChange(of: list.selection) { _, tag in
+            // Go To's other rows: a click chooses one; the keyboard only moves onto it (Return chooses).
+            if let tag, let found = list.foundRow(tag) {
+                if !KeyboardNavigation.justMoved { choose(found) }
+                return
+            }
+            if searching, !KeyboardNavigation.justMoved, let tag, let found = list.foundConversation(tag) {
+                list.pickedFound(found)
+            }
             // A conversation chosen elsewhere (Go to Conversation, a window) shows its row: its folded section opens.
             if let tag, let row = list.row(tag) {
                 if row.archived && !searching { archivedExpanded = true }
@@ -103,8 +124,48 @@ struct Sidebar: View {
             list.selectionChanged(to: tag, byKeyboard: KeyboardNavigation.justMoved) { openWindow(value: $0) }
         }
         .overlay {
-            if searching && sections.favorites.isEmpty && sections.conversations.isEmpty && (list.messageHits?.isEmpty ?? true) && !list.searchingMessages {
+            if searching && nothingFound {
                 ContentUnavailableView.search(text: list.filter)
+            }
+        }
+    }
+
+    /// Searched, and neither Go To's rows nor the server's messages have anything.
+    private var nothingFound: Bool {
+        list.found.allSatisfy { $0.kind == .searchMessages } && list.messageHits?.isEmpty == true && !list.searchingMessages
+    }
+
+    private func choose(_ row: PaletteRow) {
+        list.pickedFound(row)
+        list.selection = list.openToken
+        activate(row)
+    }
+
+    /// Go To's rows for the text, in the sidebar's sections, each in the engine's order: conversations (with their
+    /// menus and swipes, archived ones marked), people with no one-to-one, then commands.
+    @ViewBuilder private var foundSections: some View {
+        let conversations = list.found.compactMap { found in
+            found.kind == .conversation ? found.conversation.map { row in list.allRows.first { $0.token == row.token } ?? row } : nil
+        }
+        let people = list.found.filter { $0.kind == .person }
+        let commands = list.found.filter { $0.kind == .command || $0.kind == .setting }
+        if !conversations.isEmpty {
+            Section("Conversations") {
+                rows(conversations, searching: true)
+            }
+        }
+        if !people.isEmpty {
+            Section("People") {
+                ForEach(people, id: \.id) { row in
+                    GoToRowView(row: row, chosen: false).tag(FoundTag.tag(row))
+                }
+            }
+        }
+        if !commands.isEmpty {
+            Section("Commands") {
+                ForEach(commands, id: \.id) { row in
+                    GoToRowView(row: row, chosen: false).tag(FoundTag.tag(row))
+                }
             }
         }
     }
@@ -152,21 +213,26 @@ struct Sidebar: View {
         }
     }
 
+    /// The server's messages for the text and tokens, then "Search messages for", which goes on in Go To's message
+    /// mode (local matches first, page after page).
     @ViewBuilder private var messagesSection: some View {
-        if let hits = list.messageHits, !hits.isEmpty {
+        if !nothingFound {
             Section("Messages") {
-                ForEach(hits, id: \.messageId) { hit in
-                    MessageHitRow(hit: hit)
-                        .tag(MessageHitTag.tag(hit))
+                if let hits = list.messageHits {
+                    ForEach(hits, id: \.messageId) { hit in
+                        MessageHitRow(hit: hit)
+                            .tag(MessageHitTag.tag(hit))
+                    }
+                } else if list.searchingMessages {
+                    HStack(spacing: 6) {
+                        ProgressView().controlSize(.small)
+                        Text("Searching messages…").foregroundStyle(.secondary)
+                    }
+                    .selectionDisabled()
                 }
-            }
-        } else if list.searchingMessages {
-            Section("Messages") {
-                HStack(spacing: 6) {
-                    ProgressView().controlSize(.small)
-                    Text("Searching messages…").foregroundStyle(.secondary)
+                if let more = list.found.last(where: { $0.kind == .searchMessages }) {
+                    GoToRowView(row: more, chosen: false).tag(FoundTag.tag(more))
                 }
-                .selectionDisabled()
             }
         }
     }

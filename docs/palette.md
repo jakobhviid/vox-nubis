@@ -621,7 +621,7 @@ in particular):
   way in and filters the list; its Messages section is message mode's source. Both use the one engine, so the field
   and the palette give the same conversations for the same text. ⌥⌘F focuses it ("jump to the search field" in the
   HIG's key table).
-- **The window:** a card over the top centre of the key window, about 560 points wide, in the system's glass
+- **The window:** a card over the top centre of the key window, about 600 points wide, in the system's glass
   (`glassEffect(.regular, in: .rect(cornerRadius:))`, macOS 26 and later), with a plain `TextField` at its top and a
   list of rows below, replacing Go to Conversation's sheet. The HIG's materials page puts Liquid Glass on "controls and
   navigation" and the regular variant on components with much text, which a palette is. Not an `NSPanel`: the HIG's
@@ -638,13 +638,23 @@ in particular):
   element ("Design review, conversation, 3 unread, Command K" for a command's key in words), the selected row has the
   selected trait, and changes are told with `AccessibilityNotification.Announcement` at low priority. Actions on a row
   are also its VoiceOver custom actions. The HIG's VoiceOver page asks for grouping rows into one item and announcing
-  changes, and says nothing about focus; **unverified** that VoiceOver follows a selection moved from a text field.
+  changes, and says nothing about focus. Heard on the test VM (VoiceOver's caption panel): the field by its name as
+  the card opens, the selected row as the arrows move it ("Search messages for "des", Shift Command K"), and the list
+  with nothing matched.
+
+**Built on the Mac** (steps 10 to 12; ARCHITECTURE.md, "Go To on the Mac"; `docs/mac-design.md`, "The sidebar"):
+the bridge's `Palette`, the card in each window (⌘K, ⇧⌘K, ⌥⌘F where no sidebar shows), the commands from the table
+with `check.py` holding the menus to it, the sidebar's field on the engine, writing to someone with no one-to-one,
+⌃1 to ⌃3 and ⌘L, typing in the timeline going to the composer and Escape back to it. The card is 600 points at its
+widest, over the timeline's bubbles in both appearances on macOS 27; over the pin bar and the jump button's glass not
+looked at yet. Settings rows wait for the Mac's Settings (M3, step 9), Go to Details (⌃4) for the details (step 8);
+the call's commands and a row's Call, Video Call and Details for their steps (they open the conversation meanwhile).
 
 ### Both
 
 - The same rows, kinds, order and words; only the drawing and the keys' glyphs differ.
 - The palette opens in the window it was asked from; a place picked in a conversation or call window opens in the main
-  window, as Go to Conversation does.
+  window, as the Mac's Go to Conversation did.
 
 ## 7. Keyboard areas
 
@@ -652,11 +662,11 @@ in particular):
 
 | | Linux | Mac |
 |---|---|---|
-| Straight to sidebar, timeline, composer, details | Alt+1, Alt+2, Alt+3, Alt+4 (primary; F6 is a laptop's media key behind Fn), also Go To's Go to Sidebar, Go to Messages, Go to Message Field and Go to Details | Chosen in the Mac's palette step: ⌘1 to ⌘9 are favourites there, so ⌃1 to ⌃4 is the likely choice |
+| Straight to sidebar, timeline, composer, details | Alt+1, Alt+2, Alt+3, Alt+4 (primary; F6 is a laptop's media key behind Fn), also Go To's Go to Sidebar, Go to Messages, Go to Message Field and Go to Details | ⌃1, ⌃2, ⌃3, ⌃4 (⌘1 to ⌘9 are the favourites), in View and as Go To's commands; ⌃4 comes with the details |
 | Cycle sidebar, timeline, composer, details | F6, Shift+F6 (secondary, GNOME's convention) | Tab, Shift+Tab with Full Keyboard Access (as `docs/mac-design.md` has it); the system's own keys (Control-F6, F6 "first or next panel" in the HIG) left to the system |
 | The composer | Ctrl+L | ⌘L |
 | Back to the composer from the timeline | Escape | Escape |
-| The sidebar's search | Ctrl+K opens the palette | ⌥⌘F |
+| The sidebar's search | Ctrl+K opens the palette | ⌥⌘F (message mode where no sidebar shows) |
 | Details | F9 | ⌥⌘I |
 
 - **Linux, Alt+1 to Alt+4** (the maintainer, 2026-12-23): the primary keys, as a laptop's F6 needs Fn. Each goes to
@@ -702,7 +712,8 @@ would type ¥ in the call window's composer). Checked against `docs/mac-design.m
 against the HIG's key table: not a standard key. ⌘Y is Quick Look, so this adds Shift to an unrelated command, which
 the HIG advises against; every key in the Call menu's family does the same (⇧⌘M, ⇧⌘O, ⇧⌘H), so the family is the rule
 here. **Unverified:** macOS's Stickies service offers ⇧⌘Y ("Make Sticky") in Services; an app's own menu key should
-win over a service's, to be checked on the VM. Fallback: ⌃⌘H (Google Meet's), which adds Control, which the HIG
+win over a service's, to be checked on the VM when the Call menu comes (M3, step 12): `docs/mac-design.md` has the
+key in the Call menu's row and its tables. Fallback: ⌃⌘H (Google Meet's), which adds Control, which the HIG
 discourages. Linux keeps R in the call window.
 
 ## 8. The system's search, later

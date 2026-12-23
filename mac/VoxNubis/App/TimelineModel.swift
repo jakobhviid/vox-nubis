@@ -77,6 +77,7 @@ final class TimelineModel {
         do {
             conversation = try account.openConversation(token: token, listener: TimelineListenerBox(continuation), files: OutgoingFiles.shared, shown: shown)
             Log.app.info("timeline: opened a conversation")
+            registerOpen()
             composer.restoreDraft()
         } catch {
             problem = "The conversation could not be opened. \(error.briefly)"
@@ -85,6 +86,7 @@ final class TimelineModel {
     }
 
     func close() {
+        unregisterOpen()
         composer.saveDraft()
         conversation?.close()
         conversation = nil

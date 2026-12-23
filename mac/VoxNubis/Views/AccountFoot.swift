@@ -8,12 +8,11 @@ struct AccountFoot: View {
     let account: AccountModel
     @Environment(\.colorScheme) private var colorScheme
     @State private var picture: Pictures.Drawn?
-    @State private var editingMessage = false
 
     var body: some View {
         Menu {
             StatusPicker(account: account)
-            Button("Set Status Message…") { editingMessage = true }
+            Button(MenuCommand.title("status-message")) { account.editingStatusMessage = true }
             Divider()
             SettingsLink { Text("Settings…") }
         } label: {
@@ -44,12 +43,6 @@ struct AccountFoot: View {
             guard account.connected else { return }
             picture = await Pictures.shared.own(dark: colorScheme == .dark, points: 28, account: account.account)
         }
-        .sheet(isPresented: $editingMessage) {
-            StatusMessageSheet(message: account.statusMessage ?? "") { message in
-                editingMessage = false
-                if let message { account.setStatusMessage(message) }
-            }
-        }
     }
 
     private var statusLine: String {
@@ -66,9 +59,12 @@ struct StatusPicker: View {
 
     var body: some View {
         Picker("Status", selection: Binding(get: { account.status ?? .offline }, set: { account.setStatus($0) })) {
-            ForEach([Status.online, .away, .busy, .doNotDisturb, .invisible], id: \.self) { status in
-                Text(status.words).tag(status)
-            }
+            // The titles are Go To's commands' (status-online and the rest), so the menu and Go To say the same.
+            Text(MenuCommand.title("status-online")).tag(Status.online)
+            Text(MenuCommand.title("status-away")).tag(Status.away)
+            Text(MenuCommand.title("status-busy")).tag(Status.busy)
+            Text(MenuCommand.title("status-dnd")).tag(Status.doNotDisturb)
+            Text(MenuCommand.title("status-invisible")).tag(Status.invisible)
         }
         .pickerStyle(.inline)
         .disabled(!account.connected)

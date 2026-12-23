@@ -131,8 +131,8 @@ of its own, so Verso can take it up unchanged; the app translates its titles bef
   English title, its keywords and its page as the detail. Commands and the catalog share one `Platform` and one
   "keywords" context for their words, and a test runs the registry's alias check over both, so no command's alias is
   a setting's title or keyword. Picking one runs `preferences::show_row`.
-- **Every picker on it:** the Mac sidebar's filter and Go to Conversation (`sidebar::matches`, `quick_switch`, so the
-  bridge's API is unchanged), Forward (`forward::targets`, with what Go To learned) and the people picker (the
+- **Every picker on it:** the Mac sidebar's filter (`sidebar::matches`), the Mac's Go To (the bridge's `Palette`, "Go
+  To on the Mac"), Forward (`forward::targets`, with what Go To learned) and the people picker (the
   autocompleter's answer ranked by name, the server's order kept within a tier, a typed phone number last).
 - **Linux's Go To** (`linux/vox-nubis/src/palette.rs`): `Palette` lives as long as the window and holds the store,
   the members seen and the dialog, built on first use and kept. As it opens it gathers the places (folded again only
@@ -1844,10 +1844,9 @@ list is in the core and shared with Linux, so the Mac renders and asks.
 - **Sections from the core.** `vox_core::sidebar` builds the sidebar's sections from the driver's list: Favorites,
   Conversations and Archived (breakout rooms left out), sorted by `SortOrder` or by a manual order, filtered by a
   search's text (archived matches then listed with the others), with Archived's badge and whether it needs the
-  person (`conversations::archived_badge`). The search's text and Go to Conversation's matches go through Go To's
-  engine (`quickpick`, "The palette's engine"), so the field, Go to Conversation and Linux's Go To find the same
-  conversations in the same order for the same text; with nothing typed, Go to Conversation shows the unread, then
-  the recent. It also holds the order shown while the pointer is over the list
+  person (`conversations::archived_badge`). The search's text goes through Go To's engine (`quickpick`, "The palette's
+  engine"), and while it is typed the sidebar shows the bridge's `Palette` rows for it ("Go To on the Mac"), so the
+  field, the Mac's Go To and Linux's Go To find the same conversations in the same order for the same text. It also holds the order shown while the pointer is over the list
   (`sidebar::held_order`). `Account::conversations` hands Swift `ConversationSections` of `ConversationRow` records:
   the name, kind, preview or draft (`conversations::RowPreview`, drafts read from the account's files), the unread
   count and mention, the badge's colour, the call, favourite, archived, notifications, whether leaving is allowed,
@@ -1978,6 +1977,46 @@ On the Swift side (`ComposerModel.swift`, `ComposerText.swift`, `OutgoingFiles.s
 - **The model.** `ComposerModel` (`@Observable`, main actor) belongs to the conversation's `TimelineModel`; it keeps
   the context's line, the shelf, the mention list and its choice, the drop highlight and the sheets, and calls the
   bridge. Choosing photos copies them into the container first (`PhotosPicker`, `Transferable`).
+
+### Go To on the Mac
+
+The palette's engine and sources are the core's (`vox_core::palette`, "The palette's engine"); the bridge hands them
+to Swift (`shared/vox-bridge/src/palette.rs`) and the app has two presentations of them: the card (⌘K, ⇧⌘K) and the
+sidebar's field.
+
+- **One store per account's files.** `PaletteShared` belongs to the `Account` and holds the `FileStore`
+  (`quickpick.json` in the app's data, 0600, written 3 seconds after a change and when the card closes) and the
+  members seen (`Members`). Sign Out drops the signed-out account's places from it and keeps the rest
+  (`forget_account`), as Linux's store does.
+- **A `Palette` per presentation.** `Account::palette()` makes one; each window's card and the sidebar's field hold
+  their own, sharing the store. `open(context)` gathers the places (folded again only when the list's `Arc`, the
+  members or the account changed), the conversations' `ConversationRow`s once, and the commands of
+  `registry(Platform::Mac)` that apply for the window's `Context` and that the app says it runs
+  (`PaletteContext.commands`, `MenuCommand.runs`). `query` ranks; the rows are `PaletteRow` records with the
+  title's marks in UTF-16 (`MarkRange`, what `AttributedString` counts), the kind's word, the Mac key and what
+  VoiceOver says (`key_in_words`: "Shift Command K").
+- **Late rows by number.** Each `query` and `messages` has a generation; `server_people`, `more_messages` and
+  `more_conversations_with` are async calls that take a `Cancel` (uniffi's Swift does not pass a task's cancellation
+  down) and answer nothing for an older generation, so a slow answer never lands under newer text. Message mode's
+  first page is local (`messages::local` over the open conversation's held messages), then the server's pages
+  (`messages::from_server`), the ones shown left out.
+- **Commands defined once.** `palette_commands()` hands the Mac's table (name, title, key, destructive, group);
+  `MenuCommand` (`mac/VoxNubis/App/MenuCommands.swift`) reads it for the menu items' titles and keys
+  (`.menuKey(name)`), lists the commands the app runs (`runs`) and those whose steps are to come (`notBuilt`), and
+  `WindowCommands.run` (`GoTo.swift`) does each, so a menu item and Go To's row do the same. `check.py`'s `palette`
+  check holds `Commands.swift` and `GoTo.swift` to the table.
+- **The card** (`GoToModel`, `Views/GoToCard.swift`) is an overlay in the window, not a sheet: the field keeps the
+  focus while the arrows, Page Up and Down, Tab, → and ← move and choose (`onKeyPress`), and the selected row and
+  added rows are announced to VoiceOver. A conversation window's choices open in the main window.
+- **The sidebar's field** (`ConversationList.found`) ranks the field's text with its own `Palette` on each change
+  and when the list is read again, keeps the server's people for the same text, and the sidebar shows the rows in
+  its sections; its Messages section keeps the bridge's `search_messages`, which takes the In: and From: tokens
+  together.
+- **Writing to someone new** (`ConversationList.write(to:)`, `Views/PersonComposer.swift`): the main window's detail
+  shows an empty composer for them; the first message makes the one-to-one (`one_to_one`), opens it and sends there.
+- **Keyboard areas.** `WindowCommands.focus` moves the focus to the sidebar's list, the timeline's table or the
+  composer's text view (⌃1 to ⌃3, ⌘L); the timeline's table hands a typed character to the composer by giving it the
+  focus and posting the key again, so its input method takes it, and Escape in the timeline goes back there.
 
 ### Audio on the Mac
 

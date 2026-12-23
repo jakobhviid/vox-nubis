@@ -525,13 +525,13 @@ server before the next:
    Look, the connection banner and Try Again, Settings, Sign Out's alert, the certificate sheet, and the sidebar hiding
    in a narrow window.
    Still open from it:
-   - **Go to Conversation's look** is only restyled; the palette (5b) replaces it.
+   - **Go to Conversation's look** was only restyled; the palette (5b) replaced it on the Mac (Go To, steps 10 to 12).
    - **Not checked on the test VM:** a real two-finger swipe (the sidebar's and the reply's), VoiceOver, Increase
      Contrast and Reduce Transparency, and a conversation window in dark mode.
    - **The mockups** (`docs/mac-design/*.png`) are not redrawn in macOS 27's look.
 5b. **Keyboard areas and the palette, on both platforms** (the maintainer, 2026-12-23, after 5a): designed in
    `docs/palette.md`, built in the order its section 9 gives; what is open is in "The palette and keyboard areas
-   (both apps)" below, after this list.
+   (both apps)" below, after this list. **Built on the Mac:** steps 10 to 12 (ARCHITECTURE.md, "Go To on the Mac").
 6. **Built: the composer** on `NSTextView` (ARCHITECTURE.md, "The composer on the Mac"; the design, "The composer"):
    replies, edits, mentions as tokens, the Character Viewer, attachments (Photos, Files, File > Attach Files…), the
    paste shelf, drag and drop with the "Send to" highlight, Send Later (In an Hour, Tomorrow at 9:00, Custom…),
@@ -844,15 +844,36 @@ seconds, whether Preferences were open or not. Checked in the GNOME VM. Still op
 - Keyboard areas, not checked: a read-only conversation (typing and Escape there do nothing, by the code), a dead key
   or an input method typed on a message (forwarded to the composer's own handling, by the code), the Archived page's
   list as the sidebar's place. The composer shows the focus by its caret only; it has no focus ring of its own.
-- Checked when built, on the VMs: whether VoiceOver follows the selected row from the text field; that an app's ⇧⌘Y
-  wins over
-  the Stickies service's; how the glass card looks over the timeline's glass on macOS 27; whether SwiftUI's `Form` can
-  scroll to and highlight a row.
+- Checked when built, on the VMs: that an app's ⇧⌘Y wins over the Stickies service's; how the glass card looks over
+  the timeline's glass on macOS 27 (over the bubbles it was seen; the pin bar and the jump button not); whether
+  SwiftUI's `Form` can scroll to and highlight a row. VoiceOver follows the selected row from the text field on the
+  Mac (the announcement is heard).
 - Apple's HIG pages read for the Mac part carry no macOS 27 changes (their change logs run to June 2026); no new
   macOS 27 search or palette API was found. Rechecked when the Mac palette is built.
 - Two names finding a named group work only with members the app has seen; whether that is enough is seen in use.
-- Steps 10 to 13 (the Mac's palette, its message mode and keys, the bridge's `Palette`) are not built. The Mac's
-  Settings need the Forget row too (`settings_rows`' `ForgetGoTo` is marked for both).
+- **Built on the Mac** (`feat/mac-palette`, steps 10 to 12): the bridge's `Palette` (records, UTF-16 marks,
+  generations, `Cancel` on the server's calls; tested on Linux with the workspace), Go To's glass card in every window
+  (⌘K; ⇧⌘K message mode with local results first and the server's pages; → and Tab actions; Conversations with; In:
+  and From:; ⌘⌫ forget; ⌘Return a new window), the commands from the core's table with `check.py`'s `palette` check
+  holding the menus to it (Conversation > Go To…, Search Messages, Add to and Remove from Favorites in place of the
+  Favorite toggle; View > Go to Sidebar, Messages, Message Field; the app menu's Status from the table), the sidebar's
+  field on the engine (Conversations, People, Commands, Messages, "Search messages for"), an empty composer for
+  someone with no one-to-one, ⌥⌘F's two meanings, ⌃1 to ⌃3 and ⌘L, typing in the timeline going to the composer and
+  Escape back to it, focus sections. Checked on the test VM against the lab with a throwaway user, light and dark,
+  VoiceOver's caption panel read (the field, the selected row, nothing matched).
+- **Not done on the Mac:** settings rows and the Forget row (they wait for the Mac's Settings, step 9;
+  `settings_rows`' `ForgetGoTo` is marked for both); Go to Details (⌃4) and a row's Details (step 8); the call's
+  commands and a row's Call and Video Call (step 12; the row's actions open the conversation meanwhile); New
+  Conversation, New Group, Join, Rename, Add People, New Poll, Delete, Threads, Scheduled Messages, Breakout Rooms and
+  Find in Conversation as commands (`MenuCommand.notBuilt` names each one's step). The people with no one-to-one come
+  from the server and from Conversations with; the members of every group are not gathered when Go To opens.
+- **Not checked on the Mac:** ⌃4; ⇧⌘Y against the Stickies service (no Call menu yet); Go To over the pin bar's and
+  the jump button's glass; the sidebar field's People and Commands rows with the keyboard only (a click was checked);
+  ⌘⌫ forget; Full Keyboard Access's Tab between the focus sections; message mode's In: and From: from a row's actions
+  against the server's filter; Increase Contrast and Reduce Transparency over the card. The test VM's input tool types
+  ⌃ and ⌘ with a digit or a letter wrongly while a text field has the focus; real key codes (System Events) were used.
+- **The sidebar's Messages section** keeps the bridge's `search_messages` (both tokens at once); message mode takes one
+  filter, the first token, so "Search messages for" with both tokens narrows by the conversation only.
 - Seen in the VM, not fixed: a one-to-one's row keeps no user id line when the server's person with the same name is
   added below it (the two Jens Hansens: the server's says peer84, the one-to-one says nothing until the next
   opening); the status commands (Away, Busy) have no "Status" line to say what they set; the open conversation's

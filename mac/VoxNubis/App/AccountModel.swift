@@ -50,6 +50,9 @@ final class AccountModel {
     /// Whether the certificate came from signing in, which starts again once it is trusted.
     private var certificateSigningIn: String?
 
+    /// Set Status Message…'s sheet shows (the account's menu at the sidebar's foot, the menu bar, Go To).
+    var editingStatusMessage = false
+
     /// Signed in in this run, from the sign-in window: the main window grows to its own size once.
     var signedInThisRun = false
 

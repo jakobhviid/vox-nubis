@@ -99,8 +99,10 @@ they and Apple differ on look, the app follows Apple, as listed here.
   to dismiss it, avoid making any button the default button").
 - **Set Status Message's sheet** has a centred bold title over a grouped form, and its buttons in a bar under a
   separator, as Mail's Add Account sheet on macOS 27.
-- **Go to Conversation** draws its chosen row as a selected sidebar row: a rounded fill in the selection colour
-  (`selectedContentBackgroundColor`), white text, and no separators between rows.
+- **Go To** (⌘K) is a card in the system's glass over the window, as Spotlight's on macOS 27 (looked at on the test
+  VM: Spotlight, and Finder's Go to Folder, which uses the same panel): a large field at its top, the rows in the same
+  glass under it, the chosen row on a neutral rounded fill (not the accent), its key at the trailing edge, and no
+  separators between rows.
 - **Menus:** our items carry no images. From macOS 27, AppKit decides whether a menu item's image shows and usually
   hides it (`NSMenuItem.h`, `preferredImageVisibility`, new in 27). On the VM the system still shows the images of
   its own items (Look Up, Translate, Share, Font, Services). The composer's + menu is the one exception: Messages'
@@ -153,8 +155,8 @@ its own window) opens a conversation in a window of its own: its timeline, compo
 - A conversation open in its own window is not also opened in the main window by a click in the sidebar: the click
   brings its window forward. One view per conversation keeps one read marker and one draft.
 - They are restored at the next launch (SwiftUI's scene restoration), as Mail restores its windows.
-- **⌘K works in them** (Go to Conversation, below), as they have no sidebar to search; the conversation chosen opens
-  in the main window, so a conversation window keeps its conversation. They offer no New Tab
+- **⌘K works in them** (Go To, below), as they have no sidebar to search; the conversation chosen opens in the main
+  window, so a conversation window keeps its conversation. ⌥⌘F opens Go To's message mode there. They offer no New Tab
   (`newWindowForTab:` is not implemented), so ⌘T stays Add Reaction.
 
 ### Full screen, tiling and Stage Manager
@@ -203,25 +205,40 @@ A source list (`List` with `.sidebar` style), as Mail's and Messages' sidebars a
   at its leading edge; with one account nothing shows.
 - **Selection:** the open conversation's row is selected, in the accent's fill. The arrow keys move the selection at
   once, as Mac source lists choose, and the conversation opens once the selection has rested for about 300 ms, as Mail
-  shows a message in a long mailbox. A click opens at once. A conversation opened from elsewhere (Go to Conversation, a
+  shows a message in a long mailbox. A click opens at once. A conversation opened from elsewhere (Go To, a
   message found) unfolds its section and scrolls its row into view, as Mail shows the mailbox of a message it goes to. Opening a conversation joins its room in Talk and marks the session active, so
   passing twenty rows must not make twenty joins; the read marker moves only on what is seen. Measured on the lab, a
   join touches nothing on the account's other devices (ARCHITECTURE.md, "Opening a conversation in passing"), so the
   rest is about the requests; the rule is `vox_core::conversations::Passing`.
 - **Rows hold still under the pointer** as on Linux (`vox_core::conversations`' rule: rows wait while the pointer has
   moved over the list in the last 4 seconds), so a click aimed at one row never opens another.
-- **Search** (the field at the top, ⌥⌘F): the list filters by name as one types, archived conversations included (with
-  a small archive box after the name); under the names, once typing pauses, a **Messages** section with the server's
-  matches (the conversation, the author, when, the text around the match), as Messages and Mail show message hits in
-  their sidebar. Mail's tokens narrow it, "From: Leon" and "In: Design review", where the server's search filters by
-  person and conversation (Talk 25 does; older versions unverified). Choosing a match opens the conversation at that message
-  ("Going to a message", SPEC.md). Escape clears the field. This replaces Linux's separate search dialog.
-- **Go to Conversation** (⌘K, from every window): a small field over the current window, as Slack's and Telegram's
-  quick switchers are. It matches conversations and people as Linux's Go To does (`quickpick`), the unread and recent
-  first with nothing typed; Return opens the first, and a
-  person with no one-to-one yet starts one. Not the sidebar's field: the sidebar is hidden in a conversation window,
-  in full screen and in a narrow window, where a quick switch is wanted most, and typing into its field would refilter
-  the list being read.
+- **Search** (the field at the top, ⌥⌘F): Go To's engine in the sidebar (docs/palette.md, decision 7). While text is
+  typed the sections give way to Go To's rows for it, in the engine's order and the sidebar's own sections:
+  **Conversations** (archived ones ranked lower, with a small archive box after the name; their menus and swipes as
+  ever), **People** (people with no one-to-one, the server's added once typing rests) and **Commands**; then, once
+  typing pauses, a **Messages** section with the server's matches (the conversation, the author, when, the text
+  around the match), as Messages and Mail show message hits in their sidebar, ending in "Search messages for", which
+  goes on in Go To's message mode. Mail's tokens narrow the messages, "From: Leon" and "In: Design review", where the
+  server's search filters by person and conversation (Talk 25 does; older versions unverified); message mode takes
+  the first of them. Choosing a match opens the conversation at that message ("Going to a message", SPEC.md); a
+  click on a person or a command does what Go To does with it, the arrows only move onto it and Return chooses it.
+  Escape clears the field. This replaces Linux's separate search dialog.
+- **Go To** (⌘K, from every window, docs/palette.md): a card in the system's glass over the top of the window, about
+  600 points wide, with a field and the rows under it, in place of a sheet. The core gathers, matches and ranks
+  (`vox_core::palette` through the bridge's `Palette`): places, people, commands from the core's table, the unread and
+  recent first with nothing typed, `>` for the commands alone, "Search messages for" last. Return opens or runs the
+  chosen row, ⌘Return opens a conversation in a window of its own, → (at the end of the text) or Tab shows a row's
+  actions, ⌘⌫ forgets what was learned about a row of the empty list, Escape closes. A person with no one-to-one
+  opens an empty composer for them in the main window ("Your first message starts a conversation with …"); the
+  conversation is made with the first message, as on Linux. **⇧⌘K** opens it in message mode (the timeline's selected
+  text as the term): the messages the app holds first, then the server's, a page at a time as the selection nears the
+  end, with an "In:" or "From:" chip from a row's actions. Not the sidebar's field: the sidebar is hidden in a
+  conversation window, in full screen and in a narrow window, where a quick switch is wanted most, and typing into
+  its field would refilter the list being read.
+- **The window's areas:** ⌃1 the sidebar, ⌃2 the messages, ⌃3 the message field (⌘L too, as Linux's Ctrl+L), from
+  View and from Go To; ⌃4 (the details) comes with the details (step 8). In the messages, a typed character goes to
+  the message field with the focus, and Escape goes back to it, as on Linux. Each column is a focus section, so Tab
+  with Full Keyboard Access moves between them.
 - **Sorting** is View > Sort Conversations By (Latest Activity, Oldest Activity, Name, Unread First, Manual, as radio
   items), also in the context menu of a section's header. Manual is by dragging rows, as Linux does
   (`SortOrder::Manual`); choosing it starts from the order shown, and the order is kept per account on this Mac. View
@@ -498,10 +515,10 @@ ringing call, the focused message) are dimmed otherwise, never hidden, so their 
 | **File** | New Conversation… (⌘N) · New Group… (⇧⌘N) · Join Open Conversation… · Open in New Window · Close Window (⌘W) · Attach Files… (⇧⌘A) · Save to Downloads · Save As… (⇧⌘S, the focused message's file) |
 | **Edit** | Undo (⌘Z) · Redo (⇧⌘Z) · Cut, Copy, Paste (⌘X, ⌘C, ⌘V) · Paste and Match Style (⌥⇧⌘V) · Delete · Select All (⌘A) · Copy Link to Message (⌥⌘C) · Find (Find in Conversation… ⌘F, Find Next ⌘G, Find Previous ⇧⌘G, Search All Conversations ⌥⌘F, Use Selection for Find ⌘E) · the system's Spelling and Grammar, Substitutions, Transformations, Speech, Writing Tools, AutoFill, Start Dictation, Emoji & Symbols |
 | **Format** | Bold (⌘B) · Italic (⌘I) · Strikethrough (⇧⌘X) · Code · Code Block · Quote (⌘') · Bulleted List · Numbered List · Link… (all on the composer's selection, as Talk's Markdown) |
-| **View** | Show Sidebar (⌃⌘S) · Show Details (⌥⌘I) · Sort Conversations By (Latest Activity, Oldest Activity, Name, Unread First, Manual) · Show Archived · Show Accounts (All, or one; with more than one account) · Threads · Jump to New Messages (⇧⌘J) · Jump to Newest (⌘J) · Bigger (⌘+) · Smaller (⌘−) · Actual Size · Enter Full Screen (⌃⌘F) |
-| **Conversation** | Next Conversation (⌃Tab) · Previous Conversation (⌃⇧Tab) · Next Unread (⌥⌘↓) · Previous Unread (⌥⌘↑) · Go to Conversation… (⌘K) · Favorites (the first nine, ⌘1 to ⌘9) · Mark as Read or Unread (⇧⌘U) · Favorite · Notifications (All Messages, Mentions Only, Off) · Scheduled Messages… · Breakout Rooms… · Copy Link · Open in Browser · Archive (⌃⌘A) · Leave Conversation… · Delete Conversation… |
+| **View** | Go to Sidebar (⌃1) · Go to Messages (⌃2) · Go to Message Field (⌃3; ⌘L too) · Go to Details (⌃4) · Show Sidebar (⌃⌘S) · Show Details (⌥⌘I) · Sort Conversations By (Latest Activity, Oldest Activity, Name, Unread First, Manual) · Show Archived · Show Accounts (All, or one; with more than one account) · Threads · Jump to New Messages (⇧⌘J) · Jump to Newest (⌘J) · Bigger (⌘+) · Smaller (⌘−) · Actual Size · Enter Full Screen (⌃⌘F) |
+| **Conversation** | Next Conversation (⌃Tab) · Previous Conversation (⌃⇧Tab) · Next Unread (⌥⌘↓) · Previous Unread (⌥⌘↑) · Go To… (⌘K) · Search Messages (⇧⌘K) · Favorites (the first nine, ⌘1 to ⌘9) · Mark as Read or Unread (⇧⌘U) · Add to Favorites or Remove from Favorites · Notifications (All Messages, Mentions Only, Off) · Scheduled Messages… · Breakout Rooms… · Copy Link · Open in Browser · Archive (⌃⌘A) · Leave Conversation… · Delete Conversation… |
 | **Message** | Reply (⌘R) · Reply in Thread (⇧⌘R) · Forward… (⇧⌘F) · Add Reaction… (⌘T) · Edit · Pin for Everyone (⌥⌘P) · Mark Unread from Here (⌥⇧⌘U) · Remind Me · Quick Look (⌘Y) · Open With · Share · Send Later · New Poll… · Retry · Discard · Delete… (⌘⌫) |
-| **Call** | Start Audio Call or Join Call · Start Video Call or Join with Video · Answer (⇧⌘↩) · Answer with Video (⌥⇧⌘↩) · Decline (⇧⌘D) · Mute (⇧⌘M) · Turn Camera On or Off (⇧⌘O) · Share Screen… (⇧⌘E) · Raise Hand (⇧⌘K) · Push to Talk (hold ⌥Space) · Reactions · Live Transcription · Layout (Grid ⌥⌘1, Speaker View ⌥⌘2) · Microphone, Speakers, Camera (devices as radio items) · Video Effects… · Leave Call (⇧⌘H) · End Call for Everyone… |
+| **Call** | Start Audio Call or Join Call · Start Video Call or Join with Video · Answer (⇧⌘↩) · Answer with Video (⌥⇧⌘↩) · Decline (⇧⌘D) · Mute (⇧⌘M) · Turn Camera On or Off (⇧⌘O) · Share Screen… (⇧⌘E) · Raise Hand (⇧⌘Y) · Push to Talk (hold ⌥Space) · Reactions · Live Transcription · Layout (Grid ⌥⌘1, Speaker View ⌥⌘2) · Microphone, Speakers, Camera (devices as radio items) · Video Effects… · Leave Call (⇧⌘H) · End Call for Everyone… |
 | **Window** | Minimize (⌘M) · Zoom · the system's Fill, Center, Move & Resize · Vox Nubis (⌘0) · Call (⇧⌘0) · Bring All to Front · the open windows |
 | **Help** | Search · Vox Nubis Help · Keyboard Shortcuts (a page of the help) · Report an Issue… · Open Talk in Browser · Copy Troubleshooting Information |
 
@@ -510,10 +527,17 @@ Why these keys:
   Delete ⌘⌫. A Mac user already knows them.
 - **Messages' for moving between conversations:** ⌃Tab and ⌃⇧Tab, ⌘1 to ⌘9 for the pinned (our favourites), ⌘0 for
   the main window.
-- **Teams' in a call** (ROADMAP.md, M4: Teams is the bar): ⇧⌘M mute, ⇧⌘O camera, ⇧⌘E share, ⇧⌘K raise hand, ⇧⌘H hang
-  up, ⇧⌘D decline. Teams answers with ⇧⌘A, which is Mail's Attach Files; Answer takes ⇧⌘Return instead, Return being
+- **Teams' in a call** (ROADMAP.md, M4: Teams is the bar): ⇧⌘M mute, ⇧⌘O camera, ⇧⌘E share, ⇧⌘H hang up, ⇧⌘D
+  decline. Raise Hand is ⇧⌘Y, not Teams' ⇧⌘K, which is Go To's message mode in every window (the maintainer's
+  decision; docs/palette.md). ⇧⌘Y is Stickies' "Make Sticky" service; an app's own menu key comes before a service's,
+  to be checked when calls come (M3, step 12). Teams answers with ⇧⌘A, which is Mail's Attach Files; Answer takes ⇧⌘Return instead, Return being
   the Mac's "do it" and Shift-Command keeping it from a composer's Return.
-- **Slack's and Discord's ⌘K** to go to a conversation, as Linux's Ctrl+K searches the list. ⌘K is "Add Link" in
+- **Slack's and Discord's ⌘K** to go somewhere (Go To), as Linux's Ctrl+K; ⇧⌘K for message mode, as Linux's
+  Ctrl+Shift+K. Every menu item of a Go To command takes its title and key from the core's table, and `mac/check.py`
+  fails where one differs or is missing.
+- **⌃1 to ⌃4 for the window's areas,** as Linux's Alt+1 to Alt+4: ⌘1 to ⌘9 are the favourites, as Messages' pinned.
+  macOS's "Switch to Desktop" keys are ⌃1 and up but off by default (on the test VM, with five desktops, ⌃1 to ⌃3
+  reached the app). ⌘K is "Add Link" in
   Mail and Notes; the composer's Format > Link… has no key for that reason.
 - **Starting a call has no key,** as on Linux: a call placed by a slip is worse than a click.
 - **No single-letter keys in the call window.** Linux and Talk's web client mute on M; on the Mac a bare letter is a
@@ -530,8 +554,11 @@ Why these keys:
 |---|---|---|
 | Ctrl+N, Ctrl+, Ctrl+W, Ctrl+Q | ⌘N, ⌘,, ⌘W, ⌘Q | Ctrl becomes ⌘ |
 | Ctrl+? (shortcuts dialog) | Help > Keyboard Shortcuts | ⌘? is the Help menu's search on the Mac; the menus show every key already, and the help has a page listing them |
-| Ctrl+K (search the list) | ⌘K (Go to Conversation) and ⌥⌘F (the sidebar's search) | ⌥⌘F is Mail's search field; ⌘K the chat apps' quick switcher |
-| Ctrl+Shift+F (search all) | ⌥⌘F | one search field holds both on the Mac; ⇧⌘F is Mail's Forward |
+| Ctrl+K (Go To) | ⌘K (Go To) and ⌥⌘F (the sidebar's search, on the same engine) | ⌥⌘F is Mail's search field; ⌘K the chat apps' quick switcher |
+| Ctrl+Shift+K (message mode) | ⇧⌘K | the same key with ⌘ |
+| Ctrl+Shift+F (search all) | ⌥⌘F | the sidebar's field where it shows, message mode where it does not; ⇧⌘F is Mail's Forward |
+| Alt+1 to Alt+4, F6 (areas) | ⌃1 to ⌃4; Tab between focus sections with Full Keyboard Access | ⌘1 to ⌘9 are the favourites; F6 is a media key on Mac keyboards |
+| Ctrl+L (message field) | ⌘L and ⌃3 | ⌘L is the browsers' "go to the field" |
 | Alt+Up, Alt+Down | ⌃⇧Tab, ⌃Tab | Option-arrows move by paragraph in the composer; ⌃Tab is Messages' |
 | Shift+Alt+Up, Shift+Alt+Down | ⌥⌘↑, ⌥⌘↓ | the same clash |
 | Ctrl+F | ⌘F | |
@@ -540,7 +567,7 @@ Why these keys:
 | F9 (details) | ⌥⌘I | the Mac's inspector key (Pages, Keynote); F-keys are media keys on Mac keyboards |
 | F11 (full screen) | ⌃⌘F | the Mac's full screen key; F11 shows the desktop |
 | Shift+F10, Menu (a menu) | Control-click, VO-Shift-M, Full Keyboard Access's menu key | the Mac's ways to open a context menu |
-| M, V, R in a call | ⇧⌘M, ⇧⌘O, ⇧⌘K, and ⌥Space held to talk | a bare letter is no command on the Mac; Teams' keys work from any window of the app |
+| M, V, R in a call | ⇧⌘M, ⇧⌘O, ⇧⌘Y, and ⌥Space held to talk | a bare letter is no command on the Mac; Teams' keys work from any window of the app |
 
 ## Settings
 
@@ -871,7 +898,7 @@ with the call's length brings the call window forward.
 3. **Closing the window never quits;** ⌘Q always does, asking first only during a call. No Run in Background setting,
    no first-close notification; Open at Login is offered once after the first sign-in.
 4. **Archived is a folded section** of the sidebar, not a page.
-5. **Search** is the sidebar's field with a Messages section, not a dialog; **⌘K** is a Go to Conversation palette.
+5. **Search** is the sidebar's field with a Messages section, not a dialog; **⌘K** is Go To, the palette (docs/palette.md).
 6. **The details inspector** has tabs, not pushed pages; a long thread opens in its place.
 7. **Quick Look** replaces the picture viewer; **the Character Viewer** replaces the emoji chooser.
 8. **The message menu** has Add Reaction… and no emoji row; reacting is on the hover bar and ⌘T. A two-finger swipe
