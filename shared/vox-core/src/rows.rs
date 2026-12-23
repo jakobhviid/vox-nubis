@@ -190,6 +190,8 @@ pub fn fingerprint_message(message: &Message, grouped: bool) -> u64 {
     message.message.hash(&mut hasher);
     message.last_edit_timestamp.hash(&mut hasher);
     format!("{:?}{:?}", message.reactions, message.reactions_self).hash(&mut hasher);
+    // Who reacted, in a chip's tooltip, can change while the counts stay.
+    message.reactions_seen.hash(&mut hasher);
     message.is_deleted().hash(&mut hasher);
     message.pin().map(|pin| (pin.pinned_at, pin.until)).hash(&mut hasher);
     grouped.hash(&mut hasher);

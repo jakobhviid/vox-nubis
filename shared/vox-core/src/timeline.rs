@@ -328,11 +328,19 @@ impl Timeline {
                 continue;
             }
             self.confirm(&message, applied);
-            let id = message.id;
-            if self.messages.insert(id, message).is_none() {
-                applied.added.push(id);
-            }
+            self.put(message, applied);
         }
+    }
+
+    /// Puts a shown message in, as new or in place of the one held, which keeps its reactions' marker
+    /// ([`Message::reactions_seen`]).
+    fn put(&mut self, mut message: Message, applied: &mut Applied) {
+        let id = message.id;
+        match self.messages.get(&id) {
+            Some(held) => message.reactions_seen = message.reactions_seen.max(held.reactions_seen),
+            None => applied.added.push(id),
+        }
+        self.messages.insert(id, message);
     }
 
     /// The last message everyone with public read status has read: own messages up to it show as read.
@@ -496,10 +504,14 @@ impl Timeline {
                     // Talk sends the changed message without a parent of its own, so a reply that is edited or
                     // reacted to keeps the quote it had.
                     let quoted = existing.parent.take();
+                    let seen = existing.reactions_seen;
                     *existing = parent.clone();
                     if existing.parent.is_none() {
                         existing.parent = quoted;
                     }
+                    // A reaction marks who reacted as changed, even where the counts come back the same; any other
+                    // change keeps the mark.
+                    existing.reactions_seen = if message.is_reaction() { seen.max(message.id) } else { seen };
                     applied.changed.push(parent.id);
                 }
                 if message.system_message == "thread_renamed" {
@@ -519,10 +531,7 @@ impl Timeline {
         }
         if message.is_visible() && !(keep.contains(&message.id) && self.messages.contains_key(&message.id)) {
             self.confirm(&message, applied);
-            let id = message.id;
-            if self.messages.insert(id, message).is_none() {
-                applied.added.push(id);
-            }
+            self.put(message, applied);
         }
     }
 
@@ -1242,6 +1251,39 @@ pub(crate) mod tests {
         edited.parent = Some(talk_api::chat::Parent::Deleted { id: 1844, deleted: true });
         timeline.apply_new(page(vec![system(1862, "message_edited", Some(edited))], None));
         assert!(matches!(timeline.message(1860).unwrap().parent, Some(talk_api::chat::Parent::Deleted { id: 1844, .. })));
+    }
+
+    #[test]
+    fn who_reacted_changes_where_the_counts_stay() {
+        let reacted = |id: i64, count: u32| {
+            let mut message = message(50, "hello");
+            message.reactions.insert("👍".into(), count);
+            message.id = id;
+            message
+        };
+        let fingerprints = |timeline: &Timeline| {
+            let message = timeline.message(50).unwrap();
+            (crate::reactions::fingerprint(message), crate::rows::fingerprint_message(message, false))
+        };
+        let mut timeline = Timeline::new();
+        timeline.apply_new(page(vec![reacted(50, 1)], None));
+        let before = fingerprints(&timeline);
+        // Bob takes his back and Carol gives the same one: the counts are as they were.
+        let applied = timeline.apply_new(page(vec![system(51, "reaction_revoked", Some(reacted(50, 0))), system(52, "reaction", Some(reacted(50, 1)))], None));
+        assert_eq!(applied.changed, vec![50, 50]);
+        assert_eq!(timeline.message(50).unwrap().reactions.get("👍"), Some(&1));
+        assert_eq!(timeline.message(50).unwrap().reactions_seen, 52);
+        let after = fingerprints(&timeline);
+        assert_ne!(before.0, after.0, "who reacted is asked again");
+        assert_ne!(before.1, after.1, "the row is drawn again");
+        // An edit afterwards, and the message again in a history page, keep the mark.
+        let mut edited = reacted(50, 1);
+        edited.message = "hello there".into();
+        timeline.apply_new(page(vec![system(53, "message_edited", Some(edited))], None));
+        assert_eq!(timeline.message(50).unwrap().reactions_seen, 52);
+        assert_eq!(crate::reactions::fingerprint(timeline.message(50).unwrap()), after.0, "an edit is not a reaction");
+        timeline.apply_history(page(vec![reacted(50, 1)], Some(50)), 1);
+        assert_eq!(timeline.message(50).unwrap().reactions_seen, 52);
     }
 
     #[test]

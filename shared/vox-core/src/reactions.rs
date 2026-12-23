@@ -37,11 +37,13 @@ impl WhoReacted {
     }
 }
 
-/// A message's reactions as they are: changes when anyone reacts or takes a reaction back.
+/// A message's reactions as they are: changes when anyone reacts or takes a reaction back, also where the counts come
+/// back the same ([`Message::reactions_seen`]).
 pub fn fingerprint(message: &Message) -> u64 {
     let mut hasher = DefaultHasher::new();
     message.reactions.hash(&mut hasher);
     message.reactions_self.hash(&mut hasher);
+    message.reactions_seen.hash(&mut hasher);
     hasher.finish()
 }
 

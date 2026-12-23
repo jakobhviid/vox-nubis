@@ -430,6 +430,11 @@ pub struct Message {
     /// Pinning, and where a thread or a private reply came from.
     #[serde(default, deserialize_with = "object_or_empty")]
     pub meta_data: Option<MessageMeta>,
+    /// The client's own, never sent by Talk: the id of the last reaction's system message (`reaction`,
+    /// `reaction_revoked`, `reaction_deleted`) applied to it, 0 for none. Who reacted can change while the counts stay
+    /// (one person takes a reaction back and another gives the same one), so it marks a change the counts miss.
+    #[serde(skip)]
+    pub reactions_seen: i64,
 }
 
 /// `metaData`: who pinned a message and until when, a thread's start, and a private reply's origin.
@@ -530,6 +535,11 @@ impl Message {
 
     pub fn is_deleted(&self) -> bool {
         self.message_type == MessageType::CommentDeleted
+    }
+
+    /// Whether it is the system message of someone reacting, taking a reaction back, or a reaction removed.
+    pub fn is_reaction(&self) -> bool {
+        matches!(self.system_message.as_str(), "reaction" | "reaction_revoked" | "reaction_deleted")
     }
 
     pub fn is_system(&self) -> bool {
