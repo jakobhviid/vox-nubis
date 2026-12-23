@@ -981,6 +981,16 @@ Two crates, as Verso splits its own: `vox-linux` holds what Linux needs without 
     every element with a `slave-method` (those inside `autoaudiosink` and `autoaudiosrc` too) is set to `none`: the
     device plays and records at its own pace, and PipeWire runs a call's speakers and microphone in one graph on one
     clock, so the delay between them holds.
+  - **The speakers play each frame as it comes,** not at the time its stamp names: `sync` off on the audio sink, its
+    buffer at the sound server 60 ms, and at most 40 ms waiting in its `appsrc`, the oldest dropped past that. The
+    frames are stamped from the microphone's samples, and a synced sink holds each until the system's clock reaches
+    its stamp; every sound card's clock is some parts per million off the system's. A microphone slower than the
+    system's clock fell behind for good: in the lab, at 2000 ppm, every frame came too late after 25 s and the
+    speakers stayed silent for the rest of the call (at 50 ppm it would be half an hour in). One faster made the
+    delay grow without end (112 to 142 ms in 40 s at 1000 ppm, 368 ms at 3000). Unsynced, at 2000 ppm slower the
+    delay from a frame to its sound swings between 31 and 41 ms, at 3000 ppm faster it stays within 61 to 81 ms, and
+    the echo's delay moves 10 ms at a time, which AEC3 follows ("Audio": after a 10 ms step it keeps 35 dB in its worst second).
+    `linux/vox-linux/examples/speaker-drift.rs` plays clicks with a set drift and measures each one's delay.
   - **Not chosen: a chosen microphone through `pipewiresrc`,** the element the device monitor hands out: two
     `pipewiresrc` in one process share one PipeWire connection, and the camera's starting while the microphone's
     negotiates deadlocked GStreamer's PipeWire plugin in the lab (PipeWire 1.6, GStreamer 1.28), so the camera keeps

@@ -286,6 +286,40 @@ fn on_device_timing(pipeline: &gst::Pipeline) {
     pipeline.connect_deep_element_added(|_, _, element| device_timing(element));
 }
 
+/// What may wait for the speakers in their `appsrc`, and in the sound server (the sink's `buffer-time`), before the
+/// oldest is dropped.
+const SPEAKER_BACKLOG: std::time::Duration = std::time::Duration::from_millis(40);
+const SPEAKER_BUFFER: std::time::Duration = std::time::Duration::from_millis(60);
+
+/// The speakers play frames as they are pushed, at the device's pace, not at the time their stamps name
+/// (ARCHITECTURE.md, "Linux"): `sync` off on the audio sink (`autoaudiosink`'s too, which it makes as it starts), and
+/// its buffer at the sound server 60 ms.
+///
+/// The frames are stamped from the microphone's samples, and a synced sink holds each until the pipeline's clock (the
+/// system's) reaches its stamp. A microphone whose clock runs slower than the system's (every sound card's differs by
+/// some parts per million) then falls behind for good: once behind by the sink's latency, about 110 ms, every frame
+/// came too late and was dropped, and the speakers went silent for the rest of the call (in the lab, after 25 s at
+/// 2000 ppm; at 50 ppm it would be half an hour in). One faster than the system's made the delay grow without end.
+/// Unsynced, the sink writes each frame after the last: speakers faster than the microphone run dry, play a moment
+/// of silence and go on 10 ms later; slower ones fill their buffer and then the `appsrc`, which drops the oldest frame
+/// past 40 ms. Either way the delay from a frame to its echo moves 10 ms at a time, which AEC3 follows (ARCHITECTURE.md,
+/// "Audio"), and stays within about 30 to 140 ms.
+fn speakers_unsynced(pipeline: &gst::Pipeline) {
+    fn unsynced(element: &gst::Element) {
+        // An audio sink: it has a `slave-method` and a `sync` (a source has the first alone).
+        if element.has_property("slave-method") && element.has_property("sync") {
+            element.set_property("sync", false);
+            if element.has_property("buffer-time") {
+                element.set_property("buffer-time", SPEAKER_BUFFER.as_micros() as i64);
+            }
+        }
+    }
+    for element in pipeline.iterate_recurse().into_iter().flatten() {
+        unsynced(&element);
+    }
+    pipeline.connect_deep_element_added(|_, _, element| unsynced(element));
+}
+
 /// The speakers: push 10 ms frames as they come. `sink` replaces the system's speakers (`fakesink` in tests).
 pub struct Speaker {
     _running: Running,
@@ -306,9 +340,20 @@ impl Speaker {
             None => pipeline_with(DeviceKind::Speakers, device, "autoaudiosink", &rest, false)?,
         };
         let source = pipeline.by_name("source").and_then(|element| element.downcast::<gst_app::AppSrc>().ok()).ok_or_else(|| MediaError::GStreamer("no source".into()))?;
+        // At most 40 ms wait here for the sink; past that the oldest go (speakers slower than the microphone).
+        source.set_property("max-time", SPEAKER_BACKLOG.as_nanos() as u64);
+        source.set_property_from_str("leaky-type", "downstream");
         on_device_timing(&pipeline);
+        speakers_unsynced(&pipeline);
         pipeline.set_state(gst::State::Playing).map_err(gst_error)?;
         Ok(Self { _running: Running { pipeline, path: "", _remote: None }, source, played: 0 })
+    }
+
+    /// What waits in the speakers' `appsrc` for the sink: a backlog that grows when the speakers play slower than the
+    /// microphone records.
+    pub fn queued(&self) -> std::time::Duration {
+        // 48 kHz mono f32: 4 bytes a sample.
+        std::time::Duration::from_secs_f64(self.source.current_level_bytes() as f64 / 4.0 / SAMPLE_RATE as f64)
     }
 
     pub fn push(&mut self, frame: &[f32]) -> Result<(), MediaError> {
