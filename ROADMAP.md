@@ -174,7 +174,21 @@ Still open:
   - **The ring's pause hung the window once,** in the Kinoite VM with only PipeWire's `auto_null` sink (before the
     lab's null sinks were made): as the ring rang out, the main thread waited in `libgstplay` (GTK's media file
     pausing) and never returned, so the window and the tray's Open did nothing. With the lab's sinks it did not
-    repeat. Not looked into: a machine with no sound device may meet it.
+    repeat. Not looked into: a machine with no sound device may meet it. Likely cause, from reading the code (not
+    confirmed by a backtrace): not the pause, but dropping the last `gtk::MediaFile` in `sounds::stop_ringing`, whose
+    GstPlay joins its own thread from the main thread while that thread waits on the sink's state change. Smallest
+    fix: keep one `MediaFile` per sound and reuse it; `vox_linux::playback::Playback`'s synchronous `set_state(Null)`
+    on drop may hang voice messages the same way. Confirm first: a VM with only `auto_null`, then
+    `gdb -batch -ex 'thread apply all bt'` while it hangs.
+  - **A ring answered on another device keeps its popup** (found in review, 2026-12-23): `RingStopped` with
+    `missed: None` (`window.rs`, the `RingStopped` arm) withdraws nothing, and the core gives `None` both for a ring
+    that rang out and for the server's Stop (joined elsewhere). So after answering on the phone the desktop keeps an
+    urgent popup whose Answer joins a second time, until the whole call ends. A bug, not the maintainer's decision
+    above: the core should tell the two apart, and a Stop should withdraw.
+  - **Smaller, from the same review** (`ring_notification.rs`): `withdraw_all` on quit cannot close a ring whose id
+    has not come back yet (the main loop no longer runs); with the window focused, the critical popup flashes before
+    the app's dialog withdraws it (skip it when the dialog will show); a failed `Notify` removes the entry even when
+    a later send's id is there; `Notify` waits the default 25 s before falling back to GLib (3 s would do).
 - **Preferences' sidebar icons** (Notifications, Appearance, Privacy) come with the app from GNOME's Icon
   Development Kit, under Adwaita's names; where `adwaita-icon-theme-legacy` is installed (the lab VM) the theme's
   own still win, so the app's drawings were checked only side by side with the kit's, not in the window.
@@ -259,7 +273,11 @@ in `lab/gnome-vm/evidence/talk-compat/`.
   Desktop's own.
 - **Who reacted can be stale:** the names are kept until the message's reaction counts (or one's own) change, so
   one person taking a reaction back while another gives the same one, between two looks, keeps the old names until
-  the next change. Talk gives no more than the counts with a message.
+  the next change. Talk gives no more than the counts with a message. Fix found (2026-12-23, not applied, waits for
+  the Mac timeline's move of the session into the core): a client-only `reactions_seen` on `talk_api::chat::Message`,
+  set to the id of the last `reaction`, `reaction_revoked` or `reaction_deleted` system message applied in
+  `Timeline::apply_one`, and hashed into both `reactions::fingerprint` and Linux's `fingerprint_message`. It also
+  covers an answer that lands under counts that later come back.
 - **Own screen share:** Vox shows no preview of what it shares, only the pressed button and GNOME's indicator
   (178-vox-share-1s).
 - **End for everyone in a one-to-one:** Talk Desktop offers it there, Vox in groups only (SPEC). Design, kept.
@@ -454,7 +472,14 @@ server before the next:
    a picked item, → or Tab shows what can be done with it (Chat, Call, Video Call, Details, Mute). The commands, when
    each applies and the ranking live in the core, so both apps behave alike; each platform draws it natively and
    runs the actions. VoiceOver and Orca from the start. It replaces Linux's Ctrl+K sidebar filter and grows step 4's
-   ⌘K box. Open: whether the palette finds more than conversations, people and messages.
+   ⌘K box. Open: whether the palette finds more than conversations, people and messages. From the inventory of
+   today's keys (2026-12-23), to settle first: F6 is the Mac's Do Not Disturb key (fn needed; `docs/mac-design.md`
+   already rejects F-keys and says Tab moves between areas), so the Mac needs its own key; check whether the Linux
+   window has a `GtkPaned`, which binds F6 itself; typing going to the composer and bare letters acting on a message
+   pull against each other, and the Mac design says a bare letter is no command, so modifier keys (⌘R, ⌘T, Enter
+   for the menu, as designed) may be the answer; → acts only with the caret at the end, and Tab is caught on the
+   entry (as the mentions popover does); `docs/mac-design.md` (⌘K at about lines 170 and 446) and Linux's
+   shortcuts dialog (`shortcuts.rs`, Ctrl+K) change with it.
 6. **The composer** on `NSTextView`: replies, edits, mentions as tokens, the Character Viewer, attachments, the paste
    shelf, drag and drop, Send Later, drafts and the outbox's states.
 7. **The menu bar,** every menu and key of the design, the message menu, the hover bar, Undo for what Linux undoes in
