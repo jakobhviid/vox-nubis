@@ -16,7 +16,7 @@ vox-call = { path = "../../shared/vox-call" }
 vox-linux = { path = "../vox-linux" }
 gtk = { package = "gtk4", version = "0.11", features = ["v4_18"] }
 adw = { package = "libadwaita", version = "0.9", features = ["v1_8"] }
-tokio = { version = "1", features = ["rt-multi-thread", "sync", "time", "macros"] }
+tokio = { version = "1", features = ["rt-multi-thread", "sync", "time", "macros", "signal"] }
 async-channel = "2"
 url = "2"
 # GTK 4.20's YUV texture calls, looked up at run time on a floor of 4.18 (`video.rs`).

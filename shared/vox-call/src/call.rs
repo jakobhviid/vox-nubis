@@ -267,6 +267,9 @@ pub struct Call {
     /// Whether the call's signaling is the HPB, which takes this client's session out of the call itself once its
     /// connection ends (`bye`, or the session's expiry), whether or not Talk hears the leave.
     over_hpb: bool,
+    /// True once the call's task has ended: after a leave, once the call, the HPB's session and the conversation's
+    /// session were left ([`Call::ended`]).
+    ended: tokio::sync::watch::Receiver<bool>,
 }
 
 /// The most the camera and the screen are sent at, kbit/s: the screen more, for its text.
@@ -443,7 +446,11 @@ impl Call {
             #[cfg(feature = "video")]
             video_decoder: options.video_decoder.clone(),
         };
-        tokio::spawn(driver.run(commands_rx, incoming_rx));
+        let (ended_tx, ended) = tokio::sync::watch::channel(false);
+        tokio::spawn(async move {
+            driver.run(commands_rx, incoming_rx).await;
+            let _ = ended_tx.send(true);
+        });
         Ok((
             Call {
                 commands: commands_tx,
@@ -459,6 +466,7 @@ impl Call {
                 speaking,
                 hand,
                 over_hpb,
+                ended,
                 #[cfg(feature = "video")]
                 camera: Mutex::new(crate::video::sender::VideoSource::new(CAMERA_KBPS, options.video_encoders.clone())),
                 #[cfg(feature = "video")]
@@ -684,6 +692,14 @@ impl Call {
     /// Leaves the call (and its conversation session); as a moderator, `end_for_everyone` ends it for all.
     pub fn leave(&self, end_for_everyone: bool) {
         let _ = self.commands.send(Command::Leave { end_for_everyone });
+    }
+
+    /// Resolves once the call's task has ended: after [`Call::leave`], once the server was told and the HPB's session
+    /// and the conversation's session were let go, each as far as it got. For a quit to wait on (with a deadline), as
+    /// the process ending would cut the leave short.
+    pub async fn ended(&self) {
+        let mut ended = self.ended.clone();
+        let _ = ended.wait_for(|ended| *ended).await;
     }
 
     pub async fn stats(&self) -> CallStats {

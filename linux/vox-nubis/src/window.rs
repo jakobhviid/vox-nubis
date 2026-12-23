@@ -107,7 +107,16 @@ pub struct Window {
     /// The conversation that was open when the window was closed into the background: its view closes with the
     /// window, so nothing waits on its messages or its typing for a window nobody sees, and opens again with it.
     suspended: RefCell<Option<String>>,
+    /// Calls being left: hung up here, their leave not yet answered. Quitting waits for them as for the current call
+    /// (`QUIT_DEADLINE`), or a call hung up just before (its window the last one) would be cut short with the process.
+    leaving_calls: RefCell<Vec<Arc<vox_call::call::Call>>>,
 }
+
+/// How long quitting (the app's Quit, the last window closed, or SIGTERM, SIGINT and SIGHUP) waits for the calls being
+/// left (Talk told, the HPB's session said goodbye to, and the conversation left) and for the open conversation's own
+/// session to leave it. Without it a session would stay in the call over the HPB until its expiry, a tile of oneself
+/// for the others.
+pub const QUIT_DEADLINE: Duration = Duration::from_secs(2);
 
 impl Window {
     pub fn create(app: &adw::Application) -> adw::ApplicationWindow {
@@ -144,6 +153,7 @@ impl Window {
             call: RefCell::new(None),
             breakout: RefCell::new(Default::default()),
             suspended: RefCell::new(None),
+            leaving_calls: RefCell::new(Vec::new()),
             state: RefCell::new(State { open: None, avatars: HashMap::new(), filter: String::new(), show_archived: false }),
             rows: RefCell::new(HashMap::new()),
             positions: Rc::new(RefCell::new(HashMap::new())),
@@ -238,15 +248,37 @@ impl Window {
         if settings.start_at_login && !vox_linux::autostart::sandboxed() {
             let _ = vox_linux::autostart::set(true);
         }
-        // Quitting leaves the call, so nobody is left waiting on a participant who is gone: a moment for the server to
-        // hear it, and no longer.
+        // Quitting leaves the call and the open conversation, so nobody is left waiting on a participant who is gone:
+        // a moment for the server to hear it, and no longer. Calls hung up just before are waited for too.
         app.connect_shutdown(glib::clone!(
             #[weak(rename_to = this)]
             this,
             move |_| {
-                let Some(leave) = this.hang_up_for_quit() else { return };
+                let leave = this.hang_up_for_quit();
+                let leaving: Vec<Arc<vox_call::call::Call>> = this.leaving_calls.borrow_mut().drain(..).collect();
+                // The open conversation's own session (for typing) leaves it as well.
+                let view_left = this.open_view().map(|view| {
+                    view.close();
+                    view.left()
+                });
+                if leave.is_none() && leaving.is_empty() && view_left.is_none() {
+                    return;
+                }
                 tasks::runtime().block_on(async move {
-                    let _ = tokio::time::timeout(Duration::from_millis(1500), leave).await;
+                    // Each leave runs on its own task, so waiting for one after another takes as long as the
+                    // slowest.
+                    let all = async move {
+                        if let Some(leave) = leave {
+                            leave.await;
+                        }
+                        for call in &leaving {
+                            call.ended().await;
+                        }
+                        if let Some(left) = view_left {
+                            left.await;
+                        }
+                    };
+                    let _ = tokio::time::timeout(QUIT_DEADLINE, all).await;
                 });
             }
         ));
@@ -784,6 +816,8 @@ impl Window {
         }
         let token = window.token().to_string();
         self.driver.leaving(generation, &token, client.clone(), call.over_hpb());
+        self.leaving_calls.borrow_mut().push(call.clone());
+        let left = call.clone();
         tasks::run(async move {
             let ended = match tokio::time::timeout(vox_core::driver::LEAVE_DEADLINE, client.leave_call(&token, true)).await {
                 Ok(Ok(())) => Ok(()),
@@ -798,13 +832,14 @@ impl Window {
         }, glib::clone!(
             #[weak(rename_to = this)]
             self,
-            move |(ended, left): (Result<(), String>, Result<(), LeaveFailure>)| {
+            move |(ended, outcome): (Result<(), String>, Result<(), LeaveFailure>)| {
+                this.leaving_calls.borrow_mut().retain(|call| !Arc::ptr_eq(call, &left));
                 if let Err(error) = ended {
                     // The words are plain; the request's error, with its address, goes to the log.
                     glib::g_warning!("vox-nubis", "ending the call for everyone: {error}");
                     this.toast("The call could not be ended for everyone. You left it; it goes on for the others.");
                 }
-                this.leave_answered(generation, left);
+                this.leave_answered(generation, outcome);
             }
         ));
     }
@@ -818,7 +853,8 @@ impl Window {
         }
     }
 
-    /// On Quit: the call hung up, and its leave, for the shutdown to wait on briefly.
+    /// On Quit: the call hung up, and its leave, for the shutdown to wait on briefly: Talk told directly, and the
+    /// call's own leave (the call, the HPB's session, the conversation) seen through.
     fn hang_up_for_quit(self: &Rc<Self>) -> Option<impl std::future::Future<Output = ()>> {
         let (generation, phase) = self.driver.calls(|controls| controls.current().map(|(_, generation, phase)| (generation, phase)))?;
         self.driver.calls(|controls| controls.hang_up(generation));
@@ -830,7 +866,7 @@ impl Window {
         }
         call.leave(false);
         Some(async move {
-            let _ = client.leave_call(&token, false).await;
+            let _ = tokio::join!(client.leave_call(&token, false), call.ended());
             drop(call);
         })
     }
@@ -877,6 +913,8 @@ impl Window {
         // The call leaves on its own as well (closing its connections and its session); this confirms it with a
         // deadline even when the call's task is busy.
         call.leave(false);
+        self.leaving_calls.borrow_mut().push(call.clone());
+        let left = call.clone();
         tasks::run(async move {
             let outcome = AccountDriver::leave_call(&client, &token).await;
             drop(call);
@@ -884,7 +922,10 @@ impl Window {
         }, glib::clone!(
             #[weak(rename_to = this)]
             self,
-            move |outcome| this.leave_answered(generation, outcome)
+            move |outcome| {
+                this.leaving_calls.borrow_mut().retain(|call| !Arc::ptr_eq(call, &left));
+                this.leave_answered(generation, outcome)
+            }
         ));
     }
 

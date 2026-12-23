@@ -204,6 +204,10 @@ pub struct ConversationView {
     conversation: RefCell<Conversation>,
     commands: tokio::sync::mpsc::UnboundedSender<Command>,
     alive: Arc<AtomicBool>,
+    /// Told when the view closes, so the chat's signaling session stops waiting and leaves the conversation at once.
+    closing: Arc<tokio::sync::Notify>,
+    /// Closed (its sender dropped) once the chat's signaling session has left the conversation.
+    left: tokio::sync::watch::Receiver<()>,
     root: adw::ToolbarView,
     title: adw::WindowTitle,
     /// The timeline: a list view, so only the rows on screen are measured and drawn; its model holds each row's
@@ -360,6 +364,8 @@ impl ConversationView {
         let (commands, receiver) = tokio::sync::mpsc::unbounded_channel();
         let (updates, updates_receiver) = async_channel::unbounded::<Update>();
         let alive = Arc::new(AtomicBool::new(true));
+        let closing = Arc::new(tokio::sync::Notify::new());
+        let (signaling_on, left) = tokio::sync::watch::channel(());
         let cursor: Arc<Mutex<(Option<i64>, Option<i64>)>> = Arc::new(Mutex::new((None, None)));
         let store = window.store.clone();
 
@@ -383,6 +389,8 @@ impl ConversationView {
             conversation: RefCell::new(conversation),
             commands,
             alive,
+            closing,
+            left,
             root: adw::ToolbarView::new(),
             title: adw::WindowTitle::new("", ""),
             timeline: gtk::ListView::builder().css_classes(["background"]).build(),
@@ -549,7 +557,8 @@ impl ConversationView {
                 }
             });
         }
-        tasks::runtime().spawn(typing_signaling(session_client_fresh, this.token.clone(), this.alive.clone(), this.signaling.clone(), updates.clone()));
+        let stop = Stop { alive: this.alive.clone(), closing: this.closing.clone(), _signaling_on: signaling_on };
+        tasks::runtime().spawn(typing_signaling(session_client_fresh, this.token.clone(), stop, this.signaling.clone(), updates.clone()));
         glib::timeout_add_seconds_local(2, glib::clone!(
             #[weak]
             this,
@@ -605,11 +614,19 @@ impl ConversationView {
         self.save_draft();
         self.clear_staged();
         self.alive.store(false, Ordering::Relaxed);
+        self.closing.notify_one();
         self.send(Command::Close);
         // Its row shows the draft left here, now that it is closed.
         if let Some(window) = self.window.upgrade() {
             window.refresh_row(&self.token);
         }
+    }
+
+    /// Done once the chat's signaling session, closed with the view, has left the conversation (or never joined), for
+    /// Quit to wait on: otherwise Talk would list it in the conversation until the session expires.
+    pub fn left(&self) -> impl std::future::Future<Output = ()> + 'static {
+        let mut left = self.left.clone();
+        async move { while left.changed().await.is_ok() {} }
     }
 
     pub fn focus_composer(&self) {
@@ -4047,23 +4064,24 @@ async fn wait_for_messages(
 async fn typing_signaling(
     client: vox_core::talk_api::Client,
     token: String,
-    alive: Arc<AtomicBool>,
+    stop: Stop,
     shared: Arc<Mutex<Signaling>>,
     updates: async_channel::Sender<Update>,
 ) {
     use vox_core::talk_api::signaling::{InternalSignal, Signal};
-    let Ok(settings) = client.signaling_settings(&token).await else { return };
+    let Some(Ok(settings)) = stop.unless_closed(client.signaling_settings(&token)).await else { return };
     if settings.is_external() {
-        return typing_over_hpb(client, token, settings, alive, shared, updates).await;
+        return typing_over_hpb(client, token, settings, stop, shared, updates).await;
     }
-    while alive.load(Ordering::Relaxed) {
+    while stop.open() {
         let Ok(joined) = client.join_conversation(&token, false).await else {
-            tokio::time::sleep(Duration::from_secs(30)).await;
+            stop.unless_closed(tokio::time::sleep(Duration::from_secs(30))).await;
             continue;
         };
         shared.lock().expect("not poisoned").own = Some(joined.session_id.clone());
-        while alive.load(Ordering::Relaxed) {
-            match client.poll_signaling(&token).await {
+        while stop.open() {
+            let Some(polled) = stop.unless_closed(client.poll_signaling(&token)).await else { break };
+            match polled {
                 Ok(signals) => {
                     for signal in signals {
                         match signal {
@@ -4084,15 +4102,44 @@ async fn typing_signaling(
                     }
                 }
                 Err(error) if matches!(error.status(), Some(404) | Some(409)) => break,
-                Err(_) => tokio::time::sleep(Duration::from_secs(3)).await,
+                Err(_) => {
+                    stop.unless_closed(tokio::time::sleep(Duration::from_secs(3))).await;
+                }
             }
         }
         shared.lock().expect("not poisoned").own = None;
-        if alive.load(Ordering::Relaxed) {
-            tokio::time::sleep(Duration::from_secs(10)).await;
+        if stop.open() {
+            stop.unless_closed(tokio::time::sleep(Duration::from_secs(10))).await;
         }
     }
     let _ = client.leave_conversation(&token).await;
+}
+
+/// How the chat's signaling session hears that its view closed: `alive` turned off, and `closing` told so a wait ends
+/// at once. Dropped when the session has left, which `ConversationView::left` waits for.
+struct Stop {
+    alive: Arc<AtomicBool>,
+    closing: Arc<tokio::sync::Notify>,
+    _signaling_on: tokio::sync::watch::Sender<()>,
+}
+
+impl Stop {
+    fn open(&self) -> bool {
+        self.alive.load(Ordering::Relaxed)
+    }
+
+    /// `work`'s output, or None when the view closes first (or has closed).
+    async fn unless_closed<T>(&self, work: impl std::future::Future<Output = T>) -> Option<T> {
+        tokio::select! {
+            biased;
+            _ = self.closing.notified() => {
+                // Kept for the next wait, which ends at once too.
+                self.closing.notify_one();
+                None
+            }
+            output = work => Some(output),
+        }
+    }
 }
 
 /// Keeps the signaling session's state (`set_session_state`) to whether the person is looking: inactive while the
@@ -4126,19 +4173,19 @@ async fn typing_over_hpb(
     client: vox_core::talk_api::Client,
     token: String,
     settings: vox_core::talk_api::signaling::SignalingSettings,
-    alive: Arc<AtomicBool>,
+    stop: Stop,
     shared: Arc<Mutex<Signaling>>,
     updates: async_channel::Sender<Update>,
 ) {
     use vox_core::talk_api::hpb::{self, HpbEvent};
     use vox_core::talk_api::signaling::Signal;
-    while alive.load(Ordering::Relaxed) {
+    while stop.open() {
         let connected = match client.join_conversation(&token, false).await {
             Ok(joined) => hpb::connect(&client, &settings, &token, &joined.session_id).await.ok(),
             Err(_) => None,
         };
         let Some((session, sender, mut events)) = connected else {
-            tokio::time::sleep(Duration::from_secs(30)).await;
+            stop.unless_closed(tokio::time::sleep(Duration::from_secs(30))).await;
             continue;
         };
         {
@@ -4147,8 +4194,8 @@ async fn typing_over_hpb(
             shared.hpb = Some(sender.clone());
             shared.sessions.clear();
         }
-        while alive.load(Ordering::Relaxed) {
-            let Ok(next) = tokio::time::timeout(Duration::from_secs(5), events.next()).await else { continue };
+        while stop.open() {
+            let Some(next) = stop.unless_closed(events.next()).await else { break };
             match next {
                 Ok(HpbEvent::RoomJoined(sessions)) => {
                     let mut shared = shared.lock().expect("not poisoned");
@@ -4177,8 +4224,8 @@ async fn typing_over_hpb(
             shared.hpb = None;
         }
         let _ = sender.bye().await;
-        if alive.load(Ordering::Relaxed) {
-            tokio::time::sleep(Duration::from_secs(10)).await;
+        if stop.open() {
+            stop.unless_closed(tokio::time::sleep(Duration::from_secs(10))).await;
         }
     }
     let _ = client.leave_conversation(&token).await;

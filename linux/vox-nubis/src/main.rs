@@ -83,6 +83,7 @@ fn main() -> glib::ExitCode {
             move |_, _| app.quit()
         ));
         app.add_action(&quit);
+        quit_on_signals(app);
     });
     app.connect_activate(move |app| {
         // The main window, even when a call's window was the last in front, or the main one was closed into the
@@ -99,6 +100,36 @@ fn main() -> glib::ExitCode {
     });
     app.connect_open(|app, _, _| app.activate());
     app.run()
+}
+
+/// Stopped by the system (SIGTERM, as a session's end or a service manager sends it), from a terminal (SIGINT) or by a
+/// closed terminal (SIGHUP), the app quits as its Quit does: a call is left within a moment (`window::QUIT_DEADLINE`),
+/// rather than its session staying in the call for the others. The signals are heard on the runtime and handed to the
+/// main loop.
+fn quit_on_signals(app: &adw::Application) {
+    let (stop, stopped) = async_channel::bounded::<()>(1);
+    tasks::runtime().spawn(async move {
+        use tokio::signal::unix::{signal, SignalKind};
+        let (Ok(mut terminate), Ok(mut interrupt), Ok(mut hang_up)) = (signal(SignalKind::terminate()), signal(SignalKind::interrupt()), signal(SignalKind::hangup())) else { return };
+        loop {
+            tokio::select! {
+                _ = terminate.recv() => {}
+                _ = interrupt.recv() => {}
+                _ = hang_up.recv() => {}
+            }
+            if stop.send(()).await.is_err() {
+                return;
+            }
+        }
+    });
+    let app = app.downgrade();
+    glib::spawn_future_local(async move {
+        while stopped.recv().await.is_ok() {
+            if let Some(app) = app.upgrade() {
+                app.quit();
+            }
+        }
+    });
 }
 
 /// The app's own icons (DESIGN.md, "The icon" and "Symbolic icons"), where the icon theme has none: those the program
