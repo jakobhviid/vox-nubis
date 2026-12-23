@@ -1798,11 +1798,14 @@ impl Window {
             AccountEvent::Post(posting) => self.post_notifications(posting),
             AccountEvent::Withdraw(ids) => self.withdraw_notifications(&ids),
             AccountEvent::Ring { conversation, audible } => self.ring(&conversation, audible),
-            // A missed call that could be joined, as it rang out, is told again without Join, in its place.
+            // A missed call that could be joined, as it rang out, is told again without Join, in its place. Not on
+            // KDE Plasma, which has no quiet way to: a notification replaced at normal urgency pops up again, and a
+            // low one is kept neither as a popup nor in the history. There it stays as it was, and its Join says the
+            // call has ended (`join-missed-call`).
             AccountEvent::CallOver { token, missed } => {
                 if let Some(app) = self.window.application() {
                     crate::ring_notification::withdraw(&app, &token);
-                    if let Some(missed) = missed {
+                    if let Some(missed) = missed.filter(|_| !util::on_plasma()) {
                         missed_call(&app, &token, &missed, MissedCall::OverSince);
                     }
                 }
@@ -2941,7 +2944,7 @@ enum MissedCall {
     /// It rang out, and the call goes on: Join joins it.
     GoesOn,
     /// It rang out, and the call has ended since: the same notification without Join, in its place, and quietly (low
-    /// priority: no banner or popup again).
+    /// priority: no banner again). Not on KDE Plasma (`AccountEvent::CallOver`).
     OverSince,
 }
 

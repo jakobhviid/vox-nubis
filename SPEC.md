@@ -730,8 +730,9 @@ it went, or why it could not.
   missed call too. A call that rings out (45 s, nobody answered) while it goes on is a missed call as well: the
   ringing notification is withdrawn and the same missed call is posted, not urgent, with Join, which joins as Answer
   does. When that call ends, the missed call is replaced by the same one without Join, quietly (low priority: no
-  banner or popup again); Join from a notification left over from before says "The call has ended" in the
-  conversation, and starts no call. Joining the call here, or opening the missed call from its notification, takes
+  banner again). Not on KDE Plasma, which shows a replaced notification again at normal urgency and drops a low one
+  from its history: there the missed call stays as it was. Join on a call that has ended (on Plasma, or from a
+  notification left over from before) opens the conversation, says "The call has ended", and starts no call. Joining the call here, or opening the missed call from its notification, takes
   it away, and the call's end does not bring it back. Missed calls are posted with the window focused too.
 
 ### Running in the background
