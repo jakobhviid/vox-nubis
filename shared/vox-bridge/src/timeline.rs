@@ -1,0 +1,986 @@
+//! The open conversation's timeline on the Mac (ROADMAP.md, M3, step 5): the core's `ConversationDriver` with its
+//! rows, shaped for an `NSTableView` data source that applies diffs.
+//!
+//! **The logic stays in the core, shared with Linux:** the driver runs the conversation (waiting, the outbox, edits,
+//! reactions, typing, pages); `vox_core::rows` lays a snapshot out as keyed rows and turns one layout into the next
+//! (`rows::changes`); `vox_core::labels` words each row for VoiceOver; `timeline::ReadMarker` keeps what was seen and
+//! told. The bridge keeps the rows Swift shows, each with an identity that lasts while its row is kept or changed in
+//! place, and tells Swift each change as removals (old places), insertions and changes in place (new places, with
+//! their rows), so the table applies exactly that and keeps its place, its selection and an open menu.
+//!
+//! **Events in order.** Everything the driver tells comes to [`TimelineListener::event`] on the bridge's runtime, in
+//! the driver's order; Swift yields each into one `AsyncStream` read on the main actor, so a change never overtakes the
+//! one before it.
+
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+
+use talk_api::chat::{Message, Parent};
+use talk_api::rich::{FileRef, MentionKind, Segment};
+use vox_core::conversation::{Command, ConversationDriver, ConversationEvent, ConversationPlatform, Opening, Snapshot};
+use vox_core::driver::{AccountDriver, Session};
+use vox_core::links::PreviewState;
+use vox_core::pins::Pins;
+use vox_core::rows::{self, held_messages, Item, Row, RowKind};
+use vox_core::timeline::{Gap, GapEdge, Outgoing, OutgoingContent, OutgoingState, ReadMarker};
+
+use crate::account::Account;
+use crate::conversations::PictureData;
+use crate::{cancellable, runtime, BridgeError};
+
+/// What the platform answers while the bridge lays rows out: the day a time falls on, and the time as the person
+/// reads it. Called on the bridge's runtime; neither may call back into the bridge.
+#[uniffi::export(with_foreign)]
+pub trait TimelineListener: Send + Sync {
+    /// Something changed: apply it on the main actor, in order.
+    fn event(&self, event: TimelineEvent);
+    /// The calendar day `timestamp` (seconds since 1970) falls on where the person is, as a number that grows by one
+    /// a day (`Calendar.current`).
+    fn day(&self, timestamp: i64) -> i32;
+    /// `timestamp` as a time of day, as the person's clock shows it ("08:56", "8:56 AM").
+    fn clock(&self, timestamp: i64) -> String;
+}
+
+/// A file in a message.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct FileView {
+    /// The file's id on the server, for its preview.
+    pub id: String,
+    pub name: String,
+    /// Where it is in the account's files, to download it.
+    pub path: String,
+    /// Its page in Nextcloud's web interface.
+    pub link: Option<String>,
+    pub mimetype: String,
+    pub size: Option<u64>,
+    /// Shown as a picture or video: the server has a preview of it.
+    pub picture: bool,
+    pub video: bool,
+    pub width: Option<u32>,
+    pub height: Option<u32>,
+}
+
+impl FileView {
+    fn of(file: &FileRef) -> Self {
+        FileView {
+            id: file.id.clone(),
+            name: file.name.clone(),
+            path: file.path.clone(),
+            link: file.link.clone(),
+            mimetype: file.mimetype.clone(),
+            size: file.size,
+            picture: shows_as_picture(file),
+            video: file.is_video(),
+            width: file.width,
+            height: file.height,
+        }
+    }
+}
+
+/// Whether a file shows as a picture or video: the server previews it. ImageIO would decode a HEIC without one too;
+/// that comes with the composer's pictures (ROADMAP.md, M3).
+fn shows_as_picture(file: &FileRef) -> bool {
+    file.preview_available && (file.is_image() || file.is_video())
+}
+
+/// A piece of a message's text, in order: Markdown text, a mention, or another object by name.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
+pub enum TextPart {
+    /// Text, Markdown where the message is (`MessageView::markdown`).
+    Text { text: String },
+    /// A mention, by name; `me`: of the account (or everyone), which shows on a tint in others' messages.
+    Mention { name: String, me: bool },
+    /// A named object (a deck card, a location); its link, if it has one.
+    Object { name: String, link: Option<String> },
+}
+
+/// The message a reply answers, as its quote shows it.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct ReplyView {
+    pub id: i64,
+    pub author: String,
+    /// Its text without Markdown, as one line.
+    pub text: String,
+    pub deleted: bool,
+}
+
+/// A reaction's chip.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct ReactionView {
+    pub emoji: String,
+    pub count: u32,
+    /// One of them is the account's.
+    pub own: bool,
+    /// What VoiceOver says for it ("Thumbs up, 2, including you"); who reacted comes on demand
+    /// ([`Conversation::who_reacted`]).
+    pub label: String,
+}
+
+/// A message as a bubble shows it.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct MessageView {
+    pub id: i64,
+    pub actor_type: String,
+    pub actor_id: String,
+    pub author: String,
+    pub own: bool,
+    /// Under the previous message's name and picture (the same author, a few minutes apart).
+    pub grouped: bool,
+    pub timestamp: i64,
+    pub parts: Vec<TextPart>,
+    pub markdown: bool,
+    /// Its text as plain text, mentions by name: for Copy and a drag.
+    pub plain: String,
+    /// One to three emoji alone, shown large without a bubble.
+    pub large_emoji: Option<String>,
+    pub deleted: bool,
+    pub edited: bool,
+    pub pinned: bool,
+    pub files: Vec<FileView>,
+    pub reply: Option<ReplyView>,
+    pub reactions: Vec<ReactionView>,
+    /// The first link a preview card is asked for ([`Conversation::preview`]).
+    pub link: Option<String>,
+    /// A poll's name, shown as its card.
+    pub poll: Option<String>,
+    pub replyable: bool,
+    /// What VoiceOver says for it (Linux's words), its state (sent, read) aside.
+    pub label: String,
+}
+
+/// A message on its way.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
+pub enum PendingState {
+    Queued,
+    Sending,
+    /// Sent, its arrival not confirmed yet.
+    Unconfirmed,
+    /// Not sent: why, in words.
+    Failed { reason: String },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct PendingView {
+    pub reference_id: String,
+    /// The text, or a file's caption.
+    pub text: String,
+    pub file_name: Option<String>,
+    pub size: Option<u64>,
+    pub state: PendingState,
+    /// Edit takes it back into the composer while it has not left.
+    pub can_take_back: bool,
+    pub in_thread: bool,
+    pub queued_at: i64,
+}
+
+/// A thread's summary under its first message.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct ThreadView {
+    pub root: i64,
+    pub title: String,
+    pub replies: u32,
+    pub last_author: Option<String>,
+    pub last_time: Option<i64>,
+    pub open: bool,
+    /// While open: replies not shown under it, read in the thread pane.
+    pub not_shown: u32,
+    /// Its first message is the account's: the summary keeps to that side.
+    pub own: bool,
+    pub label: String,
+}
+
+/// A system message's line.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct SystemLine {
+    pub id: i64,
+    pub text: String,
+    pub timestamp: i64,
+}
+
+/// What a row of the timeline shows.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
+pub enum RowContent {
+    /// The line before the first unread message from someone else.
+    NewMessages,
+    /// A day's heading, for the platform to word.
+    Day { timestamp: i64 },
+    /// One system message, or (`more` not empty) a folded run: `shown` is its most telling event, `more` the rest.
+    System { shown: SystemLine, more: Vec<SystemLine>, label: String },
+    Message { message: MessageView },
+    /// Pictures sent alone one after another, as tiles in one bubble.
+    Pictures { messages: Vec<MessageView> },
+    Pending { pending: PendingView },
+    /// Messages not loaded between two runs: filled as it comes into view ([`Conversation::fill_gap`]).
+    Gap { after: i64, before: i64 },
+    Thread { thread: ThreadView },
+    /// A reply under its open thread's summary.
+    ThreadReply { message: MessageView },
+    /// The last row: who is typing, there whether or not anyone is.
+    Typing,
+}
+
+/// A row of the timeline.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct TimelineRow {
+    /// The row's identity in the table, kept while the row is kept or changed in place.
+    pub id: u64,
+    /// The core's key (`m<id>`, `d<day>`, ...).
+    pub key: String,
+    /// The newest message the row stands for (0 for a line between messages): seeing the row sees it.
+    pub newest: i64,
+    pub content: RowContent,
+}
+
+/// A row at its place in the new list.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct PlacedRow {
+    pub index: u32,
+    pub row: TimelineRow,
+}
+
+/// One change to the table: remove `removed` (places in the old list, applied first), then insert `inserted` (places
+/// in the new list, rising), then show `changed` in place (places in the new list).
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct TimelineChange {
+    pub removed: Vec<u32>,
+    pub inserted: Vec<PlacedRow>,
+    pub changed: Vec<PlacedRow>,
+    /// More messages are above the oldest held.
+    pub has_older: bool,
+    /// One's own messages up to this one are read by everyone (where read status is shared): their marks change in
+    /// place.
+    pub last_common_read: Option<i64>,
+    /// The cached newest messages, shown while the server's come.
+    pub cached: bool,
+    /// The answer to a page into a gap: keep the place beside it.
+    pub filled_gap: bool,
+    /// Messages from others below what the person has seen: the jump button's badge.
+    pub unread_below: u32,
+}
+
+/// A link's preview card.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct LinkCard {
+    pub url: String,
+    pub title: String,
+    pub description: Option<String>,
+    /// Its picture, fetched with [`Conversation::link_picture`].
+    pub image_url: Option<String>,
+}
+
+/// The pinned message the bar under the toolbar shows.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct PinView {
+    pub id: i64,
+    pub author: String,
+    /// Its text as one line.
+    pub text: String,
+}
+
+/// What the timeline tells Swift.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
+pub enum TimelineEvent {
+    Changed { change: TimelineChange },
+    /// Who is typing, as the line under the messages says it; empty for nobody.
+    Typing { line: String },
+    /// A message's link card, after [`Conversation::preview`]; none when it has none.
+    Preview { id: i64, card: Option<LinkCard> },
+    /// The pin bar's message changed; none hides the bar.
+    Pin { pin: Option<PinView> },
+    /// Something asked for failed: the words to show.
+    Problem { text: String },
+    /// A change the server took, said in passing.
+    Done { text: String },
+    /// The server took a read marker; `unread_below` as [`TimelineChange::unread_below`].
+    Read { marker: i64, unread_below: u32 },
+    /// The conversation is gone: deleted, or the account removed from it.
+    Gone,
+    /// The server refused the credential.
+    SignedOut,
+    /// A pending or failed message taken back, to change in the composer.
+    TakenBack { text: String, reply_to: Option<i64> },
+    /// An upload's progress.
+    Progress { reference_id: String, done: u64, total: u64 },
+    /// After [`Conversation::reveal`]: whether the message is held now (none: the server cannot load around it).
+    Revealed { id: i64, found: Option<bool> },
+    /// An edit the server did not take, and why; its text, so nothing typed is lost.
+    EditFailed { id: i64, text: String, reason: String },
+    /// Mark Unread from Here was taken, or failed and was taken back.
+    MarkedUnread { done: bool },
+}
+
+/// The rows Swift shows, by identity, and what the layout needs again.
+struct Shown {
+    /// Each row's identity, key and fingerprint, in order.
+    rows: Vec<(u64, String, u64)>,
+    /// The messages each row holds, by row, for jumping to a message.
+    members: Vec<Vec<i64>>,
+    next_id: u64,
+    items: Vec<Item>,
+    has_older: bool,
+    last_common_read: Option<i64>,
+    /// "New Messages" goes after this message (0: no line).
+    unread_from: i64,
+    read: ReadMarker,
+    /// Before Mark Unread from Here: the read marker and the line, for its failure.
+    unread_before: Option<(i64, i64)>,
+    pins: Option<Pins>,
+    /// The newest pin or unpin notice the pins have followed, and the pin the account hid.
+    pins_seen: i64,
+    pin_hidden: i64,
+    pin_shown: Option<i64>,
+    who_reacted: vox_core::reactions::WhoReacted,
+}
+
+fn locked<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+struct Inner {
+    listener: Arc<dyn TimelineListener>,
+    /// The account's listener: the list changed under it as this timeline moved its row.
+    account_listener: Arc<dyn crate::account::AccountListener>,
+    shown: Mutex<Shown>,
+    own_user: String,
+    token: String,
+    account: AccountDriver,
+    session: Session,
+}
+
+impl Inner {
+    fn tell(&self, event: TimelineEvent) {
+        self.listener.event(event);
+    }
+
+    /// Lays the items out and tells Swift what changed since the rows it shows.
+    fn relayout(&self, shown: &mut Shown, cached: bool, filled_gap: bool) {
+        let mut days: HashMap<i64, i32> = HashMap::new();
+        let listener = self.listener.clone();
+        let day = |timestamp: i64| -> rows::DayKey {
+            // Asked a few times a message: kept by the hour.
+            let hour = timestamp.div_euclid(3600);
+            let number = *days.entry(hour).or_insert_with(|| listener.day(hour * 3600));
+            (0, 0, number)
+        };
+        let day = std::cell::RefCell::new(day);
+        let day = |timestamp: i64| (day.borrow_mut())(timestamp);
+        let lone_picture = |message: &Message| rows::is_lone_picture(message);
+        let context = rows::Layout { own_user: &self.own_user, unread_from: shown.unread_from, day: &day, lone_picture: &lone_picture };
+        let laid = rows::layout(&shown.items, &context);
+        let old: Vec<(String, u64)> = shown.rows.iter().map(|(_, key, fingerprint)| (key.clone(), *fingerprint)).collect();
+        let new: Vec<(String, u64)> = laid.iter().map(|row| (row.key.clone(), row.fingerprint)).collect();
+        let changes = rows::changes(&old, &new);
+        let mut identities = Vec::with_capacity(laid.len());
+        for from in &changes.from_old {
+            identities.push(match from {
+                Some(old_at) => shown.rows[*old_at].0,
+                None => {
+                    shown.next_id += 1;
+                    shown.next_id
+                }
+            });
+        }
+        let placed = |index: usize| PlacedRow { index: index as u32, row: self.row(identities[index], &laid[index]) };
+        let change = TimelineChange {
+            removed: changes.removed.iter().map(|at| *at as u32).collect(),
+            inserted: changes.inserted.iter().map(|at| placed(*at)).collect(),
+            changed: changes.changed.iter().map(|at| placed(*at)).collect(),
+            has_older: shown.has_older,
+            last_common_read: shown.last_common_read,
+            cached,
+            filled_gap,
+            unread_below: self.unread_below(shown),
+        };
+        shown.members = laid.iter().map(members_of).collect();
+        shown.rows = laid.into_iter().zip(identities).map(|(row, id)| (id, row.key, row.fingerprint)).collect();
+        self.tell(TimelineEvent::Changed { change });
+    }
+
+    fn unread_below(&self, shown: &Shown) -> u32 {
+        vox_core::timeline::count_unread(held_messages(&shown.items), shown.read.seen(), &self.own_user) as u32
+    }
+
+    fn row(&self, id: u64, row: &Row) -> TimelineRow {
+        let (newest, content) = match &row.kind {
+            RowKind::NewMessages => (0, RowContent::NewMessages),
+            RowKind::Day { timestamp, .. } => (0, RowContent::Day { timestamp: *timestamp }),
+            RowKind::System(message) => {
+                let shown = system_line(message);
+                let label = format!("{}, {}", shown.text, self.listener.clock(message.timestamp));
+                (message.id, RowContent::System { shown, more: Vec::new(), label })
+            }
+            RowKind::SystemRun(events) => {
+                let events: Vec<&Message> = events.iter().collect();
+                let telling = vox_core::labels::telling_event(&events);
+                let label = vox_core::labels::system_run_label(&events, &self.listener.clock(telling.timestamp));
+                let more = events.iter().filter(|event| event.id != telling.id).map(|event| system_line(event)).collect();
+                (events.last().map_or(0, |event| event.id), RowContent::System { shown: system_line(telling), more, label })
+            }
+            RowKind::Message { message, grouped, own } => (message.id, RowContent::Message { message: self.message(message, *grouped, *own) }),
+            RowKind::Pictures { run, grouped, own } => {
+                let messages = run.iter().enumerate().map(|(at, message)| self.message(message, *grouped || at > 0, *own)).collect();
+                (run.last().map_or(0, |message| message.id), RowContent::Pictures { messages })
+            }
+            RowKind::Pending { outgoing, in_thread } => (0, RowContent::Pending { pending: pending(outgoing, *in_thread) }),
+            RowKind::Gap(gap) => (0, RowContent::Gap { after: gap.after, before: gap.before }),
+            RowKind::Thread(thread) => {
+                let label = vox_core::i18n::fill(
+                    // Translators: what VoiceOver says for a thread's summary in the timeline: its title, and how many
+                    // replies it has.
+                    vox_core::i18n::tr_n("Thread {title}, {count} reply", "Thread {title}, {count} replies", u64::from(thread.replies)),
+                    &[("title", &thread.title), ("count", &thread.replies)],
+                );
+                let view = ThreadView {
+                    root: thread.root,
+                    title: thread.title.clone(),
+                    replies: thread.replies,
+                    last_author: thread.last.as_ref().map(|(author, _)| author.clone()),
+                    last_time: thread.last.as_ref().map(|(_, time)| *time),
+                    open: thread.open,
+                    not_shown: thread.not_shown,
+                    own: thread.root_actor == self.own_user,
+                    label,
+                };
+                (thread.newest, RowContent::Thread { thread: view })
+            }
+            RowKind::ThreadReply { message, own } => (message.id, RowContent::ThreadReply { message: self.message(message, true, *own) }),
+            RowKind::Typing => (0, RowContent::Typing),
+        };
+        TimelineRow { id, key: row.key.clone(), newest, content }
+    }
+
+    fn message(&self, message: &Message, grouped: bool, own: bool) -> MessageView {
+        let parts = message
+            .segments()
+            .into_iter()
+            .filter_map(|segment| match segment {
+                Segment::Text(text) => Some(TextPart::Text { text }),
+                Segment::Mention(mention) => {
+                    let me = mention.kind == MentionKind::Everyone || (mention.kind == MentionKind::User && mention.id == self.own_user);
+                    Some(TextPart::Mention { name: mention.name, me })
+                }
+                // Files show as cards and pictures below the text; a poll as its card.
+                Segment::File(_) => None,
+                Segment::Object(object) if object.kind == "talk-poll" => None,
+                Segment::Object(object) => {
+                    let link = object.fields.get("link").and_then(|link| link.as_str()).map(str::to_string);
+                    Some(TextPart::Object { name: object.name, link })
+                }
+            })
+            .collect();
+        let reply = match &message.parent {
+            Some(Parent::Message(parent)) => Some(ReplyView {
+                id: parent.id,
+                author: rows::author_name(parent),
+                text: one_line(&parent_text(parent)),
+                deleted: parent.is_deleted(),
+            }),
+            _ => None,
+        };
+        let reactions = message
+            .reactions
+            .iter()
+            .map(|(emoji, count)| {
+                let own = message.reactions_self.contains(emoji);
+                ReactionView { emoji: emoji.clone(), count: *count, own, label: vox_core::labels::reaction_label(emoji, *count, own) }
+            })
+            .collect();
+        let plain = talk_api::rich::names_text(&message.message, &message.message_parameters);
+        MessageView {
+            id: message.id,
+            actor_type: actor_type(&message.actor_type).to_string(),
+            actor_id: message.actor_id.clone(),
+            author: rows::author_name(message),
+            own,
+            grouped,
+            timestamp: message.timestamp,
+            parts,
+            markdown: message.markdown,
+            plain,
+            large_emoji: vox_core::labels::large_emoji(message),
+            deleted: message.is_deleted(),
+            edited: message.last_edit_timestamp.is_some(),
+            pinned: vox_core::labels::is_pinned(message),
+            files: message.files().iter().map(FileView::of).collect(),
+            reply,
+            reactions,
+            link: (!message.is_deleted()).then(|| vox_core::links::preview_links(&message.message).into_iter().next()).flatten(),
+            poll: message.poll_id().map(|_| message.message_parameters.values().find(|parameter| parameter.kind == "talk-poll").map(|poll| poll.name.clone()).unwrap_or_default()),
+            replyable: message.is_replyable && !message.is_deleted(),
+            label: vox_core::labels::message_label(message, own, &self.listener.clock(message.timestamp), shows_as_picture),
+        }
+    }
+
+    /// Takes a snapshot from the driver.
+    fn snapshot(&self, snapshot: Snapshot) {
+        let mut shown = locked(&self.shown);
+        shown.items = snapshot.items;
+        shown.has_older = snapshot.has_older;
+        shown.last_common_read = snapshot.last_common_read;
+        self.relayout(&mut shown, snapshot.cached, snapshot.filled_gap);
+        // The list's row shows what this timeline already has, a pin's notice too, not what the last list fetch had.
+        if let Some(newest) = held_messages(&shown.items).max_by_key(|message| message.id) {
+            if self.account.timeline_newest(&self.token, newest) {
+                self.account_listener.event(crate::account::AccountEvent::ListUpdated { removed: Vec::new() });
+            }
+        }
+        if !snapshot.cached {
+            self.follow_pins(&mut shown);
+        }
+    }
+
+    /// The pins follow the chat's notices newer than those followed, once they are loaded.
+    fn follow_pins(&self, shown: &mut Shown) {
+        let notices: Vec<Message> = held_messages(&shown.items)
+            .filter(|message| matches!(message.system_message.as_str(), "message_pinned" | "message_unpinned") && message.id > shown.pins_seen)
+            .cloned()
+            .collect();
+        if let Some(pins) = shown.pins.as_mut() {
+            for notice in &notices {
+                pins.apply(notice);
+            }
+        }
+        if let Some(newest) = notices.iter().map(|notice| notice.id).max() {
+            shown.pins_seen = newest;
+        }
+        self.show_pin(shown);
+    }
+
+    fn show_pin(&self, shown: &mut Shown) {
+        let pin = shown.pins.as_ref().and_then(|pins| pins.banner(shown.pin_hidden, vox_core::now_seconds())).map(|message| PinView {
+            id: message.id,
+            author: rows::author_name(message),
+            text: one_line(&talk_api::rich::names_text(&message.message, &message.message_parameters)),
+        });
+        let id = pin.as_ref().map(|pin| pin.id);
+        if id != shown.pin_shown {
+            shown.pin_shown = id;
+            self.tell(TimelineEvent::Pin { pin });
+        }
+    }
+
+    /// The server took a read marker: the list follows it at once, with what is left unread below it.
+    fn read(&self, marker: i64) {
+        let mut shown = locked(&self.shown);
+        shown.read.confirmed(marker);
+        let seen = shown.read.seen();
+        let left = self.unread_below(&shown);
+        let newest = held_messages(&shown.items).map(|message| message.id).max().unwrap_or(0);
+        drop(shown);
+        if self.account.read(&self.token, vox_core::account_list::ReadMark { marker: seen, left, newest }).row_changed {
+            self.account_listener.event(crate::account::AccountEvent::ListUpdated { removed: Vec::new() });
+        }
+        self.tell(TimelineEvent::Read { marker, unread_below: left });
+    }
+}
+
+/// Talk's name for an actor's kind (`users`, `guests`, ...).
+fn actor_type(kind: &talk_api::chat::ActorType) -> &'static str {
+    use talk_api::chat::ActorType;
+    match kind {
+        ActorType::Users => "users",
+        ActorType::Guests => "guests",
+        ActorType::Bots => "bots",
+        ActorType::Bridged => "bridged",
+        ActorType::DeletedUsers => "deleted_users",
+        ActorType::FederatedUsers => "federated_users",
+        ActorType::Other => "other",
+    }
+}
+
+/// The messages a row holds, for finding a message's row.
+fn members_of(row: &Row) -> Vec<i64> {
+    if !row.members.is_empty() {
+        return row.members.clone();
+    }
+    match &row.kind {
+        RowKind::Message { message, .. } | RowKind::System(message) | RowKind::ThreadReply { message, .. } => vec![message.id],
+        RowKind::Thread(thread) => vec![thread.root],
+        _ => Vec::new(),
+    }
+}
+
+fn system_line(message: &Message) -> SystemLine {
+    SystemLine { id: message.id, text: vox_core::labels::system_text(message), timestamp: message.timestamp }
+}
+
+fn parent_text(parent: &Message) -> String {
+    let text = talk_api::rich::names_text(&parent.message, &parent.message_parameters);
+    if parent.markdown { vox_core::text::markdown_plain(&text) } else { text }
+}
+
+/// Text as one line: its lines joined by spaces.
+fn one_line(text: &str) -> String {
+    text.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+fn pending(outgoing: &Outgoing, in_thread: bool) -> PendingView {
+    let (text, file_name, size) = match &outgoing.content {
+        OutgoingContent::Text(text) => (text.clone(), None, None),
+        OutgoingContent::File { name, caption, size, .. } => (caption.clone().unwrap_or_default(), Some(name.clone()), *size),
+    };
+    let state = match &outgoing.state {
+        OutgoingState::Queued => PendingState::Queued,
+        OutgoingState::Sending => PendingState::Sending,
+        OutgoingState::Unconfirmed => PendingState::Unconfirmed,
+        OutgoingState::Failed { reason } => PendingState::Failed { reason: reason.clone() },
+    };
+    PendingView { reference_id: outgoing.reference_id.clone(), text, file_name, size, state, can_take_back: outgoing.can_take_back(), in_thread, queued_at: outgoing.queued_at }
+}
+
+fn link_card(state: Option<PreviewState>) -> Option<LinkCard> {
+    match state {
+        Some(PreviewState::Ready(preview)) => Some(LinkCard { url: preview.url, title: preview.title, description: preview.description, image_url: preview.image_url }),
+        _ => None,
+    }
+}
+
+/// The driver's platform: its events, through the rows, to Swift's listener.
+struct Platform {
+    inner: Arc<Inner>,
+}
+
+impl ConversationPlatform for Platform {
+    fn event(&self, event: ConversationEvent) {
+        let inner = &self.inner;
+        let event = match event {
+            ConversationEvent::Timeline(snapshot) => return inner.snapshot(snapshot),
+            ConversationEvent::Read { marker } => return inner.read(marker),
+            ConversationEvent::Typing(line) => TimelineEvent::Typing { line },
+            ConversationEvent::Preview { id, state } => TimelineEvent::Preview { id, card: link_card(state) },
+            ConversationEvent::Problem(text) => TimelineEvent::Problem { text },
+            ConversationEvent::Done(text) => TimelineEvent::Done { text: text.to_string() },
+            ConversationEvent::MarkedUnread { conversation, .. } => {
+                if let Some(conversation) = conversation {
+                    inner.account.hold_change(*conversation);
+                }
+                locked(&inner.shown).unread_before = None;
+                TimelineEvent::MarkedUnread { done: true }
+            }
+            ConversationEvent::MarkUnreadFailed => {
+                let mut shown = locked(&inner.shown);
+                if let Some((_, line)) = shown.unread_before.take() {
+                    shown.unread_from = line;
+                    shown.read.release();
+                    inner.relayout(&mut shown, false, false);
+                }
+                TimelineEvent::MarkedUnread { done: false }
+            }
+            ConversationEvent::SignedOut => TimelineEvent::SignedOut,
+            ConversationEvent::Gone => {
+                inner.account.gone(&inner.token);
+                TimelineEvent::Gone
+            }
+            ConversationEvent::TakenBack { text, reply_to } => TimelineEvent::TakenBack { text, reply_to },
+            ConversationEvent::Progress { reference_id, done, total } => TimelineEvent::Progress { reference_id, done, total },
+            ConversationEvent::Revealed { id, found } => TimelineEvent::Revealed { id, found },
+            ConversationEvent::EditFailed { id, text, reason } => TimelineEvent::EditFailed { id, text, reason },
+        };
+        inner.tell(event);
+    }
+}
+
+/// The open conversation: its timeline's rows, what the person does to it, and what it tells. Made by
+/// [`Account::open_conversation`]; [`Conversation::close`] (or dropping it) closes it.
+#[derive(uniffi::Object)]
+pub struct Conversation {
+    driver: ConversationDriver,
+    inner: Arc<Inner>,
+}
+
+#[uniffi::export]
+impl Account {
+    /// Opens a conversation of the list: its timeline comes to `listener`, the cached newest messages at once (before
+    /// this returns), then the server's. `shown`: whether its window shows. Which conversation is open for the list
+    /// stays the list's to say (`ConversationList::set_open`), as a conversation's own window may be in front.
+    pub fn open_conversation(&self, token: String, listener: Arc<dyn TimelineListener>, shown: bool) -> Result<Arc<Conversation>, BridgeError> {
+        let Some(session) = self.driver.session() else { return Err(BridgeError::Failed { reason: "not connected".into() }) };
+        let conversation = self.driver.conversation(&token);
+        let unread_from = conversation.as_ref().filter(|conversation| conversation.unread_messages > 0).map_or(0, |conversation| conversation.last_read_message);
+        let read_from = conversation.as_ref().map_or(0, |conversation| conversation.last_read_message);
+        let last_pinned = conversation.as_ref().map_or(0, |conversation| conversation.last_pinned_id);
+        let pin_hidden = conversation.as_ref().map_or(0, |conversation| conversation.hidden_pinned_id);
+        let shown_rows = Shown {
+            rows: Vec::new(),
+            members: Vec::new(),
+            next_id: 0,
+            items: Vec::new(),
+            has_older: true,
+            last_common_read: None,
+            unread_from,
+            read: ReadMarker::new(read_from),
+            unread_before: None,
+            // With no pin, none is asked for; the chat's notices bring the first.
+            pins: (last_pinned == 0).then(Pins::default),
+            pins_seen: conversation.as_ref().and_then(|conversation| conversation.last_message.as_ref()).map_or(0, |message| message.id),
+            pin_hidden,
+            pin_shown: None,
+            who_reacted: vox_core::reactions::WhoReacted::new(),
+        };
+        let inner = Arc::new(Inner {
+            listener,
+            account_listener: self.listener.clone(),
+            shown: Mutex::new(shown_rows),
+            own_user: session.account.user_id.clone(),
+            token: token.clone(),
+            account: self.driver.clone(),
+            session: session.clone(),
+        });
+        let platform = Arc::new(Platform { inner: inner.clone() });
+        let opening = Opening { local_previews: false, shown };
+        let driver = ConversationDriver::open(runtime().handle().clone(), platform, Arc::new(vox_core::session::PathReferences), self.files.clone(), &session, &token, opening);
+        if last_pinned != 0 {
+            let (client, pins_inner) = (session.client.clone(), inner.clone());
+            runtime().spawn(async move {
+                // Not answered: the bar stays hidden, and the chat's notices bring the next pin.
+                if let Ok(messages) = client.pinned_messages(&pins_inner.token, 10).await {
+                    let mut shown = locked(&pins_inner.shown);
+                    shown.pins = Some(Pins::new(messages));
+                    pins_inner.show_pin(&mut shown);
+                }
+            });
+        }
+        Ok(Arc::new(Conversation { driver, inner }))
+    }
+}
+
+#[uniffi::export]
+impl Conversation {
+    pub fn token(&self) -> String {
+        self.inner.token.clone()
+    }
+
+    /// Closes it: the waiting stops and the chat's signaling session leaves. Nothing is told after.
+    pub fn close(&self) {
+        self.driver.close();
+    }
+
+    /// The window shows or not (minimised, hidden, another Space).
+    pub fn set_shown(&self, shown: bool) {
+        self.driver.set_shown(shown);
+    }
+
+    /// The composer changed: whether it has text, for typing.
+    pub fn typed(&self, has_text: bool) {
+        self.driver.typed(has_text);
+    }
+
+    /// Sends a text, replying to `reply_to` if given. Writing reads the conversation.
+    pub fn send_text(&self, text: String, reply_to: Option<i64>) {
+        locked(&self.inner.shown).read.release();
+        self.driver.typed(false);
+        self.driver.send(Command::SendText { text, reply_to });
+    }
+
+    pub fn edit(&self, id: i64, text: String) {
+        self.driver.send(Command::Edit { id, text });
+    }
+
+    pub fn delete(&self, id: i64) {
+        self.driver.send(Command::Delete { id });
+    }
+
+    /// Adds the reaction, or takes it back if it is the account's.
+    pub fn react(&self, id: i64, emoji: String) {
+        self.driver.send(Command::React { id, emoji });
+    }
+
+    pub fn pin(&self, id: i64, pinned: bool) {
+        self.driver.send(Command::Pin { id, pinned });
+    }
+
+    /// Hides the pin bar's message for this account.
+    pub fn hide_pin(&self, id: i64) {
+        {
+            let mut shown = locked(&self.inner.shown);
+            shown.pin_hidden = id;
+            self.inner.show_pin(&mut shown);
+        }
+        let (client, token) = (self.inner.session.client.clone(), self.inner.token.clone());
+        runtime().spawn(async move {
+            let _ = client.hide_pinned_message(&token, id).await;
+        });
+    }
+
+    pub fn retry(&self, reference_id: String) {
+        self.driver.send(Command::Retry { reference_id });
+    }
+
+    pub fn discard(&self, reference_id: String) {
+        self.driver.send(Command::Discard { reference_id });
+    }
+
+    /// Edit on a message not sent yet: it comes back as [`TimelineEvent::TakenBack`], if it has not left.
+    pub fn take_back(&self, reference_id: String) {
+        self.driver.send(Command::TakeBack { reference_id });
+    }
+
+    /// Older messages above the oldest, as the person scrolls up to them.
+    pub fn load_older(&self) {
+        self.driver.send(Command::LoadOlder);
+    }
+
+    /// A page into the gap between `after` and `before`: from its newer side when the person scrolls up into it.
+    pub fn fill_gap(&self, after: i64, before: i64, from_newer: bool) {
+        let edge = if from_newer { GapEdge::Newer } else { GapEdge::Older };
+        self.driver.send(Command::FillGap { gap: Gap { after, before }, edge });
+    }
+
+    /// Goes to a message not shown: its thread opened, or the messages around it loaded; then
+    /// [`TimelineEvent::Revealed`].
+    pub fn reveal(&self, id: i64) {
+        self.driver.send(Command::Reveal { id });
+    }
+
+    /// Where the row holding a message is in the table now, if it is shown.
+    pub fn index_of_message(&self, id: i64) -> Option<u32> {
+        locked(&self.inner.shown).members.iter().position(|members| members.contains(&id)).map(|at| at as u32)
+    }
+
+    pub fn open_thread(&self, root: i64, open: bool) {
+        self.driver.send(Command::OpenThread { id: root, open });
+    }
+
+    /// Asks for a message's link card; [`TimelineEvent::Preview`] answers.
+    pub fn preview(&self, id: i64) {
+        self.driver.send(Command::Preview { id });
+    }
+
+    /// The person has seen up to this message (the newest on screen, while the window is in front): the read marker
+    /// goes once the scrolling rests, which the app waits for before calling this.
+    pub fn saw(&self, newest: i64) {
+        let up_to = {
+            let mut shown = locked(&self.inner.shown);
+            shown.read.see(newest);
+            shown.read.to_send()
+        };
+        if let Some(up_to) = up_to {
+            self.driver.send(Command::MarkRead { up_to });
+        }
+    }
+
+    /// What has been seen: the jump button's count is of messages from others after it.
+    pub fn unread_below(&self) -> u32 {
+        let shown = locked(&self.inner.shown);
+        self.inner.unread_below(&shown)
+    }
+
+    /// Mark Unread from Here: "New Messages" moves to the message at once, the read marker goes back to before it,
+    /// and what is on screen does not read it again until the person writes or comes back.
+    pub fn mark_unread_from(&self, id: i64) {
+        {
+            let mut shown = locked(&self.inner.shown);
+            let marker = shown.read.hold();
+            if shown.unread_before.is_none() {
+                shown.unread_before = Some((marker, shown.unread_from));
+            }
+            shown.unread_from = id - 1;
+            self.inner.relayout(&mut shown, false, false);
+        }
+        self.driver.send(Command::MarkUnreadFrom { id });
+    }
+
+    /// The person came back to the conversation: what is on screen reads it again.
+    pub fn came_back(&self) {
+        locked(&self.inner.shown).read.release();
+    }
+
+    /// The quick reactions to offer: the person's most used, then Talk's usual ones.
+    pub fn quick_reactions(&self) -> Vec<String> {
+        let shown = locked(&self.inner.shown);
+        vox_core::timeline::quick_reactions(held_messages(&shown.items), &vox_core::timeline::DEFAULT_REACTIONS, 6)
+    }
+
+    /// Who reacted to a message with `emoji`, as the chip's tooltip says it ("You, Bob and Carol").
+    pub async fn who_reacted(&self, id: i64, emoji: String) -> Result<String, BridgeError> {
+        let inner = self.inner.clone();
+        cancellable(None, async move {
+            let message = held_messages(&locked(&inner.shown).items).find(|message| message.id == id).cloned();
+            let Some(message) = message else { return Ok(String::new()) };
+            let known = locked(&inner.shown).who_reacted.get(&message).cloned();
+            let reactions = match known {
+                Some(reactions) => reactions,
+                None => {
+                    let reactions = inner.session.client.reactions(&inner.token, id, None).await?;
+                    locked(&inner.shown).who_reacted.insert(&message, reactions.clone());
+                    reactions
+                }
+            };
+            let reactors = reactions.0.get(&emoji).cloned().unwrap_or_default();
+            Ok(vox_core::reactions::names(&reactors, &inner.own_user))
+        })
+        .await
+    }
+
+    /// A file's preview from the server, at about `width` by `height` pixels.
+    pub async fn file_preview(&self, file_id: String, width: u32, height: u32) -> Result<Vec<u8>, BridgeError> {
+        let client = self.inner.session.client.clone();
+        cancellable(None, async move { Ok(client.file_preview(&file_id, width, height).await?) }).await
+    }
+
+    /// A link card's picture.
+    pub async fn link_picture(&self, url: String) -> Result<Vec<u8>, BridgeError> {
+        let client = self.inner.session.client.clone();
+        cancellable(None, async move { Ok(client.preview_picture(&url).await?) }).await
+    }
+
+    /// A person's picture at `size` pixels (64, 128, 256, 512).
+    pub async fn user_picture(&self, user_id: String, size: u32, dark: bool) -> Result<PictureData, BridgeError> {
+        let client = self.inner.session.client.clone();
+        let bytes = cancellable(None, async move { Ok(client.user_avatar(&user_id, size, dark).await?) }).await?;
+        Ok(PictureData::of(bytes))
+    }
+
+    /// Downloads a file of the conversation into `folder` (the app's cache), under its name: the file's path there.
+    /// Kept while it is there, so a second Quick Look or Save fetches nothing.
+    pub async fn download(&self, file: FileView, folder: String) -> Result<String, BridgeError> {
+        let client = self.inner.session.client.clone();
+        let user_id = self.inner.session.account.user_id.clone();
+        cancellable(None, async move {
+            let own = std::path::Path::new(&folder).join(sanitized(&file.id));
+            let target = own.join(sanitized(&file.name));
+            if file.size.is_some_and(|size| std::fs::metadata(&target).is_ok_and(|metadata| metadata.len() == size)) {
+                return Ok(target.to_string_lossy().to_string());
+            }
+            std::fs::create_dir_all(&own).map_err(|error| BridgeError::Failed { reason: error.to_string() })?;
+            let partial = own.join(format!(".{}.part", sanitized(&file.name)));
+            let mut writer = tokio::fs::File::create(&partial).await.map_err(|error| BridgeError::Failed { reason: error.to_string() })?;
+            client.download_to(&user_id, &file.path, &mut writer, |_| {}).await?;
+            drop(writer);
+            std::fs::rename(&partial, &target).map_err(|error| BridgeError::Failed { reason: error.to_string() })?;
+            Ok(target.to_string_lossy().to_string())
+        })
+        .await
+    }
+
+    /// The link to a message in Talk's web app.
+    pub fn message_link(&self, id: i64) -> String {
+        format!("{}#message_{id}", self.inner.session.client.conversation_link(&self.inner.token))
+    }
+}
+
+/// A name safe as one path component: no separators, not `.` or `..`.
+fn sanitized(name: &str) -> String {
+    let cleaned: String = name.chars().map(|character| if matches!(character, '/' | '\\' | '\0') { '_' } else { character }).collect();
+    match cleaned.trim() {
+        "" | "." | ".." => "file".to_string(),
+        other => other.to_string(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn names_from_the_server_stay_one_path_component() {
+        assert_eq!(sanitized("../etc/passwd"), ".._etc_passwd");
+        assert_eq!(sanitized(".."), "file");
+        assert_eq!(sanitized("Report.pdf"), "Report.pdf");
+    }
+
+    #[test]
+    fn text_becomes_one_line() {
+        assert_eq!(one_line("one\n two\tthree "), "one two three");
+    }
+}

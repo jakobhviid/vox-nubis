@@ -1595,8 +1595,8 @@ category `vox_bridge` (`oslog`).
 The first slice proved the path, end to end: the product's names, version, notice and user agent
 (`Vox Nubis (macOS)`), a typed server address as the core reads it, and the server's `status.php` read with the
 core's client, over the core's TLS with the system's roots, from inside the sandbox. Sign-in and the account ("The
-account on the Mac") and the conversation list ("The conversation list on the Mac") followed; the timeline and the
-rest come as the steps need them (ROADMAP.md, M3).
+account on the Mac"), the conversation list ("The conversation list on the Mac") and the timeline ("The timeline on
+the Mac") followed; the rest come as the steps need them (ROADMAP.md, M3).
 
 ### The account on the Mac
 
@@ -1662,6 +1662,38 @@ list is in the core and shared with Linux, so the Mac renders and asks.
   (`Pictures.swift`).
 - **Status.** `set_status` and `set_status_message` for the sidebar's foot; the status then follows as the driver's
   `OwnStatus`.
+
+### The timeline on the Mac
+
+The open conversation crosses the bridge as `vox_bridge::timeline::Conversation`, the core's `ConversationDriver`
+("The conversation's driver") with its rows, shaped for an `NSTableView` data source that applies diffs
+(`shared/vox-bridge/src/timeline.rs`).
+
+- **Opening.** `Account::open_conversation(token, listener, shown)` opens it; the cached newest messages come to the
+  listener before it returns, then the server's. Which conversation is open for the list stays the list's to say
+  (`set_open`), as a conversation's own window may be the one in front. `close` (or dropping it) closes it.
+- **Rows with identities.** The bridge keeps the rows Swift shows, each with an `id` that lasts while the row is kept
+  or changed in place, its core key, and the newest message it stands for (seeing the row sees it). Each snapshot is
+  laid out by `vox_core::rows` and told as a `TimelineChange`: removals at old places (applied first), insertions at
+  new places with their rows, and rows changed in place, so the table applies exactly that, and keeps its scroll
+  position, its selection and an open menu. A row's content is a record (`RowContent`): "New Messages", a day, a system
+  line or a folded run, a message (`MessageView`: its text as parts in order, Markdown or plain, mentions by name,
+  files, the reply's quote, reactions, edited, pinned, its link for a card), a run of pictures, a pending message, a
+  gap, a thread's summary, a reply under an open thread, and the typing line. Each says what VoiceOver says for it,
+  in the core's words (`vox_core::labels`).
+- **The platform's answers while laying out.** `TimelineListener::day` and `clock` ask Swift for the calendar day a
+  time falls on and for the time as the person's clock shows it, so days and times are the system's.
+- **Events in order.** `TimelineListener::event` is called on the bridge's runtime in the driver's order, as the
+  account's events are: changes, the typing line, a link card, the pin bar, problems, read marks with what is left
+  unread below, a message taken back, an upload's progress, a revealed message, an edit refused, Mark Unread from
+  Here's answer, the conversation gone, signed out.
+- **Calls.** Send (with a reply), edit, delete, react, pin, hide the pin, retry, discard, take back, older messages,
+  a page into a gap, reveal a message and find its row, open a thread in place, a link card, `saw(newest)` (the read
+  marker follows `timeline::ReadMarker`, as on Linux), Mark Unread from Here, the quick reactions, and async reads:
+  who reacted (`vox_core::reactions`), a file's preview, a link card's picture, a person's picture, and a file
+  downloaded into the app's cache for Quick Look, Save to Downloads and drags.
+- **The list follows.** As the timeline takes messages and read marks, the bridge moves the list's row
+  (`timeline_newest`, `read`) and tells the account's listener `ListUpdated`, as Linux's window does.
 
 ### The Keychain
 

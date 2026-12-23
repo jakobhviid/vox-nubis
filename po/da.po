@@ -3567,6 +3567,13 @@ msgstr "denne samtale kan ikke ringe til telefonnumre"
 msgid "this kind of conversation takes no one else"
 msgstr "denne slags samtale kan ikke have andre med"
 
+#. what VoiceOver says for a thread's summary in the timeline: its title, and how many replies it has.
+#: shared/vox-bridge/src/timeline.rs:430
+msgid "Thread {title}, {count} reply"
+msgid_plural "Thread {title}, {count} replies"
+msgstr[0] "Tråd {title}, {count} svar"
+msgstr[1] "Tråd {title}, {count} svar"
+
 #. the button that joins a call where the server asks the participants to agree to its recording.
 #: shared/vox-core/src/call_basics.rs:61
 msgid "Agree and Join"

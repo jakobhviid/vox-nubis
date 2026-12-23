@@ -205,7 +205,7 @@ pub enum PictureData {
 }
 
 impl PictureData {
-    fn of(bytes: Vec<u8>) -> Self {
+    pub(crate) fn of(bytes: Vec<u8>) -> Self {
         if let Some(emoji) = EmojiAvatar::from_svg(&bytes) {
             return PictureData::Emoji { emoji: emoji.emoji, colour: emoji.color };
         }
