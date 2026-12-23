@@ -560,9 +560,9 @@ VS Code's stuck and became indispensable: that is the model.
 **One window, three ways in:**
 - ⌘K / Ctrl+K opens it empty: places and commands in one list.
 - No ⌘⇧P / Ctrl+Shift+P: the maintainer finds a second key for the same list confusing. The keys stay in one
-  family: ⌘K / Ctrl+K, and ⌘⇧K / Ctrl+Shift+K (the maintainer, 2026-12-23). Open: what ⌘⇧K opens (most likely
-  message mode, see "Open" below), and its clash on the Mac with Raise Hand (⇧⌘K, Teams' key, working from any window
-  of the app in `docs/mac-design.md`).
+  family: ⌘K / Ctrl+K for the palette, and ⌘⇧K / Ctrl+Shift+K for message mode (the maintainer, 2026-12-23).
+  Raise Hand gives up ⇧⌘K on the Mac (Teams' key in `docs/mac-design.md`) and gets a new key: few use it. Ctrl+Shift+F
+  and the Mac's ⌥⌘F may keep working quietly for those used to them.
 - ">" typed in the box narrows to commands; nothing else gets a prefix (each extra one is bloat for few people).
 
 **One flat list, as VS Code, no sections.** Ordered by how well it matches and how much it is used. Each row says
@@ -654,9 +654,7 @@ hit.
 Plasma's KRunner on Linux, Spotlight and App Intents on the Mac (step 13). The design keeps its sources usable for it.
 
 **Open:**
-- ⌘⇧K / Ctrl+Shift+K: what it opens (message mode is the likely answer, replacing Ctrl+Shift+F and the Mac's ⌥⌘F,
-  which may keep working quietly), and on the Mac either Raise Hand moves off Teams' ⇧⌘K or message mode takes
-  another key.
+- Raise Hand's new key on the Mac.
 - Whether the Mac's sidebar search field stays (macOS 27's guidelines).
 
 **The design agent** (next, once the maintainer says go): writes `docs/palette.md` from this section: what VS Code,
