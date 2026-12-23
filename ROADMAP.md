@@ -598,8 +598,13 @@ server before the next:
    - **A cut that answers nothing** (packets dropped, not refused) was not checked: each try waits the connect timeout
      (10 s), a file shows Sending meanwhile, and a text sent on a kept-alive connection is "Not confirmed" (truly
      unknown), settled by its echo once the connection is back.
-   - **Seen once on Plasma, not looked into:** after File... and a name typed and Return in KDE's file dialog, the file
-     was queued and a second Attach File dialog stood open, which took the next text typed.
+   - **A second Attach File dialog on Plasma** (after File... and a name typed and Return in KDE's file dialog, the
+     file was queued and a second dialog stood open, which took the next text typed). **Fixed on Linux, not yet
+     released:** the dialog gave the keys back to the Add button, so a Return after it closed (pressed twice, or
+     held) opened the Add menu with File... selected, and the next one a second dialog; the keys go to the composer
+     as the dialog closes. Checked on Plasma (Kinoite VM, KDE's portal dialog): before, two Returns after the dialog
+     opened the second one; after, they did nothing and the typing went into the composer. With a draft in the
+     composer a stray Return sends it, as a Return there always does.
    - **The problem bar keeps the core's raw error** ("cannot reach the server: error sending request for url ...",
      the conversation's token in it) and stays after the connection is back (step 5's item above). The core now gives
      words only (the address in the log, cut to its host) and `TimelineEvent::ProblemOver` once the server answers

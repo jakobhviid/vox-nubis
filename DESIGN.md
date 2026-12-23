@@ -233,7 +233,7 @@ half-screen window), the split view collapses to one page at a time, with the ba
   insensitive accent button draws as a muddy half-strength disc); one line to begin with, "Message <conversation>" dim in it while empty, growing with the text up
   to 160 pixels and then scrolling (its scrollbar shows only then, as its height would make the empty composer
   taller); a text view (Enter sends, Shift+Enter breaks the line), the Add button (a plus that opens a small menu:
-  File…, the file chooser portal; Poll…, the new poll dialog; and Schedule Message…, while there is text, the same
+  File…, the file chooser portal, the composer focused again as it closes; Poll…, the new poll dialog; and Schedule Message…, while there is text, the same
   choices as a right click on Send) and drag and drop of files onto the
   conversation, an emoji button, and a reply bar above it while
   replying. Who is typing shows dim at the timeline's foot, in a last row that is there while nobody types too, so

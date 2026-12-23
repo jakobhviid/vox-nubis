@@ -2365,6 +2365,10 @@ impl ConversationView {
             #[weak(rename_to = this)]
             self,
             move |result| {
+                // The keys go on in the composer. Left on the Add button, as the menu leaves them, a Return that came
+                // after the dialog closed (pressed twice, or held) opened the menu again, and the next one a second
+                // Attach File dialog, which took what was typed next.
+                this.focus_composer();
                 let Ok(files) = result else { return };
                 for index in 0..files.n_items() {
                     if let Some(path) = files.item(index).and_downcast::<gio::File>().and_then(|file| file.path()) {
