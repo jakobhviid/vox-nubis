@@ -1198,7 +1198,7 @@ msgstr "Deltag i opkald"
 
 #: linux/vox-nubis/src/conversation.rs:2987
 msgid "Show Call (Joining)"
-msgstr "Vis opkald (deltager)"
+msgstr "Vis opkald (tilslutter)"
 
 #. a guest who types, without a name, in the line under the messages (A guest is typing…).
 #: linux/vox-nubis/src/conversation.rs:3067
