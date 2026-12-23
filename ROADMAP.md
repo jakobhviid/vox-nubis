@@ -629,7 +629,9 @@ seconds, whether Preferences were open or not. Checked in the GNOME VM. Still op
    opens Preferences at it (`preferences::show_row`). Commands and the catalog share one `Platform`, and the
    commands' aliases moved into the catalog's "keywords" context; a test holds the alias rules over both (it caught
    Go to Details' "panel", Top Bar Icon's keyword, now "pane"). The detail line is the page ("Colour" says
-   "Appearance"), not the group: the page is where the window opens.
+   "Appearance"), not the group: the page is where the window opens. Checked on the GNOME VM: "mic" showing
+   Microphone with Calls under it (Orca: "Microphone, Setting, Calls"), and Enter opening Preferences on Calls with
+   the Microphone row focused and lit (Orca: "Microphone combo box System Default.").
 
 **Decided while building** (the doc did not settle them; the maintainer may change them):
 - **Aliases that would collide were changed:** "mute" and "unmute" on Notifications: Off and All Messages would equal
