@@ -6,6 +6,9 @@
 //!   highlight.
 //! - [`entry`]: places, commands and settings ([`Entry`]), folded once into [`Candidate`]s.
 //! - [`matcher`]: what typed text matches, in coarse tiers ([`Tier`]), with the letters to mark.
+//! - [`rank`]: one flat list, learned picks first, then tiers, frecency and a stable order; late results appended
+//!   below ([`Results`]).
+//! - [`store`]: what is learned, kept on the device in one file ([`FileStore`]).
 
 // Highlights are lists of ranges, and a list of one range is what they often are.
 #![allow(clippy::single_range_in_vec_init)]
@@ -13,7 +16,11 @@
 pub mod entry;
 pub mod fold;
 pub mod matcher;
+pub mod rank;
+pub mod store;
 
 pub use entry::{Candidate, Entry, EntryId, Kind};
 pub use fold::{byte_ranges, fold, utf16_ranges, Folded};
 pub use matcher::{Match, Pattern, Tier, Why};
+pub use rank::{Hit, Query, Ranker, Results};
+pub use store::{FileStore, Store};

@@ -588,6 +588,9 @@ seconds, whether Preferences were open or not. Checked in the GNOME VM. Still op
 **Built on Linux** (build order, `docs/palette.md` section 9):
 1. `quickpick`'s folding and matching (ARCHITECTURE.md, "The palette's engine"), checked by unit tests: Danish and
    German names both ways, initials, words in any order, aliases as word starts, members for two words, highlights.
+2. Ranking and the store, checked by unit tests with a fixed clock (tiers, frecency and its decay, learned picks,
+   destructive entries learning but out of the empty list, the stable order, appending, the file's atomic write, an
+   unreadable file set aside, the limits) and a speed test: 2,300 entries in under 1 ms per keystroke.
 
 **Open:**
 - Keyboard areas, not checked: a read-only conversation (typing and Escape there do nothing, by the code), a dead key

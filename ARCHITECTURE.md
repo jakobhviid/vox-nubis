@@ -92,6 +92,24 @@ of its own, so Verso can take it up unchanged; the app translates its titles bef
 - **Entries** (`entry`): an `Entry` is a place, command or setting with its translated title, its other title (the
   English one, matched and never shown), aliases, keywords, members, detail, shortcut, whether it is destructive and
   how many tiers lower it ranks (archived: one). A `Candidate` is an entry folded once and matched on every keystroke.
+- **Ranking** (`rank`): an entry picked at least twice for the same folded text, and more than any other, goes
+  first for it; then the tier (an entry one tier lower takes the next coarse tier's place, after the entries there);
+  then frecency; then the finer score (earlier, shorter, letters together); then places, commands, settings, the
+  title and the id, so the same text over the same data always gives the same list. Destructive commands learn and
+  rank like any other (the maintainer's decision: a rule that kept them low would sink Delete under anything else
+  matching "trash"); their safety is the confirmation, and they never show before anything is typed. The ranker
+  takes the clock once, when the palette opens, so the order holds still while it is open. Late results are
+  appended below (`Results::append`), each id once, so nothing above moves.
+- **Speed:** 2,000 conversations with five members each and 300 commands and settings rank in under a millisecond
+  per keystroke (worst 0.95 ms, mean 0.43 ms, on the maintainer's workstation; `shared/quickpick/tests/speed.rs`
+  fails above 8 ms). Folding the 2,300 entries once takes about 8 ms, so the app folds them when its lists change,
+  not per keystroke. The crate is built optimized in debug builds too (`profile.dev.package.quickpick`).
+- **The store** (`store`): per entry a score that grows by one with each use and halves every 14 days (computed when
+  read, so no timer runs) and the last use; per folded text (64 characters at most), the entries picked for it with
+  counts. At most 500 entries and 1,000 texts, the least recently used dropped first; a few tens of kilobytes. One
+  JSON file with a version, written through a temporary file, `sync_all` and a rename, so a crash leaves the old file
+  or the new one; a file that cannot be read (or a later version's) is set aside as `.unreadable` and the store starts
+  empty. Kept per device, not per account: it is one person, with the same habits (the maintainer's decision).
 
 ### Signing in
 
