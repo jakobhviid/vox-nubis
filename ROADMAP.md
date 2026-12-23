@@ -427,7 +427,8 @@ server before the next:
    - **New Conversation, Threads, the call group and Details are dimmed** until steps 8, 5 and 12.
    - **Undo for Archive and Leave** comes with the menu bar's Undo (step 7); Linux's first-archive nudge
      ("Unarchive on New Messages") has no Mac form yet.
-   - **Drops on a row** (files, links, a message) come with the composer and the timeline (steps 5 and 6).
+   - **Drops on a row** (files, links, a message): the conversation and the composer take drops since step 6; the
+     sidebar's rows do not yet.
    - **Not checked on the VM:** a real two-finger swipe (cliclick cannot make one; the swipes' actions were read
      through the accessibility API), tabbing conversation windows, the sidebar hiding below 760 points, the
      main window growing from the sign-in window's size after a first sign-in, and listening with VoiceOver itself.
@@ -471,8 +472,7 @@ server before the next:
    - **VoiceOver:** the rows have labels and actions; rotors (messages, mentions, links) and announcements of new
      messages are still to come, and nothing was listened to with VoiceOver itself.
    - **HEIC without a server preview** is not decoded on the Mac yet (ImageIO, as the design has it).
-   - **The thread pane** (step 8), the Message menu in the menu bar and Bigger and Smaller text (step 7), file sending
-     and the composer (step 6).
+   - **The thread pane** (step 8), the Message menu in the menu bar and Bigger and Smaller text (step 7).
    - **A failed request shows the core's error text** in the problem bar ("cannot reach the server: error sending
      request for url ..."), as on Linux; plain words for it are the core's to give.
    - **Not checked on the test VM** (its network dropped for long stretches during the check): typing from another
@@ -498,16 +498,62 @@ server before the next:
    in a narrow window.
    Still open from it:
    - **Go to Conversation's look** is only restyled; the palette (5b) replaces it.
-   - **Escape does not end a reply or an edit** in the send field, in the develop build as well; the composer (step 6)
-     has it.
    - **Not checked on the test VM:** a real two-finger swipe (the sidebar's and the reply's), VoiceOver, Increase
      Contrast and Reduce Transparency, and a conversation window in dark mode.
    - **The mockups** (`docs/mac-design/*.png`) are not redrawn in macOS 27's look.
 5b. **Keyboard areas and the palette, on both platforms** (the maintainer, 2026-12-23, after 5a): designed in
    `docs/palette.md`, built in the order its section 9 gives; what is open is in "The palette and keyboard areas
    (both apps)" below, after this list.
-6. **The composer** on `NSTextView`: replies, edits, mentions as tokens, the Character Viewer, attachments, the paste
-   shelf, drag and drop, Send Later, drafts and the outbox's states.
+6. **Built: the composer** on `NSTextView` (ARCHITECTURE.md, "The composer on the Mac"; the design, "The composer"):
+   replies, edits, mentions as tokens, the Character Viewer, attachments (Photos, Files, File > Attach Files…), the
+   paste shelf, drag and drop with the "Send to" highlight, Send Later (In an Hour, Tomorrow at 9:00, Custom…),
+   drafts and the outbox's states, laid out as Messages' compose field on macOS 27. The composer's rules moved from
+   Linux's `conversation.rs` and `message.rs` into the core's `composer` module (parts and mentions, the reply or edit
+   and its line, drafts with their tokens, what Return sends and in which order, what Escape ends, Up's message) and
+   `labels` (the outbox's states), and Linux runs on them. Checked: the gate on Linux (eight new core tests);
+   `check.py` with a new `composer` check (tokens, parts round trip, sent and readable text, a token deleting as one,
+   the core's parts and query, Send Later's times, a bookmark opened, a pasted picture written and deleted); the app
+   unsigned and signed on the maintainer's Mac. On the test VM against the lab, in dark and light, each on the server:
+   a send; a reply from the menu, its line ended by Escape, then sent with its parent; an edit by Up and from the menu,
+   ended by Escape, then saved (edited on the server); a mention picked from the list sent as a proper mention of
+   bob; an emoji from the Character Viewer; a file by + Files…, by paste (Escape dropping the shelf, then a file and
+   text in order, and a picture with no file, its copy deleted once sent) and by a drag from Finder onto the timeline
+   and onto the field (and a drag taken away again, nothing sent); Send Later by In an Hour and by Custom… on the
+   server's scheduled list (then deleted), and Custom… cancelled keeping the text; a draft with its reply and token
+   kept across switching conversations and an app restart, then sent with both; a message sent with the tunnel cut,
+   shown as not confirmed, and sent once when it came back; a file sent with the tunnel cut, failed with Retry, kept
+   across a restart and sent by Retry (its bookmark opened again); Escape with a reply and a shelf, dropping the shelf
+   first; Up passing over one's own file. Found and fixed in the check: Paste dimmed for files and pictures, a drop on
+   the field doing nothing, the mention list over the field, a token drawn in the appearance the app started in, the
+   focus lost after a sheet, a document's white page lost in the shelf, and Up (on both apps) and Linux's Edit
+   offering one's own file, whose edit would have replaced it with its name. On Linux in the GNOME VM (gnome-6)
+   against the lab: an edit by Up ended by Escape, then saved with its mention kept; a reply from the menu with a
+   mention picked from the list, kept as a draft with its reply across switching conversations, then sent with its
+   parent and the mention; Edit no longer in a file's menu.
+   Still open from it:
+   - **A send refused at the connection shows "Not confirmed by the server yet",** not "Waiting to send": the core
+     counts any failed request as possibly sent and checks for its echo before sending again. Telling a refused
+     connection apart (nothing left) would show the truer state, on Linux too.
+   - **The problem bar keeps the core's raw error** ("cannot reach the server: error sending request for url ...",
+     the conversation's token in it) and stays after the connection is back (step 5's item above).
+   - **"Cannot reach the server" for about 30 s twice** on the test VM, each just after a send, with the lab answering
+     at once from Linux (as step 4 saw). Not explained.
+   - **The sidebar's draft shows a token as `@id`** ("Draft: Hi @alice"), as Linux's does; the name would read better.
+   - **Not built yet:** Message > Send Later and the Format menu (step 7), Conversation > Scheduled Messages… and
+     Poll… (step 8), files dropped on the Dock icon or a sidebar row (step 8 and step 4's item), the placeholder
+     naming the account (step 9).
+   - **A file sent while offline fails at once** ("Not sent: the file could not be sent: cannot reach the server:
+     ..."), with Retry; it is not sent by itself when the connection returns, as a text is (the core's rule, on Linux
+     too).
+   - **Not checked on Linux:** the staged files (paste and drop) and Escape's order with them, after the move into the
+     core; the core's tests cover the order.
+   - **Not checked on the test VM:** Photos… (the VM's library is empty), the upload's progress bar (the lab answers
+     too fast), ⌘B and the other marks, Option-Return, copying tokens out and back in, and VoiceOver on the tokens and
+     the mention list.
+   - **The mention list offers oneself** (Talk's autocomplete gives the asking user too); whether to leave one out is
+     to decide.
+   - **Two pictures sent in a row** join one gallery bubble drawn at the full width with the tiles in its middle (the
+     timeline's, step 5).
 7. **The menu bar,** every menu and key of the design, the message menu, the hover bar, Undo for what Linux undoes in
    a toast, Find in Conversation, the help's page of keys.
 8. **The rest of M2's chat:** the details inspector (Info, People, Shared) with moderation and conversation settings,

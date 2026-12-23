@@ -88,8 +88,9 @@ they and Apple differ on look, the app follows Apple, as listed here.
 - **The pin bar and the bars over the timeline** stay Liquid Glass, as controls over content, in one
   `GlassEffectContainer` (HIG, Materials: "Use Liquid Glass effects sparingly"; SwiftUI, "Applying Liquid Glass to
   custom views").
-- **The send field's reply and edit line is inside its glass shape,** one shape as Messages' compose field is, not a
-  second strip above it.
+- **The composer is Messages' compose field** (step 6): the + button and the Character Viewer's button in glass
+  circles at either side of a glass capsule, the reply and edit line and the shelf inside the capsule's glass, one
+  shape, not a second strip above it. The mention list is glass too, as a control over the content.
 - **Open at Login is asked in an alert,** not a sheet of our own (HIG, Sheets: "Use a sheet only when your modal task
   requires a custom title or custom content presentation"). Open at Login is the default button, Not Now cancels.
 - **No default button where the choice deletes or trusts:** Sign Out, Leave Conversation and the untrusted
@@ -102,7 +103,8 @@ they and Apple differ on look, the app follows Apple, as listed here.
   (`selectedContentBackgroundColor`), white text, and no separators between rows.
 - **Menus:** our items carry no images. From macOS 27, AppKit decides whether a menu item's image shows and usually
   hides it (`NSMenuItem.h`, `preferredImageVisibility`, new in 27). On the VM the system still shows the images of
-  its own items (Look Up, Translate, Share, Font, Services).
+  its own items (Look Up, Translate, Share, Font, Services). The composer's + menu is the one exception: Messages'
+  + menu shows its items' symbols on 27, so ours asks for them (`labelStyle(.titleAndIcon)`).
 - **Already the system's, so unchanged:** the sidebar's selection in the accent's fill, title-case section headers,
   the search field at the top of the sidebar (HIG, Search fields), the sidebar hiding itself when the window is narrow
   (seen at 560 points), the system's alerts, context menus and Quick Look.
@@ -301,8 +303,6 @@ A source list (`List` with `.sidebar` style), as Mail's and Messages' sidebars a
   reactions, and a reaction chip's click adds or takes back that reaction.
 - **Dragging a file out gives the downloaded file** (`NSItemProvider` with a file representation), not yet a file
   promise; Quick Look's list holds the clicked message's files, not yet the conversation's.
-- **The send field is minimal** until the composer (step 6): a text field that grows to six lines in a glass shape,
-  Return sends, a banner above it while replying or editing.
 
 ### Pictures and files
 
@@ -393,41 +393,59 @@ in a bubble, the system adds Look Up, Translate and Services after our groups.
 
 ### The composer
 
-The composer is AppKit's `NSTextView` in a capsule at the window's foot (`main-window-light.png`), not SwiftUI's
-`TextField` or `TextEditor`.
+The composer is AppKit's `NSTextView` (TextKit 2) at the window's foot, laid out as Messages' compose field is on
+macOS 27: the + button in a glass circle at the leading side, the field in a glass capsule, the Character Viewer's
+button in a glass circle at the trailing side. Not SwiftUI's `TextField` or `TextEditor`. Built in step 6
+(ARCHITECTURE.md, "The composer on the Mac").
 
 - **Why `NSTextView`:** it brings what Mac users expect in any text field: spelling and grammar, substitutions,
   Writing Tools, dictation, Services, the Character Viewer, Undo, the input methods; and it gives the key handling
   the composer needs (Return sends, the mention list takes the arrows). SwiftUI's editors hide the key events.
 - **Keys:** Return sends; Shift-Return and Option-Return break the line (Option-Return is the Mac's own in Messages);
-  Up in an empty composer edits one's last message; Escape ends a reply or an edit and drops pasted files. ⌘B, ⌘I and
-  the Format menu wrap the selection in Talk's Markdown (`**`, `*`, `~~`, `` ` ``), as text marks the person sees.
+  Up in an empty composer edits one's last message (a text, not a file); Escape closes the mention list, then drops the shelf, then ends a
+  reply or an edit (the core's order, `composer::escape`, as on Linux). ⌘B, ⌘I and ⇧⌘X wrap the selection in Talk's
+  Markdown (`**`, `*`, `~~`), as text marks the person sees; the Format menu comes with the menu bar (step 7).
+- **The send arrow** (`arrow.up.circle.fill` in the accent) shows inside the field once there is something to send,
+  and nothing shows while it is empty. Messages shows none; a mouse needs one, and the field's look stays Messages'
+  while empty.
+- **The field grows to six lines,** then scrolls; with a reply line or the shelf its capsule becomes a rounded
+  rectangle, one glass shape.
 - **The placeholder** is "Message Design review"; with more than one account it names the one that will speak,
-  "Message Design review as Jakob, Acme".
-- **Replies and edits** show a bar above the composer ("Replying to Leon: Sure, I'll mock...", or "Editing message"),
-  with a cross; as on Linux.
-- **Mentions:** `@` and letters open a list under the caret with the matches' pictures and names; Tab or Return picks.
-  A picked mention is a token (an attachment drawn as a tinted pill) that deletes as one, so the `@id` underneath is
-  never half edited. Sent as `@id`, as Linux sends it.
-- **Emoji:** the button in the field opens the system's Character Viewer
-  (`orderFrontCharacterPalette`), as Messages' does; ⌃⌘Space and the Globe key do the same. Linux uses GTK's chooser;
-  the Mac's own is better and known. Genmoji and other image glyphs are turned off in the field
-  (`supportsAdaptiveImageGlyph = false`), as Talk sends text.
-- **Attachments:** the + button's menu has Photos and Files… (`NSOpenPanel`, ⇧⌘A, File > Attach Files…, Mail's key),
-  Poll…, and Send Later… while there is text. Chosen files are sent at once, as on Linux, as choosing is the act of
-  sending.
-- **Drag and drop:** files and pictures dropped on the timeline or the composer are sent, with a drop highlight that
-  names the conversation ("Send to Design review"); a link or text goes into the composer; text dropped in the field
-  lands where it is dropped (the text view's own). Dropped on the Dock icon, files open the Forward chooser to pick a
-  conversation.
-- **Paste:** text pastes as text; files copied in Finder and a picture on the clipboard (a screenshot with ⌃⇧⌘4, an
-  image copied in Safari) wait as thumbnails in a shelf above the composer until Return sends them or Escape drops
-  them, as on Linux, as a picture pasted by mistake would otherwise go at once.
-- **Send Later** (Linux's scheduled messages): Message > Send Later and the + menu offer In an Hour, Tomorrow at 9:00
-  and Custom… (a date and time picker, the system's `DatePicker`). Mail calls the same "Send Later". Conversation >
-  Scheduled Messages… lists them, each with Edit and Cancel.
-- **Drafts** are kept per conversation in the app's container, with the reply they answer, so they survive a quit, a
-  crash and a restart (PRINCIPLES.md, 1).
+  "Message Design review as Jakob, Acme" (with step 9's accounts).
+- **Replies and edits** show a line inside the field's glass ("Replying to Leon: Sure, I'll mock...", or "Editing
+  message") with an arrow or a pencil and a cross. The words come from the core (`composer::Context::bar`), so Linux
+  and the Mac say the same. An edit puts the message's text in the field with its mentions as tokens; ending it puts
+  the draft back.
+- **Mentions:** `@` and letters open a list above the field from the caret's place, with the matches' pictures and
+  names, the chosen row drawn as a selected row; the arrows move, Return or Tab picks, a click too. A picked mention
+  is a token (an attachment drawn as a pill in the own bubble's tint, light or dark as the field is drawn) that
+  deletes as one, so the `@id` underneath is never half edited. Sent as `@id`, as Linux sends it; copied, it gives
+  the tokens back inside the app and "@Name" outside it.
+- **Emoji:** the button opens the system's Character Viewer (`orderFrontCharacterPalette`), as Messages' does; ⌃⌘Space
+  and the Globe key do the same. Linux uses GTK's chooser; the Mac's own is better and known. Genmoji and other image
+  glyphs are turned off in the field (`supportsAdaptiveImageGlyph = false`), as Talk sends text.
+- **The + menu** has Photos…, Files… (`NSOpenPanel` as a sheet, its button "Send"; also File > Attach Files…, ⇧⌘A,
+  Mail's key), Poll… (dimmed until step 8) and Send Later, each with its symbol, as Messages' + menu shows them.
+  Chosen photos and files are sent at once, as on Linux, as choosing is the act of sending; a reply goes with the
+  first.
+- **Drag and drop:** files and pictures dragged over the conversation light it up in the accent with "Send to Design
+  review", and dropped on the timeline or the field they are sent. The highlight shows only while the drag is over
+  it (HIG, "Drag and drop"). A link or text goes into the composer; text dropped in the field lands where it is
+  dropped (the text view's own). A file card dragged from the timeline is not taken back. Dropped on the Dock icon,
+  files will open the Forward chooser (step 8).
+- **Paste:** text pastes as text, without its styles; files copied in Finder and a picture on the clipboard (a
+  screenshot with ⌃⇧⌘4, an image copied in Safari) wait as thumbnails in a shelf inside the field until Return sends
+  them (the files first, then the text) or Escape drops them, as on Linux, as a picture pasted by mistake would
+  otherwise go at once. A pasted picture is written to the app's container and deleted once sent.
+- **Send Later** (Linux's scheduled messages): the + menu's Send Later has In an Hour, Tomorrow at 9:00 and Custom…
+  (a sheet with the system's graphical `DatePicker` and the same time as fields to type). Mail calls the same "Send
+  Later". A notice says when it goes ("Scheduled for 24 Dec 2026 at 9:00"). Message > Send Later (step 7) and
+  Conversation > Scheduled Messages…, the list with Edit and Cancel (step 8), are still to come.
+- **Drafts** are kept per conversation by the core in the app's container, with the reply they answer and their
+  tokens, so they survive switching, a quit, a crash and a restart (PRINCIPLES.md, 1). The sidebar shows "Draft:".
+- **The outbox's states** show under one's own bubble: Sending (with a bar for a file), Waiting to send, Not confirmed
+  by the server yet, and Not sent with the reason, with Retry and Discard; Discard is offered only while nothing is on
+  its way.
 
 ### The details inspector
 

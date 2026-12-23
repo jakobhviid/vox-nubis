@@ -338,6 +338,7 @@ turns it into what the apps show, as state machines with no network in them, so 
 | `vox_core::updates` | When to fetch the conversation list and the notifications: on Client Push's events, on timers, slower while the network is down |
 | `vox_core::user_status` | Statuses as shown: cleared messages dropped, predefined messages filled in, when a predefined message clears |
 | `vox_core::drafts`, `vox_core::links` | Drafts per conversation behind a store trait; finding links and caching their previews |
+| `vox_core::composer` | The composer's rules both apps follow: its text as parts (text and mentions), the word a mention list looks up, the reply or edit it is in and the line that names it, what a draft keeps and gives back, what Return sends and in which order (the shelf's files, then the text; the reply with the first), what Escape ends, and which of one's messages it can edit (not a file's; Up takes the last of them) |
 | `vox_core::account` | The sign-in flow and the key store trait |
 
 **Starting a conversation with people** (`vox_core::people`) makes it, then adds each person, group, team or address
@@ -1928,6 +1929,51 @@ On the Swift side (`mac/VoxNubis/App/TimelineModel.swift`, `mac/VoxNubis/Views/T
   as a file (`NSItemProvider`).
 - **The menu.** The table's menu is filled for the clicked row; a right click on a bubble's text gives the same items
   followed by the system's items for the selection.
+
+### The composer on the Mac
+
+Step 6 (the design, "The composer"). The rules are the core's (`vox_core::composer`), and Linux's composer runs on
+them too, so a reply, an edit, a draft, Return and Escape behave the same in both apps; each app keeps only its widget.
+
+- **Parts across the bridge.** The field's text crosses as `ComposerPart`s, text and mentions (`@id` and the name
+  shown), never as a string with markers. `composer_text` gives what is sent, `composer_parts` an edit's or a draft's
+  parts, `mention_query` the word after `@` at the caret, `spaced_text` text put in beside words.
+- **The context on the conversation.** `Conversation` keeps the composer's `composer::Context` (the reply or the edit),
+  and the bridge tells the line naming it as an event (`ComposerBar`), named with the conversation's messages as they
+  arrive. `start_reply`, `start_thread_reply`, `start_edit` (which gives the message's parts back), `end_context`,
+  `escape` (what Escape ends, in the core's order), `last_own_message` (for Up).
+- **Return.** `submit(parts, files)` takes the field and the shelf's file references and does what the core's
+  `Context::submit` says: the files first, the reply going with the first of them, then the text; or the edit. The
+  context ends once anything is sent. Send Later is `send_later(parts, at)` (Talk's scheduled messages).
+- **Drafts.** `restore_draft` and `save_draft` keep the parts, their tokens and the reply in the core's drafts
+  (`drafts::Draft` with its `mentions`), written to the container; the list's row shows "Draft:". The Mac saves 400 ms
+  after typing rests and when the conversation closes. An edit leaves the draft alone and puts it back when it ends.
+- **Files the outbox reads later.** Picked, dropped and pasted files go to the outbox as references, and the core asks
+  the platform to open one when its turn comes (`session::FileReferences`). The bridge's `FileKeeper` foreign trait
+  is that on the Mac (`OutgoingFiles.swift`): a file the person gave is a security-scoped bookmark (`bookmark:`), so the
+  sandbox lets the app read it again after a restart; a pasted picture with no file is written to the container
+  (`own:`, Application Support/outgoing) and deleted once the server has it (`file_sent`). The methods are
+  `open_file` and `release_file`: uniffi writes an `open` method's name with backticks into the C header, which does
+  not compile.
+- **Mentions.** `mention_choices(query)` asks Talk's autocomplete for the conversation (eight at most) with each
+  match's source, so the list draws a person's picture, a group's or everyone's symbol.
+- **The outbox's states** come with each pending row (`PendingView`: `state_text`, `can_discard`, its label for
+  VoiceOver), in the core's words (`labels::pending_state`), and uploads tell their progress.
+
+On the Swift side (`ComposerModel.swift`, `ComposerText.swift`, `OutgoingFiles.swift`, `Views/Composer*.swift`):
+
+- **The field** is an `NSTextView` on TextKit 2 inside an `NSScrollView`, wrapped for SwiftUI (`ComposerField`). It is
+  rich only for the tokens: what comes in is plain text, pasted styles dropped. A token is an `NSTextAttachment`
+  (`MentionAttachment`) holding its `@id` and name, its pill drawn for the appearance it is drawn in and again when the
+  appearance changes. Copying writes the parts in a type of the app's own and the readable text ("@Name") beside it.
+- **Keys** go through `doCommand(by:)`: Return, Shift- and Option-Return, Tab, Up and Down (the mention list, or Up
+  to edit), Escape (`cancelOperation`). ⌘B, ⌘I and ⇧⌘X are key equivalents on the field.
+- **Paste and drops.** Paste reads, in order, the app's parts, files, a picture, then text. The field and the
+  timeline take files and pictures from outside the app (a drag whose source is the app, a file card, is not taken),
+  and the conversation lights up while they are over it.
+- **The model.** `ComposerModel` (`@Observable`, main actor) belongs to the conversation's `TimelineModel`; it keeps
+  the context's line, the shelf, the mention list and its choice, the drop highlight and the sheets, and calls the
+  bridge. Choosing photos copies them into the container first (`PhotosPicker`, `Transferable`).
 
 ### Audio on the Mac
 

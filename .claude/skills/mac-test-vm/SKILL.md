@@ -133,6 +133,13 @@ Seen on macOS 27.2.1:
   Tools have `swiftc`; the SSH session is trusted for accessibility).
 - **A synthetic drag in a list may hang at the drop:** `drag` leaves the row under the pointer until the pointer
   moves again; a `move` a few points away ends it.
+- **A drag from Finder needs cliclick's drag moves:** `drag` moves with `m:`, which Finder does not take as a drag.
+  `dd:`, several `dm:` steps (a few points first, then larger), `du:`, all in one `$V sh "cliclick ..."` (in the
+  screen's points, twice a shot's coordinates); a `screencapture` between the last `dm:` and `du:` shows the drop
+  highlight while the file is held.
+- **The clipboard for a paste check:** `osascript -e 'set the clipboard to (POSIX file "/Users/developer/f.png")'` puts
+  a file as Finder's Copy does; `set the clipboard to (read (POSIX file "...") as «class PNGf»)` a picture with no file.
+- **A context menu's item may miss a click** sent at once: `move` onto it first, then `click`.
 - **The lab's sign-in page throttles:** after several Login Flow runs in a session, Nextcloud's page says "Too many
   failed login attempts ... Try again in 30 seconds" before anything was typed. Wait the 30 seconds, then type.
 - **⌘Space opens Spotlight's first-run panel** on this VM, once; Escape does not close it, its Continue button does.
