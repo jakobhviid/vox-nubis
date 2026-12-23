@@ -177,7 +177,9 @@ machine the two connect over their host candidates, without TURN.
   instead: `gdbus call --session --dest dev.hviid.VoxNubis --object-path /dev/hviid/VoxNubis --method
   org.gtk.Actions.Activate about '[]' '{}'`.
 - **The VM runs under `LANG=C.UTF-8`,** where gettext's rules ignore `LANGUAGE`. To see another language, install its
-  langpack (`glibc-langpack-da`) and start the app with `LANG=da_DK.UTF-8`.
+  langpack (`glibc-langpack-da`) and start the app with `LANG=da_DK.UTF-8`. The image installs only English
+  catalogs (`%_install_langs en_US` in `/etc/rpm/macros.image-language-conf`), so GTK's and libadwaita's own texts stay
+  English until the language is added there and `gtk4 libadwaita glib2` are reinstalled.
 - **The portals are bound to `graphical-session.target`,** which nothing starts in a session without a login (and
   which refuses a manual start): `session.sh` starts `lab-session.target`, which binds it, and then the portals. A
   window started before them keeps its style.
