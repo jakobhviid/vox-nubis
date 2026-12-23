@@ -1,0 +1,725 @@
+import AppKit
+import Quartz
+import SwiftUI
+import UniformTypeIdentifiers
+import VoxCore
+
+/// The timeline's table (docs/mac-design.md, "The timeline"; ARCHITECTURE.md, "The timeline on the Mac"): AppKit's
+/// `NSTableView` with each row a SwiftUI view (`TimelineRowView`) in an `NSHostingView`, because the timeline's hard
+/// parts are where the view stays, which a table leaves to us and SwiftUI's lazy stacks guess (the spike in
+/// docs/mac-design.md). The bridge's changes are applied as they come: removals, insertions, rows changed in place,
+/// with the first row on screen kept where it was, or the foot followed while the view is at it. Heights are measured
+/// once per row and width, and again when the row changes.
+@MainActor
+final class TimelineTable: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSMenuDelegate {
+    let model: TimelineModel
+    let scrollView = NSScrollView()
+    let table = TimelineTableView()
+
+    /// The rows' identities as the table has them, to find the first row on screen across a change.
+    private var shown: [UInt64] = []
+    private var heights: [UInt64: CGFloat] = [:]
+    private var measuredWidth: CGFloat = 0
+    private let sizing = NSHostingController(rootView: AnyView(EmptyView()))
+
+    /// Following the foot: new messages and pictures keep the newest in view.
+    private(set) var stuck = true
+    /// The "New Messages" line was put at the view's top once (or the person scrolled first).
+    private var linePlaced = false
+    private var scrollingOurselves = false
+    private var menuOpen = false
+    private var readTask: Task<Void, Never>?
+    private var gapsAsked: Set<UInt64> = []
+    private var previewItems: [URL] = []
+    private var observers: [NSObjectProtocol] = []
+
+    init(model: TimelineModel) {
+        self.model = model
+        super.init()
+        let column = NSTableColumn(identifier: .init("row"))
+        column.resizingMask = .autoresizingMask
+        table.addTableColumn(column)
+        table.headerView = nil
+        table.style = .plain
+        table.intercellSpacing = .zero
+        table.selectionHighlightStyle = .none
+        table.backgroundColor = .windowBackgroundColor
+        table.usesAutomaticRowHeights = false
+        table.columnAutoresizingStyle = .uniformColumnAutoresizingStyle
+        table.dataSource = self
+        table.delegate = self
+        table.controller = self
+        table.setAccessibilityLabel("Messages")
+        let menu = NSMenu()
+        menu.delegate = self
+        table.menu = menu
+        scrollView.documentView = table
+        scrollView.hasVerticalScroller = true
+        scrollView.autohidesScrollers = true
+        scrollView.drawsBackground = true
+        scrollView.backgroundColor = .windowBackgroundColor
+        scrollView.automaticallyAdjustsContentInsets = false
+        scrollView.contentInsets = NSEdgeInsets(top: 8, left: 0, bottom: 8, right: 0)
+        let clip = scrollView.contentView
+        clip.postsBoundsChangedNotifications = true
+        clip.postsFrameChangedNotifications = true
+        observers.append(NotificationCenter.default.addObserver(forName: NSView.boundsDidChangeNotification, object: clip, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.scrolled() }
+        })
+        observers.append(NotificationCenter.default.addObserver(forName: NSView.frameDidChangeNotification, object: clip, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.resized() }
+        })
+        for name in [NSWindow.didBecomeKeyNotification, NSApplication.didBecomeActiveNotification] {
+            observers.append(NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.scheduleRead() }
+            })
+        }
+        model.table = self
+        scrollView.contentInsets.top = model.pin == nil ? 8 : 52
+        shown = model.rows.map(\.id)
+        table.reloadData()
+        DispatchQueue.main.async { [weak self] in self?.settleOpening() }
+    }
+
+    /// The pin bar lies over the timeline's top: while it shows, the first row can still be scrolled clear of it.
+    func pinChanged() {
+        let top: CGFloat = model.pin == nil ? 8 : 52
+        guard scrollView.contentInsets.top != top else { return }
+        let anchor = firstOnScreen()
+        scrollView.contentInsets.top = top
+        place(keeping: anchor)
+    }
+
+    func stop() {
+        observers.forEach(NotificationCenter.default.removeObserver)
+        observers = []
+        readTask?.cancel()
+    }
+
+    // MARK: Data source and rows
+
+    func numberOfRows(in tableView: NSTableView) -> Int { model.rows.count }
+
+    func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
+        guard row < model.rows.count else { return nil }
+        let content = rowView(row)
+        let identifier = NSUserInterfaceItemIdentifier("cell")
+        if let cell = tableView.makeView(withIdentifier: identifier, owner: nil) as? NSHostingView<AnyView> {
+            cell.rootView = content
+            return cell
+        }
+        let cell = NSHostingView(rootView: content)
+        cell.identifier = identifier
+        cell.sizingOptions = []
+        return cell
+    }
+
+    func tableView(_ tableView: NSTableView, heightOfRow row: Int) -> CGFloat {
+        guard row < model.rows.count else { return 1 }
+        let width = tableView.bounds.width > 0 ? tableView.bounds.width : 600
+        if width != measuredWidth {
+            measuredWidth = width
+            heights = [:]
+        }
+        let id = model.rows[row].id
+        if let height = heights[id] { return height }
+        sizing.rootView = rowView(row)
+        let size = sizing.sizeThatFits(in: CGSize(width: width, height: 100_000))
+        let height = max(1, ceil(size.height))
+        heights[id] = height
+        return height
+    }
+
+    func tableView(_ tableView: NSTableView, shouldSelectRow row: Int) -> Bool {
+        guard row < model.rows.count else { return false }
+        switch model.rows[row].content {
+        case .message, .pictures, .pending, .threadReply: return true
+        default: return false
+        }
+    }
+
+    /// The SwiftUI view for a row, with what it needs from around it.
+    private func rowView(_ index: Int) -> AnyView {
+        let row = model.rows[index]
+        let next = index + 1 < model.rows.count ? model.rows[index + 1] : nil
+        let context = RowContext(isGroup: model.isGroup, lastOfRun: Self.lastOfRun(row, next: next), model: model, table: self)
+        // Its own identity per row: a reused cell starts with fresh state (a picture, who reacted), not the last row's.
+        return AnyView(TimelineRowView(row: row, context: context).id(row.id))
+    }
+
+    /// Whether a message is the last of its author's run, where their picture goes: the next row is not theirs, grouped.
+    static func lastOfRun(_ row: TimelineRow, next: TimelineRow?) -> Bool {
+        guard let author = row.content.author else { return true }
+        guard let next, let nextAuthor = next.content.author, next.content.grouped else { return true }
+        return nextAuthor != author
+    }
+
+    // MARK: Changes
+
+    /// Applies one change from the bridge, holding the first row on screen where it was, or following the foot.
+    func apply(_ change: TimelineChange, commonReadMoved: Bool) {
+        let anchor = firstOnScreen()
+        for placed in change.changed { heights[placed.row.id] = nil }
+        table.beginUpdates()
+        if !change.removed.isEmpty {
+            table.removeRows(at: IndexSet(change.removed.map { Int($0) }), withAnimation: [])
+        }
+        if !change.inserted.isEmpty {
+            table.insertRows(at: IndexSet(change.inserted.map { Int($0.index) }), withAnimation: [])
+        }
+        table.endUpdates()
+        // Rows changed in place, and the row before each new or changed one, whose picture may move to it.
+        var reload = IndexSet(change.changed.map { Int($0.index) })
+        for index in change.inserted.map({ Int($0.index) }) + change.changed.map({ Int($0.index) }) where index > 0 {
+            reload.insert(index - 1)
+        }
+        if commonReadMoved {
+            let visible = table.rows(in: table.visibleRect)
+            reload.formUnion(IndexSet(integersIn: visible.location..<(visible.location + visible.length)))
+        }
+        reload = reload.filteredIndexSet { $0 < model.rows.count }
+        if !reload.isEmpty {
+            table.reloadData(forRowIndexes: reload, columnIndexes: [0])
+            table.noteHeightOfRows(withIndexesChanged: IndexSet(change.changed.map { Int($0.index) }).filteredIndexSet { $0 < model.rows.count })
+        }
+        shown = model.rows.map(\.id)
+        place(keeping: anchor)
+        scheduleRead()
+    }
+
+    /// A row's content changed here (a link card came): measured again, the view held.
+    func contentChanged(message id: Int64) {
+        guard let index = model.rows.firstIndex(where: { $0.content.holds(id) }) else { return }
+        rowChanged(index)
+    }
+
+    func typingChanged() {
+        guard let index = model.rows.lastIndex(where: { if case .typing = $0.content { true } else { false } }) else { return }
+        table.reloadData(forRowIndexes: [index], columnIndexes: [0])
+    }
+
+    func rowChanged(_ index: Int) {
+        let anchor = firstOnScreen()
+        heights[model.rows[index].id] = nil
+        table.reloadData(forRowIndexes: [index], columnIndexes: [0])
+        table.noteHeightOfRows(withIndexesChanged: [index])
+        place(keeping: anchor)
+    }
+
+    /// After a change: the "New Messages" line at the top the first time it is there (unless the person scrolled);
+    /// else the foot while following it, not while a menu is open; else the first row on screen where it was.
+    private func place(keeping anchor: (id: UInt64, offset: CGFloat)?) {
+        if !linePlaced, stuck, let line = model.rows.firstIndex(where: { if case .newMessages = $0.content { true } else { false } }) {
+            linePlaced = true
+            stuck = false
+            scroll(to: table.rect(ofRow: line).minY - scrollView.contentInsets.top)
+            return
+        }
+        if stuck && !menuOpen {
+            scrollToBottom()
+        } else if let anchor, let index = model.rows.firstIndex(where: { $0.id == anchor.id }) {
+            scroll(to: table.rect(ofRow: index).minY - anchor.offset)
+        }
+        model.atFoot = stuck
+    }
+
+    private func settleOpening() {
+        place(keeping: nil)
+        scheduleRead()
+    }
+
+    /// The first row on screen and how far its top is from the view's top.
+    private func firstOnScreen() -> (id: UInt64, offset: CGFloat)? {
+        let visible = scrollView.contentView.bounds
+        let range = table.rows(in: visible)
+        guard range.length > 0, range.location < shown.count else { return nil }
+        let index = range.location
+        return (shown[index], table.rect(ofRow: index).minY - visible.minY)
+    }
+
+    private func scroll(to y: CGFloat) {
+        let clip = scrollView.contentView
+        let top = -scrollView.contentInsets.top
+        let bottom = max(top, table.frame.height - clip.bounds.height + scrollView.contentInsets.bottom)
+        scrollingOurselves = true
+        clip.scroll(to: NSPoint(x: 0, y: min(max(y, top), bottom)))
+        scrollView.reflectScrolledClipView(clip)
+        scrollingOurselves = false
+    }
+
+    func scrollToBottom() {
+        stuck = true
+        model.atFoot = true
+        scroll(to: .greatestFiniteMagnitude)
+        scheduleRead()
+    }
+
+    func scrollTo(message id: Int64) {
+        guard let index = model.rows.firstIndex(where: { $0.content.holds(id) }) else { return }
+        stuck = false
+        model.atFoot = false
+        // A cut, not a scroll, so Reduce Motion has nothing to reduce.
+        scroll(to: table.rect(ofRow: index).midY - scrollView.contentView.bounds.height / 2)
+        table.selectRowIndexes([index], byExtendingSelection: false)
+        scheduleRead()
+    }
+
+    // MARK: Scrolling
+
+    private func scrolled() {
+        guard !scrollingOurselves else { return }
+        let clip = scrollView.contentView.bounds
+        let fromFoot = table.frame.height + scrollView.contentInsets.bottom - clip.maxY
+        stuck = fromFoot < 4
+        linePlaced = true
+        if model.atFoot != stuck { model.atFoot = stuck }
+        // Older messages as the top comes near; a gap filled as it comes into view.
+        if clip.minY < clip.height { model.loadOlder() }
+        let range = table.rows(in: clip)
+        for index in range.location..<(range.location + range.length) where index < model.rows.count {
+            let row = model.rows[index]
+            if case .gap(let after, let before) = row.content, !gapsAsked.contains(row.id) {
+                gapsAsked.insert(row.id)
+                model.fillGap(after: after, before: before)
+            }
+        }
+        scheduleRead()
+    }
+
+    private func resized() {
+        let width = table.bounds.width
+        guard width > 0, width != measuredWidth else { return }
+        let anchor = firstOnScreen()
+        heights = [:]
+        measuredWidth = width
+        table.noteHeightOfRows(withIndexesChanged: IndexSet(integersIn: 0..<model.rows.count))
+        place(keeping: anchor)
+    }
+
+    /// Read marks: once the view rests for half a second, with the window in front, the newest message on screen is
+    /// seen.
+    func scheduleRead() {
+        readTask?.cancel()
+        readTask = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(500))
+            guard !Task.isCancelled, let self else { return }
+            self.markSeen()
+        }
+    }
+
+    private func markSeen() {
+        guard let window = table.window, window.isKeyWindow, NSApp.isActive, window.occlusionState.contains(.visible) else { return }
+        let range = table.rows(in: scrollView.contentView.bounds)
+        var newest: Int64 = 0
+        for index in range.location..<(range.location + range.length) where index < model.rows.count {
+            newest = max(newest, model.rows[index].newest)
+        }
+        if newest > 0 { model.seen(newest) }
+    }
+
+    // MARK: The message menu
+
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        // The table's own menu is filled for the clicked row; a text view's menu came filled (`textMenu`).
+        guard menu === table.menu else { return }
+        menu.removeAllItems()
+        let index = table.clickedRow
+        guard index >= 0, index < model.rows.count else { return }
+        for item in menuItems(for: index, selection: nil) { menu.addItem(item) }
+    }
+
+    func menuWillOpen(_ menu: NSMenu) {
+        menuOpen = true
+        if table.clickedRow >= 0 { table.selectRowIndexes([table.clickedRow], byExtendingSelection: false) }
+    }
+
+    func menuDidClose(_ menu: NSMenu) {
+        menuOpen = false
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            if self.stuck { self.scrollToBottom() }
+        }
+    }
+
+    /// The menu for a bubble's text: ours, then the system's for the selection (Look Up, Translate, Services).
+    func textMenu(for event: NSEvent, system: NSMenu?, selection: String?) -> NSMenu? {
+        // The row under the click: a SwiftUI cell's inner views do not always lead `row(for:)` to their row.
+        let index = table.row(at: table.convert(event.locationInWindow, from: nil))
+        guard index >= 0, index < model.rows.count else { return system }
+        let menu = NSMenu()
+        menu.delegate = self
+        for item in menuItems(for: index, selection: selection) { menu.addItem(item) }
+        if let system, selection?.isEmpty == false {
+            let keep = system.items.filter { !$0.isSeparatorItem && $0.action != #selector(NSText.copy(_:)) }
+            if !keep.isEmpty { menu.addItem(.separator()) }
+            for item in keep {
+                system.removeItem(item)
+                menu.addItem(item)
+            }
+        }
+        return menu
+    }
+
+    private func menuItems(for index: Int, selection: String?) -> [NSMenuItem] {
+        let row = model.rows[index]
+        var groups: [[NSMenuItem]] = []
+        func item(_ title: String, _ key: String = "", _ modifiers: NSEvent.ModifierFlags = .command, _ action: @escaping @MainActor () -> Void) -> NSMenuItem {
+            let item = ClosureMenuItem(title: title, action: action)
+            item.keyEquivalent = key
+            item.keyEquivalentModifierMask = modifiers
+            return item
+        }
+        switch row.content {
+        case .message(let message), .threadReply(let message):
+            groups = messageGroups(message, selection: selection, item: item)
+        case .pictures(let messages):
+            if let last = messages.last { groups = messageGroups(last, selection: selection, item: item, files: messages.flatMap(\.files)) }
+        case .pending(let pending):
+            var group: [NSMenuItem] = []
+            if case .failed = pending.state { group.append(item("Retry") { [model] in model.retry(pending.referenceId) }) }
+            if pending.canTakeBack { group.append(item("Edit") { [model] in model.takeBack(pending.referenceId) }) }
+            group.append(item("Copy") { Self.copy(pending.text) })
+            group.append(item("Discard") { [model] in model.discard(pending.referenceId) })
+            groups = [group]
+        default:
+            break
+        }
+        var items: [NSMenuItem] = []
+        for group in groups where !group.isEmpty {
+            if !items.isEmpty { items.append(.separator()) }
+            items += group
+        }
+        return items
+    }
+
+    private func messageGroups(_ message: MessageView, selection: String?, item: (String, String, NSEvent.ModifierFlags, @escaping @MainActor () -> Void) -> NSMenuItem,
+                               files: [FileView]? = nil) -> [[NSMenuItem]] {
+        guard !message.deleted else { return [] }
+        let model = self.model
+        var first: [NSMenuItem] = []
+        if message.replyable {
+            first.append(item("Reply", "r", .command) { model.replyingTo = message; model.editing = nil })
+        }
+        let react = NSMenuItem(title: "Add Reaction", action: nil, keyEquivalent: "")
+        let reactions = NSMenu()
+        for emoji in model.quickReactions() {
+            reactions.addItem(item(emoji, "", []) { model.react(message.id, emoji) })
+        }
+        react.submenu = reactions
+        var fileGroup: [NSMenuItem] = []
+        for file in files ?? message.files {
+            fileGroup.append(item("Save “\(file.name)” to Downloads", "", []) { [weak self] in self?.saveToDownloads(file) })
+            fileGroup.append(item("Quick Look “\(file.name)”", "", []) { [weak self] in self?.quickLook(file, among: files ?? message.files) })
+            fileGroup.append(item("Open “\(file.name)”", "", []) { [weak self] in self?.openFile(file) })
+        }
+        if !(files ?? message.files).isEmpty {
+            fileGroup.append(item("Share…", "", []) { [weak self] in self?.share(message, files: files ?? message.files) })
+        }
+        var copyGroup: [NSMenuItem] = []
+        copyGroup.append(item("Copy", "", []) { Self.copy(selection?.isEmpty == false ? selection! : message.plain) })
+        if let link = model.messageLink(message.id) {
+            copyGroup.append(item("Copy Link to Message", "c", [.command, .option]) { Self.copy(link) })
+            copyGroup.append(item("Open in Browser", "", []) { if let url = URL(string: link) { NSWorkspace.shared.open(url) } })
+        }
+        var changeGroup: [NSMenuItem] = []
+        if message.own && message.files.isEmpty {
+            changeGroup.append(item("Edit", "", []) { model.editing = message; model.replyingTo = nil; model.draft = message.plain })
+        }
+        changeGroup.append(item(message.pinned ? "Unpin" : "Pin for Everyone", "", []) { model.pin(message.id, !message.pinned) })
+        if !message.own {
+            changeGroup.append(item("Mark Unread from Here", "", []) { model.markUnread(from: message.id) })
+        }
+        var last: [NSMenuItem] = []
+        if message.own {
+            last.append(item("Delete…", "", []) { [weak self] in self?.confirmDelete(message) })
+        }
+        return [first, [react], fileGroup, copyGroup, changeGroup, last]
+    }
+
+    private static func copy(_ text: String) {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(text, forType: .string)
+    }
+
+    private func confirmDelete(_ message: MessageView) {
+        let alert = NSAlert()
+        alert.messageText = "Delete this message?"
+        alert.informativeText = "It is deleted for everyone in the conversation."
+        alert.addButton(withTitle: "Delete").hasDestructiveAction = true
+        alert.addButton(withTitle: "Cancel")
+        guard let window = table.window else { return }
+        alert.beginSheetModal(for: window) { [model] response in
+            if response == .alertFirstButtonReturn { model.delete(message.id) }
+        }
+    }
+
+    /// Replies to the message in a row (a swipe, the hover bar).
+    func reply(row index: Int) {
+        guard index >= 0, index < model.rows.count else { return }
+        switch model.rows[index].content {
+        case .message(let message), .threadReply(let message):
+            if message.replyable { model.replyingTo = message; model.editing = nil }
+        case .pictures(let messages):
+            if let last = messages.last, last.replyable { model.replyingTo = last; model.editing = nil }
+        default:
+            break
+        }
+    }
+
+    // MARK: Files
+
+    private var cacheFolder: String {
+        let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+        return caches.appending(path: "files").path(percentEncoded: false)
+    }
+
+    func download(_ file: FileView) async -> URL? {
+        guard let conversation = model.conversation else { return nil }
+        do {
+            return URL(fileURLWithPath: try await conversation.download(file: file, folder: cacheFolder))
+        } catch {
+            model.problem = "“\(file.name)” could not be downloaded. \(error.briefly)"
+            return nil
+        }
+    }
+
+    /// Quick Look on a file, with the others of its message as the panel's list.
+    func quickLook(_ file: FileView, among files: [FileView]) {
+        Task {
+            guard let url = await download(file) else { return }
+            previewItems = [url]
+            table.window?.makeFirstResponder(table)
+            if let panel = QLPreviewPanel.shared() {
+                panel.makeKeyAndOrderFront(nil)
+                panel.reloadData()
+            }
+            for other in files where other != file {
+                if let more = await download(other) {
+                    previewItems.append(more)
+                    QLPreviewPanel.shared()?.reloadData()
+                }
+            }
+        }
+    }
+
+    /// Quick Look on the selected message's first file (Space).
+    func quickLookSelected() {
+        let index = table.selectedRow
+        guard index >= 0, index < model.rows.count else { return }
+        let files = model.rows[index].content.files
+        if let first = files.first { quickLook(first, among: files) }
+    }
+
+    func openFile(_ file: FileView) {
+        Task {
+            if let url = await download(file) { NSWorkspace.shared.open(url) }
+        }
+    }
+
+    /// Save to Downloads: no question, as Safari and Messages save; the Downloads stack bounces.
+    func saveToDownloads(_ file: FileView) {
+        Task {
+            guard let url = await download(file) else { return }
+            let downloads = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask)[0]
+            var target = downloads.appending(path: file.name)
+            var number = 2
+            let stem = (file.name as NSString).deletingPathExtension
+            let ext = (file.name as NSString).pathExtension
+            while FileManager.default.fileExists(atPath: target.path(percentEncoded: false)) {
+                target = downloads.appending(path: ext.isEmpty ? "\(stem) \(number)" : "\(stem) \(number).\(ext)")
+                number += 1
+            }
+            do {
+                try FileManager.default.copyItem(at: url, to: target)
+                DistributedNotificationCenter.default().post(name: .init("com.apple.DownloadFileFinished"), object: target.path(percentEncoded: false))
+                Log.app.info("timeline: saved a file to Downloads")
+            } catch {
+                model.problem = "“\(file.name)” could not be saved to Downloads. \(error.briefly)"
+            }
+        }
+    }
+
+    /// The system's share picker, by the message's row, for its files (downloaded first) or its text.
+    func share(_ message: MessageView, files: [FileView]) {
+        Task {
+            var items: [Any] = []
+            for file in files {
+                if let url = await download(file) { items.append(url) }
+            }
+            if items.isEmpty { items = [message.plain] }
+            guard let index = model.rows.firstIndex(where: { $0.content.holds(message.id) }) else { return }
+            let picker = NSSharingServicePicker(items: items)
+            picker.show(relativeTo: table.rect(ofRow: index), of: table, preferredEdge: .minY)
+        }
+    }
+
+    /// A file dragged out: given as a file promise, downloaded only when the receiver asks.
+    func dragProvider(_ file: FileView) -> NSItemProvider {
+        let provider = NSItemProvider()
+        provider.suggestedName = file.name
+        let type = UTType(mimeType: file.mimetype) ?? UTType(filenameExtension: (file.name as NSString).pathExtension) ?? .data
+        provider.registerFileRepresentation(forTypeIdentifier: type.identifier, fileOptions: [], visibility: .all) { [weak self] completion in
+            Task { @MainActor in
+                if let url = await self?.download(file) { completion(url, false, nil) } else { completion(nil, false, CocoaError(.fileNoSuchFile)) }
+            }
+            return nil
+        }
+        return provider
+    }
+}
+
+extension TimelineTable: @preconcurrency QLPreviewPanelDataSource, QLPreviewPanelDelegate {
+    func numberOfPreviewItems(in panel: QLPreviewPanel!) -> Int { previewItems.count }
+
+    func previewPanel(_ panel: QLPreviewPanel!, previewItemAt index: Int) -> (any QLPreviewItem)! {
+        previewItems[index] as NSURL
+    }
+}
+
+/// The table: Quick Look's panel controlled from it, Space for Quick Look, and a two-finger swipe to the right on a
+/// message to reply, the row following the fingers a little.
+final class TimelineTableView: NSTableView {
+    weak var controller: TimelineTable?
+    private var swipeRow = -1
+    private var swipeX: CGFloat = 0
+    private var swipeDecided = false
+    private var swiping = false
+
+    override func acceptsPreviewPanelControl(_ panel: QLPreviewPanel!) -> Bool { true }
+
+    override func beginPreviewPanelControl(_ panel: QLPreviewPanel!) {
+        MainActor.assumeIsolated {
+            panel.dataSource = controller
+            panel.delegate = controller
+        }
+    }
+
+    override func endPreviewPanelControl(_ panel: QLPreviewPanel!) {
+        MainActor.assumeIsolated {
+            panel.dataSource = nil
+            panel.delegate = nil
+        }
+    }
+
+    override func keyDown(with event: NSEvent) {
+        if event.charactersIgnoringModifiers == " " {
+            if let panel = QLPreviewPanel.sharedPreviewPanelExists() ? QLPreviewPanel.shared() : nil, panel.isVisible {
+                panel.orderOut(nil)
+            } else {
+                controller?.quickLookSelected()
+            }
+            return
+        }
+        super.keyDown(with: event)
+    }
+
+    override func scrollWheel(with event: NSEvent) {
+        if event.phase == .began {
+            swipeDecided = false
+            swiping = false
+            swipeX = 0
+            swipeRow = -1
+        }
+        if event.momentumPhase != [] && swiping { return }
+        if !swipeDecided && (event.phase == .began || event.phase == .changed) {
+            let dx = event.scrollingDeltaX, dy = event.scrollingDeltaY
+            if abs(dx) > abs(dy) * 1.5 && abs(dx) > 0.5 {
+                swipeDecided = true
+                swiping = true
+                swipeRow = row(at: convert(event.locationInWindow, from: nil))
+            } else if abs(dy) > 0.5 {
+                swipeDecided = true
+            }
+        }
+        guard swiping, swipeRow >= 0 else {
+            super.scrollWheel(with: event)
+            return
+        }
+        // Fingers to the right, whichever way the person's scrolling goes.
+        swipeX += event.isDirectionInvertedFromDevice ? event.scrollingDeltaX : -event.scrollingDeltaX
+        let offset = min(max(swipeX, 0), 80)
+        if let cell = view(atColumn: 0, row: swipeRow, makeIfNecessary: false) {
+            cell.frame.origin.x = offset * 0.6
+        }
+        if event.phase == .ended || event.phase == .cancelled {
+            if swipeX > 60 { controller?.reply(row: swipeRow) }
+            if let cell = view(atColumn: 0, row: swipeRow, makeIfNecessary: false) {
+                NSAnimationContext.runAnimationGroup { context in
+                    context.duration = 0.15
+                    cell.animator().frame.origin.x = 0
+                }
+            }
+            swiping = false
+        }
+    }
+}
+
+/// A menu item that runs a closure.
+@MainActor
+final class ClosureMenuItem: NSMenuItem {
+    private let run: @MainActor () -> Void
+
+    init(title: String, action: @escaping @MainActor () -> Void) {
+        run = action
+        super.init(title: title, action: #selector(fire), keyEquivalent: "")
+        target = self
+    }
+
+    required init(coder: NSCoder) { fatalError("not from a nib") }
+
+    @objc private func fire() {
+        run()
+    }
+}
+
+extension RowContent {
+    /// The message's author, for runs.
+    var author: String? {
+        switch self {
+        case .message(let message), .threadReply(let message): "\(message.actorType)/\(message.actorId)"
+        case .pictures(let messages): messages.first.map { "\($0.actorType)/\($0.actorId)" }
+        default: nil
+        }
+    }
+
+    var grouped: Bool {
+        switch self {
+        case .message(let message), .threadReply(let message): message.grouped
+        case .pictures(let messages): messages.first?.grouped ?? false
+        default: false
+        }
+    }
+
+    func holds(_ id: Int64) -> Bool {
+        switch self {
+        case .message(let message), .threadReply(let message): message.id == id
+        case .pictures(let messages): messages.contains { $0.id == id }
+        case .thread(let thread): thread.root == id
+        case .system(let shown, let more, _): shown.id == id || more.contains { $0.id == id }
+        default: false
+        }
+    }
+
+    var files: [FileView] {
+        switch self {
+        case .message(let message), .threadReply(let message): message.files
+        case .pictures(let messages): messages.flatMap(\.files)
+        default: []
+        }
+    }
+}
+
+/// The table in SwiftUI.
+struct TimelineTableRepresentable: NSViewRepresentable {
+    let model: TimelineModel
+
+    func makeCoordinator() -> TimelineTable { TimelineTable(model: model) }
+
+    func makeNSView(context: Context) -> NSScrollView { context.coordinator.scrollView }
+
+    func updateNSView(_ nsView: NSScrollView, context: Context) {}
+
+    static func dismantleNSView(_ nsView: NSScrollView, coordinator: TimelineTable) {
+        coordinator.stop()
+    }
+}

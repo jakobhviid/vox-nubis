@@ -20,7 +20,7 @@ struct ConversationWindow: View {
         let list = model.account.list
         let row = list.row(token)
         NavigationStack {
-            ConversationDetail(row: row, inOwnWindow: true)
+            ConversationDetail(row: row, inOwnWindow: true, account: model.account.account)
         }
         .frame(minWidth: 360, minHeight: 400)
         .background(WindowAccessor { window = $0 })

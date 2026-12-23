@@ -1,0 +1,641 @@
+import AppKit
+import SwiftUI
+import UniformTypeIdentifiers
+import VoxCore
+
+/// What a row needs from around it.
+struct RowContext {
+    let isGroup: Bool
+    /// The last of its author's run: their picture goes beside it, where the eye ends, as Messages places it.
+    let lastOfRun: Bool
+    let model: TimelineModel
+    let table: TimelineTable
+}
+
+/// One row of the timeline (docs/mac-design.md, "The timeline"), as the bridge describes it. Each row is one element
+/// for VoiceOver, read in the core's words, with the message's actions as its custom actions.
+struct TimelineRowView: View {
+    let row: TimelineRow
+    let context: RowContext
+
+    var body: some View {
+        Group {
+            switch row.content {
+            case .newMessages:
+                NewMessagesLine()
+            case .day(let timestamp):
+                Text(TimelineFormat.day(timestamp))
+                    .font(.caption.bold()).foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity).padding(.vertical, 8)
+                    .accessibilityAddTraits(.isHeader)
+            case .system(let shown, let more, let label):
+                SystemLines(id: row.id, shown: shown, more: more, label: label, context: context)
+            case .message(let message):
+                MessageRow(message: message, context: context, indent: 0)
+            case .threadReply(let message):
+                MessageRow(message: message, context: context, indent: 28)
+            case .pictures(let messages):
+                PicturesRow(messages: messages, context: context)
+            case .pending(let pending):
+                PendingRow(pending: pending, context: context)
+            case .gap:
+                HStack(spacing: 6) {
+                    ProgressView().controlSize(.small)
+                    Text("Loading messages…").font(.caption).foregroundStyle(.secondary)
+                }
+                .frame(maxWidth: .infinity).padding(.vertical, 10)
+            case .thread(let thread):
+                ThreadSummary(thread: thread, context: context)
+            case .typing:
+                Text(context.model.typingLine.isEmpty ? " " : context.model.typingLine)
+                    .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.leading, context.isGroup ? 48 : 10).padding(.vertical, 2)
+                    .accessibilityHidden(context.model.typingLine.isEmpty)
+            }
+        }
+        .padding(.horizontal, 12)
+    }
+}
+
+/// "New Messages": a line in the accent colour with the words in it.
+struct NewMessagesLine: View {
+    var body: some View {
+        HStack(spacing: 8) {
+            Rectangle().fill(Color.accentColor).frame(height: 1)
+            Text("New Messages").font(.caption.bold()).foregroundStyle(Color.accentColor).fixedSize()
+            Rectangle().fill(Color.accentColor).frame(height: 1)
+        }
+        .padding(.vertical, 6)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// A system message, or a folded run: the most telling line with "N more", opened in place.
+struct SystemLines: View {
+    let id: UInt64
+    let shown: SystemLine
+    let more: [SystemLine]
+    let label: String
+    let context: RowContext
+
+    var body: some View {
+        let open = context.model.unfolded.contains(id)
+        VStack(spacing: 2) {
+            if open {
+                ForEach((more + [shown]).sorted { $0.id < $1.id }, id: \.id) { line in
+                    Text("\(line.text) · \(TimelineFormat.clock(line.timestamp))")
+                }
+            } else {
+                HStack(spacing: 6) {
+                    Text("\(shown.text) · \(TimelineFormat.clock(shown.timestamp))")
+                    if !more.isEmpty {
+                        Button("\(more.count) more") {
+                            context.model.toggleFold(id)
+                            if let index = context.model.rows.firstIndex(where: { $0.id == id }) { context.table.rowChanged(index) }
+                        }
+                        .buttonStyle(.link).font(.caption.bold())
+                    }
+                }
+            }
+        }
+        .font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center)
+        .frame(maxWidth: .infinity).padding(.vertical, 4)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(label)
+    }
+}
+
+/// The bubble's colours for the appearance and the accent (`BubbleColors`).
+struct BubbleLook {
+    let fill: Color
+    let link: NSColor
+    let foot: Color
+
+    init(own: Bool, dark: Bool) {
+        let accent = NSColor.controlAccentColor
+        let bubble = own ? BubbleColors.ownBubble(accent: accent, dark: dark) : BubbleColors.otherBubble(dark: dark)
+        fill = Color(nsColor: bubble.color)
+        link = BubbleColors.link(accent: accent, on: bubble, dark: dark).color
+        foot = Color(nsColor: .labelColor).opacity(BubbleColors.footOpacity(dark: dark))
+    }
+}
+
+/// A message: the author's name over the first bubble of a run (groups only), their picture beside the last, the
+/// bubble with the quote, text, pictures, files, poll and link card, its foot, and the reactions under it.
+struct MessageRow: View {
+    let message: MessageView
+    let context: RowContext
+    let indent: CGFloat
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    var body: some View {
+        let dark = colorScheme == .dark
+        let look = BubbleLook(own: message.own, dark: dark)
+        let showsPeople = context.isGroup && !message.own
+        HStack(alignment: .bottom, spacing: 8) {
+            if message.own { Spacer(minLength: 60) }
+            if showsPeople {
+                Group {
+                    if context.lastOfRun {
+                        PersonPicture(message: message, context: context)
+                    } else {
+                        Color.clear
+                    }
+                }
+                .frame(width: 30, height: 30)
+                .padding(.leading, indent)
+            } else if !message.own && indent > 0 {
+                Color.clear.frame(width: indent, height: 1)
+            }
+            VStack(alignment: message.own ? .trailing : .leading, spacing: 3) {
+                if showsPeople && !message.grouped {
+                    Text(message.author).font(.caption.bold()).foregroundStyle(.secondary).padding(.leading, 10)
+                }
+                if let emoji = message.largeEmoji, !message.deleted {
+                    Text(emoji).font(.system(size: 44))
+                    Foot(message: message, context: context, colour: Color.secondary)
+                } else {
+                    Bubble(message: message, context: context, look: look, outlined: contrast == .increased)
+                }
+                if !message.reactions.isEmpty {
+                    Reactions(message: message, context: context)
+                }
+            }
+            .frame(maxWidth: 520, alignment: message.own ? .trailing : .leading)
+            if !message.own { Spacer(minLength: 60) }
+        }
+        .padding(.trailing, message.own ? indent : 0)
+        .padding(.top, message.grouped ? 1 : 6)
+        .padding(.bottom, 1)
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(accessibleLabel)
+        .accessibilityAction(named: "Reply") { context.model.replyingTo = message }
+        .accessibilityAction(named: "Copy") {
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(message.plain, forType: .string)
+        }
+        .accessibilityAction(named: "Add Thumbs Up") { context.model.react(message.id, "👍") }
+    }
+
+    /// The core's words, with one's own message's state.
+    private var accessibleLabel: String {
+        guard message.own, !message.deleted else { return message.label }
+        let read = context.model.lastCommonRead.map { message.id <= $0 } ?? false
+        return message.label + (read ? ". Read by everyone" : ". Sent")
+    }
+}
+
+/// A bubble's parts, one under another: as wide as its widest part (a short message makes a narrow bubble), the
+/// last part, the foot, at the trailing edge.
+struct BubbleStack: Layout {
+    var spacing: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let sizes = subviews.map { $0.sizeThatFits(ProposedViewSize(width: proposal.width, height: nil)) }
+        let height = sizes.map(\.height).reduce(0, +) + spacing * CGFloat(max(0, sizes.count - 1))
+        return CGSize(width: sizes.map(\.width).max() ?? 0, height: height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        var y = bounds.minY
+        for (index, subview) in subviews.enumerated() {
+            let size = subview.sizeThatFits(ProposedViewSize(width: bounds.width, height: nil))
+            let x = index == subviews.count - 1 ? bounds.maxX - size.width : bounds.minX
+            subview.place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(width: size.width, height: size.height))
+            y += size.height + spacing
+        }
+    }
+}
+
+/// A message's bubble.
+struct Bubble: View {
+    let message: MessageView
+    let context: RowContext
+    let look: BubbleLook
+    let outlined: Bool
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
+        BubbleStack(spacing: 6) {
+            if let reply = message.reply {
+                Button { context.model.goTo(reply.id) } label: {
+                    HStack(spacing: 6) {
+                        Rectangle().fill(Color(nsColor: look.link)).frame(width: 3)
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(reply.author).font(.caption.bold())
+                            Text(reply.deleted ? "Message deleted" : reply.text).font(.caption).lineLimit(1)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    .fixedSize(horizontal: false, vertical: true)
+                }
+                .buttonStyle(.plain)
+                .help("Go to the message")
+            }
+            if message.deleted {
+                Text("Message deleted").italic().foregroundStyle(.secondary)
+            } else if hasText {
+                SelectableText(text: MessageText.attributed(parts: message.parts, markdown: message.markdown,
+                                                            style: .standard(link: look.link)))
+            }
+            ForEach(message.files.filter(\.picture), id: \.id) { file in
+                PictureTile(file: file, files: message.files, context: context, maximum: 320)
+            }
+            ForEach(message.files.filter { !$0.picture }, id: \.id) { file in
+                FileCard(file: file, files: message.files, context: context)
+            }
+            if let poll = message.poll {
+                Label(poll.isEmpty ? "Poll" : poll, systemImage: "chart.bar.xaxis")
+                    .font(.body.bold()).padding(8)
+                    .background(RoundedRectangle(cornerRadius: 8).fill(Color.primary.opacity(0.06)))
+            }
+            if let card = context.model.card(for: message) {
+                LinkCardView(card: card, context: context)
+            }
+            Foot(message: message, context: context, colour: look.foot)
+        }
+        .padding(.horizontal, 10).padding(.vertical, 7)
+        .background(shape.fill(look.fill))
+        .overlay { if outlined { shape.stroke(Color.primary.opacity(0.5), lineWidth: 1) } }
+        .fixedSize(horizontal: false, vertical: true)
+    }
+
+    /// Text besides the files: a file's message is its name alone, which the card shows.
+    private var hasText: Bool {
+        guard !message.plain.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return false }
+        return message.parts.contains { part in
+            if case .text(let text) = part { return !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+            return true
+        }
+    }
+}
+
+/// A bubble's foot: edited, a pin, the time, and one's own state.
+struct Foot: View {
+    let message: MessageView
+    let context: RowContext
+    let colour: Color
+
+    var body: some View {
+        HStack(spacing: 4) {
+            if message.edited { Text("edited") }
+            if message.pinned { Image(systemName: "pin.fill").imageScale(.small) }
+            Text(TimelineFormat.clock(message.timestamp))
+            if message.own && !message.deleted {
+                let read = context.model.lastCommonRead.map { message.id <= $0 } ?? false
+                Image(systemName: read ? "checkmark.circle.fill" : "checkmark").imageScale(.small)
+                    .help(read ? "Read by everyone" : "Sent")
+            }
+        }
+        .font(.caption2).foregroundStyle(colour)
+    }
+}
+
+/// Reactions as chips under the bubble: the emoji and the count, one's own outlined in the accent; a click adds or
+/// takes back that reaction; who reacted is the tooltip, asked once the pointer reaches the chip.
+struct Reactions: View {
+    let message: MessageView
+    let context: RowContext
+
+    var body: some View {
+        HStack(spacing: 4) {
+            ForEach(message.reactions, id: \.emoji) { reaction in
+                ReactionChip(message: message.id, reaction: reaction, context: context)
+            }
+        }
+    }
+}
+
+struct ReactionChip: View {
+    let message: Int64
+    let reaction: ReactionView
+    let context: RowContext
+    @State private var who = ""
+
+    var body: some View {
+        Button { context.model.react(message, reaction.emoji) } label: {
+            HStack(spacing: 3) {
+                Text(reaction.emoji)
+                Text("\(reaction.count)").font(.caption.monospacedDigit())
+            }
+            .padding(.horizontal, 7).padding(.vertical, 2)
+            .background(Capsule().fill(reaction.own ? Color.accentColor.opacity(0.18) : Color.primary.opacity(0.07)))
+            .overlay(Capsule().stroke(reaction.own ? Color.accentColor : Color.clear, lineWidth: 1))
+        }
+        .buttonStyle(.plain)
+        .help(who.isEmpty ? reaction.label : who)
+        .accessibilityLabel(who.isEmpty ? reaction.label : "\(reaction.label): \(who)")
+        .onHover { inside in
+            guard inside, who.isEmpty, let conversation = context.model.conversation else { return }
+            Task { who = (try? await conversation.whoReacted(id: message, emoji: reaction.emoji)) ?? "" }
+        }
+    }
+}
+
+/// A picture in a bubble: the server's preview at the size its proportions give, a click opens Quick Look, dragging
+/// it out gives the file.
+struct PictureTile: View {
+    let file: FileView
+    let files: [FileView]
+    let context: RowContext
+    let maximum: CGFloat
+    var square = false
+    @State private var image: NSImage?
+
+    var body: some View {
+        let size = square ? CGSize(width: maximum, height: maximum) : Self.size(file, maximum: maximum)
+        ZStack {
+            Color.primary.opacity(0.06)
+            if let image {
+                Image(nsImage: image).resizable().aspectRatio(contentMode: .fill)
+            }
+            if file.video {
+                Image(systemName: "play.circle.fill").font(.system(size: 36)).foregroundStyle(.white).shadow(radius: 3)
+            }
+        }
+        .frame(width: size.width, height: size.height)
+        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .contentShape(Rectangle())
+        .onTapGesture { context.table.quickLook(file, among: files) }
+        .onDrag { context.table.dragProvider(file) }
+        .help(file.name)
+        .accessibilityLabel(file.video ? "Video \(file.name)" : "Picture \(file.name)")
+        .task(id: "\(file.id):\(context.model.conversation != nil)") {
+            let scale = NSScreen.main?.backingScaleFactor ?? 2
+            let pixels = UInt32(max(size.width, size.height) * scale)
+            guard let conversation = context.model.conversation else { return }
+            image = await Pictures.shared.preview(file.id, points: max(size.width, size.height)) {
+                try await conversation.filePreview(fileId: file.id, width: pixels, height: pixels)
+            }
+        }
+    }
+
+    /// The tile's size: the picture's proportions within `maximum`, a box where the server gave none.
+    static func size(_ file: FileView, maximum: CGFloat) -> CGSize {
+        guard let width = file.width, let height = file.height, width > 0, height > 0 else {
+            return CGSize(width: maximum * 0.75, height: maximum * 0.56)
+        }
+        let scale = min(maximum / CGFloat(width), maximum / CGFloat(height), 1)
+        return CGSize(width: max(80, CGFloat(width) * scale), height: max(60, CGFloat(height) * scale))
+    }
+}
+
+/// A file: the file type's own icon, the name and size; a double click opens it, a click Quick Look.
+struct FileCard: View {
+    let file: FileView
+    let files: [FileView]
+    let context: RowContext
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Image(nsImage: Self.icon(file)).resizable().frame(width: 32, height: 32)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(file.name).lineLimit(2)
+                if let size = file.size {
+                    Text(ByteCountFormatter.string(fromByteCount: Int64(size), countStyle: .file))
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(8)
+        .frame(width: 260)
+        .background(RoundedRectangle(cornerRadius: 8).fill(Color.primary.opacity(0.06)))
+        .contentShape(Rectangle())
+        .onTapGesture(count: 2) { context.table.openFile(file) }
+        .onTapGesture { context.table.quickLook(file, among: files) }
+        .onDrag { context.table.dragProvider(file) }
+        .accessibilityLabel("File \(file.name)")
+    }
+
+    static func icon(_ file: FileView) -> NSImage {
+        let type = UTType(mimeType: file.mimetype) ?? UTType(filenameExtension: (file.name as NSString).pathExtension) ?? .data
+        return NSWorkspace.shared.icon(for: type)
+    }
+}
+
+/// A link's preview card: the picture, the title and the site.
+struct LinkCardView: View {
+    let card: LinkCard
+    let context: RowContext
+    @State private var image: NSImage?
+
+    var body: some View {
+        Button { if let url = URL(string: card.url) { NSWorkspace.shared.open(url) } } label: {
+            VStack(alignment: .leading, spacing: 0) {
+                if card.imageUrl != nil {
+                    ZStack {
+                        Color.primary.opacity(0.06)
+                        if let image { Image(nsImage: image).resizable().aspectRatio(contentMode: .fill) }
+                    }
+                    .frame(width: 280, height: 140).clipped()
+                }
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(card.title).font(.callout.bold()).lineLimit(2).multilineTextAlignment(.leading)
+                    if let description = card.description, !description.isEmpty {
+                        Text(description).font(.caption).lineLimit(2).foregroundStyle(.secondary)
+                    }
+                    Text(URL(string: card.url)?.host() ?? card.url).font(.caption).foregroundStyle(.secondary)
+                }
+                .padding(8).frame(width: 280, alignment: .leading)
+            }
+            .background(.background.opacity(0.6))
+            .clipShape(RoundedRectangle(cornerRadius: 8))
+            .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.primary.opacity(0.12)))
+        }
+        .buttonStyle(.plain)
+        .onDrag { NSItemProvider(object: (URL(string: card.url) ?? URL(fileURLWithPath: "/")) as NSURL) }
+        .task(id: "\(card.imageUrl ?? ""):\(context.model.conversation != nil)") {
+            guard let url = card.imageUrl, let conversation = context.model.conversation else { return }
+            image = await Pictures.shared.preview("link:\(url)", points: 280) { try await conversation.linkPicture(url: url) }
+        }
+    }
+}
+
+/// Pictures sent alone one after another: tiles in one bubble.
+struct PicturesRow: View {
+    let messages: [MessageView]
+    let context: RowContext
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        let first = messages[0]
+        let own = first.own
+        let files = messages.flatMap(\.files)
+        let showsPeople = context.isGroup && !own
+        HStack(alignment: .bottom, spacing: 8) {
+            if own { Spacer(minLength: 60) }
+            if showsPeople {
+                Group { if context.lastOfRun { PersonPicture(message: first, context: context) } else { Color.clear } }
+                    .frame(width: 30, height: 30)
+            }
+            VStack(alignment: own ? .trailing : .leading, spacing: 3) {
+                if showsPeople && !first.grouped {
+                    Text(first.author).font(.caption.bold()).foregroundStyle(.secondary).padding(.leading, 10)
+                }
+                LazyVGrid(columns: [GridItem(.fixed(150), spacing: 4), GridItem(.fixed(150), spacing: 4)], spacing: 4) {
+                    ForEach(files, id: \.id) { file in
+                        PictureTile(file: file, files: files, context: context, maximum: 150, square: true)
+                    }
+                }
+                .padding(4)
+                .background(RoundedRectangle(cornerRadius: 14).fill(BubbleLook(own: own, dark: colorScheme == .dark).fill))
+                if let last = messages.last {
+                    Foot(message: last, context: context, colour: .secondary)
+                }
+            }
+            if !own { Spacer(minLength: 60) }
+        }
+        .padding(.top, first.grouped ? 1 : 6)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(messages.map(\.label).joined(separator: ". "))
+    }
+}
+
+/// A message on its way: on one's own side, with a clock while it waits, and Retry and Discard once it failed.
+struct PendingRow: View {
+    let pending: PendingView
+    let context: RowContext
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        let look = BubbleLook(own: true, dark: colorScheme == .dark)
+        HStack {
+            Spacer(minLength: 60)
+            VStack(alignment: .trailing, spacing: 4) {
+                BubbleStack(spacing: 4) {
+                    if let name = pending.fileName { Label(name, systemImage: "doc") }
+                    if !pending.text.isEmpty { Text(pending.text) }
+                    HStack(spacing: 4) {
+                        if case .failed = pending.state {
+                            Image(systemName: "exclamationmark.circle.fill").foregroundStyle(.red)
+                        } else {
+                            Image(systemName: "clock")
+                        }
+                    }
+                    .font(.caption2).foregroundStyle(look.foot)
+                }
+                .padding(.horizontal, 10).padding(.vertical, 7)
+                .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(look.fill))
+                .opacity(0.8)
+                if case .failed(let reason) = pending.state {
+                    HStack(spacing: 8) {
+                        Text(reason).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                        Button("Retry") { context.model.retry(pending.referenceId) }
+                        Button("Discard") { context.model.discard(pending.referenceId) }
+                    }
+                    .controlSize(.small)
+                }
+            }
+            .frame(maxWidth: 520, alignment: .trailing)
+        }
+        .padding(.top, 4)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// A thread's summary under its first message: the disclosure opens the newest replies in place.
+struct ThreadSummary: View {
+    let thread: ThreadView
+    let context: RowContext
+
+    var body: some View {
+        HStack(spacing: 8) {
+            if thread.own { Spacer(minLength: 60) }
+            Button { context.model.openThread(thread.root, !thread.open) } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: thread.open ? "chevron.down" : "chevron.right").imageScale(.small)
+                    Text(thread.replies == 1 ? "1 reply" : "\(thread.replies) replies").bold().foregroundStyle(Color.accentColor)
+                    if let author = thread.lastAuthor, let time = thread.lastTime {
+                        Text("Last reply from \(author), \(TimelineFormat.clock(time))").foregroundStyle(.secondary)
+                    }
+                    if thread.open && thread.notShown > 0 {
+                        Text("\(thread.notShown) more in the thread").foregroundStyle(.secondary)
+                    }
+                }
+                .font(.callout)
+            }
+            .buttonStyle(.plain)
+            if !thread.own { Spacer(minLength: 60) }
+        }
+        .padding(.leading, thread.own ? 0 : (context.isGroup ? 48 : 10))
+        .padding(.trailing, thread.own ? 10 : 0)
+        .padding(.vertical, 3)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(thread.label)
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction { context.model.openThread(thread.root, !thread.open) }
+    }
+}
+
+/// A person's picture beside their run.
+struct PersonPicture: View {
+    let message: MessageView
+    let context: RowContext
+    @Environment(\.colorScheme) private var colorScheme
+    @State private var drawn: Pictures.Drawn?
+
+    var body: some View {
+        let dark = colorScheme == .dark
+        PictureCircle(drawn: drawn, fallback: .initials(message.author), size: 30)
+            .task(id: "\(message.actorId):\(dark):\(context.model.conversation != nil)") {
+                guard message.actorType == "users", let conversation = context.model.conversation else { return }
+                drawn = Pictures.shared.cached("user:\(message.actorId):\(dark):30")
+                guard drawn == nil else { return }
+                let fetched = await Pictures.shared.person(message.actorId, dark: dark, points: 30, conversation: conversation)
+                guard !Task.isCancelled else { return }
+                drawn = fetched
+            }
+            .accessibilityHidden(true)
+    }
+}
+
+/// A bubble's text in an `NSTextView`: selectable as all Mac text is (Look Up, Translate, Services, a double click
+/// selects a word), its links clickable, measured for the width it is offered.
+struct SelectableText: NSViewRepresentable {
+    let text: NSAttributedString
+
+    func makeNSView(context: Context) -> BubbleTextView {
+        let view = BubbleTextView()
+        view.isEditable = false
+        view.isSelectable = true
+        view.drawsBackground = false
+        view.textContainerInset = .zero
+        view.textContainer?.lineFragmentPadding = 0
+        view.isVerticallyResizable = false
+        view.isHorizontallyResizable = false
+        view.textContainer?.widthTracksTextView = true
+        view.linkTextAttributes = [.cursor: NSCursor.pointingHand, .underlineStyle: NSUnderlineStyle.single.rawValue]
+        view.setAccessibilityElement(false)
+        view.textStorage?.setAttributedString(text)
+        return view
+    }
+
+    func updateNSView(_ view: BubbleTextView, context: Context) {
+        if view.textStorage?.isEqual(to: text) != true {
+            view.textStorage?.setAttributedString(text)
+        }
+    }
+
+    func sizeThatFits(_ proposal: ProposedViewSize, nsView: BubbleTextView, context: Context) -> CGSize? {
+        MessageText.size(text, maxWidth: proposal.width ?? 500)
+    }
+}
+
+/// A bubble's text view: its menu is the message's, with the system's items for the selection after ours.
+final class BubbleTextView: NSTextView {
+    override func menu(for event: NSEvent) -> NSMenu? {
+        let system = super.menu(for: event)
+        var view: NSView? = superview
+        while let current = view, !(current is TimelineTableView) { view = current.superview }
+        guard let table = view as? TimelineTableView, let controller = table.controller else { return system }
+        let selected = selectedRanges.compactMap { range -> String? in
+            let range = range.rangeValue
+            return range.length > 0 ? (string as NSString).substring(with: range) : nil
+        }.joined(separator: "\n")
+        return controller.textMenu(for: event, system: system, selection: selected)
+    }
+}

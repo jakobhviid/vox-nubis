@@ -4,9 +4,8 @@ import VoxCore
 
 /// The main window, signed in (docs/mac-design.md, "The main window"): a `NavigationSplitView` with the conversations
 /// in its sidebar and the open conversation in its detail; the toolbar unified with the title, New Conversation over
-/// the sidebar and, over the conversation, Threads, the call group and Details. The conversation's own view is a
-/// placeholder with its name and header line until the timeline comes (ROADMAP.md, M3, step 5); so are the buttons
-/// whose steps are to come, there but dimmed, so their places are learned.
+/// the sidebar and, over the conversation, Threads, the call group and Details. The buttons whose steps are to come
+/// are there but dimmed, so their places are learned.
 struct MainWindow: View {
     let account: AccountModel
     @Bindable var list: ConversationList
@@ -29,7 +28,7 @@ struct MainWindow: View {
                     }
                 }
         } detail: {
-            ConversationDetail(row: list.openRow, inOwnWindow: false)
+            ConversationDetail(row: list.openRow, inOwnWindow: false, account: account.account)
         }
         .searchable(text: $list.filter, tokens: $list.tokens, placement: .sidebar, prompt: Text("Search")) { token in
             Text(token.title)
@@ -87,27 +86,20 @@ struct MainWindow: View {
     }
 }
 
-/// The conversation's side, until the timeline (ROADMAP.md, M3, step 5): its name and header line as the window's
-/// title and subtitle, and the toolbar's buttons over it.
+/// The conversation's side: its timeline (`ConversationPane`), its name and header line as the window's title and
+/// subtitle, and the toolbar's buttons over it.
 struct ConversationDetail: View {
     let row: ConversationRow?
     let inOwnWindow: Bool
+    let account: Account
 
     var body: some View {
         Group {
             if let row {
-                VStack(spacing: 12) {
-                    ConversationPicture(row: row, size: 64)
-                    Text(row.name).font(.title2.bold())
-                    if !subtitle(row).isEmpty {
-                        Text(subtitle(row)).foregroundStyle(.secondary)
-                    }
-                    Text("Its messages are shown in a later version.")
-                        .font(.callout).foregroundStyle(.tertiary)
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .navigationTitle(row.name)
-                .navigationSubtitle(subtitle(row))
+                ConversationPane(row: row, account: account)
+                    .id(row.token)
+                    .navigationTitle(row.name)
+                    .navigationSubtitle(subtitle(row))
             } else {
                 ContentUnavailableView("No Conversation Open", systemImage: "bubble.left.and.bubble.right",
                                        description: Text("Choose one from the list, or press ⌘K to go to one."))

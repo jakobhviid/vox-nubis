@@ -41,6 +41,19 @@ final class Pictures {
         return await load(key, points: points) { try await account.ownPicture(size: points > 32 ? 256 : 128, dark: dark) }
     }
 
+    /// A person's picture in the timeline, by their user id.
+    func person(_ userId: String, dark: Bool, points: CGFloat, conversation: Conversation) async -> Drawn? {
+        let key = "user:\(userId):\(dark):\(Int(points))"
+        return await load(key, points: points) { try await conversation.userPicture(userId: userId, size: points > 32 ? 128 : 64, dark: dark) }
+    }
+
+    /// A file's preview from the server (a picture in a bubble), or a link card's picture, at `points` wide.
+    func preview(_ key: String, points: CGFloat, fetch: @escaping @MainActor () async throws -> Data) async -> NSImage? {
+        let drawn = await load("preview:\(key):\(Int(points))", points: points) { .raster(bytes: try await fetch()) }
+        if case .image(let image)? = drawn { return image }
+        return nil
+    }
+
     /// Forgets the account's own picture (signed out, or another account).
     func forgetAll() {
         cache.removeAllObjects()
