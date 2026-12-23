@@ -41,7 +41,7 @@ the same Rust the Linux window does, so the two behave alike and a fix lands onc
 | `vox-core` | every platform | lib | The model the apps share: the account and sign-in flow, the account while it runs (`driver`, "The account's driver"), the conversation list and its order, the message timeline, drafts and the send queue (PRINCIPLES.md, 1), participants, breakout rooms, pins, threads, polls, notifications, when to fetch them (`updates`), statuses, the product's names and notice (`product`) |
 | `quickpick` | every platform | lib | The palette's engine, generic and with no Vox in it: folding, matching and ranking entries, and learning what is picked ("The palette's engine") |
 | `vox-call` | every platform | lib | Calls: the controller, the WebRTC engine (webrtc-rs), the audio pipeline (the AEC3 echo canceller of Google's audio processing module, RNNoise, Opus) and VP8 video ("Calls") |
-| `vox-linux` | Linux | lib | What Linux needs without a toolkit: the keyring, the files kept, media through GStreamer, the video probe, video's encoders and decoders on the GPU and in software, and the top bar icon on D-Bus ("Linux", "Video efficiency") |
+| `vox-linux` | Linux | lib | What Linux needs without a toolkit: the keyring, the files kept, media through GStreamer (calls, voice messages, and videos streamed from the server), the video probe, video's encoders and decoders on the GPU and in software, and the top bar icon on D-Bus ("Linux", "Video efficiency") |
 | `vox-nubis` | Linux (GNOME) | bin | The window, GTK 4 and libadwaita over `vox-core` |
 | `vox-bridge` | the Mac | lib | The bridge the Mac's Swift calls, through uniffi: the core's answers as plain records ("The Mac") |
 
@@ -1611,6 +1611,87 @@ the Flatpak portal, which every sandbox may reach.
   and HEVC's patents inside the program, for what the system's plugin does. **libheif by `dlopen`:** the same
   codecs as GdkPixbuf's route, through unsafe bindings of our own. **glycin's own crate:** it links libglycin, which
   older systems lack. **A pure Rust HEVC decoder:** none is mature.
+
+### Playing videos
+
+A video or sound file in a message plays in a player window of the app's own (DESIGN.md, "The video player"), never
+in the browser. What both apps share is the core's (`vox_core::playing`): which files play, how one is fetched, the
+cache's limits and the words for why one does not play; GStreamer and GTK are Linux's (`vox_linux::player`,
+`vox-nubis`'s `player.rs`), AVFoundation the Mac's (below).
+
+**Streamed in ranges, through the core's client.** The bytes come from `talk_api::Client::read_file_from`: a WebDAV
+`GET` with `Range: bytes=<offset>-`, the credentials in its `Authorization` header and the connection checked by the
+client's own certificate trust ("Certificates"), each chunk within the stall timeout. GStreamer gets the bytes, never
+an address: `playbin` plays `appsrc://`, an `appsrc` in its seekable mode (`AppStreamType::Seekable`, the file's size
+given) fed by a thread of the player's own (`RangeSource`, `DavSource`). The demuxer asks for what it needs (an MP4's
+index at its end, as phones write it, then the pictures from where it plays), each seek a new range request from
+where it lands, so a video starts after its first megabytes and seeks without fetching what lies between, whatever
+its size. What is held is the `appsrc`'s queue (8 MiB, asked for more at half full) and the decoders' own buffers,
+never the file: a 2.4 GB MP4 (1080p, 40 Mbit/s) shows its first picture within two seconds in the lab, seeks to near
+its end in under two, and plays with the app's memory steady (about 120 MB above the app without it) and nothing
+written to disk.
+The feeding thread drops bytes read before a seek (a counter, checked under a lock held around each push, as the
+`appsrc` calls back from inside a push), and a read that fails is tried once more from where it was, as a server
+closes a connection held open through a long pause.
+- **Not chosen: `souphttpsrc` with the credentials as its properties** (`user-id`, `user-pw`, or an `Authorization`
+  in `extra-headers`): the app password would be handed to another HTTP stack, whose logger (at GStreamer's debug
+  level) prints Basic credentials decoded, and which knows nothing of the certificates the person trusted by their
+  fingerprint, so a server with its own certificate would play nothing.
+- **Not chosen: a local HTTP proxy** on `127.0.0.1`, which every process of the machine could reach, so it would need
+  a token in its address and a server of its own, for what an `appsrc` does inside the process.
+- **Not chosen: GTK's `GtkMediaFile`,** which plays a `GFile` or a stream through GTK's own GStreamer backend, with
+  no way to feed it ranges or see why a file does not play.
+
+**Fetched whole only when small.** A server that ignores the range (answers 200 rather than 206) gets no stream: a
+file up to 50 MiB (`playing::FETCH_LIMIT`, a phone's minute of video) is fetched into the cache's `playing` folder
+and played from there, one at a time, the folder emptied as the player closes and before the next opens; a larger
+one says so, with Save As and Open With… (`Way::TooLarge`), rather than fetch gigabytes before the first picture.
+Nextcloud answers ranges for files in its own storage. A small Ogg file is fetched whole even so: GStreamer's Ogg reader,
+fed in parts, finds the length by a jump to the end and gets its times wrong after; a larger one streams, its sound
+right and its times perhaps not.
+
+**Pictures through the call's drawing** ("Video efficiency"): an `appsink` takes the pictures as they come due (its
+clock is the pipeline's, so they keep time with the sound), each handed to GTK as it is, mapped, without a copy: NV12
+or I420 as a YUV texture with the file's colours (its colorimetry as CICP; unspecified is BT.709 from 720 lines up,
+else BT.601) where GTK has YUV textures (4.20), else RGB converted by GStreamer (`videoconvert`). `videoflip
+video-direction=auto` turns a picture as its rotation tag says, as phones record portrait video as turned landscape.
+The window takes the newest picture when GTK wakes for it, so a late one is skipped, not queued.
+- **Not chosen: `gtk4paintablesink`** (gst-plugins-rs), as for calls: not packaged everywhere the tarball runs (not in
+  Fedora 44's default install).
+- **Pixels that are not square** (an anamorphic DVD's) are shown at their aspect: the picture sits in a
+  `GtkAspectFrame` set from the caps' pixel aspect, rather than scaled square on the CPU.
+- **Not yet: zero copy for the GPU's decoders.** A VA-API decoder's pictures come back to memory for the `appsink`;
+  the call's dmabuf path would need the caps for DMABuf memory and no converter in between (ROADMAP.md).
+
+**Codecs are the system's,** found when a file plays: `playbin` posts a missing-plugin message for each part it has
+no element for, and the player names it in words (GStreamer's own description, "H.264 (High Profile) decoder", in the
+person's language where GStreamer's translations have it), with Install… where the system has GStreamer's installer
+(PackageKit's helper) and Open With… and Save As always; a file whose sound alone lacks its codec plays with a banner
+saying so. The About window's debugging information lists whether a decoder is found for H.264, HEVC, VP9, AV1, AAC,
+Opus, MP3 and Vorbis. Where they come from:
+- **Fedora:** VP9, AV1 (libaom's `av1dec`), Opus, Vorbis, MP3, and AAC (`faad`, `fdkaacdec`) in GStreamer's
+  packages; H.264 in `gstreamer1-plugin-openh264` from Fedora's Cisco OpenH264 repository, enabled by default; HEVC
+  only with RPM Fusion's `gstreamer1-plugin-libav` (Fedora's FFmpeg has no HEVC) or a VA-API driver that decodes it.
+- **Ubuntu and Debian:** H.264 and HEVC in `gstreamer1.0-libav`; **Arch:** in `gst-libav`.
+- **The Flatpak:** the GNOME runtime's GStreamer, with FFmpeg's decoders from the runtime's codecs extension
+  (`org.freedesktop.Platform.codecs-extra`), which the runtime asks Flatpak to download with it, so the manifest adds
+  no extension (see "Vox Nubis as a Flatpak"). Playing in the Flatpak is not checked yet (ROADMAP.md).
+- **None is required:** the tarball and the casks depend on no codec, and a release's checks do not ask for one, as a
+  missing codec is said plainly in the player.
+
+**Files fetched for other apps are kept to a limit:** Open With… and a drag out fetch the whole file into the cache's
+`dragged` folder (the other app needs a file), so at each start the folder is trimmed to 1 GiB, the oldest first, and
+anything older than three days goes (`playing::trim_fetched`); an app that has one open keeps reading it.
+
+**On the Mac** (not built yet; `docs/mac-design.md`, "Videos"): `AVPlayer` with an `AVURLAsset` on a custom scheme
+whose `AVAssetResourceLoaderDelegate` answers each data request (offset and length) from the bridge's ranged read
+(`read_file_from`), so the credentials and the certificate trust stay in the core as on Linux, and AVFoundation seeks
+by range requests. **AVFoundation opens no WebM or Matroska** (`playing::Container::plays_on_apple`), and those are
+said plainly with Open With… (`CannotPlay::UnsupportedContainer`). VLCKit (LGPL-2.1 and its GPL modules) or libmpv
+(GPL by default, LGPL only built without its GPL parts, with FFmpeg's LGPL build) would play them, at the cost of a
+second media stack of tens of megabytes, its own codecs' patents and the LGPL's relinking terms in a signed app;
+Nextcloud does not transcode. Recommended: AVFoundation alone, with Open With… for WebM and MKV (IINA and VLC play
+them), until people ask for more (ROADMAP.md).
 
 ### Packaging
 

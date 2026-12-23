@@ -22,6 +22,10 @@ gstreamer-app = "0.25"
 # Video's frames: their layout (video meta, dmabuf formats) and the dmabufs a hardware decoder hands over.
 gstreamer-video = { version = "0.25", features = ["v1_24"] }
 gstreamer-allocators = "0.25"
+# Videos and sound files played in the window (`player`): the codecs a file needs and the system lacks, by name;
+# the bytes of a file streamed from the server.
+gstreamer-pbutils = "0.25"
+bytes = "1"
 # I420 to RGB where the GPU cannot take YUV: SIMD, chosen at run time (AVX2, SSE4.1, NEON).
 yuvutils-rs = "0.8"
 # Screen sharing and the camera in a Flatpak: the ScreenCast and Camera portals, which hand over PipeWire streams;

@@ -468,3 +468,21 @@ menubutton.call-hang-up > button {
   font-weight: bold;
   font-size: 0.9em;
 }
+
+/* The play mark over a video's picture in the timeline. */
+.play-mark {
+  padding: 12px;
+}
+
+/* The player: video on black, as video players show it; a sound file on the window's own colour. */
+.video-stage {
+  background-color: black;
+  color: white;
+}
+
+.player-controls.osd {
+  background-color: rgba(0, 0, 0, 0.65);
+  color: white;
+  padding: 6px;
+  border-radius: 12px;
+}

@@ -19,6 +19,7 @@ mod palette;
 mod people_picker;
 mod person_composer;
 mod platform;
+mod player;
 mod poll_dialog;
 mod prejoin;
 mod preferences;
@@ -72,6 +73,9 @@ fn main() -> glib::ExitCode {
         window::load_css();
         add_icon_folders();
         app_icon::start(&vox_linux::store::Store::new());
+        // Files fetched to open elsewhere or to drag out (a video opened with another app, say) are kept to a limit.
+        let dragged = vox_linux::store::Store::new().dragged_folder();
+        std::thread::spawn(move || vox_core::playing::trim_fetched(&dragged, vox_core::playing::FETCHED_LIMIT, vox_core::playing::FETCHED_DAYS));
         app.set_accels_for_action("window.close", &["<Control>w"]);
         app.set_accels_for_action("app.quit", &["<Control>q"]);
         // Go To's commands' keys come from its table (`vox_core::palette::commands`), the rest from `shortcuts`.

@@ -39,17 +39,17 @@ impl Rung {
 /// GDK's `GDK_MEMORY_G8_B8_R8_420` (GTK 4.20): three planes, Y then U then V, the chroma halved both ways: I420.
 const MEMORY_G8_B8_R8_420: i32 = 46;
 
-type SetPlane = unsafe extern "C" fn(*mut gdk::ffi::GdkMemoryTextureBuilder, u32, usize);
+pub(crate) type SetPlane = unsafe extern "C" fn(*mut gdk::ffi::GdkMemoryTextureBuilder, u32, usize);
 
 /// GTK 4.20's per-plane layout calls, found at run time.
 #[derive(Clone, Copy)]
-struct YuvUpload {
-    set_stride_for_plane: SetPlane,
-    set_offset: SetPlane,
+pub(crate) struct YuvUpload {
+    pub(crate) set_stride_for_plane: SetPlane,
+    pub(crate) set_offset: SetPlane,
 }
 
 impl YuvUpload {
-    fn find() -> Option<Self> {
+    pub(crate) fn find() -> Option<Self> {
         if gtk::check_version(4, 20, 0).is_some() {
             return None;
         }

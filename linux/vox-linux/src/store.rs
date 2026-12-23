@@ -208,6 +208,11 @@ impl Store {
         self.paths().cache.join("dragged")
     }
 
+    /// A folder of the cache, by its name (`vox_core::playing::PLAYING_FOLDER`, say).
+    pub fn cache_folder(&self, name: &str) -> PathBuf {
+        self.paths().cache.join(name)
+    }
+
     pub fn cached_messages(&self, account: &str, token: &str) -> Vec<vox_core::talk_api::chat::Message> {
         self.files.cached_messages(account, token)
     }

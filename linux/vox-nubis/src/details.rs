@@ -1506,10 +1506,11 @@ impl Details {
             #[weak(rename_to = this)]
             self,
             move |_| {
-                // A picture opens in the viewer, among the others shown; a video in the browser, as in the timeline.
+                // A picture opens in the viewer, among the others shown; a video in the player, as in the timeline.
                 let (set, start) = shared_items::pictures(&items, index, crate::heif::shows_as_picture);
                 match (start, this.view.upgrade()) {
                     (Some(start), Some(view)) => crate::viewer::show_pictures(&view, set, start),
+                    (None, Some(view)) if crate::player::plays(&file) => crate::player::show(&view, &file),
                     _ => {
                         if let Some(link) = &file.link {
                             util::open_uri(link);
@@ -1568,7 +1569,20 @@ impl Details {
                     }
                 ));
                 row.add_suffix(&save);
-                if let Some(link) = file.link.clone() {
+                if crate::player::plays(file) {
+                    row.set_tooltip_text(Some(tr("Play")));
+                    row.set_activatable(true);
+                    let played = file.clone();
+                    row.connect_activated(glib::clone!(
+                        #[weak(rename_to = this)]
+                        self,
+                        move |_| {
+                            if let Some(view) = this.view.upgrade() {
+                                crate::player::show(&view, &played);
+                            }
+                        }
+                    ));
+                } else if let Some(link) = file.link.clone() {
                     row.set_tooltip_text(Some(tr("Open in Browser")));
                     row.set_activatable(true);
                     row.connect_activated(move |_| util::open_uri(&link));

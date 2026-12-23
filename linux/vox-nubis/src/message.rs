@@ -1072,23 +1072,40 @@ fn picture_tile(view: &Rc<ConversationView>, message_id: i64, file: &FileRef, si
             }
         }
     ));
-    let (link, shown, image) = (file.link.clone(), file.clone(), file.is_image());
+    let shown = file.clone();
     let click = gtk::GestureClick::new();
     click.connect_released(glib::clone!(
         #[weak]
         view,
-        move |_, _, _, _| {
-            if image {
-                crate::viewer::show(&view, message_id, &shown);
-            } else if let Some(link) = &link {
-                util::open_uri(link);
-            }
-        }
+        move |_, _, _, _| open_file(&view, message_id, &shown)
     ));
     picture.add_controller(click);
     drag_file(view, &picture, file);
     picture.set_cursor_from_name(Some("pointer"));
-    sized(&picture, size, size).upcast()
+    picture.set_can_shrink(true);
+    ShrinkBin::new(&play_marked(&picture, file), size, 1.0).upcast()
+}
+
+/// A video's picture with a play mark over it, so it does not pass for a picture; anything else as it is.
+fn play_marked(picture: &gtk::Picture, file: &FileRef) -> gtk::Widget {
+    if !file.is_video() {
+        return picture.clone().upcast();
+    }
+    let overlay = gtk::Overlay::builder().child(picture).build();
+    overlay.add_overlay(&gtk::Image::builder().icon_name("media-playback-start-symbolic").pixel_size(24).halign(gtk::Align::Center).valign(gtk::Align::Center).can_target(false).css_classes(["osd", "circular", "play-mark"]).build());
+    overlay.upcast()
+}
+
+/// Opens a file of a message where it belongs: a picture in the viewer, among the conversation's others; a video or
+/// sound file in the player; anything else in the browser, on Nextcloud's page for it.
+fn open_file(view: &Rc<ConversationView>, message_id: i64, file: &FileRef) {
+    if file.is_image() && crate::heif::shows_as_picture(file) {
+        crate::viewer::show(view, message_id, file);
+    } else if crate::player::plays(file) {
+        crate::player::show(view, file);
+    } else if let Some(link) = &file.link {
+        util::open_uri(link);
+    }
 }
 
 fn poll_card(view: &Rc<ConversationView>, message: &Message, poll_id: i64) -> gtk::Widget {
@@ -1200,24 +1217,19 @@ fn file_card(view: &Rc<ConversationView>, message_id: i64, file: &FileRef) -> gt
                 }
             }
         ));
-        // Opened large, among the conversation's other pictures; a video opens in the browser.
+        // Opened large, among the conversation's other pictures; a video plays in the player.
         let click = gtk::GestureClick::new();
-        let (shown, image) = (file.clone(), file.is_image());
+        let shown = file.clone();
         click.connect_released(glib::clone!(
             #[weak]
             view,
-            move |_, _, _, _| {
-                if image {
-                    crate::viewer::show(&view, message_id, &shown);
-                } else if let Some(link) = &link {
-                    util::open_uri(link);
-                }
-            }
+            move |_, _, _, _| open_file(&view, message_id, &shown)
         ));
         picture.add_controller(click);
         drag_file(view, &picture, file);
         picture.set_cursor_from_name(Some("pointer"));
-        let held = sized(&picture, width, height);
+        picture.set_can_shrink(true);
+        let held = ShrinkBin::new(&play_marked(&picture, file), width, height as f64 / width.max(1) as f64);
         held.set_halign(gtk::Align::Start);
         return held.upcast();
     }
@@ -1232,11 +1244,18 @@ fn file_card(view: &Rc<ConversationView>, message_id: i64, file: &FileRef) -> gt
     }
     card.append(&text);
     let click = gtk::GestureClick::new();
-    click.connect_released(move |_, _, _, _| {
-        if let Some(link) = &link {
-            util::open_uri(link);
-        }
-    });
+    let shown = file.clone();
+    click.connect_released(glib::clone!(
+        #[weak]
+        view,
+        move |_, _, _, _| open_file(&view, message_id, &shown)
+    ));
+    if crate::player::plays(file) {
+        // Translators: the tooltip of a video or sound file in the timeline, which plays it.
+        card.set_tooltip_text(Some(tr("Play")));
+    } else if link.is_some() {
+        card.set_tooltip_text(Some(tr("Open in Browser")));
+    }
     card.add_controller(click);
     drag_file(view, &card, file);
     card.set_cursor_from_name(Some("pointer"));
@@ -1986,7 +2005,7 @@ fn open_menu(view: &Rc<ConversationView>, anchor: &gtk::Widget, message: &Messag
 }
 
 /// Fetches a file into the cache (where a drag out fetches it too), unless it is there already: its path there.
-async fn fetch_to_cache(client: vox_core::talk_api::Client, user: String, file: FileRef, folder: std::path::PathBuf) -> Result<std::path::PathBuf, String> {
+pub async fn fetch_to_cache(client: vox_core::talk_api::Client, user: String, file: FileRef, folder: std::path::PathBuf) -> Result<std::path::PathBuf, String> {
     let target = folder.join(&file.id).join(&file.name);
     if target.exists() {
         return Ok(target);
@@ -2005,7 +2024,7 @@ async fn fetch_to_cache(client: vox_core::talk_api::Client, user: String, file: 
 /// through the OpenURI portal). Where the portal does not answer (a desktop without `xdg-desktop-portal` running), GTK
 /// has no chooser to show and nothing would happen: the file opens in the default app for its type instead, and a
 /// toast says why it did not ask.
-fn open_with(view: &Rc<ConversationView>, file: &FileRef) {
+pub fn open_with(view: &Rc<ConversationView>, file: &FileRef) {
     let (client, user, folder) = (view.session.client.clone(), view.own_user().to_string(), view.store.dragged_folder());
     let name = file.name.clone();
     // Dismissed once the file is here, so what comes next does not wait behind it in the toasts' queue.

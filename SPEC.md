@@ -198,6 +198,13 @@ DESIGN.md, "The GNOME interface", has the look; this is the behaviour.
   most 40 MB) the server has no preview of (Nextcloud previews HEIC only with an Imagick that reads HEIF) is fetched
   into the cache and decoded on the computer, in the timeline, the picture viewer and Shared Items, where the
   system decodes HEIC (ARCHITECTURE.md, "Pictures in HEIF"); elsewhere it is a file card that opens in the browser.
+- **Videos and sound files** play in the app's player (DESIGN.md, "The video player"), from a click in the timeline
+  or in Shared Items: streamed from the server as they play, with range requests over WebDAV and the account's
+  credentials, so a video of any size starts within seconds and seeks without fetching the rest; where the server
+  sends no ranges, a file up to 50 MB is fetched into the cache first (and deleted as the player closes), and a
+  larger one is not played. A codec the system lacks is named, with Install… where the system offers it and Open
+  With… and Save As always; a file is never sent to the browser to play. Files fetched for Open With… or a drag out
+  are kept in the cache up to 1 GB and three days, trimmed at the next start.
 - **Voice messages** (an MP3 or WAV recording posted as a voice message) play in the timeline: Play and Pause, a
   progress bar that seeks where it is clicked, and the length, then where it is. The recording is fetched into the
   cache when its row is first built, for its length, and played from there through GStreamer, on the speakers the
@@ -298,7 +305,7 @@ DESIGN.md, "The GNOME interface", has the look; this is the behaviour.
   colour; or back to the generated one; where the server has `avatar`); the account's notifications for it
   (messages: all, mentions only, or off; calls ringing or not; important, sensitive), as the server has them;
   Participants (below, "Participants"); Shared Items, the pinned messages (each going to its message), then the newest of each kind with every item of a kind a page of 50 at a time (pictures open in the
-  viewer, files are saved, links and polls open); and Settings, for moderators of a group or public conversation
+  viewer, videos and sound files in the player, files are saved, links and polls open); and Settings, for moderators of a group or public conversation
   (read-only, message expiration, the lobby with the time it opens by itself, `@all` for moderators only, who may
   join without an invitation, what participants may do, and guests: allowing them with the conversation's link, and
   its password, set, changed or removed and never shown), with Clear History (for moderators, where the server has

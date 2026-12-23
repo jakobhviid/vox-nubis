@@ -643,6 +643,10 @@ server before the next:
     built in the release workflow and attached to the draft before `publish`, Sparkle's feed, an `on_macos` part in
     both casks that `ci/release.sh publish` moves, and a macOS section in the release's notes
     (`ci/release-notes.sh --platform mac`).
+16. **Videos and sound files** in a player of the app's own (docs/mac-design.md, "Videos"; ARCHITECTURE.md, "Playing
+    videos"): `AVPlayer` with an `AVURLAsset` on a custom scheme whose resource loader answers from the bridge's
+    ranged read (`read_file_from`), the core's `playing` rules for the rest. WebM and MKV need the maintainer's
+    decision (AVFoundation opens neither; recommended: Open With…).
 
 Still open from the design: everything it marks unverified, to be checked on the macOS test VM (it was off while the
 design was written): CallKit's absence for native Mac apps in practice, a panel over full-screen apps, the screen
@@ -1154,16 +1158,37 @@ Still open:
     `v4l2src` beside PipeWire's, is the maintainer's call (it would bring the loopback back, and with it V4L2's view of
     every camera PipeWire leaves out). A camera with no caps behind the portal's default is asked raw, then MJPEG, then
     H.264, opening it up to three times; unseen in the lab, as the portal lists its cameras with their caps.
-  - **Videos open in the browser instead of playing** (MP4, MOV, WebM and MKV alike): a file that is not a picture
-    opens its link (`util::open_uri`, `message.rs`), which is Nextcloud's web page. "This stuff should just play"
-    (the maintainer): a video plays in the app, in a viewer like the picture viewer's, streamed with the account's
-    credentials, with range requests, so it starts at once and seeks (the maintainer: "sometimes videos can be
-    gigabytes"); fetching the whole file first only for small ones, and never gigabytes kept in the cache; a codec the system lacks (H.264 or HEVC without
-    `openh264` or `gst-libav`, the Flatpak without its codecs extension) says so plainly and offers Open With….
-    Videos must play on the Mac too (the maintainer, 2026-12-23): what both apps need (the address, the request's
-    authentication, streaming against fetching whole, the cache's limits, which formats play) goes in the core; the
-    Mac plays with AVKit (AVPlayer, range requests), which has no WebM or MKV, so those need a decision when the
-    Mac's viewer is built (the video agent writes the options and a recommendation).
+  - **Videos open in the browser instead of playing** (MP4, MOV, WebM and MKV alike). **Fixed on Linux, not yet
+    released:** a video or sound file plays in the app's own player (DESIGN.md, "The video player"; ARCHITECTURE.md,
+    "Playing videos"), streamed by range requests through the core's client, never a whole file first unless the
+    server sends no parts and the file is 50 MiB or less; a codec the system lacks is named with Open With…. The
+    maintainer's requirement, kept: a video of any size starts within seconds and seeks without fetching what lies
+    between, and nothing keeps gigabytes on disk. Checked in the GNOME VM (Fedora 44, against the lab server):
+    - Plays, picture and sound: MP4 H.264+AAC (with `gstreamer1-plugin-openh264`), MOV H.264, WebM VP9+Opus, WebM
+      AV1+Opus, MKV VP9+Opus, MP4 with no sound, portrait 1080x1920, portrait stored turned with a rotation tag (shown
+      upright), a 417 MB MOV, Ogg and M4A sound files (the small window). Space, the arrows, J and L, Home, F, a click
+      on the timeline, full screen and back, Escape, close and open again.
+    - The multi-gigabyte check: a 2.4 GB MP4 (1080p H.264 at 40 Mbit/s, 8 minutes, its index at the end) shows its
+      first picture within two seconds, seeks to 7:19 in under two, plays on to its end with the app's memory steady
+      (about 120 MB above the app without it, within 15 MB over half a minute) and `~/.cache/vox-nubis` unchanged.
+      The streaming itself is in a unit test (`vox_linux::player`: the index read at the end, a seek opening a new
+      range, no part read twice).
+    - "A Codec Is Missing" with the codec's name and Open With…: H.264 in MKV and MOV without a decoder (before
+      `openh264` was installed, and with `GST_PLUGIN_FEATURE_RANK=openh264dec:0`), HEVC in MOV (Fedora has no HEVC
+      decoder without RPM Fusion).
+    - Found and fixed on the way: pixels that are not square are shown at their aspect (they were squeezed), and a
+      small Ogg file is fetched whole (streamed in parts, its length and times were wrong).
+    Not checked: **the Flatpak** (the VM has no Flatpak; whether the runtime's codecs extension arrives with it and
+    plays H.264 and VP9 is open); **Install…** for a missing codec (the VM has no PackageKit GStreamer helper, so
+    the button stays hidden as meant); HEVC playing where a decoder exists; a server that ignores ranges (the lab's
+    answers 206, so the fetch-first path ran only for Ogg); a sound-only missing codec's banner; the play mark on
+    a video's preview (the lab's server makes no video previews: its Movie preview provider is off, so videos show as
+    file cards). Open on Linux: **a first-frame thumbnail made by the app** where the server has no video preview;
+    zero copy (dmabuf) for VA-API decoders; Open With… and a drag out of a large video still fetch it whole (trimmed
+    at the next start to 1 GiB and three days); the window does not take a portrait video's shape; an MP3 with no
+    Xing header shows an estimated length that settles as it plays.
+    **The Mac** plays with AVFoundation (docs/mac-design.md, "Videos"; M3), which opens no WebM or MKV: a decision
+    for the maintainer when the Mac's player is built (recommended: say so with Open With…, no second media stack).
   - **A reaction refused with "403"** (the maintainer reacted where he had no permission; likely a read-only
     conversation such as Talk updates). Two parts. Errors in words: every failure the person sees says what failed
     and what to do, in their language, from one place in the core (an action and the server's answer to a sentence:

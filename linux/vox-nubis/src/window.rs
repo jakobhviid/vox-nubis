@@ -2812,8 +2812,10 @@ impl Window {
                 lines if lines.is_empty() => "no call yet".to_string(),
                 lines => lines,
             };
+            let playable: Vec<String> = vox_linux::player::decoders().into_iter().map(|(name, found)| format!("{name}: {}", if found { "yes" } else { "missing" })).collect();
+            let playable = playable.join(", ");
             format!(
-                "{} {}\nGTK {}.{}.{}\n\nVideo (best path per codec and direction):\n{video}\n\nThe latest call's video (codecs negotiated):\n{call}\n",
+                "{} {}\nGTK {}.{}.{}\n\nVideo (best path per codec and direction):\n{video}\n\nThe latest call's video (codecs negotiated):\n{call}\n\nPlaying videos and sound files (a decoder found):\n{playable}\n",
                 product::NAME,
                 product::VERSION,
                 gtk::major_version(),

@@ -329,13 +329,39 @@ A source list (`List` with `.sidebar` style), as Mail's and Messages' sidebars a
 - **A click, or Space with the message focused, opens Quick Look** (`QLPreviewPanel`), with the conversation's other
   pictures and files as its list, so the arrow keys go through them, and Quick Look's own Share, Markup and Open With
   are there. This takes the place of Linux's picture viewer: Quick Look is the Mac's viewer for files, known from
-  Finder and Mail, and shows PDFs, videos and documents too, which Linux sends to the browser.
+  Finder and Mail, and shows PDFs and documents too, which Linux sends to the browser. Videos play in the app's
+  own player (below), not Quick Look, which would need the whole file downloaded first.
 - **Files** are cards with the file type's own icon (`NSWorkspace`), the name and size; a double click opens the file
   in its default app (downloaded to the cache first, with progress on the card). **Save to Downloads** saves without
   asking, as Messages and Safari save, and is the first file action; Save As… asks where.
 - **Dragging out** a picture or file gives the file itself as a file promise (`NSFilePromiseProvider`, downloaded only
   when the receiver asks), as Verso drags originals; a link card gives its address; elsewhere on a bubble, its text.
 - **Link previews** are cards as on Linux (the server's preview; the picture, the title and the site).
+
+### Videos
+
+Linux plays videos in a player window streamed from the server (ARCHITECTURE.md, "Playing videos"); the Mac should
+do the same, natively. Not built yet (ROADMAP.md).
+- **AVKit's `AVPlayerView`** in a window of its own (inline controls, full screen, Picture in Picture, AirPlay, the
+  Touch Bar and the media keys come with it), opened by a click or Space on a video's card, with Save to Downloads,
+  Save As… and Open With in its toolbar.
+- **Streamed through the core, never an address with the password:** an `AVURLAsset` on a custom scheme
+  (`vox-file://<file id>`), whose `AVAssetResourceLoaderDelegate` answers each `AVAssetResourceLoadingDataRequest`
+  (its offset and length) from the bridge's ranged read (`talk_api::Client::read_file_from`) and fills the content
+  information (the type and length from the first answer, byte ranges supported). The credentials and the
+  certificates trusted by their fingerprint stay in the core, as on Linux. Not chosen: `AVURLAsset`'s HTTP header
+  option (`AVURLAssetHTTPHeaderFieldsKey`), which is not public API, and an `https://user:password@` address, which
+  puts the password where logs and caches see it. The core decides as on Linux: a server that sends no ranges gets a
+  file up to `playing::FETCH_LIMIT` fetched first, none larger (`playing::way`), and the player says why it does
+  not play in the core's words (`playing::CannotPlay`).
+- **WebM and Matroska do not play in AVFoundation** (nor Ogg). Options: (1) say so and offer Open With…, as
+  `CannotPlay::UnsupportedContainer` does, with IINA or VLC playing them; (2) VLCKit (LGPL-2.1, with GPL modules) or
+  libmpv (GPL unless built without its GPL parts) in the app: a second media stack of tens of megabytes beside
+  AVFoundation, FFmpeg's codec patents, and the LGPL's relinking terms to honour in a signed, notarised app; (3) a
+  transcode on the server, which Nextcloud does not do. **Recommended: (1)**, and the card says it before the click
+  (`playing::Container::plays_on_apple`), so the person picks Open With… at once; reconsider (2) if people ask.
+- **HEVC and H.264 play everywhere** (VideoToolbox decodes both on every supported Mac), so the Mac has no missing
+  codec message for MP4 and QuickTime.
 
 ### Reactions
 

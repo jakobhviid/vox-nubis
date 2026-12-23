@@ -333,7 +333,8 @@ as pages are pushed.
   message, "Going to an older message"), then Talk's overview by kind (Photos and Videos, Files, Voice Messages, Audio, Recordings, Links,
   Polls, Locations, Deck Cards, Other; `vox_core::shared_items`), Show All on a kind with more pushing all of it a
   page at a time. Pictures and videos are a grid of thumbnails: a picture opens in the picture viewer among the
-  others, a video in the browser. Files are rows with Save As, opening in the browser on a click; links open; a poll
+  others, a video in the player. Files are rows with Save As, a video or sound file playing in the player on a click
+  and any other opening in the browser; links open; a poll
   opens the poll.
 - **Settings:** for moderators of a group or public conversation, Read-Only, Message Expiration, Lobby (with Start
   Time under it while it is on: the time it opens by itself, a calendar button whose popover has the date, the hour
@@ -473,10 +474,34 @@ Ctrl+minus and Ctrl+0 zoom in, out and to fit.
 - A click on a picture opens it large in a dialog nearly the window's size: its name and "3 of 10" in the header,
   Save As and Open in Browser at the header's start, and round arrows on either side to the conversation's other
   pictures (those loaded, in the timeline's order; from Shared Items, the shared pictures shown); the left and right
-  arrow keys, Page Up and Down, and Space move too, and Escape closes it. A video opens in the browser.
+  arrow keys, Page Up and Down, and Space move too, and Escape closes it. A video plays in the player (below).
 - **Save As** downloads a file to where the person picks (GNOME's file chooser, the file's name filled in), from the
   account's own files over WebDAV; a toast says when it is saved or why not. It is in a message's menu, one item
   per file ("Save name…" when a message has several), in the viewer, and on each file in Shared Items.
+
+### The video player
+
+- **A video or sound file** (not a voice message, which plays in its bubble) opens in a window of its own, as
+  GNOME's video player (Showtime) and Loupe open theirs, so it can go full screen: the file's name and size in the
+  header, Save As and Open With… at its start. A video plays on black, filling the window in its own shape; a sound
+  file is a small window with a large note and the controls at the bottom.
+- **It starts playing at once.** A spinner shows until the first picture; the controls are a rounded OSD bar over the
+  picture's foot: Play or Pause, where it is, the timeline (a drag seeks to the nearest keyframe as it moves; a click
+  or a key to the exact place), the length, the volume (a popover with Mute and a slider, kept for the next video of
+  the run) and Full Screen. While it plays they fade three seconds after the pointer stops, and the pointer hides in
+  full screen; while paused they stay. A double click on the picture goes full screen and back.
+- **Keys,** as GNOME's players have them: Space (or K) plays and pauses, Left and Right step five seconds, J and L
+  ten, Home goes to the start, Up and Down change the volume, M mutes, F or F11 goes full screen, Escape leaves full
+  screen and else closes. The timeline and the volume have names for a screen reader.
+- **When it cannot play,** the window says why in a status page, never GStreamer's error: "A Codec Is Missing" with
+  the codec's name ("This file needs H.264 (High Profile) decoder, which is not installed on this system...") and
+  Install… where the system can install codecs; a file the server sends only whole and too large to fetch first; a
+  file that could not be read. Save As and Open With… stay in the header. A video whose sound alone cannot be decoded
+  plays, with a banner over it naming what is missing.
+- **In the timeline,** a video with the server's preview shows it with a round play mark in its middle; one without
+  (Nextcloud previews videos only with its Movie provider, which needs FFmpeg on the server and is off by default) is
+  a file card with the video's type icon, "Play" as its tooltip. Shared Items' videos and sound files play the same
+  way.
 
 ### Breakout rooms
 
