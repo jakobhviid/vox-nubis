@@ -501,15 +501,19 @@ fn top_bar_icon_group(window: &Rc<Window>) -> Option<adw::PreferencesGroup> {
 /// the four drawings by its icon and its name, side by side (two by two where the window is narrow: by day over by
 /// night), the chosen one ringed in the accent colour, as GNOME Settings shows its styles. A choice is named in the
 /// launcher entry at once where its style is the desktop's (`crate::app_icon`); GNOME Shell keeps a running app's icon
-/// until it starts again, and the app grid its own until the next login. None in a Flatpak.
+/// until it starts again, and the app grid its own until the next login, where KDE Plasma's launcher and task manager
+/// show it at once. None in a Flatpak.
 fn app_icon_group(window: &Rc<Window>) -> Option<adw::PreferencesGroup> {
     if !crate::app_icon::offered() {
         return None;
     }
-    let group = adw::PreferencesGroup::builder()
-        .title("App Icon")
-        .description("Vox Nubis's icon in the dash, the window switcher, the app grid and its windows, one for the desktop's light style and one for its dark style. A new one shows in the dash and the window switcher once Vox Nubis starts again, and in the app grid from the next login.")
-        .build();
+    // Named as each desktop names its places. KDE Plasma's launcher and task manager read the entry again at once.
+    let description = if crate::util::on_plasma() {
+        "Vox Nubis's icon in the application launcher, the task manager and its windows, one for a light colour scheme and one for a dark one. A new one shows at once."
+    } else {
+        "Vox Nubis's icon in the dash, the window switcher, the app grid and its windows, one for the desktop's light style and one for its dark style. A new one shows in the dash and the window switcher once Vox Nubis starts again, and in the app grid from the next login."
+    };
+    let group = adw::PreferencesGroup::builder().title("App Icon").description(description).build();
     let styles = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(18).build();
     for (dark, style) in [(false, "Light Style"), (true, "Dark Style")] {
         let heading = gtk::Label::builder().label(style).xalign(0.0).css_classes(["heading"]).build();
