@@ -161,9 +161,10 @@ machine the two connect over their host candidates, without TURN.
   --user | grep appindicator`) say when it cannot find an item's icon. The `fresh` snapshot does not have it.
 - **A group conversation notifies only on mentions** (Talk's default for a group room), so a test message there needs
   `@user` to show a notification; a one-to-one conversation notifies on every message.
-- **A camera through PipeWire shows no picture in Vox Nubis:** `pipewiresrc` gives the lab camera's stream a
-  `pixel-aspect-ratio` of `1/2147483647`, and the scaler fails ("Can't calculate borders"). Until the app fixes that
-  (ROADMAP.md, "First release"), send a picture with `VOX_NUBIS_CAMERA="videotestsrc is-live=true pattern=smpte"`.
+- **The lab camera through PipeWire stalls after the camera is turned off and on in a call:** a dozen or so frames
+  reach the others, then none (`pw-top` shows its node and the app's without a driver). Its first start in a call
+  works. For a call that turns the camera off and on, send a picture with `VOX_NUBIS_CAMERA="videotestsrc
+  is-live=true pattern=smpte"`.
 - **GNOME 51 has no `Clutter.get_default_backend`:** `exp/input.sh` takes the backend from the stage's context
   there.
 - **A banner GNOME is showing stays up** without pointer activity, and a newer notification waits behind it, even an

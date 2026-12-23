@@ -358,7 +358,9 @@ fn capture(source: Option<&str>, device: Option<&str>, remote: Option<&std::sync
 /// The capture through `vapostproc` (`gpu`) or `videoconvert`; through `vapostproc`, `None` when it gave no picture
 /// in its trial.
 fn capture_through(source: Option<&str>, device: Option<&str>, remote: Option<&std::sync::Arc<CameraRemote>>, width: u32, height: u32, prefer_size: bool, gpu: bool) -> Result<Option<(Running, mpsc::Receiver<CameraFrame>)>, MediaError> {
-    let prefer = if prefer_size { format!("capsfilter caps=\"{}\" ! ", camera_preferences(width, height)) } else { String::new() };
+    // A camera's pixels are taken as square, as a screen's are (`SQUARE_PIXELS`): PipeWire's cameras say 1/2147483647
+    // too (seen with a PipeWire camera on Ubuntu 26.04 and Arch), and a webcam's are square.
+    let prefer = if prefer_size { format!("capsfilter caps=\"{}\" ! {SQUARE_PIXELS} ! ", camera_preferences(width, height)) } else { String::new() };
     let convert = if gpu { "vapostproc" } else { "videoconvert ! videoscale" };
     // The height is fixed and the pixels square: the scaler gives the width that keeps the picture's own shape.
     let rest = format!("{prefer}videorate ! {convert} ! video/x-raw,format=I420,height={height},pixel-aspect-ratio=1/1,framerate=30/1 ! appsink name=sink sync=false max-buffers=2 drop=true");
@@ -546,9 +548,10 @@ pub fn screen_frames(share: &ScreenShare, width: u32, height: u32) -> Result<(Ru
     capture(Some(&format!("pipewiresrc fd={fd} path={} do-timestamp=true keepalive-time=1000 ! {SQUARE_PIXELS}", share.node)), None, None, width, height, false)
 }
 
-/// A screen's pixels are square. GNOME's screencast says 1/2147483647, which the scaler cannot work with (an integer
-/// overflow), so no picture came. The converter in front (passing the pictures through) keeps the setter out of the
-/// format pipewiresrc asks the compositor for: asked straight, it found no stream ("target not found").
+/// A screen's pixels are square, and a camera's. GNOME's screencast and PipeWire's cameras say 1/2147483647, which the
+/// scaler cannot work with (an integer overflow), so no picture came. The converter in front (passing the pictures
+/// through) keeps the setter out of the format pipewiresrc asks the compositor or the camera for: asked straight, it
+/// found no stream ("target not found").
 const SQUARE_PIXELS: &str = "videoconvert ! capssetter caps=\"video/x-raw,pixel-aspect-ratio=1/1\"";
 
 #[cfg(test)]
@@ -611,6 +614,15 @@ mod tests {
         let (_running, frames) = capture(Some(&gnome), None, None, 1280, 720, false).unwrap();
         let frame = frames.recv_timeout(Duration::from_secs(5)).expect("a picture");
         assert_eq!((frame.width, frame.height), (1280, 720));
+    }
+
+    #[test]
+    fn a_camera_with_pipewires_pixel_shape_gives_pictures() {
+        // The lab's PipeWire camera, as pipewiresrc gave it on Ubuntu 26.04 and Arch.
+        let pipewire = "videotestsrc is-live=true ! video/x-raw,format=YUY2,width=1280,height=720,pixel-aspect-ratio=1/2147483647";
+        let (_running, frames) = camera(Some(pipewire), 640, 360).unwrap();
+        let frame = frames.recv_timeout(Duration::from_secs(5)).expect("a picture");
+        assert_eq!((frame.width, frame.height), (640, 360));
     }
 
     #[test]
