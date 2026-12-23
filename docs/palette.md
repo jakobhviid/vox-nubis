@@ -1,7 +1,8 @@
 # The palette and keyboard areas: the design
 
 The design of the palette (⌘K / Ctrl+K), its message mode (⌘⇧K / Ctrl+Shift+K) and the window's keyboard areas, for
-both apps, December 2026. Not built. It works out what the maintainer agreed in conversation on 2026-12-23
+both apps, December 2026. Being built, Linux first; ROADMAP.md says how far. It works out what the maintainer agreed
+in conversation on 2026-12-23
 (ROADMAP.md, M3, step 5b, "The palette and keyboard areas (both apps)"); those decisions are taken as given here, and
 where this document thinks one is wrong it says so in ROADMAP.md's "For the maintainer" list, not by changing it.
 Each choice says why, so it can be argued with.
@@ -9,8 +10,7 @@ Each choice says why, so it can be argued with.
 Claims about other products are from their own documentation, fetched on 2026-12-23, unless marked otherwise.
 Claims about macOS 27 that Apple's pages did not settle are marked **unverified**, to be checked on the macOS test VM.
 
-"Go To" (Go To… in menus) is this document's working name for the palette where a person sees it; the name is the
-maintainer's to choose.
+The palette is called **Go To** (Go To… in menus) where a person sees it, the maintainer's choice.
 
 **Settled with the maintainer** (2026-12-23), the ground the rest stands on:
 
@@ -33,6 +33,22 @@ maintainer's to choose.
 - Keyboard areas: ⌘L / Ctrl+L to the composer, Escape back to it, typing in the timeline goes to the composer, message
   actions on modifier keys.
 - The engine is a shared Rust crate inside this repository first, with no Vox dependencies.
+
+**Decided by the maintainer** on the design's questions (2026-12-23); the sections below follow them:
+
+1. Enter on a person with no one-to-one opens an empty composer for them; the conversation is made with the first
+   message. No conversation is created from the list.
+2. Destructive commands learn like any other command, not pinned low: a "never rises" rule would sink Delete under
+   anything else that matches "trash". The safety is the confirmation, always. They are left out of the list shown
+   before anything is typed.
+3. Call commands show only while in a call, with their keys.
+4. What it learns is kept per device, not per account: it is one person, with the same habits. Sign Out keeps it,
+   dropping the places of the account that left; Forget in Privacy empties it.
+5. The English title also matches in a translated app (not the aliases).
+6. The Mac's ⌥⌘F focuses the sidebar's field where it shows, and opens message mode where it does not.
+7. Linux's sidebar search button, and type to search, open Go To. The Mac keeps its sidebar field on the same engine.
+8. The name is "Go To".
+9. Raise Hand on the Mac: ⇧⌘Y.
 
 ## 1. Prior art
 
@@ -113,8 +129,8 @@ and, if it has one, its shortcut.
 - In the list, with "…" on the title as menus mark a command that asks first.
 - Picking one closes the palette and shows the same confirmation as everywhere else in the app, the safe choice
   focused.
-- Never in what shows before anything is typed, and never lifted above other matches by learning, so a habit and
-  Enter cannot land on one.
+- Never in what shows before anything is typed. Otherwise they rank and learn like any other entry: a rule that
+  kept them low would sink the one meant under anything else that matches the word. The confirmation is the safety.
 
 ### Learning
 
@@ -165,7 +181,7 @@ only" or "Linux only" where the other app has no such entry. Names follow each p
   activity, until there is history.
 - Nothing else: no commands, no sections. VS Code's empty Ctrl+P shows recent files the same way.
 - With `>` alone: the commands that apply, most used first, then the rest in alphabetical order, destructive ones
-  last.
+  among them (they confirm).
 
 ### Places
 
@@ -208,10 +224,10 @@ only" or "Linux only" where the other app has no such entry. Names follow each p
 | Delete Conversation… | in | none / none | the account may delete it | Destructive, asks first; aliases "trash", "remove" |
 | Start Call, Join Call | in | none / none (on purpose) | a conversation that allows calls | Daily verb; a call by a slip is worse than a click, and Enter on a typed name is no slip; alias "phone", "ring" |
 | Start Video Call, Join with Video | in | none / none | the same | The same; alias "video", "camera" |
-| Mute, Unmute | in | M (call window) / ⇧⌘M | in a call | Common in a call |
+| Mute, Unmute | in | M (call window) / ⇧⌘M | in a call (as every call command: never shown outside one) | Common in a call |
 | Turn Camera On, Off | in | V (call window) / ⇧⌘O | in a call | Common |
 | Share Screen… | in | none / ⇧⌘E | in a call, sharing allowed | Common |
-| Raise Hand, Lower Hand | in | R (call window) / ⇧⌘Y (proposed, section 7) | in a call | Hard to find for those who need it |
+| Raise Hand, Lower Hand | in | R (call window) / ⇧⌘Y (section 7) | in a call | Hard to find for those who need it |
 | Grid View, Speaker View | in | L (call window) / ⌥⌘1, ⌥⌘2 | in a call; the one that differs | Common |
 | Show Call | in | none / ⇧⌘0 | in a call | The call's window lost behind others |
 | Leave Call | in | none / ⇧⌘H | in a call | Common; alias "hang up" |
@@ -282,12 +298,14 @@ Everything is matched by the shared crate (section 5), the same way in every pla
 - **Subsequence, last:** letters in order anywhere ("dsgn") match, ranked below everything above. No typo tolerance:
   it makes everything match.
 - **Aliases** match as the start of a word only, ranked just below the same match on the title.
+- **The English title** matches too in a translated app, as the title does, so a habit or a guide in English still
+  works. The row shows the translated title; aliases are matched in the app's language only.
 - **Highlight:** the matched letters are marked in the title, mapped back from the folded text to the original.
 
 ### Ranking
 
 1. **A learned pick for this exact text** goes first: an entry picked at least twice for the same folded text, and
-   picked for it more than any other. Not for destructive commands.
+   picked for it more than any other. Destructive commands too: they confirm.
 2. **Then by how well it matches, in coarse tiers:** the whole title or an alias exactly; the start of the title or the
    initials; the start of a word (every word typed); anywhere in a word; a subsequence. Coarse, so frecency can order
    within a tier and the order stays easy to predict.
@@ -310,8 +328,8 @@ even after server people, so its place is learned.
 ### Actions on a picked row
 
 - **Enter** does the row's one thing, always the same kind of thing: a place opens, a command runs, a setting's page
-  opens. On a person, Enter opens the one-to-one, or starts one where there is none (the row says "New
-  Conversation").
+  opens. On a person, Enter opens the one-to-one, or, where there is none, an empty composer for them (the row says
+  "New Conversation"): the conversation is made with the first message sent, never from the list.
 - **→** (only with the caret at the end of the text and nothing selected) or **Tab** (caught on the entry, as the
   mention popover does) shows the row's actions in the same window, the row's name at the top. ← or Shift+Tab, or
   Escape, goes back to the list with the text and selection kept. Screen readers hear "Actions for Anna Berg, 5
@@ -367,7 +385,7 @@ The six agreed points (ROADMAP.md), as the engine does them:
    by its name says why on a second line: "Anna Berg is in it" (a member). Aliases are for commands only, so a
    conversation never matches by one.
 2. **One person, one row.** A person and their one-to-one are one row, deduplicated by user id; Enter opens the
-   one-to-one or starts one.
+   one-to-one, or an empty composer for them where there is none.
 3. **No flood.** A person's row does not bring their groups. "Conversations with Anna" is an action on it, which lists
    the conversations both are in, in the same window, ranked by frecency.
 4. **Two names find both:** with two or more words that each match a member, conversations holding all of them rank in
@@ -408,7 +426,8 @@ can write) but match and rank the same way, so the same text never gives differe
 - In Privacy (both apps): **Forget What Go To Has Learned** (the name follows the palette's, ROADMAP.md, "For the
   maintainer"), subtitle "The order Go To learned from what you picked. Kept only on this device."
 - It asks first, then empties the store; the empty list shows the first-run order again.
-- The store is per account and lives with the account's files, so Sign Out removes it with them.
+- The store is per device, not per account, in the app's own data folder. Sign Out keeps it, dropping the places of
+  the account that left (their ids carry the account); Forget empties all of it.
 
 ## 5. The shared crate
 
@@ -427,7 +446,7 @@ Verso takes it up, it moves to its own repository unchanged.
 | The command registry: commands with their "applies when" as a predicate over the app's context | The context itself (a conversation open, a moderator, in a call) and what a command does |
 | Ranking: tiers, frecency, learned picks, stable order, appending late results | The native UI and its keys |
 | What shows before anything is typed | Which places count as "opened" |
-| The frecency store and its file format, behind a trait for where it is kept | Where the file goes (the account's data folder) |
+| The frecency store and its file format, behind a trait for where it is kept | Where the file goes (the app's data folder) |
 | Tests and a fixed corpus of names (Danish, German, initials) | Bridge types for Swift |
 
 ### API sketch
@@ -445,6 +464,7 @@ pub struct Entry {
     pub aliases: Vec<String>,   // translated, at most three, three letters or more
     pub keywords: Vec<String>,  // matched like aliases, for settings
     pub detail: Option<String>, // second line: "General", a user id, "Anna Berg is in it"
+    pub other_title: Option<String>, // the untranslated title, matched as the title, never shown
     pub extra_terms: Vec<String>, // matched, never shown as the title: members' names
     pub shortcut: Option<Shortcut>,
     pub destructive: bool,
@@ -499,8 +519,9 @@ pub fn fold(text: &str) -> Folded;   // with the map back to the original's char
 - **Persistence:** one JSON file (`quickpick.json`) with a version number, written through a temporary file and a
   rename, at most once every few seconds after a pick and when the app quits. Read once at start. A file that cannot be
   read is set aside and the store starts empty: losing an order is harmless.
-- **Where:** per account, in the account's data folder (Linux's account files; the Mac's `Application Support/data` in
-  the container). Sign Out removes it with the rest; the Forget button empties it.
+- **Where:** per device, in the app's data folder (Linux's `$XDG_DATA_HOME/vox-nubis`; the Mac's `Application
+  Support/data` in the container), beside the accounts' files, not in one of them. Sign Out keeps it and drops the
+  entries of the account that left; the Forget button empties it.
 - **Flatpak:** the account's data folder is inside the sandbox already; nothing new.
 - **Battery:** no timer, no polling, a write only after a pick.
 
@@ -664,7 +685,7 @@ in particular):
 
 ### Raise Hand's new key on the Mac
 
-**Proposed: ⇧⌘Y.** It keeps the Call menu's ⇧⌘ family (Teams'), and Y is Zoom's raise hand letter (⌥Y there, which
+**⇧⌘Y** (decided). It keeps the Call menu's ⇧⌘ family (Teams'), and Y is Zoom's raise hand letter (⌥Y there, which
 would type ¥ in the call window's composer). Checked against `docs/mac-design.md`'s tables: ⇧⌘Y is not taken; and
 against the HIG's key table: not a standard key. ⌘Y is Quick Look, so this adds Shift to an unrelated command, which
 the HIG advises against; every key in the Call menu's family does the same (⇧⌘M, ⇧⌘O, ⇧⌘H), so the family is the rule
@@ -701,7 +722,7 @@ Each step is testable on its own and leaves both apps working.
 1. **`quickpick`'s folding and matching,** with the corpus test (Danish and German names, initials, words in any
    order, aliases as word starts, highlights mapped back). `cargo test`.
 2. **Ranking and the store:** tiers, frecency with its decay, learned picks, stable order, appending, the file store
-   with its atomic write and its limits; destructive entries never lifted. `cargo test` with a fixed clock.
+   with its atomic write and its limits; destructive entries out of the empty list. `cargo test` with a fixed clock.
 3. **Vox's sources in `vox-core`:** conversations (with why matched, archived a tier down, two names), people (one row
    per person), and `sidebar::quick_switch`, `sidebar::matches` and `forward::targets` moved onto the engine, their
    tests kept. The pickers on Linux (New Conversation, Add People, Forward) use it. The Mac's Go to Conversation and

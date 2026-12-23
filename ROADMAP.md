@@ -527,13 +527,12 @@ than one account (M2) and the ringtone.
 
 ### The palette and keyboard areas (both apps)
 
-Agreed with the maintainer on 2026-12-23 (step 5b above). The design, with the agreed decisions at its
-top, is `docs/palette.md`: prior art, the generic guidelines, Vox's inventory judged entry by entry, behaviour, the
-shared crate (`quickpick`), both platforms, the keyboard areas, the system's search later, and the build order.
-Nothing is built before the maintainer has read it.
+Agreed with the maintainer on 2026-12-23 (step 5b above). Being built on Linux (`feat/palette-linux`), steps 1 to 9
+of the build order; the Mac's part (steps 10 to 13) after it. The design, with the agreed decisions at its top, is
+`docs/palette.md`: prior art, the generic guidelines, Vox's inventory judged entry by entry, behaviour, the shared
+crate (`quickpick`), both platforms, the keyboard areas, the system's search later, and the build order.
 
-**Decided by the maintainer** (2026-12-23, on the design's questions; `docs/palette.md` to be brought in line as the
-first step of the build):
+**Decided by the maintainer** (2026-12-23, on the design's questions; `docs/palette.md` follows them):
 1. **Enter on a person with no one-to-one opens an empty composer** for them; the conversation is made with the first
    message. No conversation is created from the search list.
 2. **Destructive commands learn like any other**, not pinned low: a hard "never rises" rule would sink Delete under
