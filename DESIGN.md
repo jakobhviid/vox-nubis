@@ -508,10 +508,10 @@ F11 makes the window full screen: the header hides, the stage and the controls s
 
 **A shared screen in a window of its own** shows it on black, fitted to the window, with the share's name as its
 title and the zoom at the header's end, linked: Zoom Out, the zoom as a percentage ("Fit" while fitted, a press fits
-again) and Zoom In. Ctrl and the scroll wheel, or a pinch, zoom about the pointer; dragging moves a zoomed screen
-about; F11 makes it full screen. It is a window of its own, not kept over the call's, so it can go to another
-screen. While it is open the share is not on the call's stage; closing it brings the share back, and it closes when
-the share ends.
+again) and Zoom In. Ctrl and the scroll wheel zoom about the pointer, a pinch about the fingers; dragging, with the
+mouse or a finger, moves a zoomed screen about; F11 makes it full screen. It is a window of its own, not kept over
+the call's, so it can go to another screen. While it is open the share is not on the call's stage; closing it
+brings the share back, and it closes when the share ends.
 
 **An incoming call** rings as an urgent notification (the notification portal), which GNOME shows as a banner even
 on Do Not Disturb: "Bob is calling" in a one-to-one, with Decline, Answer with Video and Answer; "Call in Design
