@@ -4,7 +4,7 @@
 //! - Each word typed must match, in any order: "review design" finds "Design review".
 //! - The tiers, best first: the whole title ([`Tier::Exact`]); its start or its initials, "dnd" for "Do Not Disturb"
 //!   ([`Tier::Prefix`]); the start of a word, for every word typed ([`Tier::WordStart`]); anywhere in a word
-//!   ([`Tier::Substring`]); and last the letters in order, "dsgn" for "Design" ([`Tier::Subsequence`]), from three
+//!   ([`Tier::Substring`]), for words of three letters or more; and last the letters in order, "dsgn" for "Design" ([`Tier::Subsequence`]), from three
 //!   letters and from the start of a word, so a short text does not match everything. No typo tolerance.
 //! - An alias or a keyword matches only as the start of its words, never as scattered letters, a step below the same
 //!   match on the title ([`Tier::ExactAlias`], ...).
@@ -217,8 +217,12 @@ impl Pattern {
         Some(ranges)
     }
 
-    /// Every word typed somewhere in the title, without overlapping, the longest placed first.
+    /// Every word typed somewhere in the title, without overlapping, the longest placed first. Each word needs three
+    /// letters, so one or two letters do not match inside every title.
     fn substrings(&self, chars: &[char]) -> Option<Vec<Range<usize>>> {
+        if self.words.iter().any(|word| word.len() < 3) {
+            return None;
+        }
         let mut order: Vec<usize> = (0..self.words.len()).collect();
         order.sort_by_key(|index| std::cmp::Reverse(self.words[*index].len()));
         let mut ranges: Vec<Range<usize>> = vec![0..0; self.words.len()];
@@ -417,6 +421,8 @@ mod tests {
         assert_eq!(tier("rev", entry("Design review")), Some(Tier::WordStart));
         assert_eq!(tier("review design", entry("Design review")), Some(Tier::WordStart), "any order");
         assert_eq!(tier("sign", entry("Design review")), Some(Tier::Substring));
+        assert_eq!(tier("es", entry("Design review")), None, "two letters do not match inside a word");
+        assert_eq!(tier("de", entry("Design review")), Some(Tier::Prefix), "two letters still match at the start");
         assert_eq!(tier("dsgn", entry("Design review")), Some(Tier::Subsequence));
         assert_eq!(tier("sgn", entry("Design review")), None, "a subsequence starts a word");
         assert_eq!(tier("dsgnrv", entry("Design review")), Some(Tier::Subsequence), "and goes on at a word's start");

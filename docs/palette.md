@@ -313,8 +313,8 @@ Everything is matched by the shared crate (section 5), the same way in every pla
 1. **A learned pick for this exact text** goes first: an entry picked at least twice for the same folded text, and
    picked for it more than any other. Destructive commands too: they confirm.
 2. **Then by how well it matches, in coarse tiers:** the whole title or an alias exactly; the start of the title or the
-   initials; the start of a word (every word typed); anywhere in a word; a subsequence. Coarse, so frecency can order
-   within a tier and the order stays easy to predict.
+   initials; the start of a word (every word typed); anywhere in a word, for words of three letters or more; a
+   subsequence. Coarse, so frecency can order within a tier and the order stays easy to predict.
 3. **Within a tier, frecency:** a score that grows by one with each pick and halves every 14 days.
 4. **Then the finer match score** (contiguous letters, earlier position, shorter title).
 5. **Then a stable order:** places, then commands, then settings; then the title; then the id. The same text over the

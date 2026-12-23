@@ -380,8 +380,10 @@ mod tests {
         answer.push(suggestion("users", "bob", "Bob again"));
         answer.push(suggestion("lookup", "someone", "Someone"));
         assert!(picker.answer(search.number, answer));
-        assert_eq!(names(&picker.results()), ["groups:admin", "users:admin", "emails:leon@example.com", "users:bob"], "ranked by name as Go To ranks it, the server's order within a tier");
-        assert_eq!(picker.results()[3].name, "Bob", "the first of a person's answers is kept");
+        // One letter matches only at the start of a word, so Bob and Leon (an "a" only inside "example") keep the
+        // server's order after the names that start with it.
+        assert_eq!(names(&picker.results()), ["groups:admin", "users:admin", "users:bob", "emails:leon@example.com"], "ranked by name as Go To ranks it, the server's order within a tier");
+        assert_eq!(picker.results()[2].name, "Bob", "the first of a person's answers is kept");
         let search = picker.search("gr");
         assert!(picker.answer(search.number, vec![suggestion("users", "agnes", "Agnes Rask"), suggestion("users", "groe", "Grete Østergaard")]));
         assert_eq!(names(&picker.results()), ["users:groe", "users:agnes"], "the start of a name before initials elsewhere");
