@@ -8,7 +8,8 @@
 //!   (`notificationCalls`, as Talk sends those no notification). Archived conversations ring too.
 //! - A ring stops when the call is answered or declined here, when the server says to stop (the account joined on
 //!   another device) or that the call was missed, after [`RING_SECONDS`], or when the call ends.
-//! - A call that ends while it rings, or that the server calls missed, is a missed call; a ring that rings out is not.
+//! - A call that ends while it rings, or that the server calls missed, is a missed call. So is a ring that rings out,
+//!   but its call goes on and can still be joined: when that call ends, it is a missed call like the others.
 
 use crate::calls::{announce, Announcement};
 use crate::sounds::RING_SECONDS;
@@ -22,8 +23,9 @@ use talk_api::ringing::Ringing;
 pub enum RingChange {
     /// A call started in this conversation: announce it, and ring.
     Ring { conversation: Box<Conversation> },
-    /// The conversation's call is over: its announcement goes.
-    Over { token: String },
+    /// The conversation's call is over: its announcement goes. `missed`: it rang out here and went on; told as a
+    /// missed call one could join, it is now a missed call like the others.
+    Over { token: String, missed: Option<Missed> },
     /// The ring stopped, and why.
     Stopped { token: String, why: RingEnd },
 }
@@ -31,8 +33,9 @@ pub enum RingChange {
 /// Why a ring stopped by itself.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum RingEnd {
-    /// It rang for [`RING_SECONDS`] and nobody answered: the call goes on, and what shows it stays until it ends.
-    RangOut,
+    /// It rang for [`RING_SECONDS`] and nobody answered: a missed call, which can still be joined while the call goes
+    /// on ([`RingChange::Over`] tells when it ends).
+    RangOut(Missed),
     /// The server said to stop: the account answered or declined on another device. What shows it goes.
     Elsewhere,
     /// The call ended while it rang, or the server calls it missed: it is shown as missed.
@@ -58,6 +61,8 @@ pub struct Ringer {
     /// Conversations known to have a call, so a call is announced once.
     known: HashMap<String, bool>,
     rings: HashMap<String, Ring>,
+    /// Calls that rang out here and go on, as they were announced.
+    rang_out: HashMap<String, Missed>,
 }
 
 impl Ringer {
@@ -70,7 +75,8 @@ impl Ringer {
             let was = self.known.insert(conversation.token.clone(), conversation.has_call).unwrap_or(false);
             if !conversation.has_call {
                 if was {
-                    changes.push(RingChange::Over { token: conversation.token.clone() });
+                    let missed = self.rang_out.remove(&conversation.token);
+                    changes.push(RingChange::Over { token: conversation.token.clone(), missed });
                     // It ended while it rang: missed.
                     if let Some(ring) = self.rings.remove(&conversation.token) {
                         changes.push(RingChange::Stopped { token: conversation.token.clone(), why: RingEnd::Missed(ring.missed) });
@@ -81,6 +87,7 @@ impl Ringer {
             if first || was || conversation.notification_level == 3 || conversation.notification_calls == 0 || conversation.in_call() || calling == Some(conversation.token.as_str()) {
                 continue;
             }
+            self.rang_out.remove(&conversation.token);
             if !self.rings.contains_key(&conversation.token) {
                 let missed = Missed { announcement: announce(conversation), rang_at };
                 self.rings.insert(conversation.token.clone(), Ring { started: now, missed });
@@ -90,14 +97,15 @@ impl Ringer {
         changes
     }
 
-    /// The ring in `token` rang out by `now`: it stops, not missed.
+    /// The ring in `token` rang out by `now`: it stops, missed, while its call goes on.
     pub fn rang_out(&mut self, token: &str, now: Instant) -> Option<RingChange> {
         let ring = self.rings.get(token)?;
         if now.duration_since(ring.started) < Duration::from_secs(RING_SECONDS) {
             return None;
         }
-        self.rings.remove(token);
-        Some(RingChange::Stopped { token: token.to_string(), why: RingEnd::RangOut })
+        let ring = self.rings.remove(token)?;
+        self.rang_out.insert(token.to_string(), ring.missed.clone());
+        Some(RingChange::Stopped { token: token.to_string(), why: RingEnd::RangOut(ring.missed) })
     }
 
     /// The server said whether the call in `token` should still ring.
@@ -109,9 +117,16 @@ impl Ringer {
         }
     }
 
-    /// Stopped here (answered, declined, dismissed): whether it rang.
+    /// Stopped here (answered, declined, dismissed), or joined here after it rang out: whether it rang. A call joined
+    /// here is no longer missed, so its end says nothing of it.
     pub fn stop(&mut self, token: &str) -> bool {
+        self.rang_out.remove(token);
         self.rings.remove(token).is_some()
+    }
+
+    /// Whether the call in `token` rang out here and goes on: its missed call can still be joined.
+    pub fn missed_goes_on(&self, token: &str) -> bool {
+        self.rang_out.contains_key(token)
     }
 
     pub fn is_ringing(&self, token: &str) -> bool {
@@ -173,7 +188,7 @@ mod tests {
         ringer.list(&[conversation("a", false)], None, now, 0);
         ringer.list(&[conversation("a", true)], None, now, 1000);
         let changes = ringer.list(&[conversation("a", false)], None, now, 0);
-        assert!(matches!(&changes[0], RingChange::Over { token } if token == "a"));
+        assert!(matches!(&changes[0], RingChange::Over { token, missed: None } if token == "a"));
         let RingChange::Stopped { why: RingEnd::Missed(missed), .. } = &changes[1] else { panic!("{changes:?}") };
         assert_eq!(missed.rang_at, 1000);
         assert!(!ringer.is_ringing("a"));
@@ -191,11 +206,35 @@ mod tests {
         assert!(ringer.stop("c"));
         assert!(!ringer.stop("c"));
         assert!(ringer.rang_out("d", now + Duration::from_secs(RING_SECONDS - 1)).is_none());
-        assert!(matches!(ringer.rang_out("d", now + Duration::from_secs(RING_SECONDS)), Some(RingChange::Stopped { token, why: RingEnd::RangOut }) if token == "d"));
+        assert!(matches!(ringer.rang_out("d", now + Duration::from_secs(RING_SECONDS)), Some(RingChange::Stopped { token, why: RingEnd::RangOut(_) }) if token == "d"));
         assert!(ringer.ringing().is_empty());
-        // Ended after: over, and not missed, as it no longer rang.
-        let changes = ringer.list(&[conversation("d", false)], None, now, 0);
-        assert!(matches!(changes.as_slice(), [RingChange::Over { token }] if token == "d"));
+    }
+
+    #[test]
+    fn a_call_that_rings_out_is_missed_and_can_be_joined_until_it_ends() {
+        let mut ringer = Ringer::default();
+        let now = Instant::now();
+        let later = now + Duration::from_secs(RING_SECONDS);
+        ringer.list(&[conversation("a", false), conversation("b", false)], None, now, 0);
+        ringer.list(&[conversation("a", true), conversation("b", true)], None, now, 1000);
+        let Some(RingChange::Stopped { why: RingEnd::RangOut(missed), .. }) = ringer.rang_out("a", later) else { panic!("rang out") };
+        assert_eq!(missed.rang_at, 1000, "told as a missed call, from when it rang");
+        assert!(!ringer.is_ringing("a"));
+        assert!(ringer.missed_goes_on("a"), "its call goes on, and can be joined");
+        // The server says nothing more of a ring that is over: no second missed call.
+        assert!(ringer.server_said("a", Ringing::Missed).is_none());
+        assert!(ringer.list(&[conversation("a", true), conversation("b", true)], None, now, 0).is_empty(), "nothing while it goes on");
+        // It ends: over, with the missed call it was, and nothing else.
+        let changes = ringer.list(&[conversation("a", false), conversation("b", true)], None, now, 0);
+        let [RingChange::Over { token, missed: Some(over) }] = changes.as_slice() else { panic!("{changes:?}") };
+        assert_eq!((token.as_str(), over), ("a", &missed));
+        assert!(!ringer.missed_goes_on("a"));
+        // Joined here after it rang out: no longer missed, so its end is a plain end.
+        ringer.rang_out("b", later);
+        assert!(!ringer.stop("b"), "it no longer rang");
+        assert!(!ringer.missed_goes_on("b"));
+        let changes = ringer.list(&[conversation("a", false), conversation("b", false)], None, now, 0);
+        assert!(matches!(changes.as_slice(), [RingChange::Over { token, missed: None }] if token == "b"), "{changes:?}");
     }
 
     #[test]
@@ -207,7 +246,7 @@ mod tests {
         let elsewhere = ringer.server_said("phone", Ringing::Stop);
         let rang_out = ringer.rang_out("nobody", now + Duration::from_secs(RING_SECONDS));
         assert!(matches!(elsewhere, Some(RingChange::Stopped { why: RingEnd::Elsewhere, .. })), "{elsewhere:?}");
-        assert!(matches!(rang_out, Some(RingChange::Stopped { why: RingEnd::RangOut, .. })), "{rang_out:?}");
+        assert!(matches!(rang_out, Some(RingChange::Stopped { why: RingEnd::RangOut(_), .. })), "{rang_out:?}");
         // Told once: a second Stop, or ringing out after it, says nothing.
         assert!(ringer.server_said("phone", Ringing::Stop).is_none());
         assert!(ringer.rang_out("phone", now + Duration::from_secs(RING_SECONDS)).is_none());

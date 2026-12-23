@@ -36,8 +36,8 @@ msgstr ""
 #. a person's status, as Nextcloud names them.
 #: linux/vox-linux/src/tray.rs:36
 #: linux/vox-nubis/src/details.rs:2205
-#: linux/vox-nubis/src/window.rs:1323
-#: linux/vox-nubis/src/window.rs:1367
+#: linux/vox-nubis/src/window.rs:1346
+#: linux/vox-nubis/src/window.rs:1390
 #: shared/vox-core/src/palette/commands.rs:189
 #: shared/vox-core/src/user_status.rs:47
 msgid "Online"
@@ -46,8 +46,8 @@ msgstr ""
 #. the statuses one may set, in the account menu and the top bar icon's menu. Invisible: others see one as offline.
 #: linux/vox-linux/src/tray.rs:36
 #: linux/vox-nubis/src/details.rs:2206
-#: linux/vox-nubis/src/window.rs:1323
-#: linux/vox-nubis/src/window.rs:1363
+#: linux/vox-nubis/src/window.rs:1346
+#: linux/vox-nubis/src/window.rs:1386
 #: shared/vox-core/src/palette/commands.rs:190
 #: shared/vox-core/src/user_status.rs:48
 msgid "Away"
@@ -56,8 +56,8 @@ msgstr ""
 #. the statuses one may set, in the account menu and the top bar icon's menu. Invisible: others see one as offline.
 #: linux/vox-linux/src/tray.rs:36
 #: linux/vox-nubis/src/details.rs:2207
-#: linux/vox-nubis/src/window.rs:1323
-#: linux/vox-nubis/src/window.rs:1364
+#: linux/vox-nubis/src/window.rs:1346
+#: linux/vox-nubis/src/window.rs:1387
 #: shared/vox-core/src/palette/commands.rs:191
 #: shared/vox-core/src/user_status.rs:49
 msgid "Busy"
@@ -65,16 +65,16 @@ msgstr ""
 
 #. the statuses one may set, in the account menu and the top bar icon's menu. Invisible: others see one as offline.
 #: linux/vox-linux/src/tray.rs:36
-#: linux/vox-nubis/src/window.rs:1323
-#: linux/vox-nubis/src/window.rs:1365
+#: linux/vox-nubis/src/window.rs:1346
+#: linux/vox-nubis/src/window.rs:1388
 #: shared/vox-core/src/palette/commands.rs:192
 msgid "Do Not Disturb"
 msgstr ""
 
 #. the statuses one may set, in the account menu and the top bar icon's menu. Invisible: others see one as offline.
 #: linux/vox-linux/src/tray.rs:36
-#: linux/vox-nubis/src/window.rs:1323
-#: linux/vox-nubis/src/window.rs:1366
+#: linux/vox-nubis/src/window.rs:1346
+#: linux/vox-nubis/src/window.rs:1389
 #: shared/vox-core/src/palette/commands.rs:193
 msgid "Invisible"
 msgstr ""
@@ -344,9 +344,9 @@ msgstr ""
 #: linux/vox-nubis/src/message.rs:1952
 #: linux/vox-nubis/src/preferences.rs:750
 #: linux/vox-nubis/src/status_dialog.rs:62
-#: linux/vox-nubis/src/window.rs:1598
-#: linux/vox-nubis/src/window.rs:2584
-#: linux/vox-nubis/src/window.rs:2711
+#: linux/vox-nubis/src/window.rs:1621
+#: linux/vox-nubis/src/window.rs:2611
+#: linux/vox-nubis/src/window.rs:2738
 msgid "Cancel"
 msgstr "Annulla"
 
@@ -361,11 +361,13 @@ msgstr "Rinomina"
 
 #. beside a breakout room one may join.
 #. beside an open conversation one is not in: choosing it joins it.
+#. the button of a missed call's notification that joins the call, as it goes on.
 #. the button that joins a call where the server asks the participants to agree to its recording.
 #. the buttons of a call that started in a group: Dismiss stops the ringing without joining.
 #: linux/vox-nubis/src/breakout_rooms.rs:646
 #: linux/vox-nubis/src/call_bar.rs:50
 #: linux/vox-nubis/src/new_conversation.rs:399
+#: linux/vox-nubis/src/window.rs:2943
 #: shared/vox-core/src/call_basics.rs:61
 #: shared/vox-core/src/calls.rs:415
 msgid "Join"
@@ -914,7 +916,7 @@ msgstr ""
 
 #. a toast after one did not trust a server's certificate. {host} is the server's name.
 #: linux/vox-nubis/src/certificates.rs:147
-#: linux/vox-nubis/src/window.rs:1746
+#: linux/vox-nubis/src/window.rs:1769
 msgid "Not connected: the certificate of {host} is not trusted"
 msgstr ""
 
@@ -1010,21 +1012,21 @@ msgstr ""
 
 #. the menu of a conversation in the list.
 #: linux/vox-nubis/src/conversation.rs:791
-#: linux/vox-nubis/src/window.rs:2401
+#: linux/vox-nubis/src/window.rs:2428
 #: shared/vox-core/src/palette/commands.rs:158
 msgid "Mark as Unread"
 msgstr ""
 
 #. a check in a conversation's menu: the conversation is a favourite, at the top of the list.
 #: linux/vox-nubis/src/conversation.rs:792
-#: linux/vox-nubis/src/window.rs:2413
-#: linux/vox-nubis/src/window.rs:2997
+#: linux/vox-nubis/src/window.rs:2440
+#: linux/vox-nubis/src/window.rs:3048
 msgid "Favorite"
 msgstr "Preferito"
 
 #. the action that archives a conversation, or brings it back.
 #: linux/vox-nubis/src/conversation.rs:796
-#: linux/vox-nubis/src/window.rs:2457
+#: linux/vox-nubis/src/window.rs:2484
 #: shared/vox-core/src/palette/commands.rs:164
 msgctxt "verb"
 msgid "Archive"
@@ -1032,7 +1034,7 @@ msgstr "Archivia"
 
 #. the action that archives a conversation, or brings it back.
 #: linux/vox-nubis/src/conversation.rs:796
-#: linux/vox-nubis/src/window.rs:2457
+#: linux/vox-nubis/src/window.rs:2484
 #: shared/vox-core/src/palette/commands.rs:165
 msgid "Unarchive"
 msgstr "Rimuovi dall’archivio"
@@ -1244,7 +1246,7 @@ msgstr ""
 #: linux/vox-nubis/src/details.rs:30
 #: linux/vox-nubis/src/details.rs:34
 #: linux/vox-nubis/src/preferences.rs:494
-#: linux/vox-nubis/src/window.rs:2391
+#: linux/vox-nubis/src/window.rs:2418
 msgid "Off"
 msgstr ""
 
@@ -1277,7 +1279,7 @@ msgstr ""
 #. a conversation's notifications: for every message, only when one is mentioned, or none.
 #: linux/vox-nubis/src/details.rs:34
 #: linux/vox-nubis/src/preferences.rs:496
-#: linux/vox-nubis/src/window.rs:2391
+#: linux/vox-nubis/src/window.rs:2418
 msgid "All Messages"
 msgstr ""
 
@@ -1285,7 +1287,7 @@ msgstr ""
 #. a conversation's notifications: for every message, only when one is mentioned, or none.
 #: linux/vox-nubis/src/details.rs:34
 #: linux/vox-nubis/src/preferences.rs:495
-#: linux/vox-nubis/src/window.rs:2391
+#: linux/vox-nubis/src/window.rs:2418
 msgid "Mentions Only"
 msgstr ""
 
@@ -1415,7 +1417,7 @@ msgid "Settings"
 msgstr "Impostazioni"
 
 #: linux/vox-nubis/src/details.rs:458
-#: linux/vox-nubis/src/window.rs:2452
+#: linux/vox-nubis/src/window.rs:2479
 #: shared/vox-core/src/settings_rows.rs:55
 msgid "Notifications"
 msgstr ""
@@ -1459,9 +1461,9 @@ msgstr ""
 #: linux/vox-nubis/src/window.rs:177
 #: linux/vox-nubis/src/window.rs:424
 #: linux/vox-nubis/src/window.rs:439
-#: linux/vox-nubis/src/window.rs:1550
-#: linux/vox-nubis/src/window.rs:2052
-#: linux/vox-nubis/src/window.rs:2998
+#: linux/vox-nubis/src/window.rs:1573
+#: linux/vox-nubis/src/window.rs:2079
+#: linux/vox-nubis/src/window.rs:3049
 msgid "Archived"
 msgstr ""
 
@@ -1491,7 +1493,7 @@ msgstr ""
 
 #. a button in the toast after archiving, which opens the setting of whether a conversation comes back.
 #: linux/vox-nubis/src/details.rs:640
-#: linux/vox-nubis/src/window.rs:1562
+#: linux/vox-nubis/src/window.rs:1585
 msgid "Change…"
 msgstr ""
 
@@ -2191,7 +2193,7 @@ msgstr ""
 #: linux/vox-nubis/src/message.rs:1619
 #: linux/vox-nubis/src/window.rs:168
 #: linux/vox-nubis/src/window.rs:169
-#: linux/vox-nubis/src/window.rs:2549
+#: linux/vox-nubis/src/window.rs:2576
 msgid "Retry"
 msgstr ""
 
@@ -2320,7 +2322,7 @@ msgstr ""
 #: linux/vox-nubis/src/new_conversation.rs:60
 #: linux/vox-nubis/src/new_conversation.rs:151
 #: linux/vox-nubis/src/window.rs:344
-#: linux/vox-nubis/src/window.rs:2873
+#: linux/vox-nubis/src/window.rs:2900
 msgid "New Conversation"
 msgstr ""
 
@@ -2750,13 +2752,13 @@ msgstr ""
 
 #: linux/vox-nubis/src/preferences.rs:130
 #: linux/vox-nubis/src/preferences.rs:139
-#: linux/vox-nubis/src/window.rs:1330
+#: linux/vox-nubis/src/window.rs:1353
 #: shared/vox-core/src/palette/commands.rs:196
 msgid "Preferences"
 msgstr "Impostazioni"
 
 #: linux/vox-nubis/src/preferences.rs:327
-#: linux/vox-nubis/src/window.rs:1336
+#: linux/vox-nubis/src/window.rs:1359
 #: shared/vox-core/src/settings_rows.rs:196
 msgid "Sign Out…"
 msgstr "Esci…"
@@ -3020,8 +3022,8 @@ msgid "Close Window"
 msgstr ""
 
 #: linux/vox-nubis/src/shortcuts.rs:38
-#: linux/vox-nubis/src/window.rs:1280
-#: linux/vox-nubis/src/window.rs:1338
+#: linux/vox-nubis/src/window.rs:1303
+#: linux/vox-nubis/src/window.rs:1361
 msgid "Quit"
 msgstr ""
 
@@ -3377,249 +3379,250 @@ msgstr ""
 msgid "Archive a conversation from its menu to tidy the list. Whether one comes back when someone writes is set in Preferences, General."
 msgstr ""
 
-#: linux/vox-nubis/src/window.rs:745
-msgid "The call's conversation is not in the list"
-msgstr ""
-
-#: linux/vox-nubis/src/window.rs:850
-msgid "The call could not be ended for everyone. You left it; it goes on for the others."
-msgstr ""
-
-#: linux/vox-nubis/src/window.rs:969
+#: linux/vox-nubis/src/window.rs:616
+#: linux/vox-nubis/src/window.rs:992
 msgid "The call has ended"
 msgstr ""
 
-#: linux/vox-nubis/src/window.rs:1184
+#: linux/vox-nubis/src/window.rs:768
+msgid "The call's conversation is not in the list"
+msgstr ""
+
+#: linux/vox-nubis/src/window.rs:873
+msgid "The call could not be ended for everyone. You left it; it goes on for the others."
+msgstr ""
+
+#: linux/vox-nubis/src/window.rs:1207
 msgid "The server no longer accepts this sign-in: sign in again"
 msgstr ""
 
 #. what GNOME's quick settings say under the app while it runs with no window (in a Flatpak).
-#: linux/vox-nubis/src/window.rs:1257
+#: linux/vox-nubis/src/window.rs:1280
 msgid "Waiting for messages and calls"
 msgstr ""
 
 #. the notification the first time the window closes and the app goes on in the background. {app} is Vox Nubis.
-#: linux/vox-nubis/src/window.rs:1268
+#: linux/vox-nubis/src/window.rs:1291
 msgid "{app} is still running"
 msgstr ""
 
 #. the body of the notification after the window closed: where to quit (KDE Plasma's system tray icon, GNOME's top bar icon, or the account menu at the foot of the conversation list).
-#: linux/vox-nubis/src/window.rs:1272
+#: linux/vox-nubis/src/window.rs:1295
 msgid "Messages and calls still reach you. Quit from its system tray icon or with Ctrl+Q."
 msgstr ""
 
-#: linux/vox-nubis/src/window.rs:1274
+#: linux/vox-nubis/src/window.rs:1297
 msgid "Messages and calls still reach you. Quit from its top bar icon or with Ctrl+Q."
 msgstr ""
 
-#: linux/vox-nubis/src/window.rs:1276
+#: linux/vox-nubis/src/window.rs:1299
 msgid "Messages and calls still reach you. Quit from the account menu or with Ctrl+Q."
 msgstr ""
 
 #. a toast when the system did not let the app run with its window closed. {error} is the system's reason.
-#: linux/vox-nubis/src/window.rs:1306
+#: linux/vox-nubis/src/window.rs:1329
 msgid "Closing the window quits Vox Nubis: {error}"
 msgstr ""
 
 #. the account menu at the foot of the conversation list.
-#: linux/vox-nubis/src/window.rs:1327
+#: linux/vox-nubis/src/window.rs:1350
 #: shared/vox-core/src/palette/commands.rs:194
 msgid "Set Status Message…"
 msgstr ""
 
-#: linux/vox-nubis/src/window.rs:1328
+#: linux/vox-nubis/src/window.rs:1351
 msgid "Status"
 msgstr ""
 
-#: linux/vox-nubis/src/window.rs:1331
+#: linux/vox-nubis/src/window.rs:1354
 #: shared/vox-core/src/palette/commands.rs:197
 msgid "Keyboard Shortcuts"
 msgstr "Scorciatoie da tastiera"
 
 #. {app} is Vox Nubis.
-#: linux/vox-nubis/src/window.rs:1333
+#: linux/vox-nubis/src/window.rs:1356
 msgid "About {app}"
 msgstr ""
 
 #. the pages of Preferences, in its sidebar.
-#: linux/vox-nubis/src/window.rs:1348
+#: linux/vox-nubis/src/window.rs:1371
 #: shared/vox-core/src/settings_rows.rs:53
 msgid "Account"
 msgstr "Account"
 
-#: linux/vox-nubis/src/window.rs:1400
+#: linux/vox-nubis/src/window.rs:1423
 msgid "Cannot start at login: {error}"
 msgstr ""
 
-#: linux/vox-nubis/src/window.rs:1414
-#: linux/vox-nubis/src/window.rs:1564
+#: linux/vox-nubis/src/window.rs:1437
+#: linux/vox-nubis/src/window.rs:1587
 msgid "Undo"
 msgstr ""
 
 #. toasts when the server refused a change to a conversation. {error} is the failure in technical words.
-#: linux/vox-nubis/src/window.rs:1444
+#: linux/vox-nubis/src/window.rs:1467
 msgid "Cannot mark as read: {error}"
 msgstr ""
 
-#: linux/vox-nubis/src/window.rs:1461
+#: linux/vox-nubis/src/window.rs:1484
 msgid "Cannot mark as unread: {error}"
 msgstr ""
 
-#: linux/vox-nubis/src/window.rs:1484
+#: linux/vox-nubis/src/window.rs:1507
 msgid "Cannot change Favorite: {error}"
 msgstr ""
 
-#: linux/vox-nubis/src/window.rs:1521
+#: linux/vox-nubis/src/window.rs:1544
 msgid "Cannot archive: {error}"
 msgstr ""
 
-#: linux/vox-nubis/src/window.rs:1521
+#: linux/vox-nubis/src/window.rs:1544
 msgid "Cannot unarchive: {error}"
 msgstr ""
 
 #. a toast after a conversation was unarchived: it is back in the list.
-#: linux/vox-nubis/src/window.rs:1541
+#: linux/vox-nubis/src/window.rs:1564
 msgid "Moved to Conversations"
 msgstr ""
 
-#: linux/vox-nubis/src/window.rs:1559
+#: linux/vox-nubis/src/window.rs:1582
 msgid "Archived. It comes back when someone writes."
 msgstr ""
 
 #. the dialog before leaving a conversation.
-#: linux/vox-nubis/src/window.rs:1590
+#: linux/vox-nubis/src/window.rs:1613
 msgid "You can only come back if someone adds you, or it is open to join. Archived instead, it stays yours, out of the list."
 msgstr ""
 
-#: linux/vox-nubis/src/window.rs:1592
+#: linux/vox-nubis/src/window.rs:1615
 msgid "You can only come back if someone adds you, or it is open to join."
 msgstr ""
 
 #. the dialog before leaving a conversation, which may be asked far from it (Go To). {name} is the conversation's.
-#: linux/vox-nubis/src/window.rs:1596
+#: linux/vox-nubis/src/window.rs:1619
 msgid "Leave “{name}”?"
 msgstr ""
 
-#: linux/vox-nubis/src/window.rs:1600
+#: linux/vox-nubis/src/window.rs:1623
 msgid "Archive Instead"
 msgstr ""
 
-#: linux/vox-nubis/src/window.rs:1602
+#: linux/vox-nubis/src/window.rs:1625
 msgid "Leave"
 msgstr ""
 
 #. a toast when the sign-in could not be stored in the keyring. {reason} is the system's reason.
-#: linux/vox-nubis/src/window.rs:1733
+#: linux/vox-nubis/src/window.rs:1756
 msgid "The credential could not be kept: {reason}"
 msgstr ""
 
 #. what a server is used for, in the dialog about its untrusted certificate: Nextcloud's Client Push, by its name.
-#: linux/vox-nubis/src/window.rs:1754
+#: linux/vox-nubis/src/window.rs:1777
 msgid "Client Push (updates as they happen)"
 msgstr ""
 
-#: linux/vox-nubis/src/window.rs:2053
+#: linux/vox-nubis/src/window.rs:2080
 msgid "Archived, {count} unread"
 msgid_plural "Archived, {count} unread"
 msgstr[0] ""
 msgstr[1] ""
 
-#: linux/vox-nubis/src/window.rs:2054
+#: linux/vox-nubis/src/window.rs:2081
 msgid "Archived, {count} needs attention"
 msgid_plural "Archived, {count} need attention"
 msgstr[0] ""
 msgstr[1] ""
 
 #. toasts after forwarding: {file} is a file's name, {name} the conversation's.
-#: linux/vox-nubis/src/window.rs:2330
+#: linux/vox-nubis/src/window.rs:2357
 msgid "Shared {file} in {name}"
 msgstr ""
 
 #. toasts after forwarding: {file} is a file's name, {name} the conversation's.
-#: linux/vox-nubis/src/window.rs:2330
+#: linux/vox-nubis/src/window.rs:2357
 msgid "Cannot share {file} in {name}"
 msgstr ""
 
-#: linux/vox-nubis/src/window.rs:2331
+#: linux/vox-nubis/src/window.rs:2358
 msgid "Forwarded to {name}"
 msgstr ""
 
-#: linux/vox-nubis/src/window.rs:2331
+#: linux/vox-nubis/src/window.rs:2358
 msgid "Cannot forward to {name}"
 msgstr ""
 
 #. the menu of a conversation in the list.
-#: linux/vox-nubis/src/window.rs:2401
+#: linux/vox-nubis/src/window.rs:2428
 #: shared/vox-core/src/palette/commands.rs:157
 msgid "Mark as Read"
 msgstr ""
 
-#: linux/vox-nubis/src/window.rs:2446
+#: linux/vox-nubis/src/window.rs:2473
 msgid "Cannot change the notifications: {error}"
 msgstr ""
 
-#: linux/vox-nubis/src/window.rs:2470
+#: linux/vox-nubis/src/window.rs:2497
 #: shared/vox-core/src/palette/commands.rs:171
 msgid "Leave Conversation…"
 msgstr ""
 
 #. the sign-in page: the Nextcloud server's address, typed before signing in through the browser.
-#: linux/vox-nubis/src/window.rs:2577
+#: linux/vox-nubis/src/window.rs:2604
 msgid "Server address"
 msgstr ""
 
-#: linux/vox-nubis/src/window.rs:2580
+#: linux/vox-nubis/src/window.rs:2607
 msgid "Sign In"
 msgstr "Accedi"
 
-#: linux/vox-nubis/src/window.rs:2583
+#: linux/vox-nubis/src/window.rs:2610
 msgid "Finish signing in in your browser."
 msgstr ""
 
 #. the sign-in page's heading. {app} is Vox Nubis.
-#: linux/vox-nubis/src/window.rs:2597
+#: linux/vox-nubis/src/window.rs:2624
 msgid "Welcome to {app}"
 msgstr ""
 
-#: linux/vox-nubis/src/window.rs:2598
+#: linux/vox-nubis/src/window.rs:2625
 msgid "Sign in to your Nextcloud to talk."
 msgstr ""
 
-#: linux/vox-nubis/src/window.rs:2706
+#: linux/vox-nubis/src/window.rs:2733
 msgid "Sign Out?"
 msgstr ""
 
 #. the dialog before signing out. An app password is the password Nextcloud made for this app alone.
-#: linux/vox-nubis/src/window.rs:2709
+#: linux/vox-nubis/src/window.rs:2736
 msgid "The app password Vox Nubis signed in with is revoked on the server, and the messages, drafts and unsent messages kept on this computer are removed. You can sign in again at any time."
 msgstr ""
 
-#: linux/vox-nubis/src/window.rs:2711
+#: linux/vox-nubis/src/window.rs:2738
 msgid "Sign Out"
 msgstr "Esci"
 
-#: linux/vox-nubis/src/window.rs:2876
+#: linux/vox-nubis/src/window.rs:2903
 msgid "No Conversation Open"
 msgstr ""
 
-#: linux/vox-nubis/src/window.rs:2877
+#: linux/vox-nubis/src/window.rs:2904
 msgid "Choose one from the list, or start a new one."
 msgstr ""
 
 #. tooltips of the marks on a conversation's row: a call, a favourite, archived.
 #. what a screen reader says at the end of a conversation's row while it has a call.
-#: linux/vox-nubis/src/window.rs:2996
+#: linux/vox-nubis/src/window.rs:3047
 #: shared/vox-core/src/conversations.rs:195
 msgid "A call is on"
 msgstr ""
 
 #. the mark before a conversation's typed and unsent message, in the list.
-#: linux/vox-nubis/src/window.rs:3009
+#: linux/vox-nubis/src/window.rs:3060
 msgid "Draft:"
 msgstr ""
 
 #. what a screen reader says at the end of an archived conversation's row.
-#: linux/vox-nubis/src/window.rs:3083
+#: linux/vox-nubis/src/window.rs:3134
 msgid "archived"
 msgstr ""
 

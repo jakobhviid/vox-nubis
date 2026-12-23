@@ -583,9 +583,10 @@ on Do Not Disturb: "Bob is calling" in a one-to-one, with Decline, Answer with V
 review" with "Bob started a call." in a group, with Dismiss, Join with Video and Join, as a group's call goes on
 without one. GNOME shows up to three buttons on a notification, so answering with the camera on is there too, between
 the two, as the dialog has it. KDE Plasma shows it as a popup with the same three buttons, "Vox Nubis" and the
-app's icon in its header and the conversation's picture beside it. A call missed is a notification of its own:
-"Missed call from Bob" with "At 14:05". The conversation's picture is its icon. Answer opens the call's window
-alone when the main window is closed, as answering a phone shows the call. While
+app's icon in its header and the conversation's picture beside it. A call missed is a notification of its own,
+not urgent: "Missed call from Bob" with "At 14:05". The conversation's picture is its icon. A call that rang out and
+goes on is missed the same way, with Join while it goes on, as Teams and Slack do; nothing urgent stays on screen.
+Answer opens the call's window alone when the main window is closed, as answering a phone shows the call. While
 Vox Nubis has the focus, a dialog over the focused window says it instead: an `AdwDialog`
 with the caller's picture (96 px), "Bob is calling" (or "Bob started a call" and the conversation's name under it),
 and three pill buttons, Decline, Answer with Video and a suggested Answer (Dismiss, Join with Video and Join for a

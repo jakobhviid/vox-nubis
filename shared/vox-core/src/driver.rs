@@ -25,7 +25,7 @@ use crate::connection::{Banner, Connection};
 use crate::conversations::ConversationList;
 use crate::notifications::{posting, Alerting, Inbox, Posting};
 use crate::presence::Heartbeat;
-use crate::ringing::{RingChange, RingEnd, Ringer};
+use crate::ringing::{Missed, RingChange, RingEnd, Ringer};
 use crate::sounds::RING_CHECK_SECONDS;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -82,8 +82,9 @@ pub enum AccountEvent {
     Withdraw(Vec<i64>),
     /// A call rings in this conversation; `audible`: its sound plays (the person's choice and status allow it).
     Ring { conversation: Box<Conversation>, audible: bool },
-    /// The call in this conversation is over: its announcement goes.
-    CallOver { token: String },
+    /// The call in this conversation is over: its announcement goes. `missed`: it rang out here, unanswered, and was
+    /// told as a missed call one could join (`RingEnd::RangOut`); now a missed call like the others.
+    CallOver { token: String, missed: Option<Missed> },
     /// A ring stopped by itself, and why.
     RingStopped { token: String, why: RingEnd },
     /// The account's status, as the server has it now.
@@ -516,7 +517,7 @@ impl AccountDriver {
                         rings.push(conversation.token.clone());
                         AccountEvent::Ring { conversation, audible }
                     }
-                    RingChange::Over { token } => AccountEvent::CallOver { token },
+                    RingChange::Over { token, missed } => AccountEvent::CallOver { token, missed },
                     RingChange::Stopped { token, why } => AccountEvent::RingStopped { token, why },
                 });
             }
@@ -878,6 +879,11 @@ impl AccountDriver {
     /// The call in `token` was answered, declined or dismissed here: it stops ringing. Whether it rang.
     pub fn stop_ringing(&self, token: &str) -> bool {
         self.state().ringer.stop(token)
+    }
+
+    /// Whether the call in `token` rang out here unanswered and goes on: its missed call's Join still joins it.
+    pub fn missed_goes_on(&self, token: &str) -> bool {
+        self.state().ringer.missed_goes_on(token)
     }
 
     /// The conversations whose calls ring.

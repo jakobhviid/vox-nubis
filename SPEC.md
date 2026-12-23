@@ -727,7 +727,12 @@ it went, or why it could not.
   ring: answered or declined on another device, it stops and its notification goes; ended before anyone answered, it stops and the notification becomes a
   missed call, "Missed call from Bob" (in a group "Missed call in Design review") with when it rang, "At 14:05" (in a
   group "Bob started it at 14:05"), in the desktop's clock format. A call the list shows ended while it rang is a
-  missed call too.
+  missed call too. A call that rings out (45 s, nobody answered) while it goes on is a missed call as well: the
+  ringing notification is withdrawn and the same missed call is posted, not urgent, with Join, which joins as Answer
+  does. When that call ends, the missed call is replaced by the same one without Join, quietly (low priority: no
+  banner or popup again); Join from a notification left over from before says "The call has ended" in the
+  conversation, and starts no call. Joining the call here takes its missed call away. Missed calls are posted with
+  the window focused too.
 
 ### Running in the background
 

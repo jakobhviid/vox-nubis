@@ -600,6 +600,24 @@ impl Window {
             ));
             app.add_action(&join);
         }
+        // A missed call's Join, for a call that rang out: joins it as Answer does while it goes on; once it has ended,
+        // opens its conversation and says so, rather than starting a new call.
+        let join_missed = gio::SimpleAction::new("join-missed-call", Some(glib::VariantTy::STRING));
+        join_missed.connect_activate(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |_, parameter| {
+                let Some(token) = parameter.and_then(|value| value.get::<String>()) else { return };
+                if this.driver.missed_goes_on(&token) {
+                    this.join_call(&token, false, vox_core::call_basics::Entry::Answer);
+                } else {
+                    this.window.present();
+                    this.open_conversation(&token);
+                    this.toast(tr("The call has ended"));
+                }
+            }
+        ));
+        app.add_action(&join_missed);
         let dismiss = gio::SimpleAction::new("dismiss-call", Some(glib::VariantTy::STRING));
         dismiss.connect_activate(glib::clone!(
             #[weak(rename_to = this)]
@@ -706,9 +724,14 @@ impl Window {
     /// whether the sheet before joining comes first (`vox_core::call_basics::shows_sheet`).
     pub fn start_call(self: &Rc<Self>, session: Session, conversation: Conversation, video: bool, entry: vox_core::call_basics::Entry) {
         let token = conversation.token.clone();
+        // A call that rang out here and is joined now is no longer missed: its notification goes.
+        let missed = self.driver.missed_goes_on(&token);
         self.stop_ringing(&token);
         if let Some(app) = self.window.application() {
             crate::ring_notification::withdraw(&app, &token);
+            if missed {
+                app.withdraw_notification(&missed_call_id(&token));
+            }
         }
         let sheet = vox_core::call_basics::shows_sheet(entry, crate::call_window::needs_consent(&session, &conversation));
         let start = self.driver.calls(|controls| controls.start(&token, sheet));
@@ -1759,21 +1782,25 @@ impl Window {
             AccountEvent::Post(posting) => self.post_notifications(posting),
             AccountEvent::Withdraw(ids) => self.withdraw_notifications(&ids),
             AccountEvent::Ring { conversation, audible } => self.ring(&conversation, audible),
-            AccountEvent::CallOver { token } => {
+            // A missed call that could be joined, as it rang out, is told again without Join, in its place.
+            AccountEvent::CallOver { token, missed } => {
                 if let Some(app) = self.window.application() {
                     crate::ring_notification::withdraw(&app, &token);
+                    if let Some(missed) = missed {
+                        missed_call(&app, &token, &missed, MissedCall::OverSince);
+                    }
                 }
             }
             // Stopping the ring closes the incoming call dialog (`sounds::when_stopped`). A call missed is told as
-            // missed; one answered or declined on another device takes its notification away; one that rang out
-            // keeps it until the call ends (`CallOver`).
+            // missed; one that rang out too, with Join while it goes on; one answered or declined on another device
+            // takes its notification away.
             AccountEvent::RingStopped { token, why } => {
                 if crate::sounds::stop_ringing(&token) {
                     if let Some(app) = self.window.application() {
                         match why {
-                            RingEnd::Missed(missed) => missed_call(&app, &token, &missed),
+                            RingEnd::Missed(missed) => missed_call(&app, &token, &missed, MissedCall::Over),
+                            RingEnd::RangOut(missed) => missed_call(&app, &token, &missed, MissedCall::GoesOn),
                             RingEnd::Elsewhere => crate::ring_notification::withdraw(&app, &token),
-                            RingEnd::RangOut => {}
                         }
                     }
                 }
@@ -2890,14 +2917,38 @@ pub fn load_css() {
     }
 }
 
+/// How a missed call's notification is told (`missed_call`).
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum MissedCall {
+    /// The call ended while it rang, or the server calls it missed.
+    Over,
+    /// It rang out, and the call goes on: Join joins it.
+    GoesOn,
+    /// It rang out, and the call has ended since: the same notification without Join, in its place, and quietly (low
+    /// priority: no banner or popup again).
+    OverSince,
+}
+
 /// A call that rang here and was answered by no one: its notification becomes a missed call, saying who called and
-/// when it rang ("Missed call from Bob", "At 14:05").
-fn missed_call(app: &gtk::Application, token: &str, missed: &vox_core::ringing::Missed) {
+/// when it rang ("Missed call from Bob", "At 14:05"). Not urgent: it does not stay on screen. One that rang out has
+/// Join while its call goes on.
+fn missed_call(app: &gtk::Application, token: &str, missed: &vox_core::ringing::Missed, how: MissedCall) {
     crate::ring_notification::withdraw(app, token);
     let notification = gio::Notification::new(&missed.announcement.missed_title());
     notification.set_body(Some(&missed.announcement.missed_body(&util::clock(missed.rang_at))));
     notification.set_default_action_and_target_value("app.open-conversation", Some(&token.to_variant()));
-    app.send_notification(Some(&format!("missed-{token}")), &notification);
+    match how {
+        MissedCall::Over => {}
+        // Translators: the button of a missed call's notification that joins the call, as it goes on.
+        MissedCall::GoesOn => notification.add_button_with_target_value(tr("Join"), "app.join-missed-call", Some(&token.to_variant())),
+        MissedCall::OverSince => notification.set_priority(gio::NotificationPriority::Low),
+    }
+    app.send_notification(Some(&missed_call_id(token)), &notification);
+}
+
+/// A missed call's notification id on the desktop: one per conversation.
+fn missed_call_id(token: &str) -> String {
+    format!("missed-{token}")
 }
 
 /// How long the pointer rests over the list before rows waiting to move do (`Window::sort_rows`).
