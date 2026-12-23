@@ -134,6 +134,7 @@ setting_ids! {
     TopBarIconColour = "top-bar-icon-colour",
     ShareReadStatus = "share-read-status",
     ShareTyping = "share-typing",
+    ForgetGoTo = "forget-go-to",
 }
 
 /// A setting Go To finds: its id, page, title, keywords and platforms.
@@ -436,6 +437,18 @@ pub const ROWS: &[SettingRow] = &[
         keywords: None,
         platforms: BOTH,
         shown: Shown::TalkFeature("typing-privacy"),
+    },
+    SettingRow {
+        id: SettingId::ForgetGoTo,
+        page: Page::Privacy,
+        // Translators: a button's row in Preferences, Privacy: empties the order Go To (the palette, Ctrl+K) learned
+        // from what was picked in it.
+        title: to_translate("Forget What Go To Has Learned"),
+        plasma_title: None,
+        // Translators: words that find Forget What Go To Has Learned in Go To, comma separated, as for Sign Out….
+        keywords: Some(crate::to_translate_in!("keywords", "history, clear, palette")),
+        platforms: BOTH,
+        shown: Shown::Always,
     },
 ];
 

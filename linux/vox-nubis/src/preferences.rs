@@ -1,9 +1,9 @@
 //! Preferences (DESIGN.md, "Sign-in and preferences"): a window with a sidebar of pages beside them, as Verso's and
 //! GNOME Settings have it: Account (the account and Sign Out, the trusted certificates), General (running in the
 //! background, messages), Notifications (with the sounds), Calls, Appearance (the app icon, and the top bar icon's
-//! group) and Privacy (the account's own Talk settings). A page with nothing to show in this build is left out of the
-//! sidebar. It opens on Account with the focus in the sidebar, never on Sign Out, which asks first
-//! (`Window::sign_out`). One at a time: asked again, the open one comes to the front.
+//! group) and Privacy (the account's own Talk settings, and forgetting what Go To learned). A page with nothing to
+//! show in this build is left out of the sidebar. It opens on Account with the focus in the sidebar, never on Sign
+//! Out, which asks first (`Window::sign_out`). One at a time: asked again, the open one comes to the front.
 //!
 //! Every row Go To finds is named by its id in `vox_core::settings_rows`, which also gives its title, so the two
 //! cannot drift apart (`every_row_is_in_the_catalog_and_back`). `show_row` opens the window at one: its page, scrolled
@@ -112,9 +112,7 @@ pub fn show(window: &Rc<Window>) {
     if let Some(page) = appearance_page(window) {
         pages.push((Page::Appearance, page));
     }
-    if let Some(page) = privacy_page(window) {
-        pages.push((Page::Privacy, page));
-    }
+    pages.push((Page::Privacy, privacy_page(window)));
 
     let list = gtk::ListBox::builder().selection_mode(gtk::SelectionMode::Browse).css_classes(["navigation-sidebar"]).build();
     let stack = gtk::Stack::builder().transition_type(gtk::StackTransitionType::Crossfade).build();
@@ -724,8 +722,54 @@ fn app_icon_label(icon: AppIcon) -> (&'static str, &'static str) {
 }
 
 /// Privacy: the account's own Talk settings, the same on every device, each both ways as Talk has it (sharing one's
-/// read status, or typing, is also seeing the others'). None where the server has neither, or none is signed in.
-fn privacy_page(window: &Rc<Window>) -> Option<adw::PreferencesPage> {
+/// read status, or typing, is also seeing the others'), where the server has them; and forgetting what Go To learned
+/// on this computer.
+fn privacy_page(window: &Rc<Window>) -> adw::PreferencesPage {
+    let page = adw::PreferencesPage::new();
+    if let Some(group) = talk_privacy(window) {
+        page.add(&group);
+    }
+    page.add(&forget_group(window));
+    page
+}
+
+/// Forget What Go To Has Learned: asks, then empties what Go To learned on this computer (docs/palette.md, "The
+/// Forget button"); its empty list shows the first run's order again.
+fn forget_group(window: &Rc<Window>) -> adw::PreferencesGroup {
+    // Translators: the button on the row Forget What Go To Has Learned, in Preferences, Privacy.
+    let button = gtk::Button::builder().label(tr("Forget…")).valign(gtk::Align::Center).css_classes(["destructive-action"]).build();
+    let row = searchable(adw::ActionRow::builder().subtitle(tr("The order Go To learned from what you picked. Kept only on this device.")).build(), SettingId::ForgetGoTo);
+    row.add_suffix(&button);
+    row.set_activatable_widget(Some(&button));
+    button.connect_clicked(glib::clone!(
+        #[weak]
+        window,
+        move |button| {
+            // Translators: asked before Go To forgets what it learned (Preferences, Privacy).
+            let dialog = adw::AlertDialog::new(Some(tr("Forget What Go To Has Learned?")), Some(tr("Go To shows the conversations as on its first run again. Nothing else is removed.")));
+            dialog.add_responses(&[("cancel", tr("Cancel")), ("forget", tr("Forget"))]);
+            dialog.set_response_appearance("forget", adw::ResponseAppearance::Destructive);
+            dialog.set_default_response(Some("cancel"));
+            dialog.set_close_response("cancel");
+            dialog.connect_response(Some("forget"), glib::clone!(
+                #[weak]
+                window,
+                move |_, _| {
+                    window.palette.forget_all();
+                    // Translators: a toast in Preferences once Go To has forgotten what it learned.
+                    toast(&window, tr("Go To has forgotten what it learned"));
+                }
+            ));
+            dialog.present(Some(button));
+        }
+    ));
+    let group = adw::PreferencesGroup::new();
+    group.add(&row);
+    group
+}
+
+/// The account's own Talk settings; none where the server has neither, or none is signed in.
+fn talk_privacy(window: &Rc<Window>) -> Option<adw::PreferencesGroup> {
     use vox_core::talk_api::settings::TalkSetting;
     let talk = window.session()?.talk();
     let group = adw::PreferencesGroup::builder().description(tr("Your account's settings in Talk, the same on every device.")).build();
@@ -765,12 +809,7 @@ fn privacy_page(window: &Rc<Window>) -> Option<adw::PreferencesPage> {
         ));
         group.add(&row);
     }
-    if !any {
-        return None;
-    }
-    let page = adw::PreferencesPage::new();
-    page.add(&group);
-    Some(page)
+    any.then_some(group)
 }
 
 #[cfg(test)]

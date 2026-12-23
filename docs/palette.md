@@ -347,6 +347,9 @@ even after server people, so its place is learned.
 | Person | Chat, Call, Video Call, Conversations with Anna, Messages from Anna |
 | Command, setting | None; Enter only |
 
+A one-to-one's row is the person's, so it offers the person's actions (Chat opening the one-to-one); Call and Video
+Call show only where a call can start, so someone without a one-to-one has neither.
+
 "Search Messages Here" and "Messages from Anna" open message mode narrowed to the conversation or the author, the
 filter shown as a chip in the entry (the Mac sidebar's In: and From: tokens), removed with Backspace at the start. A
 filter is never typed as a prefix.

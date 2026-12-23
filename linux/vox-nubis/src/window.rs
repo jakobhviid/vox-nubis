@@ -1591,7 +1591,10 @@ impl Window {
         } else {
             tr("You can only come back if someone adds you, or it is open to join.")
         };
-        let dialog = adw::AlertDialog::new(Some(tr("Leave Conversation?")), Some(body));
+        // Translators: the dialog before leaving a conversation, which may be asked far from it (Go To). {name} is the
+        // conversation's.
+        let heading = fill(tr("Leave “{name}”?"), &[("name", &conversation.display_name)]);
+        let dialog = adw::AlertDialog::new(Some(&heading), Some(body));
         dialog.add_response("cancel", tr("Cancel"));
         if can_archive {
             dialog.add_response("archive", tr("Archive Instead"));

@@ -1359,7 +1359,10 @@ impl CallWindow {
 
     /// Asks before ending the call for everyone, as it disconnects them all.
     fn confirm_end_for_everyone(self: &Rc<Self>) {
-        let dialog = adw::AlertDialog::new(Some(tr("End the Call for Everyone?")), Some(tr("Everyone is disconnected and the call ends.")));
+        // Translators: asked before ending a call for everyone, which may be asked from Go To. {name} is the
+        // conversation's.
+        let heading = fill(tr("End the Call in “{name}” for Everyone?"), &[("name", &self.title.title())]);
+        let dialog = adw::AlertDialog::new(Some(&heading), Some(tr("Everyone is disconnected and the call ends.")));
         dialog.add_responses(&[("cancel", tr("Cancel")), ("end", tr("End Call"))]);
         dialog.set_response_appearance("end", adw::ResponseAppearance::Destructive);
         dialog.set_default_response(Some("cancel"));

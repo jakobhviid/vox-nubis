@@ -39,6 +39,15 @@ const SECTIONS: &[(&str, &[Item])] = &[
         ],
     ),
     (
+        to_translate("In Go To"),
+        &[
+            Key(to_translate("Actions on the Selected Row"), "Tab Right"),
+            Key(to_translate("Back to the Results"), "<Shift>Tab Left"),
+            Key(to_translate("Forget a Row Shown Before Typing"), "<Control>Delete"),
+            Key(to_translate("From Messages Back to Go To"), "BackSpace"),
+        ],
+    ),
+    (
         to_translate("Conversations"),
         &[
             Command("search-messages"),

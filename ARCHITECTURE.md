@@ -155,6 +155,16 @@ of its own, so Verso can take it up unchanged; the app translates its titles bef
   found", not connected) cannot be selected; with nothing to select the selection is empty and the words are
   announced. The window's shortcuts do not reach the dialog's entry, so its key handler reads Ctrl+K's and
   Ctrl+Shift+K's accelerators from the application and acts on them itself. The old dialog (`search.rs`) is gone.
+- **Actions on a row** (`sources::row_actions`, `RowAction`): the core says which apply (a conversation's, or a
+  person's for a one-to-one and someone without one; calls only where `ConversationContext::can_call`). The dialog
+  swaps its model for a heading and the actions, keeping the results' objects and selection (`Aside`) to put back
+  on ←, Shift+Tab or Escape. Conversations with Anna (`sources::conversations_with`, `members_unseen`) shows what the
+  members seen give at once, then asks for the participants of up to 30 groups not seen (a `tokio` `JoinSet` in one
+  `tasks::run`), remembers them for Go To's two-name matching too, and appends the conversations holding her.
+  Message mode's filters (`Filter`) narrow both the local match (one conversation's messages, or one author's) and
+  `MessageSearch`'s `conversation` and `person`.
+- **Forgetting:** Ctrl+Delete calls `Store::forget` for the row; Preferences' Forget (`settings_rows`'
+  `ForgetGoTo`, so Go To finds it too) calls `Store::forget_all` and writes at once.
 
 ### Signing in
 

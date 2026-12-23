@@ -405,7 +405,9 @@ Add People page, where a pick is added at once and said in a toast, and no sugge
     dim line says what to do instead of results: "Type two letters to search", "No messages found", or "Not
     connected: only messages already loaded are searched". Backspace in the empty field goes back to the main list.
   - **Keys:** the focus stays in the field; Up and Down, Page Up and Page Down move the selection, Enter does the
-    row's one thing, Home and End stay the field's own. Orca hears the selected row as one line (title, kind, why,
+    row's one thing, Home and End stay the field's own. Tab, or → at the field's end, shows the row's actions in the
+    same window under its name in bold with its picture; ←, Shift+Tab or Escape go back. Ctrl+Delete takes a row out
+    of the list shown before typing. Orca hears the selected row as one line (title, kind, why,
     unread count, key), as the field's active descendant.
   - **Doing:** a conversation opens; a person with no one-to-one opens an empty composer, and the conversation is
     created with the first message; a command runs as its menu item does, a destructive one asking first; a setting
@@ -434,7 +436,8 @@ What a drag carries (ROADMAP.md, "Drag and drop", lists each case and whether it
 GNOME's conventions where there are some, Talk's own keys in a call, and what chat apps share for moving between
 conversations; all listed in libadwaita's shortcuts dialog (Ctrl+?, or Keyboard Shortcuts in the account's menu,
 `shortcuts.rs`). Go To's commands take their names and keys there from its table (`vox_core::palette::commands`). General: Ctrl+N New Conversation, Ctrl+, Preferences, Ctrl+? the list, Ctrl+W close the window,
-Ctrl+Q quit, Ctrl+K Go To. Conversations: Ctrl+Shift+K searches all messages in Go To's message mode (Ctrl+Shift+F too, unlisted), Alt+Up and Alt+Down the previous
+Ctrl+Q quit, Ctrl+K Go To. In Go To: Tab or → a row's actions, Shift+Tab or ← back, Ctrl+Delete forgets a row
+shown before typing, Backspace in message mode's empty field back to Go To. Conversations: Ctrl+Shift+K searches all messages in Go To's message mode (Ctrl+Shift+F too, unlisted), Alt+Up and Alt+Down the previous
 and next conversation in the list as shown, with Shift only those unread. In a conversation: Ctrl+F find, Enter
 sends, Shift+Enter a new line, Up in an empty composer edits one's last message, Escape cancels pasted files, a reply or an edit,
 Ctrl+O attaches a file, Ctrl+. inserts an emoji (GTK's own), F9 shows or hides the conversation's details (GNOME's
@@ -650,10 +653,11 @@ says it is `Passive`, which GNOME's AppIndicator extension hides at once.
   - **Appearance:** App Icon, and below it Top Bar Icon ("Running in the background").
   - **Privacy:** Share Read Status, Share When You Are Typing (Talk shares each both ways, so each says "and see when
     others have read your messages" or "are typing"), under a line saying they are the account's settings in Talk, the
-    same on every device.
+    same on every device; then Forget What Go To Has Learned ("The order Go To learned from what you picked. Kept only
+    on this device.") with a red Forget… button, which asks first ("Forget What Go To Has Learned?", Cancel the
+    default) and says it is done in a toast.
 
-  A page with nothing to show is left out of the sidebar: Privacy where the server has neither setting or nobody is
-  signed in. It opens on Account with the focus on
+  A page with nothing to show is left out of the sidebar (Privacy always has Forget). It opens on Account with the focus on
   Account in the sidebar, never on Sign Out; Escape closes it, and asked for again while open, it comes to the front.
   Sign Out asks first in an `AdwAlertDialog` over it ("Sign Out?": the app password is revoked on the server, and the
   messages, drafts and unsent messages kept on this computer are removed), Cancel the default and Sign Out

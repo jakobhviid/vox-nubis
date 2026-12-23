@@ -654,8 +654,33 @@ seconds, whether Preferences were open or not. Checked in the GNOME VM. Still op
    and "4 more results" as pages came, "Type two letters to search" and "No messages found". Found and fixed in the
    VM: messages outside threads said "In a thread" (the server sets a thread id on every message; `Message::thread`
    decides now); the note row was selected (rows with only words cannot be now); Ctrl+K and Ctrl+Shift+K did nothing
-   while the dialog showed (it handles them itself now). Not heard yet: the not-connected note said after the
-   first result (added after the check).
+   while the dialog showed (it handles them itself now). Rechecked with step 9's build: Orca says "Not connected:
+   only messages already loaded are searched" after the first result.
+9. Actions, filters, confirmation and Forget on Linux: Tab, or → at the field's end, shows a row's actions under its
+   name (`sources::row_actions`: a conversation's Open, Call, Video Call, Details, Search Messages Here; a person's
+   Chat, Call, Video Call, Conversations with, Messages from); ←, Shift+Tab or Escape go back, the row still
+   selected. Search Messages Here and Messages from narrow message mode with an "In:" or "From:" chip, gone with
+   Backspace at the field's start. Conversations with lists the one-to-one and the groups seen with the person,
+   then asks the 30 most recently active groups not seen for their members and adds those holding them. Leave and
+   End Call for Everyone now name the conversation ("Leave “Design review”?"), as Delete did. Ctrl+Delete forgets
+   a row of the empty list. Preferences, Privacy has Forget What Go To Has Learned (asks, then empties the store;
+   `settings_rows`' `ForgetGoTo`, so Go To finds it), and Privacy always shows. The shortcuts dialog has an "In Go
+   To" section. Unit tests: the actions per kind of row (calls only where one can start), the conversations with
+   someone, the groups asked about. Checked on the GNOME VM, a screenshot after each step: Tab on Økonomi og budget
+   (its five actions; Orca: "Actions for Salg Nord, 5 actions, Open" on another); ← back with the row kept; → on
+   the Jens Hansen one-to-one (Chat, Call, Video Call, Conversations with Jens Hansen, Messages from Jens Hansen);
+   Conversations with Jens Hansen showing the one-to-one at once and, after "Searching the server…" (3 to 8 s for 26
+   groups on the lab server), Julefrokost, IT support, Århus kontoret, Fredagsbar, Salg Syd and Kantinen below;
+   Search Messages Here on Frokostklubben with "kvartal" (its two messages only; Orca: "Search messages, In: Salg
+   Nord" on another), Home and Backspace taking the chip away (every conversation's again); Messages from Jens
+   Hansen with "kvartal" (four, all his); Details opening Team design with its details shown; Ctrl+Delete taking
+   Økonomi og budget out of the empty list, still out at the next opening; "leave" asking "Leave “Design review”?"
+   with Cancel, cancelled; "forget" finding the setting, Enter opening Privacy on it, Forget asking and emptying the
+   file (1,187 bytes to 39, mode 600; toast "Go To has forgotten what it learned"), the empty list in the first
+   run's order after. Found and fixed in the VM: the list's single-click mode selected the row under a pointer
+   resting over the window whenever the rows changed, taking the selection from the keys (a click on a row now does
+   its thing, and the pointer only highlights). Not checked: Call and Video Call from the actions (they run the
+   header's buttons' code), End Call for Everyone's new heading (no call was made).
 
 **Decided while building** (the doc did not settle them; the maintainer may change them):
 - **Aliases that would collide were changed:** "mute" and "unmute" on Notifications: Off and All Messages would equal
@@ -682,6 +707,15 @@ seconds, whether Preferences were open or not. Checked in the GNOME VM. Still op
   newest messages cached on disk per conversation (`AccountFiles::cached_messages`, shown while a conversation
   loads) are not searched. They match at a word's start, as names do; the server matches anywhere in a word, so
   its results can hold "udget" in "budget". Two letters before anything is searched, local ones too.
+- **A one-to-one's row offers the person's actions** (Chat, Conversations with, Messages from), not the
+  conversation's: it is the person's one row. Someone without a one-to-one has no Call or Video Call there, since
+  nothing is made from the list. The actions list has a bold heading row with the picture and cannot be filtered:
+  typing goes back to results for the new text.
+- **Conversations with Anna asks the server** for the members of up to 30 groups not seen yet (the doc said the app
+  does not fetch members to search; this is a list asked for, not a search), and keeps them for two-name matching.
+- **Ctrl+Delete forgets what was learned** about a row; the row may come back by its unread count or activity, as on
+  a first run, since the empty list fills with those after the recent ones.
+- **Privacy always shows** now, with Forget at its foot; the Talk settings group above only where the server has them.
 - **Message mode's keys while it shows:** Ctrl+K goes back to the main list with the text, Ctrl+Shift+K closes; in the
   main list Ctrl+Shift+K goes to message mode with the text typed. "Searching the server…" is the footer in both
   modes, not "Searching…". A message row's second line is "author · when", and "In a thread" for a thread's message.
@@ -697,6 +731,15 @@ seconds, whether Preferences were open or not. Checked in the GNOME VM. Still op
 - Apple's HIG pages read for the Mac part carry no macOS 27 changes (their change logs run to June 2026); no new
   macOS 27 search or palette API was found. Rechecked when the Mac palette is built.
 - Two names finding a named group work only with members the app has seen; whether that is enough is seen in use.
+- Steps 10 to 13 (the Mac's palette, its message mode and keys, the bridge's `Palette`) are not built. The Mac's
+  Settings need the Forget row too (`settings_rows`' `ForgetGoTo` is marked for both).
+- Seen in the VM, not fixed: a one-to-one's row keeps no user id line when the server's person with the same name is
+  added below it (the two Jens Hansens: the server's says peer84, the one-to-one says nothing until the next
+  opening); the status commands (Away, Busy) have no "Status" line to say what they set; the open conversation's
+  unread count in Go To can be the list's older one; "Type two letters to search" is said twice when message mode
+  opens; Conversations with Anna shows the server's answers only once all groups have answered.
+- Not checked on the VM: Alt+1 to Alt+4 in a narrow window, Call and Video Call from a row's actions, End Call for
+  Everyone's heading. The lab VM's input tool drops text after a comma and types `>` only as Shift with "greater".
 - When built, these change with it: DESIGN.md ("Search", "Keyboard shortcuts"), `docs/mac-design.md` (⌘K in
   "Conversation windows", "The sidebar" and the menu bar; Raise Hand in the Call menu and both key tables), and
   `shortcuts.rs`.

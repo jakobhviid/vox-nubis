@@ -264,12 +264,24 @@ DESIGN.md, "The GNOME interface", has the look; this is the behaviour.
   - Enter or a click: a conversation opens (its use counted, the text learned); a person opens a composer of their
     own, and the first message sent creates the one-to-one, opens it and is sent there (a failure says so); a
     command runs as its menu item or key does, and counts as used; a setting opens Preferences at its row, scrolled to
-    it, focused and lit. Leave and Delete ask first, naming the
-    conversation.
+    it, focused and lit. Leave, Delete and End Call for Everyone ask first, over the window, naming the
+    conversation ("Leave “Design review”?"), Cancel the default.
+  - Tab, or → with the caret at the end and nothing selected: the selected row's actions in the same window, its name
+    over them ("Actions for Anna Berg, 5 actions"). A conversation: Open, Call, Video Call, Details, Search Messages
+    Here. A person (a one-to-one's row too): Chat, Call, Video Call (where there is a one-to-one), Conversations with
+    Anna, Messages from Anna. ←, Shift+Tab or Escape go back to the results, the same row selected; typing goes back
+    to results for the new text. Search Messages Here and Messages from Anna open message mode narrowed, the filter
+    a chip ("In: Design review", "From: Anna Berg") after "Messages", removed with Backspace at the field's start.
+    Conversations with Anna lists her one-to-one and the groups whose members the app has seen holding her, at once,
+    by frecency; then the 30 most recently active groups whose members it has not seen are asked for them, and those
+    holding her are added below.
+  - Ctrl+Delete on a row of the list shown before typing takes it out, and forgets what was learned about it (it may
+    come back by its activity, as on a first run). A plain Backspace never forgets.
   - Call commands (Mute, Camera On, Raise Hand, Share Screen, the layouts, Leave Call) are offered only while in a
     call, and act on it.
   - What it learns is kept on this computer (`quickpick.json` in the app's data folder, 0600), written 3 seconds
-    after a change and when the app quits. Signing out keeps it, dropping the account's places.
+    after a change and when the app quits. Signing out keeps it, dropping the account's places. Preferences, Privacy,
+    Forget What Go To Has Learned asks first, then empties it.
 - **The conversation menu,** in sections: Conversation Details and Find in Conversation (Nextcloud's search: a hit
   is gone to and highlighted, "Going to a message"; closing the find bar gives the composer the focus); Threads (where the
   server has them: the recent threads, each opening its messages with a field to reply in it) and Scheduled

@@ -125,6 +125,74 @@ fn tell_apart(entries: &mut [Entry], users: &[Option<String>]) {
     }
 }
 
+/// What → or Tab offers on a row (docs/palette.md, "Actions on a picked row"), five at most, Enter's first.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RowAction {
+    /// A conversation: Open.
+    Open,
+    /// A person: Chat, their one-to-one, or an empty composer where there is none.
+    Chat,
+    Call,
+    VideoCall,
+    Details,
+    /// Message mode narrowed to the conversation.
+    SearchHere,
+    /// The conversations both are in, in the same window.
+    ConversationsWith,
+    /// Message mode narrowed to the person's messages.
+    MessagesFrom,
+}
+
+/// A row's actions: a conversation's, or a person's for a one-to-one (the person's row, point 2) and for someone
+/// without one. Calls only where the conversation can have one, so a person without a one-to-one has none: the
+/// conversation is made with the first message, never from the list. Commands and settings have none.
+pub fn row_actions(conversation: Option<&Conversation>, person: bool) -> Vec<RowAction> {
+    let calls = |conversation: &Conversation| {
+        if crate::palette::commands::ConversationContext::of(conversation).can_call {
+            vec![RowAction::Call, RowAction::VideoCall]
+        } else {
+            Vec::new()
+        }
+    };
+    match conversation {
+        Some(conversation) if conversation.kind == ConversationType::OneToOne => {
+            [vec![RowAction::Chat], calls(conversation), vec![RowAction::ConversationsWith, RowAction::MessagesFrom]].concat()
+        }
+        Some(conversation) => [vec![RowAction::Open], calls(conversation), vec![RowAction::Details, RowAction::SearchHere]].concat(),
+        None if person => vec![RowAction::Chat, RowAction::ConversationsWith, RowAction::MessagesFrom],
+        None => Vec::new(),
+    }
+}
+
+/// The conversations `user` is in with the account, as far as the app knows: their one-to-one, and each listed
+/// conversation whose members it has seen this session holding them. In the list's order.
+pub fn conversations_with<'a>(user: &str, conversations: impl IntoIterator<Item = &'a Conversation>, members: &Members) -> Vec<&'a Conversation> {
+    conversations
+        .into_iter()
+        .filter(|conversation| listed(conversation))
+        .filter(|conversation| {
+            if conversation.kind == ConversationType::OneToOne {
+                conversation.name == user
+            } else {
+                members.of(&conversation.token).iter().any(|member| member.user == user)
+            }
+        })
+        .collect()
+}
+
+/// The groups whose members the app has not seen, the most recently active first, `limit` at most: those Conversations
+/// with Anna asks about.
+pub fn members_unseen<'a>(conversations: impl IntoIterator<Item = &'a Conversation>, members: &Members, limit: usize) -> Vec<&'a Conversation> {
+    let mut unseen: Vec<&Conversation> = conversations
+        .into_iter()
+        .filter(|conversation| listed(conversation) && matches!(conversation.kind, ConversationType::Group | ConversationType::Public))
+        .filter(|conversation| members.of(&conversation.token).is_empty())
+        .collect();
+    unseen.sort_by(|left, right| right.last_activity.cmp(&left.last_activity).then(left.token.cmp(&right.token)));
+    unseen.truncate(limit);
+    unseen
+}
+
 /// The settings Go To finds (`settings_rows`): each row the app shows now (`shown`, which only the app can tell), its
 /// title as the row has it on this desktop, the English title matched too, its keywords, and its page as the line
 /// under it, so a title that says little alone ("Colour") says where it is.
@@ -187,6 +255,46 @@ mod tests {
         let candidates: Vec<Candidate> = places.entries.iter().cloned().map(Candidate::new).collect();
         let store = Store::new();
         Ranker::new(&store, std::time::SystemTime::UNIX_EPOCH).rank(&Query::parse(text), &candidates).iter().map(|hit| (hit.entry.title.clone(), why_line(hit))).collect()
+    }
+
+    #[test]
+    fn rows_offer_their_actions() {
+        let mut group = conversation("plan", 2, "", "Planning", false);
+        let mut one_to_one = conversation("anna", 1, "anna", "Anna Berg", false);
+        group.can_start_call = true;
+        one_to_one.can_start_call = true;
+        let note = conversation("note", 6, "", "Note to self", false);
+        use RowAction::*;
+        assert_eq!(row_actions(Some(&group), false), [Open, Call, VideoCall, Details, SearchHere]);
+        assert_eq!(row_actions(Some(&one_to_one), false), [Chat, Call, VideoCall, ConversationsWith, MessagesFrom]);
+        // Where no call can be started (Note to self), no calls.
+        assert_eq!(row_actions(Some(&note), false), [Open, Details, SearchHere]);
+        // Someone without a one-to-one: no calls, as nothing is made from the list.
+        assert_eq!(row_actions(None, true), [Chat, ConversationsWith, MessagesFrom]);
+        assert!(row_actions(None, false).is_empty());
+    }
+
+    #[test]
+    fn conversations_with_someone_are_their_one_to_one_and_the_groups_seen_with_them() {
+        let list = [
+            conversation("anna", 1, "anna", "Anna Berg", false),
+            conversation("bo", 1, "bo", "Bo Ågård", false),
+            conversation("plan", 2, "", "Planning", false),
+            conversation("lunch", 3, "", "Lunch", false),
+        ];
+        let mut members = Members::default();
+        members.remember("plan", &[participant("anna", "Anna Berg"), participant("bo", "Bo Ågård")], "me");
+        members.remember("lunch", &[participant("bo", "Bo Ågård")], "me");
+        let tokens = |user: &str| conversations_with(user, &list, &members).iter().map(|conversation| conversation.token.clone()).collect::<Vec<_>>();
+        assert_eq!(tokens("anna"), ["anna", "plan"]);
+        assert_eq!(tokens("bo"), ["bo", "plan", "lunch"]);
+        assert!(tokens("cy").is_empty());
+        // The groups not seen yet are asked about; one-to-ones never.
+        let mut more = list.to_vec();
+        more.push(conversation("team", 2, "", "Team", false));
+        let unseen: Vec<&str> = members_unseen(&more, &members, 5).iter().map(|conversation| conversation.token.as_str()).collect();
+        assert_eq!(unseen, ["team"]);
+        assert!(members_unseen(&more, &members, 0).is_empty());
     }
 
     fn fixture() -> Places {
