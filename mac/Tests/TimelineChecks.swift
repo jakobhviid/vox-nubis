@@ -58,6 +58,25 @@ struct TimelineChecks {
         let size = MessageText.size(NSAttributedString(string: String(repeating: "word ", count: 80), attributes: [.font: NSFont.systemFont(ofSize: 13)]), maxWidth: 200)
         expect(size.width <= 200 && size.height > 40, "long text wraps at the width: \(size)")
 
+        // The gallery hugs its pictures: never wider than one picture, rows of one height, a grid from four.
+        let portrait: CGFloat = 3 / 4, landscape: CGFloat = 4 / 3
+        let two = Gallery.rows([0.5, 0.5])
+        expect(two.count == 1 && two[0].allSatisfy { $0.height == Gallery.rowHeight }, "two tall pictures: one row, as tall as a row stands: \(two)")
+        expect(Gallery.width(two) < Gallery.width, "two tall pictures: narrower than one picture's widest: \(Gallery.width(two))")
+        let mixed = Gallery.rows([portrait, landscape])
+        expect(mixed[0][0].height == mixed[0][1].height && mixed[0][0].width < mixed[0][1].width, "portrait and landscape: one height, own widths: \(mixed)")
+        expect(Gallery.width(mixed) <= Gallery.width, "portrait and landscape: within the widest: \(Gallery.width(mixed))")
+        let three = Gallery.rows([landscape, landscape, landscape])
+        expect(three.map(\.count) == [1, 2], "three: one across, then two: \(three)")
+        expect(Gallery.rowWidth(three[0]) == Gallery.rowWidth(three[1]) && three[0][0].height <= Gallery.leadHeight, "three: the first as wide as the two under it: \(three)")
+        let five = Gallery.rows(Array(repeating: landscape, count: 5))
+        expect(five.map(\.count) == [2, 2, 1] && five.joined().allSatisfy { $0.width == $0.height }, "five: a grid of squares: \(five)")
+        expect(Gallery.width(five) <= Gallery.width, "five: within the widest")
+        let odd = Gallery.rows([3, 0.4])
+        expect(Gallery.width(odd) <= Gallery.width && odd[0].allSatisfy { $0.width >= Gallery.narrowest }, "a panorama beside a tall picture: \(odd)")
+        let unknown = Gallery.rows([nil, nil])
+        expect(unknown.count == 1 && Gallery.width(unknown) <= Gallery.width, "no sizes from the server: \(unknown)")
+
         print(failures == 0 ? "timeline checks passed" : "\(failures) timeline checks failed")
         exit(failures == 0 ? 0 : 1)
     }

@@ -20,7 +20,7 @@ cases = {
     'account': ['Tests/AccountChecks.swift'],
     'list': ['Tests/ListChecks.swift'],
     'launch-arguments': [app('LaunchArguments'), 'Tests/LaunchArgumentChecks.swift'],
-    'timeline': [app('BubbleColors'), app('MessageText'), 'Tests/TimelineChecks.swift'],
+    'timeline': [app('BubbleColors'), app('MessageText'), app('Gallery'), 'Tests/TimelineChecks.swift'],
     'composer': [app('BubbleColors'), app('ComposerText'), app('OutgoingFiles'), 'Tests/ComposerChecks.swift'],
     'palette': [app('MenuCommands'), 'Tests/PaletteChecks.swift'],
 }

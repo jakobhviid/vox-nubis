@@ -342,11 +342,12 @@ struct PictureTile: View {
     let files: [FileView]
     let context: RowContext
     let maximum: CGFloat
-    var square = false
+    /// The size the gallery gives it (`Gallery`); the picture fills it.
+    var fixed: CGSize?
     @State private var image: NSImage?
 
     var body: some View {
-        let size = square ? CGSize(width: maximum, height: maximum) : Self.size(file, maximum: maximum)
+        let size = fixed ?? Self.size(file, maximum: maximum)
         ZStack {
             Color.primary.opacity(0.06)
             if let image {
@@ -455,7 +456,8 @@ struct LinkCardView: View {
     }
 }
 
-/// Pictures sent alone one after another: tiles in one bubble.
+/// Pictures sent alone one after another: tiles in one bubble that hugs them (`Gallery`), on the sender's side as
+/// other bubbles are; its width follows the number of pictures and their proportions.
 struct PicturesRow: View {
     let messages: [MessageView]
     let context: RowContext
@@ -466,6 +468,10 @@ struct PicturesRow: View {
         let own = first.own
         let files = messages.flatMap(\.files)
         let showsPeople = context.isGroup && !own
+        let rows = Gallery.rows(files.map { file in
+            guard let width = file.width, let height = file.height, width > 0, height > 0 else { return nil }
+            return CGFloat(width) / CGFloat(height)
+        })
         HStack(alignment: .bottom, spacing: 8) {
             if own { Spacer(minLength: 60) }
             if showsPeople {
@@ -476,13 +482,22 @@ struct PicturesRow: View {
                 if showsPeople && !first.grouped {
                     Text(first.author).font(.caption.bold()).foregroundStyle(.secondary).padding(.leading, 10)
                 }
-                LazyVGrid(columns: [GridItem(.fixed(150), spacing: 4), GridItem(.fixed(150), spacing: 4)], spacing: 4) {
-                    ForEach(files, id: \.id) { file in
-                        PictureTile(file: file, files: files, context: context, maximum: 150, square: true)
+                VStack(alignment: own ? .trailing : .leading, spacing: Gallery.gap) {
+                    ForEach(rows.indices, id: \.self) { line in
+                        HStack(spacing: Gallery.gap) {
+                            ForEach(rows[line].indices, id: \.self) { column in
+                                let index = rows[..<line].map(\.count).reduce(0, +) + column
+                                if files.indices.contains(index) {
+                                    PictureTile(file: files[index], files: files, context: context, maximum: Gallery.width,
+                                                fixed: rows[line][column])
+                                }
+                            }
+                        }
                     }
                 }
                 .padding(4)
                 .background(RoundedRectangle(cornerRadius: 14).fill(BubbleLook(own: own, dark: colorScheme == .dark).fill))
+                .fixedSize()
                 if let last = messages.last {
                     Foot(message: last, context: context, colour: .secondary)
                 }

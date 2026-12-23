@@ -606,9 +606,12 @@ server before the next:
    - **Not checked on the test VM:** Photos… (the VM's library is empty), the upload's progress bar (the lab answers
      too fast), ⌘B and the other marks, Option-Return, copying tokens out and back in, and VoiceOver on the tokens and
      the mention list.
-   - **Two pictures sent in a row** join one gallery bubble drawn at the full width with the tiles in its middle (the
-     timeline's, step 5). The maintainer, 2026-12-23: "a very wide bubble, that is not nice; it should fit the content
-     and the amount of images attached". Being fixed with the Mac palette (`feat/mac-palette`).
+   - **Fixed: pictures sent in a row** joined one gallery bubble drawn at the full width with the tiles in its middle.
+     The bubble hugs them (`Gallery.swift`): two in one row at their proportions, three as one across and two
+     under it, four and more as a grid of squares, never wider than a single picture (320 points), on the sender's
+     side; checked on the VM with free photos (portrait, landscape, mixed; light and dark). Messages' own layout of
+     several photos was not seen on macOS 27 (the VM has no Apple Account to send with); the layout follows Photos'
+     grid and the chat apps' rows.
 7. **The menu bar,** every menu and key of the design, the message menu, the hover bar, Undo for what Linux undoes in
    a toast, Find in Conversation, the help's page of keys.
 8. **The rest of M2's chat:** the details inspector (Info, People, Shared) with moderation and conversation settings,
