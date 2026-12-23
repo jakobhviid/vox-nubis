@@ -104,7 +104,8 @@ its own window) opens a conversation in a window of its own: its timeline, compo
 - A conversation open in its own window is not also opened in the main window by a click in the sidebar: the click
   brings its window forward. One view per conversation keeps one read marker and one draft.
 - They are restored at the next launch (SwiftUI's scene restoration), as Mail restores its windows.
-- **⌘K works in them** (Go to Conversation, below), as they have no sidebar to search. They offer no New Tab
+- **⌘K works in them** (Go to Conversation, below), as they have no sidebar to search; the conversation chosen opens
+  in the main window, so a conversation window keeps its conversation. They offer no New Tab
   (`newWindowForTab:` is not implemented), so ⌘T stays Add Reaction.
 
 ### Full screen, tiling and Stage Manager
@@ -145,11 +146,16 @@ A source list (`List` with `.sidebar` style), as Mail's and Messages' sidebars a
   handset by the time while a call is on. A conversation with a draft shows it in place of the last message, "Draft:"
   in the accent colour, as Slack and Messages show one. VoiceOver reads a row as one line, Linux's words ("Release
   planning, 12:48, Leon: can you check..., 3 unread messages, mentioned").
+- **The time** is worded as Messages words it: the time of day today, Yesterday, the weekday within the week, the
+  date before, in the Mac's own formats.
+- **Notifications off** shows as a crossed-out bell after the name, as Messages marks a conversation whose alerts are
+  hidden; VoiceOver adds "Notifications off".
 - **With more than one account** (below, "More than one account"), a row carries a small mark in its account's colour
   at its leading edge; with one account nothing shows.
 - **Selection:** the open conversation's row is selected, in the accent's fill. The arrow keys move the selection at
   once, as Mac source lists choose, and the conversation opens once the selection has rested for about 300 ms, as Mail
-  shows a message in a long mailbox. Opening a conversation joins its room in Talk and marks the session active, so
+  shows a message in a long mailbox. A click opens at once. A conversation opened from elsewhere (Go to Conversation, a
+  message found) unfolds its section and scrolls its row into view, as Mail shows the mailbox of a message it goes to. Opening a conversation joins its room in Talk and marks the session active, so
   passing twenty rows must not make twenty joins; the read marker moves only on what is seen. Measured on the lab, a
   join touches nothing on the account's other devices (ARCHITECTURE.md, "Opening a conversation in passing"), so the
   rest is about the requests; the rule is `vox_core::conversations::Passing`.
@@ -159,7 +165,7 @@ A source list (`List` with `.sidebar` style), as Mail's and Messages' sidebars a
   a small archive box after the name); under the names, once typing pauses, a **Messages** section with the server's
   matches (the conversation, the author, when, the text around the match), as Messages and Mail show message hits in
   their sidebar. Mail's tokens narrow it, "From: Leon" and "In: Design review", where the server's search filters by
-  person and conversation (unverified which Talk versions do). Choosing a match opens the conversation at that message
+  person and conversation (Talk 25 does; older versions unverified). Choosing a match opens the conversation at that message
   ("Going to a message", SPEC.md). Escape clears the field. This replaces Linux's separate search dialog.
 - **Go to Conversation** (⌘K, from every window): a small field over the current window, as Slack's and Telegram's
   quick switchers are. It matches conversations and people, unread and recent first; Return opens the first, and a
@@ -168,19 +174,24 @@ A source list (`List` with `.sidebar` style), as Mail's and Messages' sidebars a
   the list being read.
 - **Sorting** is View > Sort Conversations By (Latest Activity, Oldest Activity, Name, Unread First, Manual, as radio
   items), also in the context menu of a section's header. Manual is by dragging rows, as Linux does
-  (`SortOrder::Manual`).
+  (`SortOrder::Manual`); choosing it starts from the order shown, and the order is kept per account on this Mac. View
+  > Show Archived unfolds or folds the Archived section.
 - **The row menu** (right click, or Control-click, or the Conversation menu for the open one): Open in New Window;
   Mark as Read or Mark as Unread (⇧⌘U); Favorite (a check); Notifications (a submenu: All Messages, Mentions Only, Off
   as radio items); Copy Link and Open in Browser; Archive or Unarchive (⌃⌘A, Mail's key for Archive); Leave
-  Conversation…, last, which asks first and offers to archive instead. Each shows its result in the row at once, as
-  on Linux.
+  Conversation…, last, which asks first and offers to archive instead (an archived one is only asked about). Each
+  shows its result in the row at once, as on Linux. One that fails says so in a notice at the sidebar's top, in one
+  sentence ("Archiving failed. The server cannot be reached."), closed with its button, and the row goes back to what
+  the server has.
 - **Swipes,** as in Mail: a two-finger swipe right on a row marks it read or unread, a swipe left archives it
-  (`swipeActions`). A trackpad's quickest way to tidy the list.
+  (`swipeActions`), in Mail's tints (blue, indigo). A trackpad's quickest way to tidy the list. VoiceOver has them as
+  the row's actions (Read or Unread, Archive), with Add to Favorites and Open in New Window.
 - **Drops on a row:** files, links, pictures and a message dragged onto a conversation go there, as on Linux
   (ROADMAP.md, "Drag and drop", cases 2, 8 and 9), the row lighting up as a drop target.
 - **The account at the sidebar's foot,** as Linux and Verso have it: picture, name, status, and a menu: Status (as
   radio items: Online, Away, Busy, Do Not Disturb, Invisible), Set Status Message…, Settings…. The same items are in
-  the app menu and the menu bar item, so this is a shortcut. Sign Out is in Settings, Accounts, only.
+  the app menu and the menu bar item, so this is a shortcut. Sign Out is in Settings, Accounts, only. The menu opens
+  upward from the foot. Set Status Message… is a sheet with the message, Clear Message, Cancel and Set.
 - **The connection** (offline, the server unreachable or in maintenance) is a banner at the top of the sidebar, under
   the search field, with Try Again, as Verso's Mac app shows it (`ServerUnreachableBanner`).
 

@@ -124,6 +124,15 @@ Seen on macOS 27.2.1:
   `shot` shows it, and `click` on its button answers it.
 - **`screencapture` may stop working after days up** ("could not create image from display"): `sudo shutdown -r now`
   brings it back.
+- **`vm.sh type` of an "e" opens the emoji Character Viewer** in a native text field (cliclick's typing; TextEdit
+  too), and `combo cmd k` may do nothing. Type and press keys with modifiers through System Events instead:
+  `$V sh 'osascript -e "tell application \"System Events\" to keystroke \"k\" using command down"'` (on the VM only;
+  never `osascript` over SSH on the maintainer's Mac).
+- **System Events sees no further than a list's cells:** a SwiftUI `List` row's label and its custom actions are not
+  in `ui`'s tree. A small Swift tool on the VM reads them through `AXUIElementCopyAttributeValue` (the Command Line
+  Tools have `swiftc`; the SSH session is trusted for accessibility).
+- **A synthetic drag in a list may hang at the drop:** `drag` leaves the row under the pointer until the pointer
+  moves again; a `move` a few points away ends it.
 - **The workstation's `/tmp` may be full:** `vm.sh` keeps its pictures in `~/.cache/vox-vmshot/`. Delete them once
   read.
 

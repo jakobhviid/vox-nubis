@@ -303,7 +303,7 @@ From inside out:
 
 ## M3. Chat on the Mac
 
-Steps 1 to 3 are built; the rest is to come. The design is `docs/mac-design.md` (second draft, December 2026, after the UX review; its two open
+Steps 1 to 4 are built; the rest is to come. The design is `docs/mac-design.md` (second draft, December 2026, after the UX review; its two open
 questions, the merged accounts and the ringtone, are to be settled before the steps they touch). The steps, in order; each is checked on the macOS test VM against the lab
 server before the next:
 
@@ -341,8 +341,8 @@ server before the next:
    the recovery, a ring from Talk's web client dismissed and answered (in the call, the peer hearing its tone), the
    leave confirmed, a missed call's notification, and the heartbeat.
    Still open from it:
-   - **The bridge exposes the driver for sign-in and the account only** (step 3): the list's contents, the
-     notifications, the rings and the calls come to Swift with their steps.
+   - **The bridge exposes the driver for sign-in, the account and the list** (steps 3 and 4): the notifications, the
+     rings and the calls come to Swift with their steps.
    - **The open conversation's own loops stay in Linux's `conversation.rs`:** waiting for messages, the typing
      signaling session and the session's state (looking or not). The Mac needs them with its timeline (step 5), so
      they move into the core then, as the driver did.
@@ -375,8 +375,8 @@ server before the next:
      a certificate that changes while signed in, and Client Push's own certificate. The driver does each as on Linux.
    - **The certificate's browser half:** the lab has no HTTPS, so behind the TLS proxy Nextcloud names its Login Flow
      page `http://`, and Safari could not open it. Trusting the certificate did start the flow over TLS.
-   - **Sign Out and Open at Login's switch live in the account window** until Settings, Accounts and General
-     (step 9). The window is a stand-in for the main window (step 4), which shows the account at the sidebar's foot.
+   - **Sign Out and Open at Login's switch live in the Settings window as step 3's account view** until Settings'
+     Accounts and General tabs (step 9).
    - **After the browser, the app asks to come forward;** with the browser in front, macOS 27 bounces its Dock icon
      instead (cooperative activation), so the Open at Login sheet waits for a click on it.
    - **At a real login the app opened its window** and its launch line said "at login false" before the helper's URL
@@ -384,10 +384,48 @@ server before the next:
    - **The certificate sheet's details sit on a darker band** (the grouped form's background); to settle with the
      design's other sheets.
    - **A release's provisioning profile** (Developer ID, with the access group) comes with the release (step 15).
-4. **The main window and the sidebar:** the split view, the toolbar (Threads, the call group, Details), the
-   conversation list (sections, Archived folded, badges, drafts, sorting with Manual by dragging, the row menu,
-   swipes, the selection that opens after a rest), the sidebar's search with message results and tokens, Go to
-   Conversation (⌘K), the account foot, the connection banner, conversation windows.
+4. **Built: the main window and the sidebar** (the design, "The window structure", "The sidebar"; ARCHITECTURE.md,
+   "The conversation list on the Mac"): the split view with the conversation's side as a placeholder (its picture,
+   name and header line); the toolbar with New Conversation, Threads, the call group and Details there but dimmed
+   until their steps; the sidebar's sections from the core (`vox_core::sidebar`), Archived folded with its badge,
+   rows with Linux's words for VoiceOver, drafts, the call's handset, a crossed-out bell for notifications off;
+   sorting with Manual by dragging, kept per account; the row menu, the Conversation and View menus, swipes; the
+   selection opening once the arrow keys rest (`Passing`); rows holding still under the pointer; search by name with
+   the server's message results and Mail's From: and In: tokens; Go to Conversation (⌘K) with people; the account
+   at the sidebar's foot with status and status message; the connection banner and a notice for a failed action;
+   conversation windows; the row actions in the driver (`set_favorite`, `set_archived`, `mark_read`, `mark_unread`,
+   `set_notification_level`, `leave`, `one_to_one`); pictures decoded with ImageIO and `NSImage`. Checked: the core's
+   and the bridge's tests on Linux; on the maintainer's Mac, the bridge, the app unsigned and signed, and `check.py`
+   (with a new `list` check); on the test VM against the lab server (Nextcloud 35, Talk 25) with a lab user in 30
+   conversations and more (favourites, archived ones, unread, a mention, a draft, a call on from a browser peer):
+   the sections, badges and status dot; a click opening at once, five arrow presses opening once; Favorite, Mark as
+   Read and Unread, Archive (⌃⌘A) and Unarchive, the notifications level, each on the server at once and still so
+   after 40 s, and back; favourites changed in Talk's web client and a new message arriving; Leave's alert with
+   Archive Instead and with Leave; Name and Manual sorting, a row dragged, a new message not moving it in Manual;
+   a row holding still while the pointer moves, then moving once it rests; search by name with archived matches,
+   message results, From: Alice and In: Hiring, a result opening its conversation; Go to Conversation ranking and
+   opening an archived conversation (its section unfolding, the row scrolled into view); a conversation window by
+   double click, brought forward by its row, closed with ⌘W; status and status message set and cleared; the banner
+   and a failed favourite with the tunnel cut, and the recovery; the rows' labels and actions read through the
+   accessibility API.
+   Still open from it:
+   - **Linux's window keeps its own row actions** (favourite, archive, read and unread, notifications, leave): moving
+     it onto the driver's is a Linux change of its own, with its checks.
+   - **Opening a conversation does not join its room or move the read marker yet:** that comes with the timeline
+     (step 5), so the read-mark misses from step 2 are still to watch for there.
+   - **Message results show the first page (25);** more on scrolling, and the conversation opening at the message
+     found, come with the timeline (step 5).
+   - **New Conversation, Threads, the call group and Details are dimmed** until steps 8, 5 and 12.
+   - **Undo for Archive and Leave** comes with the menu bar's Undo (step 7); Linux's first-archive nudge
+     ("Unarchive on New Messages") has no Mac form yet.
+   - **Drops on a row** (files, links, a message) come with the composer and the timeline (steps 5 and 6).
+   - **Not checked on the VM:** a real two-finger swipe (cliclick cannot make one; the swipes' actions were read
+     through the accessibility API), tabbing conversation windows, the sidebar hiding below 760 points, the
+     main window growing from the sign-in window's size after a first sign-in, and listening with VoiceOver itself.
+   - **Two "cannot be reached" failures in the VM, not explained:** once the list and once Set Status Message failed
+     with a network error over the tunnel to the lab, each recovering on its own within 30 s. Watch for it in step 5.
+   - **VoiceOver's row label doubles punctuation** after a preview that ends in one ("check them?. 1 unread message"):
+     the core's `row_label`, shared with Linux.
 5. **The timeline** on `NSTableView` (after a short spike with SwiftUI's scroll APIs): tinted bubbles checked at AA
    for every accent, Markdown, pictures, files with Quick Look, Save to Downloads and drags out, link cards, reactions
    with who reacted, the reply swipe, system messages, threads in place, the pin bar, "New
@@ -424,7 +462,7 @@ Still open from the design: everything it marks unverified, to be checked on the
 design was written): CallKit's absence for native Mac apps in practice, a panel over full-screen apps, the screen
 picker without the Screen Recording permission, what `INFocusStatusCenter` reports to a Mac app and whether it asks for permission, the
 Dock badge and the system's Badges switch, `inspector` at narrow widths, context menus' icons on macOS 27, which
-Talk versions filter message search by person and conversation, whether Talk's push proxy could serve a third-party
+Talk versions before 25 filter message search by person and conversation (Talk 25 does), whether Talk's push proxy could serve a third-party
 Mac app, and how Messages, FaceTime and Mail look on macOS 27. Decided by the maintainer and still to come: more
 than one account (M2) and the ringtone.
 

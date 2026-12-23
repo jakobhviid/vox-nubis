@@ -1528,9 +1528,9 @@ category `vox_bridge` (`oslog`).
 
 The first slice proved the path, end to end: the product's names, version, notice and user agent
 (`Vox Nubis (macOS)`), a typed server address as the core reads it, and the server's `status.php` read with the
-core's client, over the core's TLS with the system's roots, from inside the sandbox. Sign-in and the account are
-next ("The account on the Mac"); the conversation list, the timeline and the rest come as the steps need them
-(ROADMAP.md, M3).
+core's client, over the core's TLS with the system's roots, from inside the sandbox. Sign-in and the account ("The
+account on the Mac") and the conversation list ("The conversation list on the Mac") followed; the timeline and the
+rest come as the steps need them (ROADMAP.md, M3).
 
 ### The account on the Mac
 
@@ -1541,13 +1541,14 @@ list, the timeline and the rest beside it.
 - **Calls.** `start` (the kept account connects with the Keychain's credential, or none is kept); `server_status`;
   `begin_sign_in` (the server checked, Login Flow started: the page to open) and `finish_sign_in` (polls every 2 s
   for up to 20 minutes, then keeps the account and the credential and connects), both async and each with a
-  `Cancel`; `trust`; `network_changed`, `set_in_use` and `retry`; `sign_out`; and reads of the account, the banner,
-  the status and how many conversations the list has.
+  `Cancel`; `trust`; `network_changed`, `set_in_use` and `retry`; `sign_out`; and reads of the account, the banner
+  and the status.
 - **Events, for Swift's concurrency.** The platform is a foreign trait, `AccountListener`, called on the bridge's
   runtime in the driver's order. Swift yields each event into an `AsyncStream` that the model reads on the main actor,
   so the order holds (a `Task` per event would not keep it). The events are the driver's that sign-in and the
   account need: connected, sign-in needed, the credential not kept, connecting failed, a certificate refused (while
-  connecting, signed in, or by Client Push on another host), the banner, the list changed, signed out by the server,
+  connecting, signed in, or by Client Push on another host), the banner, the list changed (`ListUpdated`, with the
+  conversations that left it), signed out by the server,
   and the account's status after each heartbeat. Notifications, rings and calls come with their steps; until
   notifications, the person's choices about alerts are the core's defaults.
 - **The credential store** is a foreign trait too, `CredentialKeeper` (save, load, delete), which the core's
@@ -1562,6 +1563,39 @@ list, the timeline and the rest beside it.
 - **Signing out** revokes the app password through the driver while connected; not connected, the bridge forgets
   the credential and the files and says the server was not told, and the app tells the person to remove it in
   Nextcloud's settings.
+
+### The conversation list on the Mac
+
+The sidebar reads the core's list through the bridge (`shared/vox-bridge/src/conversations.rs`); what decides the
+list is in the core and shared with Linux, so the Mac renders and asks.
+
+- **Sections from the core.** `vox_core::sidebar` builds the sidebar's sections from the driver's list: Favorites,
+  Conversations and Archived (breakout rooms left out), sorted by `SortOrder` or by a manual order, filtered by a
+  search's text (archived matches then listed with the others), with Archived's badge and whether it needs the
+  person (`conversations::archived_badge`). It also ranks Go to Conversation's matches (names that start with the text
+  first, then unread, then recent) and holds the order shown while the pointer is over the list
+  (`sidebar::held_order`). `Account::conversations` hands Swift `ConversationSections` of `ConversationRow` records:
+  the name, kind, preview or draft (`conversations::RowPreview`, drafts read from the account's files), the unread
+  count and mention, the badge's colour, the call, favourite, archived, notifications, whether leaving is allowed,
+  the other person's status in a one-to-one, and the link. VoiceOver's words are Linux's (`row_label`).
+- **Snapshot and changes.** The app asks for the sections again when `ListUpdated` comes, or when its own order,
+  filter or pointer changes; the call is a read of the driver's list in memory, so no diffing crosses the bridge.
+- **Row actions in the driver.** Favourite, archive, mark read and unread, the notifications level, leave and
+  starting a one-to-one are `AccountDriver` methods (`set_favorite`, `set_archived`, `mark_read`, `mark_unread`,
+  `set_notification_level`, `leave`, `one_to_one`): each puts its result in the list at once and holds it against
+  lists asked for before, and the bridge's async calls wrap them and tell `ListUpdated`. Linux's window still has
+  its own copies of these (ROADMAP.md, M3, step 4).
+- **Opening in passing.** `Passing` is the core's rule for a selection the arrow keys move (open once it rests for
+  300 ms); the app tells a key's move from a click with a local key monitor. `set_open` tells the driver which
+  conversation is open.
+- **Search.** `search_messages` (Talk's unified search, one page of 25, narrowed by a conversation or an author for
+  Mail's In: and From: tokens), `people` (the autocompleter's users) and `quick_switch`.
+- **Pictures through the platform.** `picture` and `own_picture` hand the server's bytes as `PictureData`: an emoji
+  picture (Talk's SVG with one emoji on a colour, drawn natively), another SVG, or a raster image. Swift decodes
+  rasters with ImageIO at the size shown and SVG with `NSImage` (ImageIO reads no SVG), and caches them
+  (`Pictures.swift`).
+- **Status.** `set_status` and `set_status_message` for the sidebar's foot; the status then follows as the driver's
+  `OwnStatus`.
 
 ### The Keychain
 
