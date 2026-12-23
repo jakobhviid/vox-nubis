@@ -240,6 +240,7 @@ pub fn microphone_from(source: Option<&str>, device: Option<&str>) -> Result<(Ru
         Some(source) => pipeline(&format!("{source} ! {rest}"))?,
         None => pipeline_with(DeviceKind::Microphone, device, "autoaudiosrc", &rest, true)?,
     };
+    on_device_timing(&pipeline);
     let sink = pipeline.by_name("sink").and_then(|element| element.downcast::<gst_app::AppSink>().ok()).ok_or_else(|| MediaError::GStreamer("no sink".into()))?;
     let (sender, receiver) = mpsc::sync_channel::<Vec<f32>>(200);
     let mut pending: Vec<f32> = Vec::with_capacity(FRAME * 4);
@@ -264,6 +265,27 @@ pub fn microphone_from(source: Option<&str>, device: Option<&str>) -> Result<(Ru
     Ok((Running { pipeline, path: "", _remote: None }, receiver))
 }
 
+/// The microphone and the speakers keep to the device's own timing (`slave-method` none on GStreamer's audio sources
+/// and sinks, `autoaudiosink`'s and `autoaudiosrc`'s too, which they make as they start), so the delay from a frame
+/// handed to the speakers to its echo at the microphone holds, as the echo canceller needs (ARCHITECTURE.md, "Linux").
+///
+/// A live pipeline takes the system's clock, as the sound server's is not ready when it starts to play, and GStreamer's
+/// default then follows the drift between the two by moving the speakers' playback 20 ms at a time (`skew`): through
+/// PipeWire the sound server's timing wanders by that much within seconds, and each move stepped the echo's delay, and
+/// let the echo through until AEC3 found it again. Here the frames are stamped from zero and paced by the microphone,
+/// so both ends run at the sound server's rate, which PipeWire keeps to one clock for all of a graph's devices.
+fn on_device_timing(pipeline: &gst::Pipeline) {
+    fn device_timing(element: &gst::Element) {
+        if element.has_property("slave-method") {
+            element.set_property_from_str("slave-method", "none");
+        }
+    }
+    for element in pipeline.iterate_recurse().into_iter().flatten() {
+        device_timing(&element);
+    }
+    pipeline.connect_deep_element_added(|_, _, element| device_timing(element));
+}
+
 /// The speakers: push 10 ms frames as they come. `sink` replaces the system's speakers (`fakesink` in tests).
 pub struct Speaker {
     _running: Running,
@@ -284,6 +306,7 @@ impl Speaker {
             None => pipeline_with(DeviceKind::Speakers, device, "autoaudiosink", &rest, false)?,
         };
         let source = pipeline.by_name("source").and_then(|element| element.downcast::<gst_app::AppSrc>().ok()).ok_or_else(|| MediaError::GStreamer("no source".into()))?;
+        on_device_timing(&pipeline);
         pipeline.set_state(gst::State::Playing).map_err(gst_error)?;
         Ok(Self { _running: Running { pipeline, path: "", _remote: None }, source, played: 0 })
     }
@@ -614,6 +637,22 @@ mod tests {
         let (_running, frames) = capture(Some(&gnome), None, None, 1280, 720, false).unwrap();
         let frame = frames.recv_timeout(Duration::from_secs(5)).expect("a picture");
         assert_eq!((frame.width, frame.height), (1280, 720));
+    }
+
+    #[test]
+    fn the_sound_servers_devices_keep_their_own_timing() {
+        let slave_method = |element: &gst::Element| {
+            let value = element.property_value("slave-method");
+            gst::glib::EnumValue::from_value(&value).map(|(_, enumerated)| enumerated.nick().to_string())
+        };
+        // An audio sink in the description, and one added later, as `autoaudiosink` adds its own as it starts.
+        let Ok(pipeline) = pipeline("audiotestsrc is-live=true ! audioconvert ! pulsesink name=first") else { return };
+        on_device_timing(&pipeline);
+        let first = pipeline.by_name("first").unwrap();
+        assert_eq!(slave_method(&first).as_deref(), Some("none"));
+        let later = gst::ElementFactory::make("pulsesrc").build().unwrap();
+        pipeline.add(&later).unwrap();
+        assert_eq!(slave_method(&later).as_deref(), Some("none"));
     }
 
     #[test]
