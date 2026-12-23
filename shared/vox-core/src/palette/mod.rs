@@ -2,6 +2,7 @@
 //! platform. The engine folds, matches, ranks and learns; this module says what Vox's entries are, how their ids are
 //! made, and what a row shows beside its title.
 //!
+//! - [`commands`]: the command table both apps read: titles, aliases, keys per platform, when each applies.
 //! - [`sources`]: conversations and people, one row per person, with why a row matched.
 //!
 //! **Ids** carry the account, so a Sign Out can drop the places of the account that left while the rest of what was
@@ -10,6 +11,7 @@
 //! account: `cmd:<name>` and `set:<name>`. An account key holds a colon where its server has a port, and a federated
 //! user id may too, so the parts are escaped (`%` as `%25`, `:` as `%3A`).
 
+pub mod commands;
 pub mod sources;
 
 pub use quickpick;

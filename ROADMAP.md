@@ -595,6 +595,18 @@ seconds, whether Preferences were open or not. Checked in the GNOME VM. Still op
    apart, the server's people), and `sidebar::matches`, `quick_switch`, `forward::targets` and the people picker's
    order on the engine, the bridge's API unchanged; checked by unit tests. What Go To learned is kept on Linux in
    `$XDG_DATA_HOME/vox-nubis/quickpick.json` (0600), through Sign Out.
+4. The command registry (`vox_core::palette::commands`, `quickpick::Registry`): the inventory's commands with their
+   keys per platform and "applies when"; unit tests hold the alias rules for both platforms and what applies in a
+   few contexts. Linux's accelerators and shortcuts dialog read the table; Ctrl+Shift+K is Search Messages.
+
+**Decided while building** (the doc did not settle them; the maintainer may change them):
+- **Aliases that would collide were changed:** "mute" and "unmute" on Notifications: Off and All Messages would equal
+  the call's Mute and Unmute, so they are "mute conversation" and "unmute conversation" (typing "mute" still finds
+  Off, as an alias's start, outside a call). Start Call's "ring" would equal Sounds' keyword, so its aliases are
+  "phone, dial"; Start Video Call has no "video" or "camera" alias (its title has "video"; Camera is a setting).
+- **Alternatives share aliases:** commands of which only one applies at a time (Mute and Unmute, Start Call and Join
+  Call, the statuses) are a group in the registry and may share aliases.
+- **The keyboard shortcuts dialog drops the "…"** of a command's title (New Conversation, not New Conversation…).
 
 **Open:**
 - Keyboard areas, not checked: a read-only conversation (typing and Escape there do nothing, by the code), a dead key

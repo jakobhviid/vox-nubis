@@ -405,8 +405,8 @@ What a drag carries (ROADMAP.md, "Drag and drop", lists each case and whether it
 
 GNOME's conventions where there are some, Talk's own keys in a call, and what chat apps share for moving between
 conversations; all listed in libadwaita's shortcuts dialog (Ctrl+?, or Keyboard Shortcuts in the account's menu,
-`shortcuts.rs`). General: Ctrl+N New Conversation, Ctrl+, Preferences, Ctrl+? the list, Ctrl+W close the window,
-Ctrl+Q quit. Conversations: Ctrl+K search them, Ctrl+Shift+F search all messages, Alt+Up and Alt+Down the previous
+`shortcuts.rs`). Go To's commands take their names and keys there from its table (`vox_core::palette::commands`). General: Ctrl+N New Conversation, Ctrl+, Preferences, Ctrl+? the list, Ctrl+W close the window,
+Ctrl+Q quit, Ctrl+K Go To. Conversations: Ctrl+Shift+K searches all messages (Ctrl+Shift+F too, unlisted), Alt+Up and Alt+Down the previous
 and next conversation in the list as shown, with Shift only those unread. In a conversation: Ctrl+F find, Enter
 sends, Shift+Enter a new line, Up in an empty composer edits one's last message, Escape cancels pasted files, a reply or an edit,
 Ctrl+O attaches a file, Ctrl+. inserts an emoji (GTK's own), F9 shows or hides the conversation's details (GNOME's

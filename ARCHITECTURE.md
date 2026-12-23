@@ -118,6 +118,14 @@ of its own, so Verso can take it up unchanged; the app translates its titles bef
   session (`Members`, from the participants the conversation's view fetches anyway) without a one-to-one as a person
   row of their own; rows with the same name show the user id. A group's members are its extra terms, matched only for
   two words or more. The server's people are appended later, users only, without those shown.
+- **The commands** (`vox_core::palette::commands`): one table both apps read, each command's id, English title
+  (the Mac's where it differs), aliases as one translated text of comma-separated words, Linux's accelerator and the
+  Mac's key, whether it asks first, and "applies when" as a function of `Context` (signed in, the open
+  conversation's state and permissions, the call, the status), so what applies is decided in the core for both.
+  `quickpick::Registry` holds them and checks the alias rules (three at most, three letters or more, none equal to
+  another entry's title or alias, except between alternatives such as Mute and Unmute, which never show together);
+  a test runs the check for both platforms. Linux's accelerators and its shortcuts dialog take their keys and names
+  from the table (`shortcuts::accelerators`), so the dialog, Go To's rows and the keys cannot disagree.
 - **Every picker on it:** the Mac sidebar's filter and Go to Conversation (`sidebar::matches`, `quick_switch`, so the
   bridge's API is unchanged), Forward (`forward::targets`, with what Go To learned) and the people picker (the
   autocompleter's answer ranked by name, the server's order kept within a tier, a typed phone number last).

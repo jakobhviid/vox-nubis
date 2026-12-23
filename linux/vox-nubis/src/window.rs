@@ -658,13 +658,16 @@ impl Window {
             }
         ));
         app.add_action(&find);
-        let search_all = gio::SimpleAction::new("search-all", None);
-        search_all.connect_activate(glib::clone!(
-            #[weak(rename_to = this)]
-            self,
-            move |_, _| crate::search::show(&this, "")
-        ));
-        app.add_action(&search_all);
+        // Search Messages (Ctrl+Shift+K), and Ctrl+Shift+F quietly for the same.
+        for name in ["search-messages", "search-all"] {
+            let search_all = gio::SimpleAction::new(name, None);
+            search_all.connect_activate(glib::clone!(
+                #[weak(rename_to = this)]
+                self,
+                move |_, _| crate::search::show(&this, "")
+            ));
+            app.add_action(&search_all);
+        }
         let shortcuts = gio::SimpleAction::new("shortcuts", None);
         shortcuts.connect_activate(glib::clone!(
             #[weak(rename_to = this)]
@@ -712,7 +715,7 @@ impl Window {
             }
         ));
         app.add_action(&status_message);
-        let search = gio::SimpleAction::new("search-conversations", None);
+        let search = gio::SimpleAction::new("go-to", None);
         search.connect_activate(glib::clone!(
             #[weak(rename_to = this)]
             self,

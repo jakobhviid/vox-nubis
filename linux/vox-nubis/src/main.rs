@@ -74,12 +74,9 @@ fn main() -> glib::ExitCode {
         app_icon::start(&vox_linux::store::Store::new());
         app.set_accels_for_action("window.close", &["<Control>w"]);
         app.set_accels_for_action("app.quit", &["<Control>q"]);
-        app.set_accels_for_action("app.preferences", &["<Control>comma"]);
-        app.set_accels_for_action("app.search-conversations", &["<Control>k"]);
-        app.set_accels_for_action("app.find", &["<Control>f"]);
-        app.set_accels_for_action("app.search-all", &["<Control><Shift>f"]);
-        for (action, keys) in shortcuts::ACCELERATORS {
-            app.set_accels_for_action(action, keys);
+        // Go To's commands' keys come from its table (`vox_core::palette::commands`), the rest from `shortcuts`.
+        for (action, keys) in shortcuts::accelerators() {
+            app.set_accels_for_action(action, &keys);
         }
         let quit = gio::SimpleAction::new("quit", None);
         quit.connect_activate(glib::clone!(
