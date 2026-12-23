@@ -634,13 +634,14 @@ impl Window {
             }
         ));
         app.add_action(&find);
-        // Search Messages (Ctrl+Shift+K), and Ctrl+Shift+F quietly for the same.
+        // Search Messages (Ctrl+Shift+K), and Ctrl+Shift+F quietly for the same: Go To's message mode, with the text
+        // selected in the timeline.
         for name in ["search-messages", "search-all"] {
             let search_all = gio::SimpleAction::new(name, None);
             search_all.connect_activate(glib::clone!(
                 #[weak(rename_to = this)]
                 self,
-                move |_, _| crate::search::show(&this, "")
+                move |_, _| this.palette.open_messages(&this, crate::palette::selected_text(&this))
             ));
             app.add_action(&search_all);
         }

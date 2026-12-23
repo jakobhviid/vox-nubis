@@ -632,6 +632,30 @@ seconds, whether Preferences were open or not. Checked in the GNOME VM. Still op
    "Appearance"), not the group: the page is where the window opens. Checked on the GNOME VM: "mic" showing
    Microphone with Calls under it (Orca: "Microphone, Setting, Calls"), and Enter opening Preferences on Calls with
    the Microphone row focused and lit (Orca: "Microphone combo box System Default.").
+8. Message mode on Linux (`vox_core::palette::messages`, `Mode::Messages` in `palette.rs`; `search.rs`'s dialog is
+   gone): Ctrl+Shift+K (the timeline's selected text as the term), Ctrl+Shift+F unlisted, and the main list's last row
+   carrying the text over; the "Messages" chip; the open timeline's messages at once, the server's below after 250 ms,
+   pages of 25 as the selection nears the end, each message once; Enter going to the message with the composer
+   focused; the notes for too little typed, none found and not connected; Backspace in the empty field back to the
+   main list. Unit tests: words found at word starts and anywhere (`Pattern::find`), newest first, the excerpt cut
+   around the first word with the words marked, threads said, system and deleted messages left out, the server's
+   author and excerpt, each message once, two letters. Checked on the GNOME VM against the lab's Nextcloud (36
+   messages posted by the conversations' members: "budget" in six, "kvartal" thirty times), a screenshot after each
+   step: Ctrl+Shift+K empty ("Type two letters to search", not selectable); "budget" with Design review's two loaded
+   messages first, "Searching the server…", then the server's below, the word bold in "Budgettet"; "kvartal" with 25
+   rows, Page Down near the end bringing the next page (punkt 6 to 2) below, no message twice; Enter on a server
+   result opening Økonomi og budget with the composer focused, and on a loaded one lighting it in Design review;
+   "zzqx" saying "No messages found"; a word selected in a bubble and Ctrl+Shift+K searching it; Backspace twice
+   back to the main list; "budget" in the main list, then its last row, in message mode with the text; Ctrl+Shift+K
+   from the main list to message mode with the text, Ctrl+K back, Ctrl+K again closing; the network turned off in
+   the VM (the Offline banner) showing the loaded messages and "Not connected: only messages already loaded are
+   searched", and the server answering again once it was back. Orca said "Search messages" on the switch, each
+   result as one line ("Design review, Søren Ærø Kjær · 17:00, Budgettet for Q3 er godkendt."), "24 more results"
+   and "4 more results" as pages came, "Type two letters to search" and "No messages found". Found and fixed in the
+   VM: messages outside threads said "In a thread" (the server sets a thread id on every message; `Message::thread`
+   decides now); the note row was selected (rows with only words cannot be now); Ctrl+K and Ctrl+Shift+K did nothing
+   while the dialog showed (it handles them itself now). Not heard yet: the not-connected note said after the
+   first result (added after the check).
 
 **Decided while building** (the doc did not settle them; the maintainer may change them):
 - **Aliases that would collide were changed:** "mute" and "unmute" on Notifications: Off and All Messages would equal
@@ -654,6 +678,13 @@ seconds, whether Preferences were open or not. Checked in the GNOME VM. Still op
   open conversation (the list may be empty, and the page says so).
 - **The window is built once and kept;** what it searches is gathered as it opens, so a list changing behind it shows
   at the next opening and no row moves under the selection meanwhile.
+- **Message mode's local messages are the open conversation's,** the only timeline the app holds in memory; the
+  newest messages cached on disk per conversation (`AccountFiles::cached_messages`, shown while a conversation
+  loads) are not searched. They match at a word's start, as names do; the server matches anywhere in a word, so
+  its results can hold "udget" in "budget". Two letters before anything is searched, local ones too.
+- **Message mode's keys while it shows:** Ctrl+K goes back to the main list with the text, Ctrl+Shift+K closes; in the
+  main list Ctrl+Shift+K goes to message mode with the text typed. "Searching the server…" is the footer in both
+  modes, not "Searching…". A message row's second line is "author · when", and "In a thread" for a thread's message.
 
 **Open:**
 - Keyboard areas, not checked: a read-only conversation (typing and Escape there do nothing, by the code), a dead key

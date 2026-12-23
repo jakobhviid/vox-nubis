@@ -9,6 +9,9 @@
 //!   (a new message reordering conversations) applies at the next opening.
 //! - **The server's people** are asked once typing rests for 250 ms, from two letters, and added below the local
 //!   rows, above "Search messages for", so nothing above them moves; an answer to an older text is dropped.
+//! - **Message mode** (Ctrl+Shift+K, or the list's last row, "Search messages for") is the same window with a
+//!   "Messages" chip before the entry: the messages the open timeline holds at once, then the server's below once
+//!   typing rests, a page at a time as the selection nears the end. Backspace in the empty entry goes back.
 //! - **Orca** hears the selected row as one line (its title, kind, why, unread count and key) while the focus stays in
 //!   the entry: the row is the entry's active descendant, and is announced.
 //!
@@ -28,12 +31,14 @@ use std::time::{Duration, SystemTime};
 use vox_core::conversations::ConversationList;
 use vox_core::i18n::{fill, tr, tr_n};
 use vox_core::palette::commands::{self, Context, ConversationContext, Platform};
+use vox_core::palette::messages::{self, Found};
 use vox_core::palette::quickpick::{byte_ranges, Candidate, FileStore, Hit, Kind, Query, Ranker, Results, Store};
 use vox_core::palette::sources::{self, Members};
 use vox_core::palette::Target;
 use vox_core::settings_rows::{self, SettingId};
 use vox_core::talk_api::conversations::Conversation;
 use vox_core::talk_api::participants::{Participant, ParticipantSource};
+use vox_core::talk_api::search::MessageSearch;
 
 /// How long after a change what was learned is written: picks come in bursts, a file write per pick is not needed.
 const SAVE_AFTER: Duration = Duration::from_secs(3);
@@ -47,6 +52,8 @@ const SERVER_PEOPLE: u32 = 10;
 const PAGE: i64 = 8;
 /// How long after opening the first row is said: a screen reader announces the window and the entry first.
 const OPENING_PAUSE: Duration = Duration::from_millis(300);
+/// In message mode, the server's next page is asked for when the selection is this near the last row.
+const NEAR_THE_END: u32 = 4;
 
 pub struct Palette {
     learned: RefCell<FileStore>,
@@ -136,16 +143,39 @@ impl Palette {
 
     /// Ctrl+K: opens Go To, or closes it when it shows.
     pub fn toggle(self: &Rc<Self>, window: &Rc<Window>) {
-        let ui = self.ui.borrow().clone();
-        if let Some(ui) = ui.filter(|ui| ui.dialog.parent().is_some()) {
+        if let Some(ui) = self.showing() {
             ui.dialog.close();
             return;
         }
         self.open(window, "");
     }
 
+    /// Go To's window, while it shows.
+    fn showing(&self) -> Option<Rc<Ui>> {
+        self.ui.borrow().clone().filter(|ui| ui.dialog.parent().is_some())
+    }
+
     /// Opens Go To with `text` typed (the letter typed in the list, or nothing).
     pub fn open(self: &Rc<Self>, window: &Rc<Window>, text: &str) {
+        self.show(window, text, Mode::Main);
+    }
+
+    /// Ctrl+Shift+K (and Ctrl+Shift+F): message mode, with `term` (the text selected in the timeline) or nothing.
+    /// Showing already, it goes to message mode with the text typed, or closes from message mode, as Ctrl+K does.
+    pub fn open_messages(self: &Rc<Self>, window: &Rc<Window>, term: Option<String>) {
+        if let Some(ui) = self.showing() {
+            match ui.mode.get() {
+                Mode::Messages => {
+                    ui.dialog.close();
+                }
+                Mode::Main => ui.to_messages(term.unwrap_or_else(|| ui.entry.text().trim().to_string())),
+            }
+            return;
+        }
+        self.show(window, term.as_deref().unwrap_or(""), Mode::Messages);
+    }
+
+    fn show(self: &Rc<Self>, window: &Rc<Window>, text: &str, mode: Mode) {
         if window.session().is_none() {
             return;
         }
@@ -160,6 +190,8 @@ impl Palette {
             ui.dialog.present(Some(&window.window));
         }
         ui.last_text.borrow_mut().take();
+        ui.loaded.borrow_mut().take();
+        ui.set_mode(mode);
         // The first row is said once Orca has followed the focus into the entry: said at once, the focus change
         // would cut it off.
         ui.opening.set(true);
@@ -178,7 +210,12 @@ impl Palette {
                     ui.entry.grab_focus();
                     ui.entry.set_position(-1);
                 }
-                ui.selection_moved();
+                // Nothing to choose yet (message mode's "Type two letters"): its note is said.
+                if ui.selection.selected() == gtk::INVALID_LIST_POSITION {
+                    ui.select_first();
+                } else {
+                    ui.selection_moved();
+                }
             }
         });
     }
@@ -247,12 +284,42 @@ enum Row {
     Searching,
     /// "Search messages for “budget”", the last row whenever text is typed.
     SearchMessages(String),
+    /// A message found, in message mode.
+    Message(Found),
+    /// What message mode says instead of results: type more, none found, not connected.
+    Note(String),
 }
 
 impl Row {
     fn selectable(&self) -> bool {
-        !matches!(self, Row::Searching)
+        !matches!(self, Row::Searching | Row::Note(_))
     }
+
+    /// Whether it is a result, not a row at the end (the server being asked, a note, "Search messages for").
+    fn is_result(&self) -> bool {
+        matches!(self, Row::Hit { .. } | Row::Message(_))
+    }
+}
+
+/// What the list finds: places, people, commands and settings, or messages.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Mode {
+    Main,
+    Messages,
+}
+
+/// The messages held in memory, by conversation token.
+type Loaded = Vec<(String, Vec<vox_core::talk_api::chat::Message>)>;
+
+/// The server's pages of messages for the text typed.
+#[derive(Default)]
+struct Paging {
+    cursor: Option<String>,
+    has_more: bool,
+    /// A page is being asked for.
+    asking: bool,
+    /// The messages shown, local and the server's: each once.
+    shown: HashSet<(String, i64)>,
 }
 
 /// A row in the list's model, with the widget it is drawn in while it is bound (the entry's active descendant).
@@ -285,6 +352,12 @@ struct Ui {
     opening: Cell<bool>,
     /// Not opened yet since it was built.
     first_opening: Cell<bool>,
+    mode: Cell<Mode>,
+    /// "Messages", before the entry in message mode.
+    chip: gtk::Label,
+    /// The messages the open timeline held when message mode began.
+    loaded: RefCell<Option<Loaded>>,
+    paging: RefCell<Paging>,
 }
 
 /// The row widget's parts, kept on it for binding.
@@ -297,6 +370,8 @@ struct RowParts {
     archived: gtk::Image,
     kind: gtk::Label,
     shortcut: gtk::Label,
+    /// A message's excerpt, its words in bold, two lines at most.
+    excerpt: gtk::Label,
 }
 
 impl Ui {
@@ -307,9 +382,14 @@ impl Ui {
         let placeholder = tr("Go to a conversation, person, command or setting");
         let entry = gtk::SearchEntry::builder().placeholder_text(placeholder).search_delay(0).hexpand(true).build();
         entry.update_property(&[gtk::accessible::Property::Label(placeholder)]);
-        let header = adw::HeaderBar::builder().show_start_title_buttons(false).show_end_title_buttons(false).title_widget(&entry).css_classes(["flat"]).build();
+        // Translators: the chip before Go To's search field in message mode (Ctrl+Shift+K): it searches messages.
+        let chip = gtk::Label::builder().label(tr("Messages")).css_classes(["go-to-chip"]).valign(gtk::Align::Center).visible(false).build();
+        let field = gtk::Box::builder().spacing(6).hexpand(true).build();
+        field.append(&chip);
+        field.append(&entry);
+        let header = adw::HeaderBar::builder().show_start_title_buttons(false).show_end_title_buttons(false).title_widget(&field).css_classes(["flat"]).build();
         let model = gio::ListStore::new::<glib::BoxedAnyObject>();
-        let selection = gtk::SingleSelection::builder().model(&model).autoselect(true).can_unselect(false).build();
+        let selection = gtk::SingleSelection::builder().model(&model).autoselect(false).can_unselect(true).build();
         let factory = gtk::SignalListItemFactory::new();
         let list = gtk::ListView::builder().model(&selection).factory(&factory).single_click_activate(true).css_classes(["navigation-sidebar", "go-to"]).build();
         // Translators: what a screen reader says for Go To's list of results.
@@ -334,6 +414,10 @@ impl Ui {
             server_wait: RefCell::new(None),
             opening: Cell::new(false),
             first_opening: Cell::new(true),
+            mode: Cell::new(Mode::Main),
+            chip,
+            loaded: RefCell::new(None),
+            paging: RefCell::new(Paging::default()),
         });
         ui.connect(&factory);
         ui
@@ -383,7 +467,10 @@ impl Ui {
         self.selection.connect_selected_notify(glib::clone!(
             #[weak(rename_to = this)]
             self,
-            move |_| this.selection_moved()
+            move |_| {
+                this.selection_moved();
+                this.more_when_near_the_end();
+            }
         ));
         // The arrows move the selection while the focus stays in the entry.
         let keys = gtk::EventControllerKey::new();
@@ -410,7 +497,13 @@ impl Ui {
 
     fn key(self: &Rc<Self>, key: gdk::Key, modifiers: gdk::ModifierType) -> glib::Propagation {
         if modifiers.intersects(gdk::ModifierType::CONTROL_MASK | gdk::ModifierType::ALT_MASK) {
-            return glib::Propagation::Proceed;
+            return self.own_key(key, modifiers);
+        }
+        // Backspace in the empty entry leaves message mode for the main list.
+        if key == gdk::Key::BackSpace && self.mode.get() == Mode::Messages && self.entry.text().is_empty() {
+            self.set_mode(Mode::Main);
+            self.refresh();
+            return glib::Propagation::Stop;
         }
         let by = match key {
             gdk::Key::Down | gdk::Key::KP_Down => 1,
@@ -420,6 +513,33 @@ impl Ui {
             _ => return glib::Propagation::Proceed,
         };
         self.move_selection(by);
+        glib::Propagation::Stop
+    }
+
+    /// Go To's own keys while it shows, which the window's shortcuts do not reach from the dialog: Ctrl+K closes the
+    /// main list and goes back to it from message mode; Ctrl+Shift+K (or Ctrl+Shift+F) goes to message mode with the
+    /// text typed, and closes message mode.
+    fn own_key(self: &Rc<Self>, key: gdk::Key, modifiers: gdk::ModifierType) -> glib::Propagation {
+        let Some(app) = self.window.upgrade().and_then(|window| window.window.application()) else { return glib::Propagation::Proceed };
+        let pressed = (key.to_lower(), modifiers & gtk::accelerator_get_default_mod_mask());
+        let is = |action: &str| {
+            app.accels_for_action(action).iter().filter_map(gtk::accelerator_parse).any(|(accel_key, accel_modifiers)| (accel_key.to_lower(), accel_modifiers) == pressed)
+        };
+        let text = self.entry.text().trim().to_string();
+        match self.mode.get() {
+            Mode::Main if is("app.go-to") => {
+                self.dialog.close();
+            }
+            Mode::Main if is("app.search-messages") || is("app.search-all") => self.to_messages(text),
+            Mode::Messages if is("app.search-messages") || is("app.search-all") => {
+                self.dialog.close();
+            }
+            Mode::Messages if is("app.go-to") => {
+                self.set_mode(Mode::Main);
+                self.refresh();
+            }
+            _ => return glib::Propagation::Proceed,
+        };
         glib::Propagation::Stop
     }
 
@@ -442,6 +562,24 @@ impl Ui {
         self.select(target as u32);
     }
 
+    /// Selects the first row that can be chosen; with none, nothing is selected and the list's note is said.
+    fn select_first(&self) {
+        match (0..self.model.n_items()).find(|position| self.row(*position).is_some_and(|row| row.selectable())) {
+            Some(position) => self.select(position),
+            None => {
+                self.selection.set_selected(gtk::INVALID_LIST_POSITION);
+                let note = (0..self.model.n_items()).find_map(|position| match self.row(position) {
+                    Some(Row::Note(note)) => Some(note),
+                    _ => None,
+                });
+                if let (Some(note), false) = (note, self.opening.get()) {
+                    self.entry.announce(&note, gtk::AccessibleAnnouncementPriority::Medium);
+                }
+            }
+        }
+        self.selection_moved();
+    }
+
     fn select(&self, position: u32) {
         self.selection.set_selected(position);
         self.list.scroll_to(position, gtk::ListScrollFlags::NONE, None);
@@ -461,6 +599,10 @@ impl Ui {
         self.generation.set(self.generation.get() + 1);
         if let Some(wait) = self.server_wait.borrow_mut().take() {
             wait.remove();
+        }
+        if self.mode.get() == Mode::Messages {
+            self.refresh_messages(&text);
+            return;
         }
         let Some(palette) = self.palette.upgrade() else { return };
         let query = Query::parse(&text);
@@ -489,10 +631,7 @@ impl Ui {
         };
         let objects: Vec<glib::BoxedAnyObject> = rows.into_iter().map(object).collect();
         self.model.splice(0, self.model.n_items(), &objects);
-        if self.model.n_items() > 0 {
-            self.select(0);
-        }
-        self.selection_moved();
+        self.select_first();
         if !query.commands_only && query.pattern.key().chars().filter(|character| !character.is_whitespace()).count() >= 2 {
             self.wait_for_server(text);
         }
@@ -553,10 +692,191 @@ impl Ui {
         ));
     }
 
+    /// Shows the mode: the chip, the placeholder and what a screen reader calls the entry.
+    fn set_mode(&self, mode: Mode) {
+        self.mode.set(mode);
+        self.last_text.borrow_mut().take();
+        self.chip.set_visible(mode == Mode::Messages);
+        let placeholder = match mode {
+            // Translators: the placeholder of Go To's search field; ">" shows the commands alone.
+            Mode::Main => tr("Go to a conversation, person, command or setting"),
+            // Translators: the placeholder of Go To's search field in message mode (Ctrl+Shift+K).
+            Mode::Messages => tr("Search messages"),
+        };
+        self.entry.set_placeholder_text(Some(placeholder));
+        self.entry.update_property(&[gtk::accessible::Property::Label(placeholder)]);
+    }
+
+    /// From the main list to message mode, with `term` typed ("Search messages for", Ctrl+Shift+K).
+    fn to_messages(self: &Rc<Self>, term: String) {
+        self.set_mode(Mode::Messages);
+        self.entry.announce(tr("Search messages"), gtk::AccessibleAnnouncementPriority::Medium);
+        // The same text would not change the entry, and so not search: it searches here.
+        if self.entry.text() == term {
+            self.refresh();
+        } else {
+            self.entry.set_text(&term);
+        }
+        self.entry.set_position(-1);
+    }
+
+    /// Message mode's rows for the text: the loaded messages that hold it at once, and the server asked once typing
+    /// rests; or what to do first, or that only the loaded ones are searched while not connected.
+    fn refresh_messages(self: &Rc<Self>, text: &str) {
+        *self.paging.borrow_mut() = Paging::default();
+        let Some(window) = self.window.upgrade() else { return };
+        let mut rows: Vec<Row> = Vec::new();
+        let enough = messages::enough(text);
+        if enough {
+            if self.loaded.borrow().is_none() {
+                *self.loaded.borrow_mut() = Some(loaded_messages(&window));
+            }
+            let loaded = self.loaded.borrow();
+            let mut paging = self.paging.borrow_mut();
+            for (token, held) in loaded.iter().flatten() {
+                for found in messages::local(text, token, held.iter(), None) {
+                    paging.shown.insert(found.key());
+                    rows.push(Row::Message(found));
+                }
+            }
+        }
+        let connected = window.driver.banner().is_none();
+        if !enough {
+            // Translators: Go To's message mode before two letters are typed.
+            rows.push(Row::Note(tr("Type two letters to search").to_string()));
+        } else if !connected {
+            // Translators: Go To's message mode while the server cannot be reached: the messages the app has loaded
+            // are searched, the server's are not.
+            rows.push(Row::Note(tr("Not connected: only messages already loaded are searched").to_string()));
+        }
+        let objects: Vec<glib::BoxedAnyObject> = rows.into_iter().map(object).collect();
+        self.model.splice(0, self.model.n_items(), &objects);
+        self.select_first();
+        // Said after the first result: that the server's are missing matters as much.
+        if enough && !connected && !self.opening.get() && self.has_results() {
+            if let Some(Row::Note(note)) = self.row(self.model.n_items() - 1) {
+                self.entry.announce(&note, gtk::AccessibleAnnouncementPriority::Low);
+            }
+        }
+        if enough && connected {
+            let generation = self.generation.get();
+            let text = text.to_string();
+            let weak = Rc::downgrade(self);
+            let wait = glib::timeout_add_local_once(SERVER_PAUSE, move || {
+                let Some(this) = weak.upgrade() else { return };
+                this.server_wait.borrow_mut().take();
+                if this.generation.get() == generation {
+                    this.ask_messages(text, generation);
+                }
+            });
+            *self.server_wait.borrow_mut() = Some(wait);
+        }
+    }
+
+    /// Asks the server for a page of messages, the next one when there was one; its new ones are added below.
+    fn ask_messages(self: &Rc<Self>, text: String, generation: u64) {
+        let Some(window) = self.window.upgrade() else { return };
+        let Some(session) = window.session() else { return };
+        let cursor = {
+            let mut paging = self.paging.borrow_mut();
+            if paging.asking {
+                return;
+            }
+            paging.asking = true;
+            paging.cursor.clone()
+        };
+        self.insert_before_tail(vec![Row::Searching]);
+        let client = session.client.clone();
+        let term = text.trim().to_string();
+        tasks::run(
+            async move {
+                let mut query = MessageSearch::new(&term);
+                query.limit = messages::PAGE;
+                query.cursor = cursor;
+                client.search_messages(&query).await
+            },
+            glib::clone!(
+                #[weak(rename_to = this)]
+                self,
+                move |result| {
+                    if this.generation.get() != generation {
+                        return;
+                    }
+                    this.remove_searching();
+                    let page = match result {
+                        Ok(page) => page,
+                        Err(error) => {
+                            this.paging.borrow_mut().asking = false;
+                            eprintln!("vox-nubis: searching messages failed: {error}");
+                            if !this.has_results() {
+                                // Translators: Go To's message mode when the server did not answer the search.
+                                this.insert_before_tail(vec![Row::Note(tr("The server could not search messages").to_string())]);
+                            }
+                            return;
+                        }
+                    };
+                    let found: Vec<Found> = {
+                        let opened = this.opened.borrow();
+                        let name = |token: &str| opened.as_ref().and_then(|opened| opened.conversations.get(token)).map(|conversation| conversation.display_name.clone());
+                        page.hits.into_iter().map(|hit| {
+                            let conversation = name(&hit.token);
+                            messages::from_server(&text, hit, conversation.as_deref())
+                        }).collect()
+                    };
+                    let added = {
+                        let mut paging = this.paging.borrow_mut();
+                        paging.asking = false;
+                        paging.cursor = page.cursor;
+                        paging.has_more = page.has_more;
+                        messages::new_ones(found, &mut paging.shown)
+                    };
+                    let count = added.len();
+                    if count > 0 {
+                        this.insert_before_tail(added.into_iter().map(Row::Message).collect());
+                        // Translators: what a screen reader hears when messages found on the server are added to the
+                        // list of Go To's message mode.
+                        let said = fill(tr_n("{count} more result", "{count} more results", count as u64), &[("count", &count)]);
+                        this.entry.announce(&said, gtk::AccessibleAnnouncementPriority::Low);
+                    } else if !this.has_results() {
+                        // Translators: Go To's message mode when neither the loaded messages nor the server's hold
+                        // the words typed.
+                        let none = tr("No messages found");
+                        this.insert_before_tail(vec![Row::Note(none.to_string())]);
+                    }
+                    if this.selection.selected() == gtk::INVALID_LIST_POSITION {
+                        this.select_first();
+                    }
+                }
+            ),
+        );
+    }
+
+    /// Whether the list holds a result.
+    fn has_results(&self) -> bool {
+        self.model.n_items() > self.tail()
+    }
+
+    /// In message mode, the server's next page once the selection nears the last row.
+    fn more_when_near_the_end(self: &Rc<Self>) {
+        if self.mode.get() != Mode::Messages {
+            return;
+        }
+        let selected = self.selection.selected();
+        let results = self.model.n_items() - self.tail();
+        let wanted = {
+            let paging = self.paging.borrow();
+            paging.has_more && !paging.asking
+        };
+        if wanted && selected != gtk::INVALID_LIST_POSITION && selected + NEAR_THE_END >= results {
+            let text = self.entry.text().to_string();
+            self.ask_messages(text, self.generation.get());
+        }
+    }
+
     /// How many rows follow the ranked ones: "Searching the server…" and "Search messages for".
     fn tail(&self) -> u32 {
         let count = self.model.n_items();
-        (0..count).rev().take_while(|position| !matches!(self.row(*position), Some(Row::Hit { .. }))).count() as u32
+        (0..count).rev().take_while(|position| !self.row(*position).is_some_and(|row| row.is_result())).count() as u32
     }
 
     /// Inserts rows above the tail; the selected row stays selected, wherever it moves.
@@ -614,6 +934,7 @@ impl Ui {
         parts.shortcut.set_visible(false);
         parts.avatar.set_visible(false);
         parts.icon.set_visible(true);
+        parts.excerpt.set_visible(false);
         parts.title.remove_css_class("dim-label");
         parts.kind.set_label("");
         match &item.row {
@@ -666,6 +987,28 @@ impl Ui {
                     parts.shortcut.set_visible(true);
                 }
             }
+            Row::Message(found) => {
+                let opened = self.opened.borrow();
+                let conversation = opened.as_ref().and_then(|opened| opened.conversations.get(&found.token));
+                let name = conversation.map(|conversation| conversation.display_name.clone()).unwrap_or_default();
+                parts.title.set_markup(&glib::markup_escape_text(&name));
+                parts.detail.set_label(&message_line(found));
+                parts.detail.set_visible(true);
+                parts.excerpt.set_markup(&marked_bytes(&found.excerpt, &found.marks));
+                parts.excerpt.set_visible(true);
+                parts.icon.set_visible(false);
+                parts.avatar.set_visible(true);
+                parts.avatar.set_text(Some(&name));
+                parts.avatar.set_custom_image(None::<&gdk::Paintable>);
+                if let (Some(conversation), Some(window)) = (conversation, self.window.upgrade()) {
+                    window.load_conversation_avatar(conversation, &parts.avatar);
+                }
+            }
+            Row::Note(note) => {
+                parts.title.set_markup(&glib::markup_escape_text(note));
+                parts.title.add_css_class("dim-label");
+                parts.icon.set_icon_name(Some("system-search-symbolic"));
+            }
         }
     }
 
@@ -694,6 +1037,12 @@ impl Ui {
             }
             Row::Searching => searching(),
             Row::SearchMessages(term) => search_messages_title(term),
+            Row::Message(found) => {
+                let opened = self.opened.borrow();
+                let name = opened.as_ref().and_then(|opened| opened.conversations.get(&found.token)).map(|conversation| conversation.display_name.clone()).unwrap_or_default();
+                [name, message_line(found), found.excerpt.clone()].into_iter().filter(|part| !part.is_empty()).collect::<Vec<_>>().join(", ")
+            }
+            Row::Note(note) => note.clone(),
         }
     }
 
@@ -704,10 +1053,12 @@ impl Ui {
         let (Some(palette), Some(window)) = (self.palette.upgrade(), self.window.upgrade()) else { return };
         let key = Query::parse(&self.entry.text()).key();
         match row {
-            Row::Searching => {}
-            Row::SearchMessages(term) => {
+            Row::Searching | Row::Note(_) => {}
+            // Message mode in the same window, the text carried over.
+            Row::SearchMessages(term) => self.to_messages(term),
+            Row::Message(found) => {
                 self.dialog.close();
-                crate::search::show(&window, &term);
+                open_at(&window, &found);
             }
             Row::Hit { hit, .. } => {
                 let id = hit.entry.id.clone();
@@ -770,6 +1121,60 @@ fn search_messages_title(term: &str) -> String {
     fill(tr("Search messages for “{term}”"), &[("term", &term)])
 }
 
+/// A message's second line: who wrote it, when, and that it is in a thread.
+fn message_line(found: &Found) -> String {
+    let mut parts = vec![found.author.clone(), crate::util::short_time(found.timestamp)];
+    if found.thread_id.is_some() {
+        // Translators: on a message found by Go To's message mode, after its author and time: it is a thread's.
+        parts.push(tr("In a thread").to_string());
+    }
+    parts.retain(|part| !part.is_empty());
+    parts.join(" · ")
+}
+
+/// The messages the open timeline holds, by its conversation: what message mode finds at once.
+fn loaded_messages(window: &Rc<Window>) -> Loaded {
+    window.open_view().map(|view| (view.token.clone(), view.held_messages())).into_iter().collect()
+}
+
+/// Opens the message's conversation and goes to the message, loading it when it is older than those loaded
+/// (`ConversationView::reveal_message`); a server that cannot load around it opens it in the browser. The composer
+/// takes the focus, so the next keys write the answer.
+fn open_at(window: &Rc<Window>, found: &Found) {
+    window.open_conversation(&found.token);
+    let (window, token, id, link) = (window.clone(), found.token.clone(), found.message_id, found.link.clone());
+    let tries = Cell::new(0);
+    glib::timeout_add_local(Duration::from_millis(100), move || {
+        if let Some(view) = window.open_view().filter(|view| view.token == token) {
+            if !view.reveal_message(id, link.clone()) {
+                if let Some(link) = &link {
+                    // Translators: a toast after choosing a message found that the window cannot load; Talk's web app
+                    // opens on it.
+                    window.toast(tr("That message is older than those loaded: it opens in the browser"));
+                    crate::util::open_uri(link);
+                }
+            }
+            window.go_to_area(Area::Composer);
+            return glib::ControlFlow::Break;
+        }
+        tries.set(tries.get() + 1);
+        if tries.get() >= 60 {
+            return glib::ControlFlow::Break;
+        }
+        glib::ControlFlow::Continue
+    });
+}
+
+/// The text selected in the focused label (a message's in the timeline), for Ctrl+Shift+K to search for.
+pub fn selected_text(window: &Window) -> Option<String> {
+    let label = gtk::prelude::GtkWindowExt::focus(&window.window)?.downcast::<gtk::Label>().ok()?;
+    let (start, end) = label.selection_bounds()?;
+    let (start, end) = (start.min(end) as usize, start.max(end) as usize);
+    let text: String = label.text().chars().skip(start).take(end - start).collect();
+    let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    (!text.is_empty()).then_some(text)
+}
+
 /// The row's kind, said and shown dimly beside it.
 fn kind_label(id: &str, kind: Kind) -> &'static str {
     match (Target::parse(id), kind) {
@@ -792,19 +1197,24 @@ fn key_in_words(accelerator: &str) -> Option<String> {
 
 /// The title as Pango markup, the matched letters in bold.
 fn marked(title: &str, highlights: &[std::ops::Range<usize>]) -> String {
-    let mut markup = String::with_capacity(title.len() + 16);
+    marked_bytes(title, &byte_ranges(title, highlights))
+}
+
+/// Text as Pango markup, the byte ranges given in bold (a message's excerpt).
+fn marked_bytes(text: &str, ranges: &[std::ops::Range<usize>]) -> String {
+    let mut markup = String::with_capacity(text.len() + 16);
     let mut at = 0;
-    for range in byte_ranges(title, highlights) {
-        if range.start < at {
+    for range in ranges {
+        if range.start < at || range.end > text.len() || !text.is_char_boundary(range.start) || !text.is_char_boundary(range.end) {
             continue;
         }
-        markup.push_str(&glib::markup_escape_text(&title[at..range.start]));
+        markup.push_str(&glib::markup_escape_text(&text[at..range.start]));
         markup.push_str("<b>");
-        markup.push_str(&glib::markup_escape_text(&title[range.clone()]));
+        markup.push_str(&glib::markup_escape_text(&text[range.clone()]));
         markup.push_str("</b>");
         at = range.end;
     }
-    markup.push_str(&glib::markup_escape_text(&title[at..]));
+    markup.push_str(&glib::markup_escape_text(&text[at..]));
     markup
 }
 
@@ -813,9 +1223,11 @@ fn row_widget() -> gtk::Widget {
     let icon = gtk::Image::builder().pixel_size(16).width_request(28).height_request(28).build();
     let title = gtk::Label::builder().xalign(0.0).ellipsize(gtk::pango::EllipsizeMode::End).use_markup(true).build();
     let detail = gtk::Label::builder().xalign(0.0).ellipsize(gtk::pango::EllipsizeMode::End).css_classes(["caption", "dim-label"]).build();
+    let excerpt = gtk::Label::builder().xalign(0.0).wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).lines(2).ellipsize(gtk::pango::EllipsizeMode::End).use_markup(true).visible(false).build();
     let text = gtk::Box::builder().orientation(gtk::Orientation::Vertical).valign(gtk::Align::Center).hexpand(true).build();
     text.append(&title);
     text.append(&detail);
+    text.append(&excerpt);
     let badge = gtk::Label::builder().css_classes(["unread-badge"]).valign(gtk::Align::Center).build();
     let archived = gtk::Image::builder().icon_name("folder-symbolic").pixel_size(12).css_classes(["dim-label"]).build();
     let kind = gtk::Label::builder().css_classes(["caption", "dim-label"]).valign(gtk::Align::Center).build();
@@ -826,7 +1238,7 @@ fn row_widget() -> gtk::Widget {
     }
     // SAFETY: "parts" is only ever set here, to a `RowParts`, and read back as one by `parts`.
     unsafe {
-        row.set_data("parts", RowParts { avatar, icon, title, detail, badge, archived, kind, shortcut });
+        row.set_data("parts", RowParts { avatar, icon, title, detail, badge, archived, kind, shortcut, excerpt });
     }
     row.upcast()
 }

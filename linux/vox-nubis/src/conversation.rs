@@ -453,6 +453,11 @@ impl ConversationView {
         self.composer.grab_focus();
     }
 
+    /// The messages the timeline holds now, threads' replies too: what Go To's message mode finds at once.
+    pub fn held_messages(&self) -> Vec<Message> {
+        message::held_messages(&self.state.borrow().items).cloned().collect()
+    }
+
     // The keyboard's areas (`crate::areas`).
 
     /// The view's areas that show, in F6's order: the timeline, the composer unless the conversation is read-only, and

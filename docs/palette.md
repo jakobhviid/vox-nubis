@@ -282,6 +282,8 @@ reached through Conversation Details.
   stays (section 6); ⌥⌘F focuses it, as the HIG's "jump to the search field" key does, and opens message mode where
   no sidebar shows (a conversation window, full screen, a narrow window).
 - `>` typed first narrows to commands. No other prefix.
+- **While it shows:** in the main list ⌘⇧K / Ctrl+Shift+K goes to message mode with the text typed; in message mode
+  ⌘K / Ctrl+K goes back to the main list with the text, and ⌘⇧K / Ctrl+Shift+K closes.
 
 ### Matching
 
@@ -373,7 +375,7 @@ Search, Enter, write: the person stays in one typing flow from the key to the me
   so.
 - **Enter** jumps to the message in its conversation ("Going to a message", SPEC.md), loading it if it is older than
   those loaded, and the composer has the focus, so the next keys write the answer.
-- **States:** "Type two letters to search" before; "Searching…" as a footer while out; "No messages found" when the
+- **States:** "Type two letters to search" before; "Searching the server…" as a footer while out; "No messages found" when the
   server answered none; offline, "Not connected: only messages already loaded are searched".
 - **Never mixed into the main list:** messages come late and would push the names down.
 

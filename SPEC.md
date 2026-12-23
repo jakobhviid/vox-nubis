@@ -133,8 +133,8 @@ DESIGN.md, "The GNOME interface", has the look; this is the behaviour.
   place, which waits under the thread. Away from the foot, the messages on screen keep their place as rows above
   them change (a deletion, a thread opened in place) and as the reply or edit bar comes and goes over the composer.
   Closing it ends its tasks; a file on its way is sent first.
-- **Going to a message** that is not loaded (a quote, a pin, a match of the find bar or of the search across
-  conversations, an "In thread" link) loads the messages around it, 30 on each side (where the server has
+- **Going to a message** that is not loaded (a quote, a pin, a match of the find bar or of Go To's message mode, an
+  "In thread" link) loads the messages around it, 30 on each side (where the server has
   `chat-get-context`; else a match opens in Talk's web app, and a quote or a pin says it is older), and scrolls it
   to the middle of the view (its top to the top, when it is taller than the view). Between those and the newest is a gap, filled 60 at a time from the side being read as it comes into view,
   the messages on screen keeping their place. A message deleted for good is said to be gone.
@@ -249,8 +249,18 @@ DESIGN.md, "The GNOME interface", has the look; this is the behaviour.
   - From two letters, once typing rests 250 ms, the server is asked for users (10 at most); those without a row
     already are added below the local rows, above the last row, and the selection stays on its row. An answer to a
     text replaced since is dropped.
-  - The last row, while something other than `>` is typed: "Search messages for “text”", which opens Search
-    Messages with it.
+  - The last row, while something other than `>` is typed: "Search messages for “text”", which goes to message mode
+    in the same window with the text.
+  - **Message mode** (Ctrl+Shift+K, with the text selected in the timeline if any; Ctrl+Shift+F too, unlisted; or
+    the last row): a "Messages" chip before the field, "Search messages" in it. From two letters, the messages the
+    open timeline holds that have every word typed at a word's start (folded as names are) show at once, newest
+    first; once typing rests 250 ms, the server's (Talk's unified search, any part of a word) are added below, pages
+    of 25, the next asked for when the selection is within 4 rows of the last; a message shown once is not shown
+    again. Each: the conversation's name and picture, the author, when, "In a thread" for a thread's, and two lines
+    around the words, which are bold. Enter goes to the message ("Going to a message") and the composer has the
+    focus. Before two letters: "Type two letters to search"; none: "No messages found"; not connected: "Not
+    connected: only messages already loaded are searched", and the server is not asked. Backspace in the empty field
+    goes back to the main list; Ctrl+K goes back to it with the text; Ctrl+Shift+K again closes.
   - Enter or a click: a conversation opens (its use counted, the text learned); a person opens a composer of their
     own, and the first message sent creates the one-to-one, opens it and is sent there (a failure says so); a
     command runs as its menu item or key does, and counts as used; a setting opens Preferences at its row, scrolled to

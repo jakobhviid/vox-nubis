@@ -441,3 +441,13 @@ menubutton.call-hang-up > button {
 .thread-link {
   color: var(--accent-color);
 }
+
+/* Go To's message mode: "Messages", a small accent pill before the search field. */
+.go-to-chip {
+  background-color: alpha(var(--accent-bg-color), 0.15);
+  color: var(--accent-color);
+  border-radius: 999px;
+  padding: 2px 10px;
+  font-weight: bold;
+  font-size: 0.9em;
+}

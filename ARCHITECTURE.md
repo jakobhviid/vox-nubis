@@ -145,6 +145,16 @@ of its own, so Verso can take it up unchanged; the app translates its titles bef
   selection while the focus stays in the entry. A picked command runs through the same app actions, conversation
   actions, `Details` and `CallWindow` methods as its menu item (`palette::run`; a test checks each Linux command has a
   case).
+- **Message mode** (`vox_core::palette::messages`, and `Mode::Messages` in the same dialog): the core matches the
+  messages the open view holds (`ConversationView::held_messages`, taken once per opening) with
+  `Pattern::find` (every word at a word's start, each place found, mapped back for the bold), cuts an excerpt of about
+  140 characters around the first, and makes the server's `SearchHit`s results too (the author from the hit's title,
+  the excerpt marked where the words are anywhere), each `(token, message id)` once. The server is asked after the
+  same 250 ms pause with the text's generation, 25 a page; the cursor is kept, and the next page is asked for when the
+  selection comes within 4 rows of the last. Rows that are only words ("Type two letters to search", "No messages
+  found", not connected) cannot be selected; with nothing to select the selection is empty and the words are
+  announced. The window's shortcuts do not reach the dialog's entry, so its key handler reads Ctrl+K's and
+  Ctrl+Shift+K's accelerators from the application and acts on them itself. The old dialog (`search.rs`) is gone.
 
 ### Signing in
 

@@ -379,8 +379,8 @@ Add People page, where a pick is added at once and said in a toast, and no sugge
   close button at the end ("Close (Escape)"). Enter goes to the next (older) match, Shift+Enter to the previous,
   Escape or the button closes it, and the composer has the focus again. The server finds the messages; a match is scrolled to
   and highlighted, loaded first when it is older ("Going to an older message").
-- **Search all conversations** (Ctrl+Shift+K, Ctrl+Shift+F, or Go To's last row: "Search messages for ..."): a dialog with the term in its header, the matches as rows (the conversation's
-  name; the author, when and the text around the match), choosing one opening the conversation at that message.
+- **Search all conversations** is Go To's message mode (Ctrl+Shift+K, Ctrl+Shift+F unlisted, or Go To's last row:
+  "Search messages for ..."), below.
 - **Go To** (Ctrl+K, the sidebar's Search, or a letter typed in the list; `palette.rs`; docs/palette.md): one
   window that goes anywhere, as a code editor's palette does. An `AdwDialog` 560 by 480 (a bottom sheet when narrow),
   built once and kept: a search field in a flat header ("Go to a conversation, person or command"), the results
@@ -396,7 +396,14 @@ Add People page, where a pick is added at once and said in a toast, and no sugge
     (Conversation, Person, Command, Setting) and the key dimly at the end.
   - **The server's people** are asked once typing rests 250 ms, from two letters; "Searching the server…" shows
     meanwhile, and they are added below the local rows, so nothing above moves. The last row is always "Search
-    messages for “budget”" (Ctrl+Shift+K).
+    messages for “budget”" (Ctrl+Shift+K), which goes to message mode with the text.
+  - **Message mode:** the same window, a "Messages" chip (an accent pill) before the field, "Search messages" in it,
+    and taller rows: the conversation's avatar and name, the author and when dimly (and "In a thread"), and two lines
+    of the message around the words, the words bold. The messages the open timeline holds show at once; the server's
+    follow below, "Searching the server…" meanwhile, a page more as the selection nears the end. Enter goes to the
+    message, lit, with the composer focused to answer. Ctrl+Shift+K takes the text selected in the timeline. A
+    dim line says what to do instead of results: "Type two letters to search", "No messages found", or "Not
+    connected: only messages already loaded are searched". Backspace in the empty field goes back to the main list.
   - **Keys:** the focus stays in the field; Up and Down, Page Up and Page Down move the selection, Enter does the
     row's one thing, Home and End stay the field's own. Orca hears the selected row as one line (title, kind, why,
     unread count, key), as the field's active descendant.
@@ -427,7 +434,7 @@ What a drag carries (ROADMAP.md, "Drag and drop", lists each case and whether it
 GNOME's conventions where there are some, Talk's own keys in a call, and what chat apps share for moving between
 conversations; all listed in libadwaita's shortcuts dialog (Ctrl+?, or Keyboard Shortcuts in the account's menu,
 `shortcuts.rs`). Go To's commands take their names and keys there from its table (`vox_core::palette::commands`). General: Ctrl+N New Conversation, Ctrl+, Preferences, Ctrl+? the list, Ctrl+W close the window,
-Ctrl+Q quit, Ctrl+K Go To. Conversations: Ctrl+Shift+K searches all messages (Ctrl+Shift+F too, unlisted), Alt+Up and Alt+Down the previous
+Ctrl+Q quit, Ctrl+K Go To. Conversations: Ctrl+Shift+K searches all messages in Go To's message mode (Ctrl+Shift+F too, unlisted), Alt+Up and Alt+Down the previous
 and next conversation in the list as shown, with Shift only those unread. In a conversation: Ctrl+F find, Enter
 sends, Shift+Enter a new line, Up in an empty composer edits one's last message, Escape cancels pasted files, a reply or an edit,
 Ctrl+O attaches a file, Ctrl+. inserts an emoji (GTK's own), F9 shows or hides the conversation's details (GNOME's

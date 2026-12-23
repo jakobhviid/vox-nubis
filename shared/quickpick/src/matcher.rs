@@ -141,6 +141,33 @@ impl Pattern {
         best
     }
 
+    /// Where the words typed are in a longer text (a message): every word must be found, at the start of a word of
+    /// the text, or anywhere with `anywhere` (the server's excerpts, which it matched anywhere). Each place each word
+    /// is found, as the original's char ranges, in order; `None` when a word is missing.
+    pub fn find(&self, text: &Folded, anywhere: bool) -> Option<Vec<Range<usize>>> {
+        if self.is_empty() {
+            return None;
+        }
+        let chars = text.chars();
+        let mut found: Vec<Range<usize>> = Vec::new();
+        for word in &self.words {
+            let before = found.len();
+            let mut start = 0;
+            while start + word.len() <= chars.len() {
+                if (anywhere || text.starts_word(start)) && chars[start..].starts_with(word) {
+                    found.push(start..start + word.len());
+                    start += word.len();
+                } else {
+                    start += 1;
+                }
+            }
+            if found.len() == before {
+                return None;
+            }
+        }
+        Some(text.original_ranges(&found))
+    }
+
     /// How the pattern matches a title: its tier, score and folded ranges.
     fn text(&self, title: &Folded) -> Option<(Tier, u32, Vec<Range<usize>>)> {
         let chars = title.chars();
@@ -358,6 +385,20 @@ mod tests {
 
     fn tier(text: &str, entry: Entry) -> Option<Tier> {
         Pattern::new(text).matches(&Candidate::new(entry)).map(|found| found.tier)
+    }
+
+    #[test]
+    fn words_are_found_in_a_message_at_word_starts_or_anywhere() {
+        let text = fold("The budget for Århus, and the Budgets after");
+        // Every occurrence, at the start of a word, folded: "aarhus" finds "Århus".
+        assert_eq!(Pattern::new("budget").find(&text, false), Some(vec![4..10, 30..36]));
+        assert_eq!(Pattern::new("aarhus budget").find(&text, false), Some(vec![4..10, 15..20, 30..36]));
+        // Inside a word only with `anywhere`.
+        assert_eq!(Pattern::new("udget").find(&text, false), None);
+        assert_eq!(Pattern::new("udget").find(&text, true), Some(vec![5..10, 31..36]));
+        // Every word must be there.
+        assert_eq!(Pattern::new("budget oslo").find(&text, false), None);
+        assert_eq!(Pattern::new("").find(&text, false), None);
     }
 
     fn marked(text: &str, title: &str) -> Vec<String> {

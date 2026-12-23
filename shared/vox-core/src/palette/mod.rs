@@ -4,6 +4,7 @@
 //!
 //! - [`commands`]: the command table both apps read: titles, aliases, keys per platform, when each applies.
 //! - [`sources`]: conversations and people, one row per person, with why a row matched.
+//! - [`messages`]: message mode's results, the loaded messages first and the server's below.
 //!
 //! **Ids** carry the account, so a Sign Out can drop the places of the account that left while the rest of what was
 //! learned stays (the store is per device: the maintainer's decision): `conv:<account>:<token>` for a conversation,
@@ -12,6 +13,7 @@
 //! user id may too, so the parts are escaped (`%` as `%25`, `:` as `%3A`).
 
 pub mod commands;
+pub mod messages;
 pub mod sources;
 
 pub use quickpick;
