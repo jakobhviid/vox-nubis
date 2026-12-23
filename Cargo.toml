@@ -1,10 +1,11 @@
 [workspace]
 resolver = "2"
-# Shared by more than one platform, then Linux's alone (ARCHITECTURE.md, "Crates"). The Mac's Swift will be in mac/.
+# Shared by more than one platform, then Linux's alone (ARCHITECTURE.md, "Crates"). The Mac's Swift is in mac/.
 members = [
     "shared/talk-api",
     "shared/vox-core",
     "shared/vox-call",
+    "shared/vox-bridge",
     "linux/vox-linux",
     "linux/vox-nubis",
 ]

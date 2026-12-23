@@ -1,0 +1,6 @@
+# The Swift bindings' settings (mac/build-rust.sh makes them from the library).
+
+[bindings.swift]
+# `BridgeError`'s description is the app's own, in the person's language, rather than uniffi's, which names the
+# error's Swift case and fields.
+omit_localized_error_conformance = true

@@ -1,0 +1,38 @@
+[package]
+name = "vox-bridge"
+description = "The bridge Vox Nubis's Swift code calls on the Mac: the shared core, through uniffi"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[lib]
+# `staticlib` is what the Xcode project links; `cdylib` is what uniffi reads the bindings from; `lib` is for tests.
+crate-type = ["lib", "staticlib", "cdylib"]
+
+# uniffi's bindings generator, at this crate's uniffi version. A feature keeps its command-line dependencies out of
+# every other build: `cargo run -p vox-bridge --features bindgen --bin uniffi-bindgen -- ...`.
+[[bin]]
+name = "uniffi-bindgen"
+path = "src/bin/uniffi-bindgen.rs"
+required-features = ["bindgen"]
+
+[features]
+bindgen = ["uniffi/cli"]
+
+[dependencies]
+# The portable crates alone: nothing of Linux's (vox-linux, GStreamer) crosses to the Mac (ARCHITECTURE.md, "Native
+# first on the Mac").
+talk-api = { path = "../talk-api" }
+vox-core = { path = "../vox-core" }
+uniffi = "0.32"
+tokio = { version = "1", features = ["rt-multi-thread", "time"] }
+thiserror = "2"
+log = "0.4"
+
+# The bridge's log lines go to the unified log: `log stream --predicate 'subsystem == "dev.hviid.VoxNubis"'`.
+[target.'cfg(target_vendor = "apple")'.dependencies]
+oslog = "0.2"
+
+[dev-dependencies]
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "net", "io-util"] }
