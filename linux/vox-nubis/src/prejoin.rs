@@ -20,8 +20,8 @@ use vox_linux::media::DeviceKind;
 use vox_linux::store::Store;
 
 /// The preview's size: 16:9, as the camera is asked for.
-const PREVIEW_WIDTH: i32 = 384;
-const PREVIEW_HEIGHT: i32 = 216;
+const PREVIEW_WIDTH: i32 = 352;
+const PREVIEW_HEIGHT: i32 = 198;
 
 /// The microphone's level, in dBFS, from the bar's empty end to its full one.
 const LEVEL_FLOOR_DBFS: f32 = -60.0;
@@ -126,11 +126,12 @@ impl Prejoin {
         for row in [&microphone_row, &speakers_row, &camera_row] {
             devices.add(row);
         }
-        this.list_devices(store, [microphone_row, speakers_row, camera_row]);
 
         // Join, the default: Enter joins. Where the call may be recorded, a line says so and the button agrees.
         let join = gtk::Button::builder().label(call_basics::join_label(consent)).halign(gtk::Align::Center).css_classes(["pill", "suggested-action"]).build();
-        let content = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(18).margin_start(18).margin_end(18).margin_top(6).margin_bottom(24).build();
+        this.list_devices(store, [microphone_row, speakers_row, camera_row], &join);
+        // Spaced so the whole sheet, the consent line included, fits over the call window at its first size (900 by 620).
+        let content = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(12).margin_start(18).margin_end(18).margin_top(6).margin_bottom(18).build();
         content.append(&frame);
         content.append(&level_row);
         content.append(&devices);
@@ -214,8 +215,9 @@ impl Prejoin {
     }
 
     /// Reads the devices off the window's thread into the rows: "System Default", then each by name, the chosen one
-    /// selected. A choice is kept in the settings at once, and the preview switches to it.
-    fn list_devices(self: &Rc<Self>, store: &Store, rows: [adw::ComboRow; 3]) {
+    /// selected. A choice is kept in the settings at once, and the preview switches to it. The focus goes back to
+    /// `join` after a choice, so Enter joins rather than opening the row again.
+    fn list_devices(self: &Rc<Self>, store: &Store, rows: [adw::ComboRow; 3], join: &gtk::Button) {
         let store = store.clone();
         tasks::run(
             async {
@@ -226,6 +228,8 @@ impl Prejoin {
             glib::clone!(
                 #[weak(rename_to = this)]
                 self,
+                #[weak]
+                join,
                 move |lists: [Vec<String>; 3]| {
                     let settings = store.settings();
                     let kinds = [DeviceKind::Microphone, DeviceKind::Speakers, DeviceKind::Camera];
@@ -244,6 +248,8 @@ impl Prejoin {
                         row.connect_selected_notify(glib::clone!(
                             #[weak]
                             this,
+                            #[weak]
+                            join,
                             move |row| {
                                 let device = if row.selected() == 0 { None } else { names.get(row.selected() as usize).cloned() };
                                 let mut settings = store.settings();
@@ -269,6 +275,16 @@ impl Prejoin {
                                     }
                                 }
                                 let _ = store.save_settings(&settings);
+                                // The list's popover gives the focus back to its row as it closes, after this.
+                                glib::idle_add_local_once(glib::clone!(
+                                    #[weak(rename_to = dialog)]
+                                    this.dialog,
+                                    #[weak]
+                                    join,
+                                    move || {
+                                        dialog.set_focus(Some(&join));
+                                    }
+                                ));
                             }
                         ));
                     }
