@@ -552,6 +552,10 @@ first step of the build):
    presentations on the Mac, each native; a field that turns into a pop-up card would not be. To be looked at again
    with the macOS 27 design pass's screenshots.
 8. **The name is "Go To".**
+   Also decided: **Alt+1 to Alt+4 jump to the sidebar, messages, composer and details on Linux** (F6 is a bad key on
+   laptops, behind Fn), with Ctrl+L kept for the composer, F6 kept as the secondary, and "Go to Sidebar" and the rest
+   as palette commands showing their keys. The Mac picks its own in its palette step (⌘1 to ⌘9 are favourites there;
+   ⌃1 to ⌃4 likely).
 9. **Raise Hand on the Mac: ⇧⌘Y.**
 
 **Built:** step 5, keyboard areas on Linux (`areas.rs`; DESIGN.md, "Keyboard shortcuts"): F6 and Shift+F6 round the
