@@ -127,7 +127,10 @@ case $command in
   reset)
     # Vox Nubis's alone: Verso shares the VM. A login item it registered stays in the system's list until the app
     # unregisters it (`start -- -loginItem off`, before this).
+    # The app password lives in the data-protection Keychain, which outlives the app's folders and which `security`
+    # cannot reach: a Dev build forgets its own items (`-forgetKeychain`) before it goes. Verso's items stay.
     remote 'pkill -f "Vox Nubis[^/]*\.app/Contents/" ; sleep 1
+      if [ -d "/Applications/Vox Nubis Dev.app" ]; then open -W -n "/Applications/Vox Nubis Dev.app" --args -forgetKeychain YES; fi
       for app in /Applications/Vox\ Nubis*.app(N); do /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -u "$app"; rm -rf "$app"; done
       rm -rf ~/Library/Containers/dev.hviid.VoxNubis*(N) ~/Library/Group\ Containers/*dev.hviid.VoxNubis*(N) \
         ~/Library/Preferences/dev.hviid.VoxNubis*(N) ~/Library/Caches/dev.hviid.VoxNubis*(N) \

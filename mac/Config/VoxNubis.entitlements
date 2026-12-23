@@ -10,6 +10,12 @@
 	<array>
 		<string>$(VOX_APP_GROUP)</string>
 	</array>
+	<!-- The Keychain's access group, the app's own: the app password, in the data-protection Keychain
+	     (Keychain.swift). It needs a provisioning profile (ARCHITECTURE.md, "The Keychain"). -->
+	<key>keychain-access-groups</key>
+	<array>
+		<string>$(AppIdentifierPrefix)$(VOX_IDENTITY)</string>
+	</array>
 	<!-- The server, Client Push, the call's signaling and media. -->
 	<key>com.apple.security.network.client</key>
 	<true/>

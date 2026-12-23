@@ -1,0 +1,716 @@
+//! The account on the Mac (ROADMAP.md, M3, step 3): signing in with Login Flow v2, the account while it runs
+//! (`vox_core::driver::AccountDriver`), certificates trusted by their fingerprint, and signing out.
+//!
+//! **The shape, for Swift's concurrency.** [`Account`] is one object the app makes once and keeps. Its calls that
+//! wait on the server are async and run on the bridge's runtime; the rest return at once. What changes is told
+//! through [`AccountListener::event`], from the runtime's threads, in order: the app yields each event into an
+//! `AsyncStream` and reads them on the main actor. The platform's parts are foreign traits Swift implements:
+//! [`AccountListener`] and [`CredentialKeeper`] (the Keychain). Where the account's files go is a record of paths
+//! ([`AccountPaths`], the app's container).
+//!
+//! **Certificates** are trusted by the fingerprint the person was shown: every refused certificate the bridge hands
+//! Swift is kept here, by its fingerprint, with where it was refused (signing in, connecting, a request while signed
+//! in, Client Push), and [`Account::trust`] trusts the one with that fingerprint as Linux does for each case.
+
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::Duration;
+
+use talk_api::user_status::StatusType;
+use talk_api::{Credentials, PresentedCertificate};
+use vox_core::account::{self as core_account, CredentialStore, PendingSignIn, SignInError};
+use vox_core::connection::Banner as CoreBanner;
+use vox_core::driver::{AccountDriver, AccountEvent as CoreEvent, AccountPlatform};
+use vox_core::files::{AccountFiles, Paths};
+use vox_core::notifications::Alerting;
+use vox_core::product;
+
+use crate::{cancellable, runtime, BridgeError, Cancel, PLATFORM};
+
+/// How often the sign-in in the browser is asked about, and how long it may take (Nextcloud forgets a flow after 20
+/// minutes), as on Linux.
+const POLL_EVERY: Duration = Duration::from_secs(2);
+const SIGN_IN_TIMEOUT: Duration = Duration::from_secs(20 * 60);
+
+/// Where the account's files go (`vox_core::files::Paths`): on the Mac, folders in the app's container.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct AccountPaths {
+    /// The account itself (`account.json`, never its credential).
+    pub config: String,
+    /// What must survive: drafts, the outbox.
+    pub data: String,
+    /// What may go: cached messages.
+    pub cache: String,
+}
+
+/// The account signed in to.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct AccountDetails {
+    /// The server's base address, ending in `/`.
+    pub server: String,
+    pub login_name: String,
+    pub user_id: String,
+    pub display_name: String,
+    /// The key its credential is kept under: its user id at its server.
+    pub key: String,
+}
+
+impl From<&core_account::Account> for AccountDetails {
+    fn from(account: &core_account::Account) -> Self {
+        Self {
+            server: account.server.clone(),
+            login_name: account.login_name.clone(),
+            user_id: account.user_id.clone(),
+            display_name: account.display_name.clone(),
+            key: account.key(),
+        }
+    }
+}
+
+/// The app password the account signs in with, as the Keychain keeps it.
+#[derive(Clone, PartialEq, Eq, uniffi::Record)]
+pub struct Credential {
+    pub login_name: String,
+    pub app_password: String,
+}
+
+impl std::fmt::Debug for Credential {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.debug_struct("Credential").field("login_name", &self.login_name).finish_non_exhaustive()
+    }
+}
+
+/// A certificate the system does not trust, as the person is shown it before trusting it (ARCHITECTURE.md,
+/// "Certificates").
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct Certificate {
+    /// The host it was presented for.
+    pub host: String,
+    pub subject: String,
+    pub issuer: String,
+    /// When it is valid from and until, in seconds since the epoch.
+    pub not_before: i64,
+    pub not_after: i64,
+    /// The names it is made for.
+    pub names: Vec<String>,
+    /// Its SHA-256, as people compare it (`AB:CD:...`): what [`Account::trust`] takes.
+    pub fingerprint: String,
+    /// Why the system does not trust it, in English, for the log; the app words the case from the fields.
+    pub problem: Option<String>,
+    /// The fingerprint trusted for this host before, when that is another: the server's certificate changed.
+    pub trusted_before: Option<String>,
+    pub self_signed: bool,
+    /// One of its names is the host.
+    pub for_host: bool,
+    /// It is not valid today.
+    pub out_of_date: bool,
+    /// What the host is used for where it is not the server signed in to (Client Push on another host).
+    pub used_for: Option<CertificateUse>,
+    /// The certificate, DER-encoded, for the system's certificate panel (`SecCertificateCreateWithData`).
+    pub der: Vec<u8>,
+}
+
+/// What a host other than the server is used for, when its certificate is refused.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum CertificateUse {
+    /// Client Push: updates as they happen.
+    ClientPush,
+}
+
+impl Certificate {
+    fn of(certificate: &PresentedCertificate, used_for: Option<CertificateUse>) -> Self {
+        Self {
+            host: certificate.host.clone(),
+            subject: certificate.subject.clone(),
+            issuer: certificate.issuer.clone(),
+            not_before: certificate.not_before,
+            not_after: certificate.not_after,
+            names: certificate.names.clone(),
+            fingerprint: certificate.fingerprint(),
+            problem: certificate.problem.clone(),
+            trusted_before: certificate.trusted_before.as_deref().map(talk_api::tls::grouped_fingerprint),
+            self_signed: certificate.is_self_signed(),
+            for_host: certificate.is_for_host(),
+            out_of_date: certificate.is_out_of_date(vox_core::now_seconds()),
+            used_for,
+            der: certificate.der.clone(),
+        }
+    }
+}
+
+impl From<&PresentedCertificate> for Certificate {
+    fn from(certificate: &PresentedCertificate) -> Self {
+        Self::of(certificate, None)
+    }
+}
+
+/// The connection's banner (`vox_core::connection::Banner`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum Banner {
+    /// The network is down.
+    Offline,
+    /// The server cannot be reached.
+    Unreachable,
+    /// The server says it is in maintenance.
+    Maintenance,
+}
+
+impl From<CoreBanner> for Banner {
+    fn from(banner: CoreBanner) -> Self {
+        match banner {
+            CoreBanner::Offline => Banner::Offline,
+            CoreBanner::Unreachable => Banner::Unreachable,
+            CoreBanner::Maintenance => Banner::Maintenance,
+        }
+    }
+}
+
+/// The account's status, as the server has it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum Status {
+    Online,
+    Away,
+    Busy,
+    DoNotDisturb,
+    /// Shown to others as offline.
+    Invisible,
+    Offline,
+    /// One this version does not know.
+    Other,
+}
+
+impl From<StatusType> for Status {
+    fn from(status: StatusType) -> Self {
+        match status {
+            StatusType::Online => Status::Online,
+            StatusType::Away => Status::Away,
+            StatusType::Busy => Status::Busy,
+            StatusType::Dnd => Status::DoNotDisturb,
+            StatusType::Invisible => Status::Invisible,
+            StatusType::Offline => Status::Offline,
+            StatusType::Other => Status::Other,
+        }
+    }
+}
+
+/// What the account tells the app (`vox_core::driver::AccountEvent`), so far what sign-in and the account need; the
+/// list's, the notifications' and the calls' come with their steps (ROADMAP.md, M3).
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
+pub enum AccountEvent {
+    /// Connected: [`Account::details`] is the session's account. The list and the status follow.
+    Connected,
+    /// No credential is kept for the account, or the Keychain could not give it: the person signs in.
+    SignInNeeded,
+    /// The credential could not be kept (the Keychain's words): signed in for now, and asked again at the next start.
+    CredentialNotKept { reason: String },
+    /// Connecting failed; the banner says why, and it is tried again by itself.
+    ConnectFailed,
+    /// A certificate the system does not trust stopped connecting, a request while signed in, or Client Push: ask
+    /// the person, and [`Account::trust`] its fingerprint if they trust it. Connecting is not tried again until then.
+    UntrustedCertificate { certificate: Certificate },
+    /// The connection's banner changed: what it says, or none to hide it.
+    BannerChanged { banner: Option<Banner> },
+    /// The conversation list changed (shown from step 4).
+    ListUpdated,
+    /// The server no longer accepts the app password: everything stopped, and the account needs signing in again.
+    SignedOutByServer,
+    /// The account's status, as the server has it now (after each heartbeat).
+    OwnStatus { status: Option<Status>, message: Option<String> },
+}
+
+/// Where the account's events go: Swift's, which takes each to the main actor in order.
+#[uniffi::export(with_foreign)]
+pub trait AccountListener: Send + Sync {
+    /// Something changed. Called on the bridge's runtime, never from inside a call of the app's; the app may call
+    /// the account back from here.
+    fn event(&self, event: AccountEvent);
+}
+
+/// Where the app password is kept: the Mac's data-protection Keychain, this device only (Swift's `Keychain`). Called
+/// off the main thread, on a thread that may wait.
+#[uniffi::export(with_foreign)]
+pub trait CredentialKeeper: Send + Sync {
+    /// Keeps the credential for an account, replacing one kept before.
+    fn save(&self, account_key: String, credential: Credential) -> Result<(), KeeperError>;
+    /// The credential kept for an account, if any.
+    fn load(&self, account_key: String) -> Result<Option<Credential>, KeeperError>;
+    /// Forgets it (signing out). Forgetting one that is not there is not an error.
+    fn delete(&self, account_key: String) -> Result<(), KeeperError>;
+}
+
+/// Why the Keychain refused: its own words.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error, uniffi::Error)]
+pub enum KeeperError {
+    #[error("{reason}")]
+    Failed { reason: String },
+}
+
+impl From<uniffi::UnexpectedUniFFICallbackError> for KeeperError {
+    fn from(error: uniffi::UnexpectedUniFFICallbackError) -> Self {
+        KeeperError::Failed { reason: error.reason }
+    }
+}
+
+/// The Keychain as the core's credential store: each call on a thread that may wait.
+struct Keeper(Arc<dyn CredentialKeeper>);
+
+impl Keeper {
+    async fn blocking<Answer: Send + 'static>(
+        &self,
+        work: impl FnOnce(&dyn CredentialKeeper) -> Result<Answer, KeeperError> + Send + 'static,
+    ) -> Result<Answer, String> {
+        let keeper = self.0.clone();
+        match tokio::task::spawn_blocking(move || work(keeper.as_ref())).await {
+            Ok(answer) => answer.map_err(|error| error.to_string()),
+            Err(error) => Err(error.to_string()),
+        }
+    }
+}
+
+#[async_trait::async_trait]
+impl CredentialStore for Keeper {
+    async fn save(&self, account_key: &str, credentials: &Credentials) -> Result<(), String> {
+        let key = account_key.to_string();
+        let credential = Credential { login_name: credentials.login_name.clone(), app_password: credentials.app_password.clone() };
+        self.blocking(move |keeper| keeper.save(key, credential)).await
+    }
+
+    async fn load(&self, account_key: &str) -> Result<Option<Credentials>, String> {
+        let key = account_key.to_string();
+        let credential = self.blocking(move |keeper| keeper.load(key)).await?;
+        Ok(credential.map(|credential| Credentials { login_name: credential.login_name, app_password: credential.app_password }))
+    }
+
+    async fn delete(&self, account_key: &str) -> Result<(), String> {
+        let key = account_key.to_string();
+        self.blocking(move |keeper| keeper.delete(key)).await
+    }
+}
+
+/// Where a refused certificate was refused, for [`Account::trust`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Refused {
+    /// Signing in: trusted, sign-in starts again with it.
+    SigningIn,
+    /// Connecting: trusted, the account keeps it and connects.
+    Connecting,
+    /// A request while signed in (the certificate changed): trusted, the session's client and the account keep it.
+    SignedIn,
+    /// Client Push on another host: trusted, as signed in, and Client Push connects at once.
+    Push,
+}
+
+/// What the account shares with its listener: the certificates refused so far, by fingerprint.
+#[derive(Default)]
+struct Shared {
+    refused: Mutex<HashMap<String, (PresentedCertificate, Refused)>>,
+}
+
+impl Shared {
+    fn refused(&self) -> MutexGuard<'_, HashMap<String, (PresentedCertificate, Refused)>> {
+        self.refused.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Keeps a refused certificate to trust by its fingerprint, and gives it as Swift shows it.
+    fn remember(&self, certificate: &PresentedCertificate, refused: Refused) -> Certificate {
+        let used_for = (refused == Refused::Push).then_some(CertificateUse::ClientPush);
+        self.refused().insert(certificate.fingerprint(), (certificate.clone(), refused));
+        Certificate::of(certificate, used_for)
+    }
+}
+
+/// The driver's platform: its events, as the bridge's, to Swift's listener.
+struct Platform {
+    listener: Arc<dyn AccountListener>,
+    shared: Arc<Shared>,
+}
+
+impl AccountPlatform for Platform {
+    fn event(&self, event: CoreEvent) {
+        let event = match event {
+            CoreEvent::Connected => AccountEvent::Connected,
+            CoreEvent::SignInNeeded => AccountEvent::SignInNeeded,
+            CoreEvent::CredentialNotKept { reason } => AccountEvent::CredentialNotKept { reason },
+            CoreEvent::ConnectFailed => AccountEvent::ConnectFailed,
+            CoreEvent::UntrustedCertificate(certificate) => {
+                AccountEvent::UntrustedCertificate { certificate: self.shared.remember(&certificate, Refused::Connecting) }
+            }
+            CoreEvent::ListCertificateUntrusted(certificate) => {
+                AccountEvent::UntrustedCertificate { certificate: self.shared.remember(&certificate, Refused::SignedIn) }
+            }
+            CoreEvent::PushCertificateUntrusted(certificate) => {
+                AccountEvent::UntrustedCertificate { certificate: self.shared.remember(&certificate, Refused::Push) }
+            }
+            CoreEvent::Banner(banner) => AccountEvent::BannerChanged { banner: banner.map(Banner::from) },
+            CoreEvent::ListUpdated { .. } => AccountEvent::ListUpdated,
+            CoreEvent::SignedOutByServer => AccountEvent::SignedOutByServer,
+            CoreEvent::OwnStatus { status, message } => AccountEvent::OwnStatus { status: status.map(Status::from), message },
+            // Notifications, rings and calls come with their steps (ROADMAP.md, M3, steps 11 and 12).
+            other => {
+                log::debug!("not yet shown on the Mac: {other:?}");
+                return;
+            }
+        };
+        self.listener.event(event);
+    }
+
+    /// The person's choices about alerts come with notifications (ROADMAP.md, M3, step 11).
+    fn alerting(&self) -> Alerting {
+        Alerting::default()
+    }
+}
+
+/// The account: signing in, the account while it runs, and signing out. One for the app, made once and kept.
+#[derive(uniffi::Object)]
+pub struct Account {
+    driver: AccountDriver,
+    files: AccountFiles,
+    keeper: Arc<dyn CredentialKeeper>,
+    shared: Arc<Shared>,
+    /// The sign-in waiting for the browser, between [`Account::begin_sign_in`] and [`Account::finish_sign_in`].
+    pending: Mutex<Option<PendingSignIn>>,
+    /// Certificates the person trusted while signing in; the account keeps them once signed in.
+    trusted_signing_in: Mutex<Vec<talk_api::TrustedCertificate>>,
+}
+
+fn locked<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// How a sign-in failed, in the bridge's kinds.
+fn sign_in_error(error: SignInError, shared: &Shared) -> BridgeError {
+    if let Some(certificate) = error.untrusted_certificate() {
+        return BridgeError::UntrustedCertificate { certificate: shared.remember(certificate, Refused::SigningIn) };
+    }
+    match error {
+        SignInError::Api(error) => error.into(),
+        SignInError::Maintenance => BridgeError::Maintenance,
+        SignInError::NotInstalled => BridgeError::NotInstalled,
+        SignInError::TalkNotEnabled => BridgeError::TalkNotEnabled,
+        SignInError::Expired => BridgeError::Expired,
+        SignInError::OtherServer(server) => BridgeError::OtherServer { server },
+    }
+}
+
+#[uniffi::export]
+impl Account {
+    /// The account, its files under `paths`, telling `listener` what changes and keeping the credential with
+    /// `keeper`. Not started: [`Account::start`] connects with what was kept.
+    #[uniffi::constructor]
+    pub fn new(paths: AccountPaths, listener: Arc<dyn AccountListener>, keeper: Arc<dyn CredentialKeeper>) -> Arc<Self> {
+        let shared = Arc::new(Shared::default());
+        let platform = Arc::new(Platform { listener, shared: shared.clone() });
+        let store = Arc::new(Keeper(keeper.clone()));
+        let driver = AccountDriver::new(runtime().handle().clone(), platform, store, &product::user_agent(PLATFORM));
+        let files = AccountFiles::new(Paths { config: paths.config.into(), data: paths.data.into(), cache: paths.cache.into() });
+        Arc::new(Self {
+            driver,
+            files,
+            keeper,
+            shared,
+            pending: Mutex::new(None),
+            trusted_signing_in: Mutex::new(Vec::new()),
+        })
+    }
+
+    /// Starts with the account kept from an earlier sign-in, if there is one: it connects with the credential the
+    /// Keychain keeps, or says [`AccountEvent::SignInNeeded`]. None when no account is kept: the person signs in.
+    pub fn start(&self) -> Option<AccountDetails> {
+        let account = self.files.account()?;
+        let details = AccountDetails::from(&account);
+        log::info!("starting with the account kept for {}", account.server);
+        self.driver.start(account);
+        Some(details)
+    }
+
+    /// The account signed in to, connected or not; none before signing in.
+    pub fn details(&self) -> Option<AccountDetails> {
+        match self.driver.session() {
+            Some(session) => Some(AccountDetails::from(&session.account)),
+            None => self.files.account().as_ref().map(AccountDetails::from),
+        }
+    }
+
+    /// Whether the account is connected now.
+    pub fn connected(&self) -> bool {
+        self.driver.session().is_some()
+    }
+
+    /// What the connection's banner says now.
+    pub fn banner(&self) -> Option<Banner> {
+        self.driver.banner().map(Banner::from)
+    }
+
+    /// The account's status as last fetched.
+    pub fn own_status(&self) -> Option<Status> {
+        self.driver.own_status().map(Status::from)
+    }
+
+    /// How many conversations the list has now.
+    pub fn conversation_count(&self) -> u32 {
+        u32::try_from(self.driver.list().all().count()).unwrap_or(u32::MAX)
+    }
+
+    /// The server's `status.php` at the typed address, as [`crate::server_status`] reads it, accepting the
+    /// certificates trusted while signing in.
+    pub async fn server_status(&self, typed: String) -> Result<crate::ServerStatus, BridgeError> {
+        let trusted = locked(&self.trusted_signing_in).clone();
+        crate::status_trusting(typed, trusted).await
+    }
+
+    /// Starts signing in at the typed address: checks the server and starts Login Flow v2. The answer is the page to
+    /// open in the default browser; then [`Account::finish_sign_in`] waits for the person there. A certificate the
+    /// system does not trust stops it ([`BridgeError::UntrustedCertificate`]); once trusted, start again.
+    pub async fn begin_sign_in(&self, typed: String, cancel: Arc<Cancel>) -> Result<String, BridgeError> {
+        let trusted = locked(&self.trusted_signing_in).clone();
+        let shared = self.shared.clone();
+        let pending = cancellable(Some(cancel), async move {
+            core_account::begin_sign_in(&typed, &product::user_agent(PLATFORM), &trusted)
+                .await
+                .map_err(|error| sign_in_error(error, &shared))
+        })
+        .await?;
+        let login = pending.login_url().to_string();
+        *locked(&self.pending) = Some(pending);
+        Ok(login)
+    }
+
+    /// Waits until the person has signed in in the browser (polling, for up to 20 minutes), then keeps the account
+    /// and its credential and connects. [`Cancel`] stops waiting.
+    pub async fn finish_sign_in(&self, cancel: Arc<Cancel>) -> Result<AccountDetails, BridgeError> {
+        let pending = locked(&self.pending).take().ok_or(BridgeError::Failed { reason: "no sign-in was started".into() })?;
+        let shared = self.shared.clone();
+        let (account, credentials) = cancellable(Some(cancel), async move {
+            pending.wait(POLL_EVERY, SIGN_IN_TIMEOUT).await.map_err(|error| sign_in_error(error, &shared))
+        })
+        .await?;
+        if let Err(error) = self.files.save_account(&account) {
+            log::error!("the account could not be kept: {error}");
+        }
+        locked(&self.trusted_signing_in).clear();
+        log::info!("signed in to {}", account.server);
+        let details = AccountDetails::from(&account);
+        self.driver.signed_in(account, credentials);
+        Ok(details)
+    }
+
+    /// Trusts the certificate with this fingerprint (`AB:CD:...`, as [`Certificate::fingerprint`] gives it), the one
+    /// the person was shown: for signing in (start again), connecting (it connects), or the signed-in account (its
+    /// requests, and Client Push at once). The account keeps it. False when no such certificate was refused.
+    pub fn trust(&self, fingerprint: String) -> bool {
+        let Some((certificate, refused)) = self.shared.refused().remove(&fingerprint) else { return false };
+        let trusted = certificate.to_trusted();
+        log::info!("trusted the certificate of {} ({:?})", trusted.host, refused);
+        match refused {
+            Refused::SigningIn => {
+                let mut list = locked(&self.trusted_signing_in);
+                list.retain(|known| known.host != trusted.host);
+                list.push(trusted);
+            }
+            Refused::Connecting => {
+                if let Some(account) = self.driver.trust_certificate(trusted) {
+                    self.keep(&account);
+                }
+            }
+            Refused::SignedIn | Refused::Push => {
+                let Some(session) = self.driver.session() else { return false };
+                session.client.trust().trust(trusted);
+                if let Some(mut account) = self.files.account() {
+                    account.trusted_certificates = session.client.trust().certificates();
+                    self.keep(&account);
+                }
+                if refused == Refused::Push {
+                    self.driver.connect_push_again();
+                } else {
+                    self.driver.refresh();
+                }
+            }
+        }
+        true
+    }
+
+    /// The network came or went (`NWPathMonitor`): the banner says so at once, and coming back connects at once where
+    /// connecting had failed.
+    pub fn network_changed(&self, available: bool) {
+        self.driver.network_changed(available);
+    }
+
+    /// Whether the app is in use (active): the heartbeat's online or away.
+    pub fn set_in_use(&self, in_use: bool) {
+        self.driver.set_in_use(in_use);
+    }
+
+    /// Try Again, on the banner.
+    pub fn retry(&self) {
+        self.driver.retry();
+    }
+
+    /// Signs out: everything stops, the app password is revoked on the server, the Keychain item and the account's
+    /// files go. True when the server was asked to revoke it; false when not connected, when only this Mac forgets.
+    pub fn sign_out(&self) -> bool {
+        let key = self.details().map(|details| details.key);
+        let told_server = self.driver.sign_out().is_some();
+        if !told_server {
+            // Not connected: the driver had no session to revoke the password with, nor forgot the credential.
+            if let Some(key) = key {
+                let keeper = self.keeper.clone();
+                runtime().spawn_blocking(move || {
+                    if let Err(error) = keeper.delete(key) {
+                        log::error!("the credential could not be forgotten: {error}");
+                    }
+                });
+            }
+        }
+        if let Err(error) = self.files.forget_account(&[]) {
+            log::error!("the account's files could not all be removed: {error}");
+        }
+        self.shared.refused().clear();
+        log::info!("signed out (the server told: {told_server})");
+        told_server
+    }
+}
+
+impl Account {
+    fn keep(&self, account: &core_account::Account) {
+        if let Err(error) = self.files.save_account(account) {
+            log::error!("the trusted certificates could not be kept: {error}");
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[derive(Default)]
+    struct Recorder(Mutex<Vec<AccountEvent>>);
+
+    impl AccountListener for Recorder {
+        fn event(&self, event: AccountEvent) {
+            self.0.lock().unwrap().push(event);
+        }
+    }
+
+    #[derive(Default)]
+    struct MemoryKeeper(Mutex<HashMap<String, Credential>>);
+
+    impl CredentialKeeper for MemoryKeeper {
+        fn save(&self, account_key: String, credential: Credential) -> Result<(), KeeperError> {
+            self.0.lock().unwrap().insert(account_key, credential);
+            Ok(())
+        }
+        fn load(&self, account_key: String) -> Result<Option<Credential>, KeeperError> {
+            Ok(self.0.lock().unwrap().get(&account_key).cloned())
+        }
+        fn delete(&self, account_key: String) -> Result<(), KeeperError> {
+            self.0.lock().unwrap().remove(&account_key);
+            Ok(())
+        }
+    }
+
+    fn paths(root: &std::path::Path) -> AccountPaths {
+        let paths = Paths::under(root);
+        let text = |path: std::path::PathBuf| path.to_string_lossy().into_owned();
+        AccountPaths { config: text(paths.config), data: text(paths.data), cache: text(paths.cache) }
+    }
+
+    fn folder(name: &str) -> std::path::PathBuf {
+        let folder = std::env::temp_dir().join(format!("vox-bridge-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&folder);
+        folder
+    }
+
+    async fn wait_for(recorder: &Recorder, count: usize) {
+        let deadline = std::time::Instant::now() + Duration::from_secs(10);
+        while recorder.0.lock().unwrap().len() < count && std::time::Instant::now() < deadline {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    }
+
+    #[test]
+    fn without_a_kept_account_there_is_nothing_to_start() {
+        let root = folder("nothing");
+        let account = Account::new(paths(&root), Arc::new(Recorder::default()), Arc::new(MemoryKeeper::default()));
+        assert_eq!(account.start(), None);
+        assert_eq!(account.details(), None);
+        assert!(!account.connected() && !account.sign_out());
+    }
+
+    #[tokio::test]
+    async fn a_kept_account_without_its_credential_asks_to_sign_in() {
+        let root = folder("no-credential");
+        let kept = core_account::Account {
+            server: "http://127.0.0.1:9/".into(),
+            login_name: "alice".into(),
+            user_id: "alice".into(),
+            display_name: "Alice".into(),
+            ..Default::default()
+        };
+        AccountFiles::new(Paths::under(&root)).save_account(&kept).unwrap();
+        let recorder = Arc::new(Recorder::default());
+        let account = Account::new(paths(&root), recorder.clone(), Arc::new(MemoryKeeper::default()));
+        let details = account.start().unwrap();
+        assert_eq!((details.display_name.as_str(), details.key.as_str()), ("Alice", "alice@127.0.0.1:9"));
+        wait_for(&recorder, 1).await;
+        assert_eq!(*recorder.0.lock().unwrap(), [AccountEvent::SignInNeeded]);
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[tokio::test]
+    async fn the_network_and_the_banner_reach_the_listener() {
+        let root = folder("network");
+        let recorder = Arc::new(Recorder::default());
+        let account = Account::new(paths(&root), recorder.clone(), Arc::new(MemoryKeeper::default()));
+        account.network_changed(false);
+        assert_eq!(account.banner(), Some(Banner::Offline));
+        account.network_changed(true);
+        assert_eq!(account.banner(), None);
+        assert_eq!(
+            *recorder.0.lock().unwrap(),
+            [AccountEvent::BannerChanged { banner: Some(Banner::Offline) }, AccountEvent::BannerChanged { banner: None }]
+        );
+    }
+
+    #[tokio::test]
+    async fn signing_in_where_nothing_answers_is_unreachable_and_cancel_stops_it() {
+        let root = folder("unreachable");
+        let account = Account::new(paths(&root), Arc::new(Recorder::default()), Arc::new(MemoryKeeper::default()));
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = format!("http://{}", listener.local_addr().unwrap());
+        drop(listener);
+        assert!(matches!(account.begin_sign_in(address, Cancel::new()).await, Err(BridgeError::Unreachable { .. })));
+        assert!(matches!(account.finish_sign_in(Cancel::new()).await, Err(BridgeError::Failed { .. })), "nothing started");
+
+        // A server that never answers: cancelled, the call ends at once.
+        let silent = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = format!("http://{}", silent.local_addr().unwrap());
+        let cancel = Cancel::new();
+        let stop = cancel.clone();
+        tokio::spawn(async move {
+            tokio::time::sleep(Duration::from_millis(100)).await;
+            stop.cancel();
+        });
+        let started = std::time::Instant::now();
+        assert_eq!(account.begin_sign_in(address, cancel).await, Err(BridgeError::Cancelled));
+        assert!(started.elapsed() < Duration::from_secs(5));
+    }
+
+    #[tokio::test]
+    async fn the_keychain_is_the_cores_credential_store() {
+        let keeper = Arc::new(MemoryKeeper::default());
+        let store = Keeper(keeper.clone());
+        let credentials = Credentials { login_name: "alice".into(), app_password: "secret".into() };
+        store.save("alice@cloud.example.com", &credentials).await.unwrap();
+        assert!(store.load("alice@cloud.example.com").await.unwrap() == Some(credentials));
+        store.delete("alice@cloud.example.com").await.unwrap();
+        assert!(store.load("alice@cloud.example.com").await.unwrap().is_none());
+        assert!(!format!("{:?}", Credential { login_name: "alice".into(), app_password: "secret".into() }).contains("secret"));
+    }
+
+    #[test]
+    fn a_fingerprint_not_refused_is_not_trusted() {
+        let root = folder("trust");
+        let account = Account::new(paths(&root), Arc::new(Recorder::default()), Arc::new(MemoryKeeper::default()));
+        assert!(!account.trust("AB:CD".into()));
+    }
+}

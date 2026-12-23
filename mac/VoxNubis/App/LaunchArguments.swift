@@ -12,6 +12,8 @@ struct LaunchArguments: Equatable {
     var updateFeed: URL?
     /// Look for an update at once, as Check for Updates… does.
     var checkForUpdates = false
+    /// Forget every Keychain item this build kept, and quit: the test VM's reset (`vm.sh reset`).
+    var forgetKeychain = false
 
     /// Reads `arguments`, the process's from the program's path on.
     init(_ arguments: [String]) {
@@ -30,7 +32,9 @@ struct LaunchArguments: Equatable {
         serverAddress = values["serverAddress"].flatMap { $0.isEmpty ? nil : $0 }
         loginItem = values["loginItem"].flatMap(LoginItemChoice.init(rawValue:))
         updateFeed = values["updateFeed"].flatMap(URL.init(string:)).flatMap { ["http", "https"].contains($0.scheme) ? $0 : nil }
-        checkForUpdates = ["yes", "true", "1"].contains(values["checkForUpdates"]?.lowercased() ?? "")
+        let yes = { (name: String) in ["yes", "true", "1"].contains(values[name]?.lowercased() ?? "") }
+        checkForUpdates = yes("checkForUpdates")
+        forgetKeychain = yes("forgetKeychain")
     }
 
     /// This process's: a Debug build's arguments, nothing in a release.

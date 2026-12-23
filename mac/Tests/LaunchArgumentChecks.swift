@@ -20,6 +20,8 @@ struct LaunchArgumentChecks {
         expect(scripted.loginItem == .helper, "the login item is read")
         expect(scripted.updateFeed?.absoluteString == "http://127.0.0.1:8000/appcast.xml", "the feed is read")
         expect(scripted.checkForUpdates, "YES is yes")
+        expect(!scripted.forgetKeychain, "the Keychain is kept unless asked")
+        expect(LaunchArguments([program, "-forgetKeychain", "YES"]).forgetKeychain, "forgetting the Keychain is read")
         expect(LaunchArguments([program]) == LaunchArguments([]), "no arguments, nothing asked")
 
         let odd = LaunchArguments([program, "-loginItem", "sometimes", "-updateFeed", "file:///etc/passwd", "-serverAddress"])

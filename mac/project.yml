@@ -91,6 +91,8 @@ targets:
           destination: wrapper
           subpath: Contents/Library/LoginItems
       - sdk: Security.framework
+      - sdk: SecurityInterface.framework
+      - sdk: Network.framework
       - sdk: SystemConfiguration.framework
       - sdk: ServiceManagement.framework
       - package: Sparkle

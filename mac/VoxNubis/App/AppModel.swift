@@ -2,14 +2,17 @@ import Foundation
 import Observation
 import VoxCore
 
-/// What the window shows, from the core through the bridge: the product, a server address as the core reads it, and
-/// that server's status. The account, sign-in and the conversations come in the next steps (ROADMAP.md, M3).
+/// What the window shows, from the core through the bridge: the product, a server address as the core reads it and
+/// that server's status, and the account (AccountModel). The conversations come in the next steps (ROADMAP.md, M3).
 @MainActor
 @Observable
 final class AppModel {
     static let shared = AppModel()
 
     let product = VoxCore.product()
+
+    /// Signing in and the account.
+    let account = AccountModel()
 
     /// The login item helper started this process (Launch).
     var launchedAtLogin = false
@@ -19,6 +22,13 @@ final class AppModel {
 
     /// The login items' states (LoginItem).
     private(set) var loginItems = LoginItem.summary
+
+    /// Whether Open at Login is on: the helper registered.
+    var opensAtLogin: Bool { loginItems.hasPrefix("helper enabled") }
+
+    func refreshLoginItems() {
+        loginItems = LoginItem.summary
+    }
 
     var typedAddress = "" {
         didSet { if typedAddress != oldValue { status = .idle } }
@@ -44,7 +54,7 @@ final class AppModel {
         let typed = typedAddress
         status = .checking
         do {
-            let found = try await serverStatus(typed: typed)
+            let found = try await account.serverStatus(typed)
             guard typed == typedAddress else { return }
             status = .found(found)
             Log.app.info("server status: \(found.productName, privacy: .public) \(found.version, privacy: .public) at \(found.address, privacy: .public), ready \(found.isReady, privacy: .public)")
@@ -60,7 +70,7 @@ final class AppModel {
         let arguments = LaunchArguments.current
         if let choice = arguments.loginItem {
             LoginItem.choose(choice)
-            loginItems = LoginItem.summary
+            refreshLoginItems()
         }
         if let typed = arguments.serverAddress {
             typedAddress = typed

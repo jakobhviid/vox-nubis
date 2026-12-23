@@ -55,6 +55,13 @@ mv "$out/Generated/vox_bridgeFFI.modulemap" "$out/headers/module.modulemap"
 
 xcodebuild -create-xcframework -library "$out/universal/libvox_bridge.a" -headers "$out/headers" \
   -output "$out/VoxBridge.xcframework" >/dev/null
+# Xcode copies the xcframework's library and headers into each build folder once and, with Xcode 27.3, does not copy
+# them again when the bridge changes: the build then fails at the bindings' checksums ("cannot find
+# 'uniffi_vox_bridge_checksum_...' in scope"). Forgetting each build folder's build database (mac/build/*Data) makes
+# the next build copy them again, and costs seconds.
+for database in "$out"/*/Build/Intermediates.noindex/XCBuildData; do
+  if [ -d "$database" ]; then rm -rf "$database"; fi
+done
 
 # The release line's version, the same as Linux's packages', and the build number, the build's UTC time to the minute
 # (20261223.1435), which rises with every build as Sparkle needs, also between two builds of one version;

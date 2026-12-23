@@ -27,12 +27,18 @@ struct VoxNubisApp: App {
 final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationWillFinishLaunching(_ notification: Notification) {
         startLogging()
+        if LaunchArguments.current.forgetKeychain {
+            let status = Keychain.forgetAll()
+            Log.app.info("keychain: forgot every item, status \(status, privacy: .public)")
+            exit(0)
+        }
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         Launch.finished(notification)
         Updates.start(feed: LaunchArguments.current.updateFeed)
         AppModel.shared.updatesOn = Updates.enabled
+        AppModel.shared.account.start()
     }
 
     func application(_ application: NSApplication, open urls: [URL]) {

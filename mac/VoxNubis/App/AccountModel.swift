@@ -1,0 +1,263 @@
+import AppKit
+import Foundation
+import Observation
+import VoxCore
+
+/// The account as the window shows it (ROADMAP.md, M3, step 3): signing in with Login Flow v2 in the default browser,
+/// the certificate the system does not trust, the account while it runs (the core's driver, through the bridge's
+/// `Account`), and signing out. The bridge tells what changes as events, from its own threads; they come here in
+/// order through an `AsyncStream`, on the main actor.
+@MainActor
+@Observable
+final class AccountModel {
+    enum Phase: Equatable {
+        /// Reading what was kept.
+        case starting
+        /// No account, or it needs signing in again.
+        case signIn
+        /// Signed in: connected or connecting.
+        case signedIn
+    }
+
+    private(set) var phase = Phase.starting
+    private(set) var details: AccountDetails?
+    private(set) var connected = false
+    private(set) var banner: Banner?
+    private(set) var status: Status?
+    private(set) var statusMessage: String?
+    private(set) var conversationCount: UInt32 = 0
+
+    /// Where signing in is.
+    enum SignIn: Equatable {
+        case idle
+        /// Checking the server and starting the flow.
+        case starting
+        /// Waiting for the person in the browser, at this page.
+        case waiting(URL)
+        case failed(String)
+    }
+
+    private(set) var signIn = SignIn.idle
+
+    /// What the window says once, above the sign-in or the account: the server signed this Mac out, the Keychain
+    /// could not keep the credential.
+    var notice: String?
+
+    /// A certificate the system does not trust, shown in the certificate sheet until the person answers.
+    var certificate: Certificate?
+    /// Whether the certificate came from signing in, which starts again once it is trusted.
+    private var certificateSigningIn: String?
+
+    /// The Open at Login sheet, after the first sign-in.
+    var offerOpenAtLogin = false
+    /// Whether the person was asked already: once, after the first sign-in (docs/mac-design.md).
+    private static let offeredKey = "openAtLoginOffered"
+
+    private let account: Account
+    private let network = NetworkWatch()
+    private var cancel: Cancel?
+
+    init() {
+        let (events, continuation) = AsyncStream<AccountEvent>.makeStream()
+        account = Account(paths: Self.paths(), listener: Listener(continuation), keeper: Keychain())
+        Task { [weak self] in
+            for await event in events {
+                self?.handle(event)
+            }
+        }
+    }
+
+    /// Starts with what was kept, and watches the network and whether the app is in use.
+    func start() {
+        details = account.start()
+        phase = details == nil ? .signIn : .signedIn
+        Log.app.info("account: \(self.details == nil ? "none kept" : "kept, connecting", privacy: .public)")
+        let account = account
+        network.start { available in account.networkChanged(available: available) }
+        account.setInUse(inUse: NSApp.isActive)
+        let center = NotificationCenter.default
+        center.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { _ in
+            account.setInUse(inUse: true)
+        }
+        center.addObserver(forName: NSApplication.didResignActiveNotification, object: nil, queue: .main) { _ in
+            account.setInUse(inUse: false)
+        }
+    }
+
+    // MARK: Signing in
+
+    /// The server's status at a typed address, accepting the certificates trusted while signing in.
+    func serverStatus(_ typed: String) async throws -> ServerStatus {
+        try await account.serverStatus(typed: typed)
+    }
+
+    /// Signs in at the typed address: the server checked, the default browser opened at Nextcloud's own page, and
+    /// waiting until the person has signed in there.
+    func signIn(at typed: String) async {
+        cancel?.cancel()
+        let cancel = Cancel()
+        self.cancel = cancel
+        signIn = .starting
+        notice = nil
+        do {
+            let login = try await account.beginSignIn(typed: typed, cancel: cancel)
+            guard let page = URL(string: login) else { throw BridgeError.Failed(reason: "The server gave no page to sign in at.") }
+            Log.app.info("sign-in: opening the browser at \(page.host() ?? "?", privacy: .public)")
+            NSWorkspace.shared.open(page)
+            signIn = .waiting(page)
+            let details = try await account.finishSignIn(cancel: cancel)
+            guard self.cancel === cancel else { return }
+            self.details = details
+            signIn = .idle
+            phase = .signedIn
+            Log.app.info("sign-in: signed in to \(details.server, privacy: .public)")
+            // Back from the browser, in front, where the Open at Login sheet can be answered.
+            NSApp.activate()
+            if !UserDefaults.standard.bool(forKey: Self.offeredKey) && LoginItem.helper.status != .enabled {
+                offerOpenAtLogin = true
+            }
+        } catch BridgeError.UntrustedCertificate(let certificate) {
+            guard self.cancel === cancel else { return }
+            signIn = .idle
+            certificateSigningIn = typed
+            self.certificate = certificate
+            Log.app.info("sign-in: the certificate of \(certificate.host, privacy: .public) is not trusted")
+        } catch BridgeError.Cancelled {
+            Log.app.info("sign-in: cancelled")
+        } catch {
+            guard self.cancel === cancel else { return }
+            signIn = .failed(error.localizedDescription)
+            Log.app.error("sign-in failed: \(error.localizedDescription, privacy: .public)")
+        }
+    }
+
+    /// Cancel, while waiting for the browser.
+    func cancelSignIn() {
+        cancel?.cancel()
+        cancel = nil
+        signIn = .idle
+    }
+
+    // MARK: Certificates
+
+    /// Trust This Certificate: by the fingerprint the person was shown. Signing in starts again with it; connecting
+    /// goes on.
+    func trustCertificate() {
+        guard let certificate else { return }
+        self.certificate = nil
+        let trusted = account.trust(fingerprint: certificate.fingerprint)
+        Log.app.info("certificate of \(certificate.host, privacy: .public) trusted: \(trusted, privacy: .public)")
+        if let typed = certificateSigningIn {
+            certificateSigningIn = nil
+            Task {
+                await AppModel.shared.check()
+                await signIn(at: typed)
+            }
+        }
+    }
+
+    func declineCertificate() {
+        guard let certificate else { return }
+        self.certificate = nil
+        if certificateSigningIn == nil {
+            notice = "Not connected: the certificate of \(certificate.host) is not trusted."
+        }
+        certificateSigningIn = nil
+    }
+
+    // MARK: The account
+
+    func retry() {
+        account.retry()
+    }
+
+    /// Signs out: the app password revoked on the server, the Keychain item and the account's files gone.
+    func signOut() {
+        let toldServer = account.signOut()
+        Log.app.info("signed out, the server told: \(toldServer, privacy: .public)")
+        details = nil
+        connected = false
+        banner = nil
+        status = nil
+        statusMessage = nil
+        conversationCount = 0
+        phase = .signIn
+        if !toldServer {
+            notice = "Signed out on this Mac. The app password could not be revoked while not connected: remove it in your Nextcloud's settings, Security."
+        }
+    }
+
+    /// Open at Login, or Not Now: asked once.
+    func answerOpenAtLogin(_ open: Bool) {
+        offerOpenAtLogin = false
+        UserDefaults.standard.set(true, forKey: Self.offeredKey)
+        Log.app.info("open at login offered, answered \(open ? "open at login" : "not now", privacy: .public)")
+        if open { LoginItem.choose(.helper) }
+        AppModel.shared.refreshLoginItems()
+    }
+
+    // MARK: Events
+
+    private func handle(_ event: AccountEvent) {
+        switch event {
+        case .connected:
+            connected = true
+            details = account.details()
+            phase = .signedIn
+            notice = nil
+            Log.app.info("account: connected")
+        case .signInNeeded:
+            connected = false
+            phase = .signIn
+            Log.app.info("account: sign-in needed")
+        case .credentialNotKept(let reason):
+            notice = "The credential could not be kept in the Keychain (\(reason)). You will be asked to sign in again at the next start."
+            Log.app.error("account: credential not kept: \(reason, privacy: .public)")
+        case .connectFailed:
+            connected = false
+        case .untrustedCertificate(let certificate):
+            // Asked once at a time; a sign-in's own question comes first.
+            guard self.certificate == nil else { return }
+            certificateSigningIn = nil
+            self.certificate = certificate
+            Log.app.info("account: the certificate of \(certificate.host, privacy: .public) is not trusted")
+        case .bannerChanged(let banner):
+            self.banner = banner
+            Log.app.info("account: banner \(banner.map { "\($0)" } ?? "none", privacy: .public)")
+        case .listUpdated:
+            conversationCount = account.conversationCount()
+        case .signedOutByServer:
+            connected = false
+            phase = .signIn
+            notice = "The server no longer accepts this sign-in: sign in again."
+            Log.app.info("account: signed out by the server")
+        case .ownStatus(let status, let message):
+            self.status = status
+            statusMessage = message
+            Log.app.info("account: status \(status.map { "\($0)" } ?? "none", privacy: .public)")
+        }
+    }
+
+    /// The account's folders, in the app's container: `Application Support/config` and `data`, `Caches/account`.
+    private static func paths() -> AccountPaths {
+        let files = FileManager.default
+        let support = files.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        let caches = files.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+        return AccountPaths(config: support.appending(path: "config").path(percentEncoded: false),
+                            data: support.appending(path: "data").path(percentEncoded: false),
+                            cache: caches.appending(path: "account").path(percentEncoded: false))
+    }
+}
+
+/// The bridge's events into the stream the model reads, in the order they come.
+private final class Listener: AccountListener {
+    let continuation: AsyncStream<AccountEvent>.Continuation
+
+    init(_ continuation: AsyncStream<AccountEvent>.Continuation) {
+        self.continuation = continuation
+    }
+
+    func event(event: AccountEvent) {
+        continuation.yield(event)
+    }
+}

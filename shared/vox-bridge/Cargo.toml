@@ -27,6 +27,8 @@ talk-api = { path = "../talk-api" }
 vox-core = { path = "../vox-core" }
 uniffi = "0.32"
 tokio = { version = "1", features = ["rt-multi-thread", "time"] }
+# The core's credential store is an async trait; the bridge implements it over the Keychain.
+async-trait = "0.1"
 thiserror = "2"
 log = "0.4"
 

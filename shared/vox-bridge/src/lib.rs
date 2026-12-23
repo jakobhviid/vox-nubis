@@ -6,19 +6,26 @@
 //! of Linux's crosses here: the bridge depends on the portable crates alone. Nothing here needs a Mac: it builds and
 //! is tested on Linux too, and only the Swift side needs Xcode.
 //!
-//! The first slice (ROADMAP.md, M3, step 1) is enough to prove the path: the product's names and version, a server
-//! address as the core reads it, and the server's status, an async call over the core's TLS from inside the sandbox.
+//! The first slice (ROADMAP.md, M3, step 1) proved the path: the product's names and version, a server address as the
+//! core reads it, and the server's status, an async call over the core's TLS from inside the sandbox. Sign-in and the
+//! account while it runs are [`account`] (step 3).
+
+// A refused certificate travels in `BridgeError` by value, as uniffi hands Swift its errors: the size of an error
+// on its way to Swift does not matter.
+#![allow(clippy::result_large_err)]
 
 use std::future::Future;
-use std::sync::OnceLock;
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
 use vox_core::product;
 
+pub mod account;
+
 uniffi::setup_scaffolding!();
 
 /// The platform the bridge runs on, as the user agent names it.
-const PLATFORM: &str = "macOS";
+pub(crate) const PLATFORM: &str = "macOS";
 
 /// How long the server's status may take before it counts as unreachable.
 const STATUS_DEADLINE: Duration = Duration::from_secs(20);
@@ -61,12 +68,31 @@ pub enum BridgeError {
     /// The server cannot be reached: the system's own words on why, or empty when it did not answer in time.
     #[error("the server cannot be reached: {reason}")]
     Unreachable { reason: String },
-    /// The server's certificate is not one the system trusts. The app shows it before anything is trusted (step 3).
-    #[error("the certificate of {host} is not trusted (SHA-256 {fingerprint})")]
-    UntrustedCertificate { host: String, fingerprint: String },
+    /// The server's certificate is not one the system trusts. The app shows it, and trusts it by its fingerprint only
+    /// if the person says so (`Account::trust`).
+    #[error("the certificate of {} is not trusted (SHA-256 {})", certificate.host, certificate.fingerprint)]
+    UntrustedCertificate { certificate: account::Certificate },
     /// The server answered with a status the call does not expect.
     #[error("the server answered {status}")]
     Refused { status: u16 },
+    /// The server is in maintenance: try again later.
+    #[error("the server is in maintenance")]
+    Maintenance,
+    /// The server is not set up yet.
+    #[error("the server is not set up yet")]
+    NotInstalled,
+    /// Nextcloud Talk is not enabled for the account on the server.
+    #[error("Nextcloud Talk is not enabled for this account")]
+    TalkNotEnabled,
+    /// The sign-in in the browser was not finished in time (Nextcloud forgets it after 20 minutes).
+    #[error("the sign-in in the browser was not finished in time")]
+    Expired,
+    /// The server answered the sign-in for another host than the one typed.
+    #[error("the server answered for another address ({server})")]
+    OtherServer { server: String },
+    /// The app cancelled the call (`Cancel`).
+    #[error("cancelled")]
+    Cancelled,
     /// Anything else: an answer that is not Nextcloud's, a call the app should not have made.
     #[error("{reason}")]
     Failed { reason: String },
@@ -77,10 +103,9 @@ impl From<talk_api::Error> for BridgeError {
         match error {
             talk_api::Error::Address(reason) => BridgeError::NotAnAddress { reason },
             talk_api::Error::Network(error) => BridgeError::Unreachable { reason: error.to_string() },
-            talk_api::Error::UntrustedCertificate(certificate) => BridgeError::UntrustedCertificate {
-                host: certificate.host.clone(),
-                fingerprint: certificate.fingerprint(),
-            },
+            talk_api::Error::UntrustedCertificate(certificate) => {
+                BridgeError::UntrustedCertificate { certificate: account::Certificate::from(certificate.as_ref()) }
+            }
             talk_api::Error::Status { status, .. } => BridgeError::Refused { status },
             other => BridgeError::Failed { reason: other.to_string() },
         }
@@ -111,8 +136,16 @@ pub fn server_address(typed: String) -> Result<String, BridgeError> {
 /// whether it is ready to sign in to.
 #[uniffi::export]
 pub async fn server_status(typed: String) -> Result<ServerStatus, BridgeError> {
+    status_trusting(typed, Vec::new()).await
+}
+
+/// [`server_status`], accepting the certificates the person trusted (`Account::server_status`).
+pub(crate) async fn status_trusting(
+    typed: String,
+    trusted: Vec<talk_api::TrustedCertificate>,
+) -> Result<ServerStatus, BridgeError> {
     on_runtime(async move {
-        let client = talk_api::Client::new(&typed, &product::user_agent(PLATFORM))?;
+        let client = talk_api::Client::new_trusting(&typed, &product::user_agent(PLATFORM), talk_api::Trust::new(trusted))?;
         let status = tokio::time::timeout(STATUS_DEADLINE, client.status())
             .await
             .map_err(|_| BridgeError::Unreachable { reason: String::new() })??;
@@ -144,7 +177,7 @@ pub fn start_logging() {
 }
 
 /// The bridge's tokio runtime, which the core's client needs; Swift's executor only polls the results.
-fn runtime() -> &'static tokio::runtime::Runtime {
+pub(crate) fn runtime() -> &'static tokio::runtime::Runtime {
     static RUNTIME: OnceLock<tokio::runtime::Runtime> = OnceLock::new();
     RUNTIME.get_or_init(|| {
         tokio::runtime::Builder::new_multi_thread()
@@ -156,13 +189,54 @@ fn runtime() -> &'static tokio::runtime::Runtime {
     })
 }
 
+/// A way to stop a call the app no longer wants, as Verso's bridge has: uniffi's Swift does not pass a task's
+/// cancellation on to the Rust future, so a call that may wait long (signing in) takes one of these, and the app
+/// cancels it when the person does. The call then ends with [`BridgeError::Cancelled`].
+#[derive(Default, uniffi::Object)]
+pub struct Cancel {
+    state: Mutex<(bool, Option<tokio::task::AbortHandle>)>,
+}
+
+#[uniffi::export]
+impl Cancel {
+    #[uniffi::constructor]
+    pub fn new() -> Arc<Cancel> {
+        Arc::new(Cancel::default())
+    }
+
+    /// Stops the call's work, now or as soon as it starts.
+    pub fn cancel(&self) {
+        let mut state = self.state.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        state.0 = true;
+        if let Some(work) = state.1.take() {
+            work.abort();
+        }
+    }
+}
+
 /// Runs `work` on the bridge's runtime, from whatever executor polls the result. Dropping the future before it ends
 /// stops the work.
 async fn on_runtime<Output: Send + 'static>(
     work: impl Future<Output = Result<Output, BridgeError>> + Send + 'static,
 ) -> Result<Output, BridgeError> {
+    cancellable(None, work).await
+}
+
+/// [`on_runtime`], stopped too by `cancel`.
+pub(crate) async fn cancellable<Output: Send + 'static>(
+    cancel: Option<Arc<Cancel>>,
+    work: impl Future<Output = Result<Output, BridgeError>> + Send + 'static,
+) -> Result<Output, BridgeError> {
     let task = runtime().spawn(work);
     let abort = task.abort_handle();
+    if let Some(cancel) = &cancel {
+        let mut state = cancel.state.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        if state.0 {
+            abort.abort();
+        } else {
+            state.1 = Some(abort.clone());
+        }
+    }
     struct AbortOnDrop(tokio::task::AbortHandle);
     impl Drop for AbortOnDrop {
         fn drop(&mut self) {
@@ -170,7 +244,11 @@ async fn on_runtime<Output: Send + 'static>(
         }
     }
     let _guard = AbortOnDrop(abort);
-    task.await.map_err(|error| BridgeError::Failed { reason: format!("the bridge's task ended: {error}") })?
+    match task.await {
+        Ok(result) => result,
+        Err(error) if error.is_cancelled() => Err(BridgeError::Cancelled),
+        Err(error) => Err(BridgeError::Failed { reason: format!("the bridge's task ended: {error}") }),
+    }
 }
 
 #[cfg(test)]

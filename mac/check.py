@@ -17,11 +17,12 @@ os.environ.setdefault('DEVELOPER_DIR', '/Applications/Xcode.app/Contents/Develop
 app = lambda name: f'VoxNubis/App/{name}.swift'
 cases = {
     'bridge': ['Tests/BridgeChecks.swift'],
+    'account': ['Tests/AccountChecks.swift'],
     'launch-arguments': [app('LaunchArguments'), 'Tests/LaunchArgumentChecks.swift'],
 }
 
 # The checks that link the shared core.
-with_core = {'bridge'}
+with_core = {'bridge', 'account'}
 bridge = repo / 'build'
 core = out / 'core'
 # VoxCore loaded whole: an object file only a conformance needs (BridgeError's LocalizedError) is otherwise left out.

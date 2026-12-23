@@ -10,10 +10,22 @@ extension BridgeError: LocalizedError {
             return "This is not a server address (\(reason))."
         case .Unreachable(let reason):
             return reason.isEmpty ? "The server did not answer in time." : "The server cannot be reached: \(reason)."
-        case .UntrustedCertificate(let host, let fingerprint):
-            return "The certificate of \(host) is not trusted. Its SHA-256 fingerprint is \(fingerprint)."
+        case .UntrustedCertificate(let certificate):
+            return "The certificate of \(certificate.host) is not trusted yet. Sign In shows it before anything is trusted."
         case .Refused(let status):
             return "The server answered with status \(status)."
+        case .Maintenance:
+            return "The server is in maintenance. Try again later."
+        case .NotInstalled:
+            return "The server is not set up yet."
+        case .TalkNotEnabled:
+            return "Nextcloud Talk is not enabled for this account on the server."
+        case .Expired:
+            return "The sign-in in the browser was not finished in time. Sign in again."
+        case .OtherServer(let server):
+            return "The server answered for another address (\(server)) than the one you signed in to."
+        case .Cancelled:
+            return "Cancelled."
         case .Failed(let reason):
             return reason
         }

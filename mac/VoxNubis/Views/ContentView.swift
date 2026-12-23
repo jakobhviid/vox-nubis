@@ -1,66 +1,53 @@
 import SwiftUI
 import VoxCore
 
-/// The first window: the core's own data through the bridge, and this build's sandbox, login item and updates, so
-/// each can be checked at a glance (ROADMAP.md, M3, step 1). The main window of the design comes in step 4.
+/// The main window until the split view comes (ROADMAP.md, M3, step 4): signing in, or the account signed in to, with
+/// the certificate sheet and the Open at Login sheet over it.
 struct ContentView: View {
     @Bindable var model: AppModel
 
     var body: some View {
-        Form {
-            Section {
-                LabeledContent("Version", value: "\(model.product.version) (\(model.buildNumber))")
-                LabeledContent("User Agent", value: model.product.userAgent)
-            } header: {
-                Text(model.product.fullName).font(.title2.bold())
-            }
-
-            Section("Server") {
-                TextField("Server Address", text: $model.typedAddress, prompt: Text("cloud.example.com"))
-                    .onSubmit { Task { await model.check() } }
-                switch model.address {
-                case nil:
-                    Text("Type your Nextcloud's address.").foregroundStyle(.secondary)
-                case .success(let address)?:
-                    LabeledContent("Reads As", value: address)
-                case .failure(let error)?:
-                    Text(error.localizedDescription).foregroundStyle(.red)
-                }
-                HStack {
-                    statusText
-                    Spacer()
-                    Button("Check Server") { Task { await model.check() } }
-                        .disabled((try? model.address?.get()) == nil || model.status == .checking)
-                }
-            }
-
-            Section("This Build") {
-                LabeledContent("Identifier", value: model.bundleIdentifier)
-                LabeledContent("Sandbox", value: model.sandboxContainer ?? "not sandboxed")
-                LabeledContent("Login Item", value: model.loginItems)
-                LabeledContent("Launched at Login", value: model.launchedAtLogin ? "yes" : "no")
-                LabeledContent("Updates", value: model.updatesOn ? "on" : "off")
-            }
-
-            Section {
-                Text(model.product.notice).font(.footnote).foregroundStyle(.secondary)
+        @Bindable var account = model.account
+        Group {
+            switch account.phase {
+            case .starting:
+                ProgressView().padding(60)
+            case .signIn:
+                SignInView(model: model)
+            case .signedIn:
+                AccountView(model: model)
             }
         }
-        .formStyle(.grouped)
         .frame(width: 520)
         .fixedSize(horizontal: false, vertical: true)
-    }
-
-    @ViewBuilder private var statusText: some View {
-        switch model.status {
-        case .idle:
-            Text("Not checked yet.").foregroundStyle(.secondary)
-        case .checking:
-            ProgressView().controlSize(.small)
-        case .found(let status):
-            Text("\(status.productName) \(status.version)\(status.isReady ? ", ready to sign in" : ", not ready")")
-        case .failed(let reason):
-            Text(reason).foregroundStyle(.red)
+        .sheet(isPresented: Binding(get: { account.certificate != nil },
+                                    set: { if !$0 { account.declineCertificate() } })) {
+            if let certificate = account.certificate {
+                CertificateSheet(certificate: certificate, trust: account.trustCertificate,
+                                 cancel: account.declineCertificate)
+            }
         }
+        .sheet(isPresented: $account.offerOpenAtLogin) {
+            OpenAtLoginSheet(name: model.product.name, answer: account.answerOpenAtLogin)
+        }
+    }
+}
+
+/// A line the window says once: a sign-out by the server, a credential the Keychain did not keep.
+struct NoticeView: View {
+    let text: String
+    let close: () -> Void
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline) {
+            Image(systemName: "info.circle.fill").foregroundStyle(.secondary)
+            Text(text).fixedSize(horizontal: false, vertical: true)
+            Spacer()
+            Button("Close", systemImage: "xmark", action: close)
+                .labelStyle(.iconOnly).buttonStyle(.borderless)
+        }
+        .padding(10)
+        .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 8))
+        .padding(.horizontal, 20)
     }
 }
