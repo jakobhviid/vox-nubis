@@ -58,10 +58,38 @@ Take a screenshot right after each action and look at it before the next.
 
 `install-mac` copies Vox Nubis Dev from the laptop through Linux with `ditto`, which keeps the bundle's signature
 whole. A copy carries no quarantine, so Gatekeeper does not stop it. The Dev build is signed with Apple Development
-and has no provisioning profile (none of its entitlements needs one), so the VM runs it without being in a profile.
+and carries the team's development profile for its Keychain access group (the `mac-dev` skill), which lists the VM:
+it is registered among the team's devices (as "Verso test VM", for Verso Dev's profiles).
 
 **Leave it clean:** `start -- -loginItem off` before `reset` when a check registered a login item, then `reset`, so
-the next check starts from a fresh Mac; stop any server a check started.
+the next check starts from a fresh Mac; stop any server a check started. `reset` first starts Vox Nubis Dev with
+`-forgetKeychain YES`, which deletes its own Keychain items and quits: the data-protection Keychain outlives the
+app's folders, `security` cannot reach it, and Verso's items share its file, so it is never deleted whole.
+
+## Signing in against the lab server
+
+The lab server (`lab-nextcloud-server` skill) answers on the workstation's loopback; a reverse forward makes it the
+VM's loopback too, at the same address Talk hands out (`http://127.0.0.1:8280`, Client Push at `:8282`):
+
+```sh
+ssh -f -N -o ExitOnForwardFailure=yes -o ServerAliveInterval=15 -R 8280:127.0.0.1:8280 -R 8282:127.0.0.1:8282 verso-mac-vm
+```
+
+Stop it by its process when done; a reboot of the VM ends it, and it is opened again after. Sign in as a lab user made
+for the check (the OCS provisioning API as admin, with a random password kept in a private file and never printed),
+deleted after, which takes its app passwords with it; `occ user:auth-tokens:list <user>` in the instance shows them
+(their names and types: Vox Nubis's is `Vox Nubis (macOS)`, type 1). Login Flow opens in Safari: Log in, the user
+and password, Safari's Save Password? (Never for This Website), Grant access.
+
+- **A certificate the system does not trust:** the lab has no HTTPS. A TLS proxy on the workstation with a
+  self-signed certificate for `localhost` (a trusted domain), forwarded the same way, shows the sheet:
+  `socat OPENSSL-LISTEN:8443,reuseaddr,fork,cert=<cert and key>,verify=0 TCP:127.0.0.1:8280`, then
+  `https://localhost:8443` in the app. Nextcloud sees plain HTTP behind it and names its Login Flow page `http://`, so
+  the browser half of that sign-in cannot finish.
+- **The network cut:** the VM is reached over `en0`, so cutting it cuts SSH too. One detached command on the VM cuts
+  it, captures the screen during and after, and brings it back; fetch the pictures once SSH answers again:
+  `nohup sh -c "sudo ifconfig en0 down; sleep 4; screencapture -x /tmp/cut-1.png; sleep 40; screencapture -x
+  /tmp/cut-2.png; sudo ifconfig en0 up; ..." >/tmp/cut.log 2>&1 &`. `NWPathMonitor` reports the network gone at once.
 
 ## Checks that need a login
 
@@ -79,6 +107,8 @@ relaunch and login items, `LaunchRoleUserInteractiveNonFocal` for an app opened 
 ## Traps
 
 Seen on macOS 27.2.1:
+- **An app behind Safari cannot come forward by itself:** `NSApp.activate()` after the browser's sign-in only
+  bounces its Dock icon (cooperative activation); click the icon, as a person would.
 - **`sudo shutdown -r now` skips the logout,** so loginwindow reopens apps from its last saved list, which may hold an
   app quit since: Vox Nubis Dev came back at login after a clean ⌘Q, with no login item registered, through
   `LaunchRoleLaunchTAL`. Restart through System Events for a check of a login.

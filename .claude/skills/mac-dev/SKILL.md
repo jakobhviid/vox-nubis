@@ -83,9 +83,11 @@ the API key (Xcode has no account on the Mac), installs `/Applications/Vox Nubis
 maintainer's screen, so quit it (`pkill -f "Vox Nubis Dev.app/Contents/MacOS"`) once a check is done. `ci/mac.sh dev
 --remove` quits it, unregisters it and deletes it. The Terminal window stays open; the maintainer closes it.
 
-The Dev build is signed with Apple Development and needs no provisioning profile for its entitlements (the sandbox,
-the network, the camera, the microphone, files, the App Group, Sparkle's mach-lookup), so it runs on the test VM
-too. A signed build of another kind (a measurement with other build settings) goes the same way: a command file of its
+The Dev build is signed with Apple Development and carries a provisioning profile for its Keychain access group (the
+app password, ARCHITECTURE.md, "The Keychain"): `-allowProvisioningUpdates` with the API key makes or renews the
+team's wildcard development profile ("Mac Team Provisioning Profile: *") without anyone at the Mac. It lists the
+team's registered Macs, the test VM among them, and the build runs on those alone: `security cms -D -i "<app>/Contents/embedded.provisionprofile"`
+shows the profile, and a Mac missing from it kills the app at launch. A signed build of another kind (a measurement with other build settings) goes the same way: a command file of its
 own in `mac/build/` (git-ignored), started with `ci/mac.sh sh 'open -g -a Terminal mac/build/<name>.command'`, its log
 written beside it, and deleted after.
 
@@ -101,6 +103,7 @@ pkill -f "Vox Nubis Dev.app/Contents/MacOS"                    # quit it; no App
 open -n "$app" --args -serverAddress cloud.example.com          # the address filled in and the server's status read
 open -n "$app" --args -loginItem helper                         # the login item: helper, main (the app itself) or off
 open -n "$app" --args -updateFeed http://127.0.0.1:8765/appcast.xml -checkForUpdates YES   # Sparkle, from that feed
+open -W -n "$app" --args -forgetKeychain YES                    # forget its Keychain items (the app password) and quit
 /usr/bin/log show --last 5m --info --predicate 'subsystem == "dev.hviid.VoxNubis"'
 ```
 
@@ -139,6 +142,9 @@ Verified on macOS 27.2.1 with Xcode 27.3, unless a line says otherwise; most are
   builds have asked nothing since.
 - **The command line's `xcodebuild` may say "No Accounts"** (Xcode has no account on the Mac): `dev-app.sh` passes the
   App Store Connect API key (`mac/.env.local`), through which provisioning works without anyone at the Mac.
+- **A changed bridge breaks a build folder made before it** ("cannot find 'uniffi_vox_bridge_checksum_...' in
+  scope"): Xcode 27.3 keeps its first copy of the xcframework's headers. `mac/build-rust.sh` deletes each build
+  folder's `XCBuildData`, after which Xcode copies them again; deleting the copied headers alone does not.
 - **No `osascript` over SSH, ever.** Apple events from an SSH session make macOS ask the maintainer whether
   `sshd-keygen-wrapper` may control that app, and accepting widens what every SSH session may do. Quit Vox Nubis Dev
   with `pkill -f` (a signal needs no permission; macOS cuts process names at 15 characters, so `pkill -x` misses it).

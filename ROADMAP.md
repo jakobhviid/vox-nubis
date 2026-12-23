@@ -235,7 +235,7 @@ From inside out:
 
 ## M3. Chat on the Mac
 
-Steps 1 and 2 are built; the rest is to come. The design is `docs/mac-design.md` (second draft, December 2026, after the UX review; its two open
+Steps 1 to 3 are built; the rest is to come. The design is `docs/mac-design.md` (second draft, December 2026, after the UX review; its two open
 questions, the merged accounts and the ringtone, are to be settled before the steps they touch). The steps, in order; each is checked on the macOS test VM against the lab
 server before the next:
 
@@ -251,15 +251,10 @@ server before the next:
    Still open from it:
    - **CI's `macos` job has not run on GitHub yet** (it runs on a pull request, weekly or by hand); its runner label,
      `xcode-27`, is Verso's.
-   - **Checked against Nextcloud's own public server, not the lab's:** the lab server on the VM, through a tunnel to
-     its loopback as Verso's lab server is, comes with sign-in (step 3).
    - **Sparkle's release feed, key and `SUFeedURL`** come with the first Mac release (step 15), and with it
      `vm.sh install-release` and a smoke test of the disk image, as Verso's VM helper has them.
    - **At login the app still opens its window;** starting without one is step 10's. The helper's URL is not yet
      limited to the launch (a later open of the same URL would count too).
-   - **The Keychain's access group and a provisioning profile** come with sign-in (step 3), and `vm.sh reset` then
-     deletes Vox Nubis Dev's Keychain items too (Verso's deletes the VM's whole data-protection keychain, which
-     Verso's own account shares there).
    - **No app icon yet** (step 9), and the window's texts are English only until the catalogs in `po/` come.
 2. **Built: the core made ready for a second app** (the design, "What the Mac needs from the core"; ARCHITECTURE.md,
    "The account's driver"): the account's running logic is `vox_core::driver::AccountDriver` (connecting and its
@@ -278,10 +273,8 @@ server before the next:
    the recovery, a ring from Talk's web client dismissed and answered (in the call, the peer hearing its tone), the
    leave confirmed, a missed call's notification, and the heartbeat.
    Still open from it:
-   - **The bridge exposes none of it yet:** the driver with its events and the credential store as uniffi records
-     and a foreign trait (async) come with step 3, shaped with the Swift side. The bridge builds and its tests pass on
-     Linux; `mac/build-rust.sh` was not run again on the Mac for this step (its dependencies gained only
-     `async-trait` and tokio's `fs`).
+   - **The bridge exposes the driver for sign-in and the account only** (step 3): the list's contents, the
+     notifications, the rings and the calls come to Swift with their steps.
    - **The open conversation's own loops stay in Linux's `conversation.rs`:** waiting for messages, the typing
      signaling session and the session's state (looking or not). The Mac needs them with its timeline (step 5), so
      they move into the core then, as the driver did.
@@ -293,8 +286,38 @@ server before the next:
      clicking its row after closing a banner did not send its read marker; it did in two later runs of the same
      steps, in one without the banner, and with the previous build. Watch for it in step 4's checks.
 
-3. **Sign-in and the account:** Login Flow v2 in the default browser, the Keychain, the certificate sheet, sign out,
-   and the Open at Login sheet after the first sign-in.
+3. **Built: sign-in and the account** (ARCHITECTURE.md, "The account on the Mac", "The Keychain"): the bridge's
+   `Account` over the core's driver, with async calls, a `Cancel` for signing in, its events through a foreign
+   listener into an `AsyncStream`, and the credential store as a foreign trait; Login Flow v2 in the default browser
+   with the server's status read as the address is typed; the app password in the data-protection Keychain, this
+   device only, with the access group and Vox Nubis Dev's provisioning profile made from the command line through the
+   App Store Connect API key; the certificate sheet with Show Certificate… and trust by fingerprint; Sign Out, which
+   revokes the app password; the Open at Login sheet after the first sign-in; a window with the account, its status
+   from the heartbeat and the connection's banner with Try Again; `NWPathMonitor` into the driver. The core's
+   `PresentedCertificate` carries its DER for the system's panel. Checked: the bridge's tests on Linux; on the
+   maintainer's Mac, the bridge, the app unsigned and signed, and `check.py` (with a new `account` check); on the test
+   VM against the lab server (`ind-vox-nc-1`, forwarded to the VM's loopback) with a lab user made for it: the first
+   start, a bad address, one where nothing answers, the lab's address with its status, Login Flow in Safari, signed
+   in and still so after 40 s, signed in again from the Keychain after a restart of the app and after a real login
+   with the login item on, the Offline banner with the VM's network cut and gone once it came back (both held after
+   40 s), the certificate sheet for a self-signed certificate (a TLS proxy on `localhost`) with Show Certificate…,
+   Cancel and Trust This Certificate, Sign Out's alert with Cancel and with Sign Out (the server's app password gone,
+   the Keychain item forgotten), and the Open at Login sheet answered Not Now and, after a reset, Open at Login (the
+   helper registered).
+   Still open from it:
+   - **Not checked on the VM:** the server revoking the app password while the app runs (signed out by the server),
+     a certificate that changes while signed in, and Client Push's own certificate. The driver does each as on Linux.
+   - **The certificate's browser half:** the lab has no HTTPS, so behind the TLS proxy Nextcloud names its Login Flow
+     page `http://`, and Safari could not open it. Trusting the certificate did start the flow over TLS.
+   - **Sign Out and Open at Login's switch live in the account window** until Settings, Accounts and General
+     (step 9). The window is a stand-in for the main window (step 4), which shows the account at the sidebar's foot.
+   - **After the browser, the app asks to come forward;** with the browser in front, macOS 27 bounces its Dock icon
+     instead (cooperative activation), so the Open at Login sheet waits for a click on it.
+   - **At a real login the app opened its window** and its launch line said "at login false" before the helper's URL
+     came; starting without a window is step 10's.
+   - **The certificate sheet's details sit on a darker band** (the grouped form's background); to settle with the
+     design's other sheets.
+   - **A release's provisioning profile** (Developer ID, with the access group) comes with the release (step 15).
 4. **The main window and the sidebar:** the split view, the toolbar (Threads, the call group, Details), the
    conversation list (sections, Archived folded, badges, drafts, sorting with Manual by dragging, the row menu,
    swipes, the selection that opens after a rest), the sidebar's search with message results and tokens, Go to

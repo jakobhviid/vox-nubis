@@ -99,7 +99,8 @@ trusted fingerprint per host. What is accepted, and why, is SECURITY.md's "Certi
 - **The refusal carries the certificate.** rustls's error carries it (`CertificateError::Other`), and it is found in
   reqwest's and tungstenite's error chains (inside `std::io::Error`, whose `source` skips what it wraps), so every
   request's error is `Error::UntrustedCertificate` with the details (`PresentedCertificate`: subject, issuer,
-  validity, names, fingerprint, why the system refused it, and what was trusted for the host before, when it
+  validity, names, fingerprint, why the system refused it, the certificate itself for a platform's viewer (the Mac's
+  `SFCertificatePanel`), and what was trusted for the host before, when it
   changed). Nothing is sent on a refused connection, so a message refused this way is failed, not unconfirmed.
   `tls::presented_certificate` reads a server's certificate without trusting it: the handshake stops once the
   certificate is read.
@@ -1416,6 +1417,18 @@ alone, and its surface takes what the platform knows (a credential, a frame, a n
 callbacks, so each of these stays on the Swift side. What the app decides (which notifications alert, what a call
 does, what the outbox sends) stays in the core, so the two apps agree.
 
+The choices made so far, each the system's own:
+- **Sign-in in the default browser** (`NSWorkspace.open`), never a web view: the browser has the person's passwords,
+  passkeys and single sign-on, and the app never sees the password. Not `ASWebAuthenticationSession` either: it ends
+  when the page redirects to a callback scheme, and Login Flow v2 has none; the app polls instead, as Linux does.
+- **The Keychain** for the app password ("The Keychain", below), as Verso's `AccountVault` keeps its account.
+- **`NWPathMonitor`** for the network, fed into the driver's `network_changed`.
+- **The system's certificate panel** (`SFCertificatePanel`, Show Certificate…) beside the sheet's own details; the
+  trust stays the app's, by fingerprint, never in the system's trust settings.
+- **`SMAppService`** for Open at Login ("Open at Login", below).
+- **Coming forward after sign-in** with `NSApp.activate()`: since macOS 14 activation is cooperative, so with the
+  browser in front macOS bounces the app's Dock icon rather than switching (seen on the test VM, macOS 27.2.1).
+
 ### The Mac's build
 
 ```
@@ -1443,9 +1456,15 @@ does, what the outbox sends) stays in the core, so the two apps agree.
   git-ignored `Local.xcconfig` with the developer's signing team.
 - **Vox Nubis Dev:** the Debug configuration is `dev.hviid.VoxNubis.Dev`, named Vox Nubis Dev, with its own container,
   App Group, URL scheme (`vox-nubis-dev:`) and settings, so it runs beside a release. It takes launch arguments for
-  scripts (`LaunchArguments.swift`: a server address to check, a login item to register, a feed to update from); a
+  scripts (`LaunchArguments.swift`: a server address to check, a login item to register, a feed to update from, its
+  Keychain items to forget); a
   release takes none. `mac/dev-app.sh` builds it signed with Apple Development, installs it in `/Applications` and
-  starts it. Its entitlements need no provisioning profile, so it runs on any Mac, the test VM included.
+  starts it. Its Keychain access group needs a provisioning profile ("The Keychain"): Xcode provisions it from the
+  command line through the App Store Connect API key, as the team's wildcard development profile ("Mac Team
+  Provisioning Profile: *"), which lists the team's registered Macs, the test VM among them; it runs on those alone.
+- **A changed bridge** is copied into Xcode's build folders again only once their build database is gone (Xcode 27.3
+  keeps the xcframework's first copy, and the bindings then miss the new functions' checksums), so
+  `mac/build-rust.sh` deletes each `mac/build/*/Build/Intermediates.noindex/XCBuildData`, which costs seconds.
 - **Checks:** `mac/check.py` compiles each check in `mac/Tests/` with the app's sources it checks, linking VoxCore and
   the bridge where it calls the core, and runs it. CI's `macos` job runs the bridge's clippy and tests, builds the app
   unsigned and runs the checks; the bridge's tests run on Linux too (the green gate).
@@ -1456,13 +1475,63 @@ does, what the outbox sends) stays in the core, so the two apps agree.
 (`BridgeError`), which the app words in the person's language (`mac/VoxCore/BridgeErrors.swift`): the core holds no
 translation, and a kind carries only the server's or the system's own words. Async calls run on the bridge's own
 tokio runtime, which the core's client needs; Swift's executor only polls the result. A Swift task's cancellation
-does not reach the Rust future (uniffi's Swift), so a call that must stop early takes a cancel handle of its own, as
-Verso's bridge has, when one first needs it. The bridge's log lines go to the unified log under `dev.hviid.VoxNubis`, category `vox_bridge` (`oslog`).
+does not reach the Rust future (uniffi's Swift), so a call that must stop early takes a `Cancel` of its own, as
+Verso's bridge has; signing in is the first. The bridge's log lines go to the unified log under `dev.hviid.VoxNubis`,
+category `vox_bridge` (`oslog`).
 
-The first slice proves the path, end to end: the product's names, version, notice and user agent
+The first slice proved the path, end to end: the product's names, version, notice and user agent
 (`Vox Nubis (macOS)`), a typed server address as the core reads it, and the server's `status.php` read with the
-core's client, over the core's TLS with the system's roots, from inside the sandbox. The session, the conversation
-list and the rest come as the steps need them (ROADMAP.md, M3, step 2).
+core's client, over the core's TLS with the system's roots, from inside the sandbox. Sign-in and the account are
+next ("The account on the Mac"); the conversation list, the timeline and the rest come as the steps need them
+(ROADMAP.md, M3).
+
+### The account on the Mac
+
+`vox_bridge::account::Account` is the core's `AccountDriver` with sign-in and the account's files, one object the app
+makes once and keeps (`AccountModel.swift`). Its surface is what sign-in and the account need now; later steps add the
+list, the timeline and the rest beside it.
+
+- **Calls.** `start` (the kept account connects with the Keychain's credential, or none is kept); `server_status`;
+  `begin_sign_in` (the server checked, Login Flow started: the page to open) and `finish_sign_in` (polls every 2 s
+  for up to 20 minutes, then keeps the account and the credential and connects), both async and each with a
+  `Cancel`; `trust`; `network_changed`, `set_in_use` and `retry`; `sign_out`; and reads of the account, the banner,
+  the status and how many conversations the list has.
+- **Events, for Swift's concurrency.** The platform is a foreign trait, `AccountListener`, called on the bridge's
+  runtime in the driver's order. Swift yields each event into an `AsyncStream` that the model reads on the main actor,
+  so the order holds (a `Task` per event would not keep it). The events are the driver's that sign-in and the
+  account need: connected, sign-in needed, the credential not kept, connecting failed, a certificate refused (while
+  connecting, signed in, or by Client Push on another host), the banner, the list changed, signed out by the server,
+  and the account's status after each heartbeat. Notifications, rings and calls come with their steps; until
+  notifications, the person's choices about alerts are the core's defaults.
+- **The credential store** is a foreign trait too, `CredentialKeeper` (save, load, delete), which the core's
+  `CredentialStore` calls on a thread that may wait (`spawn_blocking`), as the Keychain's calls block.
+- **The account's files** go where Swift says (`AccountPaths`): `Application Support/config` and `data`, and
+  `Caches/account`, in the app's container; signing out empties them, as `forget_account` does on Linux.
+- **Certificates by fingerprint.** Every refused certificate the bridge hands Swift (`Certificate`: Linux's details,
+  the fingerprint as people compare it, and the DER for the system's panel) is kept in the bridge with where it was
+  refused, and `trust(fingerprint)` trusts that one as Linux does for the case: signing in starts again with it,
+  connecting goes on with it in the account, a signed-in account's client and kept account take it and refresh, and
+  Client Push connects again at once. Swift never builds a certificate to trust.
+- **Signing out** revokes the app password through the driver while connected; not connected, the bridge forgets
+  the credential and the files and says the server was not told, and the app tells the person to remove it in
+  Nextcloud's settings.
+
+### The Keychain
+
+The app password is kept as Verso's `AccountVault` keeps its account (`mac/VoxNubis/App/Keychain.swift`): a generic
+password in the **data-protection Keychain** (`kSecUseDataProtectionKeychain`), its service the bundle identifier
+(Vox Nubis Dev's own, so it never meets a release's) and its account the core's account key, holding the login name
+and the app password. It is `kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly`: readable after the first unlock, so
+the app connects at a login item's start, and never carried to another Mac by a backup or Migration Assistant; a new
+Mac signs in once. Unlike the login Keychain, the data-protection one asks nothing of the person, and the sandbox
+needs no exception for it.
+
+It lands in the app's default access group, its `keychain-access-groups` entitlement
+(`$(AppIdentifierPrefix)dev.hviid.VoxNubis[.Dev]`), which a provisioning profile must allow. `security` cannot reach
+that Keychain and deleting the container leaves the item, so a Dev build forgets its own items with
+`-forgetKeychain YES`, which the test VM's `vm.sh reset` runs (the Keychain file holds Verso's items there too).
+*Verified* on the test VM (macOS 27.2.1): kept at sign-in, read after a restart of the app and at a real login,
+forgotten at sign-out.
 
 ### The sandbox
 
@@ -1477,11 +1546,13 @@ entitlements (`mac/Config/VoxNubis.entitlements`):
 | `files.user-selected.read-write` | Attachments picked or dropped, files saved where the person chooses |
 | `files.downloads.read-write` | Save to Downloads |
 | `application-groups` (`<team>.dev.hviid.VoxNubis`) | The container the share extension will share with the app |
+| `keychain-access-groups` (`<team>.dev.hviid.VoxNubis`) | The app password in the data-protection Keychain; needs a provisioning profile |
 | `temporary-exception.mach-lookup.global-name` (`<id>-spks`, `<id>-spki`) | Sparkle's installer (below) |
 
-The app's home is its container (`~/Library/Containers/dev.hviid.VoxNubis[.Dev]`). The Keychain's access group and
-the notifications that need Apple's provisioning (Communication Notifications, Time Sensitive) come with the steps
-that use them (sign-in, notifications), with a provisioning profile then.
+The app's home is its container (`~/Library/Containers/dev.hviid.VoxNubis[.Dev]`). The Keychain's access group
+brought a provisioning profile (Vox Nubis Dev's, above; a release's Developer ID profile comes with the release,
+step 15), and the notifications that need Apple's provisioning (Communication Notifications, Time Sensitive) join it
+with notifications (step 11).
 
 ### Updates with Sparkle
 

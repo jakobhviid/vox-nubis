@@ -53,8 +53,9 @@ against macOS 27 itself: claims about macOS that are not from Apple's documentat
   (read and write), downloads, and the App Group the share extension needs. Signed with Developer ID and notarized, in
   a disk image and the casks, updated by Sparkle, as Verso's Mac app is. Sandboxing costs little at the start and keeps the App
   Store possible; adding it later means finding every file path the app assumed.
-- **Entitlements that need Apple's provisioning:** Communication Notifications (a sender's picture on a notification,
-  and Focus) and Time Sensitive Notifications (important conversations, calls when the panel is off).
+- **Entitlements that need Apple's provisioning:** the Keychain's access group (the app password, built in step 3),
+  Communication Notifications (a sender's picture on a notification, and Focus) and Time Sensitive Notifications
+  (important conversations, calls when the panel is off).
 - **The time format** is the Mac's own (`Date.FormatStyle`, which follows System Settings' 24-hour choice), where Linux
   reads GNOME's `clock-format`.
 - **Words** are Talk's and Linux's, in Apple's title case for menus and buttons, as the GNOME app already writes them.

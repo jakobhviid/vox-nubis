@@ -15,7 +15,8 @@ Problems in Nextcloud or Talk themselves belong to Nextcloud: [its security poli
 - **The credential** for your server: an app password from Login Flow v2, never your own password. It can be revoked
   from Nextcloud's Settings, Security, Devices and sessions, where it shows as `Vox Nubis (<platform>)`. On Linux it
   is kept in the keyring (the Secret Service; in a Flatpak, a keyring file of the app's own, encrypted with the
-  Secret portal's secret), on the Mac in the Keychain. Where a Linux session has no keyring and
+  Secret portal's secret), on the Mac in the data-protection Keychain, on that Mac only (never in a backup or
+  carried to another Mac). Where a Linux session has no keyring and
   `VOX_NUBIS_CREDENTIAL_FILE` is set, it is that file, mode 0600, refused when anyone else can read it. It never
   appears in logs. Signing out revokes it on the server.
   While you sign in, the app polls Login Flow's endpoint with a token that fetches the app password once you finish:
