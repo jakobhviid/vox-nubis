@@ -21,8 +21,10 @@ writes:
 
 The symbolic icon is one path, the waveform's bars holes in it (`fill-rule="evenodd"`): GTK draws symbolic icons with
 its own SVG renderer, which ignores masks, so a cut made with a mask shows as a plain cloud; so is each state's badge,
-cut clear of the cloud. Making those paths and the handset needs shapely (`pip install shapely`, in a venv); the two
-app icons need the standard library only. rsvg-convert makes PNGs of them.
+cut clear of the cloud. Its colour is KDE's `current-color-scheme` stylesheet: Plasma's icon loader writes the panel's
+text colour into it each time the colours change, so the tray icon follows a switch to Breeze Dark; GTK and GNOME
+Shell colour a symbolic icon over it as before. Making those paths and the handset needs shapely (`pip install
+shapely`, in a venv); the two app icons need the standard library only. rsvg-convert makes PNGs of them.
 """
 import sys
 from pathlib import Path
@@ -245,7 +247,8 @@ def symbolic_icon(state=None) -> str:
         cloud = cloud.difference(clearing).union(mark)
     cloud = cloud.simplify(0.01)
     return f'''<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
-  <path fill="#2e3436" fill-rule="evenodd" d="{path_of(cloud)}"/>
+  <style type="text/css" id="current-color-scheme">.ColorScheme-Text {{ color:#2e3436; }}</style>
+  <path class="ColorScheme-Text" style="fill:currentColor" fill-rule="evenodd" d="{path_of(cloud)}"/>
 </svg>
 '''
 
