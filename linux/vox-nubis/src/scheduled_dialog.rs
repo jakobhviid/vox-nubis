@@ -70,6 +70,10 @@ fn row(view: &Rc<ConversationView>, list: &gtk::ListBox, navigation: &adw::Navig
         view,
         #[weak]
         row,
+        #[weak]
+        list,
+        #[weak]
+        navigation,
         move |_| {
             row.set_visible(false);
             let (client, token, id) = (view.session.client.clone(), view.token.clone(), id.clone());
@@ -78,8 +82,14 @@ fn row(view: &Rc<ConversationView>, list: &gtk::ListBox, navigation: &adw::Navig
                 view,
                 #[weak]
                 row,
-                move |result| {
-                    if let Err(error) = result {
+                #[weak]
+                list,
+                #[weak]
+                navigation,
+                move |result| match result {
+                    // The list again from the server, so the last one cancelled leaves "Nothing scheduled".
+                    Ok(_) => load(&view, &list, &navigation),
+                    Err(error) => {
                         row.set_visible(true);
                         view.toast(&vox_core::failure::say(vox_core::failure::Action::ChangeScheduled, &error));
                     }

@@ -364,8 +364,9 @@ Scheduled Messages' Save uses too). Left open from it:
   second pair rather than taking the marks off. Toggling (unwrap when the marks sit just outside the selection) is a
   small change for both apps, for the maintainer to decide.
 - **The Mac's Send Later sheet** could take `vox_core::send_later` through the bridge (it has its own Swift today).
-- **Found in use:** cancelling the last message in Scheduled Messages leaves an empty list's outline until the dialog
-  is opened again, rather than "Nothing scheduled".
+- **Fixed, not yet released:** cancelling the last message in Scheduled Messages left an empty list's outline until
+  the dialog was opened again; the list is loaded again after a cancel, so it says "Nothing scheduled". Built and
+  tested by the gate only, not seen in the lab.
 
 ## M3. Chat on the Mac
 
