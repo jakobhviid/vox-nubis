@@ -242,7 +242,7 @@ only" or "Linux only" where the other app has no such entry. Names follow each p
 | Previous, Next Conversation; Previous, Next Unread | out | | | Stepping keys |
 | Sort Conversations By | out | | | Rare, one click in the list's header |
 | Show Sidebar, Full Screen, Bigger, Smaller, Jump to Newest | out | | | View keys that are easy to find |
-| Edit Your Last Message, Insert Emoji, Send Later, Schedule Message | out | | | The composer's, on the text in it |
+| Edit Your Last Message, Insert Emoji, Send Later, Schedule Message, Bold, Italic, Strikethrough | out | | | The composer's, on the text in it (the emphasis keys, Ctrl+B, Ctrl+I and Ctrl+Shift+X, act on its selection; the shortcuts dialog lists them) |
 | Reply, Forward, React, Pin, Delete, any message action | out | | | The focused message's (message menu, hover bar, keys) |
 | Microphone, Speakers, Camera (choosing a device) | out as commands | | | Submenus with a list; the settings rows are found by name |
 | Sign Out… | out as a command | | | Rare, in the account settings; found as a setting row, which asks first |

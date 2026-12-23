@@ -192,6 +192,19 @@ pub fn alerts(conversation: &Conversation) -> bool {
     }
 }
 
+/// Whether a conversation's notifications are off (Talk's level Never), which its row marks with a crossed-out bell
+/// (DESIGN.md, "The main window"; docs/mac-design.md, "The sidebar").
+pub fn notifications_off(conversation: &Conversation) -> bool {
+    conversation.notifications().effective(conversation.kind) == talk_api::conversations::NotificationLevel::Never
+}
+
+/// The words for that bell: its tooltip, and the sentence a screen reader hears at the end of the row.
+pub fn notifications_off_words() -> &'static str {
+    // Translators: the tooltip of the crossed-out bell on a conversation's row, and what a screen reader says at the
+    // end of the row, when the conversation's notifications are off.
+    tr("Notifications off")
+}
+
 /// Whether an archived conversation needs the person: an unread mention, an unread message in a one-to-one, or a
 /// call on. Plain unread messages in a group do not, so the archive stays calm.
 pub fn needs_attention(conversation: &Conversation) -> bool {
@@ -432,6 +445,22 @@ mod tests {
             "lastActivity": activity, "isFavorite": favorite, "unreadMessages": 1
         }))
         .unwrap()
+    }
+
+    #[test]
+    fn the_bell_is_crossed_out_only_when_notifications_are_off() {
+        let mut group = conversation("g", 1, false);
+        assert!(!notifications_off(&group), "a group's default is mentions");
+        group.notification_level = 3;
+        assert!(notifications_off(&group));
+        group.notification_level = 2;
+        assert!(!notifications_off(&group));
+        let mut one_to_one = conversation("o", 1, false);
+        one_to_one.kind = talk_api::conversations::ConversationType::OneToOne;
+        assert!(!notifications_off(&one_to_one), "a one-to-one's default is every message");
+        one_to_one.notification_level = 3;
+        assert!(notifications_off(&one_to_one));
+        assert_eq!(notifications_off_words(), "Notifications off");
     }
 
     fn fetched(conversations: Vec<Conversation>, hash: &str) -> Fetched {

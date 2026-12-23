@@ -5,6 +5,7 @@
 
 use adw::prelude::*;
 use vox_core::i18n::{to_translate, tr};
+use vox_core::composer::Emphasis;
 use vox_core::palette::commands;
 
 /// A shortcut in the dialog: one of Go To's commands, by name (its title and Linux key from the table), or a key of
@@ -15,6 +16,15 @@ enum Item {
 }
 
 use Item::{Command, Key};
+
+/// The message field's keys for emphasis (DESIGN.md, "Keyboard shortcuts"): GNOME's text editors' Ctrl+B and Ctrl+I,
+/// and Ctrl+Shift+X for struck text, the Mac's ⇧⌘X and Slack's and Telegram's key, which neither GNOME, GTK's text
+/// view nor the window takes. The composer's own (`ConversationView::emphasize`), not Go To's: the palette's table
+/// leaves the composer's keys out (docs/palette.md, section 3).
+const BOLD: &str = "<Control>b";
+const ITALIC: &str = "<Control>i";
+const STRIKETHROUGH: &str = "<Control><Shift>x";
+pub const EMPHASIS: [(&str, Emphasis); 3] = [(BOLD, Emphasis::Bold), (ITALIC, Emphasis::Italic), (STRIKETHROUGH, Emphasis::Strikethrough)];
 
 /// Each section's shortcuts: its title, then its items.
 // Translators: the keyboard shortcuts dialog: its sections' titles and what each key does.
@@ -70,6 +80,10 @@ const SECTIONS: &[(&str, &[Item])] = &[
             Key(to_translate("Cancel Reply or Edit"), "Escape"),
             Command("attach-file"),
             Key(to_translate("Insert Emoji"), "<Control>period"),
+            // Translators: keys in the message field that mark the selected text bold, italic or struck through.
+            Key(to_translate("Bold"), BOLD),
+            Key(to_translate("Italic"), ITALIC),
+            Key(to_translate("Strikethrough"), STRIKETHROUGH),
         ],
     ),
     (

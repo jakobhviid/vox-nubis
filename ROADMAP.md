@@ -345,12 +345,27 @@ to decide**:
   newer button purposes, Plasma's own), unclear.
 - **GNOME Shell's search provider and KRunner,** as `docs/palette.md` section 8 designs them, on Go To's sources
   (the Mac's Spotlight is M3 step 13).
-- **Spell checking in the composer** (libspelling; the Flatpak's dictionaries to check), and **Ctrl+B and Ctrl+I**
-  for bold and italic (the Mac has ⌘B, ⌘I and ⇧⌘X).
-- **A mark on a sidebar row whose notifications are off,** as the Mac's crossed-out bell.
-- **A custom time in Schedule Message,** with the lobby's picker (the Mac's Send Later has Custom…).
+- **Spell checking in the composer** (libspelling; the Flatpak's dictionaries to check).
 - **New messages announced to Orca** in the open conversation, at a low priority (the Mac's VoiceOver, M3 step 14).
 - **Conversation windows** stay the Mac's: proposed as a difference on purpose, GNOME's chat apps keeping one window.
+
+**Built** (`feat/linux-parity-small`; checked in the GNOME VM against the lab server, in English and Danish): the
+composer's emphasis keys, Ctrl+B, Ctrl+I and Ctrl+Shift+X (`vox_core::composer::Emphasis`; listed in the shortcuts
+dialog, kept out of Go To as the composer's own); the crossed-out bell after a row's name while its notifications are
+off, with "Notifications off" for the screen reader, following a change in the app at once and one on the server with
+the list's refresh (`vox_core::conversations::notifications_off`); and Send Later's Custom Time…, a dialog with
+`time_picker` starting at tomorrow 9:00 whose Schedule refuses a time already gone (`vox_core::send_later`, which
+Scheduled Messages' Save uses too). Left open from it:
+- **Not checked:** the bell on KDE Plasma (GTK takes Breeze's `notifications-disabled-symbolic`, or its plain
+  `notifications-disabled`; the app carries no copy) and in the Flatpak; the emphasis keys on a non-Latin keyboard
+  layout (GTK's shortcut matching should find them by key position); Orca reading the bell (the accessible label was
+  read through AT-SPI, not heard).
+- **The emphasis keys only wrap,** as the Mac's Format menu does: pressing Ctrl+B again on a bold selection adds a
+  second pair rather than taking the marks off. Toggling (unwrap when the marks sit just outside the selection) is a
+  small change for both apps, for the maintainer to decide.
+- **The Mac's Send Later sheet** could take `vox_core::send_later` through the bridge (it has its own Swift today).
+- **Found in use:** cancelling the last message in Scheduled Messages leaves an empty list's outline until the dialog
+  is opened again, rather than "Nothing scheduled".
 
 ## M3. Chat on the Mac
 

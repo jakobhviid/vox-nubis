@@ -162,6 +162,34 @@ pub fn spaced(before: Option<char>, text: &str) -> String {
     }
 }
 
+/// The keys for emphasis (Linux's Ctrl+B, Ctrl+I and Ctrl+Shift+X; the Mac's Format menu): Talk's Markdown marks put
+/// around the selection, or around the caret to type between them, the selected text staying selected inside them.
+/// Nothing is taken off: a second press wraps again, and Undo takes a wrap back, as the Mac's Format menu does.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Emphasis {
+    Bold,
+    Italic,
+    Strikethrough,
+}
+
+impl Emphasis {
+    /// The mark that goes on both sides.
+    pub fn mark(self) -> &'static str {
+        match self {
+            Emphasis::Bold => "**",
+            Emphasis::Italic => "*",
+            Emphasis::Strikethrough => "~~",
+        }
+    }
+
+    /// The selection from `start` to `end` (in characters) once wrapped: the same text, inside its marks; an empty
+    /// one, the caret between them.
+    pub fn selection_after(self, start: usize, end: usize) -> (usize, usize) {
+        let length = self.mark().chars().count();
+        (start + length, end + length)
+    }
+}
+
 /// One's own last message that can be edited, for Up in an empty composer: not a system message, not deleted, and
 /// not a file (its text is the file's name; saved as an edit it would lose the file).
 pub fn last_own_message<'a>(items: &'a [Item], own_user: &str) -> Option<&'a Message> {
@@ -493,5 +521,14 @@ mod tests {
         let items = vec![Item::Message(Box::new(own)), Item::Message(Box::new(other)), Item::Message(Box::new(file))];
         assert_eq!(last_own_message(&items, "alice").map(|message| message.id), Some(1));
         assert!(last_own_message(&items, "carol").is_none());
+    }
+
+    #[test]
+    fn emphasis_wraps_the_selection_and_keeps_it_selected() {
+        assert_eq!((Emphasis::Bold.mark(), Emphasis::Italic.mark(), Emphasis::Strikethrough.mark()), ("**", "*", "~~"));
+        // "see you" with "you" (4 to 7) selected: "see **you**", "you" still selected.
+        assert_eq!(Emphasis::Bold.selection_after(4, 7), (6, 9));
+        assert_eq!(Emphasis::Italic.selection_after(0, 0), (1, 1), "the caret between the marks");
+        assert_eq!(Emphasis::Strikethrough.selection_after(2, 5), (4, 7));
     }
 }

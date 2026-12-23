@@ -146,9 +146,10 @@ fn edit(view: &Rc<ConversationView>, list: &gtk::ListBox, navigation: &adw::Navi
                 // Translators: Cancel names the Cancel Message button.
                 return view.toast(tr("A scheduled message needs text; Cancel it to send nothing"));
             }
-            let Some(send_at) = picker.chosen().filter(|at| *at > vox_core::now_seconds()) else {
-                return view.toast(tr("Choose a time still to come"));
-            };
+            let Some(send_at) = picker.chosen() else { return };
+            if let Some(why) = vox_core::send_later::refusal(send_at, vox_core::now_seconds()) {
+                return view.toast(why);
+            }
             save.set_sensitive(false);
             let change = ScheduledChange { message, send_at, silent, thread_title: thread_title.clone() };
             let (client, token, id) = (view.session.client.clone(), view.token.clone(), id.clone());

@@ -108,14 +108,16 @@ half-screen window), the split view collapses to one page at a time, with the ba
   letter already in it; the list has no filter of its own. The list itself, favourites first under a "Favorites" heading (and the rest under "Conversations"), each with a
   small star, then in the chosen order (`vox_core::conversations`). Each row: the
   conversation's avatar (with the other person's status dot in a one-to-one), its name (bold while it has unread
-  messages), the last message in one line
+  messages) with a small crossed-out bell after it, dim, while its notifications are off (Adwaita's
+  `notifications-disabled-symbolic`, as the Mac's row marks it; its tooltip and the screen reader say "Notifications
+  off"), the last message in one line
   (`vox_core::conversations::last_message_preview`: "You: ..." for one's own, "Name: ..." in a group, people
   named without the `@` in system messages, a small call icon before a call's events, as an emoji needs an emoji
   font; `RowPreview`: while the conversation is not open and has a draft, "Draft:" in the accent colour and the
   draft's text instead, as GNOME's mail and chat apps mark one), the time, and the unread count as a badge, accented when one was mentioned. One's own messages are never unread (except
   after Mark Unread from Here, below, as Talk counts every message after the marker), and the open conversation's
   count follows what its timeline has shown. A screen reader reads a row as one line
-  (name, time, last message, "4 unread messages, mentioned", "A call is on"). The list changes in place when the
+  (name, time, last message, "4 unread messages, mentioned", "A call is on", "Notifications off"). The list changes in place when the
   server reports news: rows move and change without being rebuilt, so the selection, the keyboard's focus, the scroll
   position and an open row menu stay; and rows do not move under a pointer in use (they wait while it is over the
   list and has moved in the last 4 seconds, a new conversation coming in at the foot meanwhile), so a click aimed at
@@ -234,7 +236,8 @@ half-screen window), the split view collapses to one page at a time, with the ba
   to 160 pixels and then scrolling (its scrollbar shows only then, as its height would make the empty composer
   taller); a text view (Enter sends, Shift+Enter breaks the line), the Add button (a plus that opens a small menu:
   File…, the file chooser portal, the composer focused again as it closes; Poll…, the new poll dialog; and Schedule Message…, while there is text, the same
-  choices as a right click on Send) and drag and drop of files onto the
+  choices as a right click on Send: Send in an Hour, Send Tomorrow at 9:00 and, after a separator, Custom Time…, the
+  Mac's three) and drag and drop of files onto the
   conversation, an emoji button, and a reply bar above it while
   replying. Who is typing shows dim at the timeline's foot, in a last row that is there while nobody types too, so
   the line coming and going never moves the messages. Chosen or dropped files are sent at once, as choosing them is the act of sending; a file or picture
@@ -242,7 +245,17 @@ half-screen window), the split view collapses to one page at a time, with the ba
   waits in a bar above the composer, as a picture pasted by mistake would otherwise go at once: a thumbnail (the
   file type's icon where it is no picture), the name or "3 files", Cancel and Send. Enter sends it too, then the
   text as a message of its own; Escape cancels. Text pastes as text. `@` opens the mention suggestions in a popover. Up edits one's last message. The draft is kept per
-  conversation (`vox_core::drafts`).
+  conversation (`vox_core::drafts`). Ctrl+B, Ctrl+I and Ctrl+Shift+X put Talk's Markdown marks for bold, italic and
+  struck text (`**`, `*`, `~~`) around the selection, which stays selected inside them, or around the caret to type
+  between them, as the Mac's Format menu does (`vox_core::composer::Emphasis`); a second press wraps again, and one
+  Ctrl+Z takes a wrap back. The marks show as typed: the composer is plain text.
+- **Custom Time…** (`send_later_dialog.rs`): a small dialog titled Send Later, Cancel and Schedule (suggested) in its
+  header bar where its close button would be, as GNOME's dialogs that ask for one thing do, and in it the date and time
+  picker of Scheduled Messages and the lobby (`time_picker`: the calendar, then the hour and the minute in the
+  desktop's clock format), set to tomorrow at 9:00 as the Mac's sheet is, with the time chosen in words under it. A
+  time already gone dims Schedule, and the line under the picker says "Choose a time still to come" in the error
+  colour (`vox_core::send_later`); GTK's calendar cannot grey out days, so the past is refused rather than hidden.
+  Schedule checks the clock again, as the dialog may stay open past the time chosen.
 - **Message actions:** a small toolbar at the bubble's upper inner corner, shown under the pointer and while the
   message has the keyboard's focus, as GNOME's chat apps have it: Add Reaction (the quick reactions), Reply and More
   (the message's menu). It keeps its room while hidden, so nothing moves when it shows; in a timeline narrower than
@@ -483,9 +496,14 @@ Ctrl+Q quit, Ctrl+K Go To. In Go To: Tab or → a row's actions, Shift+Tab or �
 shown before typing, Backspace in message mode's empty field back to Go To. Conversations: Ctrl+Shift+K searches all messages in Go To's message mode (Ctrl+Shift+F too, unlisted), Alt+Up and Alt+Down the previous
 and next conversation in the list as shown, with Shift only those unread. In a conversation: Ctrl+F find, Enter
 sends, Shift+Enter a new line, Up in an empty composer edits one's last message, Escape cancels pasted files, a reply or an edit,
-Ctrl+O attaches a file, Ctrl+. inserts an emoji (GTK's own), F9 shows or hides the conversation's details (GNOME's
-key for a window's side pane, as Files and gedit have it; Ctrl+I is italics in a text field, where a composer may
-want it). Moving around the window (`docs/palette.md`, 7; `areas.rs`): Alt+1 to Alt+4 go straight to the sidebar,
+Ctrl+O attaches a file, Ctrl+. inserts an emoji (GTK's own), Ctrl+B, Ctrl+I and Ctrl+Shift+X mark the selection
+bold, italic or struck through in the composer, F9 shows or hides the conversation's details (GNOME's
+key for a window's side pane, as Files and gedit have it; Ctrl+I is italics in a text field). Ctrl+B and Ctrl+I are
+what GNOME's text editors and every chat app use; struck text takes Ctrl+Shift+X, the Mac's ⇧⌘X and Slack's and
+Telegram's key, which neither GNOME Shell, GTK's text view nor the window takes (Ctrl+Shift+S would read as Save As,
+and Ctrl+Shift+U is GTK's Unicode entry). They are the composer's own, active while it has the
+focus, so they are not Go To's commands (`docs/palette.md`, section 3, keeps the composer's keys out); the shortcuts
+dialog lists them under In a Conversation. Moving around the window (`docs/palette.md`, 7; `areas.rs`): Alt+1 to Alt+4 go straight to the sidebar,
 the messages, the composer and the details (listed under General, and in Go To as Go to Sidebar, Go to Messages, Go
 to Message Field and Go to Details with their keys), because F6 on a laptop is a media key behind Fn. Collapsed to one
 page, Alt+1 brings the sidebar forward and the others the conversation, as Ctrl+L does; Alt+4 opens the details when

@@ -25,6 +25,7 @@ mod prejoin;
 mod preferences;
 mod ring_notification;
 mod scheduled_dialog;
+mod send_later_dialog;
 mod share_window;
 mod shortcuts;
 mod shrink;

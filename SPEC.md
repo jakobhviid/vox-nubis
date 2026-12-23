@@ -149,11 +149,14 @@ DESIGN.md, "The GNOME interface", has the look; this is the behaviour.
   composer, and a key that types a character (no Ctrl, Alt or Super; not Space, Enter or Tab) goes into the composer,
   which takes the focus. A read-only conversation has no composer to go to. Not while a dialog is open.
 - **Sending:** Enter sends, Shift+Enter breaks the line, Up in an empty composer edits one's last message (its
-  mentions as `@id`, as typed), Escape drops pasted files, or ends a reply or an edit. A saved edit leaves the view
+  mentions as `@id`, as typed), Escape drops pasted files, or ends a reply or an edit. Ctrl+B, Ctrl+I and
+  Ctrl+Shift+X put Talk's Markdown marks for bold, italic and struck text (`**`, `*`, `~~`) around the selection, or
+  around the caret; Ctrl+Z takes them back. A saved edit leaves the view
   where it is, the message changing in place; an edit the server refuses goes back into the composer with a toast that says why (Talk lets a message be
   edited for a day only); where something else is typed there, the toast says why and its Copy Text copies the edit. A right click (or long press)
-  on Send, or Schedule Message… in the Add menu (while there is text), offers Send in an Hour and Send Tomorrow at
-  9:00: Talk sends the message then, and a toast says when; if scheduling fails, the text stays in the composer. Scheduled Messages, in the
+  on Send, or Schedule Message… in the Add menu (while there is text), offers Send in an Hour, Send Tomorrow at
+  9:00 and Custom Time…, a dialog with the date and time picker, starting at tomorrow 9:00, whose Schedule refuses a
+  time already gone: Talk sends the message then, and a toast says when; if scheduling fails, the text stays in the composer. Scheduled Messages, in the
   conversation menu, lists them by when they go, each with Cancel and a page that changes its text and its time (a
   date, and a time of day in the desktop's clock format, in the same picker as the lobby's start time), saved with Save; a time already past is refused there, and
   a failed save keeps the page with what was typed. `@` and letters show the mention suggestions (Tab or Enter picks one). Files are attached
@@ -218,6 +221,9 @@ DESIGN.md, "The GNOME interface", has the look; this is the behaviour.
   internal signaling or the HPB, as the conversation uses.
 - **A conversation's row menu** (right click, long press, the Menu key or Shift+F10): read or unread, favourite, the
   notification level (the current one chosen), archive, and leave, which asks first and offers to archive instead.
+  A conversation whose notifications are off (Talk's level Never) shows a crossed-out bell after its name, and a
+  screen reader ends its row with "Notifications off"; a level changed here shows at once, one changed elsewhere
+  with the list's next refresh.
   Each shows its result in the row at once, from the server's answer (a favourite before it, put back with a toast
   if refused), and a later list does not undo it. The open conversation's row follows its timeline: its last message
   is the newest the timeline has (a pin's or an unpin's notice too, which Talk keeps out of the list's), not the

@@ -391,7 +391,8 @@ turns it into what the apps show, as state machines with no network in them, so 
 | `vox_core::updates` | When to fetch the conversation list and the notifications: on Client Push's events, on timers, slower while the network is down |
 | `vox_core::user_status` | Statuses as shown: cleared messages dropped, predefined messages filled in, when a predefined message clears |
 | `vox_core::drafts`, `vox_core::links` | Drafts per conversation behind a store trait; finding links and caching their previews |
-| `vox_core::composer` | The composer's rules both apps follow: its text as parts (text and mentions), the word a mention list looks up, the reply or edit it is in and the line that names it, what a draft keeps and gives back, what Return sends and in which order (the shelf's files, then the text; the reply with the first), what Escape ends, and which of one's messages it can edit (not a file's; Up takes the last of them) |
+| `vox_core::composer` | The composer's rules both apps follow: its text as parts (text and mentions), the word a mention list looks up, the reply or edit it is in and the line that names it, what a draft keeps and gives back, what Return sends and in which order (the shelf's files, then the text; the reply with the first), what Escape ends, which of one's messages it can edit (not a file's; Up takes the last of them), and the Markdown marks of the emphasis keys (`Emphasis`) |
+| `vox_core::send_later` | Send Later's times (in an hour; 9:00 for tomorrow and for where a custom time starts) and which chosen time may be scheduled (one still to come), with the words that refuse one already gone; the calendar and the clock are each app's |
 | `vox_core::account` | The sign-in flow and the key store trait |
 
 **Starting a conversation with people** (`vox_core::people`) makes it, then adds each person, group, team or address

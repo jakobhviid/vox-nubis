@@ -3046,16 +3046,18 @@ struct RowFace {
     accent: bool,
     /// The other person's status, in a one-to-one.
     status: Option<String>,
+    notifications_off: bool,
 }
 
 /// A conversation's row in the list (DESIGN.md, "The main window"): the avatar with the other person's status dot in
-/// a one-to-one, the name (bold while unread), a call's icon, a favourite's star, the time, the last message and the
-/// unread badge. Kept across refreshes; [`ConversationRow::show`] changes what differs.
+/// a one-to-one, the name (bold while unread) with a crossed-out bell after it while its notifications are off, a
+/// call's icon, a favourite's star, the time, the last message and the unread badge. Kept across refreshes; [`ConversationRow::show`] changes what differs.
 struct ConversationRow {
     row: gtk::ListBoxRow,
     avatar: adw::Avatar,
     status_dot: gtk::Box,
     name: gtk::Label,
+    muted: gtk::Image,
     call: gtk::Image,
     star: gtk::Image,
     archived: gtk::Image,
@@ -3074,7 +3076,9 @@ impl ConversationRow {
     fn new(token: &str) -> Self {
         let avatar = adw::Avatar::new(40, None, true);
         let (avatar_overlay, status_dot) = util::avatar_with_status(&avatar);
-        let name = gtk::Label::builder().xalign(0.0).ellipsize(gtk::pango::EllipsizeMode::End).hexpand(true).build();
+        // The name takes the room it needs and no more, so the bell stays beside it; the spacer after them takes the rest.
+        let name = gtk::Label::builder().xalign(0.0).ellipsize(gtk::pango::EllipsizeMode::End).build();
+        let muted = gtk::Image::builder().icon_name("notifications-disabled-symbolic").pixel_size(12).tooltip_text(vox_core::conversations::notifications_off_words()).css_classes(["dim-label"]).visible(false).build();
         // Translators: tooltips of the marks on a conversation's row: a call, a favourite, archived.
         let call = gtk::Image::builder().icon_name("call-start-symbolic").tooltip_text(tr("A call is on")).css_classes(["accent"]).visible(false).build();
         let star = gtk::Image::builder().icon_name("starred-symbolic").pixel_size(12).tooltip_text(tr("Favorite")).css_classes(["dim-label"]).visible(false).build();
@@ -3082,6 +3086,8 @@ impl ConversationRow {
         let time = gtk::Label::builder().css_classes(["dim-label", "caption", "numeric"]).build();
         let top = gtk::Box::new(gtk::Orientation::Horizontal, 6);
         top.append(&name);
+        top.append(&muted);
+        top.append(&gtk::Box::builder().hexpand(true).build());
         top.append(&call);
         top.append(&star);
         top.append(&archived);
@@ -3107,7 +3113,7 @@ impl ConversationRow {
         content.append(&text);
         let row = gtk::ListBoxRow::builder().child(&content).build();
         row.set_widget_name(token);
-        Self { row, avatar, status_dot, name, call, star, archived, time, preview_icon, draft_mark, preview, badge, face: RefCell::new(None), avatar_key: RefCell::new(String::new()) }
+        Self { row, avatar, status_dot, name, muted, call, star, archived, time, preview_icon, draft_mark, preview, badge, face: RefCell::new(None), avatar_key: RefCell::new(String::new()) }
     }
 
     /// Shows the conversation as it is now, changing only what differs from what the row shows.
@@ -3130,6 +3136,7 @@ impl ConversationRow {
             mentioned: conversation.unread_mention,
             accent: conversation.unread_mention || (conversation.is_archived && conversation.unread_messages > 0 && vox_core::conversations::needs_attention(conversation)),
             status: conversation.status.clone().filter(|_| conversation.kind == ConversationType::OneToOne),
+            notifications_off: vox_core::conversations::notifications_off(conversation),
         };
         if self.face.borrow().as_ref() == Some(&face) {
             return;
@@ -3142,6 +3149,7 @@ impl ConversationRow {
         } else {
             self.name.remove_css_class("heading");
         }
+        self.muted.set_visible(face.notifications_off);
         self.call.set_visible(face.has_call);
         self.star.set_visible(face.favorite);
         self.archived.set_visible(face.archived);
@@ -3161,6 +3169,9 @@ impl ConversationRow {
         self.badge.set_tooltip_text(Some(&unread));
         util::show_status(&self.status_dot, face.status.as_deref());
         let mut label = vox_core::conversations::row_label(&face.name, &face.time, &face.preview.spoken(), face.unread, face.mentioned, face.has_call);
+        if face.notifications_off {
+            vox_core::labels::add_sentence(&mut label, vox_core::conversations::notifications_off_words());
+        }
         if face.archived {
             // Translators: what a screen reader says at the end of an archived conversation's row.
             label.push_str(&format!(", {}", tr("archived")));

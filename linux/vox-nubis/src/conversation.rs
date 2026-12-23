@@ -1188,6 +1188,20 @@ impl ConversationView {
             move |_, key, _, modifiers| this.on_key(key, modifiers)
         ));
         self.composer.add_controller(keys);
+        // Bold, italic and struck text, while the composer has the focus. Shortcuts rather than key presses, so the
+        // keys follow GTK's matching on any keyboard layout.
+        let emphasis = gtk::ShortcutController::new();
+        for (accelerator, kind) in crate::shortcuts::EMPHASIS {
+            let weak = Rc::downgrade(self);
+            let action = gtk::CallbackAction::new(move |_, _| {
+                if let Some(this) = weak.upgrade() {
+                    this.emphasize(kind);
+                }
+                glib::Propagation::Stop
+            });
+            emphasis.add_shortcut(gtk::Shortcut::new(gtk::ShortcutTrigger::parse_string(accelerator), Some(action)));
+        }
+        self.composer.add_controller(emphasis);
         // Ctrl+V and the context menu's Paste: a file or a picture on the clipboard waits in the bar above the
         // composer; text is the text view's to paste, as it always was.
         self.composer.connect_paste_clipboard(glib::clone!(
@@ -2184,19 +2198,18 @@ impl ConversationView {
         if self.composer_text().trim().is_empty() {
             return;
         }
-        let now = vox_core::now_seconds();
-        let tomorrow_nine = glib::DateTime::now_local()
-            .ok()
-            .and_then(|time| time.add_days(1).ok())
-            .and_then(|time| glib::DateTime::from_local(time.year(), time.month(), time.day_of_month(), 9, 0, 0.0).ok())
-            .map(|time| time.to_unix())
-            .unwrap_or(now + 86_400);
         let menu = gio::Menu::new();
+        let soon = gio::Menu::new();
         // Translators: the menu of the send button that schedules a message: in an hour, or tomorrow morning at 9
         // o'clock.
-        for (label, when) in [(tr("Send in an Hour"), now + 3600), (tr("Send Tomorrow at 9:00"), tomorrow_nine)] {
-            menu.append_item(&crate::menus::item(label, "later.send", Some(&when.to_variant())));
+        for (label, when) in [(tr("Send in an Hour"), vox_core::send_later::in_an_hour(vox_core::now_seconds())), (tr("Send Tomorrow at 9:00"), crate::util::morning_in(1))] {
+            soon.append_item(&crate::menus::item(label, "later.send", Some(&when.to_variant())));
         }
+        menu.append_section(None, &soon);
+        let custom = gio::Menu::new();
+        // Translators: the last item of the send button's scheduling menu: a dialog to choose the day and the time.
+        custom.append(Some(tr("Custom Time…")), Some("later.custom"));
+        menu.append_section(None, &custom);
         let actions = gio::SimpleActionGroup::new();
         let schedule = gio::SimpleAction::new("send", Some(glib::VariantTy::INT64));
         let weak = Rc::downgrade(self);
@@ -2206,11 +2219,35 @@ impl ConversationView {
             }
         });
         actions.add_action(&schedule);
+        let custom = gio::SimpleAction::new("custom", None);
+        let weak = Rc::downgrade(self);
+        custom.connect_activate(move |_, _| {
+            if let Some(this) = weak.upgrade() {
+                crate::send_later_dialog::show(&this);
+            }
+        });
+        actions.add_action(&custom);
         let popover = crate::menus::popover(send, &menu, "later", &actions);
         crate::menus::show(&popover, at);
     }
 
-    fn schedule(self: &Rc<Self>, at: i64) {
+    /// The composer's keys for emphasis (Ctrl+B, Ctrl+I, Ctrl+Shift+X; `shortcuts::EMPHASIS`): Talk's Markdown marks
+    /// around the selection, or around the caret, as one step that Undo takes back.
+    fn emphasize(&self, emphasis: composer::Emphasis) {
+        let buffer = self.composer.buffer();
+        let (start, end) = buffer.selection_bounds().map(|(start, end)| (start.offset(), end.offset())).unwrap_or((buffer.cursor_position(), buffer.cursor_position()));
+        let mark = emphasis.mark();
+        buffer.begin_user_action();
+        // The end first, so the start's offset still holds.
+        buffer.insert(&mut buffer.iter_at_offset(end), mark);
+        buffer.insert(&mut buffer.iter_at_offset(start), mark);
+        let (from, to) = emphasis.selection_after(start as usize, end as usize);
+        buffer.select_range(&buffer.iter_at_offset(from as i32), &buffer.iter_at_offset(to as i32));
+        buffer.end_user_action();
+    }
+
+    /// The composer's text scheduled for `at`: Talk sends it then, and the composer empties once the server has it.
+    pub fn schedule(self: &Rc<Self>, at: i64) {
         let text = self.composer_text().trim().to_string();
         let reply_to = self.state.borrow().composer.reply_to();
         let message = vox_core::talk_api::scheduled::NewScheduledMessage { message: text, send_at: at, reply_to, ..Default::default() };

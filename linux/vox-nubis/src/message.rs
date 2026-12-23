@@ -1951,20 +1951,11 @@ fn open_menu(view: &Rc<ConversationView>, anchor: &gtk::Widget, message: &Messag
             let weak = weak.clone();
             add("remind", Box::new(move |parameter| {
                 let Some(view) = weak.upgrade() else { return };
-                let now = vox_core::now_seconds();
                 // 9:00 on a day to come: tomorrow, or next week's Monday.
-                let nine_on = |days: i32| {
-                    glib::DateTime::now_local()
-                        .ok()
-                        .and_then(|time| time.add_days(days).ok())
-                        .and_then(|time| glib::DateTime::from_local(time.year(), time.month(), time.day_of_month(), 9, 0, 0.0).ok())
-                        .map(|time| time.to_unix())
-                        .unwrap_or(now + i64::from(days) * 86_400)
-                };
                 let at = match parameter.and_then(|parameter| parameter.get::<String>()).as_deref() {
-                    Some("tomorrow") => nine_on(1),
-                    Some("week") => nine_on(8 - glib::DateTime::now_local().map(|time| time.day_of_week()).unwrap_or(1)),
-                    _ => now + 3600,
+                    Some("tomorrow") => util::morning_in(1),
+                    Some("week") => util::morning_in(8 - glib::DateTime::now_local().map(|time| time.day_of_week()).unwrap_or(1)),
+                    _ => vox_core::send_later::in_an_hour(vox_core::now_seconds()),
                 };
                 let (client, token) = (view.session.client.clone(), view.token.clone());
                 tasks::run(async move { client.set_reminder(&token, id, at).await.map(|_| ()) }, glib::clone!(

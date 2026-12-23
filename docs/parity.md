@@ -25,16 +25,16 @@ part of the release's checks (ROADMAP.md, M3, "A feature parity list").
 
 | State | Linux | Mac |
 |---|---|---|
-| Built | 193 | 91 |
+| Built | 196 | 91 |
 | Partly | 2 | 17 |
-| Not built | 28 | 130 |
+| Not built | 25 | 130 |
 | N/A | 35 | 18 |
 | In work | 2 | 2 |
 | Unclear | 0 | 2 |
 | Of the built, unchecked | 2 | 11 |
 
-Of the 260 rows, 69 are the same on both apps; of the rest, 115 are **not yet** (a step brings it), 41 **on
-purpose**, 29 **gaps**, 3 **in work**, 1 **not yet** (the Mac's player, step 16) and 2 **unclear**. The 29 gap rows make the 22 items below.
+Of the 260 rows, 71 are the same on both apps; of the rest, 115 are **not yet** (a step brings it), 42 **on
+purpose**, 26 **gaps**, 3 **in work**, 1 **not yet** (the Mac's player, step 16) and 2 **unclear**. The 26 gap rows make the 19 items below.
 
 ### The gaps, with a recommendation
 
@@ -60,34 +60,28 @@ Linux only:
    Mac's Spotlight is step 13. Recommend: an M2 item after 1.x, built on Go To's sources.
 8. **Spell checking in the composer** (the Mac has the system's, Writing Tools and dictation with `NSTextView`).
    Recommend: M2, with libspelling; check the Flatpak's dictionaries.
-9. **Keys for bold, italic and struck text** (the Mac has ⌘B, ⌘I, ⇧⌘X). Recommend: M2 (Ctrl+B, Ctrl+I; DESIGN.md
-   already keeps Ctrl+I free for it).
-10. **A mark for a conversation whose notifications are off** in the sidebar (the Mac has a crossed-out bell).
-    Recommend: M2, small.
-11. **A custom time when scheduling** (the Mac's Send Later has Custom…; Linux offers an hour and tomorrow, then an
-    edit in Scheduled Messages). Recommend: M2, small, with the same picker.
-12. **New messages announced to a screen reader** in the open conversation (the Mac plans it, step 14). Recommend: M2,
+9. **New messages announced to a screen reader** in the open conversation (the Mac plans it, step 14). Recommend: M2,
     with the Orca item already open.
-13. **The chat inside the call window, and the controls hiding over video** (both designed for the Mac's call window,
+10. **The chat inside the call window, and the controls hiding over video** (both designed for the Mac's call window,
     step 12). Recommend: M4, "Call basics from Teams"; fine to differ if the maintainer prefers the main window for
     chat.
-14. **Conversation windows** (the Mac opens a conversation in a window of its own). Recommend: fine to differ;
+11. **Conversation windows** (the Mac opens a conversation in a window of its own). Recommend: fine to differ;
     record as on purpose (GNOME's chat apps keep one window).
 
 Mac only (open items or designed parts that no step owns):
-15. **Pictures sent smaller, and HEIC sent as JPEG:** the Mac sends the original (the bridge's platform has no
+12. **Pictures sent smaller, and HEIC sent as JPEG:** the Mac sends the original (the bridge's platform has no
     `prepare_file`). Recommend: step 9, with its Send Pictures Smaller setting.
-16. **HEIC with no server preview** is not decoded (designed: ImageIO). Recommend: step 8, or a follow-up of step 5.
-17. **A voice message player:** a voice message is a file card (Quick Look plays it once downloaded). Recommend: step
+13. **HEIC with no server preview** is not decoded (designed: ImageIO). Recommend: step 8, or a follow-up of step 5.
+14. **A voice message player:** a voice message is a file card (Quick Look plays it once downloaded). Recommend: step
     8.
-18. **Drops on a sidebar row** (files, a link, a message to forward), open from step 4. Recommend: step 8, with
+15. **Drops on a sidebar row** (files, a link, a message to forward), open from step 4. Recommend: step 8, with
     Forward.
-19. **The first archive's nudge** (Unarchive on New Messages), open from step 4. Recommend: step 7, with Undo.
-20. **The status message's emoji, the server's suggestions and when it clears:** the Mac sets text only. Recommend:
+16. **The first archive's nudge** (Unarchive on New Messages), open from step 4. Recommend: step 7, with Undo.
+17. **The status message's emoji, the server's suggestions and when it clears:** the Mac sets text only. Recommend:
     step 9, Accounts.
-21. **The sidebar's message hits:** the first 25 only, and a hit opens the conversation, not the message (step 4's
+18. **The sidebar's message hits:** the first 25 only, and a hit opens the conversation, not the message (step 4's
     open item). Recommend: step 7.
-22. **The Mac's texts in other languages:** planned in ROADMAP.md, "Translations", with no M3 step. Recommend: a step
+19. **The Mac's texts in other languages:** planned in ROADMAP.md, "Translations", with no M3 step. Recommend: a step
     of its own before the release (step 15), as Linux's catalogs exist.
 
 The rows behind each are marked **gap** in the tables below.
@@ -165,9 +159,9 @@ The rows behind each are marked **gap** in the tables below.
 | Outbox states, Retry, Discard | Built | Built [1] | |
 | Waiting offline, sent when back | Built | Built (unchecked) [1] | |
 | Send later: in an hour, tomorrow 9:00 | Built | Built | |
-| Send later: a custom time | Not built [2] | Built | gap |
+| Send later: a custom time | Built | Built | |
 | Scheduled messages list, edit, cancel | Built | Not built | not yet (step 8) |
-| Keys for bold, italic, struck | Not built | Built (unchecked) | gap |
+| Keys for bold, italic, struck | Built (Ctrl+B, Ctrl+I, Ctrl+Shift+X) | Built (unchecked) (⌘B, ⌘I, ⇧⌘X) | on purpose (keys) |
 | Format menu | N/A | Built | |
 | Spell checking | Not built | Built (system's) | gap |
 | Writing Tools, dictation, substitutions | N/A | Built (system's) | on purpose |
@@ -177,7 +171,6 @@ The rows behind each are marked **gap** in the tables below.
 1. The composer's follow-ups (waiting to send, a file waiting offline, the draft line naming mentions, oneself left
    out of mentions) are in the core and reach the Mac through the bridge, but no Swift changed and the Mac's half is
    not checked (M3, step 6).
-2. Linux schedules in an hour or tomorrow at 9:00, then the time can be changed in Scheduled Messages.
 
 ## Files and media
 
@@ -225,7 +218,7 @@ The rows behind each are marked **gap** in the tables below.
 | Rows hold still under the pointer | Built | Built | |
 | Unread badge, mention accent, status dot | Built | Built | |
 | A call on, in the row | Built | Built | |
-| Notifications-off mark in the row | Not built | Built | gap |
+| Notifications-off mark in the row | Built | Built | |
 | Row menu | Built | Built [1] | |
 | Swipes on a row | N/A | Built (unchecked) | on purpose |
 | Arrow keys open after a rest | N/A [2] | Built | on purpose |
