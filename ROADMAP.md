@@ -218,11 +218,15 @@ first stable release.
   paging one page early. A conversation deleted elsewhere while the window is in use but another conversation is
   open still waits for the full list (up to 5 minutes); only the open one's and the window's return are sooner.
 - **Calls:** hanging up offline was checked in the VM through the HPB only (no toast, as meant); not without it, where
-  the toast is to say so. An app stopped mid-call (SIGTERM, in the lab) left its session in the call over the HPB as a
-  second tile of oneself for at least 13 minutes; not looked into. After a leave that fails (offline, server error), the
-  server goes on counting this client's session until it times out, so the call bar can offer Join into a call holding
-  only oneself. Not handled or checked: the count could leave out one's own session, or the leave be sent again when the
-  connection returns.
+  the toast is to say so. A session that vanishes without leaving (the app killed, the machine gone) stays in Talk's
+  list for about 30 seconds over the HPB in the lab, until the HPB expires it and says it left the room, which takes
+  its tile out of a Vox Nubis call. The 13 minutes once seen were not reproduced; a client restarted within those 30
+  seconds sees its old session as a tile until then. Without the HPB, how long Talk keeps such a session is unchecked,
+  and so is how Talk's own clients show it. With Run in Background off, closing the main window during a call leaves
+  the open conversation's own session in it until the app quits (with the call window). After a leave that fails
+  (offline, server error), the server goes on counting this client's session until it times out, so the call bar can
+  offer Join into a call holding only oneself. Not handled or checked: the count could leave out one's own session, or
+  the leave be sent again when the connection returns.
 - **The Flatpak sends no H.264:** its runtime decodes it (FFmpeg's `avdec_h264`, through codecs-extra) but has no
   encoder the probe takes (no OpenH264), so a call there offers H.264 for receiving only.
 
@@ -547,13 +551,9 @@ Still open:
 - **A real room:** the echo canceller was measured on a simulated echo path only. A check with real speakers and a
   real microphone (a laptop's own, loud, with someone speaking over the far end) is left for the maintainer: the lab
   has neither.
-- **The echo's delay steps through PipeWire:** in the GNOME VM's check (`lab/gnome-vm/exp/echo-check.sh`), in three
-  runs of nine the delay from the frame handed to the speakers to its echo at the microphone stepped by 40 ms a few
-  seconds in (180 to 140 ms, say), and the echo came through (ERLE about 5 dB) for three to four seconds until AEC3
-  found the new delay. A wider `alignment-threshold` on the speakers' `pulsesink` did not stop it. To find: whether
-  the speakers' side (`vox_linux::media::Speaker` stamps its frames from zero, paced by the microphone) or the
-  microphone's (`pulsesrc`, and the frames dropped when nobody reads fast enough) loses or gains the 40 ms, and keep
-  the two in step.
+- **The echo's delay on other sound servers:** with the devices on their own timing (ARCHITECTURE.md, "Linux"), the
+  GNOME VM's check (`lab/gnome-vm/exp/echo-check.sh`) held its delay in each of nine runs (PipeWire 1.6). PulseAudio
+  itself, and a microphone and speakers on two different sound cards (two clocks that drift), are unchecked.
 - **Double talk:** speaking over a loud echo, the canceller lowers the person's voice by about 8 dB, and by about
   5 dB with headphones, where there is nothing to cancel. Worth trying: AEC3's own configuration
   (`webrtc-audio-processing`'s `experimental-aec3-config`), or the canceller off while the output is headphones.
@@ -601,15 +601,17 @@ Still open:
 - **Each beta in the GNOME VM before its tag** (`ci/release.sh internal --vm`, which unpacks it in tester's
   `~/.local/opt` and leaves `deploy.sh`'s build alone), and on the packaging matrix (`lab/packaging/matrix.sh --dist
   target/dist/internal`); the first betas skipped both.
-- **VP9 in calls from the tarball fails on Ubuntu 26.04 and Arch:** the tarball's own `libvpx.so.9` is loaded into
-  the process's global scope, and GStreamer's vpx plugin, linked to the system's newer libvpx (`.so.12`), binds to it,
-  so `vp9enc` fails ("abi mismatch") and calls send VP8. Fedora 44, whose libvpx the tarball carries, is not
-  affected. Link libvpx statically with its symbols hidden, or load the carried one with `RTLD_LOCAL` (an app and
-  build change).
-- **A PipeWire camera shows no picture:** `pipewiresrc` gives the lab's camera a `pixel-aspect-ratio` of
-  `1/2147483647`, and `videoscale` fails ("Can't calculate borders"); `media.rs` sets square pixels for screen shares
-  only. Seen on Ubuntu 26.04 and Arch with the lab's PipeWire camera; a real webcam is unchecked. A test picture
-  (`VOX_NUBIS_CAMERA`) reached the peer on both.
+- **libvpx built in on aarch64:** the tarball builds libvpx 1.17.0 from source (`nasm` on x86_64); built and checked
+  on x86_64 only (VP9 sent from Ubuntu 26.04 and Arch; the packaging matrix on Fedora 44, Ubuntu 26.04 and Arch, and
+  Ubuntu 24.04 refused by the launcher as meant). `lab/packaging/aarch64.sh` with it is untried. An existing toolbox
+  needs `sudo dnf install nasm` to build the tarball.
+- **A real webcam through PipeWire:** the camera's pixels are taken as square, which gives the lab's PipeWire camera
+  (`1/2147483647`) a picture on Ubuntu 26.04 and Arch. A real webcam is unchecked.
+- **The lab's PipeWire camera stalls after the camera is turned off and on in a call:** a dozen or so frames reach
+  the peer, then none, with VP8 and VP9 alike; a test picture (`VOX_NUBIS_CAMERA`) does not stall. `pw-top` shows the
+  lab camera's node and the app's without a driver, which points at the lab's provider (`devices.sh camera`, a
+  `pipewiresink` in provide mode) rather than the app; a real webcam is unchecked. Once on Ubuntu 26.04 VP9 reached
+  the peer only after the camera was turned off and on; not seen again.
 - **The Flatpak's first run in the release workflow,** at the next beta's tag: the action in its container on
   GitHub's runner, the artifacts handed from the `linux` job, `layout-check.py --bundle` in Flatpak's image, the
   `draft` job, and `publish`'s check of it. Run by hand in the same image only.

@@ -486,7 +486,10 @@ and candidates. Leaving goes backwards. **Talk keeps the conversation session in
   Talk's web client does.
 - **The HPB:** a WebSocket, and with its media server (Janus, the `mcu` feature) every connection goes to the media
   server: one publisher connection for this client's media (an offer to its own session), and one per other
-  publisher, whose offer is requested (again every 10 s until it comes).
+  publisher, whose offer is requested (again every 10 s until it comes). Who is in the call comes from Talk's
+  participant updates, and a session the HPB says left the room (`leave`) is out of the call too: a session that
+  vanished without leaving (its app killed) is expired by the HPB after about 30 seconds, and Talk's updates do not
+  say so.
 
 The same participant messages travel both ways (Talk's `signaling-messages.md`): offer, answer, candidate, end of
 candidates, connectivity error, mute and unmute, nick, raise hand, reactions, typing, force mute, unshare screen.
@@ -602,14 +605,14 @@ participant's playback stream for the app to pull, mixed, every 10 ms. Only nego
 - **Opus** from libopus (the reference implementation, built from source by the `opus` crate). There is no
   pure-Rust Opus encoder of comparable quality, and Talk's calls are Opus. 48 kHz mono, 20 ms packets, 32 kbit/s,
   in-band error correction; a lost packet is rebuilt from the next one's correction data, or concealed.
-- **VP8** from libvpx (the reference implementation, BSD, the system's library through `libvpx-native-sys`, whose
-  bindings follow libvpx's versions), the baseline every Talk client has. VP8 is royalty-free and what Talk's web
-  client and Janus use. Real time, constant bit rate (at most 800 kbit/s, less when the other side says so), error
-  resilient, a keyframe at least every two seconds; a receiver asks for a keyframe (a picture loss indication) while
-  it has none, at most once a second. **AV1, VP9 and H.264** are used where both sides have them and this machine
-  encodes them in hardware, through the platform ("Video efficiency", "Codec choice"). H.264 is never built in: OpenH264
-  built from source is not covered by Cisco's patent licence, so it is only the system's (Fedora's comes from Cisco's
-  own build).
+- **VP8** from libvpx (the reference implementation, BSD, through `libvpx-native-sys`, whose bindings follow libvpx's
+  versions: the system's library in a build of one's own and in the Flatpak, built in for the tarball), the baseline
+  every Talk client has. VP8 is royalty-free and what Talk's web client and Janus use. Real time, constant bit rate
+  (at most 800 kbit/s, less when the other side says so), error resilient, a keyframe at least every two seconds; a
+  receiver asks for a keyframe (a picture loss indication) while it has none, at most once a second. **AV1, VP9 and
+  H.264** are used where both sides have them and this machine encodes them in hardware, through the platform ("Video
+  efficiency", "Codec choice"). H.264 is never built in: OpenH264 built from source is not covered by Cisco's patent
+  licence, so it is only the system's (Fedora's comes from Cisco's own build).
 - **Screen sharing** is a stream of its own (`roomType` `screen`), at 1500 kbit/s for text: in a mesh, a screen
   connection offered to each participant (and to each who joins while it lasts); with the HPB, a screen publisher to
   the media server and a `sendoffer` asking it to offer the screen to each participant. Every message of this
@@ -922,11 +925,19 @@ Two crates, as Verso splits its own: `vox-linux` holds what Linux needs without 
   so PipeWire or PulseAudio, the system's default devices and its own echo cancellation where set up; devices by
   name from GStreamer's device monitor, a chosen microphone or speakers opened through the sound server by the
   node's name (`pulsesrc`, `pulsesink`); the camera as I420 360 pixels high in its own shape, asked for that format
-  and 640x360 first and converted on the GPU where that works ("Video efficiency"). A thread per call moves 10 ms frames between
-  GStreamer and the call, paced by the microphone; GTK never carries audio. GStreamer is GNOME's own media stack,
-  in every desktop install, and what a Flatpak's runtime has. Where `autovideosrc` finds no camera it falls back to
-  a test picture, which would go to everyone as the person's camera, so that fallback is refused as "no camera"
-  (always so in a Flatpak until the Camera portal is used, "Vox Nubis as a Flatpak").
+  and 640x360 first and converted on the GPU where that works ("Video efficiency"), its pixels taken as square (a
+  camera through PipeWire says 1/2147483647, as a screen does, which the scaler cannot work with). A thread per call
+  moves 10 ms frames between GStreamer and the call, paced by the microphone; GTK never carries audio. GStreamer is
+  GNOME's own media stack, in every desktop install, and what a Flatpak's runtime has. Where `autovideosrc` finds no
+  camera it falls back to a test picture, which would go to everyone as the person's camera, so that fallback is
+  refused as "no camera" (always so in a Flatpak until the Camera portal is used, "Vox Nubis as a Flatpak").
+  - **The sound server's devices keep their own timing:** a live pipeline takes the system's clock (an audio sink or
+    source offers its own only once its device is open), and `pulsesink` and `pulsesrc` follow a clock not their own
+    by moving their stream 20 ms at a time when the two drift apart. Each such move stepped the echo's delay by 20 to
+    40 ms in the lab, and AEC3 then let the echo through for three to four seconds while it found the new delay. So
+    every element with a `slave-method` (those inside `autoaudiosink` and `autoaudiosrc` too) is set to `none`: the
+    device plays and records at its own pace, and PipeWire runs a call's speakers and microphone in one graph on one
+    clock, so the delay between them holds.
   - **Not chosen: a chosen microphone through `pipewiresrc`,** the element the device monitor hands out: two
     `pipewiresrc` in one process share one PipeWire connection, and the camera's starting while the microphone's
     negotiates deadlocked GStreamer's PipeWire plugin in the lab (PipeWire 1.6, GStreamer 1.28), so the camera keeps
@@ -1294,21 +1305,25 @@ Flatpak (below), a bundle on each release beside the tarball.
 
 **The release tarball** (`linux/packaging/vox-nubis-tarball.sh`, built in Fedora 44 for the machine it runs on: the
 toolbox, or the release workflow's container, on x86_64 and on aarch64) is laid out as a prefix, `vox-nubis/`:
-- `bin/vox-nubis`, the launcher (below), and the window behind it, `libexec/vox-nubis`, with libvpx beside it in
-  `libexec/lib/` (its run path is `$ORIGIN/lib`): distributions ship libvpx under different versions (Fedora 44's is
-  `libvpx.so.9`), and a desktop may have none.
+- `bin/vox-nubis`, the launcher (below), and the window behind it, `libexec/vox-nubis`, with libvpx built in: the
+  script builds libvpx 1.17.0 from its tag (the commit checked) as a static library, and `libvpx-native-sys` links it
+  (`VPX_STATIC`). Distributions ship libvpx under different versions (Fedora 44's is `libvpx.so.9`, Ubuntu 26.04's
+  and Arch's newer), and a desktop may have none. A static libvpx exports none of its symbols, so GStreamer's vpx
+  plugin, which takes VP9, binds to the system's own libvpx. A `libvpx.so` carried beside the window would be loaded
+  into the process's global scope first, and the plugin, linked to a newer one, would bind to it and fail
+  (`vp9enc`: "abi mismatch"). Building needs `nasm` on x86_64.
 - In `share/`: the desktop entry and the AppStream metadata; the app icon and the symbolic one in `icons/hicolor`;
   the tile-less cloud and the symbolic icons Adwaita lacks (DESIGN.md, "Symbolic icons") in `vox-nubis/icons`,
   where the window looks beside its own folder (`add_icon_folders`); and in
   `doc/vox-nubis` the license and `THIRD-PARTY-LICENSES.md` (`linux/packaging/third-party-licenses.py`:
   THIRD-PARTY-NOTICES.md, then every crate the window links with the license files it ships, those of the C source a
-  crate builds (libopus) among them, then libvpx's).
+  crate builds (libopus) among them, then libvpx's, from its source).
 - No sound theme: the system's plays (SPEC.md, "Sounds").
 
-The script checks that the window finds every library, takes the libvpx it carries, and says the version it was
-built as (`--version`, through the launcher). `ci/release.sh layout` holds its files to the Flatpak's manifest and the
-casks (`linux/packaging/layout-check.py`), so a file one of them lacks fails before a tag; a release's Flatpak is
-held to its tarball again once built ("Releases").
+The script checks that the window finds every library, links no `libvpx.so` and exports no libvpx symbol, and says the
+version it was built as (`--version`, through the launcher). `ci/release.sh layout` holds its files to the Flatpak's
+manifest and the casks (`linux/packaging/layout-check.py`), so a file one of them lacks fails before a tag; a
+release's Flatpak is held to its tarball again once built ("Releases").
 
 **The AppStream metadata** (`linux/packaging/dev.hviid.VoxNubis.metainfo.xml`) is one file for both. Its screenshots
 are pictures in `docs/screenshots/`, named by their raw URLs on the default branch, `main`, so a software centre

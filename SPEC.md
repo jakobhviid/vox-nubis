@@ -285,16 +285,17 @@ DESIGN.md, "The GNOME interface", has the look; this is the behaviour.
   or unanswered, a toast says the call goes on for the others, and this client's leave goes on as any other.
 - **Hanging up** (Leave Call in the call window or the header, closing the window or Ctrl+W, while joining too, and
   Quit) takes effect here at once: the media stops and the window closes, then the server is told, within 8 seconds
-  (on Quit, 1.5). A leave the server did not confirm is told again at each refresh of the list while that
-  conversation's call is on, and says so once, in plain words: "Cannot reach the server to leave the call. Trying
-  again.", "The server did not answer when leaving the call. Trying again." or "The server did not take you out of
-  the call. Trying again." (the request's error goes to the log). Through the HPB an unreachable server or no answer
-  is not mentioned: the HPB takes the session out of the call itself once its connection ends (its goodbye, or 30
-  seconds after the connection is lost), and the next try finds it gone. A call that ends without this
-  client leaving (a moderator ended it for everyone, the connection to it was lost) says why for two seconds, then
-  its window closes. The internal signaling does not tell a call ended for everyone: there, a refresh of the list
-  asked for after joining that shows no call in the conversation ends it (within 10 seconds). A join that fails says why in the window ("Could not join"), and the buttons offer Start or Join
-  again.
+  (on Quit, 2, in which the call's own session also says goodbye to the HPB and leaves the conversation). A leave the
+  server did not confirm is told again at each refresh of the list while that conversation's call is on, and says so
+  once, in plain words: "Cannot reach the server to leave the call. Trying again.", "The server did not answer when
+  leaving the call. Trying again." or "The server did not take you out of the call. Trying again." (the request's
+  error goes to the log). Through the HPB an unreachable server or no answer is not mentioned: the HPB takes the
+  session out of the call itself once its connection ends (its goodbye, or 30 seconds after the connection is lost),
+  and the next try finds it gone. A call that ends without this client leaving (a moderator ended it for everyone, the
+  connection to it was lost) says why for two seconds, then its window closes. The internal signaling does not tell a
+  call ended for everyone: there, a refresh of the list asked for after joining that shows no call in the conversation
+  ends it (within 10 seconds). A join that fails says why in the window ("Could not join"), and the buttons offer
+  Start or Join again.
 - **Preferences:** the account and Sign Out (which asks first: it revokes the app password on the server and removes
   the account's data on this computer); notifications on or off; Unarchive on New Messages and what the Archived
   badge counts ("Archived conversations"); Run in Background (on by default: closing the
@@ -660,7 +661,9 @@ it went, or why it could not.
   running it again, a notification, the top bar icon) shows the window, with the conversation that was open; that
   conversation's view is closed while the window is.
 - Quit ends it: Ctrl+Q, Quit in the account menu, Quit Vox Nubis in the top bar icon's menu, or the first-close
-  notification's Quit. Turned off, closing the window quits.
+  notification's Quit. Turned off, closing the window quits. Stopped by the system (SIGTERM, at the session's end),
+  from a terminal (SIGINT) or by a closed terminal (SIGHUP), the app quits as Quit does. Quitting hangs up a call and
+  leaves the open conversation, rather than the others seeing this client in both until its sessions expire.
 - An incoming call while the window is closed is an urgent notification (shown on Do Not Disturb too) with Decline,
   Answer with Video and Answer, and rings as the person's sound setting and status allow ("Sounds"); either answer
   joins (with the camera on, or off) and opens the call's window without the main one, Decline stops the ring. A call that ends while it rings is a missed call, as with the
