@@ -717,7 +717,7 @@ struct HoverBar: View {
     let context: RowContext
 
     /// The room it needs beside a bubble: three buttons and the gap to the bubble.
-    static let room: CGFloat = 112
+    nonisolated static let room: CGFloat = 112
 
     var body: some View {
         let offers = context.model.offers(for: message)
@@ -754,10 +754,11 @@ extension View {
             // Made only while shown: what it offers is asked of the core then. Its room beside the bubble is kept
             // by the row (`RowContext.innerRoom`), so nothing moves.
             if shown {
+                // A frame of no width at the bubble's edge, the bar drawn outward from it, beside the bubble.
                 HoverBar(message: message, context: context)
-                    .alignmentGuide(.leading) { dimensions in dimensions[.trailing] + 6 }
-                    .alignmentGuide(.trailing) { dimensions in dimensions[.leading] - 6 }
-                    .alignmentGuide(.top) { dimensions in dimensions[.top] + 2 }
+                    .fixedSize()
+                    .padding(message.own ? .trailing : .leading, 6)
+                    .frame(width: 0, alignment: message.own ? .trailing : .leading)
                     .accessibilityHidden(true)
             }
         }

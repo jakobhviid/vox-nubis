@@ -24,6 +24,17 @@ enum TextSize {
     static var isNormal: Bool { step == normal }
 
     static func bigger() { set(step + 1) }
+
+    /// ⌘= makes the text bigger too, as in Safari and Messages: the menu's key is ⌘+, which a keyboard types with
+    /// Shift, and a menu item takes one key only.
+    static func followCommandEquals() {
+        NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+            guard event.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command,
+                  event.charactersIgnoringModifiers == "=" else { return event }
+            MainActor.assumeIsolated { if canGrow { bigger() } }
+            return nil
+        }
+    }
     static func smaller() { set(step - 1) }
     static func normalSize() { set(normal) }
 

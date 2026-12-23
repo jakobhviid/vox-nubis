@@ -204,6 +204,18 @@ struct FindBar: View {
     }
 }
 
+/// The find bar's field takes the focus as it comes into the window, as Notes' does on ⌘F.
+final class FindSearchField: NSSearchField {
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        guard let window else { return }
+        DispatchQueue.main.async { [weak self] in
+            guard let self, self.window === window else { return }
+            window.makeFirstResponder(self)
+        }
+    }
+}
+
 /// The find bar's field: AppKit's search field, with its magnifier and clear button; Return goes to the next match,
 /// Shift-Return to the previous, Escape closes the bar.
 struct FindField: NSViewRepresentable {
@@ -212,14 +224,13 @@ struct FindField: NSViewRepresentable {
     func makeCoordinator() -> Coordinator { Coordinator(find: find) }
 
     func makeNSView(context: Context) -> NSSearchField {
-        let field = NSSearchField()
+        let field = FindSearchField()
         field.placeholderString = "Find in Conversation"
         field.setAccessibilityLabel("Find in Conversation")
         field.sendsSearchStringImmediately = true
         field.delegate = context.coordinator
         field.stringValue = find.term
         context.coordinator.field = field
-        DispatchQueue.main.async { field.window?.makeFirstResponder(field) }
         return field
     }
 

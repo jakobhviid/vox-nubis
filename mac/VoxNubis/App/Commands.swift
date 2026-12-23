@@ -57,7 +57,8 @@ struct ListCommands: Commands {
 
     @CommandsBuilder private var fileMenu: some Commands {
         // In place of the conversation windows' New Window item: a window opens from a conversation (Open in New
-        // Window), and ⌘N is New Conversation, as in Messages and Mail.
+        // Window), and ⌘N is New Conversation, as in Messages and Mail. The file items are here too: an app with no
+        // documents has no Save group to put them after.
         CommandGroup(replacing: .newItem) {
             NotBuilt(name: "new-conversation")
             NotBuilt(name: "new-group")
@@ -65,8 +66,7 @@ struct ListCommands: Commands {
             Divider()
             Button(MenuCommand.title("open-in-new-window")) { commands?.run("open-in-new-window") }
                 .disabled(commands?.row == nil || commands?.ownToken != nil)
-        }
-        CommandGroup(after: .saveItem) {
+            Divider()
             // Mail's key (docs/mac-design.md, "The menu bar"); chosen files are sent at once.
             Button(MenuCommand.title("attach-file")) { composer?.chooseFiles() }
                 .menuKey("attach-file")
@@ -218,8 +218,10 @@ struct ListCommands: Commands {
                 Button(row.name) { commands?.show(row.token) }
                     .keyboardShortcut(KeyEquivalent(Character(String(index + 1))))
             }
+            if favorites.isEmpty {
+                Button("No Favorites") {}.disabled(true)
+            }
         }
-        .disabled(favorites.isEmpty)
     }
 
     @ViewBuilder private var conversationItems: some View {
@@ -345,9 +347,9 @@ struct MessageCommands: Commands {
             Menu("Remind Me") {
                 ForEach(RemindMe.choices(), id: \.title) { choice in
                     Button(choice.title) { if let message { timeline?.remind(message.id, at: choice.date()) } }
+                        .disabled(offers?.remind != true)
                 }
             }
-            .disabled(offers?.remind != true)
             Divider()
             fileItems(focused)
             Divider()
@@ -373,22 +375,24 @@ struct MessageCommands: Commands {
                 ForEach(TimelineTable.apps(for: file), id: \.url) { app in
                     Button(app.name) { timeline?.table?.open(file, with: app.url) }
                 }
+            } else {
+                Button("No File") {}.disabled(true)
             }
         }
-        .disabled(file == nil)
         Button("Share…") { if let focused { timeline?.table?.share(focused.message, files: focused.files) } }
             .disabled(focused == nil)
     }
 
     /// Send Later, as the composer's + menu has it: the composer's text at a later time.
     private var sendLater: some View {
-        Menu("Send Later") {
-            Button("In an Hour") { composer?.sendLater(at: SendLater.inAnHour()) }
-            Button("Tomorrow at 9:00") { composer?.sendLater(at: SendLater.tomorrowAtNine()) }
+        // A menu's own `disabled` does not dim it in the menu bar: its items are dimmed.
+        let off = composer?.canSendLater != true
+        return Menu("Send Later") {
+            Button("In an Hour") { composer?.sendLater(at: SendLater.inAnHour()) }.disabled(off)
+            Button("Tomorrow at 9:00") { composer?.sendLater(at: SendLater.tomorrowAtNine()) }.disabled(off)
             Divider()
-            Button("Custom…") { composer?.choosingTime = true }
+            Button("Custom…") { composer?.choosingTime = true }.disabled(off)
         }
-        .disabled(composer?.canSendLater != true)
     }
 
     /// A message not sent yet, focused: Retry where it failed, Discard where its outcome is known.

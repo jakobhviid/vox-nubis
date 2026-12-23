@@ -41,7 +41,7 @@ struct VoxNubisApp: App {
         Window("Keyboard Shortcuts", id: "shortcuts") {
             KeyboardShortcutsView()
         }
-        .defaultSize(width: 520, height: 600)
+        .defaultSize(width: 640, height: 640)
         .windowResizability(.contentMinSize)
 
         // Settings, Accounts until Settings' tabs come (step 9): the account and Sign Out.
@@ -74,6 +74,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Updates.start(feed: LaunchArguments.current.updateFeed)
         AppModel.shared.updatesOn = Updates.enabled
         AppModel.shared.account.start()
+        TextSize.followCommandEquals()
     }
 
     func application(_ application: NSApplication, open urls: [URL]) {

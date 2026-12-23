@@ -426,7 +426,18 @@ final class TimelineTable: NSObject, NSTableViewDataSource, NSTableViewDelegate,
         menu.delegate = self
         for item in menuItems(for: index, selection: selection) { menu.addItem(item) }
         if let system, selection?.isEmpty == false {
-            let keep = system.items.filter { !$0.isSeparatorItem && $0.action != #selector(NSText.copy(_:)) }
+            // The system's items for a selection in text that cannot be edited, as Mail's menu for a message has
+            // them (Look Up, Translate, Search With, Speech, Services): no Cut or Paste, no Font, Spelling and
+            // Grammar or Substitutions, and no second Share.
+            let ours = Set(menu.items.map(\.title))
+            let editing: Set<Selector> = [#selector(NSFontManager.orderFrontFontPanel(_:)), #selector(NSText.showGuessPanel(_:)),
+                                          #selector(NSTextView.orderFrontSubstitutionsPanel(_:))]
+            let keep = system.items.filter { item in
+                guard !item.isSeparatorItem, item.isEnabled, item.action != #selector(NSText.copy(_:)),
+                      item.action != #selector(NSText.cut(_:)), item.action != #selector(NSText.paste(_:)),
+                      !ours.contains(item.title) else { return false }
+                return !(item.submenu?.items.contains { $0.action.map(editing.contains) ?? false } ?? false)
+            }
             if !keep.isEmpty { menu.addItem(.separator()) }
             for item in keep {
                 system.removeItem(item)
@@ -569,11 +580,10 @@ final class TimelineTable: NSObject, NSTableViewDataSource, NSTableViewDelegate,
         }
     }
 
-    /// Share: the system's share submenu (`standardShareMenuItem`), with the message's files (downloaded when a service
-    /// asks for them) or its text.
+    /// Share…: the system's share picker at the message, with its files or its text, as the Message menu's Share…
+    /// (the system's own menu item points its picker at the window's top once the menu has gone).
     private func shareItem(_ message: MessageView, files: [FileView]) -> NSMenuItem {
-        let items: [Any] = files.isEmpty ? [message.plain] : files.map { dragProvider($0) }
-        return NSSharingServicePicker(items: items).standardShareMenuItem
+        Self.item("Share…") { [weak self] in self?.share(message, files: files) }
     }
 
     static func copy(_ text: String) {
@@ -615,16 +625,28 @@ final class TimelineTable: NSObject, NSTableViewDataSource, NSTableViewDelegate,
         popover.delegate = self
         reactionPopover = popover
         model.reactingTo = id
-        var rect = table.rect(ofRow: index)
-        if let cell = table.view(atColumn: 0, row: index, makeIfNecessary: false) {
-            rect = cell.frame
-        }
-        popover.show(relativeTo: rect.insetBy(dx: rect.width * 0.2, dy: 0), of: table, preferredEdge: .minY)
+        popover.show(relativeTo: bubbleAnchor(row: index, own: model.rows[index].content.messageAndFiles?.0.own ?? false),
+                     of: table, preferredEdge: .minY)
     }
 
     // MARK: Files and the focused message
 
     /// Save As… (⇧⌘S): where the person picks, as a sheet on the window, then downloaded there.
+    /// Where a popover over a message points (Add Reaction's, Share's): the hover bar's button that was clicked, else
+    /// the bubble's side of the row
+    /// (the start of it for others' messages, the end for one's own), at its top.
+    private func bubbleAnchor(row index: Int, own: Bool) -> NSRect {
+        let rect = table.rect(ofRow: index)
+        if let event = NSApp.currentEvent, event.window === table.window,
+           [.leftMouseUp, .leftMouseDown].contains(event.type) {
+            let point = table.convert(event.locationInWindow, from: nil)
+            if rect.contains(point) { return NSRect(x: point.x - 8, y: point.y - 8, width: 16, height: 16) }
+        }
+        let width: CGFloat = 120
+        let x = own ? rect.maxX - 16 - width : rect.minX + 48
+        return NSRect(x: x, y: rect.minY, width: width, height: min(rect.height, 24))
+    }
+
     func saveAs(_ file: FileView) {
         guard let window = table.window else { return }
         let panel = NSSavePanel()
@@ -803,7 +825,8 @@ final class TimelineTable: NSObject, NSTableViewDataSource, NSTableViewDelegate,
             if items.isEmpty { items = [message.plain] }
             guard let index = model.rows.firstIndex(where: { $0.content.holds(message.id) }) else { return }
             let picker = NSSharingServicePicker(items: items)
-            picker.show(relativeTo: table.rect(ofRow: index), of: table, preferredEdge: .minY)
+            let own = model.rows[index].content.messageAndFiles?.0.own ?? false
+            picker.show(relativeTo: bubbleAnchor(row: index, own: own), of: table, preferredEdge: .minY)
         }
     }
 

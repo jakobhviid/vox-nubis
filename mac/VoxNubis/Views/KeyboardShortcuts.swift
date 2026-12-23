@@ -60,7 +60,7 @@ struct ShortcutMenu: Identifiable {
     let items: [Item]
     var id: String { title }
 
-    static func read(_ bar: NSMenu?) -> [ShortcutMenu] {
+    @MainActor static func read(_ bar: NSMenu?) -> [ShortcutMenu] {
         guard let bar else { return [] }
         return bar.items.compactMap { top in
             guard let menu = top.submenu else { return nil }
@@ -72,10 +72,12 @@ struct ShortcutMenu: Identifiable {
         }
     }
 
-    private static func collect(_ menu: NSMenu, prefix: String, into items: inout [Item]) {
+    @MainActor private static func collect(_ menu: NSMenu, prefix: String, into items: inout [Item]) {
         var seen = Set<String>()
-        for item in menu.items where !item.isSeparatorItem && !item.isHidden {
+        // Not the Services menu (other apps' keys) or an alternate shown only while Option is held.
+        for item in menu.items where !item.isSeparatorItem && !item.isHidden && !item.isAlternate {
             if let submenu = item.submenu {
+                if submenu === NSApp.servicesMenu { continue }
                 collect(submenu, prefix: prefix + item.title + " › ", into: &items)
                 continue
             }
