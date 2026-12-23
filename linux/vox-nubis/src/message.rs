@@ -1864,7 +1864,8 @@ fn open_menu(view: &Rc<ConversationView>, anchor: &gtk::Widget, message: &Messag
         }
 
         let manage = gio::Menu::new();
-        if own && !deleted {
+        // Not a file's: its text is the file's name, and saved as an edit it would lose the file (as the Mac's menu).
+        if own && !deleted && message.files().is_empty() {
             manage.append(Some(tr("Edit")), Some("message.edit"));
             let (weak, original) = (weak.clone(), vox_core::composer::editable_text(message));
             add("edit", Box::new(move |_| {

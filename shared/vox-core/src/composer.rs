@@ -144,12 +144,19 @@ pub fn spaced(before: Option<char>, text: &str) -> String {
     }
 }
 
-/// One's own last message that can be edited, for Up in an empty composer: not a system message, not deleted.
+/// One's own last message that can be edited, for Up in an empty composer: not a system message, not deleted, and
+/// not a file (its text is the file's name; saved as an edit it would lose the file).
 pub fn last_own_message<'a>(items: &'a [Item], own_user: &str) -> Option<&'a Message> {
     items.iter().rev().find_map(|item| match item {
-        Item::Message(message) if message.actor_id == own_user && message.system_message.is_empty() && !message.is_deleted() => Some(message.as_ref()),
+        Item::Message(message) if is_editable(message, own_user) => Some(message.as_ref()),
         _ => None,
     })
+}
+
+/// Whether the composer can edit a message: one's own text, not a system message, not deleted, not a file. The
+/// message menu's Edit follows it too.
+pub fn is_editable(message: &Message, own_user: &str) -> bool {
+    message.actor_id == own_user && message.system_message.is_empty() && !message.is_deleted() && message.files().is_empty()
 }
 
 /// What the composer is doing besides writing a new message.
@@ -444,7 +451,11 @@ mod tests {
         let mut other = message("theirs", serde_json::json!([]));
         other.id = 2;
         other.actor_id = "bob".into();
-        let items = vec![Item::Message(Box::new(own)), Item::Message(Box::new(other))];
+        // One's own file after it: passed over, as editing it would turn the file into its name.
+        let mut file = message("{file}", serde_json::json!({ "file": { "type": "file", "id": "12", "name": "notes.txt", "path": "Talk/notes.txt" } }));
+        file.id = 3;
+        assert!(!file.files().is_empty());
+        let items = vec![Item::Message(Box::new(own)), Item::Message(Box::new(other)), Item::Message(Box::new(file))];
         assert_eq!(last_own_message(&items, "alice").map(|message| message.id), Some(1));
         assert!(last_own_message(&items, "carol").is_none());
     }
