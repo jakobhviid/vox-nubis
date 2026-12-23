@@ -168,7 +168,8 @@ A source list (`List` with `.sidebar` style), as Mail's and Messages' sidebars a
   person and conversation (Talk 25 does; older versions unverified). Choosing a match opens the conversation at that message
   ("Going to a message", SPEC.md). Escape clears the field. This replaces Linux's separate search dialog.
 - **Go to Conversation** (⌘K, from every window): a small field over the current window, as Slack's and Telegram's
-  quick switchers are. It matches conversations and people, unread and recent first; Return opens the first, and a
+  quick switchers are. It matches conversations and people as Linux's Go To does (`quickpick`), the unread and recent
+  first with nothing typed; Return opens the first, and a
   person with no one-to-one yet starts one. Not the sidebar's field: the sidebar is hidden in a conversation window,
   in full screen and in a narrow window, where a quick switch is wanted most, and typing into its field would refilter
   the list being read.

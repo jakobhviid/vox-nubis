@@ -15,6 +15,7 @@ mod incoming_call;
 mod menus;
 mod message;
 mod new_conversation;
+mod palette;
 mod people_picker;
 mod platform;
 mod poll_dialog;

@@ -1,0 +1,233 @@
+//! Go To's places (docs/palette.md, "People and conversations"): conversations and people, as entries for the engine.
+//!
+//! 1. **The pattern of message mode:** local conversations and people match at once; the server's people are appended
+//!    below after a pause ([`server_people`]), nothing moving under the selection. A row that matched by its members
+//!    says why on its second line ([`why_line`]).
+//! 2. **One person, one row:** a person and their one-to-one are one row, the one-to-one's; someone the app knows (a
+//!    member of a conversation it has seen) without a one-to-one is a row of their own ([`person_id`]), whose Enter
+//!    opens an empty composer for them.
+//! 3. **No flood:** a person's row does not bring their groups; a single name never matches by members.
+//! 4. **Two names find both:** a group's members it has seen ([`Members`]) are matched for two words or more.
+//! 5. **Same names told apart:** rows with the same name show the user id on their second line.
+//! 6. **Archived lower and marked:** an archived conversation ranks a tier lower.
+//!
+//! Breakout rooms are reached from their main conversation and have no row, as in the list.
+
+use super::{conversation_id, person_id};
+use crate::i18n::{fill, tr};
+use crate::people::Person;
+use quickpick::{fold, Entry, Hit, Kind, Why};
+use std::collections::{HashMap, HashSet};
+use talk_api::conversations::{Conversation, ConversationType};
+use talk_api::participants::{Participant, ParticipantSource};
+
+/// Someone with an account here, seen in a conversation.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Member {
+    pub user: String,
+    pub name: String,
+}
+
+/// The members of the conversations the app has seen this session (opened, or their details shown), by token: the
+/// app does not fetch participants to search, so a group whose members it has not seen matches by its name alone.
+#[derive(Clone, Debug, Default)]
+pub struct Members {
+    by_conversation: HashMap<String, Vec<Member>>,
+}
+
+impl Members {
+    /// The participants of `token` as just fetched: the users among them, the account itself left out.
+    pub fn remember(&mut self, token: &str, participants: &[Participant], own_user: &str) {
+        let members = participants
+            .iter()
+            .filter(|participant| participant.actor_type == "users" && participant.actor_id != own_user)
+            .map(|participant| Member { user: participant.actor_id.clone(), name: if participant.display_name.is_empty() { participant.actor_id.clone() } else { participant.display_name.clone() } })
+            .collect();
+        self.by_conversation.insert(token.to_string(), members);
+    }
+
+    pub fn of(&self, token: &str) -> &[Member] {
+        self.by_conversation.get(token).map_or(&[], Vec::as_slice)
+    }
+
+    /// Everyone seen, each once, by user id.
+    pub fn people(&self) -> Vec<&Member> {
+        let mut seen = HashSet::new();
+        let mut people: Vec<&Member> = self.by_conversation.values().flatten().collect();
+        people.sort_by(|left, right| left.user.cmp(&right.user));
+        people.retain(|member| seen.insert(member.user.as_str()));
+        people
+    }
+
+    pub fn clear(&mut self) {
+        self.by_conversation.clear();
+    }
+}
+
+/// The places: each conversation with a row of its own, and each person seen without a one-to-one.
+#[derive(Clone, Debug, Default)]
+pub struct Places {
+    pub entries: Vec<Entry>,
+    /// The users who have a row (a one-to-one or their own), so the server's people do not add them again.
+    pub users: HashSet<String>,
+}
+
+/// Whether a conversation has a row: breakout rooms do not.
+fn listed(conversation: &Conversation) -> bool {
+    conversation.breakout_parent().is_none()
+}
+
+/// A conversation's entry. Its members are matched for two words or more; archived, it ranks a tier lower.
+pub fn conversation_entry(account: &str, conversation: &Conversation, members: &[Member]) -> Entry {
+    let terms: Vec<&str> = if conversation.kind == ConversationType::OneToOne { Vec::new() } else { members.iter().map(|member| member.name.as_str()).collect() };
+    Entry::new(conversation_id(account, &conversation.token), Kind::Place, conversation.display_name.clone()).terms(terms).rank_offset(u8::from(conversation.is_archived))
+}
+
+/// The places for `conversations` (module docs).
+pub fn places<'a>(account: &str, conversations: impl IntoIterator<Item = &'a Conversation>, own_user: &str, members: &Members) -> Places {
+    let mut entries = Vec::new();
+    // Each entry's user, where it is one person's: for telling same names apart.
+    let mut users_of: Vec<Option<String>> = Vec::new();
+    let mut users = HashSet::new();
+    for conversation in conversations.into_iter().filter(|conversation| listed(conversation)) {
+        let user = (conversation.kind == ConversationType::OneToOne).then(|| conversation.name.clone());
+        if let Some(user) = &user {
+            users.insert(user.clone());
+        }
+        entries.push(conversation_entry(account, conversation, members.of(&conversation.token)));
+        users_of.push(user);
+    }
+    for member in members.people() {
+        if member.user == own_user || users.contains(&member.user) {
+            continue;
+        }
+        users.insert(member.user.clone());
+        entries.push(Entry::new(person_id(account, &member.user), Kind::Place, member.name.clone()));
+        users_of.push(Some(member.user.clone()));
+    }
+    tell_apart(&mut entries, &users_of);
+    Places { entries, users }
+}
+
+/// Rows with the same name show the user id on their second line, where they are one person's.
+fn tell_apart(entries: &mut [Entry], users: &[Option<String>]) {
+    let mut by_name: HashMap<String, Vec<usize>> = HashMap::new();
+    for (index, entry) in entries.iter().enumerate() {
+        by_name.entry(fold(&entry.title).as_string()).or_default().push(index);
+    }
+    for indices in by_name.values().filter(|indices| indices.len() > 1) {
+        for index in indices {
+            if let Some(user) = &users[*index] {
+                entries[*index].detail = Some(user.clone());
+            }
+        }
+    }
+}
+
+/// The server's people for a search, as entries to append: users only (a group or a team is not somewhere to go),
+/// without those already shown. Each says who they are on the second line, as the people picker does.
+pub fn server_people(account: &str, found: &[Person], shown: &HashSet<String>) -> Vec<Entry> {
+    found
+        .iter()
+        .filter(|person| person.source == ParticipantSource::Users && !shown.contains(&person.id))
+        .map(|person| Entry::new(person_id(account, &person.id), Kind::Place, person.name.clone()).detail(person.detail()))
+        .collect()
+}
+
+/// Why a row matched, where not by its name: "Anna Berg is in it".
+pub fn why_line(hit: &Hit) -> Option<String> {
+    let Some(Why::Terms(indices)) = hit.matched.as_ref().map(|matched| &matched.why) else { return None };
+    let names: Vec<&str> = indices.iter().filter_map(|index| hit.entry.terms.get(*index)).map(String::as_str).collect();
+    match names.as_slice() {
+        [] => None,
+        // Translators: the second line of a conversation found in Go To by a member's name. {name} is the member.
+        [name] => Some(fill(tr("{name} is in it"), &[("name", name)])),
+        // Translators: the second line of a conversation found in Go To by two members' names.
+        [name, other, ..] => Some(fill(tr("{name} and {other} are in it"), &[("name", name), ("other", other)])),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use quickpick::{Candidate, Query, Ranker, Store};
+
+    fn conversation(token: &str, kind: u8, name: &str, display: &str, archived: bool) -> Conversation {
+        serde_json::from_value(serde_json::json!({
+            "id": 1, "token": token, "type": kind, "name": name, "displayName": display, "participantType": 3,
+            "lastActivity": 1, "isArchived": archived
+        }))
+        .unwrap()
+    }
+
+    fn participant(user: &str, name: &str) -> Participant {
+        serde_json::from_value(serde_json::json!({
+            "attendeeId": 1, "actorType": "users", "actorId": user, "displayName": name, "participantType": 3
+        }))
+        .unwrap()
+    }
+
+    fn ranked(places: &Places, text: &str) -> Vec<(String, Option<String>)> {
+        let candidates: Vec<Candidate> = places.entries.iter().cloned().map(Candidate::new).collect();
+        let store = Store::new();
+        Ranker::new(&store, std::time::SystemTime::UNIX_EPOCH).rank(&Query::parse(text), &candidates).iter().map(|hit| (hit.entry.title.clone(), why_line(hit))).collect()
+    }
+
+    fn fixture() -> Places {
+        let list = [
+            conversation("anna", 1, "anna", "Anna Berg", false),
+            conversation("plan", 2, "", "Planning", false),
+            conversation("old", 2, "", "Old planning", true),
+            conversation("lunch", 3, "", "Lunch", false),
+        ];
+        let mut members = Members::default();
+        members.remember("plan", &[participant("anna", "Anna Berg"), participant("bo", "Bo Ågård"), participant("me", "Me")], "me");
+        members.remember("lunch", &[participant("carl", "Carl Holm"), participant("anna2", "Anna Berg")], "me");
+        places("me@cloud", &list, "me", &members)
+    }
+
+    #[test]
+    fn one_person_is_one_row() {
+        let places = fixture();
+        let titles: Vec<&str> = places.entries.iter().map(|entry| entry.title.as_str()).collect();
+        assert_eq!(titles, ["Anna Berg", "Planning", "Old planning", "Lunch", "Anna Berg", "Bo Ågård", "Carl Holm"], "Anna's one-to-one is her row; the other Anna is someone else");
+        assert!(places.entries[4].id.starts_with("person:"));
+        assert!(places.users.contains("anna") && places.users.contains("bo"));
+        assert!(!places.entries.iter().any(|entry| entry.title == "Me"));
+    }
+
+    #[test]
+    fn same_names_are_told_apart_by_user_id() {
+        let places = fixture();
+        assert_eq!(places.entries[0].detail.as_deref(), Some("anna"));
+        assert_eq!(places.entries[4].detail.as_deref(), Some("anna2"));
+        assert_eq!(places.entries[5].detail, None);
+    }
+
+    #[test]
+    fn a_name_alone_does_not_bring_the_groups_but_two_names_do() {
+        let places = fixture();
+        assert_eq!(ranked(&places, "anna").iter().map(|(title, _)| title.as_str()).collect::<Vec<_>>(), ["Anna Berg", "Anna Berg"]);
+        let found = ranked(&places, "anna bo");
+        assert_eq!(found, [("Planning".to_string(), Some("Anna Berg and Bo Ågård are in it".to_string()))]);
+        assert_eq!(ranked(&places, "aagaard"), [("Bo Ågård".to_string(), None)], "the Danish letters both ways");
+    }
+
+    #[test]
+    fn archived_is_a_tier_lower() {
+        let places = fixture();
+        assert_eq!(ranked(&places, "plan").iter().map(|(title, _)| title.as_str()).collect::<Vec<_>>(), ["Planning", "Old planning"]);
+        assert_eq!(places.entries[2].rank_offset, 1);
+    }
+
+    #[test]
+    fn the_servers_people_are_users_not_shown_yet() {
+        let suggestion = |id: &str, label: &str, source: &str| -> Person {
+            Person::from_suggestion(serde_json::from_value(serde_json::json!({"id": id, "label": label, "source": source})).unwrap()).unwrap()
+        };
+        let found = [suggestion("anna", "Anna Berg", "users"), suggestion("dora", "Dora Lund", "users"), suggestion("staff", "Staff", "groups")];
+        let entries = server_people("me@cloud", &found, &fixture().users);
+        assert_eq!(entries.iter().map(|entry| entry.title.as_str()).collect::<Vec<_>>(), ["Dora Lund"]);
+        assert_eq!(entries[0].id, person_id("me@cloud", "dora"));
+    }
+}

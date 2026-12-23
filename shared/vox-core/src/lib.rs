@@ -38,6 +38,7 @@
 //! - [`account_list`]: the list as this client keeps it, with what was done here and not yet in a list.
 //! - [`sidebar`]: the list in the sidebar's sections, the search by name, Go to Conversation's matches, and rows that
 //!   hold still under the pointer.
+//! - [`palette`]: Go To, Vox's palette: its sources over the engine (`quickpick`), the ids, and the rows' words.
 //! - [`connection`]: the connection's banner, and connecting again after a failed start.
 //! - [`ringing`]: which calls ring, and how a ring ends.
 //! - [`presence`]: the status heartbeat.
@@ -63,6 +64,7 @@ pub mod i18n;
 pub mod labels;
 pub mod links;
 pub mod notifications;
+pub mod palette;
 pub mod participants;
 pub mod people;
 pub mod pictures;

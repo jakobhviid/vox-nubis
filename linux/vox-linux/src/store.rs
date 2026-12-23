@@ -157,10 +157,16 @@ impl Store {
     }
 
     /// Signing out: the account and everything kept for it go. The app icon's copy (`icons_folder`) is the settings',
-    /// not the account's, and stays, as the launcher entry may name it.
+    /// not the account's, and stays, as the launcher entry may name it; so does what Go To learned, which is the
+    /// device's (`vox_core::palette`), and from which the window drops the account's places.
     pub fn forget_account(&self) -> std::io::Result<()> {
         self.drafts.lock().expect("not poisoned").clear();
-        self.files.forget_account(&[ICONS])
+        self.files.forget_account(&[ICONS, vox_core::palette::STORE_FILE])
+    }
+
+    /// Where what Go To learned is kept: the app's data folder, beside the account's files.
+    pub fn palette_path(&self) -> PathBuf {
+        vox_core::palette::store_path(&self.paths().data)
     }
 
     /// A conversation's draft as kept, from memory (`drafts`).
@@ -314,12 +320,14 @@ mod tests {
 
         std::fs::create_dir_all(store.icons_folder()).unwrap();
         std::fs::write(store.icons_folder().join("dev.hviid.VoxNubis-cloud.svg"), "<svg/>").unwrap();
+        std::fs::write(store.palette_path(), "{}").unwrap();
         store.forget_account().unwrap();
         assert!(store.account().is_none());
         assert!(DraftStore::load(&store, &key, "abc").is_none());
         assert!(store.icons_folder().join("dev.hviid.VoxNubis-cloud.svg").is_file(), "the app icon's copy is the settings'");
-        let left: Vec<_> = std::fs::read_dir(folder.path().join("data")).unwrap().flatten().map(|entry| entry.file_name()).collect();
-        assert_eq!(left, ["icons"]);
+        let mut left: Vec<_> = std::fs::read_dir(folder.path().join("data")).unwrap().flatten().map(|entry| entry.file_name()).collect();
+        left.sort();
+        assert_eq!(left, ["icons", "quickpick.json"], "what Go To learned is the device's");
         assert_eq!(store.applications_folder(), folder.path().join("applications"));
     }
 

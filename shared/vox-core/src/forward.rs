@@ -47,22 +47,28 @@ pub fn forwarded_text(author: &str, text: &str) -> String {
 }
 
 /// The conversations a message can be forwarded to, as the chooser lists them: those the account can write in, other
-/// than the one it comes from, whose name holds `filter` (any case), favourites first, then by latest activity;
-/// archived ones after the rest.
-pub fn targets<'a>(conversations: impl IntoIterator<Item = &'a Conversation>, from: &str, filter: &str) -> Vec<&'a Conversation> {
-    let filter = filter.trim().to_lowercase();
+/// than the one it comes from. With nothing typed, favourites first, then by latest activity, archived ones after the
+/// rest; with `filter`, those that match it ranked as Go To ranks them (`quickpick`), with what Go To learned on this
+/// device (`learned`, under `account`'s ids), so the same text finds the same conversations in both.
+pub fn targets<'a>(conversations: impl IntoIterator<Item = &'a Conversation>, from: &str, filter: &str, learned: &quickpick::Store, account: &str) -> Vec<&'a Conversation> {
     let mut targets: Vec<&Conversation> = conversations
         .into_iter()
         .filter(|conversation| conversation.token != from && conversation.can_chat() && conversation.kind != ConversationType::Changelog)
-        .filter(|conversation| filter.is_empty() || conversation.display_name.to_lowercase().contains(&filter))
         .collect();
-    targets.sort_by(|left, right| {
-        left.is_archived
-            .cmp(&right.is_archived)
-            .then(right.is_favorite.cmp(&left.is_favorite))
-            .then(right.last_activity.cmp(&left.last_activity))
-    });
-    targets
+    let query = quickpick::Query::parse(filter);
+    if query.pattern.is_empty() {
+        targets.sort_by(|left, right| {
+            left.is_archived
+                .cmp(&right.is_archived)
+                .then(right.is_favorite.cmp(&left.is_favorite))
+                .then(right.last_activity.cmp(&left.last_activity))
+        });
+        return targets;
+    }
+    let query = quickpick::Query { commands_only: false, ..query };
+    let candidates: Vec<quickpick::Candidate> = targets.iter().map(|conversation| quickpick::Candidate::new(crate::palette::sources::conversation_entry(account, conversation, &[]))).collect();
+    let by_id: std::collections::HashMap<String, &Conversation> = targets.iter().map(|conversation| (crate::palette::conversation_id(account, &conversation.token), *conversation)).collect();
+    quickpick::Ranker::new(learned, std::time::SystemTime::now()).rank(&query, &candidates).iter().filter_map(|hit| by_id.get(hit.id()).copied()).collect()
 }
 
 #[cfg(test)]
@@ -115,7 +121,11 @@ mod tests {
             conversation("attic", "Archived team", 70, false, true, chat),
         ];
         let tokens = |found: Vec<&Conversation>| found.into_iter().map(|conversation| conversation.token.clone()).collect::<Vec<_>>();
-        assert_eq!(tokens(targets(&list, "here", "")), vec!["star", "new", "old", "attic"]);
-        assert_eq!(tokens(targets(&list, "here", " TEAM ")), vec!["new", "old", "attic"]);
+        let mut learned = quickpick::Store::new();
+        assert_eq!(tokens(targets(&list, "here", "", &learned, "me")), vec!["star", "new", "old", "attic"]);
+        assert_eq!(tokens(targets(&list, "here", " TEAM ", &learned, "me")), vec!["new", "old", "attic"], "the archived a tier lower");
+        learned.used(&crate::palette::conversation_id("me", "old"), std::time::SystemTime::now());
+        assert_eq!(tokens(targets(&list, "here", "team", &learned, "me")), vec!["old", "new", "attic"], "what Go To learned orders a tier");
+        assert_eq!(tokens(targets(&list, "here", "st", &learned, "me")), vec!["star"]);
     }
 }

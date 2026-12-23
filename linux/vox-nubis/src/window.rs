@@ -99,6 +99,8 @@ pub struct Window {
     search_entry: gtk::SearchEntry,
     toasts: adw::ToastOverlay,
     pub store: Store,
+    /// Go To: what it learned on this device, the members seen, its window (`crate::palette`).
+    pub palette: Rc<crate::palette::Palette>,
     /// The account while it runs (`vox_core::driver`): the session, the list, the notifications, the rings, the
     /// heartbeat and this client's call. The window renders from it, and gives it what only the window knows.
     pub driver: AccountDriver,
@@ -151,6 +153,7 @@ impl Window {
             search_bar: gtk::SearchBar::new(),
             search_entry: gtk::SearchEntry::builder().placeholder_text(tr("Search conversations")).hexpand(true).build(),
             toasts,
+            palette: crate::palette::Palette::new(store.palette_path()),
             store,
             driver,
             call: RefCell::new(None),
@@ -260,6 +263,7 @@ impl Window {
             this,
             move |_| {
                 crate::ring_notification::withdraw_all();
+                this.palette.save_now();
                 let leave = this.hang_up_for_quit();
                 let leaving: Vec<Arc<vox_call::call::Call>> = this.leaving_calls.borrow_mut().drain(..).collect();
                 // The open conversation's own session (for typing) leaves it as well.
@@ -2520,6 +2524,7 @@ impl Window {
 
     pub fn open_conversation(self: &Rc<Self>, token: &str) {
         let Some(session) = self.session() else { return };
+        let session_key = session.account.key();
         let Some(conversation) = self.driver.conversation(token) else { return };
         if let Some((open, view)) = self.state.borrow().open.as_ref() {
             if open == token {
@@ -2551,6 +2556,8 @@ impl Window {
         self.content.set_title(&conversation.display_name);
         self.content.set_child(Some(view.widget()));
         self.state.borrow_mut().open = Some((token.to_string(), view.clone()));
+        // Opened from anywhere (the list, a notification, Go To): Go To's list before typing starts with it.
+        self.palette.used(&vox_core::palette::conversation_id(&session_key, token));
         self.split.set_show_content(true);
         view.focus_composer();
         // Opened from elsewhere too (a notification, a search): its row is the selected one.
@@ -2714,6 +2721,7 @@ impl Window {
     }
 
     fn sign_out_now(self: &Rc<Self>) {
+        let account = self.session().map(|session| session.account.key());
         if self.driver.sign_out().is_none() {
             return;
         }
@@ -2729,6 +2737,10 @@ impl Window {
             view.close();
         }
         // The driver revokes the app password and forgets the credential; the files kept for the account go here.
+        // What Go To learned is the device's: only the account's places go from it.
+        if let Some(account) = &account {
+            self.palette.forget_account(account);
+        }
         let _ = self.store.forget_account();
         self.sidebar_pages.pop_to_tag("conversations");
         self.render_list();

@@ -2710,6 +2710,10 @@ impl ConversationView {
     /// The participants as just fetched (here, or by the details panel): the header's count and the details panel's
     /// follow them.
     pub fn participants_known(&self, participants: &[vox_core::talk_api::participants::Participant]) {
+        // Go To finds a group by two of its members' names, among those seen.
+        if let Some(window) = self.window() {
+            window.palette.remember_members(&self.token, participants, &self.session.account.user_id);
+        }
         let summary = vox_core::participants::summary(participants);
         if let Some(details) = self.details.get() {
             details.show_participant_summary(&summary);

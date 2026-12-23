@@ -110,6 +110,17 @@ of its own, so Verso can take it up unchanged; the app translates its titles bef
   JSON file with a version, written through a temporary file, `sync_all` and a rename, so a crash leaves the old file
   or the new one; a file that cannot be read (or a later version's) is set aside as `.unreadable` and the store starts
   empty. Kept per device, not per account: it is one person, with the same habits (the maintainer's decision).
+- **Vox's sources** (`vox_core::palette`): ids that carry the account (`conv:<account>:<token>`,
+  `person:<account>:<user id>`, escaped where a server's port puts a colon in the key), so a Sign Out drops the
+  account's places and keeps the rest (Linux keeps `quickpick.json` in `$XDG_DATA_HOME/vox-nubis` through
+  `Store::forget_account`). `palette::sources` makes the places: each listed conversation (breakout rooms have no
+  row; archived one tier lower), a one-to-one as its person's one row, and each member seen in a conversation this
+  session (`Members`, from the participants the conversation's view fetches anyway) without a one-to-one as a person
+  row of their own; rows with the same name show the user id. A group's members are its extra terms, matched only for
+  two words or more. The server's people are appended later, users only, without those shown.
+- **Every picker on it:** the Mac sidebar's filter and Go to Conversation (`sidebar::matches`, `quick_switch`, so the
+  bridge's API is unchanged), Forward (`forward::targets`, with what Go To learned) and the people picker (the
+  autocompleter's answer ranked by name, the server's order kept within a tier, a typed phone number last).
 
 ### Signing in
 
@@ -1784,8 +1795,10 @@ list is in the core and shared with Linux, so the Mac renders and asks.
 - **Sections from the core.** `vox_core::sidebar` builds the sidebar's sections from the driver's list: Favorites,
   Conversations and Archived (breakout rooms left out), sorted by `SortOrder` or by a manual order, filtered by a
   search's text (archived matches then listed with the others), with Archived's badge and whether it needs the
-  person (`conversations::archived_badge`). It also ranks Go to Conversation's matches (names that start with the text
-  first, then unread, then recent) and holds the order shown while the pointer is over the list
+  person (`conversations::archived_badge`). The search's text and Go to Conversation's matches go through Go To's
+  engine (`quickpick`, "The palette's engine"), so the field, Go to Conversation and Linux's Go To find the same
+  conversations in the same order for the same text; with nothing typed, Go to Conversation shows the unread, then
+  the recent. It also holds the order shown while the pointer is over the list
   (`sidebar::held_order`). `Account::conversations` hands Swift `ConversationSections` of `ConversationRow` records:
   the name, kind, preview or draft (`conversations::RowPreview`, drafts read from the account's files), the unread
   count and mention, the badge's colour, the call, favourite, archived, notifications, whether leaving is allowed,

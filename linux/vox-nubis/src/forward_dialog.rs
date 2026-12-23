@@ -1,5 +1,5 @@
 //! Forward… from a message's menu (DESIGN.md, "Message actions"): a dialog choosing the conversation to forward it
-//! to, searched by name as one types (`vox_core::forward::targets`). Choosing one forwards at once and closes the
+//! to, searched by name as one types and ranked as Go To ranks it (`vox_core::forward::targets`). Choosing one forwards at once and closes the
 //! dialog; a toast says where it went (`Window::forward`).
 
 use crate::conversation::ConversationView;
@@ -46,7 +46,8 @@ pub fn show(view: &Rc<ConversationView>, author: &str, forwarded: Forwarded) {
                 list.remove(&child);
             }
             let conversations = window.conversations();
-            let targets = vox_core::forward::targets(&conversations, &from, filter);
+            let account = window.session().map(|session| session.account.key()).unwrap_or_default();
+            let targets = vox_core::forward::targets(&conversations, &from, filter, &window.palette.learned(), &account);
             list.set_visible(!targets.is_empty());
             empty.set_visible(targets.is_empty());
             for conversation in targets {

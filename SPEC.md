@@ -553,7 +553,8 @@ Talk has no forwarding of its own (`vox_core::forward`). Forwarding a message (F
 onto a conversation's row) shares its files into the other conversation from the account's files, each on its own,
 and posts its text there, mentions by name and the files' names left out, as a Markdown quote under "Forwarded from
 Name:". Forward… lists the conversations the account can write in, other than the message's own, favourites first,
-then by latest activity, archived ones last, filtered by name as one types; Enter takes the first. A toast says where
+then by latest activity, archived ones last; as one types, those whose name matches, ranked as Go To ranks them
+(docs/palette.md, "Ranking"); Enter takes the first. A toast says where
 it went, or why it could not.
 
 ### Threads
@@ -600,6 +601,8 @@ it went, or why it could not.
   else spaces, dashes, dots, brackets and a leading `+`) is offered as one after the server's answer, and Talk puts it
   in its standard form.
 - A search is sent as typed; an answer to a search replaced since is dropped, never shown.
+- The answers are ranked by name as Go To ranks names (the whole name, its start or initials, a word's start, then
+  the rest in the server's order), a phone number typed last.
 - The answers are shown once each (by kind and id: a user and a group of the same id are both shown), without the
   account itself, those already in the conversation, or what is already chosen; taking a choice back offers it again.
 - Exactly one user chosen is a one-to-one; anything else (a user of another server or a phone number alone

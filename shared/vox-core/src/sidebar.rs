@@ -6,6 +6,7 @@
 //! under the pointer keep their places here ([`held_order`]).
 
 use crate::conversations::{archived_badge, ConversationList, SortOrder};
+use quickpick::{Candidate, Entry, Kind, Pattern, Query, Ranker, Store};
 use talk_api::conversations::Conversation;
 
 /// How long rows hold still after the pointer moved over the list, so a click aimed at one row never opens another:
@@ -35,10 +36,19 @@ pub fn listed(conversation: &Conversation) -> bool {
     conversation.breakout_parent().is_none()
 }
 
-/// Whether a conversation's name matches what is typed in the search field: the words, in any case, anywhere in it.
+/// A conversation as the engine matches it by name, its id its token; archived, a tier lower.
+fn candidate(conversation: &Conversation) -> Candidate {
+    Candidate::new(Entry::new(conversation.token.clone(), Kind::Place, conversation.display_name.clone()).rank_offset(u8::from(conversation.is_archived)))
+}
+
+/// Whether a conversation's name matches what is typed in the search field, as Go To matches it (`quickpick`): every
+/// word, in any order, folded ("aarhus" finds "Århus"), at a word's start, inside a word, or as its initials.
 pub fn matches(conversation: &Conversation, filter: &str) -> bool {
-    let filter = filter.trim().to_lowercase();
-    filter.is_empty() || conversation.display_name.to_lowercase().contains(&filter)
+    matches_pattern(conversation, &Pattern::new(filter))
+}
+
+fn matches_pattern(conversation: &Conversation, pattern: &Pattern) -> bool {
+    pattern.is_empty() || pattern.matches(&candidate(conversation)).is_some()
 }
 
 /// The list in its sections, in `order` (`manual`: the person's own order, by token, for [`SortOrder::Manual`]),
@@ -47,7 +57,8 @@ pub fn sections<'a>(list: &'a ConversationList, order: SortOrder, manual: &[Stri
     let archived: Vec<&Conversation> = list.archived().into_iter().filter(|conversation| listed(conversation)).collect();
     let badge = archived_badge(archived.iter().copied(), count_all);
     let attention = archived_badge(archived.iter().copied(), false) > 0;
-    let shown = |conversation: &&Conversation| listed(conversation) && matches(conversation, filter);
+    let pattern = Pattern::new(filter);
+    let shown = |conversation: &&Conversation| listed(conversation) && matches_pattern(conversation, &pattern);
     let (favorites, mut conversations): (Vec<&Conversation>, Vec<&Conversation>) =
         list.ordered_by(order, manual).into_iter().filter(shown).partition(|conversation| conversation.is_favorite);
     let searching = !filter.trim().is_empty();
@@ -60,25 +71,33 @@ pub fn sections<'a>(list: &'a ConversationList, order: SortOrder, manual: &[Stri
     Sections { favorites, conversations, archived, archived_badge: badge, archived_attention: attention }
 }
 
-/// Go to Conversation's matches for what is typed, at most `limit`: names that match ([`matches`]), archived ones too,
-/// unread first, then the most recent; with nothing typed, the most recent. A name that starts with the term goes
-/// before one that only contains it.
+/// Go to Conversation's matches for what is typed, at most `limit`, ranked as Go To ranks them (`quickpick`: the
+/// whole name, then its start or initials, then word starts, then anywhere; archived ones a tier lower); with nothing
+/// typed, the unread first, then the most recent.
 pub fn quick_switch<'a>(list: &'a ConversationList, term: &str, limit: usize) -> Vec<&'a Conversation> {
-    let term = term.trim().to_lowercase();
-    let mut found: Vec<&Conversation> = list.all().filter(|conversation| listed(conversation) && matches(conversation, &term)).collect();
-    let starts = |conversation: &Conversation| {
-        let name = conversation.display_name.to_lowercase();
-        !term.is_empty() && (name.starts_with(&term) || name.split_whitespace().any(|word| word.starts_with(&term)))
-    };
-    found.sort_by(|left, right| {
-        starts(right)
-            .cmp(&starts(left))
-            .then((right.unread_messages > 0).cmp(&(left.unread_messages > 0)))
-            .then(right.last_activity.cmp(&left.last_activity))
-            .then_with(|| left.display_name.to_lowercase().cmp(&right.display_name.to_lowercase()))
-    });
-    found.truncate(limit);
-    found
+    let listed: Vec<&Conversation> = list.all().filter(|conversation| listed(conversation)).collect();
+    let query = Query::parse(term);
+    if query.pattern.is_empty() {
+        let mut found = listed;
+        found.sort_by(|left, right| {
+            (right.unread_messages > 0)
+                .cmp(&(left.unread_messages > 0))
+                .then(right.last_activity.cmp(&left.last_activity))
+                .then_with(|| left.display_name.to_lowercase().cmp(&right.display_name.to_lowercase()))
+        });
+        found.truncate(limit);
+        return found;
+    }
+    let query = Query { commands_only: false, ..query };
+    let candidates: Vec<Candidate> = listed.iter().map(|conversation| candidate(conversation)).collect();
+    let store = Store::new();
+    let by_token: std::collections::HashMap<&str, &Conversation> = listed.iter().map(|conversation| (conversation.token.as_str(), *conversation)).collect();
+    Ranker::new(&store, std::time::SystemTime::now())
+        .rank(&query, &candidates)
+        .iter()
+        .filter_map(|hit| by_token.get(hit.id()).copied())
+        .take(limit)
+        .collect()
 }
 
 /// The order to show while the pointer is over the list ([`POINTER_REST`]): the rows `shown` keep their places, those
@@ -148,17 +167,21 @@ mod tests {
         assert_eq!(tokens(&shown.favorites), ["design"]);
         assert_eq!(tokens(&shown.conversations), ["review", "old"]);
         assert!(shown.archived.is_empty());
+        assert_eq!(tokens(&sections(&all, SortOrder::LatestActivity, &[], "review design", false).favorites), ["design"], "words in any order");
     }
 
     #[test]
-    fn go_to_conversation_puts_names_that_start_with_the_term_then_unread_then_recent_first() {
+    fn go_to_conversation_ranks_as_go_to_does_and_shows_unread_then_recent_with_nothing_typed() {
         let all = list(vec![
             conversation("a", "Weekly sync", 9, false, false, 0),
             conversation("b", "Sync notes", 1, false, false, 0),
             conversation("c", "Async ideas", 5, false, true, 2),
             conversation("d", "Lunch", 10, false, false, 0),
+            conversation("e", "Århus kontoret", 3, false, false, 0),
         ]);
-        assert_eq!(tokens(&quick_switch(&all, "sync", 10)), ["a", "b", "c"]);
+        assert_eq!(tokens(&quick_switch(&all, "sync", 10)), ["b", "a", "c"], "the start, a word's start, then inside a word");
+        assert_eq!(tokens(&quick_switch(&all, "aarhus", 10)), ["e"]);
+        assert_eq!(tokens(&quick_switch(&all, "ak", 10)), ["e"], "initials");
         assert_eq!(tokens(&quick_switch(&all, "", 2)), ["c", "d"], "nothing typed: unread, then recent");
     }
 

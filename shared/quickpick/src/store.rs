@@ -2,7 +2,7 @@
 //! and halves every 14 days, and when it was last used; per folded text typed, which entries were picked for it and
 //! how often. Nothing else: no text that led nowhere, no content.
 //!
-//! It is kept on the device, in one JSON file ([`FileStore`]) written through a temporary file and a rename, so a
+//! It is kept on the device, in one JSON file private to its owner ([`FileStore`]) written through a temporary file and a rename, so a
 //! crash leaves the old file or the new one, never half of one. A file that cannot be read is set aside and the store
 //! starts empty: losing an order is harmless. The decay is computed when read, so no timer runs.
 
@@ -239,7 +239,7 @@ impl FileStore {
         let temporary = temporary(&self.path);
         {
             use std::io::Write;
-            let mut file = std::fs::File::create(&temporary)?;
+            let mut file = private_file(&temporary)?;
             file.write_all(&self.store.to_json())?;
             file.sync_all()?;
         }
@@ -247,6 +247,18 @@ impl FileStore {
         self.dirty = false;
         Ok(())
     }
+}
+
+/// A new file only its owner reads: what was typed and picked is the person's own.
+#[cfg(unix)]
+fn private_file(path: &Path) -> io::Result<std::fs::File> {
+    use std::os::unix::fs::OpenOptionsExt;
+    std::fs::OpenOptions::new().write(true).create(true).truncate(true).mode(0o600).open(path)
+}
+
+#[cfg(not(unix))]
+fn private_file(path: &Path) -> io::Result<std::fs::File> {
+    std::fs::File::create(path)
 }
 
 fn with_suffix(path: &Path, suffix: &str) -> PathBuf {
@@ -357,6 +369,11 @@ mod tests {
         let again = FileStore::open(&path);
         assert_eq!(again.store(), file.store());
         assert_eq!(again.store().last_used("design"), Some(at(0)));
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            assert_eq!(std::fs::metadata(&path).unwrap().permissions().mode() & 0o777, 0o600, "private to its owner");
+        }
     }
 
     #[test]

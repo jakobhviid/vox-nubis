@@ -2,7 +2,8 @@
 //!
 //! **The picker** ([`Picker`]) holds what a search found and what is chosen. The apps ask Nextcloud's autocomplete as
 //! the person types ([`talk_api::participants`]); each search has a number, and an answer to a search replaced since
-//! is dropped, so a slow answer never overwrites a newer one. An answer is cut down to what can be added: each person,
+//! is dropped, so a slow answer never overwrites a newer one. The answer is ranked by name as Go To ranks it
+//! (`quickpick`), the server's order kept within a tier. An answer is cut down to what can be added: each person,
 //! group, team or address once (a user and a group may share an id, `admin`, and are both kept), nothing of a source
 //! the apps do not know, nothing hidden (the account itself, those already in the conversation), and, among the
 //! results, nothing already chosen. Taking a choice back offers it among the results again. Where the server lets the
@@ -169,6 +170,17 @@ impl Picker {
             .filter(|person| !self.hidden.contains(&(person.source, person.id.clone())))
             .filter(|person| seen.insert((person.source, person.id.clone())))
             .collect();
+        // Ranked as Go To ranks names (`quickpick`), so the same text finds people in the same order everywhere: the
+        // whole name, its start or initials, a word's start, then the rest in the server's order (an address or a
+        // phone number the server matched otherwise).
+        let pattern = quickpick::Pattern::new(&self.term);
+        if !pattern.is_empty() {
+            self.found.sort_by_cached_key(|person| {
+                let entry = quickpick::Entry::new(person.id.clone(), quickpick::Kind::Place, person.name.clone()).other_title(person.id.clone());
+                // A phone number typed stays after the server's answer.
+                (person.source == ParticipantSource::Phones, pattern.matches(&quickpick::Candidate::new(entry)).map_or(u8::MAX, |found| found.tier.rank()))
+            });
+        }
         true
     }
 
@@ -363,8 +375,11 @@ mod tests {
         answer.push(suggestion("users", "bob", "Bob again"));
         answer.push(suggestion("lookup", "someone", "Someone"));
         assert!(picker.answer(search.number, answer));
-        assert_eq!(names(&picker.results()), ["users:bob", "groups:admin", "users:admin", "emails:leon@example.com"]);
-        assert_eq!(picker.results()[0].name, "Bob", "the first of a person's answers is kept");
+        assert_eq!(names(&picker.results()), ["groups:admin", "users:admin", "emails:leon@example.com", "users:bob"], "ranked by name as Go To ranks it, the server's order within a tier");
+        assert_eq!(picker.results()[3].name, "Bob", "the first of a person's answers is kept");
+        let search = picker.search("gr");
+        assert!(picker.answer(search.number, vec![suggestion("users", "agnes", "Agnes Rask"), suggestion("users", "groe", "Grete Østergaard")]));
+        assert_eq!(names(&picker.results()), ["users:groe", "users:agnes"], "the start of a name before initials elsewhere");
     }
 
     #[test]

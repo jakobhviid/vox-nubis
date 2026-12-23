@@ -1,0 +1,90 @@
+//! Go To, Vox's palette (docs/palette.md): Vox's sources and words over the generic engine, `quickpick`, for every
+//! platform. The engine folds, matches, ranks and learns; this module says what Vox's entries are, how their ids are
+//! made, and what a row shows beside its title.
+//!
+//! - [`sources`]: conversations and people, one row per person, with why a row matched.
+//!
+//! **Ids** carry the account, so a Sign Out can drop the places of the account that left while the rest of what was
+//! learned stays (the store is per device: the maintainer's decision): `conv:<account>:<token>` for a conversation,
+//! `person:<account>:<user id>` for someone without a one-to-one. Commands and settings are the same for every
+//! account: `cmd:<name>` and `set:<name>`. An account key holds a colon where its server has a port, and a federated
+//! user id may too, so the parts are escaped (`%` as `%25`, `:` as `%3A`).
+
+pub mod sources;
+
+pub use quickpick;
+
+use std::path::{Path, PathBuf};
+
+/// The store's file, in the app's data folder beside the accounts' files, not in one of them.
+pub const STORE_FILE: &str = "quickpick.json";
+
+/// Where the store is kept, under the platform's data folder.
+pub fn store_path(data: &Path) -> PathBuf {
+    data.join(STORE_FILE)
+}
+
+fn escape(part: &str) -> String {
+    part.replace('%', "%25").replace(':', "%3A")
+}
+
+fn unescape(part: &str) -> String {
+    part.replace("%3A", ":").replace("%25", "%")
+}
+
+/// A conversation's id.
+pub fn conversation_id(account: &str, token: &str) -> String {
+    format!("conv:{}:{}", escape(account), escape(token))
+}
+
+/// The id of someone with no one-to-one.
+pub fn person_id(account: &str, user: &str) -> String {
+    format!("person:{}:{}", escape(account), escape(user))
+}
+
+/// What an id names.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Target {
+    Conversation { account: String, token: String },
+    Person { account: String, user: String },
+    Command(String),
+    Setting(String),
+}
+
+impl Target {
+    pub fn parse(id: &str) -> Option<Self> {
+        let (kind, rest) = id.split_once(':')?;
+        let split = |rest: &str| rest.split_once(':').map(|(account, item)| (unescape(account), unescape(item)));
+        match kind {
+            "conv" => split(rest).map(|(account, token)| Target::Conversation { account, token }),
+            "person" => split(rest).map(|(account, user)| Target::Person { account, user }),
+            "cmd" => Some(Target::Command(rest.to_string())),
+            "set" => Some(Target::Setting(rest.to_string())),
+            _ => None,
+        }
+    }
+}
+
+/// Whether `id` is one of `account`'s places, which go when it signs out.
+pub fn belongs_to(id: &str, account: &str) -> bool {
+    matches!(Target::parse(id), Some(Target::Conversation { account: owner, .. } | Target::Person { account: owner, .. }) if owner == account)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ids_name_what_they_are_and_whose() {
+        assert_eq!(Target::parse(&conversation_id("bob@cloud", "abc")), Some(Target::Conversation { account: "bob@cloud".into(), token: "abc".into() }));
+        assert_eq!(Target::parse(&person_id("bob@cloud:8443", "anna@other:8080")), Some(Target::Person { account: "bob@cloud:8443".into(), user: "anna@other:8080".into() }));
+        assert_eq!(Target::parse(&conversation_id("bob@cloud:8443/nc", "x")), Some(Target::Conversation { account: "bob@cloud:8443/nc".into(), token: "x".into() }));
+        assert_eq!(Target::parse(&person_id("a%3Ab", "c")), Some(Target::Person { account: "a%3Ab".into(), user: "c".into() }));
+        assert_eq!(Target::parse("cmd:delete-conversation"), Some(Target::Command("delete-conversation".into())));
+        assert_eq!(Target::parse("set:start-at-login"), Some(Target::Setting("start-at-login".into())));
+        assert_eq!(Target::parse("nonsense"), None);
+        assert!(belongs_to(&conversation_id("bob@cloud", "abc"), "bob@cloud"));
+        assert!(!belongs_to(&conversation_id("bob@cloud", "abc"), "eve@cloud"));
+        assert!(!belongs_to("cmd:call", "bob@cloud"));
+    }
+}

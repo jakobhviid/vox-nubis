@@ -591,6 +591,10 @@ seconds, whether Preferences were open or not. Checked in the GNOME VM. Still op
 2. Ranking and the store, checked by unit tests with a fixed clock (tiers, frecency and its decay, learned picks,
    destructive entries learning but out of the empty list, the stable order, appending, the file's atomic write, an
    unreadable file set aside, the limits) and a speed test: 2,300 entries in under 1 ms per keystroke.
+3. Vox's sources in `vox_core::palette` (conversations, one row per person, members for two names, same names told
+   apart, the server's people), and `sidebar::matches`, `quick_switch`, `forward::targets` and the people picker's
+   order on the engine, the bridge's API unchanged; checked by unit tests. What Go To learned is kept on Linux in
+   `$XDG_DATA_HOME/vox-nubis/quickpick.json` (0600), through Sign Out.
 
 **Open:**
 - Keyboard areas, not checked: a read-only conversation (typing and Escape there do nothing, by the code), a dead key
