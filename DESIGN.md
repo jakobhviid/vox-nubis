@@ -436,8 +436,9 @@ as Talk's clients do, and hands raised within a few seconds of each other share 
 hands"; not for one's own), and a bar of controls at the foot: microphone, camera,
 share screen, raise hand (a symbolic hand, as on the tiles), reactions, live transcription (where the server has it),
 and Leave Call, solid red as GNOME Calls has it. Reactions are a popover of the server's emoji, six to a line; one
-sent or received floats up from the stage's lower left, large, with who sent it in a small `.osd` pill under it,
-and fades out. The microphone and the camera each have a narrow arrow joined to their button, opening a menu upward:
+sent or received floats up from the stage's lower left (above the strip, when the strip is under the stage), large,
+with who sent it in a small `.osd` pill under it, and fades out. The microphone and the camera each have a narrow
+arrow joined to their button, opening a menu upward:
 Microphone and Speakers (two sections), and Camera, each "System Default" then the devices by name as radio items.
 For moderators of a group or public conversation, Leave Call has such an arrow too, red as it is, whose menu holds
 End Call for Everyone…, which asks in an `AdwAlertDialog` ("End the Call for Everyone?", Cancel as the default, End

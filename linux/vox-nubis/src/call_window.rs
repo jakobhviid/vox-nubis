@@ -2384,7 +2384,12 @@ impl CallWindow {
         self.reactions_sent.set(sent.wrapping_add(1));
         let x = 24.0 + f64::from(sent.wrapping_mul(53) % 160).min((width - 120.0).max(0.0));
         let (_, natural, _, _) = bubble.measure(gtk::Orientation::Vertical, -1);
-        let bottom = (height - f64::from(natural) - 72.0).max(0.0);
+        // Over the call, not over the strip of people under the stage.
+        let strip_below = match self.strip_side.get() {
+            Some(StripSide::Below) => f64::from(self.strip_scroller.height()),
+            _ => 0.0,
+        };
+        let bottom = (height - strip_below - f64::from(natural) - 72.0).max(0.0);
         layer.put(&bubble, x, bottom);
         let remove = glib::clone!(
             #[weak]
