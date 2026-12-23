@@ -24,7 +24,17 @@ here; what is planned is in [ROADMAP.md](ROADMAP.md).
 | The version, in the About window and from `vox-nubis --version` (`Vox Nubis 0.1.0`) | The release's, from its tag (AGENTS.md, "Versioning"); 0.0.0 in a build of one's own |
 | User agent, and so the app password's name on the server | `Vox Nubis (<platform>)`, such as `Vox Nubis (Linux)` |
 
-They live in `vox-core`'s `product` module, for every platform.
+They live in `vox-core`'s `product` module, for every platform. The names are never translated.
+
+## Language
+
+The app's texts are in the desktop's language where Vox Nubis has a catalog for it (Danish, and parts of German,
+Spanish, French, Italian, Japanese, Dutch, Portuguese and Chinese (Simplified)), else in English; a text not yet
+translated shows in English. There is no language setting: `LANGUAGE` chooses one for a run. The launcher entry's
+description and search words are translated too; the AppStream metainfo is English. Dates are written as the
+language writes them, with the months' and days' names from the system's region setting (`LC_TIME`). What the server
+says (system messages, its notifications, the statuses it suggests) comes in the server's language for the account.
+Error details from the server or the system stay in their own words.
 
 ## The non-affiliation notice
 

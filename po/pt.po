@@ -111,16 +111,16 @@ msgstr ""
 
 #: linux/vox-linux/src/tray.rs:186
 msgid "Sign In…"
-msgstr ""
+msgstr "Iniciar Sessão…"
 
 #: linux/vox-linux/src/tray.rs:196
 msgid "Preferences…"
-msgstr ""
+msgstr "Preferências…"
 
 #. {app} is Vox Nubis.
 #: linux/vox-linux/src/tray.rs:198
 msgid "Quit {app}"
-msgstr ""
+msgstr "Encerrar {app}"
 
 #. how participants are put in breakout rooms, with a line under each: at random, by the moderator, or each picks one.
 #. where the row of participants' tiles goes while a shared screen fills the call.
@@ -338,16 +338,16 @@ msgstr ""
 #: linux/vox-nubis/src/window.rs:2461
 #: linux/vox-nubis/src/window.rs:2588
 msgid "Cancel"
-msgstr ""
+msgstr "Cancelar"
 
 #: linux/vox-nubis/src/breakout_rooms.rs:590
 #: linux/vox-nubis/src/certificates.rs:195
 msgid "Remove"
-msgstr ""
+msgstr "Remover"
 
 #: linux/vox-nubis/src/breakout_rooms.rs:612
 msgid "Rename"
-msgstr ""
+msgstr "Renomear"
 
 #. beside a breakout room one may join.
 #. beside an open conversation one is not in: choosing it joins it.
@@ -827,7 +827,7 @@ msgstr ""
 #. the rows of the dialog about a server's TLS certificate: the server, what it is used for, who the certificate names (Subject) and who signed it (Issuer), its dates, the names it was made for, and its fingerprint.
 #: linux/vox-nubis/src/certificates.rs:87
 msgid "Server"
-msgstr ""
+msgstr "Servidor"
 
 #: linux/vox-nubis/src/certificates.rs:89
 msgid "Used For"
@@ -1004,20 +1004,20 @@ msgstr ""
 #: linux/vox-nubis/src/window.rs:2293
 #: linux/vox-nubis/src/window.rs:2877
 msgid "Favorite"
-msgstr ""
+msgstr "Favoritar"
 
 #. the action that archives a conversation, or brings it back.
 #: linux/vox-nubis/src/conversation.rs:850
 #: linux/vox-nubis/src/window.rs:2337
 msgctxt "verb"
 msgid "Archive"
-msgstr ""
+msgstr "Arquivar"
 
 #. the action that archives a conversation, or brings it back.
 #: linux/vox-nubis/src/conversation.rs:850
 #: linux/vox-nubis/src/window.rs:2337
 msgid "Unarchive"
-msgstr ""
+msgstr "Desarquivar"
 
 #: linux/vox-nubis/src/conversation.rs:857
 msgid "Conversation Menu"
@@ -1458,7 +1458,7 @@ msgstr ""
 #: linux/vox-nubis/src/details.rs:1774
 #: linux/vox-nubis/src/details.rs:1776
 msgid "Settings"
-msgstr ""
+msgstr "Ajustes"
 
 #: linux/vox-nubis/src/details.rs:432
 #: linux/vox-nubis/src/preferences.rs:58
@@ -1618,7 +1618,7 @@ msgstr ""
 
 #: linux/vox-nubis/src/details.rs:920
 msgid "Description"
-msgstr ""
+msgstr "Descrição"
 
 #: linux/vox-nubis/src/details.rs:928
 #: linux/vox-nubis/src/scheduled_dialog.rs:117
@@ -1863,7 +1863,7 @@ msgstr ""
 #: linux/vox-nubis/src/details.rs:1763
 #: linux/vox-nubis/src/message.rs:2261
 msgid "Delete"
-msgstr ""
+msgstr "Apagar"
 
 #: linux/vox-nubis/src/details.rs:1770
 msgid "No Settings"
@@ -1909,7 +1909,7 @@ msgstr ""
 #: linux/vox-nubis/src/details.rs:1868
 #: linux/vox-nubis/src/details.rs:1917
 msgid "Password"
-msgstr ""
+msgstr "Senha"
 
 #: linux/vox-nubis/src/details.rs:1869
 msgid "Remove Password"
@@ -1921,7 +1921,7 @@ msgstr ""
 
 #: linux/vox-nubis/src/details.rs:1894
 msgid "Copy Link"
-msgstr ""
+msgstr "Copiar Link"
 
 #: linux/vox-nubis/src/details.rs:1901
 msgid "Link copied"
@@ -2372,7 +2372,7 @@ msgstr ""
 #: linux/vox-nubis/src/message.rs:1932
 #: linux/vox-nubis/src/message.rs:2177
 msgid "Edit"
-msgstr ""
+msgstr "Editar"
 
 #. the quick reactions above a message's menu: one already given is taken back.
 #: linux/vox-nubis/src/message.rs:2000
@@ -2760,7 +2760,7 @@ msgstr ""
 #: linux/vox-nubis/src/preferences.rs:56
 #: linux/vox-nubis/src/window.rs:1224
 msgid "Account"
-msgstr ""
+msgstr "Conta"
 
 #: linux/vox-nubis/src/preferences.rs:57
 #: linux/vox-nubis/src/shortcuts.rs:11
@@ -2780,12 +2780,12 @@ msgstr ""
 #: linux/vox-nubis/src/shortcuts.rs:14
 #: linux/vox-nubis/src/window.rs:1206
 msgid "Preferences"
-msgstr ""
+msgstr "Preferências"
 
 #: linux/vox-nubis/src/preferences.rs:191
 #: linux/vox-nubis/src/window.rs:1212
 msgid "Sign Out…"
-msgstr ""
+msgstr "Finalizar Sessão…"
 
 #: linux/vox-nubis/src/preferences.rs:195
 msgid "Not Signed In"
@@ -3082,7 +3082,7 @@ msgstr ""
 #: linux/vox-nubis/src/shortcuts.rs:15
 #: linux/vox-nubis/src/window.rs:1207
 msgid "Keyboard Shortcuts"
-msgstr ""
+msgstr "Atalhos de Teclado"
 
 #: linux/vox-nubis/src/shortcuts.rs:16
 msgid "Close Window"
@@ -3624,7 +3624,7 @@ msgstr ""
 
 #: linux/vox-nubis/src/window.rs:2457
 msgid "Sign In"
-msgstr ""
+msgstr "Iniciar Sessão"
 
 #: linux/vox-nubis/src/window.rs:2460
 msgid "Finish signing in in your browser."
@@ -3650,7 +3650,7 @@ msgstr ""
 
 #: linux/vox-nubis/src/window.rs:2588
 msgid "Sign Out"
-msgstr ""
+msgstr "Finalizar Sessão"
 
 #: linux/vox-nubis/src/window.rs:2748
 msgid "No Conversation Open"

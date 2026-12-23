@@ -78,7 +78,6 @@ Still open:
   - A call is noticed by the conversation list's refresh: at once where Client Push reaches the app, else within the
     list's 30-second timer, of Talk's 45 seconds of ringing (the lab's Client Push is on 127.0.0.1, so the VM polls).
     Push notifications through Nextcloud's push proxy (M1) would ring a closed app sooner.
-  - The top bar icon and its menu are in English only, with the rest of the app (ARCHITECTURE.md, "Translations").
   - The Mac's menu bar item and running with no window (M3; PRINCIPLES.md, 12).
 - **KDE Plasma and Fedora's KDE editions** (the maintainer, 2026-12-22: there are KDE users, on Fedora KDE and
   Kinoite among them). Checked from the Homebrew cask on Fedora Kinoite 45 (Plasma 6.8) in `lab/kde-vm/`, and in
@@ -636,7 +635,40 @@ Still open:
   for x86_64, in place of the one `sha256` and `url`, and no `depends_on arch: :x86_64`. `publish` then sets both
   checksums. Checked with Homebrew 7.0.22 on a copy of the beta cask: `brew style` and `brew audit --strict` pass,
   and the `arm64_linux` variation names aarch64's tarball; installing it on an ARM machine is unchecked.
-- **Translations** in `po/` (ARCHITECTURE.md, "Translations").
+- **Translations:** the rest is below, in "Translations".
+
+### Translations
+
+Built (ARCHITECTURE.md, "Translations"): the catalogs in `po/`, Verso's tool (`po/i18n.py`) and reader
+(`vox_linux::i18n`), the hook in the core (`vox_core::i18n`), every text of the Linux app and the core's display
+texts marked (818), the desktop entry's description and search words, the catalogs compiled into the tarball and the
+Flatpak and held to each other by `layout-check.py`, and `po/i18n.py check` (with `msgfmt --check`) in the gate and
+CI. The glossary and the guides are `po/glossary.md` and `po/style/`.
+
+- **Danish needs review.** `po/da.po` is translated in full, by a model following the glossary and `po/style/da.md`;
+  no Danish speaker has read it yet (its header says so). A person who speaks Danish reads it in the app, and fixes
+  come as a pull request to `po/da.po`.
+- **The other eight languages** (German, Spanish, French, Italian, Japanese, Dutch, Portuguese, Chinese (Simplified))
+  hold only the texts that are Verso's glossary terms, as Verso's catalogs translate them (22 of 818); the rest shows
+  in English. They wait for translators, not for a model: a full translation by a model goes in only with the
+  maintainer's say, and is then marked for review as Danish is.
+- **How a translator contributes:** `po/style/README.md` says how a translation is made and sent (a pull request to
+  `po/<language>.po`, `po/i18n.py check` passing); a language that has none of its own follows Verso's style guide
+  for it. A translation platform (Weblate) is not set up.
+- **Comments for translators** are on the texts whose words alone do not say what they mean or where they show; 424
+  texts have none (`po/i18n.py check` counts them). Verso fails its check on a text without one; Vox Nubis does not
+  yet.
+- **Dates:** the months' and days' names follow `LC_TIME`, the system's region, not the texts' language, so a
+  desktop in English with a Danish region writes Danish months in English sentences. Verso's way
+  (`pure-rust-locales`, the locale of the texts' language) would fix it.
+- **No language setting** in Preferences (Verso has one); `LANGUAGE` in the environment chooses.
+- **The core's errors are English** inside translated sentences (`{error}`); Verso words its errors as kinds in each
+  app. The metainfo is English, as Verso's is.
+- **The Mac** reads the same catalogs, once it has texts to show: the bridge installs a translator into
+  `vox_core::i18n` (`set_translator`) that asks the Mac's lookup through a uniffi callback, keeping each translated
+  text once so it can hand out `&'static str`; the Mac's build runs `po/i18n.py apple` into the app's resources (the
+  offered languages' `.lproj` tables); and the Mac app has a `tr(_:comment:)` and `tr(one:other:count:comment:)` that
+  read them, which `po/i18n.py extract` already finds in `mac/**/*.swift`, as Verso's Mac app does.
 
 ## Parked on purpose
 
