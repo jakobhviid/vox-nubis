@@ -462,6 +462,8 @@ struct Opened {
     places: Arc<Vec<Candidate>>,
     users: Arc<HashSet<String>>,
     commands: Vec<Candidate>,
+    /// The commands that wait (the lobby), by entry id: rows that say why and are not selected.
+    held: HashSet<String>,
     conversations: HashMap<String, Conversation>,
     /// The conversations' rows as the sidebar has them, for their pictures, counts and marks.
     rows: HashMap<String, ConversationRow>,
@@ -556,7 +558,7 @@ impl Palette {
             shortcut: entry.shortcut.clone(),
             spoken: spoken.join(", "),
             destructive: entry.destructive,
-            selectable: true,
+            selectable: !opened.held.contains(&entry.id),
             conversation: conversation.and_then(|conversation| opened.rows.get(&conversation.token).cloned()),
             user,
             message_id: None,
@@ -601,11 +603,9 @@ impl Palette {
         let driver = &self.account.driver;
         let session = driver.session();
         let has = |feature: &str| session.as_ref().is_some_and(|session| session.talk().has(feature));
-        let conversation = open.and_then(|token| driver.conversation(token)).map(|conversation| {
-            let mut context = ConversationContext::of(&conversation);
-            context.has_threads = has("threads");
+        let conversation = open.and_then(|token| driver.conversation(token)).zip(session.as_ref()).map(|(conversation, session)| {
+            let mut context = ConversationContext::of(&conversation, &session.talk());
             context.has_scheduled = true;
-            context.can_archive = has("archived-conversations-v2");
             context
         });
         let status = driver.own_status().map(|status| {
@@ -677,15 +677,16 @@ impl Palette {
         let (places, users) = (folded.candidates.clone(), folded.users.clone());
         let runs: HashSet<&str> = context.commands.iter().map(String::as_str).collect();
         let core_context = self.context(context.open.as_deref());
-        let commands: Vec<Candidate> = commands::registry(Platform::Mac)
-            .applicable(&core_context)
+        // What waits (the lobby) shows with why as its line, and is not selected (`row_for`).
+        let commands: Vec<Candidate> = commands::offered(&commands::registry(Platform::Mac), &core_context)
+            .into_iter()
             .filter(|entry| runs.contains(entry.id.trim_start_matches("cmd:")))
-            .cloned()
             .map(Candidate::new)
             .collect();
+        let held = commands.iter().map(Candidate::id).filter(|id| commands::held(id.trim_start_matches("cmd:"), &core_context).is_some()).map(str::to_string).collect();
         let conversations = list.all().map(|conversation| (conversation.token.clone(), conversation.clone())).collect();
         let rows = self.account.rows(list.all()).into_iter().map(|row| (row.token.clone(), row)).collect();
-        state.opened = Some(Opened { account, own_user, places, users, commands, conversations, rows, open: context.open, now: SystemTime::now() });
+        state.opened = Some(Opened { account, own_user, places, users, commands, held, conversations, rows, open: context.open, now: SystemTime::now() });
         state.results = Results::default();
         state.paging = Paging::default();
     }

@@ -702,6 +702,15 @@ holds a status code, a URL, a library's words or an "Error:".
 | 401 | "The account needs to sign in again." (and the app signs out, as before) |
 
 - "…" is what failed: "Cannot change the reaction", "Cannot set the reminder", "The edit was not saved".
+- A file or a person is named where the action is on one (`failure::say_on`): "Cannot open “a.pdf”: the server
+  cannot be reached. Try again when the connection is back.", "Cannot save “a.pdf”: that folder cannot be written to.
+  Choose another folder.", "Cannot open “a.xyz”: no app on this computer opens it.", "Cannot add Anna: they are
+  banned from this conversation." (Talk's reasons for not adding someone, each in words).
+- The player's title says what failed ("Cannot Play"); its text says why alone (`failure::plainly`): "The server
+  cannot be reached. Try again when the connection is back.", "This file cannot be played here. Open it in another
+  app." The media framework's words go to the log.
+- A certificate the system does not trust says why in words from the core (`failure::distrust`): "it has expired",
+  "it is not made for cloud.example.org".
 - A failure of the connection is told once, not again at each retry, and is taken back when the server answers again
   (the Mac's problem bar goes; Linux's toast goes if it still shows).
 - A conversation opened without the server (its cached messages showing) asks for its messages again every ten

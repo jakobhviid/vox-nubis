@@ -25,13 +25,14 @@ pub const EDIT_FOR: i64 = 24 * 3600;
 pub const DELETE_FOR: i64 = 6 * 3600;
 
 /// Whether something is offered.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Offer {
     /// Shown, and it can be done.
     Yes,
     /// Shown but disabled: it cannot be done for now, and this says why (a tooltip, the line in its place).
     NotNow(&'static str),
     /// Not shown: it can never be done here, and nothing the person does changes that.
+    #[default]
     No,
 }
 
@@ -81,6 +82,26 @@ pub fn lobby() -> &'static str {
     tr("You are waiting in the lobby until a moderator opens the conversation.")
 }
 
+/// Whether the person is held in the conversation's lobby.
+fn held_in_lobby(conversation: &Conversation) -> bool {
+    conversation.lobby_on() && !conversation.participant_type.is_moderator() && !conversation.can(permissions::IGNORE_LOBBY)
+}
+
+/// The call, started or joined: [`Here::call`], for a conversation that is not open (Go To's rows).
+pub fn call(conversation: &Conversation) -> Offer {
+    let no_calls = matches!(conversation.kind, ConversationType::Changelog | ConversationType::NoteToSelf | ConversationType::FormerOneToOne);
+    if no_calls || conversation.read_only != 0 || !conversation.can(permissions::JOIN_CALL) {
+        Offer::No
+    } else if held_in_lobby(conversation) {
+        Offer::NotNow(lobby())
+    } else if conversation.has_call || conversation.can_start_call {
+        Offer::Yes
+    } else {
+        // Translators: the tooltip of the disabled call button, where the person may join a call but not start one.
+        Offer::NotNow(tr("You can join a call here once someone starts one."))
+    }
+}
+
 /// What the person may do in a conversation.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Here {
@@ -117,7 +138,7 @@ impl Here {
     pub fn of(conversation: &Conversation, talk: &TalkCapabilities) -> Self {
         let moderator = conversation.participant_type.is_moderator();
         let read_only = conversation.read_only != 0;
-        let in_lobby = conversation.lobby_on() && !moderator && !conversation.can(permissions::IGNORE_LOBBY);
+        let in_lobby = held_in_lobby(conversation);
         let chat = conversation.can(permissions::CHAT);
         let silence = if read_only {
             Some(Silence::ReadOnly)
@@ -136,18 +157,7 @@ impl Here {
         // Before the server had a react permission of its own, reacting needed the chat permission.
         let may_react = if talk.has("react-permission") { conversation.can(permissions::REACT) } else { chat };
         let react = talk.has("reactions") && !read_only && !in_lobby && may_react;
-        let no_calls = matches!(conversation.kind, ConversationType::Changelog | ConversationType::NoteToSelf | ConversationType::FormerOneToOne);
-        let call = if no_calls || read_only || !conversation.can(permissions::JOIN_CALL) {
-            Offer::No
-        } else if in_lobby {
-            Offer::NotNow(lobby())
-        } else if conversation.has_call || conversation.can_start_call {
-            Offer::Yes
-        } else {
-            // Translators: the tooltip of the disabled call button, where the person may join a call but not start
-            // one.
-            Offer::NotNow(tr("You can join a call here once someone starts one."))
-        };
+        let call = call(conversation);
         let group = matches!(conversation.kind, ConversationType::Group | ConversationType::Public);
         let one_to_one = matches!(conversation.kind, ConversationType::OneToOne | ConversationType::FormerOneToOne);
         let note_to_self = conversation.kind == ConversationType::NoteToSelf;

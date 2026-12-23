@@ -319,6 +319,11 @@ for both apps:
   not look pressable.
 - Add's File… and Poll… are hidden (`hidden-when`, `action-disabled`) where the person may not send files or make
   polls.
+- **Go To** offers the same: its commands read `allowed::Here` (`palette::commands::ConversationContext`). In a
+  read-only conversation there is no Start Call, Join Call, Attach File…, New Poll…, Scheduled Messages or Go to
+  Message Field; in the lobby these, the read marks and Threads show dim with the lobby's words as their line, and
+  choosing one says them (a toast on Linux; on the Mac the row is not selected). A row's Call and Video Call actions
+  show only where a call can be joined now.
 - What the person may do is asked when a menu opens, and the rows, the composer and the call buttons are drawn again
   when the conversation's update changes it, so nothing stale is offered.
 

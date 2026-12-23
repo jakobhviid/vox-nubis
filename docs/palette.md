@@ -71,7 +71,9 @@ The pattern across the sources, and the maintainer's own experience, point the s
   list one types into.
 - **Predictable.** The same letters give the same first row, so the hands learn them. Raycast calls strict aliases
   "more predictable than fuzzy" for the same reason.
-- **Only what applies.** Hidden, not greyed: the list is short because it is about now.
+- **Only what applies.** Hidden, not greyed: the list is short because it is about now. The one exception is what
+  waits for something the person cannot change but that passes (Vox's lobby, DESIGN.md, "What cannot be done"): it
+  shows dim with why as its line, and choosing it says why rather than doing it.
 - **It teaches its keys.** Every row shows its shortcut, so the palette is how the keys are learned, and then used
   without it.
 - **Recently used first,** and it holds still otherwise.
@@ -99,7 +101,7 @@ and, if it has one, its shortcut.
    Disturb"). If nobody would type it, it is out.
 2. **It saves real effort:** two or more clicks or a hunt otherwise. A common verb counts even with a visible button,
    because a keyboard user cannot see buttons.
-3. **It applies now:** filtered by the context, never shown dimmed.
+3. **It applies now:** filtered by the context; dimmed only where it waits, with why (above).
 4. **Used often, or hard to find.** Rare and easy to find stays out.
 5. **Destructive commands are in,** always with the app's own confirmation.
 6. **Aliases with care** (below).

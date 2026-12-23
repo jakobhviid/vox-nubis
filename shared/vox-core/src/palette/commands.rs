@@ -9,6 +9,8 @@
 
 use crate::i18n::{to_translate, tr};
 use quickpick::{Command, Entry, Kind, Registry};
+use crate::allowed::{Here, Offer};
+use talk_api::capabilities::TalkCapabilities;
 use talk_api::conversations::{Conversation, ConversationType};
 
 /// Which app the registry is for: titles, keys and a few commands differ. The settings catalog's, so both tables
@@ -29,7 +31,8 @@ pub struct Context {
     pub status: Option<String>,
 }
 
-/// What the open conversation allows, and its state.
+/// What the open conversation allows (`allowed::Here`, so Go To offers what the conversation's buttons and menus
+/// offer), and its state.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ConversationContext {
     pub one_to_one: bool,
@@ -39,15 +42,21 @@ pub struct ConversationContext {
     pub unread: bool,
     /// Talk's notification level: 1 always, 2 mentions, 3 never; 0 the default.
     pub notifications: u8,
-    pub moderator: bool,
-    pub can_chat: bool,
-    pub can_attach: bool,
+    /// Moderating the conversation: its name, its people.
+    pub moderate: bool,
+    /// Writing: the message field.
+    pub write: Offer,
+    /// Sending files.
+    pub attach: Offer,
+    /// Making polls.
+    pub polls: Offer,
+    /// The call, started or joined.
+    pub call: Offer,
+    /// Waiting in the lobby: what reads the chat (read marks, threads, scheduled messages) waits with it.
+    pub in_lobby: bool,
     pub can_leave: bool,
     pub can_delete: bool,
-    pub can_rename: bool,
     pub can_archive: bool,
-    pub polls_allowed: bool,
-    pub can_call: bool,
     pub has_call: bool,
     pub has_threads: bool,
     pub has_scheduled: bool,
@@ -55,11 +64,13 @@ pub struct ConversationContext {
 }
 
 impl ConversationContext {
-    /// What the conversation itself says; the app adds what it knows besides (threads, scheduled messages, whether
-    /// archiving is supported, the server's poll setting).
-    pub fn of(conversation: &Conversation) -> Self {
+    /// What the conversation and the server say; the app adds what it knows besides (scheduled messages, breakout
+    /// rooms).
+    pub fn of(conversation: &Conversation, talk: &TalkCapabilities) -> Self {
+        let here = Here::of(conversation, talk);
         let group = matches!(conversation.kind, ConversationType::Group | ConversationType::Public);
-        let moderator = conversation.participant_type.is_moderator();
+        // Files and polls are written, and wait with writing; where they can never be, they are not offered.
+        let like_writing = |possible: bool| if possible { here.write } else { Offer::No };
         ConversationContext {
             one_to_one: conversation.kind == ConversationType::OneToOne,
             group,
@@ -67,17 +78,17 @@ impl ConversationContext {
             archived: conversation.is_archived,
             unread: conversation.unread_messages > 0,
             notifications: conversation.notification_level,
-            moderator,
-            can_chat: conversation.can_chat(),
-            can_attach: conversation.can_chat(),
+            moderate: here.moderate,
+            write: here.write,
+            attach: like_writing(talk.attachments.allowed),
+            polls: like_writing(group),
+            call: here.call,
+            in_lobby: here.in_lobby,
             can_leave: conversation.can_leave_conversation,
             can_delete: conversation.can_delete_conversation,
-            can_rename: moderator && group,
-            can_archive: true,
-            polls_allowed: group && conversation.can_chat(),
-            can_call: conversation.can_start_call || conversation.has_call,
+            can_archive: talk.has("archived-conversations-v2"),
             has_call: conversation.has_call,
-            has_threads: false,
+            has_threads: talk.has("threads"),
             has_scheduled: false,
             has_breakout_rooms: false,
         }
@@ -115,6 +126,9 @@ pub struct Definition {
     /// Where it exists.
     pub only: Option<Platform>,
     pub applies: fn(&Context) -> bool,
+    /// Why it cannot be done for now, where it applies but waits (the lobby): shown with this under its title, and
+    /// choosing it says this rather than doing it (DESIGN.md, "What cannot be done").
+    pub held: fn(&Context) -> Option<&'static str>,
     /// Commands of which one applies at a time (the one that differs from now).
     pub exclusive: Option<&'static str>,
     /// The line under the title, where the title says little alone: what the statuses set ("Away" sets the status).
@@ -133,12 +147,36 @@ fn in_call(context: &Context, test: impl Fn(&CallContext) -> bool) -> bool {
     context.call.as_ref().is_some_and(test)
 }
 
+/// Where it can be done, or waits: shown.
+fn shown(context: &Context, offer: impl Fn(&ConversationContext) -> Offer) -> bool {
+    with(context, |conversation| offer(conversation).shown())
+}
+
+/// Why it waits.
+fn waiting(context: &Context, offer: impl Fn(&ConversationContext) -> Offer) -> Option<&'static str> {
+    open(context).and_then(|conversation| offer(conversation).reason())
+}
+
+/// What reads the chat waits with the lobby.
+fn reading(context: &Context) -> Option<&'static str> {
+    with(context, |conversation| conversation.in_lobby).then(crate::allowed::lobby)
+}
+
+fn never(_: &Context) -> Option<&'static str> {
+    None
+}
+
+/// No call of the account's yet, and the conversation's call shown.
+fn callable(context: &Context, on: bool) -> bool {
+    context.call.is_none() && with(context, |conversation| conversation.call.shown() && conversation.has_call == on)
+}
+
 fn status_is_not(context: &Context, status: &str) -> bool {
     context.signed_in && context.status.as_deref() != Some(status)
 }
 
 const fn command(name: &'static str, title: &'static str, applies: fn(&Context) -> bool) -> Definition {
-    Definition { name, title, mac_title: None, aliases: "", mac_aliases: None, linux: None, mac: None, destructive: false, only: None, applies, exclusive: None, detail: None }
+    Definition { name, title, mac_title: None, aliases: "", mac_aliases: None, linux: None, mac: None, destructive: false, only: None, applies, held: never, exclusive: None, detail: None }
 }
 
 // Translators: the line under the statuses in Go To (Online, Away, Busy…): what they set.
@@ -156,13 +194,13 @@ pub const COMMANDS: &[Definition] = &[
     Definition { mac_title: Some(to_translate("Find in Conversation…")), linux: Some("<Control>f"), mac: Some("⌘F"), ..command("find-in-conversation", to_translate("Find in Conversation"), |context| open(context).is_some()) },
     // The Mac's inspector key and words, as Messages' Show Details (View > Show Details).
     Definition { mac_title: Some(to_translate("Show Details")), aliases: crate::to_translate_in!("keywords", "info"), linux: Some("F9"), mac: Some("⌥⌘I"), ..command("conversation-details", to_translate("Conversation Details"), |context| open(context).is_some()) },
-    command("threads", to_translate("Threads"), |context| with(context, |conversation| conversation.has_threads)),
-    command("scheduled-messages", to_translate("Scheduled Messages"), |context| with(context, |conversation| conversation.has_scheduled)),
-    command("breakout-rooms", to_translate("Breakout Rooms…"), |context| with(context, |conversation| conversation.group && (conversation.moderator || conversation.has_breakout_rooms))),
-    Definition { aliases: crate::to_translate_in!("keywords", "invite"), ..command("add-people", to_translate("Add People…"), |context| with(context, |conversation| conversation.group && conversation.moderator)) },
-    command("rename-conversation", to_translate("Rename Conversation…"), |context| with(context, |conversation| conversation.can_rename)),
-    Definition { mac: Some("⇧⌘U"), exclusive: Some("read"), ..command("mark-read", to_translate("Mark as Read"), |context| with(context, |conversation| conversation.unread)) },
-    Definition { mac: Some("⇧⌘U"), exclusive: Some("read"), ..command("mark-unread", to_translate("Mark as Unread"), |context| with(context, |conversation| !conversation.unread)) },
+    Definition { held: reading, ..command("threads", to_translate("Threads"), |context| with(context, |conversation| conversation.has_threads)) },
+    Definition { held: reading, ..command("scheduled-messages", to_translate("Scheduled Messages"), |context| with(context, |conversation| conversation.has_scheduled && conversation.write.shown())) },
+    command("breakout-rooms", to_translate("Breakout Rooms…"), |context| with(context, |conversation| conversation.moderate || (conversation.group && conversation.has_breakout_rooms))),
+    Definition { aliases: crate::to_translate_in!("keywords", "invite"), ..command("add-people", to_translate("Add People…"), |context| with(context, |conversation| conversation.moderate)) },
+    command("rename-conversation", to_translate("Rename Conversation…"), |context| with(context, |conversation| conversation.moderate)),
+    Definition { mac: Some("⇧⌘U"), held: reading, exclusive: Some("read"), ..command("mark-read", to_translate("Mark as Read"), |context| with(context, |conversation| conversation.unread)) },
+    Definition { mac: Some("⇧⌘U"), held: reading, exclusive: Some("read"), ..command("mark-unread", to_translate("Mark as Unread"), |context| with(context, |conversation| !conversation.unread)) },
     Definition { aliases: crate::to_translate_in!("keywords", "pin, star"), exclusive: Some("favorite"), ..command("add-favorite", to_translate("Add to Favorites"), |context| with(context, |conversation| !conversation.favorite)) },
     Definition { aliases: crate::to_translate_in!("keywords", "unpin, unstar"), exclusive: Some("favorite"), ..command("remove-favorite", to_translate("Remove from Favorites"), |context| with(context, |conversation| conversation.favorite)) },
     Definition { aliases: crate::to_translate_in!("keywords", "unmute conversation"), exclusive: Some("notifications"), ..command("notify-all", to_translate("Notifications: All Messages"), |context| with(context, |conversation| conversation.notifications != 1)) },
@@ -173,14 +211,14 @@ pub const COMMANDS: &[Definition] = &[
     command("copy-link", to_translate("Copy Link"), |context| open(context).is_some()),
     command("open-in-browser", to_translate("Open in Browser"), |context| open(context).is_some()),
     Definition { only: Some(Platform::Mac), ..command("open-in-new-window", to_translate("Open in New Window"), |context| open(context).is_some()) },
-    Definition { mac_title: Some(to_translate("Attach Files…")), linux: Some("<Control>o"), mac: Some("⇧⌘A"), ..command("attach-file", to_translate("Attach File…"), |context| with(context, |conversation| conversation.can_attach)) },
-    command("new-poll", to_translate("New Poll…"), |context| with(context, |conversation| conversation.polls_allowed)),
+    Definition { mac_title: Some(to_translate("Attach Files…")), linux: Some("<Control>o"), mac: Some("⇧⌘A"), held: |context| waiting(context, |conversation| conversation.attach), ..command("attach-file", to_translate("Attach File…"), |context| shown(context, |conversation| conversation.attach)) },
+    Definition { held: |context| waiting(context, |conversation| conversation.polls), ..command("new-poll", to_translate("New Poll…"), |context| shown(context, |conversation| conversation.polls)) },
     Definition { destructive: true, ..command("leave-conversation", to_translate("Leave Conversation…"), |context| with(context, |conversation| conversation.can_leave)) },
     Definition { aliases: crate::to_translate_in!("keywords", "trash, remove"), destructive: true, ..command("delete-conversation", to_translate("Delete Conversation…"), |context| with(context, |conversation| conversation.can_delete)) },
-    Definition { aliases: crate::to_translate_in!("keywords", "phone, dial"), exclusive: Some("call"), ..command("start-call", to_translate("Start Call"), |context| context.call.is_none() && with(context, |conversation| conversation.can_call && !conversation.has_call)) },
-    Definition { aliases: crate::to_translate_in!("keywords", "phone, dial"), exclusive: Some("call"), ..command("join-call", to_translate("Join Call"), |context| context.call.is_none() && with(context, |conversation| conversation.has_call)) },
-    Definition { exclusive: Some("video"), ..command("start-video-call", to_translate("Start Video Call"), |context| context.call.is_none() && with(context, |conversation| conversation.can_call && !conversation.has_call)) },
-    Definition { exclusive: Some("video"), ..command("join-with-video", to_translate("Join with Video"), |context| context.call.is_none() && with(context, |conversation| conversation.has_call)) },
+    Definition { aliases: crate::to_translate_in!("keywords", "phone, dial"), held: |context| waiting(context, |conversation| conversation.call), exclusive: Some("call"), ..command("start-call", to_translate("Start Call"), |context| callable(context, false)) },
+    Definition { aliases: crate::to_translate_in!("keywords", "phone, dial"), held: |context| waiting(context, |conversation| conversation.call), exclusive: Some("call"), ..command("join-call", to_translate("Join Call"), |context| callable(context, true)) },
+    Definition { held: |context| waiting(context, |conversation| conversation.call), exclusive: Some("video"), ..command("start-video-call", to_translate("Start Video Call"), |context| callable(context, false)) },
+    Definition { held: |context| waiting(context, |conversation| conversation.call), exclusive: Some("video"), ..command("join-with-video", to_translate("Join with Video"), |context| callable(context, true)) },
     Definition { linux: Some("m"), mac: Some("⇧⌘M"), exclusive: Some("mute"), ..command("mute", to_translate("Mute"), |context| in_call(context, |call| !call.muted)) },
     Definition { linux: Some("m"), mac: Some("⇧⌘M"), exclusive: Some("mute"), ..command("unmute", to_translate("Unmute"), |context| in_call(context, |call| call.muted)) },
     Definition { linux: Some("v"), mac: Some("⇧⌘O"), exclusive: Some("camera"), ..command("camera-on", to_translate("Turn Camera On"), |context| in_call(context, |call| !call.camera_on)) },
@@ -206,7 +244,7 @@ pub const COMMANDS: &[Definition] = &[
     // as ⌘1 to ⌘9 are the favourites there (docs/palette.md, section 7).
     Definition { aliases: crate::to_translate_in!("keywords", "list"), linux: Some("<Alt>1"), mac: Some("⌃1"), ..command("go-to-sidebar", to_translate("Go to Sidebar"), |context| context.signed_in) },
     Definition { aliases: crate::to_translate_in!("keywords", "timeline"), linux: Some("<Alt>2"), mac: Some("⌃2"), ..command("go-to-messages", to_translate("Go to Messages"), |context| open(context).is_some()) },
-    Definition { aliases: crate::to_translate_in!("keywords", "composer, write"), linux: Some("<Alt>3"), mac: Some("⌃3"), ..command("go-to-message-field", to_translate("Go to Message Field"), |context| with(context, |conversation| conversation.can_chat)) },
+    Definition { aliases: crate::to_translate_in!("keywords", "composer, write"), linux: Some("<Alt>3"), mac: Some("⌃3"), held: |context| waiting(context, |conversation| conversation.write), ..command("go-to-message-field", to_translate("Go to Message Field"), |context| shown(context, |conversation| conversation.write)) },
     Definition { aliases: crate::to_translate_in!("keywords", "pane"), linux: Some("<Alt>4"), mac: Some("⌃4"), ..command("go-to-details", to_translate("Go to Details"), |context| open(context).is_some()) },
 ];
 
@@ -276,6 +314,25 @@ pub fn registry(platform: Platform) -> Registry<Context> {
     )
 }
 
+/// Why the command named `name` waits in `context`, where it does: Go To shows it, and choosing it says this.
+pub fn held(name: &str, context: &Context) -> Option<&'static str> {
+    definition(name).and_then(|definition| (definition.held)(context))
+}
+
+/// The commands Go To offers in `context`, from `registry`: those that apply, each that waits with why as its line.
+pub fn offered(registry: &Registry<Context>, context: &Context) -> Vec<Entry> {
+    registry
+        .applicable(context)
+        .map(|entry| {
+            let name = entry.id.strip_prefix("cmd:").unwrap_or(&entry.id);
+            match held(name, context) {
+                Some(why) => entry.clone().detail(why),
+                None => entry.clone(),
+            }
+        })
+        .collect()
+}
+
 /// Linux's accelerators from the table, for the commands that have a key and an action of the window's: the action's
 /// name for each command is the app's to give (`action`), `None` where the key is the call window's own.
 pub fn linux_accelerators(action: impl Fn(&str) -> Option<&'static str>) -> Vec<(&'static str, &'static str)> {
@@ -319,7 +376,7 @@ mod tests {
         assert!(shown.contains(&"New Conversation…".to_string()) && shown.contains(&"Do Not Disturb".to_string()));
         assert!(!shown.contains(&"Online".to_string()), "the status that differs from now");
         assert!(!shown.iter().any(|title| title == "Mute" || title == "Archive"), "no call, no conversation");
-        let conversation = ConversationContext { group: true, moderator: true, unread: true, can_call: true, can_delete: true, can_archive: true, ..ConversationContext::default() };
+        let conversation = ConversationContext { group: true, moderate: true, unread: true, write: Offer::Yes, call: Offer::Yes, can_delete: true, can_archive: true, ..ConversationContext::default() };
         let open = Context { conversation: Some(conversation), ..home.clone() };
         let shown = titles(&registry, &open);
         for title in ["Mark as Read", "Add to Favorites", "Archive", "Start Call", "Delete Conversation…", "Add People…", "Breakout Rooms…"] {
@@ -332,6 +389,91 @@ mod tests {
         let shown = titles(&registry, &calling);
         assert!(shown.contains(&"Unmute".to_string()) && shown.contains(&"Leave Call".to_string()) && !shown.contains(&"Mute".to_string()));
         assert!(!shown.contains(&"Start Call".to_string()), "already in a call");
+    }
+
+    fn talk() -> TalkCapabilities {
+        TalkCapabilities {
+            version: "25.0.10".into(),
+            features: ["reactions", "react-permission", "threads", "archived-conversations-v2"].iter().map(|feature| feature.to_string()).collect(),
+            chat: talk_api::capabilities::ChatConfig { max_length: 32000, read_privacy_private: false, typing_privacy_private: false },
+            attachments: talk_api::capabilities::AttachmentsConfig { allowed: true, folder: "/Talk".into(), conversation_subfolders: false },
+            config: serde_json::Value::Null,
+        }
+    }
+
+    /// A member's group conversation, as the server gives it (Talk 25's default permissions).
+    fn member_in_group() -> Conversation {
+        serde_json::from_value(serde_json::json!({
+            "id": 1, "token": "t", "type": 2, "displayName": "C", "participantType": 3, "permissions": 502,
+            "lastActivity": 1, "canStartCall": true, "canLeaveConversation": true
+        }))
+        .unwrap()
+    }
+
+    /// What Go To offers in the conversation, each title with why it waits, where it does.
+    fn offers(conversation: &Conversation) -> Vec<(String, Option<String>)> {
+        let context = Context { signed_in: true, conversation: Some(ConversationContext::of(conversation, &talk())), ..Context::default() };
+        offered(&registry(Platform::Linux), &context).into_iter().map(|entry| (entry.title, entry.detail)).collect()
+    }
+
+    fn has(offers: &[(String, Option<String>)], title: &str) -> Option<Option<String>> {
+        offers.iter().find(|(shown, _)| shown == title).map(|(_, why)| why.clone())
+    }
+
+    #[test]
+    fn go_to_offers_what_the_conversation_allows() {
+        let member = offers(&member_in_group());
+        for title in ["Start Call", "Start Video Call", "Attach File…", "New Poll…", "Go to Message Field", "Leave Conversation…", "Threads"] {
+            assert_eq!(has(&member, title), Some(None), "{title} is offered and can be done");
+        }
+        for title in ["Add People…", "Rename Conversation…", "Breakout Rooms…"] {
+            assert_eq!(has(&member, title), None, "{title} is for moderators");
+        }
+    }
+
+    #[test]
+    fn a_read_only_conversation_offers_no_writing_and_no_call() {
+        let mut read_only = member_in_group();
+        read_only.read_only = 1;
+        let offers = offers(&read_only);
+        for title in ["Start Call", "Join Call", "Start Video Call", "Attach File…", "New Poll…", "Go to Message Field", "Scheduled Messages"] {
+            assert_eq!(has(&offers, title), None, "{title} can never be done there");
+        }
+        for title in ["Leave Conversation…", "Mark as Unread", "Conversation Details", "Copy Link"] {
+            assert_eq!(has(&offers, title), Some(None), "{title} still can");
+        }
+    }
+
+    #[test]
+    fn the_lobby_shows_what_waits_with_why_and_choosing_it_says_so() {
+        let mut lobby = member_in_group();
+        lobby.lobby_state = 1;
+        lobby.can_start_call = false;
+        let offers = offers(&lobby);
+        let why = Some(Some(crate::allowed::lobby().to_string()));
+        for title in ["Start Call", "Start Video Call", "Attach File…", "New Poll…", "Go to Message Field", "Mark as Unread", "Threads"] {
+            assert_eq!(has(&offers, title), why, "{title} waits for the lobby");
+        }
+        assert_eq!(has(&offers, "Leave Conversation…"), Some(None));
+        let context = Context { signed_in: true, conversation: Some(ConversationContext::of(&lobby, &talk())), ..Context::default() };
+        assert_eq!(held("start-call", &context), Some(crate::allowed::lobby()));
+        assert_eq!(held("leave-conversation", &context), None);
+        assert_eq!(held("copy-link", &context), None);
+    }
+
+    #[test]
+    fn a_call_one_may_only_join_waits_for_someone_to_start_it() {
+        let mut join_only = member_in_group();
+        join_only.permissions = talk_api::conversations::permissions::CUSTOM | talk_api::conversations::permissions::JOIN_CALL | talk_api::conversations::permissions::CHAT;
+        join_only.can_start_call = false;
+        assert!(matches!(has(&offers(&join_only), "Start Call"), Some(Some(_))), "shown, with why");
+        join_only.has_call = true;
+        let offers = offers(&join_only);
+        assert_eq!(has(&offers, "Join Call"), Some(None));
+        assert_eq!(has(&offers, "Start Call"), None);
+        let mut note = member_in_group();
+        note.kind = ConversationType::NoteToSelf;
+        assert_eq!(has(&self::offers(&note), "Start Call"), None, "a note to self has no calls");
     }
 
     #[test]

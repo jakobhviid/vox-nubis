@@ -269,13 +269,15 @@ impl Palette {
             (folded.candidates.clone(), folded.users.clone(), folded.owners.clone())
         };
         let context = context(window);
-        let commands: Vec<Candidate> = commands::registry(Platform::Linux).applicable(&context).cloned().map(Candidate::new).collect();
+        // What waits (the lobby) shows with why under its title; choosing it says why (`run`).
+        let commands: Vec<Candidate> = commands::offered(&commands::registry(Platform::Linux), &context).into_iter().map(Candidate::new).collect();
+        let held = commands.iter().map(Candidate::id).filter(|id| commands::held(id.trim_start_matches("cmd:"), &context).is_some()).map(str::to_string).collect();
         // Preferences' rows that show now (`preferences::shows`), folded at each opening: a few dozen.
         let settings = sources::settings(settings_rows::rows_on(Platform::Linux), crate::util::on_plasma(), |id| crate::preferences::shows(window, id));
         let settings: Vec<Candidate> = settings.into_iter().map(Candidate::new).collect();
         let conversations: HashMap<String, Conversation> = list.all().map(|conversation| (conversation.token.clone(), conversation.clone())).collect();
         let open = window.open_view().map(|view| view.token.clone());
-        Opened { account, places, users, owners, commands, settings, conversations, open, now: SystemTime::now() }
+        Opened { account, places, users, owners, commands, held, settings, conversations, open, now: SystemTime::now() }
     }
 }
 
@@ -287,6 +289,8 @@ struct Opened {
     /// The user of each row that is one person's, by entry id.
     owners: Rc<HashMap<String, String>>,
     commands: Vec<Candidate>,
+    /// The commands that wait (the lobby), by entry id: dim, with why as their line.
+    held: HashSet<String>,
     settings: Vec<Candidate>,
     conversations: HashMap<String, Conversation>,
     /// The open conversation, left out of what shows before anything is typed.
@@ -1413,7 +1417,12 @@ impl Ui {
                         }
                     }
                     Some(Target::Setting(_)) => parts.icon.set_icon_name(Some("emblem-system-symbolic")),
-                    _ => parts.icon.set_icon_name(Some(if hit.entry.destructive { "dialog-warning-symbolic" } else { "go-next-symbolic" })),
+                    _ => {
+                        parts.icon.set_icon_name(Some(if hit.entry.destructive { "dialog-warning-symbolic" } else { "go-next-symbolic" }));
+                        if self.opened.borrow().as_ref().is_some_and(|opened| opened.held.contains(&hit.entry.id)) {
+                            parts.title.add_css_class("dim-label");
+                        }
+                    }
                 }
             }
             Row::Searching => {
@@ -1819,13 +1828,11 @@ pub fn typed(key: gdk::Key, modifiers: gdk::ModifierType) -> Option<char> {
 fn context(window: &Rc<Window>) -> Context {
     let session = window.session();
     let has = |feature: &str| session.as_ref().is_some_and(|session| session.talk().has(feature));
-    let conversation = window.open_view().map(|view| {
+    let conversation = window.open_view().zip(session.as_ref()).map(|(view, session)| {
         let conversation = view.conversation();
-        let mut context = ConversationContext::of(&conversation);
-        context.has_threads = has("threads");
+        let mut context = ConversationContext::of(&conversation, &session.talk());
         context.has_scheduled = true;
-        context.can_archive = has("archived-conversations-v2");
-        context.has_breakout_rooms = session.as_ref().is_some_and(|session| crate::breakout_rooms::can_manage(session, &conversation));
+        context.has_breakout_rooms = crate::breakout_rooms::can_manage(session, &conversation);
         context
     });
     let call = window.open_calls().first().and_then(|token| window.call_window(token)).map(|call| call.palette_context());
@@ -1833,8 +1840,12 @@ fn context(window: &Rc<Window>) -> Context {
     Context { signed_in: session.is_some(), open_conversations_listed: has("listable-rooms"), conversation, call, status }
 }
 
-/// Runs a command picked in Go To, as its menu item or key does.
+/// Runs a command picked in Go To, as its menu item or key does; one that waits (the lobby) says why instead.
 fn run(window: &Rc<Window>, name: &str) {
+    if let Some(why) = commands::held(name, &context(window)) {
+        window.toast(why);
+        return;
+    }
     let app = window.window.application();
     let app_action = |action: &str, target: Option<&glib::Variant>| {
         if let Some(app) = &app {

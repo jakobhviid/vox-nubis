@@ -160,11 +160,12 @@ pub enum RowAction {
 }
 
 /// A row's actions: a conversation's, or a person's for a one-to-one (the person's row, point 2) and for someone
-/// without one. Calls only where the conversation can have one, so a person without a one-to-one has none: the
-/// conversation is made with the first message, never from the list. Commands and settings have none.
+/// without one. Calls only where one can be started or joined now (`allowed::call`: not in a read-only conversation
+/// or the lobby), so a person without a one-to-one has none: the conversation is made with the first message, never
+/// from the list. Commands and settings have none.
 pub fn row_actions(conversation: Option<&Conversation>, person: bool) -> Vec<RowAction> {
     let calls = |conversation: &Conversation| {
-        if crate::palette::commands::ConversationContext::of(conversation).can_call {
+        if crate::allowed::call(conversation).usable() {
             vec![RowAction::Call, RowAction::VideoCall]
         } else {
             Vec::new()
@@ -256,7 +257,7 @@ mod tests {
     fn conversation(token: &str, kind: u8, name: &str, display: &str, archived: bool) -> Conversation {
         serde_json::from_value(serde_json::json!({
             "id": 1, "token": token, "type": kind, "name": name, "displayName": display, "participantType": 3,
-            "lastActivity": 1, "isArchived": archived
+            "lastActivity": 1, "isArchived": archived, "permissions": 502
         }))
         .unwrap()
     }
@@ -286,6 +287,13 @@ mod tests {
         assert_eq!(row_actions(Some(&one_to_one), false), [Chat, Call, VideoCall, ConversationsWith, MessagesFrom]);
         // Where no call can be started (Note to self), no calls.
         assert_eq!(row_actions(Some(&note), false), [Open, Details, SearchHere]);
+        // Where the call cannot be joined now or ever: a read-only conversation, the lobby.
+        let mut read_only = group.clone();
+        read_only.read_only = 1;
+        assert_eq!(row_actions(Some(&read_only), false), [Open, Details, SearchHere]);
+        let mut lobby = group.clone();
+        lobby.lobby_state = 1;
+        assert_eq!(row_actions(Some(&lobby), false), [Open, Details, SearchHere]);
         // Someone without a one-to-one: no calls, as nothing is made from the list.
         assert_eq!(row_actions(None, true), [Chat, ConversationsWith, MessagesFrom]);
         assert!(row_actions(None, false).is_empty());
