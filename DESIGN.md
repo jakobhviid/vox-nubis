@@ -411,7 +411,17 @@ and next conversation in the list as shown, with Shift only those unread. In a c
 sends, Shift+Enter a new line, Up in an empty composer edits one's last message, Escape cancels pasted files, a reply or an edit,
 Ctrl+O attaches a file, Ctrl+. inserts an emoji (GTK's own), F9 shows or hides the conversation's details (GNOME's
 key for a window's side pane, as Files and gedit have it; Ctrl+I is italics in a text field, where a composer may
-want it). In a call: M mutes, V turns the camera on or off, R raises the hand, as in Talk's web client; the call
+want it). Moving around the window (`docs/palette.md`, 7; `areas.rs`): F6 and Shift+F6 go round the sidebar, the
+messages, the composer and the details, those that show (collapsed to one page, only that page's), as GNOME's apps
+move between panes; the window has no `GtkPaned`, and libadwaita's split views bind no F6 (1.8 and 1.9 read). Each
+area takes the focus on its place: the open conversation's row, the message focused last while it is still on screen
+(else the newest on screen; nothing scrolls), the composer, the details' first control. Ctrl+L goes to the composer
+from anywhere in the window. In the messages, Escape goes back to the composer, and a key that types a character goes
+into the composer with the focus and is kept there, as in Slack and Telegram; keys with Ctrl, Alt or Super, the
+arrows, Page Up and Down, Home and End, Enter (the message's menu), Space, Tab, the Menu key and Shift+F10 stay the
+messages', and a read-only conversation takes nothing. Message actions have no keys of their own on Linux: they are
+in the message's menu (Enter, Shift+F10); any added later take Ctrl, never single letters. None of these act while a
+dialog is open over the window. In a call: M mutes, V turns the camera on or off, R raises the hand, as in Talk's web client; the call
 window has no text field, so single keys are safe there, and the buttons' tooltips name them. Space held is push to
 talk, as in Talk's web client: while it is down in the call window, a muted microphone is on, and it is muted again
 when Space is let go or the window loses the focus (Enter still presses a focused button there; Preferences can turn

@@ -527,7 +527,7 @@ than one account (M2) and the ringtone.
 
 ### The palette and keyboard areas (both apps)
 
-Agreed with the maintainer on 2026-12-23 (step 5b above). Not built. The design, with the agreed decisions at its
+Agreed with the maintainer on 2026-12-23 (step 5b above). The design, with the agreed decisions at its
 top, is `docs/palette.md`: prior art, the generic guidelines, Vox's inventory judged entry by entry, behaviour, the
 shared crate (`quickpick`), both platforms, the keyboard areas, the system's search later, and the build order.
 Nothing is built before the maintainer has read it.
@@ -554,6 +554,20 @@ first step of the build):
 8. **The name is "Go To".**
 9. **Raise Hand on the Mac: ⇧⌘Y.**
 
+**Built:** step 5, keyboard areas on Linux (`areas.rs`; DESIGN.md, "Keyboard shortcuts"): F6 and Shift+F6 round the
+sidebar, the messages, the composer and the details; Ctrl+L to the composer; Escape in the messages to the composer;
+a character typed in the messages goes into the composer with the focus. No message keys added: `docs/palette.md`
+lists none for Linux. The shortcuts dialog lists the new keys. Checked on the GNOME VM (GNOME 50, libadwaita 1.9.4),
+a screenshot after each key: F6 round all four areas and back with Shift+F6, the timeline coming back to the message
+focused last; Ctrl+L from the sidebar, the messages and the details; Escape from a message; "Hello" typed on a
+message, its first letter kept; collapsed to one page, F6 skips the hidden sidebar and Ctrl+L brings the conversation
+forward; F6 and Ctrl+L do nothing over the shortcuts dialog. Not broken: Enter on a message opens its menu (a letter
+typed in that menu stays there, Escape closes it onto the message), Up in an empty composer edits, the mentions
+popover's Down and Escape, Alt+Up and Down, F9, the find bar's and the sidebar search's Escape. Orca 50 (its debug
+log) says each area as it enters it: "Conversations, List with 67 items, Lab group, 14:54...", "Messages, List with
+11 items, Alice, 14:51. Who reacted check...", "Message Lab group, text", "Conversation Details, List with 3 items,
+Participants".
+
 **Step 7's groundwork, built on Linux** (`feat/settings-rows`; ARCHITECTURE.md, "Settings found by name"): the
 catalog of settings in `vox_core::settings_rows` (23 rows over the six pages, each with its id, page, title, keywords
 in English and Danish, platforms and when it shows), Preferences' rows named by it and held to it by a test both
@@ -570,8 +584,11 @@ seconds, whether Preferences were open or not. Checked in the GNOME VM. Still op
   as "Colour · Appearance" and "New Messages · Notifications"; their group's name in the detail line may read better.
 
 **Open:**
+- Keyboard areas, not checked: a read-only conversation (typing and Escape there do nothing, by the code), a dead key
+  or an input method typed on a message (forwarded to the composer's own handling, by the code), the Archived page's
+  list as the sidebar's place. The composer shows the focus by its caret only; it has no focus ring of its own.
 - Checked when built, on the VMs: whether Orca follows the selected row from the entry (active descendant) and
-  VoiceOver from the text field; that libadwaita binds no F6 in the window's split views; that an app's ⇧⌘Y wins over
+  VoiceOver from the text field; that an app's ⇧⌘Y wins over
   the Stickies service's; how the glass card looks over the timeline's glass on macOS 27; whether SwiftUI's `Form` can
   scroll to and highlight a row.
 - Apple's HIG pages read for the Mac part carry no macOS 27 changes (their change logs run to June 2026); no new

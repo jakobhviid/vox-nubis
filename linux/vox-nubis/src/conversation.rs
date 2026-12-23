@@ -5,6 +5,7 @@
 //! a message's widget while it is unchanged and changing only the rows that changed, so the keyboard's focus, a screen
 //! reader's place and an open menu stay.
 
+use crate::areas::Area;
 use crate::message::{self, Item, RowObject};
 use crate::tasks;
 use crate::window::{Session, Window};
@@ -226,6 +227,9 @@ pub struct ConversationView {
     header_narrow: std::cell::Cell<bool>,
     video_menu: gio::Menu,
     video_action: std::cell::OnceCell<gio::SimpleAction>,
+    /// The message that had the keyboard's focus when it last left the timeline, for F6 to come back to
+    /// (`focus_timeline`).
+    last_focused: RefCell<Option<glib::WeakRef<RowObject>>>,
 }
 
 impl ConversationView {
@@ -343,6 +347,7 @@ impl ConversationView {
             header_narrow: std::cell::Cell::new(false),
             video_menu: gio::Menu::new(),
             video_action: std::cell::OnceCell::new(),
+            last_focused: RefCell::new(None),
         });
         {
             // The wait for new messages is shorter while the window shows, and gives up when it shows again; the
@@ -446,6 +451,115 @@ impl ConversationView {
 
     pub fn focus_composer(&self) {
         self.composer.grab_focus();
+    }
+
+    // The keyboard's areas (`crate::areas`).
+
+    /// The view's areas that show, in F6's order: the timeline, the composer unless the conversation is read-only, and
+    /// the details while they show.
+    pub fn areas(&self) -> Vec<Area> {
+        let mut areas = vec![Area::Timeline];
+        if self.composer_area.get().is_some_and(|(composer, _)| composer.is_visible()) {
+            areas.push(Area::Composer);
+        }
+        if self.details.get().is_some_and(|details| details.split().shows_sidebar()) {
+            areas.push(Area::Details);
+        }
+        areas
+    }
+
+    /// The area `widget` is in: the details panel, the composer with its bars and buttons, or the timeline with the
+    /// rest of the view (its header, the find bar, the banners).
+    pub fn area_of(&self, widget: &gtk::Widget) -> Option<Area> {
+        let within = |ancestor: &gtk::Widget| widget == ancestor || widget.is_ancestor(ancestor);
+        if self.details.get().and_then(|details| details.split().sidebar()).is_some_and(|panel| within(&panel)) {
+            return Some(Area::Details);
+        }
+        if self.composer_area.get().is_some_and(|(composer, _)| within(composer.upcast_ref())) {
+            return Some(Area::Composer);
+        }
+        within(self.widget().upcast_ref()).then_some(Area::Timeline)
+    }
+
+    /// Gives one of the view's areas the focus, on its place for the keyboard. Whether it took it.
+    pub fn focus_area(&self, area: Area) -> bool {
+        match area {
+            Area::Sidebar => false,
+            Area::Timeline => self.focus_timeline(),
+            Area::Composer => self.areas().contains(&Area::Composer) && self.composer.grab_focus(),
+            // The panel's first control.
+            Area::Details => self.details.get().and_then(|details| details.split().sidebar()).is_some_and(|panel| panel.child_focus(gtk::DirectionType::TabForward)),
+        }
+    }
+
+    /// The timeline's place for the keyboard: the message focused last, while it is on screen; else the newest on
+    /// screen. Nothing scrolls.
+    fn focus_timeline(&self) -> bool {
+        let height = self.scrolled.height() as f32;
+        let mut on_screen: Vec<(u32, gtk::Widget, RowObject)> = {
+            let state = self.state.borrow();
+            state
+                .bound
+                .iter()
+                .filter_map(|(widget, item)| {
+                    let item = item.upgrade()?;
+                    if !widget.is_drawable() || !item.is_focusable() {
+                        return None;
+                    }
+                    let bounds = widget.compute_bounds(&self.scrolled)?;
+                    if bounds.y() + bounds.height() <= 0.0 || bounds.y() >= height {
+                        return None;
+                    }
+                    // The list's own widget for the item, which takes the focus: the box the row's widget is in, then
+                    // the item's.
+                    let item_widget = widget.parent()?.parent()?;
+                    Some((item.position(), item_widget, item.item().and_downcast::<RowObject>()?))
+                })
+                .collect()
+        };
+        on_screen.sort_by_key(|(position, _, _)| *position);
+        let last = self.last_focused.borrow().as_ref().and_then(|row| row.upgrade());
+        let chosen = last.and_then(|last| on_screen.iter().find(|(_, _, row)| *row == last)).or(on_screen.last());
+        match chosen {
+            Some((_, item_widget, _)) => item_widget.grab_focus(),
+            None => self.timeline.grab_focus(),
+        }
+    }
+
+    /// The row a list item's widget shows.
+    fn row_in_item(&self, item_widget: &gtk::Widget) -> Option<RowObject> {
+        let widget = item_widget.first_child()?.first_child()?;
+        let state = self.state.borrow();
+        state.bound.get(&widget)?.upgrade()?.item().and_downcast::<RowObject>()
+    }
+
+    /// A key the timeline's focused widget left alone: Escape goes back to the composer, and a key that types a
+    /// character goes into it with the focus, kept (`areas::types_into_composer`). Not from a menu open on a message
+    /// or a field in one, and not while the conversation is read-only.
+    fn timeline_key(&self, controller: &gtk::EventControllerKey, key: gdk::Key, modifiers: gdk::ModifierType) -> glib::Propagation {
+        if !self.areas().contains(&Area::Composer) {
+            return glib::Propagation::Proceed;
+        }
+        let Some(focus) = self.timeline.root().and_then(|root| root.focus()) else { return glib::Propagation::Proceed };
+        if focus.native() != self.timeline.native() || focus.is::<gtk::Text>() || focus.is::<gtk::TextView>() {
+            return glib::Propagation::Proceed;
+        }
+        let bare = (modifiers & gtk::accelerator_get_default_mod_mask()).is_empty();
+        if key == gdk::Key::Escape && bare {
+            self.composer.grab_focus();
+            return glib::Propagation::Stop;
+        }
+        if !crate::areas::types_into_composer(key, modifiers) {
+            return glib::Propagation::Proceed;
+        }
+        self.composer.grab_focus();
+        // The composer's own handling of the key, so a dead key or an input method composes as it would there.
+        if !controller.forward(&self.composer) {
+            if let Some(character) = key.to_unicode() {
+                self.composer.buffer().insert_at_cursor(&character.to_string());
+            }
+        }
+        glib::Propagation::Stop
     }
 
     /// The newest message read when the conversation was opened, while there were unread ones; 0 otherwise.
@@ -768,6 +882,31 @@ impl ConversationView {
         // Before the item's own Enter binding, which takes the key though the items do not activate.
         enter.set_propagation_phase(gtk::PropagationPhase::Capture);
         self.timeline.add_controller(enter);
+        // Escape goes to the composer, and what is typed goes into it (docs/palette.md, 7). After what the focused
+        // widget does with the key itself.
+        let typing = gtk::EventControllerKey::new();
+        typing.connect_key_pressed(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            #[upgrade_or]
+            glib::Propagation::Proceed,
+            move |controller, key, _, modifiers| this.timeline_key(controller, key, modifiers)
+        ));
+        self.timeline.add_controller(typing);
+        // The message focused as the focus leaves, for F6 to come back to. The list still has it as its focus child
+        // while it hears the focus go.
+        let focus = gtk::EventControllerFocus::new();
+        focus.connect_leave(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |_| {
+                let row = this.timeline.focus_child().and_then(|item| this.row_in_item(&item));
+                if row.is_some() {
+                    *this.last_focused.borrow_mut() = row.map(|row| row.downgrade());
+                }
+            }
+        ));
+        self.timeline.add_controller(focus);
         self.timeline.set_model(Some(&gtk::NoSelection::new(Some(self.rows_model.clone()))));
         // Each row as tall as it likes to be at the list's width, not as short as it could be: a box's minimum height
         // for a width counts on its children taking all the width there is, while a bubble aligned to its side is laid

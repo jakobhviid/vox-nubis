@@ -13,6 +13,10 @@ const SECTIONS: &[(&str, &[(&str, &str)])] = &[
             (to_translate("New Conversation"), "<Control>n"),
             (to_translate("Preferences"), "<Control>comma"),
             (to_translate("Keyboard Shortcuts"), "<Control>question"),
+            // Translators: an area is a part of the window the keyboard moves between with F6: the conversation list,
+            // the messages, the message field and the details.
+            (to_translate("Next Area"), "F6"),
+            (to_translate("Previous Area"), "<Shift>F6"),
             (to_translate("Close Window"), "<Control>w"),
             (to_translate("Quit"), "<Control>q"),
         ],
@@ -33,6 +37,8 @@ const SECTIONS: &[(&str, &[(&str, &str)])] = &[
         &[
             (to_translate("Find in Conversation"), "<Control>f"),
             (to_translate("Conversation Details"), "F9"),
+            (to_translate("Go to the Message Field"), "<Control>l"),
+            (to_translate("From the Messages to the Message Field"), "Escape"),
             (to_translate("Send"), "Return"),
             (to_translate("New Line"), "<Shift>Return"),
             (to_translate("Edit Your Last Message"), "Up"),

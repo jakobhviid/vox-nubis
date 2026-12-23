@@ -2,6 +2,7 @@
 //! `vox-call` and `vox-linux`.
 
 mod app_icon;
+mod areas;
 mod breakout_rooms;
 mod call_bar;
 mod call_window;

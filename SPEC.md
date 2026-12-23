@@ -138,6 +138,12 @@ DESIGN.md, "The GNOME interface", has the look; this is the behaviour.
   `chat-get-context`; else a match opens in Talk's web app, and a quote or a pin says it is older), and scrolls it
   to the middle of the view (its top to the top, when it is taller than the view). Between those and the newest is a gap, filled 60 at a time from the side being read as it comes into view,
   the messages on screen keeping their place. A message deleted for good is said to be gone.
+- **The keyboard between the window's areas:** F6 and Shift+F6 move the focus round the sidebar, the messages, the
+  composer and the details, those that show, onto the open conversation's row, a message on screen (the one focused
+  last, else the newest), the composer and the details' first control. Ctrl+L goes to the composer from anywhere in
+  the window (bringing the conversation forward in a narrow window). In the messages, Escape goes back to the
+  composer, and a key that types a character (no Ctrl, Alt or Super; not Space, Enter or Tab) goes into the composer,
+  which takes the focus. A read-only conversation has no composer to go to. Not while a dialog is open.
 - **Sending:** Enter sends, Shift+Enter breaks the line, Up in an empty composer edits one's last message (its
   mentions as `@id`, as typed), Escape drops pasted files, or ends a reply or an edit. A saved edit leaves the view
   where it is, the message changing in place; an edit the server refuses goes back into the composer with a toast that says why (Talk lets a message be

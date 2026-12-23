@@ -1,5 +1,6 @@
 //! The main window (DESIGN.md, "The main window"): sign-in, or the conversations beside the open one.
 
+use crate::areas::Area;
 use crate::conversation::ConversationView;
 use crate::tasks;
 use crate::util;
@@ -514,6 +515,8 @@ impl Window {
         let breakpoint = adw::Breakpoint::new(adw::BreakpointCondition::parse("max-width: 640sp").expect("a valid condition"));
         breakpoint.add_setter(&self.split, "collapsed", Some(&true.to_value()));
         self.window.add_breakpoint(breakpoint);
+        // F6 and Shift+F6 between the areas, Ctrl+L to the composer.
+        crate::areas::install(self, &self.split);
     }
 
     fn add_actions(self: &Rc<Self>, app: &adw::Application) {
@@ -1044,6 +1047,76 @@ impl Window {
         *self.view_banner.borrow_mut() = None;
         self.split.set_show_content(false);
         self.sync_selection();
+    }
+
+    // The keyboard's areas (`crate::areas`).
+
+    /// The areas that show, in F6's order: the sidebar, then the open conversation's; collapsed to one page at a
+    /// time, only that page's.
+    pub fn areas(&self) -> Vec<Area> {
+        if self.stack.visible_child_name().as_deref() != Some("main") {
+            return Vec::new();
+        }
+        let collapsed = self.split.is_collapsed();
+        let mut areas = Vec::new();
+        if !collapsed || !self.split.shows_content() {
+            areas.push(Area::Sidebar);
+        }
+        if !collapsed || self.split.shows_content() {
+            if let Some(view) = self.open_view() {
+                areas.extend(view.areas());
+            }
+        }
+        areas
+    }
+
+    /// The area with the keyboard's focus.
+    pub fn focused_area(&self) -> Option<Area> {
+        let focus = gtk::prelude::RootExt::focus(&self.window)?;
+        if self.split.sidebar().is_some_and(|sidebar| focus.is_ancestor(&sidebar)) {
+            return Some(Area::Sidebar);
+        }
+        self.open_view()?.area_of(&focus)
+    }
+
+    /// Gives an area the focus, on its place for the keyboard. Whether it took it.
+    pub fn focus_area(&self, area: Area) -> bool {
+        match area {
+            Area::Sidebar => self.focus_sidebar(),
+            _ => self.open_view().is_some_and(|view| view.focus_area(area)),
+        }
+    }
+
+    /// The sidebar's place for the keyboard: the open conversation's row; else the list's (on the Archived page too),
+    /// on its first row; else the sidebar's first control.
+    fn focus_sidebar(&self) -> bool {
+        let open = self.state.borrow().open.as_ref().map(|(token, _)| token.clone());
+        let row = open.and_then(|token| self.rows.borrow().get(&token).map(|row| row.row.clone())).filter(|row| row.is_drawable());
+        if row.is_some_and(|row| row.grab_focus()) {
+            return true;
+        }
+        if self.list_box.is_drawable() && self.list_box.child_focus(gtk::DirectionType::TabForward) {
+            return true;
+        }
+        self.sidebar_pages.child_focus(gtk::DirectionType::TabForward)
+    }
+
+    /// Ctrl+L: the open conversation's composer, from anywhere in the window (its page brought forward when the
+    /// window shows one page at a time, as its row would). Nothing while none is open, or the conversation is
+    /// read-only.
+    pub fn focus_composer_from_anywhere(self: &Rc<Self>) -> bool {
+        if self.stack.visible_child_name().as_deref() != Some("main") {
+            return false;
+        }
+        let open = self.state.borrow().open.clone();
+        let Some((token, view)) = open else { return false };
+        if !view.areas().contains(&Area::Composer) {
+            return false;
+        }
+        if self.split.is_collapsed() && !self.split.shows_content() {
+            self.open_conversation(&token);
+        }
+        view.focus_area(Area::Composer)
     }
 
     /// The open conversation's view, if one is open.

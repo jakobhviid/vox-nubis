@@ -634,8 +634,8 @@ in particular):
 - **Linux, F6:** the window has no `GtkPaned` (its tree is an `AdwNavigationSplitView` for the sidebar and an
   `AdwOverlaySplitView` for the details, and nothing in `linux/vox-nubis/src/` uses `GtkPaned`, which is what binds F6
   in GTK), so F6 is free and the window adds it as a shortcut on itself: sidebar, timeline, composer, details if shown, round;
-  Shift+F6 backwards. Collapsed to one page, only what shows is in the cycle. **Unverified:** that libadwaita binds no
-  F6 of its own in these widgets; checked when built.
+  Shift+F6 backwards. Collapsed to one page, only what shows is in the cycle. libadwaita binds no F6 of its own (its
+  1.8 and 1.9 sources read; F6 went round on GNOME 50's libadwaita 1.9.4).
 - **Mac, F6:** not taken. It is Do Not Disturb on Apple's keyboards and needs fn, and the HIG lists F6 and Control-F6
   as the system's "move to the next panel" keys. The window's areas are focus sections (SwiftUI's `focusSection()`),
   so Tab and the system's keys move between them in the right order.
