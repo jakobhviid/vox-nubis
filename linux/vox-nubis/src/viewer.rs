@@ -53,7 +53,10 @@ pub fn show_pictures(view: &Rc<ConversationView>, set: Vec<FileRef>, start: usiz
     // Translators: buttons of the picture viewer, which shows a conversation's pictures one at a time.
     let previous = gtk::Button::builder().icon_name("go-previous-symbolic").tooltip_text(tr("Previous Picture")).css_classes(["osd", "circular"]).halign(gtk::Align::Start).valign(gtk::Align::Center).margin_start(12).build();
     let next = gtk::Button::builder().icon_name("go-next-symbolic").tooltip_text(tr("Next Picture")).css_classes(["osd", "circular"]).halign(gtk::Align::End).valign(gtk::Align::Center).margin_end(12).build();
+    // Translators: the picture viewer, where a picture could not be loaded (offline, or gone from the server).
+    let missing = adw::StatusPage::builder().icon_name("image-missing-symbolic").title(tr("Cannot Show the Picture")).description(tr("It could not be loaded. Try again later, or save it.")).visible(false).build();
     let overlay = gtk::Overlay::builder().child(&picture).build();
+    overlay.add_overlay(&missing);
     overlay.add_overlay(&spinner);
     overlay.add_overlay(&previous);
     overlay.add_overlay(&next);
@@ -76,7 +79,7 @@ pub fn show_pictures(view: &Rc<ConversationView>, set: Vec<FileRef>, start: usiz
     let showing = Rc::new(RefCell::new(String::new()));
     let load = {
         let (set, at, showing, view) = (set.clone(), at.clone(), showing.clone(), view.clone());
-        let (picture, spinner, title, previous, next) = (picture.clone(), spinner.clone(), title.clone(), previous.clone(), next.clone());
+        let (picture, spinner, title, previous, next, missing) = (picture.clone(), spinner.clone(), title.clone(), previous.clone(), next.clone(), missing.clone());
         Rc::new(move || {
             let file = set[at.get()].clone();
             title.set_title(&file.name);
@@ -86,8 +89,9 @@ pub fn show_pictures(view: &Rc<ConversationView>, set: Vec<FileRef>, start: usiz
             next.set_visible(at.get() + 1 < set.len());
             picture.set_paintable(gdk::Paintable::NONE);
             spinner.set_visible(true);
+            missing.set_visible(false);
             *showing.borrow_mut() = file.id.clone();
-            let (picture, spinner, showing) = (picture.clone(), spinner.clone(), showing.clone());
+            let (picture, spinner, showing, missing) = (picture.clone(), spinner.clone(), showing.clone(), missing.clone());
             // The server's preview at a screen's size: the picture as it is, for all but the largest. A HEIF picture
             // the server has no preview of is decoded here.
             let id = file.id.clone();
@@ -96,8 +100,9 @@ pub fn show_pictures(view: &Rc<ConversationView>, set: Vec<FileRef>, start: usiz
                     return;
                 }
                 spinner.set_visible(false);
-                if let Some(texture) = texture {
-                    picture.set_paintable(Some(&texture));
+                match texture {
+                    Some(texture) => picture.set_paintable(Some(&texture)),
+                    None => missing.set_visible(true),
                 }
             });
         })
@@ -166,15 +171,23 @@ pub fn save_as(view: &Rc<ConversationView>, file: &FileRef) {
         let (user, source, name) = (view.own_user().to_string(), file.path.clone(), util::saved_name(&path, &file.name));
         tasks::run(
             async move {
-                let mut writer = tokio::fs::File::create(&path).await.map_err(|error| error.to_string())?;
-                client.download_to(&user, &source, &mut writer, |_| {}).await.map_err(|error| error.to_string())?;
-                tokio::io::AsyncWriteExt::flush(&mut writer).await.map_err(|error| error.to_string())
+                let local = |source: std::io::Error| vox_core::talk_api::Error::Local { what: "writing the file", source };
+                let mut writer = tokio::fs::File::create(&path).await.map_err(local)?;
+                let saved = match client.download_to(&user, &source, &mut writer, |_| {}).await {
+                    Ok(_) => tokio::io::AsyncWriteExt::flush(&mut writer).await.map_err(local),
+                    Err(error) => Err(error),
+                };
+                drop(writer);
+                if saved.is_err() {
+                    // No empty or half file where the person chose to save it.
+                    let _ = tokio::fs::remove_file(&path).await;
+                }
+                saved
             },
-            move |result: Result<(), String>| match result {
+            move |result: Result<(), vox_core::talk_api::Error>| match result {
                 // Translators: a toast after a file was saved. {name} is the file's name.
                 Ok(()) => view.toast(&fill(tr("Saved {name}"), &[("name", &name)])),
-                // Translators: a toast when a file cannot be saved. {name} is its name, {error} the system's reason.
-                Err(error) => view.toast(&fill(tr("Cannot save {name}: {error}"), &[("name", &name), ("error", &error)])),
+                Err(error) => view.toast(&vox_core::failure::say_on(vox_core::failure::Action::SaveFile, &name, &error)),
             },
         );
     });

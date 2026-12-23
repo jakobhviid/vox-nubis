@@ -92,7 +92,7 @@ async fn sign_in_stops_for_an_untrusted_certificate_and_continues_once_trusted()
     assert_eq!(presented.host, "localhost");
     assert_eq!(presented.sha256, certificate.sha256);
     assert!(presented.is_self_signed() && presented.is_for_host() && !presented.is_out_of_date(vox_core::now_seconds()));
-    assert_eq!(presented.problem.as_deref(), Some("it is not issued by an authority this system trusts"));
+    assert_eq!(presented.problem, Some(talk_api::tls::Distrust::UnknownIssuer));
     assert!(presented.trusted_before.is_none());
 
     // The person checked the fingerprint and trusts it: sign-in continues to the browser.

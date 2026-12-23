@@ -111,7 +111,7 @@ fn untrusted_message(certificate: &PresentedCertificate) -> String {
         None => format!(
             "the certificate of {} is not trusted{} (SHA-256 {})",
             certificate.host,
-            certificate.problem.as_deref().map(|problem| format!(": {problem}")).unwrap_or_default(),
+            certificate.problem.map(|problem| format!(": {}", problem.english(&certificate.host))).unwrap_or_default(),
             certificate.fingerprint()
         ),
     }

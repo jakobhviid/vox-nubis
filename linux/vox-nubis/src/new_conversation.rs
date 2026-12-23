@@ -12,7 +12,7 @@ use std::rc::Rc;
 use vox_core::people::{self, Person, Plan};
 use vox_core::talk_api::conversations::{Conversation, ConversationType};
 use vox_core::talk_api::Client;
-use vox_core::i18n::{fill, tr, tr_in};
+use vox_core::i18n::{tr, tr_in};
 
 /// What the pages share. The dialog's widgets are held weakly: the pages' handlers hold this.
 struct Context {
@@ -184,9 +184,7 @@ fn start(context: &Rc<Context>, plan: Plan, name: String, button: &gtk::Button) 
             Ok(started) => {
                 context.open(started.conversation);
                 for (person, error) in started.not_added {
-                    // Translators: a toast: {name} is a person, {reason} why the server did not add them (they are
-                    // banned from this conversation).
-                    context.window.toast(&fill(tr("Could not add {name}: {reason}"), &[("name", &person.name), ("reason", &tr(&vox_core::talk_api::participants::not_added_because(&error)))]));
+                    context.window.toast(&vox_core::failure::say_on(vox_core::failure::Action::AddPeople, &person.name, &error));
                 }
             }
             Err(error) => {

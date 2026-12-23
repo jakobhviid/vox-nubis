@@ -77,6 +77,24 @@ pub enum ChoiceError {
     TooMany(u32),
 }
 
+impl ChoiceError {
+    /// What the poll's window says: why the vote was not sent, and what to do.
+    pub fn words(&self) -> String {
+        use crate::i18n::{fill, tr, tr_n};
+        match self {
+            // Translators: in a poll's window, after Vote, when the poll closed meanwhile.
+            ChoiceError::NotOpen => tr("This poll is closed.").to_string(),
+            // Translators: in a poll's window, after Vote with no option chosen.
+            ChoiceError::Empty => tr("Choose an option to vote.").to_string(),
+            // An option twice, or one that is not there: the window's own checks cannot make it; the poll changed.
+            // Translators: in a poll's window, when the poll changed while it was open.
+            ChoiceError::Repeated | ChoiceError::Unknown(_) => tr("The poll changed. Close it and open it again.").to_string(),
+            // Translators: in a poll's window, after Vote with too many options chosen.
+            ChoiceError::TooMany(most) => fill(tr_n("Choose at most {count} option.", "Choose at most {count} options.", u64::from(*most)), &[("count", most)]),
+        }
+    }
+}
+
 /// Checks a choice before it is sent, as the server would (it answers 400 `options` otherwise).
 pub fn check_choice(poll: &Poll, choice: &[u32]) -> Result<(), ChoiceError> {
     if poll.status != PollStatus::Open {
@@ -111,6 +129,14 @@ mod tests {
             "numVoters": voters, "votedSelf": voted_self
         }))
         .unwrap()
+    }
+
+    #[test]
+    fn a_refused_choice_is_said_in_words() {
+        assert_eq!(ChoiceError::Empty.words(), "Choose an option to vote.");
+        assert_eq!(ChoiceError::TooMany(2).words(), "Choose at most 2 options.");
+        assert_eq!(ChoiceError::TooMany(1).words(), "Choose at most 1 option.");
+        assert_eq!(ChoiceError::Unknown(7).words(), "The poll changed. Close it and open it again.");
     }
 
     #[test]

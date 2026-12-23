@@ -2076,8 +2076,7 @@ fn add_people_page(session: &Session, token: &str, participants: &[Participant],
                     let said = match result {
                         // Translators: a toast after a person was added to the conversation; {name} is their name.
                         Ok(_) => fill(tr("{name} added"), &[("name", &name)]),
-                        // Translators: {reason} says why, as in: they are already in it.
-                        Err(error) => fill(tr("Could not add {name}: {reason}"), &[("name", &name), ("reason", &tr(&vox_core::talk_api::participants::not_added_because(&error)))]),
+                        Err(error) => vox_core::failure::say_on(vox_core::failure::Action::AddPeople, &name, &error),
                     };
                     if let Some(overlay) = navigation_page.child().and_downcast::<adw::ToastOverlay>() {
                         overlay.add_toast(adw::Toast::new(&said));

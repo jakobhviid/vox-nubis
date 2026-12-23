@@ -17,6 +17,7 @@ use vox_core::talk_api::references::LinkPreview;
 use vox_core::talk_api::rich::{FileRef, MentionKind, Segment};
 use crate::shrink::ShrinkBin;
 use vox_core::timeline::{Gap, Outgoing, OutgoingContent, OutgoingState};
+use vox_core::failure::{self, Action};
 use vox_core::i18n::{fill, tr, tr_in, tr_n};
 
 pub use vox_core::rows::{ended_polls, held_messages, Item, ThreadItem};
@@ -110,6 +111,8 @@ fn drag_file(view: &Rc<ConversationView>, widget: &impl IsA<gtk::Widget>, file: 
                     if let Ok(mut writer) = tokio::fs::File::create(&partial).await {
                         if client.download_to(&user, &source_path, &mut writer, |_| {}).await.is_ok() {
                             let _ = tokio::fs::rename(&partial, &target).await;
+                        } else {
+                            let _ = tokio::fs::remove_file(&partial).await;
                         }
                     }
                 });
@@ -1440,7 +1443,7 @@ fn toggle_voice(view: &Rc<ConversationView>, file: &FileRef, button: &gtk::Butto
         move |fetched| {
             button.set_sensitive(true);
             let sink = std::env::var("VOX_NUBIS_SPEAKER").ok();
-            let opened = fetched.and_then(|path| vox_linux::playback::Playback::open(&path, sink.as_deref()).map_err(|error| error.to_string()));
+            let opened = fetched.map_err(|error| error.to_string()).and_then(|path| vox_linux::playback::Playback::open(&path, sink.as_deref()).map_err(|error| error.to_string()));
             let playback = match opened {
                 Ok(playback) => playback,
                 Err(error) => return voice_failed(&view, &error),
@@ -2022,18 +2025,28 @@ fn open_menu(view: &Rc<ConversationView>, anchor: &gtk::Widget, message: &Messag
 }
 
 /// Fetches a file into the cache (where a drag out fetches it too), unless it is there already: its path there.
-pub async fn fetch_to_cache(client: vox_core::talk_api::Client, user: String, file: FileRef, folder: std::path::PathBuf) -> Result<std::path::PathBuf, String> {
+pub async fn fetch_to_cache(client: vox_core::talk_api::Client, user: String, file: FileRef, folder: std::path::PathBuf) -> Result<std::path::PathBuf, vox_core::talk_api::Error> {
     let target = folder.join(&file.id).join(&file.name);
     if target.exists() {
         return Ok(target);
     }
     let parent = target.parent().map(|parent| parent.to_path_buf()).unwrap_or(folder);
-    tokio::fs::create_dir_all(&parent).await.map_err(|error| error.to_string())?;
+    let local = |source: std::io::Error| vox_core::talk_api::Error::Local { what: "writing to the cache", source };
+    tokio::fs::create_dir_all(&parent).await.map_err(local)?;
     let partial = target.with_extension("partial");
-    let mut writer = tokio::fs::File::create(&partial).await.map_err(|error| error.to_string())?;
-    client.download_to(&user, &file.path, &mut writer, |_| {}).await.map_err(|error| error.to_string())?;
-    tokio::io::AsyncWriteExt::flush(&mut writer).await.map_err(|error| error.to_string())?;
-    tokio::fs::rename(&partial, &target).await.map_err(|error| error.to_string())?;
+    let mut writer = tokio::fs::File::create(&partial).await.map_err(local)?;
+    let fetched = client.download_to(&user, &file.path, &mut writer, |_| {}).await;
+    let fetched = match fetched {
+        Ok(_) => tokio::io::AsyncWriteExt::flush(&mut writer).await.map_err(local),
+        Err(error) => Err(error),
+    };
+    drop(writer);
+    if let Err(error) = fetched {
+        // Nothing half fetched stays behind.
+        let _ = tokio::fs::remove_file(&partial).await;
+        return Err(error);
+    }
+    tokio::fs::rename(&partial, &target).await.map_err(local)?;
     Ok(target)
 }
 
@@ -2065,8 +2078,7 @@ pub fn open_with(view: &Rc<ConversationView>, file: &FileRef) {
             }
             Err(error) => {
                 opening.dismiss();
-                // Translators: {name} is a file's name, {error} a technical reason, in English.
-                view.toast(&fill(tr("Cannot open {name}: {error}"), &[("name", &name), ("error", &error)]));
+                view.toast(&failure::say_on(Action::OpenFile, &name, &error));
             }
         }
     ));
@@ -2102,7 +2114,8 @@ fn choose_app(view: &Rc<ConversationView>, path: &std::path::Path, name: String)
             // Dismissing the app chooser is no error worth a toast.
             if let Err(error) = launched {
                 if !error.matches(gtk::DialogError::Dismissed) && !error.matches(gtk::DialogError::Cancelled) {
-                    view.toast(&fill(tr("Cannot open {name}: {error}"), &[("name", &name), ("error", &error.message())]));
+                    eprintln!("vox-nubis: opening a file with another app: {error}");
+                    view.toast(&failure::said_on(Action::OpenFile, &name, failure::Kind::NoApp));
                 }
             }
         }
@@ -2120,7 +2133,10 @@ fn open_in_default_app(view: &Rc<ConversationView>, path: &std::path::Path, name
     };
     match app.launch(&[file], None::<&gio::AppLaunchContext>) {
         Ok(()) => view.toast(&fill(tr("Opened in {app}: choosing another app needs the desktop portal, which is not running"), &[("app", &app.display_name())])),
-        Err(error) => view.toast(&fill(tr("Cannot open {name}: {error}"), &[("name", &name), ("error", &error.message())])),
+        Err(error) => {
+            eprintln!("vox-nubis: opening a file in {}: {error}", app.display_name());
+            view.toast(&failure::said_on(Action::OpenFile, name, failure::Kind::NoApp));
+        }
     }
 }
 

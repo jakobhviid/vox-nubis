@@ -2225,7 +2225,7 @@ impl ConversationView {
     /// typed something else meanwhile, that stays, and the edit's text is a toast's Copy Text away.
     fn edit_refused(self: &Rc<Self>, id: i64, text: &str, reason: &str) {
         // Translators: a toast when the server refused an edit; Copy Text keeps what was typed. {reason} is why.
-        let said = fill(tr("The edit was not saved: {reason}"), &[("reason", &reason)]);
+        let said = fill(tr("The edit was not saved: {reason}."), &[("reason", &reason)]);
         if self.composer_is_free() && self.here.borrow().write.usable() {
             self.start_edit(id, text);
             self.toast(&said);

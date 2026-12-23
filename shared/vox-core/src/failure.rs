@@ -63,6 +63,7 @@ pub enum Action {
     Download,
     OpenFile,
     SaveFile,
+    Play,
     // The account.
     SetStatus,
     ClearStatus,
@@ -91,7 +92,7 @@ impl Action {
             OpenConversation | StartConversation | Favorite | Archive | Unarchive | Notifications | ChangeSetting | Leave | DeleteConversation | AddPeople
             | ChangeParticipant | ShowParticipants | ShowSharedItems | BreakoutRooms | JoinRoom | AskForHelp => Scope::Conversation,
             JoinCall | EndCallForEveryone => Scope::Call,
-            Download | OpenFile | SaveFile => Scope::File,
+            Download | OpenFile | SaveFile | Play => Scope::File,
             SetStatus | ClearStatus | Search | ChangePreference | SignIn => Scope::Account,
         }
     }
@@ -143,12 +144,30 @@ impl Action {
             Download => tr("Cannot download the file"),
             OpenFile => tr("Cannot open the file"),
             SaveFile => tr("Cannot save the file"),
+            Play => tr("Cannot play the file"),
             SetStatus => tr("Cannot set the status message"),
             ClearStatus => tr("Cannot clear the status message"),
             Search => tr("Cannot search"),
             ChangePreference => tr("Cannot change this setting"),
             SignIn => tr("Cannot sign in"),
         }
+    }
+
+    /// What failed, naming what it was done to ("Cannot open “a.pdf”", "Cannot add Anna"); [`Action::failed`] where
+    /// the action names nothing.
+    pub fn failed_on(self, name: &str) -> String {
+        use Action::*;
+        // Translators: what failed, at the start of a sentence that goes on to say why ("Cannot open “a.pdf”: the
+        // server cannot be reached."). {name} is a file's name, or a person's for adding them.
+        let text = match self {
+            Download => tr("Cannot download “{name}”"),
+            OpenFile => tr("Cannot open “{name}”"),
+            SaveFile => tr("Cannot save “{name}”"),
+            Play => tr("Cannot play “{name}”"),
+            AddPeople => tr("Cannot add {name}"),
+            _ => return self.failed().to_string(),
+        };
+        fill(text, &[("name", &name)])
     }
 }
 
@@ -193,6 +212,8 @@ pub enum Kind {
     Local(std::io::ErrorKind),
     /// Not a server address.
     Address,
+    /// No app on this computer opens the file (the app's own finding; never the server's answer).
+    NoApp,
 }
 
 impl Kind {
@@ -205,6 +226,8 @@ impl Kind {
             Error::Unauthorized { .. } | Error::SignedOut { .. } => Kind::SignedOut,
             Error::PasswordNeeded { .. } => Kind::Refused,
             Error::Protocol { .. } => Kind::Unreadable,
+            // A download the server stopped sending.
+            Error::Local { source, .. } if source.kind() == std::io::ErrorKind::TimedOut => Kind::Timeout,
             Error::Local { source, .. } => Kind::Local(source.kind()),
             Error::Address(_) => Kind::Address,
             Error::Status { status, message, .. } => match status {
@@ -272,6 +295,35 @@ pub fn why(action: Action, error: &talk_api::Error) -> String {
     reason(action, Kind::of(error), prose(error)).0
 }
 
+/// The sentence for `action` done to something named, a file or a person ("Cannot open “a.pdf”: the server cannot be
+/// reached. Try again when the connection is back."); the technical reason goes to the log.
+pub fn say_on(action: Action, name: &str, error: &talk_api::Error) -> String {
+    log(action, error);
+    if action == Action::AddPeople {
+        if let Some(why) = not_added(error) {
+            return fill(tr("{failed}: {why}."), &[("failed", &action.failed_on(name)), ("why", &why)]);
+        }
+    }
+    named(action, name, Kind::of(error), prose(error))
+}
+
+/// The sentence for `action` done to something named, for a failure the app found itself (no app opens the file, the
+/// disk refused it); the app logs its technical reason.
+pub fn said_on(action: Action, name: &str, kind: Kind) -> String {
+    named(action, name, kind, None)
+}
+
+/// Why `action` failed, in a sentence or two without what failed, for a place whose title already says that (the
+/// player's "Cannot Play"): "The server cannot be reached. Try again when the connection is back."
+pub fn plainly(action: Action, kind: Kind) -> String {
+    let (why, _) = reason(action, kind, None);
+    let first = format!("{}.", capitalized(&why));
+    match then_for(action, kind) {
+        Some(then) => format!("{first} {then}"),
+        None => first,
+    }
+}
+
 /// Why `error` happened, in a sentence or two of its own, for words that already say what failed before it ("“a.pdf”
 /// could not be downloaded. The server cannot be reached. Try again when the connection is back."); the technical
 /// reason goes to the log.
@@ -299,15 +351,24 @@ fn prose(error: &talk_api::Error) -> Option<&str> {
 }
 
 fn sentence(action: Action, kind: Kind, prose: Option<&str>) -> String {
+    worded(action, action.failed().to_string(), kind, prose)
+}
+
+fn named(action: Action, name: &str, kind: Kind, prose: Option<&str>) -> String {
+    worded(action, action.failed_on(name), kind, prose)
+}
+
+/// The sentence, with what failed in `failed`.
+fn worded(action: Action, failed: String, kind: Kind, prose: Option<&str>) -> String {
     if action == Action::Send && kind.is_connection() {
         // The outbox sends it by itself once the server answers.
         // Translators: a message could not leave yet; {why} says why ("the server cannot be reached").
         return fill(tr("The message was not sent yet: {why}. It will be sent when the connection is back."), &[("why", &general(kind))]);
     }
     let (why, alone) = reason(action, kind, prose);
-    let first = if alone { capitalized(&why) } else { fill(tr("{failed}: {why}."), &[("failed", &action.failed()), ("why", &why)]) };
+    let first = if alone { capitalized(&why) } else { fill(tr("{failed}: {why}."), &[("failed", &failed), ("why", &why)]) };
     let first = if alone && !first.ends_with('.') { format!("{first}.") } else { first };
-    match then(kind) {
+    match then_for(action, kind) {
         Some(then) => format!("{first} {then}"),
         None => first,
     }
@@ -315,6 +376,9 @@ fn sentence(action: Action, kind: Kind, prose: Option<&str>) -> String {
 
 /// Why, as a fragment, and whether it says enough alone (without what failed before it).
 fn reason(action: Action, kind: Kind, prose: Option<&str>) -> (String, bool) {
+    if let Some(own) = particular(action, kind) {
+        return (own.to_string(), false);
+    }
     if let Some(own) = specific(action, kind) {
         return (own.to_string(), true);
     }
@@ -322,6 +386,37 @@ fn reason(action: Action, kind: Kind, prose: Option<&str>) -> (String, bool) {
         return (prose.trim_end_matches('.').to_string(), false);
     }
     (general(kind).to_string(), false)
+}
+
+/// Reasons for what the person tried that follow what failed ("Cannot save “a.pdf”: that folder cannot be written
+/// to.").
+fn particular(action: Action, kind: Kind) -> Option<&'static str> {
+    use std::io::ErrorKind;
+    // Translators: why something failed, after what failed and a colon ("Cannot save “a.pdf”: that folder cannot be
+    // written to.").
+    Some(match (kind, action) {
+        (Kind::Local(ErrorKind::PermissionDenied | ErrorKind::ReadOnlyFilesystem), Action::SaveFile) => tr("that folder cannot be written to"),
+        (Kind::Forbidden, Action::AddPeople) => tr("only moderators can add people here"),
+        (Kind::NotFound, Action::AddPeople) => tr("they cannot be found on the server"),
+        _ => return None,
+    })
+}
+
+/// Why the server did not add someone, where Talk names it: a refusal comes with a key (`ban`, `reach-remote`).
+fn not_added(error: &talk_api::Error) -> Option<&'static str> {
+    let talk_api::Error::Status { message: Some(key), .. } = error else { return None };
+    // Translators: why the server did not add a person to a conversation, after "Cannot add Anna:".
+    Some(match key.as_str() {
+        "ban" => tr("they are banned from this conversation"),
+        "cloud-id" => tr("that is not a user of another server"),
+        "federation" => tr("this server does not invite users of other servers"),
+        "outgoing" => tr("this server does not send invitations to other servers"),
+        "trusted-servers" => tr("their server is not among this server's trusted servers"),
+        "reach-remote" => tr("their server did not take the invitation"),
+        "sip" => tr("this conversation cannot call phone numbers"),
+        "room-type" => tr("this kind of conversation takes no one else"),
+        _ => return None,
+    })
 }
 
 /// Reasons that say it all, for what the person tried.
@@ -375,12 +470,42 @@ fn general(kind: Kind) -> &'static str {
         Kind::Local(std::io::ErrorKind::StorageFull) => tr("the disk is full"),
         Kind::Local(_) => tr("it could not be read or written on this computer"),
         Kind::Address => tr("that is not a server address"),
+        Kind::NoApp => tr("no app on this computer opens it"),
         Kind::TooOld | Kind::Refused => tr("the server did not accept it"),
         // Said alone (`specific`), but a fragment all the same where asked for one.
         Kind::SignedOut => tr("the account needs to sign in again"),
         Kind::Lobby => crate::allowed::lobby(),
         Kind::TooLarge => tr("the file is too large for the server"),
         Kind::NoSpace => tr("your storage on the server is full"),
+    }
+}
+
+/// Why the system does not trust a server's certificate, as a fragment after "This system does not trust the
+/// certificate of cloud.example.org:".
+pub fn distrust(problem: talk_api::tls::Distrust, host: &str) -> String {
+    use talk_api::tls::Distrust;
+    // Translators: why the system does not trust a server's certificate, after "This system does not trust the
+    // certificate of cloud.example.org:".
+    let text = match problem {
+        Distrust::UnknownIssuer => tr("it is not issued by an authority this system trusts"),
+        Distrust::Expired => tr("it has expired"),
+        Distrust::NotValidYet => tr("it is not valid yet"),
+        // Translators: {host} is the server's name (cloud.example.org).
+        Distrust::NotForHost => tr("it is not made for {host}"),
+        Distrust::Revoked => tr("it was revoked"),
+        Distrust::BadSignature => tr("its signature is wrong"),
+        Distrust::AuthorityAsServer => tr("it is an authority's certificate, used as the server's own"),
+        Distrust::Unchecked => tr("the system cannot check it"),
+    };
+    fill(text, &[("host", &host)])
+}
+
+/// What to do after `action` failed, where something helps.
+fn then_for(action: Action, kind: Kind) -> Option<&'static str> {
+    match (action, kind) {
+        // Translators: what to do after a file could not be saved where the person chose.
+        (Action::SaveFile, Kind::Local(std::io::ErrorKind::PermissionDenied | std::io::ErrorKind::ReadOnlyFilesystem | std::io::ErrorKind::StorageFull)) => Some(tr("Choose another folder.")),
+        _ => then(kind),
     }
 }
 
@@ -532,9 +657,16 @@ mod tests {
             talk_api::Error::SignedOut { what: "the chat" },
             talk_api::Error::Local { what: "reading", source: std::io::Error::other("os error 5") },
         ];
-        let actions = [Action::React, Action::Send, Action::LoadMessages, Action::JoinCall, Action::Download, Action::SetStatus, Action::AddPeople];
+        let actions = [Action::React, Action::Send, Action::LoadMessages, Action::JoinCall, Action::Download, Action::SetStatus, Action::AddPeople, Action::OpenFile, Action::SaveFile, Action::Play];
         for error in &errors {
             for action in actions {
+                for text in [say(action, error), say_on(action, "file.pdf", error), plainly(action, Kind::of(error))] {
+                    for leak in ["4", "5", "http", "error", "Error", "ocs", "the chat", "line 1", "answered", "a test", "`"] {
+                        assert!(!text.contains(leak), "{action:?} with {error}: {text:?} has {leak:?}");
+                    }
+                    assert!(text.ends_with('.'), "{text:?} is a sentence");
+                    assert!(text.chars().next().is_some_and(char::is_uppercase), "{text:?} begins with a capital");
+                }
                 let text = say(action, error);
                 for leak in ["4", "5", "http", "error", "Error", "ocs", "the chat", "line 1", "answered", "a test", "`"] {
                     assert!(!text.contains(leak), "{action:?} with {error}: {text:?} has {leak:?}");
@@ -543,6 +675,46 @@ mod tests {
                 assert!(text.chars().next().is_some_and(char::is_uppercase), "{text:?} begins with a capital");
             }
         }
+    }
+
+    #[test]
+    fn files_and_people_are_named() {
+        let offline = talk_api::Error::Status { what: "a test", status: 503, message: None };
+        assert_eq!(say_on(Action::OpenFile, "a.pdf", &offline), "Cannot open “a.pdf”: the server is in maintenance. Try again later.");
+        assert_eq!(said_on(Action::OpenFile, "a.pdf", Kind::Unreachable), "Cannot open “a.pdf”: the server cannot be reached. Try again when the connection is back.");
+        assert_eq!(say_on(Action::OpenFile, "a.pdf", &status(404)), "The file is no longer on the server.");
+        assert_eq!(said_on(Action::OpenFile, "a.xyz", Kind::NoApp), "Cannot open “a.xyz”: no app on this computer opens it.");
+        let denied = talk_api::Error::Local { what: "writing the file", source: std::io::Error::from(std::io::ErrorKind::PermissionDenied) };
+        assert_eq!(say_on(Action::SaveFile, "a.pdf", &denied), "Cannot save “a.pdf”: that folder cannot be written to. Choose another folder.");
+        let full = talk_api::Error::Local { what: "writing the file", source: std::io::Error::from(std::io::ErrorKind::StorageFull) };
+        assert_eq!(say_on(Action::SaveFile, "a.pdf", &full), "Cannot save “a.pdf”: the disk is full. Choose another folder.");
+        assert_eq!(say_on(Action::Download, "a.pdf", &status(507)), "Your storage on the server is full.");
+        assert_eq!(say_on(Action::Send, "a.pdf", &status(500)), "The message was not sent: the server had a problem. Try again later.", "an action that names nothing");
+    }
+
+    #[test]
+    fn someone_not_added_says_why_in_words() {
+        let refused = |key: &str| talk_api::Error::Status { what: "a test", status: 400, message: Some(key.into()) };
+        assert_eq!(say_on(Action::AddPeople, "Anna", &refused("ban")), "Cannot add Anna: they are banned from this conversation.");
+        assert_eq!(say_on(Action::AddPeople, "Anna", &refused("reach-remote")), "Cannot add Anna: their server did not take the invitation.");
+        assert_eq!(say_on(Action::AddPeople, "Anna", &refused("something-new")), "Cannot add Anna: the server did not accept it.");
+        assert_eq!(say_on(Action::AddPeople, "Anna", &status(403)), "Cannot add Anna: only moderators can add people here.");
+        assert_eq!(say_on(Action::AddPeople, "Anna", &status(404)), "Cannot add Anna: they cannot be found on the server.");
+        assert_eq!(say_on(Action::AddPeople, "Anna", &status(412)), "You are waiting in the lobby until a moderator opens the conversation.");
+    }
+
+    #[test]
+    fn plainly_for_a_title_that_says_what_failed() {
+        assert_eq!(plainly(Action::Play, Kind::Unreachable), "The server cannot be reached. Try again when the connection is back.");
+        assert_eq!(plainly(Action::Play, Kind::NotFound), "The file is no longer on the server.");
+        assert_eq!(plainly(Action::Play, Kind::Local(std::io::ErrorKind::StorageFull)), "The disk is full.");
+    }
+
+    #[test]
+    fn a_certificates_problem_in_words() {
+        use talk_api::tls::Distrust;
+        assert_eq!(distrust(Distrust::NotForHost, "cloud.example.org"), "it is not made for cloud.example.org");
+        assert_eq!(distrust(Distrust::UnknownIssuer, "x"), "it is not issued by an authority this system trusts");
     }
 
     #[test]

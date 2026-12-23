@@ -113,7 +113,7 @@ async fn a_request_is_refused_until_the_certificate_is_trusted() {
     assert_eq!(certificate.host, "localhost");
     assert_eq!(certificate.sha256, server.sha256);
     assert!(certificate.is_self_signed() && certificate.is_for_host());
-    assert_eq!(certificate.problem.as_deref(), Some("it is not issued by an authority this system trusts"));
+    assert_eq!(certificate.problem, Some(talk_api::tls::Distrust::UnknownIssuer));
     assert!(certificate.trusted_before.is_none());
     assert!(client.status().await.unwrap_err().to_string().contains(&certificate.fingerprint()), "the message has the fingerprint");
 

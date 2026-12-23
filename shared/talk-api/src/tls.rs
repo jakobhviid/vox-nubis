@@ -41,12 +41,45 @@ pub struct PresentedCertificate {
     pub names: Vec<String>,
     /// The SHA-256 of its DER, 64 lower-case hex digits.
     pub sha256: String,
-    /// Why the system does not trust it; `None` when it does.
-    pub problem: Option<String>,
+    /// Why the system does not trust it; `None` when it does. The apps put it in words (`vox_core::failure`).
+    pub problem: Option<Distrust>,
     /// The fingerprint trusted for this host before, when that is another: the server's certificate changed.
     pub trusted_before: Option<String>,
     /// The certificate itself, DER-encoded: for a platform's own viewer (the Mac's `SFCertificatePanel`).
     pub der: Vec<u8>,
+}
+
+/// Why the system does not trust a certificate.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Distrust {
+    /// Not issued by an authority the system trusts (self-signed, or a private authority).
+    UnknownIssuer,
+    Expired,
+    NotValidYet,
+    /// Not made for the host connected to.
+    NotForHost,
+    Revoked,
+    BadSignature,
+    /// An authority's certificate, used as the server's own.
+    AuthorityAsServer,
+    /// Anything else: the system cannot check it.
+    Unchecked,
+}
+
+impl Distrust {
+    /// In English, for the log (the apps show their own words).
+    pub fn english(self, host: &str) -> String {
+        match self {
+            Distrust::UnknownIssuer => "it is not issued by an authority this system trusts".into(),
+            Distrust::Expired => "it has expired".into(),
+            Distrust::NotValidYet => "it is not valid yet".into(),
+            Distrust::NotForHost => format!("it is not made for {host}"),
+            Distrust::Revoked => "it was revoked".into(),
+            Distrust::BadSignature => "its signature is wrong".into(),
+            Distrust::AuthorityAsServer => "it is an authority's certificate, used as the server's own".into(),
+            Distrust::Unchecked => "the system cannot check it".into(),
+        }
+    }
 }
 
 impl PresentedCertificate {
@@ -249,7 +282,7 @@ pub async fn presented_certificate(url: &url::Url, trust: &Trust) -> crate::Resu
 
 #[cfg(feature = "tls")]
 mod verify {
-    use super::{normalise_host, PresentedCertificate, TrustedCertificate};
+    use super::{normalise_host, Distrust, PresentedCertificate, TrustedCertificate};
     use rustls::client::danger::{HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier};
     use rustls::crypto::CryptoProvider;
     use rustls::pki_types::{CertificateDer, ServerName, UnixTime};
@@ -344,7 +377,7 @@ mod verify {
             };
             let host = host_of(server_name);
             let mut presented = describe(&host, end_entity);
-            presented.problem = verdict.as_ref().err().map(|error| problem(error, &host));
+            presented.problem = verdict.as_ref().err().map(problem);
             let trusted = self.trusted.read().ok().and_then(|list| list.iter().find(|known| known.host == host).map(|known| known.sha256.clone()));
             presented.trusted_before = trusted.filter(|fingerprint| *fingerprint != presented.sha256);
             (verdict, presented)
@@ -428,23 +461,21 @@ mod verify {
         }
     }
 
-    /// Why the system refused a certificate, as a person reads it.
-    fn problem(error: &rustls::Error, host: &str) -> String {
+    /// Why the system refused a certificate.
+    fn problem(error: &rustls::Error) -> Distrust {
         match error {
             rustls::Error::InvalidCertificate(certificate) => match certificate {
-                CertificateError::UnknownIssuer => "it is not issued by an authority this system trusts".into(),
-                CertificateError::Expired | CertificateError::ExpiredContext { .. } => "it has expired".into(),
-                CertificateError::NotValidYet | CertificateError::NotValidYetContext { .. } => "it is not valid yet".into(),
-                CertificateError::NotValidForName | CertificateError::NotValidForNameContext { .. } => format!("it is not made for {host}"),
-                CertificateError::Revoked => "it was revoked".into(),
-                CertificateError::BadSignature => "its signature is wrong".into(),
+                CertificateError::UnknownIssuer => Distrust::UnknownIssuer,
+                CertificateError::Expired | CertificateError::ExpiredContext { .. } => Distrust::Expired,
+                CertificateError::NotValidYet | CertificateError::NotValidYetContext { .. } => Distrust::NotValidYet,
+                CertificateError::NotValidForName | CertificateError::NotValidForNameContext { .. } => Distrust::NotForHost,
+                CertificateError::Revoked => Distrust::Revoked,
+                CertificateError::BadSignature => Distrust::BadSignature,
                 // webpki's own reasons come wrapped; the common one for a certificate made by hand is named.
-                CertificateError::Other(other) if format!("{other:?}").contains("CaUsedAsEndEntity") => {
-                    "it is an authority's certificate, used as the server's own".into()
-                }
-                _ => "the system cannot check it".into(),
+                CertificateError::Other(other) if format!("{other:?}").contains("CaUsedAsEndEntity") => Distrust::AuthorityAsServer,
+                _ => Distrust::Unchecked,
             },
-            _ => "the system cannot check it".into(),
+            _ => Distrust::Unchecked,
         }
     }
 
@@ -538,7 +569,7 @@ mod tests {
         assert!(verify(&verifier, &leaf, "cloud.example.test").is_ok());
         // The system's own checks still hold: another name is refused, with the reason.
         let refused = verify(&verifier, &leaf, "other.example.test").unwrap_err();
-        assert_eq!(refused.problem.as_deref(), Some("it is not made for other.example.test"));
+        assert_eq!(refused.problem, Some(super::Distrust::NotForHost));
     }
 
     #[test]
@@ -553,7 +584,7 @@ mod tests {
         assert!(refused.subject.contains("rcgen"), "{}", refused.subject);
         assert!(refused.is_self_signed() && refused.is_for_host());
         assert!(refused.not_before < refused.not_after);
-        assert_eq!(refused.problem.as_deref(), Some("it is not issued by an authority this system trusts"));
+        assert_eq!(refused.problem, Some(super::Distrust::UnknownIssuer));
         assert_eq!(refused.trusted_before, None);
     }
 

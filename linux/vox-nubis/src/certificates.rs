@@ -61,10 +61,10 @@ fn dialog(certificate: &PresentedCertificate, used_for: Option<&str>) -> adw::Al
         // Translators: the dialog when a server's TLS certificate differs from the one trusted before. {host} is the
         // server's name (cloud.example.org).
         Some(_) => (tr("Certificate Changed"), fill(tr("The certificate of {host} is not the one you trusted for it before."), &[("host", host)])),
-        None => match &certificate.problem {
+        None => match certificate.problem {
             // Translators: the dialog when the system does not trust a server's TLS certificate. {host} is the
-            // server's name, {problem} the reason in technical words.
-            Some(problem) => (tr("Untrusted Certificate"), fill(tr("This system does not trust the certificate of {host}: {problem}."), &[("host", host), ("problem", problem)])),
+            // server's name, {problem} why ("it has expired").
+            Some(problem) => (tr("Untrusted Certificate"), fill(tr("This system does not trust the certificate of {host}: {problem}."), &[("host", host), ("problem", &vox_core::failure::distrust(problem, host))])),
             None => (tr("Untrusted Certificate"), fill(tr("The certificate of {host} is not trusted."), &[("host", host)])),
         },
     };

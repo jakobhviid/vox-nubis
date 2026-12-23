@@ -448,7 +448,7 @@ mod tests {
             not_after: 0,
             names: vec![host.into()],
             sha256: sha256.into(),
-            problem: Some("self-signed".into()),
+            problem: Some(talk_api::tls::Distrust::UnknownIssuer),
             trusted_before: None,
             der: Vec::new(),
         }

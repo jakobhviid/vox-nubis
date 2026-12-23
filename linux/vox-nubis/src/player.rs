@@ -418,8 +418,8 @@ fn start(view: &Rc<ConversationView>, file: &FileRef, shown: &Rc<Shown>) {
             let reader = match answer {
                 Ok(reader) => reader,
                 Err(error) => {
-                    eprintln!("player: {error}");
-                    return show_reason(&shown, &CannotPlay::Unreadable(error.to_string()));
+                    vox_core::failure::log(vox_core::failure::Action::Play, &error);
+                    return show_reason(&shown, &CannotPlay::Unreadable(Some(vox_core::failure::Kind::of(&error))));
                 }
             };
             let total = reader.total.or(size);
@@ -439,7 +439,10 @@ fn start(view: &Rc<ConversationView>, file: &FileRef, shown: &Rc<Shown>) {
                         shown,
                         move |fetched| match fetched {
                             Ok(path) => open(&shown, Source::File(path)),
-                            Err(error) => show_reason(&shown, &CannotPlay::Unreadable(error)),
+                            Err(error) => {
+                                vox_core::failure::log(vox_core::failure::Action::Play, &error);
+                                show_reason(&shown, &CannotPlay::Unreadable(Some(vox_core::failure::Kind::of(&error))))
+                            }
                         }
                     ));
                 }
@@ -463,7 +466,10 @@ fn open(shown: &Rc<Shown>, source: Source) {
         let _ = ready.try_send(());
     }) {
         Ok(player) => player,
-        Err(error) => return show_reason(shown, &CannotPlay::Other(error.to_string())),
+        Err(error) => {
+            eprintln!("vox-nubis: player: {}", vox_core::failure::redact(&error.to_string()));
+            return show_reason(shown, &CannotPlay::Other);
+        }
     };
     player.set_volume(shown.volume.value());
     player.set_muted(shown.mute.is_active());
@@ -565,12 +571,18 @@ fn follow(shown: &Rc<Shown>, status: Status) -> glib::ControlFlow {
     glib::ControlFlow::Continue
 }
 
-/// The core's words for why a file does not play, from GStreamer's.
+/// The core's words for why a file does not play, from GStreamer's, which go to the log.
 fn cannot_play(failure: &Failure) -> CannotPlay {
     match failure {
         Failure::Missing(missing) => CannotPlay::MissingCodecs(missing.iter().map(|missing| missing.description.clone()).collect()),
-        Failure::Read(reason) => CannotPlay::Unreadable(reason.clone()),
-        Failure::Other(reason) => CannotPlay::Other(reason.clone()),
+        Failure::Read(reason) => {
+            eprintln!("vox-nubis: player: reading the file: {}", vox_core::failure::redact(reason));
+            CannotPlay::Unreadable(None)
+        }
+        Failure::Other(reason) => {
+            eprintln!("vox-nubis: player: {}", vox_core::failure::redact(reason));
+            CannotPlay::Other
+        }
     }
 }
 
@@ -688,6 +700,7 @@ mod tests {
     fn gstreamer_s_failures_become_the_core_s_words() {
         let missing = Failure::Missing(vec![Missing { description: "H.264 (High Profile) decoder".into(), installer_detail: None }]);
         assert_eq!(cannot_play(&missing), CannotPlay::MissingCodecs(vec!["H.264 (High Profile) decoder".into()]));
-        assert_eq!(cannot_play(&Failure::Read("404".into())), CannotPlay::Unreadable("404".into()));
+        assert_eq!(cannot_play(&Failure::Read("404".into())), CannotPlay::Unreadable(None));
+        assert_eq!(cannot_play(&Failure::Other("Internal data stream error.".into())), CannotPlay::Other);
     }
 }

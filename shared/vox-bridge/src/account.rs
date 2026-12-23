@@ -95,7 +95,8 @@ pub struct Certificate {
     pub names: Vec<String>,
     /// Its SHA-256, as people compare it (`AB:CD:...`): what [`Account::trust`] takes.
     pub fingerprint: String,
-    /// Why the system does not trust it, in English, for the log; the app words the case from the fields.
+    /// Why the system does not trust it, in the person's words (`vox_core::failure::distrust`), as a fragment after
+    /// "This system does not trust the certificate of {host}:".
     pub problem: Option<String>,
     /// The fingerprint trusted for this host before, when that is another: the server's certificate changed.
     pub trusted_before: Option<String>,
@@ -127,7 +128,7 @@ impl Certificate {
             not_after: certificate.not_after,
             names: certificate.names.clone(),
             fingerprint: certificate.fingerprint(),
-            problem: certificate.problem.clone(),
+            problem: certificate.problem.map(|problem| vox_core::failure::distrust(problem, &certificate.host)),
             trusted_before: certificate.trusted_before.as_deref().map(talk_api::tls::grouped_fingerprint),
             self_signed: certificate.is_self_signed(),
             for_host: certificate.is_for_host(),

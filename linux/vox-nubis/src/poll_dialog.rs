@@ -139,7 +139,7 @@ fn draw(state: &State, poll: &Poll) {
             move |_| {
                 let choice: Vec<u32> = checks.iter().filter(|(_, check)| check.is_active()).map(|(index, _)| *index).collect();
                 if let Err(error) = vox_core::polls::check_choice(&poll, &choice) {
-                    state.5.append(&gtk::Label::builder().label(format!("{error:?}")).css_classes(["error"]).build());
+                    state.5.append(&gtk::Label::builder().label(error.words()).css_classes(["error"]).build());
                     return;
                 }
                 let (client, token, poll_id) = (state.0.clone(), state.1.clone(), state.2);

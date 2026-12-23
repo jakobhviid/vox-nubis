@@ -150,12 +150,13 @@ pub enum CannotPlay {
     MissingCodecs(Vec<String>),
     /// A container the platform's player does not open at all (WebM or Matroska on the Mac).
     UnsupportedContainer,
-    /// The file could not be read from the server; the reason in English.
-    Unreadable(String),
+    /// The file could not be read from the server, for this kind of failure where it is known; the technical
+    /// reason goes to the log.
+    Unreadable(Option<crate::failure::Kind>),
     /// The server sends the file only whole, and it is larger than [`FETCH_LIMIT`].
     TooLargeWhole,
-    /// Anything else the media framework says, in its words.
-    Other(String),
+    /// Anything else the media framework says (its words go to the log).
+    Other,
 }
 
 impl CannotPlay {
@@ -180,13 +181,13 @@ impl CannotPlay {
             // Translators: the player's message for a video format the system's player does not open (WebM on the
             // Mac).
             CannotPlay::UnsupportedContainer => tr("This kind of video does not play here. Open it in another app.").to_string(),
-            // Translators: the player's message when the file cannot be fetched; {error} is the reason, in English.
-            CannotPlay::Unreadable(error) => fill(tr("The file could not be read from the server: {error}"), &[("error", error)]),
+            CannotPlay::Unreadable(Some(kind)) => crate::failure::plainly(crate::failure::Action::Play, *kind),
+            // Translators: the player's message when the file stopped coming from the server while it played.
+            CannotPlay::Unreadable(None) => tr("The file could not be read from the server. Try again later.").to_string(),
             // Translators: the player's message when the server sends a large file only whole.
             CannotPlay::TooLargeWhole => tr("This server sends the file only whole, and it is too large to fetch before playing. Save it, or open it in another app.").to_string(),
-            // Translators: the player's message for any other reason it cannot play a file; {error} is the media
-            // framework's reason.
-            CannotPlay::Other(error) => fill(tr("This file cannot be played here ({error}). Open it in another app instead."), &[("error", error)]),
+            // Translators: the player's message for any other reason it cannot play a file.
+            CannotPlay::Other => tr("This file cannot be played here. Open it in another app.").to_string(),
         }
     }
 }
@@ -252,6 +253,19 @@ mod tests {
         assert_eq!(reason.title(), "A Codec Is Missing");
         assert!(reason.text().contains("H.264 (High Profile) decoder") && reason.text().contains("another app"), "{}", reason.text());
         assert_eq!(CannotPlay::TooLargeWhole.title(), "Cannot Play");
+    }
+
+    #[test]
+    fn what_the_player_says_holds_no_technical_words() {
+        use crate::failure::Kind;
+        assert_eq!(CannotPlay::Unreadable(Some(Kind::Unreachable)).text(), "The server cannot be reached. Try again when the connection is back.");
+        assert_eq!(CannotPlay::Unreadable(Some(Kind::NotFound)).text(), "The file is no longer on the server.");
+        assert_eq!(CannotPlay::Unreadable(None).text(), "The file could not be read from the server. Try again later.");
+        assert_eq!(CannotPlay::Other.text(), "This file cannot be played here. Open it in another app.");
+        for reason in [CannotPlay::UnsupportedContainer, CannotPlay::TooLargeWhole, CannotPlay::Unreadable(Some(Kind::Forbidden)), CannotPlay::Unreadable(Some(Kind::ServerError))] {
+            let text = reason.text();
+            assert!(text.ends_with('.') && !text.contains("error") && !text.contains("http"), "{text}");
+        }
     }
 
     #[test]
