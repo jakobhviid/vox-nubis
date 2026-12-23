@@ -216,9 +216,11 @@ first stable release.
   seconds sees its old session as a tile until then. Without the HPB, how long Talk keeps such a session is unchecked,
   and so is how Talk's own clients show it. With Run in Background off, closing the main window during a call leaves
   the open conversation's own session in it until the app quits (with the call window). After a leave that fails
-  (offline, server error), the server goes on counting this client's session until it times out, so the call bar can
-  offer Join into a call holding only oneself. Not handled or checked: the count could leave out one's own session, or
-  the leave be sent again when the connection returns.
+  (offline, server error), the server counts this client's session until the leave gets through or the session times
+  out; the call bar leaves it out meanwhile (call_bar.rs). Checked in the VM by dropping the leave's request: the
+  count left it out, and the leave went through within 5 s of letting it pass. Hiding the bar where that session is
+  all the call holds is unit-tested only. The call bar missing after hanging up while another stays was not seen
+  again without the HPB; not tried over it.
 - **The Flatpak sends no H.264:** its runtime decodes it (FFmpeg's `avdec_h264`, through codecs-extra) but has no
   encoder the probe takes (no OpenH264), so a call there offers H.264 for receiving only.
 

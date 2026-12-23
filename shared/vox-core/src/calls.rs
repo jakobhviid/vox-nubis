@@ -109,6 +109,9 @@ struct Leave {
     over_hpb: bool,
     /// The person was told the leave did not go through.
     told: bool,
+    /// The conversation's session the call was in ([`CallControls::left_behind`]): until the leave is confirmed, Talk
+    /// still lists it in the call.
+    session: Option<String>,
 }
 
 /// Why telling the server of a leave failed.
@@ -264,8 +267,22 @@ impl CallControls {
                 leave.unconfirmed = false;
                 leave.attempts += 1;
             }
-            None => self.leaves.push(Leave { token: token.to_string(), generation, unconfirmed: false, attempts: 1, over_hpb, told: false }),
+            None => self.leaves.push(Leave { token: token.to_string(), generation, unconfirmed: false, attempts: 1, over_hpb, told: false, session: None }),
         }
+    }
+
+    /// The conversation's session the call of `generation` was in, while its leave is not confirmed
+    /// ([`CallControls::leaving`] first).
+    pub fn left_behind(&mut self, generation: Generation, session: String) {
+        if let Some(leave) = self.leaves.iter_mut().find(|leave| leave.generation == generation) {
+            leave.session = Some(session).filter(|session| !session.is_empty());
+        }
+    }
+
+    /// The sessions this client left in `token`'s call whose leave the server has not confirmed: Talk still counts
+    /// them among the call's participants, so the call bar leaves them out ([`people_in_call_but`]).
+    pub fn sessions_left_behind(&self, token: &str) -> Vec<String> {
+        self.leaves.iter().filter(|leave| leave.token == token).filter_map(|leave| leave.session.clone()).collect()
     }
 
     /// The server confirmed the leave (or no longer knows the session, which is as good).
@@ -423,6 +440,15 @@ pub fn announce(conversation: &Conversation) -> Announcement {
 /// counts once.
 pub fn people_in_call<'a>(actors: impl IntoIterator<Item = (&'a str, &'a str)>) -> usize {
     actors.into_iter().collect::<std::collections::HashSet<_>>().len()
+}
+
+/// How many people are in a call, from its participants, but for the sessions this client left behind
+/// ([`CallControls::sessions_left_behind`]); and whether any was left out. A leave the server did not confirm
+/// (offline, a server error) leaves this client's session in Talk's list until it times out or a later leave goes
+/// through, so the count would include oneself, in a call that may hold nobody else.
+pub fn people_in_call_but(peers: &[talk_api::signaling::CallPeer], left_behind: &[String]) -> (usize, bool) {
+    let (left, others): (Vec<_>, Vec<_>) = peers.iter().partition(|peer| left_behind.contains(&peer.session_id));
+    (people_in_call(others.iter().map(|peer| (peer.actor_type.as_str(), peer.actor_id.as_str()))), !left.is_empty())
 }
 
 /// What the call bar says of a call the person is not in: "Call in progress", with how many are in it once known.
@@ -656,6 +682,28 @@ mod tests {
         controls.leaving(generation, "a", false);
         controls.left(generation);
         assert!(controls.pending_leaves().is_empty());
+    }
+
+    #[test]
+    fn the_session_of_an_unconfirmed_leave_is_left_out_of_the_count() {
+        let mut controls = CallControls::default();
+        let generation = begin(&mut controls, "a");
+        assert!(controls.joined(generation));
+        assert_eq!(controls.hang_up(generation), Some(Phase::InCall));
+        controls.leaving(generation, "a", false);
+        controls.left_behind(generation, "own".into());
+        controls.leave_failed(generation, LeaveFailure::Unreachable);
+        assert_eq!(controls.sessions_left_behind("a"), vec!["own".to_string()]);
+        assert!(controls.sessions_left_behind("b").is_empty());
+        let peer = |session: &str, user: &str| -> talk_api::signaling::CallPeer {
+            serde_json::from_value(serde_json::json!({ "actorType": "users", "actorId": user, "sessionId": session })).unwrap()
+        };
+        let left = controls.sessions_left_behind("a");
+        assert_eq!(people_in_call_but(&[peer("own", "alice")], &left), (0, true), "only oneself, left behind");
+        assert_eq!(people_in_call_but(&[peer("own", "alice"), peer("phone", "alice"), peer("b", "bob")], &left), (2, true), "oneself on another device counts");
+        assert_eq!(people_in_call_but(&[peer("b", "bob")], &left), (1, false));
+        controls.left(generation);
+        assert!(controls.sessions_left_behind("a").is_empty(), "confirmed: nothing left behind");
     }
 
     #[test]

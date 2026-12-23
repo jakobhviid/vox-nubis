@@ -270,6 +270,8 @@ pub struct Call {
     /// True once the call's task has ended: after a leave, once the call, the HPB's session and the conversation's
     /// session were left ([`Call::ended`]).
     ended: tokio::sync::watch::Receiver<bool>,
+    /// The conversation's session the call is in ([`Call::nextcloud_session`]), new when the HPB gave a new session.
+    nextcloud_session: Arc<std::sync::Mutex<String>>,
 }
 
 /// The most the camera and the screen are sent at, kbit/s: the screen more, for its text.
@@ -394,6 +396,7 @@ impl Call {
         let speaking = Arc::new(AtomicBool::new(false));
         let tells_speaking = Arc::new(std::sync::Mutex::new(HashSet::new()));
         let hand = Arc::new(std::sync::Mutex::new(None));
+        let shared_session = Arc::new(std::sync::Mutex::new(joined.session_id.clone()));
         let over_hpb = hpb_session.is_some();
         let _ = events_tx.send(CallEvent::Joined { session_id: own_session.clone(), mode });
         let _ = events_tx.send(CallEvent::Recording { status: joined.conversation.call_recording });
@@ -434,6 +437,7 @@ impl Call {
             settings,
             hpb_session,
             nextcloud_session: joined.session_id.clone(),
+            shared_session: shared_session.clone(),
             call_flags,
             silent: options.silent,
             recording_consent: options.recording_consent,
@@ -467,6 +471,7 @@ impl Call {
                 hand,
                 over_hpb,
                 ended,
+                nextcloud_session: shared_session,
                 #[cfg(feature = "video")]
                 camera: Mutex::new(crate::video::sender::VideoSource::new(CAMERA_KBPS, options.video_encoders.clone())),
                 #[cfg(feature = "video")]
@@ -678,6 +683,12 @@ impl Call {
         self.over_hpb
     }
 
+    /// The conversation's session (Talk's) the call is in: the one Talk lists among the call's participants
+    /// (`talk_api::signaling::CallPeer::session_id`) until it hears this client left.
+    pub fn nextcloud_session(&self) -> String {
+        self.nextcloud_session.lock().map(|session| session.clone()).unwrap_or_default()
+    }
+
     /// A reaction in the call (one of `config => call => supported-reactions`).
     pub fn send_reaction(&self, emoji: &str) {
         let emoji = emoji.to_string();
@@ -752,6 +763,8 @@ struct Driver {
     /// The HPB session, to resume it; none with the internal signaling.
     hpb_session: Option<HpbSession>,
     nextcloud_session: String,
+    /// The same, for [`Call::nextcloud_session`].
+    shared_session: Arc<std::sync::Mutex<String>>,
     call_flags: u8,
     silent: bool,
     recording_consent: bool,
@@ -1051,6 +1064,9 @@ impl Driver {
             tells.clear();
         }
         self.nextcloud_session = fresh.nextcloud_session;
+        if let Ok(mut shared) = self.shared_session.lock() {
+            shared.clone_from(&self.nextcloud_session);
+        }
         let session_id = fresh.session.session_id.clone();
         self.hpb_session = Some(fresh.session);
         let _ = self.events.send(CallEvent::Reconnected { resumed: false });

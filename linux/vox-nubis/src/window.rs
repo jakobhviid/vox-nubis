@@ -823,6 +823,8 @@ impl Window {
         }
         let token = window.token().to_string();
         self.driver.leaving(generation, &token, client.clone(), call.over_hpb());
+        let session = call.nextcloud_session();
+        self.driver.calls(|controls| controls.left_behind(generation, session));
         self.leaving_calls.borrow_mut().push(call.clone());
         let left = call.clone();
         tasks::run(async move {
@@ -917,6 +919,8 @@ impl Window {
     /// until the server confirms, so an unconfirmed leave can be told again at the next refresh.
     fn leave_on_server(self: &Rc<Self>, generation: Generation, token: String, call: Arc<vox_call::call::Call>, client: Client) {
         self.driver.leaving(generation, &token, client.clone(), call.over_hpb());
+        let session = call.nextcloud_session();
+        self.driver.calls(|controls| controls.left_behind(generation, session));
         // The call leaves on its own as well (closing its connections and its session); this confirms it with a
         // deadline even when the call's task is busy.
         call.leave(false);
@@ -977,6 +981,11 @@ impl Window {
     /// What a conversation's call buttons show.
     pub fn call_buttons(&self, token: &str, has_call: bool, can_start: bool) -> Buttons {
         self.driver.calls(|controls| controls.buttons(token, has_call, can_start))
+    }
+
+    /// The sessions this client left in the conversation's call whose leave the server has not confirmed.
+    pub fn sessions_left_behind(&self, token: &str) -> Vec<String> {
+        self.driver.calls(|controls| controls.sessions_left_behind(token))
     }
 
     /// Whether this client is in the conversation's call, or joining it.

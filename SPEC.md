@@ -264,7 +264,9 @@ DESIGN.md, "The GNOME interface", has the look; this is the behaviour.
   Call" (the video button joins with the camera on), and shows the call bar at the top of the conversation: "Call in
   progress · 3 people" (people, not devices: one on two devices counts once; the count from the call's participants,
   asked when the bar shows and again with the list's refreshes, at most every 10 seconds) with Join, and Join with
-  Video in its menu. The bar shows exactly while the header offers Join: it goes while joining and in the call.
+  Video in its menu. The bar shows exactly while the header offers Join: it goes while joining and in the call. The
+  count leaves out this client's own session from a leave the server has not confirmed (the leave is sent again at
+  each refresh and when the network returns), and the bar hides where that session is all the call holds.
   Without the permission to start a call, the buttons are greyed out until a call is on.
 - **The call buttons follow this client's own call at once,** not only the list: while it joins the conversation's
   call or is in it, the audio button brings the call's window forward ("Show Call") and Leave Call takes the video

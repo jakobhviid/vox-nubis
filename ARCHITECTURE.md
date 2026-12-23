@@ -1012,7 +1012,9 @@ Two crates, as Verso splits its own: `vox-linux` holds what Linux needs without 
   after the person hung up or started again is stale: a join that comes through then is left at once. Hanging up is
   local first (the media stops and the window closes at once), then the server is told with a deadline over the
   call's own Nextcloud session, kept until the server confirms; an unconfirmed leave is told again at each refresh of
-  the list while that conversation still has a call, and forgotten once it has none. The person hears of it once, in
+  the list while that conversation still has a call, and forgotten once it has none. Meanwhile the leave keeps the
+  session's id (`Call::nextcloud_session`, the HPB's newest), and the call bar's count leaves that session out
+  (`CallControls::sessions_left_behind`, `vox_core::calls::people_in_call_but`). The person hears of it once, in
   plain words by what failed (unreachable, no answer, refused; `vox_core::calls::LeaveFailure`), the request's error
   going to the log, and not at all when the call was over the HPB and the server could not be reached or did not
   answer: the HPB takes the session out of the call itself once its connection ends, by the call's goodbye or 30

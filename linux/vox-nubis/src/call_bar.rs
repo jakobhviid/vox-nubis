@@ -4,7 +4,10 @@
 //! shown exactly while they offer Join, hidden while joining or in the call.
 //!
 //! The count comes from the call's participants (`GET call/{token}`), fetched when the bar shows and again with the
-//! list's refreshes while it shows, at most every [`COUNT_EVERY`].
+//! list's refreshes while it shows, at most every [`COUNT_EVERY`]. It leaves out this client's own session from a
+//! leave the server did not confirm (`vox_core::calls::people_in_call_but`), and where that session is all the call
+//! holds, the bar hides: Join would be into a call of nobody else. The leave itself is told again at each refresh,
+//! and at once when the network comes back (the list is fetched then), so the server's count follows soon after.
 
 use crate::tasks;
 use crate::window::Window;
@@ -33,6 +36,8 @@ pub struct CallBar {
     /// Counts asked for so far: only the latest answer is shown, so a count asked for before this client left the
     /// call, answered after the count asked for since, does not put it back among the people.
     asked: Cell<u64>,
+    /// The last count found nobody but a session this client left behind: the bar stays hidden.
+    only_left_behind: Cell<bool>,
 }
 
 impl CallBar {
@@ -57,6 +62,7 @@ impl CallBar {
             counted: Cell::new(None),
             people: Cell::new(None),
             asked: Cell::new(0),
+            only_left_behind: Cell::new(false),
         });
         let actions = gio::SimpleActionGroup::new();
         for (name, video) in [("join", false), ("join-video", true)] {
@@ -84,11 +90,12 @@ impl CallBar {
     /// Follows the header's call buttons: shown while they offer Join.
     pub fn update(self: &Rc<Self>, buttons: Buttons) {
         let shown = buttons == Buttons::Join;
-        self.revealer.set_reveal_child(shown);
+        self.revealer.set_reveal_child(shown && !self.only_left_behind.get());
         if !shown {
             self.asked.set(self.asked.get() + 1);
             self.counted.set(None);
             self.people.set(None);
+            self.only_left_behind.set(false);
             self.show_count();
             return;
         }
@@ -108,8 +115,11 @@ impl CallBar {
                     return;
                 }
                 if let Ok(peers) = result {
-                    let people = vox_core::calls::people_in_call(peers.iter().map(|peer| (peer.actor_type.as_str(), peer.actor_id.as_str())));
+                    let left_behind = this.window.upgrade().map(|window| window.sessions_left_behind(&this.token)).unwrap_or_default();
+                    let (people, left_out) = vox_core::calls::people_in_call_but(&peers, &left_behind);
                     this.people.set(Some(people));
+                    this.only_left_behind.set(left_out && people == 0);
+                    this.revealer.set_reveal_child(!this.only_left_behind.get());
                     this.show_count();
                 }
             }
