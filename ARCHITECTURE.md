@@ -1735,15 +1735,44 @@ Opus, MP3 and Vorbis. Where they come from:
 `dragged` folder (the other app needs a file), so at each start the folder is trimmed to 1 GiB, the oldest first, and
 anything older than three days goes (`playing::trim_fetched`); an app that has one open keeps reading it.
 
-**On the Mac** (not built yet; `docs/mac-design.md`, "Videos"): `AVPlayer` with an `AVURLAsset` on a custom scheme
-whose `AVAssetResourceLoaderDelegate` answers each data request (offset and length) from the bridge's ranged read
-(`read_file_from`), so the credentials and the certificate trust stay in the core as on Linux, and AVFoundation seeks
-by range requests. **AVFoundation opens no WebM or Matroska** (`playing::Container::plays_on_apple`), and those are
-said plainly with Open With… (`CannotPlay::UnsupportedContainer`). VLCKit (LGPL-2.1 and its GPL modules) or libmpv
-(GPL by default, LGPL only built without its GPL parts, with FFmpeg's LGPL build) would play them, at the cost of a
-second media stack of tens of megabytes, its own codecs' patents and the LGPL's relinking terms in a signed app;
-Nextcloud does not transcode. Recommended: AVFoundation alone, with Open With… for WebM and MKV (IINA and VLC play
-them), until people ask for more (ROADMAP.md).
+**On the Mac** (`docs/mac-design.md`, "Videos"): AVKit's `AVPlayerView` plays an `AVURLAsset` on a custom scheme
+(`vox-file://<file id>`) whose `AVAssetResourceLoaderDelegate` (`FileLoader`) answers each data request (offset and
+length) from the bridge's ranged reads, so the credentials and the certificate trust stay in the core as on Linux,
+and AVFoundation seeks by asking for the bytes where it lands. The bridge's `playing` is the core's rules for the Mac:
+`Conversation::open_playing` asks for the file's start and answers `Playing` (streamed from a `FileSource`, with the
+length and type of the first answer; fetched whole into the cache's `playing` folder by `playing::way`; or not here,
+with `CannotPlay`'s words), and `FileView` carries what a file is to the player and whether the Mac opens its kind.
+- **AVFoundation's reads, as they are:** each request asks for the rest of the file and is cancelled once its buffer
+  is full; at the start it opens several ahead of where it plays, one after another, and one at each place a drag of
+  the timeline passes; it keeps some 40 seconds buffered ahead; and it reads a file's sound in pages of 64 to 384 KiB,
+  between pictures it read 40 seconds before, as it plays them. Answered as asked, to the end, a 1.45 GB MP4 read
+  245 MB in 125 requests for 40 seconds played.
+- **So the loader answers at most 2 MiB a request** (`FileLoader.window`, in pieces of 512 KiB, off the main
+  thread) and finishes it; AVFoundation asks again from there when it wants more. A cancelled request stops after
+  its piece in flight, so its reader stays open for the next; closing the player stops every read at once (the
+  bridge's `Cancel` and `FileSource::close`).
+- **And the bridge reads each byte about once** (`vox_bridge::playing`): a read is answered from the last 32 MiB read
+  (`RECENT_BYTES`, kept as they come, so a read stopped halfway is not lost), then from an open reader at its byte or
+  at most 1 MiB before it (read on, `SKIP_BYTES`; four kept, `OPEN_READERS`), else a new range request to the end; a
+  small read (under 256 KiB, `SMALL_READ`) with no reader at its byte is asked for alone
+  (`talk_api::Client::read_file_part`), so the sound's pages never drag a reader through the pictures again. The same
+  file then starts in under half a second after 4 MB, seeks from its first minute to its 18th within two seconds
+  reading from where it lands, and reads about what plays plus AVFoundation's look-ahead (and some megabytes at
+  each place a drag passes).
+- **Not chosen: `AVPlayerItem.preferredForwardBufferDuration`** to shorten the look-ahead: with a resource loader it
+  changed nothing (40 seconds ahead with 6 set). **Nor a larger cache alone:** the look-ahead is in time, so the
+  bytes between the sound's pages and the newest pictures grow with the bitrate; the pages asked for alone cost
+  their own bytes at any bitrate.
+- **AVFoundation opens no WebM or Matroska** (nor Ogg; `playing::Container::plays_on_apple`), and those are said
+  plainly, on the card before the click and in the player, with Open With… (`CannotPlay::UnsupportedContainer`);
+  QuickTime Player, which claims WebM and opens it no more than AVFoundation, is left out of Open With for them.
+  VLCKit (LGPL-2.1 and its GPL modules) or libmpv (GPL by default, LGPL only built without its GPL parts, with
+  FFmpeg's LGPL build) would play them, at the cost of a second media stack of tens of megabytes, its own codecs'
+  patents and the LGPL's relinking terms in a signed app; Nextcloud does not transcode. Built and recommended:
+  AVFoundation alone, with Open With… for WebM and MKV (IINA and VLC play them), until people ask for more; the
+  maintainer has not decided, and which kinds play is one function (`vox_bridge::playing::plays_here`).
+- **Files fetched for other apps** (Quick Look, Open With, Save, a drag out: the cache's `files` folder) are trimmed
+  to the core's limits as the app starts (`trim_fetched_files`), as Linux trims its `dragged` folder.
 
 ### Packaging
 

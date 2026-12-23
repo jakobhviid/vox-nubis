@@ -729,10 +729,26 @@ server before the next:
     built in the release workflow and attached to the draft before `publish`, Sparkle's feed, an `on_macos` part in
     both casks that `ci/release.sh publish` moves, and a macOS section in the release's notes
     (`ci/release-notes.sh --platform mac`).
-16. **Videos and sound files** in a player of the app's own (docs/mac-design.md, "Videos"; ARCHITECTURE.md, "Playing
-    videos"): `AVPlayer` with an `AVURLAsset` on a custom scheme whose resource loader answers from the bridge's
-    ranged read (`read_file_from`), the core's `playing` rules for the rest. WebM and MKV need the maintainer's
-    decision (AVFoundation opens neither; recommended: Open With…).
+16. **Built: videos and sound files** in a player of the app's own (docs/mac-design.md, "Videos"; ARCHITECTURE.md,
+    "Playing videos"): an `AVPlayerView` window opened by a click or Space on the card or Play in the message menu,
+    with Save to Downloads, Save As… and Open With… in its toolbar; an `AVURLAsset` on `vox-file://` whose resource
+    loader answers from the bridge's `FileSource` (ranged reads, a recent-bytes cache, a few readers kept open); the
+    core's `playing` rules for the rest. WebM, Matroska and Ogg are said on the card ("Opens in another app") and in
+    the window with Open With… (option 1; one switch, `playing::plays_here`).
+    - **Checked on the test VM** (2026-12-24, Big Buck Bunny, CC-BY): an H.264 MP4 and an HEVC MOV playing; a
+      1.45 GB MP4 with its index at the end ready in 0.4 s after 3.8 MB, a drag to 18 minutes playing within 2 s
+      (one range from byte 1,289,420,800, nothing between read), 241 MB read in 58 ranges by its close; an MP3
+      playing; WebM and MKV saying why with Open With…; Save to Downloads from the window; closing mid-play leaves
+      no read running.
+    - **Decision open for the maintainer:** WebM, MKV and Ogg (option 1 built; recommended: keep it, no second media
+      stack).
+    - **Not checked:** a video's preview tile from the server (the lab makes none), a server without ranges (the
+      lab answers 206; the fetch-first path is in a unit test only), picture in picture, full screen, media keys,
+      AirPlay, VoiceOver in the window, Open With… on WebM with an app that plays it (the VM has none, so it lists
+      "No Apps"), and the microphone prompt the VM shows on the first play (its one audio device records and plays;
+      not seen on a real Mac).
+    - **Not built:** a first-frame picture where the server has no preview; Open With… and a drag out of a large
+      video still fetch it whole (trimmed at the next start to the core's limits).
 
 Still open from the design: everything it marks unverified, to be checked on the macOS test VM (it was off while the
 design was written): CallKit's absence for native Mac apps in practice, a panel over full-screen apps, the screen
@@ -748,7 +764,7 @@ Gaps `docs/parity.md` found, each proposed for a step, **for the maintainer to d
 - **The Mac** (designed or open, owned by no step):
   - Step 7: the first archive's nudge (Unarchive on New Messages), with Undo; the sidebar's message hits paging past
     25 and opening at the message.
-  - Step 8: HEIC with no server preview decoded with ImageIO; a voice message player (a file card today); drops on a
+  - Step 8: HEIC with no server preview decoded with ImageIO; a voice message player in the bubble (a file card today, played in step 16's sound window); drops on a
     sidebar row (files, a link, a message forwarded), with Forward.
   - Step 9: pictures sent smaller and HEIC sent as JPEG (the bridge's platform `prepare_file` with ImageIO), with Send
     Pictures Smaller; the status message's emoji, the server's suggestions and when it clears, in Accounts.
@@ -1305,8 +1321,8 @@ Still open:
     zero copy (dmabuf) for VA-API decoders; Open With… and a drag out of a large video still fetch it whole (trimmed
     at the next start to 1 GiB and three days); the window does not take a portrait video's shape; an MP3 with no
     Xing header shows an estimated length that settles as it plays.
-    **The Mac** plays with AVFoundation (docs/mac-design.md, "Videos"; M3), which opens no WebM or MKV: a decision
-    for the maintainer when the Mac's player is built (recommended: say so with Open With…, no second media stack).
+    **The Mac** plays with AVFoundation, streamed in ranges (M3 step 16). It opens no WebM, MKV or Ogg; the card
+    and the window say so with Open With… (option 1 built; the maintainer's decision, recommended: keep it).
   - **`vox-linux`'s tests aborted as the process exited** ("double free or corruption", SIGABRT, about once in seven
     runs after all 73 passed). **Fixed on Linux, not yet released:** a pipeline stopped on a thread of its own (a
     closed player's, a sound's, a failed camera's, an encoder's) could still be stopping, or dropping its last

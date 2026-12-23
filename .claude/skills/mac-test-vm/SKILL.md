@@ -143,6 +143,12 @@ Seen on macOS 27.2.1:
 - **The lab's sign-in page throttles:** after several Login Flow runs in a session, Nextcloud's page says "Too many
   failed login attempts ... Try again in 30 seconds" before anything was typed. Wait the 30 seconds, then type.
 - **⌘Space opens Spotlight's first-run panel** on this VM, once; Escape does not close it, its Continue button does.
+- **A video or sound file's first play asks for the microphone:** the VM's one audio device ("Apple Virtual Sound
+  Device") records and plays, so starting playback raises the microphone prompt. Don't Allow; playback goes on.
+- **`AVPlayerView`'s timeline takes no click:** a seek needs a drag from the knob (`dd:`, a few `dm:`, `du:` in one
+  `cliclick`) while the controls show; move the pointer over the video first to bring them up.
+- **QuickTime Player claims WebM** in Launch Services but cannot open it; the app leaves it out of Open With… for
+  WebM, MKV and Ogg, so the VM lists "No Apps" there.
 - **Screenshots:** `vm.sh` writes its pictures to `~/.cache/vox-vmshot/`; delete them once read. Where a round changes
   how the app looks, keep a few that show the result in `/tmp/vox-mac-shots/` (named in order, `01-...png`) and list
   them in the report, so they can be looked at before the work is merged. Not every screenshot, and not for rounds

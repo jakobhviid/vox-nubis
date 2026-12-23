@@ -506,6 +506,9 @@ final class TimelineTable: NSObject, NSTableViewDataSource, NSTableViewDelegate,
         for (index, file) in files.enumerated() {
             // The first file's items carry the Message menu's keys, which act on it.
             let first = index == 0
+            if file.play != nil {
+                fileGroup.append(Self.item(several ? "Play “\(file.name)”" : "Play") { [weak self] in self?.play(file) })
+            }
             fileGroup.append(Self.item(several ? "Save “\(file.name)” to Downloads" : "Save to Downloads") { [weak self] in self?.saveToDownloads(file) })
             fileGroup.append(Self.item(several ? "Save “\(file.name)” As…" : "Save As…", key: first ? "s" : "", [.command, .shift]) { [weak self] in self?.saveAs(file) })
             fileGroup.append(Self.item(several ? "Quick Look “\(file.name)”" : "Quick Look", key: first ? "y" : "") { [weak self] in self?.quickLook(file, among: files) })
@@ -561,12 +564,16 @@ final class TimelineTable: NSObject, NSTableViewDataSource, NSTableViewDelegate,
         return item
     }
 
-    /// The apps that open a file's type, its default first.
+    /// The apps that open a file's type, its default first. For a video or sound file the app's player does not open
+    /// (WebM, Matroska, Ogg), QuickTime Player is left out: it claims WebM and plays it no more than AVFoundation does.
     static func apps(for file: FileView) -> [(name: String, url: URL, icon: NSImage)] {
         let type = UTType(mimeType: file.mimetype) ?? UTType(filenameExtension: (file.name as NSString).pathExtension) ?? .data
         let workspace = NSWorkspace.shared
         var urls = workspace.urlsForApplications(toOpen: type)
-        if let preferred = workspace.urlForApplication(toOpen: type) {
+        if file.play != nil && !file.playsHere {
+            urls.removeAll { Bundle(url: $0)?.bundleIdentifier == "com.apple.QuickTimePlayerX" }
+        }
+        if let preferred = workspace.urlForApplication(toOpen: type), urls.contains(preferred) {
             urls.removeAll { $0 == preferred }
             urls.insert(preferred, at: 0)
         }
@@ -647,8 +654,8 @@ final class TimelineTable: NSObject, NSTableViewDataSource, NSTableViewDelegate,
         return NSRect(x: x, y: rect.minY, width: width, height: min(rect.height, 24))
     }
 
-    func saveAs(_ file: FileView) {
-        guard let window = table.window else { return }
+    func saveAs(_ file: FileView, on sheetWindow: NSWindow? = nil) {
+        guard let window = sheetWindow ?? table.window else { return }
         let panel = NSSavePanel()
         panel.nameFieldStringValue = file.name
         panel.canCreateDirectories = true
@@ -746,7 +753,11 @@ final class TimelineTable: NSObject, NSTableViewDataSource, NSTableViewDelegate,
 
     // MARK: Files
 
-    private var cacheFolder: String {
+    private var cacheFolder: String { Self.filesFolder }
+
+    /// The cache's files fetched for Quick Look, Open With, Save and a drag out, one folder per file: trimmed to the
+    /// core's limits as the app starts (`trimFetchedFiles`).
+    static var filesFolder: String {
         let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
         return caches.appending(path: "files").path(percentEncoded: false)
     }
@@ -780,12 +791,24 @@ final class TimelineTable: NSObject, NSTableViewDataSource, NSTableViewDelegate,
         }
     }
 
-    /// Quick Look on the selected message's first file (Space).
+    /// Space on the selected message: its first file played where it is a video or sound file, else in Quick Look.
     func quickLookSelected() {
         let index = table.selectedRow
         guard index >= 0, index < model.rows.count else { return }
         let files = model.rows[index].content.files
-        if let first = files.first { quickLook(first, among: files) }
+        guard let first = files.first else { return }
+        if first.play != nil { play(first) } else { quickLook(first, among: files) }
+    }
+
+    /// A video or sound file in the app's player (docs/mac-design.md, "Videos"), streamed through the core.
+    func play(_ file: FileView) {
+        guard let conversation = model.conversation else { return }
+        PlayerWindowController.show(file, conversation: conversation, table: self)
+    }
+
+    /// A click on a file or picture: a video or sound file plays, anything else opens in Quick Look.
+    func open(_ file: FileView, among files: [FileView]) {
+        if file.play != nil { play(file) } else { quickLook(file, among: files) }
     }
 
     func openFile(_ file: FileView) {

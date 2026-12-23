@@ -386,7 +386,7 @@ struct PictureTile: View {
         .frame(width: size.width, height: size.height)
         .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
         .contentShape(Rectangle())
-        .onTapGesture { context.table.quickLook(file, among: files) }
+        .onTapGesture { context.table.open(file, among: files) }
         .onDrag { context.table.dragProvider(file) }
         .help(file.name)
         .accessibilityLabel(file.video ? "Video \(file.name)" : "Picture \(file.name)")
@@ -410,7 +410,10 @@ struct PictureTile: View {
     }
 }
 
-/// A file: the file type's own icon, the name and size; a double click opens it, a click Quick Look.
+/// A file: the file type's own icon, the name and size; a double click opens it, a click Quick Look. A video or sound
+/// file plays in the app's player on a click instead, with a play mark on its icon; one whose kind the Mac's player
+/// does not open (WebM, Matroska, Ogg) says so under its name, so Open With is the person's first thought
+/// (docs/mac-design.md, "Videos").
 struct FileCard: View {
     let file: FileView
     let files: [FileView]
@@ -419,11 +422,20 @@ struct FileCard: View {
     var body: some View {
         HStack(spacing: 8) {
             Image(nsImage: Self.icon(file)).resizable().frame(width: 32, height: 32)
+                .overlay(alignment: .bottomTrailing) {
+                    if file.play != nil && file.playsHere {
+                        Image(systemName: "play.circle.fill").font(.system(size: 14)).symbolRenderingMode(.palette)
+                            .foregroundStyle(.white, Color.accentColor).offset(x: 3, y: 3)
+                    }
+                }
             VStack(alignment: .leading, spacing: 1) {
                 Text(file.name).lineLimit(2)
                 if let size = file.size {
                     Text(ByteCountFormatter.string(fromByteCount: Int64(size), countStyle: .file))
                         .font(.caption).foregroundStyle(.secondary)
+                }
+                if file.play != nil && !file.playsHere {
+                    Text(Self.playsElsewhere).font(.caption).foregroundStyle(.secondary)
                 }
             }
             Spacer(minLength: 0)
@@ -433,9 +445,20 @@ struct FileCard: View {
         .background(RoundedRectangle(cornerRadius: 8).fill(Color.primary.opacity(0.06)))
         .contentShape(Rectangle())
         .onTapGesture(count: 2) { context.table.openFile(file) }
-        .onTapGesture { context.table.quickLook(file, among: files) }
+        .onTapGesture { context.table.open(file, among: files) }
         .onDrag { context.table.dragProvider(file) }
-        .accessibilityLabel("File \(file.name)")
+        .accessibilityLabel(Self.label(file))
+    }
+
+    /// The core's words under a video that plays in another app.
+    static let playsElsewhere = playsElsewhereWords()
+
+    static func label(_ file: FileView) -> String {
+        switch file.play {
+        case .video?: file.playsHere ? "Video \(file.name)" : "Video \(file.name), \(playsElsewhere)"
+        case .sound?: file.playsHere ? "Sound file \(file.name)" : "Sound file \(file.name), \(playsElsewhere)"
+        case nil: "File \(file.name)"
+        }
     }
 
     static func icon(_ file: FileView) -> NSImage {

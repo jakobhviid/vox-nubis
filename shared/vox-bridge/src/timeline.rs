@@ -58,6 +58,11 @@ pub struct FileView {
     pub video: bool,
     pub width: Option<u32>,
     pub height: Option<u32>,
+    /// What it is to the app's player: a video or a sound file plays there (`crate::playing`); none for the rest.
+    pub play: Option<crate::playing::PlayKind>,
+    /// Whether the Mac's player opens its kind: not WebM, Matroska or Ogg, whose card says so up front
+    /// (`crate::playing::plays_elsewhere_words`) and offers Open With.
+    pub plays_here: bool,
 }
 
 impl FileView {
@@ -73,6 +78,8 @@ impl FileView {
             video: file.is_video(),
             width: file.width,
             height: file.height,
+            play: vox_core::playing::playable(file).map(Into::into),
+            plays_here: crate::playing::plays_here(vox_core::playing::Container::of(file)),
         }
     }
 }
@@ -1132,7 +1139,7 @@ impl Conversation {
 }
 
 /// A name safe as one path component: no separators, not `.` or `..`.
-fn sanitized(name: &str) -> String {
+pub(crate) fn sanitized(name: &str) -> String {
     let cleaned: String = name.chars().map(|character| if matches!(character, '/' | '\\' | '\0') { '_' } else { character }).collect();
     match cleaned.trim() {
         "" | "." | ".." => "file".to_string(),

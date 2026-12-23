@@ -25,16 +25,16 @@ part of the release's checks (ROADMAP.md, M3, "A feature parity list").
 
 | State | Linux | Mac |
 |---|---|---|
-| Built | 196 | 91 |
-| Partly | 2 | 17 |
-| Not built | 25 | 130 |
+| Built | 196 | 94 |
+| Partly | 2 | 15 |
+| Not built | 25 | 129 |
 | N/A | 35 | 18 |
 | In work | 2 | 2 |
 | Unclear | 0 | 2 |
 | Of the built, unchecked | 2 | 11 |
 
-Of the 260 rows, 71 are the same on both apps; of the rest, 115 are **not yet** (a step brings it), 42 **on
-purpose**, 26 **gaps**, 3 **in work**, 1 **not yet** (the Mac's player, step 16) and 2 **unclear**. The 26 gap rows make the 19 items below.
+Of the 260 rows, 73 are the same on both apps; of the rest, 114 are **not yet** (a step brings it), 43 **on
+purpose**, 26 **gaps**, 3 **in work** and 2 **unclear**. The 26 gap rows make the 19 items below.
 
 ### The gaps, with a recommendation
 
@@ -72,8 +72,8 @@ Mac only (open items or designed parts that no step owns):
 12. **Pictures sent smaller, and HEIC sent as JPEG:** the Mac sends the original (the bridge's platform has no
     `prepare_file`). Recommend: step 9, with its Send Pictures Smaller setting.
 13. **HEIC with no server preview** is not decoded (designed: ImageIO). Recommend: step 8, or a follow-up of step 5.
-14. **A voice message player:** a voice message is a file card (Quick Look plays it once downloaded). Recommend: step
-    8.
+14. **A voice message player:** a voice message is a file card whose click plays it in the player's sound window
+    (step 16; not checked with a voice message), not in the bubble. Recommend: step 8.
 15. **Drops on a sidebar row** (files, a link, a message to forward), open from step 4. Recommend: step 8, with
     Forward.
 16. **The first archive's nudge** (Unarchive on New Messages), open from step 4. Recommend: step 7, with Undo.
@@ -191,10 +191,10 @@ The rows behind each are marked **gap** in the tables below.
 | Pictures sent smaller | Built | Not built [2] | gap |
 | HEIC sent as JPEG | Built | Not built [2] | gap |
 | Save a file | Built (Save As…) | Built (to Downloads) | on purpose |
-| Save As… on the Mac | N/A | Not built | not yet (step 7) |
-| Open With (choose the app) | Built | Partly [3] | not yet (step 7) |
+| Save As… on the Mac | N/A | Built | on purpose |
+| Open With (choose the app) | Built | Built [3] | |
 | Share a file (system's share menu) | N/A | Built | on purpose |
-| Videos play | Built [4] | Partly [4] | not yet (step 16) |
+| Videos play | Built [4] | Built [4] | |
 | Voice messages play | Built | Partly [5] | gap |
 | Recording a voice message | Not built | Not built | gap |
 
@@ -202,12 +202,13 @@ The rows behind each are marked **gap** in the tables below.
    promise (M3 step 5's open list).
 2. The Mac's bridge queues the picked file as it is (the core's default `prepare_file`); the setting is in step 9's
    design, but nothing on the Mac makes the smaller copy (ImageIO, `pictures::PictureDecoder`).
-3. The Mac's Open opens the file in its default app; the submenu of apps comes with step 7's message menu.
-4. Linux plays a video or sound file in the app, streamed with range requests (`vox_core::playing`; checked in the
-   GNOME VM, the Flatpak not yet). The Mac's Quick Look plays MP4 and MOV once the whole file is downloaded, never WebM or MKV; streaming,
-   the cache's limits and what plays go in the core for both, and the Mac's AVKit player and its WebM and MKV
-   question are decided with that work (ROADMAP.md, "Found in use").
-5. The Mac shows a voice message as a file card; Quick Look plays it after downloading it. No step names a player.
+3. The Mac's message menu and the player's toolbar have Open With… with the apps that open the file; QuickTime Player
+   is left out for WebM, MKV and Ogg, which it claims but cannot open.
+4. Both play a video or sound file in the app, streamed with range requests (`vox_core::playing`). Linux was checked
+   in the GNOME VM (the Flatpak not yet); the Mac (AVKit, M3 step 16) on the macOS test VM. The Mac opens no WebM,
+   MKV or Ogg: the card and the window say so with Open With… (ROADMAP.md, M3 step 16, for what is not checked).
+5. The Mac shows a voice message as a file card; a click plays it, streamed, in the player's sound window (step 16).
+   No step names a player in the bubble.
 
 ## Conversations
 

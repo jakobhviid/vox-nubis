@@ -10,7 +10,7 @@
 //! core reads it, and the server's status, an async call over the core's TLS from inside the sandbox. Sign-in and the
 //! account while it runs are [`account`] (step 3); the conversation list, its search and its actions are
 //! [`conversations`] (step 4); the open conversation's timeline is [`timeline`] (step 5); its composer is [`composer`] (step 6); Go To, the
-//! palette, is [`palette`] (step 5b).
+//! palette, is [`palette`] (step 5b); videos and sound files played, streamed in ranges, are [`playing`] (step 16).
 
 // A refused certificate travels in `BridgeError` by value, as uniffi hands Swift its errors: the size of an error
 // on its way to Swift does not matter.
@@ -28,6 +28,7 @@ pub mod composer;
 pub mod conversations;
 pub mod failure;
 pub mod palette;
+pub mod playing;
 pub mod timeline;
 
 uniffi::setup_scaffolding!();

@@ -26,7 +26,8 @@ bindgen = ["uniffi/cli"]
 talk-api = { path = "../talk-api" }
 vox-core = { path = "../vox-core" }
 uniffi = "0.32"
-tokio = { version = "1", features = ["rt-multi-thread", "time"] }
+# `sync` and `macros`: a streamed file's reads stop as its player closes (`playing`); `fs`: files fetched to play.
+tokio = { version = "1", features = ["rt-multi-thread", "time", "sync", "macros", "fs"] }
 # The core's credential store is an async trait; the bridge implements it over the Keychain.
 async-trait = "0.1"
 thiserror = "2"

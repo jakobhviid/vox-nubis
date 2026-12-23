@@ -5,7 +5,8 @@
 //!
 //! The bytes come through the core's client ([`talk_api::Client::read_file_from`]): a range request from any offset,
 //! the credentials in a header and the certificate trusted as for every other request, never the app password in an
-//! address. Linux feeds them to GStreamer; the Mac's resource loader would hand them to AVFoundation.
+//! address. Linux feeds them to GStreamer; the Mac's resource loader hands them to AVFoundation (`vox-bridge`'s
+//! `playing`).
 
 use crate::i18n::{fill, tr};
 use talk_api::rich::FileRef;
@@ -139,6 +140,23 @@ impl Container {
     /// WAV, AIFF, FLAC, ALAC). WebM, Matroska and Ogg it does not.
     pub fn plays_on_apple(self) -> bool {
         matches!(self, Container::Mp4 | Container::QuickTime | Container::Sound)
+    }
+}
+
+/// What a file's card says under its name where the platform's player does not open its kind (WebM and Matroska on
+/// the Mac, [`Container::plays_on_apple`]), so the person reaches for Open With… before the click.
+pub fn plays_elsewhere() -> String {
+    // Translators: under a video's name on its card, where this computer's player does not open that kind of video
+    // (WebM on the Mac).
+    tr("Opens in another app").to_string()
+}
+
+/// The type a player is told a file has: the server's (`Content-Type` of its first answer), unless it says nothing
+/// more than bytes, then the type Talk gave the file.
+pub fn content_type(server: Option<&str>, file: &FileRef) -> String {
+    match server.map(str::trim) {
+        Some(server) if !server.is_empty() && server != "application/octet-stream" => server.to_string(),
+        _ => file.mimetype.clone(),
     }
 }
 
@@ -285,6 +303,16 @@ mod tests {
         assert!(folder.join("3").exists() && folder.join("2").exists() && !folder.join("1").exists());
         assert_eq!(trim_fetched(&folder, 700, 0), 600, "anything older than the days goes");
         let _ = std::fs::remove_dir_all(&folder);
+    }
+
+    #[test]
+    fn the_players_type_is_the_servers_unless_it_says_only_bytes() {
+        let clip = file("clip.mov", "video/quicktime");
+        assert_eq!(content_type(Some("video/mp4"), &clip), "video/mp4");
+        assert_eq!(content_type(Some("application/octet-stream"), &clip), "video/quicktime");
+        assert_eq!(content_type(Some(" "), &clip), "video/quicktime");
+        assert_eq!(content_type(None, &clip), "video/quicktime");
+        assert_eq!(plays_elsewhere(), "Opens in another app");
     }
 
     #[test]

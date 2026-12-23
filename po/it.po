@@ -3688,7 +3688,7 @@ msgid "Comma"
 msgstr ""
 
 #. what VoiceOver says for a thread's summary in the timeline: its title, and how many replies it has.
-#: shared/vox-bridge/src/timeline.rs:484
+#: shared/vox-bridge/src/timeline.rs:491
 msgid "Thread {title}, {count} reply"
 msgid_plural "Thread {title}, {count} replies"
 msgstr[0] ""
@@ -4783,38 +4783,43 @@ msgstr ""
 msgid "Phone number"
 msgstr ""
 
+#. under a video's name on its card, where this computer's player does not open that kind of video (WebM on the Mac).
+#: shared/vox-core/src/playing.rs:151
+msgid "Opens in another app"
+msgstr ""
+
 #. the player's title when a codec is missing.
-#: shared/vox-core/src/playing.rs:167
+#: shared/vox-core/src/playing.rs:185
 msgid "A Codec Is Missing"
 msgstr ""
 
 #. the player's title when it cannot play a file.
-#: shared/vox-core/src/playing.rs:169
+#: shared/vox-core/src/playing.rs:187
 msgid "Cannot Play"
 msgstr ""
 
 #. {codecs} names what is missing, as the system's media framework describes it ("H.264 (High Profile) decoder").
-#: shared/vox-core/src/playing.rs:179
+#: shared/vox-core/src/playing.rs:197
 msgid "This file needs {codecs}, which is not installed on this system. Install it, or open the file in another app."
 msgstr ""
 
 #. the player's message for a video format the system's player does not open (WebM on the Mac).
-#: shared/vox-core/src/playing.rs:183
+#: shared/vox-core/src/playing.rs:201
 msgid "This kind of video does not play here. Open it in another app."
 msgstr ""
 
 #. the player's message when the file stopped coming from the server while it played.
-#: shared/vox-core/src/playing.rs:186
+#: shared/vox-core/src/playing.rs:204
 msgid "The file could not be read from the server. Try again later."
 msgstr ""
 
 #. the player's message when the server sends a large file only whole.
-#: shared/vox-core/src/playing.rs:188
+#: shared/vox-core/src/playing.rs:206
 msgid "This server sends the file only whole, and it is too large to fetch before playing. Save it, or open it in another app."
 msgstr ""
 
 #. the player's message for any other reason it cannot play a file.
-#: shared/vox-core/src/playing.rs:190
+#: shared/vox-core/src/playing.rs:208
 msgid "This file cannot be played here. Open it in another app."
 msgstr ""
 

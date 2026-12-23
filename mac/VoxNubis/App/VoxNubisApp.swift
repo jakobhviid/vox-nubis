@@ -75,6 +75,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         AppModel.shared.updatesOn = Updates.enabled
         AppModel.shared.account.start()
         TextSize.followCommandEquals()
+        // Files fetched to open elsewhere (Open With of a large video fetches it whole) kept to the core's limits.
+        let files = TimelineTable.filesFolder
+        Task.detached(priority: .background) {
+            let freed = trimFetchedFiles(folder: files)
+            if freed > 0 { Log.app.info("cache: \(freed, privacy: .public) bytes of fetched files trimmed") }
+        }
     }
 
     func application(_ application: NSApplication, open urls: [URL]) {

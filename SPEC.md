@@ -207,7 +207,9 @@ DESIGN.md, "The GNOME interface", has the look; this is the behaviour.
   sends no ranges, a file up to 50 MB is fetched into the cache first (and deleted as the player closes), and a
   larger one is not played. A codec the system lacks is named, with Install… where the system offers it and Open
   With… and Save As always; a file is never sent to the browser to play. Files fetched for Open With… or a drag out
-  are kept in the cache up to 1 GB and three days, trimmed at the next start.
+  are kept in the cache up to 1 GB and three days, trimmed at the next start. On the Mac (docs/mac-design.md,
+  "Videos") the player is AVKit's, which opens no WebM, Matroska or Ogg: their cards say "Opens in another app", and
+  the player says why with Open With… and Save As….
 - **Voice messages** (an MP3 or WAV recording posted as a voice message) play in the timeline: Play and Pause, a
   progress bar that seeks where it is clicked, and the length, then where it is. The recording is fetched into the
   cache when its row is first built, for its length, and played from there through GStreamer, on the speakers the

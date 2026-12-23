@@ -113,7 +113,9 @@ reboot go to the test VM (`lab/mac-vm/vm.sh install-mac` copies `/Applications/V
 ## Look
 
 - **Our log:** `/usr/bin/log show --last 10m --info --predicate 'subsystem == "dev.hviid.VoxNubis"'`, by category:
-  `app` (the app), `loginItem` (the helper) and `vox_bridge` (the bridge's own lines, through `oslog`).
+  `app` (the app), `player` (the video and sound window and its resource loader), `loginItem` (the helper) and the
+  bridge's own lines through `oslog`, whose category is the module's path (`vox_bridge::playing` for a player's
+  range requests; `category BEGINSWITH "vox_bridge"` for all).
 - **The sandbox:** `codesign -d --entitlements - --xml "<app>" | plutil -p -` lists what the build carries; the app's
   container is `~/Library/Containers/dev.hviid.VoxNubis.Dev`.
 - **The bridge's symbols** are in `Contents/MacOS/Vox Nubis Dev.debug.dylib` in a Debug build (Traps).

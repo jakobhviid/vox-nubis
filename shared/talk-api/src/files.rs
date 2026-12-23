@@ -465,25 +465,46 @@ impl Client {
     /// the range answers the whole file, from byte 0 ([`FileReader::ranged`] says which). An offset at or past the
     /// end reads nothing. The bytes come a chunk at a time ([`FileReader::chunk`]), each within [`STALL_TIMEOUT`].
     pub async fn read_file_from(&self, user_id: &str, path: &str, offset: u64) -> Result<FileReader> {
+        self.read_range(user_id, path, offset, None).await
+    }
+
+    /// Reads `length` bytes of a file from byte `offset` (`Range: bytes=offset-last`): a piece a player asks for alone,
+    /// without the rest of the file coming after it. Otherwise as [`Client::read_file_from`]: a server that ignores the
+    /// range answers the whole file from byte 0.
+    pub async fn read_file_part(&self, user_id: &str, path: &str, offset: u64, length: u64) -> Result<FileReader> {
+        self.read_range(user_id, path, offset, Some(offset + length.max(1) - 1)).await
+    }
+
+    async fn read_range(&self, user_id: &str, path: &str, offset: u64, last: Option<u64>) -> Result<FileReader> {
         let url = self.dav_url(user_id, path)?;
+        let range = match last {
+            Some(last) => format!("bytes={offset}-{last}"),
+            None => format!("bytes={offset}-"),
+        };
         let response = self
             .request_url(reqwest::Method::GET, url)
-            .header(reqwest::header::RANGE, format!("bytes={offset}-"))
+            .header(reqwest::header::RANGE, range)
             .timeout(STREAM_DEADLINE)
             .send()
             .await?;
         let content_range = || response.headers().get(reqwest::header::CONTENT_RANGE).and_then(|value| value.to_str().ok()).and_then(content_range);
+        let content_type = response
+            .headers()
+            .get(reqwest::header::CONTENT_TYPE)
+            .and_then(|value| value.to_str().ok())
+            .map(|value| value.split(';').next().unwrap_or("").trim().to_ascii_lowercase())
+            .filter(|value| !value.is_empty());
         match response.status().as_u16() {
             206 => {
                 let (start, total) = content_range().ok_or(Error::Status { what: "reading a file", status: 206, message: Some("no Content-Range".into()) })?;
-                Ok(FileReader { response: Some(response), start, total, ranged: true })
+                Ok(FileReader { response: Some(response), start, total, ranged: true, content_type })
             }
             200..=299 => {
                 let total = response.content_length();
-                Ok(FileReader { response: Some(response), start: 0, total, ranged: false })
+                Ok(FileReader { response: Some(response), start: 0, total, ranged: false, content_type })
             }
             // Asked from the end on: nothing to read.
-            416 => Ok(FileReader { total: content_range().and_then(|(_, total)| total), response: None, start: offset, ranged: true }),
+            416 => Ok(FileReader { total: content_range().and_then(|(_, total)| total), response: None, start: offset, ranged: true, content_type }),
             401 => Err(Error::Unauthorized { what: "reading a file" }),
             status => Err(Error::Status { what: "reading a file", status, message: None }),
         }
@@ -529,6 +550,8 @@ pub struct FileReader {
     pub total: Option<u64>,
     /// Whether the server answered the range asked; where it did not, the bytes start at 0.
     pub ranged: bool,
+    /// The file's type as the server sends it (`video/mp4`), without its parameters; none where it sends none.
+    pub content_type: Option<String>,
 }
 
 impl FileReader {
@@ -763,10 +786,11 @@ mod tests {
 
     #[tokio::test]
     async fn a_file_is_read_from_an_offset_with_the_credentials_in_a_header_never_the_address() {
-        let (address, served) = one_answer("HTTP/1.1 206 Partial Content\r\nContent-Range: bytes 100-104/1000\r\nContent-Length: 5\r\n\r\nhello");
+        let (address, served) = one_answer("HTTP/1.1 206 Partial Content\r\nContent-Range: bytes 100-104/1000\r\nContent-Type: Video/MP4; charset=binary\r\nContent-Length: 5\r\n\r\nhello");
         let client = Client::new(&address, "test").unwrap().signed_in(crate::Credentials { login_name: "alice".into(), app_password: "secret-app-password".into() });
         let mut reader = client.read_file_from("alice", "/Talk/Video.mp4", 100).await.unwrap();
         assert_eq!((reader.start, reader.total, reader.ranged), (100, Some(1000), true));
+        assert_eq!(reader.content_type.as_deref(), Some("video/mp4"), "the type without its parameters");
         assert_eq!(reader.chunk().await.unwrap().as_deref(), Some(&b"hello"[..]));
         let request = served.join().unwrap();
         let first = request.lines().next().unwrap();
@@ -777,11 +801,22 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_piece_is_asked_for_alone() {
+        let (address, served) = one_answer("HTTP/1.1 206 Partial Content\r\nContent-Range: bytes 100-104/1000\r\nContent-Length: 5\r\n\r\nhello");
+        let client = Client::new(&address, "test").unwrap();
+        let mut reader = client.read_file_part("alice", "/Talk/Video.mp4", 100, 5).await.unwrap();
+        assert_eq!((reader.start, reader.total, reader.ranged), (100, Some(1000), true));
+        assert_eq!(reader.chunk().await.unwrap().as_deref(), Some(&b"hello"[..]));
+        assert!(served.join().unwrap().to_ascii_lowercase().contains("range: bytes=100-104\r\n"));
+    }
+
+    #[tokio::test]
     async fn a_server_that_ignores_the_range_is_read_from_the_start() {
         let (address, served) = one_answer("HTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\nwhole");
         let client = Client::new(&address, "test").unwrap();
         let reader = client.read_file_from("alice", "/Talk/Video.mp4", 100).await.unwrap();
         assert_eq!((reader.start, reader.total, reader.ranged), (0, Some(5), false));
+        assert_eq!(reader.content_type, None);
         served.join().unwrap();
     }
 

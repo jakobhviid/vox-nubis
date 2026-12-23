@@ -346,28 +346,47 @@ A source list (`List` with `.sidebar` style), as Mail's and Messages' sidebars a
 
 ### Videos
 
-Linux plays videos in a player window streamed from the server (ARCHITECTURE.md, "Playing videos"); the Mac should
-do the same, natively. Not built yet (ROADMAP.md).
-- **AVKit's `AVPlayerView`** in a window of its own (inline controls, full screen, Picture in Picture, AirPlay, the
-  Touch Bar and the media keys come with it), opened by a click or Space on a video's card, with Save to Downloads,
-  Save As… and Open With in its toolbar.
+Linux plays videos in a player window streamed from the server (ARCHITECTURE.md, "Playing videos"); the Mac does
+the same, natively (`PlayerWindow.swift`, `FileLoader.swift`, the bridge's `playing`).
+- **AVKit's `AVPlayerView`** in a window of its own (its floating controls, full screen, Picture in Picture, AirPlay
+  and the media keys come with it), opened by a click on a video's or sound file's card or picture, or Space with its
+  message focused, and Play in the message's menu. A second click brings the open player forward. The window is
+  titled with the file's name, takes the picture's shape once AVFoundation knows it (within most of the screen), and
+  has Save to Downloads, Save As… and Open With in its toolbar, as the message menu has them. A sound file is a
+  small window with AVKit's inline controls. ⌘W closes it, and closing stops every read.
 - **Streamed through the core, never an address with the password:** an `AVURLAsset` on a custom scheme
   (`vox-file://<file id>`), whose `AVAssetResourceLoaderDelegate` answers each `AVAssetResourceLoadingDataRequest`
-  (its offset and length) from the bridge's ranged read (`talk_api::Client::read_file_from`) and fills the content
-  information (the type and length from the first answer, byte ranges supported). The credentials and the
-  certificates trusted by their fingerprint stay in the core, as on Linux. Not chosen: `AVURLAsset`'s HTTP header
-  option (`AVURLAssetHTTPHeaderFieldsKey`), which is not public API, and an `https://user:password@` address, which
-  puts the password where logs and caches see it. The core decides as on Linux: a server that sends no ranges gets a
-  file up to `playing::FETCH_LIMIT` fetched first, none larger (`playing::way`), and the player says why it does
-  not play in the core's words (`playing::CannotPlay`).
+  (its offset and length) from the bridge's ranged reads (`FileSource.read`, `talk_api::Client::read_file_from`) and
+  fills the content information (the type and length from the first answer, byte ranges supported). The credentials
+  and the certificates trusted by their fingerprint stay in the core, as on Linux. Not chosen: `AVURLAsset`'s HTTP
+  header option (`AVURLAssetHTTPHeaderFieldsKey`), which is not public API, and an `https://user:password@` address,
+  which puts the password where logs and caches see it. The core decides as on Linux (`Conversation.openPlaying`): a
+  server that sends no ranges gets a file up to `playing::FETCH_LIMIT` fetched first into the cache's `playing`
+  folder (emptied as the player closes), none larger (`playing::way`), and the player says why it does not play in
+  the core's words (`playing::CannotPlay`), with Open With and Save As….
+- **Read as AVFoundation plays, not ahead of it:** AVFoundation asks for the rest of the file in each request and
+  cancels it once its buffer is full, opens several at once ahead of where it plays (and one at each place a drag of
+  the timeline passes), and reads a file's sound in small pages long after the pictures around them. So each request
+  is answered with at most 2 MiB and finished (AVFoundation asks again from there when it wants more), and the bridge
+  keeps a few readers open, the last 32 MiB it read, and asks for a small page alone (ARCHITECTURE.md, "Playing
+  videos", "On the Mac"). A 1.45 GB MP4 with its index at the end starts in under half a second after 4 MB, a drag
+  to its 18th minute plays within two seconds, and playing reads about what plays and AVFoundation's 40 seconds
+  ahead.
 - **WebM and Matroska do not play in AVFoundation** (nor Ogg). Options: (1) say so and offer Open With…, as
   `CannotPlay::UnsupportedContainer` does, with IINA or VLC playing them; (2) VLCKit (LGPL-2.1, with GPL modules) or
   libmpv (GPL unless built without its GPL parts) in the app: a second media stack of tens of megabytes beside
   AVFoundation, FFmpeg's codec patents, and the LGPL's relinking terms to honour in a signed, notarised app; (3) a
-  transcode on the server, which Nextcloud does not do. **Recommended: (1)**, and the card says it before the click
-  (`playing::Container::plays_on_apple`), so the person picks Open With… at once; reconsider (2) if people ask.
+  transcode on the server, which Nextcloud does not do. **Built: (1), the maintainer's decision still open:** the
+  card says "Opens in another app" under the size before the click (`playing::plays_elsewhere`, from
+  `Container::plays_on_apple`), and the player says "Cannot Play" with the core's sentence, Open With and Save As….
+  Open With leaves QuickTime Player out for these, as it claims WebM and opens it no more than AVFoundation does.
+  Which kinds play is one function in the bridge (`playing::plays_here`), so (2) would change that and the player
+  alone; reconsider it if people ask.
 - **HEVC and H.264 play everywhere** (VideoToolbox decodes both on every supported Mac), so the Mac has no missing
   codec message for MP4 and QuickTime.
+- **Not verified yet:** a video with the server's preview (the play mark on its picture; the lab's server makes no
+  video previews), a server that sends no ranges (the lab's answers them), Picture in Picture, full screen, the media
+  keys and AirPlay, VoiceOver in the player, and Open With on a WebM with IINA or VLC installed.
 
 ### Reactions
 
