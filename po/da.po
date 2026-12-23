@@ -4802,8 +4802,8 @@ msgstr "Afstemningen er ændret. Luk den, og åbn den igen."
 #: shared/vox-core/src/polls.rs:93
 msgid "Choose at most {count} option."
 msgid_plural "Choose at most {count} options."
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "Vælg højst {count} mulighed."
+msgstr[1] "Vælg højst {count} muligheder."
 
 #. the non-affiliation notice in the About window. Keep its meaning exactly; the names stay as they are.
 #: shared/vox-core/src/product.rs:22
