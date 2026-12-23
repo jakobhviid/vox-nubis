@@ -74,6 +74,7 @@ struct FoldedPlaces {
     account: String,
     candidates: Rc<Vec<Candidate>>,
     users: Rc<HashSet<String>>,
+    owners: Rc<HashMap<String, String>>,
 }
 
 impl Palette {
@@ -161,6 +162,14 @@ impl Palette {
             return;
         }
         self.open(window, "");
+    }
+
+    /// The conversation list changed (`Window::render_list`): while Go To shows, its rows' unread counts follow at
+    /// once (the open conversation read, a message come), the rows holding still.
+    pub fn list_changed(&self, list: &ConversationList) {
+        if let Some(ui) = self.showing() {
+            ui.counts_changed(list);
+        }
     }
 
     /// Go To's window, while it shows.
@@ -251,12 +260,13 @@ impl Palette {
                 account: account.clone(),
                 candidates: Rc::new(places.entries.into_iter().map(Candidate::new).collect()),
                 users: Rc::new(places.users),
+                owners: Rc::new(places.owners),
             });
         }
-        let (places, users) = {
+        let (places, users, owners) = {
             let folded = self.places.borrow();
             let folded = folded.as_ref().expect("folded above");
-            (folded.candidates.clone(), folded.users.clone())
+            (folded.candidates.clone(), folded.users.clone(), folded.owners.clone())
         };
         let context = context(window);
         let commands: Vec<Candidate> = commands::registry(Platform::Linux).applicable(&context).cloned().map(Candidate::new).collect();
@@ -265,7 +275,7 @@ impl Palette {
         let settings: Vec<Candidate> = settings.into_iter().map(Candidate::new).collect();
         let conversations: HashMap<String, Conversation> = list.all().map(|conversation| (conversation.token.clone(), conversation.clone())).collect();
         let open = window.open_view().map(|view| view.token.clone());
-        Opened { account, places, users, commands, settings, conversations, open, now: SystemTime::now() }
+        Opened { account, places, users, owners, commands, settings, conversations, open, now: SystemTime::now() }
     }
 }
 
@@ -274,6 +284,8 @@ struct Opened {
     account: String,
     places: Rc<Vec<Candidate>>,
     users: Rc<HashSet<String>>,
+    /// The user of each row that is one person's, by entry id.
+    owners: Rc<HashMap<String, String>>,
     commands: Vec<Candidate>,
     settings: Vec<Candidate>,
     conversations: HashMap<String, Conversation>,
@@ -580,6 +592,10 @@ impl Ui {
                     wait.remove();
                 }
                 this.generation.set(this.generation.get() + 1);
+                // What it covered shows again: the open conversation reads what is on screen now.
+                if let Some(view) = this.window.upgrade().and_then(|window| window.open_view()) {
+                    view.look_again();
+                }
             }
         ));
     }
@@ -702,7 +718,7 @@ impl Ui {
         }
         let objects: Vec<glib::BoxedAnyObject> = rows.into_iter().map(object).collect();
         self.quiet.set(true);
-        self.model.splice(0, self.model.n_items(), &objects);
+        self.set_rows(&objects);
         self.select_first();
         self.quiet.set(false);
         let first = self.row(self.selection.selected()).map(|row| self.spoken(&row));
@@ -714,7 +730,7 @@ impl Ui {
     fn leave_aside(&self) {
         self.aside_for.borrow_mut().take();
         let Some(aside) = self.aside.borrow_mut().take() else { return };
-        self.model.splice(0, self.model.n_items(), &aside.rows);
+        self.set_rows(&aside.rows);
         if aside.selected != gtk::INVALID_LIST_POSITION && aside.selected < self.model.n_items() {
             self.select(aside.selected);
         } else {
@@ -764,73 +780,74 @@ impl Ui {
         Hit { entry: Arc::new(sources::conversation_entry(&account, conversation, &[])), matched: None, learned: false }
     }
 
-    /// Asks for the members of the groups not seen yet; those holding `user` are added below the list of the
-    /// conversations with them, if it still shows.
+    /// Asks for the members of the groups not seen yet, each group on its own; each answer holding `user` is added as
+    /// it comes, below the rows already there, while the list of the conversations with them shows.
+    ///
+    /// Added at the end, never above a row shown: a row moving under the selection or the pointer would be worse than
+    /// an order that is the answers'. The groups are asked most recently active first, so the answers come mostly in
+    /// that order. "Searching the server…" stays until the last answer, and how many were added is said once then,
+    /// not at each answer.
     fn ask_members(self: &Rc<Self>, user: String, name: String, tokens: Vec<String>) {
         let Some(window) = self.window.upgrade() else { return };
         let Some(session) = window.session() else { return };
-        let client = session.client.clone();
-        let own = session.account.user_id.clone();
-        tasks::run(
-            async move {
-                let mut asked = tokio::task::JoinSet::new();
-                for token in tokens {
-                    let client = client.clone();
-                    asked.spawn(async move {
-                        let answer = client.participants(&token, false).await;
-                        (token, answer)
-                    });
-                }
-                let mut answers = Vec::new();
-                while let Some(joined) = asked.join_next().await {
-                    if let Ok((token, Ok(participants))) = joined {
-                        answers.push((token, participants));
-                    }
-                }
-                answers
-            },
-            glib::clone!(
-                #[weak(rename_to = this)]
-                self,
-                move |answers: Vec<(String, Vec<Participant>)>| {
-                    let Some(palette) = this.palette.upgrade() else { return };
-                    for (token, participants) in &answers {
-                        palette.remember_members(token, participants, &own);
-                    }
-                    if this.aside.borrow().is_none() || this.aside_for.borrow().as_deref() != Some(user.as_str()) {
-                        return;
-                    }
-                    this.remove_searching();
-                    let holding: Vec<Hit> = {
-                        let opened = this.opened.borrow();
-                        let Some(opened) = opened.as_ref() else { return };
-                        let mut holding: Vec<&Conversation> = answers
-                            .iter()
-                            .filter(|(_, participants)| participants.iter().any(|participant| participant.actor_type == "users" && participant.actor_id == user))
-                            .filter_map(|(token, _)| opened.conversations.get(token))
-                            .collect();
-                        holding.sort_by_key(|conversation| std::cmp::Reverse(conversation.last_activity));
-                        holding.into_iter().map(|conversation| this.conversation_hit(conversation)).collect()
-                    };
-                    let count = holding.len();
-                    if count == 0 {
-                        if !this.has_results() {
-                            this.model.append(&object(Row::Note(none_with(&name))));
-                            this.select_first();
+        let own = Rc::new(session.account.user_id.clone());
+        let waiting = Rc::new(Cell::new(tokens.len()));
+        let added = Rc::new(Cell::new(0usize));
+        let (user, name) = (Rc::new(user), Rc::new(name));
+        for token in tokens {
+            let client = session.client.clone();
+            let asked = token.clone();
+            let (own, waiting, added, user, name) = (own.clone(), waiting.clone(), added.clone(), user.clone(), name.clone());
+            tasks::run(
+                async move { client.participants(&asked, false).await },
+                glib::clone!(
+                    #[weak(rename_to = this)]
+                    self,
+                    move |answer| {
+                        waiting.set(waiting.get() - 1);
+                        let Some(palette) = this.palette.upgrade() else { return };
+                        let Ok(participants) = answer else {
+                            this.members_answered(&user, &name, waiting.get(), added.get());
+                            return;
+                        };
+                        palette.remember_members(&token, &participants, &own);
+                        let showing = this.aside.borrow().is_some() && this.aside_for.borrow().as_deref() == Some(user.as_str());
+                        let holds = participants.iter().any(|participant| participant.actor_type == "users" && participant.actor_id == *user);
+                        let hit = {
+                            let opened = this.opened.borrow();
+                            opened.as_ref().and_then(|opened| opened.conversations.get(&token)).map(|conversation| this.conversation_hit(conversation))
+                        };
+                        if let (true, true, Some(hit)) = (showing, holds, hit) {
+                            this.insert_before_tail(vec![Row::Hit { hit, why: None }]);
+                            added.set(added.get() + 1);
+                            if this.selection.selected() == gtk::INVALID_LIST_POSITION {
+                                this.select_first();
+                            }
                         }
-                        return;
+                        this.members_answered(&user, &name, waiting.get(), added.get());
                     }
-                    let objects: Vec<glib::BoxedAnyObject> = holding.into_iter().map(|hit| object(Row::Hit { hit, why: None })).collect();
-                    let at = this.model.n_items() - this.tail();
-                    this.model.splice(at, 0, &objects);
-                    if this.selection.selected() == gtk::INVALID_LIST_POSITION {
-                        this.select_first();
-                    }
-                    let said = fill(tr_n("{count} more result", "{count} more results", count as u64), &[("count", &count)]);
-                    this.entry.announce(&said, gtk::AccessibleAnnouncementPriority::Low);
-                }
-            ),
-        );
+                ),
+            );
+        }
+    }
+
+    /// One group's members came (or did not): once the last has, "Searching the server…" goes and what was added is
+    /// said, or that none was found, while the list of the conversations with `user` still shows.
+    fn members_answered(&self, user: &str, name: &str, waiting: usize, added: usize) {
+        if waiting > 0 || self.aside.borrow().is_none() || self.aside_for.borrow().as_deref() != Some(user) {
+            return;
+        }
+        self.remove_searching();
+        if added == 0 {
+            if !self.has_results() {
+                self.model.append(&object(Row::Note(none_with(name))));
+                self.select_first();
+            }
+            return;
+        }
+        // Translators: what a screen reader hears when people found on the server are added to Go To's list.
+        let said = fill(tr_n("{count} more result", "{count} more results", added as u64), &[("count", &added)]);
+        self.entry.announce(&said, gtk::AccessibleAnnouncementPriority::Low);
     }
 
     /// Go To's own keys while it shows, which the window's shortcuts do not reach from the dialog: Ctrl+K closes the
@@ -879,8 +896,10 @@ impl Ui {
         self.select(target as u32);
     }
 
-    /// Selects the first row that can be chosen; with none, nothing is selected and the list's note is said.
+    /// Selects the first row that can be chosen, and says it once; with none, nothing is selected and the list's note
+    /// is said.
     fn select_first(&self) {
+        let before = self.selection.selected();
         match (0..self.model.n_items()).find(|position| self.row(*position).is_some_and(|row| row.selectable())) {
             Some(position) => self.select(position),
             None => {
@@ -894,7 +913,11 @@ impl Ui {
                 }
             }
         }
-        self.selection_moved();
+        // A selection that moved was said as it moved (`connect_selected_notify`); the same place again holds a new
+        // row (typing), which is said here. Both would say the first result twice as message mode opened on a text.
+        if self.selection.selected() == before {
+            self.selection_moved();
+        }
     }
 
     fn select(&self, position: u32) {
@@ -949,7 +972,7 @@ impl Ui {
             rows
         };
         let objects: Vec<glib::BoxedAnyObject> = rows.into_iter().map(object).collect();
-        self.model.splice(0, self.model.n_items(), &objects);
+        self.set_rows(&objects);
         self.select_first();
         if !query.commands_only && query.pattern.key().chars().filter(|character| !character.is_whitespace()).count() >= 2 {
             self.wait_for_server(text);
@@ -1003,12 +1026,88 @@ impl Ui {
                     return;
                 }
                 let count = added.len();
+                this.tell_apart(&added);
                 this.insert_before_tail(added.into_iter().map(|hit| Row::Hit { why: None, hit }).collect());
                 // Translators: what a screen reader hears when people found on the server are added to Go To's list.
                 let said = fill(tr_n("{count} more result", "{count} more results", count as u64), &[("count", &count)]);
                 this.entry.announce(&said, gtk::AccessibleAnnouncementPriority::Low);
             }
         ));
+    }
+
+    /// The rows shown that the server's people share a name with show their user id from now on, as the server's
+    /// do, so the two are told apart at once (`sources::told_apart`).
+    fn tell_apart(&self, late: &[Hit]) {
+        let rows: Vec<(u32, Hit, Option<String>)> = (0..self.model.n_items())
+            .filter_map(|position| match self.row(position) {
+                Some(Row::Hit { hit, why }) => Some((position, hit, why)),
+                _ => None,
+            })
+            .collect();
+        let told = {
+            let opened = self.opened.borrow();
+            let Some(opened) = opened.as_ref() else { return };
+            let shown: Vec<&vox_core::palette::quickpick::Entry> = rows.iter().map(|(_, hit, _)| hit.entry.as_ref()).collect();
+            let late: Vec<vox_core::palette::quickpick::Entry> = late.iter().map(|hit| hit.entry.as_ref().clone()).collect();
+            sources::told_apart(&shown, &late, &opened.owners)
+        };
+        for (id, user) in told {
+            let Some((position, hit, why)) = rows.iter().find(|(_, hit, _)| hit.entry.id == id) else { continue };
+            let mut entry = hit.entry.as_ref().clone();
+            entry.detail = Some(user);
+            let hit = Hit { entry: Arc::new(entry), ..hit.clone() };
+            self.replace_row(*position, Row::Hit { hit, why: why.clone() });
+        }
+    }
+
+    /// The list changed while Go To shows: the conversations whose unread count or archive changed are taken as they
+    /// are now, and their rows drawn again in place.
+    fn counts_changed(&self, list: &ConversationList) {
+        let changed: HashSet<String> = {
+            let mut opened = self.opened.borrow_mut();
+            let Some(opened) = opened.as_mut() else { return };
+            let mut changed = HashSet::new();
+            for (token, held) in opened.conversations.iter_mut() {
+                let Some(now) = list.get(token) else { continue };
+                if (now.unread_messages, now.unread_mention, now.is_archived) != (held.unread_messages, held.unread_mention, held.is_archived) {
+                    *held = now.clone();
+                    changed.insert(token.clone());
+                }
+            }
+            changed
+        };
+        if changed.is_empty() {
+            return;
+        }
+        for position in 0..self.model.n_items() {
+            let Some(row @ Row::Hit { .. }) = self.row(position) else { continue };
+            let Row::Hit { hit, .. } = &row else { continue };
+            if let Some(Target::Conversation { token, .. }) = Target::parse(&hit.entry.id) {
+                if changed.contains(&token) {
+                    self.replace_row(position, row);
+                }
+            }
+        }
+    }
+
+    /// Puts `objects` in place of every row. The entry's active descendant is let go first: the list view binds the
+    /// widget it named to one of the new rows, whose new name a screen reader would say on top of what Go To says
+    /// ("Type two letters to search" twice as message mode opened).
+    fn set_rows(&self, objects: &[glib::BoxedAnyObject]) {
+        self.entry.reset_relation(gtk::AccessibleRelation::ActiveDescendant);
+        self.model.splice(0, self.model.n_items(), objects);
+    }
+
+    /// Puts `row` in place of the row at `position`, drawn again, and selected again where it was, quietly: the list
+    /// view keeps a row's widget as it was bound while its item stays the same, so the item is a new one.
+    fn replace_row(&self, position: u32, row: Row) {
+        let selected = self.selection.selected() == position;
+        self.model.splice(position, 1, &[object(row)]);
+        if selected {
+            self.quiet.set(true);
+            self.selection.set_selected(position);
+            self.quiet.set(false);
+        }
     }
 
     /// Shows the mode: the chip, the placeholder and what a screen reader calls the entry.
@@ -1086,7 +1185,7 @@ impl Ui {
             rows.push(Row::Note(tr("Not connected: only messages already loaded are searched").to_string()));
         }
         let objects: Vec<glib::BoxedAnyObject> = rows.into_iter().map(object).collect();
-        self.model.splice(0, self.model.n_items(), &objects);
+        self.set_rows(&objects);
         self.select_first();
         // Said after the first result: that the server's are missing matters as much.
         if enough && !connected && !self.opening.get() && self.has_results() {

@@ -117,15 +117,17 @@ pub fn preferences_group(window: &Rc<Window>) -> adw::PreferencesGroup {
     let settings = window.store.settings();
     // Named as each desktop names the place: KDE Plasma's is the system tray, in a panel.
     // The switches' titles are Go To's catalog's (`vox_core::settings_rows`), which names them per desktop too.
-    let (title, description, hidden, own_colour) = if crate::util::on_plasma() {
-        // Translators: Preferences' group for the app's icon in KDE Plasma's system tray: its title, its description,
-        // the line under the switch that shows it, and the line under the Colour switch.
-        (tr("System Tray Icon"), tr("A click shows its menu."), tr("Hidden, Vox Nubis still runs; open it from the application launcher"), tr("The blue cloud, rather than the panel's own colour"))
-    } else {
-        // Translators: Preferences' group for the app's icon in GNOME's top bar: its title, its description, the line
+    // The group's title is the catalog's too, which Go To shows under Colour.
+    let (description, hidden, own_colour) = if crate::util::on_plasma() {
+        // Translators: Preferences' group for the app's icon in KDE Plasma's system tray: its description, the line
         // under the switch that shows it, and the line under the Colour switch.
-        (tr("Top Bar Icon"), tr("A click shows its menu. GNOME shows it with the AppIndicator extension."), tr("Hidden, Vox Nubis still runs; open it from the app grid"), tr("The blue cloud, rather than the top bar's own colour"))
+        (tr("A click shows its menu."), tr("Hidden, Vox Nubis still runs; open it from the application launcher"), tr("The blue cloud, rather than the panel's own colour"))
+    } else {
+        // Translators: Preferences' group for the app's icon in GNOME's top bar: its description, the line under the
+        // switch that shows it, and the line under the Colour switch.
+        (tr("A click shows its menu. GNOME shows it with the AppIndicator extension."), tr("Hidden, Vox Nubis still runs; open it from the app grid"), tr("The blue cloud, rather than the top bar's own colour"))
     };
+    let title = vox_core::settings_rows::TOP_BAR_ICON.title(crate::util::on_plasma());
     let group = adw::PreferencesGroup::builder().title(title).description(description).build();
     let shown = searchable(adw::SwitchRow::builder().subtitle(hidden).active(settings.tray_show).build(), SettingId::ShowInTopBar);
     let colour = searchable(adw::SwitchRow::builder().subtitle(own_colour).active(settings.tray_colour).sensitive(settings.tray_show).build(), SettingId::TopBarIconColour);

@@ -2038,6 +2038,7 @@ impl Window {
         let order = self.sort_order();
         let count_all = self.store.settings().archived_badge_all;
         let all = self.driver.list();
+        self.palette.list_changed(&all);
         let (conversations, archived_count, archived_badge, archived_attention, show_archived) = {
             let state = self.state.borrow();
             let archived = all.archived();

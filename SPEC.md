@@ -237,9 +237,13 @@ DESIGN.md, "The GNOME interface", has the look; this is the behaviour.
   and joins one for good. The new or joined conversation opens.
 - **Go To** (Ctrl+K, the sidebar's Search, or a letter typed in the list; docs/palette.md): one list of the
   account's conversations, the people seen in them, the people the server finds, the commands that apply now, and
-  Preferences' rows that show now (`vox_core::settings_rows`, each with its page on the line under it).
+  Preferences' rows that show now (`vox_core::settings_rows`, each with its page on the line under it, after its
+  group where the title says little alone: "Colour" says "Top Bar Icon · Appearance").
   - What it searches is taken as it opens, with the clock: the order holds still while it is open, and the list
-    changing behind it applies at the next opening.
+    changing behind it applies at the next opening; only a row's unread count follows at once.
+  - A person the server finds with the name of a row shown (a one-to-one's) gives that row its user id on the line
+    under it at once, as the server's row has, so the two are told apart.
+  - The statuses (Online, Away, Busy, Do Not Disturb, Invisible) say "Status" on the line under them.
   - Nothing typed: the places used last, most recent first, the open conversation left out (8 rows); then, and on a
     first run, the unread first, then the latest activity, archived conversations after the rest. Commands are not
     listed before typing.
@@ -273,8 +277,9 @@ DESIGN.md, "The GNOME interface", has the look; this is the behaviour.
     to results for the new text. Search Messages Here and Messages from Anna open message mode narrowed, the filter
     a chip ("In: Design review", "From: Anna Berg") after "Messages", removed with Backspace at the field's start.
     Conversations with Anna lists her one-to-one and the groups whose members the app has seen holding her, at once,
-    by frecency; then the 30 most recently active groups whose members it has not seen are asked for them, and those
-    holding her are added below.
+    by frecency; then the 30 most recently active groups whose members it has not seen are asked for them, and each
+    one holding her is added below as its answer comes, never above a row shown; "Searching the server…" stays until
+    the last answer, and how many were added is said then.
   - Ctrl+Delete on a row of the list shown before typing takes it out, and forgets what was learned about it (it may
     come back by its activity, as on a first run). A plain Backspace never forgets.
   - Call commands (Mute, Camera On, Raise Hand, Share Screen, the layouts, Leave Call) are offered only while in a

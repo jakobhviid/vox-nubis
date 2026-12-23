@@ -128,7 +128,8 @@ of its own, so Verso can take it up unchanged; the app translates its titles bef
   from the table (`shortcuts::accelerators`), so the dialog, Go To's rows and the keys cannot disagree.
 - **The settings** (`palette::sources::settings`, over `vox_core::settings_rows`): one entry per row the app says
   shows now (Linux's `preferences::shows`), `set:<key>`, its title as on this desktop (Plasma's where it differs), the
-  English title, its keywords and its page as the detail. Commands and the catalog share one `Platform` and one
+  English title, its keywords and its page as the detail, after the group's title where the catalog names one
+  (`SettingRow::group`, for titles that say little alone; Preferences titles those groups from the same `Group`). Commands and the catalog share one `Platform` and one
   "keywords" context for their words, and a test runs the registry's alias check over both, so no command's alias is
   a setting's title or keyword. Picking one runs `preferences::show_row`.
 - **Every picker on it:** the Mac sidebar's filter (`sidebar::matches`), the Mac's Go To (the bridge's `Palette`, "Go
@@ -159,8 +160,16 @@ of its own, so Verso can take it up unchanged; the app translates its titles bef
   person's for a one-to-one and someone without one; calls only where `ConversationContext::can_call`). The dialog
   swaps its model for a heading and the actions, keeping the results' objects and selection (`Aside`) to put back
   on ←, Shift+Tab or Escape. Conversations with Anna (`sources::conversations_with`, `members_unseen`) shows what the
-  members seen give at once, then asks for the participants of up to 30 groups not seen (a `tokio` `JoinSet` in one
-  `tasks::run`), remembers them for Go To's two-name matching too, and appends the conversations holding her.
+  members seen give at once, then asks for the participants of up to 30 groups not seen, each its own `tasks::run`,
+  remembers each answer for Go To's two-name matching too, and appends each conversation holding her as its answer
+  comes: appended, not sorted in, so no row shown moves under the selection or the pointer (the groups are asked most
+  recently active first, so the answers come mostly in that order).
+- **Rows changed in place:** a row is changed by putting a new item in its place and selecting it again quietly (the
+  list view keeps a row's widget as bound while its item is the same). The server's people tell a same-named row
+  apart this way (`sources::told_apart`, over `Places::owners`), and the list's changes while Go To shows give the
+  rows their unread counts (`Palette::list_changed`, from `Window::render_list`). Before all rows are replaced, the
+  entry's active descendant is let go, so a screen reader does not hear the recycled row's new name besides Go To's
+  own announcement.
   Message mode's filters (`Filter`) narrow both the local match (one conversation's messages, or one author's) and
   `MessageSearch`'s `conversation` and `person`.
 - **Forgetting:** Ctrl+Delete calls `Store::forget` for the row; Preferences' Forget (`settings_rows`'

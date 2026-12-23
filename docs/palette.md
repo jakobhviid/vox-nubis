@@ -250,7 +250,8 @@ only" or "Linux only" where the other app has no such entry. Names follow each p
 ### Settings
 
 Every row of Preferences (Linux) and Settings (Mac) is a searchable source, found by its title, its subtitle and a few
-keywords, shown with the page it is on ("Start at Login · General"). Picking one opens its page with the row
+keywords, shown with the page it is on ("Start at Login · General"), after its group where the title says little
+alone ("Colour · Top Bar Icon · Appearance"). Picking one opens its page with the row
 highlighted (section 4). Rows the platform does not show are not in it (the App Icon in the Flatpak, Noise Suppressor
 where there is no choice, Privacy where the server has neither setting).
 
@@ -399,7 +400,8 @@ The six agreed points (ROADMAP.md), as the engine does them:
    knows (the participants of conversations opened or listed this session). The app does not fetch participants to
    search; a group whose members it has not seen matches by name alone. A test fixes the case.
 5. **Same names told apart:** two rows with the same name show what differs on the second line: the user id, the
-   server for a federated user, "Guest" for a guest, an email address for an email invitee.
+   server for a federated user, "Guest" for a guest, an email address for an email invitee. A person found later on
+   the server with a shown row's name gives that row its line at once.
 6. **Archived lower and marked:** archived conversations rank one tier lower than the same match unarchived, with the
    archive mark the sidebar uses.
 

@@ -505,7 +505,7 @@ fn notifications_page(window: &Rc<Window>) -> adw::PreferencesPage {
     notifications.add(&setting_switch(window, SettingId::ShowNotifications, to_translate("For new messages in conversations you are not reading"), settings.notifications, |settings, on| settings.notifications = on));
     page.add(&notifications);
 
-    let sounds = adw::PreferencesGroup::builder().title(tr("Sounds")).description(tr("From the desktop's sound theme")).build();
+    let sounds = adw::PreferencesGroup::builder().title(vox_core::settings_rows::SOUNDS.title(false)).description(tr("From the desktop's sound theme")).build();
     for (id, current, keep) in [
         (SettingId::MessageSound, settings.message_sound.clone(), (|settings: &mut vox_linux::store::Settings, key: String| settings.message_sound = key) as fn(&mut vox_linux::store::Settings, String)),
         (SettingId::CallSound, settings.call_sound.clone(), |settings: &mut vox_linux::store::Settings, key: String| settings.call_sound = key),

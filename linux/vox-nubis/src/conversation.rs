@@ -1722,6 +1722,12 @@ impl ConversationView {
         }
     }
 
+    /// A dialog over the window closed (Go To): what shows now is looked at, as when the window comes to the front.
+    /// A conversation opened from Go To and covered by it again at once was otherwise read only at the next scroll.
+    pub fn look_again(self: &Rc<Self>) {
+        self.schedule_seen();
+    }
+
     /// A look at what is on screen, once the main loop is free (scrolling asks many times a frame).
     fn schedule_seen(self: &Rc<Self>) {
         if self.seen_due.replace(true) {
