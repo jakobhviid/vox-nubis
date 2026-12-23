@@ -13,6 +13,8 @@
 //!   the changes from one layout to the next.
 //! - [`typing`]: who is typing, and when this client says it types.
 //! - [`labels`]: what a screen reader says for the timeline's rows, and system messages' words.
+//! - [`composer`]: the composer's rules: a reply or an edit and its bar, Return and Escape, the draft, the mention
+//!   list's word, a message's text to edit, and Up in an empty field.
 //! - [`drafts`]: what is typed and not sent, kept through a crash ([`drafts::DraftStore`]).
 //! - [`files`]: the account's files (the account, drafts, the outbox, the cache) in the folders the platform gives.
 //! - [`links`]: finding links in a message, and their previews.
@@ -53,6 +55,7 @@ pub mod breakout;
 pub mod call_basics;
 pub mod call_layout;
 pub mod calls;
+pub mod composer;
 pub mod connection;
 pub mod conversation;
 pub mod conversations;

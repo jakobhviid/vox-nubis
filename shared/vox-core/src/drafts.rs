@@ -14,6 +14,17 @@ pub struct Draft {
     /// text"), so the bar says it again before that message is loaded, or where it is older than those loaded.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reply_label: Option<String>,
+    /// The mentions in the text, with the names their tokens show, so an app that draws mentions as tokens draws
+    /// them again (`composer::parts_of`). Linux's composer keeps mentions as text and leaves this empty.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub mentions: Vec<DraftMention>,
+}
+
+/// A mention in a draft: its text as sent (`@id`) and the name its token shows.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DraftMention {
+    pub text: String,
+    pub name: String,
 }
 
 /// The reply bar's name for a message: its author and its text on one line, at most `REPLY_LABEL_CHARS` characters
@@ -82,6 +93,6 @@ mod tests {
         let older: Draft = serde_json::from_str(r#"{"text":"hi","reply_to":5}"#).unwrap();
         assert_eq!((older.reply_to, older.reply_label), (Some(5), None));
         let plain = serde_json::to_string(&Draft { text: "x".into(), ..Draft::default() }).unwrap();
-        assert!(!plain.contains("reply_label"), "{plain}");
+        assert!(!plain.contains("reply_label") && !plain.contains("mentions"), "{plain}");
     }
 }

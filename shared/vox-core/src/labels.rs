@@ -29,6 +29,27 @@ pub fn add_sentence(label: &mut String, sentence: &str) {
     label.push_str(sentence);
 }
 
+/// The state of one's own message the server does not have yet, in words: beside it, and read with it.
+pub fn pending_state(state: &crate::timeline::OutgoingState) -> String {
+    use crate::timeline::OutgoingState;
+    match state {
+        // Translators: beside one's own message that could not be sent: {reason} is why.
+        OutgoingState::Failed { reason } => fill(tr("Not sent: {reason}"), &[("reason", reason)]),
+        // Translators: the state of one's own message that the server does not have yet. Waiting to send:
+        // offline, it goes once the connection is back.
+        OutgoingState::Unconfirmed => tr("Not confirmed by the server yet").to_string(),
+        OutgoingState::Sending => tr("Sending").to_string(),
+        OutgoingState::Queued => tr("Waiting to send").to_string(),
+    }
+}
+
+/// What a screen reader says for one's own message the server does not have yet: its text and its state.
+pub fn pending_label(text: &str, state: &crate::timeline::OutgoingState) -> String {
+    // Translators: what a screen reader says for one's own message the server does not have yet: {state} is Sending,
+    // Waiting to send and so on.
+    fill(tr("You: {text}. {state}"), &[("text", &text), ("state", &pending_state(state))])
+}
+
 /// Whether a message's pin holds now.
 pub fn is_pinned(message: &Message) -> bool {
     message.pin().is_some_and(|pin| pin.holds_at(crate::now_seconds()))

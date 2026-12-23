@@ -409,7 +409,7 @@ mod tests {
         let shown = RowPreview::new(&conversation, "alice", Some(&draft));
         assert_eq!(shown, RowPreview { draft: true, text: "can you check".into() });
         assert_eq!(shown.spoken(), "Draft: can you check");
-        let replying = crate::drafts::Draft { text: " ".into(), reply_to: Some(5), reply_label: None };
+        let replying = crate::drafts::Draft { text: " ".into(), reply_to: Some(5), reply_label: None, mentions: Vec::new() };
         assert_eq!(RowPreview::new(&conversation, "alice", Some(&replying)), RowPreview { draft: false, text: "Bob: the notes".into() });
         assert_eq!(RowPreview::new(&conversation, "alice", None).spoken(), "Bob: the notes");
     }

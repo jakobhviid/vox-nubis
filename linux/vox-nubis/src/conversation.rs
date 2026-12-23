@@ -17,7 +17,8 @@ use std::rc::{Rc, Weak};
 use std::sync::Arc;
 use std::time::Duration;
 use vox_core::calls::Buttons;
-use vox_core::drafts::{Draft, DraftStore};
+use vox_core::composer::{self, Context, Escape, Submit};
+use vox_core::drafts::DraftStore;
 use vox_core::conversation::{ConversationDriver, ConversationEvent, Snapshot};
 pub use vox_core::conversation::Command;
 use vox_core::links::PreviewState;
@@ -68,8 +69,8 @@ impl RowInfo {
 }
 
 struct ViewState {
-    reply_to: Option<(i64, String)>,
-    editing: Option<i64>,
+    /// A reply or an edit being written (the core's rules, `vox_core::composer`).
+    composer: Context,
     /// The rows by key, with what they showed when made (their fingerprint): a row is kept while it shows the same.
     rows: HashMap<String, (u64, RowObject)>,
     /// Each row's label, newest message and state mark.
@@ -274,8 +275,7 @@ impl ConversationView {
             mention_list: gtk::ListBox::builder().css_classes(["navigation-sidebar"]).build(),
             store,
             state: RefCell::new(ViewState {
-                reply_to: None,
-                editing: None,
+                composer: Context::default(),
                 rows: HashMap::new(),
                 info: HashMap::new(),
                 bound: HashMap::new(),
@@ -2019,16 +2019,18 @@ impl ConversationView {
             gdk::Key::Up if self.composer_text().is_empty() => {
                 // As the menu's Edit has it: mentions as `@id`, never the raw `{mention-user1}` placeholders.
                 if let Some(message) = self.last_own_message() {
-                    self.start_edit(message.id, &crate::message::editable_text(&message));
+                    self.start_edit(message.id, &composer::editable_text(&message));
                 }
                 glib::Propagation::Stop
             }
-            gdk::Key::Escape if !self.staged.borrow().is_empty() => {
-                self.clear_staged();
-                glib::Propagation::Stop
-            }
-            gdk::Key::Escape if self.state.borrow().reply_to.is_some() || self.state.borrow().editing.is_some() => {
-                self.clear_context();
+            gdk::Key::Escape => {
+                // The mention list took its Escape above.
+                let escape = composer::escape(false, !self.staged.borrow().is_empty(), &self.state.borrow().composer);
+                match escape {
+                    Escape::Shelf => self.clear_staged(),
+                    Escape::Context => self.clear_context(),
+                    Escape::Mentions | Escape::Nothing => return glib::Propagation::Proceed,
+                }
                 glib::Propagation::Stop
             }
             _ => glib::Propagation::Proceed,
@@ -2042,31 +2044,34 @@ impl ConversationView {
 
     fn submit(self: &Rc<Self>) {
         // Pasted files go first, then the text, as its own message. Not while editing: an edit is a message's text.
-        let files_sent = self.state.borrow().editing.is_none() && self.send_staged();
-        let text = self.composer_text().trim().to_string();
-        if text.is_empty() {
-            if files_sent {
-                self.jump_to_foot();
+        let text = self.composer_text();
+        let has_staged = !self.staged.borrow().is_empty();
+        let submission = self.state.borrow_mut().composer.submit(&text, has_staged);
+        let files_sent = submission.shelf && self.send_staged(submission.files_reply_to);
+        self.show_context();
+        let (reply_to, editing) = match submission.text {
+            Submit::Nothing => {
+                if files_sent {
+                    self.jump_to_foot();
+                }
+                return;
             }
-            return;
-        }
-        let (reply_to, editing) = {
-            let state = self.state.borrow();
-            (state.reply_to.as_ref().map(|(id, _)| *id), state.editing)
+            Submit::Edit { id, text } => {
+                self.send(Command::Edit { id, text });
+                (None, true)
+            }
+            Submit::Send { text, reply_to } => {
+                self.send(Command::SendText { text, reply_to });
+                (reply_to, false)
+            }
         };
-        if let Some(id) = editing {
-            self.send(Command::Edit { id, text });
-        } else {
-            self.send(Command::SendText { text, reply_to });
-        }
         // A reply into a thread open in place waits under it (`Entry::ThreadPending`): the view stays there.
         let into_open_thread = reply_to.is_some_and(|id| self.in_open_thread(id));
         self.composer.buffer().set_text("");
-        self.clear_context();
         self.save_draft();
         self.driver.typed(false);
         // An edit stays where its message is, so the person sees it change.
-        if !into_open_thread && editing.is_none() {
+        if !into_open_thread && !editing {
             self.jump_to_foot();
         }
     }
@@ -2113,7 +2118,7 @@ impl ConversationView {
 
     fn schedule(self: &Rc<Self>, at: i64) {
         let text = self.composer_text().trim().to_string();
-        let reply_to = self.state.borrow().reply_to.as_ref().map(|(id, _)| *id);
+        let reply_to = self.state.borrow().composer.reply_to();
         let message = vox_core::talk_api::scheduled::NewScheduledMessage { message: text, send_at: at, reply_to, ..Default::default() };
         let client = self.session.client.clone();
         let token = self.token.clone();
@@ -2136,19 +2141,15 @@ impl ConversationView {
     pub fn start_reply(self: &Rc<Self>, message: &Message) {
         let text = vox_core::talk_api::rich::plain_text(&message.message, &message.message_parameters);
         let label = vox_core::drafts::reply_label(&message.actor_display_name, &text);
-        // Translators: above the message field while replying: {name} is the author and the start of the message
-        // replied to (Alice: see you).
-        self.context_label.set_label(&fill(tr("Replying to {name}"), &[("name", &label)]));
-        self.state.borrow_mut().reply_to = Some((message.id, label));
-        self.state.borrow_mut().editing = None;
-        self.context_bar.set_visible(true);
+        self.state.borrow_mut().composer.start_reply(message.id, label);
+        self.show_context();
         self.composer.grab_focus();
         self.save_draft();
     }
 
     /// Whether the composer is free for a pending message taken back: nothing typed, pasted, or being edited there.
     pub fn composer_is_free(&self) -> bool {
-        self.composer_text().trim().is_empty() && self.staged.borrow().is_empty() && self.state.borrow().editing.is_none()
+        self.composer_text().trim().is_empty() && self.staged.borrow().is_empty() && self.state.borrow().composer.editing.is_none()
     }
 
     /// Edit on a pending or failed message: its text in the composer, replying to what it replied to, to send again.
@@ -2169,9 +2170,8 @@ impl ConversationView {
             match message {
                 Some(message) => self.start_reply(&message),
                 None => {
-                    self.context_label.set_label(tr("Replying to an earlier message"));
-                    self.state.borrow_mut().reply_to = Some((id, String::new()));
-                    self.context_bar.set_visible(true);
+                    self.state.borrow_mut().composer.start_reply(id, String::new());
+                    self.show_context();
                 }
             }
         }
@@ -2200,72 +2200,67 @@ impl ConversationView {
     }
 
     pub fn start_edit(self: &Rc<Self>, id: i64, text: &str) {
-        self.state.borrow_mut().editing = Some(id);
-        self.state.borrow_mut().reply_to = None;
-        // Translators: above the message field while editing a message.
-        self.context_label.set_label(tr("Editing message"));
-        self.context_bar.set_visible(true);
+        self.state.borrow_mut().composer.start_edit(id);
+        self.show_context();
         self.composer.buffer().set_text(text);
         self.composer.grab_focus();
     }
 
     fn clear_context(&self) {
-        let was_editing = self.state.borrow().editing.is_some();
-        self.state.borrow_mut().reply_to = None;
-        self.state.borrow_mut().editing = None;
+        let was_editing = self.state.borrow_mut().composer.clear();
         self.context_bar.set_visible(false);
         if was_editing {
             self.composer.buffer().set_text("");
         }
     }
 
+    /// The bar above the composer as the reply or the edit has it.
+    fn show_context(&self) {
+        let bar = self.state.borrow().composer.bar();
+        self.context_bar.set_visible(bar.is_some());
+        if let Some(bar) = bar {
+            self.context_label.set_label(&bar);
+        }
+    }
+
     fn last_own_message(&self) -> Option<Message> {
-        self.state.borrow().items.iter().rev().find_map(|item| match item {
-            Item::Message(message) if message.actor_id == self.session.account.user_id && message.system_message.is_empty() && !message.is_deleted() => Some((**message).clone()),
-            _ => None,
-        })
+        composer::last_own_message(&self.state.borrow().items, &self.session.account.user_id).cloned()
     }
 
     /// A reply restored from a draft without its name: named once the message it answers is among those loaded.
     fn name_reply(&self) {
-        let Some(id) = self.state.borrow().reply_to.as_ref().filter(|(_, label)| label.is_empty()).map(|(id, _)| *id) else { return };
+        let Some(id) = self.state.borrow().composer.reply.as_ref().filter(|reply| reply.label.is_empty()).map(|reply| reply.id) else { return };
         let found = self.state.borrow().items.iter().find_map(|item| match item {
             Item::Message(message) if message.id == id => Some(vox_core::drafts::reply_label(&message.actor_display_name, &vox_core::talk_api::rich::plain_text(&message.message, &message.message_parameters))),
             _ => None,
         });
         if let Some(label) = found {
-            self.context_label.set_label(&fill(tr("Replying to {name}"), &[("name", &label)]));
-            if let Some(reply) = self.state.borrow_mut().reply_to.as_mut() {
-                reply.1 = label;
+            let named = self.state.borrow_mut().composer.name_reply(id, label);
+            if named {
+                self.show_context();
+                self.save_draft();
             }
-            self.save_draft();
         }
     }
 
     fn restore_draft(self: &Rc<Self>) {
         if let Some(draft) = self.store.load(&self.session.account.key(), &self.token) {
-            // The reply first: setting the text saves the draft, which would otherwise be kept without it.
-            if let Some(reply_to) = draft.reply_to {
-                // Named as the draft kept it; a draft kept without its name has it once the message it answers is
-                // loaded (`name_reply`).
-                let label = draft.reply_label.unwrap_or_default();
-                self.context_label.set_label(&if label.is_empty() { tr("Replying to an earlier message").to_string() } else { fill(tr("Replying to {name}"), &[("name", &label)]) });
-                self.state.borrow_mut().reply_to = Some((reply_to, label));
-                self.context_bar.set_visible(true);
-            }
+            // The reply first: setting the text saves the draft, which would otherwise be kept without it. Named as
+            // the draft kept it; a draft kept without its name has it once the message it answers is loaded
+            // (`name_reply`). Linux keeps mentions as text, so the parts are not needed.
+            let (context, _) = Context::from_draft(&draft);
+            self.state.borrow_mut().composer = context;
+            self.show_context();
             self.composer.buffer().set_text(&draft.text);
         }
     }
 
     fn save_draft(&self) {
-        if self.state.try_borrow().map(|state| state.editing.is_some()).unwrap_or(true) {
-            return;
-        }
-        let (reply_to, reply_label) = match &self.state.borrow().reply_to {
-            Some((id, label)) => (Some(*id), (!label.is_empty()).then(|| label.clone())),
-            None => (None, None),
-        };
-        self.store.save(&self.session.account.key(), &self.token, &Draft { text: self.composer_text(), reply_to, reply_label });
+        let Ok(state) = self.state.try_borrow() else { return };
+        // None while editing: an edit is not a new message's draft.
+        let Some(draft) = state.composer.draft(&[composer::Part::Text(self.composer_text())]) else { return };
+        drop(state);
+        self.store.save(&self.session.account.key(), &self.token, &draft);
     }
 
     pub fn choose_file(self: &Rc<Self>) {
@@ -2421,7 +2416,10 @@ impl ConversationView {
             #[weak(rename_to = this)]
             self,
             move |_| {
-                this.send_staged();
+                let reply_to = this.state.borrow().composer.reply_to();
+                if this.send_staged(reply_to) {
+                    this.clear_context();
+                }
                 this.composer.grab_focus();
             }
         ));
@@ -2465,14 +2463,15 @@ impl ConversationView {
         }
     }
 
-    /// Sends what waits in the bar, in the order it was pasted. Whether there was anything.
-    fn send_staged(self: &Rc<Self>) -> bool {
+    /// Sends what waits in the bar, in the order it was pasted, the first replying to `reply_to`. Whether there was
+    /// anything.
+    fn send_staged(self: &Rc<Self>, reply_to: Option<i64>) -> bool {
         let staged = self.staged.take();
         if staged.is_empty() {
             return false;
         }
-        for (path, _) in staged {
-            self.send_file(path);
+        for (at, (path, _)) in staged.into_iter().enumerate() {
+            self.send_file_replying(path, if at == 0 { reply_to } else { None });
         }
         self.show_staged();
         true
@@ -2516,18 +2515,23 @@ impl ConversationView {
         let buffer = self.composer.buffer();
         let cursor = buffer.iter_at_mark(&buffer.get_insert());
         let mut before = cursor;
-        let joins = before.backward_char() && !before.char().is_whitespace();
-        buffer.insert_at_cursor(&if joins { format!(" {text}") } else { text.to_string() });
+        let before = before.backward_char().then(|| before.char());
+        buffer.insert_at_cursor(&composer::spaced(before, text));
         self.composer.grab_focus();
     }
 
     /// Sends a file (chosen, dropped or pasted), and brings the view to the foot where it waits, as sending text does.
+    /// A chosen or dropped file takes the reply being written, and ends it.
     fn send_file(self: &Rc<Self>, path: std::path::PathBuf) {
-        let reply_to = self.state.borrow().reply_to.as_ref().map(|(id, _)| *id);
+        let reply_to = self.state.borrow().composer.reply_to();
+        self.send_file_replying(path, reply_to);
+        self.clear_context();
+    }
+
+    fn send_file_replying(self: &Rc<Self>, path: std::path::PathBuf, reply_to: Option<i64>) {
         let into_open_thread = reply_to.is_some_and(|id| self.in_open_thread(id));
         let name = path.file_name().map(|name| name.to_string_lossy().to_string()).unwrap_or_else(|| "file".into());
         self.send(Command::SendFile { source: path.to_string_lossy().to_string(), name, reply_to });
-        self.clear_context();
         if !into_open_thread {
             self.jump_to_foot();
         }
@@ -2535,29 +2539,14 @@ impl ConversationView {
 
     // Mentions: `@` and a few letters ask the server who matches.
 
+    /// The word after an `@` at the caret (the core's rule), and where its `@` is.
     fn mention_query(&self) -> Option<(String, gtk::TextIter)> {
         let buffer = self.composer.buffer();
         let cursor = buffer.iter_at_mark(&buffer.get_insert());
+        let query = composer::mention_query(&buffer.text(&buffer.start_iter(), &cursor, false))?;
         let mut start = cursor;
-        let mut word = String::new();
-        loop {
-            if !start.backward_char() {
-                break;
-            }
-            let character = start.char();
-            if character == '@' {
-                let before = { let mut previous = start; previous.backward_char().then(|| previous.char()) };
-                if before.is_none_or(char::is_whitespace) {
-                    return Some((word.chars().rev().collect(), start));
-                }
-                return None;
-            }
-            if character.is_whitespace() || word.len() > 30 {
-                return None;
-            }
-            word.push(character);
-        }
-        None
+        start.backward_chars(query.chars().count() as i32 + 1);
+        Some((query, start))
     }
 
     fn update_mentions(self: &Rc<Self>) {
@@ -3173,14 +3162,8 @@ impl ConversationView {
     /// Reply in Thread: the composer replies to the thread's first message, which Talk puts in the thread; the thread
     /// opens under it, so the reply shows there when it arrives.
     pub fn start_thread_reply(self: &Rc<Self>, root: i64, title: &str) {
-        // Translators: a thread, named above the message field while replying in it (Replying in thread “Plans”), and
-        // in a draft's reply. {title} is the thread's title.
-        let label = if title.is_empty() { tr("a thread").to_string() } else { fill(tr("thread “{title}”"), &[("title", &title)]) };
-        // Translators: above the message field while replying in a thread: {thread} is the text above.
-        self.context_label.set_label(&fill(tr("Replying in {thread}"), &[("thread", &label)]));
-        self.state.borrow_mut().reply_to = Some((root, label));
-        self.state.borrow_mut().editing = None;
-        self.context_bar.set_visible(true);
+        self.state.borrow_mut().composer.start_thread_reply(root, title);
+        self.show_context();
         self.send(Command::OpenThread { id: root, open: true });
         self.composer.grab_focus();
         self.save_draft();
@@ -3641,6 +3624,6 @@ mod tests {
             "messageParameters": { "mention-user1": { "type": "user", "id": "bob", "name": "Bob" } }
         }))
         .unwrap();
-        assert_eq!(crate::message::editable_text(&message), "Hello @bob is the build ok");
+        assert_eq!(vox_core::composer::editable_text(&message), "Hello @bob is the build ok");
     }
 }

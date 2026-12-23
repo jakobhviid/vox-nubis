@@ -230,7 +230,7 @@ mod tests {
         }
 
         let key = account.key();
-        files.save(&key, "abc/../x", &Draft { text: "half".into(), reply_to: Some(3), reply_label: Some("Bob: the plan".into()) });
+        files.save(&key, "abc/../x", &Draft { text: "half".into(), reply_to: Some(3), reply_label: Some("Bob: the plan".into()), mentions: Vec::new() });
         files.save(&key, "token1", &Draft { text: "later".into(), ..Default::default() });
         let drafts = files.drafts(&key);
         assert_eq!(drafts.get("token1").map(|draft| draft.text.as_str()), Some("later"), "listed by token");

@@ -1114,24 +1114,6 @@ fn poll_card(view: &Rc<ConversationView>, message: &Message, poll_id: i64) -> gt
     ShrinkBin::aligned(&card, gtk::Align::Start).upcast()
 }
 
-/// A message's text to edit: mentions as `@id` (quoted when they hold a space or slash), files and objects by name,
-/// as the person would type them; never the raw `{placeholders}`.
-pub fn editable_text(message: &Message) -> String {
-    message
-        .segments()
-        .into_iter()
-        .map(|segment| match segment {
-            Segment::Text(text) => text,
-            Segment::Mention(mention) => {
-                let id = if mention.kind == MentionKind::Everyone { "all".to_string() } else { mention.id };
-                if id.contains(' ') || id.contains('/') { format!("@\"{id}\"") } else { format!("@{id}") }
-            }
-            Segment::File(file) => file.name,
-            Segment::Object(object) => object.name,
-        })
-        .collect()
-}
-
 /// The message a reply quotes: its author on a line of their own, then its text as plain text (no Markdown marks)
 /// in at most two lines, an accent bar along both; a click goes to the message where it is loaded.
 fn quote(view: &Rc<ConversationView>, parent: &Parent) -> gtk::Widget {
@@ -1588,14 +1570,8 @@ fn pending_row(view: &Rc<ConversationView>, outgoing: &Outgoing) -> gtk::Widget 
             row.append(&discard);
         }
         state => {
-            let tooltip = match state {
-                // Translators: the state of one's own message that the server does not have yet. Waiting to send:
-                // offline, it goes once the connection is back.
-                OutgoingState::Unconfirmed => tr("Not confirmed by the server yet"),
-                OutgoingState::Sending => tr("Sending"),
-                _ => tr("Waiting to send"),
-            };
-            row.append(&gtk::Image::builder().icon_name("document-open-recent-symbolic").tooltip_text(tooltip).css_classes(["dim-label"]).build());
+            let tooltip = vox_core::labels::pending_state(state);
+            row.append(&gtk::Image::builder().icon_name("document-open-recent-symbolic").tooltip_text(&tooltip).css_classes(["dim-label"]).build());
             // An unconfirmed message can be dropped too, rather than wait on an echo that may not come.
             if *state == OutgoingState::Unconfirmed {
                 let discard = gtk::Button::builder().label(tr("Discard")).css_classes(["flat"]).build();
@@ -1616,15 +1592,7 @@ fn pending_row(view: &Rc<ConversationView>, outgoing: &Outgoing) -> gtk::Widget 
         let anchor: gtk::Widget = if at.is_some() { row.upcast() } else { bubble.upcast() };
         pending_menu(&view, &anchor, &pending, at);
     });
-    let state = match &outgoing.state {
-        OutgoingState::Failed { reason } => fill(tr("Not sent: {reason}"), &[("reason", reason)]),
-        OutgoingState::Unconfirmed => tr("Not confirmed by the server yet").into(),
-        OutgoingState::Sending => tr("Sending").into(),
-        OutgoingState::Queued => tr("Waiting to send").into(),
-    };
-    // Translators: what a screen reader says for one's own message the server does not have yet: {state} is Sending,
-    // Waiting to send and so on.
-    view.describe_row(&row, RowInfo::text(&fill(tr("You: {text}. {state}"), &[("text", &text), ("state", &state)])));
+    view.describe_row(&row, RowInfo::text(&vox_core::labels::pending_label(&text, &outgoing.state)));
     row.upcast()
 }
 
@@ -1669,7 +1637,7 @@ fn pending_menu(view: &Rc<ConversationView>, anchor: &gtk::Widget, outgoing: &Ou
         actions.add_action(&action);
     }
     // While it is on its way, its outcome is not known yet: nothing to discard.
-    if outgoing.state != OutgoingState::Sending {
+    if outgoing.can_discard() {
         let last = gio::Menu::new();
         last.append(Some(tr("Discard")), Some("pending.discard"));
         menu.append_section(None, &last);
@@ -1898,7 +1866,7 @@ fn open_menu(view: &Rc<ConversationView>, anchor: &gtk::Widget, message: &Messag
         let manage = gio::Menu::new();
         if own && !deleted {
             manage.append(Some(tr("Edit")), Some("message.edit"));
-            let (weak, original) = (weak.clone(), editable_text(message));
+            let (weak, original) = (weak.clone(), vox_core::composer::editable_text(message));
             add("edit", Box::new(move |_| {
                 if let Some(view) = weak.upgrade() {
                     view.start_edit(id, &original);

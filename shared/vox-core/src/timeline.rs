@@ -38,6 +38,11 @@ impl Outgoing {
     pub fn can_take_back(&self) -> bool {
         matches!(self.content, OutgoingContent::Text(_)) && matches!(self.state, OutgoingState::Queued | OutgoingState::Failed { .. })
     }
+
+    /// Whether Discard is offered: not while its request is on its way, as its outcome is not known yet.
+    pub fn can_discard(&self) -> bool {
+        self.state != OutgoingState::Sending
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

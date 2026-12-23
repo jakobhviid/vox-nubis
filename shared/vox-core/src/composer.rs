@@ -1,0 +1,451 @@
+//! The composer's rules, the same in every app (ARCHITECTURE.md, "The composer"): what a reply or an edit is and what
+//! the bar above the field says for it, what Return sends, what Escape ends, the draft kept for it, which word a
+//! mention list looks up, a message's text as it goes back into the field to edit (mentions as `@id`, or as tokens
+//! where the app draws them), and where Up goes in an empty field. The text view, the list and the shelf of pasted
+//! files are each app's own; what they do is decided here.
+
+use crate::drafts::{Draft, DraftMention};
+use crate::i18n::{fill, tr};
+use crate::rows::Item;
+use talk_api::chat::Message;
+use talk_api::rich::{MentionKind, Segment};
+
+/// A piece of what the composer holds: text, or a mention, which an app may draw as a token that deletes as one.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Part {
+    Text(String),
+    /// `text` is what is sent (`@id`, quoted where Talk needs it); `name` what the token shows.
+    Mention { text: String, name: String },
+}
+
+/// The text of `parts` as it is sent: mentions as their `@id`.
+pub fn text_of(parts: &[Part]) -> String {
+    parts
+        .iter()
+        .map(|part| match part {
+            Part::Text(text) => text.as_str(),
+            Part::Mention { text, .. } => text.as_str(),
+        })
+        .collect()
+}
+
+/// The mentions among `parts`, for a draft to keep their names.
+pub fn mentions_of(parts: &[Part]) -> Vec<DraftMention> {
+    let mut mentions: Vec<DraftMention> = Vec::new();
+    for part in parts {
+        if let Part::Mention { text, name } = part {
+            if !mentions.iter().any(|known| known.text == *text) {
+                mentions.push(DraftMention { text: text.clone(), name: name.clone() });
+            }
+        }
+    }
+    mentions
+}
+
+/// A mention's text for an id: `@id`, quoted where it has a space or a slash, as Talk requires.
+pub fn mention_text(id: &str) -> String {
+    if id.contains(' ') || id.contains('/') {
+        format!("@\"{id}\"")
+    } else {
+        format!("@{id}")
+    }
+}
+
+/// A message's text as it goes back into the composer to edit: mentions as parts with their `@id` and name, files and
+/// other objects by name.
+pub fn editable_parts(message: &Message) -> Vec<Part> {
+    let mut parts: Vec<Part> = Vec::new();
+    let push_text = |parts: &mut Vec<Part>, text: String| match parts.last_mut() {
+        Some(Part::Text(last)) => last.push_str(&text),
+        _ => parts.push(Part::Text(text)),
+    };
+    for segment in message.segments() {
+        match segment {
+            Segment::Text(text) => push_text(&mut parts, text),
+            Segment::Mention(mention) => {
+                let id = if mention.kind == MentionKind::Everyone { "all".to_string() } else { mention.id };
+                parts.push(Part::Mention { text: mention_text(&id), name: mention.name });
+            }
+            Segment::File(file) => push_text(&mut parts, file.name),
+            Segment::Object(object) => push_text(&mut parts, object.name),
+        }
+    }
+    parts
+}
+
+/// A message's text as it goes back into a composer of plain text: mentions as `@id`.
+pub fn editable_text(message: &Message) -> String {
+    text_of(&editable_parts(message))
+}
+
+/// Text with mentions in it made parts again, by the mentions a draft kept: each kept `@id` that stands as a word of
+/// its own becomes a mention part with its name. Other text stays text, `@` and all.
+pub fn parts_of(text: &str, mentions: &[DraftMention]) -> Vec<Part> {
+    let mut parts = Vec::new();
+    let mut literal = String::new();
+    let mut previous: Option<char> = None;
+    let mut rest = text;
+    while let Some(character) = rest.chars().next() {
+        if character == '@' && previous.is_none_or(char::is_whitespace) {
+            // The longest kept mention here that ends where its word ends.
+            let found = mentions
+                .iter()
+                .filter(|mention| rest.starts_with(&mention.text) && rest[mention.text.len()..].chars().next().is_none_or(|next| !(next.is_alphanumeric() || next == '_' || next == '-')))
+                .max_by_key(|mention| mention.text.len());
+            if let Some(mention) = found {
+                if !literal.is_empty() {
+                    parts.push(Part::Text(std::mem::take(&mut literal)));
+                }
+                parts.push(Part::Mention { text: mention.text.clone(), name: mention.name.clone() });
+                rest = &rest[mention.text.len()..];
+                previous = mention.text.chars().last();
+                continue;
+            }
+        }
+        literal.push(character);
+        previous = Some(character);
+        rest = &rest[character.len_utf8()..];
+    }
+    if !literal.is_empty() {
+        parts.push(Part::Text(literal));
+    }
+    parts
+}
+
+/// The word a mention list looks up: the letters typed after an `@` that starts a word, up to the caret, given the
+/// text before the caret. `None` where the caret is not in such a word.
+pub fn mention_query(before_caret: &str) -> Option<String> {
+    const LONGEST: usize = 30;
+    let mut word = String::new();
+    let mut characters = before_caret.chars().rev();
+    loop {
+        let character = characters.next()?;
+        if character == '@' {
+            return match characters.next() {
+                None => Some(word.chars().rev().collect()),
+                Some(before) if before.is_whitespace() => Some(word.chars().rev().collect()),
+                Some(_) => None,
+            };
+        }
+        if character.is_whitespace() || word.len() > LONGEST {
+            return None;
+        }
+        word.push(character);
+    }
+}
+
+/// Text put into the composer at the caret (a dropped link, text taken from a drop): a space goes before it where it
+/// would run on from a word.
+pub fn spaced(before: Option<char>, text: &str) -> String {
+    if before.is_some_and(|before| !before.is_whitespace()) {
+        format!(" {text}")
+    } else {
+        text.to_string()
+    }
+}
+
+/// One's own last message that can be edited, for Up in an empty composer: not a system message, not deleted.
+pub fn last_own_message<'a>(items: &'a [Item], own_user: &str) -> Option<&'a Message> {
+    items.iter().rev().find_map(|item| match item {
+        Item::Message(message) if message.actor_id == own_user && message.system_message.is_empty() && !message.is_deleted() => Some(message.as_ref()),
+        _ => None,
+    })
+}
+
+/// What the composer is doing besides writing a new message.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Context {
+    pub reply: Option<Reply>,
+    /// One's own message being edited.
+    pub editing: Option<i64>,
+}
+
+/// A reply being written.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Reply {
+    pub id: i64,
+    /// The message replied to as the bar names it ([`crate::drafts::reply_label`]); empty until it is known.
+    pub label: String,
+    /// Into a thread: the label names the thread.
+    pub in_thread: bool,
+}
+
+/// What Return does with the composer's text.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Submit {
+    /// Nothing typed.
+    Nothing,
+    Send { text: String, reply_to: Option<i64> },
+    Edit { id: i64, text: String },
+}
+
+/// What Return does: the pasted files first (`shelf`), then the text.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Submission {
+    pub shelf: bool,
+    /// The message the first of the files replies to: the reply goes with what is sent first.
+    pub files_reply_to: Option<i64>,
+    pub text: Submit,
+}
+
+/// What Escape ends, the first that applies.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Escape {
+    /// The mention list closes.
+    Mentions,
+    /// The pasted files waiting above the field are dropped.
+    Shelf,
+    /// The reply or the edit ends (an edit's text goes with it).
+    Context,
+    /// Nothing: the key goes on, to the window.
+    Nothing,
+}
+
+/// Escape's order: the list, then the shelf, then the reply or the edit.
+pub fn escape(mentions_open: bool, shelf_waiting: bool, context: &Context) -> Escape {
+    if mentions_open {
+        Escape::Mentions
+    } else if shelf_waiting {
+        Escape::Shelf
+    } else if context.reply.is_some() || context.editing.is_some() {
+        Escape::Context
+    } else {
+        Escape::Nothing
+    }
+}
+
+impl Context {
+    pub fn start_reply(&mut self, id: i64, label: String) {
+        self.reply = Some(Reply { id, label, in_thread: false });
+        self.editing = None;
+    }
+
+    /// A reply into a thread, named by the thread's title.
+    pub fn start_thread_reply(&mut self, root: i64, title: &str) {
+        // Translators: a thread, named above the message field while replying in it (Replying in thread “Plans”), and
+        // in a draft's reply. {title} is the thread's title.
+        let label = if title.is_empty() { tr("a thread").to_string() } else { fill(tr("thread “{title}”"), &[("title", &title)]) };
+        self.reply = Some(Reply { id: root, label, in_thread: true });
+        self.editing = None;
+    }
+
+    pub fn start_edit(&mut self, id: i64) {
+        self.editing = Some(id);
+        self.reply = None;
+    }
+
+    /// Ends the reply or the edit: whether it was an edit, whose text then leaves the composer too.
+    pub fn clear(&mut self) -> bool {
+        let was_editing = self.editing.is_some();
+        *self = Context::default();
+        was_editing
+    }
+
+    pub fn reply_to(&self) -> Option<i64> {
+        self.reply.as_ref().map(|reply| reply.id)
+    }
+
+    /// A reply kept without its name is named once the message it answers is known: whether it was.
+    pub fn name_reply(&mut self, id: i64, label: String) -> bool {
+        match self.reply.as_mut() {
+            Some(reply) if reply.id == id && reply.label.is_empty() => {
+                reply.label = label;
+                true
+            }
+            _ => false,
+        }
+    }
+
+    /// What the bar above the field says; `None` while writing a new message.
+    pub fn bar(&self) -> Option<String> {
+        if self.editing.is_some() {
+            // Translators: above the message field while editing a message.
+            return Some(tr("Editing message").to_string());
+        }
+        let reply = self.reply.as_ref()?;
+        Some(if reply.label.is_empty() {
+            tr("Replying to an earlier message").to_string()
+        } else if reply.in_thread {
+            // Translators: above the message field while replying in a thread: {thread} is the thread as named above.
+            fill(tr("Replying in {thread}"), &[("thread", &reply.label)])
+        } else {
+            // Translators: above the message field while replying: {name} is the author and the start of the message
+            // replied to (Alice: see you).
+            fill(tr("Replying to {name}"), &[("name", &reply.label)])
+        })
+    }
+
+    /// The draft to keep for the composer's text: none while editing, as an edit is not a new message's draft.
+    pub fn draft(&self, parts: &[Part]) -> Option<Draft> {
+        if self.editing.is_some() {
+            return None;
+        }
+        let (reply_to, reply_label) = match &self.reply {
+            Some(reply) => (Some(reply.id), (!reply.label.is_empty()).then(|| reply.label.clone())),
+            None => (None, None),
+        };
+        Some(Draft { text: text_of(parts), reply_to, reply_label, mentions: mentions_of(parts) })
+    }
+
+    /// The context a kept draft had, and its text as parts.
+    pub fn from_draft(draft: &Draft) -> (Context, Vec<Part>) {
+        let reply = draft.reply_to.map(|id| Reply { id, label: draft.reply_label.clone().unwrap_or_default(), in_thread: false });
+        (Context { reply, editing: None }, parts_of(&draft.text, &draft.mentions))
+    }
+
+    /// Return: the pasted files go first (not while editing, as an edit is a message's text), then the text as a new
+    /// message or the edit. A reply goes with what is sent first, the first file or else the text, and ends once
+    /// anything is sent.
+    pub fn submit(&mut self, text: &str, shelf_waiting: bool) -> Submission {
+        let shelf = shelf_waiting && self.editing.is_none();
+        let text = text.trim();
+        let files_reply_to = if shelf { self.reply_to() } else { None };
+        let submit = match self.editing {
+            _ if text.is_empty() => Submit::Nothing,
+            Some(id) => Submit::Edit { id, text: text.to_string() },
+            None => Submit::Send { text: text.to_string(), reply_to: if shelf { None } else { self.reply_to() } },
+        };
+        if shelf || submit != Submit::Nothing {
+            *self = Context::default();
+        }
+        Submission { shelf, files_reply_to, text: submit }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn message(text: &str, parameters: serde_json::Value) -> Message {
+        serde_json::from_value(serde_json::json!({
+            "id": 7, "token": "t", "actorType": "users", "actorId": "alice", "actorDisplayName": "Alice",
+            "timestamp": 1_765_990_000, "messageType": "comment", "message": text, "messageParameters": parameters
+        }))
+        .unwrap()
+    }
+
+    #[test]
+    fn an_edit_has_mentions_as_typed_not_placeholders() {
+        let message = message(
+            "Hello {mention-user1} and {mention-user2}, is the build ok",
+            serde_json::json!({
+                "mention-user1": { "type": "user", "id": "bob", "name": "Bob" },
+                "mention-user2": { "type": "user", "id": "space user", "name": "Space User" }
+            }),
+        );
+        assert_eq!(editable_text(&message), "Hello @bob and @\"space user\", is the build ok");
+        assert_eq!(
+            editable_parts(&message),
+            vec![
+                Part::Text("Hello ".into()),
+                Part::Mention { text: "@bob".into(), name: "Bob".into() },
+                Part::Text(" and ".into()),
+                Part::Mention { text: "@\"space user\"".into(), name: "Space User".into() },
+                Part::Text(", is the build ok".into()),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_draft_gives_its_tokens_back() {
+        let mentions = vec![DraftMention { text: "@bob".into(), name: "Bob".into() }, DraftMention { text: "@bobby".into(), name: "Bobby".into() }];
+        let parts = vec![Part::Text("hi ".into()), Part::Mention { text: "@bob".into(), name: "Bob".into() }, Part::Text(", and @bobby. mail@bob.com @bobx".into())];
+        let text = text_of(&parts);
+        assert_eq!(text, "hi @bob, and @bobby. mail@bob.com @bobx");
+        assert_eq!(
+            parts_of(&text, &mentions),
+            vec![
+                Part::Text("hi ".into()),
+                Part::Mention { text: "@bob".into(), name: "Bob".into() },
+                Part::Text(", and ".into()),
+                Part::Mention { text: "@bobby".into(), name: "Bobby".into() },
+                Part::Text(". mail@bob.com @bobx".into()),
+            ]
+        );
+        assert_eq!(parts_of("@bob", &mentions), vec![Part::Mention { text: "@bob".into(), name: "Bob".into() }]);
+        assert_eq!(parts_of("plain", &[]), vec![Part::Text("plain".into())]);
+        assert_eq!(mentions_of(&parts_of(&text, &mentions)).len(), 2);
+    }
+
+    #[test]
+    fn the_mention_list_looks_up_the_word_after_an_at() {
+        assert_eq!(mention_query("hi @al").as_deref(), Some("al"));
+        assert_eq!(mention_query("@").as_deref(), Some(""));
+        assert_eq!(mention_query("line\n@bo").as_deref(), Some("bo"));
+        assert_eq!(mention_query("mail@host"), None);
+        assert_eq!(mention_query("@al ice"), None);
+        assert_eq!(mention_query("no at"), None);
+        assert_eq!(mention_query(&format!("@{}", "a".repeat(40))), None);
+    }
+
+    #[test]
+    fn text_put_in_keeps_words_apart() {
+        assert_eq!(spaced(Some('d'), "https://x"), " https://x");
+        assert_eq!(spaced(Some(' '), "x"), "x");
+        assert_eq!(spaced(None, "x"), "x");
+    }
+
+    #[test]
+    fn return_sends_the_files_then_the_text_and_ends_the_reply() {
+        let mut context = Context::default();
+        context.start_reply(5, "Bob: hi".into());
+        assert_eq!(context.bar().as_deref(), Some("Replying to Bob: hi"));
+        assert_eq!(context.submit("  ", false), Submission { shelf: false, files_reply_to: None, text: Submit::Nothing });
+        assert_eq!(context.reply_to(), Some(5), "nothing sent keeps the reply");
+        assert_eq!(context.submit("  ", true), Submission { shelf: true, files_reply_to: Some(5), text: Submit::Nothing });
+        assert_eq!(context, Context::default(), "the files took the reply");
+        context.start_reply(5, "Bob: hi".into());
+        assert_eq!(
+            context.submit(" yes ", true),
+            Submission { shelf: true, files_reply_to: Some(5), text: Submit::Send { text: "yes".into(), reply_to: None } },
+            "the reply goes with the first file"
+        );
+        context.start_reply(5, "Bob: hi".into());
+        assert_eq!(context.submit(" yes ", false), Submission { shelf: false, files_reply_to: None, text: Submit::Send { text: "yes".into(), reply_to: Some(5) } });
+        assert_eq!(context, Context::default());
+
+        context.start_edit(9);
+        assert_eq!(context.bar().as_deref(), Some("Editing message"));
+        assert_eq!(context.draft(&[Part::Text("x".into())]), None, "an edit is no draft");
+        assert_eq!(context.submit("fixed", true), Submission { shelf: false, files_reply_to: None, text: Submit::Edit { id: 9, text: "fixed".into() } });
+    }
+
+    #[test]
+    fn escape_ends_the_list_then_the_shelf_then_the_reply() {
+        let mut context = Context::default();
+        assert_eq!(escape(false, false, &context), Escape::Nothing);
+        context.start_edit(3);
+        assert_eq!(escape(true, true, &context), Escape::Mentions);
+        assert_eq!(escape(false, true, &context), Escape::Shelf);
+        assert_eq!(escape(false, false, &context), Escape::Context);
+        assert!(context.clear(), "the edit's text goes too");
+        context.start_reply(4, String::new());
+        assert!(!context.clear());
+    }
+
+    #[test]
+    fn a_draft_keeps_the_reply_and_its_tokens() {
+        let mut context = Context::default();
+        context.start_reply(5, String::new());
+        assert_eq!(context.bar().as_deref(), Some("Replying to an earlier message"));
+        assert!(context.name_reply(5, "Bob: hi".into()));
+        assert!(!context.name_reply(5, "again".into()));
+        let parts = vec![Part::Mention { text: "@bob".into(), name: "Bob".into() }, Part::Text(" see this".into())];
+        let draft = context.draft(&parts).unwrap();
+        assert_eq!((draft.text.as_str(), draft.reply_to, draft.reply_label.as_deref()), ("@bob see this", Some(5), Some("Bob: hi")));
+        let (restored, restored_parts) = Context::from_draft(&draft);
+        assert_eq!((restored, restored_parts), (context, parts));
+    }
+
+    #[test]
+    fn up_finds_ones_own_last_message() {
+        let mut own = message("mine", serde_json::json!([]));
+        own.id = 1;
+        let mut other = message("theirs", serde_json::json!([]));
+        other.id = 2;
+        other.actor_id = "bob".into();
+        let items = vec![Item::Message(Box::new(own)), Item::Message(Box::new(other))];
+        assert_eq!(last_own_message(&items, "alice").map(|message| message.id), Some(1));
+        assert!(last_own_message(&items, "carol").is_none());
+    }
+}
