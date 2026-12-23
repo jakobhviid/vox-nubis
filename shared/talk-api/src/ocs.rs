@@ -88,6 +88,29 @@ pub(crate) async fn send_allowing_not_modified<T: DeserializeOwned>(
     Ok(Outcome::Answer(Answer { data, headers }))
 }
 
+/// Sends an OCS request as [`send`] does; a refusal comes back with Talk's name for its reason beside it
+/// (`data.error`: `password`, `type`), for a request that acts on one.
+pub(crate) async fn send_with_reason<T: DeserializeOwned>(request: reqwest::RequestBuilder, what: &'static str) -> std::result::Result<Answer<T>, (Error, Option<String>)> {
+    let response = request.ocs().send().await.map_err(|error| (Error::from(error), None))?;
+    let status = response.status();
+    let headers = response.headers().clone();
+    let body = response.bytes().await.map_err(|error| (Error::from(error), None))?;
+    if status == reqwest::StatusCode::UNAUTHORIZED {
+        return Err((Error::Unauthorized { what }, None));
+    }
+    if !status.is_success() {
+        return Err((Error::Status { what, status: status.as_u16(), message: error_message(&body) }, error_reason(&body)));
+    }
+    let data = read_data(&body, what).map_err(|error| (error, None))?;
+    Ok(Answer { data, headers })
+}
+
+/// Talk's name for why it refused, `data.error`, where it gives one.
+fn error_reason(body: &[u8]) -> Option<String> {
+    let envelope: ErrorEnvelope = serde_json::from_slice(body).ok()?;
+    envelope.ocs.data.get("error")?.as_str().filter(|text| !text.is_empty()).map(str::to_string)
+}
+
 /// Sends an OCS request whose answer may be `204 No Content`: `None` then.
 pub(crate) async fn send_optional<T: DeserializeOwned>(request: reqwest::RequestBuilder, what: &'static str) -> Result<Option<T>> {
     let response = request.ocs().send().await?;
@@ -143,6 +166,9 @@ mod tests {
         let body = br#"{"ocs":{"meta":{"status":"failure","statuscode":404,"message":"Not found"},"data":[]}}"#;
         assert_eq!(error_message(body).as_deref(), Some("Not found"));
         assert_eq!(error_message(b"<html>"), None);
+        let body = br#"{"ocs":{"meta":{"status":"failure","statuscode":400,"message":""},"data":{"error":"password","message":"Password needs to be set"}}}"#;
+        assert_eq!(error_reason(body).as_deref(), Some("password"), "the reason beside Talk's words");
+        assert_eq!(error_reason(br#"{"ocs":{"meta":{"status":"failure","statuscode":404,"message":"Not found"},"data":[]}}"#), None);
     }
 
     #[test]

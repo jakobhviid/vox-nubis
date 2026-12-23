@@ -80,6 +80,11 @@ pub enum Error {
     /// Any other status the request does not expect. `message` is the OCS envelope's, when it has one.
     #[error("the server answered {status} for {what}{}", message.as_deref().map(|text| format!(": {text}")).unwrap_or_default())]
     Status { what: &'static str, status: u16, message: Option<String> },
+    /// 400: the server forces passwords on conversations open to guests (`config => conversations =>
+    /// force-passwords`), and none was given ([`Client::set_public`]). A client that read the capability before an
+    /// admin turned it on learns it here, as the Talk hash does not change with it. `message` is Talk's words.
+    #[error("the server needs a password for {what}")]
+    PasswordNeeded { what: &'static str, message: Option<String> },
     #[error("the server's answer to {what} is not what Nextcloud sends: {detail}")]
     Protocol { what: &'static str, detail: String },
     /// A request this client needs credentials for, made on a client without them.
@@ -125,6 +130,7 @@ impl Error {
     pub fn status(&self) -> Option<u16> {
         match self {
             Error::Status { status, .. } => Some(*status),
+            Error::PasswordNeeded { .. } => Some(400),
             Error::Unauthorized { .. } => Some(401),
             _ => None,
         }
@@ -134,7 +140,7 @@ impl Error {
     /// person where the request is already clear from what they did (a password the policy refuses).
     pub fn server_message(&self) -> Option<&str> {
         match self {
-            Error::Status { message, .. } => message.as_deref(),
+            Error::Status { message, .. } | Error::PasswordNeeded { message, .. } => message.as_deref(),
             _ => None,
         }
     }

@@ -38,8 +38,15 @@ impl Client {
     /// force-passwords`), opening it needs one. Breakout rooms are refused (`breakout-room`).
     pub async fn set_public(&self, token: &str, public: bool, password: Option<&str>) -> Result<Conversation> {
         if public {
-            let body = password.map(|password| serde_json::json!({ "password": password }));
-            let answer = self.room_setting(reqwest::Method::POST, token, "/public", body, "allowing guests").await?;
+            const WHAT: &str = "allowing guests";
+            let mut request = self.request(reqwest::Method::POST, &format!("{BASE}/room/{token}/public"))?;
+            if let Some(password) = password {
+                request = request.json(&serde_json::json!({ "password": password }));
+            }
+            let answer: Conversation = match ocs::send_with_reason(request, WHAT).await {
+                Ok(answer) => answer.data,
+                Err((error, reason)) => return Err(password_needed(error, reason.as_deref(), password)),
+            };
             if password_missing_from(&answer, password) {
                 return self.conversation(token).await;
             }
@@ -220,6 +227,15 @@ impl Client {
     }
 }
 
+/// Talk refuses opening a conversation without a password where it forces passwords (400, `password`): the app asks
+/// for one then. With a password given, the same reason is the policy refusing it, which stays as it is.
+fn password_needed(error: crate::Error, reason: Option<&str>, password: Option<&str>) -> crate::Error {
+    match error {
+        crate::Error::Status { what, status: 400, message } if reason == Some("password") && password.is_none_or(str::is_empty) => crate::Error::PasswordNeeded { what, message },
+        error => error,
+    }
+}
+
 /// Talk 24 answers opening a conversation with a password before it notes the password on the conversation it
 /// answers (`hasPassword` false, though the password is set and the last message is "You set a password"); Talk 25
 /// answers it after. Such an answer is read again.
@@ -304,6 +320,17 @@ impl TalkSetting {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn opening_without_a_password_where_one_is_forced_asks_for_one() {
+        let refused = || crate::Error::Status { what: "allowing guests", status: 400, message: Some("Password needs to be set".into()) };
+        let needed = password_needed(refused(), Some("password"), None);
+        assert!(matches!(needed, crate::Error::PasswordNeeded { .. }), "{needed}");
+        assert_eq!((needed.status(), needed.server_message()), (Some(400), Some("Password needs to be set")));
+        assert!(matches!(password_needed(refused(), Some("password"), Some("")), crate::Error::PasswordNeeded { .. }), "an empty password is none");
+        assert!(matches!(password_needed(refused(), Some("password"), Some("short")), crate::Error::Status { .. }), "a password the policy refuses");
+        assert!(matches!(password_needed(refused(), Some("breakout-room"), None), crate::Error::Status { .. }));
+    }
 
     #[test]
     fn talk_settings_are_keyed_as_talk_has_them() {

@@ -1861,7 +1861,19 @@ impl Details {
                         return;
                     }
                     let (client, token, on) = (this.client(), this.token.clone(), row.is_active());
-                    this.act(async move { client.set_public(&token, on, None).await }, |_| {});
+                    tasks::run(async move { client.set_public(&token, on, None).await }, glib::clone!(
+                        #[weak]
+                        this,
+                        move |result| match result {
+                            // An admin turned forced passwords on since sign-in, which the capabilities did not say
+                            // (Talk's hash does not change with it): the password is asked for now, as after a restart.
+                            Err(vox_core::talk_api::Error::PasswordNeeded { .. }) => {
+                                this.fill();
+                                this.ask_password(true);
+                            }
+                            result => this.settle(result.map(|conversation| Box::new(conversation) as Box<dyn std::any::Any>)),
+                        }
+                    ));
                 }
             ));
             group.add(&allow);
