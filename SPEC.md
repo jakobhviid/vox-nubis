@@ -75,10 +75,11 @@ DESIGN.md, "The GNOME interface", has the look; this is the behaviour.
   each with Remove.
 - **A revoked sign-in:** when the server refuses the app password, every loop stops and sign-in shows.
 - **The open conversation closes** (back to the empty view) when the list no longer has it: deleted, left, or
-  the account removed from it.
+  the account removed from it. When its chat answers that it is not there (deleted elsewhere, or the account
+  removed), a toast says so ("This conversation is gone") and the list is fetched whole at once.
 - **The conversation list** is refreshed every 30 seconds (incrementally, a full list every 5 minutes), and at once
   when Client Push says a notification came or went or an activity happened, where the server has Client Push
-  ("Updates"); every 5 minutes while the network is down, and at once when it comes back. Favourites (Talk's
+  ("Updates"); whole when the window comes back into use and the last full list is a minute old or more; every 5 minutes while the network is down, and at once when it comes back. Favourites (Talk's
   pinned conversations, the same on every device) come first, in a section of their own when there are others, in
   any order: Latest Activity (the default), Oldest Activity, Name (ignoring case), Unread First (those mentioning the
   account before the rest, then by latest activity), or Manual (`vox_core::conversations::SortOrder`). Manual is the
@@ -111,27 +112,30 @@ DESIGN.md, "The GNOME interface", has the look; this is the behaviour.
   when the window comes to the front shows it then. One dialog at a time.
 - **The connection:** while the network is down ("Offline"), the server cannot be reached ("Cannot reach the
   server") or is in maintenance ("The server is in maintenance"), a banner at the top of the sidebar says so, with
-  Retry, which fetches at once; it goes at the server's next answer. Collapsed to one page at a time, the open
-  conversation shows it under its header too. Connecting at the start is tried again after 10 seconds, doubling to
+  Retry, which fetches at once; it goes at the server's next answer. The Archived page shows it too. Collapsed to
+  one page at a time, the open conversation shows it under its header too. Connecting at the start is tried again after 10 seconds, doubling to
   5 minutes, at once when the network comes back, and on Retry.
 - **A conversation** shows its newest messages as last seen at once (up to 100, from `$XDG_CACHE_HOME/vox-nubis`),
   then opens on its newest 60 from the server; scrolling to the top loads the 60 before. What the person sees marks
   it read ("The read marker"); sending in it reads it all. At its foot the timeline follows it as messages come and
   rows grow (pictures drawn); only a move up the person makes (a wheel, a touchpad, a drag, the keyboard) lets go.
   Sending a message or a file (chosen, dropped or pasted) brings it to the foot, except a reply into a thread open in
-  place, which waits under the thread. Closing it ends its tasks.
+  place, which waits under the thread. Away from the foot, the messages on screen keep their place as rows above
+  them change (a deletion, a thread opened in place) and as the reply or edit bar comes and goes over the composer.
+  Closing it ends its tasks; a file on its way is sent first.
 - **Going to a message** that is not loaded (a quote, a pin, a match of the find bar or of the search across
   conversations, an "In thread" link) loads the messages around it, 30 on each side (where the server has
-  `chat-get-context`; else a match opens in Talk's web app, and a quote or a pin says it is older), and scrolls to
-  it. Between those and the newest is a gap, filled 60 at a time from the side being read as it comes into view,
+  `chat-get-context`; else a match opens in Talk's web app, and a quote or a pin says it is older), and scrolls it
+  to the middle of the view (its top to the top, when it is taller than the view). Between those and the newest is a gap, filled 60 at a time from the side being read as it comes into view,
   the messages on screen keeping their place. A message deleted for good is said to be gone.
 - **Sending:** Enter sends, Shift+Enter breaks the line, Up in an empty composer edits one's last message (its
   mentions as `@id`, as typed), Escape drops pasted files, or ends a reply or an edit. A saved edit leaves the view
-  where it is, the message changing in place; an edit the server refuses goes back into the composer, if it is free. A right click (or long press)
+  where it is, the message changing in place; an edit the server refuses goes back into the composer with a toast that says why (Talk lets a message be
+  edited for a day only); where something else is typed there, the toast says why and its Copy Text copies the edit. A right click (or long press)
   on Send, or Schedule Message… in the Add menu (while there is text), offers Send in an Hour and Send Tomorrow at
   9:00: Talk sends the message then, and a toast says when; if scheduling fails, the text stays in the composer. Scheduled Messages, in the
   conversation menu, lists them by when they go, each with Cancel and a page that changes its text and its time (a
-  date, and a time of day in the desktop's clock format), saved with Save; a time already past is refused there, and
+  date, and a time of day in the desktop's clock format, in the same picker as the lobby's start time), saved with Save; a time already past is refused there, and
   a failed save keeps the page with what was typed. `@` and letters show the mention suggestions (Tab or Enter picks one). Files are attached
   with the Add button's File… (or Ctrl+O) or by dropping them on the conversation, and sent at once. Pasted into
   the composer (Ctrl+V, or Paste in its menu), files (a file list, `text/uri-list`, or Files'
@@ -140,11 +144,13 @@ DESIGN.md, "The GNOME interface", has the look; this is the behaviour.
   message of its own) or Cancel or Escape drops them; text pastes as text, and a web address in a file list goes
   into the composer. In a Flatpak, a file pasted or dropped from outside the sandbox comes through the document
   portal, as GTK hands it over. A file is streamed from disk when its turn comes, in
-  10 MiB chunks when large, with a progress bar on its row. The draft, with the message it replies to (and how the reply bar names it, its author and the start of its
+  10 MiB chunks when large, with a progress bar on its row. While it uploads, the conversation's other actions (a
+  reaction, an edit, a deletion, older messages) go on; the messages after it wait for it, so they arrive in order. The draft, with the message it replies to (and how the reply bar names it, its author and the start of its
   text, so the bar reads the same after a restart), is kept per
   conversation in `$XDG_DATA_HOME/vox-nubis/<account>/drafts/`, and unsent messages in `.../outbox/` (written before
   anything is sent, the message on its way marked as sending, so a crash brings it back unconfirmed), so both survive
-  a restart.
+  a restart. A conversation with a draft shows it in its row while it is not open: "Draft:" in the accent colour,
+  then the draft's text, in place of the last message.
 - **Messages' menu** (a right click anywhere on the message, a long press on a touch screen, the Menu key or
   Shift+F10, or More in the toolbar a message shows under the pointer): six quick reactions (those the person gave
   most in the loaded messages, then 👍 ❤️ 😂 😮 😢 🎉, their order kept while the conversation is open; one already
@@ -152,8 +158,9 @@ DESIGN.md, "The GNOME interface", has the look; this is the behaviour.
   chooser; Reply, Reply in Thread (a message in a thread, where the server has `threads`: the composer replies into the
   thread, "Replying in thread", and the thread opens in place) and Forward… ("Forwarding"); Copy Text (the selection, else the whole text), Copy Link
   to Message and Open in Browser (the conversation's link with `#message_<id>`); Save As… and Open With… per file
-  (the file fetched into the cache, then opened in the app the person picks, through the OpenURI portal in a
-  Flatpak); Edit (one's own); Pin or Unpin ("Pinned messages"); Mark
+  (the file fetched into the cache, then opened in the app the person picks, through the desktop portal's OpenURI;
+  where the portal does not run, the default app for its type opens it and a toast says choosing another needs the
+  portal, or that no app here opens it); Edit (one's own); Pin or Unpin ("Pinned messages"); Mark
   Unread from Here (others' messages, where the server has `chat-read-marker`; "The read marker"); Remind Me in an
   Hour, Tomorrow or Next Week (at 9:00, next week on Monday; Talk notifies the account then); and Delete… (one's
   own), which asks first. A message not sent yet has a menu of its own (the same ways open it): Retry (failed), Edit
@@ -191,7 +198,7 @@ DESIGN.md, "The GNOME interface", has the look; this is the behaviour.
 - **Archived conversations** (`docs/ux-archived-2026-12.md`): archiving tidies the list and changes nothing else;
   they notify and ring as their notification level and Calls switch say. They sit on a page of their own, "Archived",
   reached from a row at the list's foot and left by its back button or Escape, with no sort and an empty state that
-  names the setting below; a search finds them too. The row's badge, in the accent colour, counts those that need the
+  names the setting below, and the account at its foot as the list has it; a search finds them too. The row's badge, in the accent colour, counts those that need the
   person (an unread mention, an unread one-to-one, a call), or every unread one where Preferences say so; in the
   archive an unread one-to-one's badge is in the accent colour, as a mention's is. Archive and Unarchive are in the
   row menu, the conversation's menu, its details (a switch) and the Leave dialog. Archiving says "Archived" with
@@ -228,10 +235,14 @@ DESIGN.md, "The GNOME interface", has the look; this is the behaviour.
   show it at once: from the server's answer, which is the conversation for settings, else from the conversation
   fetched again (the important and sensitive switches); refused, a toast says why and the list puts it back. A list
   asked for before a change made here and answered after it does not undo it: the conversation stays as the change
-  left it until a list asked for later (`Window::apply_conversation`). Where the server forces passwords (`force-passwords`), allowing guests asks for one first, and
+  left it until a list asked for later (`Window::apply_conversation`). A setting changed elsewhere shows in the open
+  conversation as soon as its notice arrives in the timeline (read-only, the lobby, the name, the description,
+  guests, the password, message expiration, the picture, a moderator promoted or demoted): the conversation is
+  fetched then, so a conversation made read-only hides its composer at once (its draft kept). Where the server forces passwords (`force-passwords`), allowing guests asks for one first, and
   it cannot be removed. A refused password shows the server's password policy's own words. The link is the server's
   `index.php/call/<token>`, which every server answers.
-- **Polls** show as a card; it opens the poll, to vote (one or several choices, as the poll allows) and to see the
+- **Polls** show as a card, which says whether the poll is open to vote or has ended (once the timeline holds the
+  notice of its end); it opens the poll, to vote (one or several choices, as the poll allows) and to see the
   results when Talk shows them (to voters in a public poll, to everyone once it ends); its author and moderators
   can end it. A vote or the end shows in the poll at once, from the server's answer; refused, the poll as it is
   with why under it. A new poll has a question, two or more options, one or several choices, and results shown as votes
@@ -524,10 +535,11 @@ it went, or why it could not.
 
 ### Threads
 
-- A conversation's threads are listed newest activity first; a reply moves its thread to the top and counts.
+- A conversation's threads are listed newest activity first; a reply moves its thread to the top and counts, in
+  the Threads list too while it is open.
 - A thread's messages are in the conversation's timeline too. Where the thread's first message is loaded, its
-  replies fold under it into a summary: the number of replies, who replied last and when, and Reply, which sends
-  into the thread. Opening the summary shows the newest 10 replies in place (fetched with the thread's history when
+  replies fold under it into a summary, on the first message's side (under one's own at the end): the number of
+  replies, who replied last and when, and Reply, which sends into the thread. Opening the summary shows the newest 10 replies in place (fetched with the thread's history when
   they are not loaded); a longer thread offers all its replies in the thread view. Seeing the summary reads its
   replies. A reply whose first message is not loaded shows on its own, marked as in the thread (not as a quote),
   and going to the thread from it loads the first message and opens the thread there.

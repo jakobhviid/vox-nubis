@@ -98,7 +98,8 @@ half-screen window), the split view collapses to one page at a time, with the ba
   messages), the last message in one line
   (`vox_core::conversations::last_message_preview`: "You: ..." for one's own, "Name: ..." in a group, people
   named without the `@` in system messages, a small call icon before a call's events, as an emoji needs an emoji
-  font), the time, and the unread count as a badge, accented when one was mentioned. One's own messages are never unread (except
+  font; `RowPreview`: while the conversation is not open and has a draft, "Draft:" in the accent colour and the
+  draft's text instead, as GNOME's mail and chat apps mark one), the time, and the unread count as a badge, accented when one was mentioned. One's own messages are never unread (except
   after Mark Unread from Here, below, as Talk counts every message after the marker), and the open conversation's
   count follows what its timeline has shown. A screen reader reads a row as one line
   (name, time, last message, "4 unread messages, mentioned", "A call is on"). The list changes in place when the
@@ -113,7 +114,8 @@ half-screen window), the split view collapses to one page at a time, with the ba
   after its name. The archived conversations sit behind "Archived" at the list's foot (a folder, and a badge in the
   accent colour for those that need the person); it opens a sidebar page of its own (the HIG's sub-list), "Archived"
   with the back button and no sort, the list moving into it, and an `AdwStatusPage` when it is empty ("No Archived
-  Conversations", naming the setting in Preferences). The first archive's toast has a custom title with Change…
+  Conversations", naming the setting in Preferences); the account stays at the sidebar's foot under both pages, and
+  the connection's banner shows on both. The first archive's toast has a custom title with Change…
   beside Undo. A row's menu ("Menus", below): Mark as Read or Unread and Favorite
   (a check item); Notifications, a submenu of All Messages, Mentions Only and Off as radio items (the details panel's
   words), the current level chosen; Archive or Unarchive; Leave Conversation…, which asks first.
@@ -135,7 +137,8 @@ half-screen window), the split view collapses to one page at a time, with the ba
   window and a solid red Leave Call takes the video one's place), the
   details button (the sidebar icon, "Conversation Details", F9) and a menu in sections: Conversation Details and
   Find in Conversation; Threads and Scheduled Messages (a dialog of them by when they go, each with Cancel and a page
-  to change its text and its date and time, saved with Save); Breakout Rooms, for moderators; Mark as Unread and Favorite,
+  to change its text and its date and time, saved with Save; the calendar button's popover is the lobby's Start Time
+  picker); Breakout Rooms, for moderators; Mark as Unread and Favorite,
   a check item (GNOME's menus show an on or off state as a check, rather than a label that changes, and its state
   follows the conversation wherever it is changed). Below it the call bar while a call is on that this client is not
   in (a call icon in the accent, "Call in progress · 3 people", and a suggested Join split button whose menu has Join
@@ -237,7 +240,9 @@ half-screen window), the split view collapses to one page at a time, with the ba
   those already given shown pressed (choosing one again takes it back), and a final + for GTK's emoji chooser; then
   Reply, Reply in Thread (a message in a thread: the composer replies into it, the thread opening in place) and Forward… (a dialog
   of the conversations, searched by name); Copy Text (the selection if there is one, else the whole message), Copy
-  Link to Message and Open in Browser; Save As… and Open With… for each file (GTK's app chooser); Edit (one's own) and Pin or Unpin (moderators, and both people in a one-to-one); Mark Unread from Here (others'
+  Link to Message and Open in Browser; Save As… and Open With… for each file (GTK's app chooser, through the desktop portal; where the portal does not run,
+  the file opens in the default app for its type and a toast says why there was no choice; a Flatpak always has the
+  portal, so there it is the chooser); Edit (one's own) and Pin or Unpin (moderators, and both people in a one-to-one); Mark Unread from Here (others'
   messages) and Remind Me (In an Hour, Tomorrow at 9:00, Next Week), the two that are for the person alone; and
   Delete… (one's own) last, which asks first, as it deletes for everyone. Mark Unread from Here moves the "New
   Messages" line to the message, the conversation's row takes Talk's count from there, and a toast says "Marked
@@ -254,7 +259,7 @@ Where the server has threads, a thread shows in the timeline under its first mes
 its own: Talk keeps a thread's replies in the conversation's history (`isThread`, the first message as `threadId`),
 so the timeline holds them already, and the thread's first message carries the count (`threadReplies`). The replies
 fold away under it, as Talk's web client hides them from the main chat, and a summary row stands in for them,
-under the first message and on the side of others' messages: a disclosure arrow with "12 replies" in the accent
+under the first message and on its side (under one's own, at the end, as the bubble is): a disclosure arrow with "12 replies" in the accent
 colour, "Last reply from Carol, 14:45" dim beside it, and Reply, which sets the composer to reply in the thread
 ("Replying in thread “Release planning”"). The arrow opens the thread in place: its newest ten replies under the
 summary, indented and along a thin accent rule, a reply being sent showing among them, and the view staying where it
@@ -319,8 +324,9 @@ as pages are pushed.
   opens the poll.
 - **Settings:** for moderators of a group or public conversation, Read-Only, Message Expiration, Lobby (with Start
   Time under it while it is on: the time it opens by itself, a calendar button whose popover has the date, the hour
-  and the minute in the desktop's clock format (on a 12-hour clock, the hour from 1 to 12 and AM or PM), and a
-  button that clears it), Only Moderators Mention Everyone, Open Conversation (No One, Users
+  and the minute in the desktop's clock format (on a 12-hour clock, the hour from 1 to 12 and AM or PM) and Set,
+  opening on the time set or the next full hour, and a button that clears it; the picker is one widget,
+  `time_picker`, shared with the scheduled message's Send At), Only Moderators Mention Everyone, Open Conversation (No One, Users
   of this server, or Everyone, guest accounts too), and Permissions (what participants may do, the same page as a
   person's). Then Guests: Allow Guests, Password while it is allowed ("Set" or "Not set", never the password; Set…
   or Change… asks for it in a dialog, a bin removes it) and Copy Link (the link under it), which everyone sees while

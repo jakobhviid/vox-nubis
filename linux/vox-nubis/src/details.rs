@@ -1742,39 +1742,13 @@ impl Details {
         navigation_page
     }
 
-    /// When the lobby opens by itself: shown while it is on, set with a date and a time, and cleared. The time is
-    /// asked in the desktop's clock format: an hour from 1 to 12 with AM or PM, or from 0 to 23.
+    /// When the lobby opens by itself: shown while it is on, set with a date and a time (`time_picker`), and cleared.
     fn lobby_time_row(self: &Rc<Self>) -> adw::ActionRow {
         let row = adw::ActionRow::builder().title("Start Time").build();
-        let calendar = gtk::Calendar::new();
-        let spin = |most: f64| {
-            let button = gtk::SpinButton::with_range(0.0, most, 1.0);
-            button.set_wrap(true);
-            button.set_numeric(true);
-            button.set_width_chars(2);
-            button.set_orientation(gtk::Orientation::Vertical);
-            button.connect_output(|button| {
-                button.set_text(&format!("{:02}", button.value_as_int()));
-                glib::Propagation::Stop
-            });
-            button
-        };
-        let (hours, minutes) = (spin(23.0), spin(59.0));
-        hours.update_property(&[gtk::accessible::Property::Label("Hour")]);
-        minutes.update_property(&[gtk::accessible::Property::Label("Minute")]);
-        // AM or PM, shown on a 12-hour clock, where the hour goes from 1 to 12.
-        let period = gtk::DropDown::from_strings(&["AM", "PM"]);
-        period.set_valign(gtk::Align::Center);
-        period.update_property(&[gtk::accessible::Property::Label("AM or PM")]);
-        let clock = gtk::Box::builder().spacing(6).halign(gtk::Align::Center).build();
-        clock.append(&hours);
-        clock.append(&gtk::Label::new(Some(":")));
-        clock.append(&minutes);
-        clock.append(&period);
+        let picker = Rc::new(crate::time_picker::TimePicker::new());
         let set = gtk::Button::builder().label("Set").css_classes(["suggested-action"]).build();
         let content = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(12).build();
-        content.append(&calendar);
-        content.append(&clock);
+        content.append(picker.widget());
         content.append(&set);
         let popover = gtk::Popover::builder().child(&content).build();
         let choose = gtk::MenuButton::builder().icon_name("x-office-calendar-symbolic").tooltip_text("Set Start Time").popover(&popover).valign(gtk::Align::Center).css_classes(["flat"]).build();
@@ -1782,37 +1756,12 @@ impl Details {
         popover.connect_show(glib::clone!(
             #[weak(rename_to = this)]
             self,
-            #[weak]
-            calendar,
-            #[weak]
-            hours,
-            #[weak]
-            minutes,
-            #[weak]
-            period,
+            #[strong]
+            picker,
             move |_| {
-                let now = glib::DateTime::now_local().ok();
-                let shown = this.conversation.borrow().lobby_opens_at().and_then(|at| glib::DateTime::from_unix_local(at).ok());
-                let shown = shown.or_else(|| now.and_then(|now| now.add_hours(1).ok()).and_then(|later| later.add_minutes(-later.minute()).ok()));
-                // The clock format as it is now: it may have changed since the picker was last open.
-                let twelve = crate::util::twelve_hour();
-                period.set_visible(twelve);
-                if twelve {
-                    hours.set_range(1.0, 12.0);
-                } else {
-                    hours.set_range(0.0, 23.0);
-                }
-                if let Some(shown) = shown {
-                    calendar.select_day(&shown);
-                    let hour = shown.hour() as u32;
-                    if twelve {
-                        let (shown_hour, after_noon) = crate::util::twelve_hour_of(hour);
-                        hours.set_value(shown_hour.into());
-                        period.set_selected(u32::from(after_noon));
-                    } else {
-                        hours.set_value(hour.into());
-                    }
-                    minutes.set_value(shown.minute().into());
+                let next_hour = glib::DateTime::now_local().ok().and_then(|now| now.add_hours(1).ok()).and_then(|later| later.add_minutes(-later.minute()).ok()).map(|time| time.to_unix());
+                if let Some(shown) = this.conversation.borrow().lobby_opens_at().or(next_hour) {
+                    picker.set(shown);
                 }
             }
         ));
@@ -1820,21 +1769,12 @@ impl Details {
             #[weak(rename_to = this)]
             self,
             #[weak]
-            calendar,
-            #[weak]
-            hours,
-            #[weak]
-            minutes,
-            #[weak]
             popover,
-            #[weak]
-            period,
+            #[strong]
+            picker,
             move |_| {
-                let day = calendar.date();
-                let hour = if period.is_visible() { crate::util::hour_of_day(hours.value_as_int() as u32, period.selected() == 1) as i32 } else { hours.value_as_int() };
-                let chosen = glib::DateTime::from_local(day.year(), day.month(), day.day_of_month(), hour, minutes.value_as_int(), 0.0).map(|time| time.to_unix());
                 let now = glib::DateTime::now_local().map(|now| now.to_unix()).unwrap_or_default();
-                let Some(at) = chosen.ok().filter(|at| *at > now) else { return this.toast("Choose a time still to come") };
+                let Some(at) = picker.chosen().filter(|at| *at > now) else { return this.toast("Choose a time still to come") };
                 popover.popdown();
                 let (client, token) = (this.client(), this.token.clone());
                 this.act(async move { client.set_lobby(&token, true, Some(at)).await }, |_| {});

@@ -28,6 +28,7 @@ mod sounds;
 mod status_dialog;
 mod tasks;
 mod thread_dialog;
+mod time_picker;
 mod tray;
 mod util;
 mod video;

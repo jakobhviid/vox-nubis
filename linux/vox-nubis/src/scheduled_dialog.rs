@@ -171,100 +171,31 @@ fn edit(view: &Rc<ConversationView>, list: &gtk::ListBox, navigation: &adw::Navi
     ));
 }
 
-/// A date and a time of day: a row showing them, opening a calendar with the hour and the minute (and AM or PM on a
-/// 12-hour clock).
+/// A date and a time of day: a row showing them, opening the date and time picker (`time_picker`).
 struct TimePicker {
     widget: adw::ActionRow,
-    calendar: gtk::Calendar,
-    hours: gtk::SpinButton,
-    minutes: gtk::SpinButton,
-    afternoon: gtk::DropDown,
-    twelve: bool,
+    picker: crate::time_picker::TimePicker,
 }
 
 impl TimePicker {
     fn new(at: i64) -> Self {
-        let twelve = util::twelve_hour();
-        let spin = |least: f64, most: f64, name: &str| {
-            let button = gtk::SpinButton::with_range(least, most, 1.0);
-            button.set_wrap(true);
-            button.set_numeric(true);
-            button.set_width_chars(2);
-            button.set_orientation(gtk::Orientation::Vertical);
-            button.update_property(&[gtk::accessible::Property::Label(name)]);
-            button
-        };
-        let (hours, minutes) = if twelve { (spin(1.0, 12.0, "Hour"), spin(0.0, 59.0, "Minute")) } else { (spin(0.0, 23.0, "Hour"), spin(0.0, 59.0, "Minute")) };
-        for button in [&hours, &minutes] {
-            button.connect_output(|button| {
-                button.set_text(&format!("{:02}", button.value_as_int()));
-                glib::Propagation::Stop
-            });
-        }
-        let afternoon = gtk::DropDown::from_strings(&["AM", "PM"]);
-        afternoon.set_valign(gtk::Align::Center);
-        afternoon.set_visible(twelve);
-        afternoon.update_property(&[gtk::accessible::Property::Label("AM or PM")]);
-        let clock = gtk::Box::builder().spacing(6).halign(gtk::Align::Center).build();
-        clock.append(&hours);
-        clock.append(&gtk::Label::new(Some(":")));
-        clock.append(&minutes);
-        clock.append(&afternoon);
-        let calendar = gtk::Calendar::new();
-        let content = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(12).build();
-        content.append(&calendar);
-        content.append(&clock);
-        let popover = gtk::Popover::builder().child(&content).build();
+        let picker = crate::time_picker::TimePicker::new();
+        picker.set(at);
+        let popover = gtk::Popover::builder().child(picker.widget()).build();
         let choose = gtk::MenuButton::builder().icon_name("x-office-calendar-symbolic").tooltip_text("Choose Date and Time").popover(&popover).valign(gtk::Align::Center).css_classes(["flat"]).build();
         let widget = adw::ActionRow::builder().title(util::date_and_time(at)).activatable_widget(&choose).build();
         widget.add_suffix(&choose);
-        let picker = Self { widget, calendar, hours, minutes, afternoon, twelve };
-        picker.set(at);
         // The row says what is chosen as it changes.
-        let shown = picker.widget.clone();
-        let (calendar, hours, minutes, afternoon) = (picker.calendar.clone(), picker.hours.clone(), picker.minutes.clone(), picker.afternoon.clone());
-        let update = Rc::new(move || {
-            if let Some(at) = chosen(&calendar, &hours, &minutes, &afternoon, twelve) {
+        let shown = widget.downgrade();
+        picker.connect_changed(move |at| {
+            if let Some(shown) = shown.upgrade() {
                 shown.set_title(&util::date_and_time(at));
             }
         });
-        picker.calendar.connect_day_selected(glib::clone!(
-            #[strong]
-            update,
-            move |_| update()
-        ));
-        for button in [&picker.hours, &picker.minutes] {
-            button.connect_value_changed(glib::clone!(
-                #[strong]
-                update,
-                move |_| update()
-            ));
-        }
-        picker.afternoon.connect_selected_notify(move |_| update());
-        picker
-    }
-
-    fn set(&self, at: i64) {
-        let Ok(time) = glib::DateTime::from_unix_local(at) else { return };
-        self.calendar.select_day(&time);
-        let hour = time.hour();
-        if self.twelve {
-            self.hours.set_value(f64::from(if hour % 12 == 0 { 12 } else { hour % 12 }));
-            self.afternoon.set_selected(u32::from(hour >= 12));
-        } else {
-            self.hours.set_value(hour.into());
-        }
-        self.minutes.set_value(time.minute().into());
+        Self { widget, picker }
     }
 
     fn chosen(&self) -> Option<i64> {
-        chosen(&self.calendar, &self.hours, &self.minutes, &self.afternoon, self.twelve)
+        self.picker.chosen()
     }
-}
-
-/// The time the picker's parts say, seconds since the epoch.
-fn chosen(calendar: &gtk::Calendar, hours: &gtk::SpinButton, minutes: &gtk::SpinButton, afternoon: &gtk::DropDown, twelve: bool) -> Option<i64> {
-    let day = calendar.date();
-    let hour = if twelve { hours.value_as_int() % 12 + if afternoon.selected() == 1 { 12 } else { 0 } } else { hours.value_as_int() };
-    glib::DateTime::from_local(day.year(), day.month(), day.day_of_month(), hour, minutes.value_as_int(), 0.0).ok().map(|time| time.to_unix())
 }

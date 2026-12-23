@@ -374,8 +374,20 @@ debounces, and may drop or send an event for nothing), so connecting and losing 
   the push server together do not return together; a connection that lasted a minute starts the backoff over, and
   the network coming back skips the wait. The push server pings after 30 silent seconds, so 90 without anything
   means the connection is dead.
-- **Not chosen: the HPB's room-list events** for the conversation list: only servers with the HPB have them, and
-  they need a signaling session per account outside calls. Client Push needs only Redis and the app.
+- **A conversation added to** comes with Client Push: adding the account makes a notification and an activity, so
+  the incremental list that follows has it (2 to 12 seconds in the lab, Talk 25.0.10 with `notify_push` 1.5.1).
+- **A conversation that went** (deleted elsewhere, or the account removed from it) is not in an incremental list
+  (`modifiedSince` lists what changed, not what is gone), so the full list every 5 minutes is what drops it. Two
+  cheaper signs bring that sooner: the open conversation's chat answers `404` for a conversation that is not there,
+  so the long poll or a load fetches the list whole at once (and the view says why it closes); and the window coming
+  back into use fetches it whole when the last full list is a minute old or more (`AccountList::coming_back`,
+  `ConversationList::due_on_return`), so a conversation gone while the person was away leaves as they look.
+- **A setting changed elsewhere** in the open conversation (read-only, the lobby, the name and the rest Talk leaves a
+  notice for) is read from that notice, which the chat's long poll brings within a second: the conversation is
+  fetched once then (`ConversationView::follow_settings`), rather than waiting for the list's next timer.
+- **Not chosen: a full list at each push event,** which would fetch every conversation for each message, nor the
+  HPB's room-list events for the conversation list: only servers with the HPB have them, and they need a signaling
+  session per account outside calls. Client Push needs only Redis and the app.
 - **Flatpak:** nothing more than the network the app already has; the network's state comes from GLib's network
   monitor, which has a portal.
 
@@ -903,7 +915,9 @@ Two crates, as Verso splits its own: `vox-linux` holds what Linux needs without 
   0600 stands in where no keyring answers (`VOX_NUBIS_CREDENTIAL_FILE`): a headless lab session, a bare window
   manager.
 - **Files** under the XDG folders, written whole and renamed into place: the account, settings, drafts and the
-  outbox per conversation (PRINCIPLES.md, 1).
+  outbox per conversation (PRINCIPLES.md, 1). The drafts are also kept in memory per account
+  (`vox_linux::store::Store::draft`, read from the folder the first time a row asks), so the list's rows show them
+  without reading a file per row.
 - **Media through GStreamer** (`vox_linux::media`): the microphone and speakers through GStreamer's `auto` elements,
   so PipeWire or PulseAudio, the system's default devices and its own echo cancellation where set up; devices by
   name from GStreamer's device monitor, a chosen microphone or speakers opened through the sound server by the
@@ -922,7 +936,9 @@ Two crates, as Verso splits its own: `vox-linux` holds what Linux needs without 
     to build and its own loop, for what GStreamer already gives over PipeWire).
 - **The window's work runs on a tokio runtime** and GTK awaits the results on its loop (`tasks::run`, Verso's
   pattern). An open conversation has one task that owns its `ChatSession` and runs the view's commands one at a time,
-  a second that waits for new messages, and a third that holds the chat's signaling session for typing; the view
+  a file's upload beside them (`ChatSession::begin_upload` hands out an `Upload` that owns what it needs, and
+  `finish_upload` takes its result back), so a reaction or an edit does not wait behind a large file, while the
+  outbox still sends nothing after the file until it is through; a second that waits for new messages, and a third that holds the chat's signaling session for typing; the view
   draws snapshots and reuses a row while it is unchanged. The timeline is a `GtkListView` whose model holds rows
   (`message::RowObject`, a `glib::BoxedAnyObject` with what the row shows, its plan); a row's widget is built the
   first time a list item binds it and kept with the row, the list item moving it into a box of its own, so only the

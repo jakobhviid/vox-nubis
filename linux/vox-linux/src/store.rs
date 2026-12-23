@@ -14,6 +14,9 @@ use vox_core::timeline::Outgoing;
 #[derive(Clone, Debug)]
 pub struct Store {
     files: AccountFiles,
+    /// The drafts, by account key and conversation, read from their folder once per account and kept as they are
+    /// saved: the conversation list shows them without reading a file per row.
+    drafts: std::sync::Arc<std::sync::Mutex<std::collections::HashMap<String, std::collections::HashMap<String, Draft>>>>,
 }
 
 /// The folder in the app's data that signing out leaves (`Store::icons_folder`).
@@ -130,7 +133,7 @@ impl Store {
     }
 
     fn with_paths(paths: Paths) -> Self {
-        Self { files: AccountFiles::new(paths) }
+        Self { files: AccountFiles::new(paths), drafts: Default::default() }
     }
 
     fn paths(&self) -> &Paths {
@@ -153,7 +156,14 @@ impl Store {
     /// Signing out: the account and everything kept for it go. The app icon's copy (`icons_folder`) is the settings',
     /// not the account's, and stays, as the launcher entry may name it.
     pub fn forget_account(&self) -> std::io::Result<()> {
+        self.drafts.lock().expect("not poisoned").clear();
         self.files.forget_account(&[ICONS])
+    }
+
+    /// A conversation's draft as kept, from memory (`drafts`).
+    pub fn draft(&self, account: &str, token: &str) -> Option<Draft> {
+        let mut drafts = self.drafts.lock().expect("not poisoned");
+        drafts.entry(account.to_string()).or_insert_with(|| self.files.drafts(account)).get(token).cloned()
     }
 
     /// Where the app icon chosen in Preferences is copied to, for the launcher entry to name (`app_icon`).
@@ -228,7 +238,15 @@ impl DraftStore for Store {
     }
 
     fn save(&self, account: &str, token: &str, draft: &Draft) {
-        self.files.save(account, token, draft)
+        self.files.save(account, token, draft);
+        let mut drafts = self.drafts.lock().expect("not poisoned");
+        // Read from the folder first, as it was before this one: a later read would not find it otherwise.
+        let kept = drafts.entry(account.to_string()).or_insert_with(|| self.files.drafts(account));
+        if draft.is_empty() {
+            kept.remove(token);
+        } else {
+            kept.insert(token.to_string(), draft.clone());
+        }
     }
 }
 
@@ -279,6 +297,10 @@ mod tests {
         store.save(&key, "abc", &Draft { text: "half".into(), ..Default::default() });
         assert_eq!(DraftStore::load(&store, &key, "abc").unwrap().text, "half");
         assert!(folder.path().join("data/alice_cloud.example.com/drafts/abc.json").is_file());
+        // The list's drafts come from memory, read from the folder once, and follow what is saved.
+        assert_eq!(Store::at(folder.path()).draft(&key, "abc").map(|draft| draft.text), Some("half".into()));
+        store.save(&key, "abc", &Draft::default());
+        assert!(store.draft(&key, "abc").is_none());
         assert_eq!(store.settings().call_strip, "auto");
 
         std::fs::create_dir_all(store.icons_folder()).unwrap();

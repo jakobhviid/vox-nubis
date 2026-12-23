@@ -131,42 +131,40 @@ What the review (`docs/ux-review-2026-12.md`) and the rounds that followed it di
 The review's other "should fix" and "polish" items not listed here are still open too: go through it again before the
 first stable release.
 
-- **Threads and older messages in the timeline:** a thread's summary sits on the left even under one's own first
-  message; opening a thread in place shifts the view by about 30 pixels; a message gone to lands at the view's edge
-  rather than its middle; a run around an older message is not kept in the cache, so reopening the conversation
-  shows the newest run alone. The Threads list's reply count stays as it was until the list is opened again. Not
+- **Threads and older messages in the timeline:** a run around an older message is not kept in the cache, so
+  reopening the conversation shows the newest run alone. The cache holds one run (`Timeline` keeps several spans in
+  memory, but what is saved is the newest); keeping more means saving the spans and their gaps and loading an older
+  page into the right span (`Timeline::apply_history` takes a page as older than the first span). A smaller step:
+  remember the reading place in memory for the session and go to it on reopening, with the context around it. Not
   checked in the VM: a thread renamed while open in place, and going to a message on a server without
-  `chat-get-context`.
-- **Timeline:** the reply or edit bar showing above the composer moves the messages up by its height (about 25
-  pixels) while scrolled up, as GTK's list view keeps its anchor at the top. The view's commands run one at a time,
-  so a reaction or an edit made while a file uploads shows once the upload is done. Others' reactions arrive 6 to 20
-  seconds late, as Talk's long poll wakes slowly for them. Deleting a picture in the middle of a run of pictures
-  was seen to move the view a little. An edit the server refuses while the composer holds other text is left in
-  the toast alone. After a reply sent into a thread open in place, two small marks were seen under the thread's
-  summary (once, not looked into).
-- **Message menu and polls:** Open With… needs the OpenURI portal; where it does not run (the lab VM's
-  xdg-desktop-portal fails to start by itself) nothing opens and nothing says why. A poll's card in the timeline
-  still says it is open to vote after the poll has ended. The scheduled message's time picker and the lobby's are
-  two of the same kind, to be one.
+  `chat-get-context`. A thread reply deleted leaves the Threads list's count as it was, as Talk's `numReplies` does.
+- **Timeline:** others' reactions arrive 6 to 20 seconds late, as Talk's long poll wakes slowly for them. Small marks,
+  a pixel or two of a thread summary's text, were seen several times about 40 pixels from the summary (after a reply
+  sent into a thread open in place, after a file was posted); they stay at one place on the screen while the
+  messages move, and go with the next scroll, so they look like a region GTK did not paint again (not looked into
+  further). Right-clicking a picture in a run gives the menu of the run's last picture (Open With… opens that one).
+- **Message menu and polls:** the scheduled message's date and time button opens nothing in the lab VM (1280 by 800),
+  with the build before the shared picker too, by a click on the button or on its row, with or without the desktop
+  portal; the lobby's button with the same picker opens it in the details panel. Opening the popover beside the
+  button (room for its height) did not change it, so the cause is still to be found (the dialog, or the row's
+  activatable widget). The poll card's icon (📊) needs an emoji font, which the lab VM lacks. Open With… without the portal
+  was checked with no app for the file only (the VM has no picture viewer), not with a default app.
 - **Sidebar:** the focus ring fades a few seconds after the last key press, refresh or not: GTK's own timeout for
-  `focus-visible`, left as GTK has it. A conversation whose unread messages are a call's system messages keeps its
-  badge after it is read until the next full list (the open view's read mark does not lower it there). The
-  Archived page has neither the account at its foot nor the connection banner (the open conversation's banner shows
-  when collapsed only).
+  `focus-visible`, left as GTK has it. A conversation whose unread messages are a call's system messages keeping its
+  badge after it is read was not seen again: a group call started and ended, and a missed one-to-one call, left
+  Talk's `unreadMessages` at 0 for alice (Talk 25.0.10), and a conversation whose unread messages were pictures
+  before a call's messages lost its badge on opening.
 - **Archived conversations:** not checked with a server older than Talk 25.0.6 (Unarchive on New Messages hidden,
   the first archive's toast plain), nor with Orca on the Archived page.
 - **Header and details:** a conversation's picture changed from the details panel was not checked in the VM (it
-  takes the same path as the name, which was). Read-only set from another client was seen not to hide the
-  composer at once (seen once in the VM, not looked into). The details panel's dropdowns were seen showing "…" as
-  their value; not seen again in the lab VM (Message Expiration, Open Conversation and Messages, each changed, in
-  a maximised window, at 1000 points with the panel over the conversation, and at 360), so the case that shows it
-  is still to be found.
-- **Updates:** a conversation the account was added to came into the list up to about 30 seconds later in the lab,
-  as if with the next timed refresh rather than through Client Push (not looked into). A conversation deleted
-  elsewhere, or that the account was removed from, stays in the list until the next full list, up to 5 minutes, as
-  the incremental list does not say what went (`vox_core::conversations`); a full list at each push event would cost
-  a fetch of every conversation per message, so how to learn of it sooner is still to choose. A message search's "more" is counted from the hits read, so a hit
-  left out as unreadable can end the paging one page early.
+  takes the same path as the name, which was). The details panel's dropdowns were seen showing "…" as their value;
+  not seen again in the lab VM (Message Expiration, Open Conversation and Messages, each changed, in a maximised
+  window, at 1000 points with the panel over the conversation, at 640 and at 360), so the case that shows it is
+  still to be found. Their values are short ("Off", "No One"), so the value would be squeezed only in a panel far
+  narrower than these.
+- **Updates:** a message search's "more" is counted from the hits read, so a hit left out as unreadable can end the
+  paging one page early. A conversation deleted elsewhere while the window is in use but another conversation is
+  open still waits for the full list (up to 5 minutes); only the open one's and the window's return are sooner.
 - **Calls:** hanging up offline was checked in the VM through the HPB only (no toast, as meant); not without it, where
   the toast is to say so. An app stopped mid-call (SIGTERM, in the lab) left its session in the call over the HPB as a
   second tile of oneself for at least 13 minutes; not looked into. After a leave that fails (offline, server error), the
@@ -293,8 +291,6 @@ server before the next:
    - **The open conversation's own loops stay in Linux's `conversation.rs`:** waiting for messages, the typing
      signaling session and the session's state (looking or not). The Mac needs them with its timeline (step 5), so
      they move into the core then, as the driver did.
-   - **Linux does not show the draft in its rows yet:** `RowPreview` is there for both apps, and Linux would need its
-     drafts kept in memory to show them without reading a file per row (SPEC.md then says so).
    - **Linux's list needs no gate:** its arrow keys move the focus and Enter opens, so `Passing` is the Mac's alone
      until Linux opens as the selection moves.
    - **Two read-mark misses in the VM, not explained:** twice, right after the app started, a conversation opened by

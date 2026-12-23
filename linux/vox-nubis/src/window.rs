@@ -77,6 +77,8 @@ pub struct Window {
     /// Says that the network is down or the server cannot be reached, at the top of the sidebar, until it answers
     /// again (`show_connection`).
     connection_banner: adw::Banner,
+    /// The same on the Archived page, under its header.
+    archive_banner: adw::Banner,
     /// The same under the open conversation's header, shown while the split view is collapsed and the sidebar out of
     /// sight.
     view_banner: RefCell<Option<adw::Banner>>,
@@ -159,6 +161,7 @@ impl Window {
             archive_stack: gtk::Stack::new(),
             archive_holder: gtk::Box::new(gtk::Orientation::Vertical, 0),
             connection_banner: adw::Banner::builder().button_label("Retry").build(),
+            archive_banner: adw::Banner::builder().button_label("Retry").build(),
             view_banner: RefCell::new(None),
             favorites_header: section_header("Favorites", "vox:header:favorites"),
             conversations_header: section_header("Conversations", "vox:header:conversations"),
@@ -357,11 +360,13 @@ impl Window {
         let sidebar_view = adw::ToolbarView::new();
         sidebar_view.add_top_bar(&header);
         sidebar_view.add_top_bar(&self.connection_banner);
-        self.connection_banner.connect_button_clicked(glib::clone!(
-            #[weak(rename_to = this)]
-            self,
-            move |_| this.retry_connection()
-        ));
+        for banner in [&self.connection_banner, &self.archive_banner] {
+            banner.connect_button_clicked(glib::clone!(
+                #[weak(rename_to = this)]
+                self,
+                move |_| this.retry_connection()
+            ));
+        }
         // Rows do not move under a pointer in use: a click aimed at one row would open another (`sort_rows`).
         let motion = gtk::EventControllerMotion::new();
         motion.connect_enter(glib::clone!(
@@ -387,7 +392,6 @@ impl Window {
         ));
         scrolled.add_controller(motion);
         sidebar_view.set_content(Some(&sidebar_box));
-        sidebar_view.add_bottom_bar(&self.account_foot());
         // The archive is a page of its own over the conversations (the HIG's sub-list): "Archived" with the back
         // button (Escape and Alt+Left go back too), no sort, and an empty state.
         self.sidebar_pages.add(&adw::NavigationPage::with_tag(&sidebar_view, "Conversations", "conversations"));
@@ -404,6 +408,7 @@ impl Window {
         self.archive_stack.add_named(&empty_archive, Some("empty"));
         let archive_view = adw::ToolbarView::new();
         archive_view.add_top_bar(&archive_header);
+        archive_view.add_top_bar(&self.archive_banner);
         archive_view.set_content(Some(&self.archive_stack));
         let archive_page = adw::NavigationPage::with_tag(&archive_view, "Archived", "archived");
         self.sidebar_pages.connect_popped(glib::clone!(
@@ -416,7 +421,10 @@ impl Window {
             }
         ));
         self.sidebar_pages.add(&archive_page);
-        self.split.set_sidebar(Some(&adw::NavigationPage::new(&self.sidebar_pages, "Conversations")));
+        // The account at the foot of both pages, still while they slide.
+        let sidebar_column = adw::ToolbarView::builder().content(&self.sidebar_pages).build();
+        sidebar_column.add_bottom_bar(&self.account_foot());
+        self.split.set_sidebar(Some(&adw::NavigationPage::new(&sidebar_column, "Conversations")));
         self.split.set_content(Some(&self.content));
         // The selection is the open conversation's row: GTK moves it with the keyboard's focus, and it is put back,
         // so browsing the list leaves the highlight where the conversation is (`sync_selection`).
@@ -1224,6 +1232,11 @@ impl Window {
         self.toasts.add_toast(adw::Toast::new(text));
     }
 
+    /// A toast made by the caller (one with a button of its own).
+    pub fn add_toast(&self, toast: adw::Toast) {
+        self.toasts.add_toast(toast);
+    }
+
     /// A toast with Undo, for an action the person may take back at once.
     pub fn toast_with_undo(self: &Rc<Self>, text: &str, undo: impl Fn(&Rc<Self>) + 'static) {
         let toast = adw::Toast::builder().title(text).button_label("Undo").build();
@@ -1475,6 +1488,23 @@ impl Window {
         self.driver.session()
     }
 
+    /// The draft a conversation's row shows: none for the open conversation, whose composer shows it.
+    fn row_draft(&self, token: &str) -> Option<vox_core::drafts::Draft> {
+        if self.state.borrow().open.as_ref().is_some_and(|(open, _)| open == token) {
+            return None;
+        }
+        let account = self.session()?.account.key();
+        self.store.draft(&account, token)
+    }
+
+    /// A conversation's row shows it again: its draft changed, or it was opened or closed.
+    pub fn refresh_row(self: &Rc<Self>, token: &str) {
+        let (Some(conversation), Some(row)) = (self.driver.conversation(token), self.rows.borrow().get(token).cloned()) else { return };
+        let own_user = self.session().map(|session| session.account.user_id.clone()).unwrap_or_default();
+        let show_archived = self.state.borrow().show_archived;
+        row.show(self, &conversation, &own_user, conversation.is_archived && !show_archived);
+    }
+
     /// Signs in with what is kept, or from the environment (a lab session), or shows the sign-in page.
     fn start(self: &Rc<Self>) {
         if let (Ok(server), Ok(login), Ok(password)) = (std::env::var("VOX_NUBIS_SERVER"), std::env::var("VOX_NUBIS_LOGIN"), std::env::var("VOX_NUBIS_APP_PASSWORD")) {
@@ -1634,6 +1664,10 @@ impl Window {
             self.connection_banner.set_title(title);
         }
         self.connection_banner.set_revealed(trouble.is_some());
+        if let Some(title) = trouble {
+            self.archive_banner.set_title(title);
+        }
+        self.archive_banner.set_revealed(trouble.is_some());
         if let Some(banner) = self.view_banner.borrow().as_ref() {
             if let Some(title) = trouble {
                 banner.set_title(title);
@@ -2334,6 +2368,8 @@ impl Window {
         // what they are about read (`conversation_read`).
         let shown = self.driver.set_open(Some(token));
         self.withdraw_notifications(&shown);
+        // Its row shows the last message while it is open, not its draft.
+        self.refresh_row(token);
     }
 
     fn sign_in_page(self: &Rc<Self>) -> gtk::Widget {
@@ -2710,7 +2746,8 @@ fn footer_row(name: &str, icon: &str, dim: bool) -> FooterRow {
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct RowFace {
     name: String,
-    preview: String,
+    /// The last message, or the draft typed there (`vox_core::conversations::RowPreview`).
+    preview: vox_core::conversations::RowPreview,
     time: String,
     /// The last message is a call's start, end or miss, marked with an icon before the preview.
     call_event: bool,
@@ -2740,6 +2777,8 @@ struct ConversationRow {
     archived: gtk::Image,
     time: gtk::Label,
     preview_icon: gtk::Image,
+    /// "Draft:" in the accent colour, before a draft's text.
+    draft_mark: gtk::Label,
     preview: gtk::Label,
     badge: gtk::Label,
     face: RefCell<Option<RowFace>>,
@@ -2764,11 +2803,13 @@ impl ConversationRow {
         top.append(&time);
         // A symbolic icon rather than an emoji before a call's events: the app's own marks draw without an emoji font.
         let preview_icon = gtk::Image::builder().icon_name("call-start-symbolic").pixel_size(12).css_classes(["dim-label"]).visible(false).build();
+        let draft_mark = gtk::Label::builder().label("Draft:").css_classes(["accent"]).visible(false).build();
         let preview = gtk::Label::builder().xalign(0.0).ellipsize(gtk::pango::EllipsizeMode::End).hexpand(true).css_classes(["dim-label"]).build();
         let badge = gtk::Label::builder().css_classes(["unread-badge"]).valign(gtk::Align::Center).visible(false).build();
         let bottom = gtk::Box::new(gtk::Orientation::Horizontal, 6);
         let preview_line = gtk::Box::new(gtk::Orientation::Horizontal, 4);
         preview_line.append(&preview_icon);
+        preview_line.append(&draft_mark);
         preview_line.append(&preview);
         bottom.append(&preview_line);
         bottom.append(&badge);
@@ -2780,7 +2821,7 @@ impl ConversationRow {
         content.append(&text);
         let row = gtk::ListBoxRow::builder().child(&content).build();
         row.set_widget_name(token);
-        Self { row, avatar, status_dot, name, call, star, archived, time, preview_icon, preview, badge, face: RefCell::new(None), avatar_key: RefCell::new(String::new()) }
+        Self { row, avatar, status_dot, name, call, star, archived, time, preview_icon, draft_mark, preview, badge, face: RefCell::new(None), avatar_key: RefCell::new(String::new()) }
     }
 
     /// Shows the conversation as it is now, changing only what differs from what the row shows.
@@ -2793,7 +2834,7 @@ impl ConversationRow {
         }
         let face = RowFace {
             name: conversation.display_name.clone(),
-            preview: vox_core::conversations::last_message_preview(conversation, own_user),
+            preview: vox_core::conversations::RowPreview::new(conversation, own_user, window.row_draft(&conversation.token).as_ref()),
             time: util::short_time(conversation.last_activity),
             call_event: vox_core::conversations::last_message_is_call(conversation),
             has_call: conversation.has_call,
@@ -2819,8 +2860,9 @@ impl ConversationRow {
         self.star.set_visible(face.favorite);
         self.archived.set_visible(face.archived);
         self.time.set_label(&face.time);
-        self.preview.set_label(&face.preview);
-        self.preview_icon.set_visible(face.call_event);
+        self.preview.set_label(&face.preview.text);
+        self.draft_mark.set_visible(face.preview.draft);
+        self.preview_icon.set_visible(face.call_event && !face.preview.draft);
         self.badge.set_visible(face.unread > 0);
         self.badge.set_label(&face.unread.to_string());
         if face.accent {
@@ -2832,7 +2874,7 @@ impl ConversationRow {
         self.badge.update_property(&[gtk::accessible::Property::Label(&unread)]);
         self.badge.set_tooltip_text(Some(&unread));
         util::show_status(&self.status_dot, face.status.as_deref());
-        let mut label = vox_core::conversations::row_label(&face.name, &face.time, &face.preview, face.unread, face.mentioned, face.has_call);
+        let mut label = vox_core::conversations::row_label(&face.name, &face.time, &face.preview.spoken(), face.unread, face.mentioned, face.has_call);
         if face.archived {
             label.push_str(", archived");
         }

@@ -37,6 +37,8 @@ pub enum Item {
 #[derive(Clone, Debug)]
 pub struct ThreadItem {
     pub root: i64,
+    /// Who wrote the first message: under one's own, the summary keeps to one's own side.
+    pub root_actor: String,
     pub title: String,
     pub replies: u32,
     /// The newest reply's author and time.
@@ -52,6 +54,7 @@ impl ThreadItem {
     pub fn from_summary(summary: &vox_core::timeline::ThreadSummary) -> Self {
         Self {
             root: summary.root.id,
+            root_actor: summary.root.actor_id.clone(),
             title: summary.title.clone(),
             replies: summary.replies,
             last: summary.last.map(|last| (author_name(last), last.timestamp)),
@@ -354,6 +357,8 @@ pub fn layout(view: &Rc<ConversationView>) -> Vec<RowObject> {
     let mut last_day = None;
     let unread_from = view.unread_from();
     let mut line_drawn = false;
+    // A poll's card says whether it ended, so its row is made again when the notice of its end comes.
+    let ended_polls = ended_polls(&items);
     let mut index = 0;
     while index < items.len() {
         let item = &items[index];
@@ -437,7 +442,8 @@ pub fn layout(view: &Rc<ConversationView>) -> Vec<RowObject> {
                     rows.push(row);
                     continue;
                 }
-                let fingerprint = fingerprint_message(message, grouped);
+                let ended = message.poll_id().is_some_and(|poll| ended_polls.contains(&poll));
+                let fingerprint = fingerprint_message(message, grouped).wrapping_add(u64::from(ended));
                 rows.push(kept(view, format!("m{}", message.id), fingerprint, || {
                     if system {
                         Plan::System(message.clone())
@@ -479,6 +485,11 @@ pub fn layout(view: &Rc<ConversationView>) -> Vec<RowObject> {
     rows
 }
 
+/// The polls whose end the items hold notice of (`poll_closed`).
+pub fn ended_polls(items: &[Item]) -> std::collections::HashSet<i64> {
+    held_messages(items).filter(|message| message.system_message == "poll_closed").filter_map(Message::poll_id).collect()
+}
+
 /// Where a reply under an open thread starts, further in than the thread's first message.
 const THREAD_INDENT: i32 = 28;
 
@@ -495,7 +506,17 @@ fn gap_row(view: &Rc<ConversationView>, gap: Gap) -> gtk::Widget {
 /// A thread under its first message: how many replies and the newest's author and time, a click opening it in place
 /// (its replies under it) or closing it, Reply in Thread, and the thread view for replies not shown in place.
 fn thread_row(view: &Rc<ConversationView>, thread: &ThreadItem) -> gtk::Widget {
-    let row = gtk::Box::builder().spacing(6).margin_start(INSET + AVATAR + AVATAR_GAP).margin_end(INSET).margin_top(2).css_classes(["thread-summary"]).build();
+    // On the side of its first message: under the avatar's column for others', at the end for one's own.
+    let own = thread.root_actor == view.own_user();
+    let row = gtk::Box::builder().spacing(6).margin_top(2).css_classes(["thread-summary"]).build();
+    if own {
+        row.set_margin_start(INSET);
+        row.set_margin_end(OWN_END);
+        row.set_halign(gtk::Align::End);
+    } else {
+        row.set_margin_start(INSET + AVATAR + AVATAR_GAP);
+        row.set_margin_end(INSET);
+    }
     let count = match thread.replies {
         0 => "No replies yet".to_string(),
         1 => "1 reply".to_string(),
@@ -1328,7 +1349,10 @@ fn poll_card(view: &Rc<ConversationView>, message: &Message, poll_id: i64) -> gt
     card.append(&gtk::Label::new(Some("📊")));
     let text = gtk::Box::new(gtk::Orientation::Vertical, 2);
     text.append(&gtk::Label::builder().label(&name).xalign(0.0).wrap(true).css_classes(["heading"]).build());
-    text.append(&gtk::Label::builder().label("Poll · open to vote or see the results").xalign(0.0).wrap(true).css_classes(["dim-label", "caption"]).build());
+    // Ended once the timeline holds its `poll_closed` notice (which shows as a card of its own).
+    let ended = view.poll_ended(poll_id);
+    let state = if ended { "Poll · ended, see the results" } else { "Poll · open to vote or see the results" };
+    text.append(&gtk::Label::builder().label(state).xalign(0.0).wrap(true).css_classes(["dim-label", "caption"]).build());
     card.append(&text);
     let click = gtk::GestureClick::new();
     click.connect_released(glib::clone!(
@@ -2242,35 +2266,87 @@ async fn fetch_to_cache(client: vox_core::talk_api::Client, user: String, file: 
 }
 
 /// Open With…: the file fetched into the cache, then handed to the app the person picks (GTK's file launcher asks,
-/// through the OpenURI portal in a Flatpak).
+/// through the OpenURI portal). Where the portal does not answer (a desktop without `xdg-desktop-portal` running), GTK
+/// has no chooser to show and nothing would happen: the file opens in the default app for its type instead, and a
+/// toast says why it did not ask.
 fn open_with(view: &Rc<ConversationView>, file: &FileRef) {
     let (client, user, folder) = (view.session.client.clone(), view.own_user().to_string(), view.store.dragged_folder());
     let name = file.name.clone();
-    view.toast(&format!("Opening {name}…"));
+    // Dismissed once the file is here, so what comes next does not wait behind it in the toasts' queue.
+    let opening = adw::Toast::new(&format!("Opening {name}…"));
+    view.add_toast(opening.clone());
     tasks::run(fetch_to_cache(client, user, file.clone(), folder), glib::clone!(
         #[weak]
         view,
         move |result| match result {
             Ok(path) => {
-                let launcher = gtk::FileLauncher::new(Some(&gio::File::for_path(&path)));
-                launcher.set_always_ask(true);
-                let parent = view.widget().root().and_downcast::<gtk::Window>();
-                launcher.launch(parent.as_ref(), gio::Cancellable::NONE, glib::clone!(
-                    #[weak]
-                    view,
-                    move |launched| {
-                        // Dismissing the app chooser is no error worth a toast.
-                        if let Err(error) = launched {
-                            if !error.matches(gtk::DialogError::Dismissed) && !error.matches(gtk::DialogError::Cancelled) {
-                                view.toast(&format!("Cannot open {name}: {}", error.message()));
-                            }
-                        }
+                opening.dismiss();
+                let (view, name) = (view.clone(), name.clone());
+                glib::spawn_future_local(async move {
+                    if open_uri_portal_runs().await {
+                        choose_app(&view, &path, name);
+                    } else {
+                        open_in_default_app(&view, &path, &name);
                     }
-                ));
+                });
             }
-            Err(error) => view.toast(&format!("Cannot open {name}: {error}")),
+            Err(error) => {
+                opening.dismiss();
+                view.toast(&format!("Cannot open {name}: {error}"));
+            }
         }
     ));
+}
+
+/// Whether the desktop portal's OpenURI answers on the session bus, within a few seconds.
+async fn open_uri_portal_runs() -> bool {
+    let Ok(bus) = gio::bus_get_future(gio::BusType::Session).await else { return false };
+    let answer = bus
+        .call_future(
+            Some("org.freedesktop.portal.Desktop"),
+            "/org/freedesktop/portal/desktop",
+            "org.freedesktop.DBus.Properties",
+            "Get",
+            Some(&("org.freedesktop.portal.OpenURI", "version").to_variant()),
+            None,
+            gio::DBusCallFlags::NONE,
+            3000,
+        )
+        .await;
+    answer.is_ok()
+}
+
+/// GTK's file launcher, which asks for the app through the portal.
+fn choose_app(view: &Rc<ConversationView>, path: &std::path::Path, name: String) {
+    let launcher = gtk::FileLauncher::new(Some(&gio::File::for_path(path)));
+    launcher.set_always_ask(true);
+    let parent = view.widget().root().and_downcast::<gtk::Window>();
+    launcher.launch(parent.as_ref(), gio::Cancellable::NONE, glib::clone!(
+        #[weak]
+        view,
+        move |launched| {
+            // Dismissing the app chooser is no error worth a toast.
+            if let Err(error) = launched {
+                if !error.matches(gtk::DialogError::Dismissed) && !error.matches(gtk::DialogError::Cancelled) {
+                    view.toast(&format!("Cannot open {name}: {}", error.message()));
+                }
+            }
+        }
+    ));
+}
+
+/// Without the portal: the default app for the file's type opens it, and a toast says so, and why.
+fn open_in_default_app(view: &Rc<ConversationView>, path: &std::path::Path, name: &str) {
+    let file = gio::File::for_path(path);
+    let (content_type, _) = gio::content_type_guess(Some(path), None);
+    let Some(app) = gio::AppInfo::default_for_type(&content_type, false) else {
+        view.toast(&format!("No app here opens {name}, and choosing one needs the desktop portal, which is not running"));
+        return;
+    };
+    match app.launch(&[file], None::<&gio::AppLaunchContext>) {
+        Ok(()) => view.toast(&format!("Opened in {}: choosing another app needs the desktop portal, which is not running", app.display_name())),
+        Err(error) => view.toast(&format!("Cannot open {name}: {}", error.message())),
+    }
 }
 
 /// A message's context menu on its row: a right click anywhere on it (before the text, so a selectable label's own
