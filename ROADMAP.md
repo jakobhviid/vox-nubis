@@ -559,10 +559,10 @@ VS Code's stuck and became indispensable: that is the model.
 
 **One window, three ways in:**
 - ⌘K / Ctrl+K opens it empty: places and commands in one list.
-- ⌘⇧P / Ctrl+Shift+P opens the same window. Open: whether it starts with ">" typed (commands only, as VS Code) or is
-  exactly the same as ⌘K. The maintainer is unsure about a split; the difference is only a filter (see "Open" below).
-- Ctrl+Shift+F opens it in message mode. On the Mac, both ⌥⌘F (the Mac design's key for searching messages today)
-  and ⇧⌘F, unless the design agent finds a clash.
+- No ⌘⇧P / Ctrl+Shift+P: the maintainer finds a second key for the same list confusing. The keys stay in one
+  family: ⌘K / Ctrl+K, and ⌘⇧K / Ctrl+Shift+K (the maintainer, 2026-12-23). Open: what ⌘⇧K opens (most likely
+  message mode, see "Open" below), and its clash on the Mac with Raise Hand (⇧⌘K, Teams' key, working from any window
+  of the app in `docs/mac-design.md`).
 - ">" typed in the box narrows to commands; nothing else gets a prefix (each extra one is bloat for few people).
 
 **One flat list, as VS Code, no sections.** Ordered by how well it matches and how much it is used. Each row says
@@ -599,7 +599,7 @@ text) or Tab (caught on the entry, as the mentions popover does) shows what can 
 Call, Details, Mute; about five at most. Screen readers announce the change.
 
 **Message mode** (the maintainer's idea, 2026-12-23): search, Enter, write. The main list's last row is "Search
-messages for 'budget'"; Enter on it, or Ctrl+Shift+F straight away, turns the same window into message mode, and the
+messages for 'budget'"; Enter on it, or its own key straight away (see "Open"), turns the same window into message mode, and the
 list fills in as one types. Each result: the conversation, who wrote it, when, and the cut-out of what was said with
 the words marked; Enter jumps to the message in its conversation. Messages the app has stored come at once, the
 server's are added below; requests wait a little while typing and stale ones are cancelled; results never move
@@ -615,7 +615,7 @@ late from the server and would push the names down and make the list jump.
 - The Mac's sidebar search field: Apple's guidelines expect one; it may stay as the visible way in and show the same
   results. To be checked against the macOS 27 guidelines, not guessed.
 
-**Finding conversations and people, carefully** (proposed, not yet agreed; the maintainer asked whether finding a conversation should follow
+**Finding conversations and people, carefully** (agreed by the maintainer, 2026-12-23; the maintainer asked whether finding a conversation should follow
 the message-mode pattern, and noted that a person could also show the conversations they are in):
 - It does follow the pattern: the main list fills in as one types, local at once, the server's people below, nothing
   moving under the cursor. Each conversation row shows why it matched where that is not its name (a member's name,
@@ -654,10 +654,9 @@ hit.
 Plasma's KRunner on Linux, Spotlight and App Intents on the Mac (step 13). The design keeps its sources usable for it.
 
 **Open:**
-- ⌘K and ⌘⇧P: the same window either way. Example: typing "call" after ⌘K lists the Call command beside the
-  conversation "Call planning" and the person Callum, ordered by use; after ⌘⇧P with ">" typed, only Call, Video Call
-  and Call Settings. If both open exactly the same list, ">" stays for whoever wants only commands. The maintainer has
-  not decided.
+- ⌘⇧K / Ctrl+Shift+K: what it opens (message mode is the likely answer, replacing Ctrl+Shift+F and the Mac's ⌥⌘F,
+  which may keep working quietly), and on the Mac either Raise Hand moves off Teams' ⇧⌘K or message mode takes
+  another key.
 - Whether the Mac's sidebar search field stays (macOS 27's guidelines).
 
 **The design agent** (next, once the maintainer says go): writes `docs/palette.md` from this section: what VS Code,
