@@ -608,7 +608,7 @@ impl Window {
             self,
             move |_, parameter| {
                 if let Some(token) = parameter.and_then(|value| value.get::<String>()) {
-                    this.driver.missed_seen(&token);
+                    this.driver.forget_missed(&token);
                     this.window.present();
                     this.open_conversation(&token);
                 }
@@ -741,6 +741,7 @@ impl Window {
         let token = conversation.token.clone();
         // A call that rang out here and is joined now is no longer missed: its notification goes.
         let missed = self.driver.missed_goes_on(&token);
+        self.driver.forget_missed(&token);
         self.stop_ringing(&token);
         if let Some(app) = self.window.application() {
             crate::ring_notification::withdraw(&app, &token);

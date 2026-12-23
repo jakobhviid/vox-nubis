@@ -117,16 +117,15 @@ impl Ringer {
         }
     }
 
-    /// Stopped here (answered, declined, dismissed), or joined here after it rang out: whether it rang. A call joined
-    /// here is no longer missed, so its end says nothing of it.
+    /// Stopped here (answered, declined, dismissed): whether it rang. A call that rang out stays missed: the incoming
+    /// call dialog, closing as it rings out, dismisses it too.
     pub fn stop(&mut self, token: &str) -> bool {
-        self.rang_out.remove(token);
         self.rings.remove(token).is_some()
     }
 
-    /// The person opened the missed call of a call that rang out, from its notification, which the desktop then takes
-    /// away: its call's end says nothing, rather than bring it back.
-    pub fn missed_seen(&mut self, token: &str) {
+    /// The missed call of a call that rang out is done with: joined here, or opened from its notification, which the
+    /// desktop then takes away. Its call's end says nothing of it, rather than bring it back.
+    pub fn forget_missed(&mut self, token: &str) {
         self.rang_out.remove(token);
     }
 
@@ -235,16 +234,18 @@ mod tests {
         let [RingChange::Over { token, missed: Some(over) }] = changes.as_slice() else { panic!("{changes:?}") };
         assert_eq!((token.as_str(), over), ("a", &missed));
         assert!(!ringer.missed_goes_on("a"));
-        // Joined here after it rang out: no longer missed, so its end is a plain end.
+        // The dialog closing as it rings out dismisses it: still missed. Joined here after: its end is a plain end.
         ringer.rang_out("b", later);
         assert!(!ringer.stop("b"), "it no longer rang");
+        assert!(ringer.missed_goes_on("b"), "still missed, and can be joined");
+        ringer.forget_missed("b");
         assert!(!ringer.missed_goes_on("b"));
         let changes = ringer.list(&[conversation("a", false), conversation("b", false)], None, now, 0);
         assert!(matches!(changes.as_slice(), [RingChange::Over { token, missed: None }] if token == "b"), "{changes:?}");
         // Opened from its notification: its end says nothing either.
         ringer.list(&[conversation("c", true)], None, now, 0);
         ringer.rang_out("c", later);
-        ringer.missed_seen("c");
+        ringer.forget_missed("c");
         assert!(!ringer.missed_goes_on("c"));
         let changes = ringer.list(&[conversation("c", false)], None, now, 0);
         assert!(matches!(changes.as_slice(), [RingChange::Over { token, missed: None }] if token == "c"), "{changes:?}");

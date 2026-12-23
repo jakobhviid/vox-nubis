@@ -881,9 +881,10 @@ impl AccountDriver {
         self.state().ringer.stop(token)
     }
 
-    /// The missed call of a call that rang out was opened from its notification: its end posts nothing.
-    pub fn missed_seen(&self, token: &str) {
-        self.state().ringer.missed_seen(token);
+    /// The missed call of a call that rang out is done with (joined here, or opened from its notification): its
+    /// end posts nothing.
+    pub fn forget_missed(&self, token: &str) {
+        self.state().ringer.forget_missed(token);
     }
 
     /// Whether the call in `token` rang out here unanswered and goes on: its missed call's Join still joins it.
