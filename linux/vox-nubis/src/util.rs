@@ -327,6 +327,11 @@ pub fn day_key(timestamp: i64) -> (i32, i32, i32) {
     glib::DateTime::from_unix_local(timestamp).map(|time| time.ymd()).unwrap_or((0, 0, 0))
 }
 
+/// A file's name as it was saved at `path` (the chooser's name, perhaps not the one offered), else `offered`.
+pub fn saved_name(path: &std::path::Path, offered: &str) -> String {
+    path.file_name().map_or_else(|| offered.to_string(), |name| name.to_string_lossy().into_owned())
+}
+
 pub fn file_size(bytes: u64) -> String {
     glib::format_size(bytes).to_string()
 }
@@ -421,6 +426,13 @@ pub fn notification_icon(texture: &gdk::Texture, key: &str) -> gtk::gio::Icon {
 mod tests {
     use super::*;
     use glib::prelude::*;
+
+    #[test]
+    fn a_saved_file_is_named_as_it_was_saved() {
+        assert_eq!(saved_name(std::path::Path::new("/home/me/Documents/minutes renamed.txt"), "kde-note.txt"), "minutes renamed.txt");
+        assert_eq!(saved_name(std::path::Path::new("/run/user/1000/doc/a1b2c3/photo.jpg"), "IMG_0001.jpg"), "photo.jpg", "a portal's path");
+        assert_eq!(saved_name(std::path::Path::new("/"), "kde-note.txt"), "kde-note.txt");
+    }
 
     #[test]
     fn the_clock_follows_the_desktops_format() {

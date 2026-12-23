@@ -154,7 +154,6 @@ Still open:
   - **Plasma's clock choice in the Flatpak:** the sandbox cannot read Plasma's layout file, so the Flatpak on Plasma
     follows the region's format (the time locale's) and not the clock's own choice; where the runtime lacks the
     region's locale, the portal's GSettings default as before.
-  - Save As in the Flatpak said "Saved kde-note.txt" for a file saved under another name.
   - On Fedora KDE, not checked: Start at Login, file choosers and drag and drop, the camera, App Icon and the clock
     (the same Plasma 6.8.4, GLib 2.90 and portals as Kinoite 45, so the same results are expected).
 - **Preferences' sidebar icons** (Notifications, Appearance, Privacy) come with the app from GNOME's Icon

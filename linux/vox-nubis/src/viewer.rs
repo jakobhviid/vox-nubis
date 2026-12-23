@@ -162,7 +162,8 @@ pub fn save_as(view: &Rc<ConversationView>, file: &FileRef) {
         let Ok(target) = chosen else { return };
         let Some(path) = target.path() else { return };
         let client = view.session.client.clone();
-        let (user, source, name) = (view.own_user().to_string(), file.path.clone(), file.name.clone());
+        // The toast names the file as it was saved, which the person may have renamed in the chooser.
+        let (user, source, name) = (view.own_user().to_string(), file.path.clone(), util::saved_name(&path, &file.name));
         tasks::run(
             async move {
                 let mut writer = tokio::fs::File::create(&path).await.map_err(|error| error.to_string())?;
