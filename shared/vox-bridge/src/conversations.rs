@@ -1,0 +1,614 @@
+//! The conversation list on the Mac (ROADMAP.md, M3, step 4): the sidebar's sections and rows, the row's actions,
+//! the search with its message results, Go to Conversation, the conversations' pictures, the account's status, and
+//! the gate on opening in passing.
+//!
+//! **The logic stays in the core, shared with Linux:** the sections, the search by name and Go to Conversation's
+//! order are `vox_core::sidebar`; a row's words are `vox_core::conversations` (`RowPreview`, `row_label`); the row's
+//! actions are the driver's (`AccountDriver::set_favorite` and the rest), each held against older lists. The bridge
+//! turns them into records Swift draws as they are. Each action tells the listener [`AccountEvent::ListUpdated`] once
+//! it returns, so the list is read again in one place, the same as after a refresh.
+//!
+//! **Pictures** come as the server's bytes, for the platform to decode (ARCHITECTURE.md, "The Mac's sidebar"): ImageIO
+//! scales a photo down to the row's size as it decodes it, and AppKit draws Talk's SVG pictures. Talk's emoji pictures
+//! come as their emoji and colour (`pictures::EmojiAvatar`), as a renderer may draw an SVG's text without colour.
+
+use std::sync::{Arc, Mutex};
+use std::time::Instant;
+
+use talk_api::conversations::{Conversation, ConversationType, NotificationLevel};
+use talk_api::search::MessageSearch;
+use talk_api::user_status::StatusType;
+use vox_core::conversations::{self as core_conversations, RowPreview, SortOrder as CoreOrder};
+use vox_core::pictures::EmojiAvatar;
+use vox_core::sidebar;
+
+use crate::account::{Account, AccountEvent, Status};
+use crate::{cancellable, BridgeError};
+
+/// The orders the list can be in; favourites come first in each (SPEC.md, "The conversation list"). Not `SortOrder`,
+/// which is Foundation's in Swift.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum ListOrder {
+    LatestActivity,
+    OldestActivity,
+    Name,
+    UnreadFirst,
+    /// The person's own order, by dragging.
+    Manual,
+}
+
+impl From<ListOrder> for CoreOrder {
+    fn from(order: ListOrder) -> Self {
+        match order {
+            ListOrder::LatestActivity => CoreOrder::LatestActivity,
+            ListOrder::OldestActivity => CoreOrder::OldestActivity,
+            ListOrder::Name => CoreOrder::Name,
+            ListOrder::UnreadFirst => CoreOrder::UnreadFirst,
+            ListOrder::Manual => CoreOrder::Manual,
+        }
+    }
+}
+
+/// A conversation's kind, as its picture and words tell it apart.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum ConversationKind {
+    OneToOne,
+    Group,
+    Public,
+    /// Talk's own updates.
+    Changelog,
+    /// A one-to-one whose other person was deleted.
+    FormerOneToOne,
+    NoteToSelf,
+    Other,
+}
+
+impl From<ConversationType> for ConversationKind {
+    fn from(kind: ConversationType) -> Self {
+        match kind {
+            ConversationType::OneToOne => Self::OneToOne,
+            ConversationType::Group => Self::Group,
+            ConversationType::Public => Self::Public,
+            ConversationType::Changelog => Self::Changelog,
+            ConversationType::FormerOneToOne => Self::FormerOneToOne,
+            ConversationType::NoteToSelf => Self::NoteToSelf,
+            ConversationType::Other(_) => Self::Other,
+        }
+    }
+}
+
+/// When the account is notified of new messages in a conversation, as the row menu offers it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum Notifications {
+    AllMessages,
+    MentionsOnly,
+    Off,
+}
+
+impl From<Notifications> for NotificationLevel {
+    fn from(level: Notifications) -> Self {
+        match level {
+            Notifications::AllMessages => NotificationLevel::Always,
+            Notifications::MentionsOnly => NotificationLevel::Mention,
+            Notifications::Off => NotificationLevel::Never,
+        }
+    }
+}
+
+/// A conversation's row, as the sidebar shows it (docs/mac-design.md, "The sidebar").
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct ConversationRow {
+    pub token: String,
+    pub name: String,
+    pub kind: ConversationKind,
+    /// The last activity, in seconds since the epoch: the row's time, which the app words in the Mac's format.
+    pub last_activity: i64,
+    /// What shows under the name: the draft when one is typed there, else the last message ("You: ...", "Bob: ...").
+    pub preview: String,
+    /// The preview is a draft: "Draft:" goes before it, in the accent colour.
+    pub draft: bool,
+    /// The last message is a call's start, end or miss: a call icon goes beside it.
+    pub last_is_call: bool,
+    pub unread: u32,
+    /// An unread message mentions the account.
+    pub mentioned: bool,
+    /// The unread count's capsule is in the accent colour (a mention, or a one-to-one), grey otherwise.
+    pub badge_accent: bool,
+    /// A call is on: a small green handset by the time.
+    pub has_call: bool,
+    pub favorite: bool,
+    pub archived: bool,
+    /// The notification level in effect (the server's default read for the conversation's kind).
+    pub notifications: Notifications,
+    /// Talk lets the account leave it (not the last moderator of a group, say).
+    pub can_leave: bool,
+    /// The account can post in it.
+    pub can_chat: bool,
+    /// The other person's status in a one-to-one, and its message.
+    pub other_status: Option<Status>,
+    pub status_message: Option<String>,
+    /// Changes when its picture does: the key a picture is kept under.
+    pub avatar_version: String,
+    /// The address that opens it in Talk's web app (Copy Link, Open in Browser).
+    pub link: String,
+}
+
+impl ConversationRow {
+    fn of(conversation: &Conversation, own_user: &str, draft: Option<&vox_core::drafts::Draft>, link: String) -> Self {
+        let preview = RowPreview::new(conversation, own_user, draft);
+        let one_to_one = conversation.kind == ConversationType::OneToOne;
+        let other_status = conversation.status.as_deref().filter(|_| one_to_one).map(|status| match status {
+            "online" => Status::Online,
+            "away" => Status::Away,
+            "busy" => Status::Busy,
+            "dnd" => Status::DoNotDisturb,
+            "invisible" => Status::Invisible,
+            "offline" => Status::Offline,
+            _ => Status::Other,
+        });
+        let notifications = match conversation.notifications().effective(conversation.kind) {
+            NotificationLevel::Always => Notifications::AllMessages,
+            NotificationLevel::Never => Notifications::Off,
+            _ => Notifications::MentionsOnly,
+        };
+        Self {
+            token: conversation.token.clone(),
+            name: conversation.display_name.clone(),
+            kind: conversation.kind.into(),
+            last_activity: conversation.last_activity,
+            preview: preview.text,
+            draft: preview.draft,
+            last_is_call: core_conversations::last_message_is_call(conversation),
+            unread: conversation.unread_messages,
+            mentioned: conversation.unread_mention,
+            badge_accent: conversation.unread_mention || one_to_one,
+            has_call: conversation.has_call,
+            favorite: conversation.is_favorite,
+            archived: conversation.is_archived,
+            notifications,
+            can_leave: conversation.can_leave_conversation,
+            can_chat: conversation.can_chat(),
+            other_status,
+            status_message: conversation.status_message.clone().filter(|message| one_to_one && !message.is_empty()),
+            avatar_version: conversation.avatar_version.clone(),
+            link,
+        }
+    }
+}
+
+/// The list in the sidebar's sections (`vox_core::sidebar::Sections`).
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct ConversationSections {
+    pub favorites: Vec<ConversationRow>,
+    /// The rest not archived; while searching, the archived matches after them (marked by their `archived`).
+    pub conversations: Vec<ConversationRow>,
+    /// Folded at the foot; empty while searching.
+    pub archived: Vec<ConversationRow>,
+    /// The Archived header's badge: how many archived ones need the person; zero shows none.
+    pub archived_badge: u32,
+    /// Something archived needs the person: the badge in the accent colour.
+    pub archived_attention: bool,
+    /// The server archives conversations (`archived-conversations-v2`): Archive in the row menu, and Archive Instead
+    /// when leaving.
+    pub can_archive: bool,
+}
+
+/// A conversation's picture, for the platform to draw. Not `Picture`, which a framework of Swift's names too.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
+pub enum PictureData {
+    /// A photo or a drawn picture (PNG, JPEG): the platform decodes it at the size it shows.
+    Raster { bytes: Vec<u8> },
+    /// Talk's own SVG (a group's or a public conversation's icon).
+    Vector { bytes: Vec<u8> },
+    /// An emoji on a colour (six hex digits), as Talk draws an emoji picture.
+    Emoji { emoji: String, colour: String },
+}
+
+impl PictureData {
+    fn of(bytes: Vec<u8>) -> Self {
+        if let Some(emoji) = EmojiAvatar::from_svg(&bytes) {
+            return PictureData::Emoji { emoji: emoji.emoji, colour: emoji.color };
+        }
+        let head = String::from_utf8_lossy(&bytes[..bytes.len().min(512)]).to_lowercase();
+        if head.contains("<svg") {
+            PictureData::Vector { bytes }
+        } else {
+            PictureData::Raster { bytes }
+        }
+    }
+}
+
+/// A message the search found (Talk's `talk-message` provider).
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct MessageHit {
+    /// Its conversation, and that conversation's name as the list has it (empty if it is not in the list).
+    pub token: String,
+    pub conversation_name: String,
+    pub message_id: i64,
+    /// The server's line for it: "Alice in Design review".
+    pub title: String,
+    /// The text around the match.
+    pub excerpt: String,
+    /// When it was posted, in seconds since the epoch.
+    pub timestamp: i64,
+}
+
+/// A page of found messages.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct MessageHits {
+    pub hits: Vec<MessageHit>,
+    /// For the next page; none after the last.
+    pub cursor: Option<String>,
+}
+
+/// Someone found by name (Nextcloud's autocomplete), for Go to Conversation and the search's From: token.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct PersonHit {
+    pub user_id: String,
+    pub name: String,
+    /// The line under the name (their user id, or what else tells them apart).
+    pub detail: String,
+    /// The one-to-one with them, when the list has one.
+    pub one_to_one: Option<String>,
+}
+
+impl From<Status> for StatusType {
+    fn from(status: Status) -> Self {
+        match status {
+            Status::Online => StatusType::Online,
+            Status::Away => StatusType::Away,
+            Status::Busy => StatusType::Busy,
+            Status::DoNotDisturb => StatusType::Dnd,
+            Status::Invisible => StatusType::Invisible,
+            Status::Offline => StatusType::Offline,
+            Status::Other => StatusType::Other,
+        }
+    }
+}
+
+/// What a screen reader says for a row, in Linux's words: "Release planning, 12:48: Leon: can you check. 3 unread
+/// messages, mentioned. A call is on". `time` as the row shows it.
+#[uniffi::export]
+pub fn row_label(row: ConversationRow, time: String) -> String {
+    let preview = RowPreview { draft: row.draft, text: row.preview.clone() };
+    core_conversations::row_label(&row.name, &time, &preview.spoken(), row.unread, row.mentioned, row.has_call)
+}
+
+/// The Manual order after a row is dragged to just before `before` (or to the end), given the order shown.
+#[uniffi::export]
+pub fn move_in_order(shown: Vec<String>, moved: String, before: Option<String>) -> Vec<String> {
+    core_conversations::move_in_order(&shown, &moved, before.as_deref())
+}
+
+/// The order to show while the pointer moves over the list: the rows shown keep their places, new ones come below.
+#[uniffi::export]
+pub fn held_order(shown: Vec<String>, wanted: Vec<String>) -> Vec<String> {
+    sidebar::held_order(&shown, &wanted)
+}
+
+/// How long the rows hold still after the pointer moved over the list, in milliseconds.
+#[uniffi::export]
+pub fn pointer_rest_millis() -> u64 {
+    u64::try_from(sidebar::POINTER_REST.as_millis()).unwrap_or(u64::MAX)
+}
+
+impl Account {
+    fn own_user(&self) -> String {
+        self.driver.session().map(|session| session.account.user_id).unwrap_or_default()
+    }
+
+    fn rows<'a>(&self, conversations: impl IntoIterator<Item = &'a Conversation>) -> Vec<ConversationRow> {
+        let session = self.driver.session();
+        let own_user = session.as_ref().map(|session| session.account.user_id.clone()).unwrap_or_default();
+        let drafts = session.as_ref().map(|session| self.files.drafts(&session.account.key())).unwrap_or_default();
+        let link = |token: &str| session.as_ref().map(|session| session.client.conversation_link(token)).unwrap_or_default();
+        conversations
+            .into_iter()
+            .map(|conversation| ConversationRow::of(conversation, &own_user, drafts.get(&conversation.token), link(&conversation.token)))
+            .collect()
+    }
+
+    /// Tells the listener the list changed, after an action of the list's own.
+    fn list_changed(&self) {
+        self.listener.event(AccountEvent::ListUpdated { removed: Vec::new() });
+    }
+}
+
+#[uniffi::export]
+impl Account {
+    /// The list in its sections, in `order` (`manual`, the account's own order for Manual, by token), filtered by
+    /// `filter` (the search field's text; empty for none). `archived_badge_all`: the Archived badge counts every
+    /// unread one rather than those that need the person.
+    pub fn conversations(&self, order: ListOrder, manual: Vec<String>, filter: String, archived_badge_all: bool) -> ConversationSections {
+        let list = self.driver.list();
+        let sections = sidebar::sections(&list, order.into(), &manual, &filter, archived_badge_all);
+        let can_archive = self.driver.session().is_some_and(|session| session.talk().has("archived-conversations-v2"));
+        ConversationSections {
+            favorites: self.rows(sections.favorites),
+            conversations: self.rows(sections.conversations),
+            archived: self.rows(sections.archived),
+            archived_badge: u32::try_from(sections.archived_badge).unwrap_or(u32::MAX),
+            archived_attention: sections.archived_attention,
+            can_archive,
+        }
+    }
+
+    /// One conversation's row, as the list has it now.
+    pub fn conversation(&self, token: String) -> Option<ConversationRow> {
+        let conversation = self.driver.conversation(&token)?;
+        self.rows([&conversation]).pop()
+    }
+
+    /// Go to Conversation's matches for what is typed, at most `limit` (`vox_core::sidebar::quick_switch`).
+    pub fn quick_switch(&self, term: String, limit: u32) -> Vec<ConversationRow> {
+        let list = self.driver.list();
+        self.rows(sidebar::quick_switch(&list, &term, limit as usize))
+    }
+
+    /// The conversation open in the main window or a window of its own (none: none is): the list follows its read
+    /// marks and newest message, and its notifications are not posted while the app is in use.
+    pub fn set_open(&self, token: Option<String>) {
+        let _withdraw = self.driver.set_open(token.as_deref());
+    }
+
+    /// Fetches the list now (Try Again's kin, and coming back from a sleep).
+    pub fn refresh(&self) {
+        self.driver.refresh();
+    }
+
+    /// Favourite or not.
+    pub async fn set_favorite(&self, token: String, favorite: bool) -> Result<(), BridgeError> {
+        let driver = self.driver.clone();
+        let result = cancellable(None, async move { Ok(driver.set_favorite(&token, favorite).await?) }).await;
+        self.list_changed();
+        result
+    }
+
+    /// Archive or Unarchive.
+    pub async fn set_archived(&self, token: String, archived: bool) -> Result<(), BridgeError> {
+        let driver = self.driver.clone();
+        let result = cancellable(None, async move { Ok(driver.set_archived(&token, archived).await?) }).await;
+        self.list_changed();
+        result
+    }
+
+    /// Mark as Read, up to the last message.
+    pub async fn mark_read(&self, token: String) -> Result<(), BridgeError> {
+        let driver = self.driver.clone();
+        let result = cancellable(None, async move { driver.mark_read(&token).await.map(|_| ()).map_err(BridgeError::from) }).await;
+        self.list_changed();
+        result
+    }
+
+    /// Mark as Unread.
+    pub async fn mark_unread(&self, token: String) -> Result<(), BridgeError> {
+        let driver = self.driver.clone();
+        let result = cancellable(None, async move { Ok(driver.mark_unread(&token).await?) }).await;
+        self.list_changed();
+        result
+    }
+
+    /// The conversation's notifications.
+    pub async fn set_notifications(&self, token: String, level: Notifications) -> Result<(), BridgeError> {
+        let driver = self.driver.clone();
+        let result = cancellable(None, async move { Ok(driver.set_notification_level(&token, level.into()).await?) }).await;
+        self.list_changed();
+        result
+    }
+
+    /// Leave Conversation, once the person said so.
+    pub async fn leave(&self, token: String) -> Result<(), BridgeError> {
+        let driver = self.driver.clone();
+        let asked = token.clone();
+        let result = cancellable(None, async move { Ok(driver.leave(&asked).await?) }).await;
+        let removed = if result.is_ok() { vec![token] } else { Vec::new() };
+        self.listener.event(AccountEvent::ListUpdated { removed });
+        result
+    }
+
+    /// The one-to-one with a user: the one there is, or a new one. Its token.
+    pub async fn one_to_one(&self, user_id: String) -> Result<String, BridgeError> {
+        let driver = self.driver.clone();
+        let result = cancellable(None, async move { Ok(driver.one_to_one(&user_id).await?.token) }).await;
+        self.list_changed();
+        result
+    }
+
+    /// People whose names match `term`, for Go to Conversation and the search's From: token: users only, at most
+    /// `limit`, each with the one-to-one the list has with them.
+    pub async fn people(&self, term: String, limit: u32) -> Result<Vec<PersonHit>, BridgeError> {
+        let Some(session) = self.driver.session() else { return Ok(Vec::new()) };
+        let own_user = session.account.user_id.clone();
+        let suggestions = cancellable(None, async move {
+            Ok(session.client.people_search(&term, "new", &[talk_api::participants::ParticipantSource::Users], limit).await?)
+        })
+        .await?;
+        let list = self.driver.list();
+        let one_to_one = |user_id: &str| {
+            list.all()
+                .find(|conversation| conversation.kind == ConversationType::OneToOne && conversation.name == user_id)
+                .map(|conversation| conversation.token.clone())
+        };
+        Ok(suggestions
+            .into_iter()
+            .filter_map(vox_core::people::Person::from_suggestion)
+            .filter(|person| person.is_user() && person.id != own_user)
+            .map(|person| PersonHit { one_to_one: one_to_one(&person.id), detail: person.detail().to_string(), user_id: person.id, name: person.name })
+            .collect())
+    }
+
+    /// Messages matching `term` in every conversation, or in one (`conversation`, a token: the In: token), or by one
+    /// author (`person`, a user id: the From: token), a page at a time (`cursor`, the last page's).
+    pub async fn search_messages(
+        &self,
+        term: String,
+        conversation: Option<String>,
+        person: Option<String>,
+        cursor: Option<String>,
+    ) -> Result<MessageHits, BridgeError> {
+        let Some(session) = self.driver.session() else { return Ok(MessageHits { hits: Vec::new(), cursor: None }) };
+        let page = cancellable(None, async move {
+            let mut query = MessageSearch::new(&term);
+            query.conversation = conversation.as_deref();
+            query.person = person.as_deref();
+            query.cursor = cursor;
+            query.limit = 25;
+            Ok(session.client.search_messages(&query).await?)
+        })
+        .await?;
+        let list = self.driver.list();
+        let hits = page
+            .hits
+            .into_iter()
+            .map(|hit| MessageHit {
+                conversation_name: list.get(&hit.token).map(|conversation| conversation.display_name.clone()).unwrap_or_default(),
+                token: hit.token,
+                message_id: hit.message_id,
+                title: hit.title,
+                excerpt: one_line(&hit.excerpt),
+                timestamp: hit.timestamp,
+            })
+            .collect();
+        Ok(MessageHits { hits, cursor: page.cursor.filter(|_| page.has_more) })
+    }
+
+    /// A conversation's picture (`dark`: the dark appearance's), as the server has it.
+    pub async fn picture(&self, token: String, dark: bool) -> Result<PictureData, BridgeError> {
+        let Some(session) = self.driver.session() else { return Err(BridgeError::Failed { reason: "not connected".into() }) };
+        let bytes = cancellable(None, async move { Ok(session.client.conversation_avatar(&token, dark).await?) }).await?;
+        Ok(PictureData::of(bytes))
+    }
+
+    /// The account's own picture at `size` pixels (Nextcloud's sizes: 64, 128, 256, 512).
+    pub async fn own_picture(&self, size: u32, dark: bool) -> Result<PictureData, BridgeError> {
+        let Some(session) = self.driver.session() else { return Err(BridgeError::Failed { reason: "not connected".into() }) };
+        let user = self.own_user();
+        let bytes = cancellable(None, async move { Ok(session.client.user_avatar(&user, size, dark).await?) }).await?;
+        Ok(PictureData::of(bytes))
+    }
+
+    /// Sets the account's status; [`AccountEvent::OwnStatus`] follows with the server's.
+    pub async fn set_status(&self, status: Status) -> Result<(), BridgeError> {
+        let driver = self.driver.clone();
+        cancellable(None, async move { Ok(driver.set_status(status.into()).await?) }).await
+    }
+
+    /// Sets the status message, or clears it when `message` is empty; [`AccountEvent::OwnStatus`] follows.
+    pub async fn set_status_message(&self, message: String) -> Result<(), BridgeError> {
+        let Some(session) = self.driver.session() else { return Err(BridgeError::Failed { reason: "not connected".into() }) };
+        let driver = self.driver.clone();
+        cancellable(None, async move {
+            let message = message.trim().to_string();
+            let result = if message.is_empty() {
+                session.client.clear_status_message().await
+            } else {
+                session.client.set_custom_status_message(None, &message, None).await.map(|_| ())
+            };
+            driver.refresh_own_status();
+            Ok(result?)
+        })
+        .await
+    }
+}
+
+/// The gate on opening a conversation in passing (`vox_core::conversations::Passing`): the arrow keys move the
+/// selection at once, and the conversation opens once it rests ([`Passing::moved_to`], then [`Passing::rested`]
+/// after that long); a click opens at once ([`Passing::opened`]).
+#[derive(Default, uniffi::Object)]
+pub struct Passing {
+    gate: Mutex<core_conversations::Passing>,
+}
+
+#[uniffi::export]
+impl Passing {
+    #[uniffi::constructor]
+    pub fn new() -> Arc<Passing> {
+        Arc::new(Passing::default())
+    }
+
+    /// The selection moved to `token` by the keyboard: how long to wait, in milliseconds, before asking
+    /// [`Passing::rested`].
+    pub fn moved_to(&self, token: String) -> u64 {
+        let wait = self.gate.lock().unwrap_or_else(std::sync::PoisonError::into_inner).moved_to(&token, Instant::now());
+        u64::try_from(wait.as_millis()).unwrap_or(u64::MAX)
+    }
+
+    /// The conversation to open, once the selection rested on it; none while it still moves, or once opened.
+    pub fn rested(&self) -> Option<String> {
+        self.gate.lock().unwrap_or_else(std::sync::PoisonError::into_inner).rested(Instant::now())
+    }
+
+    /// A conversation opened another way (a click, Go to Conversation): nothing waits to open.
+    pub fn opened(&self) {
+        self.gate.lock().unwrap_or_else(std::sync::PoisonError::into_inner).opened();
+    }
+}
+
+/// Text on one line: runs of white space (line breaks among them) become one space.
+fn one_line(text: &str) -> String {
+    text.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn conversation(json: serde_json::Value) -> Conversation {
+        let mut base = serde_json::json!({
+            "id": 1, "token": "t", "type": 2, "displayName": "Release planning", "participantType": 3, "lastActivity": 10,
+            "permissions": 254, "readOnly": 0
+        });
+        base.as_object_mut().unwrap().extend(json.as_object().unwrap().clone());
+        serde_json::from_value(base).unwrap()
+    }
+
+    #[test]
+    fn a_row_carries_the_cores_words_and_marks() {
+        let group = conversation(serde_json::json!({
+            "unreadMessages": 3, "unreadMention": true, "hasCall": true, "isFavorite": true, "notificationLevel": 0,
+            "lastMessage": {"id": 5, "token": "t", "actorType": "users", "actorId": "leon", "actorDisplayName": "Leon",
+                "timestamp": 10, "message": "can you check", "messageType": "comment", "systemMessage": ""}
+        }));
+        let row = ConversationRow::of(&group, "alice", None, "https://cloud.example.com/index.php/call/t".into());
+        assert_eq!(row.preview, "Leon: can you check");
+        assert!(row.badge_accent && row.has_call && row.favorite && !row.draft);
+        assert_eq!(row.notifications, Notifications::MentionsOnly, "a group's default is mentions");
+        assert_eq!(row_label(row.clone(), "12:48".into()), "Release planning, 12:48: Leon: can you check. 3 unread messages, mentioned. A call is on");
+
+        let draft = vox_core::drafts::Draft { text: "see you".into(), ..Default::default() };
+        let one = conversation(serde_json::json!({"type": 1, "name": "bob", "status": "dnd", "statusMessage": "Away today", "unreadMessages": 1}));
+        let row = ConversationRow::of(&one, "alice", Some(&draft), String::new());
+        assert_eq!((row.preview.as_str(), row.draft), ("see you", true));
+        assert_eq!(row.other_status, Some(Status::DoNotDisturb));
+        assert_eq!(row.status_message.as_deref(), Some("Away today"));
+        assert!(row.badge_accent, "a one-to-one's count is in the accent colour");
+        assert_eq!(row.notifications, Notifications::AllMessages);
+        assert_eq!(row_label(row.clone(), String::new()), "Release planning: Draft: see you. 1 unread message");
+    }
+
+    #[test]
+    fn pictures_are_told_apart() {
+        let emoji = r##"<svg><rect fill="#9141ac"/><text>🤩</text></svg>"##.as_bytes().to_vec();
+        assert_eq!(PictureData::of(emoji), PictureData::Emoji { emoji: "🤩".into(), colour: "9141ac".into() });
+        let icon = br##"<?xml version="1.0"?><svg viewBox="0 0 44 44"><rect fill="#6B6B6B"/><path d="M1"/></svg>"##.to_vec();
+        assert!(matches!(PictureData::of(icon), PictureData::Vector { .. }));
+        assert!(matches!(PictureData::of(b"\x89PNG\r\n".to_vec()), PictureData::Raster { .. }));
+    }
+
+    #[test]
+    fn an_excerpt_is_one_line() {
+        assert_eq!(one_line("…list\n* Manage  notifications\n"), "…list * Manage notifications");
+    }
+
+    #[test]
+    fn the_gate_opens_where_the_selection_rests() {
+        let passing = Passing::new();
+        assert_eq!(passing.moved_to("a".into()), 300);
+        assert_eq!(passing.rested(), None, "not rested yet");
+        passing.opened();
+        std::thread::sleep(std::time::Duration::from_millis(320));
+        assert_eq!(passing.rested(), None, "opened another way");
+        assert_eq!(move_in_order(vec!["a".into(), "b".into()], "b".into(), Some("a".into())), ["b", "a"]);
+        assert_eq!(pointer_rest_millis(), 4000);
+    }
+}

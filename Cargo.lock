@@ -4401,6 +4401,7 @@ dependencies = [
  "async-trait",
  "log",
  "oslog",
+ "serde_json",
  "talk-api",
  "thiserror 2.0.21",
  "tokio",

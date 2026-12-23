@@ -193,8 +193,8 @@ impl From<StatusType> for Status {
     }
 }
 
-/// What the account tells the app (`vox_core::driver::AccountEvent`), so far what sign-in and the account need; the
-/// list's, the notifications' and the calls' come with their steps (ROADMAP.md, M3).
+/// What the account tells the app (`vox_core::driver::AccountEvent`), so far what sign-in, the account and the list
+/// need; the notifications' and the calls' come with their steps (ROADMAP.md, M3).
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
 pub enum AccountEvent {
     /// Connected: [`Account::details`] is the session's account. The list and the status follow.
@@ -210,8 +210,9 @@ pub enum AccountEvent {
     UntrustedCertificate { certificate: Certificate },
     /// The connection's banner changed: what it says, or none to hide it.
     BannerChanged { banner: Option<Banner> },
-    /// The conversation list changed (shown from step 4).
-    ListUpdated,
+    /// The conversation list changed: read it again ([`Account::conversations`]). `removed`: conversations gone (left,
+    /// removed, deleted), by token, to close where they are open.
+    ListUpdated { removed: Vec<String> },
     /// The server no longer accepts the app password: everything stopped, and the account needs signing in again.
     SignedOutByServer,
     /// The account's status, as the server has it now (after each heartbeat).
@@ -342,7 +343,7 @@ impl AccountPlatform for Platform {
                 AccountEvent::UntrustedCertificate { certificate: self.shared.remember(&certificate, Refused::Push) }
             }
             CoreEvent::Banner(banner) => AccountEvent::BannerChanged { banner: banner.map(Banner::from) },
-            CoreEvent::ListUpdated { .. } => AccountEvent::ListUpdated,
+            CoreEvent::ListUpdated { removed, .. } => AccountEvent::ListUpdated { removed },
             CoreEvent::SignedOutByServer => AccountEvent::SignedOutByServer,
             CoreEvent::OwnStatus { status, message } => AccountEvent::OwnStatus { status: status.map(Status::from), message },
             // Notifications, rings and calls come with their steps (ROADMAP.md, M3, steps 11 and 12).
@@ -363,8 +364,10 @@ impl AccountPlatform for Platform {
 /// The account: signing in, the account while it runs, and signing out. One for the app, made once and kept.
 #[derive(uniffi::Object)]
 pub struct Account {
-    driver: AccountDriver,
-    files: AccountFiles,
+    pub(crate) driver: AccountDriver,
+    pub(crate) files: AccountFiles,
+    /// Swift's listener, told by the list's own calls too ([`Account::conversations`]'s module).
+    pub(crate) listener: Arc<dyn AccountListener>,
     keeper: Arc<dyn CredentialKeeper>,
     shared: Arc<Shared>,
     /// The sign-in waiting for the browser, between [`Account::begin_sign_in`] and [`Account::finish_sign_in`].
@@ -399,13 +402,14 @@ impl Account {
     #[uniffi::constructor]
     pub fn new(paths: AccountPaths, listener: Arc<dyn AccountListener>, keeper: Arc<dyn CredentialKeeper>) -> Arc<Self> {
         let shared = Arc::new(Shared::default());
-        let platform = Arc::new(Platform { listener, shared: shared.clone() });
+        let platform = Arc::new(Platform { listener: listener.clone(), shared: shared.clone() });
         let store = Arc::new(Keeper(keeper.clone()));
         let driver = AccountDriver::new(runtime().handle().clone(), platform, store, &product::user_agent(PLATFORM));
         let files = AccountFiles::new(Paths { config: paths.config.into(), data: paths.data.into(), cache: paths.cache.into() });
         Arc::new(Self {
             driver,
             files,
+            listener,
             keeper,
             shared,
             pending: Mutex::new(None),
@@ -444,11 +448,6 @@ impl Account {
     /// The account's status as last fetched.
     pub fn own_status(&self) -> Option<Status> {
         self.driver.own_status().map(Status::from)
-    }
-
-    /// How many conversations the list has now.
-    pub fn conversation_count(&self) -> u32 {
-        u32::try_from(self.driver.list().all().count()).unwrap_or(u32::MAX)
     }
 
     /// The server's `status.php` at the typed address, as [`crate::server_status`] reads it, accepting the
