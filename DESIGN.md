@@ -598,9 +598,8 @@ says it is `Passive`, which GNOME's AppIndicator extension hides at once.
     server has it, "on every device"; Count Every Unread Conversation, for the Archived badge, off by default).
   - **Notifications:** Show Notifications, and Sounds (New Messages and Incoming Calls: Always, Unless Do Not Disturb,
     Never).
-  - **Calls:** Noise Suppression, a switch, on by default, with Noise Suppressor below it where there is a choice
-    (RNNoise, or RNNoise and Echo Cancellation, the default, where Google's audio processing module is built in; the
-    row is hidden where it is not), greyed out while it is off, and Push to Talk, a switch, on by default ("Hold
+  - **Calls:** Noise Suppression, a switch, on by default (RNNoise; echo cancellation has no row, as it is always
+    on), and Push to Talk, a switch, on by default ("Hold
     Space in the call's window to talk while muted"); Devices (microphone, speakers and camera, the same choice as the call window's device menus and the
     sheet before joining); and Layout, with People Strip (Automatic, At the Side, Below: where the strip of people goes beside a
     shared screen, the same choice as the call window's View menu).

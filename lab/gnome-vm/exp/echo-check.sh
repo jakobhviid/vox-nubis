@@ -6,7 +6,7 @@
 # records the microphone, as a call does, and after ten seconds the person's voice is played into the room.
 #
 #   echo-check.sh <folder>    with echo-check, far.f32, near.wav and room.wav (vox-call's audio_measure,
-#                             pipewire_inputs); heard.f32 and sent.f32 are written there
+#                             pipewire_inputs); far.wav, microphone.wav and sent.wav are written there
 #   ECHO_DELAY=0.15           the filter chain's delay in seconds (0.04 by default); PipeWire's buffers add to it
 #   ECHO_SINK='pulsesink …'   the speakers' GStreamer element, to try another (pulsesink device=vox_speaker)
 set -euo pipefail

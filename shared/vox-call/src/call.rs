@@ -560,6 +560,27 @@ impl Call {
         mixed
     }
 
+    /// Another processing for the microphone from the next frame (the microphone changed, say).
+    pub async fn set_processing(&self, processing: Processing) {
+        self.capture.lock().await.set_processor(processor_for(processing));
+    }
+
+    /// Whether this call takes the echo out of the microphone itself.
+    pub async fn cancels_echo(&self) -> bool {
+        self.capture.lock().await.cancels_echo()
+    }
+
+    /// The echo canceller's own view of the echo, for the log.
+    pub async fn echo_report(&self) -> Option<crate::audio::EchoReport> {
+        self.capture.lock().await.echo_report()
+    }
+
+    /// Writes the far end, the microphone and what is sent to WAV files in `folder` for the rest of the call
+    /// ([`CapturePipeline::record_to`]).
+    pub async fn record_audio(&self, folder: &std::path::Path) -> std::io::Result<()> {
+        self.capture.lock().await.record_to(folder)
+    }
+
     /// Mutes or unmutes the microphone, and tells the others.
     pub fn set_muted(&self, muted: bool) {
         self.muted.store(muted, std::sync::atomic::Ordering::Relaxed);

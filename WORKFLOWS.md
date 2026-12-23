@@ -8,7 +8,7 @@ On Fedora 44, or in a Fedora 44 toolbox (`toolbox create -r 44 vox-nubis`):
 
 ```sh
 sudo dnf install gcc gcc-c++ cmake cargo rust clippy gtk4-devel libadwaita-devel libvpx-devel \
-  gstreamer1-devel gstreamer1-plugins-base-devel gstreamer1-plugins-good
+  webrtc-audio-processing-devel clang gstreamer1-devel gstreamer1-plugins-base-devel gstreamer1-plugins-good
 cargo run -p vox-nubis
 ```
 
@@ -89,7 +89,10 @@ shared/vox-call/tests/fixtures/fetch.sh
 cargo test -p vox-call --release --features apm --test audio_measure -- --ignored --nocapture --test-threads=1
 ```
 
-Without `--features apm` only RNNoise and no processing are measured.
+Without `--features apm` only RNNoise and no processing are measured. AEC3's own configurations (ARCHITECTURE.md,
+"Audio", not chosen) join the echo tables with `--features aec3-config`, which builds the module from source as the
+tarball does: meson, ninja and clang, and on Fedora's Rust a `RUSTC` whose sysroot has a `rust-objcopy`
+(`linux/packaging/vox-nubis-tarball.sh` makes one in `target/apm-tools`).
 
 The echo canceller through PipeWire, in the GNOME VM: the example `echo-check` plays a far end to virtual speakers
 and records a virtual microphone as a call does, the person's voice joins after ten seconds, and the measurement
@@ -100,9 +103,24 @@ cargo build --release -p vox-linux --features vox-call/apm --example echo-check
 cargo test -p vox-call --release --features apm --test audio_measure pipewire_inputs -- --ignored   # /tmp/vox-echo-check
 # copy echo-check and /tmp/vox-echo-check/* into the VM's /tmp/vox-echo-check (tester's), then:
 lab/gnome-vm/run-in-session.sh /opt/exp/echo-check.sh /tmp/vox-echo-check
-# copy heard.f32 and sent.f32 back to /tmp/vox-echo-check, then:
+# copy microphone.wav and sent.wav back to /tmp/vox-echo-check, then:
 cargo test -p vox-call --release --features apm --test audio_measure pipewire_recording -- --ignored --nocapture
 ```
+
+A real call's audio: with `VOX_NUBIS_AUDIO_DUMP` naming a folder, the window writes `far.wav`, `microphone.wav` and
+`sent.wav` there for the call's length (ARCHITECTURE.md, "Audio"; a Flatpak's through `flatpak run
+--env=VOX_NUBIS_AUDIO_DUMP=…`, to a folder it may write, as `~/.var/app/dev.hviid.VoxNubis/cache/…`). The `recording`
+measurement reads the echo's delay every 4 s and, every 2 s, how loud the echo is in the microphone and in what was
+sent:
+
+```sh
+VOX_NUBIS_AUDIO_DUMP=/tmp/vox-call-audio cargo run -p vox-nubis    # then a call, and hang up
+VOX_AUDIO_RECORDING=/tmp/vox-call-audio cargo test -p vox-call --release --features apm --test audio_measure recording -- --ignored --nocapture --exact
+```
+
+`docs/echo-test-plan.md` is the real room's check that uses it. `cargo run -p vox-linux --example speaker-drift --
+<ppm> <seconds>` plays clicks to the speakers with a set clock drift and prints each click's delay from the speakers'
+monitor (ARCHITECTURE.md, "Linux").
 
 The VM needs `webrtc-audio-processing` (`dnf install`) for the example built with `apm`.
 
@@ -131,8 +149,9 @@ here. With GitHub's runners away, the workstation does the workflow's steps for 
 `VOX_NUBIS_ARCHES=x86_64` exported: `ci/release.sh build TAG`, `ci/release.sh flatpak TAG`, then `ci/release.sh publish
 TAG`. A stable release, later, is `ci/release.sh stable`: the last published beta, made `main`'s and tagged `v0.1.0`.
 
-A tarball alone, to try, from the toolbox (with a version given until the first tag). It builds libvpx from source
-for the window to link, which needs `nasm` on x86_64 (`sudo dnf install nasm`):
+A tarball alone, to try, from the toolbox (with a version given until the first tag). It builds libvpx and Google's
+audio processing module from source for the window to link, which needs `nasm` on x86_64, `meson`, `ninja-build` and
+`clang` (`sudo dnf install nasm meson ninja-build clang`), and the network for abseil's source:
 
 ```sh
 VOX_NUBIS_VERSION=0.1.0-beta.1 linux/packaging/vox-nubis-tarball.sh /tmp/vox-tarball

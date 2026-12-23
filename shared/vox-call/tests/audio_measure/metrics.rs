@@ -140,6 +140,34 @@ pub fn si_sdr(clean: &[f32], processed: &[f32]) -> f64 {
     db(target / rest.max(1e-20))
 }
 
+/// How loud the voice came through, in dB against the clean voice: the magnitude spectra of the frames with speech,
+/// 200 Hz to 4 kHz, the processed one projected on the clean one. Unlike a projection of the waveforms it ignores
+/// phase, so a high-pass filter's or a band split's phase shift (which is not heard) does not count as a loss; what
+/// is left of an echo or of noise counts a little in its favour.
+pub fn voice_level(clean: &[f32], processed: &[f32], rate: u32) -> f64 {
+    let length = clean.len().min(processed.len());
+    let active = active_frames(&clean[..length], LSD_FRAME);
+    let window = hann(LSD_FRAME);
+    let fft = FftPlanner::<f32>::new().plan_fft_forward(LSD_FRAME);
+    let (lowest, highest) = (200 * LSD_FRAME / rate as usize, 4000 * LSD_FRAME / rate as usize);
+    let magnitudes = |samples: &[f32]| -> Vec<f64> {
+        let mut buffer: Vec<Complex32> = samples.iter().zip(&window).map(|(sample, weight)| Complex32::new(sample * weight, 0.0)).collect();
+        fft.process(&mut buffer);
+        buffer[lowest..=highest].iter().map(|value| value.norm() as f64).collect()
+    };
+    let (mut cross, mut energy) = (0.0, 0.0);
+    for (index, on) in active.iter().enumerate() {
+        let start = index * LSD_FRAME;
+        if !on || start + LSD_FRAME > length {
+            continue;
+        }
+        let (reference, test) = (magnitudes(&clean[start..start + LSD_FRAME]), magnitudes(&processed[start..start + LSD_FRAME]));
+        cross += reference.iter().zip(&test).map(|(left, right)| left * right).sum::<f64>();
+        energy += reference.iter().map(|value| value * value).sum::<f64>();
+    }
+    20.0 * (cross / energy.max(1e-20)).max(1e-10).log10()
+}
+
 const LSD_FRAME: usize = 1024;
 
 /// The log-spectral distance in dB over the frames with speech, 100 Hz to 8 kHz, after matching levels.
@@ -211,6 +239,10 @@ mod tests {
         let louder: Vec<f32> = voice.iter().map(|sample| sample * 2.0).collect();
         assert!((stoi(&voice, &louder, 48_000) - 1.0).abs() < 1e-3, "STOI ignores level");
         assert!(si_sdr(&voice, &louder) > 100.0, "so does SI-SDR");
+        assert!(voice_level(&voice, &voice, 48_000).abs() < 1e-6);
+        assert!((voice_level(&voice, &louder, 48_000) - 6.02).abs() < 0.01, "the level counts");
+        let inverted: Vec<f32> = voice.iter().map(|sample| -sample).collect();
+        assert!(voice_level(&voice, &inverted, 48_000).abs() < 1e-6, "the phase does not");
     }
 
     #[test]

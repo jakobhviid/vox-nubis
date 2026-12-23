@@ -58,13 +58,13 @@ jobs:
           cargo test -p vox-core --test session_contract -- --ignored --test-threads=1
 
   fedora-window:
-    # The window needs newer libraries than Ubuntu's (GTK 4.18, libadwaita 1.8), so it is checked in the
-    # distribution it is developed against.
+    # The window needs newer libraries than Ubuntu's (GTK 4.18, libadwaita 1.8, webrtc-audio-processing 2 for echo
+    # cancellation), so it is checked in the distribution it is developed against.
     runs-on: ubuntu-latest
     container: fedora:44
     steps:
       - name: Build dependencies
-        run: dnf install -y -q git gcc gcc-c++ cmake cargo rust clippy gtk4-devel libadwaita-devel libvpx-devel
+        run: dnf install -y -q git gcc gcc-c++ cmake cargo rust clippy gtk4-devel libadwaita-devel libvpx-devel webrtc-audio-processing-devel clang
       - uses: actions/checkout@v5
       - name: clippy (warnings are errors) and tests
         run: |

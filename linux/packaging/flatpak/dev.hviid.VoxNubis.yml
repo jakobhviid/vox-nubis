@@ -16,6 +16,8 @@ runtime-version: '51'
 sdk: org.gnome.Sdk
 sdk-extensions:
   - org.freedesktop.Sdk.Extension.rust-stable
+  # libclang, for the bindings to the runtime's webrtc-audio-processing (bindgen), which the SDK lacks.
+  - org.freedesktop.Sdk.Extension.llvm22
 command: vox-nubis
 # The translations stay in the app, rather than in a .Locale extension of their own, which a single-file bundle leaves
 # out.
@@ -33,7 +35,14 @@ finish-args:
   # notification, and every notification on GNOME, goes through the portal.
   - --talk-name=org.freedesktop.Notifications
 build-options:
-  append-path: /usr/lib/sdk/rust-stable/bin
+  append-path: /usr/lib/sdk/rust-stable/bin:/usr/lib/sdk/llvm22/bin
+  # The runtime's abseil (20260817) is built for C++20 (std::*_ordering in its headers), which
+  # webrtc-audio-processing's headers include: its wrapper and bindings are compiled as C++20 here, the crate's C++17
+  # overridden.
+  cxxflags: -std=c++20
+  env:
+    LIBCLANG_PATH: /usr/lib/sdk/llvm22/lib
+    BINDGEN_EXTRA_CLANG_ARGS: -std=c++20
 modules:
   # The two sounds the app plays (SPEC.md, "Sounds"), which the runtime has no theme for: freedesktop.org's sound
   # theme, its files alone (its build wants intltool for an index the lookup does not read).
@@ -46,8 +55,8 @@ modules:
       - type: archive
         url: https://people.freedesktop.org/~mccann/dist/sound-theme-freedesktop-0.8.tar.bz2
         sha256: cb518b20eef05ec2e82dda1fa89a292c1760dc023aba91b8aa69bafac85e8a14
-  # libvpx (VP8), GStreamer (its va plugin for video on the GPU among them) and webrtc-audio-processing are the
-  # runtime's: no module of their own. VA-API's drivers come from the runtime's extensions.
+  # libvpx (VP8), GStreamer (its va plugin for video on the GPU among them) and webrtc-audio-processing (the echo
+  # canceller, linked by the `apm` feature the window always builds) are the runtime's: no module of their own. VA-API's drivers come from the runtime's extensions.
   - name: vox-nubis
     buildsystem: simple
     build-options:

@@ -31,17 +31,12 @@ fn write_wav(name: &str, samples: &[f32]) {
     std::fs::write(folder().join(name), file).unwrap();
 }
 
-fn read_f32(name: &str) -> Vec<f32> {
-    let path = folder().join(name);
-    std::fs::read(&path).unwrap_or_else(|error| panic!("{}: {error}", path.display())).as_chunks::<4>().0.iter().map(|bytes| f32::from_le_bytes(*bytes)).collect()
-}
-
 /// The far end (`far.f32`), the person (`near.wav`) and the room (`room.wav`, the simulation's office).
 pub fn write_inputs() {
     std::fs::create_dir_all(folder()).unwrap();
     let far = fixtures::load(fixtures::FAR, echo::FAR_DBFS);
     std::fs::write(folder().join("far.f32"), far.iter().flat_map(|sample| sample.to_le_bytes()).collect::<Vec<u8>>()).unwrap();
-    write_wav("near.wav", &fixtures::load(fixtures::NEAR, echo::NEAR_DBFS));
+    write_wav("near.wav", &fixtures::load(fixtures::NEAR[0], echo::NEAR_DBFS));
     // The room's response with an energy of one, so the echo's level is set by the filter chain's gain alone.
     let room = echo::room(0.25, 100);
     let energy = room.iter().map(|value| value * value).sum::<f32>().sqrt();
@@ -56,12 +51,12 @@ fn position(part: &[f32], whole: &[f32], most: usize) -> usize {
     speech_band_delay(&padded, whole, most)
 }
 
-/// Scores `heard.f32` and `sent.f32`: the echo path's delay, ERLE with the far end alone, and the person's voice
+/// Scores the call's recording that echo-check wrote (`microphone.wav`, `sent.wav`): the echo path's delay, ERLE with the far end alone, and the person's voice
 /// when they speak over it.
 pub fn score() {
-    let (heard, sent) = (read_f32("heard.f32"), read_f32("sent.f32"));
+    let (heard, sent) = (crate::recording::read_wav(&folder(), "microphone.wav"), crate::recording::read_wav(&folder(), "sent.wav"));
     let far = fixtures::load(fixtures::FAR, echo::FAR_DBFS);
-    let near = fixtures::load(fixtures::NEAR, echo::NEAR_DBFS);
+    let near = fixtures::load(fixtures::NEAR[0], echo::NEAR_DBFS);
     let rate = SAMPLE_RATE as usize;
     let echo_delay = position(&far, &heard, rate / 2);
     let near_at = position(&near, &heard, heard.len() - near.len());
@@ -96,7 +91,7 @@ pub fn score() {
 
 /// GCC-PHAT over 200 Hz to 4 kHz only, where both the far end and its echo have sound: outside it, whitening
 /// weighs bins that hold nothing.
-fn speech_band_delay(reference: &[f32], processed: &[f32], most: usize) -> usize {
+pub fn speech_band_delay(reference: &[f32], processed: &[f32], most: usize) -> usize {
     use rustfft::num_complex::Complex32;
     let length = reference.len().min(processed.len());
     let size = (2 * length).next_power_of_two();

@@ -1,9 +1,9 @@
 //! Echo cancellation through PipeWire (ROADMAP.md, M5): a far end's voice played to the speakers and the microphone
 //! read through this crate's media, as a call does, paced by the microphone, with each far-end frame handed to the
-//! processor as it goes to the speakers. In the lab the speakers and the microphone are virtual, joined by a filter,
-//! a room and a delay (`lab/gnome-vm/exp/echo-check.sh`). It writes what the microphone heard (`heard.f32`) and
-//! what would be sent (`sent.f32`), 48 kHz mono `f32`, for vox-call's audio measurement to score
-//! (`pipewire_recording`).
+//! capture pipeline as it goes to the speakers. In the lab the speakers and the microphone are virtual, joined by a
+//! filter, a room and a delay (`lab/gnome-vm/exp/echo-check.sh`). It writes the call's own recording
+//! (`CapturePipeline::record_to`: `far.wav`, `microphone.wav`, `sent.wav`), for vox-call's audio measurement to score
+//! (`pipewire_recording`, and `recording` as for a real room's).
 //!
 //! ```sh
 //! cargo build --release -p vox-linux --features vox-call/apm --example echo-check
@@ -11,7 +11,7 @@
 //! ```
 
 use std::time::Duration;
-use vox_call::audio::{processor_for, Processing, APM_BUILT_IN, FRAME};
+use vox_call::audio::{processor_for, CapturePipeline, Processing, APM_BUILT_IN, FRAME};
 use vox_linux::media::{self, Speaker};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -28,24 +28,18 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     media::init()?;
     let (_microphone, frames) = media::microphone(Some(source))?;
     let mut speakers = Speaker::start(Some(sink))?;
-    let mut processor = processor_for(Processing::WebRtc);
+    let mut capture = CapturePipeline::new(processor_for(Processing::default()))?;
+    capture.record_to(std::path::Path::new(out))?;
     // The far end, then two seconds of silence for its echo to die away.
     let total = far.len() / FRAME + 200;
-    let (mut heard, mut sent) = (Vec::with_capacity(total * FRAME), Vec::with_capacity(total * FRAME));
     let silence = vec![0.0; FRAME];
     for index in 0..total {
         let microphone = frames.recv_timeout(Duration::from_secs(2))?;
         let played = far.get(index * FRAME..(index + 1) * FRAME).unwrap_or(&silence);
         speakers.push(played)?;
-        processor.process_render(played);
-        let mut frame = microphone.clone();
-        processor.process_capture(&mut frame);
-        heard.extend_from_slice(&microphone);
-        sent.extend_from_slice(&frame);
+        capture.far_end(played);
+        capture.push(&microphone)?;
     }
-    let write = |name: &str, samples: &[f32]| std::fs::write(std::path::Path::new(out).join(name), samples.iter().flat_map(|sample| sample.to_le_bytes()).collect::<Vec<u8>>());
-    write("heard.f32", &heard)?;
-    write("sent.f32", &sent)?;
-    println!("{} s through {}", heard.len() / FRAME / 100, processor.name());
+    println!("{} s through {}", total / 100, capture.processor_name());
     Ok(())
 }

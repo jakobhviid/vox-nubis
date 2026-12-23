@@ -37,6 +37,7 @@ jobs:
   linux:
     # The tarball links Fedora 44's GTK, libadwaita and GStreamer, as the casks expect (ARCHITECTURE.md, "Packaging"),
     # built in Fedora's own image for each architecture, on GitHub's runner of that architecture: no cross-compiling.
+    # meson, ninja and clang build Google's audio processing module into it (echo cancellation).
     strategy:
       matrix:
         include:
@@ -50,7 +51,8 @@ jobs:
       - name: Build dependencies
         run: |
           dnf install -y -q git gcc gcc-c++ cmake cargo rust gtk4-devel libadwaita-devel libvpx-devel nasm \
-            gstreamer1-devel gstreamer1-plugins-base-devel python3 binutils gh tar gzip findutils appstream
+            gstreamer1-devel gstreamer1-plugins-base-devel python3 binutils gh tar gzip findutils appstream \
+            meson ninja-build clang which
       - uses: actions/checkout@v5
         with:
           # The whole history and the tags: ci/version.sh numbers the tree from them, and the notes count from the last.

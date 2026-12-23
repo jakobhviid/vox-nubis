@@ -91,6 +91,33 @@ fn is_monitor(device: &gst::Device) -> bool {
     device.properties().is_some_and(|properties| properties.get::<String>("device.class").is_ok_and(|class| class == "monitor"))
 }
 
+/// Whether PipeWire's echo-cancel takes the echo out of this microphone for these speakers (each by name, `None`
+/// for the system's default): the microphone is its source and the speakers its sink, one instance of the module
+/// (the same `node.group`, `echo-cancel-...`). Anything less (its source with other speakers, whose sound it never
+/// hears) cancels nothing. The call runs AEC3 after it all the same (ARCHITECTURE.md, "Audio"), and says so.
+pub fn system_cancels_echo(microphone: Option<&str>, speakers: Option<&str>) -> bool {
+    let group = |kind: DeviceKind, name: Option<&str>| -> Option<String> {
+        let devices: Vec<gst::Device> = monitor_devices(kind).ok()?.into_iter().filter(|device| !is_monitor(device)).collect();
+        let device = name.and_then(|name| devices.iter().find(|device| device.display_name() == name)).or_else(|| devices.iter().find(|device| is_default(device)))?;
+        let properties = device.properties()?;
+        echo_cancel_group(&properties)
+    };
+    match (group(DeviceKind::Microphone, microphone), group(DeviceKind::Speakers, speakers)) {
+        (Some(source), Some(sink)) => source == sink,
+        _ => false,
+    }
+}
+
+fn is_default(device: &gst::Device) -> bool {
+    device.properties().is_some_and(|properties| properties.get::<bool>("is-default").unwrap_or(false))
+}
+
+/// The echo-cancel module's instance a device belongs to: its nodes share a `node.group` named `echo-cancel-...`
+/// (PipeWire 1.6, through PipeWire's device provider and PulseAudio's alike).
+fn echo_cancel_group(properties: &gst::StructureRef) -> Option<String> {
+    properties.get::<String>("node.group").ok().filter(|group| group.starts_with("echo-cancel"))
+}
+
 /// A device's element by its name, or the system's default (`None`, or a name no longer there).
 ///
 /// A microphone or speakers PipeWire lists are opened through the sound server by their node's name
@@ -634,6 +661,24 @@ mod tests {
         let real = pipeline("bin.( name=camera audiotestsrc ) ! fakesink").unwrap();
         assert!(!test_picture_instead(&real).unwrap());
         let _ = real.set_state(gst::State::Null);
+    }
+
+    #[test]
+    fn pipewires_echo_cancel_is_known_by_its_group() {
+        init().unwrap();
+        let source = gst::Structure::builder("properties").field("node.name", "echo-cancel-source").field("node.group", "echo-cancel-2515-14").build();
+        assert_eq!(echo_cancel_group(&source).as_deref(), Some("echo-cancel-2515-14"));
+        let remapped = gst::Structure::builder("properties").field("node.name", "lab_mic").field("node.group", "remap-source-536870917").build();
+        assert_eq!(echo_cancel_group(&remapped), None);
+        let plain = gst::Structure::builder("properties").field("node.name", "alsa_input.pci").build();
+        assert_eq!(echo_cancel_group(&plain), None);
+        // Without an echo-cancel node, as in the tests' environment, there is none to find.
+        assert!(!system_cancels_echo(Some("no such microphone"), Some("no such speakers")) || echo_cancel_present());
+    }
+
+    /// Whether this machine has PipeWire's echo-cancel set up as its default devices (a developer's own).
+    fn echo_cancel_present() -> bool {
+        monitor_devices(DeviceKind::Microphone).unwrap_or_default().iter().any(|device| device.properties().is_some_and(|properties| echo_cancel_group(&properties).is_some()))
     }
 
     #[test]

@@ -21,8 +21,8 @@ Nextcloud 35.x with Talk 25, and Nextcloud 34.0.7 with Talk 24.0.11. When Nextcl
   loses or doubles a message, attachments, editing and deleting, typing indicators, search, conversation settings and
   participants.
 - **Calls:** audio and video, with Talk's own web client too, over Talk's internal signaling and its High Performance
-  Backend, through TURN when nothing else gets through; noise suppression (RNNoise), and echo cancellation from WebRTC's
-  audio processing in builds that have it; screen sharing through GNOME's portal.
+  Backend, through TURN when nothing else gets through; echo cancellation (WebRTC's AEC3) always on, and noise
+  suppression (RNNoise); screen sharing through GNOME's portal.
 - **In the background:** closing the window keeps Vox Nubis running for messages and calls, with an icon in the top
   bar (where the desktop has a tray) and calls answered straight from their notification.
 - **The Mac** is next, on the same Rust core. [ROADMAP.md](ROADMAP.md) has the plan.
@@ -84,7 +84,7 @@ Flatpak".
 
 ```sh
 sudo dnf install gcc gcc-c++ cmake cargo rust gtk4-devel libadwaita-devel libvpx-devel \
-  gstreamer1-devel gstreamer1-plugins-base-devel gstreamer1-plugins-good
+  webrtc-audio-processing-devel clang gstreamer1-devel gstreamer1-plugins-base-devel gstreamer1-plugins-good
 cargo run -p vox-nubis
 ```
 

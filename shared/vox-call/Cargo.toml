@@ -34,6 +34,7 @@ video = ["dep:libvpx-native-sys"]
 apm = ["dep:webrtc-audio-processing"]
 # The same, built from source (the Mac, and systems without the library).
 apm-bundled = ["apm", "webrtc-audio-processing/bundled"]
+aec3-config = ["apm-bundled", "webrtc-audio-processing/experimental-aec3-config"]
 
 [dev-dependencies]
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "time"] }

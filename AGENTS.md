@@ -180,7 +180,9 @@ in `mac/Tests/`).
 Build on Fedora 44, or in a Fedora 44 toolbox (the easy way on an immutable host such as Silverblue or Bazzite:
 `toolbox create -r 44 vox-nubis`).
 - **Packages:** `gcc`, `gcc-c++`, `cmake`, `cargo`, `rust`, `clippy` and `rustfmt`. Calls need `libvpx-devel` (VP8;
-  libopus is built from source with `cmake`), and the `apm` feature `webrtc-audio-processing-devel`. The window also
+  libopus is built from source with `cmake`), and echo cancellation (`apm`, always in the window)
+  `webrtc-audio-processing-devel` and `clang` for its bindings. The release tarball also needs `meson`, `ninja-build`
+  and `nasm` (`linux/packaging/vox-nubis-tarball.sh`). The window also
   needs `gtk4-devel` and `libadwaita-devel`. The hardware video paths are exercised only with GStreamer's `va` plugin
   and a VA-API driver (`gstreamer1-plugins-bad-free`, `libva-intel-media-driver`); without them, their tests check
   the fallbacks.

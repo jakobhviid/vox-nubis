@@ -768,34 +768,55 @@ Open on Intel's hybrid chips:
 
 ## M5. Audio processing
 
-Built (ARCHITECTURE.md, "Audio"): Google's audio processing module (AEC3, noise suppression, gain control) behind
-the `apm` feature, beside RNNoise; the measurement (`shared/vox-call/tests/audio_measure`): three public-domain
-voices and four recorded noises at four SNRs, and a simulated echo path, scored against the clean voice; and the
-default it chose: the module's echo canceller, then RNNoise, where `apm` is built in, and RNNoise alone where it is
-not. On the Mac, macOS's voice processing (M3, step 12).
+Built (ARCHITECTURE.md, "Audio"): echo cancellation always on, in every Linux build and release: Google's AEC3
+(the `apm` feature, the system's library in the Flatpak and a build of one's own, built into the release tarball with
+`apm-bundled`), behind PipeWire's echo-cancel too where the person set it up, then RNNoise, which the person can
+turn off. The measurement (`shared/vox-call/tests/audio_measure`): three public-domain voices and four
+recorded noises at four SNRs, and simulated echo paths (delays up to 500 ms, a reverberant room, delay steps, two
+clocks drifting), scored against the clean voice; the `recording` measurement of a call's own three tracks
+(`VOX_NUBIS_AUDIO_DUMP`); and the speakers playing each frame as it comes, so a drifting microphone never silences
+them (ARCHITECTURE.md, "Linux"). On the Mac, macOS's voice processing (ARCHITECTURE.md, "Audio on the Mac"; M3,
+step 12).
 
 Still open:
-- **Echo cancellation in the releases:** neither the tarball nor the Flatpak builds `apm`, so a release has RNNoise
-  and no echo cancellation, and on a laptop's speakers the others hear themselves come back. The Flatpak's runtime
-  has the library, so its build needs only the feature (`--features vox-call/apm`). The tarball would need
-  `webrtc-audio-processing` 2 on the system (a new dependency: Fedora's Atomic desktops, for one, do not have it) or
-  `apm-bundled`, which builds the module from source (meson and ninja in the release's build). The maintainer's
-  choice, then the packaging's (`linux/packaging/`).
-- **A real room:** the echo canceller was measured on a simulated echo path only. A check with real speakers and a
-  real microphone (a laptop's own, loud, with someone speaking over the far end) is left for the maintainer: the lab
-  has neither.
-- **The echo's delay on other sound servers:** with the devices on their own timing (ARCHITECTURE.md, "Linux"), the
-  GNOME VM's check (`lab/gnome-vm/exp/echo-check.sh`) held its delay in each of nine runs (PipeWire 1.6). PulseAudio
-  itself, and a microphone and speakers on two different sound cards (two clocks that drift), are unchecked.
-- **Double talk:** speaking over a loud echo, the canceller lowers the person's voice by about 8 dB, and by about
-  5 dB with headphones, where there is nothing to cancel. Worth trying: AEC3's own configuration
-  (`webrtc-audio-processing`'s `experimental-aec3-config`), or the canceller off while the output is headphones.
-- **Reverberant rooms:** a room with a 0.6 s reverberation keeps more of its echo (15 dB less, against 37 dB in an
-  office), as AEC3's filter is shorter than the room's tail.
+- **A real room:** measured on simulated rooms and through PipeWire with virtual devices only; the lab has no
+  speakers or microphones. `docs/echo-test-plan.md` is the check, left for the maintainer: a laptop loud with
+  someone speaking over the far end, headphones, a USB speakerphone, two sound cards, PipeWire's echo-cancel, a
+  reverberant room.
+- **Two clocks drifting apart:** with a microphone and speakers on two sound cards, the canceller holds 49 dB at
+  100 ppm but in double talk takes only 17 dB off at 300 ppm and falls to 16 dB at 1000 ppm (simulated). Resampling
+  the far end to the microphone's clock, from how the speakers' queue moves, would close it. Two real sound cards,
+  and PulseAudio itself rather than PipeWire, are unchecked.
+- **Double talk:** speaking over a loud echo, the person is 2 to 4.5 dB quieter (STOI 0.10 to 0.15 lower). AEC3's
+  longer filters keep up to 1.5 dB of it but lose the echo after a delay step or with drift, so the defaults stay. A
+  filter that grows only once the delay has held for a while would need AEC3's code, not its configuration.
+- **Reverberant rooms:** a room with a 0.6 s reverberation keeps more of its echo (23 dB off, against 46 dB in an
+  office), as AEC3's filter is shorter than the room's tail; a 40-block filter takes 1.6 dB more.
+- **PipeWire's echo-cancel below the app:** in the GNOME VM it left the echo only 6 to 18 dB down, and AEC3 after
+  it takes only 2 to 18 dB more, as much of what is left does not follow the far end; AEC3 alone on the module's own
+  devices takes 45 dB and more. Opening the module's microphone and speakers directly (its masters) would give AEC3
+  the clean path, against what the person chose. Worth deciding after a real room (`docs/echo-test-plan.md`, run 7)
+  shows whether the module does better there.
+- **The aarch64 tarball's audio module** (meson, abseil and the symbol prefix on arm64) is unbuilt: the release
+  workflow builds it on GitHub's ARM runner, and the lab's emulated build (`lab/packaging/aarch64.sh`) stopped when
+  its VM went down. The aarch64 Flatpak links the runtime's library as x86_64's does, also unbuilt. No aarch64
+  machine has run a call with either.
 - **Gain control** is off, as it raises what is left of the echo and the noise, so a quiet microphone stays quiet.
   A preference for it (the module's adaptive gain, -40 dBFS to -21 dBFS in the measurement) could come later.
 - **More recordings:** three voices, all English read aloud in quiet rooms, and four noises. Other languages,
   children's voices, music and a noisier microphone would make the choice firmer.
+
+Later, and small: **echo cancellation in hardware** (studied December 2026). On Linux the routes are a USB
+speakerphone's own DSP (Jabra, Poly), which appears as an ordinary sound card, so the app cannot know to skip AEC3
+(with nothing left to cancel it costs 0.6 dB of the voice, as headphones do), and the DSPs of some laptops (Intel's
+SOF firmware has a module for Google's canceller, in Chromebooks' topologies only; no desktop distribution's sound
+server uses it). PipeWire's echo-cancel runs on the CPU, the same library. On the Mac, voice processing is the
+system's and the call's default already; where it runs (CPU or a coprocessor) Apple does not say. The saving is
+small either way: the whole audio chain takes 0.7 % of one core with an echo (71 µs per 10 ms), while VP8 at 360p,
+30 fps, sent and one stream received, takes 2 % (a still picture) to 21 % (noise, the worst case) of one core in
+software on the same machine (Intel Core Ultra 5 235, `vp8enc` and `vp8dec` through GStreamer). Battery is won in
+video (its hardware ladders, "Video efficiency") and in fewer wakeups (M4, "Open on Intel's hybrid chips"), not in
+the canceller. Worth doing only as a speakerphone list, if real rooms show AEC3 harming one.
 
 ## First release
 

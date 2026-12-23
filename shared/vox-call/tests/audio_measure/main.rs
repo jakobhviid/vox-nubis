@@ -14,6 +14,7 @@ mod echo;
 mod fixtures;
 mod metrics;
 mod pipewire;
+mod recording;
 
 use dsp::db;
 use std::time::{Duration, Instant};
@@ -48,12 +49,35 @@ pub fn candidates() -> Vec<Candidate> {
             Candidate { name: "APM NS very high", make: || apm(true, Some(VeryHigh), false) },
             Candidate { name: "APM NS high + AGC", make: || apm(true, Some(High), true) },
             // What `Processing::WebRtc` makes: the default where the module is built in.
-            Candidate { name: "APM AEC + RNNoise", make: || vox_call::audio::processor_for(vox_call::audio::Processing::WebRtc) },
+            Candidate { name: "APM AEC + RNNoise", make: || vox_call::audio::processor_for(vox_call::audio::Processing::default()) },
             Candidate { name: "APM NS moderate + RNNoise", make: || Box::new(vox_call::audio::Chain(vec![apm(true, Some(Moderate), false), Box::new(RnNoise::default())])) },
         ]);
     }
     list
 }
+
+/// The chains the echo measurement compares: none, RNNoise, the module's echo canceller alone and the default (it,
+/// then RNNoise), and with AEC3's own configuration (feature `aec3-config`) its variants.
+pub fn echo_candidates() -> Vec<Candidate> {
+    #[allow(unused_mut)]
+    let mut list = vec![Candidate { name: "none", make: || Box::new(Passthrough) }, Candidate { name: "RNNoise", make: || Box::new(RnNoise::default()) }];
+    #[cfg(feature = "apm")]
+    list.extend([
+        Candidate { name: "APM AEC", make: || apm(true, None, false) },
+        Candidate { name: "APM AEC + RNNoise", make: || vox_call::audio::processor_for(vox_call::audio::Processing::default()) },
+        // PipeWire's echo-cancel (AEC3 too) below the app, and the app's own on top: what skipping ours avoids.
+        Candidate {
+            name: "AEC twice + RNNoise",
+            make: || Box::new(vox_call::audio::Chain(vec![apm(true, None, false), vox_call::audio::processor_for(vox_call::audio::Processing::default())])),
+        },
+    ]);
+    #[cfg(feature = "aec3-config")]
+    list.extend(tuning::candidates());
+    list
+}
+
+#[cfg(feature = "aec3-config")]
+mod tuning;
 
 /// Runs a chain over the microphone's frames (and the far end's, if any, each given just before its frame), and
 /// returns what it made and the time it took.
@@ -240,6 +264,13 @@ fn pipewire_inputs() {
 #[ignore = "needs a recording from lab/gnome-vm/exp/echo-check.sh; run with --release"]
 fn pipewire_recording() {
     pipewire::score();
+}
+
+/// What a call's recording from a real room shows (`VOX_NUBIS_AUDIO_DUMP`, docs/echo-test-plan.md).
+#[test]
+#[ignore = "needs a call's recording in VOX_AUDIO_RECORDING; run with --release"]
+fn recording() {
+    recording::analyse();
 }
 
 #[test]

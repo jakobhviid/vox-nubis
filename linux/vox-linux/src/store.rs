@@ -35,9 +35,9 @@ fn xdg(variable: &str, fallback: &str) -> PathBuf {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Settings {
-    /// `rnnoise`, `webrtc` (echo cancellation and RNNoise), or `off`, which leaves the microphone as the system
-    /// gives it (`platform`, an older name for it, reads the same). The default is `webrtc` where Google's audio
-    /// processing module is built in, `rnnoise` where it is not (`vox_call::audio::Processing`'s default).
+    /// Noise suppression (RNNoise): `rnnoise`, on by default, or `off` (`platform`, an older name, reads as off, and
+    /// `webrtc`, an older name, as on). It says nothing of echo cancellation, which is always on
+    /// (`vox_call::audio::Processing`).
     pub noise_suppression: String,
     pub notifications: bool,
     pub send_typing: bool,
@@ -93,7 +93,8 @@ pub struct Settings {
 }
 
 impl Settings {
-    /// Whether noise suppression is on (Preferences: on by default).
+    /// Whether noise suppression is on (Preferences: on by default). Settings written before echo cancellation was
+    /// always on keep their choice: `rnnoise` and `webrtc` are on, `off` and `platform` off.
     pub fn noise_suppression_on(&self) -> bool {
         !matches!(self.noise_suppression.as_str(), "off" | "platform")
     }
@@ -110,7 +111,7 @@ impl Settings {
 
 impl Default for Settings {
     fn default() -> Self {
-        Self { noise_suppression: if vox_call::audio::APM_BUILT_IN { "webrtc" } else { "rnnoise" }.into(), notifications: true, send_typing: true, window_width: 0, window_height: 0, window_maximized: false, run_in_background: true, told_running_in_background: false, tray_show: true, tray_colour: false, microphone: String::new(), speakers: String::new(), camera: String::new(), send_smaller_pictures: true, message_sound: "unless-dnd".into(), call_sound: "unless-dnd".into(), start_at_login: false, conversation_order: "latest".into(), manual_order: Default::default(), local_link_previews: false, app_icon: AppIcon::DEFAULT_LIGHT.key().into(), app_icon_dark: AppIcon::DEFAULT_DARK.key().into(), archived_badge_all: false, archived_before: Vec::new(), unarchive_chosen: Vec::new(), call_strip: "auto".into(), push_to_talk: true }
+        Self { noise_suppression: "rnnoise".into(), notifications: true, send_typing: true, window_width: 0, window_height: 0, window_maximized: false, run_in_background: true, told_running_in_background: false, tray_show: true, tray_colour: false, microphone: String::new(), speakers: String::new(), camera: String::new(), send_smaller_pictures: true, message_sound: "unless-dnd".into(), call_sound: "unless-dnd".into(), start_at_login: false, conversation_order: "latest".into(), manual_order: Default::default(), local_link_previews: false, app_icon: AppIcon::DEFAULT_LIGHT.key().into(), app_icon_dark: AppIcon::DEFAULT_DARK.key().into(), archived_badge_all: false, archived_before: Vec::new(), unarchive_chosen: Vec::new(), call_strip: "auto".into(), push_to_talk: true }
     }
 }
 
@@ -279,7 +280,7 @@ mod tests {
         assert_eq!(std::fs::metadata(folder.path().join("config/account.json")).unwrap().permissions().mode() & 0o777, 0o600);
 
         let mut settings = store.settings();
-        assert_eq!(settings.noise_suppression, if vox_call::audio::APM_BUILT_IN { "webrtc" } else { "rnnoise" });
+        assert_eq!(settings.noise_suppression, "rnnoise");
         assert!(settings.noise_suppression_on());
         for (value, on) in [("webrtc", true), ("off", false), ("platform", false)] {
             settings.noise_suppression = value.into();

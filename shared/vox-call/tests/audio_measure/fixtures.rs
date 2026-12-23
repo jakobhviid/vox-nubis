@@ -20,9 +20,10 @@ pub const VOICES: [Clip; 3] = [
     Clip { name: "speech-c", start: 30.0, seconds: 12.0 },
 ];
 
-/// The echo's two sides: the far end, played by the speakers, and the person speaking over it (a different voice).
+/// The echo's two sides: the far end, played by the speakers, and the person speaking over it (two other voices, a
+/// lower one and a higher one, each measured).
 pub const FAR: Clip = Clip { name: "speech-a", start: 25.0, seconds: 20.0 };
-pub const NEAR: Clip = Clip { name: "speech-c", start: 30.0, seconds: 10.0 };
+pub const NEAR: [Clip; 2] = [Clip { name: "speech-c", start: 30.0, seconds: 10.0 }, Clip { name: "speech-b", start: 30.0, seconds: 10.0 }];
 
 /// The noises, each long enough for the longest voice clip.
 pub const NOISES: [Clip; 4] = [

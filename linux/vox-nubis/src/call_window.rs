@@ -34,7 +34,7 @@ use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
-use vox_call::audio::Processing;
+use vox_call::audio::{EchoCancellation, Processing};
 use vox_call::call::{Call, CallEvent, CallOptions, Participant, Receive};
 use vox_call::controller::PeerKey;
 use vox_core::call_basics::{self, HandToast, MutedNotice, PushToTalk, RaisedHands};
@@ -272,13 +272,10 @@ pub struct CallWindow {
     view_button: gtk::MenuButton,
 }
 
-/// The processing for the setting: off leaves the microphone as the system gives it (its own processing, if any).
-fn processing(name: &str) -> Processing {
-    match name {
-        "webrtc" => Processing::WebRtc,
-        "off" | "platform" => Processing::Platform,
-        _ => Processing::RnNoise,
-    }
+/// The processing for a call: AEC3 always (behind PipeWire's echo-cancel too, ARCHITECTURE.md, "Audio"), then RNNoise
+/// where the person keeps noise suppression on.
+fn processing(noise_suppression: bool) -> Processing {
+    Processing { echo_cancellation: EchoCancellation::Aec3, noise_suppression }
 }
 
 /// A participant's tile: their avatar, centred, and their video over it once it comes; their name, a muted
@@ -581,7 +578,7 @@ impl CallWindow {
             video: true,
             nick: session.account.display_name.clone(),
             silent: false,
-            processing: processing(&settings.noise_suppression),
+            processing: processing(settings.noise_suppression_on()),
             recording_consent,
             ..Default::default()
         };
@@ -1354,6 +1351,7 @@ impl CallWindow {
         let settings = parent.store.settings();
         let chosen = |name: &str| (!name.is_empty()).then(|| name.to_string());
         let (microphone_device, speakers_device) = (chosen(&settings.microphone), chosen(&settings.speakers));
+        let noise_suppression = settings.noise_suppression_on();
         let running = self.running.clone();
         let audio_call = call.clone();
         let (problem_tx, problem_rx) = async_channel::unbounded::<String>();
@@ -1379,20 +1377,53 @@ impl CallWindow {
                     None
                 }
             };
+            let (mut microphone_device, mut speakers_device) = (microphone_device, speakers_device);
             let mut microphone = open_microphone(microphone_device.as_deref());
             let mut speaker = open_speaker(speakers_device.as_deref());
+            // What cancels the echo, for the journal: AEC3 always, and PipeWire's echo-cancel before it where it serves
+            // this microphone and these speakers.
+            let follow_devices = |microphone_device: Option<&str>, speakers_device: Option<&str>| {
+                let system = microphone_source.is_none() && speaker_sink.is_none() && vox_linux::media::system_cancels_echo(microphone_device, speakers_device);
+                glib::g_info!("vox-nubis", "audio: echo cancellation {}, noise suppression {}", if system { "AEC3 after PipeWire's echo-cancel" } else { "AEC3" }, if noise_suppression { "RNNoise" } else { "off" });
+            };
+            follow_devices(microphone_device.as_deref(), speakers_device.as_deref());
+            // A recording of the far end, the microphone and what is sent, for a real room's check
+            // (docs/echo-test-plan.md).
+            if let Some(folder) = std::env::var_os("VOX_NUBIS_AUDIO_DUMP") {
+                match runtime.block_on(audio_call.record_audio(std::path::Path::new(&folder))) {
+                    Ok(()) => glib::g_info!("vox-nubis", "audio: recording to {}", std::path::Path::new(&folder).display()),
+                    Err(error) => glib::g_warning!("vox-nubis", "audio: no recording: {error}"),
+                }
+            }
+            let mut frames_since_report = 0u32;
             while running.load(Ordering::Relaxed) {
                 // The old device is let go before the new one opens, as some open only once.
+                let mut switched = false;
                 while let Ok(switch) = switches.try_recv() {
+                    switched = true;
                     match switch {
                         AudioSwitch::Microphone(device) => {
                             drop(microphone.take());
                             microphone = open_microphone(device.as_deref());
+                            microphone_device = device;
                         }
                         AudioSwitch::Speakers(device) => {
                             drop(speaker.take());
                             speaker = open_speaker(device.as_deref());
+                            speakers_device = device;
                         }
+                    }
+                }
+                if switched {
+                    follow_devices(microphone_device.as_deref(), speakers_device.as_deref());
+                }
+                // What AEC3 finds of the echo, every half minute, for the journal: its delay and how much it takes off.
+                frames_since_report += 1;
+                if frames_since_report >= 3000 {
+                    frames_since_report = 0;
+                    if let Some(report) = runtime.block_on(audio_call.echo_report()) {
+                        let show = |value: Option<f64>| value.map_or("-".to_string(), |value| format!("{value:.1} dB"));
+                        glib::g_info!("vox-nubis", "audio: AEC3 delay {}, echo return loss {}, ERLE {}", report.delay_ms.map_or("-".to_string(), |delay| format!("{delay} ms")), show(report.echo_return_loss), show(report.erle));
                     }
                 }
                 // The microphone sets the pace; without one, a 10 ms clock does.

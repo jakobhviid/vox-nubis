@@ -36,7 +36,8 @@ These are read to learn how Talk's API and signaling behave. Their licenses diff
 - **[nnnoiseless](https://github.com/jneem/nnnoiseless)** (BSD-3-Clause), RNNoise in Rust: noise suppression.
 - **[webrtc-audio-processing](https://gitlab.freedesktop.org/pulseaudio/webrtc-audio-processing)** (BSD) through the
   [`webrtc-audio-processing`](https://github.com/tonarino/webrtc-audio-processing) crate (BSD-3-Clause): Google's
-  echo cancellation, noise suppression and gain control, behind the `apm` feature.
+  echo cancellation (AEC3), in every Linux build. The release tarball builds it in, with
+  [Abseil](https://abseil.io) (Apache-2.0).
 - **[GStreamer](https://gstreamer.freedesktop.org)** (LGPL-2.1, linked) through
   [gstreamer-rs](https://gitlab.freedesktop.org/gstreamer/gstreamer-rs) (MIT OR Apache-2.0): microphone, speakers,
   camera and the shared screen on Linux, and video decoded and encoded on the GPU through its `va` plugin. Through

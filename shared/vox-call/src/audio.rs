@@ -4,10 +4,11 @@
 //! Everything runs at 48 kHz, mono, in 10 ms frames of 480 samples (`f32`, -1.0 to 1.0): Opus's native rate, and the
 //! frame size of both noise suppressors. Opus packets carry 20 ms, two frames.
 //!
-//! **Capture:** echo cancellation (Google's audio processing module with the `apm` feature, or the platform's own),
-//! then noise suppression (RNNoise in pure Rust, `nnnoiseless`), then the encoder. The level of what is sent says when
-//! the person is speaking ([`SpeakingDetector`]). Which chain is the default, and why, is measured
-//! (`tests/audio_measure`; ARCHITECTURE.md, "Audio").
+//! **Capture:** echo cancellation (AEC3 from Google's audio processing module with the `apm` feature, or the
+//! platform's own), then noise suppression (RNNoise in pure Rust, `nnnoiseless`), then the encoder. The level of what
+//! is sent says when the person is speaking ([`SpeakingDetector`]). The chain, and why, is measured
+//! (`tests/audio_measure`; ARCHITECTURE.md, "Audio"). With [`CapturePipeline::record_to`] the far end, the
+//! microphone and what is sent are written to WAV files, to analyse a real room.
 //!
 //! **Playback:** each remote participant's Opus packets decoded on their own, a lost packet concealed by the
 //! decoder; the decoded frames go to the canceller as the far end, then to the speakers.
@@ -46,6 +47,25 @@ pub trait CaptureProcessor: Send {
     /// The far end: a frame that went to the speakers, for echo cancellation.
     fn process_render(&mut self, _frame: &[f32]) {}
     fn name(&self) -> &'static str;
+    /// Whether it cancels echo.
+    fn cancels_echo(&self) -> bool {
+        false
+    }
+    /// The echo canceller's own view of the echo, where it has one.
+    fn echo_report(&self) -> Option<EchoReport> {
+        None
+    }
+}
+
+/// What an echo canceller says of the echo it is cancelling (AEC3's statistics), for the log.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct EchoReport {
+    /// The delay it found from a frame handed to the speakers to its echo at the microphone.
+    pub delay_ms: Option<u32>,
+    /// Echo return loss: how much quieter the echo is at the microphone than the far end, in dB.
+    pub echo_return_loss: Option<f64>,
+    /// Echo return loss enhancement: how much the canceller took off the echo, in dB.
+    pub erle: Option<f64>,
 }
 
 /// Processors run one after another, each given the far end.
@@ -62,6 +82,14 @@ impl CaptureProcessor for Chain {
 
     fn name(&self) -> &'static str {
         "chain"
+    }
+
+    fn cancels_echo(&self) -> bool {
+        self.0.iter().any(|processor| processor.cancels_echo())
+    }
+
+    fn echo_report(&self) -> Option<EchoReport> {
+        self.0.iter().find_map(|processor| processor.echo_report())
     }
 }
 
@@ -148,6 +176,7 @@ impl Default for ApmSettings {
 #[cfg(feature = "apm")]
 pub struct WebRtcProcessing {
     processor: webrtc_audio_processing::Processor,
+    echo_cancellation: bool,
 }
 
 #[cfg(feature = "apm")]
@@ -157,8 +186,21 @@ impl WebRtcProcessing {
     }
 
     pub fn with_settings(settings: ApmSettings) -> Result<Self, AudioError> {
-        use webrtc_audio_processing::config::{AdaptiveDigital, Config, EchoCanceller, GainController, GainController2, HighPassFilter, NoiseSuppression, NoiseSuppressionLevel};
         let processor = webrtc_audio_processing::Processor::new(SAMPLE_RATE).map_err(|error| AudioError::Processing(format!("{error:?}")))?;
+        Ok(Self::configured(processor, settings))
+    }
+
+    #[cfg(feature = "aec3-config")]
+    pub fn with_aec3_config(settings: ApmSettings, mut aec3: EchoCanceller3Config) -> Result<Self, AudioError> {
+        if !aec3.validate() {
+            return Err(AudioError::Processing("AEC3's configuration is out of range".into()));
+        }
+        let processor = webrtc_audio_processing::Processor::with_aec3_config(SAMPLE_RATE, aec3).map_err(|error| AudioError::Processing(format!("{error:?}")))?;
+        Ok(Self::configured(processor, settings))
+    }
+
+    fn configured(processor: webrtc_audio_processing::Processor, settings: ApmSettings) -> Self {
+        use webrtc_audio_processing::config::{AdaptiveDigital, Config, EchoCanceller, GainController, GainController2, HighPassFilter, NoiseSuppression, NoiseSuppressionLevel};
         let level = |level: ApmNoiseLevel| match level {
             ApmNoiseLevel::Low => NoiseSuppressionLevel::Low,
             ApmNoiseLevel::Moderate => NoiseSuppressionLevel::Moderate,
@@ -175,9 +217,12 @@ impl WebRtcProcessing {
             })),
             ..Default::default()
         });
-        Ok(Self { processor })
+        Self { processor, echo_cancellation: settings.echo_cancellation }
     }
 }
+
+#[cfg(feature = "aec3-config")]
+pub use webrtc_audio_processing::experimental::EchoCanceller3Config;
 
 #[cfg(feature = "apm")]
 impl CaptureProcessor for WebRtcProcessing {
@@ -192,42 +237,71 @@ impl CaptureProcessor for WebRtcProcessing {
     fn name(&self) -> &'static str {
         "webrtc-apm"
     }
-}
 
-/// Whether Google's audio processing module is built in (the `apm` feature).
-pub const APM_BUILT_IN: bool = cfg!(feature = "apm");
+    fn cancels_echo(&self) -> bool {
+        self.echo_cancellation
+    }
 
-/// Which processing to use, as the person chose it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Processing {
-    /// The platform's own (or none).
-    Platform,
-    /// RNNoise noise suppression.
-    RnNoise,
-    /// The module's echo cancellation, then RNNoise (feature `apm`).
-    WebRtc,
-}
-
-/// Echo cancellation with RNNoise where the module is built in, RNNoise alone where it is not. The Mac passes
-/// [`Processing::Platform`]: macOS's voice processing does both below the app.
-impl Default for Processing {
-    fn default() -> Self {
-        if APM_BUILT_IN { Self::WebRtc } else { Self::RnNoise }
+    fn echo_report(&self) -> Option<EchoReport> {
+        if !self.echo_cancellation {
+            return None;
+        }
+        let stats = self.processor.get_stats();
+        Some(EchoReport { delay_ms: stats.delay_ms, echo_return_loss: stats.echo_return_loss, erle: stats.echo_return_loss_enhancement })
     }
 }
 
-/// A processor for the choice; echo cancellation is left out when the module is not built in or fails to start.
+/// Whether Google's audio processing module is built in (the `apm` feature). The Linux app always builds it.
+pub const APM_BUILT_IN: bool = cfg!(feature = "apm");
+
+/// Who takes the speakers' echo out of the microphone.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum EchoCancellation {
+    /// AEC3, from Google's audio processing module (feature `apm`), fed every frame the speakers play.
+    Aec3,
+    /// The platform, below the app: macOS's voice processing, or PipeWire's echo-cancel where the microphone is its
+    /// source. A second canceller after one would only take more of the voice.
+    Platform,
+}
+
+/// How the microphone is cleaned before it is sent (ARCHITECTURE.md, "Audio"): echo cancellation, which is not a
+/// choice, then RNNoise, which the person can turn off (Preferences' Noise Suppression).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Processing {
+    pub echo_cancellation: EchoCancellation,
+    pub noise_suppression: bool,
+}
+
+impl Processing {
+    /// What the platform does all of: macOS's voice processing cancels echo and suppresses noise below the app.
+    pub const PLATFORM: Self = Self { echo_cancellation: EchoCancellation::Platform, noise_suppression: false };
+}
+
+/// AEC3, then RNNoise.
+impl Default for Processing {
+    fn default() -> Self {
+        Self { echo_cancellation: EchoCancellation::Aec3, noise_suppression: true }
+    }
+}
+
+/// The processors for the choice, in their order: echo cancellation first, on the microphone as it came (a canceller
+/// models a linear echo path, which RNNoise's gains would break), then RNNoise. Where the module is not built in, or
+/// fails to start, the chain has no echo canceller, which [`CaptureProcessor::cancels_echo`] tells.
 pub fn processor_for(processing: Processing) -> Box<dyn CaptureProcessor> {
-    match processing {
-        Processing::Platform => Box::new(Passthrough),
-        Processing::RnNoise => Box::new(RnNoise::default()),
-        Processing::WebRtc => {
-            #[cfg(feature = "apm")]
-            if let Ok(module) = WebRtcProcessing::new() {
-                return Box::new(Chain(vec![Box::new(module), Box::new(RnNoise::default())]));
-            }
-            Box::new(RnNoise::default())
+    let mut chain: Vec<Box<dyn CaptureProcessor>> = Vec::new();
+    if processing.echo_cancellation == EchoCancellation::Aec3 {
+        #[cfg(feature = "apm")]
+        if let Ok(module) = WebRtcProcessing::new() {
+            chain.push(Box::new(module));
         }
+    }
+    if processing.noise_suppression {
+        chain.push(Box::new(RnNoise::default()));
+    }
+    match chain.len() {
+        0 => Box::new(Passthrough),
+        1 => chain.pop().expect("one processor"),
+        _ => Box::new(Chain(chain)),
     }
 }
 
@@ -309,6 +383,58 @@ pub struct CapturePipeline {
     /// A speaking change in a packet's first frame, reported with the packet; and one of the speech while muted.
     unreported: Option<bool>,
     unreported_muted: Option<bool>,
+    recording: Option<Recording>,
+}
+
+/// The three tracks of [`CapturePipeline::record_to`].
+struct Recording {
+    far: WavWriter,
+    microphone: WavWriter,
+    sent: WavWriter,
+}
+
+/// A mono 16-bit WAV file at 48 kHz, written as it goes; its sizes are filled in when it is dropped.
+struct WavWriter {
+    file: std::io::BufWriter<std::fs::File>,
+    samples: u32,
+}
+
+impl WavWriter {
+    fn create(path: &std::path::Path) -> std::io::Result<Self> {
+        use std::io::Write;
+        let mut file = std::io::BufWriter::new(std::fs::File::create(path)?);
+        let mut header = Vec::with_capacity(44);
+        header.extend_from_slice(b"RIFF\0\0\0\0WAVEfmt ");
+        header.extend_from_slice(&16u32.to_le_bytes());
+        header.extend_from_slice(&1u16.to_le_bytes());
+        header.extend_from_slice(&1u16.to_le_bytes());
+        header.extend_from_slice(&SAMPLE_RATE.to_le_bytes());
+        header.extend_from_slice(&(SAMPLE_RATE * 2).to_le_bytes());
+        header.extend_from_slice(&2u16.to_le_bytes());
+        header.extend_from_slice(&16u16.to_le_bytes());
+        header.extend_from_slice(b"data\0\0\0\0");
+        file.write_all(&header)?;
+        Ok(Self { file, samples: 0 })
+    }
+
+    /// A write that fails (a full disk) loses the recording, never the call.
+    fn write(&mut self, frame: &[f32]) {
+        use std::io::Write;
+        let bytes: Vec<u8> = frame.iter().flat_map(|sample| ((sample.clamp(-1.0, 1.0) * 32767.0).round() as i16).to_le_bytes()).collect();
+        if self.file.write_all(&bytes).is_ok() {
+            self.samples += frame.len() as u32;
+        }
+    }
+}
+
+impl Drop for WavWriter {
+    fn drop(&mut self) {
+        use std::io::{Seek, SeekFrom, Write};
+        let data = self.samples * 2;
+        let _ = self.file.seek(SeekFrom::Start(4)).and_then(|_| self.file.write_all(&(36 + data).to_le_bytes()));
+        let _ = self.file.seek(SeekFrom::Start(40)).and_then(|_| self.file.write_all(&data.to_le_bytes()));
+        let _ = self.file.flush();
+    }
 }
 
 impl CapturePipeline {
@@ -328,11 +454,36 @@ impl CapturePipeline {
             muted_speech: SpeakingDetector::default(),
             unreported: None,
             unreported_muted: None,
+            recording: None,
         })
     }
 
     pub fn processor_name(&self) -> &'static str {
         self.processor.name()
+    }
+
+    /// Another processing, from the next frame on (the microphone changed to PipeWire's echo-cancel source, say).
+    pub fn set_processor(&mut self, processor: Box<dyn CaptureProcessor>) {
+        self.processor = processor;
+    }
+
+    /// Whether what is sent has had its echo taken out by this pipeline.
+    pub fn cancels_echo(&self) -> bool {
+        self.processor.cancels_echo()
+    }
+
+    pub fn echo_report(&self) -> Option<EchoReport> {
+        self.processor.echo_report()
+    }
+
+    /// Writes the far end as handed to the canceller (`far.wav`), the microphone as it came (`microphone.wav`) and
+    /// what is sent, before muting (`sent.wav`) into `folder`, 48 kHz mono 16-bit, until the pipeline is dropped:
+    /// three tracks on one timeline, from which the echo's delay, level and what the canceller took off can be read
+    /// (`tests/audio_measure`, `recording`).
+    pub fn record_to(&mut self, folder: &std::path::Path) -> std::io::Result<()> {
+        std::fs::create_dir_all(folder)?;
+        self.recording = Some(Recording { far: WavWriter::create(&folder.join("far.wav"))?, microphone: WavWriter::create(&folder.join("microphone.wav"))?, sent: WavWriter::create(&folder.join("sent.wav"))? });
+        Ok(())
     }
 
     /// Muted, silence is sent (Opus makes it a few bytes), so the stream keeps its timing.
@@ -343,6 +494,9 @@ impl CapturePipeline {
     /// The far end, for echo cancellation: every frame played to the speakers.
     pub fn far_end(&mut self, frame: &[f32]) {
         self.processor.process_render(frame);
+        if let Some(recording) = &mut self.recording {
+            recording.far.write(frame);
+        }
     }
 
     /// One 10 ms frame from the microphone. Every second frame completes a packet.
@@ -350,6 +504,10 @@ impl CapturePipeline {
         debug_assert_eq!(frame.len(), FRAME);
         let mut working = frame.to_vec();
         self.processor.process_capture(&mut working);
+        if let Some(recording) = &mut self.recording {
+            recording.microphone.write(frame);
+            recording.sent.write(&working);
+        }
         // Muted, the level is still read, for "You are muted"; what is sent is silence.
         let level = level_dbfs(&working);
         let mut speaking = if self.muted { self.speaking.stop() } else { self.speaking.update(level) };
@@ -582,9 +740,38 @@ mod tests {
     }
 
     #[test]
-    fn the_default_cancels_echo_where_it_can() {
-        let expected = if APM_BUILT_IN { Processing::WebRtc } else { Processing::RnNoise };
-        assert_eq!(Processing::default(), expected);
+    fn the_default_cancels_echo_then_suppresses_noise() {
+        assert_eq!(Processing::default(), Processing { echo_cancellation: EchoCancellation::Aec3, noise_suppression: true });
+        assert_eq!(processor_for(Processing::default()).cancels_echo(), APM_BUILT_IN);
+        let platform = processor_for(Processing::PLATFORM);
+        assert!(!platform.cancels_echo());
+        assert_eq!(platform.name(), "none");
+        // Noise suppression off leaves the echo canceller on.
+        let echo_only = processor_for(Processing { noise_suppression: false, ..Default::default() });
+        assert_eq!(echo_only.cancels_echo(), APM_BUILT_IN);
+    }
+
+    #[test]
+    fn a_recording_holds_three_tracks_on_one_timeline() {
+        let folder = std::env::temp_dir().join(format!("vox-recording-{}", std::process::id()));
+        {
+            let mut capture = CapturePipeline::new(Box::new(Passthrough)).unwrap();
+            capture.record_to(&folder).unwrap();
+            let mut tone = Tone::new(440.0, 0.5);
+            for _ in 0..30 {
+                capture.far_end(&[0.25; FRAME]);
+                capture.push(&tone.next_frame()).unwrap();
+            }
+        }
+        for name in ["far.wav", "microphone.wav", "sent.wav"] {
+            let bytes = std::fs::read(folder.join(name)).unwrap();
+            assert_eq!(bytes.len(), 44 + 30 * FRAME * 2, "{name}");
+            assert_eq!(&bytes[..4], b"RIFF");
+            assert_eq!(u32::from_le_bytes(bytes[40..44].try_into().unwrap()) as usize, 30 * FRAME * 2, "{name}'s size is filled in");
+        }
+        let far = std::fs::read(folder.join("far.wav")).unwrap();
+        assert_eq!(i16::from_le_bytes([far[44], far[45]]), 8192);
+        std::fs::remove_dir_all(&folder).unwrap();
     }
 
     /// A far-end tone played back into the microphone 30 ms later, at half its level: the default with the module
@@ -592,7 +779,7 @@ mod tests {
     #[cfg(feature = "apm")]
     #[test]
     fn the_default_with_the_module_cancels_an_echo() {
-        let mut processor = processor_for(Processing::WebRtc);
+        let mut processor = processor_for(Processing::default());
         let mut seed = 3;
         let far: Vec<Vec<f32>> = (0..400).map(|_| noise_frame(&mut seed, 0.1)).collect();
         let (mut before, mut after) = (0.0, 0.0);

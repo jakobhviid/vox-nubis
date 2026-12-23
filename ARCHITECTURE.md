@@ -39,7 +39,7 @@ the same Rust the Linux window does, so the two behave alike and a fix lands onc
 |---|---|---|---|
 | `talk-api` | every platform | lib | The Nextcloud client: sign-in, Talk's OCS endpoints (conversations, chat, participants and the rest, "Chat"), files over WebDAV, Client Push's WebSocket ("Chat"), call signaling (internal) and the High Performance Backend's WebSocket ("Calls") |
 | `vox-core` | every platform | lib | The model the apps share: the account and sign-in flow, the account while it runs (`driver`, "The account's driver"), the conversation list and its order, the message timeline, drafts and the send queue (PRINCIPLES.md, 1), participants, breakout rooms, pins, threads, polls, notifications, when to fetch them (`updates`), statuses, the product's names and notice (`product`) |
-| `vox-call` | every platform | lib | Calls: the controller, the WebRTC engine (webrtc-rs), the audio pipeline (RNNoise or Google's audio processing module, Opus) and VP8 video ("Calls") |
+| `vox-call` | every platform | lib | Calls: the controller, the WebRTC engine (webrtc-rs), the audio pipeline (the AEC3 echo canceller of Google's audio processing module, RNNoise, Opus) and VP8 video ("Calls") |
 | `vox-linux` | Linux | lib | What Linux needs without a toolkit: the keyring, the files kept, media through GStreamer, the video probe, video's encoders and decoders on the GPU and in software, and the top bar icon on D-Bus ("Linux", "Video efficiency") |
 | `vox-nubis` | Linux (GNOME) | bin | The window, GTK 4 and libadwaita over `vox-core` |
 | `vox-bridge` | the Mac | lib | The bridge the Mac's Swift calls, through uniffi: the core's answers as plain records ("The Mac") |
@@ -670,23 +670,34 @@ participant's playback stream for the app to pull, mixed, every 10 ms. Only nego
 
 48 kHz, mono, 10 ms frames, the native rate and frame of Opus and of both noise suppressors.
 
-**Processing is a choice** (`vox_call::audio::Processing`, Preferences' Noise Suppression), and its default was
-measured (below):
-- **Echo cancellation, then RNNoise** (`webrtc`; the default where the `apm` feature is built in): the AEC3 echo
-  canceller and high-pass filter of Google's audio processing module, then RNNoise.
-- **RNNoise** (`rnnoise`; the default without `apm`, which is how the releases are built today): noise suppression
-  in pure Rust (`nnnoiseless`), no echo cancellation.
-- **The platform's own** (`off`): the pipeline passes frames through, and PipeWire's echo-cancel module, where the
-  person set it up, does the work below the app. **On the Mac this is the default:** macOS's voice processing
-  (AVAudioEngine's voice processing I/O) cancels echo and suppresses noise below the app ("Native first on the Mac"),
-  so the Mac app passes `Platform` and builds nothing of this for itself.
+**Echo cancellation is always on; noise suppression is the person's choice** (`vox_call::audio::Processing`). What
+the microphone gives goes through the echo canceller, fed every frame the speakers play (`Call::pull_speaker`), then
+RNNoise, then Opus:
+- **Echo cancellation** (`EchoCancellation`): `Aec3`, the AEC3 echo canceller and high-pass filter of Google's audio
+  processing module, or `Platform`, where the system cancels the echo below the app. Preferences has no switch for
+  it: an echo is heard by everyone else in the call, never by the person who causes it, so nobody could tell when to
+  turn it on. On Linux the window takes `Aec3` in every build and release, behind PipeWire's echo-cancel too (below).
+  **On the Mac `Platform` is the default:** macOS's voice processing cancels the echo below the app ("Audio on the
+  Mac").
+- **Noise suppression** (Preferences' Noise Suppression switch, on by default): RNNoise, in pure Rust
+  (`nnnoiseless`). Off sends what the canceller leaves. The setting's older values read as before: `webrtc` as on,
+  `platform` as off.
 
 Google's audio processing module (feature `apm`) is the parts of libwebrtc a call needs, without the rest of it:
-AEC3, noise suppression, the high-pass filter and the second gain controller (`ApmSettings` picks which run). It is
-linked from the system on Linux (Fedora's and Debian's `webrtc-audio-processing` 2, which PipeWire's echo-cancel
-module uses), or built from source with `apm-bundled`. This is the "parts of libwebrtc" path the maintainer chose
-for later, taken through the module packaged on its own rather than LiveKit's whole `libwebrtc`: much smaller, and
-enough. Where the module is not built in, `webrtc` gives RNNoise alone and Preferences does not offer it.
+AEC3, noise suppression, the high-pass filter and the second gain controller (`ApmSettings` picks which run). The
+window always builds it. A build of one's own and the Flatpak link the system's `webrtc-audio-processing` 2
+(Fedora's, Debian's and GNOME's runtime's, which PipeWire's echo-cancel module uses); the release tarball builds it
+from source into the window (`apm-bundled`, "Packaging"), as Fedora's Atomic desktops, for one, lack the library.
+This is the "parts of libwebrtc" path the maintainer chose for later, taken through the module packaged on its own
+rather than LiveKit's whole `libwebrtc`: much smaller, and enough. A `vox-call` without `apm` has no canceller, and
+`Aec3` gives RNNoise alone.
+
+**PipeWire's echo-cancel is found by its group** (`vox_linux::media::system_cancels_echo`): the module's source and
+sink (`echo-cancel-source`, `echo-cancel-sink`) share a `node.group` that starts with `echo-cancel`, through
+PipeWire's device provider and PulseAudio's alike. Where the microphone and the speakers in use (by name, or the
+defaults) are both in one such group, the journal says AEC3 runs after it (domain `vox-nubis`, info, again on each
+device switch); AEC3 runs either way (below, "AEC3 behind PipeWire's echo-cancel"). Every half minute the journal
+also has what AEC3 finds: the echo's delay, the echo return loss and ERLE.
 
 **How the default was chosen** (`shared/vox-call/tests/audio_measure`, WORKFLOWS.md, "Measure the audio
 processing"): three voices read for LibriVox (median pitch 210, 181 and 119 Hz) and four recorded noises (a fan,
@@ -700,58 +711,101 @@ Intel Core Ultra 5 235:
 | Chain | STOI, 0 / 5 / 10 / 20 dB SNR / clean | Pauses, at 5 dB | Spectral distance, 5 dB / clean | CPU per 10 ms frame | Delay |
 |---|---|---:|---:|---:|---:|
 | None | 0.747 / 0.825 / 0.888 / 0.965 / 1.000 | 0 dB | 18.4 / 0.0 dB | 0 | 0 |
-| RNNoise | 0.777 / 0.853 / 0.907 / 0.967 / 0.998 | 23.2 dB | 13.5 / 1.3 dB | 31 µs | 10 ms |
+| RNNoise | 0.777 / 0.853 / 0.907 / 0.967 / 0.998 | 23.2 dB | 13.5 / 1.3 dB | 32 µs | 10 ms |
 | Module NS low | 0.751 / 0.827 / 0.889 / 0.963 / 0.994 | 4.7 dB | 16.8 / 4.2 dB | 14 µs | 11 ms |
 | Module NS moderate | 0.746 / 0.822 / 0.882 / 0.958 / 0.984 | 7.7 dB | 15.3 / 5.6 dB | 14 µs | 11 ms |
 | Module NS high | 0.730 / 0.808 / 0.871 / 0.952 / 0.974 | 9.7 dB | 14.7 / 6.8 dB | 14 µs | 11 ms |
 | Module NS very high | 0.719 / 0.798 / 0.863 / 0.948 / 0.968 | 10.9 dB | 14.7 / 7.5 dB | 14 µs | 11 ms |
-| Module NS moderate, then RNNoise | 0.766 / 0.838 / 0.893 / 0.958 / 0.983 | 26.1 dB | 13.7 / 6.1 dB | 45 µs | 21 ms |
+| Module NS moderate, then RNNoise | 0.766 / 0.838 / 0.893 / 0.958 / 0.983 | 26.1 dB | 13.7 / 6.1 dB | 46 µs | 21 ms |
 | **Module AEC, then RNNoise** | 0.780 / 0.852 / 0.906 / 0.966 / 0.994 | 22.3 dB | 13.7 / 3.8 dB | 40 µs | 15 ms |
 
 The module's rows run its echo canceller too, as in a call; alone, with nothing to cancel, it changes little (STOI
-as none's, 8 µs). Echo cancellation was measured over a simulated echo: the far end's voice played into a room (a
-direct path and a decaying tail, RT60 0.25 s, or 0.6 s for a reverberant room) and into the microphone 40 or 150 ms
-after it reached the processor, alone for ten seconds, then with the person speaking over it. ERLE is how much the
-echo dropped once converged (3 to 10 s); with the person speaking over a loud echo, STOI and the level of their voice
-in what is sent:
+as none's, 8 µs).
 
-| Echo path | ERLE: module AEC / AEC, then RNNoise | Speaking over it, STOI: none / AEC, then RNNoise | Their voice |
-|---|---:|---:|---:|
-| Loud (-30 dBFS at the microphone), 40 ms | 37 / 47 dB | 0.83 / 0.68 | -8 dB |
-| Moderate (-40 dBFS), 40 ms | 28 / 62 dB | 0.94 / 0.78 | -7 dB |
-| Loud, 150 ms | 36 / 44 dB | 0.84 / 0.65 | -9 dB |
-| Loud, reverberant room | 15 / 15 dB | 0.82 / 0.61 | -9 dB |
-| Loud, distorting speakers | 38 / 61 dB | 0.81 / 0.64 | -9 dB |
-| Headphones (no echo) | - | 1.00 / 0.98 | -5 dB |
+**Echo cancellation was measured over a simulated echo:** the far end's voice played into a room (a direct path and
+a decaying tail, RT60 0.25 s, or 0.6 s for a reverberant room) and into the microphone a set delay after it reached
+the processor, alone for ten seconds, then with the person speaking over it; each path in four rooms, with two
+voices for the person, averaged. ERLE is how much the echo dropped: while the canceller converges (0 to 2 s), once
+converged (3 to 10 s), and in the worst second of those. Speaking over the echo (double talk, 10 to 20 s): the
+person's STOI, the level of their voice in what is sent (by its spectrum, 200 Hz to 4 kHz, where they speak, so the
+module's filters, which move the phase without changing what is heard, do not count), and how far the echo was
+taken down meanwhile (60 dB: all of it). The default chain, AEC3 then RNNoise:
 
-RNNoise alone takes none of an echo out (it is speech), nor does any chain without the echo canceller. Through
-PipeWire, in the GNOME VM, with `vox-linux`'s own speakers and microphone (virtual, joined by a filter chain with the
-same office, a gain and a 40 ms delay: `lab/gnome-vm/exp/echo-check.sh`), the canceller does as simulated while the
-delay holds: about 180 ms from the frame handed to the speakers to its echo, ERLE 40 to 51 dB with the far end
-alone, and speaking over it, STOI 0.67 (0.85 as heard) with the voice 8 dB quieter. In some runs the delay steps by
-40 ms a few seconds in, and the echo comes through for three to four seconds until AEC3 finds it again (ROADMAP.md,
-M5). What follows:
+| Echo path | ERLE: 0-2 s / 3-10 s / worst second | Double talk, STOI: none / default | Their voice | Echo down in double talk |
+|---|---:|---:|---:|---:|
+| Loud (-30 dBFS at the microphone), 40 ms | 31 / 46 / 38 dB | 0.77 / 0.64 | -3.8 dB | 60 dB |
+| Moderate (-40 dBFS), 40 ms | 26 / 49 / 42 dB | 0.92 / 0.82 | -1.9 dB | 54 dB |
+| Loud, 150 ms | 27 / 46 / 38 dB | 0.78 / 0.66 | -3.5 dB | 60 dB |
+| Loud, 300 ms | 34 / 49 / 38 dB | 0.79 / 0.63 | -4.0 dB | 60 dB |
+| Loud, 500 ms | 11 / 41 / 35 dB | 0.78 / 0.66 | -3.6 dB | 55 dB |
+| Loud, reverberant room | 19 / 23 / 18 dB | 0.77 / 0.61 | -4.4 dB | 60 dB |
+| Loud, distorting speakers | 32 / 48 / 42 dB | 0.76 / 0.61 | -4.5 dB | 60 dB |
+| Loud, the delay steps 40 to 50 ms at 6 s | 31 / 42 / 36 dB | 0.77 / 0.63 | -4.4 dB | 60 dB |
+| Loud, the delay steps 40 to 80 ms at 6 s | 31 / 45 / 35 dB | 0.77 / 0.64 | -4.0 dB | 45 dB |
+| Loud, two sound cards 100 ppm apart | 29 / 49 / 42 dB | 0.77 / 0.62 | -3.9 dB | 32 dB |
+| Loud, two sound cards 300 ppm apart | 25 / 43 / 35 dB | 0.77 / 0.60 | -3.8 dB | 17 dB |
+| Loud, two sound cards 1000 ppm apart | 27 / 16 / 11 dB | 0.77 / 0.63 | -2.8 dB | 10 dB |
+| Headphones (no echo) | - | 1.00 / 0.97 | -0.6 dB | - |
+
+The module's canceller alone takes a loud echo down 36 dB once converged; RNNoise after it takes the rest further.
+RNNoise alone takes none of an echo out (it is speech), nor does any chain without the canceller. With the far end
+and an echo to follow, the default chain takes 71 µs per 10 ms frame (0.7 % of one core), the canceller alone 40 µs.
+The system's library and the one built from source (2.1) measure the same.
+
+Through PipeWire, in the GNOME VM, with `vox-linux`'s own speakers and microphone (virtual, joined by a filter chain
+with the same office, a gain and a 40 ms delay: `lab/gnome-vm/exp/echo-check.sh`), the canceller does as simulated:
+108 ms from the frame handed to the speakers to its echo (the filter chain's 40 ms among them), steady for the whole
+run; ERLE 45 dB with the far end alone (25 dB in its worst second, the first); speaking over it, STOI 0.63 (0.85 as
+heard), with the echo taken down 13 to 26 dB meanwhile. In a call from the window (the release tarball's, in the
+same VM, against Talk's web client playing a voice, the speakers fed back into the microphone with no room), the
+`recording` measurement (WORKFLOWS.md) of the call's three tracks read the echo's delay at 173 ms for all of its
+84 s, the echo taken off by 53 dB and more with the far end alone and by 29 to 57 dB while the person spoke, and
+AEC3's own report gave ERLE 39 to 48 dB. What follows:
 - **RNNoise suppresses noise best,** on every noise and SNR: the pauses 22 dB quieter and the voice more
   intelligible than with no processing (STOI +0.03 at 0 dB). The module's noise suppression takes 5 to 11 dB, and at
   its high and very high levels the voice is less intelligible than with none. So the module's noise suppression is
   not used.
-- **The module's echo canceller is worth its cost.** It takes a loud echo down 37 dB, 27 dB within its first two
-  seconds, and RNNoise after it takes the rest further (47 dB). Its price is in double talk: speaking over a loud
-  echo, the person is about 8 dB quieter and less intelligible (its suppressor's half-duplex behaviour), and with
-  headphones, where there is nothing to cancel, about 5 dB quieter. An echo heard by everyone else is the worse
-  fault, so where the module is built in, echo cancellation is on by default.
+- **The echo canceller is a must.** It takes a loud echo down 46 dB, 31 dB within its first two seconds, at every
+  delay up to half a second (slower to start at 500 ms), and finds a stepped delay again within a second. Its price is
+  in double talk: speaking over a loud echo, the person is 2 to 4.5 dB quieter and less intelligible (STOI 0.10 to
+  0.15 lower), from AEC3's suppressor. An echo heard by everyone else is the worse fault.
+- **AEC3 behind PipeWire's echo-cancel too.** In the GNOME VM, with the far end's voice played back into the
+  microphone (two loopbacks, about 200 ms), PipeWire's echo-cancel (`aec_method=webrtc`, its defaults) left the echo
+  only 6 to 18 dB down, much of what was left not following the far end; the app's AEC3 after it took 2 to
+  18 dB more. The app's AEC3 alone, on the same devices without the module, took 45 dB and more off from the second
+  second on, and 29 to 57 dB while the person spoke. Simulated, a second canceller after a good first costs another
+  0.7 dB of the voice (two AEC3 in a row: in double talk STOI 0.62 against 0.64, with headphones -1.3 dB against
+  -0.6) and takes the rest of the echo below the microphone's own noise. A weak canceller below the app is the
+  worse risk, so the app never leaves the echo to it.
+- **Not chosen: no canceller with headphones.** With nothing to cancel AEC3 costs 0.6 dB and STOI 0.03. A guess that
+  the output is headphones (a jack's port, a Bluetooth headset's profile) can be wrong, with headphones that leak or
+  speakers on a headset's port, and a wrong guess sends the echo to everyone; so AEC3 runs with headphones too.
+- **Not chosen: AEC3's own configuration** (`webrtc-audio-processing`'s `experimental-aec3-config`, built for the
+  measurement alone with the feature `aec3-config`). Longer filters (20, 26 and 40 blocks, against 13) keep the voice
+  0.4 to 1.5 dB louder in double talk (STOI +0.03 to 0.12), and 40 blocks takes 1.6 dB more of a reverberant room's
+  echo. But after a delay step they keep far more echo (40 to 50 ms: ERLE 23 to 35 dB, against 42), and with two
+  clocks 300 ppm apart too (ERLE 24 to 33 dB, against 43; in double talk 7 to 10 dB, against 17). Easier detection of
+  the person speaking (`dominant_nearend_detection`) changed nothing consistently. A configuration would also tie the
+  Flatpak to the module built from source, as the runtime's library takes none.
+- **Two clocks drifting apart** are the canceller's weak spot: at 300 ppm (two sound cards' quartz) it holds 43 dB
+  with the far end alone but only 17 dB while the person speaks, and at 1000 ppm it falls to 16 dB. On one sound card
+  PipeWire runs the microphone and speakers on one clock ("Linux"). Resampling the far end to the microphone's clock
+  would close it (ROADMAP.md, M5).
 - **No gain control.** The second gain controller's adaptive gain brings a quiet microphone (-40 dBFS) to -21 dBFS,
   but it also raises what is left of the echo (ERLE 55 to 40 dB with the module's noise suppression) and of the
   noise. Its limiter alone runs.
-- **CPU is no reason to choose:** the default chain takes 40 µs per 10 ms frame, 0.4 % of one core.
+- **CPU is no reason to choose:** 0.4 % of one core without an echo, 0.7 % with one.
 - **SI-SDR** (scale-invariant signal-to-distortion ratio) was measured too and left out of the choice: the module's
   band splitting and high-pass filter change the voice's waveform without changing how it sounds, so even a clean
-  voice through it scores 9 dB, and the measure cannot compare it with RNNoise.
+  voice through it scores 9 dB, and the measure cannot compare it with RNNoise. The voice's level is measured by its
+  spectrum for the same reason.
 - **Not chosen: the module's noise suppression before RNNoise:** 4 dB quieter pauses, but a voice changed more (a
   spectral distance of 6.1 dB rather than 3.8 on a clean voice) and less intelligible at high SNR.
 
-Echo cancellation needs the far end: every frame the speakers play goes to the processor (`Call::pull_speaker`
-does it).
+**A call records itself for analysis** where `VOX_NUBIS_AUDIO_DUMP` names a folder (`Call::record_audio`): three WAV
+files on one timeline, 48 kHz mono, `far.wav` (what the speakers were given), `microphone.wav` (before processing)
+and `sent.wav` (after, before muting). A write error loses the recording, never the call. The real room's check
+(`docs/echo-test-plan.md`) uses them.
 
 **Speaking is read from the level of what is sent,** after processing, with hysteresis: on after 100 ms at or above
 -45 dBFS, off after a second below -55 dBFS (Talk's web client waits a second too), and off at once when the
@@ -965,7 +1019,7 @@ Two crates, as Verso splits its own: `vox-linux` holds what Linux needs without 
   (`vox_linux::store::Store::draft`, read from the folder the first time a row asks), so the list's rows show them
   without reading a file per row.
 - **Media through GStreamer** (`vox_linux::media`): the microphone and speakers through GStreamer's `auto` elements,
-  so PipeWire or PulseAudio, the system's default devices and its own echo cancellation where set up; devices by
+  so PipeWire or PulseAudio, the system's default devices and its own echo cancellation where set up (the call then skips AEC3, "Audio"); devices by
   name from GStreamer's device monitor, a chosen microphone or speakers opened through the sound server by the
   node's name (`pulsesrc`, `pulsesink`); the camera as I420 360 pixels high in its own shape, asked for that format
   and 640x360 first and converted on the GPU where that works ("Video efficiency"), its pixels taken as square (a
@@ -1385,16 +1439,22 @@ toolbox, or the release workflow's container, on x86_64 and on aarch64) is laid 
   and Arch's newer), and a desktop may have none. A static libvpx exports none of its symbols, so GStreamer's vpx
   plugin, which takes VP9, binds to the system's own libvpx. A `libvpx.so` carried beside the window would be loaded
   into the process's global scope first, and the plugin, linked to a newer one, would bind to it and fail
-  (`vp9enc`: "abi mismatch"). Building needs `nasm` on x86_64.
+  (`vp9enc`: "abi mismatch"). Building needs `nasm` on x86_64. Google's audio processing module is built in the same
+  way (`apm-bundled`, "Audio"): `webrtc-audio-processing-sys` builds it from its source with meson and ninja, and
+  bindgen needs clang. The script hides the system's abseil from meson (a `pkg-config` that knows no `absl_*`), so
+  meson builds abseil 20240722 from its wrap, downloaded with a checksum, as a static library too; and where the
+  toolchain has no `rust-objcopy` (Fedora's Rust), which the crate prefixes the module's symbols with, it hands
+  cargo a `rustc` whose sysroot has binutils' `objcopy` under that name.
 - In `share/`: the desktop entry and the AppStream metadata; the app icon and the symbolic one in `icons/hicolor`;
   the tile-less cloud and the symbolic icons Adwaita lacks (DESIGN.md, "Symbolic icons") in `vox-nubis/icons`,
   where the window looks beside its own folder (`add_icon_folders`); and in
   `doc/vox-nubis` the license and `THIRD-PARTY-LICENSES.md` (`linux/packaging/third-party-licenses.py`:
   THIRD-PARTY-NOTICES.md, then every crate the window links with the license files it ships, those of the C source a
-  crate builds (libopus) among them, then libvpx's, from its source).
+  crate builds (libopus, the audio processing module) among them, then libvpx's and abseil's, from their source).
 - No sound theme: the system's plays (SPEC.md, "Sounds").
 
-The script checks that the window finds every library, links no `libvpx.so` and exports no libvpx symbol, and says the
+The script checks that the window finds every library, links no `libvpx.so`, `libwebrtc-audio-processing` or abseil
+and exports none of their symbols, and says the
 version it was built as (`--version`, through the launcher). `ci/release.sh layout` holds its files to the Flatpak's
 manifest and the casks (`linux/packaging/layout-check.py`), so a file one of them lacks fails before a tag; a
 release's Flatpak is held to its tarball again once built ("Releases").
@@ -1448,9 +1508,9 @@ there, and forbid AI tools for it (ROADMAP.md, "First release").
 - **The runtime is GNOME's** (`org.gnome.Platform` 51) with the `rust-stable` SDK extension: it has GTK 4.24,
   libadwaita 1.10, GStreamer with its PipeWire, PulseAudio, VP8 and VA-API plugins, libvpx 1.17 (which `libvpx-native-sys` has
   bindings for), libopus and webrtc-audio-processing 2, so no library is built as a module of the Flatpak's own.
-- **The `apm` feature is off,** as in the default build: RNNoise is the default noise suppression, without echo
-  cancellation ("Audio"), and the Flatpak is the default build. The runtime has the library `apm` links, so turning
-  it on needs no module (ROADMAP.md, M5).
+- **Echo cancellation links the runtime's library:** the window always builds `apm` ("Audio"), and the runtime has
+  `webrtc-audio-processing` 2, so no module builds it. Its bindings need libclang, which the SDK lacks: the LLVM
+  extension (`org.freedesktop.Sdk.Extension.llvm22`) is in the build alone, not in the bundle.
 - **Built offline:** `source-archive.sh` makes the source archive from what git holds at HEAD with every crate
   vendored (`cargo vendor`) and a `.cargo/config.toml` that points cargo at them, and the build runs `cargo build
   --offline --locked` without the network. `build.sh` does it in a Fedora container with flatpak-builder, for a host

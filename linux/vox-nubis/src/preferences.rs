@@ -20,16 +20,6 @@ const SOUND_CHOICES: [(vox_core::sounds::SoundChoice, &str); 3] = [
     (vox_core::sounds::SoundChoice::UnlessDoNotDisturb, to_translate("Unless Do Not Disturb")),
     (vox_core::sounds::SoundChoice::Never, to_translate("Never")),
 ];
-/// The noise suppressors, while noise suppression is on; off is `off` (`vox_linux::store::Settings`).
-/// The noise suppressors: RNNoise, and with Google's audio processing module built in, its echo cancellation before
-/// RNNoise.
-fn noise_choices() -> &'static [(&'static str, &'static str)] {
-    // Translators: a noise suppressor in Preferences: RNNoise is its name; echo cancellation removes the speakers'
-    // sound from the microphone.
-    const CHOICES: [(&str, &str); 2] = [("rnnoise", "RNNoise"), ("webrtc", to_translate("RNNoise and Echo Cancellation"))];
-    if vox_call::audio::APM_BUILT_IN { &CHOICES } else { &CHOICES[..1] }
-}
-
 thread_local! {
     /// The Preferences window while it is open, and where its toasts show.
     static OPEN: RefCell<glib::WeakRef<adw::Window>> = RefCell::new(glib::WeakRef::new());
@@ -408,34 +398,17 @@ fn calls_page(window: &Rc<Window>) -> adw::PreferencesPage {
     let microphone = adw::PreferencesGroup::new();
     let suppressing = settings.noise_suppression_on();
     let noise = adw::SwitchRow::builder().title(tr("Noise Suppression")).subtitle(tr("Cleans the microphone before it is sent")).active(suppressing).build();
-    let labels: Vec<&str> = noise_choices().iter().map(|(_, label)| tr(label)).collect();
-    // With one suppressor there is nothing to choose, and the row is hidden.
-    let suppressor = adw::ComboRow::builder().title(tr("Noise Suppressor")).model(&gtk::StringList::new(&labels)).sensitive(suppressing).visible(labels.len() > 1).build();
-    suppressor.set_selected(noise_choices().iter().position(|(key, _)| *key == settings.noise_suppression).unwrap_or(0) as u32);
-    let chosen = |row: &adw::ComboRow| noise_choices().get(row.selected() as usize).map(|(key, _)| key.to_string()).unwrap_or_else(|| "rnnoise".into());
+    // Echo cancellation is not a choice: it always runs (ARCHITECTURE.md, "Audio"). The switch is RNNoise's.
     noise.connect_active_notify(glib::clone!(
         #[weak]
         window,
-        #[weak]
-        suppressor,
-        move |row| {
-            suppressor.set_sensitive(row.is_active());
-            let mut settings = window.store.settings();
-            settings.noise_suppression = if row.is_active() { chosen(&suppressor) } else { "off".into() };
-            let _ = window.store.save_settings(&settings);
-        }
-    ));
-    suppressor.connect_selected_notify(glib::clone!(
-        #[weak]
-        window,
         move |row| {
             let mut settings = window.store.settings();
-            settings.noise_suppression = chosen(row);
+            settings.noise_suppression = if row.is_active() { "rnnoise" } else { "off" }.into();
             let _ = window.store.save_settings(&settings);
         }
     ));
     microphone.add(&noise);
-    microphone.add(&suppressor);
     // Push to talk: Space, as in Talk's web client. Off, Space presses the focused button, as anywhere in GNOME.
     // Translators: a switch in Preferences: while muted in a call, holding the Space key turns the microphone on.
     microphone.add(&setting_switch(window, to_translate("Push to Talk"), to_translate("Hold Space in the call's window to talk while muted"), settings.push_to_talk, |settings, on| settings.push_to_talk = on));
