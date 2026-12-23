@@ -36,12 +36,12 @@ fn stack_buttons(buttons: &gtk::Box, join: &gtk::Button, dismiss: &gtk::Button, 
     buttons.reorder_child_after(last, buttons.last_child().as_ref());
 }
 
-/// Shows the dialog for `conversation`'s call over `parent`, while it rings. Nothing when another call's dialog
-/// shows already, or this call no longer rings.
-pub fn show(window: &Rc<Window>, conversation: &Conversation, parent: &gtk::Window) {
+/// Shows the dialog for `conversation`'s call over `parent`, while it rings; whether it shows. Nothing when another
+/// call's dialog shows already, or this call no longer rings.
+pub fn show(window: &Rc<Window>, conversation: &Conversation, parent: &gtk::Window) -> bool {
     let token = conversation.token.clone();
     if SHOWN.with(|shown| shown.borrow().is_some()) || !crate::sounds::is_ringing(&token) {
-        return;
+        return false;
     }
     let announcement = vox_core::calls::announce(conversation);
     // Translators: the title of the dialog that rings for a call.
@@ -156,6 +156,7 @@ pub fn show(window: &Rc<Window>, conversation: &Conversation, parent: &gtk::Wind
     }
     SHOWN.with(|shown| *shown.borrow_mut() = Some((token, dialog.clone())));
     dialog.present(Some(parent));
+    true
 }
 
 /// Shows the dialog for a call still ringing, when the window comes to the front while it rings (its notification's

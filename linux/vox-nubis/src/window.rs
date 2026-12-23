@@ -1860,7 +1860,6 @@ impl Window {
             picture: picture.as_ref(),
             buttons: [(decline, crate::ring_notification::Action::Decline), (with_video, crate::ring_notification::Action::AnswerWithVideo), (answer, crate::ring_notification::Action::Answer)],
         };
-        crate::ring_notification::send(&app, &ringing, &notification);
         crate::sounds::ring(&conversation.token, audible);
         // The top bar icon shows the ring while it lasts (it shows it from the refresh that started it).
         let weak = Rc::downgrade(self);
@@ -1872,8 +1871,11 @@ impl Window {
                 }
             });
         });
-        if let Some(parent) = crate::incoming_call::focused_window(self) {
-            crate::incoming_call::show(self, conversation, &parent);
+        // The dialog, or the notification: never both, so an urgent popup does not flash before the dialog takes its
+        // place.
+        let dialog = crate::incoming_call::focused_window(self).is_some_and(|parent| crate::incoming_call::show(self, conversation, &parent));
+        if !dialog {
+            crate::ring_notification::send(&app, &ringing, &notification);
         }
     }
 

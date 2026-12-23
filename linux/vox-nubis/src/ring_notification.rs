@@ -7,12 +7,18 @@
 
 use gtk::prelude::*;
 use gtk::{gdk, gio, glib};
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
+use std::time::Duration;
 use vox_core::product;
 
 const SERVER: &str = "org.freedesktop.Notifications";
 const PATH: &str = "/org/freedesktop/Notifications";
+/// How long `Notify` may take before the ring falls back to GLib, in milliseconds: the server answers at once when
+/// it is there.
+const NOTIFY_TIMEOUT: i32 = 3000;
+/// How long quitting waits for the ids of notifications still being sent, so it can close them.
+const QUIT_WAIT: Duration = Duration::from_millis(500);
 
 /// A button of the notification (or a click on it), and the app's action it runs with the conversation's token.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -79,6 +85,8 @@ thread_local! {
     static CONNECTION: RefCell<Option<gio::DBusConnection>> = const { RefCell::new(None) };
     /// The server's signals watched, kept for the app's lifetime.
     static SUBSCRIPTIONS: RefCell<Vec<gio::SignalSubscription>> = const { RefCell::new(Vec::new()) };
+    /// The app is quitting: a notification is closed at once, as the main loop will not run again.
+    static QUITTING: Cell<bool> = const { Cell::new(false) };
 }
 
 /// The notification's id for GLib: `call-` and the token.
@@ -110,15 +118,23 @@ pub fn send(app: &gtk::Application, ringing: &Ringing, notification: &gio::Notif
     let parameters = notify_parameters(ringing, replaces);
     let app = app.clone();
     let notification = notification.clone();
-    connection.clone().call(Some(SERVER), PATH, SERVER, "Notify", Some(&parameters), Some(glib::VariantTy::new("(u)").expect("a valid type")), gio::DBusCallFlags::NONE, -1, gio::Cancellable::NONE, move |answer| {
+    connection.clone().call(Some(SERVER), PATH, SERVER, "Notify", Some(&parameters), Some(glib::VariantTy::new("(u)").expect("a valid type")), gio::DBusCallFlags::NONE, NOTIFY_TIMEOUT, gio::Cancellable::NONE, move |answer| {
         let shown_id = answer.as_ref().ok().and_then(|answer| answer.child_value(0).get::<u32>());
         let Some(new) = shown_id else {
             if let Err(error) = &answer {
                 glib::g_warning!("vox-nubis", "a ringing call's notification to {SERVER}: {error}");
             }
-            // As GLib would have shown it, unless the ring stopped meanwhile.
-            let withdrawn = SHOWN.with(|shown| shown.borrow_mut().remove(&token)) != Some(Shown::Asked { withdrawn: false });
-            if !withdrawn {
+            // As GLib would have shown it, unless the ring stopped meanwhile. A later send's notification that is
+            // shown already stays, and is not shown twice.
+            let before = SHOWN.with(|shown| {
+                let mut shown = shown.borrow_mut();
+                let before = shown.get(&token).copied();
+                if matches!(before, Some(Shown::Asked { .. })) {
+                    shown.remove(&token);
+                }
+                before
+            });
+            if before == Some(Shown::Asked { withdrawn: false }) {
                 app.send_notification(Some(&glib_id(&token)), &notification);
             }
             return;
@@ -165,25 +181,48 @@ pub fn withdraw(app: &gtk::Application, token: &str) {
 }
 
 /// Takes every ringing call's notification sent to the server off the desktop, as the app quits: their buttons would
-/// reach nothing.
+/// reach nothing. Those whose id has not come back yet are marked withdrawn, and the main loop runs a moment longer
+/// (at most [`QUIT_WAIT`]) for the ids, which close them as they come.
 pub fn withdraw_all() {
     let Some(connection) = CONNECTION.with(|connection| connection.borrow().clone()) else { return };
+    QUITTING.with(|quitting| quitting.set(true));
     let ids: Vec<u32> = SHOWN.with(|shown| {
-        shown
-            .borrow_mut()
-            .drain()
-            .filter_map(|(_, shown)| match shown {
-                Shown::Id(id) => Some(id),
-                Shown::Asked { .. } => None,
-            })
-            .collect()
+        let mut shown = shown.borrow_mut();
+        let ids = shown.values().filter_map(|shown| if let Shown::Id(id) = shown { Some(*id) } else { None }).collect();
+        shown.retain(|_, shown| matches!(shown, Shown::Asked { .. }));
+        for asked in shown.values_mut() {
+            *asked = Shown::Asked { withdrawn: true };
+        }
+        ids
     });
     for id in ids {
-        let _ = connection.call_sync(Some(SERVER), PATH, SERVER, "CloseNotification", Some(&(id,).to_variant()), None, gio::DBusCallFlags::NONE, 500, gio::Cancellable::NONE);
+        close(&connection, id);
+    }
+    let waiting = || SHOWN.with(|shown| !shown.borrow().is_empty());
+    if !waiting() {
+        return;
+    }
+    let context = glib::MainContext::default();
+    let timed_out = std::rc::Rc::new(Cell::new(false));
+    let timeout = glib::timeout_add_local_once(QUIT_WAIT, glib::clone!(
+        #[strong]
+        timed_out,
+        move || timed_out.set(true)
+    ));
+    while waiting() && !timed_out.get() {
+        context.iteration(true);
+    }
+    if !timed_out.get() {
+        timeout.remove();
     }
 }
 
+/// Closes a notification on the server; at once while quitting, else without waiting for the answer.
 fn close(connection: &gio::DBusConnection, id: u32) {
+    if QUITTING.with(Cell::get) {
+        let _ = connection.call_sync(Some(SERVER), PATH, SERVER, "CloseNotification", Some(&(id,).to_variant()), None, gio::DBusCallFlags::NONE, 500, gio::Cancellable::NONE);
+        return;
+    }
     connection.call(Some(SERVER), PATH, SERVER, "CloseNotification", Some(&(id,).to_variant()), None, gio::DBusCallFlags::NONE, -1, gio::Cancellable::NONE, |_| {});
 }
 

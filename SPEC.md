@@ -112,8 +112,8 @@ DESIGN.md, "The GNOME interface", has the look; this is the behaviour.
   review" with "Bob started a call." (who started it, from the conversation's last message; "A call has started."
   when that is something else), with the conversation's picture where it is loaded.
 - **An incoming call while Vox Nubis has the focus** shows a dialog over the focused window instead of the
-  notification, whose banner GNOME and Plasma would show beside it (the notification is withdrawn as the dialog
-  shows): the caller's picture (in a group, theirs; in a one-to-one, the conversation's),
+  notification, whose banner GNOME and Plasma would show beside it (the notification is not sent, or is withdrawn as
+  the dialog shows when the window comes to the front while the call rings): the caller's picture (in a group, theirs; in a one-to-one, the conversation's),
   "Bob is calling" or "Bob started a call" with the conversation's name, and Decline, Answer with Video and Answer
   (Dismiss, Join with Video and Join for a group's call). Decline has the focus, so Enter typed in the composer never
   joins a call; Decline, Escape and the dialog's close
