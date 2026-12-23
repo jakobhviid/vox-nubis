@@ -460,6 +460,35 @@ impl Client {
         Ok(done)
     }
 
+    /// Reads a file from the account's files from byte `offset` on, as a video plays: a range request
+    /// (`Range: bytes=offset-`), so a seek fetches only what it needs, whatever the file's size. A server that ignores
+    /// the range answers the whole file, from byte 0 ([`FileReader::ranged`] says which). An offset at or past the
+    /// end reads nothing. The bytes come a chunk at a time ([`FileReader::chunk`]), each within [`STALL_TIMEOUT`].
+    pub async fn read_file_from(&self, user_id: &str, path: &str, offset: u64) -> Result<FileReader> {
+        let url = self.dav_url(user_id, path)?;
+        let response = self
+            .request_url(reqwest::Method::GET, url)
+            .header(reqwest::header::RANGE, format!("bytes={offset}-"))
+            .timeout(STREAM_DEADLINE)
+            .send()
+            .await?;
+        let content_range = || response.headers().get(reqwest::header::CONTENT_RANGE).and_then(|value| value.to_str().ok()).and_then(content_range);
+        match response.status().as_u16() {
+            206 => {
+                let (start, total) = content_range().ok_or(Error::Status { what: "reading a file", status: 206, message: Some("no Content-Range".into()) })?;
+                Ok(FileReader { response: Some(response), start, total, ranged: true })
+            }
+            200..=299 => {
+                let total = response.content_length();
+                Ok(FileReader { response: Some(response), start: 0, total, ranged: false })
+            }
+            // Asked from the end on: nothing to read.
+            416 => Ok(FileReader { total: content_range().and_then(|(_, total)| total), response: None, start: offset, ranged: true }),
+            401 => Err(Error::Unauthorized { what: "reading a file" }),
+            status => Err(Error::Status { what: "reading a file", status, message: None }),
+        }
+    }
+
     /// A file's preview, by its id, fitted inside `width` by `height` with its aspect kept: a PNG or JPEG.
     pub async fn file_preview(&self, file_id: &str, width: u32, height: u32) -> Result<Vec<u8>> {
         let request = self
@@ -489,6 +518,42 @@ impl Client {
         let encoded: Vec<String> = path.split('/').filter(|part| !part.is_empty()).map(encode_segment).collect();
         self.endpoint(&format!("remote.php/dav/files/{}/{}", encode_segment(user_id), encoded.join("/")))
     }
+}
+
+/// A file read from a byte on ([`Client::read_file_from`]).
+pub struct FileReader {
+    response: Option<reqwest::Response>,
+    /// The byte the first chunk is at: the offset asked, or 0 where the server ignored the range.
+    pub start: u64,
+    /// The file's length, where the server says it.
+    pub total: Option<u64>,
+    /// Whether the server answered the range asked; where it did not, the bytes start at 0.
+    pub ranged: bool,
+}
+
+impl FileReader {
+    /// The next bytes, or `None` at the end. Fails if the server sends nothing for [`STALL_TIMEOUT`].
+    pub async fn chunk(&mut self) -> Result<Option<bytes::Bytes>> {
+        let Some(response) = self.response.as_mut() else { return Ok(None) };
+        let next = tokio::time::timeout(STALL_TIMEOUT, response.chunk()).await.map_err(|_| Error::Local {
+            what: "reading a file",
+            source: std::io::Error::new(std::io::ErrorKind::TimedOut, "the server stopped sending"),
+        })?;
+        Ok(next?)
+    }
+}
+
+/// A `Content-Range` answer's first byte and the whole length (`bytes 100-199/1000`, `bytes 100-199/*`, and
+/// `bytes */1000` for a range past the end).
+fn content_range(value: &str) -> Option<(u64, Option<u64>)> {
+    let rest = value.trim().strip_prefix("bytes")?.trim_start();
+    let (range, total) = rest.split_once('/')?;
+    let total = if total.trim() == "*" { None } else { Some(total.trim().parse().ok()?) };
+    if range.trim() == "*" {
+        return Some((total?, total));
+    }
+    let (first, _) = range.split_once('-')?;
+    Some((first.trim().parse().ok()?, total))
 }
 
 /// How long one upload request (a whole small file, or one chunk) or a download into memory may take.
@@ -672,6 +737,62 @@ mod tests {
         assert_eq!(numbered_name("archive.tar.gz", 1), "archive.tar (1).gz");
         assert_eq!(numbered_name("README", 1), "README (1)");
         assert_eq!(numbered_name(".hidden", 1), ".hidden (1)");
+    }
+
+    /// A server on this machine that answers one request with `answer`, handing back the request it got.
+    fn one_answer(answer: &'static str) -> (String, std::thread::JoinHandle<String>) {
+        use std::io::{Read, Write};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = format!("http://{}", listener.local_addr().unwrap());
+        let served = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let mut request = Vec::new();
+            let mut buffer = [0u8; 4096];
+            while !request.windows(4).any(|window| window == b"\r\n\r\n") {
+                let read = stream.read(&mut buffer).unwrap();
+                if read == 0 {
+                    break;
+                }
+                request.extend_from_slice(&buffer[..read]);
+            }
+            stream.write_all(answer.as_bytes()).unwrap();
+            String::from_utf8_lossy(&request).into_owned()
+        });
+        (address, served)
+    }
+
+    #[tokio::test]
+    async fn a_file_is_read_from_an_offset_with_the_credentials_in_a_header_never_the_address() {
+        let (address, served) = one_answer("HTTP/1.1 206 Partial Content\r\nContent-Range: bytes 100-104/1000\r\nContent-Length: 5\r\n\r\nhello");
+        let client = Client::new(&address, "test").unwrap().signed_in(crate::Credentials { login_name: "alice".into(), app_password: "secret-app-password".into() });
+        let mut reader = client.read_file_from("alice", "/Talk/Video.mp4", 100).await.unwrap();
+        assert_eq!((reader.start, reader.total, reader.ranged), (100, Some(1000), true));
+        assert_eq!(reader.chunk().await.unwrap().as_deref(), Some(&b"hello"[..]));
+        let request = served.join().unwrap();
+        let first = request.lines().next().unwrap();
+        assert_eq!(first, "GET /remote.php/dav/files/alice/Talk/Video.mp4 HTTP/1.1");
+        assert!(request.to_ascii_lowercase().contains("range: bytes=100-"), "{request}");
+        assert!(request.to_ascii_lowercase().contains("authorization: basic "), "the credentials go in a header");
+        assert!(!first.contains("secret") && !first.contains('@'), "never in the address");
+    }
+
+    #[tokio::test]
+    async fn a_server_that_ignores_the_range_is_read_from_the_start() {
+        let (address, served) = one_answer("HTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\nwhole");
+        let client = Client::new(&address, "test").unwrap();
+        let reader = client.read_file_from("alice", "/Talk/Video.mp4", 100).await.unwrap();
+        assert_eq!((reader.start, reader.total, reader.ranged), (0, Some(5), false));
+        served.join().unwrap();
+    }
+
+    #[test]
+    fn a_range_answer_says_where_it_starts_and_the_whole_length() {
+        assert_eq!(content_range("bytes 100-199/1000"), Some((100, Some(1000))));
+        assert_eq!(content_range("bytes 0-0/*"), Some((0, None)));
+        assert_eq!(content_range("bytes */1000"), Some((1000, Some(1000))));
+        assert_eq!(content_range(" bytes 5-9/10 "), Some((5, Some(10))));
+        assert_eq!(content_range("items 0-1/2"), None);
+        assert_eq!(content_range("bytes x-1/2"), None);
     }
 
     #[test]

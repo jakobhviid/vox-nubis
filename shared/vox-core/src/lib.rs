@@ -30,6 +30,8 @@
 //! - [`call_basics`]: the call basics from Teams: the sheet before joining, "You are muted", the order of raised
 //!   hands, push to talk, and what the call says while sharing.
 //! - [`pictures`]: large pictures made smaller before they are sent.
+//! - [`playing`]: videos and sound files played: which play, streamed or fetched whole, their container, and what the
+//!   player says when it cannot play.
 //! - [`shared_items`]: a conversation's shared items in sections by kind: pictures, files, links, polls and the rest.
 //! - [`pins`], [`threads`], [`polls`]: pinned messages and the banner, a conversation's threads, and a poll's state.
 //! - [`notifications`]: which notifications alert, which are withdrawn, and which to dismiss when read.
@@ -72,6 +74,7 @@ pub mod participants;
 pub mod people;
 pub mod pictures;
 pub mod pins;
+pub mod playing;
 pub mod polls;
 pub mod presence;
 pub mod product;

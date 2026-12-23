@@ -12,6 +12,8 @@ repository.workspace = true
 reqwest = { version = "0.12", default-features = false, features = ["http2", "json", "multipart", "cookies"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+# The chunks of a file read as it plays (`files::FileReader`), as reqwest hands them over.
+bytes = "1"
 thiserror = "2"
 url = "2"
 # Calls: the HPB's WebSocket. Files: `io-util` for streamed uploads and downloads.
