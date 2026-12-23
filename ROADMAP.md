@@ -919,7 +919,12 @@ seconds, whether Preferences were open or not. Checked in the GNOME VM. Still op
   only what is picked in Go To. The text typed is learned only when picked in Go To.
 - **Matching details:** letters in order (a subsequence) need three letters and start at a word's start; a group's
   members match only for two words or more, not all on one member; an exact alias ranks above a title's start;
-  archived conversations sort after the rest only where frecency ties.
+  archived conversations sort after the rest only where frecency ties. Letters found inside a word match from one
+  letter on, below the starts of words, as `docs/palette.md` ("Ranking", "anywhere in a word") has it: "end" finds
+  Send Pictures Smaller (seen in use, 2026-12-23). Kept, as Danish and German compounds need it ("opkald" finds Start
+  videoopkald). **For the maintainer:** whether that tier needs three letters too, as a subsequence does, so one
+  or two letters do not match inside every title (recommended; the starts of words and initials keep matching from
+  the first letter).
 - **Home and End stay the field's own** (the caret), not the list's first and last row as the doc has it: the focus
   is in a text field, and GNOME's fields keep them. Page Up and Page Down move 8 rows.
 - **Before typing, 8 rows;** the server is asked for 10 users. People found on the server are announced as "2 more
