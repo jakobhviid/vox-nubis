@@ -516,8 +516,8 @@ struct ReactionChip: View {
     }
 }
 
-/// A picture in a bubble: the server's preview at the size its proportions give, a click opens Quick Look, dragging
-/// it out gives the file.
+/// A picture in a bubble: the server's preview at the size its proportions give (a HEIC without one fetched whole and
+/// drawn by ImageIO, `FileView.decodedHere`), a click opens Quick Look, dragging it out gives the file.
 struct PictureTile: View {
     let file: FileView
     let files: [FileView]
@@ -550,7 +550,7 @@ struct PictureTile: View {
             let pixels = UInt32(max(size.width, size.height) * scale)
             guard let conversation = context.model.conversation else { return }
             image = await Pictures.shared.preview(file.id, points: max(size.width, size.height)) {
-                try await conversation.filePreview(fileId: file.id, width: pixels, height: pixels)
+                try await conversation.filePicture(file: file, width: pixels, height: pixels, folder: TimelineTable.filesFolder)
             }
         }
     }

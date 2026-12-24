@@ -1026,7 +1026,6 @@ server before the next:
      downloaded file, not a file promise.
    - **VoiceOver:** the rows have labels and actions; rotors (messages, mentions, links) and announcements of new
      messages are still to come, and nothing was listened to with VoiceOver itself.
-   - **HEIC without a server preview** is not decoded on the Mac yet (ImageIO, as the design has it).
    - **A failed request shows the core's error text** in the problem bar ("cannot reach the server: error sending
      request for url ..."), as on Linux; plain words for it are the core's to give. The core and the bridge give them
      now (`vox_core::failure`, `feat/errors-permissions`), and the Mac uses them (`feat/mac-allowed`): the problem bar,
@@ -1718,7 +1717,7 @@ the test VM (macOS 27.2.1) against the lab server (Talk 25), with a second lab u
 
 Gaps `docs/parity.md` found, each proposed for a step, **for the maintainer to decide**:
 - **The Mac** (designed or open, owned by no step):
-  - Step 8: HEIC with no server preview decoded with ImageIO; a voice message player in the bubble (a file card today, played in step 16's sound window); drops on a
+  - Step 8: a voice message player in the bubble (a file card today, played in step 16's sound window); drops on a
     sidebar row (files, a link, a message forwarded), on Forward's `forward::send`; Linux's emoji and colour picture
     for a conversation (talk-api's `set_emoji_avatar` through the bridge; the server draws it).
   - Step 9: the status message's emoji, the server's suggestions and when it clears, in Accounts.

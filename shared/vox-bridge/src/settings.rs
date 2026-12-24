@@ -601,6 +601,11 @@ pub fn set_picture_reader(reader: Arc<dyn PictureReader>) {
     let _ = READER.set(reader);
 }
 
+/// Whether the app gave a picture reader, so a HEIF picture without the server's preview is decoded here.
+pub(crate) fn reads_heif() -> bool {
+    READER.get().is_some()
+}
+
 /// The core's decoder over Swift's reader.
 struct ForeignDecoder;
 

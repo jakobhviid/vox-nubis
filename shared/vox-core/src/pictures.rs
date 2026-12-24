@@ -124,6 +124,20 @@ pub fn is_heif_type(mimetype: &str) -> bool {
     matches!(mimetype.to_ascii_lowercase().as_str(), "image/heic" | "image/heif")
 }
 
+/// A HEIF picture larger than this is not fetched to be shown: it stays a file card.
+pub const HEIF_LARGEST: u64 = 40 * 1024 * 1024;
+
+/// Whether a file is a HEIF picture by its MIME type or its name's extension.
+pub fn is_heif_file(file: &talk_api::rich::FileRef) -> bool {
+    is_heif_type(&file.mimetype) || [".heic", ".heif"].iter().any(|extension| file.name.to_ascii_lowercase().ends_with(extension))
+}
+
+/// Whether a file is a HEIF picture without the server's preview, small enough to fetch ([`HEIF_LARGEST`]): it shows
+/// as a picture where the platform decodes HEIF (ARCHITECTURE.md, "Pictures in HEIF"), fetched and decoded there.
+pub fn heif_without_preview(file: &talk_api::rich::FileRef) -> bool {
+    !file.preview_available && is_heif_file(file) && file.size.is_none_or(|size| size <= HEIF_LARGEST)
+}
+
 /// The largest side a conversation's picture is uploaded with, in pixels.
 pub const AVATAR_SIDE: u32 = 512;
 
@@ -179,6 +193,18 @@ impl EmojiAvatar {
 mod tests {
     use super::*;
     use image::{Rgb, RgbImage, Rgba, RgbaImage};
+
+    #[test]
+    fn a_heif_without_the_servers_preview_is_fetched_when_small_enough() {
+        use talk_api::rich::FileRef;
+        let photo = FileRef { name: "IMG_0001.HEIC".into(), mimetype: "application/octet-stream".into(), size: Some(3_000_000), ..FileRef::default() };
+        assert!(heif_without_preview(&photo), "known by its extension");
+        let typed = FileRef { name: "photo".into(), mimetype: "image/heic".into(), ..FileRef::default() };
+        assert!(heif_without_preview(&typed), "known by its type, its size unknown");
+        assert!(!heif_without_preview(&FileRef { preview_available: true, ..photo.clone() }), "the server's preview wins");
+        assert!(!heif_without_preview(&FileRef { size: Some(HEIF_LARGEST + 1), ..photo.clone() }), "too large stays a card");
+        assert!(!heif_without_preview(&FileRef { name: "IMG_0001.jpg".into(), ..photo }));
+    }
 
     #[test]
     fn an_avatar_is_the_middle_square_at_most_512_wide() {

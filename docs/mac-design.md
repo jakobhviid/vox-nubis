@@ -383,8 +383,8 @@ A source list (`List` with `.sidebar` style), as Mail's and Messages' sidebars a
 ### Pictures and files
 
 - **Pictures** show the server's preview in the bubble, a run of pictures from one person as tiles in one bubble, a
-  HEIC the server cannot preview decoded on the Mac (ImageIO decodes HEIC everywhere, so the Mac never falls back to a
-  file card).
+  HEIC the server cannot preview fetched whole into the cache and decoded on the Mac (ImageIO decodes HEIC everywhere,
+  so the Mac falls back to a file card only above 40 MB).
 - **A click, or Space with the message focused, opens Quick Look** (`QLPreviewPanel`), with the conversation's other
   pictures and files as its list, so the arrow keys go through them, and Quick Look's own Share, Markup and Open With
   are there. This takes the place of Linux's picture viewer: Quick Look is the Mac's viewer for files, known from

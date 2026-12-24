@@ -9,11 +9,8 @@ use crate::{tasks, util};
 use gtk::{gdk, gdk_pixbuf, glib};
 use gtk::prelude::*;
 use std::sync::OnceLock;
-use vox_core::pictures::{is_heif_type, Decoded};
+use vox_core::pictures::{heif_without_preview, is_heif_file, Decoded, HEIF_LARGEST};
 use vox_core::talk_api::rich::FileRef;
-
-/// A HEIC larger than this is not fetched to be shown: it stays a file card.
-const LARGEST: u64 = 40 * 1024 * 1024;
 
 /// A 64-pixel HEIC (HEVC, as phones write them), made for this, to learn whether the system decodes HEIC.
 const PROBE: &[u8] = include_bytes!("probe.heic");
@@ -40,18 +37,14 @@ pub fn shows_as_picture(file: &FileRef) -> bool {
 
 /// A HEIF picture without the server's preview, small enough to fetch, on a system that decodes HEIC.
 fn decoded_here(file: &FileRef) -> bool {
-    !file.preview_available && is_heif(file) && file.size.is_none_or(|size| size <= LARGEST) && decodes()
-}
-
-fn is_heif(file: &FileRef) -> bool {
-    is_heif_type(&file.mimetype) || [".heic", ".heif"].iter().any(|extension| file.name.to_ascii_lowercase().ends_with(extension))
+    heif_without_preview(file) && decodes()
 }
 
 /// A file's picture at about `width` by `height` pixels, handed to `done` on the main loop: the server's preview, or
 /// for a HEIF picture without one (or whose preview fails), the file fetched into the cache and decoded here.
 pub fn load(view: &ConversationView, file: &FileRef, width: u32, height: u32, done: impl FnOnce(Option<gdk::Texture>) + 'static) {
     let client = view.session.client.clone();
-    let heif = is_heif(file) && file.size.is_none_or(|size| size <= LARGEST);
+    let heif = is_heif_file(file) && file.size.is_none_or(|size| size <= HEIF_LARGEST);
     // Where the files of a conversation are fetched to, so a drag out finds it there too.
     let local = view.store.dragged_folder().join(&file.id).join(&file.name);
     let (preview, id, user, path) = (file.preview_available, file.id.clone(), view.own_user().to_string(), file.path.clone());
@@ -147,7 +140,7 @@ impl vox_core::pictures::PictureDecoder for Decoder {
 
 /// A picture file decoded, for a thumbnail before it is sent; `None` for anything larger than a HEIC is fetched at.
 pub fn decode_file(path: &std::path::Path, longest: u32) -> Option<Decoded> {
-    if std::fs::metadata(path).ok()?.len() > LARGEST {
+    if std::fs::metadata(path).ok()?.len() > HEIF_LARGEST {
         return None;
     }
     decode(&std::fs::read(path).ok()?, Some(longest))
@@ -194,8 +187,8 @@ mod tests {
             blurhash: None,
             etag: None,
         };
-        assert!(is_heif(&file("IMG_0001.HEIC", "application/octet-stream")));
-        assert!(is_heif(&file("photo", "image/heif")));
-        assert!(!is_heif(&file("photo.jpg", "image/jpeg")));
+        assert!(is_heif_file(&file("IMG_0001.HEIC", "application/octet-stream")));
+        assert!(is_heif_file(&file("photo", "image/heif")));
+        assert!(!is_heif_file(&file("photo.jpg", "image/jpeg")));
     }
 }

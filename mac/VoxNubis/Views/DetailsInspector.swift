@@ -668,7 +668,7 @@ private struct SharedThumbnail: View {
         .task(id: file.id) {
             guard file.picture, let conversation = TimelineModel.find(token)?.conversation else { return }
             image = await Pictures.shared.preview(file.id, points: 160) {
-                try await conversation.filePreview(fileId: file.id, width: 320, height: 320)
+                try await conversation.filePicture(file: file, width: 320, height: 320, folder: TimelineTable.filesFolder)
             }
         }
     }

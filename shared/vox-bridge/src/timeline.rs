@@ -58,8 +58,12 @@ pub struct FileView {
     pub link: Option<String>,
     pub mimetype: String,
     pub size: Option<u64>,
-    /// Shown as a picture or video: the server has a preview of it.
+    /// Shown as a picture or video: the server has a preview of it, or it is a HEIF picture decoded here
+    /// (`decoded_here`).
     pub picture: bool,
+    /// A HEIF picture without the server's preview (Nextcloud previews HEIC only with an Imagick that reads it), small
+    /// enough to fetch: [`Conversation::file_picture`] fetches it whole, and the app's ImageIO draws it.
+    pub decoded_here: bool,
     pub video: bool,
     pub width: Option<u32>,
     pub height: Option<u32>,
@@ -80,6 +84,7 @@ impl FileView {
             mimetype: file.mimetype.clone(),
             size: file.size,
             picture: shows_as_picture(file),
+            decoded_here: decoded_here(file),
             video: file.is_video(),
             width: file.width,
             height: file.height,
@@ -89,10 +94,14 @@ impl FileView {
     }
 }
 
-/// Whether a file shows as a picture or video: the server previews it. ImageIO would decode a HEIC without one too;
-/// that comes with the composer's pictures (ROADMAP.md, M3).
+/// Whether a file shows as a picture or video: the server previews it, or it is a HEIF picture decoded here.
 fn shows_as_picture(file: &FileRef) -> bool {
-    file.preview_available && (file.is_image() || file.is_video())
+    (file.preview_available && (file.is_image() || file.is_video())) || decoded_here(file)
+}
+
+/// A HEIF picture without the server's preview, where the app reads HEIF (its ImageIO, given as it starts).
+fn decoded_here(file: &FileRef) -> bool {
+    vox_core::pictures::heif_without_preview(file) && crate::settings::reads_heif()
 }
 
 /// A piece of a message's text, in order: Markdown text, a mention, or another object by name.
@@ -1241,6 +1250,22 @@ impl Conversation {
     pub async fn file_preview(&self, file_id: String, width: u32, height: u32) -> Result<Vec<u8>, BridgeError> {
         let client = self.inner.session.client.clone();
         cancellable(None, async move { Ok(client.file_preview(&file_id, width, height).await?) }).await
+    }
+
+    /// A file's picture for its tile, at about `width` by `height` pixels: the server's preview, or for a HEIF picture
+    /// without one (`FileView::decoded_here`), the file itself, fetched into `folder` as [`Conversation::download`]
+    /// keeps it (so Quick Look then fetches nothing), for the app to decode.
+    pub async fn file_picture(&self, file: FileView, width: u32, height: u32, folder: String) -> Result<Vec<u8>, BridgeError> {
+        if !file.decoded_here {
+            return self.file_preview(file.id, width, height).await;
+        }
+        let path = self.download(file, folder).await?;
+        cancellable(None, async move {
+            tokio::fs::read(&path)
+                .await
+                .map_err(|error| BridgeError::of(talk_api::Error::Local { what: "reading a downloaded picture", source: error }))
+        })
+        .await
     }
 
     /// A link card's picture.

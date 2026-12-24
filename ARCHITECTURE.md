@@ -1700,16 +1700,19 @@ app's own icons (`/app/share/vox-nubis/icons`), and exports the tile as its icon
 ### Pictures in HEIF
 
 A phone's camera writes HEIC (HEVC pictures in a HEIF container), which Nextcloud previews only with an Imagick that
-reads HEIF, and which many clients cannot show. Vox Nubis decodes it **through the system's image loading,
-GdkPixbuf** (`vox-nubis`, `heif.rs`), and never with a library of its own:
-- **Shown:** a HEIF picture the server has no preview of (or whose preview fails) is fetched once into the cache,
-  where a drag out finds it too, and decoded off the main loop at the size it is shown (SPEC.md, "The window").
+reads HEIF, and which many clients cannot show. Vox Nubis decodes it **through the system's image loading**,
+GdkPixbuf on Linux (`vox-nubis`, `heif.rs`) and ImageIO on the Mac, and never with a library of its own:
+- **Shown:** a HEIF picture the server has no preview of, 40 MB at most (`vox_core::pictures::heif_without_preview`),
+  is fetched once into the cache, where a drag out finds it too, and decoded off the main loop at the size it is
+  shown (SPEC.md, "The window"). On Linux one whose preview fails is too. On the Mac the bridge marks it
+  (`FileView::decoded_here`) and its `file_picture` hands the fetched file to the app, whose ImageIO draws its
+  thumbnail as it draws a server's preview.
 - **Sent:** with Send Pictures Smaller on, a HEIF still picture becomes a JPEG (SPEC.md, "Attachments"). The core
   does the scaling and encoding as for every picture (`vox_core::pictures::smaller`), and takes the decoding from the
   platform's `pictures::PictureDecoder`, which returns `pictures::Decoded`, pixels already turned, so `shared/` stays
-  free of HEVC and of GTK; the Mac's decoder will be ImageIO.
-- **Whether the system decodes HEIC** is learned once per run, off the main loop as a conversation opens, by
-  decoding a 64-pixel HEIC made for it (`probe.heic`). Where it cannot, a HEIC stays a file card that opens in the
+  free of HEVC and of GTK; the Mac's decoder is ImageIO (the bridge's `PictureReader`).
+- **Whether the system decodes HEIC** is learned on Linux once per run, off the main loop as a conversation opens, by
+  decoding a 64-pixel HEIC made for it (`probe.heic`); every Mac does. Where it cannot, a HEIC stays a file card that opens in the
   browser, and is sent as it is.
 
 GdkPixbuf hands HEIF to glycin's `glycin-heif` (GNOME 49 and newer) or to libheif's own GdkPixbuf loader (older
