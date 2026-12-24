@@ -55,7 +55,7 @@ fn open(conversation: &Rc<ConversationView>, opening: Opening) {
     dialog.set_child(Some(&navigation));
     dialog.present(parent.as_ref());
 
-    let state = Rc::new((client, token, navigation, Rc::downgrade(conversation)));
+    let state = Rc::new((client, token, navigation, Rc::downgrade(conversation), RefCell::new(None)));
     // Starting a thread where the person may write and the server has threads; not offered where it can never be.
     if conversation.here().start_thread() {
         // Translators: the button in the Threads dialog's header, and the menus' item, that starts a thread.
@@ -113,8 +113,22 @@ fn open(conversation: &Rc<ConversationView>, opening: Opening) {
         if changed {
             fill_list(&list, &state, threads.borrow().as_ref());
         }
+        follow_open_thread(&state, messages, threads.borrow().as_ref());
         true
     }));
+}
+
+/// The thread whose page shows follows the timeline: a message of it (another person's reply, an edit, a deletion)
+/// reads the thread again, and a rename changes the page's title.
+fn follow_open_thread(state: &State, messages: &[Message], threads: Option<&ThreadList>) {
+    let Some((thread_id, shown, page)) = state.4.borrow().as_ref().and_then(OpenThread::alive) else { return };
+    if messages.iter().any(|message| message.thread() == Some(thread_id)) {
+        load_thread(state, thread_id, &shown);
+    }
+    let title = threads.and_then(|known| known.get(thread_id)).map(|info| info.thread.title.as_str()).filter(|title| !title.is_empty());
+    if let Some(title) = title.filter(|title| page.title() != *title) {
+        page.set_title(title);
+    }
 }
 
 /// New Thread's page: a title and the first message, Start Thread dimmed with the core's reason under them until both
@@ -269,9 +283,22 @@ fn fill_list(list: &gtk::ListBox, state: &State, threads: Option<&ThreadList>) {
     }
 }
 
-/// The client, the conversation's token, the dialog's pages, and the conversation's view (its timeline follows a
-/// thread started here).
-type State = Rc<(Client, String, adw::NavigationView, std::rc::Weak<ConversationView>)>;
+/// The client, the conversation's token, the dialog's pages, the conversation's view (its timeline follows a thread
+/// started here), and the thread whose page was pushed last.
+type State = Rc<(Client, String, adw::NavigationView, std::rc::Weak<ConversationView>, RefCell<Option<OpenThread>>)>;
+
+/// A thread's page, while it lives: its id, the box of its messages and the page.
+struct OpenThread {
+    id: i64,
+    messages: glib::WeakRef<gtk::Box>,
+    page: glib::WeakRef<adw::NavigationPage>,
+}
+
+impl OpenThread {
+    fn alive(&self) -> Option<(i64, gtk::Box, adw::NavigationPage)> {
+        Some((self.id, self.messages.upgrade()?, self.page.upgrade()?))
+    }
+}
 
 /// A thread's page pushed: its messages and its reply field, which it answers.
 fn open_thread(state: &State, thread_id: i64, title: &str) -> gtk::Entry {
@@ -288,7 +315,9 @@ fn open_thread(state: &State, thread_id: i64, title: &str) -> gtk::Entry {
     let view = adw::ToolbarView::new();
     view.add_top_bar(&adw::HeaderBar::new());
     view.set_content(Some(&column));
-    state.2.push(&adw::NavigationPage::new(&view, title));
+    let page = adw::NavigationPage::new(&view, title);
+    state.2.push(&page);
+    state.4.replace(Some(OpenThread { id: thread_id, messages: messages.downgrade(), page: page.downgrade() }));
     load_thread(state, thread_id, &messages);
     let submit = Rc::new(glib::clone!(
         #[strong]

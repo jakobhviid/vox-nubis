@@ -358,7 +358,9 @@ message is a message of the timeline.
 The Threads dialog (the conversation menu's Threads, All Replies, Go To) is a navigation view: the list of threads,
 newest activity first, each with its title and "3 replies", then a thread's page with its replies and a field to
 reply in. The list follows the conversation while it is open: a thread started or renamed (Talk says so with a
-message in the thread, which the timeline folds away) shows at once. Where a thread may be started
+message in the thread, which the timeline folds away) shows at once, and so does a thread's page: a message of
+its thread (another person's reply, an edit, a deletion) reads the thread again, and a rename changes the page's
+title. Where a thread may be started
 (`Here.start_thread`), the header has a plus, "New Thread…", which pushes a New Thread page: a Title row (Enter
 moves on), a First Message field, a dim line with what is still missing (the core's `threads::start_refusal`) and
 Start Thread, dim until both are there. Started, the page gives way to the new thread's page with its reply field
