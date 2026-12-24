@@ -49,6 +49,7 @@
 //! - [`ringing`]: which calls ring, and how a ring ends.
 //! - [`presence`]: the status heartbeat.
 //! - [`i18n`]: the texts a person sees, marked for translation and looked up in the platform's catalogs.
+//! - [`background`]: what the Mac's menu bar item and Dock badge show while it runs in the background.
 //! - [`settings_rows`]: the settings Go To finds by name, with their pages, titles, keywords and platforms.
 
 pub use talk_api;
@@ -57,6 +58,7 @@ pub mod account;
 pub mod account_list;
 pub mod allowed;
 pub mod arrivals;
+pub mod background;
 pub mod breakout;
 pub mod call_basics;
 pub mod call_layout;

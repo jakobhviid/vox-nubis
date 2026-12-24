@@ -10,7 +10,7 @@
 //! core reads it, and the server's status, an async call over the core's TLS from inside the sandbox. Sign-in and the
 //! account while it runs are [`account`] (step 3); the conversation list, its search and its actions are
 //! [`conversations`] (step 4); the open conversation's timeline is [`timeline`] (step 5); its composer is [`composer`] (step 6); Go To, the
-//! palette, is [`palette`] (step 5b); the details inspector is [`details`] (step 8), with New Conversation in [`starting`], Forward… in [`forward`], Send Later's times and Scheduled Messages in [`scheduled`], polls in [`polls`], threads in [`threads`], breakout rooms in [`breakout`], and the place a conversation opens at again in [`reading`]; videos and sound files played, streamed in ranges, are [`playing`] (step 16); the Settings window's settings are [`settings`] (step 9).
+//! palette, is [`palette`] (step 5b); the details inspector is [`details`] (step 8), with New Conversation in [`starting`], Forward… in [`forward`], Send Later's times and Scheduled Messages in [`scheduled`], polls in [`polls`], threads in [`threads`], breakout rooms in [`breakout`], and the place a conversation opens at again in [`reading`]; videos and sound files played, streamed in ranges, are [`playing`] (step 16); the Settings window's settings are [`settings`] (step 9); the menu bar item and the Dock badge are [`background`] (step 10).
 
 // A refused certificate travels in `BridgeError` by value, as uniffi hands Swift its errors: the size of an error
 // on its way to Swift does not matter.
@@ -24,6 +24,7 @@ use vox_core::product;
 
 pub mod account;
 pub mod allowed;
+pub mod background;
 pub mod breakout;
 pub mod composer;
 pub mod conversations;

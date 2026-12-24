@@ -122,6 +122,7 @@ msgstr "Forlad opkald"
 
 #. an item of the top bar icon's menu that opens the window. {app} is Vox Nubis.
 #: linux/vox-linux/src/tray.rs:183
+#: shared/vox-core/src/background.rs:55
 msgid "Open {app}"
 msgstr "Åbn {app}"
 
@@ -135,6 +136,7 @@ msgstr "Indstillinger…"
 
 #. {app} is Vox Nubis.
 #: linux/vox-linux/src/tray.rs:198
+#: shared/vox-core/src/background.rs:68
 msgid "Quit {app}"
 msgstr "Afslut {app}"
 
@@ -3529,6 +3531,13 @@ msgstr[1] "{names} og {count} andre"
 #: shared/vox-core/src/reactions.rs:74
 msgid "{names} and {last}"
 msgstr "{names} og {last}"
+
+#. an item of the Mac's menu bar icon's menu, shown while conversations have unread messages that notify; it opens the newest of them. {count} is how many conversations.
+#: shared/vox-core/src/background.rs:62
+msgid "New Messages in {count} Conversation"
+msgid_plural "New Messages in {count} Conversations"
+msgstr[0] "Nye beskeder i {count} samtale"
+msgstr[1] "Nye beskeder i {count} samtaler"
 
 #. how participants are put in breakout rooms, with a line under each: at random, by the moderator, or each picks one.
 #: shared/vox-core/src/breakout.rs:33
