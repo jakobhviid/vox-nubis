@@ -279,13 +279,12 @@ The rows behind each are marked **gap** in the tables below.
    on the VM.
 9. Both run on the core's `breakout` (the rooms fetched and changed, the bar's words). A call does not move with the
    rooms on the Mac yet (step 12, with calls).
-10. People's statuses are the core's (`vox_core::statuses`: the words, with "Another status" for one the client
-   does not know; which statuses show a dot and in which colour role; the line beneath one's own name, "Connecting…"
-   and "No status yet" until it is known). Linux takes them; the bridge exports them (`status_words`, `status_dot`,
-   `own_status_dot`, `own_status_line`), but the Mac still has its own copies (`StatusDot`, `Status.words`) and draws
-   Busy red like Do Not Disturb, where Linux draws it orange (ROADMAP, M3). A breakout room's unread messages that
-   alert count in its main conversation's badge, by the core's `sidebar::row_unread`; the bridge's rows take it, so
-   the Mac has it too (unchecked on the Mac).
+10. People's statuses are the core's on both (`vox_core::statuses`: the words, with "Another status" for one the
+   client does not know; which statuses show a dot and in which colour role, busy orange apart from do not disturb's
+   red; the line beneath one's own name, "Connecting…" and "No status yet" until it is known). The Mac reads them
+   through the bridge (`status_words`, `status_dot`, `own_status_dot`, `own_status_line`) and maps the roles to the
+   system's colours. A breakout room's unread messages that alert count in its main conversation's badge, by the
+   core's `sidebar::row_unread`; the bridge's rows take it, so the Mac has it too (unchecked on the Mac).
 
 ## Search and Go To
 
@@ -469,7 +468,7 @@ Both take what notifies from the core (`vox_core::notifications`).
 1. The Mac adds Show Certificate… (the system's panel). Its browser half is unchecked: the lab has no HTTPS.
 2. The Mac sets a text, or clears it; Linux also takes an emoji, the server's suggested messages and when it clears.
 3. Both show one's own status as a dot on the account's picture at the sidebar's foot, its words beneath the name;
-   Linux's come from the core (Conversations, note 10), the Mac's from its own copies.
+   both from the core (Conversations, note 10).
 
 ## Running in the background
 

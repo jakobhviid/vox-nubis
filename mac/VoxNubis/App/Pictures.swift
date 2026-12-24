@@ -130,8 +130,8 @@ struct ConversationPicture: View {
         let dark = colorScheme == .dark
         PictureCircle(drawn: drawn, fallback: fallback, size: size)
             .overlay(alignment: .bottomTrailing) {
-                if let status = row.otherStatus, status != .offline, status != .invisible, status != .other {
-                    StatusDot(status: status, size: size * 0.3)
+                if let status = row.otherStatus, let colour = statusDot(status: status) {
+                    StatusDot(colour: colour, size: size * 0.3)
                 }
             }
             .task(id: "\(row.token):\(row.avatarVersion):\(dark)") {
@@ -191,38 +191,30 @@ struct PictureCircle: View {
     }
 }
 
-/// A status as a dot: green online, yellow away, red busy or do not disturb.
+/// A status as a dot, in the core's colour role (`vox_core::statuses`, through `statusDot` and `ownStatusDot`): green
+/// online, yellow away, orange busy, red do not disturb, grey for one's own invisible status, in the system's colours.
 struct StatusDot: View {
-    let status: Status
+    let colour: StatusColour
     let size: CGFloat
 
     var body: some View {
-        Circle().fill(colour)
+        Circle().fill(fill)
             .frame(width: size, height: size)
             .overlay(Circle().stroke(Color(nsColor: .windowBackgroundColor), lineWidth: max(size * 0.18, 1.5)))
     }
 
-    private var colour: Color {
-        switch status {
-        case .online: .green
-        case .away: .yellow
-        case .busy, .doNotDisturb: .red
-        default: .secondary
+    private var fill: Color {
+        switch colour {
+        case .online: Color(nsColor: .systemGreen)
+        case .away: Color(nsColor: .systemYellow)
+        case .busy: Color(nsColor: .systemOrange)
+        case .doNotDisturb: Color(nsColor: .systemRed)
+        case .invisible: Color(nsColor: .systemGray)
         }
     }
 }
 
 extension Status {
-    /// The status in words, as the account's foot and VoiceOver say it.
-    var words: String {
-        switch self {
-        case .online: "Online"
-        case .away: "Away"
-        case .busy: "Busy"
-        case .doNotDisturb: "Do Not Disturb"
-        case .invisible: "Invisible"
-        case .offline: "Offline"
-        case .other: "Another status"
-        }
-    }
+    /// The status in words, the core's (`statusWords`), as the header, the account's foot and VoiceOver say it.
+    var words: String { statusWords(status: self) }
 }

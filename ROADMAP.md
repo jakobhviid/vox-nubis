@@ -756,12 +756,9 @@ server before the next:
      Archive Instead is the Edit menu's (step 7).
    - **Drops on a row** (files, links, a message): the conversation and the composer take drops since step 6; the
      sidebar's rows do not yet.
-   - **People's statuses from the core,** next after the notifications round (step 11, built): the Mac moves onto
-     `vox_core::statuses` through the bridge (`status_words`, `status_dot`, `own_status_dot`, `own_status_line`,
-     `StatusColour`), as Linux has since the December 2026 UX pass. Busy gets its own colour role, orange, apart from
-     Do Not Disturb's red, and the Mac's own copies go: `StatusDot`'s colours and `Status.words`
-     (`App/Pictures.swift`) and the foot's line (`Views/AccountFoot.swift`). The Mac's participant subtitles already
-     take the core's words ("Do Not Disturb" in Title Case since that pass).
+   - **People's statuses** are the core's on the Mac (`vox_core::statuses` through the bridge), busy orange apart from
+     Do Not Disturb's red. Still open: Participants asks for the people when its tab shows, so a status that changes
+     while it shows is seen only when the tab is shown again (the rows and the header follow the list).
    - **Not checked on the VM:** a real two-finger swipe (cliclick cannot make one; the swipes' actions were read
      through the accessibility API), tabbing conversation windows, the sidebar hiding below 760 points, the
      main window growing from the sign-in window's size after a first sign-in, and listening with VoiceOver itself.

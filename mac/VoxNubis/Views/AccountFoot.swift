@@ -19,8 +19,8 @@ struct AccountFoot: View {
             HStack(spacing: 8) {
                 PictureCircle(drawn: picture, fallback: .initials(account.details?.displayName ?? ""), size: 28)
                     .overlay(alignment: .bottomTrailing) {
-                        if let status = account.status, status != .offline, status != .other {
-                            StatusDot(status: status, size: 9)
+                        if let colour = ownStatusDot(connected: account.connected, status: account.status) {
+                            StatusDot(colour: colour, size: 9)
                         }
                     }
                 VStack(alignment: .leading, spacing: 1) {
@@ -45,11 +45,10 @@ struct AccountFoot: View {
         }
     }
 
+    /// The core's line: "Connecting…" before the first connection, "No status yet" until the server tells one, never
+    /// Online before it is known.
     private var statusLine: String {
-        guard account.connected else { return "Connecting…" }
-        let words = account.status?.words ?? "No status yet"
-        if let message = account.statusMessage, !message.isEmpty { return "\(words) · \(message)" }
-        return words
+        ownStatusLine(connected: account.connected, status: account.status, message: account.statusMessage)
     }
 }
 

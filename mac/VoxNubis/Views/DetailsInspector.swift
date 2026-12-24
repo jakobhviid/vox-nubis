@@ -484,8 +484,8 @@ struct ParticipantPicture: View {
         let dark = colorScheme == .dark
         PictureCircle(drawn: drawn, fallback: fallback, size: size)
             .overlay(alignment: .bottomTrailing) {
-                if let status = person.status, status != .offline, status != .invisible, status != .other {
-                    StatusDot(status: status, size: size * 0.32)
+                if let status = person.status, let colour = statusDot(status: status) {
+                    StatusDot(colour: colour, size: size * 0.32)
                 }
             }
             .task(id: "\(person.userId ?? ""):\(dark)") {

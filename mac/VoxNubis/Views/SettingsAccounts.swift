@@ -131,7 +131,7 @@ struct AccountsSettings: View {
                     Text(MenuCommand.title("status-dnd")).tag(Status.doNotDisturb)
                     Text(MenuCommand.title("status-invisible")).tag(Status.invisible)
                     if account.status == nil || account.status == .offline || account.status == .other {
-                        Text(account.status?.words ?? "No status yet").tag(account.status ?? .offline)
+                        Text(ownStatusLine(connected: account.connected, status: account.status, message: nil)).tag(account.status ?? .offline)
                     }
                 }
                 .disabled(!account.connected)
