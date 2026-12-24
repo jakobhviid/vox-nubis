@@ -21,6 +21,7 @@
 //! participant for good, then leaving the session: the conversation's view joins its own.
 
 use std::collections::HashSet;
+use talk_api::capabilities::TalkCapabilities;
 use talk_api::conversations::{Conversation, ConversationType, NewConversation};
 use talk_api::participants::{ParticipantSource, PersonSuggestion};
 use talk_api::Client;
@@ -106,6 +107,27 @@ impl Person {
     fn is(&self, source: ParticipantSource, id: &str) -> bool {
         self.source == source && self.id == id
     }
+}
+
+/// The sources the server lets a conversation have: users always; groups and email addresses with
+/// `invite-groups-and-mails`; teams with `circles-support`; users of other servers where federation invites
+/// ([`TalkCapabilities::invites_federated_users`]); phone numbers where the account dials out
+/// ([`TalkCapabilities::adds_phone_numbers`]), which the picker offers as typed.
+pub fn sources(talk: &TalkCapabilities) -> Vec<ParticipantSource> {
+    let mut sources = vec![ParticipantSource::Users];
+    if talk.has("invite-groups-and-mails") {
+        sources.extend([ParticipantSource::Groups, ParticipantSource::Emails]);
+    }
+    if talk.has("circles-support") {
+        sources.push(ParticipantSource::Teams);
+    }
+    if talk.invites_federated_users() {
+        sources.push(ParticipantSource::FederatedUsers);
+    }
+    if talk.adds_phone_numbers() {
+        sources.push(ParticipantSource::Phones);
+    }
+    sources
 }
 
 /// A search to send: its number, to give back with the answer, and the term as typed, trimmed.

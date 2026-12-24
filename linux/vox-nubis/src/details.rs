@@ -18,39 +18,13 @@ use gtk::{gdk, gio, glib};
 use std::cell::{Cell, RefCell};
 use std::future::Future;
 use std::rc::{Rc, Weak};
+use vox_core::details::{Offers, EXPIRATIONS, LEVELS, LISTABLE, PERMISSIONS};
 use vox_core::shared_items::{self, Content, Item};
 use vox_core::talk_api::chat::SharedKind;
-use vox_core::talk_api::conversations::{permissions, Conversation, ConversationType, Listable, NotificationLevel};
-use vox_core::talk_api::participants::{Ban, Participant, ParticipantSource, PermissionMethod};
+use vox_core::talk_api::conversations::{permissions, Conversation, ConversationType, NotificationLevel};
+use vox_core::talk_api::participants::{Ban, Participant, PermissionMethod};
 use vox_core::talk_api::Client;
 use vox_core::i18n::{fill, to_translate, tr, tr_n};
-
-/// Message expiration choices, in seconds.
-// Translators: a conversation's settings, Message Expiration: how long until messages disappear.
-const EXPIRATIONS: [(&str, u64); 6] = [(to_translate("Off"), 0), (to_translate("1 hour"), 3600), (to_translate("8 hours"), 8 * 3600), (to_translate("1 day"), 86_400), (to_translate("1 week"), 7 * 86_400), (to_translate("4 weeks"), 28 * 86_400)];
-
-/// Notification levels as the panel offers them.
-// Translators: a conversation's notifications: which messages notify.
-const LEVELS: [(&str, NotificationLevel); 3] = [(to_translate("All Messages"), NotificationLevel::Always), (to_translate("Mentions Only"), NotificationLevel::Mention), (to_translate("Off"), NotificationLevel::Never)];
-
-/// The permissions a moderator turns on and off, each with its name. Reacting is left out: before Nextcloud 34 it
-/// goes with sending messages, so its bit is kept as it is rather than shown.
-const PERMISSIONS: [(u32, &str); 7] = [
-    // Translators: a conversation's permissions, each a switch: what participants may do.
-    (permissions::START_CALL, to_translate("Start a Call")),
-    (permissions::JOIN_CALL, to_translate("Join a Call")),
-    (permissions::IGNORE_LOBBY, to_translate("Skip the Lobby")),
-    (permissions::PUBLISH_AUDIO, to_translate("Use the Microphone")),
-    (permissions::PUBLISH_VIDEO, to_translate("Use the Camera")),
-    (permissions::PUBLISH_SCREEN, to_translate("Share the Screen")),
-    (permissions::CHAT, to_translate("Send Messages")),
-];
-
-/// Who can find the conversation and join without an invitation (Talk's "open conversation"): short, for the
-/// narrow panel. Everyone is users and guest accounts (the Guests app's).
-// Translators: a conversation's settings, Open Conversation: who can join without an invitation. Users: people with
-// an account on the server. Keep them short.
-const LISTABLE: [(&str, Listable); 3] = [(to_translate("No One"), Listable::None), (to_translate("Users"), Listable::Users), (to_translate("Everyone"), Listable::Everyone)];
 
 /// The colours an emoji picture may have behind it, after GNOME's accent colours; Talk takes six hex digits.
 const EMOJI_COLORS: [(&str, &str); 9] = [
@@ -96,16 +70,6 @@ impl Shape {
     fn of(conversation: &Conversation) -> Self {
         let kind = if conversation.kind == ConversationType::Public { ConversationType::Group } else { conversation.kind };
         Self { moderator: conversation.participant_type.is_moderator(), kind, can_leave: conversation.can_leave_conversation, can_delete: conversation.can_delete_conversation }
-    }
-
-    fn is_group(&self) -> bool {
-        matches!(self.kind, ConversationType::Group | ConversationType::Public)
-    }
-
-    /// Whether the conversation has participants to show and notifications to set (not a note to self or the
-    /// changelog).
-    fn has_people(&self) -> bool {
-        !matches!(self.kind, ConversationType::NoteToSelf | ConversationType::Changelog)
     }
 }
 
@@ -372,6 +336,11 @@ impl Details {
         self.session.client.clone()
     }
 
+    /// What the panel offers in the conversation as it is now (`vox_core::details::Offers`).
+    fn offers(&self) -> Offers {
+        Offers::of(&self.conversation.borrow(), &self.session.talk())
+    }
+
     // The first page.
 
     fn rebuild(self: &Rc<Self>) {
@@ -383,8 +352,9 @@ impl Details {
         let page = adw::PreferencesPage::new();
         // The conversation itself: avatar, name, description.
         let about = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(6).halign(gtk::Align::Center).build();
+        let offers = self.offers();
         let avatar = adw::Avatar::new(96, Some(&conversation.display_name), true);
-        if shape.moderator && shape.is_group() && self.session.talk().has("avatar") {
+        if offers.picture {
             about.append(&self.editable_avatar(&avatar));
         } else {
             avatar.set_margin_bottom(6);
@@ -409,7 +379,7 @@ impl Details {
             }
         ));
         about.append(&more);
-        if shape.moderator && shape.is_group() {
+        if offers.edit {
             // Translators: opens a dialog to change a conversation's name, description and picture.
             let edit = gtk::Button::builder().label(tr("Edit…")).halign(gtk::Align::Center).margin_top(6).css_classes(["pill", "small"]).build();
             edit.connect_clicked(glib::clone!(
@@ -425,7 +395,7 @@ impl Details {
 
         // What people open the panel for first, Participants and Shared Items, then Notifications.
         let sections = adw::PreferencesGroup::new();
-        if shape.has_people() {
+        if offers.people {
             let participants = navigation_row(tr("Participants"), "system-users-symbolic");
             participants.connect_activated(glib::clone!(
                 #[weak(rename_to = this)]
@@ -455,7 +425,7 @@ impl Details {
         sections.add(&settings);
         page.add(&sections);
 
-        if shape.has_people() {
+        if offers.people {
             let notifications = adw::PreferencesGroup::builder().title(tr("Notifications")).build();
             let labels: Vec<&str> = LEVELS.iter().map(|(label, _)| tr(label)).collect();
             // Translators: a conversation's notifications: which messages notify (All Messages, Mentions Only, Off).
@@ -472,11 +442,11 @@ impl Details {
                     this.act(async move { client.set_notification_level(&token, level).await }, |_| {});
                 }
             ));
-            if self.session.talk().has("notification-levels") {
+            if offers.level {
                 notifications.add(&level);
                 self.rows.borrow_mut().notifications = Some(level);
             }
-            if self.session.talk().has("notification-calls") {
+            if offers.calls {
                 let calls = adw::SwitchRow::builder().title(tr("Calls")).subtitle(tr("Ring when a call starts")).build();
                 calls.connect_active_notify(glib::clone!(
                     #[weak(rename_to = this)]
@@ -493,14 +463,14 @@ impl Details {
                 self.rows.borrow_mut().calls = Some(calls);
             }
             let mut flags = false;
-            if self.session.talk().has("important-conversations") {
+            if offers.important {
                 // Translators: a conversation marked important notifies even when one's status is Do not disturb.
                 let important = self.flag_row(tr("Important"), tr("Notify even on Do Not Disturb"), |client, token, on| Box::pin(async move { client.set_important(&token, on).await.map(|_| ()) }));
                 notifications.add(&important);
                 self.rows.borrow_mut().important = Some(important);
                 flags = true;
             }
-            if self.session.talk().has("sensitive-conversations") {
+            if offers.sensitive {
                 // Translators: a conversation marked sensitive does not show its messages' text in notifications and
                 // in the conversation list.
                 let sensitive = self.flag_row(tr("Sensitive"), tr("Hide message previews in notifications and the list"), |client, token, on| Box::pin(async move { client.set_sensitive(&token, on).await.map(|_| ()) }));
@@ -513,7 +483,7 @@ impl Details {
             }
         }
         // Archived: out of the list, with its notifications as set above (`Window::set_archived`).
-        if self.session.talk().has("archived-conversations-v2") {
+        if offers.archive {
             let archiving = adw::PreferencesGroup::new();
             // Translators: an archived conversation leaves the conversation list for its Archived view.
             let archived = adw::SwitchRow::builder().title(tr("Archived")).subtitle(tr("Out of the list, in Archived and in search; notifications as set")).build();
@@ -587,8 +557,7 @@ impl Details {
             }
         }
         if let Some(row) = &rows.notifications {
-            let effective = conversation.notifications().effective(conversation.kind);
-            row.set_selected(LEVELS.iter().position(|(_, level)| *level == effective).unwrap_or(1) as u32);
+            row.set_selected(vox_core::details::level_index(&conversation) as u32);
         }
         if let Some(row) = &rows.calls {
             row.set_active(conversation.notification_calls == 1);
@@ -597,7 +566,7 @@ impl Details {
             row.set_active(conversation.read_only == 1);
         }
         if let Some(row) = &rows.expiration {
-            row.set_selected(EXPIRATIONS.iter().position(|(_, seconds)| *seconds as i64 == conversation.message_expiration).unwrap_or(0) as u32);
+            row.set_selected(vox_core::details::expiration_index(conversation.message_expiration) as u32);
         }
         if let Some(row) = &rows.lobby {
             row.set_active(conversation.lobby_on());
@@ -641,7 +610,7 @@ impl Details {
             button.set_label(if conversation.has_password { tr("Change…") } else { tr("Set…") });
         }
         if let Some(button) = &rows.password_remove {
-            button.set_visible(conversation.has_password && !self.passwords_forced());
+            button.set_visible(conversation.has_password && !self.offers().passwords_forced);
         }
         if let Some(row) = &rows.link {
             row.set_visible(public || conversation.participant_type.is_moderator());
@@ -987,19 +956,11 @@ impl Details {
                 let new_name = name.text().trim().to_string();
                 let buffer = description.buffer();
                 let new_description = buffer.text(&buffer.start_iter(), &buffer.end_iter(), false).trim().to_string();
-                let (client, token) = (this.client(), this.token.clone());
+                let client = this.client();
                 let old = this.conversation.borrow().clone();
                 save.set_sensitive(false);
                 tasks::run(
-                    async move {
-                        if !new_name.is_empty() && new_name != old.name {
-                            client.rename_conversation(&token, &new_name).await?;
-                        }
-                        if new_description != old.description {
-                            client.set_description(&token, &new_description).await?;
-                        }
-                        Ok::<(), vox_core::talk_api::Error>(())
-                    },
+                    async move { vox_core::details::edit(&client, &old, &new_name, &new_description).await },
                     glib::clone!(
                         #[weak]
                         this,
@@ -1036,8 +997,7 @@ impl Details {
 
     fn load_participants(self: &Rc<Self>, toolbar: &adw::ToolbarView) {
         let (client, token) = (self.client(), self.token.clone());
-        let moderator = self.conversation.borrow().participant_type.is_moderator();
-        let bans = moderator && self.session.talk().has("ban-v1");
+        let bans = self.offers().bans;
         let asked = self.participants_asked.get() + 1;
         self.participants_asked.set(asked);
         tasks::run(
@@ -1077,9 +1037,8 @@ impl Details {
 
     fn participants_content(self: &Rc<Self>, toolbar: &adw::ToolbarView, participants: &[Participant], bans: Option<&[Ban]>) -> adw::PreferencesPage {
         let conversation = self.conversation.borrow().clone();
-        let shape = Shape::of(&conversation);
         let page = adw::PreferencesPage::new();
-        if shape.moderator && (shape.is_group() || conversation.kind == ConversationType::OneToOne) {
+        if self.offers().add_people {
             let add_group = adw::PreferencesGroup::new();
             let add = adw::ButtonRow::builder().title(tr("Add People")).start_icon_name("list-add-symbolic").build();
             let participants = participants.to_vec();
@@ -1191,7 +1150,7 @@ impl Details {
     }
 
     fn participant_row(self: &Rc<Self>, toolbar: &adw::ToolbarView, participant: &Participant, actions: vox_core::participants::Actions) -> adw::ActionRow {
-        let row = adw::ActionRow::builder().title(glib::markup_escape_text(participant.name())).subtitle(glib::markup_escape_text(&participant_details(participant))).build();
+        let row = adw::ActionRow::builder().title(glib::markup_escape_text(participant.name())).subtitle(glib::markup_escape_text(&vox_core::details::participant_line(participant))).build();
         let avatar = adw::Avatar::new(32, Some(participant.name()), true);
         if participant.actor_type == "users" {
             self.load_user_avatar(&avatar, &participant.actor_id);
@@ -1630,14 +1589,12 @@ impl Details {
     // Settings.
 
     fn settings_page(self: &Rc<Self>) -> adw::NavigationPage {
-        let conversation = self.conversation.borrow().clone();
-        let shape = Shape::of(&conversation);
-        let talk = self.session.talk();
+        let offers = self.offers();
         let page = adw::PreferencesPage::new();
 
         let general = adw::PreferencesGroup::builder().title(tr("Conversation")).build();
         let mut has_general = false;
-        if shape.moderator && shape.is_group() {
+        if offers.read_only {
             let read_only = adw::SwitchRow::builder().title(tr("Read-Only")).subtitle(tr("Nobody can write until it is turned off")).build();
             read_only.connect_active_notify(glib::clone!(
                 #[weak(rename_to = this)]
@@ -1654,7 +1611,7 @@ impl Details {
             has_general = true;
             self.rows.borrow_mut().read_only = Some(read_only);
         }
-        if shape.moderator && shape.has_people() && talk.has("message-expiration") {
+        if offers.expiration {
             let labels: Vec<&str> = EXPIRATIONS.iter().map(|(label, _)| tr(label)).collect();
             let expiration = adw::ComboRow::builder().title(tr("Message Expiration")).subtitle(tr("Messages disappear after this long")).model(&gtk::StringList::new(&labels)).build();
             expiration.connect_selected_notify(glib::clone!(
@@ -1673,7 +1630,7 @@ impl Details {
             has_general = true;
             self.rows.borrow_mut().expiration = Some(expiration);
         }
-        if shape.moderator && shape.is_group() && talk.has("webinary-lobby") {
+        if offers.lobby {
             // Translators: a conversation's lobby: while it is on, others wait until a moderator lets them in.
             let lobby = adw::SwitchRow::builder().title(tr("Lobby")).subtitle(tr("Only moderators can chat and call until it is turned off")).build();
             lobby.connect_active_notify(glib::clone!(
@@ -1693,7 +1650,7 @@ impl Details {
             general.add(&time);
             self.rows.borrow_mut().lobby = Some(lobby);
         }
-        if shape.moderator && shape.is_group() && talk.has("mention-permissions") {
+        if offers.mentions {
             // Translators: @all is what one types to mention everyone; keep it as it is.
             let mentions = adw::SwitchRow::builder().title(tr("Only Moderators Mention Everyone")).subtitle(tr("Others cannot write @all")).build();
             mentions.connect_active_notify(glib::clone!(
@@ -1711,8 +1668,7 @@ impl Details {
             has_general = true;
             self.rows.borrow_mut().mentions = Some(mentions);
         }
-        let breakout_room = conversation.object_type == "room";
-        if shape.moderator && shape.is_group() && !breakout_room && talk.has("listable-rooms") {
+        if offers.listable {
             let labels: Vec<&str> = LISTABLE.iter().map(|(label, _)| tr(label)).collect();
             // Translators: Talk's open conversations, which people can find and join without an invitation (not the
             // verb).
@@ -1733,16 +1689,15 @@ impl Details {
             has_general = true;
             self.rows.borrow_mut().listable = Some(listable);
         }
-        if shape.moderator && shape.is_group() {
+        if offers.permissions {
             let defaults = navigation_row(tr("Permissions"), "channel-secure-symbolic");
             defaults.set_subtitle(tr("What participants may do"));
             defaults.connect_activated(glib::clone!(
                 #[weak(rename_to = this)]
                 self,
                 move |_| {
-                    let current = this.conversation.borrow().default_permissions;
                     // The server's default lets everyone do everything.
-                    let current = if current == permissions::DEFAULT { PERMISSIONS.iter().fold(permissions::REACT, |bits, (bit, _)| bits | bit) } else { current };
+                    let current = vox_core::details::shown_defaults(this.conversation.borrow().default_permissions);
                     let set = {
                         let this = Rc::downgrade(&this);
                         move |bits: Option<u32>| {
@@ -1765,14 +1720,12 @@ impl Details {
 
         // Guests: moderators open a group conversation to them, with a link and a password; Talk keeps breakout rooms
         // closed. Others get the link while it is open.
-        let public = conversation.kind == ConversationType::Public;
-        let guest_settings = shape.moderator && shape.is_group() && !breakout_room;
-        if guest_settings || public {
-            page.add(&self.guests_group(guest_settings));
+        if offers.guests || offers.link {
+            page.add(&self.guests_group(offers.guests));
         }
 
-        let can_clear = shape.moderator && shape.kind != ConversationType::Changelog && talk.has("clear-history");
-        if shape.can_leave || shape.can_delete || can_clear {
+        let can_clear = offers.clear_history;
+        if offers.leave || offers.delete || can_clear {
             let danger = adw::PreferencesGroup::new();
             if can_clear {
                 let clear = util::button_row(adw::ButtonRow::builder().title(tr("Clear History")).build(), "destructive-action");
@@ -1783,7 +1736,7 @@ impl Details {
                 ));
                 danger.add(&clear);
             }
-            if shape.can_leave {
+            if offers.leave {
                 let leave = util::button_row(adw::ButtonRow::builder().title(tr("Leave Conversation")).build(), "destructive-action");
                 leave.connect_activated(glib::clone!(
                     #[weak(rename_to = this)]
@@ -1796,7 +1749,7 @@ impl Details {
                 ));
                 danger.add(&leave);
             }
-            if shape.can_delete {
+            if offers.delete {
                 let delete = util::button_row(adw::ButtonRow::builder().title(tr("Delete Conversation")).build(), "destructive-action");
                 delete.connect_activated(glib::clone!(
                     #[weak(rename_to = this)]
@@ -1807,7 +1760,7 @@ impl Details {
             }
             page.add(&danger);
         }
-        if !has_general && !(guest_settings || public || shape.can_leave || shape.can_delete || can_clear) {
+        if !has_general && !(offers.guests || offers.link || offers.leave || offers.delete || can_clear) {
             let empty = adw::StatusPage::builder().icon_name("preferences-system-symbolic").title(tr("No Settings")).description(tr("Moderators change this conversation's settings.")).build();
             let toolbar = adw::ToolbarView::new();
             toolbar.add_top_bar(&adw::HeaderBar::new());
@@ -1876,12 +1829,6 @@ impl Details {
         row
     }
 
-    /// Whether the server wants every public conversation to have a password (`config => conversations =>
-    /// force-passwords`).
-    fn passwords_forced(&self) -> bool {
-        self.session.talk().config.pointer("/conversations/force-passwords").and_then(|value| value.as_bool()).unwrap_or(false)
-    }
-
     /// Guests: for moderators, Allow Guests and the password; for everyone it is shown to, the link.
     fn guests_group(self: &Rc<Self>, moderator: bool) -> adw::PreferencesGroup {
         // Translators: people without an account, who join a conversation by its link.
@@ -1896,7 +1843,7 @@ impl Details {
                         return;
                     }
                     // Where the server wants a password, it comes first: the switch waits for it.
-                    if row.is_active() && this.passwords_forced() {
+                    if row.is_active() && this.offers().passwords_forced {
                         this.fill();
                         this.ask_password(true);
                         return;
@@ -2050,13 +1997,8 @@ impl Details {
 fn add_people_page(session: &Session, token: &str, participants: &[Participant], added: impl Fn() + 'static) -> adw::NavigationPage {
     let client = session.client.clone();
     let picker = PeoplePicker::new(client.clone(), &session.talk(), Options { item: token.to_string(), mode: Mode::AddAtOnce, suggest_when_empty: false, fill: false });
-    picker.hide_person(ParticipantSource::Users, &session.account.user_id);
-    for participant in participants {
-        if let Some(source) = ParticipantSource::from_actor_type(&participant.actor_type) {
-            // An email guest's id is a hash; the address is what the picker offers.
-            let id = participant.invited_actor_id.as_deref().filter(|_| source == ParticipantSource::Emails).unwrap_or(&participant.actor_id);
-            picker.hide_person(source, id);
-        }
+    for (source, id) in vox_core::details::already_in(&session.account.user_id, participants) {
+        picker.hide_person(source, id);
     }
     let page = adw::PreferencesPage::new();
     let group = adw::PreferencesGroup::new();
@@ -2205,41 +2147,6 @@ fn navigation_page_with(title: &str, tag: &str, content: &impl IsA<gtk::Widget>,
 
 fn loading() -> gtk::Widget {
     adw::Spinner::builder().width_request(32).height_request(32).halign(gtk::Align::Center).valign(gtk::Align::Center).build().upcast()
-}
-
-/// "5 people · 2 online".
-/// A participant's line under the name: role, status or status message, and whether they are in the call.
-fn participant_details(participant: &Participant) -> String {
-    let mut details = Vec::new();
-    match participant.participant_type {
-        // Translators: a participant's role, under their name: the one who made the conversation.
-        vox_core::talk_api::conversations::ParticipantType::Owner => details.push(tr("Owner").to_string()),
-        kind if kind.is_moderator() => details.push(tr("Moderator").to_string()),
-        _ if participant.is_guest() => details.push(tr("Guest").to_string()),
-        _ => {}
-    }
-    if participant.is_collective() {
-        details.push(if participant.actor_type == "groups" { tr("Group").to_string() } else { tr("Team").to_string() });
-    }
-    if let Some(message) = participant.status_message.as_ref().filter(|message| !message.is_empty()) {
-        let icon = participant.status_icon.as_deref().unwrap_or_default();
-        details.push(format!("{icon} {message}").trim().to_string());
-    } else if let Some(status) = participant.status.as_deref() {
-        let word = match status {
-            "online" => tr("Online"),
-            "away" => tr("Away"),
-            "busy" => tr("Busy"),
-            "dnd" => tr("Do not disturb"),
-            _ => "",
-        };
-        if !word.is_empty() {
-            details.push(word.to_string());
-        }
-    }
-    if participant.in_call() {
-        details.push(tr("In the call").to_string());
-    }
-    details.join(" · ")
 }
 
 fn scroll_offset(page: &adw::PreferencesPage) -> f64 {

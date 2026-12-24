@@ -64,6 +64,7 @@ pub mod composer;
 pub mod connection;
 pub mod conversation;
 pub mod conversations;
+pub mod details;
 pub mod driver;
 pub mod drafts;
 pub mod failure;

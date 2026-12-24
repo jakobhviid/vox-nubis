@@ -46,27 +46,6 @@ pub struct Options {
     pub fill: bool,
 }
 
-/// The sources the server lets a conversation have: users always; groups and email addresses with
-/// `invite-groups-and-mails`; teams with `circles-support`; users of other servers where federation invites
-/// ([`TalkCapabilities::invites_federated_users`]); phone numbers where the account dials out
-/// ([`TalkCapabilities::adds_phone_numbers`]), which the picker offers as typed.
-pub fn sources(talk: &TalkCapabilities) -> Vec<ParticipantSource> {
-    let mut sources = vec![ParticipantSource::Users];
-    if talk.has("invite-groups-and-mails") {
-        sources.extend([ParticipantSource::Groups, ParticipantSource::Emails]);
-    }
-    if talk.has("circles-support") {
-        sources.push(ParticipantSource::Teams);
-    }
-    if talk.invites_federated_users() {
-        sources.push(ParticipantSource::FederatedUsers);
-    }
-    if talk.adds_phone_numbers() {
-        sources.push(ParticipantSource::Phones);
-    }
-    sources
-}
-
 /// The longest placeholder the search shows whole in New Conversation's dialog.
 const PLACEHOLDER_FITS: usize = 47;
 
@@ -123,7 +102,7 @@ pub struct PeoplePicker {
 
 impl PeoplePicker {
     pub fn new(client: Client, talk: &TalkCapabilities, options: Options) -> Rc<Self> {
-        let sources = sources(talk);
+        let sources = vox_core::people::sources(talk);
         let placeholder = placeholder(&sources);
         let mut state = Picker::new();
         if sources.contains(&ParticipantSource::Phones) {
