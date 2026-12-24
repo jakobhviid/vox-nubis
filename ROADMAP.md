@@ -1266,8 +1266,10 @@ server before the next:
      can check the choice (one request more; recommended: keep); (8) the breakout sheet's summary lines ("2 rooms ·
      Manual", "Nobody yet", what was done) are Swift's English (recommended: into the core with the Mac's
      translations).
-9. **The Mac's app icons** drawn on Apple's grid (Day and Night, an Icon Composer document with its light and dark
-   looks, a Dev variant), not drawn yet, then **Settings, built** (`feat/mac-settings`; docs/mac-design.md,
+9. **The Mac's app icons, drawn** (`feat/mac-icons`, 2026-12-24; DESIGN.md, "The icon"): `mac/make-icons.py`
+   writes `AppIcon.icon` and `AppIconDev.icon` from the Linux cloud, rendered with Icon Composer's `ictool` in all six
+   looks (light, dark, tinted and clear); the light fill (grey, or the sky alternative) is the maintainer's to
+   confirm. Not yet seen in a built app's Dock or Finder. Then **Settings, built** (`feat/mac-settings`; docs/mac-design.md,
    "Settings"): a `Settings` scene (⌘,) with six tabs in its toolbar (General, Accounts, Notifications, Audio and
    Video, Appearance, Privacy), each a grouped form, the window's height following the tab (animated in the tab's
    transaction, so the window grows and shrinks with it) and the last tab remembered. The settings file and its

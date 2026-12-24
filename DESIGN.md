@@ -47,7 +47,14 @@ unless chosen) and one for its dark style (the tile by night), as Verso's does, 
 the style does; on KDE Plasma, for the application launcher, the task manager and the windows, at once. The Flatpak shows the tile, by night in the dark style.
 
 The window finds them in the icon theme, else in `share/vox-nubis/icons` beside the program, or, run from a checkout,
-in `linux/packaging/icons`. Still to draw: the Mac's in Apple's grid, with a Dev variant (ROADMAP.md, M3).
+in `linux/packaging/icons`.
+
+On the Mac (`mac/make-icons.py`), the same cloud stands without the Linux tile on Apple's rounded square, as an Icon
+Composer document (`mac/VoxNubis/AppIcon.icon`): the square's fill light grey (white to a warm grey) in the light
+appearance and charcoal in the dark, the cloud blue in both; the waveform, the cloud's body and its rim are layers,
+the waveform and the body in glass, so macOS 26 and later light them and make the tinted and clear looks from them.
+Vox Nubis Dev's (`AppIconDev.icon`) adds an orange DEV tag at the lower right. A pale sky fill
+(`--background sky`) was drawn as the alternative.
 
 ## Symbolic icons
 
