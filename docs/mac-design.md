@@ -727,7 +727,9 @@ Why these keys:
   the Mac's "do it" and Shift-Command keeping it from a composer's Return.
 - **Slack's and Discord's ⌘K** to go somewhere (Go To), as Linux's Ctrl+K; ⇧⌘K for message mode, as Linux's
   Ctrl+Shift+K. Every menu item of a Go To command takes its title and key from the core's table, and `mac/check.py`
-  fails where one differs or is missing.
+  fails where one differs or is missing. Search Messages chosen in Go To turns the card into message mode in place,
+  its field empty for typing (not the timeline's selection, as ⇧⌘K takes); every other command closes the card first
+  and runs as its menu item does.
 - **⌃1 to ⌃4 for the window's areas,** as Linux's Alt+1 to Alt+4: ⌘1 to ⌘9 are the favourites, as Messages' pinned.
   macOS's "Switch to Desktop" keys are ⌃1 and up but off by default (on the test VM, with five desktops, ⌃1 to ⌃3
   reached the app). ⌘K is "Add Link" in

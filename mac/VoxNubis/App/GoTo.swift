@@ -158,6 +158,9 @@ final class GoToModel {
     @ObservationIgnored private var hasMore = false
     @ObservationIgnored private var asking = false
 
+    /// The command that is Go To's own message mode.
+    static let searchMessages = "search-messages"
+
     /// The pause in typing before the server is asked.
     private static let serverPause = Duration.milliseconds(250)
     /// In message mode, the server's next page is asked for when the selection is this near the last row.
@@ -365,8 +368,15 @@ final class GoToModel {
             if let user = row.user { openPerson(user, name: row.title) }
         case .command:
             palette.picked(id: row.id, text: text)
-            close()
             let name = String(row.id.dropFirst("cmd:".count))
+            // Search Messages is Go To's own: the card goes to message mode in place, its field empty for typing.
+            // Closed first and shown again by the command, the card would go as it came back (Linux's bug).
+            if name == Self.searchMessages {
+                toMessages("")
+                focusSerial += 1
+                return
+            }
+            close()
             // After the card has gone and the focus is back, so an area or a sheet keeps it.
             DispatchQueue.main.async { commands.run(name) }
         case .setting:
@@ -387,6 +397,12 @@ final class GoToModel {
             if let user = row.user { openPerson(user, name: row.title) }
         case .command:
             let name = String(row.id.dropFirst("cmd:".count))
+            // Search Messages opens the card in message mode with an empty field, not with the timeline's selection
+            // as ⇧⌘K does.
+            if name == Self.searchMessages {
+                open(mode: .messages, text: "")
+                return
+            }
             DispatchQueue.main.async { commands.run(name) }
         case .setting:
             commands.openSettings()
