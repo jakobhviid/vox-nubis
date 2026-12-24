@@ -14,6 +14,7 @@
 //! - [`typing`]: who is typing, and when this client says it types.
 //! - [`labels`]: what a screen reader says for the timeline's rows, and system messages' words.
 //! - [`arrivals`]: new messages said by a screen reader as they arrive in the open conversation, a burst as one.
+//! - [`reading_place`]: where a conversation was left, kept for the session, and where it opens again.
 //! - [`composer`]: the composer's rules: a reply or an edit and its bar, Return and Escape, the draft, the mention
 //!   list's word, a message's text to edit, Up in an empty field, and what spell checking leaves alone.
 //! - [`drafts`]: what is typed and not sent, kept through a crash ([`drafts::DraftStore`]).
@@ -84,6 +85,7 @@ pub mod polls;
 pub mod presence;
 pub mod product;
 pub mod reactions;
+pub mod reading_place;
 pub mod ringing;
 pub mod rows;
 pub mod send_later;
