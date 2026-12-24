@@ -4,24 +4,28 @@ import SwiftUI
 /// Add Reaction…'s popover (docs/mac-design.md, "Reactions"): the six quick reactions (the person's most used, then
 /// Talk's usual ones, from the core), a search field into the full emoji set, and the set under it. The search field
 /// has the focus, so a typed word finds an emoji and Return picks the first found. A click or Return reacts and closes
-/// it; Escape closes it.
+/// it; Escape closes it. Set Status Message… chooses its emoji with it too, without the quick row, and with No Emoji
+/// where one is chosen (`remove`).
 struct ReactionPicker: View {
     let quick: [String]
     let pick: (String) -> Void
+    var remove: (() -> Void)?
     @State private var query = ""
     @FocusState private var searching: Bool
 
     var body: some View {
         let found = EmojiSet.matching(query)
         VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 2) {
-                ForEach(quick, id: \.self) { emoji in
-                    Button { pick(emoji) } label: {
-                        Text(emoji).font(.system(size: 26)).frame(width: 40, height: 38)
+            if !quick.isEmpty {
+                HStack(spacing: 2) {
+                    ForEach(quick, id: \.self) { emoji in
+                        Button { pick(emoji) } label: {
+                            Text(emoji).font(.system(size: 26)).frame(width: 40, height: 38)
+                        }
+                        .buttonStyle(.borderless)
+                        .help(EmojiSet.name(emoji))
+                        .accessibilityLabel(EmojiSet.name(emoji))
                     }
-                    .buttonStyle(.borderless)
-                    .help(EmojiSet.name(emoji))
-                    .accessibilityLabel(EmojiSet.name(emoji))
                 }
             }
             TextField("Search Emoji", text: $query)
@@ -46,6 +50,12 @@ struct ReactionPicker: View {
                 if found.isEmpty {
                     Text("No Emoji Found").foregroundStyle(.secondary)
                 }
+            }
+            if let remove {
+                Divider()
+                Button("No Emoji", action: remove)
+                    .buttonStyle(.borderless)
+                    .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
         .padding(12)

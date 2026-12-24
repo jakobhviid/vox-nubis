@@ -92,10 +92,7 @@ struct AccountsSettings: View {
             Text("The app password \(model.product.name) signed in with is revoked on the server, and the messages, drafts and unsent messages kept on this Mac are removed. You can sign in again at any time.")
         }
         .sheet(isPresented: $editingMessage) {
-            StatusMessageSheet(message: account.statusMessage ?? "") { message in
-                editingMessage = false
-                if let message { account.setStatusMessage(message) }
-            }
+            StatusMessageSheet(account: account) { editingMessage = false }
         }
     }
 
@@ -139,7 +136,7 @@ struct AccountsSettings: View {
                     Button("Edit…") { editingMessage = true }.disabled(!account.canSetStatus)
                 } label: {
                     Text("Status Message")
-                    Text(account.statusMessage.flatMap { $0.isEmpty ? nil : $0 } ?? "None")
+                    Text(account.statusMessage.flatMap { $0.isEmpty ? nil : [account.statusIcon, $0].compactMap { $0 }.joined(separator: " ") } ?? "None")
                 }
             }
             if !settings.certificates.isEmpty {

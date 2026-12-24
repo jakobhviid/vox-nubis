@@ -25,6 +25,8 @@ final class AccountModel {
     private(set) var banner: Banner?
     private(set) var status: Status?
     private(set) var statusMessage: String?
+    /// The status message's emoji, where it has one.
+    private(set) var statusIcon: String?
     /// Whether the server has statuses (its user_status app is on); assumed until it says otherwise.
     private(set) var statusesOffered = true
 
@@ -197,6 +199,7 @@ final class AccountModel {
         banner = nil
         status = nil
         statusMessage = nil
+        statusIcon = nil
         list.clear()
         Notifier.shared.clear()
         Background.shared.refresh()
@@ -219,15 +222,31 @@ final class AccountModel {
         }
     }
 
-    /// Sets the status message, or clears it when empty.
-    func setStatusMessage(_ message: String) {
+    /// Set Status Message…'s Set: the message with its emoji, or the suggestion picked, until the Clear After choice;
+    /// nothing typed clears it (the core decides, `changeStatusMessage`). The server's then follows as `ownStatus`.
+    func changeStatusMessage(message: String, icon: String?, picked: StatusSuggestion?, clearChoice: Int) {
         Task {
             do {
-                try await account.setStatusMessage(message: message)
+                try await account.changeStatusMessage(message: message, icon: icon, picked: picked, clearChoice: UInt32(clearChoice),
+                                                      clock: SystemClock.shared)
                 Log.app.info("account: status message set")
             } catch {
-                list.failure = error.saying(message.isEmpty ? .clearStatus : .setStatus)
+                let cleared = message.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                list.failure = error.saying(cleared ? .clearStatus : .setStatus)
                 Log.app.error("account: setting the status message failed: \(error.localizedDescription, privacy: .public)")
+            }
+        }
+    }
+
+    /// Clear Message: the message and its emoji gone, the status kept.
+    func clearStatusMessage() {
+        Task {
+            do {
+                try await account.clearStatusMessage()
+                Log.app.info("account: status message cleared")
+            } catch {
+                list.failure = error.saying(.clearStatus)
+                Log.app.error("account: clearing the status message failed: \(error.localizedDescription, privacy: .public)")
             }
         }
     }
@@ -284,9 +303,10 @@ final class AccountModel {
             notice = "The server no longer accepts this sign-in: sign in again."
             Notifier.shared.clear()
             Log.app.info("account: signed out by the server")
-        case .ownStatus(let status, let message, let offered):
+        case .ownStatus(let status, let message, let icon, let offered):
             self.status = status
             statusMessage = message
+            statusIcon = icon
             statusesOffered = offered
             Log.app.info("account: status \(status.map { "\($0)" } ?? "none", privacy: .public)")
         case .notify(let notifications):

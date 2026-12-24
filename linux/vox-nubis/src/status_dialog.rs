@@ -7,21 +7,12 @@ use adw::prelude::*;
 use gtk::glib;
 use std::cell::RefCell;
 use std::rc::Rc;
-use vox_core::talk_api::user_status::{ClearAt, PredefinedStatus};
+use vox_core::talk_api::user_status::PredefinedStatus;
 use vox_core::i18n::tr;
 
-/// When a message clears, as offered: its label and rule (`None` for never).
-fn clear_choices() -> Vec<(&'static str, Option<ClearAt>)> {
-    vec![
-        // Translators: when one's status message clears by itself: never, after a while, or at the end of the day or
-        // week.
-        (tr("Don't Clear"), None),
-        (tr("30 Minutes"), Some(ClearAt::Period { time: 30 * 60 })),
-        (tr("1 Hour"), Some(ClearAt::Period { time: 60 * 60 })),
-        (tr("4 Hours"), Some(ClearAt::Period { time: 4 * 60 * 60 })),
-        (tr("Today"), Some(ClearAt::EndOf { time: "day".into() })),
-        (tr("This Week"), Some(ClearAt::EndOf { time: "week".into() })),
-    ]
+/// When a message clears, as offered (the core's choices): their titles, translated.
+fn clear_titles() -> Vec<&'static str> {
+    vox_core::user_status::clear_choices().into_iter().map(|(title, _)| tr(title)).collect()
 }
 
 /// The local clock's offset from UTC, in seconds.
@@ -43,7 +34,7 @@ pub fn show(window: &Rc<Window>, current_icon: Option<String>, current_message: 
     ));
     let message = adw::EntryRow::builder().title(tr("What's your status?")).text(current_message.as_deref().unwrap_or("")).build();
     message.add_prefix(&emoji);
-    let clear = adw::ComboRow::builder().title(tr("Clear After")).model(&gtk::StringList::new(&clear_choices().iter().map(|(label, _)| *label).collect::<Vec<_>>())).build();
+    let clear = adw::ComboRow::builder().title(tr("Clear After")).model(&gtk::StringList::new(&clear_titles())).build();
     let own = adw::PreferencesGroup::new();
     own.add(&message);
     own.add(&clear);
@@ -103,16 +94,18 @@ pub fn show(window: &Rc<Window>, current_icon: Option<String>, current_message: 
         #[strong]
         client,
         move |_| {
-            let rule = clear_choices().into_iter().nth(clear.selected() as usize).and_then(|(_, rule)| rule);
+            use vox_core::user_status::MessageChange;
+            let rule = vox_core::user_status::clear_choices().into_iter().nth(clear.selected() as usize).and_then(|(_, rule)| rule);
             let clear_at = vox_core::user_status::clear_at(rule.as_ref(), vox_core::now_seconds(), utc_offset());
-            let (text, icon, predefined) = (message.text().trim().to_string(), emoji.label().map(|label| label.to_string()), picked.borrow().clone());
+            let icon = emoji.label().map(|label| label.to_string());
+            let change = vox_core::user_status::message_change(&message.text(), icon.as_deref(), picked.borrow().as_ref());
             let client = client.clone();
             tasks::run(
                 async move {
-                    match predefined {
-                        Some(status) => client.set_predefined_status_message(&status.id, clear_at).await.map(|_| ()),
-                        None if text.is_empty() => client.clear_status_message().await,
-                        None => client.set_custom_status_message(icon.as_deref(), &text, clear_at).await.map(|_| ()),
+                    match change {
+                        MessageChange::Predefined { id } => client.set_predefined_status_message(&id, clear_at).await.map(|_| ()),
+                        MessageChange::Clear => client.clear_status_message().await,
+                        MessageChange::Custom { icon, message } => client.set_custom_status_message(icon.as_deref(), &message, clear_at).await.map(|_| ()),
                     }
                 },
                 glib::clone!(
@@ -161,9 +154,9 @@ pub fn show(window: &Rc<Window>, current_icon: Option<String>, current_message: 
             for status in statuses {
                 let row = adw::ActionRow::builder().title(glib::markup_escape_text(&status.message)).activatable(true).build();
                 row.add_prefix(&gtk::Label::new(Some(&status.icon)));
-                let at = clear_choices().iter().position(|(_, rule)| *rule == status.clear_at).unwrap_or(0);
-                if let Some((label, _)) = clear_choices().get(at) {
-                    row.set_subtitle(label);
+                let at = vox_core::user_status::clear_choice_of(status.clear_at.as_ref());
+                if let Some(title) = clear_titles().get(at) {
+                    row.set_subtitle(title);
                 }
                 let picked = picked.clone();
                 row.connect_activated(glib::clone!(

@@ -59,6 +59,10 @@ struct StatusChecks {
         expect(ownStatusLine(connected: true, offered: true, status: .doNotDisturb, message: "Focus") == "Do Not Disturb · Focus", "the status and its message")
         expect(ownStatusLine(connected: true, offered: true, status: .offline, message: nil) == "Offline", "offline as the core says")
 
+        // Set Status Message…'s Clear After: the core's choices, Don't Clear first, as Linux's dialog offers them.
+        let clearAfter = statusClearChoices()
+        expect(clearAfter == ["Don't Clear", "15 Minutes", "30 Minutes", "1 Hour", "4 Hours", "Today", "This Week"], "Clear After's choices: \(clearAfter)")
+
         print(failures == 0 ? "statuses: all checks passed" : "statuses: \(failures) failed")
         exit(failures == 0 ? 0 : 1)
     }

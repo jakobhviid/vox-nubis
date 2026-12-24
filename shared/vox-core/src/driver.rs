@@ -116,8 +116,8 @@ pub enum AccountEvent {
     /// A ring stopped by itself, and why.
     RingStopped { token: String, why: RingEnd },
     /// The account's status, as the server has it now. `offered`: whether the server has statuses at all (its
-    /// user_status app is on); without them `status` and `message` are none.
-    OwnStatus { status: Option<StatusType>, message: Option<String>, offered: bool },
+    /// user_status app is on); without them `status`, `message` and `icon` (the message's emoji) are none.
+    OwnStatus { status: Option<StatusType>, message: Option<String>, icon: Option<String>, offered: bool },
     /// A leave told again at a refresh was answered; `notice`: what to tell the person, once.
     LeaveAnswered { generation: Generation, notice: Option<&'static str> },
 }
@@ -1094,6 +1094,7 @@ impl AccountDriver {
                 }
             };
             let message = status.as_ref().and_then(|status| status.message.clone());
+            let icon = status.as_ref().and_then(|status| status.icon.clone()).filter(|icon| !icon.is_empty());
             let status = status.map(|status| status.status);
             {
                 let mut state = driver.state();
@@ -1102,7 +1103,7 @@ impl AccountDriver {
                 }
                 state.own_status = status;
             }
-            driver.tell(vec![AccountEvent::OwnStatus { status, message, offered }]);
+            driver.tell(vec![AccountEvent::OwnStatus { status, message, icon, offered }]);
         });
     }
 

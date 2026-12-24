@@ -572,25 +572,108 @@ impl Account {
         cancellable(None, async move { Ok(driver.set_status(status.into()).await?) }).await
     }
 
-    /// Sets the status message, or clears it when `message` is empty; [`AccountEvent::OwnStatus`] follows.
-    pub async fn set_status_message(&self, message: String) -> Result<(), BridgeError> {
+    /// Set Status Message…'s sheet: the message and emoji as the server has them now (set elsewhere too), the
+    /// server's suggestions, and the Clear After choices, as Linux's dialog asks for them. Suggestions the server does
+    /// not give leave the list empty.
+    pub async fn status_message_form(&self) -> Result<StatusMessageForm, BridgeError> {
         let Some(session) = self.driver.session() else { return Err(BridgeError::Unreachable { reason: "not connected".into() }) };
         if !self.driver.statuses_offered() {
             return Err(talk_api::Error::NotOffered { what: "statuses" }.into());
         }
+        cancellable(None, async move {
+            let (own, predefined) = tokio::join!(session.client.own_status(), session.client.predefined_statuses());
+            let predefined = predefined.unwrap_or_default();
+            let own = own?.map(|own| vox_core::user_status::fill_predefined(own, &predefined));
+            // A message whose time has passed is not offered again (Nextcloud clears it later, by a job).
+            let shown = own.map(|own| vox_core::user_status::shown(own.status, own.icon.as_deref(), own.message.as_deref(), own.clear_at, vox_core::now_seconds(), true));
+            Ok(StatusMessageForm {
+                icon: shown.as_ref().and_then(|shown| shown.icon.clone()),
+                message: shown.and_then(|shown| shown.message).unwrap_or_default(),
+                suggestions: predefined.iter().map(StatusSuggestion::of).collect(),
+                clear_choices: status_clear_choices(),
+            })
+        })
+        .await
+    }
+
+    /// Set in the sheet: the message typed and the emoji chosen, or the suggestion `picked` while they are still as it
+    /// gave them, until the Clear After choice at `clear_choice` (`vox_core::user_status::message_change` and
+    /// `clear_at`, with the system's offset from UTC now); nothing typed clears it. [`AccountEvent::OwnStatus`]
+    /// follows.
+    pub async fn change_status_message(&self, message: String, icon: Option<String>, picked: Option<StatusSuggestion>, clear_choice: u32, clock: Arc<dyn crate::scheduled::LocalClock>) -> Result<(), BridgeError> {
+        use vox_core::user_status::{self as core_status, MessageChange};
+        let Some(session) = self.driver.session() else { return Err(BridgeError::Unreachable { reason: "not connected".into() }) };
+        if !self.driver.statuses_offered() {
+            return Err(talk_api::Error::NotOffered { what: "statuses" }.into());
+        }
+        let picked = picked.map(|picked| talk_api::user_status::PredefinedStatus { id: picked.id, icon: picked.icon, message: picked.message, clear_at: None });
+        let change = core_status::message_change(&message, icon.as_deref(), picked.as_ref());
+        let rule = core_status::clear_choices().into_iter().nth(clear_choice as usize).and_then(|(_, rule)| rule);
+        let now = vox_core::now_seconds();
+        let clear_at = core_status::clear_at(rule.as_ref(), now, i64::from(clock.offset_at(now)));
         let driver = self.driver.clone();
         cancellable(None, async move {
-            let message = message.trim().to_string();
-            let result = if message.is_empty() {
-                session.client.clear_status_message().await
-            } else {
-                session.client.set_custom_status_message(None, &message, None).await.map(|_| ())
+            let result = match change {
+                MessageChange::Predefined { id } => session.client.set_predefined_status_message(&id, clear_at).await.map(|_| ()),
+                MessageChange::Clear => session.client.clear_status_message().await,
+                MessageChange::Custom { icon, message } => session.client.set_custom_status_message(icon.as_deref(), &message, clear_at).await.map(|_| ()),
             };
             driver.refresh_own_status();
             Ok(result?)
         })
         .await
     }
+
+    /// Clear Message: the message and its emoji gone, the status kept. [`AccountEvent::OwnStatus`] follows.
+    pub async fn clear_status_message(&self) -> Result<(), BridgeError> {
+        let Some(session) = self.driver.session() else { return Err(BridgeError::Unreachable { reason: "not connected".into() }) };
+        if !self.driver.statuses_offered() {
+            return Err(talk_api::Error::NotOffered { what: "statuses" }.into());
+        }
+        let driver = self.driver.clone();
+        cancellable(None, async move {
+            let result = session.client.clear_status_message().await;
+            driver.refresh_own_status();
+            Ok(result?)
+        })
+        .await
+    }
+}
+
+/// What Set Status Message…'s sheet starts from ([`Account::status_message_form`]).
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct StatusMessageForm {
+    /// The message's emoji, where it has one.
+    pub icon: Option<String>,
+    /// The message, empty for none.
+    pub message: String,
+    /// The server's suggestions, in its order.
+    pub suggestions: Vec<StatusSuggestion>,
+    /// Clear After's choices, translated, Don't Clear first ([`status_clear_choices`]).
+    pub clear_choices: Vec<String>,
+}
+
+/// One of the server's suggested messages ("In a meeting"), with its own Clear After choice.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct StatusSuggestion {
+    pub id: String,
+    pub icon: String,
+    pub message: String,
+    /// Which of [`StatusMessageForm::clear_choices`] picking it chooses.
+    pub clear_choice: u32,
+}
+
+impl StatusSuggestion {
+    fn of(status: &talk_api::user_status::PredefinedStatus) -> Self {
+        let clear_choice = vox_core::user_status::clear_choice_of(status.clear_at.as_ref()) as u32;
+        StatusSuggestion { id: status.id.clone(), icon: status.icon.clone(), message: status.message.clone(), clear_choice }
+    }
+}
+
+/// When a status message clears by itself, as offered (`vox_core::user_status::clear_choices`), translated.
+#[uniffi::export]
+pub fn status_clear_choices() -> Vec<String> {
+    vox_core::user_status::clear_choices().into_iter().map(|(title, _)| vox_core::i18n::tr(title).to_string()).collect()
 }
 
 /// The gate on opening a conversation in passing (`vox_core::conversations::Passing`): the arrow keys move the
@@ -634,6 +717,19 @@ fn one_line(text: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_suggestion_carries_its_clear_after_choice() {
+        let list: Vec<talk_api::user_status::PredefinedStatus> = serde_json::from_str(
+            r#"[{"id":"meeting","icon":"📅","message":"In a meeting","clearAt":{"type":"period","time":3600}},
+            {"id":"vacationing","icon":"🌴","message":"Vacationing","clearAt":null}]"#,
+        )
+        .unwrap();
+        let suggestions: Vec<StatusSuggestion> = list.iter().map(StatusSuggestion::of).collect();
+        assert_eq!((suggestions[0].clear_choice, suggestions[1].clear_choice), (3, 0));
+        let choices = status_clear_choices();
+        assert_eq!((choices.len(), choices[0].as_str(), choices[3].as_str()), (7, "Don't Clear", "1 Hour"));
+    }
 
     fn conversation(json: serde_json::Value) -> Conversation {
         let mut base = serde_json::json!({

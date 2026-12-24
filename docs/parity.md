@@ -27,17 +27,17 @@ part of the release's checks (ROADMAP.md, M3, "A feature parity list").
 
 | State | Linux | Mac |
 |---|---|---|
-| Built | 224 | 213 |
-| Partly | 1 | 17 |
+| Built | 224 | 214 |
+| Partly | 1 | 16 |
 | Not built | 19 | 30 |
 | N/A | 34 | 18 |
 | In work | 0 | 0 |
 | Unclear | 0 | 0 |
 | Of the built, unchecked | 2 | 30 |
 
-Of the 278 rows, 141 are the same on both apps (an empty last column, or only a later step named there); of the rest,
-30 are **not yet** (a step brings it), 91 **on purpose**, 14 **gaps** and 2 **unclear**, counted from the rows' first
-words and last column. The 14 gap rows make the 11 items below.
+Of the 278 rows, 142 are the same on both apps (an empty last column, or only a later step named there); of the rest,
+30 are **not yet** (a step brings it), 91 **on purpose**, 13 **gaps** and 2 **unclear**, counted from the rows' first
+words and last column. The 13 gap rows make the 10 items below.
 
 ### The gaps, with a recommendation
 
@@ -62,13 +62,11 @@ Linux only:
 Mac only (open items or designed parts that no step owns):
 7. **The Mac's texts in other languages:** planned in ROADMAP.md, "Translations", with no M3 step, while Linux has
     Danish in full. Recommend: a step of its own before the first stable release with the Mac.
-8. **The status message's emoji, the server's suggestions and when it clears:** the Mac sets text only (Settings,
-    Accounts, Edit…). Recommend: a follow-up of step 9, in the same sheet.
-9. **Drops on a sidebar row** (files, a link, a message to forward), open from step 4. Recommend: a follow-up of
+8. **Drops on a sidebar row** (files, a link, a message to forward), open from step 4. Recommend: a follow-up of
     step 8, on Forward's `forward::send`.
-10. **A voice message player in the bubble:** a voice message is a file card whose click plays it in the player's
+9. **A voice message player in the bubble:** a voice message is a file card whose click plays it in the player's
     sound window (step 16; not checked with a voice message). Recommend: step 8.
-11. **A conversation's emoji and colour picture:** the Mac sets an image or removes it, not Linux's emoji on a colour.
+10. **A conversation's emoji and colour picture:** the Mac sets an image or removes it, not Linux's emoji on a colour.
     Recommend: build on the Mac, talk-api's `set_emoji_avatar` through the bridge (the server draws it), with an
     emoji and colour choice in the picture's menu.
 
@@ -578,13 +576,15 @@ Both take what notifies from the core (`vox_core::notifications`).
 | Sign Out revokes the app password | Built | Built | |
 | Signed out by the server | Built | Built (unchecked) | |
 | Status | Built | Built [3] | |
-| Status message | Built | Partly [2] | gap |
+| Status message | Built | Built [2] | |
 | Presence heartbeat | Built | Built | |
 | The account at the sidebar's foot | Built | Built | |
 | More than one account | Not built | Not built | (M2, to be designed) |
 
 1. The Mac adds Show Certificate… (the system's panel). Its browser half is unchecked: the lab has no HTTPS.
-2. The Mac sets a text, or clears it; Linux also takes an emoji, the server's suggested messages and when it clears.
+2. Both: an emoji, the text, the server's suggested messages and Clear After (Don't Clear, 15 Minutes to This Week),
+   or Clear Message, in one sheet or dialog, on the core's rules (`vox_core::user_status`: the choices, a
+   suggestion's own, `message_change`). Linux sends 💬 where no emoji was chosen; the Mac sends none.
 3. Both show one's own status as a dot on the account's picture at the sidebar's foot, its words beneath the name;
    both from the core (Conversations, note 10). A server whose user_status app is off answers Talk's 404 with the OCS
    status 998; `talk-api` reads it as not offered, and the core says "No statuses on this server", dims the status

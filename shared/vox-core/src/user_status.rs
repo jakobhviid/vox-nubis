@@ -4,8 +4,10 @@
 //! Nextcloud clears an expired message itself, but only by a background job, so an answer can still carry a message
 //! whose `clearAt` has passed; it is dropped here. Setting a predefined message answers it without its text and emoji
 //! (only `messageId`), and sets no `clearAt` unless one is given: [`fill_predefined`] and [`clear_at`] do what the
-//! server leaves to the client.
+//! server leaves to the client. Setting a message follows one set of rules on both apps: [`clear_choices`] offers when
+//! it clears, and [`message_change`] decides what to send.
 
+use crate::i18n::to_translate;
 use talk_api::user_status::{ClearAt, OwnStatus, PredefinedStatus, StatusType};
 
 /// Where a status sorts among others: online, away, busy, do not disturb, then offline, invisible or none.
@@ -104,6 +106,53 @@ pub fn clear_at(rule: Option<&ClearAt>, now: i64, utc_offset: i64) -> Option<i64
     }
 }
 
+/// When a status message clears by itself, as both apps offer it, in order: its title (marked, translated where it
+/// shows) and its rule (`None` for never, the first and the default). Each of Nextcloud's suggestions clears at one
+/// of them (Be right back after 15 minutes).
+pub fn clear_choices() -> Vec<(&'static str, Option<ClearAt>)> {
+    vec![
+        // Translators: when one's status message clears by itself: never, after a while, or at the end of the day or
+        // week.
+        (to_translate("Don't Clear"), None),
+        // Translators: when one's status message clears by itself (Nextcloud's Be right back).
+        (to_translate("15 Minutes"), Some(ClearAt::Period { time: 15 * 60 })),
+        (to_translate("30 Minutes"), Some(ClearAt::Period { time: 30 * 60 })),
+        (to_translate("1 Hour"), Some(ClearAt::Period { time: 60 * 60 })),
+        (to_translate("4 Hours"), Some(ClearAt::Period { time: 4 * 60 * 60 })),
+        (to_translate("Today"), Some(ClearAt::EndOf { time: "day".into() })),
+        (to_translate("This Week"), Some(ClearAt::EndOf { time: "week".into() })),
+    ]
+}
+
+/// Which of [`clear_choices`] a rule is, such as a suggestion's own: Don't Clear (0) for one not offered.
+pub fn clear_choice_of(rule: Option<&ClearAt>) -> usize {
+    clear_choices().iter().position(|(_, offered)| offered.as_ref() == rule).unwrap_or(0)
+}
+
+/// What setting a status message sends.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum MessageChange {
+    /// The server's suggestion, by its id, so it shows in each person's language.
+    Predefined { id: String },
+    /// A message of one's own, with its emoji where one was chosen.
+    Custom { icon: Option<String>, message: String },
+    /// No text: the message is cleared.
+    Clear,
+}
+
+/// What to send for the message typed (`message`) and the emoji chosen (`icon`), where a suggestion was `picked`: the
+/// suggestion while its text and emoji are still as it gave them, else the text as one's own, and nothing typed
+/// clears the message.
+pub fn message_change(message: &str, icon: Option<&str>, picked: Option<&PredefinedStatus>) -> MessageChange {
+    let message = message.trim();
+    let icon = icon.map(str::trim).filter(|icon| !icon.is_empty());
+    match picked {
+        Some(picked) if picked.message == message && icon == Some(picked.icon.as_str()) => MessageChange::Predefined { id: picked.id.clone() },
+        _ if message.is_empty() => MessageChange::Clear,
+        _ => MessageChange::Custom { icon: icon.map(str::to_string), message: message.to_string() },
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -155,6 +204,29 @@ mod tests {
         assert_eq!(clear_at(Some(&ClearAt::EndOf { time: "day".into() }), noon, 7200), Some(86_400 - 7200));
         // The week ends as Monday 1970-01-05 begins.
         assert_eq!(clear_at(Some(&ClearAt::EndOf { time: "week".into() }), noon, 0), Some(4 * 86_400));
+    }
+
+    #[test]
+    fn a_suggestion_is_sent_as_itself_until_it_is_changed() {
+        let meeting = &predefined()[0];
+        assert_eq!(message_change(" In a meeting ", Some("📅"), Some(meeting)), MessageChange::Predefined { id: "meeting".into() });
+        // Its text or its emoji changed: one's own message.
+        assert_eq!(message_change("In a long meeting", Some("📅"), Some(meeting)), MessageChange::Custom { icon: Some("📅".into()), message: "In a long meeting".into() });
+        assert_eq!(message_change("In a meeting", Some("🧪"), Some(meeting)), MessageChange::Custom { icon: Some("🧪".into()), message: "In a meeting".into() });
+        assert_eq!(message_change("Lunch", None, None), MessageChange::Custom { icon: None, message: "Lunch".into() });
+        assert_eq!(message_change("  ", Some("🍕"), None), MessageChange::Clear);
+        assert_eq!(message_change("", Some("📅"), Some(meeting)), MessageChange::Clear);
+    }
+
+    #[test]
+    fn clear_choices_start_with_never_and_find_a_suggestion_s_rule() {
+        let choices = clear_choices();
+        assert_eq!(choices[0].1, None);
+        assert_eq!(clear_choice_of(Some(&ClearAt::Period { time: 900 })), 1);
+        assert_eq!(clear_choice_of(Some(&ClearAt::Period { time: 3600 })), 3);
+        assert_eq!(clear_choice_of(Some(&ClearAt::EndOf { time: "week".into() })), 6);
+        assert_eq!(clear_choice_of(Some(&ClearAt::Period { time: 7 })), 0);
+        assert_eq!(clear_choice_of(None), 0);
     }
 
     #[test]

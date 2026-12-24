@@ -864,7 +864,8 @@ Accounts, Notifications, Audio and Video, Appearance, Privacy.
   Messages ("Your setting in Talk, the same on every device"), Count Every Unread Conversation.
 - **Accounts,** as Mail's: a list of accounts with + and − under it, the chosen one's details beside it: the picture,
   name, server and login; Status and Status Message; Trusted Certificates (a table: host, subject, expiry, fingerprint,
-  with Remove); Open Account Settings in Browser; and its colour (with more than one). − is Sign Out, which asks first
+  with Remove); Open Account Settings in Browser; and its colour (with more than one). Status Message shows the
+  message with its emoji, and its Edit… opens Set Status Message… (below, "Set Status Message…"). − is Sign Out, which asks first
   in an alert, Sign Out destructive (Linux's words: the app password is revoked, the messages, drafts and unsent
   messages kept on this Mac are removed), and no default button ("macOS 27's look"). Opening Settings on this tab
   puts the focus on the list, never on −. + signs in another account once more than one is decided (open question 1); until then it is dimmed
@@ -904,11 +905,23 @@ icons (`ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES`; `mac/make-icons.py --ren
 a user default of the app's, not a setting of the core's file. Linux's tile-less clouds are left out, as macOS 26
 puts any icon that does not fill its rounded square on a grey tile of its own.
 
+**Set Status Message…** (Settings, Accounts, Edit…; the account's menu at the sidebar's foot; the menu bar item; Go
+To) is one sheet, a grouped form under its centred title, as Linux's dialog has it: the emoji as a borderless button
+before the message's field (a smiling face symbol while none is chosen), opening the app's emoji popover (Add
+Reaction's, without its quick row, with No Emoji under the set once one is chosen); Clear After as a pop-up menu
+(Don't Clear, 15 Minutes, 30 Minutes, 1 Hour, 4 Hours, Today, This Week); then Suggestions, the server's messages, each
+a row with its emoji, its words and its own Clear After under them, a checkmark on the one picked. Cancel, Clear
+Message (dimmed without a message) and Set in the sheet's bar. It opens with the message as the server has it now
+(set elsewhere too), and the rules are the core's (`vox_core::user_status`, which Linux's dialog runs on too): the
+choices, a suggestion's own choice, and what Set sends (the suggestion while its words and emoji are as it gave them,
+so others read it in their language; else the message as one's own; nothing typed clears it), the end of the day
+and week on the Mac's clock. Unlike Linux's, an emoji is sent only when one is chosen (Linux's dialog sends 💬 for
+none).
+
 As built (step 9): the settings are kept in the core's settings file (`vox_core::settings`, the Mac's defaults with the
 system's noise suppression), the tabs and rows named by its catalog (`settings_rows`). Where
 the build differs from the above: Trusted Certificates are rows (host,
-subject, expiry, fingerprint) each with Remove, not a table; Status Message's Edit… opens a sheet with the text only
-(no emoji, suggestions or Clear After); the account's colour is not there (one account); Notifications says "Not asked
+subject, expiry, fingerprint) each with Remove, not a table; the account's colour is not there (one account); Notifications says "Not asked
 yet" before the app has asked; the camera's preview says "No camera connected" without one; and Privacy also has
 **Forget What Go To Has Learned** (Forget…, which asks first), shown while signed out too. The window takes each tab's
 measured height, in the tab's animated transaction.

@@ -323,8 +323,8 @@ pub enum AccountEvent {
     ListUpdated { removed: Vec<String> },
     /// The server no longer accepts the app password: everything stopped, and the account needs signing in again.
     SignedOutByServer,
-    /// The account's status, as the server has it now (after each heartbeat).
-    OwnStatus { status: Option<Status>, message: Option<String>, offered: bool },
+    /// The account's status, as the server has it now (after each heartbeat), with its message's emoji (`icon`).
+    OwnStatus { status: Option<Status>, message: Option<String>, icon: Option<String>, offered: bool },
     /// Notifications to post, oldest first (`crate::notifications`).
     Notify { notifications: Vec<crate::notifications::PostedNotification> },
     /// Notifications to take off the screen, by the server's ids: read here or elsewhere, or dismissed elsewhere.
@@ -490,7 +490,7 @@ impl AccountPlatform for Platform {
                 AccountEvent::ListUpdated { removed }
             }
             CoreEvent::SignedOutByServer => AccountEvent::SignedOutByServer,
-            CoreEvent::OwnStatus { status, message, offered } => AccountEvent::OwnStatus { status: status.map(Status::from), message, offered },
+            CoreEvent::OwnStatus { status, message, icon, offered } => AccountEvent::OwnStatus { status: status.map(Status::from), message, icon, offered },
             CoreEvent::Post(posting) => match AccountEvent::notify(posting) {
                 Some(event) => event,
                 None => return,

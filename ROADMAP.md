@@ -1436,7 +1436,14 @@ server before the next:
      cover the list and Remove); the meter moving (the VM's input is silent); the camera preview (the VM has no
      camera); Play Test Sound heard; Send Pictures Smaller on a HEIC photo; the Mac's Later words on screen in the
      composer's menus (`mac/check.py` checks them against the core).
-   - **Not built:** the status message's emoji, suggestions and Clear After; Go To's settings rows and Forget row on
+   - **Built since:** Set Status Message…'s emoji, the server's suggestions and Clear After, in the same sheet
+     (`feat/mac-gaps-2`; docs/mac-design.md, "Settings"), on the core's `vox_core::user_status` rules, which Linux's
+     dialog runs on too, with 15 Minutes added to both for Nextcloud's Be right back. Checked on the test VM: a custom
+     message with an emoji and 1 Hour, a suggestion (Be right back, 15 minutes, set as the server's own), a
+     suggestion with its emoji changed (sent as one's own, Today ending at the VM's local midnight), Clear Message,
+     from Settings and from the sidebar's foot, dark and light, each read from the server and still so after 40 s.
+     Not checked: No Emoji, VoiceOver on the sheet.
+   - **Not built:** Go To's settings rows and Forget row on
      the Mac; the certificates as a table (they are rows with Remove); the Mac's Swift strings are English until the
      Mac's `tr()` is wired (the core's titles are translated).
    - **The microphone and camera prompts:** a denial kept by the VM's privacy database from an earlier build outlives
@@ -1767,7 +1774,6 @@ Gaps `docs/parity.md` found, each proposed for a step, **for the maintainer to d
   - Step 8: a voice message player in the bubble (a file card today, played in step 16's sound window); drops on a
     sidebar row (files, a link, a message forwarded), on Forward's `forward::send`; Linux's emoji and colour picture
     for a conversation (talk-api's `set_emoji_avatar` through the bridge; the server draws it).
-  - Step 9: the status message's emoji, the server's suggestions and when it clears, in Accounts.
   - A step for the Mac's translations before its first stable release: the catalogs, `tr(_:comment:)` and
     `po/i18n.py apple` ("Translations", below "First release").
 - **Both apps:**

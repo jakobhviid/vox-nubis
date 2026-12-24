@@ -107,10 +107,7 @@ struct MainWindow: View {
             NewConversationSheet(list: list, account: account.account, mode: mode)
         }
         .sheet(isPresented: Binding(get: { account.editingStatusMessage }, set: { account.editingStatusMessage = $0 })) {
-            StatusMessageSheet(message: account.statusMessage ?? "") { message in
-                account.editingStatusMessage = false
-                if let message { account.setStatusMessage(message) }
-            }
+            StatusMessageSheet(account: account) { account.editingStatusMessage = false }
         }
         .focusedSceneValue(\.windowCommands, commands)
     }

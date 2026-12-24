@@ -2001,7 +2001,7 @@ impl Window {
                     }
                 }
             }
-            AccountEvent::OwnStatus { status, message, offered } => self.own_status_changed(status, message.as_deref(), offered),
+            AccountEvent::OwnStatus { status, message, offered, .. } => self.own_status_changed(status, message.as_deref(), offered),
             AccountEvent::LeaveAnswered { notice, .. } => self.leave_told(notice),
         }
     }
