@@ -398,6 +398,28 @@ mod tests {
     }
 
     #[test]
+    fn older_ones_brought_up_from_below_a_full_list_do_not_alert() {
+        // A conversation with 60 messages that notify fills the list: the server shows the newest of them, under a
+        // one-to-one's. Reading the one-to-one here dismisses its notification, and the next list shows the next
+        // older message's from below; so does one dismissed on another device while the app was away. Both are old,
+        // so neither alerts.
+        let mut inbox = Inbox::default();
+        let long = |n: i64| notification(100 + n, "chat", &format!("long/{}", 1000 + n), true);
+        let mut first: Vec<Notification> = (36..=59).map(long).collect();
+        first.push(notification(200, "chat", "bob/2000", true));
+        assert!(inbox.apply(page(first), None).alert.is_empty(), "the first list alerts nothing");
+        assert_eq!(inbox.read_up_to("bob", 2000), vec![200]);
+        inbox.dismissed(200);
+        let changes = inbox.apply(page((35..=59).map(long).collect()), None);
+        assert_eq!((changes.added, changes.alert), (vec![135], vec![]), "read here: the 35th comes up from below");
+        let changes = inbox.apply(page((34..=58).map(long).collect()), None);
+        assert_eq!((changes.withdraw, changes.added, changes.alert), (vec![159], vec![134], vec![]), "dismissed elsewhere: the 34th comes up");
+        let mut shown: Vec<Notification> = (35..=58).map(long).collect();
+        shown.push(notification(201, "chat", "bob/2001", true));
+        assert_eq!(inbox.apply(page(shown), None).alert, vec![201], "a new one still alerts");
+    }
+
+    #[test]
     fn duplicates_quiet_ones_and_the_open_conversation_do_not_alert() {
         let mut inbox = Inbox::default();
         inbox.apply(page(vec![]), None);
