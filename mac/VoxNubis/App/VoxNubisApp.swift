@@ -44,18 +44,11 @@ struct VoxNubisApp: App {
         .defaultSize(width: 640, height: 640)
         .windowResizability(.contentMinSize)
 
-        // Settings, Accounts until Settings' tabs come (step 9): the account and Sign Out.
+        // Settings (⌘,), its tabs in its toolbar (docs/mac-design.md, "Settings").
         Settings {
-            if model.account.phase == .signedIn {
-                AccountView(model: model)
-                    .frame(width: 520)
-                    .fixedSize(horizontal: false, vertical: true)
-            } else {
-                ContentUnavailableView("Not Signed In", systemImage: "person.crop.circle",
-                                       description: Text("Sign in to your Nextcloud in the main window."))
-                    .frame(width: 520, height: 240)
-            }
+            SettingsWindow(model: model)
         }
+        .windowResizability(.contentSize)
     }
 }
 
@@ -73,6 +66,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Launch.finished(notification)
         Updates.start(feed: LaunchArguments.current.updateFeed)
         AppModel.shared.updatesOn = Updates.enabled
+        // HEIC photos sent as JPEGs, decoded by ImageIO (Settings, General, Send Pictures Smaller).
+        setPictureReader(reader: PictureReading())
         AppModel.shared.account.start()
         TextSize.followCommandEquals()
         // Files fetched to open elsewhere (Open With of a large video fetches it whole) kept to the core's limits.

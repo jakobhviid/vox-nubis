@@ -412,6 +412,8 @@ pub(crate) struct Inner {
     pub(crate) files: vox_core::files::AccountFiles,
     /// Where the outbox's files are opened, and told once sent.
     keeper: Arc<dyn crate::composer::FileKeeper>,
+    /// The app's settings: Send Pictures Smaller, read as a file is queued.
+    settings: Arc<crate::settings::SettingsKeeper>,
     /// The account's places kept for the session (`crate::reading`): a conversation gone forgets its own.
     pub(crate) reading_places: Arc<Mutex<vox_core::reading_place::ReadingPlaces>>,
     /// Where the conversation opened (`vox_core::reading_place`), for the table's first placing.
@@ -814,8 +816,27 @@ impl ConversationPlatform for Platform {
         inner.tell(event);
     }
 
+    /// A large picture made smaller where the person wants that (Settings, General, Send Pictures Smaller), as on
+    /// Linux; the original the app wrote (a pasted picture) goes once its copy is made.
+    fn prepare_file(&self, source: &str, name: &str, files: &dyn vox_core::session::FileReferences) -> vox_core::conversation::PreparedFile {
+        if self.inner.settings.get().send_smaller_pictures {
+            let folder = crate::settings::outgoing_folder(&self.inner.files.paths().data);
+            if let Some(prepared) = crate::settings::smaller_picture(source, name, files, &folder) {
+                log::info!("a picture made smaller to send: {} bytes", prepared.size.unwrap_or(0));
+                self.inner.keeper.file_sent(source.to_string());
+                return prepared;
+            }
+        }
+        let size = files.open(source).ok().and_then(|path| std::fs::metadata(path).ok()).map(|metadata| metadata.len());
+        files.release(source);
+        vox_core::conversation::PreparedFile { source: source.to_string(), name: name.to_string(), size }
+    }
+
     fn file_sent(&self, source: &str) {
-        self.inner.keeper.file_sent(source.to_string());
+        // A smaller copy the bridge made is the bridge's to remove; the rest are Swift's.
+        if !crate::settings::sent_copy_removed(source, &crate::settings::outgoing_folder(&self.inner.files.paths().data)) {
+            self.inner.keeper.file_sent(source.to_string());
+        }
     }
 }
 
@@ -879,11 +900,13 @@ impl Account {
             composer: Mutex::new(vox_core::composer::Context::default()),
             files: self.files.clone(),
             keeper: files.clone(),
+            settings: self.settings.clone(),
             reading_places: self.reading_places.clone(),
             opening,
         });
         let platform = Arc::new(Platform { inner: inner.clone() });
-        let opening = Opening { local_previews: false, shown };
+        // Look Up Link Previews Here, as the conversation opens (Settings, General).
+        let opening = Opening { local_previews: self.settings.get().local_link_previews, shown };
         let driver = ConversationDriver::open(runtime().handle().clone(), platform, Arc::new(crate::composer::ForeignReferences(files)), self.files.clone(), &session, &token, opening);
         if last_pinned != 0 {
             let (client, pins_inner) = (session.client.clone(), inner.clone());

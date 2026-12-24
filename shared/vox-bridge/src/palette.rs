@@ -420,6 +420,12 @@ impl PaletteShared {
         }
     }
 
+    /// Settings, Privacy, Forget What Go To Has Learned: everything learned goes, written at once.
+    pub(crate) fn forget_all(&self) {
+        locked(&self.store).change(|store| store.forget_all());
+        self.save();
+    }
+
     /// An account signed out: its places go, the rest of what was learned stays.
     pub(crate) fn forget_account(&self, account: &str) {
         locked(&self.members).clear();

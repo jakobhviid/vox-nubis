@@ -1007,6 +1007,25 @@ impl AccountDriver {
         result
     }
 
+    /// Fetches the capabilities again and waits for them (a setting of the account's changed, which they carry):
+    /// Talk's part as the session has it then, or none where not connected or not answered.
+    pub async fn capabilities_now(&self) -> Option<TalkCapabilities> {
+        let (asked, client) = {
+            let mut state = self.state();
+            let client = state.session.as_ref()?.client.clone();
+            state.capabilities_asked += 1;
+            (state.capabilities_asked, client)
+        };
+        let capabilities = client.capabilities().await.ok()?;
+        let mut state = self.state();
+        if state.capabilities_asked == asked {
+            if let Some(session) = state.session.as_mut() {
+                session.capabilities = capabilities;
+            }
+        }
+        state.session.as_ref().and_then(|session| session.capabilities.talk.clone())
+    }
+
     /// Fetches the capabilities again (a setting changed); the session has them once in.
     pub fn refresh_capabilities(&self) {
         let (asked, client) = {

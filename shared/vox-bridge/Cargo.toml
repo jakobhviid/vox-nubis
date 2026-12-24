@@ -41,3 +41,5 @@ oslog = "0.2"
 
 [dev-dependencies]
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "net", "io-util"] }
+# A photo to send smaller (`settings`).
+image = { version = "0.25", default-features = false, features = ["png"] }

@@ -126,7 +126,8 @@ final class ConversationList {
     /// gone, closed where they are open.
     func reload(removed: [String] = []) {
         generation &+= 1
-        let wanted = account.conversations(order: order, manual: manualOrder, filter: filter, archivedBadgeAll: false)
+        // Settings, General, Count Every Unread Conversation.
+        let wanted = account.conversations(order: order, manual: manualOrder, filter: filter, archivedBadgeAll: account.settings().countEveryUnread)
         if pointerBusy {
             // Rows keep their places under the pointer; the order catches up once it rests.
             sections = ConversationSections(

@@ -373,6 +373,8 @@ pub struct Account {
     pub(crate) palette: Arc<crate::palette::PaletteShared>,
     /// Where each conversation was left in this session (`crate::reading`).
     pub(crate) reading_places: Arc<Mutex<vox_core::reading_place::ReadingPlaces>>,
+    /// The app's settings (`crate::settings`), which the timeline reads too.
+    pub(crate) settings: Arc<crate::settings::SettingsKeeper>,
     keeper: Arc<dyn CredentialKeeper>,
     shared: Arc<Shared>,
     /// The sign-in waiting for the browser, between [`Account::begin_sign_in`] and [`Account::finish_sign_in`].
@@ -412,12 +414,14 @@ impl Account {
         let driver = AccountDriver::new(runtime().handle().clone(), platform, store, &product::user_agent(PLATFORM));
         let files = AccountFiles::new(Paths { config: paths.config.into(), data: paths.data.into(), cache: paths.cache.into() });
         let palette = crate::palette::PaletteShared::open(&files.paths().data);
+        let settings = crate::settings::SettingsKeeper::open(&files.paths().config);
         Arc::new(Self {
             driver,
             files,
             listener,
             palette,
             reading_places: Arc::default(),
+            settings,
             keeper,
             shared,
             pending: Mutex::new(None),

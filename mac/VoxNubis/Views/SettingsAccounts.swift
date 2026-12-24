@@ -1,0 +1,190 @@
+import SwiftUI
+import VoxCore
+
+/// Settings, Accounts, as Mail's: the accounts in a list with + and − under it, the chosen one's details beside it:
+/// its picture, name, server and login; Status and Status Message; Trusted Certificates with Remove; Open Account
+/// Settings in Browser. − is Sign Out, which asks first. + signs in another account once more than one is decided
+/// (docs/mac-design.md, open question 1); until then it is dimmed while signed in. The tab opens with the focus on the
+/// list, never on −.
+struct AccountsSettings: View {
+    @Bindable var model: AppModel
+    @State private var chosen: String?
+    @State private var confirmingSignOut = false
+    @State private var editingMessage = false
+    @State private var picture: Pictures.Drawn?
+    @FocusState private var listFocused: Bool
+    @Environment(\.openWindow) private var openWindow
+    @Environment(\.colorScheme) private var colorScheme
+    private let settings = SettingsModel.shared
+
+    var body: some View {
+        let account = model.account
+        let signedIn = account.phase == .signedIn && account.details != nil
+        HStack(alignment: .top, spacing: 0) {
+            VStack(spacing: 0) {
+                List(selection: $chosen) {
+                    if signedIn, let details = account.details {
+                        HStack(spacing: 8) {
+                            PictureCircle(drawn: picture, fallback: .initials(details.displayName), size: 28)
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(details.displayName).lineLimit(1)
+                                Text(host(details.server)).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                            }
+                        }
+                        .tag(details.key)
+                        .accessibilityElement(children: .combine)
+                    }
+                }
+                .listStyle(.bordered)
+                // The bordered list sits in its own box, below the tabs: no edge effect under the toolbar.
+                .scrollEdgeEffectHidden(true, for: .top)
+                .focused($listFocused)
+                Divider()
+                HStack(spacing: 0) {
+                    Button { openWindow(id: "main") } label: { Image(systemName: "plus").frame(width: 24, height: 20) }
+                        .disabled(signedIn)
+                        .help(signedIn ? "One account at a time for now" : "Sign In")
+                        .accessibilityLabel("Add Account")
+                    Divider().frame(height: 16)
+                    Button { confirmingSignOut = true } label: { Image(systemName: "minus").frame(width: 24, height: 20) }
+                        .disabled(!signedIn)
+                        .help(settings.title("sign-out"))
+                        .accessibilityLabel(settings.title("sign-out"))
+                    Spacer()
+                }
+                .buttonStyle(.borderless)
+                .padding(4)
+            }
+            .frame(width: 190)
+            .frame(minHeight: 260, maxHeight: .infinity)
+            .background(Color(nsColor: .controlBackgroundColor))
+            .clipShape(RoundedRectangle(cornerRadius: 8))
+            .overlay(RoundedRectangle(cornerRadius: 8).stroke(.separator))
+            .padding([.leading, .top, .bottom], 20)
+
+            if signedIn, let details = account.details {
+                detailForm(details)
+            } else {
+                ContentUnavailableView {
+                    Label("Not Signed In", systemImage: "person.crop.circle")
+                } description: {
+                    Text("Sign in to your Nextcloud in the main window.")
+                } actions: {
+                    Button("Sign In…") { openWindow(id: "main") }
+                }
+                .frame(maxWidth: .infinity, minHeight: 300)
+            }
+        }
+        .onAppear {
+            chosen = account.details?.key
+            listFocused = true
+        }
+        .task(id: "\(account.connected):\(colorScheme == .dark)") {
+            guard account.connected else { return }
+            picture = await Pictures.shared.own(dark: colorScheme == .dark, points: 64, account: account.account)
+        }
+        // No default button: signing out removes what this Mac keeps, so Return does not answer for the person, and
+        // Cancel is never the default (HIG, "Alerts").
+        .alert("Sign Out?", isPresented: $confirmingSignOut) {
+            Button("Cancel", role: .cancel) {}
+            Button("Sign Out", role: .destructive) { account.signOut() }
+        } message: {
+            Text("The app password \(model.product.name) signed in with is revoked on the server, and the messages, drafts and unsent messages kept on this Mac are removed. You can sign in again at any time.")
+        }
+        .sheet(isPresented: $editingMessage) {
+            StatusMessageSheet(message: account.statusMessage ?? "") { message in
+                editingMessage = false
+                if let message { account.setStatusMessage(message) }
+            }
+        }
+    }
+
+    private func detailForm(_ details: AccountDetails) -> some View {
+        let account = model.account
+        return Form {
+            SettingsProblem(settings: settings)
+            // The connection's banner and a notice, as in the sidebar (docs/mac-design.md, "macOS 27's look").
+            if account.banner != nil || account.notice != nil {
+                Section {
+                    if let banner = account.banner { ConnectionBanner(banner: banner, retry: account.retry) }
+                    if let notice = account.notice { NoticeView(text: notice) { account.notice = nil } }
+                }
+            }
+            Section {
+                HStack(spacing: 12) {
+                    PictureCircle(drawn: picture, fallback: .initials(details.displayName), size: 56)
+                        .accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(details.displayName).font(.title2.bold())
+                        Text(account.connected ? "Connected" : "Connecting…").foregroundStyle(.secondary)
+                    }
+                }
+                .padding(.vertical, 2)
+                LabeledContent("Server", value: host(details.server))
+                LabeledContent("Login", value: details.loginName)
+            }
+            Section {
+                Picker("Status", selection: Binding(get: { account.status ?? .offline }, set: { account.setStatus($0) })) {
+                    Text(MenuCommand.title("status-online")).tag(Status.online)
+                    Text(MenuCommand.title("status-away")).tag(Status.away)
+                    Text(MenuCommand.title("status-busy")).tag(Status.busy)
+                    Text(MenuCommand.title("status-dnd")).tag(Status.doNotDisturb)
+                    Text(MenuCommand.title("status-invisible")).tag(Status.invisible)
+                    if account.status == nil || account.status == .offline || account.status == .other {
+                        Text(account.status?.words ?? "No status yet").tag(account.status ?? .offline)
+                    }
+                }
+                .disabled(!account.connected)
+                LabeledContent {
+                    Button("Edit…") { editingMessage = true }.disabled(!account.connected)
+                } label: {
+                    Text("Status Message")
+                    Text(account.statusMessage.flatMap { $0.isEmpty ? nil : $0 } ?? "None")
+                }
+            }
+            if !settings.certificates.isEmpty {
+                Section {
+                    ForEach(settings.certificates, id: \.host) { certificate in
+                        LabeledContent {
+                            Button("Remove") { settings.removeCertificate(host: certificate.host) }
+                        } label: {
+                            Text(certificate.host)
+                            Text(certificateLines(certificate)).textSelection(.enabled).monospacedDigit()
+                        }
+                    }
+                } header: {
+                    Text(settings.title("trusted-certificates"))
+                } footer: {
+                    Text("Certificates this system does not trust, trusted after checking their fingerprint. Once one is removed, \(model.product.name) asks again the next time it connects.")
+                        .foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
+                }
+            }
+            Section {
+                HStack {
+                    Spacer()
+                    Button("Open Account Settings in Browser") { settings.openAccountSettings() }
+                }
+            }
+        }
+    }
+
+    /// Who the certificate names, until when, and its fingerprint in two lines of sixteen pairs, to compare by eye.
+    private func certificateLines(_ certificate: TrustedCertificateRow) -> String {
+        let pairs = certificate.fingerprint.split(separator: ":")
+        let fingerprint = stride(from: 0, to: pairs.count, by: 16).map { pairs[$0..<min($0 + 16, pairs.count)].joined(separator: ":") }.joined(separator: "\n")
+        var lines = [certificate.subject]
+        if certificate.expires > 0 {
+            lines.append("Until \(Date(timeIntervalSince1970: TimeInterval(certificate.expires)).formatted(date: .long, time: .omitted))")
+        }
+        lines.append(fingerprint)
+        return lines.filter { !$0.isEmpty }.joined(separator: "\n")
+    }
+
+    /// The server as a person names it: its host, and its path where it has one.
+    private func host(_ server: String) -> String {
+        guard let url = URL(string: server), let host = url.host() else { return server }
+        let path = url.path(percentEncoded: false)
+        let port = url.port.map { ":\($0)" } ?? ""
+        return host + port + (path == "/" ? "" : path)
+    }
+}

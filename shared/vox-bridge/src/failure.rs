@@ -31,6 +31,8 @@ pub enum Attempt {
     SetStatus,
     ClearStatus,
     SignIn,
+    /// A setting of the account's in Talk (Settings: Share Read Status, Unarchive on New Messages).
+    ChangeSetting,
 }
 
 impl From<Attempt> for Action {
@@ -58,6 +60,7 @@ impl From<Attempt> for Action {
             Attempt::SetStatus => Action::SetStatus,
             Attempt::ClearStatus => Action::ClearStatus,
             Attempt::SignIn => Action::SignIn,
+            Attempt::ChangeSetting => Action::ChangePreference,
         }
     }
 }

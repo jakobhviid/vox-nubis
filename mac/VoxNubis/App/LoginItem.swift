@@ -2,7 +2,7 @@ import ServiceManagement
 
 /// Open at Login through `SMAppService` (docs/mac-design.md, "Running in the background"): the login item helper in
 /// the bundle (`Contents/Library/LoginItems/VoxNubisLoginItem.app`), which opens the app with a URL that says it was a
-/// login (Launch), or the app itself. Settings offers it after the first sign-in (ROADMAP.md, M3, steps 3 and 10); a Dev build's
+/// login (Launch), or the app itself. It is offered after the first sign-in and in Settings, General (ROADMAP.md, M3, steps 3, 9 and 10); a Dev build's
 /// `-loginItem` registers either for a measurement.
 enum LoginItem {
     static var helper: SMAppService {
@@ -25,6 +25,11 @@ enum LoginItem {
             }
         }
         Log.app.info("login item: \(summary, privacy: .public)")
+    }
+
+    /// System Settings, General, Login Items & Extensions, where macOS asks for a login item to be allowed.
+    static func openSystemSettings() {
+        SMAppService.openSystemSettingsLoginItems()
     }
 
     /// Both services' states, as the window and the log show them.
