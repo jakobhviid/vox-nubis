@@ -309,6 +309,7 @@ impl ConversationDriver {
             shared: shared.clone(),
             cache_written: Vec::new(),
             cache_due: false,
+            cache_kept: None,
             closed: Some(signaling_on.clone()),
         };
         runtime.spawn(task.run());
@@ -452,20 +453,25 @@ struct CommandTask {
     /// The timeline changed since the cache was written: it is written at the next tick, at most every
     /// [`FLUSH_EVERY`], and as the view closes, rather than at each change (PRINCIPLES.md, 14).
     cache_due: bool,
+    /// The reading place's message the cache was last written around, so a place told after it writes it again.
+    cache_kept: Option<i64>,
     /// Dropped once the cache is written as the view closes: [`ConversationDriver::left`] waits for it too.
     closed: Option<tokio::sync::watch::Sender<()>>,
 }
 
 impl CommandTask {
-    /// Writes the cache, when the timeline changed since it was last written: its runs within the bound, the one
-    /// around the place the conversation was left at kept (`Timeline::cached_runs`).
+    /// Writes the cache, when the timeline or the place the conversation was left at changed since it was last
+    /// written: its runs within the bound, the one around that place kept (`Timeline::cached_runs`).
     fn write_cache(&mut self) {
-        if !self.cache_due {
+        let token = self.chat.token();
+        let keep = self.store.reading_place(&self.account, token).map(|place| place.message_id);
+        // A place told since the last write (the view left, the app quitting) changes which run is kept, though the
+        // timeline did not change.
+        if !self.cache_due && keep == self.cache_kept {
             return;
         }
         self.cache_due = false;
-        let token = self.chat.token();
-        let keep = self.store.reading_place(&self.account, token).map(|place| place.message_id);
+        self.cache_kept = keep;
         let bytes = crate::files::timeline_cache(&self.chat.timeline().cached_runs(keep));
         if bytes == self.cache_written {
             return;
