@@ -2129,11 +2129,15 @@ who started speaking later taking the picture; the unread badge (4, a click open
 list's count); and "Peer 198 ended the call" for 3 s before the window closed.
 
 Still open:
-- **The Mac part** (docs/mac-design.md, "The mini window"): the panel video first at 16:9, the hover capsule with
-  Raise Hand, the badges and the line, snapping to corners and resizing, the place remembered, showing for a hidden,
-  minimised, covered or other-Space call window through `MiniWindowRule`, the setting's row, the 3 s ending line in
-  place of the silent vanish (`CallModel`, `.ended`), `.canJoinAllApplications` and Stage Manager checked on the test
-  VM. Waiting for the build Mac and the test VM.
+- **The Mac, not checked:** another Space and full screen (`.canJoinAllApplications` not added until that shows a
+  need), resizing from the panel's edges, Show When the Call Is Hidden off, the place across launches, VoiceOver's
+  announcements. Stage Manager's strip is not detected (no API), so the panel shows there too. Built and checked on
+  the test VM (macOS 27.2.1) with a browser peer: minimised, closed, hidden and covered (after its second), Back to
+  Call and unhiding taking it away, 320 by 180 at first, the hover capsule (Raise Hand among it) hiding after 3 s,
+  the muted, hand and unread badges, the unread click opening the conversation, dragging and settling into a
+  corner, and "Peer 197 ended the call" for 3 s in place of the silent vanish.
+- **The Mac's end can come late:** after a moderator ends the call, the internal signaling says nothing; the list
+  tells it, 8 to 25 s later in the lab, and the panel shows the conversation's picture meanwhile.
 - **Show Call in the top bar menu does not raise the call window on GNOME:** GNOME's focus-stealing guard shows
   "'Call: …' is ready" instead, as the menu's click brings no activation token. The StatusNotifierItem's
   `ProvideXdgActivationToken`, where the AppIndicator extension sends one, would fix it; not tried.

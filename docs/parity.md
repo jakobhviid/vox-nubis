@@ -27,8 +27,8 @@ part of the release's checks (ROADMAP.md, M3, "A feature parity list").
 
 | State | Linux | Mac |
 |---|---|---|
-| Built | 220 | 206 |
-| Partly | 4 | 19 |
+| Built | 220 | 207 |
+| Partly | 4 | 18 |
 | Not built | 20 | 35 |
 | N/A | 34 | 18 |
 | In work | 0 | 0 |
@@ -433,7 +433,7 @@ and through the HPB (ROADMAP.md, M3, step 12, for what was not).
 | Calls follow breakout rooms | Built [3] | Not built | not yet (step 12) |
 | Echo cancellation, noise suppression | Built [4] | Built [4] | system's on purpose |
 | Video on the GPU | Built [5] | Partly [5] | not yet: no copies (step 12) |
-| The call kept in reach | Built (Compact View, top bar menu, global mute key) [6] | Partly (the mini window when closed) [6] | on purpose; not yet on the Mac: when hidden, its controls |
+| The call kept in reach | Built (Compact View, top bar menu, global mute key) [6] | Built (the mini window) [6] | on purpose |
 | Closing the call window hangs up | Built | N/A [6] | on purpose |
 | Quitting during a call | Built (leaves it) | Built (asks first) | on purpose |
 | Chat inside the call window | Not built | Not built | unclear [12] |
@@ -458,7 +458,7 @@ and through the HPB (ROADMAP.md, M3, step 12, for what was not).
    in the top bar icon's menu, and a global mute key through the GlobalShortcuts portal (DESIGN.md, "The call
    window"); closing the call window still leaves the call. The Mac keeps the call in its mini window, a floating
    panel (`docs/mac-design.md`, "The mini window"); showing it while the call window is minimised, hidden, covered or
-   on another Space, and its new controls, are in work on `feat/mini-window`. Both choose the picture and say the
+   on another Space, checked on the test VM but for another Space and full screen. Both choose the picture and say the
    state by `vox_core::mini_call`. Plasma's floating window (layer shell or `xx-pip`) is for later (ROADMAP.md).
    Quitting leaves the call on both; the Mac asks first (`docs/mac-design.md`, "Where the Mac differs", 3).
 7. The Mac's are the system's (Control Center), applied before the app sees the camera's pictures, at no cost of

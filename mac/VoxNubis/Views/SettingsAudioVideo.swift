@@ -92,6 +92,12 @@ struct AudioVideoSettings: View {
                     Text(settings.title("people-strip"))
                     Text("Beside or under a shared screen, on a wide window or a narrow one.")
                 }
+                SettingToggle(title: settings.title("mini-window-when-hidden"),
+                              line: "The mini window also shows while the call's window is minimized, hidden, covered or on another Space. A closed call window always shows it.",
+                              isOn: Binding(get: { settings.app.miniWindowWhenHidden }, set: { on in
+                                  settings.change { $0.miniWindowWhenHidden = on }
+                                  CallWindowWatch.shared.update()
+                              }))
             }
         }
         .onAppear { start() }

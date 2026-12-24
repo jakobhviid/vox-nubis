@@ -59,6 +59,11 @@ final class CallModel {
     private(set) var screens: [String: String] = [:]
     /// What this client shares, in the window's words ("Sharing Your Screen"), while it shares.
     private(set) var sharing: String?
+    /// The mini window's picture: a shared screen, the pinned tile, whoever speaks, else the first other
+    /// (`LayoutState::mini_stage`).
+    private(set) var miniKey: String?
+    /// How the call ended, while the mini window says so for a moment before it goes.
+    private(set) var miniEnding: MiniPhase?
     /// This client's raised hand's place in the order (0 lowered) and its words.
     private(set) var ownHand: UInt32 = 0
     private(set) var ownHandWords = ""
@@ -246,7 +251,9 @@ final class CallModel {
         ownHandWords = ""
         arrangement = .waiting(own: VideoTiles.own)
         VideoTiles.shared.forgetAll()
-        MiniWindow.shared.hide()
+        miniKey = nil
+        miniEnding = nil
+        CallWindowWatch.shared.reset()
         token = nil
         plan = nil
         people = []
@@ -375,16 +382,25 @@ final class CallModel {
             reconnecting = false
         case .recording(let on):
             recording = on
-        case .ended(let words, _):
+        case .ended(let words, let ending):
             audio.attach(nil)
             audio.stop()
             camera.stop()
             screen.stop()
-            session = nil
-            // With only the mini window up there is no window to say why: the call simply goes.
-            if words.isEmpty || MiniWindow.shared.isShown {
+            // The mini window says how it ended ("Bob ended the call") for a moment, then goes.
+            if MiniWindow.shared.isShown, ending != .replaced {
+                miniEnding = .ended(ending: ending, ender: token.flatMap { account.callEnder(token: $0) })
+                session = nil
+                let ended = self.generation
+                Task {
+                    try? await Task.sleep(for: .milliseconds(Int(miniTimings().endedShownMs)))
+                    if self.generation == ended, self.miniEnding != nil { self.tearDown() }
+                }
+            } else if words.isEmpty || MiniWindow.shared.isShown {
+                session = nil
                 tearDown()
             } else {
+                session = nil
                 stage = .ended(words)
             }
         }
@@ -511,6 +527,7 @@ final class CallModel {
         session.setCompact(compact: true)
         sharing = sharingTitle(wholeScreen: wholeScreen, app: app)
         rearrange()
+        CallWindowWatch.shared.update()
         // The window gets out of the way: the mini window says what is shared, with Stop (docs/mac-design.md).
         closeWindow()
     }
@@ -522,6 +539,7 @@ final class CallModel {
         session?.setScreenShare(on: false)
         session?.setCompact(compact: false)
         rearrange()
+        CallWindowWatch.shared.update()
     }
 
     // MARK: Hands and the layout
@@ -556,14 +574,62 @@ final class CallModel {
     func name(of key: String) -> String {
         if key == VideoTiles.own { return "You" }
         if let screen = screens[key] { return screen }
+        // A screen whose name has not come yet: its sharer's, else "Shared Screen", never "'s screen".
+        if key.hasPrefix("screen:") {
+            let owner = String(key.dropFirst("screen:".count))
+            return screenName(owner: people.first { $0.sessionId == owner }?.name ?? "")
+        }
         return people.first { $0.sessionId == key }?.name ?? ""
     }
 
-    /// Who speaks, for the mini window: the last of the others to start, else nobody.
-    var speakerKey: String? {
-        if case .solo(let other, _) = arrangement { return other }
-        if case .stage(let stage, _, _) = arrangement { return stage }
-        return people.first { speaking.contains($0.sessionId) }?.sessionId ?? people.first?.sessionId
+    // MARK: The mini window
+
+    /// The mini window's picture again: the active speaker changes with time, not only with events.
+    func refreshMiniStage() {
+        guard let session else { return }
+        let key = session.miniStage(ownCameraOn: cameraOn)
+        if key != miniKey { miniKey = key }
+    }
+
+    /// The call's state for the mini window's line.
+    private var miniPhase: MiniPhase {
+        if let miniEnding { return miniEnding }
+        if reconnecting { return .reconnecting }
+        switch stage {
+        case .beforeJoining, .joining: return .joining
+        case .inCall: return connectedAt == nil ? .connecting : .inCall
+        default: return .inCall
+        }
+    }
+
+    /// The line over the picture where it says a state ("Sharing Your Screen", "Reconnecting…", the end); the
+    /// picture's name is on its own pill.
+    func miniLine(explaining: Bool) -> MiniLine {
+        VoxCore.miniLine(phase: miniPhase, shared: sharing, stage: "", conversation: "", explaining: explaining)
+    }
+
+    /// Raised hands, one's own among them.
+    var miniHands: UInt32 {
+        UInt32(people.filter { $0.hand > 0 }.count) + (ownHand > 0 ? 1 : 0)
+    }
+
+    /// The call's conversation's unread messages, as the sidebar counts them.
+    var miniUnread: UInt32 {
+        guard let token else { return 0 }
+        return AppModel.shared.account.list.allRows.first { $0.token == token }?.unread ?? 0
+    }
+
+    /// What VoiceOver should hear as it changes.
+    var miniHeard: MiniHeard {
+        let ended = miniEnding.map { _ in miniLine(explaining: false).text }
+        return MiniHeard(muted: muted, sharing: sharing, ended: ended, reconnecting: reconnecting)
+    }
+
+    /// The unread badge: the call's chat, in the main window (where a call's chat lives is undecided, ROADMAP.md, M4).
+    func openCallChat() {
+        guard let token else { return }
+        AppModel.shared.account.list.open(token)
+        if let openWindow = Notifier.shared.openWindow { Background.shared.showMain(openWindow) } else { NSApp.activate() }
     }
 
     /// The call as Go To's commands see it, while in it.
@@ -577,8 +643,9 @@ final class CallModel {
 
     private func showWindow() {
         Background.shared.comeForward()
-        MiniWindow.shared.hide()
         Notifier.shared.openWindow?(id: "call")
+        // The mini window goes by its rule, once the call window shows.
+        CallWindowWatch.shared.update()
     }
 
     /// The call's window closed (⌘W, its red button, sharing): before joining that is Cancel; in the call, the call goes
@@ -588,7 +655,7 @@ final class CallModel {
         case .beforeJoining:
             hangUp()
         case .joining, .inCall:
-            MiniWindow.shared.show()
+            CallWindowWatch.shared.windowOpen = false
         case .failed, .ended:
             tearDown()
         case .idle:

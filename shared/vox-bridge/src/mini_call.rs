@@ -225,9 +225,11 @@ pub struct MiniPair {
     pub second: f64,
 }
 
-/// The mini window's size for a width the person dragged to: 16:9, from 240 to 480 points wide.
+/// The mini window's size for a width the person dragged to: 16:9, from 240 to 480 points wide; 0 (none kept yet)
+/// is the first width, 320.
 #[uniffi::export]
 pub fn mini_size(width: f64) -> MiniPair {
+    let width = if width > 0.0 { width } else { mini_call::FIRST_WIDTH };
     let (width, height) = mini_call::size_for(width);
     MiniPair { first: width, second: height }
 }
@@ -287,6 +289,8 @@ mod tests {
         assert_eq!(mini_badges_label(true, 1, false, 2), "Muted, 1 raised hand, 2 unread messages");
         assert_eq!(screen_name(String::new()), "Shared Screen");
         assert_eq!(call_length(65), "1:05");
+        assert_eq!(mini_size(0.0), MiniPair { first: 320.0, second: 180.0 });
+        assert_eq!(mini_size(100.0), MiniPair { first: 240.0, second: 135.0 });
     }
 
     #[test]

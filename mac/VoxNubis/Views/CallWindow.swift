@@ -73,6 +73,7 @@ struct CallWindowView: View {
         } message: {
             Text("Everyone in \u{201C}\(model.plan?.name ?? "")\u{201D} leaves the call.")
         }
+        .onAppear { CallWindowWatch.shared.windowOpen = true }
         .onDisappear { model.windowClosed() }
         .background(WindowAccessor { window in
             window.identifier = NSUserInterfaceItemIdentifier("call")

@@ -1055,9 +1055,13 @@ call bar, the toolbar's capsule, "You are muted" and push to talk are as below; 
   bottom right, and a tile has no context menu (Pin for Me, Open in New Window); a shared screen shows fitted on the
   stage, with no window of its own and no zoom.
 - **"Recording"** is in the subtitle ("1:05 · 3 people · Recording"), not in red at the title's start.
-- **The mini window** shows when the call window closes, when a share starts, or from More > Show Mini Window; not
-  for a call window minimized, hidden, covered or on another Space. It is at the bottom right at first, moved by
-  dragging; a click on its picture, or its arrow, brings the call window back.
+- **The mini window** is as designed below, except: Stage Manager's strip is not detected (no API says the strip
+  shows the call window), so the panel shows there too; `.canJoinAllApplications` is not added. Checked on the test
+  VM: minimised, closed, hidden (⌘H) and covered (after the second) show it, unhidden and Back to Call take it away;
+  320 by 180 at first, the hover capsule hiding 3 s after the pointer leaves, the muted, hand and unread badges (the
+  unread click opening the conversation), dragging and settling into the nearest corner, kept for the next time,
+  and "Peer 197 ended the call" for 3 s before it goes. Not checked: another Space, full screen, resizing from its
+  edges, the setting off, the place across launches, VoiceOver's announcements.
 - **The incoming call panel** says "Vox Nubis · Call", and rings with the chosen ringtone (`Ringer`). While the app is in the background, the ring's notification is posted too, silently, so the
   call waits in Notification Center should the panel be missed; with the app active, the panel alone.
 - **The camera** sends 360 lines in its own shape and a share 720 lines at 15 a second.
@@ -1147,17 +1151,44 @@ Following ROADMAP.md, M4, "Call layouts", with Teams as the bar:
 
 ### The mini window (picture in picture)
 
-When the call window is closed or not visible (minimized, hidden, fully covered, or on another Space), a small floating
-panel shows the stage's tile (the speaker or the shared screen, or the speaker's picture in an audio call) with Mute,
-Camera and Leave, in a corner the person can drag it to, on every Space. A click brings the call window back. More >
-Show Mini Window turns it off for a hidden window; for a closed one it always shows, so a call is never on unseen.
+A borderless, non-activating panel (`NSPanel`, `.floating`, not hidden when the app is inactive) keeps the call in
+view while the call window is not: closed, minimised, hidden with the app, covered for more than a second, or on
+another Space (the maintainer, 2026-12-24). Settings, Audio and Video, **Show When the Call Is Hidden** (on by
+default) turns it off for all but a closed window; a closed call window always shows it, so a call is never on unseen.
+While Stage Manager's strip shows the call window, the strip is the call's place and the panel should stay away; no API
+tells it yet, so it does not. When it shows and why is the core's (`vox_core::mini_call::wanted`, with `MiniShows` holding a covered
+window back for a second); the bridge's `MiniWindowRule` is fed by the window's occlusion, miniaturize, hide and Space
+notifications.
 
-**While sharing,** the call window shrinks to the mini window by itself, so it is not in the way of what is shown,
-saying "Sharing Keynote" (or "Sharing Your Screen") with a red Stop beside Mute and Leave.
+**Video first:** the picture fills the panel edge to edge, 16:9, 320 by 180 points at first, always dark, corner radius
+16. Liquid Glass only on the hover capsule and the name pill, never over the picture. The picture is the core's choice
+(`LayoutState::mini_stage`, as Linux's Compact View): a shared screen, else the pinned tile, else whoever speaks
+(after 1.5 s of speech, held at least 3 s; in silence the last speaker stays), else their picture.
+
+**Always shown:** one's own state. A muted badge; a red "Sharing Your Screen" (or "Sharing Keynote"); "Reconnecting…";
+the call's length and the recording dot; raised hands with their count; an unread badge for the call's chat, whose
+click opens that chat (the call window's today; wherever M4 settles it, ROADMAP.md). The line's words and the badges'
+spoken label are the core's (`mini_line`, `mini_badges_label`).
+
+**On hover,** a glass capsule: Mute, Camera, Raise Hand, Stop (while sharing), Back to Call, Leave. It hides 3 s after
+the pointer leaves, and never while the keyboard or VoiceOver is in it.
+
+**Place:** dragged anywhere; let go, it settles into the nearest corner, 16 points clear of the Dock and the menu bar.
+Resized from its edges, locked at 16:9, 240 to 480 points wide. Its corner, width and display are remembered across
+launches (`miniWindowCorner`, `miniWindowWidth`, `miniWindowDisplay`); with none saved it opens on the screen with the
+pointer, at the lower right. It is on every Space and over full-screen apps (`.canJoinAllSpaces`,
+`.fullScreenAuxiliary`; `.canJoinAllApplications` not added until a full-screen check shows it is needed), and kept out of one's own screen share
+(`excludedBundleIDs`).
+
+**At the end,** "Call ended" (or "Bob ended the call", "Connection lost") for 3 s, then it goes; never a silent vanish.
+
+**Accessibility:** every control labelled; VoiceOver announces the panel as it appears and the line as it changes
+("Muted", "Sharing Your Screen", the end); ⇧⌘0 Show Call reaches the call by keyboard.
 
 AVKit's picture in picture on the Mac is made for playing media (its window has play and skip controls a call cannot
-use); its video call form is for iOS (unverified for macOS 27). Our own panel can hold the call's controls. Linux
-cannot do this, as GNOME lets no app keep a window on top (ROADMAP.md, M4).
+use); its video call form is for iOS (unverified for macOS 27). Our own panel can hold the call's controls. GNOME lets
+no app float or place a window, so Linux keeps the call in reach with the call window's own Compact View, the top bar
+menu's Mute and a global mute key (DESIGN.md, "The call window").
 
 ### The call bar in a conversation
 
@@ -1227,12 +1258,14 @@ with the call's length brings the call window forward.
 10. **An incoming call** rings in a panel of our own and not in a notification at the same time.
 11. **No single-letter keys in a call;** ⇧⌘ keys and push to talk (⌥Space) instead.
 12. **Closing the call window keeps the call** in the mini window; leaving is Leave or ⇧⌘H. On Linux closing the call
-    window hangs up.
+    window hangs up, and the call stays in reach through the call window's Compact View instead, as GNOME lets no app
+    float a window.
 13. **Background blur and video effects** are the system's; Linux has none yet.
 14. **Noise suppression** defaults to the system's voice processing.
 15. **Sounds:** a message's sound is its notification's, under System Settings; Settings has only the ring.
 16. **The app icon** offers Grey and Sky, each following the appearance, not the tile-less clouds.
-17. **The call window** has a mini window, a chat inspector and hiding controls.
+17. **The call window** has a mini window (a floating panel; Linux's is the call window's own Compact View, with Mute
+    in the top bar menu and a global mute key), a chat inspector and hiding controls.
 18. **Settings** is a tabbed window.
 19. **The chat looks as Messages' does:** one's own bubbles solid in the accent under white text (Linux tints
     them), times outside the bubbles in centred lines with Read under one's own newest read and Delivered under one's
