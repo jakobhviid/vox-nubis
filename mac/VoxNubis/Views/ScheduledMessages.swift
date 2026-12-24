@@ -5,7 +5,9 @@ import VoxCore
 /// messages this account scheduled in the conversation, the soonest first, each with Edit… (its text and when it is
 /// sent) and Cancel Message, and "Nothing scheduled" when there are none. Talk sends a scheduled message itself at its
 /// time. The rules are the core's (`vox_core::send_later`: a change keeps its text and a time still to come), through
-/// the bridge, and a failure is said in the sheet in the core's words.
+/// the bridge, and a failure is said in the sheet in the core's words. While the list shows it is read again every
+/// minute (`scheduledReadEvery`), as Linux's, so what another device scheduled, changed or cancelled comes in: drawn
+/// again only when it differs, and a failed reading keeps the list.
 struct ScheduledMessagesSheet: View {
     let model: TimelineModel
     @Environment(\.dismiss) private var dismiss
@@ -32,7 +34,29 @@ struct ScheduledMessagesSheet: View {
             }
         }
         .frame(width: 440, height: 480)
-        .task { await load() }
+        .task {
+            await load()
+            await follow()
+        }
+    }
+
+    /// Reads the list again on the core's timer while the sheet is open (the task ends with it); not while a message
+    /// is being edited, whose page shows nothing of the list.
+    private func follow() async {
+        let every = Duration.seconds(Int(scheduledReadEvery()))
+        while !Task.isCancelled {
+            try? await Task.sleep(for: every)
+            guard !Task.isCancelled, editing == nil, cancelling.isEmpty else { continue }
+            guard let read = try? await account.scheduledMessages(token: model.token) else {
+                Log.app.info("scheduled: reading the open list again failed; it stays")
+                continue
+            }
+            if read != items {
+                items = read
+                failure = nil
+                Log.app.info("scheduled: the open list changed elsewhere")
+            }
+        }
     }
 
     private var list: some View {

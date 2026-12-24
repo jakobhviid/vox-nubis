@@ -27,17 +27,17 @@ part of the release's checks (ROADMAP.md, M3, "A feature parity list").
 
 | State | Linux | Mac |
 |---|---|---|
-| Built | 221 | 212 |
+| Built | 221 | 213 |
 | Partly | 3 | 17 |
-| Not built | 20 | 31 |
+| Not built | 20 | 30 |
 | N/A | 34 | 18 |
 | In work | 0 | 0 |
 | Unclear | 0 | 0 |
 | Of the built, unchecked | 2 | 30 |
 
-Of the 278 rows, 138 are the same on both apps (an empty last column, or only a later step named there); of the rest,
-30 are **not yet** (a step brings it), 91 **on purpose**, 17 **gaps** and 2 **unclear**, counted from the rows' first
-words and last column. The 17 gap rows make the 15 items below.
+Of the 278 rows, 139 are the same on both apps (an empty last column, or only a later step named there); of the rest,
+30 are **not yet** (a step brings it), 91 **on purpose**, 16 **gaps** and 2 **unclear**, counted from the rows' first
+words and last column. The 16 gap rows make the 14 items below.
 
 ### The gaps, with a recommendation
 
@@ -79,9 +79,6 @@ Mac only (open items or designed parts that no step owns):
 14. **A conversation's emoji and colour picture:** the Mac sets an image or removes it, not Linux's emoji on a colour.
     Recommend: build on the Mac, talk-api's `set_emoji_avatar` through the bridge (the server draws it), with an
     emoji and colour choice in the picture's menu.
-15. **The open list of scheduled messages following other devices:** Linux reads the open list again every 60
-    seconds (the core's `send_later::SCHEDULED_READ_EVERY`, redrawn only when `ScheduledShown` differs); the Mac's
-    sheet reads it as it opens. Recommend: a follow-up of step 6, the sheet reading on the same timer.
 
 The rows behind each are marked **gap** in the tables below.
 
@@ -203,7 +200,7 @@ The rows behind each are marked **gap** in the tables below.
 | Send later: in an hour, tomorrow 9:00 | Built [4] | Built [4] | |
 | Send later: a custom time | Built | Built | |
 | Scheduled messages list, edit, cancel | Built | Built | |
-| The open scheduled list follows other devices | Built [3] | Not built [3] | gap |
+| The open scheduled list follows other devices | Built [3] | Built [3] | |
 | Keys for bold, italic, struck | Built (Ctrl+B, Ctrl+I, Ctrl+Shift+X) | Built (⌘B, ⌘I, ⇧⌘X) | on purpose (keys) |
 | Format menu | N/A | Built | on purpose (the menu bar) |
 | Spell checking | Built (libspelling) [2] | Built (system's) [2] | |
@@ -218,7 +215,8 @@ The rows behind each are marked **gap** in the tables below.
    system's, in the composer's context menu, so Settings has no row for it.
 3. Linux reads the open list again every 60 seconds, so a message scheduled, changed or cancelled on another device
    comes in; it draws again only when what it shows changed, keeping the focus, and a failed reading keeps the list.
-   The Mac's sheet reads the list as it opens.
+   The Mac's sheet does the same on the core's timer (the bridge's `scheduled_read_every`), not while a message in it
+   is being edited.
 4. Linux confirms in the core's words: "Scheduled for today at 15:00", "Scheduled for tomorrow at 09:00", or the
    date and time further off (`send_later::scheduled_for`). The bridge's `scheduled_notice` gives the Mac the same
    words; its notice still says the date and time ("Scheduled for 24 Dec 2026 at 15:00").

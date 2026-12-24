@@ -650,7 +650,9 @@ at the trailing side, the three aligned on the field's first line. Not SwiftUI's
 - **Scheduled Messages** (Conversation > Scheduled Messages, wherever one may write): a sheet listing this account's
   scheduled messages in the conversation, soonest first, each with its time, Edit… and a trash button (Cancel
   Message), the same in its context menu; "Nothing scheduled" when there are none. Edit… is a sheet with the text, the
-  same date pickers and Save; the core refuses an empty text or a time gone before the server is asked.
+  same date pickers and Save; the core refuses an empty text or a time gone before the server is asked. The open list
+  is read again every minute, as Linux's (`send_later::SCHEDULED_READ_EVERY`), so what another device scheduled,
+  changed or cancelled comes in; it changes only when what it shows does, and a failed reading keeps it.
 - **Drafts** are kept per conversation by the core in the app's container, with the reply they answer and their
   tokens, so they survive switching, a quit, a crash and a restart (PRINCIPLES.md, 1). The sidebar shows "Draft:".
 - **The outbox's states** show under one's own bubble: Sending (with a bar for a file), Waiting to send, Not confirmed

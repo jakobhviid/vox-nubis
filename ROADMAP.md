@@ -627,9 +627,8 @@ Built (`fix/linux-sweep-4`; SPEC.md, "Calls" and "The composer"; ARCHITECTURE.md
   "Scheduled for tomorrow at 09:00", both in the list, both cancelled (the server's list empty after 40 s); one's own
   and Ben's deleted message in their bubbles, still so 40 s later.
 - **Not checked:** the Mac (build it: the core's ring change, `send_later`'s new words and timer, the bridge's
-  `scheduled_notice`); the Mac's Swift does not use `scheduled_notice` yet (its notice still says the date) nor read
-  its open sheet again (parity, gap 19); Danish on the VM; the Up step in the sidebar under Orca; the ring's end with
-  the HPB.
+  `scheduled_notice`); the Mac's Swift does not use `scheduled_notice` yet (its notice still says the date); Danish
+  on the VM; the Up step in the sidebar under Orca; the ring's end with the HPB.
 - **The lab's, recorded** (lab-desktop-vm's Traps): Orca's debug log is written through a buffer it never flushes,
   which looked like Orca stopping after a few events (parity's accessibility note said so); `orca --replace` kills
   the old Orca with SIGKILL, and the shell crashed once with it.

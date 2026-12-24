@@ -84,6 +84,13 @@ pub fn scheduled_notice(clock: Arc<dyn LocalClock>, at: i64, time: String, when:
     send_later::scheduled_for(at, vox_core::now_seconds(), |instant| i64::from(clock.offset_at(instant)), &time, &when)
 }
 
+/// How often an open list of scheduled messages is read again, in seconds (`send_later::SCHEDULED_READ_EVERY`): Talk
+/// says nothing when another device schedules, changes or cancels one.
+#[uniffi::export]
+pub fn scheduled_read_every() -> u32 {
+    send_later::SCHEDULED_READ_EVERY.as_secs() as u32
+}
+
 /// Why `at` cannot be scheduled, where it cannot ("Choose a time still to come"): shown under the picker.
 #[uniffi::export]
 pub fn later_refusal(at: i64) -> Option<String> {
