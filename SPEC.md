@@ -535,10 +535,11 @@ What every app does with a conversation, as `vox-core` decides it. The apps' own
 - Pinning and unpinning a message, starting and renaming a thread are applied to the message and shown as notices.
   A renamed thread's messages all take the new title.
 - A message whose conversation expires messages disappears at its expiration time, without a note.
-- One's own message shows as sent (one tick) once the server has it, and as read by everyone (two) once the
+- One's own newest message (and no older one: Talk keeps one read marker per conversation) shows as sent (one tick)
+  once the server has it, and as read by everyone (two) once the
   conversation's last common read message reaches it, within about 10 s while the window shows (30 s while it is
   hidden, and at once when it shows again; ARCHITECTURE.md, "Waiting, not polling on a timer"); the second is shown only where the person shares their own
-  read status (`config => chat => read-privacy` is 0). Pending and failed messages show their state from the outbox
+  read status (`config => chat => read-privacy` is 0). Each pending and failed message shows its state from the outbox
   ("Sending").
 - A message of one to three emoji and nothing else (no reply, file or poll) shows them large, without a bubble.
 

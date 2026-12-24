@@ -390,6 +390,10 @@ dialog .status-dot,
   box-shadow: 0 0 0 2px var(--dialog-bg-color);
 }
 
+headerbar .status-dot {
+  box-shadow: 0 0 0 2px var(--headerbar-bg-color);
+}
+
 popover .status-dot {
   box-shadow: 0 0 0 2px var(--popover-bg-color);
 }

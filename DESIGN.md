@@ -114,17 +114,20 @@ the apps thin over them.
     (away; a moon would read as a Mac's Focus), a handset (busy), the bar. The Mac's favourites have them; the
     smaller dots of rows and lists have only the bar.
   - Where: a one-to-one's row (a group's has none), the Mac's favourites, the people lists (Participants, Add People
-    and New Conversation's picker, Go To's people and one-to-ones), the Mac's conversation header and the account at
-    the sidebar's foot. Linux's header bar has no picture; its subtitle says the status.
+    and New Conversation's picker, Go To's people and one-to-ones), the conversation's header (a one-to-one's
+    picture left of the name; a group's picture has none) and the account at the sidebar's foot.
   - A screen reader says the status in words: after the name in a row ("Carol, Away, 08:56: ..."), Go To's row and
     a picker's person; Participants and the header in the line under the name.
-- **Unread is never a dot but a count, in a capsule:** the row's name and last message in bold, and at the right
-  under the time a capsule with the count, "99+" above 99, or "@" while one was mentioned; nothing once read. The
+- **Unread is never a dot but a count, in a capsule:** the row's last message in bold (and on Linux its name), and
+  at the right under the time a capsule with the count, "99+" above 99, or "@" while one was mentioned; nothing once read. The
   capsule is in the accent colour while the conversation's unread messages alert the person (its notification level:
   All Messages, or Mentions Only with a mention among them; a one-to-one's default is all, a group's mentions), grey
   otherwise (a group's plain messages on Mentions Only, notifications off). Never red, which reads as Do Not Disturb.
   A screen reader hears the count in words ("12 unread messages, mentioned"), so "@" loses no count for it. On the
   Mac's favourites the capsule sits at the picture's upper right, as an app's badge on the Dock.
+- **Bold, each platform's meaning:** on Linux bold means unread, as in GNOME's mail and chat apps: a read row's name
+  and last message are regular. On the Mac every row's name is bold, as in Messages and Mail, and unread turns the
+  last message bold and primary instead of grey. The difference is on purpose.
 - **Why counts, and not Messages' unread dot on the Mac:** Messages has no presence, so its dot means only unread
   there; here a dot is someone's status. And a Talk group is often busy: a count and a mention tell what waits in
   it, as Mail, the Dock, Slack and Teams count.
@@ -190,7 +193,8 @@ half-screen window), the split view collapses to one page at a time, with the ba
   one of the server's suggestions, and when it clears), Preferences, Keyboard Shortcuts, About, then Sign Out… (which
   asks first, below) and Quit, as closing the window leaves the app running ("Running in the background"). It has no
   panel at rest and lights up under the pointer, as a row does.
-- **The conversation:** a header bar with the name and a subtitle: in a one-to-one, the other person's status
+- **The conversation:** a header bar with the conversation's picture (32 pixels, with the other person's presence dot
+  in a one-to-one; a group's has none) left of the name and a subtitle, the three centred together: in a one-to-one, the other person's status
   ("Online", "Away", "Do Not Disturb"), their status message with its emoji and, when they are away or busy with a
   message that clears, when they are back ("Back at 14:00", "Back tomorrow at 9:00"); in a group, "4 people · 1
   online" (online is the Online status: away, busy and do not disturb are not counted), from the participants the
@@ -244,7 +248,7 @@ half-screen window), the split view collapses to one page at a time, with the ba
   it; Enter or Space opens it in the viewer); elsewhere on the bubble, and the toolbar beside it, are the last
   picture's; a HEIC the server has no preview of is decoded here where the
   system can, else it is a file card), the quoted message it replies to, and at its foot "edited", a small
-  pin while it is pinned, the time and, for one's own, the read mark. Markdown is drawn as text marks: headings larger and bold, lists with
+  pin while it is pinned, the time and, for one's own newest, the read mark (below). Markdown is drawn as text marks: headings larger and bold, lists with
   bullets (nested ones indented), quotes behind a bar, code (inline and fenced) in monospace on a faint panel, tables
   in monospace columns with the header bold. The quote at the top of a reply is the quoted author on a line of their
   own, then the quoted text as plain text (no Markdown marks), at most two lines and ellipsized, with an accent bar
@@ -273,9 +277,11 @@ half-screen window), the split view collapses to one page at a time, with the ba
   or in a thread) opens at the newest without a word. Scrolled up, a round button with a down
   arrow at the lower end of the column, inside its inset, jumps back to the newest: it fades in once the newest
   message is further below than the button is tall (so it never covers it), with the number of messages from others
-  below that the person has not seen on it, in a small accent badge. One's own message's foot has its state: a clock
-  beside the bubble while it is pending, one tick once the server has it, two once everyone has read it (where read
-  status is shared); a failed one has an error icon and Retry and Discard beside it, and "Not sent" in red in its foot, the reason in
+  below that the person has not seen on it, in a small accent badge. One's own message's state: a clock
+  beside the bubble while it is pending, on each pending message; on one's own newest message alone, in its foot,
+  one tick once the server has it, two once everyone has read it (where read status is shared). Talk keeps one read
+  marker for the conversation, so a tick on each older message would say nothing the newest does not
+  (`vox_core::rows::state_shown_on`). A failed one has an error icon and Retry and Discard beside it, and "Not sent" in red in its foot, the reason in
   its tooltip. A deleted message keeps its bubble, with a quiet italic line, "Message deleted", and its time at the foot as
   other messages have.
 - **Going to an older message** (a quote, a pin, a match of the find bar or of the search, an "In thread" link):
@@ -294,7 +300,7 @@ half-screen window), the split view collapses to one page at a time, with the ba
   scrolling moves that place only while the keyboard is elsewhere; the arrow keys move from message to message, Tab goes
   through the focused message's buttons, links and run of pictures and then out, and Enter, the Menu key or Shift+F10 opens its menu.
   Each row is named for a screen reader: "Carol, 08:56. Can you check the notes. Reactions: Thumbs up, 2", with "Sent"
-  or "Read by everyone" for one's own; days, system messages and the "New Messages" line say what they show.
+  or "Read by everyone" for one's own newest; days, system messages and the "New Messages" line say what they show.
 - **New messages and a screen reader:** a message from someone else that arrives in the open conversation while the
   window is active is said to the screen reader (`gtk::Accessible::announce`, low priority, so it waits for what is
   being read), as "Anna Holm: Are you coming?", its text cut at about 140 characters with "…". Messages that come

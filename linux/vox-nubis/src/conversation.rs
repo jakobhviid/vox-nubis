@@ -62,10 +62,15 @@ impl RowInfo {
         Self { label: label.to_string(), newest: 0, status: None, actions: None, gap: None }
     }
 
-    /// The label with the state mark's words, as a screen reader reads the row.
+    /// The label with the state mark's words, as a screen reader reads the row: on one's newest message alone, where
+    /// the mark shows.
     fn spoken(&self) -> String {
-        match self.status.as_ref().and_then(|(_, image)| image.upgrade()).and_then(|image| image.tooltip_text()) {
-            Some(state) => format!("{}. {state}", self.label),
+        match self.status.as_ref().and_then(|(_, image)| image.upgrade()).filter(|image| image.is_visible()).and_then(|image| image.tooltip_text()) {
+            Some(state) => {
+                let mut label = self.label.clone();
+                vox_core::labels::add_sentence(&mut label, &state);
+                label
+            }
             None => self.label.clone(),
         }
     }
@@ -117,6 +122,10 @@ pub struct ConversationView {
     driver: ConversationDriver,
     root: adw::ToolbarView,
     title: adw::WindowTitle,
+    /// The conversation's picture left of the title, with the other person's presence dot in a one-to-one (DESIGN.md,
+    /// "Presence and unread"). Left out for a screen reader, as the subtitle says the status.
+    header_avatar: adw::Avatar,
+    header_dot: gtk::Box,
     /// The timeline: a list view, so only the rows on screen are measured and drawn; its model holds each row's
     /// widget, reused while the message is unchanged.
     timeline: gtk::ListView,
@@ -298,6 +307,8 @@ impl ConversationView {
             driver,
             root: adw::ToolbarView::new(),
             title: adw::WindowTitle::new("", ""),
+            header_avatar: adw::Avatar::builder().size(32).show_initials(true).accessible_role(gtk::AccessibleRole::Presentation).build(),
+            header_dot: crate::util::status_dot(),
             timeline: gtk::ListView::builder().css_classes(["background"]).build(),
             rows_model: gio::ListStore::new::<RowObject>(),
             // External rather than Never: a row wider than a phone's window is cut at its end rather than make the
@@ -809,7 +820,15 @@ impl ConversationView {
         if has_participant_line(&conversation) {
             self.load_participants();
         }
-        let header = adw::HeaderBar::builder().title_widget(&self.title).build();
+        // The picture left of the name and subtitle, the three centred together, as GNOME's chat apps head a
+        // conversation.
+        let picture = gtk::Overlay::builder().child(&self.header_avatar).valign(gtk::Align::Center).build();
+        picture.add_overlay(&self.header_dot);
+        let heading = gtk::Box::builder().spacing(10).build();
+        heading.append(&picture);
+        heading.append(&self.title);
+        self.show_header_picture(&conversation);
+        let header = adw::HeaderBar::builder().title_widget(&heading).build();
 
         let audio = self.call_button.clone();
         let video = self.video_button.clone();
@@ -1853,17 +1872,19 @@ impl ConversationView {
         state.rows.iter().find(|(_, (_, row))| message::built(row).as_ref() == Some(&widget)).map(|(key, (_, row))| (row.clone(), key.clone()))
     }
 
-    /// One's own messages' marks, sent or read by everyone, as the server last said; a row whose mark changed has its
-    /// item's label changed with it.
+    /// One's own messages' marks, sent or read by everyone, as the server last said, on one's newest message alone
+    /// (`vox_core::rows::state_shown_on`); a row whose mark changed or moved has its item's label changed with it.
     fn update_states(&self) {
         let state = self.state.borrow();
         let read = state.last_common_read;
+        let shown_on = vox_core::rows::state_shown_on(&state.items, self.own_user());
         for (widget, info) in &state.info {
             let Some((id, image)) = &info.status else { continue };
             let Some(image) = image.upgrade() else { continue };
-            let before = image.icon_name();
+            let before = (image.icon_name(), image.is_visible());
             message::set_status(&image, read.is_some_and(|read| *id <= read));
-            if image.icon_name() != before {
+            image.set_visible(shown_on == Some(*id));
+            if (image.icon_name(), image.is_visible()) != before {
                 if let Some(item) = state.bound.get(widget).and_then(|item| item.upgrade()) {
                     item.set_accessible_label(&info.spoken());
                 }
@@ -2967,6 +2988,7 @@ impl ConversationView {
     /// The open conversation changed on the server (the list's refresh): its name, status, call and pin.
     pub fn update_conversation(self: &Rc<Self>, conversation: Conversation) {
         self.title.set_title(&conversation.display_name);
+        self.show_header_picture(&conversation);
         if conversation.display_name != self.conversation.borrow().display_name {
             let hint = fill(tr("Message {name}"), &[("name", &conversation.display_name)]);
             if let Some(label) = self.composer_hint.get() {
@@ -3073,6 +3095,16 @@ impl ConversationView {
                 }
             }
         ));
+    }
+
+    /// The header's picture and its presence dot: a one-to-one's other person's (`vox_core::statuses::dot`), none on a
+    /// group's.
+    fn show_header_picture(&self, conversation: &Conversation) {
+        self.header_avatar.set_text(Some(&conversation.display_name));
+        if let Some(window) = self.window.upgrade() {
+            window.load_conversation_avatar(conversation, &self.header_avatar);
+        }
+        crate::util::show_status(&self.header_dot, conversation.status.as_deref().filter(|_| conversation.kind == ConversationType::OneToOne));
     }
 
     /// The header's subtitle (DESIGN.md, "The main window"): in a one-to-one the other person's status, its message
@@ -3749,6 +3781,11 @@ impl ConversationView {
     /// Whether the timeline holds the notice that poll `poll_id` ended.
     pub fn poll_ended(&self, poll_id: i64) -> bool {
         message::ended_polls(&self.state.borrow().items).contains(&poll_id)
+    }
+
+    /// The message whose foot carries one's read state: one's own newest that the server has.
+    pub fn state_shown_on(&self) -> Option<i64> {
+        vox_core::rows::state_shown_on(&self.state.borrow().items, self.own_user())
     }
 
     pub fn last_common_read(&self) -> Option<i64> {

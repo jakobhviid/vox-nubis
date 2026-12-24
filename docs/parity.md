@@ -27,16 +27,16 @@ part of the release's checks (ROADMAP.md, M3, "A feature parity list").
 
 | State | Linux | Mac |
 |---|---|---|
-| Built | 214 | 202 |
+| Built | 215 | 203 |
 | Partly | 3 | 19 |
 | Not built | 22 | 35 |
 | N/A | 35 | 18 |
 | In work | 0 | 0 |
 | Unclear | 0 | 0 |
-| Of the built, unchecked | 2 | 31 |
+| Of the built, unchecked | 2 | 32 |
 
-Of the 274 rows, 132 are the same on both apps (an empty last column, or only a later step named there); of the rest,
-35 are **not yet** (a step brings it), 85 **on purpose**, 20 **gaps** and 2 **unclear**, counted from the rows' first
+Of the 275 rows, 132 are the same on both apps (an empty last column, or only a later step named there); of the rest,
+35 are **not yet** (a step brings it), 86 **on purpose**, 20 **gaps** and 2 **unclear**, counted from the rows' first
 words and last column. The 20 gap rows make the 18 items below.
 
 ### The gaps, with a recommendation
@@ -180,7 +180,9 @@ The rows behind each are marked **gap** in the tables below.
    a tail on a run's last bubble; no time in the bubbles, but a centred line over a message after a 15-minute pause
    and over a day's first row, the exact time on the hover bar (at the bubble's lower corner), in the tooltip and atop
    the message menu, where Linux has the time in each bubble's foot; "Read" under one's own newest that everyone has
-   read and "Delivered" under one's own newest that nobody has, from Talk's common read, where Linux has ticks;
+   read and "Delivered" under one's own newest that nobody has, from Talk's common read, where Linux has GNOME's ticks
+   in the newest's foot (one: the server has it; two: read by everyone). Both show the state once, on one's own
+   newest, as Talk keeps one read marker; a pending clock and a failed mark stay on each message that has one;
    reactions as badges on the bubble's upper corner, where Linux has chips under it. What each shows is the same.
 15. Both draw a deleted message in its bubble, on its side, with "Message deleted" in italics; Linux has its time at
    the foot, as every bubble there does, and the Mac on the hover bar, as for every message.
@@ -271,6 +273,7 @@ The rows behind each are marked **gap** in the tables below.
 | Sort orders, Manual by dragging | Built | Built | |
 | Rows hold still under the pointer | Built | Built | |
 | Presence dots and unread capsules | Built | Built (unchecked) [10] | |
+| Bold in the list | Built (unread) | Built (unchecked; names always) [10] | on purpose (each platform's meaning of bold) |
 | A call on, in the row | Built | Built | |
 | Notifications-off mark in the row | Built | Built | |
 | Row menu | Built | Built [1] | |
@@ -331,9 +334,10 @@ The rows behind each are marked **gap** in the tables below.
    statuses on this server" where its user_status app is off, with the status items dimmed). Linux takes the palette
    as style rules (`statuses::css`), the Mac through the bridge (`status_look`, `status_dot`, `own_status_dot`,
    `status_colour_words`, the rows' `presence`). Dots on one-to-one rows, Participants, the people pickers, Go To's
-   one-to-ones and people, and the account; the Mac's toolbar picture too (Linux's header bar has no picture, its
-   subtitle says the status). The capsule is the core's `sidebar::Capsule` (the count, "99+", "@"; the accent while
-   it alerts), the name and last message bold while unread; screen readers hear the status after the name and the
+   one-to-ones and people, the conversation header's picture and the account. The capsule is the core's
+   `sidebar::Capsule` (the count, "99+", "@"; the accent while it alerts). Bold differs on purpose: on Linux it means
+   unread, as in GNOME's apps (a read row's name and last message are regular); on the Mac every name is bold, as in
+   Messages, and unread turns the last message bold and primary. Screen readers hear the status after the name and the
    count in words. A breakout room's unread messages that alert count in its main conversation's capsule, by the
    core's `sidebar::row_unread`; the bridge's rows take it, so the Mac has it too (unchecked on the Mac). While a
    room is open, Linux selects its main conversation's row (`sidebar::row_token`); the Mac's selection then is not
@@ -345,7 +349,8 @@ The rows behind each are marked **gap** in the tables below.
    sorting by dragging are the same on both.
 12. The Mac's toolbar centres the conversation's picture and name, a click opening the details, as Messages heads a
    conversation; the subtitle (people, online, a status, "In a call") is its tooltip and VoiceOver's value. Linux's
-   header bar shows the name and the subtitle as its title.
+   header bar centres the conversation's picture beside the name and the subtitle. On both the picture carries a
+   one-to-one's presence dot from the core's roles (a group's has none).
 13. Both step through the core's `sidebar::step`. Linux: Alt+↑ and Alt+↓, with Shift for the unread ones; the Mac's
    Conversation menu: ⌃Tab and ⌃⇧Tab, ⌥⌘↓ and ⌥⌘↑ for the unread ones.
 

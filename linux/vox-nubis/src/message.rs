@@ -777,11 +777,12 @@ fn row_start(view: &Rc<ConversationView>, message: &Message, grouped: bool, own:
 }
 
 
-/// The state mark at a bubble's foot for one's own message, which the server has: sent, or read by everyone. It
-/// changes in place ([`set_status`]), so the row is kept.
+/// The state mark at a bubble's foot for one's own message, which the server has: sent, or read by everyone, shown on
+/// one's newest alone (`vox_core::rows::state_shown_on`). It changes in place ([`set_status`]), so the row is kept.
 fn status_mark(view: &ConversationView, foot: &gtk::Box, id: i64) -> glib::WeakRef<gtk::Image> {
     let image = gtk::Image::builder().pixel_size(12).css_classes(["message-time", "message-status"]).build();
     set_status(&image, view.last_common_read().is_some_and(|read| id <= read));
+    image.set_visible(view.state_shown_on() == Some(id));
     foot.append(&image);
     image.downgrade()
 }

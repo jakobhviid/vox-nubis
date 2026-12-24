@@ -96,6 +96,22 @@ pub fn held_messages(items: &[Item]) -> impl Iterator<Item = &Message> {
     })
 }
 
+/// The message whose foot carries one's read state (DESIGN.md, "The timeline"): one's own newest that the server has
+/// (in the timeline or an open thread). Talk's read marker is the conversation's common read, so a mark on an older
+/// message of one's own says nothing the newest does not; a message on its way and one that failed keep their own
+/// marks, as they are not the server's.
+pub fn state_shown_on(items: &[Item], own_user: &str) -> Option<i64> {
+    items
+        .iter()
+        .filter_map(|item| match item {
+            Item::Message(message) | Item::ThreadReply(message) => Some(message.as_ref()),
+            _ => None,
+        })
+        .filter(|message| message.actor_id == own_user && message.system_message.is_empty())
+        .map(|message| message.id)
+        .max()
+}
+
 /// The polls whose end the items hold notice of (`poll_closed`).
 pub fn ended_polls(items: &[Item]) -> std::collections::HashSet<i64> {
     held_messages(items).filter(|message| message.system_message == "poll_closed").filter_map(Message::poll_id).collect()
@@ -389,6 +405,22 @@ mod tests {
             "messageParameters": {}
         }))
         .unwrap()
+    }
+
+    #[test]
+    fn the_read_state_shows_on_ones_own_newest_message_alone() {
+        let items = vec![
+            Item::Message(Box::new(message(1, "alice", 10, "first"))),
+            Item::Message(Box::new(message(2, "bob", 20, "reply"))),
+            Item::Message(Box::new(message(3, "alice", 30, "second"))),
+            Item::Message(Box::new(system(5, 50))),
+            Item::Message(Box::new(message(4, "bob", 40, "later"))),
+        ];
+        assert_eq!(state_shown_on(&items, "alice"), Some(3), "a system message by one's own hand is not a message sent");
+        assert_eq!(state_shown_on(&items, "carol"), None);
+        let mut in_thread = items.clone();
+        in_thread.push(Item::ThreadReply(Box::new(message(6, "alice", 60, "in a thread"))));
+        assert_eq!(state_shown_on(&in_thread, "alice"), Some(6));
     }
 
     fn keys(rows: &[Row]) -> Vec<&str> {

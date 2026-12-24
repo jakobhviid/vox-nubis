@@ -1616,7 +1616,10 @@ server before the next:
     "99+", "@"; the accent while it alerts), the status said after the name (`row_label`), and the statuses Go To
     knows for people (`palette::sources::Members::status_of`). Linux: the dots' colours as style rules from the core
     (`statuses::css`), rings in the colour behind (sidebar, card, dialog, popover), dots in the people picker and Go
-    To, the capsule and the bold last message in rows and Go To. The Mac: the core's palette and marks
+    To, the capsule and the bold last message in rows and Go To, the conversation's picture in the header bar (a
+    one-to-one's with the dot), and the read state on one's own newest message alone (`vox_core::rows::state_shown_on`;
+    the pending clock and the failed mark stay on each). Bold differs on purpose: on Linux it means unread; on the
+    Mac every name is bold, as in Messages, and unread turns the last message bold and primary. The Mac: the core's palette and marks
     (`status_look`), the picture cut away as the ring, no unread dot in rows or the grid, the capsule under the time
     and at the grid's upper right, the call's handset at the grid's upper left, dots in Add People, New
     Conversation and Go To. Checked on the GNOME VM against the lab, light and dark: each colour in rows, a group
@@ -1624,10 +1627,14 @@ server before the next:
     Add People, New Conversation, Go To's one-to-ones and a person from the server's search, the account's dot
     (invisible grey, do not disturb's bar), a peer's change to Do Not Disturb and back followed within 20 s, and
     what Orca reads for a row ("Cai Berg, Busy, 14:12: ..."); Talk sets busy with "In a call" while one is in a call.
+    Also on the VM: the header's picture with a one-to-one's dot and a group's without, one tick on one's own newest
+    alone, two once read, the tick moving to a new message sent, and Orca saying "Sent" on the newest alone.
     - **Not checked yet:** the whole Mac side (built, not compiled: the build Mac and the test VM were another
-      agent's), VoiceOver's words, the grid's marks, the cut-out ring over the sidebar's material and a chosen row.
+      agent's), VoiceOver's words, the grid's marks, the cut-out ring over the sidebar's material and a chosen row,
+      the toolbar picture's dot, the Mac row's preview turning primary while unread; on Linux, the pending clock
+      (sending was too quick to catch).
     - **Open:** a person's status in Go To is as last told (their conversations' participants, the server's search),
-      not followed live; Linux's header bar has no picture, so its status is the subtitle's words alone.
+      not followed live.
 
 Still open from the design: everything it marks unverified, to be checked on the macOS test VM (it was off while the
 design was written): CallKit's absence for native Mac apps in practice, a panel over full-screen apps, the screen

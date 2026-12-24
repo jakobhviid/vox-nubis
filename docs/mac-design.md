@@ -135,7 +135,8 @@ The toolbar is unified with the title bar, as Mail's and Messages' are, its butt
   (`searchable(placement: .sidebar)`), as in Messages.
 - **Over the conversation:** in the centre, the conversation's picture (26 points) with its name under it in a small
   glass capsule with a chevron, as Messages on macOS 27 heads a conversation (the maintainer's reference shots,
-  `ref-02` and `ref-03`). A click on it opens or closes the details, as Messages' opens the contact's card. The line
+  `ref-02` and `ref-03`); a one-to-one's picture carries the other person's presence dot, in the core's roles, a
+  group's none. A click on it opens or closes the details, as Messages' opens the contact's card. The line
   Linux has in its header subtitle ("5 people · 2 online", a one-to-one's status and message, "In a call") is its
   tooltip and VoiceOver's value, as Messages shows no subtitle there. The window's title stays the conversation's
   name (`navigationTitle`), so the Window menu, Mission Control and VoiceOver's window name keep it. At the trailing
@@ -215,7 +216,9 @@ A source list (`List` with `.sidebar` style), as Mail's and Messages' sidebars a
   unread"): the conversation's picture (40 points; a one-to-one's with the other person's presence dot, a group's
   with none), its name always in bold at 14 points, the time at 12 points and the last message in up to two lines at
   13 points in the secondary colour, semibold in the primary colour while unread ("You: ..." for one's own, "Name:
-  ..." in a group, `vox_core::conversations::last_message_preview`), the unread capsule at the right under the time,
+  ..." in a group, `vox_core::conversations::last_message_preview`), the unread capsule at the right under the time.
+  The name is bold on every row, as in Messages and Mail, so unread shows in the last message and the capsule; on
+  Linux bold means unread, as in GNOME's apps, and a read row is regular (on purpose: each platform's meaning of bold),
   a hairline between rows under the text, hidden on the selected one. No unread dot and no gutter for one: Messages'
   dot means unread because Messages has no presence; here a dot on the sidebar is someone's status, and a busy
   Talk group wants its count and its mention, as Mail, the Dock, Slack and Teams count. A small green handset by the time while a call is on. A conversation with a draft
@@ -1224,15 +1227,15 @@ with the call's length brings the call window forward.
 17. **The call window** has a mini window, a chat inspector and hiding controls.
 18. **Settings** is a tabbed window.
 19. **The chat looks as Messages' does:** one's own bubbles solid in the accent under white text (Linux tints
-    them), times outside the bubbles in centred lines with Read and Delivered under one's own (Linux has the time and
-    ticks in each bubble's foot), reactions as badges on the bubble's corner (Linux has chips under it), the hover
+    them), times outside the bubbles in centred lines with Read or Delivered under one's own newest (Linux has the
+    time in each bubble's foot and the ticks in its own newest's), reactions as badges on the bubble's corner (Linux has chips under it), the hover
     bar at the bubble's lower corner with the time.
 20. **Favourites are a grid of pictures** at the sidebar's top, their unread capsule as an app's badge at the
     picture's corner, and the sections have no headers. Linux keeps Favourites and Conversations as titled sections,
     as GNOME lists do. Rows show the same presence dots and unread capsules on both (DESIGN.md, "Presence and
-    unread").
-21. **The conversation's picture and name are centred** in the toolbar, opening the details; Linux's header bar has
-    the name and subtitle as its title.
+    unread"). Every row's name is bold, as in Messages; on Linux bold means unread.
+21. **The conversation's picture and name are centred** in the toolbar, opening the details; Linux's header bar
+    centres the picture beside the name and subtitle. Both carry a one-to-one's presence dot.
 22. **The menu bar item is on by default,** and the app keeps running with every window closed; Linux's Run in
     Background is a setting, on by default too.
 

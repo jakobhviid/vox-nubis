@@ -47,7 +47,7 @@ struct ConversationRowView: View {
                 HStack(alignment: .top, spacing: 6) {
                     preview
                         .font(.system(size: Self.previewSize, weight: unread ? .semibold : .regular))
-                        .foregroundStyle(unread ? .primary : .secondary)
+                        .foregroundStyle(unread ? Color.primary : Color.secondary)
                         .lineLimit(2, reservesSpace: true)
                         .frame(maxWidth: .infinity, alignment: .leading)
                     if unread {
