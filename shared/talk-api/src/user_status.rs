@@ -1,7 +1,9 @@
 //! User status (Nextcloud's user_status app, OCS v1): one's own status and message, the predefined messages, and
 //! others' statuses. Capability `user_status => enabled`; `supports_emoji` and `supports_busy` say what it takes.
 //!
-//! An account that never set a status has none: asking for it is 404, read here as `None`. A predefined message is
+//! An account that never set a status has none: asking for it is 404, read here as `None`. A server whose
+//! user_status app is off has no capability `user_status` and answers every request here 404 with the envelope's
+//! status 998, read as [`crate::Error::NotOffered`], never as "gone". A predefined message is
 //! set by its id, and the answer to setting it has `message` and `icon` empty: they come from the predefined list
 //! ([`Client::predefined_statuses`]).
 

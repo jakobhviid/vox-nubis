@@ -25,6 +25,11 @@ final class AccountModel {
     private(set) var banner: Banner?
     private(set) var status: Status?
     private(set) var statusMessage: String?
+    /// Whether the server has statuses (its user_status app is on); assumed until it says otherwise.
+    private(set) var statusesOffered = true
+
+    /// Whether a status or status message can be set now: connected to a server that has statuses.
+    var canSetStatus: Bool { connected && statusesOffered }
 
     /// The conversation list (step 4), over the same account.
     let list: ConversationList
@@ -208,7 +213,7 @@ final class AccountModel {
                 try await account.setStatus(status: status)
                 Log.app.info("account: status set to \(String(describing: status), privacy: .public)")
             } catch {
-                list.failure = error.saying(.setStatus)
+                list.failure = error.saying(.setPresence)
                 Log.app.error("account: setting the status failed: \(error.localizedDescription, privacy: .public)")
             }
         }
@@ -279,9 +284,10 @@ final class AccountModel {
             notice = "The server no longer accepts this sign-in: sign in again."
             Notifier.shared.clear()
             Log.app.info("account: signed out by the server")
-        case .ownStatus(let status, let message):
+        case .ownStatus(let status, let message, let offered):
             self.status = status
             statusMessage = message
+            statusesOffered = offered
             Log.app.info("account: status \(status.map { "\($0)" } ?? "none", privacy: .public)")
         case .notify(let notifications):
             Notifier.shared.post(notifications)

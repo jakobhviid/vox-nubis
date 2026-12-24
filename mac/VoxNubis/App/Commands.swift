@@ -43,7 +43,7 @@ struct ListCommands: Commands {
                     model.account.editingStatusMessage = true
                 }
             }
-            .disabled(!model.account.connected)
+            .disabled(!model.account.canSetStatus)
         }
         fileMenu
         editMenu

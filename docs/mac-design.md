@@ -271,7 +271,7 @@ A source list (`List` with `.sidebar` style), as Mail's and Messages' sidebars a
   the app menu and the menu bar item, so this is a shortcut. Sign Out is in Settings, Accounts, only. The menu opens
   upward from the foot. Set Status Message… is a sheet with the message, Clear Message, Cancel and Set. The status
   is a dot on the picture and the core's words beneath the name, "Connecting…" or "No status yet" until the server
-  tells it. Every status dot (the foot, rows, Participants) takes the core's colour role in the system's colours:
+  tells it, and "No statuses on this server" where its user_status app is off, the status items dimmed there. Every status dot (the foot, rows, Participants) takes the core's colour role in the system's colours:
   green online, yellow away, orange busy, red do not disturb, grey for one's own invisible.
 - **The connection** (offline, the server unreachable or in maintenance) is a row at the top of the sidebar, under
   the search field, with Try Again, as Verso's Mac app shows it (`ServerUnreachableBanner`), drawn as a list row

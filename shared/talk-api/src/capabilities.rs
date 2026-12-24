@@ -37,6 +37,8 @@ struct RawCapabilities {
     core: Option<serde_json::Value>,
     #[serde(default)]
     notify_push: Option<serde_json::Value>,
+    #[serde(default)]
+    user_status: Option<serde_json::Value>,
 }
 
 #[derive(Deserialize)]
@@ -67,6 +69,25 @@ pub struct Capabilities {
     pub reference_api: bool,
     /// Where its Client Push server is (`notify_push => endpoints`), when it has one; without it, clients poll.
     pub push: Option<PushEndpoints>,
+    /// What its user_status app takes (`user_status`), when the app is on; without it, nobody there has a status
+    /// and every status request is 404 ([`crate::user_status`]).
+    pub user_status: Option<UserStatusSupport>,
+}
+
+/// `user_status`: the app is on (`enabled`), with what it takes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct UserStatusSupport {
+    /// An emoji with a message of one's own (`supports_emoji`).
+    pub emoji: bool,
+    /// Busy among the statuses one may set (`supports_busy`).
+    pub busy: bool,
+}
+
+impl UserStatusSupport {
+    fn from_capability(value: &serde_json::Value) -> Option<Self> {
+        let flag = |name: &str| value.get(name).and_then(serde_json::Value::as_bool).unwrap_or(false);
+        flag("enabled").then(|| UserStatusSupport { emoji: flag("supports_emoji"), busy: flag("supports_busy") })
+    }
 }
 
 impl From<CapabilitiesData> for Capabilities {
@@ -83,6 +104,7 @@ impl From<CapabilitiesData> for Capabilities {
             talk: data.capabilities.spreed.map(TalkCapabilities::from),
             reference_api,
             push: data.capabilities.notify_push.as_ref().and_then(PushEndpoints::from_capability),
+            user_status: data.capabilities.user_status.as_ref().and_then(UserStatusSupport::from_capability),
         }
     }
 }
@@ -213,5 +235,16 @@ mod tests {
         let body = r#"{"version":{"major":32,"minor":0,"micro":0,"string":"32.0.0"},"capabilities":{"core":{}}}"#;
         let capabilities = Capabilities::from(serde_json::from_str::<CapabilitiesData>(body).unwrap());
         assert!(capabilities.talk.is_none() && !capabilities.reference_api);
+        assert!(capabilities.user_status.is_none(), "no user_status: the app is off");
+    }
+
+    #[test]
+    fn user_status_says_what_it_takes() {
+        let body = r#"{"version":{"major":35,"minor":0,"micro":4,"string":"35.0.4"},"capabilities":{"core":{},
+            "user_status":{"enabled":true,"restore":true,"supports_emoji":true,"supports_busy":true}}}"#;
+        let capabilities = Capabilities::from(serde_json::from_str::<CapabilitiesData>(body).unwrap());
+        assert_eq!(capabilities.user_status, Some(UserStatusSupport { emoji: true, busy: true }));
+        let off = r#"{"version":{"major":35,"minor":0,"micro":4,"string":"35.0.4"},"capabilities":{"user_status":{"enabled":false}}}"#;
+        assert!(Capabilities::from(serde_json::from_str::<CapabilitiesData>(off).unwrap()).user_status.is_none());
     }
 }

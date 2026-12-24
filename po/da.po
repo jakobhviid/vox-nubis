@@ -213,8 +213,8 @@ msgstr "Rummene slettes sammen med deres beskeder."
 #: linux/vox-nubis/src/status_dialog.rs:62
 #: linux/vox-nubis/src/thread_dialog.rs:355
 #: linux/vox-nubis/src/window.rs:1657
-#: linux/vox-nubis/src/window.rs:2657
-#: linux/vox-nubis/src/window.rs:2858
+#: linux/vox-nubis/src/window.rs:2664
+#: linux/vox-nubis/src/window.rs:2865
 msgid "Cancel"
 msgstr "Annuller"
 
@@ -237,7 +237,7 @@ msgstr "Omdøb"
 #: linux/vox-nubis/src/breakout_rooms.rs:629
 #: linux/vox-nubis/src/call_bar.rs:50
 #: linux/vox-nubis/src/new_conversation.rs:389
-#: linux/vox-nubis/src/window.rs:3068
+#: linux/vox-nubis/src/window.rs:3075
 #: shared/vox-core/src/call_basics.rs:61
 #: shared/vox-core/src/calls.rs:415
 msgid "Join"
@@ -888,21 +888,21 @@ msgstr "Planlagte beskeder"
 
 #. the menu of a conversation in the list.
 #: linux/vox-nubis/src/conversation.rs:864
-#: linux/vox-nubis/src/window.rs:2464
+#: linux/vox-nubis/src/window.rs:2471
 #: shared/vox-core/src/palette/commands.rs:206
 msgid "Mark as Unread"
 msgstr "Marker som ulæst"
 
 #. a check in a conversation's menu: the conversation is a favourite, at the top of the list.
 #: linux/vox-nubis/src/conversation.rs:865
-#: linux/vox-nubis/src/window.rs:2476
-#: linux/vox-nubis/src/window.rs:3181
+#: linux/vox-nubis/src/window.rs:2483
+#: linux/vox-nubis/src/window.rs:3188
 msgid "Favorite"
 msgstr "Favorit"
 
 #. the action that archives a conversation, or brings it back.
 #: linux/vox-nubis/src/conversation.rs:869
-#: linux/vox-nubis/src/window.rs:2520
+#: linux/vox-nubis/src/window.rs:2527
 #: shared/vox-core/src/palette/commands.rs:212
 msgctxt "verb"
 msgid "Archive"
@@ -910,7 +910,7 @@ msgstr "Arkiver"
 
 #. the action that archives a conversation, or brings it back.
 #: linux/vox-nubis/src/conversation.rs:869
-#: linux/vox-nubis/src/window.rs:2520
+#: linux/vox-nubis/src/window.rs:2527
 #: shared/vox-core/src/palette/commands.rs:213
 msgid "Unarchive"
 msgstr "Fjern fra arkiv"
@@ -1204,7 +1204,7 @@ msgid "Settings"
 msgstr "Indstillinger"
 
 #: linux/vox-nubis/src/details.rs:434
-#: linux/vox-nubis/src/window.rs:2515
+#: linux/vox-nubis/src/window.rs:2522
 #: shared/vox-core/src/settings_rows.rs:58
 msgid "Notifications"
 msgstr "Notifikationer"
@@ -1249,8 +1249,8 @@ msgstr "Skjul beskedernes tekst i notifikationer og på listen"
 #: linux/vox-nubis/src/window.rs:448
 #: linux/vox-nubis/src/window.rs:463
 #: linux/vox-nubis/src/window.rs:1609
-#: linux/vox-nubis/src/window.rs:2132
-#: linux/vox-nubis/src/window.rs:3182
+#: linux/vox-nubis/src/window.rs:2139
+#: linux/vox-nubis/src/window.rs:3189
 #: shared/vox-bridge/src/palette.rs:551
 msgid "Archived"
 msgstr "Arkiveret"
@@ -1688,7 +1688,7 @@ msgid "Password removed"
 msgstr "Adgangskoden er fjernet"
 
 #: linux/vox-nubis/src/details.rs:1936
-#: linux/vox-nubis/src/window.rs:2656
+#: linux/vox-nubis/src/window.rs:2663
 #: shared/vox-core/src/palette/commands.rs:214
 msgid "Copy Link"
 msgstr "Kopier link"
@@ -1696,7 +1696,7 @@ msgstr "Kopier link"
 #. shown when Go To's Copy Link has put the conversation's link on the clipboard.
 #: linux/vox-nubis/src/details.rs:1943
 #: linux/vox-nubis/src/palette.rs:2086
-#: linux/vox-nubis/src/window.rs:2829
+#: linux/vox-nubis/src/window.rs:2836
 msgid "Link copied"
 msgstr "Linket er kopieret"
 
@@ -2010,7 +2010,7 @@ msgstr "Ikke sendt"
 #: linux/vox-nubis/src/message.rs:1748
 #: linux/vox-nubis/src/window.rs:175
 #: linux/vox-nubis/src/window.rs:176
-#: linux/vox-nubis/src/window.rs:2612
+#: linux/vox-nubis/src/window.rs:2619
 msgid "Retry"
 msgstr "Prøv igen"
 
@@ -2132,7 +2132,7 @@ msgstr "Mere"
 #: linux/vox-nubis/src/new_conversation.rs:60
 #: linux/vox-nubis/src/new_conversation.rs:151
 #: linux/vox-nubis/src/window.rs:368
-#: linux/vox-nubis/src/window.rs:3023
+#: linux/vox-nubis/src/window.rs:3030
 msgid "New Conversation"
 msgstr "Ny samtale"
 
@@ -2658,7 +2658,7 @@ msgstr "Mærket på Arkiveret tæller dem alle, ikke kun omtaler, direkte besked
 #. a conversation's settings, Message Expiration: how long until messages disappear.
 #. a conversation's notifications: which messages notify.
 #: linux/vox-nubis/src/preferences.rs:512
-#: linux/vox-nubis/src/window.rs:2454
+#: linux/vox-nubis/src/window.rs:2461
 #: shared/vox-core/src/details.rs:22
 #: shared/vox-core/src/details.rs:26
 msgid "Off"
@@ -2667,7 +2667,7 @@ msgstr "Fra"
 #. a conversation's notifications: for every message, only when one is mentioned, or none.
 #. a conversation's notifications: which messages notify.
 #: linux/vox-nubis/src/preferences.rs:513
-#: linux/vox-nubis/src/window.rs:2454
+#: linux/vox-nubis/src/window.rs:2461
 #: shared/vox-core/src/details.rs:26
 msgid "Mentions Only"
 msgstr "Kun omtaler"
@@ -2675,7 +2675,7 @@ msgstr "Kun omtaler"
 #. a conversation's notifications: for every message, only when one is mentioned, or none.
 #. a conversation's notifications: which messages notify.
 #: linux/vox-nubis/src/preferences.rs:514
-#: linux/vox-nubis/src/window.rs:2454
+#: linux/vox-nubis/src/window.rs:2461
 #: shared/vox-core/src/details.rs:26
 msgid "All Messages"
 msgstr "Alle beskeder"
@@ -3443,102 +3443,102 @@ msgstr "Loginoplysningerne kunne ikke gemmes i nøgleringen. Du bliver spurgt ig
 msgid "Client Push (updates as they happen)"
 msgstr "Client Push (opdateringer, når de sker)"
 
-#: linux/vox-nubis/src/window.rs:2133
+#: linux/vox-nubis/src/window.rs:2140
 msgid "Archived, {count} unread"
 msgid_plural "Archived, {count} unread"
 msgstr[0] "Arkiveret, {count} ulæst"
 msgstr[1] "Arkiveret, {count} ulæste"
 
-#: linux/vox-nubis/src/window.rs:2134
+#: linux/vox-nubis/src/window.rs:2141
 msgid "Archived, {count} needs attention"
 msgid_plural "Archived, {count} need attention"
 msgstr[0] "Arkiveret, {count} kræver opmærksomhed"
 msgstr[1] "Arkiveret, {count} kræver opmærksomhed"
 
 #. the menu of a conversation in the list.
-#: linux/vox-nubis/src/window.rs:2464
+#: linux/vox-nubis/src/window.rs:2471
 #: shared/vox-core/src/notifications.rs:322
 #: shared/vox-core/src/palette/commands.rs:205
 msgid "Mark as Read"
 msgstr "Marker som læst"
 
-#: linux/vox-nubis/src/window.rs:2533
+#: linux/vox-nubis/src/window.rs:2540
 #: shared/vox-core/src/palette/commands.rs:220
 msgid "Leave Conversation…"
 msgstr "Forlad samtale…"
 
 #. the sign-in page: the Nextcloud server's address, typed before signing in through the browser.
-#: linux/vox-nubis/src/window.rs:2640
+#: linux/vox-nubis/src/window.rs:2647
 msgid "Server address"
 msgstr "Serveradresse"
 
-#: linux/vox-nubis/src/window.rs:2648
+#: linux/vox-nubis/src/window.rs:2655
 msgid "Sign In"
 msgstr "Log ind"
 
-#: linux/vox-nubis/src/window.rs:2651
+#: linux/vox-nubis/src/window.rs:2658
 msgid "Finish signing in in your browser."
 msgstr "Gør login færdigt i din browser."
 
 #. under the spinner while signing in: what to do when no browser showed the sign-in page.
-#: linux/vox-nubis/src/window.rs:2653
+#: linux/vox-nubis/src/window.rs:2660
 msgid "If no browser opened, open the page again or copy its link into one."
 msgstr "Åbnede ingen browser, så åbn siden igen, eller kopier dens link ind i en."
 
 #. buttons under the spinner while signing in in the browser.
-#: linux/vox-nubis/src/window.rs:2655
+#: linux/vox-nubis/src/window.rs:2662
 msgid "Open Again"
 msgstr "Åbn igen"
 
 #. the sign-in page's heading. {app} is Vox Nubis.
-#: linux/vox-nubis/src/window.rs:2682
+#: linux/vox-nubis/src/window.rs:2689
 msgid "Welcome to {app}"
 msgstr "Velkommen til {app}"
 
-#: linux/vox-nubis/src/window.rs:2683
+#: linux/vox-nubis/src/window.rs:2690
 msgid "Sign in to your Nextcloud to talk."
 msgstr "Log ind på din Nextcloud for at tale sammen."
 
 #. a second line under the sign-in page's field when an address typed without http:// or https:// could not be signed in to. {app} is Vox Nubis.
-#: linux/vox-nubis/src/window.rs:2801
+#: linux/vox-nubis/src/window.rs:2808
 msgid "{app} tried https://. For a server without a certificate, type http:// before the address."
 msgstr "{app} prøvede https://. Skriv http:// foran adressen til en server uden certifikat."
 
-#: linux/vox-nubis/src/window.rs:2853
+#: linux/vox-nubis/src/window.rs:2860
 msgid "Sign Out?"
 msgstr "Log ud?"
 
 #. the dialog before signing out. An app password is the password Nextcloud made for this app alone.
-#: linux/vox-nubis/src/window.rs:2856
+#: linux/vox-nubis/src/window.rs:2863
 msgid "The app password Vox Nubis signed in with is revoked on the server, and the messages, drafts and unsent messages kept on this computer are removed. You can sign in again at any time."
 msgstr "Den appadgangskode, Vox Nubis loggede ind med, tilbagekaldes på serveren, og de beskeder, kladder og usendte beskeder, der er gemt på denne computer, fjernes. Du kan logge ind igen når som helst."
 
-#: linux/vox-nubis/src/window.rs:2858
+#: linux/vox-nubis/src/window.rs:2865
 msgid "Sign Out"
 msgstr "Log ud"
 
-#: linux/vox-nubis/src/window.rs:3026
+#: linux/vox-nubis/src/window.rs:3033
 msgid "No Conversation Open"
 msgstr "Ingen samtale åben"
 
-#: linux/vox-nubis/src/window.rs:3027
+#: linux/vox-nubis/src/window.rs:3034
 msgid "Choose one from the list, or start a new one."
 msgstr "Vælg en fra listen, eller start en ny."
 
 #. tooltips of the marks on a conversation's row: a call, a favourite, archived.
 #. what a screen reader says at the end of a conversation's row while it has a call.
-#: linux/vox-nubis/src/window.rs:3180
+#: linux/vox-nubis/src/window.rs:3187
 #: shared/vox-core/src/conversations.rs:248
 msgid "A call is on"
 msgstr "Der er et opkald i gang"
 
 #. the mark before a conversation's typed and unsent message, in the list.
-#: linux/vox-nubis/src/window.rs:3195
+#: linux/vox-nubis/src/window.rs:3202
 msgid "Draft:"
 msgstr "Kladde:"
 
 #. what a screen reader says at the end of an archived conversation's row.
-#: linux/vox-nubis/src/window.rs:3282
+#: linux/vox-nubis/src/window.rs:3289
 msgid "archived"
 msgstr "arkiveret"
 
@@ -3926,9 +3926,9 @@ msgstr "Serveren er under vedligeholdelse"
 
 #: shared/vox-core/src/conversation.rs:745
 #: shared/vox-core/src/conversation.rs:977
-#: shared/vox-core/src/failure.rs:313
-#: shared/vox-core/src/failure.rs:329
-#: shared/vox-core/src/failure.rs:391
+#: shared/vox-core/src/failure.rs:320
+#: shared/vox-core/src/failure.rs:336
+#: shared/vox-core/src/failure.rs:398
 #: shared/vox-core/src/forward.rs:105
 msgid "{failed}: {why}."
 msgstr "{failed}: {why}."
@@ -4087,466 +4087,478 @@ msgstr "Team"
 msgid "In the call"
 msgstr "I opkaldet"
 
-#: shared/vox-core/src/failure.rs:108
+#: shared/vox-core/src/failure.rs:111
 msgid "Cannot change the reaction"
 msgstr "Kan ikke ændre reaktionen"
 
-#: shared/vox-core/src/failure.rs:109
+#: shared/vox-core/src/failure.rs:112
 msgid "The edit was not saved"
 msgstr "Ændringen blev ikke gemt"
 
-#: shared/vox-core/src/failure.rs:110
+#: shared/vox-core/src/failure.rs:113
 msgid "Cannot delete the message"
 msgstr "Kan ikke slette beskeden"
 
-#: shared/vox-core/src/failure.rs:111
+#: shared/vox-core/src/failure.rs:114
 msgid "Cannot pin the message"
 msgstr "Kan ikke fastgøre beskeden"
 
-#: shared/vox-core/src/failure.rs:112
+#: shared/vox-core/src/failure.rs:115
 msgid "Cannot unpin the message"
 msgstr "Kan ikke frigøre beskeden"
 
-#: shared/vox-core/src/failure.rs:113
+#: shared/vox-core/src/failure.rs:116
 msgid "Cannot set the reminder"
 msgstr "Kan ikke sætte påmindelsen"
 
-#: shared/vox-core/src/failure.rs:114
+#: shared/vox-core/src/failure.rs:117
 msgid "Cannot mark as unread"
 msgstr "Kan ikke markere som ulæst"
 
-#: shared/vox-core/src/failure.rs:115
+#: shared/vox-core/src/failure.rs:118
 msgid "Cannot show the message"
 msgstr "Kan ikke vise beskeden"
 
-#: shared/vox-core/src/failure.rs:116
+#: shared/vox-core/src/failure.rs:119
 msgid "Cannot vote"
 msgstr "Kan ikke stemme"
 
-#: shared/vox-core/src/failure.rs:117
+#: shared/vox-core/src/failure.rs:120
 msgid "Cannot end the poll"
 msgstr "Kan ikke afslutte afstemningen"
 
-#: shared/vox-core/src/failure.rs:118
+#: shared/vox-core/src/failure.rs:121
 msgid "Cannot show the poll"
 msgstr "Kan ikke vise afstemningen"
 
-#: shared/vox-core/src/failure.rs:119
+#: shared/vox-core/src/failure.rs:122
 msgid "Cannot load the messages"
 msgstr "Kan ikke hente beskederne"
 
-#: shared/vox-core/src/failure.rs:120
+#: shared/vox-core/src/failure.rs:123
 msgid "The message was not sent"
 msgstr "Beskeden blev ikke sendt"
 
-#: shared/vox-core/src/failure.rs:121
+#: shared/vox-core/src/failure.rs:124
 msgid "Cannot create the poll"
 msgstr "Kan ikke oprette afstemningen"
 
-#: shared/vox-core/src/failure.rs:122
+#: shared/vox-core/src/failure.rs:125
 msgid "The file was not sent"
 msgstr "Filen blev ikke sendt"
 
-#: shared/vox-core/src/failure.rs:123
+#: shared/vox-core/src/failure.rs:126
 msgid "Cannot mark as read"
 msgstr "Kan ikke markere som læst"
 
-#: shared/vox-core/src/failure.rs:124
+#: shared/vox-core/src/failure.rs:127
 msgid "Cannot show the thread"
 msgstr "Kan ikke vise tråden"
 
-#: shared/vox-core/src/failure.rs:125
+#: shared/vox-core/src/failure.rs:128
 msgid "Cannot rename the thread"
 msgstr "Kan ikke omdøbe tråden"
 
-#: shared/vox-core/src/failure.rs:126
+#: shared/vox-core/src/failure.rs:129
 msgid "Cannot hide the pinned message"
 msgstr "Kan ikke skjule den fastgjorte besked"
 
-#: shared/vox-core/src/failure.rs:127
+#: shared/vox-core/src/failure.rs:130
 msgid "Cannot schedule the message"
 msgstr "Kan ikke planlægge beskeden"
 
-#: shared/vox-core/src/failure.rs:128
+#: shared/vox-core/src/failure.rs:131
 msgid "Cannot show the scheduled messages"
 msgstr "Kan ikke vise de planlagte beskeder"
 
-#: shared/vox-core/src/failure.rs:129
+#: shared/vox-core/src/failure.rs:132
 msgid "Cannot change the scheduled message"
 msgstr "Kan ikke ændre den planlagte besked"
 
-#: shared/vox-core/src/failure.rs:130
+#: shared/vox-core/src/failure.rs:133
 msgid "Cannot open the conversation"
 msgstr "Kan ikke åbne samtalen"
 
-#: shared/vox-core/src/failure.rs:131
+#: shared/vox-core/src/failure.rs:134
 msgid "Cannot start the conversation"
 msgstr "Kan ikke starte samtalen"
 
-#: shared/vox-core/src/failure.rs:132
+#: shared/vox-core/src/failure.rs:135
 msgid "Cannot change Favorite"
 msgstr "Kan ikke ændre Favorit"
 
-#: shared/vox-core/src/failure.rs:133
+#: shared/vox-core/src/failure.rs:136
 msgid "Cannot archive"
 msgstr "Kan ikke arkivere"
 
-#: shared/vox-core/src/failure.rs:134
+#: shared/vox-core/src/failure.rs:137
 msgid "Cannot unarchive"
 msgstr "Kan ikke fjerne fra arkiv"
 
-#: shared/vox-core/src/failure.rs:135
+#: shared/vox-core/src/failure.rs:138
 msgid "Cannot change the notifications"
 msgstr "Kan ikke ændre notifikationerne"
 
-#: shared/vox-core/src/failure.rs:136
-#: shared/vox-core/src/failure.rs:155
+#: shared/vox-core/src/failure.rs:139
+#: shared/vox-core/src/failure.rs:159
 msgid "Cannot change this setting"
 msgstr "Kan ikke ændre denne indstilling"
 
-#: shared/vox-core/src/failure.rs:137
+#: shared/vox-core/src/failure.rs:140
 msgid "Cannot leave the conversation"
 msgstr "Kan ikke forlade samtalen"
 
-#: shared/vox-core/src/failure.rs:138
+#: shared/vox-core/src/failure.rs:141
 msgid "Cannot delete the conversation"
 msgstr "Kan ikke slette samtalen"
 
-#: shared/vox-core/src/failure.rs:139
+#: shared/vox-core/src/failure.rs:142
 msgid "Cannot add people"
 msgstr "Kan ikke tilføje personer"
 
-#: shared/vox-core/src/failure.rs:140
+#: shared/vox-core/src/failure.rs:143
 msgid "Cannot change the participant"
 msgstr "Kan ikke ændre deltageren"
 
-#: shared/vox-core/src/failure.rs:141
+#: shared/vox-core/src/failure.rs:144
 msgid "Cannot show the participants"
 msgstr "Kan ikke vise deltagerne"
 
-#: shared/vox-core/src/failure.rs:142
+#: shared/vox-core/src/failure.rs:145
 msgid "Cannot show the shared items"
 msgstr "Kan ikke vise det delte indhold"
 
-#: shared/vox-core/src/failure.rs:143
+#: shared/vox-core/src/failure.rs:146
 msgid "Cannot change the breakout rooms"
 msgstr "Kan ikke ændre grupperummene"
 
-#: shared/vox-core/src/failure.rs:144
+#: shared/vox-core/src/failure.rs:147
 msgid "Cannot join the room"
 msgstr "Kan ikke deltage i rummet"
 
-#: shared/vox-core/src/failure.rs:145
+#: shared/vox-core/src/failure.rs:148
 msgid "Cannot ask for help"
 msgstr "Kan ikke bede om hjælp"
 
-#: shared/vox-core/src/failure.rs:146
+#: shared/vox-core/src/failure.rs:149
 msgid "Cannot join the call"
 msgstr "Kan ikke deltage i opkaldet"
 
-#: shared/vox-core/src/failure.rs:147
+#: shared/vox-core/src/failure.rs:150
 msgid "Cannot end the call for everyone"
 msgstr "Kan ikke afslutte opkaldet for alle"
 
-#: shared/vox-core/src/failure.rs:148
+#: shared/vox-core/src/failure.rs:151
 msgid "Cannot download the file"
 msgstr "Kan ikke hente filen"
 
-#: shared/vox-core/src/failure.rs:149
+#: shared/vox-core/src/failure.rs:152
 msgid "Cannot open the file"
 msgstr "Kan ikke åbne filen"
 
-#: shared/vox-core/src/failure.rs:150
+#: shared/vox-core/src/failure.rs:153
 msgid "Cannot save the file"
 msgstr "Kan ikke gemme filen"
 
-#: shared/vox-core/src/failure.rs:151
+#: shared/vox-core/src/failure.rs:154
 msgid "Cannot play the file"
 msgstr "Kan ikke afspille filen"
 
-#: shared/vox-core/src/failure.rs:152
+#: shared/vox-core/src/failure.rs:155
+msgid "Cannot set the status"
+msgstr "Kan ikke angive status"
+
+#: shared/vox-core/src/failure.rs:156
 msgid "Cannot set the status message"
 msgstr "Kan ikke angive statusbeskeden"
 
-#: shared/vox-core/src/failure.rs:153
+#: shared/vox-core/src/failure.rs:157
 msgid "Cannot clear the status message"
 msgstr "Kan ikke rydde statusbeskeden"
 
-#: shared/vox-core/src/failure.rs:154
+#: shared/vox-core/src/failure.rs:158
 msgid "Cannot search"
 msgstr "Kan ikke søge"
 
-#: shared/vox-core/src/failure.rs:156
+#: shared/vox-core/src/failure.rs:160
 msgid "Cannot sign in"
 msgstr "Kan ikke logge ind"
 
-#: shared/vox-core/src/failure.rs:167
+#: shared/vox-core/src/failure.rs:171
 msgid "Cannot download “{name}”"
 msgstr "Kan ikke hente “{name}”"
 
-#: shared/vox-core/src/failure.rs:168
+#: shared/vox-core/src/failure.rs:172
 msgid "Cannot open “{name}”"
 msgstr "Kan ikke åbne “{name}”"
 
-#: shared/vox-core/src/failure.rs:169
+#: shared/vox-core/src/failure.rs:173
 msgid "Cannot save “{name}”"
 msgstr "Kan ikke gemme “{name}”"
 
-#: shared/vox-core/src/failure.rs:170
+#: shared/vox-core/src/failure.rs:174
 msgid "Cannot play “{name}”"
 msgstr "Kan ikke afspille “{name}”"
 
-#: shared/vox-core/src/failure.rs:171
+#: shared/vox-core/src/failure.rs:175
 msgid "Cannot add {name}"
 msgstr "Kan ikke tilføje {name}"
 
 #. a message could not leave yet; {why} says why ("the server cannot be reached").
-#: shared/vox-core/src/failure.rs:388
+#: shared/vox-core/src/failure.rs:395
 msgid "The message was not sent yet: {why}. It will be sent when the connection is back."
 msgstr "Beskeden er ikke sendt endnu: {why}. Den bliver sendt, når forbindelsen er tilbage."
 
-#: shared/vox-core/src/failure.rs:420
+#: shared/vox-core/src/failure.rs:427
 msgid "that folder cannot be written to"
 msgstr "der kan ikke skrives i den mappe"
 
-#: shared/vox-core/src/failure.rs:421
+#: shared/vox-core/src/failure.rs:428
 msgid "only moderators can add people here"
 msgstr "kun moderatorer kan tilføje personer her"
 
-#: shared/vox-core/src/failure.rs:422
+#: shared/vox-core/src/failure.rs:429
 msgid "they cannot be found on the server"
 msgstr "personen findes ikke på serveren"
 
-#: shared/vox-core/src/failure.rs:432
+#: shared/vox-core/src/failure.rs:430
+msgid "this server does not offer statuses"
+msgstr "denne server har ikke statusser"
+
+#: shared/vox-core/src/failure.rs:440
 msgid "they are banned from this conversation"
 msgstr "personen er udelukket fra denne samtale"
 
-#: shared/vox-core/src/failure.rs:433
+#: shared/vox-core/src/failure.rs:441
 msgid "that is not a user of another server"
 msgstr "det er ikke en bruger på en anden server"
 
-#: shared/vox-core/src/failure.rs:434
+#: shared/vox-core/src/failure.rs:442
 msgid "this server does not invite users of other servers"
 msgstr "denne server inviterer ikke brugere fra andre servere"
 
-#: shared/vox-core/src/failure.rs:435
+#: shared/vox-core/src/failure.rs:443
 msgid "this server does not send invitations to other servers"
 msgstr "denne server sender ikke invitationer til andre servere"
 
-#: shared/vox-core/src/failure.rs:436
+#: shared/vox-core/src/failure.rs:444
 msgid "their server is not among this server's trusted servers"
 msgstr "personens server er ikke blandt denne servers betroede servere"
 
-#: shared/vox-core/src/failure.rs:437
+#: shared/vox-core/src/failure.rs:445
 msgid "their server did not take the invitation"
 msgstr "personens server tog ikke imod invitationen"
 
-#: shared/vox-core/src/failure.rs:438
+#: shared/vox-core/src/failure.rs:446
 msgid "this conversation cannot call phone numbers"
 msgstr "denne samtale kan ikke ringe til telefonnumre"
 
-#: shared/vox-core/src/failure.rs:439
+#: shared/vox-core/src/failure.rs:447
 msgid "this kind of conversation takes no one else"
 msgstr "denne slags samtale kan ikke have andre med"
 
-#: shared/vox-core/src/failure.rs:451
+#: shared/vox-core/src/failure.rs:459
 msgid "you cannot react in this conversation"
 msgstr "du kan ikke reagere i denne samtale"
 
-#: shared/vox-core/src/failure.rs:452
+#: shared/vox-core/src/failure.rs:460
 msgid "you cannot write in this conversation"
 msgstr "du kan ikke skrive i denne samtale"
 
-#: shared/vox-core/src/failure.rs:453
+#: shared/vox-core/src/failure.rs:461
 msgid "you cannot edit this message"
 msgstr "du kan ikke redigere denne besked"
 
-#: shared/vox-core/src/failure.rs:454
+#: shared/vox-core/src/failure.rs:462
 msgid "you cannot delete this message"
 msgstr "du kan ikke slette denne besked"
 
-#: shared/vox-core/src/failure.rs:455
+#: shared/vox-core/src/failure.rs:463
 msgid "only moderators can pin messages here"
 msgstr "kun moderatorer kan fastgøre beskeder her"
 
-#: shared/vox-core/src/failure.rs:456
+#: shared/vox-core/src/failure.rs:464
 msgid "only the poll's author and moderators can end it"
 msgstr "kun den, der oprettede afstemningen, og moderatorer kan afslutte den"
 
-#: shared/vox-core/src/failure.rs:457
+#: shared/vox-core/src/failure.rs:465
 msgid "you cannot join calls in this conversation"
 msgstr "du kan ikke deltage i opkald i denne samtale"
 
-#: shared/vox-core/src/failure.rs:458
+#: shared/vox-core/src/failure.rs:466
 msgid "only moderators can end the call for everyone"
 msgstr "kun moderatorer kan afslutte opkaldet for alle"
 
-#: shared/vox-core/src/failure.rs:459
+#: shared/vox-core/src/failure.rs:467
 msgid "only moderators can change this"
 msgstr "kun moderatorer kan ændre dette"
 
-#: shared/vox-core/src/failure.rs:460
+#: shared/vox-core/src/failure.rs:468
 msgid "this message was deleted"
 msgstr "denne besked er slettet"
 
-#: shared/vox-core/src/failure.rs:461
+#: shared/vox-core/src/failure.rs:469
 msgid "this conversation is gone"
 msgstr "denne samtale findes ikke længere"
 
-#: shared/vox-core/src/failure.rs:462
+#: shared/vox-core/src/failure.rs:470
 msgid "the file is no longer on the server"
 msgstr "filen er ikke længere på serveren"
 
-#: shared/vox-core/src/failure.rs:463
+#: shared/vox-core/src/failure.rs:471
 msgid "Talk lets a message be edited for a day only"
 msgstr "Talk tillader kun, at en besked redigeres i et døgn"
 
-#: shared/vox-core/src/failure.rs:464
+#: shared/vox-core/src/failure.rs:472
 msgid "the message is too old to delete"
 msgstr "beskeden er for gammel til at blive slettet"
 
-#: shared/vox-core/src/failure.rs:465
+#: shared/vox-core/src/failure.rs:473
 msgid "this message cannot have reactions"
 msgstr "denne besked kan ikke få reaktioner"
 
-#: shared/vox-core/src/failure.rs:467
-#: shared/vox-core/src/failure.rs:500
+#: shared/vox-core/src/failure.rs:475
+#: shared/vox-core/src/failure.rs:509
 msgid "the file is too large for the server"
 msgstr "filen er for stor til serveren"
 
-#: shared/vox-core/src/failure.rs:468
-#: shared/vox-core/src/failure.rs:501
+#: shared/vox-core/src/failure.rs:476
+#: shared/vox-core/src/failure.rs:510
 msgid "your storage on the server is full"
 msgstr "din lagerplads på serveren er fuld"
 
-#: shared/vox-core/src/failure.rs:469
-#: shared/vox-core/src/failure.rs:498
+#: shared/vox-core/src/failure.rs:477
+#: shared/vox-core/src/failure.rs:507
 msgid "the account needs to sign in again"
 msgstr "kontoen skal logge ind igen"
 
-#: shared/vox-core/src/failure.rs:479
+#: shared/vox-core/src/failure.rs:487
 msgid "the server cannot be reached"
 msgstr "serveren kan ikke nås"
 
-#: shared/vox-core/src/failure.rs:480
+#: shared/vox-core/src/failure.rs:488
 msgid "the server did not answer in time"
 msgstr "serveren svarede ikke i tide"
 
-#: shared/vox-core/src/failure.rs:481
+#: shared/vox-core/src/failure.rs:489
 msgid "the server's certificate is not trusted"
 msgstr "serverens certifikat er ikke betroet"
 
-#: shared/vox-core/src/failure.rs:482
+#: shared/vox-core/src/failure.rs:490
 msgid "you are not allowed to do that here"
 msgstr "du har ikke tilladelse til at gøre det her"
 
-#: shared/vox-core/src/failure.rs:483
+#: shared/vox-core/src/failure.rs:491
 msgid "it is no longer on the server"
 msgstr "det er ikke længere på serveren"
 
-#: shared/vox-core/src/failure.rs:484
+#: shared/vox-core/src/failure.rs:492
+msgid "this server does not offer it"
+msgstr "denne server tilbyder det ikke"
+
+#: shared/vox-core/src/failure.rs:493
 msgid "it changed on the server meanwhile"
 msgstr "det blev ændret på serveren imens"
 
-#: shared/vox-core/src/failure.rs:485
+#: shared/vox-core/src/failure.rs:494
 msgid "it is locked on the server"
 msgstr "det er låst på serveren"
 
-#: shared/vox-core/src/failure.rs:486
+#: shared/vox-core/src/failure.rs:495
 msgid "the server has had too many requests"
 msgstr "serveren har fået for mange forespørgsler"
 
-#: shared/vox-core/src/failure.rs:487
+#: shared/vox-core/src/failure.rs:496
 msgid "the server is in maintenance"
 msgstr "serveren er under vedligeholdelse"
 
-#: shared/vox-core/src/failure.rs:488
+#: shared/vox-core/src/failure.rs:497
 msgid "the server had a problem"
 msgstr "serveren havde et problem"
 
-#: shared/vox-core/src/failure.rs:489
+#: shared/vox-core/src/failure.rs:498
 msgid "the server's answer could not be read"
 msgstr "serverens svar kunne ikke læses"
 
-#: shared/vox-core/src/failure.rs:490
+#: shared/vox-core/src/failure.rs:499
 msgid "the file is not on this computer any more"
 msgstr "filen er ikke længere på denne computer"
 
-#: shared/vox-core/src/failure.rs:491
+#: shared/vox-core/src/failure.rs:500
 msgid "this computer does not allow it"
 msgstr "denne computer tillader det ikke"
 
-#: shared/vox-core/src/failure.rs:492
+#: shared/vox-core/src/failure.rs:501
 msgid "the disk is full"
 msgstr "disken er fuld"
 
-#: shared/vox-core/src/failure.rs:493
+#: shared/vox-core/src/failure.rs:502
 msgid "it could not be read or written on this computer"
 msgstr "det kunne ikke læses eller skrives på denne computer"
 
-#: shared/vox-core/src/failure.rs:494
+#: shared/vox-core/src/failure.rs:503
 msgid "that is not a server address"
 msgstr "det er ikke en serveradresse"
 
-#: shared/vox-core/src/failure.rs:495
+#: shared/vox-core/src/failure.rs:504
 msgid "no app on this computer opens it"
 msgstr "ingen app på denne computer kan åbne den"
 
-#: shared/vox-core/src/failure.rs:496
+#: shared/vox-core/src/failure.rs:505
 msgid "the server did not accept it"
 msgstr "serveren tog ikke imod det"
 
-#: shared/vox-core/src/failure.rs:512
+#: shared/vox-core/src/failure.rs:521
 msgid "it is not issued by an authority this system trusts"
 msgstr "det er ikke udstedt af en myndighed, som dette system stoler på"
 
-#: shared/vox-core/src/failure.rs:513
+#: shared/vox-core/src/failure.rs:522
 msgid "it has expired"
 msgstr "det er udløbet"
 
-#: shared/vox-core/src/failure.rs:514
+#: shared/vox-core/src/failure.rs:523
 msgid "it is not valid yet"
 msgstr "det er ikke gyldigt endnu"
 
 #. {host} is the server's name (cloud.example.org).
-#: shared/vox-core/src/failure.rs:516
+#: shared/vox-core/src/failure.rs:525
 msgid "it is not made for {host}"
 msgstr "det er ikke lavet til {host}"
 
-#: shared/vox-core/src/failure.rs:517
+#: shared/vox-core/src/failure.rs:526
 msgid "it was revoked"
 msgstr "det er tilbagekaldt"
 
-#: shared/vox-core/src/failure.rs:518
+#: shared/vox-core/src/failure.rs:527
 msgid "its signature is wrong"
 msgstr "dets signatur er forkert"
 
-#: shared/vox-core/src/failure.rs:519
+#: shared/vox-core/src/failure.rs:528
 msgid "it is an authority's certificate, used as the server's own"
 msgstr "det er en myndigheds certifikat, brugt som serverens eget"
 
-#: shared/vox-core/src/failure.rs:520
+#: shared/vox-core/src/failure.rs:529
 msgid "the system cannot check it"
 msgstr "systemet kan ikke kontrollere det"
 
 #. what to do after a file could not be saved where the person chose.
-#: shared/vox-core/src/failure.rs:529
+#: shared/vox-core/src/failure.rs:538
 msgid "Choose another folder."
 msgstr "Vælg en anden mappe."
 
-#: shared/vox-core/src/failure.rs:538
+#: shared/vox-core/src/failure.rs:547
 msgid "Try again when the connection is back."
 msgstr "Prøv igen, når forbindelsen er tilbage."
 
-#: shared/vox-core/src/failure.rs:539
+#: shared/vox-core/src/failure.rs:548
 msgid "Try again in a moment."
 msgstr "Prøv igen om et øjeblik."
 
-#: shared/vox-core/src/failure.rs:540
+#: shared/vox-core/src/failure.rs:549
 msgid "Try again in a minute."
 msgstr "Prøv igen om et minut."
 
-#: shared/vox-core/src/failure.rs:541
+#: shared/vox-core/src/failure.rs:550
 msgid "Try again later."
 msgstr "Prøv igen senere."
 
@@ -4870,19 +4882,19 @@ msgstr "læg på"
 
 #. the statuses one may set, in the account menu and the top bar icon's menu. Invisible: others see one as offline.
 #: shared/vox-core/src/palette/commands.rs:238
-#: shared/vox-core/src/statuses.rs:20
+#: shared/vox-core/src/statuses.rs:22
 msgid "Online"
 msgstr "Online"
 
 #. the statuses one may set, in the account menu and the top bar icon's menu. Invisible: others see one as offline.
 #: shared/vox-core/src/palette/commands.rs:239
-#: shared/vox-core/src/statuses.rs:20
+#: shared/vox-core/src/statuses.rs:22
 msgid "Away"
 msgstr "Ikke til stede"
 
 #. the statuses one may set, in the account menu and the top bar icon's menu. Invisible: others see one as offline.
 #: shared/vox-core/src/palette/commands.rs:240
-#: shared/vox-core/src/statuses.rs:20
+#: shared/vox-core/src/statuses.rs:22
 msgid "Busy"
 msgstr "Optaget"
 
@@ -4893,13 +4905,13 @@ msgstr "dnd"
 
 #. the statuses one may set, in the account menu and the top bar icon's menu. Invisible: others see one as offline.
 #: shared/vox-core/src/palette/commands.rs:241
-#: shared/vox-core/src/statuses.rs:20
+#: shared/vox-core/src/statuses.rs:22
 msgid "Do Not Disturb"
 msgstr "Forstyr ikke"
 
 #. the statuses one may set, in the account menu and the top bar icon's menu. Invisible: others see one as offline.
 #: shared/vox-core/src/palette/commands.rs:242
-#: shared/vox-core/src/statuses.rs:20
+#: shared/vox-core/src/statuses.rs:22
 msgid "Invisible"
 msgstr "Usynlig"
 
@@ -5541,27 +5553,32 @@ msgid "Pinned Messages"
 msgstr "Fastgjorte beskeder"
 
 #. a status: the person is not connected.
-#: shared/vox-core/src/statuses.rs:74
+#: shared/vox-core/src/statuses.rs:76
 msgid "Offline"
 msgstr "Offline"
 
 #. a status Vox Nubis does not know (a newer server's).
-#: shared/vox-core/src/statuses.rs:76
+#: shared/vox-core/src/statuses.rs:78
 msgid "Another status"
 msgstr "En anden status"
 
 #. beneath one's name at the sidebar's foot, before the app has connected.
-#: shared/vox-core/src/statuses.rs:129
+#: shared/vox-core/src/statuses.rs:135
 msgid "Connecting…"
 msgstr "Forbinder…"
 
 #. beneath one's name at the sidebar's foot, while the server has told no status.
-#: shared/vox-core/src/statuses.rs:131
+#: shared/vox-core/src/statuses.rs:137
 msgid "No status yet"
 msgstr "Ingen status endnu"
 
+#. beneath one's name at the sidebar's foot, where the server has no statuses (its status app is off).
+#: shared/vox-core/src/statuses.rs:140
+msgid "No statuses on this server"
+msgstr "Ingen statusser på denne server"
+
 #. beneath one's name at the sidebar's foot: {status} is the status ("Away"), {message} the status message.
-#: shared/vox-core/src/statuses.rs:135
+#: shared/vox-core/src/statuses.rs:144
 msgid "{status} · {message}"
 msgstr "{status} · {message}"
 

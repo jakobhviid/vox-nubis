@@ -288,8 +288,9 @@ The rows behind each are marked **gap** in the tables below.
    rooms on the Mac yet (step 12, with calls).
 10. People's statuses are the core's on both (`vox_core::statuses`: the words, with "Another status" for one the
    client does not know; which statuses show a dot and in which colour role, busy orange apart from do not disturb's
-   red; the line beneath one's own name, "Connecting…" and "No status yet" until it is known). The Mac reads them
-   through the bridge (`status_words`, `status_dot`, `own_status_dot`, `own_status_line`) and maps the roles to the
+   red; the line beneath one's own name, "Connecting…" and "No status yet" until it is known, "No statuses on this
+   server" where its user_status app is off, with the status items dimmed). The Mac reads them
+   through the bridge (`status_words`, `status_dot`, `own_status_dot`, `own_status_line`, `statuses_offered`) and maps the roles to the
    system's colours. A breakout room's unread messages that alert count in its main conversation's badge, by the
    core's `sidebar::row_unread`; the bridge's rows take it, so the Mac has it too (unchecked on the Mac). While a
    room is open, Linux selects its main conversation's row (`sidebar::row_token`); the Mac's selection then is not
@@ -481,7 +482,10 @@ Both take what notifies from the core (`vox_core::notifications`).
 1. The Mac adds Show Certificate… (the system's panel). Its browser half is unchecked: the lab has no HTTPS.
 2. The Mac sets a text, or clears it; Linux also takes an emoji, the server's suggested messages and when it clears.
 3. Both show one's own status as a dot on the account's picture at the sidebar's foot, its words beneath the name;
-   both from the core (Conversations, note 10).
+   both from the core (Conversations, note 10). A server whose user_status app is off answers Talk's 404 with the OCS
+   status 998; `talk-api` reads it as not offered and the core says "No statuses on this server", dims the status
+   items and sends no heartbeat there, where it said the status message was "no longer on the server". The fix is the
+   core's, so Linux has it too.
 
 ## Running in the background
 

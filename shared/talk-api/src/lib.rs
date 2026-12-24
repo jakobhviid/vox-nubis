@@ -85,6 +85,10 @@ pub enum Error {
     /// admin turned it on learns it here, as the Talk hash does not change with it. `message` is Talk's words.
     #[error("the server needs a password for {what}")]
     PasswordNeeded { what: &'static str, message: Option<String> },
+    /// 404 with OCS status 998: the server has no such endpoint, as the app that serves it is off or older (a
+    /// server whose user_status app is disabled answers every status request so). Not "gone": nothing was there.
+    #[error("the server does not offer {what}: its app is off or too old")]
+    NotOffered { what: &'static str },
     #[error("the server's answer to {what} is not what Nextcloud sends: {detail}")]
     Protocol { what: &'static str, detail: String },
     /// A request this client needs credentials for, made on a client without them.

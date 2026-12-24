@@ -65,7 +65,7 @@ private struct MenuBarMenu: View {
                 Background.shared.showMain(openWindow)
                 account.editingStatusMessage = true
             }
-            .disabled(!account.connected)
+            .disabled(!account.canSetStatus)
         }
         Divider()
         Button(MenuCommand.title("preferences")) {

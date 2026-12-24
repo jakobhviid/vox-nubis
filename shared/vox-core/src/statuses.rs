@@ -10,6 +10,8 @@
 //! - Busy and do not disturb are told apart: busy in orange, do not disturb in red ([`Colour`]).
 //! - One's own status is never claimed before the server said it: "Connecting…" before the first connection, "No
 //!   status yet" once connected until it answers (or where the account never set one).
+//! - A server whose user_status app is off has no statuses (no capability `user_status`): the line says so, and the
+//!   apps offer no status to set there.
 
 use crate::i18n::{fill, to_translate, tr};
 pub use talk_api::user_status::StatusType;
@@ -108,15 +110,19 @@ pub enum Own {
     Connecting,
     /// Connected; the server has not told a status (not yet, or the account never set one).
     NotKnown,
+    /// Connected to a server that has no statuses (its user_status app is off).
+    NotOffered,
     /// The server's status, with its message while it has one.
     Known { status: StatusType, message: Option<String> },
 }
 
 impl Own {
-    /// From what the app knows: whether it connected yet, and the server's status and message.
-    pub fn new(connected: bool, status: Option<StatusType>, message: Option<&str>) -> Self {
+    /// From what the app knows: whether it connected yet, whether the server has statuses at all, and its status
+    /// and message.
+    pub fn new(connected: bool, offered: bool, status: Option<StatusType>, message: Option<&str>) -> Self {
         match (connected, status) {
             (false, _) => Own::Connecting,
+            (true, _) if !offered => Own::NotOffered,
             (true, None) => Own::NotKnown,
             (true, Some(status)) => Own::Known { status, message: message.map(str::trim).filter(|message| !message.is_empty()).map(str::to_string) },
         }
@@ -129,6 +135,9 @@ impl Own {
             Own::Connecting => tr("Connecting…").to_string(),
             // Translators: beneath one's name at the sidebar's foot, while the server has told no status.
             Own::NotKnown => tr("No status yet").to_string(),
+            // Translators: beneath one's name at the sidebar's foot, where the server has no statuses (its status
+            // app is off).
+            Own::NotOffered => tr("No statuses on this server").to_string(),
             Own::Known { status, message: None } => words(*status).to_string(),
             // Translators: beneath one's name at the sidebar's foot: {status} is the status ("Away"), {message} the
             // status message.
@@ -210,25 +219,34 @@ mod tests {
 
     #[test]
     fn the_own_line_never_claims_online_before_it_is_known() {
-        let connecting = Own::new(false, Some(StatusType::Online), None);
+        let connecting = Own::new(false, true, Some(StatusType::Online), None);
         assert_eq!(connecting.line(), "Connecting…");
         assert_eq!(connecting.dot(), None);
         assert_eq!(connecting.key(), None);
-        let not_known = Own::new(true, None, Some("ignored"));
+        let not_known = Own::new(true, true, None, Some("ignored"));
         assert_eq!(not_known.line(), "No status yet");
         assert_eq!(not_known.dot(), None);
         assert_eq!(not_known.key(), None);
     }
 
     #[test]
+    fn a_server_without_statuses_says_so_and_offers_none() {
+        let none = Own::new(true, false, Some(StatusType::Online), None);
+        assert_eq!(none, Own::NotOffered);
+        assert_eq!(none.line(), "No statuses on this server");
+        assert_eq!((none.dot(), none.key()), (None, None));
+        assert_eq!(Own::new(false, false, None, None), Own::Connecting, "not claimed before connecting");
+    }
+
+    #[test]
     fn the_own_line_has_the_status_and_its_message() {
-        assert_eq!(Own::new(true, Some(StatusType::Away), None).line(), "Away");
-        assert_eq!(Own::new(true, Some(StatusType::Away), Some("  ")).line(), "Away");
-        let away = Own::new(true, Some(StatusType::Away), Some(" In a meeting "));
+        assert_eq!(Own::new(true, true, Some(StatusType::Away), None).line(), "Away");
+        assert_eq!(Own::new(true, true, Some(StatusType::Away), Some("  ")).line(), "Away");
+        let away = Own::new(true, true, Some(StatusType::Away), Some(" In a meeting "));
         assert_eq!(away.line(), "Away · In a meeting");
         assert_eq!(away.dot(), Some(Colour::Away));
         assert_eq!(away.key(), Some("away"));
-        let other = Own::new(true, Some(StatusType::Other), None);
+        let other = Own::new(true, true, Some(StatusType::Other), None);
         assert_eq!(other.line(), "Another status");
         assert_eq!(other.key(), None);
     }

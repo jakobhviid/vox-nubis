@@ -530,6 +530,9 @@ impl Account {
     /// Sets the status message, or clears it when `message` is empty; [`AccountEvent::OwnStatus`] follows.
     pub async fn set_status_message(&self, message: String) -> Result<(), BridgeError> {
         let Some(session) = self.driver.session() else { return Err(BridgeError::Unreachable { reason: "not connected".into() }) };
+        if !self.driver.statuses_offered() {
+            return Err(talk_api::Error::NotOffered { what: "statuses" }.into());
+        }
         let driver = self.driver.clone();
         cancellable(None, async move {
             let message = message.trim().to_string();

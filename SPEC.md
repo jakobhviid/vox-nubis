@@ -946,6 +946,11 @@ holds a status code, a URL, a library's words or an "Error:".
   week (the week ends as Monday begins), by the person's own clock.
 - A one-to-one's header says the other person's status, then their status message (while it holds), then, for away,
   busy or do not disturb with a message that clears, when they are back (`user_status::presence_line`).
+- A server whose user_status app is off (no capability `user_status`) has no statuses: the app sends it no heartbeat,
+  the line beneath one's name says "No statuses on this server", the status items are dimmed, and a status set
+  anyway fails with "this server does not offer statuses". Such a server answers every status request 404 with the
+  OCS status 998 (a route that does not exist), which `talk_api` reads as `Error::NotOffered`, never as "gone"; an
+  account that never set a status gets 404 with the status 404 on reading it, and "No status yet".
 
 ## Calls (the shared core)
 

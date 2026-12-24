@@ -67,6 +67,9 @@ pub enum Action {
     SaveFile,
     Play,
     // The account.
+    /// Setting the status itself (online, away, ...).
+    SetPresence,
+    /// Setting the status message.
     SetStatus,
     ClearStatus,
     Search,
@@ -95,7 +98,7 @@ impl Action {
             | ChangeParticipant | ShowParticipants | ShowSharedItems | BreakoutRooms | JoinRoom | AskForHelp => Scope::Conversation,
             JoinCall | EndCallForEveryone => Scope::Call,
             Download | OpenFile | SaveFile | Play => Scope::File,
-            SetStatus | ClearStatus | Search | ChangePreference | SignIn => Scope::Account,
+            SetPresence | SetStatus | ClearStatus | Search | ChangePreference | SignIn => Scope::Account,
         }
     }
 
@@ -149,6 +152,7 @@ impl Action {
             OpenFile => tr("Cannot open the file"),
             SaveFile => tr("Cannot save the file"),
             Play => tr("Cannot play the file"),
+            SetPresence => tr("Cannot set the status"),
             SetStatus => tr("Cannot set the status message"),
             ClearStatus => tr("Cannot clear the status message"),
             Search => tr("Cannot search"),
@@ -190,6 +194,8 @@ pub enum Kind {
     Forbidden,
     /// 404: gone from the server.
     NotFound,
+    /// The server has no such endpoint: the app that serves it is off or older (`talk_api::Error::NotOffered`).
+    NotOffered,
     /// 409: it changed on the server meanwhile.
     Conflict,
     /// 412: the conversation's lobby holds the person back.
@@ -234,6 +240,7 @@ impl Kind {
             Error::Local { source, .. } if source.kind() == std::io::ErrorKind::TimedOut => Kind::Timeout,
             Error::Local { source, .. } => Kind::Local(source.kind()),
             Error::Address(_) => Kind::Address,
+            Error::NotOffered { .. } => Kind::NotOffered,
             Error::Status { status, message, .. } => Kind::of_status(*status, message.as_deref()),
         }
     }
@@ -420,6 +427,7 @@ fn particular(action: Action, kind: Kind) -> Option<&'static str> {
         (Kind::Local(ErrorKind::PermissionDenied | ErrorKind::ReadOnlyFilesystem), Action::SaveFile) => tr("that folder cannot be written to"),
         (Kind::Forbidden, Action::AddPeople) => tr("only moderators can add people here"),
         (Kind::NotFound, Action::AddPeople) => tr("they cannot be found on the server"),
+        (Kind::NotOffered, Action::SetPresence | Action::SetStatus | Action::ClearStatus) => tr("this server does not offer statuses"),
         _ => return None,
     })
 }
@@ -481,6 +489,7 @@ fn general(kind: Kind) -> &'static str {
         Kind::Certificate => tr("the server's certificate is not trusted"),
         Kind::Forbidden => tr("you are not allowed to do that here"),
         Kind::NotFound => tr("it is no longer on the server"),
+        Kind::NotOffered => tr("this server does not offer it"),
         Kind::Conflict => tr("it changed on the server meanwhile"),
         Kind::Locked => tr("it is locked on the server"),
         Kind::TooMany => tr("the server has had too many requests"),

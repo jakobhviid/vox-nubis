@@ -13,6 +13,7 @@ struct AccountFoot: View {
         Menu {
             StatusPicker(account: account)
             Button(MenuCommand.title("status-message")) { account.editingStatusMessage = true }
+                .disabled(!account.canSetStatus)
             Divider()
             SettingsLink { Text("Settings…") }
         } label: {
@@ -48,7 +49,7 @@ struct AccountFoot: View {
     /// The core's line: "Connecting…" before the first connection, "No status yet" until the server tells one, never
     /// Online before it is known.
     private var statusLine: String {
-        ownStatusLine(connected: account.connected, status: account.status, message: account.statusMessage)
+        ownStatusLine(connected: account.connected, offered: account.statusesOffered, status: account.status, message: account.statusMessage)
     }
 }
 
@@ -66,7 +67,7 @@ struct StatusPicker: View {
             Text(MenuCommand.title("status-invisible")).tag(Status.invisible)
         }
         .pickerStyle(.inline)
-        .disabled(!account.connected)
+        .disabled(!account.canSetStatus)
     }
 }
 

@@ -239,14 +239,15 @@ pub fn status_dot(status: Status) -> Option<StatusColour> {
 /// The dot on one's own avatar: none until the status is known (`connected` and `status`), grey for invisible.
 #[uniffi::export]
 pub fn own_status_dot(connected: bool, status: Option<Status>) -> Option<StatusColour> {
-    vox_core::statuses::Own::new(connected, status.map(StatusType::from), None).dot().map(StatusColour::from)
+    vox_core::statuses::Own::new(connected, true, status.map(StatusType::from), None).dot().map(StatusColour::from)
 }
 
-/// The line beneath one's name: "Connecting…" before the first connection, "No status yet" until the server tells
-/// it, else "Away" or "Away · message" (`vox_core::statuses::Own::line`).
+/// The line beneath one's name: "Connecting…" before the first connection, "No statuses on this server" where its
+/// user_status app is off (`offered`, from [`AccountEvent::OwnStatus`]), "No status yet" until the server tells it,
+/// else "Away" or "Away · message" (`vox_core::statuses::Own::line`).
 #[uniffi::export]
-pub fn own_status_line(connected: bool, status: Option<Status>, message: Option<String>) -> String {
-    vox_core::statuses::Own::new(connected, status.map(StatusType::from), message.as_deref()).line()
+pub fn own_status_line(connected: bool, offered: bool, status: Option<Status>, message: Option<String>) -> String {
+    vox_core::statuses::Own::new(connected, offered, status.map(StatusType::from), message.as_deref()).line()
 }
 
 /// What the account tells the app (`vox_core::driver::AccountEvent`): what sign-in, the account, the list and the
@@ -272,7 +273,7 @@ pub enum AccountEvent {
     /// The server no longer accepts the app password: everything stopped, and the account needs signing in again.
     SignedOutByServer,
     /// The account's status, as the server has it now (after each heartbeat).
-    OwnStatus { status: Option<Status>, message: Option<String> },
+    OwnStatus { status: Option<Status>, message: Option<String>, offered: bool },
     /// Notifications to post, oldest first (`crate::notifications`).
     Notify { notifications: Vec<crate::notifications::PostedNotification> },
     /// Notifications to take off the screen, by the server's ids: read here or elsewhere, or dismissed elsewhere.
@@ -438,7 +439,7 @@ impl AccountPlatform for Platform {
                 AccountEvent::ListUpdated { removed }
             }
             CoreEvent::SignedOutByServer => AccountEvent::SignedOutByServer,
-            CoreEvent::OwnStatus { status, message } => AccountEvent::OwnStatus { status: status.map(Status::from), message },
+            CoreEvent::OwnStatus { status, message, offered } => AccountEvent::OwnStatus { status: status.map(Status::from), message, offered },
             CoreEvent::Post(posting) => match AccountEvent::notify(posting) {
                 Some(event) => event,
                 None => return,
@@ -600,6 +601,11 @@ impl Account {
         self.driver.own_status().map(Status::from)
     }
 
+    /// Whether the server has statuses (its user_status app is on); assumed while not connected.
+    pub fn statuses_offered(&self) -> bool {
+        self.driver.statuses_offered()
+    }
+
     /// The server's `status.php` at the typed address, as [`crate::server_status`] reads it, accepting the
     /// certificates trusted while signing in.
     pub async fn server_status(&self, typed: String) -> Result<crate::ServerStatus, BridgeError> {
@@ -743,9 +749,10 @@ mod tests {
         assert_eq!(super::status_dot(Status::Busy), Some(super::StatusColour::Busy));
         assert_eq!(super::status_dot(Status::Invisible), None);
         assert_eq!(super::own_status_dot(true, Some(Status::Invisible)), Some(super::StatusColour::Invisible));
-        assert_eq!(super::own_status_line(false, Some(Status::Online), None), "Connecting…");
-        assert_eq!(super::own_status_line(true, None, None), "No status yet");
-        assert_eq!(super::own_status_line(true, Some(Status::Away), Some("Lunch".into())), "Away · Lunch");
+        assert_eq!(super::own_status_line(false, true, Some(Status::Online), None), "Connecting…");
+        assert_eq!(super::own_status_line(true, true, None, None), "No status yet");
+        assert_eq!(super::own_status_line(true, false, None, None), "No statuses on this server");
+        assert_eq!(super::own_status_line(true, true, Some(Status::Away), Some("Lunch".into())), "Away · Lunch");
     }
     use super::*;
 

@@ -131,12 +131,12 @@ struct AccountsSettings: View {
                     Text(MenuCommand.title("status-dnd")).tag(Status.doNotDisturb)
                     Text(MenuCommand.title("status-invisible")).tag(Status.invisible)
                     if account.status == nil || account.status == .offline || account.status == .other {
-                        Text(ownStatusLine(connected: account.connected, status: account.status, message: nil)).tag(account.status ?? .offline)
+                        Text(ownStatusLine(connected: account.connected, offered: account.statusesOffered, status: account.status, message: nil)).tag(account.status ?? .offline)
                     }
                 }
-                .disabled(!account.connected)
+                .disabled(!account.canSetStatus)
                 LabeledContent {
-                    Button("Edit…") { editingMessage = true }.disabled(!account.connected)
+                    Button("Edit…") { editingMessage = true }.disabled(!account.canSetStatus)
                 } label: {
                     Text("Status Message")
                     Text(account.statusMessage.flatMap { $0.isEmpty ? nil : $0 } ?? "None")

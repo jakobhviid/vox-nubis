@@ -63,7 +63,7 @@ mod tests {
             attachments: talk_api::capabilities::AttachmentsConfig { allowed: true, folder: "/Talk".into(), conversation_subfolders: false },
             config: serde_json::Value::Null,
         };
-        let capabilities = Capabilities { server: ServerVersion { major: 35, minor: 0, micro: 0, string: "35.0.0".into() }, talk: Some(talk), reference_api: false, push: None };
+        let capabilities = Capabilities { server: ServerVersion { major: 35, minor: 0, micro: 0, string: "35.0.0".into() }, talk: Some(talk), reference_api: false, push: None, user_status: None };
         let account = crate::account::Account { server: server.into(), login_name: "alice".into(), user_id: "alice".into(), ..Default::default() };
         Session { account, client, capabilities, network: Default::default() }
     }

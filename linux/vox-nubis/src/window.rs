@@ -573,7 +573,7 @@ impl Window {
                     this,
                     move |result| {
                         if let Err(error) = result {
-                            this.toast(&failure::say(Action::SetStatus, &error));
+                            this.toast(&failure::say(Action::SetPresence, &error));
                         }
                     }
                 ));
@@ -1847,7 +1847,7 @@ impl Window {
                     }
                 }
             }
-            AccountEvent::OwnStatus { status, message } => self.own_status_changed(status, message.as_deref()),
+            AccountEvent::OwnStatus { status, message, offered } => self.own_status_changed(status, message.as_deref(), offered),
             AccountEvent::LeaveAnswered { notice, .. } => self.leave_told(notice),
         }
     }
@@ -1956,11 +1956,18 @@ impl Window {
     }
 
     /// The account's status as the server has it now: the foot, the status menu and the top bar icon.
-    fn own_status_changed(&self, status: Option<vox_core::talk_api::user_status::StatusType>, message: Option<&str>) {
-        let own = vox_core::statuses::Own::new(true, status, message);
+    /// Where the server has no statuses (`offered` false), the status items are dimmed and the foot says why.
+    fn own_status_changed(&self, status: Option<vox_core::talk_api::user_status::StatusType>, message: Option<&str>, offered: bool) {
+        let own = vox_core::statuses::Own::new(true, offered, status, message);
         self.show_own_status(&own);
-        if let Some(action) = self.window.application().and_then(|app| app.lookup_action("status")) {
+        let app = self.window.application();
+        if let Some(action) = app.as_ref().and_then(|app| app.lookup_action("status")) {
             action.change_state(&own.key().unwrap_or_default().to_variant());
+        }
+        for name in ["status", "status-message"] {
+            if let Some(action) = app.as_ref().and_then(|app| app.lookup_action(name)).and_then(|action| action.downcast::<gio::SimpleAction>().ok()) {
+                action.set_enabled(offered);
+            }
         }
         self.update_tray();
     }

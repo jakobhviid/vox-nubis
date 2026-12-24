@@ -82,7 +82,7 @@ pub(crate) async fn send_allowing_not_modified<T: DeserializeOwned>(
         return Err(Error::Unauthorized { what });
     }
     if !status.is_success() {
-        return Err(Error::Status { what, status: status.as_u16(), message: error_message(&body) });
+        return Err(refused(what, status, &body));
     }
     let data = read_data(&body, what)?;
     Ok(Outcome::Answer(Answer { data, headers }))
@@ -99,10 +99,25 @@ pub(crate) async fn send_with_reason<T: DeserializeOwned>(request: reqwest::Requ
         return Err((Error::Unauthorized { what }, None));
     }
     if !status.is_success() {
-        return Err((Error::Status { what, status: status.as_u16(), message: error_message(&body) }, error_reason(&body)));
+        return Err((refused(what, status, &body), error_reason(&body)));
     }
     let data = read_data(&body, what).map_err(|error| (error, None))?;
     Ok(Answer { data, headers })
+}
+
+/// The error for an answer that is not a success: [`Error::NotOffered`] where Nextcloud says it has no such endpoint
+/// (404 with the envelope's status 998, as for a route of an app that is off), else [`Error::Status`].
+fn refused(what: &'static str, status: reqwest::StatusCode, body: &[u8]) -> Error {
+    if status == reqwest::StatusCode::NOT_FOUND && meta_code(body) == Some(998) {
+        return Error::NotOffered { what };
+    }
+    Error::Status { what, status: status.as_u16(), message: error_message(body) }
+}
+
+/// The envelope's `meta.statuscode`, where the answer is an OCS envelope.
+fn meta_code(body: &[u8]) -> Option<i64> {
+    let value: serde_json::Value = serde_json::from_slice(body).ok()?;
+    value.get("ocs")?.get("meta")?.get("statuscode")?.as_i64()
 }
 
 /// Talk's name for why it refused, `data.error`, where it gives one.
@@ -123,7 +138,7 @@ pub(crate) async fn send_optional<T: DeserializeOwned>(request: reqwest::Request
         return Err(Error::Unauthorized { what });
     }
     if !status.is_success() {
-        return Err(Error::Status { what, status: status.as_u16(), message: error_message(&body) });
+        return Err(refused(what, status, &body));
     }
     read_data(&body, what).map(Some)
 }
@@ -169,6 +184,17 @@ mod tests {
         let body = br#"{"ocs":{"meta":{"status":"failure","statuscode":400,"message":""},"data":{"error":"password","message":"Password needs to be set"}}}"#;
         assert_eq!(error_reason(body).as_deref(), Some("password"), "the reason beside Talk's words");
         assert_eq!(error_reason(br#"{"ocs":{"meta":{"status":"failure","statuscode":404,"message":"Not found"},"data":[]}}"#), None);
+    }
+
+    #[test]
+    fn a_missing_endpoint_is_not_offered_and_a_missing_thing_is_gone() {
+        // As Nextcloud 34 answers a user_status request with that app disabled.
+        let missing = br#"{"ocs":{"meta":{"status":"failure","statuscode":998,"message":"Invalid query, please check the syntax."},"data":[]}}"#;
+        assert!(matches!(refused("a status", reqwest::StatusCode::NOT_FOUND, missing), Error::NotOffered { what: "a status" }));
+        // As the app answers an account that never set a status: there, but empty.
+        let none = br#"{"ocs":{"meta":{"status":"failure","statuscode":404,"message":"No status for the current user"},"data":[]}}"#;
+        assert_eq!(refused("a status", reqwest::StatusCode::NOT_FOUND, none).status(), Some(404));
+        assert_eq!(refused("a status", reqwest::StatusCode::BAD_REQUEST, missing).status(), Some(400), "998 means missing only with 404");
     }
 
     #[test]

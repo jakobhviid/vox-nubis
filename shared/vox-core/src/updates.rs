@@ -440,7 +440,7 @@ mod tests {
     fn client_without_push() -> (Client, Capabilities) {
         let client = Client::new("https://cloud.example.com", "test").unwrap();
         let server = talk_api::capabilities::ServerVersion { major: 35, minor: 0, micro: 0, string: "35.0.0".into() };
-        (client, Capabilities { server, talk: None, reference_api: false, push: None })
+        (client, Capabilities { server, talk: None, reference_api: false, push: None, user_status: None })
     }
 
     fn presented(host: &str, sha256: &str) -> PresentedCertificate {

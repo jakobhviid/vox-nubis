@@ -115,8 +115,9 @@ pub enum AccountEvent {
     CallOver { token: String, missed: Option<Missed> },
     /// A ring stopped by itself, and why.
     RingStopped { token: String, why: RingEnd },
-    /// The account's status, as the server has it now.
-    OwnStatus { status: Option<StatusType>, message: Option<String> },
+    /// The account's status, as the server has it now. `offered`: whether the server has statuses at all (its
+    /// user_status app is on); without them `status` and `message` are none.
+    OwnStatus { status: Option<StatusType>, message: Option<String>, offered: bool },
     /// A leave told again at a refresh was answered; `notice`: what to tell the person, once.
     LeaveAnswered { generation: Generation, notice: Option<&'static str> },
 }
@@ -998,7 +999,12 @@ impl AccountDriver {
     fn beat(&self) {
         let (active, client) = {
             let mut state = self.state();
-            let Some(client) = state.session.as_ref().map(|session| session.client.clone()) else { return };
+            let Some(session) = state.session.as_ref() else { return };
+            // A server without statuses is not asked, every few minutes, for what it does not have.
+            if session.capabilities.user_status.is_none() {
+                return;
+            }
+            let client = session.client.clone();
             (state.heartbeat.beat(Instant::now()), client)
         };
         let driver = self.clone();
@@ -1008,17 +1014,34 @@ impl AccountDriver {
         });
     }
 
-    /// Fetches the account's status, set elsewhere too: [`AccountEvent::OwnStatus`].
+    /// Whether the server has statuses: its user_status app is on (capability `user_status`). Assumed while not
+    /// connected, so nothing is taken away before the server said so.
+    pub fn statuses_offered(&self) -> bool {
+        self.state().session.as_ref().is_none_or(|session| session.capabilities.user_status.is_some())
+    }
+
+    /// Fetches the account's status, set elsewhere too: [`AccountEvent::OwnStatus`]. A server without statuses is
+    /// not asked; the event says it has none.
     pub fn refresh_own_status(&self) {
-        let (asked, client) = {
+        let (asked, client, offered) = {
             let mut state = self.state();
-            let Some(client) = state.session.as_ref().map(|session| session.client.clone()) else { return };
+            let Some(session) = state.session.as_ref() else { return };
+            let (client, offered) = (session.client.clone(), session.capabilities.user_status.is_some());
             state.status_asked += 1;
-            (state.status_asked, client)
+            (state.status_asked, client, offered)
         };
         let driver = self.clone();
         self.spawn(async move {
-            let Ok(status) = client.own_status().await else { return };
+            let answer = if offered { client.own_status().await } else { Err(talk_api::Error::NotOffered { what: "one's status" }) };
+            let (status, offered) = match answer {
+                Ok(status) => (status, true),
+                // The app was turned off since the capabilities were read.
+                Err(talk_api::Error::NotOffered { .. }) => (None, false),
+                Err(error) => {
+                    eprintln!("vox-nubis: the status was not read: {}", crate::failure::redact(&error.to_string()));
+                    return;
+                }
+            };
             let message = status.as_ref().and_then(|status| status.message.clone());
             let status = status.map(|status| status.status);
             {
@@ -1028,7 +1051,7 @@ impl AccountDriver {
                 }
                 state.own_status = status;
             }
-            driver.tell(vec![AccountEvent::OwnStatus { status, message }]);
+            driver.tell(vec![AccountEvent::OwnStatus { status, message, offered }]);
         });
     }
 
@@ -1037,7 +1060,11 @@ impl AccountDriver {
     pub async fn set_status(&self, status: StatusType) -> talk_api::Result<()> {
         let client = {
             let mut state = self.state();
-            let Some(client) = state.session.as_ref().map(|session| session.client.clone()) else { return Err(talk_api::Error::SignedOut { what: "the status" }) };
+            let Some(session) = state.session.as_ref() else { return Err(talk_api::Error::SignedOut { what: "the status" }) };
+            if session.capabilities.user_status.is_none() {
+                return Err(talk_api::Error::NotOffered { what: "statuses" });
+            }
+            let client = session.client.clone();
             // A status already on its way was asked for before this change.
             state.status_asked += 1;
             client
