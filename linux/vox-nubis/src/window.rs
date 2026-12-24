@@ -715,6 +715,19 @@ impl Window {
             }
         ));
         app.add_action(&open_message);
+        // A message's notification's Mark as Read: the conversation read up to its last message, the window left as
+        // it is.
+        let mark_read = gio::SimpleAction::new("mark-read", Some(glib::VariantTy::STRING));
+        mark_read.connect_activate(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |_, parameter| {
+                if let Some(token) = parameter.and_then(|value| value.get::<String>()) {
+                    this.mark_read_here(&token);
+                }
+            }
+        ));
+        app.add_action(&mark_read);
         // An incoming call's Answer, and Answer with Video: answering joins at once, without the sheet before joining.
         for (name, video) in [("join-call", false), ("join-call-video", true)] {
             let join = gio::SimpleAction::new(name, Some(glib::VariantTy::STRING));
@@ -2121,7 +2134,7 @@ impl Window {
 
     /// Shows new notifications on the desktop, as the driver words them (`vox_core::notifications::posting`), with the
     /// conversation's picture where it is loaded; clicking one opens its conversation, at the message it is about where
-    /// it is about one. An important conversation's
+    /// it is about one, and its Mark as Read reads the conversation. An important conversation's
     /// are urgent, which GNOME shows on Do not disturb too. One sound for however many alert at once.
     fn post_notifications(&self, posting: vox_core::notifications::Posting) {
         let Some(app) = self.window.application() else { return };
@@ -2144,6 +2157,10 @@ impl Window {
                 (Some(token), Some(id)) => shown.set_default_action_and_target_value("app.open-message", Some(&(token.as_str(), id).to_variant())),
                 (Some(token), None) => shown.set_default_action_and_target_value("app.open-conversation", Some(&token.to_variant())),
                 (None, _) => {}
+            }
+            // Mark as Read reads the conversation without showing the window, as the Mac's notification does.
+            if let Some(token) = &posted.token {
+                shown.add_button_with_target_value(tr("Mark as Read"), "app.mark-read", Some(&token.to_variant()));
             }
             app.send_notification(Some(&notification_id(posted.id)), &shown);
         }

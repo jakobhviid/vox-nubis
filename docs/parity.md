@@ -27,17 +27,17 @@ part of the release's checks (ROADMAP.md, M3, "A feature parity list").
 
 | State | Linux | Mac |
 |---|---|---|
-| Built | 221 | 213 |
+| Built | 222 | 213 |
 | Partly | 3 | 17 |
-| Not built | 20 | 30 |
+| Not built | 19 | 30 |
 | N/A | 34 | 18 |
 | In work | 0 | 0 |
 | Unclear | 0 | 0 |
 | Of the built, unchecked | 2 | 30 |
 
-Of the 278 rows, 139 are the same on both apps (an empty last column, or only a later step named there); of the rest,
-30 are **not yet** (a step brings it), 91 **on purpose**, 16 **gaps** and 2 **unclear**, counted from the rows' first
-words and last column. The 16 gap rows make the 14 items below.
+Of the 278 rows, 140 are the same on both apps (an empty last column, or only a later step named there); of the rest,
+30 are **not yet** (a step brings it), 91 **on purpose**, 15 **gaps** and 2 **unclear**, counted from the rows' first
+words and last column. The 15 gap rows make the 13 items below.
 
 ### The gaps, with a recommendation
 
@@ -54,29 +54,26 @@ Both apps:
    window, the Mac's mini window).
 
 Linux only:
-5. **Mark as Read on a message's notification** (the Mac has Reply and Mark as Read). Recommend: M2. Reply
-   in the notification depends on the desktop (unclear: the notification portal's newer button purposes, Plasma's own
-   reply field); look into it with Mark as Read.
-6. **The open conversation at the next launch:** the Mac opens the main window at the conversation it showed; Linux
+5. **The open conversation at the next launch:** the Mac opens the main window at the conversation it showed; Linux
    keeps the window's size and opens at no conversation. Recommend: build on Linux, a small item (the token in the
    settings file, as the Mac keeps it, through the same reading place).
-7. **GNOME Shell's search provider and KRunner:** designed in `docs/palette.md`, section 8, on no milestone, while the
+6. **GNOME Shell's search provider and KRunner:** designed in `docs/palette.md`, section 8, on no milestone, while the
    Mac's Spotlight is step 13. Recommend: an M2 item after 1.x, built on Go To's sources.
-8. **The controls hiding over video** (designed for the Mac's call window, step 12). Recommend: M4, "Call basics from
+7. **The controls hiding over video** (designed for the Mac's call window, step 12). Recommend: M4, "Call basics from
    Teams", for both.
-9. **Conversation windows** (the Mac opens a conversation in a window of its own). Recommend: fine to differ;
+8. **Conversation windows** (the Mac opens a conversation in a window of its own). Recommend: fine to differ;
    record as on purpose (GNOME's chat apps keep one window).
 
 Mac only (open items or designed parts that no step owns):
-10. **The Mac's texts in other languages:** planned in ROADMAP.md, "Translations", with no M3 step, while Linux has
+9. **The Mac's texts in other languages:** planned in ROADMAP.md, "Translations", with no M3 step, while Linux has
     Danish in full. Recommend: a step of its own before the first stable release with the Mac.
-11. **The status message's emoji, the server's suggestions and when it clears:** the Mac sets text only (Settings,
+10. **The status message's emoji, the server's suggestions and when it clears:** the Mac sets text only (Settings,
     Accounts, Edit…). Recommend: a follow-up of step 9, in the same sheet.
-12. **Drops on a sidebar row** (files, a link, a message to forward), open from step 4. Recommend: a follow-up of
+11. **Drops on a sidebar row** (files, a link, a message to forward), open from step 4. Recommend: a follow-up of
     step 8, on Forward's `forward::send`.
-13. **A voice message player in the bubble:** a voice message is a file card whose click plays it in the player's
+12. **A voice message player in the bubble:** a voice message is a file card whose click plays it in the player's
     sound window (step 16; not checked with a voice message). Recommend: step 8.
-14. **A conversation's emoji and colour picture:** the Mac sets an image or removes it, not Linux's emoji on a colour.
+13. **A conversation's emoji and colour picture:** the Mac sets an image or removes it, not Linux's emoji on a colour.
     Recommend: build on the Mac, talk-api's `set_emoji_avatar` through the bridge (the server draws it), with an
     emoji and colour choice in the picture's menu.
 
@@ -489,7 +486,7 @@ Both take what notifies from the core (`vox_core::notifications`).
 | Sensitive: no text | Built | Built (unchecked) | |
 | Withdrawn when read elsewhere | Built | Built | |
 | Reply in the notification | Not built [2] | Built | unclear on Linux |
-| Mark as Read in the notification | Not built | Built | gap on Linux |
+| Mark as Read in the notification | Built | Built | |
 | A click opens it at the message | Built | Built | |
 | Grouped by conversation | N/A | Built | on purpose (the system's) |
 | A ring's Answer and Decline | Built [7] | Built [7] | |

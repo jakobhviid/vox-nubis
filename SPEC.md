@@ -106,7 +106,8 @@ DESIGN.md, "The GNOME interface", has the look; this is the behaviour.
   ("Notifications"): Talk's own, as the server sends them for the conversation's notification level, archived
   conversations too, each shown once on the desktop and taken off it when it goes from the server (read or
   dismissed on another device); clicking one opens its conversation at the message it is about, as a search hit
-  does (highlighted, the messages around it loaded). A call starting in a
+  does (highlighted, the messages around it loaded), and its Mark as Read reads the conversation up to its last
+  message without showing the window. A call starting in a
   conversation rings as an urgent notification with Decline, Answer with Video and Answer (Dismiss, Join with Video
   and Join for a group's call; answering opens the call's window alone when the main window is closed), unless this window started it or the conversation's
   calls are off (its details' Calls switch): in a one-to-one titled "Bob is calling", in a group "Call in Design

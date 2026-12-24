@@ -885,6 +885,12 @@ mouse or a finger, moves a zoomed screen about; F11 makes it full screen. It is 
 the call's, so it can go to another screen. While it is open the share is not on the call's stage; closing it
 brings the share back, and it closes when the share ends.
 
+**A message's notification** has the conversation's name as its title and the text under it ("Bob: ..." in a
+group), the conversation's picture as its icon, and one button, Mark as Read, which reads the conversation without
+showing the window, as the Mac's notification has it; a click opens the conversation at the message. It has no Reply:
+GNOME's notifications through the portal take buttons only, and a field typed into is unclear there (the portal's
+newer button purposes, Plasma's own reply field).
+
 **An incoming call** rings as an urgent notification (the notification portal), which GNOME shows as a banner even
 on Do Not Disturb: "Bob is calling" in a one-to-one, with Decline, Answer with Video and Answer; "Call in Design
 review" with "Bob started a call." in a group, with Dismiss, Join with Video and Join, as a group's call goes on

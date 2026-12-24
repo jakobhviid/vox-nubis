@@ -663,6 +663,16 @@ Built (`fix/linux-sweep-5`; DESIGN.md, "The timeline"):
   the details button; closed for a message it went to, the message keeps it. Not checked: Orca's words after the
   close, the window narrowing with the focus in the panel.
 
+### The sixth Linux sweep (GNOME)
+
+Built (`fix/linux-sweep-6`; `docs/parity.md`'s Linux gaps):
+- **Mark as Read on a message's notification,** as the Mac's (DESIGN.md, "A message's notification"): the button
+  activates `app.mark-read` with the conversation's token, which reads it up to its last message as the row's Mark as
+  Read does, the window left as it is; its notifications go with it. Reply stays out: the portal takes buttons only,
+  and whether its newer button purposes or Plasma's own field could take text is unclear. Not checked: KDE Plasma, the
+  Flatpak, the app started by the button while not running (it then signs in and marks nothing), a notification about
+  a message newer than the list's last (read up to the list's last only, until the list catches up).
+
 ### Drag and drop (GNOME)
 
 What should work, and how. Built, and checked in the GNOME VM with Files, Epiphany and Loupe beside the app, in the
@@ -741,8 +751,8 @@ Talk's web client in Firefox beside the app; Orca 50.3 heard through its debug l
 
 What the Mac has or plans and Linux has not, nothing planning it (`docs/parity.md`, "The gaps"), **for the maintainer
 to decide**:
-- **Mark as Read on a message's notification;** with it, whether a reply field is possible (the notification portal's
-  newer button purposes, Plasma's own), unclear.
+- **Whether a reply field is possible on a message's notification** (the notification portal's newer button
+  purposes, Plasma's own), unclear; Mark as Read is built (the sixth Linux sweep).
 - **GNOME Shell's search provider and KRunner,** as `docs/palette.md` section 8 designs them, on Go To's sources
   (the Mac's Spotlight is M3 step 13).
 - **Conversation windows** stay the Mac's: proposed as a difference on purpose, GNOME's chat apps keeping one window.
