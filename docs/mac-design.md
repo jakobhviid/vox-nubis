@@ -1025,14 +1025,25 @@ the answer.
 The call is the core's (`vox-call`), its capture and playback the Mac's: Core Audio with voice processing,
 AVFoundation's camera, VideoToolbox for video, ScreenCaptureKit for the screen.
 
-**As built (step 12's first half, audio):** the window, the sheet, the call bar, the toolbar's capsule, "You are
-muted" and push to talk are as below, with what audio needs; the build differs where:
-- **The controls** are Microphone with its chevron (microphones and speakers) and Leave; the layout, People, Chat,
-  Camera, Share Screen, Raise Hand, Reactions and More come with video.
-- **Tiles** are a plain grid of pictures with names, a muted microphone and the blue ring while speaking; no pages.
+**As built (step 12):** the window, the sheet, the layouts, sharing, the mini window, the incoming call panel, the
+call bar, the toolbar's capsule, "You are muted" and push to talk are as below; the build differs where:
+- **The title bar** has the layout (Grid, Speaker View) at its trailing end; People and Chat are not built (where a
+  call's chat lives is the maintainer's to decide, ROADMAP.md, M4).
+- **The controls** are Microphone and Camera with their chevrons (the camera's also holds Video Effects…), Share
+  Screen, Raise Hand, More (Video Effects…, Show Mini Window) and Leave with End Call for Everyone… for moderators.
+  Reactions, Live Transcription, Hide My Video and Hide People Without Video are not built, and the controls do not
+  hide over video.
+- **The layouts** are the core's, but the grid shows its first page only, one's own tile in a corner stays at the
+  bottom right, and a tile has no context menu (Pin for Me, Open in New Window); a shared screen shows fitted on the
+  stage, with no window of its own and no zoom.
 - **"Recording"** is in the subtitle ("1:05 · 3 people · Recording"), not in red at the title's start.
-- **Closing the call window leaves the call** until the mini window exists.
-- **The Call menu** runs Start Audio Call, Mute (⇧⌘M), Leave Call (⇧⌘H) and Window > Show Call; the rest is dimmed.
+- **The mini window** shows when the call window closes, when a share starts, or from More > Show Mini Window; not
+  for a call window minimized, hidden, covered or on another Space. It is at the bottom right at first, moved by
+  dragging; a click on its picture, or its arrow, brings the call window back.
+- **The incoming call panel** says "Vox Nubis · Call", and rings with two tones the app makes until the ringtone
+  (Open questions, 2). While the app is in the background, the ring's notification is posted too, silently, so the
+  call waits in Notification Center should the panel be missed; with the app active, the panel alone.
+- **The camera** sends 360 lines in its own shape and a share 720 lines at 15 a second.
 
 ### The call window
 

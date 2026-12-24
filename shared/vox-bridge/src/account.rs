@@ -865,7 +865,7 @@ mod tests {
         let root = folder("palette-signed-out");
         let account = Account::new(paths(&root), Arc::new(Recorder::default()), Arc::new(MemoryKeeper::default()));
         let palette = account.clone().palette();
-        palette.open(PaletteContext { open: None, window: PaletteWindow::Main, commands: vec!["archive".into()] });
+        palette.open(PaletteContext { open: None, window: PaletteWindow::Main, commands: vec!["archive".into()], call: None });
         let results = palette.query("design".into());
         assert!(results.rows.is_empty() && !results.ask_server);
         assert!(palette.server_people("design".into(), results.generation, Cancel::new()).await.unwrap().is_empty());

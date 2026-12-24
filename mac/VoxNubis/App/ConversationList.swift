@@ -454,7 +454,7 @@ final class ConversationList {
         }
         let engine = self.engine ?? account.palette()
         self.engine = engine
-        engine.open(context: PaletteContext(open: openToken, window: .main, commands: MenuCommand.runs))
+        engine.open(context: PaletteContext(open: openToken, window: .main, commands: MenuCommand.runs, call: nil))
         let results = engine.query(text: filter)
         foundGeneration = results.generation
         asksServer = results.askServer

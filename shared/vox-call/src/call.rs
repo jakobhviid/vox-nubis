@@ -289,6 +289,10 @@ const SPEAKING_HANGOVER: u32 = 40;
 #[derive(Clone, Debug, Default)]
 pub struct CallStats {
     pub audio_packets_sent: u64,
+    /// Video frames that went on at least one connection (camera and screen), and the RTP packets they took, on every
+    /// connection together.
+    pub video_frames_sent: u64,
+    pub video_packets_sent: u64,
     pub audio_packets_received: HashMap<String, u64>,
     pub video_packets_received: HashMap<String, u64>,
     /// Status channel messages received, by `type`.
@@ -665,14 +669,24 @@ impl Call {
                 }
             }
         }
+        let (mut frames_sent, mut packets_sent) = (0u64, 0u64);
         for (codec, frames) in &encoded.frames {
             for frame in frames {
+                let mut went = false;
                 for (_, link) in &links {
                     if wants.iter().any(|want| want.link == link.id() && want.codec == *codec) {
-                        let _ = link.send_video(*codec, &frame.data).await;
+                        let packets = link.send_video(*codec, &frame.data).await.unwrap_or(0);
+                        packets_sent += packets as u64;
+                        went |= packets > 0;
                     }
                 }
+                frames_sent += u64::from(went);
             }
+        }
+        if frames_sent > 0 {
+            let mut stats = self.stats.lock().await;
+            stats.video_frames_sent += frames_sent;
+            stats.video_packets_sent += packets_sent;
         }
         let mut told = self.told_sending.lock().await;
         told.retain(|key, _| links.iter().any(|(current, _)| current == key));

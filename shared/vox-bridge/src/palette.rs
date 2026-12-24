@@ -209,6 +209,32 @@ pub struct PaletteContext {
     pub window: PaletteWindow,
     /// The commands the app runs (by name, `new-conversation`): a command it does not run yet is not offered.
     pub commands: Vec<String>,
+    /// The call this client is in, if any: its commands (Mute, Turn Camera On, Raise Hand, ...) are offered by it.
+    pub call: Option<PaletteCall>,
+}
+
+/// The call's state as Go To's commands need it (`vox_core::palette::commands::CallContext`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Record)]
+pub struct PaletteCall {
+    pub muted: bool,
+    pub camera_on: bool,
+    pub hand_raised: bool,
+    pub can_share_screen: bool,
+    pub speaker_view: bool,
+    pub moderator: bool,
+}
+
+impl From<PaletteCall> for commands::CallContext {
+    fn from(call: PaletteCall) -> Self {
+        commands::CallContext {
+            muted: call.muted,
+            camera_on: call.camera_on,
+            hand_raised: call.hand_raised,
+            can_share_screen: call.can_share_screen,
+            speaker_view: call.speaker_view,
+            moderator: call.moderator,
+        }
+    }
 }
 
 /// The rows for a text, and its generation.
@@ -610,7 +636,7 @@ impl Palette {
     }
 
     /// What the commands decide "applies when" by: the account, the open conversation, the status.
-    fn context(&self, open: Option<&str>) -> Context {
+    fn context(&self, open: Option<&str>, call: Option<commands::CallContext>) -> Context {
         let driver = &self.account.driver;
         let session = driver.session();
         let has = |feature: &str| session.as_ref().is_some_and(|session| session.talk().has(feature));
@@ -632,7 +658,7 @@ impl Palette {
             }
             .to_string()
         });
-        Context { signed_in: session.is_some(), open_conversations_listed: has("listable-rooms"), conversation, call: None, status }
+        Context { signed_in: session.is_some(), open_conversations_listed: has("listable-rooms"), conversation, call, status }
     }
 }
 
@@ -688,7 +714,7 @@ impl Palette {
         let folded = state.folded.as_ref().expect("folded above");
         let (places, users) = (folded.candidates.clone(), folded.users.clone());
         let runs: HashSet<&str> = context.commands.iter().map(String::as_str).collect();
-        let core_context = self.context(context.open.as_deref());
+        let core_context = self.context(context.open.as_deref(), context.call.map(Into::into));
         // What waits (the lobby) shows with why as its line, and is not selected (`row_for`).
         let commands: Vec<Candidate> = commands::offered(&commands::registry(Platform::Mac), &core_context)
             .into_iter()

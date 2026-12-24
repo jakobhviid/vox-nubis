@@ -23,6 +23,9 @@ enum MenuCommand {
         "conversation-details", "add-people", "rename-conversation", "delete-conversation",
         "new-conversation", "new-group", "join-open-conversation", "scheduled-messages",
         "threads", "breakout-rooms", "new-poll", "new-thread",
+        "start-call", "join-call", "start-video-call", "join-with-video", "mute", "unmute", "camera-on", "camera-off",
+        "share-screen", "raise-hand", "lower-hand", "grid-view", "speaker-view", "show-call", "leave-call",
+        "end-call-for-everyone",
     ]
 
     /// Commands whose menu item is the system's: Settings… (⌘,), which SwiftUI's `Settings` scene puts in the app menu.
@@ -30,12 +33,7 @@ enum MenuCommand {
 
     /// The table's commands the Mac does not run yet, with the step of ROADMAP.md, M3, that brings them: Go To does not
     /// offer them, and their menu items come with them.
-    static let notBuilt: [String: String] = [
-        "start-call": "12", "join-call": "12", "start-video-call": "12", "join-with-video": "12",
-        "mute": "12", "unmute": "12", "camera-on": "12", "camera-off": "12", "share-screen": "12",
-        "raise-hand": "12", "lower-hand": "12", "grid-view": "12", "speaker-view": "12", "show-call": "12",
-        "leave-call": "12", "end-call-for-everyone": "12",
-    ]
+    static let notBuilt: [String: String] = [:]
 
     /// A command's title on the Mac, translated.
     static func title(_ name: String) -> String { table[name]?.title ?? name }

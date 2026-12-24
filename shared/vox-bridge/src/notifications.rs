@@ -87,6 +87,8 @@ pub struct RingingCall {
     pub important: bool,
     /// The button that answers it: Answer for a person's call, Join for a group's.
     pub answer: String,
+    /// The button that answers it with the camera on (the incoming call panel): Answer with Video, or Join with Video.
+    pub answer_with_video: String,
     /// The button that stops the ring here: Decline for a person's call, Dismiss for a group's.
     pub decline: String,
 }
@@ -101,6 +103,7 @@ impl RingingCall {
             audible,
             important: conversation.is_important,
             answer: announcement.buttons().0.to_string(),
+            answer_with_video: announcement.buttons().1.to_string(),
             decline: announcement.buttons().2.to_string(),
         }
     }

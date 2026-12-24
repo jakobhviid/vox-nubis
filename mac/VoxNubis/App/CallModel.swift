@@ -5,10 +5,11 @@ import SwiftUI
 import UserNotifications
 import VoxCore
 
-/// This client's call on the Mac (docs/mac-design.md, "Calls"; ROADMAP.md, M3, step 12, its first half: audio): the
-/// core decides (which call this client is in, the sheet before joining, "You are muted", push to talk, the leaves;
-/// `crate::calls` in the bridge), `vox-call` runs it, and this joins them with the call's window and its audio
-/// (`CallAudio`). One call at a time, as on Linux: starting another hangs this one up (the bridge does).
+/// This client's call on the Mac (docs/mac-design.md, "Calls"; ROADMAP.md, M3, step 12): the core decides (which call
+/// this client is in, the sheet before joining, "You are muted", push to talk, the leaves, where the tiles go and the
+/// raised hands' order; `crate::calls` in the bridge), `vox-call` runs it, and this joins them with the call's window,
+/// its mini window, its audio (`CallAudio`), the camera (`CameraCapture`) and the shared screen (`ScreenShare`). One
+/// call at a time, as on Linux: starting another hangs this one up (the bridge does).
 ///
 /// Its updates come from the bridge's threads in order through an `AsyncStream`, on the main actor, as the account's
 /// do, each tagged with its call's generation so a late one from a call hung up is not applied to the next.
@@ -48,6 +49,30 @@ final class CallModel {
     private(set) var microphoneRefused = false
     /// The sheet's choice: join muted.
     var joinMuted = false
+    /// The camera is on: before joining (the sheet's switch, its preview) and in the call.
+    private(set) var cameraOn = false
+    /// Why the camera is off when it was asked for (not allowed, none, stopped), for the window's line.
+    private(set) var cameraProblem: String?
+    /// The tiles that have a picture now, by key (`VideoTiles.own`, a session, `screen:` and theirs).
+    private(set) var pictured: Set<String> = []
+    /// The participants' shared screens shown: their keys and names ("Bob's screen").
+    private(set) var screens: [String: String] = [:]
+    /// What this client shares, in the window's words ("Sharing Your Screen"), while it shares.
+    private(set) var sharing: String?
+    /// This client's raised hand's place in the order (0 lowered) and its words.
+    private(set) var ownHand: UInt32 = 0
+    private(set) var ownHandWords = ""
+    /// Where the tiles go (`vox_core::call_layout`, through the bridge).
+    private(set) var arrangement = CallArrangement.waiting(own: VideoTiles.own)
+    private(set) var layout = CallLayout.grid
+    /// A moderator's: End Call for Everyone.
+    private(set) var canEndForEveryone = false
+    /// End Call for Everyone… being asked about in the call's window.
+    var askingEnd = false
+    /// The stage's size in the window, for the layout (the strip at the side or below, the grid's lines).
+    var stageSize = CGSize(width: 760, height: 420) {
+        didSet { if stageSize != oldValue { rearrange() } }
+    }
 
     /// The call is on or on its way: the window's state, ⌘Q's question, the menus.
     var active: Bool {
@@ -57,7 +82,15 @@ final class CallModel {
         }
     }
 
-    private var session: CallSession?
+    private var session: CallSession? {
+        didSet { holder.set(session) }
+    }
+    /// The session for the capture queues, which push pictures off the main actor.
+    private let holder = SessionHolder()
+    private let camera = CameraCapture()
+    private let screen = ScreenShare()
+    private let sink = PictureSink()
+    private var staleTimer: Timer?
     private let audio = CallAudio()
     private var updates: AsyncStream<(UInt64, CallUpdate)>.Continuation?
     private var meterTimer: Timer?
@@ -77,13 +110,26 @@ final class CallModel {
         audio.configurationChanged = {
             Task { @MainActor in CallModel.shared.restartAudio(reason: "the devices changed") }
         }
+        let holder = holder
+        camera.onPicture = { picture in holder.get()?.pushCamera(picture: picture) }
+        camera.onStopped = { why in
+            Task { @MainActor in CallModel.shared.cameraStopped(why) }
+        }
+        screen.onPicture = { picture in holder.get()?.pushScreen(picture: picture) }
+        screen.onStarted = { wholeScreen, app in
+            Task { @MainActor in CallModel.shared.sharingStarted(wholeScreen: wholeScreen, app: app) }
+        }
+        screen.onEnded = { why in
+            Task { @MainActor in CallModel.shared.sharingEnded(why) }
+        }
     }
 
     // MARK: Starting, joining, leaving
 
     /// Starts or joins the conversation's call (the toolbar, the call bar, Call Back), or answers it (the ring's
-    /// Answer): its window opens, with the sheet before joining where the core says.
-    func begin(_ token: String, entry: CallEntry) {
+    /// Answer): its window opens, with the sheet before joining where the core says. `video`: with the camera on
+    /// (Start Video Call, Join with Video, Answer with Video).
+    func begin(_ token: String, entry: CallEntry, video: Bool = false) {
         guard let plan = account.beginCall(token: token, entry: entry) else {
             Log.call.info("call: not begun, the conversation is not in the list or not connected")
             return
@@ -98,10 +144,13 @@ final class CallModel {
         self.plan = plan
         generation = plan.generation
         joinMuted = false
+        canEndForEveryone = account.callCanEndForEveryone(token: token)
         stage = plan.sheet ? .beforeJoining : .joining
-        Log.call.info("call: begun in a conversation, sheet \(plan.sheet, privacy: .public)")
+        Log.call.info("call: begun in a conversation, sheet \(plan.sheet, privacy: .public), video \(video, privacy: .public)")
+        startStaleCheck()
         Task {
             await startAudio()
+            if video { await setCamera(true) }
             if !plan.sheet { join() }
         }
     }
@@ -117,17 +166,20 @@ final class CallModel {
         }
         stage = .joining
         let generation = generation
-        let request = JoinRequest(muted: joinMuted, voiceProcessing: audio.voiceProcessing, recordingConsent: plan.consent)
+        let request = JoinRequest(muted: joinMuted, voiceProcessing: audio.voiceProcessing, recordingConsent: plan.consent,
+                                  cameraOn: cameraOn, codecs: LaunchArguments.current.codecs ?? "")
         let listener = Listener(generation: generation, updates: updates)
         Task {
             do {
-                let session = try await account.joinCall(generation: generation, token: token, request: request, listener: listener)
+                let session = try await account.joinCall(generation: generation, token: token, request: request, listener: listener, videoSink: sink)
                 guard generation == self.generation, self.token == token else { return }
                 self.session = session
                 muted = joinMuted
                 audio.setMuted(muted)
                 audio.attach(session)
                 stage = .inCall
+                layout = session.layout()
+                rearrange()
                 if let folder = Self.audioDumpFolder(), session.recordAudio(folder: folder.path) {
                     Log.call.info("call: recording its audio for analysis in \(folder.path, privacy: .public)")
                 }
@@ -159,12 +211,42 @@ final class CallModel {
         tearDown()
     }
 
+    /// End Call for Everyone…, asked about first: a moderator ends it for all (the bridge asks Talk), and is out of it here
+    /// at once.
+    /// End Call for Everyone… from the Call menu or the Leave button's menu: the call's window asks first.
+    func askEndForEveryone() {
+        guard token != nil, canEndForEveryone else { return }
+        if MiniWindow.shared.isShown { showWindow() }
+        askingEnd = true
+    }
+
+    func endForEveryone() {
+        guard token != nil, canEndForEveryone else { return }
+        account.endCallForEveryone(generation: generation)
+        tearDown()
+    }
+
     /// The window closes and the call's state goes.
     private func tearDown() {
         audio.attach(nil)
         audio.stop()
         stopMeter()
+        camera.stop()
+        screen.stop()
+        staleTimer?.invalidate()
+        staleTimer = nil
         session = nil
+        cameraOn = false
+        cameraProblem = nil
+        pictured = []
+        screens = [:]
+        sharing = nil
+        askingEnd = false
+        ownHand = 0
+        ownHandWords = ""
+        arrangement = .waiting(own: VideoTiles.own)
+        VideoTiles.shared.forgetAll()
+        MiniWindow.shared.hide()
         token = nil
         plan = nil
         people = []
@@ -261,12 +343,25 @@ final class CallModel {
         case .people(let people):
             self.people = people
             speaking.formIntersection(people.filter(\.microphoneOn).map(\.sessionId))
+            for person in people where !person.cameraOn { forgetPicture(person.sessionId) }
+            rearrange()
         case .connected:
             if connectedAt == nil { connectedAt = Date() }
         case .ownSpeaking(let speaking):
             ownSpeaking = speaking
+            rearrange()
         case .speaking(let session, let on):
             if on { speaking.insert(session) } else { speaking.remove(session) }
+            rearrange()
+        case .ownHand(let position, let words):
+            ownHand = position
+            ownHandWords = words
+        case .screen(let key, let name, let shown):
+            if shown { screens[key] = name } else {
+                screens[key] = nil
+                forgetPicture(key)
+            }
+            rearrange()
         case .mutedNotice(let shown):
             mutedNoticeShown = shown
         case .muted(let muted):
@@ -283,9 +378,15 @@ final class CallModel {
         case .ended(let words):
             audio.attach(nil)
             audio.stop()
+            camera.stop()
+            screen.stop()
             session = nil
-            stage = words.isEmpty ? .idle : .ended(words)
-            if words.isEmpty { tearDown() }
+            // With only the mini window up there is no window to say why: the call simply goes.
+            if words.isEmpty || MiniWindow.shared.isShown {
+                tearDown()
+            } else {
+                stage = .ended(words)
+            }
         }
     }
 
@@ -317,16 +418,209 @@ final class CallModel {
         }
     }
 
+    // MARK: The camera
+
+    /// Turns the camera on or off: its button, the sheet's switch, the Call menu (⇧⌘O). Asked for permission the first
+    /// time; the test VM's `-testCamera` needs none.
+    func setCamera(_ on: Bool) async {
+        let test = LaunchArguments.current.testCamera
+        cameraProblem = nil
+        if on && !test {
+            if AVCaptureDevice.authorizationStatus(for: .video) == .notDetermined {
+                _ = await AVCaptureDevice.requestAccess(for: .video)
+            }
+            guard AVCaptureDevice.authorizationStatus(for: .video) == .authorized else {
+                cameraProblem = "The camera is not allowed: System Settings, Privacy & Security, Camera"
+                cameraOn = false
+                return
+            }
+        }
+        cameraOn = on
+        if on {
+            camera.start(camera: SettingsModel.shared.app.camera, testSource: test)
+        } else {
+            camera.stop()
+            forgetPicture(VideoTiles.own)
+        }
+        session?.setCamera(on: on)
+        rearrange()
+    }
+
+    /// Another camera chosen in the call (kept as Settings' choice): it starts in place of the one running.
+    func choose(camera name: String) {
+        SettingsModel.shared.change { $0.camera = name }
+        if cameraOn { camera.start(camera: name, testSource: LaunchArguments.current.testCamera) }
+    }
+
+    /// The camera stopped by itself: off, with words the person can act on.
+    private func cameraStopped(_ why: String) {
+        guard cameraOn else { return }
+        Log.call.error("camera: stopped: \(why, privacy: .public)")
+        cameraProblem = "The camera stopped: it may have been unplugged or taken by another app"
+        cameraOn = false
+        camera.stop()
+        forgetPicture(VideoTiles.own)
+        session?.setCamera(on: false)
+        rearrange()
+    }
+
+    /// A tile's first picture came.
+    func pictureCame(_ key: String) {
+        guard token != nil else { return }
+        if key == VideoTiles.own && !cameraOn { return }
+        pictured.insert(key)
+    }
+
+    private func forgetPicture(_ key: String) {
+        VideoTiles.shared.forget(key)
+        pictured.remove(key)
+    }
+
+    /// A tile whose pictures stopped (a camera gone, a connection lost) shows its picture again after three seconds.
+    private func startStaleCheck() {
+        staleTimer?.invalidate()
+        staleTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { _ in
+            MainActor.assumeIsolated {
+                let model = CallModel.shared
+                for key in model.pictured where !VideoTiles.shared.fresh(key, within: 3) { model.forgetPicture(key) }
+            }
+        }
+    }
+
+    // MARK: Sharing the screen
+
+    /// Share Screen: the system's picker; the share starts once something is chosen.
+    func startSharing() {
+        guard stage == .inCall, sharing == nil else { return }
+        screen.pick()
+    }
+
+    /// Stop sharing (the call's button, the mini window's Stop).
+    func stopSharing() {
+        guard sharing != nil else { return }
+        screen.stop()
+        sharingEnded("stopped here")
+    }
+
+    private func sharingStarted(wholeScreen: Bool, app: String?) {
+        guard let session else {
+            screen.stop()
+            return
+        }
+        session.setScreenShare(on: true)
+        session.setCompact(compact: true)
+        sharing = sharingTitle(wholeScreen: wholeScreen, app: app)
+        rearrange()
+        // The window gets out of the way: the mini window says what is shared, with Stop (docs/mac-design.md).
+        closeWindow()
+    }
+
+    private func sharingEnded(_ why: String) {
+        Log.call.info("screen: ended: \(why, privacy: .public)")
+        guard sharing != nil else { return }
+        sharing = nil
+        session?.setScreenShare(on: false)
+        session?.setCompact(compact: false)
+        rearrange()
+    }
+
+    // MARK: Hands and the layout
+
+    func raiseHand(_ raised: Bool) {
+        session?.raiseHand(raised: raised)
+    }
+
+    func setLayout(_ layout: CallLayout) {
+        self.layout = layout
+        session?.setLayout(layout: layout)
+        rearrange()
+    }
+
+    /// A tile clicked: onto the stage, or back.
+    func click(_ key: String) {
+        session?.clickTile(key: key)
+        rearrange()
+    }
+
+    private func rearrange() {
+        guard let session else {
+            arrangement = .waiting(own: VideoTiles.own)
+            return
+        }
+        let narrow = stageSize.width < 420
+        let next = session.arrange(width: stageSize.width, height: stageSize.height, narrow: narrow, ownCameraOn: cameraOn)
+        if next != arrangement { arrangement = next }
+    }
+
+    /// A tile's name: "You", a participant's, a screen's.
+    func name(of key: String) -> String {
+        if key == VideoTiles.own { return "You" }
+        if let screen = screens[key] { return screen }
+        return people.first { $0.sessionId == key }?.name ?? ""
+    }
+
+    /// Who speaks, for the mini window: the last of the others to start, else nobody.
+    var speakerKey: String? {
+        if case .solo(let other, _) = arrangement { return other }
+        if case .stage(let stage, _, _) = arrangement { return stage }
+        return people.first { speaking.contains($0.sessionId) }?.sessionId ?? people.first?.sessionId
+    }
+
+    /// The call as Go To's commands see it, while in it.
+    var paletteCall: PaletteCall? {
+        guard stage == .inCall else { return nil }
+        return PaletteCall(muted: muted, cameraOn: cameraOn, handRaised: ownHand > 0, canShareScreen: sharing == nil,
+                           speakerView: layout == .speaker, moderator: canEndForEveryone)
+    }
+
     // MARK: The window
 
     private func showWindow() {
         Background.shared.comeForward()
+        MiniWindow.shared.hide()
         Notifier.shared.openWindow?(id: "call")
+    }
+
+    /// The call's window closed (⌘W, its red button, sharing): before joining that is Cancel; in the call, the call goes
+    /// on in the mini window, so a call is never on unseen (docs/mac-design.md, "The mini window").
+    func windowClosed() {
+        switch stage {
+        case .beforeJoining:
+            hangUp()
+        case .joining, .inCall:
+            MiniWindow.shared.show()
+        case .failed, .ended:
+            tearDown()
+        case .idle:
+            break
+        }
+    }
+
+    /// Back to the call from the mini window.
+    func showCall() {
+        guard let token else { return }
+        begin(token, entry: .start)
     }
 
     private func closeWindow() {
         for window in NSApp.windows where window.identifier?.rawValue.hasPrefix("call") == true && window.isVisible {
             window.close()
+        }
+    }
+
+    /// The session, for the capture queues.
+    private final class SessionHolder: @unchecked Sendable {
+        private let lock = NSLock()
+        private var session: CallSession?
+        func set(_ session: CallSession?) {
+            lock.lock()
+            self.session = session
+            lock.unlock()
+        }
+        func get() -> CallSession? {
+            lock.lock()
+            defer { lock.unlock() }
+            return session
         }
     }
 

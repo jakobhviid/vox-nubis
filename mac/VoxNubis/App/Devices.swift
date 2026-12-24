@@ -107,14 +107,21 @@ enum Devices {
     @MainActor private static var testSound: NSSound?
 
     /// Two tones (660 Hz then 880 Hz, a quarter of a second each, faded in and out) as a 16-bit mono WAV file.
-    private static let chime: Data = {
+    private static let chime = tones([660, 880], seconds: 0.25)
+
+    /// The ring of the incoming call panel until the maintainer's ringtone is chosen (ROADMAP.md): the app's own, never
+    /// Apple's; two tones a third of a second each, then silence, played again while the call rings.
+    static let ring = tones([784, 988, 0, 0, 0], seconds: 0.33)
+
+    /// Tones one after another (0 Hz is silence), each `seconds` long and faded in and out, as a 16-bit mono WAV file.
+    static func tones(_ frequencies: [Double], seconds: Double) -> Data {
         let rate = 44_100
         var samples: [Int16] = []
-        for frequency in [660.0, 880.0] {
-            let count = rate / 4
+        for frequency in frequencies {
+            let count = Int(Double(rate) * seconds)
             for index in 0..<count {
                 let fade = min(Double(index) / 400, Double(count - index) / 2_000, 1)
-                let value = sin(2 * .pi * frequency * Double(index) / Double(rate)) * 0.3 * fade
+                let value = frequency > 0 ? sin(2 * .pi * frequency * Double(index) / Double(rate)) * 0.3 * fade : 0
                 samples.append(Int16(value * Double(Int16.max)))
             }
         }
@@ -127,7 +134,7 @@ enum Devices {
         data.append(contentsOf: Array("data".utf8)); append(UInt32(bytes))
         samples.forEach { append($0) }
         return data
-    }()
+    }
 }
 
 /// A capture session of the tab's own, started and stopped off the main thread (`startRunning` waits).

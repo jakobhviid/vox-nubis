@@ -1461,15 +1461,39 @@ server before the next:
       apps, the muted-speech listener, a device change during a call (USB or Bluetooth headset, AirPods' microphone
       switching to its call profile), the microphone choice and the speakers' menu with more than one device, ⌥Space to
       talk (held keys cannot be sent to the VM). `docs/echo-test-plan.md`'s Mac part is for the maintainer.
-    - **Not built (second half):** video and the camera, VideoToolbox and the Mac's probe (the bridge builds
-      `vox-call` without `video`), screen sharing with ScreenCaptureKit, the mini window (closing the call window
-      leaves the call meanwhile), the incoming call panel (a notification announces the ring, `Notifier.ring` is the
-      hook), numbered hands, grid and speaker view, End Call for Everyone, the ⇧⌘ keys beyond ⇧⌘M and ⇧⌘H, the system's
-      video effects in a call (Settings' Video Effects… is step 17's fix), the in-call and ringing Dock badges and menu bar rows (`Account.background` passes no call yet).
-    - **Go To leaves the call commands out** (`MenuCommand.notBuilt` still lists them); the Call menu runs them.
+    Second half, video, screen sharing, the mini window and the incoming call panel, built (`feat/mac-calls-video`;
+    ARCHITECTURE.md, "Video on the Mac"): the bridge builds `vox-call` with `video` and libvpx 1.17.0 from source;
+    VideoToolbox's H.264 runs through the bridge's probe (`set_platform_video`, `vox_call::video::probe`, shared with
+    Linux's probe), libvpx below it; the camera through `AVCaptureSession` with Settings' camera and the system's video
+    effects; `-testCamera YES` sends colour bars and `-codecs h264,vp8` forces the offer (Dev builds). The call
+    window draws the core's layout (waiting, one other with one's own tile in a corner, grid, one on the stage with a
+    strip at its side or below; a click puts a tile on the stage, a peer's share takes it, fitted), with video tiles,
+    numbered hands, the camera's button with its cameras and Video Effects…, Share Screen (`SCContentSharingPicker`,
+    `SCStream`), Raise Hand, Grid or Speaker View in the title bar, More (Video Effects…, Show Mini Window), and Leave
+    with End Call for Everyone… for moderators; the sheet before joining has the camera's preview and switch. Closing
+    the call window during a call, or starting a share, leaves the mini window (who speaks with their video, mute,
+    camera, back to the call, Leave; Stop while sharing); before joining it is Cancel. The incoming call panel rings
+    with the app's own tone, from `Notifier.ring`, with Answer, Answer with Video and Decline (Join, Join with Video
+    and Dismiss for a group's); the ring's notification gained Answer with Video. The Call menu runs every call command
+    with the table's keys (⇧⌘O, ⇧⌘E, ⇧⌘Y, ⌥⌘1, ⌥⌘2), and Go To offers them (the bridge's `PaletteContext.call`) and
+    runs a row's Call and Video Call. `mac/check.py`'s `video` check (the test picture, I420 to NV12 and back,
+    H.264 encoded and decoded through VideoToolbox, the probe's lines, the sharing titles). Still open:
+    - **Not checked on the test VM yet:** everything of the second half (the VM was taken for 1.2.0-beta.2 while it was
+      built).
+    - **Not built:** reactions in a call; the hand's toast; the grid's pages (the bridge hands the page and the count,
+      the window shows the first page only); a share in a window of its own and zoom; the in-call and ringing Dock badges and menu bar rows (`Account.background` passes no call yet);
+      calls following breakout rooms; live transcription; the controls hiding over video (a gap on both).
+    - **Copies:** each picture is copied between I420 and NV12 once each way; the decoder's own pixel buffers handed to
+      the view, and the camera's to the encoder, without the copy, are open. VP9 and AV1 through VideoToolbox are not
+      offered (H.264 alone; libvpx and the core's AV1 cover them in software).
+    - **The ring's sound is a placeholder,** two tones the app makes (`Devices.ring`), until the maintainer's ringtone
+      (`docs/mac-design.md`, "Open questions", 2). While the app is active the panel rings alone; in the background the
+      notification is posted too, silently, so the call waits in Notification Center if the panel is missed.
+    - **One's own window in a display's share:** the picker leaves the app's own windows out of a window or app share;
+      whether the mini window shows in a whole display's share is unchecked.
     - **Settings changed during a call** apply to the next one, except devices, which apply at once.
-    - **The ring is a banner** under the system's default style and goes after a few seconds; it stays in
-      Notification Center with its actions until the ring ends.
+    - **Without Ring in a Panel the ring is a banner** under the system's default style and goes after a few seconds;
+      it stays in Notification Center with its actions until the ring ends.
     - **The sandbox needs `network.server`** for WebRTC's UDP sockets; macOS asks for Local Network access at the
       first call that reaches a LAN address.
     - **macOS 27 deprecates** `installTap`, `connect(_:to:format:)` and `auAudioUnit` for throwing forms

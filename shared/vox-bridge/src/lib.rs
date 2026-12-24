@@ -42,6 +42,7 @@ pub mod settings;
 pub mod starting;
 pub mod threads;
 pub mod timeline;
+pub mod video;
 
 uniffi::setup_scaffolding!();
 

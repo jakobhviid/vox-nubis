@@ -469,8 +469,8 @@ struct MessageCommands: Commands {
 
 // MARK: Call
 
-/// The Call menu and Window > Show Call, with the table's titles and keys: audio calls (step 12's first half) start,
-/// mute, leave and show; what comes with the second half stays dimmed.
+/// The Call menu and Window > Show Call, with the table's titles and keys: start or join (with video), mute, the camera,
+/// sharing the screen, the hand, the layout, leave, end for everyone, show.
 struct CallCommands: Commands {
     @FocusedValue(\.windowCommands) private var window
     private var calls: CallModel { CallModel.shared }
@@ -478,29 +478,44 @@ struct CallCommands: Commands {
     var body: some Commands {
         CommandMenu("Call") {
             let token = window?.row?.token
-            let usable = token.map { token in
-                let buttons = AppModel.shared.account.account.callButtons(token: token, canStart: window?.row?.here.call.usable == true)
-                return buttons == .join || buttons == .start(enabled: true)
-            } ?? false
-            Button(MenuCommand.title("start-call")) { if let token { calls.begin(token, entry: .start) } }
+            let buttons = token.map { AppModel.shared.account.account.callButtons(token: $0, canStart: window?.row?.here.call.usable == true) }
+            let joining = buttons == .join
+            let usable = buttons == .join || buttons == .start(enabled: true)
+            Button(MenuCommand.title(joining ? "join-call" : "start-call")) { if let token { calls.begin(token, entry: .start) } }
                 .menuKey("start-call")
                 .disabled(!usable || calls.active)
-            NotBuilt(name: "start-video-call")
+            Button(MenuCommand.title(joining ? "join-with-video" : "start-video-call")) { if let token { calls.begin(token, entry: .start, video: true) } }
+                .menuKey("start-video-call")
+                .disabled(!usable || calls.active)
             Divider()
             Button(MenuCommand.title(calls.muted ? "unmute" : "mute")) { calls.setMuted(!calls.muted) }
                 .menuKey("mute")
                 .disabled(calls.stage != .inCall)
-            NotBuilt(name: "camera-on")
-            NotBuilt(name: "share-screen")
-            NotBuilt(name: "raise-hand")
+            Button(MenuCommand.title(calls.cameraOn ? "camera-off" : "camera-on")) { Task { await calls.setCamera(!calls.cameraOn) } }
+                .menuKey("camera-on")
+                .disabled(!calls.active)
+            Button(calls.sharing == nil ? MenuCommand.title("share-screen") : "Stop Sharing") {
+                if calls.sharing == nil { calls.startSharing() } else { calls.stopSharing() }
+            }
+            .menuKey("share-screen")
+            .disabled(calls.stage != .inCall)
+            Button(MenuCommand.title(calls.ownHand > 0 ? "lower-hand" : "raise-hand")) { calls.raiseHand(calls.ownHand == 0) }
+                .menuKey("raise-hand")
+                .disabled(calls.stage != .inCall)
             Divider()
-            NotBuilt(name: "grid-view")
-            NotBuilt(name: "speaker-view")
+            Toggle(MenuCommand.title("grid-view"), isOn: Binding(get: { calls.layout == .grid }, set: { if $0 { calls.setLayout(.grid) } }))
+                .menuKey("grid-view")
+                .disabled(calls.stage != .inCall)
+            Toggle(MenuCommand.title("speaker-view"), isOn: Binding(get: { calls.layout == .speaker }, set: { if $0 { calls.setLayout(.speaker) } }))
+                .menuKey("speaker-view")
+                .disabled(calls.stage != .inCall)
             Divider()
             Button(MenuCommand.title("leave-call")) { calls.hangUp() }
                 .menuKey("leave-call")
                 .disabled(!calls.active)
-            NotBuilt(name: "end-call-for-everyone")
+            Button(MenuCommand.title("end-call-for-everyone")) { calls.askEndForEveryone() }
+                .menuKey("end-call-for-everyone")
+                .disabled(calls.stage != .inCall || !calls.canEndForEveryone)
         }
         CommandGroup(before: .windowArrangement) {
             Button(MenuCommand.title("show-call")) { if let token = calls.token { calls.begin(token, entry: .start) } }

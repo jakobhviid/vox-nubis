@@ -1,5 +1,6 @@
-//! Calls on the Mac (ROADMAP.md, M3, step 12, its first half: audio; ARCHITECTURE.md, "Audio on the Mac"): the
-//! account's own call driven by the core's rules and `vox-call`, with the Mac's microphone and speakers at its edges.
+//! Calls on the Mac (ROADMAP.md, M3, step 12; ARCHITECTURE.md, "Audio on the Mac", "Video on the Mac"): the account's
+//! own call driven by the core's rules and `vox-call`, with the Mac's microphone, speakers, camera and screen at its
+//! edges.
 //!
 //! **What is whose.** Which call this client is in, how far joining has come, the leaves the server has not confirmed
 //! and the call buttons are the core's (`vox_core::calls::CallControls`, through the driver), as on Linux; so are when
@@ -11,25 +12,41 @@
 //! **The processing** follows Settings' Noise Suppression and whether macOS's voice processing runs
 //! ([`processing`]): the system's echo cancellation (`EchoCancellation::Platform`) while it runs, AEC3 when it is off
 //! or will not start, so the echo is always cancelled once.
+//!
+//! **Video:** Swift pushes the camera's and the shared screen's pictures as I420 ([`CallSession::push_camera`],
+//! [`CallSession::push_screen`]) from its capture queues, and gets each participant's pictures through a
+//! [`CallVideoSink`], at most 20 a second a tile, as Linux's window draws them. VideoToolbox's encoders and decoders
+//! come from the probe (`crate::video`). Where the tiles go is the core's `call_layout`, kept here per call
+//! ([`CallSession::arrange`]), and so is the order of the raised hands (`call_basics::RaisedHands`).
 
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 use talk_api::Client;
 use vox_call::audio::{EchoCancellation, Processing};
 use vox_call::call::{Call, CallEvent, CallOptions, Participant};
-use vox_call::controller::Mode;
-use vox_core::call_basics::{self, Entry, MutedNotice, PushToTalk};
+use vox_call::controller::{Mode, PeerKey};
+use vox_core::call_basics::{self, Entry, MutedNotice, PushToTalk, RaisedHands, Shared};
+use vox_core::call_layout::{Arrangement, LayoutChoice, LayoutState, StripPlacement, StripSide, Tile, TileKind};
 use vox_core::calls::{self as core_calls, Buttons, Generation, Phase, Start};
 use vox_core::driver::AccountDriver;
-use vox_core::i18n::tr;
+use vox_core::i18n::{fill, tr};
 use vox_core::settings::NoiseSuppression as Noise;
 
 use crate::account::{Account, AccountEvent, AccountListener};
 use crate::details::not_connected;
+use crate::video::VideoPicture;
 use crate::{cancellable, runtime, BridgeError};
+
+/// One's own tile's key in the layout ([`CallSession::arrange`]); a participant's is their session, their shared
+/// screen's `screen:` and their session.
+pub const OWN_TILE: &str = "own";
+
+/// A received tile is given at most this many pictures a second: each drawn costs a frame of the window's, for little
+/// the eye gains past it (as Linux's window).
+const PICTURES_A_SECOND: u64 = 20;
 
 /// How a call is entered, as the core tells them apart (`vox_core::call_basics::Entry`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
@@ -111,6 +128,12 @@ pub struct JoinRequest {
     pub voice_processing: bool,
     /// The person agreed to the recording in the sheet.
     pub recording_consent: bool,
+    /// The camera is on as the call starts (the sheet's switch, Start Video Call, Answer with Video). The call sends
+    /// video whenever it is on, so it can be turned on later in a call started without it.
+    pub camera_on: bool,
+    /// The video codecs to offer in place of the chosen ones, as `VOX_NUBIS_CODECS` on Linux (`h264,vp8`): a Dev
+    /// build's `-codecs`, for checks; empty for the chosen ones.
+    pub codecs: String,
 }
 
 /// Someone else in the call.
@@ -121,6 +144,51 @@ pub struct CallPerson {
     pub user_id: String,
     pub name: String,
     pub microphone_on: bool,
+    /// Their camera, as they tell it: their pictures show only while it is on.
+    pub camera_on: bool,
+    /// Their raised hand's place in the order the hands went up, from 1; 0 while lowered.
+    pub hand: u32,
+    /// The hand's words: "Hand 2 of 3", or "Hand raised" alone; empty while lowered.
+    pub hand_words: String,
+}
+
+/// Where the tiles go (`vox_core::call_layout::Arrangement`), by their keys: [`OWN_TILE`], a participant's session, a
+/// shared screen's `screen:` and its sharer's session.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
+pub enum CallArrangement {
+    /// Nobody else is in the call: one's own tile alone, unless hidden.
+    Waiting { own: Option<String> },
+    /// One other filling the stage, one's own small in a corner.
+    Solo { other: String, own: Option<String> },
+    /// A page of the grid, `across` tiles to a line.
+    Grid { tiles: Vec<String>, across: u32, page: u32, pages: u32 },
+    /// One tile on the stage, the others in a strip at its side, or below it.
+    Stage { stage: String, strip: Vec<String>, below: bool },
+}
+
+impl From<Arrangement> for CallArrangement {
+    fn from(arrangement: Arrangement) -> Self {
+        match arrangement {
+            Arrangement::Waiting { own } => CallArrangement::Waiting { own },
+            Arrangement::Solo { other, own } => CallArrangement::Solo { other, own },
+            Arrangement::Grid { tiles, across, page, pages } => CallArrangement::Grid { tiles, across, page: page as u32, pages: pages as u32 },
+            Arrangement::Stage { stage, strip, side } => CallArrangement::Stage { stage, strip, below: side == StripSide::Below },
+        }
+    }
+}
+
+/// The layout the person chose: the grid, or one on the stage and the others in a strip.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum CallLayout {
+    Grid,
+    Speaker,
+}
+
+/// Where a call's pictures go: Swift's, which draws them. Called from the bridge's threads, never the main one.
+#[uniffi::export(with_foreign)]
+pub trait CallVideoSink: Send + Sync {
+    /// A picture for the tile of `key` (a participant's session, or `screen:` and theirs).
+    fn picture(&self, key: String, picture: VideoPicture);
 }
 
 /// What the call tells Swift, in its order.
@@ -149,6 +217,10 @@ pub enum CallUpdate {
     Recording { on: bool },
     /// The call is over without this client leaving: why, in words.
     Ended { words: String },
+    /// This client's raised hand's place in the order, from 1 (0 lowered), with its words.
+    OwnHand { position: u32, words: String },
+    /// A participant's shared screen came (its first picture) or went: its tile's key and its name ("Bob's screen").
+    Screen { key: String, name: String, shown: bool },
 }
 
 /// Where a call's updates go: Swift's, which takes each to the main actor in order.
@@ -157,7 +229,8 @@ pub trait CallListener: Send + Sync {
     fn event(&self, update: CallUpdate);
 }
 
-/// Counters for the log and the checks: packets each way and the levels of what was sent and played.
+/// Counters for the log and the checks: packets each way and the levels of what was sent and played, and the video's
+/// frames and packets each way, its pictures' sizes and its codecs.
 #[derive(Debug, Clone, PartialEq, uniffi::Record)]
 pub struct CallStatistics {
     pub packets_sent: u64,
@@ -167,6 +240,20 @@ pub struct CallStatistics {
     pub microphone_dbfs: f32,
     /// The last frame the speakers were given, dBFS.
     pub speakers_dbfs: f32,
+    /// Video frames that went out (camera and screen) and their RTP packets, on every connection together.
+    pub video_frames_sent: u64,
+    pub video_packets_sent: u64,
+    /// The pictures pushed by Swift: the camera's and the screen's, and the last one's size ("640x360").
+    pub camera_pictures: u64,
+    pub screen_pictures: u64,
+    pub sent_size: String,
+    /// Video packets received from each participant, by session; pictures decoded, and the last one's size, by tile.
+    pub video_packets_received: HashMap<String, u64>,
+    pub pictures_received: HashMap<String, u64>,
+    pub received_sizes: HashMap<String, String>,
+    /// The codecs: the call's offer, and each stream's codec with its encoder or decoder ("sending VP8 to ... encoded
+    /// by libvpx (software)").
+    pub video_lines: Vec<String>,
 }
 
 /// Whether macOS's voice processing should run for a call, by Settings' Noise Suppression: for the system's choice
@@ -244,12 +331,19 @@ struct Running {
     /// The call's own Nextcloud session, to leave with.
     client: Client,
     listener: Arc<dyn CallListener>,
+    video_sink: Arc<dyn CallVideoSink>,
+    /// Where the conversation's layout is kept (`AccountFiles::call_layout`), by account and conversation.
+    files: vox_core::files::AccountFiles,
+    account_key: String,
     stopped: AtomicBool,
     started: Instant,
     state: Mutex<RunState>,
     /// The levels of the last frames each way, in hundredths of a dB.
     microphone_level: AtomicI32,
     speakers_level: AtomicI32,
+    /// The pictures Swift pushed, the camera's and the screen's.
+    camera_pictures: AtomicU64,
+    screen_pictures: AtomicU64,
 }
 
 #[derive(Default)]
@@ -261,6 +355,20 @@ struct RunState {
     names: HashMap<String, String>,
     names_asked: Option<Instant>,
     people: Vec<Participant>,
+    /// Who speaks, by tile key ([`OWN_TILE`] or a session), and when each last started, for the layout.
+    speaking: HashMap<String, (bool, Option<u64>)>,
+    /// The raised hands in their order, by tile key, one's own included.
+    hands: RaisedHands,
+    /// The participants' shared screens shown, in the order they came: their tile keys and names.
+    screens: Vec<(String, String)>,
+    layout: LayoutState,
+    /// When each tile was last given a picture, how many it got and the last one's size.
+    last_picture: HashMap<String, Instant>,
+    pictures: HashMap<String, u64>,
+    sizes: HashMap<String, String>,
+    sent_size: String,
+    /// The video's lines for the log and the statistics, each once and again on a change, by what it is about.
+    video_lines: Vec<(String, String)>,
 }
 
 impl Running {
@@ -297,6 +405,31 @@ impl Running {
             .unwrap_or_else(|| if participant.user_id.is_empty() { tr("Guest").to_string() } else { participant.user_id.clone() })
     }
 
+    /// The video's line in the log every 10 seconds: what went out, and what came in from each participant.
+    fn video_summary(&self, stats: &CallStatistics) -> String {
+        let mut each: Vec<String> = stats
+            .pictures_received
+            .iter()
+            .map(|(tile, pictures)| {
+                let session = tile.strip_prefix("screen:").unwrap_or(tile);
+                let what = if tile.starts_with("screen:") { " (screen)" } else { "" };
+                let size = stats.received_sizes.get(tile).map(String::as_str).unwrap_or("?");
+                let packets = stats.video_packets_received.get(session).copied().unwrap_or(0);
+                format!("{}{what} {pictures} pictures at {size}, {packets} packets", self.who(session))
+            })
+            .collect();
+        each.sort();
+        let received = if each.is_empty() { "nothing".to_string() } else { each.join("; ") };
+        format!(
+            "video: sent {} frames in {} packets (camera {} pictures at {}, screen {}); received {received}",
+            stats.video_frames_sent,
+            stats.video_packets_sent,
+            stats.camera_pictures,
+            if stats.sent_size.is_empty() { "-" } else { &stats.sent_size },
+            stats.screen_pictures
+        )
+    }
+
     /// The packets received from each participant for the log, by name ("Alice 512, Bob 498"), or "none".
     fn received_by_name(&self, received: &HashMap<String, u64>) -> String {
         let state = locked(&self.state);
@@ -316,10 +449,15 @@ impl Running {
         if each.is_empty() { "none".to_string() } else { each.join(", ") }
     }
 
+    /// A raised hand's place and words, or `(0, "")` while lowered.
+    fn hand(hands: &RaisedHands, key: &str) -> (u32, String) {
+        hands.position(key).map_or((0, String::new()), |(position, count)| (position as u32, call_basics::hand_tooltip(position, count)))
+    }
+
     /// Tells who is in the call; asks the conversation's participants for names not known yet, at most every five
     /// seconds.
     fn tell_people(self: &Arc<Self>) {
-        let (people, ask) = {
+        let (people, own_hand, ask) = {
             let mut state = locked(&self.state);
             let unknown = state.people.iter().any(|participant| {
                 !state.names.contains_key(&format!("s:{}", participant.session_id)) && !state.names.contains_key(&format!("u:{}", participant.user_id))
@@ -331,16 +469,23 @@ impl Running {
             let people = state
                 .people
                 .iter()
-                .map(|participant| CallPerson {
-                    session_id: participant.session_id.clone(),
-                    user_id: participant.user_id.clone(),
-                    name: Self::name(&state.names, participant),
-                    microphone_on: participant.microphone_on(),
+                .map(|participant| {
+                    let (hand, hand_words) = Self::hand(&state.hands, &participant.session_id);
+                    CallPerson {
+                        session_id: participant.session_id.clone(),
+                        user_id: participant.user_id.clone(),
+                        name: Self::name(&state.names, participant),
+                        microphone_on: participant.microphone_on(),
+                        camera_on: participant.camera_on(),
+                        hand,
+                        hand_words,
+                    }
                 })
                 .collect();
-            (people, ask)
+            (people, Self::hand(&state.hands, OWN_TILE), ask)
         };
         self.listener.event(CallUpdate::People { people });
+        self.listener.event(CallUpdate::OwnHand { position: own_hand.0, words: own_hand.1 });
         if ask {
             let this = self.clone();
             runtime().spawn(async move {
@@ -368,19 +513,38 @@ impl Running {
         match event {
             CallEvent::Joined { mode, .. } => self.listener.event(CallUpdate::Joined { over_hpb: mode == Mode::MediaServer || self.call.over_hpb() }),
             CallEvent::Participants(people) => {
-                locked(&self.state).people = people;
+                let gone = {
+                    let mut state = locked(&self.state);
+                    let now = wall_ms();
+                    let raised: Vec<(String, Option<i64>)> = people.iter().filter(|person| person.state.hand_raised).map(|person| (person.session_id.clone(), person.state.hand_raised_at)).collect();
+                    state.hands.sync(raised.iter().map(|(key, at)| (key.as_str(), *at)), |key| key == OWN_TILE, now);
+                    // A screen whose sharer left goes with them.
+                    let (kept, gone): (Vec<_>, Vec<_>) = std::mem::take(&mut state.screens).into_iter().partition(|(key, _)| people.iter().any(|person| key.strip_prefix("screen:") == Some(person.session_id.as_str())));
+                    state.screens = kept;
+                    state.people = people;
+                    gone
+                };
+                for (key, name) in gone {
+                    self.listener.event(CallUpdate::Screen { key, name, shown: false });
+                }
                 self.tell_people();
             }
             CallEvent::Connected(key) => {
                 log::info!("call: connected to a participant ({})", key.room_type);
                 self.listener.event(CallUpdate::Connected);
             }
-            CallEvent::Speaking(speaking) => self.listener.event(CallUpdate::OwnSpeaking { speaking }),
+            CallEvent::Speaking(speaking) => {
+                self.spoke(OWN_TILE, speaking);
+                self.listener.event(CallUpdate::OwnSpeaking { speaking });
+            }
             CallEvent::SpeakingWhileMuted(heard) => {
                 let change = locked(&self.state).muted_notice.speech(heard, self.now_ms());
                 self.muted_notice(change);
             }
-            CallEvent::RemoteSpeaking { session_id, speaking } => self.listener.event(CallUpdate::Speaking { session_id, speaking }),
+            CallEvent::RemoteSpeaking { session_id, speaking } => {
+                self.spoke(&session_id, speaking);
+                self.listener.event(CallUpdate::Speaking { session_id, speaking });
+            }
             CallEvent::ForceMuted => {
                 self.set_muted(true);
                 self.listener.event(CallUpdate::ForceMuted);
@@ -401,7 +565,33 @@ impl Running {
                 }
                 return false;
             }
-            // Video, screens, reactions, typing, transcripts and breakout rooms come with the second half.
+            CallEvent::VideoFrame { key, frame } => self.picture(&key, frame),
+            CallEvent::Closed(key) if key.room_type == talk_api::signaling::ROOM_SCREEN => {
+                let tile = format!("screen:{}", key.session);
+                let gone = {
+                    let mut state = locked(&self.state);
+                    let gone = state.screens.iter().position(|(known, _)| *known == tile).map(|index| state.screens.remove(index));
+                    state.last_picture.remove(&tile);
+                    gone
+                };
+                if let Some((key, name)) = gone {
+                    self.listener.event(CallUpdate::Screen { key, name, shown: false });
+                }
+            }
+            CallEvent::VideoCodecs(plan) => {
+                let names = |codecs: &[vox_call::codecs::VideoCodec]| codecs.iter().map(|codec| codec.name()).collect::<Vec<_>>().join(", ");
+                self.video_line("offered", format!("offered: sending {}; receiving {}; through the HPB {}", names(&plan.send), names(&plan.receive), names(&plan.publish)));
+            }
+            CallEvent::VideoStream { key, sending, codec, coder, hardware } => {
+                let rung = if hardware { "hardware" } else { "software" };
+                let (what, line) = if sending {
+                    (format!("{} {} sending", key.session, key.room_type), format!("sending {codec} to {} ({}), encoded by {coder} ({rung})", self.who(&key.session), key.room_type))
+                } else {
+                    (format!("{} {} receiving", key.session, key.room_type), format!("receiving {codec} from {} ({}), decoded by {coder} ({rung})", self.who(&key.session), key.room_type))
+                };
+                self.video_line(&what, line);
+            }
+            // Reactions, typing, transcripts and breakout rooms' moves are not shown on the Mac yet (ROADMAP.md).
             other => log::debug!("call: not shown on the Mac yet: {other:?}"),
         }
         true
@@ -409,13 +599,105 @@ impl Running {
 
     async fn statistics(&self) -> CallStatistics {
         let stats = self.call.stats().await;
+        let state = locked(&self.state);
         CallStatistics {
             packets_sent: stats.audio_packets_sent,
             packets_received: stats.audio_packets_received,
             microphone_dbfs: self.microphone_level.load(Ordering::Relaxed) as f32 / 100.0,
             speakers_dbfs: self.speakers_level.load(Ordering::Relaxed) as f32 / 100.0,
+            video_frames_sent: stats.video_frames_sent,
+            video_packets_sent: stats.video_packets_sent,
+            camera_pictures: self.camera_pictures.load(Ordering::Relaxed),
+            screen_pictures: self.screen_pictures.load(Ordering::Relaxed),
+            sent_size: state.sent_size.clone(),
+            video_packets_received: stats.video_packets_received,
+            pictures_received: state.pictures.clone(),
+            received_sizes: state.sizes.clone(),
+            video_lines: state.video_lines.iter().map(|(_, line)| line.clone()).collect(),
         }
     }
+
+    /// A participant's name for the log, by session ("Alice"), or the session's start where not known yet.
+    fn who(&self, session: &str) -> String {
+        let state = locked(&self.state);
+        state.people.iter().find(|participant| participant.session_id == session).map(|participant| Self::name(&state.names, participant)).unwrap_or_else(|| session.chars().take(8).collect())
+    }
+
+    /// A video line for the log, once, and again when what it is about changes (a fallback to another codec).
+    fn video_line(&self, what: &str, line: String) {
+        let mut state = locked(&self.state);
+        match state.video_lines.iter_mut().find(|(known, _)| known == what) {
+            Some((_, known)) if *known == line => return,
+            Some((_, known)) => known.clone_from(&line),
+            None => state.video_lines.push((what.to_string(), line.clone())),
+        }
+        drop(state);
+        log::info!("video: {line}");
+    }
+
+    /// A tile started or stopped speaking, for the layout's speaker and its grid's first page.
+    fn spoke(&self, key: &str, speaking: bool) {
+        let now = self.now_ms();
+        let mut state = locked(&self.state);
+        let entry = state.speaking.entry(key.to_string()).or_insert((false, None));
+        if speaking && !entry.0 {
+            entry.1 = Some(now);
+        }
+        entry.0 = speaking;
+    }
+
+    /// A participant's picture: to Swift's sink at most [`PICTURES_A_SECOND`] a second a tile, counted, and a shared
+    /// screen's first one says the screen came.
+    fn picture(&self, key: &PeerKey, frame: vox_call::video::Picture) {
+        let vox_call::video::Picture::I420(frame) = frame else { return };
+        let screen = key.room_type == talk_api::signaling::ROOM_SCREEN;
+        let tile = if screen { format!("screen:{}", key.session) } else { key.session.clone() };
+        let now = Instant::now();
+        let (due, came) = {
+            let mut state = locked(&self.state);
+            *state.pictures.entry(tile.clone()).or_default() += 1;
+            let size = format!("{}x{}", frame.width, frame.height);
+            if state.sizes.get(&tile) != Some(&size) {
+                state.sizes.insert(tile.clone(), size);
+            }
+            let due = state.last_picture.get(&tile).is_none_or(|last| now.duration_since(*last) >= Duration::from_millis(1000 / PICTURES_A_SECOND));
+            if due {
+                state.last_picture.insert(tile.clone(), now);
+            }
+            let came = (screen && !state.screens.iter().any(|(known, _)| *known == tile)).then(|| {
+                let owner = state.people.iter().find(|participant| participant.session_id == key.session).map(|participant| Self::name(&state.names, participant)).unwrap_or_default();
+                // Translators: a participant's shared screen in a call. {name} is theirs.
+                let name = fill(tr("{name}'s screen"), &[("name", &owner)]);
+                state.screens.push((tile.clone(), name.clone()));
+                name
+            });
+            (due, came)
+        };
+        if let Some(name) = came {
+            self.listener.event(CallUpdate::Screen { key: tile.clone(), name, shown: true });
+        }
+        if due {
+            self.video_sink.picture(tile, VideoPicture { width: frame.width, height: frame.height, data: frame.data });
+        }
+    }
+
+    /// The tiles as the layout takes them: one's own, the others in the order they came, then the shares.
+    fn tiles(state: &RunState, own_camera_on: bool) -> Vec<Tile> {
+        let speaking = |key: &str| state.speaking.get(key).copied().unwrap_or((false, None));
+        let own = speaking(OWN_TILE);
+        std::iter::once(Tile { key: OWN_TILE.to_string(), kind: TileKind::Own, camera_on: own_camera_on, speaking: own.0 && !state.muted, last_spoke_ms: own.1 })
+            .chain(state.people.iter().map(|participant| {
+                let (now, last) = speaking(&participant.session_id);
+                Tile { key: participant.session_id.clone(), kind: TileKind::Person, camera_on: participant.camera_on(), speaking: now, last_spoke_ms: last }
+            }))
+            .chain(state.screens.iter().map(|(key, _)| Tile::new(key, TileKind::Screen)))
+            .collect()
+    }
+}
+
+/// Milliseconds since the epoch, the raised hands' clock (Talk's `raiseHand` `timestamp`).
+fn wall_ms() -> i64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|elapsed| elapsed.as_millis() as i64).unwrap_or(0)
 }
 
 /// Tells the server this client left the call, over the call's own session, within the core's deadline; kept until
@@ -528,7 +810,7 @@ impl CallSession {
         log::info!("{}", processing_line(chosen, &chain, vox_call::audio::APM_BUILT_IN));
     }
 
-    /// Packets and levels each way, for the log and the checks.
+    /// Packets and levels each way, and the video's frames, packets, sizes and codecs, for the log and the checks.
     pub async fn statistics(&self) -> CallStatistics {
         let running = self.running.clone();
         cancellable(None, async move { Ok(running.statistics().await) }).await.unwrap_or(CallStatistics {
@@ -536,7 +818,89 @@ impl CallSession {
             packets_received: HashMap::new(),
             microphone_dbfs: -96.0,
             speakers_dbfs: -96.0,
+            video_frames_sent: 0,
+            video_packets_sent: 0,
+            camera_pictures: 0,
+            screen_pictures: 0,
+            sent_size: String::new(),
+            video_packets_received: HashMap::new(),
+            pictures_received: HashMap::new(),
+            received_sizes: HashMap::new(),
+            video_lines: Vec::new(),
         })
+    }
+
+    /// One picture of the camera (I420), from Swift's capture queue at the camera's pace: encoded and sent while the
+    /// camera is on (its encoder takes a fraction of the frame's time). Dropped while it is off.
+    pub fn push_camera(&self, picture: VideoPicture) {
+        self.push_video(picture, false);
+    }
+
+    /// One picture of the shared screen (I420), while sharing ([`CallSession::set_screen_share`]).
+    pub fn push_screen(&self, picture: VideoPicture) {
+        self.push_video(picture, true);
+    }
+
+    /// Turns the camera on or off and tells the others; its pictures go only while it is on.
+    pub fn set_camera(&self, on: bool) {
+        log::info!("call: camera {}", if on { "on" } else { "off" });
+        self.running.call.set_camera(on);
+    }
+
+    /// Starts or stops sharing the screen: a stream of its own to everyone (ARCHITECTURE.md, "Calls").
+    pub fn set_screen_share(&self, on: bool) {
+        log::info!("call: screen sharing {}", if on { "starts" } else { "stops" });
+        self.running.call.set_screen_share(on);
+    }
+
+    /// Raises or lowers this client's hand: everyone is told, and its place in the order comes back as
+    /// [`CallUpdate::OwnHand`].
+    pub fn raise_hand(&self, raised: bool) {
+        self.running.call.raise_hand(raised);
+        locked(&self.running.state).hands.set(OWN_TILE, raised, None, wall_ms());
+        self.running.tell_people();
+    }
+
+    /// Where the tiles go now, on a stage of `width` by `height` points (`narrow`: one tile to a line), with one's own
+    /// camera on or off (`vox_core::call_layout::LayoutState::arrange`).
+    pub fn arrange(&self, width: f64, height: f64, narrow: bool, own_camera_on: bool) -> CallArrangement {
+        let now = self.running.now_ms();
+        let mut state = locked(&self.running.state);
+        let tiles = Running::tiles(&state, own_camera_on);
+        state.layout.arrange(&tiles, now, width, height, narrow).into()
+    }
+
+    /// A tile clicked: onto the stage, or back to the layout when it is there by a click already.
+    pub fn click_tile(&self, key: String) {
+        locked(&self.running.state).layout.click(&key);
+    }
+
+    /// The layout chosen: the grid, or the speaker view.
+    /// Grid or Speaker View, kept for the conversation's next call.
+    pub fn set_layout(&self, layout: CallLayout) {
+        let remembered = {
+            let mut state = locked(&self.running.state);
+            state.layout.choice = match layout {
+                CallLayout::Grid => LayoutChoice::Grid,
+                CallLayout::Speaker => LayoutChoice::Speaker,
+            };
+            state.layout.remembered()
+        };
+        if let Err(error) = self.running.files.save_call_layout(&self.running.account_key, &self.running.token, &remembered) {
+            log::warn!("call: the layout was not kept: {error}");
+        }
+    }
+
+    pub fn layout(&self) -> CallLayout {
+        match locked(&self.running.state).layout.choice {
+            LayoutChoice::Grid => CallLayout::Grid,
+            LayoutChoice::Speaker => CallLayout::Speaker,
+        }
+    }
+
+    /// The window is small and out of the way while this client shares (one tile alone), or back.
+    pub fn set_compact(&self, compact: bool) {
+        locked(&self.running.state).layout.compact = compact;
     }
 
     /// Records the far end, the microphone and what is sent to WAV files in `folder` for the rest of the call
@@ -559,6 +923,39 @@ impl CallSession {
     pub fn token(&self) -> String {
         self.running.token.clone()
     }
+}
+
+impl CallSession {
+    fn push_video(&self, picture: VideoPicture, screen: bool) {
+        if self.running.stopped.load(Ordering::Relaxed) {
+            return;
+        }
+        let Ok(frame) = vox_call::video::I420Frame::new(picture.width, picture.height, picture.data) else {
+            log::warn!("call: a picture of {}x{} had the wrong size", picture.width, picture.height);
+            return;
+        };
+        let counter = if screen { &self.running.screen_pictures } else { &self.running.camera_pictures };
+        counter.fetch_add(1, Ordering::Relaxed);
+        if !screen {
+            let size = format!("{}x{}", frame.width, frame.height);
+            let mut state = locked(&self.running.state);
+            if state.sent_size != size {
+                state.sent_size = size;
+            }
+        }
+        let call = self.running.call.clone();
+        let sent = runtime().block_on(async move { if screen { call.push_screen(&frame).await } else { call.push_camera(&frame).await } });
+        if let Err(error) = sent {
+            log::warn!("call: a picture was not sent: {error}");
+        }
+    }
+}
+
+/// What the call's window says while this client shares: "Sharing Your Screen" for a whole display, "Sharing
+/// Keynote" for an app's window (by the app's name), "Sharing a Window" without one.
+#[uniffi::export]
+pub fn sharing_title(whole_screen: bool, app: Option<String>) -> String {
+    if whole_screen { Shared::Screen.title() } else { Shared::Window(app).title() }
 }
 
 /// The call bar's words for a call one is not in, with the count once known.
@@ -619,15 +1016,23 @@ impl Account {
 
     /// Joins the call of `generation` (from [`Account::begin_call`]). Its updates go to `listener` until it ends. A
     /// join that comes through after the person hung up is left at once, and answers `Cancelled`.
-    pub async fn join_call(&self, generation: u64, token: String, request: JoinRequest, listener: Arc<dyn CallListener>) -> Result<Arc<CallSession>, BridgeError> {
+    pub async fn join_call(&self, generation: u64, token: String, request: JoinRequest, listener: Arc<dyn CallListener>, video_sink: Arc<dyn CallVideoSink>) -> Result<Arc<CallSession>, BridgeError> {
         let session = self.driver.session().ok_or_else(not_connected)?;
         let chosen = processing(Noise::parse(&self.settings.get().noise_suppression), request.voice_processing);
-        let options = CallOptions {
+        // The layout the conversation's calls had last, and Settings' People Strip, as on Linux.
+        let account_key = session.account.key();
+        let remembered = self.files.call_layout(&account_key, &token);
+        let strip = StripPlacement::parse(&self.settings.get().call_strip);
+        // The call sends video whenever the camera is on, so it can be turned on in a call started without it; the
+        // camera starts as the person chose.
+        let forced = vox_call::codecs::parse_codecs(&request.codecs);
+        let mut options = CallOptions {
             audio: true,
-            video: false,
+            video: true,
             nick: session.account.display_name.clone(),
             processing: chosen,
             recording_consent: request.recording_consent,
+            codecs: (!forced.is_empty()).then_some(forced),
             ..Default::default()
         };
         // A Nextcloud session of the call's own (`Client::fresh_session`), which the leave uses too.
@@ -635,6 +1040,11 @@ impl Account {
         let starting = client.clone();
         let joining = token.clone();
         let started = cancellable(None, async move {
+            // VideoToolbox's encoders and decoders, once the probe is done (it started at launch).
+            if let Ok(Some((encoders, decoders))) = tokio::task::spawn_blocking(crate::video::factories).await {
+                options.video_encoders = Some(encoders);
+                options.video_decoder = Some(decoders);
+            }
             Call::start(starting, &joining, options).await.map_err(|error| match error {
                 vox_call::call::CallError::Api(api) => match api.untrusted_certificate() {
                     Some(certificate) => BridgeError::UntrustedCertificate { certificate: crate::account::Certificate::from(certificate) },
@@ -664,11 +1074,16 @@ impl Account {
             call: Arc::new(call),
             client,
             listener,
+            video_sink,
+            files: self.files.clone(),
+            account_key: account_key.clone(),
             stopped: AtomicBool::new(false),
             started: Instant::now(),
-            state: Mutex::new(RunState::default()),
+            state: Mutex::new(RunState { layout: LayoutState::new(remembered, strip), ..RunState::default() }),
             microphone_level: AtomicI32::new(-9600),
             speakers_level: AtomicI32::new(-9600),
+            camera_pictures: AtomicU64::new(0),
+            screen_pictures: AtomicU64::new(0),
         });
         if !self.driver.calls(|controls| controls.joined(generation)) {
             log::info!("call: hung up while joining: left at once");
@@ -678,6 +1093,9 @@ impl Account {
         }
         if request.muted {
             running.set_muted(true);
+        }
+        if !request.camera_on {
+            running.call.set_camera(false);
         }
         let chain = running.call.audio_chain().await;
         log::info!("{}", processing_line(chosen, &chain, vox_call::audio::APM_BUILT_IN));
@@ -712,6 +1130,7 @@ impl Account {
                                 "call: sent {} packets, microphone {:.1} dBFS; received {}, speakers {:.1} dBFS",
                                 stats.packets_sent, stats.microphone_dbfs, received, stats.speakers_dbfs
                             );
+                            log::info!("{}", events_running.video_summary(&stats));
                         }
                     }
                 }
@@ -731,6 +1150,50 @@ impl Account {
                 leave_on_server(&self.driver, &self.listener, &running);
             }
         }
+    }
+
+    /// Whether the account may end the conversation's call for everyone: a moderator's
+    /// (`vox_core::calls::can_end_for_everyone`).
+    pub fn call_can_end_for_everyone(&self, token: String) -> bool {
+        self.driver.conversation(&token).is_some_and(|conversation| core_calls::can_end_for_everyone(&conversation))
+    }
+
+    /// Ends the call of `generation` for everyone (End Call for Everyone…, asked about first), as Linux's window does:
+    /// over here at once, as hanging up is; then Talk is asked over the call's own session, the one in the call
+    /// (`DELETE call` with `all`), which must still be in it, so the call's own leave waits for Talk's answer. Refused
+    /// or unanswered, the person has still left, and a notice says the call goes on for the others.
+    pub fn end_call_for_everyone(&self, generation: u64) {
+        let phase = self.driver.calls(|controls| controls.hang_up(generation));
+        log::info!("call: ending it for everyone, generation {generation}, phase {phase:?}");
+        let Some(running) = self.calls.take(generation) else { return };
+        running.stop();
+        if !phase.is_some_and(Phase::tells_server) {
+            return;
+        }
+        let (token, call, client) = (running.token.clone(), running.call.clone(), running.client.clone());
+        self.driver.leaving(generation, &token, client.clone(), call.over_hpb());
+        let session = call.nextcloud_session();
+        self.driver.calls(|controls| controls.left_behind(generation, session));
+        let (driver, listener) = (self.driver.clone(), self.listener.clone());
+        runtime().spawn(async move {
+            let deadline = vox_core::driver::LEAVE_DEADLINE;
+            let ended = match tokio::time::timeout(deadline, client.leave_call(&token, true)).await {
+                Ok(Ok(())) => Ok(()),
+                Ok(Err(error)) => Err(error.to_string()),
+                Err(_) => Err(format!("no answer within {} seconds", deadline.as_secs())),
+            };
+            // Ended or not, this client leaves: the call's own leave closes its connections and its session.
+            let left = if ended.is_ok() { Ok(()) } else { AccountDriver::leave_call(&client, &token).await };
+            call.leave(false);
+            drop(call);
+            if let Err(error) = ended {
+                log::warn!("call: ending it for everyone failed: {}", vox_core::failure::redact(&error));
+                listener.event(AccountEvent::CallNotice { text: tr("The call could not be ended for everyone. You left it; it goes on for the others.").to_string() });
+            }
+            if let Some(notice) = driver.leave_answered(generation, left) {
+                listener.event(AccountEvent::CallNotice { text: notice.to_string() });
+            }
+        });
     }
 
     /// Quitting during a call: hung up, and the server told directly, waiting a few seconds at most for its answer

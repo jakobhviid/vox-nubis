@@ -478,6 +478,92 @@ fn h264_nal_types(frame: &[u8]) -> impl Iterator<Item = u8> + '_ {
     })
 }
 
+/// H.264's two framings. RTP carries, and webrtc-rs's payloader and depacketizer take, an access unit as an Annex B byte
+/// stream: each NAL unit after a start code (`00 00 01`, or `00 00 00 01`), the parameter sets (SPS and PPS) in the
+/// stream before a keyframe. Apple's VideoToolbox takes and gives AVCC: each NAL unit after its length in four bytes,
+/// big-endian, with the parameter sets apart, in the stream's format description. The Mac's encoder and decoder go
+/// through these.
+pub mod h264 {
+    /// The NAL unit types that matter here.
+    pub const IDR: u8 = 5;
+    pub const SPS: u8 = 7;
+    pub const PPS: u8 = 8;
+    pub const AUD: u8 = 9;
+
+    /// A NAL unit's type, from its header byte.
+    pub fn nal_type(unit: &[u8]) -> u8 {
+        unit.first().map_or(0, |header| header & 0x1f)
+    }
+
+    /// The NAL units of an Annex B stream, without their start codes (nor the zero a four-byte start code begins with).
+    pub fn nal_units(stream: &[u8]) -> Vec<&[u8]> {
+        let mut starts = Vec::new();
+        let mut index = 0;
+        while index + 2 < stream.len() {
+            if stream[index] == 0 && stream[index + 1] == 0 && stream[index + 2] == 1 {
+                starts.push((index, index + 3));
+                index += 3;
+            } else {
+                index += 1;
+            }
+        }
+        let mut units = Vec::new();
+        for (position, (_, begin)) in starts.iter().enumerate() {
+            let next = starts.get(position + 1).map(|(code, _)| *code);
+            let mut end = next.unwrap_or(stream.len());
+            // A four-byte start code's first zero (and any zeros before it) belongs to no unit.
+            while next.is_some() && end > *begin && stream[end - 1] == 0 {
+                end -= 1;
+            }
+            if end > *begin {
+                units.push(&stream[*begin..end]);
+            }
+        }
+        units
+    }
+
+    /// An access unit as VideoToolbox takes it: the parameter sets it carries (SPS and PPS, in order), and the rest as
+    /// AVCC (each unit after its four-byte length), access unit delimiters left out.
+    pub fn to_avcc(stream: &[u8]) -> (Vec<Vec<u8>>, Vec<u8>) {
+        let mut parameter_sets = Vec::new();
+        let mut sample = Vec::with_capacity(stream.len());
+        for unit in nal_units(stream) {
+            match nal_type(unit) {
+                SPS | PPS => parameter_sets.push(unit.to_vec()),
+                AUD => {}
+                _ => {
+                    sample.extend_from_slice(&(unit.len() as u32).to_be_bytes());
+                    sample.extend_from_slice(unit);
+                }
+            }
+        }
+        (parameter_sets, sample)
+    }
+
+    /// An AVCC sample (each unit after its length in `length_size` bytes, 1 to 4) as an Annex B access unit, with
+    /// `parameter_sets` first (a keyframe's); `None` where a length runs past the sample.
+    pub fn to_annex_b(sample: &[u8], length_size: usize, parameter_sets: &[Vec<u8>]) -> Option<Vec<u8>> {
+        if !(1..=4).contains(&length_size) {
+            return None;
+        }
+        let mut stream = Vec::with_capacity(sample.len() + 64);
+        for set in parameter_sets {
+            stream.extend_from_slice(&[0, 0, 0, 1]);
+            stream.extend_from_slice(set);
+        }
+        let mut index = 0;
+        while index < sample.len() {
+            let length = sample.get(index..index + length_size)?.iter().fold(0usize, |length, byte| (length << 8) | usize::from(*byte));
+            index += length_size;
+            let unit = sample.get(index..index + length)?;
+            stream.extend_from_slice(&[0, 0, 0, 1]);
+            stream.extend_from_slice(unit);
+            index += length;
+        }
+        Some(stream)
+    }
+}
+
 /// RTP depacketizing for each codec, as webrtc-rs's sample builder takes it.
 #[derive(Debug)]
 pub enum VideoDepacketizer {
@@ -646,5 +732,21 @@ a=rtpmap:107 rtx/90000\r\na=fmtp:107 apt=106\r\nm=application 9 UDP/DTLS/SCTP we
         assert_eq!(packets.len(), 1);
         assert_eq!(packets[0][0], 0x80 | 0x40 | 0x08 | 0x04, "P on an interframe, no scalability structure");
         assert_eq!(u16::from_be_bytes([packets[0][1], packets[0][2]]) & 0x7fff, (first_id + 1) & 0x7fff);
+    }
+
+    #[test]
+    fn h264_goes_between_annex_b_and_avcc() {
+        let stream = [0, 0, 0, 1, 0x09, 0xf0, 0, 0, 0, 1, 0x67, 0x42, 0xd0, 0x0b, 0, 0, 0, 1, 0x68, 0xce, 0x3c, 0x80, 0, 0, 1, 0x65, 0xb8, 0x00, 0x04];
+        let units = h264::nal_units(&stream);
+        assert_eq!(units.iter().map(|unit| h264::nal_type(unit)).collect::<Vec<_>>(), [h264::AUD, h264::SPS, h264::PPS, h264::IDR]);
+        assert_eq!(units[2], [0x68, 0xce, 0x3c, 0x80], "each unit without its start code");
+        let (sets, sample) = h264::to_avcc(&stream);
+        assert_eq!(sets, vec![vec![0x67, 0x42, 0xd0, 0x0b], vec![0x68, 0xce, 0x3c, 0x80]]);
+        assert_eq!(sample, [0, 0, 0, 4, 0x65, 0xb8, 0x00, 0x04], "the delimiter and the parameter sets are left out");
+        let back = h264::to_annex_b(&sample, 4, &sets).unwrap();
+        assert_eq!(back, [0, 0, 0, 1, 0x67, 0x42, 0xd0, 0x0b, 0, 0, 0, 1, 0x68, 0xce, 0x3c, 0x80, 0, 0, 0, 1, 0x65, 0xb8, 0x00, 0x04]);
+        assert!(VideoCodec::H264.is_keyframe(&back));
+        assert_eq!(h264::to_annex_b(&[0, 0, 0, 9, 0x41], 4, &[]), None, "a length past the sample");
+        assert_eq!(h264::to_annex_b(&[0, 2, 0x41, 0x9a], 2, &[]), Some(vec![0, 0, 0, 1, 0x41, 0x9a]));
     }
 }

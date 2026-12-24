@@ -659,7 +659,7 @@ msgstr ""
 #. the name of a guest who gave none.
 #: linux/vox-nubis/src/call_window.rs:2633
 #: linux/vox-nubis/src/conversation.rs:3250
-#: shared/vox-bridge/src/calls.rs:297
+#: shared/vox-bridge/src/calls.rs:405
 #: shared/vox-core/src/details.rs:173
 #: shared/vox-core/src/forward.rs:50
 #: shared/vox-core/src/labels.rs:75
@@ -669,8 +669,10 @@ msgid "Guest"
 msgstr ""
 
 #. the name on the tile of a screen someone shares in a call: {name} is theirs.
+#. a participant's shared screen in a call. {name} is theirs.
 #: linux/vox-nubis/src/call_window.rs:2680
 #: linux/vox-nubis/src/call_window.rs:2769
+#: shared/vox-bridge/src/calls.rs:670
 msgid "{name}'s screen"
 msgstr ""
 
@@ -1244,7 +1246,7 @@ msgstr ""
 #: linux/vox-nubis/src/window.rs:1628
 #: linux/vox-nubis/src/window.rs:2158
 #: linux/vox-nubis/src/window.rs:3208
-#: shared/vox-bridge/src/palette.rs:551
+#: shared/vox-bridge/src/palette.rs:577
 msgid "Archived"
 msgstr ""
 
@@ -1539,7 +1541,7 @@ msgstr ""
 #. the kind of a row in Go To, shown beside it.
 #: linux/vox-nubis/src/details.rs:1637
 #: linux/vox-nubis/src/palette.rs:1912
-#: shared/vox-bridge/src/palette.rs:346
+#: shared/vox-bridge/src/palette.rs:372
 msgid "Conversation"
 msgstr ""
 
@@ -1945,7 +1947,7 @@ msgstr ""
 #. on a message found by Go To's message mode, after its author and time: it is a thread's.
 #: linux/vox-nubis/src/message.rs:1224
 #: linux/vox-nubis/src/palette.rs:1860
-#: shared/vox-bridge/src/palette.rs:591
+#: shared/vox-bridge/src/palette.rs:617
 msgid "In a thread"
 msgstr ""
 
@@ -1962,7 +1964,7 @@ msgstr ""
 #. actions on a row of Go To (→ or Tab): open the conversation.
 #: linux/vox-nubis/src/message.rs:1309
 #: linux/vox-nubis/src/palette.rs:1758
-#: shared/vox-bridge/src/palette.rs:363
+#: shared/vox-bridge/src/palette.rs:389
 msgid "Open"
 msgstr ""
 
@@ -2199,13 +2201,13 @@ msgstr ""
 
 #. the chip before Go To's field when its message search is narrowed to one conversation.
 #: linux/vox-nubis/src/palette.rs:381
-#: shared/vox-bridge/src/palette.rs:327
+#: shared/vox-bridge/src/palette.rs:353
 msgid "In: {name}"
 msgstr ""
 
 #. the chip before Go To's field when its message search is narrowed to one person's messages.
 #: linux/vox-nubis/src/palette.rs:383
-#: shared/vox-bridge/src/palette.rs:329
+#: shared/vox-bridge/src/palette.rs:355
 msgid "From: {name}"
 msgstr ""
 
@@ -2220,7 +2222,7 @@ msgstr ""
 #. the placeholder of Go To's search field; ">" shows the commands alone.
 #: linux/vox-nubis/src/palette.rs:492
 #: linux/vox-nubis/src/palette.rs:1221
-#: shared/vox-bridge/src/palette.rs:317
+#: shared/vox-bridge/src/palette.rs:343
 msgid "Go to a conversation, person, command or setting"
 msgstr ""
 
@@ -2238,7 +2240,7 @@ msgstr ""
 #. what a screen reader hears when a row's actions show in Go To. {name} is the row's.
 #: linux/vox-nubis/src/palette.rs:771
 #: linux/vox-nubis/src/palette.rs:792
-#: shared/vox-bridge/src/palette.rs:899
+#: shared/vox-bridge/src/palette.rs:925
 msgid "Actions for {name}, {count} action"
 msgid_plural "Actions for {name}, {count} actions"
 msgstr[0] ""
@@ -2256,7 +2258,7 @@ msgstr[1] ""
 #: linux/vox-nubis/src/palette.rs:936
 #: linux/vox-nubis/src/palette.rs:1125
 #: linux/vox-nubis/src/palette.rs:1375
-#: shared/vox-bridge/src/palette.rs:337
+#: shared/vox-bridge/src/palette.rs:363
 msgid "{count} more result"
 msgid_plural "{count} more results"
 msgstr[0] ""
@@ -2266,31 +2268,31 @@ msgstr[1] ""
 #: linux/vox-nubis/src/palette.rs:1223
 #: linux/vox-nubis/src/palette.rs:1234
 #: linux/vox-nubis/src/palette.rs:1235
-#: shared/vox-bridge/src/palette.rs:314
+#: shared/vox-bridge/src/palette.rs:340
 msgid "Search messages"
 msgstr ""
 
 #. Go To's message mode before two letters are typed.
 #: linux/vox-nubis/src/palette.rs:1276
-#: shared/vox-bridge/src/palette.rs:801
+#: shared/vox-bridge/src/palette.rs:827
 msgid "Type two letters to search"
 msgstr ""
 
 #. Go To's message mode while the server cannot be reached: the messages the app has loaded are searched, the server's are not.
 #: linux/vox-nubis/src/palette.rs:1280
-#: shared/vox-bridge/src/palette.rs:805
+#: shared/vox-bridge/src/palette.rs:831
 msgid "Not connected: only messages already loaded are searched"
 msgstr ""
 
 #. Go To's message mode when the server did not answer the search.
 #: linux/vox-nubis/src/palette.rs:1350
-#: shared/vox-bridge/src/palette.rs:846
+#: shared/vox-bridge/src/palette.rs:872
 msgid "The server could not search messages"
 msgstr ""
 
 #. Go To's message mode when neither the loaded messages nor the server's hold the words typed.
 #: linux/vox-nubis/src/palette.rs:1380
-#: shared/vox-bridge/src/palette.rs:865
+#: shared/vox-bridge/src/palette.rs:891
 msgid "No messages found"
 msgstr ""
 
@@ -2301,34 +2303,34 @@ msgstr ""
 
 #. actions on a person's row of Go To: write to them.
 #: linux/vox-nubis/src/palette.rs:1760
-#: shared/vox-bridge/src/palette.rs:365
+#: shared/vox-bridge/src/palette.rs:391
 msgid "Chat"
 msgstr ""
 
 #: linux/vox-nubis/src/palette.rs:1761
-#: shared/vox-bridge/src/palette.rs:366
+#: shared/vox-bridge/src/palette.rs:392
 msgid "Call"
 msgstr ""
 
 #: linux/vox-nubis/src/palette.rs:1762
-#: shared/vox-bridge/src/palette.rs:367
+#: shared/vox-bridge/src/palette.rs:393
 msgid "Video Call"
 msgstr ""
 
 #: linux/vox-nubis/src/palette.rs:1763
-#: shared/vox-bridge/src/palette.rs:368
+#: shared/vox-bridge/src/palette.rs:394
 msgid "Details"
 msgstr ""
 
 #. actions on a conversation's row of Go To: search its messages.
 #: linux/vox-nubis/src/palette.rs:1765
-#: shared/vox-bridge/src/palette.rs:370
+#: shared/vox-bridge/src/palette.rs:396
 msgid "Search Messages Here"
 msgstr ""
 
 #. actions on a person's row of Go To: search the messages they wrote. {name} is theirs.
 #: linux/vox-nubis/src/palette.rs:1768
-#: shared/vox-bridge/src/palette.rs:374
+#: shared/vox-bridge/src/palette.rs:400
 msgid "Messages from {name}"
 msgstr ""
 
@@ -2339,39 +2341,39 @@ msgstr ""
 
 #. actions on a person's row of Go To: the conversations both are in. {name} is theirs.
 #: linux/vox-nubis/src/palette.rs:1783
-#: shared/vox-bridge/src/palette.rs:372
+#: shared/vox-bridge/src/palette.rs:398
 msgid "Conversations with {name}"
 msgstr ""
 
 #. a row at the end of Go To's list while the server is asked for people.
 #: linux/vox-nubis/src/palette.rs:1841
-#: shared/vox-bridge/src/palette.rs:306
+#: shared/vox-bridge/src/palette.rs:332
 msgid "Searching the server…"
 msgstr ""
 
 #. Go To's last row, which searches the messages for what was typed. {term} is the text typed.
 #: linux/vox-nubis/src/palette.rs:1852
-#: shared/vox-bridge/src/palette.rs:357
+#: shared/vox-bridge/src/palette.rs:383
 msgid "Search messages for “{term}”"
 msgstr ""
 
 #. the kind of a row in Go To, shown beside it: someone to write to.
 #: linux/vox-nubis/src/palette.rs:1910
-#: shared/vox-bridge/src/palette.rs:344
+#: shared/vox-bridge/src/palette.rs:370
 msgid "Person"
 msgstr ""
 
 #. the kind of a row in Go To, shown beside it.
 #. a modifier key's name, as a screen reader says a shortcut on the Mac (Command-K).
 #: linux/vox-nubis/src/palette.rs:1914
-#: shared/vox-bridge/src/palette.rs:289
-#: shared/vox-bridge/src/palette.rs:348
+#: shared/vox-bridge/src/palette.rs:315
+#: shared/vox-bridge/src/palette.rs:374
 msgid "Command"
 msgstr ""
 
 #. the kind of a row in Go To, shown beside it: a row in Preferences.
 #: linux/vox-nubis/src/palette.rs:1916
-#: shared/vox-bridge/src/palette.rs:350
+#: shared/vox-bridge/src/palette.rs:376
 msgid "Setting"
 msgstr ""
 
@@ -3313,7 +3315,7 @@ msgstr ""
 
 #: linux/vox-nubis/src/window.rs:671
 #: linux/vox-nubis/src/window.rs:1053
-#: shared/vox-bridge/src/calls.rs:234
+#: shared/vox-bridge/src/calls.rs:321
 msgid "The call has ended"
 msgstr ""
 
@@ -3322,6 +3324,7 @@ msgid "The call's conversation is not in the list"
 msgstr ""
 
 #: linux/vox-nubis/src/window.rs:934
+#: shared/vox-bridge/src/calls.rs:1191
 msgid "The call could not be ended for everyone. You left it; it goes on for the others."
 msgstr ""
 
@@ -3536,22 +3539,22 @@ msgid "archived"
 msgstr ""
 
 #. a modifier key's name, as a screen reader says a shortcut on the Mac (Control-K).
-#: shared/vox-bridge/src/palette.rs:283
+#: shared/vox-bridge/src/palette.rs:309
 msgid "Control"
 msgstr ""
 
 #. a modifier key's name, as a screen reader says a shortcut on the Mac (Option-Command-F).
-#: shared/vox-bridge/src/palette.rs:285
+#: shared/vox-bridge/src/palette.rs:311
 msgid "Option"
 msgstr ""
 
 #. a modifier key's name, as a screen reader says a shortcut on the Mac (Shift-Command-K).
-#: shared/vox-bridge/src/palette.rs:287
+#: shared/vox-bridge/src/palette.rs:313
 msgid "Shift"
 msgstr ""
 
 #. a key's name, as a screen reader says a shortcut on the Mac (Command-Comma).
-#: shared/vox-bridge/src/palette.rs:295
+#: shared/vox-bridge/src/palette.rs:321
 msgid "Comma"
 msgstr ""
 

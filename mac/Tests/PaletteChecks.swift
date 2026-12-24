@@ -96,7 +96,7 @@ struct PaletteChecks {
                                  cache: root.appending(path: "cache").path)
         let account = Account(paths: paths, listener: Ignore(), keeper: NoKeeper())
         let palette = account.palette()
-        palette.open(context: PaletteContext(open: nil, window: .main, commands: MenuCommand.runs))
+        palette.open(context: PaletteContext(open: nil, window: .main, commands: MenuCommand.runs, call: nil))
         let results = palette.query(text: "design")
         expect(results.rows.isEmpty && !results.askServer, "signed out, nothing")
         let page = palette.messages(text: "b", filter: .everywhere, open: nil, connected: true)

@@ -2105,6 +2105,11 @@ The choices made so far, each the system's own:
   missing, a rustc wrapper hands AEC3's build Homebrew's `llvm-objcopy` as `rust-objcopy`. Homebrew stays off the
   build's PATH and pkg-config, so nothing outside the system is linked. The first build takes several minutes; later
   ones reuse `target/`.
+- **libvpx for video** (VP8, and VP9 and AV1 as the software rungs) is built from its source with the bridge:
+  `mac/build-rust.sh` checks out libvpx 1.17.0 at a fixed commit into `mac/build/libvpx-1.17.0`, configures it for
+  `arm64-darwin23-gcc` at the app's deployment target, and hands `vpx-sys` the static library and headers
+  (`VPX_LIB_DIR`, `VPX_INCLUDE_DIR`, `VPX_VERSION`, `VPX_STATIC`) for both cargo runs, the library's and the
+  bindings'. `libvpx-native-sys` carries pregenerated bindings for 1.17.0, so no bindgen runs on the Mac.
 - **`mac/project.yml`**, from which `xcodegen` writes `mac/VoxNubis.xcodeproj` (not committed): `VoxCore`, a static
   library with the generated bindings and `mac/VoxCore/` (the bindings in Swift 5's checking, as uniffi writes them,
   and in a module of their own so their types never meet the app's), `VoxNubis`, the app (Swift 6), and
@@ -2116,7 +2121,8 @@ The choices made so far, each the system's own:
 - **Vox Nubis Dev:** the Debug configuration is `dev.hviid.VoxNubis.Dev`, named Vox Nubis Dev, with its own container,
   App Group, URL scheme (`vox-nubis-dev:`) and settings, so it runs beside a release. It takes launch arguments for
   scripts (`LaunchArguments.swift`: a server address to check, a login item to register, a feed to update from, its
-  Keychain items to forget, a folder for a call's audio tracks, a test tone sent in place of the microphone); a
+  Keychain items to forget, a folder for a call's audio tracks, a test tone sent in place of the microphone, colour
+  bars sent in place of the camera with `-testCamera YES`, the video codecs a call offers with `-codecs h264,vp8`); a
   release takes none. `mac/dev-app.sh` builds it signed with Apple Development, installs it in `/Applications` and
   starts it. Its Keychain access group needs a provisioning profile ("The Keychain"): Xcode provisions it from the
   command line through the App Store Connect API key, as the team's wildcard development profile ("Mac Team
@@ -2147,12 +2153,15 @@ the Mac") followed; the rest come as the steps need them (ROADMAP.md, M3).
 
 **Calls** (`shared/vox-bridge/src/calls.rs`): the account's `begin_call`, `call_ready`, `join_call`, `hang_up`,
 `call_buttons` and `call_count` run the core's `CallControls` and `call_basics` as Linux's window does, and
-`join_call` starts `vox-call` (built without `video` until step 12's second half) and hands back a `CallSession`.
+`join_call` starts `vox-call` with `video` and hands back a `CallSession`.
 Swift's engine pushes the microphone's 10 ms frames into it and pulls the speakers' (`push_microphone`,
 `pull_speaker`, blocking on the bridge's runtime for the frame's few microseconds), and a `CallListener` hears what
 changes (`CallUpdate`: joined, who is in the call and who speaks, "You are muted", muted by a moderator, reconnecting,
-recording, ended with the core's words). The bridge logs the echo cancellation in use at the join and the packets and
-levels each way every 10 s.
+recording, ended with the core's words, a raised hand's place, a peer's shared screen come or gone). The bridge logs
+the echo cancellation in use at the join and the packets and levels each way every 10 s. Video goes the same way:
+the camera's and the screen's pictures go in as I420 (`push_camera`, `push_screen`), each peer's come out to a
+`CallVideoSink` by tile key, and the layout is the core's (`arrange`, `click_tile`, `set_layout`; "Video on the Mac").
+`call_can_end_for_everyone` and `end_call_for_everyone` run Linux's End Call for Everyone.
 
 ### The account on the Mac
 
@@ -2471,6 +2480,55 @@ bus 0 plays to the device and bus 1 records from it: macOS's echo cancellation, 
   the engine rather than changing it live.
 - **Not used:** `AVAudioSession` (no native macOS), the microphone injection of iOS 18.2, and Core Audio taps
   (`AudioHardwareCreateProcessTap`, macOS 14.2), which record other apps' output and have no part in a call.
+
+### Video on the Mac
+
+Built in M3's step 12 (`mac/VoxNubis/App/VideoToolboxCoders.swift`, `CallVideo.swift`, `ScreenShare.swift`; the
+bridge's `video` and `calls`). The engine, its codec plan and the layout are `vox-call`'s and the core's, as on Linux
+("Video efficiency"); the Mac adds its coders, its camera, its screen and its views.
+
+- **VideoToolbox through the bridge's probe.** Swift hands the bridge a `PlatformVideo` at launch
+  (`set_platform_video(MacVideo())`), which offers H.264 encoders and decoders (`PlatformEncoder`, `PlatformDecoder`,
+  foreign traits). The bridge probes them once on a thread of its own, as Linux's probe does
+  (`vox_call::video::probe`: twenty test pictures encoded with a keyframe asked for on the fourth, a known keyframe
+  decoded to its size), the media engine first and software after, and logs a line per codec
+  (`video: probe: encoding H.264: VideoToolbox (hardware): ...`). A call waits for the probe and builds its
+  `EncoderFactory` and `DecoderFactory` from what passed; libvpx is the rung below for VP8, VP9 and AV1. The codec
+  plan sends H.264 only where it is encoded in hardware, so a Mac sends H.264 and a VM without the media engine sends
+  VP8. On Apple silicon VideoToolbox has no software H.264 encoder (asked for with hardware off, it makes none) but
+  does have a software decoder, so a Mac without the media engine still decodes a peer's H.264.
+- **H.264 goes between Annex B and AVCC in the bridge** (`vox_call::codecs::h264`): RTP's Annex B stream is cut into
+  NAL units, its SPS and PPS handed to the decoder as parameter sets (a new set makes a new session) and the rest as
+  one length-prefixed sample; an encoded sample comes back as AVCC with its parameter sets on keyframes, and the bridge
+  writes Annex B with them in front. The encoder is a real-time session at constrained baseline (required; Talk's
+  clients ask for it), with no reordering, the plan's bitrate and a keyframe at least every 2 s, run synchronously
+  (`VTCompressionSessionCompleteFrames`) so each picture's samples return with it. A session asked for on the media
+  engine but made in software is refused, so the probe's rungs mean what they say.
+- **Pictures are I420 across the bridge** and NV12 (`420v`, BT.601 video range, the colours VP8's pictures have) in
+  Core Video: `PixelBuffers` converts each way, and a decoded picture goes from the bridge to its tile as an NV12
+  pixel buffer. This copies each picture once each way; handing the decoder's own pixel buffers to the view without
+  the copy is open (ROADMAP.md, step 12).
+- **The camera** (`CameraCapture`): an `AVCaptureSession` with the camera chosen in Settings (System Default is the
+  system's own choice, Continuity Camera included), scaled by the capture to 360 lines in the camera's own shape, as
+  NV12, on a queue of its own. Each picture goes to one's own tile as it is and to the call as I420. The system's video
+  effects (Portrait, Studio Light, Reactions, Center Stage, backgrounds) are applied by macOS before the app sees the
+  pictures, and are chosen in Control Center or with Video Effects… (`AVCaptureDevice.showSystemUserInterface`), so
+  the app runs none of its own. The capture runs only while the camera is on; a runtime error or an interruption turns
+  the camera off with words. `-testCamera YES` (Dev builds) sends the bridge's colour bars at 640x360 and 15 a second
+  instead, for the test VM, which has no camera.
+- **The screen** (`ScreenShare`): `SCContentSharingPicker` chooses a display, a window or an app (the app's own windows
+  left out), and an `SCStream` captures it at up to 720 lines and 15 a second, as NV12 in BT.601 so the bridge's
+  conversion matches. Only complete frames go to the call; while the screen does not change, the last picture is sent
+  again every 0.5 s so a peer joining late sees it. The bridge's `set_screen_share` opens the screen's own stream, as
+  Linux's share does.
+- **The views** (`VideoTiles`, `VideoTile`): each tile's latest pixel buffer is kept by its key (one's own, a
+  participant's session, `screen:` and theirs) and shown through an `AVSampleBufferDisplayLayer`, given each picture
+  at once with no timing. The bridge sends at most 20 pictures a second per tile. A tile whose pictures stop for 3 s
+  shows its person's picture again. The layout is the core's `LayoutState` through the bridge (`arrange` with the
+  stage's size): the waiting stage, one other with one's own tile in a corner, the grid with its lines, or one tile on
+  the stage with a strip at its side or below; a click puts a tile on the stage, and a peer's shared screen goes there
+  by itself. Grid or Speaker View is kept per conversation (`AccountFiles::call_layout`, as on Linux),
+  and the strip's side follows Settings' People Strip.
 
 ### The Keychain
 

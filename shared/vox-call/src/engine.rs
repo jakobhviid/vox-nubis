@@ -712,13 +712,13 @@ impl PeerLink {
     }
 
     /// Sends one encoded video frame of `codec`, split into RTP packets, if that is the codec this link sends now
-    /// (returns whether it went). Before negotiation finished it is dropped.
-    pub async fn send_video(&self, codec: VideoCodec, frame: &[u8]) -> Result<bool, EngineError> {
-        let Some(video) = &self.video else { return Ok(false) };
+    /// (returns how many packets went: 0 where it did not). Before negotiation finished it is dropped.
+    pub async fn send_video(&self, codec: VideoCodec, frame: &[u8]) -> Result<usize, EngineError> {
+        let Some(video) = &self.video else { return Ok(0) };
         let mut state = video.state.lock().await;
-        let Some((current, payload_type)) = state.current() else { return Ok(false) };
+        let Some((current, payload_type)) = state.current() else { return Ok(0) };
         if current != codec {
-            return Ok(false);
+            return Ok(0);
         }
         if state.payloader.as_ref().is_none_or(|(known, _)| *known != codec) {
             state.payloader = Some((codec, codec.payloader()));
@@ -732,7 +732,7 @@ impl PeerLink {
         state.last_frame = Some(now);
         let payloads = match state.payloader.as_mut() {
             Some((_, payloader)) => payloader.payload(RTP_MTU - 12, &Bytes::copy_from_slice(frame)).map_err(webrtc_error)?,
-            None => return Ok(false),
+            None => return Ok(0),
         };
         let count = payloads.len();
         for (index, payload) in payloads.into_iter().enumerate() {
@@ -748,10 +748,10 @@ impl PeerLink {
             state.sequence = state.sequence.wrapping_add(1);
             // Unbound (negotiation not done, or the connection closed): dropped.
             if video.track.write_rtp(rtc::rtp::Packet { header, payload }).await.is_err() {
-                return Ok(false);
+                return Ok(index);
             }
         }
-        Ok(true)
+        Ok(count)
     }
 
     /// Tells the other side something on the status channel; before the channel opens, it waits.

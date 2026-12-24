@@ -81,6 +81,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         AppModel.shared.updatesOn = Updates.enabled
         // HEIC photos sent as JPEGs, decoded by ImageIO (Settings, General, Send Pictures Smaller).
         setPictureReader(reader: PictureReading())
+        // Video calls' H.264 through VideoToolbox, probed once on a thread of the bridge's (ARCHITECTURE.md, "Video on the
+        // Mac"); VP8 stays libvpx's.
+        setPlatformVideo(video: MacVideo())
         AppModel.shared.account.start()
         Background.shared.start()
         AppIconChoice.applyAtLaunch()

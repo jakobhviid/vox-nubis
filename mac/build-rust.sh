@@ -72,6 +72,33 @@ mkdir -p "$tools/no-pkgconfig"
 export PATH="$(dirname "$(command -v cargo)"):${tools_path:+$tools_path:}/usr/bin:/bin:/usr/sbin:/sbin"
 export PKG_CONFIG_LIBDIR=$tools/no-pkgconfig PKG_CONFIG_PATH=
 
+# libvpx, VP8 and VP9 for the call's video (vox-call's `video`), built from source at a pinned commit as the Linux
+# tarball's is (linux/packaging/vox-nubis-tarball.sh): a static library for Apple silicon and the app's oldest macOS,
+# kept in mac/build, which libvpx-native-sys links through VPX_LIB_DIR (its bindings for this version are its own).
+libvpx_version=1.17.0
+libvpx_commit=6df3ec34557879fff673706f4a1d9fbd0f3a6f0e
+libvpx=$PWD/$out/libvpx-$libvpx_version
+if [ ! -f "$libvpx/lib/libvpx.a" ]; then
+  echo "libvpx $libvpx_version: built in $out (once)"
+  rm -rf "$libvpx" "$libvpx-source"
+  git -c advice.detachedHead=false clone -q --depth 1 --branch "v$libvpx_version" \
+    https://chromium.googlesource.com/webm/libvpx "$libvpx-source"
+  [ "$(git -C "$libvpx-source" rev-parse HEAD)" = "$libvpx_commit" ] ||
+    { echo "libvpx's v$libvpx_version is not commit $libvpx_commit" >&2; exit 1; }
+  (
+    cd "$libvpx-source"
+    ./configure --target=arm64-darwin23-gcc --prefix="$libvpx" --enable-pic --enable-static --disable-shared \
+      --enable-vp8 --enable-vp9 --disable-examples --disable-tools --disable-docs --disable-unit-tests \
+      --extra-cflags="-mmacosx-version-min=$MACOSX_DEPLOYMENT_TARGET" >configure.log 2>&1 ||
+      { cat configure.log >&2; exit 1; }
+    make -s -j"$(sysctl -n hw.ncpu)" >/dev/null
+    make -s install >/dev/null
+  )
+fi
+
+# Both cargo runs below (the library, and the bindings' generator, which builds the bridge for the host) link it.
+export VPX_LIB_DIR="$libvpx/lib" VPX_INCLUDE_DIR="$libvpx/include" VPX_VERSION=$libvpx_version VPX_STATIC=1
+
 CFLAGS="-arch arm64" CXXFLAGS="-arch arm64" LDFLAGS="-arch arm64" \
   cargo build -p vox-bridge --lib "${cargo_profile[@]}" --target "$target"
 

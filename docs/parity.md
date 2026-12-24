@@ -352,7 +352,7 @@ The rows behind each are marked **gap** in the tables below.
 | Message mode (Ctrl+Shift+K, ⇧⌘K) | Built | Built | |
 | In: and From: filters | Built | Built [2] | |
 | A row's actions (→, Tab) | Built | Partly [3] | not yet (steps 8, 12) |
-| Commands | Built | Partly [4] | not yet (step 12) |
+| Commands | Built | Built [4] | |
 | Settings found by name | Built | Not built [5] | not yet (M3, "Parity follow-ups on the Mac") |
 | Forget a row (Ctrl+Delete, ⌘⌫) | Built | Built (unchecked) | |
 | Forget What Go To Has Learned | Built | Built [5] | |
@@ -363,11 +363,11 @@ The rows behind each are marked **gap** in the tables below.
    the Mac the sidebar's field shows the same engine's rows in place, and ⌘K opens the card. ⌥⌘F focuses the field,
    or message mode where the field does not show.
 2. The Mac's sidebar takes Mail's tokens, both at once; message mode takes the first.
-3. The Mac lacks a row's Call and Video Call (step 12) and Details (step 8, ROADMAP.md, "The palette and keyboard
-   areas"); they open the conversation meanwhile. Reply Privately on a message found comes with the Mac's Reply
+3. The Mac lacks a row's Details (step 8, ROADMAP.md, "The palette and keyboard areas"); it opens the conversation
+   meanwhile. Reply Privately on a message found comes with the Mac's Reply
    Privately.
-4. On the Mac `MenuCommand.notBuilt` names each missing command's step: the call's (step 12), which the Call menu
-   runs for audio calls meanwhile.
+4. On the Mac `MenuCommand.notBuilt` would name a missing command's step; it is empty, the call's commands run from Go
+   To with the call's state (the bridge's `PaletteContext.call`).
 5. In Settings, Privacy on the Mac, as Forget… with a question first; not in Go To, which neither lists the Mac's
    Settings rows (the core's catalog names them) nor opens Settings at one.
 6. Linux's other window is the call's: Go To opens over it, the call's commands leave it in front, and a place picked
@@ -375,48 +375,49 @@ The rows behind each are marked **gap** in the tables below.
 
 ## Calls
 
-The Mac has audio calls, step 12's first half (the core's `vox-call` with the Mac's audio edges); video, screen
-sharing and the mini window are its second half, whose core and bridge part is on `feat/mac-calls-video`.
+Both run the core's `vox-call` and its layout; the Mac adds its audio, video and screen edges (ARCHITECTURE.md,
+"Audio on the Mac", "Video on the Mac"). The Mac's video, screen sharing, mini window and incoming call panel
+(step 12's second half) are not yet checked on the test VM.
 
 | Feature | Linux | Mac | Why they differ |
 |---|---|---|---|
-| Audio and video calls | Built | Partly (audio) | in work: video (step 12, `feat/mac-calls-video`) |
+| Audio and video calls | Built | Built (video unchecked) | |
 | Mesh, HPB, TURN, ICE restarts | Built | Built [8] | |
 | Sheet before joining | Built | Built [11] | |
 | Recording consent | Built | Built (unchecked) | |
-| Ringing: dialog or panel | Built (dialog) [10] | Partly (notification) | not yet: panel (step 12); panel on purpose |
-| A ring stops as the call ends or is answered elsewhere | Built [13] | Built (unchecked) [13] | |
+| Ringing: dialog or panel | Built (dialog) [10] | Built (panel, unchecked) | panel on purpose |
+| A ring stops as the call ends or is answered elsewhere | Built [14] | Built (unchecked) [14] | |
 | Call bar in a conversation, Join | Built | Built | |
 | Tiles with names, who speaks | Built | Built | |
 | The call's length shown | Built (the window's subtitle) | Built (the toolbar, the window) | |
-| Mute, camera, device menus | Built | Partly (mute, microphone, speakers) | not yet: camera (step 12) |
+| Mute, camera, device menus | Built | Built | |
 | Switching devices mid-call | Built | Built (unchecked) [9] | |
-| USB cameras (MJPEG, H.264), named | Built [1] | Not built | not yet (step 12) |
-| A camera's failure said | Built [1] | Not built | not yet (step 12) |
-| Continuity Camera | N/A | Not built | not yet (step 12); on purpose |
-| Screen sharing | Built (portal) | Not built | not yet (step 12) |
-| Small window while sharing | Built | Not built | not yet (step 12) |
+| USB cameras (MJPEG, H.264), named | Built [1] | Built (unchecked) [13] | |
+| A camera's failure said | Built [1] | Built (unchecked) | |
+| Continuity Camera | N/A | Built (unchecked) [13] | on purpose |
+| Screen sharing | Built (portal) | Built (ScreenCaptureKit, unchecked) | |
+| Small window while sharing | Built | Built (the mini window, unchecked) | |
 | A preview of one's own share | Not built | Not built | gap |
-| Grid, speaker view, pages, pin | Built | Not built | not yet (step 12) |
-| A share in its own window, zoom | Built | Not built | not yet (step 12) |
-| Raised hands numbered, hand toast | Built | Not built | not yet (step 12) |
+| Grid, speaker view, pages, pin | Built | Partly (no pages, unchecked) | not yet: pages (step 12) |
+| A share in its own window, zoom | Built | Partly (large on the stage) | not yet (step 12) |
+| Raised hands numbered, hand toast | Built | Partly (numbered, unchecked) | not yet: the toast (step 12) |
 | Reactions in a call | Built | Not built | not yet (step 12) |
 | "You are muted" | Built | Built | |
 | Push to talk | Built (Space) | Built (⌥Space, unchecked) | key on purpose |
-| Call keys | Built (M, V, R) | Partly (⇧⌘M, ⇧⌘H, ⇧⌘0) | not yet (step 12); ⇧⌘ on purpose |
-| Full screen | Built (F11) | Not built | not yet (step 12) |
-| End Call for Everyone (groups) | Built | Not built | not yet (step 12) |
+| Call keys | Built (M, V, R) | Built (⇧⌘M, ⇧⌘O, ⇧⌘E, ⇧⌘Y, ⌥⌘1, ⌥⌘2, ⇧⌘H, ⇧⌘0) | ⇧⌘ on purpose |
+| Full screen | Built (F11) | Built (the window's own, unchecked) | |
+| End Call for Everyone (groups) | Built | Built (unchecked) | |
 | Recording state shown | Built | Built (unchecked) | |
 | Live transcription | Built (unchecked) [2] | Not built | not yet (step 12) |
 | Calls follow breakout rooms | Built [3] | Not built | not yet (step 12) |
 | Echo cancellation, noise suppression | Built [4] | Built [4] | system's on purpose |
-| Video on the GPU | Built [5] | Not built | not yet (step 12) |
-| Mini window when hidden or closed | N/A [6] | Not built | not yet (step 12); on purpose |
-| Closing the call window hangs up | Built | Built [6] | until the mini window (step 12) |
+| Video on the GPU | Built [5] | Partly [5] | not yet: no copies (step 12) |
+| Mini window when hidden or closed | N/A [6] | Built (unchecked) | on purpose |
+| Closing the call window hangs up | Built | N/A [6] | on purpose |
 | Quitting during a call | Built (leaves it) | Built (asks first) | on purpose |
 | Chat inside the call window | Not built | Not built | unclear [12] |
 | Controls hide over video | Not built | Not built | not yet (step 12); gap on Linux |
-| Background blur, video effects | Not built | Not built | on purpose [7] |
+| Background blur, video effects | Not built | Built (the system's, unchecked) [7] | on purpose |
 | End-to-end encrypted calls | Not built | Not built | (M4) |
 | Dial-out to a phone | Not built | Not built | (parked) |
 | Start or stop a recording | N/A | N/A | on purpose (web client) |
@@ -429,22 +430,27 @@ sharing and the mini window are its second half, whose core and bridge part is o
    macOS's voice processing, below the app, by Noise Suppression's choice, and AEC3 where it is off or will not start
    (ARCHITECTURE.md, "Audio on the Mac"); only AEC3 has run, on the test VM, whose sound device refuses voice
    processing.
-5. VA-API on Intel; AMD, NVIDIA and H.264 in hardware unchecked (M4, "Video efficiency"). The Mac's is VideoToolbox.
+5. VA-API on Intel; AMD, NVIDIA and H.264 in hardware unchecked (M4, "Video efficiency"). The Mac's is VideoToolbox
+   for H.264 through the same probe, libvpx below it; each picture is copied between I420 and NV12 on its way.
 6. GNOME lets no app keep a window on top, so Linux has no mini window and closing the call window hangs up; the Mac
-   is to keep the call in its mini window (`docs/mac-design.md`, "The mini window"), and hangs up until it has one.
+   keeps the call in its mini window (`docs/mac-design.md`, "The mini window").
    Quitting leaves the call on both; the Mac asks first (`docs/mac-design.md`, "Where the Mac differs", 3).
-7. The Mac's are the system's (Control Center), at no cost of ours, once it has video; Settings' Video Effects…
-   shows them for the camera's preview. Linux's background blur is M4's "later, for their cost".
+7. The Mac's are the system's (Control Center), applied before the app sees the camera's pictures, at no cost of
+   ours; Video Effects… in Settings and in the call shows them. Linux's background blur is M4's "later, for their
+   cost".
 8. Mesh and the HPB checked on the test VM against the lab with a browser peer; TURN and ICE restarts are
    `vox-call`'s, unchecked on the Mac.
 9. The engine restarts on a device change; the VM has one sound device, so no change was tried.
 10. While someone types in a text field, Linux rings with the notification and shows the dialog once the typing
-   pauses, so the dialog does not take a Return meant for the field. The Mac's panel (step 12) is to take no focus.
-11. Both: the microphone and its level, the speakers, joining muted, the recording's line where the server asks for
-   consent; Linux also the camera's preview and joining with it (the Mac with video).
+   pauses, so the dialog does not take a Return meant for the field. The Mac's panel takes no focus until clicked.
+11. Both: the camera's preview and switch, the microphone and its level, the speakers, joining muted, the
+   recording's line where the server asks for consent.
 12. Where a call lives and its chat is undecided for both apps (ROADMAP.md, M4, "Where a call lives, and its chat");
    the Mac's design has a chat inspector in the call window, Linux's has none.
-13. The core's driver waits on the ringing conversation's chat and asks `notification-state` as soon as a message
+13. The Mac takes the cameras AVFoundation lists, by name, with System Default following the system's choice
+   (Continuity Camera included); a camera's own encoding is the system's concern. Linux decodes MJPEG and H.264
+   cameras itself.
+14. The core's driver waits on the ringing conversation's chat and asks `notification-state` as soon as a message
    about the call comes, with the 5 s check behind it: in the Linux VM a ring stopped 0.2 to 0.6 s after the caller
    hung up. The Mac has it through the bridge once built; not checked there.
 
@@ -463,10 +469,10 @@ Both take what notifies from the core (`vox_core::notifications`).
 | Mark as Read in the notification | Not built | Built | gap on Linux |
 | A click opens it at the message | Partly [6] | Built | not yet (M2, "Parity follow-ups (GNOME)") |
 | Grouped by conversation | N/A | Built | on purpose (the system's) |
-| A ring's Answer and Decline | Built [8] | Partly [8] | not yet: with video (step 12) |
+| A ring's Answer and Decline | Built [8] | Built [8] | |
 | Missed calls, with Join | Built | Built [7] | |
 | A message's sound | Built (a setting) | Built [3] | on purpose |
-| The ring's sound | Built | Partly [4] | not yet (step 12) |
+| The ring's sound | Built | Partly [4] | not yet: the ringtone |
 | Do Not Disturb or a Focus | Built (the status) | Built (the Focus) | |
 | Messages and rings at once (Client Push) | Built | Built (unchecked) [9] | |
 | A notification while not running | Not built | Not built | (M1: push proxy) |
@@ -478,13 +484,14 @@ Both take what notifies from the core (`vox_core::notifications`).
    newer button purposes, or Plasma's own, is unclear.
 3. On the Mac a message's sound is its notification's, played as the core decides and under System Settings' switches;
    Settings has only the ring.
-4. The Mac rings with the notification's sound until its ringtone and panel (step 12; `docs/mac-design.md`, "Open
-   questions", 2).
+4. The Mac's panel rings with two tones the app makes, a placeholder until its ringtone (`docs/mac-design.md`, "Open
+   questions", 2); without the panel, with the notification's sound.
 5. Time-sensitive needs its entitlement, which the app's entitlements do not have: an important conversation's
    notification, and a ring's, is active.
 6. Linux opens the conversation, not the message.
 7. The Mac's missed call has Call Back, which opens the conversation and the call's sheet.
-8. Linux's ring has Answer, With Video and Decline; the Mac's Join or Answer and Decline (Dismiss on a group's).
+8. Linux's ring has Answer, With Video and Decline; the Mac's panel and notification Answer, Answer with Video and
+   Decline (Join, Join with Video and Dismiss on a group's).
 9. The core's driver follows Client Push on both and leaves out a push endpoint on a loopback address; when the
    network comes back, both start new connections and ask the open conversation again at once (the Mac's network
    from `NWPathMonitor`, Linux's from GIO). Not checked on the Mac.

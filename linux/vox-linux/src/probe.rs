@@ -345,14 +345,15 @@ fn built_in_row(codec: Codec, direction: Direction) -> Row {
     Row { codec, direction, software: best.clone(), best, tried: Vec::new() }
 }
 
-/// One keyframe of 128x96 black per codec, as their software encoders wrote it (libvpx, libaom, OpenH264), with the
-/// caps that say how it is framed.
+/// One keyframe of 128x96 black per codec (`vox_call::video::probe::test_keyframe`, which every platform's probe
+/// decodes), with the caps that say how it is framed.
 fn test_frame(codec: Codec) -> (&'static [u8], &'static str, Option<&'static str>) {
+    let frame = vox_call::video::probe::test_keyframe(codec.video_codec());
     match codec {
-        Codec::Vp8 => (&VP8_KEYFRAME, "video/x-vp8,width=128,height=96,framerate=30/1", None),
-        Codec::Vp9 => (&VP9_KEYFRAME, "video/x-vp9,width=128,height=96,framerate=30/1", Some("vp9parse ! video/x-vp9,alignment=frame")),
-        Codec::Av1 => (&AV1_KEYFRAME, "video/x-av1,stream-format=obu-stream,alignment=tu,width=128,height=96,framerate=30/1", Some("av1parse")),
-        Codec::H264 => (&H264_KEYFRAME, "video/x-h264,stream-format=byte-stream,alignment=au,width=128,height=96,framerate=30/1", Some("h264parse")),
+        Codec::Vp8 => (frame, "video/x-vp8,width=128,height=96,framerate=30/1", None),
+        Codec::Vp9 => (frame, "video/x-vp9,width=128,height=96,framerate=30/1", Some("vp9parse ! video/x-vp9,alignment=frame")),
+        Codec::Av1 => (frame, "video/x-av1,stream-format=obu-stream,alignment=tu,width=128,height=96,framerate=30/1", Some("av1parse")),
+        Codec::H264 => (frame, "video/x-h264,stream-format=byte-stream,alignment=au,width=128,height=96,framerate=30/1", Some("h264parse")),
     }
 }
 
@@ -375,43 +376,26 @@ fn try_decoder(codec: Codec, element: &str) -> Outcome {
     try_pipeline(&description, Some(frame))
 }
 
-/// An encoder as a call uses it: twenty frames of 320x240, a keyframe asked for at the fifth, and what it offers.
+/// An encoder as a call uses it (`vox_call::video::probe::check_encoder`: twenty frames of 320x240, a keyframe asked
+/// for at the fifth), and what it offers.
 fn try_encoder(codec: Codec, element: &str, hardware: bool) -> (Outcome, Option<EncoderInfo>) {
-    use vox_call::video::{I420Frame, VideoEncode};
+    use vox_call::video::probe;
     let info = encoder_info(element);
     if codec == Codec::H264 && !info.profiles.is_empty() && !info.profiles.iter().any(|profile| profile == "constrained-baseline") {
         return (Outcome::Fails("no constrained baseline profile".into()), Some(info));
     }
-    let settings = vox_call::video::EncoderSettings { width: 320, height: 240, bitrate_kbps: 600, fps: 30 };
+    let settings = vox_call::video::EncoderSettings { width: probe::TEST_WIDTH, height: probe::TEST_HEIGHT, bitrate_kbps: 600, fps: 30 };
     let mut encoder = match crate::encoder::GstEncoder::new(codec.video_codec(), element, hardware, &settings) {
         Ok(encoder) => encoder,
         Err(error) => return (Outcome::Fails(error.to_string()), Some(info)),
     };
-    let mut keyframes = Vec::new();
-    let mut count = 0;
     // A keyframe asked for early, then frames enough after it that an encoder which goes wrong after a keyframe
     // mid-stream (vavp9enc, without its restart) shows it.
-    for index in 0..20 {
-        match encoder.encode(&I420Frame::test_pattern(320, 240, index), index == 4) {
-            Ok(frames) => {
-                for frame in frames {
-                    if frame.keyframe && codec.video_codec().is_keyframe(&frame.data) {
-                        keyframes.push(count);
-                    }
-                    count += 1;
-                }
-            }
-            Err(error) => return (Outcome::Fails(error.to_string()), Some(info)),
-        }
-    }
-    let info = EncoderInfo { live_bitrate: encoder.live_bitrate(), ..info };
-    let outcome = if keyframes.first() != Some(&0) {
-        Outcome::Fails(format!("{count} frames, no keyframe first"))
-    } else if !keyframes.iter().any(|at| (4..=5).contains(at)) {
-        Outcome::Fails(format!("no keyframe when asked (keyframes at {keyframes:?})"))
-    } else {
-        Outcome::Works(format!("{count} frames, keyframes on request"))
+    let outcome = match probe::check_encoder(&mut encoder) {
+        Ok(works) => Outcome::Works(works),
+        Err(fails) => Outcome::Fails(fails),
     };
+    let info = EncoderInfo { live_bitrate: encoder.live_bitrate(), ..info };
     (outcome, Some(info))
 }
 
@@ -534,27 +518,6 @@ pub fn accept_video_meta(sink: &gst_app::AppSink) {
         gst::PadProbeReturn::Ok
     });
 }
-
-/// The keyframes (`test_frame`): 128x96, black, made with GStreamer's `vp8enc`, `vp9enc`, `av1enc` (with
-/// `av1parse`, as an OBU stream) and `openh264enc` (with `h264parse`, as a byte stream).
-const VP8_KEYFRAME: [u8; 52] = [
-    0xb0, 0x04, 0x00, 0x9d, 0x01, 0x2a, 0x80, 0x00, 0x60, 0x00, 0x00, 0x47, 0x08, 0x85, 0x85, 0x88, 0x85, 0x84, 0x88, 0x02, 0x02, 0x00, 0x06, 0x2e, 0x13, 0xe0,
-    0x86, 0xba, 0xb3, 0x9c, 0x82, 0x1a, 0xea, 0xce, 0x72, 0x08, 0x6b, 0xab, 0x39, 0xc8, 0x21, 0xae, 0xac, 0xe7, 0x20, 0x28, 0x00, 0xfe, 0xff, 0xab, 0x50, 0x80,
-];
-const VP9_KEYFRAME: [u8; 33] = [
-    0x82, 0x49, 0x83, 0x42, 0x20, 0x07, 0xf0, 0x05, 0xf6, 0x00, 0x38, 0x24, 0x1c, 0x18, 0x42, 0x00, 0x00, 0x30, 0x60, 0x00, 0x00, 0x67, 0x3f, 0xff, 0xff, 0x59,
-    0xaf, 0x11, 0x3b, 0xb8, 0xa6, 0xd8, 0x80,
-];
-const AV1_KEYFRAME: [u8; 36] = [
-    0x12, 0x00, 0x0a, 0x0b, 0x00, 0x00, 0x00, 0x03, 0x37, 0xfb, 0xfc, 0x0d, 0xaf, 0x90, 0x04, 0x32, 0x13, 0x10, 0x80, 0x80, 0x01, 0x00, 0x00, 0xb4, 0x51, 0xb4,
-    0xf0, 0xa1, 0xf1, 0x97, 0xe0, 0x13, 0x25, 0xc6, 0xfb, 0x56,
-];
-const H264_KEYFRAME: [u8; 87] = [
-    0x00, 0x00, 0x00, 0x01, 0x09, 0xf0, 0x00, 0x00, 0x00, 0x01, 0x67, 0x42, 0xd0, 0x0b, 0x8c, 0x68, 0x20, 0xd2, 0x01, 0xe1, 0x10, 0x8d, 0x40, 0x00, 0x00, 0x00,
-    0x01, 0x68, 0xce, 0x3c, 0x80, 0x00, 0x00, 0x00, 0x01, 0x65, 0xb8, 0x00, 0x04, 0x13, 0xff, 0xff, 0xe1, 0xe8, 0xa0, 0x00, 0x20, 0x2f, 0xe4, 0xe4, 0xe4, 0xe4,
-    0xe4, 0xe4, 0xe4, 0xea, 0xeb, 0xae, 0xba, 0xeb, 0xae, 0xba, 0xba, 0xeb, 0xae, 0xba, 0xeb, 0xae, 0xae, 0xba, 0xeb, 0xae, 0xba, 0xeb, 0xae, 0xba, 0xeb, 0xae,
-    0xba, 0xeb, 0xa9, 0x2b, 0xae, 0xba, 0xeb, 0xae, 0xbc,
-];
 
 #[cfg(test)]
 mod tests {

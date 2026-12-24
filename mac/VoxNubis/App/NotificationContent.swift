@@ -27,6 +27,7 @@ enum NotificationContent {
         static let callBack = "call-back"
         static let decline = "decline"
         static let answer = "answer"
+        static let answerWithVideo = "answer-with-video"
     }
 
     /// What the notification is about, in its `userInfo`.
@@ -44,7 +45,7 @@ enum NotificationContent {
     /// The categories with their actions, in the person's language (the core's words). Reply runs without bringing
     /// the app forward (its text goes through the outbox), as do Mark as Read and Decline; Call Back opens the
     /// conversation.
-    static func categories(_ words: NotificationWords, decline: String, answer: String = "Answer") -> Set<UNNotificationCategory> {
+    static func categories(_ words: NotificationWords, decline: String, answer: String = "Answer", answerWithVideo: String = "Answer with Video") -> Set<UNNotificationCategory> {
         let reply = UNTextInputNotificationAction(identifier: Action.reply, title: words.reply, options: [],
                                                   icon: UNNotificationActionIcon(systemImageName: "arrowshape.turn.up.left"),
                                                   textInputButtonTitle: words.send, textInputPlaceholder: words.replyPlaceholder)
@@ -57,10 +58,12 @@ enum NotificationContent {
         // Answer joins the call at once (the caller waits), so it brings the app forward with the call's window.
         let answerAction = UNNotificationAction(identifier: Action.answer, title: answer, options: [.foreground],
                                                 icon: UNNotificationActionIcon(systemImageName: "phone"))
+        let videoAction = UNNotificationAction(identifier: Action.answerWithVideo, title: answerWithVideo, options: [.foreground],
+                                               icon: UNNotificationActionIcon(systemImageName: "video"))
         return [
             UNNotificationCategory(identifier: Category.message, actions: [reply, markRead], intentIdentifiers: [],
                                    options: [.hiddenPreviewsShowTitle]),
-            UNNotificationCategory(identifier: Category.ringing, actions: [answerAction, declineAction], intentIdentifiers: [], options: []),
+            UNNotificationCategory(identifier: Category.ringing, actions: [answerAction, videoAction, declineAction], intentIdentifiers: [], options: []),
             UNNotificationCategory(identifier: Category.missedCall, actions: [callBack], intentIdentifiers: [], options: []),
             UNNotificationCategory(identifier: Category.notice, actions: [], intentIdentifiers: [], options: []),
         ]

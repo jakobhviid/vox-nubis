@@ -27,6 +27,10 @@ struct LaunchArgumentChecks {
         expect(LaunchArguments([program, "-testTone", "1000"]).testTone == 1000, "the test tone is read")
         expect(LaunchArguments([program, "-testTone", "loud"]).testTone == nil, "a test tone is a number")
         expect(LaunchArguments([program, "-testTone", "0"]).testTone == nil, "a test tone is audible")
+        expect(LaunchArguments([program, "-testCamera", "YES"]).testCamera, "the test camera is read")
+        expect(!LaunchArguments([program]).testCamera, "the real camera unless asked")
+        expect(LaunchArguments([program, "-codecs", "h264,vp8"]).codecs == "h264,vp8", "the codecs are read")
+        expect(LaunchArguments([program, "-codecs", ""]).codecs == nil, "no codecs, the chosen ones")
 
         let odd = LaunchArguments([program, "-loginItem", "sometimes", "-updateFeed", "file:///etc/passwd", "-serverAddress"])
         expect(odd.loginItem == nil, "an unknown login item is none")

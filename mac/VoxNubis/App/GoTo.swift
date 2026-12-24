@@ -119,6 +119,20 @@ struct WindowCommands {
         case "new-poll": timeline?.creatingPoll = true
         case "new-thread": timeline?.startingThread = true
         case "delete-conversation": details?.question = .delete
+        case "start-call", "join-call": if let row { CallModel.shared.begin(row.token, entry: .start) }
+        case "start-video-call", "join-with-video": if let row { CallModel.shared.begin(row.token, entry: .start, video: true) }
+        case "mute": CallModel.shared.setMuted(true)
+        case "unmute": CallModel.shared.setMuted(false)
+        case "camera-on": Task { await CallModel.shared.setCamera(true) }
+        case "camera-off": Task { await CallModel.shared.setCamera(false) }
+        case "share-screen": CallModel.shared.startSharing()
+        case "raise-hand": CallModel.shared.raiseHand(true)
+        case "lower-hand": CallModel.shared.raiseHand(false)
+        case "grid-view": CallModel.shared.setLayout(.grid)
+        case "speaker-view": CallModel.shared.setLayout(.speaker)
+        case "show-call": CallModel.shared.showCall()
+        case "leave-call": CallModel.shared.hangUp()
+        case "end-call-for-everyone": CallModel.shared.askEndForEveryone()
         default: Log.app.error("go to: no way to run \(name, privacy: .public)")
         }
     }
@@ -212,7 +226,7 @@ final class GoToModel {
     func open(mode: Mode, text: String, filter: MessageFilter = .everywhere) {
         guard account.phase == .signedIn else { return }
         palette.open(context: PaletteContext(open: commands?.row?.token, window: commands?.ownToken == nil ? .main : .conversation,
-                                             commands: MenuCommand.runs))
+                                             commands: MenuCommand.runs, call: CallModel.shared.paletteCall))
         aside = nil
         self.filter = filter
         self.mode = mode
@@ -531,8 +545,16 @@ final class GoToModel {
             palette.picked(id: row.id, text: text)
             close()
             if let token { openConversation(token) } else if let user = row.user { openPerson(user, name: row.title) }
-        case .details, .call, .videoCall:
-            // Not on the Mac yet (steps 8 and 12): the conversation opens.
+        case .call, .videoCall:
+            // The conversation opens and its call begins, as its toolbar's call button does.
+            palette.picked(id: row.id, text: text)
+            close()
+            if let token {
+                openConversation(token)
+                CallModel.shared.begin(token, entry: .start, video: action == .videoCall)
+            }
+        case .details:
+            // Not on the Mac yet (step 8): the conversation opens.
             palette.picked(id: row.id, text: text)
             close()
             if let token { openConversation(token) }

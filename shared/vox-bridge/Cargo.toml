@@ -35,15 +35,15 @@ log = "0.4"
 # Talk's capabilities before a session are made with no settings (`allowed::nothing_known`).
 serde_json = "1"
 
-# Calls (`calls`): audio only for now, so without libvpx; video comes with M3's step 12, second half.
-vox-call = { path = "../vox-call", default-features = false }
+# Calls (`calls`) with video (`video`: libvpx's VP8 and VP9; on the Mac, `mac/build-rust.sh` builds libvpx from source).
+vox-call = { path = "../vox-call" }
 
 # The bridge's log lines go to the unified log: `log stream --predicate 'subsystem == "dev.hviid.VoxNubis"'`.
 [target.'cfg(target_vendor = "apple")'.dependencies]
 oslog = "0.2"
 # AEC3 built from source into the Mac's bridge, for a call where macOS's voice processing is off or will not start
 # (ARCHITECTURE.md, "Audio on the Mac"); `mac/build-rust.sh` has the tools it needs.
-vox-call = { path = "../vox-call", default-features = false, features = ["apm-bundled"] }
+vox-call = { path = "../vox-call", features = ["apm-bundled"] }
 
 [dev-dependencies]
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "net", "io-util"] }

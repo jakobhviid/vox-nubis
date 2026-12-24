@@ -28,13 +28,14 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
     /// launched the app is answered.
     func start() {
         center.delegate = self
-        center.setNotificationCategories(NotificationContent.categories(notificationWords(), decline: declineTitle, answer: answerTitle))
+        center.setNotificationCategories(NotificationContent.categories(notificationWords(), decline: declineTitle, answer: answerTitle, answerWithVideo: videoTitle))
     }
 
     /// Decline's and Answer's words for the categories: the ring's own (Decline or Dismiss, Answer or Join) come with
     /// each ring.
     private var declineTitle = ""
     private var answerTitle = "Answer"
+    private var videoTitle = "Answer with Video"
 
     // MARK: Posting
 
@@ -110,23 +111,36 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
 
     // MARK: Calls
 
-    /// A call rings: a time-sensitive notification with Answer and Decline (Join and Dismiss for a group's call).
-    /// The ringing panel (Settings, Ring in a Panel; docs/mac-design.md, "An incoming call") is not built yet, so the
-    /// notification announces the call either way.
+    /// A call rings. With Settings' Ring in a Panel (the default), the incoming call panel shows and rings
+    /// (`IncomingCallPanel`); while the app is in the background the notification is posted too, silently, so the call
+    /// waits in Notification Center with its actions should the panel be missed, and is not heard twice. Without the
+    /// panel, a time-sensitive notification with Answer and Decline (Join and Dismiss for a group's call) announces it,
+    /// with its sound.
     func ring(_ call: RingingCall) {
-        if SettingsModel.shared.app.ringInPanel {
-            Log.app.info("notifications: a call rings; the panel is not built, so a notification announces it")
-        }
-        if call.decline != declineTitle || call.answer != answerTitle {
+        if call.decline != declineTitle || call.answer != answerTitle || call.answerWithVideo != videoTitle {
             declineTitle = call.decline
             answerTitle = call.answer
-            center.setNotificationCategories(NotificationContent.categories(notificationWords(), decline: declineTitle, answer: answerTitle))
+            videoTitle = call.answerWithVideo
+            center.setNotificationCategories(NotificationContent.categories(notificationWords(), decline: declineTitle, answer: answerTitle,
+                                                                            answerWithVideo: videoTitle))
         }
-        Task { await add(NotificationContent.identifier(ringing: call.token), NotificationContent.ringing(call), what: "a ring") }
+        let content = NotificationContent.ringing(call)
+        if SettingsModel.shared.app.ringInPanel {
+            IncomingCallPanel.shared.show(call)
+            guard !NSApp.isActive else { return }
+            content.sound = nil
+        }
+        Task { await add(NotificationContent.identifier(ringing: call.token), content, what: "a ring") }
+    }
+
+    /// The ring's notification goes (answered or declined in the panel).
+    func withdrawRing(_ token: String) {
+        center.removeDeliveredNotifications(withIdentifiers: [NotificationContent.identifier(ringing: token)])
     }
 
     /// The call in `token` stopped ringing or is over: its ring goes; a call nobody answered here is a missed call.
     func ringEnded(_ token: String, missed: MissedCall?) {
+        IncomingCallPanel.shared.hide(token)
         let ringing = NotificationContent.identifier(ringing: token)
         center.removeDeliveredNotifications(withIdentifiers: [ringing])
         guard let missed else { return }
@@ -194,13 +208,15 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
             await whenConnected()
             AppModel.shared.account.list.markRead(token)
         case NotificationContent.Action.decline:
+            IncomingCallPanel.shared.hide(token)
             let rang = account.account.stopRinging(token: token)
             Log.app.info("notifications: the ring stopped here, it rang \(rang, privacy: .public)")
-        case NotificationContent.Action.answer:
+        case NotificationContent.Action.answer, NotificationContent.Action.answerWithVideo:
             // Joined at once, as the caller waits: no sheet before joining (unless the recording's consent is asked).
             await whenConnected()
             center.removeDeliveredNotifications(withIdentifiers: [NotificationContent.identifier(ringing: token)])
-            CallModel.shared.begin(token, entry: .answer)
+            IncomingCallPanel.shared.hide(token)
+            CallModel.shared.begin(token, entry: .answer, video: action == NotificationContent.Action.answerWithVideo)
         case NotificationContent.Action.callBack:
             account.account.forgetMissed(token: token)
             // Starts a call here, or joins the one that goes on, after the sheet before joining; the conversation

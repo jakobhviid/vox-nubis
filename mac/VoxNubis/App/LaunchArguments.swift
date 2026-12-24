@@ -19,6 +19,10 @@ struct LaunchArguments: Equatable {
     var audioDump: String?
     /// A sine at this many hertz sent in place of the microphone, for the test VM, whose microphone is silent.
     var testTone: Double?
+    /// Colour bars sent in place of the camera, for the test VM, which has none (`-testCamera YES`).
+    var testCamera = false
+    /// The video codecs a call offers in place of the chosen ones (`-codecs h264,vp8`), as Linux's `VOX_NUBIS_CODECS`.
+    var codecs: String?
 
     /// Reads `arguments`, the process's from the program's path on.
     init(_ arguments: [String]) {
@@ -42,6 +46,8 @@ struct LaunchArguments: Equatable {
         forgetKeychain = yes("forgetKeychain")
         audioDump = values["audioDump"].flatMap { $0.isEmpty ? nil : $0 }
         testTone = values["testTone"].flatMap(Double.init).flatMap { $0 > 0 && $0 < 20_000 ? $0 : nil }
+        testCamera = yes("testCamera")
+        codecs = values["codecs"].flatMap { $0.isEmpty ? nil : $0 }
     }
 
     /// This process's: a Debug build's arguments, nothing in a release.

@@ -20,6 +20,7 @@ use std::sync::Arc;
 use std::time::Instant;
 use vpx_sys as vpx;
 
+pub mod probe;
 pub mod sender;
 
 #[derive(Debug, thiserror::Error)]
