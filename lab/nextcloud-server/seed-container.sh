@@ -26,7 +26,7 @@ PREVIEW_URL=http://preview.vox-lab.test/
 # The version of the calls layer; up.sh applies it again to a warm instance whose snapshot has an older one.
 CALLS_VERSION=1
 # The version of the Client Push layer, likewise.
-PUSH_VERSION=1
+PUSH_VERSION=2
 cd "$DIR"
 # dotenv KEY: a value from .env, or nothing.
 dotenv() { { sed -n "s/^$1=//p" .env 2>/dev/null || true; } | tail -1; }
@@ -281,9 +281,10 @@ push)
   # Only the push services: up without --no-deps could recreate Nextcloud for a changed compose file.
   docker compose --progress quiet up -d --no-deps push push-bridge
   # The push server starts in a second or two; the setup runs Nextcloud's self-test and, once it passes, names the
-  # push server in the capabilities.
+  # push server in the capabilities: by the instance's name (PUSH_HOST, from up.sh), which the GNOME VMs resolve to
+  # the instance and this host to its tunnel (a line in /etc/hosts, tunnel.sh says which), so both get Client Push.
   for attempt in $(seq 1 30); do
-    if occ notify_push:setup "http://127.0.0.1:$push_port" > "$S/push-setup.log" 2>&1; then
+    if occ notify_push:setup "http://${PUSH_HOST:-127.0.0.1}:$push_port" > "$S/push-setup.log" 2>&1; then
       break
     fi
     [ "$attempt" -lt 30 ] || { cat "$S/push-setup.log" >&2; exit 1; }

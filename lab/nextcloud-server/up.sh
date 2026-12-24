@@ -60,7 +60,8 @@ push_ready() { wait_for "$P" "$NAME" "Client Push" bash /opt/nc/seed-container.s
 # Client Push: the notify_push app and its push server, set up in Nextcloud.
 push() {
   push_stack
-  inc exec --project "$P" "$NAME" --env PUSH_PORT="$PUSH_PORT" -- bash /opt/nc/seed-container.sh push </dev/null
+  inc exec --project "$P" "$NAME" --env PUSH_PORT="$PUSH_PORT" --env PUSH_HOST="$NAME.incus" -- \
+    bash /opt/nc/seed-container.sh push </dev/null
   push_ready
 }
 # have_version LAYER, want_version LAYER: the version of a layer (calls, push) the instance has, and the one

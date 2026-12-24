@@ -1,12 +1,10 @@
 # Client Push in the lab, beside docker-compose.yml (seed-container.sh push adds it to COMPOSE_FILE in .env): the
 # notify_push app's push server, run from the binary the app ships in Nextcloud's volume, so the two are always the
 # same version. It is published on the instance at PUSH_PORT, which tunnel.sh forwards, and Nextcloud names it to
-# clients as ws://127.0.0.1:<PUSH_PORT>/ws, the same address everywhere, as the other lab services are. A client in
-# another lab instance (the GNOME VM) that reaches Nextcloud by the instance's name cannot use that address, and Vox
-# Nubis polls there; forwarding the ports to its own loopback (lab/gnome-vm/exp/forward.sh) and signing in at
-# http://127.0.0.1:<NC_PORT> gives it Client Push without changing the server. Naming the push server by the
-# instance's name instead (occ notify_push:setup http://<instance>.incus:<PUSH_PORT>) would serve the VMs and break
-# this host's clients, which reach the instance only through the tunnel at 127.0.0.1.
+# clients as ws://<instance>.incus:<PUSH_PORT>/ws (PUSH_VERSION 2, 2026-12-24): the GNOME VMs resolve the instance's
+# name to the instance, and this host resolves it to 127.0.0.1, the tunnel, through a line in /etc/hosts (tunnel.sh
+# warns when it is missing), so clients here and in the VMs both get Client Push. Before, it was ws://127.0.0.1, which
+# a client in a VM could not reach (lab/gnome-vm/exp/forward.sh was the way round it, and still works).
 services:
   push:
     image: nextcloud:${NEXTCLOUD_VERSION:?}

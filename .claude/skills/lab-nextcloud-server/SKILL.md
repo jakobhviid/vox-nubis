@@ -325,14 +325,14 @@ way. A debug build of the peer is about 220 MB: strip a copy first (`call-intero
 ## Traps
 
 - Source `$EREBUS_DIR/lib/erebus.sh` from bash, never zsh (it needs `BASH_SOURCE`).
-- **No Client Push by the instance's name:** the capabilities name the push server `ws://127.0.0.1:8282/ws` (the
-  one address the tunnel gives this host), while `pre_auth` follows the request's host. A client in a VM signed in at
-  `http://ind-vox-nc-1.incus:8280` would dial its own loopback, so Vox Nubis does not try it (it logs "its WebSocket
-  is on a loopback address") and fetches the notifications and the list every 30 seconds: messages outside the open
-  conversation and rings arrive up to 30 seconds late there. For timings that need push, run
-  `/opt/exp/forward.sh start` as root in the VM (socat: 8280 and 8282 to the instance) and sign in at
-  `http://127.0.0.1:8280`; a one-to-one message and a ring then arrive within about two seconds. Changing the
-  server's `notify_push` endpoint to the instance's name would serve the VMs and break this host's clients.
+- **Client Push by the instance's name** (PUSH_VERSION 2, 2026-12-24): the capabilities name the push server
+  `ws://<instance>.incus:<PUSH_PORT>/ws`. The GNOME VMs resolve that name to the instance; this host resolves it to
+  127.0.0.1, the tunnel, through a line in `/etc/hosts` (`127.0.0.1 ind-vox-nc-1.incus ind-vox-nc-hpb-1.incus`, added
+  by the maintainer's leave; `tunnel.sh open` warns when it is missing). So a client signed in at
+  `http://ind-vox-nc-1.incus:8280` in a VM, and one at `http://127.0.0.1:8280` here, both get Client Push: a message
+  and a ring arrive within about two seconds. A snapshot seeded before PUSH_VERSION 2 names `ws://127.0.0.1`; `up.sh`
+  sees the old layer, sets the name and snapshots again. `/opt/exp/forward.sh start` in a VM (signing in at
+  `http://127.0.0.1:8280`) still works and is no longer needed.
 - **NAT addresses do not answer from this host:** use the tunnel, not the instance's `10.190.144.x` address.
 - **A user's first conversation list makes Talk's own conversations** ("Talk updates ✅", "Note to self", "Let's get
   started!"). `seed.sh` lists once for each user, so the snapshot has them and a test sees the same list each time.

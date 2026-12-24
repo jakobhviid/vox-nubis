@@ -55,6 +55,12 @@ open)
   [ -z "$PUSH_PORT" ] || forward "$PUSH_PORT"
   until_ok 30 ping_here || die "no answer through 127.0.0.1:$NC_PORT ($RUN/$NC_PORT.log)"
   step "this host: 127.0.0.1:$NC_PORT (Nextcloud)${TURN_PORT:+, :$TURN_PORT (TURN over TCP)}${SIGNALING_PORT:+, :$SIGNALING_PORT (signaling)}${PUSH_PORT:+, :$PUSH_PORT (Client Push)} reach $NAME"
+  # Nextcloud names its push server by the instance's name (seed-container.sh push): this host reaches it only when
+  # the name means the tunnel here.
+  if [ -n "$PUSH_PORT" ] && ! getent ahostsv4 "$NAME.incus" | grep -q '^127\.0\.0\.1 '; then
+    echo "warning: $NAME.incus is not 127.0.0.1 here, so clients on this host get no Client Push; add to /etc/hosts:" >&2
+    echo "  127.0.0.1 $NAME.incus" >&2
+  fi
   ;;
 check)
   instance_ports
