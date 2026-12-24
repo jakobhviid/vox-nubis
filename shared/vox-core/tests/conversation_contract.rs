@@ -68,6 +68,7 @@ async fn the_driver_receives_sends_edits_reacts_reads_and_hears_typing() {
         account: Account { server: format!("{}/", env("NEXTCLOUD_URL").trim_end_matches('/')), login_name: bob.clone(), user_id: bob.clone(), display_name: "Bob".into(), trusted_certificates: Vec::new() },
         capabilities: bob_client.capabilities().await.unwrap(),
         client: bob_client,
+        network: Default::default(),
     };
     let alice = client("alice");
     let conversation = alice

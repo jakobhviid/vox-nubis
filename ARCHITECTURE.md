@@ -610,6 +610,19 @@ debounces, and may drop or send an event for nothing), so connecting and losing 
   the push server together do not return together; a connection that lasted a minute starts the backoff over, and
   the network coming back skips the wait. The push server pings after 30 silent seconds, so 90 without anything
   means the connection is dead.
+- **A WebSocket on a loopback address** (`ws://127.0.0.1:...`, `localhost`) named by a server that is not on one is
+  not tried (`PushEndpoints::refusal`): it is where the push server is as the server sees it (Client Push set up for
+  clients on its own machine), and from anywhere else it is the client's own machine, where nothing answers, or
+  something else does. The app says so once in its log ("the server offers Client Push at ..., but its WebSocket is
+  on a loopback address") and polls. Nextcloud makes the `pre_auth` address from the request's host but names the
+  WebSocket as set up (`notify_push`'s `base_endpoint`), so such a server looks usable until the connection fails;
+  the lab's is one for its VMs (`lab/nextcloud-server/docker-compose.push.yml`).
+- **The network coming back** (the platform's monitor) moves the account's requests to new connections
+  (`Client::reconnect`, the cookies kept, as they carry Talk's session): a connection kept open from before may be
+  gone without a word, its peer or a router having forgotten it, and a request sent on it waits out its whole
+  deadline (the open conversation's wait for new messages, 25 seconds while the window shows, was seen to). The open
+  conversation's wait is then asked again at once (`driver::NetworkWatch`); while the network is down a failed wait
+  is tried again every 30 seconds rather than every 3.
 - **A conversation added to** comes with Client Push: adding the account makes a notification and an activity, so
   the incremental list that follows has it (2 to 12 seconds in the lab, Talk 25.0.10 with `notify_push` 1.5.1).
 - **A conversation that went** (deleted elsewhere, or the account removed from it) is not in an incremental list

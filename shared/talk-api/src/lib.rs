@@ -189,17 +189,42 @@ pub const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
 #[derive(Clone, Debug)]
 pub struct Client {
     base: Url,
-    http: reqwest::Client,
+    http: std::sync::Arc<Http>,
     credentials: Option<Credentials>,
     // Shared, as a client is cloned into every task (and kept small, inside the call stack's enums).
     user_agent: std::sync::Arc<str>,
     trust: Trust,
 }
 
+/// A client's connections and cookies, shared by its clones. The connections can be replaced ([`Client::reconnect`])
+/// while the cookies stay.
+struct Http {
+    pool: std::sync::RwLock<reqwest::Client>,
+    cookies: std::sync::Arc<reqwest::cookie::Jar>,
+}
+
+impl std::fmt::Debug for Http {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.debug_struct("Http").finish_non_exhaustive()
+    }
+}
+
+impl Http {
+    fn new(user_agent: &str, trust: &Trust) -> Result<Self> {
+        let cookies = std::sync::Arc::new(reqwest::cookie::Jar::default());
+        let pool = std::sync::RwLock::new(http_client(user_agent, trust, &cookies)?);
+        Ok(Self { pool, cookies })
+    }
+
+    fn client(&self) -> reqwest::Client {
+        self.pool.read().unwrap_or_else(std::sync::PoisonError::into_inner).clone()
+    }
+}
+
 /// No overall timeout: each request sets its own, as a long poll outlives an ordinary one. Cookies are kept, as
 /// Nextcloud's session cookie carries Talk's conversation session. TLS accepts what the trust accepts.
-fn http_client(user_agent: &str, trust: &Trust) -> Result<reqwest::Client> {
-    let builder = reqwest::Client::builder().user_agent(user_agent).connect_timeout(Duration::from_secs(10)).cookie_store(true);
+fn http_client(user_agent: &str, trust: &Trust, cookies: &std::sync::Arc<reqwest::cookie::Jar>) -> Result<reqwest::Client> {
+    let builder = reqwest::Client::builder().user_agent(user_agent).connect_timeout(Duration::from_secs(10)).cookie_provider(cookies.clone());
     #[cfg(feature = "tls")]
     let builder = builder.use_preconfigured_tls(trust.http_config());
     #[cfg(not(feature = "tls"))]
@@ -218,7 +243,7 @@ impl Client {
     /// its clones and the clients made from it see a certificate trusted or forgotten through any of them.
     pub fn new_trusting(server: &str, user_agent: &str, trust: Trust) -> Result<Self> {
         let base = base_url(server)?;
-        let http = http_client(user_agent, &trust)?;
+        let http = std::sync::Arc::new(Http::new(user_agent, &trust)?);
         Ok(Self { base, http, credentials: None, user_agent: user_agent.into(), trust })
     }
 
@@ -238,7 +263,7 @@ impl Client {
     /// Each signed-in client keeps its own cookies: Talk holds the conversation session a call needs in Nextcloud's
     /// session cookie, so two accounts must never share one. Clones of a signed-in client share its cookies.
     pub fn signed_in(&self, credentials: Credentials) -> Self {
-        let http = http_client(&self.user_agent, &self.trust).unwrap_or_else(|_| self.http.clone());
+        let http = Http::new(&self.user_agent, &self.trust).map(std::sync::Arc::new).unwrap_or_else(|_| self.http.clone());
         Self { credentials: Some(credentials), http, ..self.clone() }
     }
 
@@ -246,8 +271,18 @@ impl Client {
     /// conversation. A call and the chat's typing signaling each need one, or they would share (and steal) one
     /// conversation session's signaling.
     pub fn fresh_session(&self) -> Self {
-        let http = http_client(&self.user_agent, &self.trust).unwrap_or_else(|_| self.http.clone());
+        let http = Http::new(&self.user_agent, &self.trust).map(std::sync::Arc::new).unwrap_or_else(|_| self.http.clone());
         Self { http, ..self.clone() }
+    }
+
+    /// New connections from now on, for this client and its clones, the cookies kept: for when the network has come
+    /// back. A connection kept open from before may be gone without a word (its peer or a router forgot it while the
+    /// network was down), and a request sent on it would wait out its whole deadline. Requests on their way keep
+    /// theirs.
+    pub fn reconnect(&self) {
+        if let Ok(fresh) = http_client(&self.user_agent, &self.trust, &self.http.cookies) {
+            *self.http.pool.write().unwrap_or_else(std::sync::PoisonError::into_inner) = fresh;
+        }
     }
 
     /// The server's address, ending in `/`.
@@ -271,7 +306,7 @@ impl Client {
     }
 
     fn request_url(&self, method: reqwest::Method, url: Url) -> reqwest::RequestBuilder {
-        let mut builder = self.http.request(method, url).timeout(REQUEST_TIMEOUT);
+        let mut builder = self.http.client().request(method, url).timeout(REQUEST_TIMEOUT);
         if let Some(credentials) = &self.credentials {
             builder = builder.basic_auth(&credentials.login_name, Some(&credentials.app_password));
         }
@@ -333,6 +368,54 @@ pub fn base_url(server: &str) -> Result<Url> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn reconnecting_takes_a_new_connection_and_keeps_the_cookies() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        // A server that keeps connections open, sets a cookie, and notes each connection and each request's cookie.
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let seen = std::sync::Arc::new(std::sync::Mutex::new((0usize, Vec::<String>::new())));
+        let noted = seen.clone();
+        tokio::spawn(async move {
+            loop {
+                let Ok((mut stream, _)) = listener.accept().await else { return };
+                noted.lock().unwrap().0 += 1;
+                let noted = noted.clone();
+                tokio::spawn(async move {
+                    let mut buffer = Vec::new();
+                    let mut chunk = [0u8; 1024];
+                    while let Ok(read) = stream.read(&mut chunk).await {
+                        if read == 0 {
+                            return;
+                        }
+                        buffer.extend_from_slice(&chunk[..read]);
+                        while let Some(end) = buffer.windows(4).position(|window| window == b"\r\n\r\n") {
+                            let request = String::from_utf8_lossy(&buffer[..end]).to_lowercase();
+                            buffer.drain(..end + 4);
+                            let cookie = request.lines().find_map(|line| line.strip_prefix("cookie: ")).unwrap_or("").to_string();
+                            noted.lock().unwrap().1.push(cookie);
+                            let answer = b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nSet-Cookie: session=one; Path=/\r\n\r\nok";
+                            if stream.write_all(answer).await.is_err() {
+                                return;
+                            }
+                        }
+                    }
+                });
+            }
+        });
+        let client = Client::new(&format!("http://127.0.0.1:{port}"), "test").unwrap();
+        let clone = client.clone();
+        let ask = |client: &Client| client.request(reqwest::Method::GET, "status.php").unwrap().send();
+        ask(&client).await.unwrap().bytes().await.unwrap();
+        ask(&client).await.unwrap().bytes().await.unwrap();
+        assert_eq!(seen.lock().unwrap().0, 1, "kept open and used again");
+        clone.reconnect();
+        ask(&client).await.unwrap().bytes().await.unwrap();
+        let (connections, cookies) = seen.lock().unwrap().clone();
+        assert_eq!(connections, 2, "a clone's reconnect gives every clone a new connection");
+        assert_eq!(cookies, ["", "session=one", "session=one"]);
+    }
 
     #[test]
     fn base_url_assumes_https_and_keeps_a_path() {

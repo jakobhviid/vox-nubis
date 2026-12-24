@@ -22,6 +22,7 @@ impl Client {
         let url = poll_url(&self.base, &poll.endpoint)?;
         let response = self
             .http
+            .client()
             .post(url)
             .timeout(crate::REQUEST_TIMEOUT)
             .form(&[("token", poll.token.as_str())])

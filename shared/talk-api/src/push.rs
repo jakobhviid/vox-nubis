@@ -73,6 +73,30 @@ impl PushEndpoints {
     pub fn usable_by(&self, client: &Client) -> bool {
         self.pre_auth.as_ref().and_then(|url| own_url(client.base(), url)).is_some() || on_own_host(client.base(), &self.websocket)
     }
+
+    /// Why a client cannot use this push server, or `None` when it can. A WebSocket on a loopback address
+    /// (`127.0.0.1`, `localhost`) named by a server that is not on one is the server's own view of where the push server
+    /// is (Client Push set up for clients on the same machine): from anywhere else it is the client's own machine,
+    /// where nothing would answer, so it is not tried.
+    pub fn refusal(&self, client: &Client) -> Option<&'static str> {
+        if is_loopback(&self.websocket) && !is_loopback(client.base()) {
+            return Some("its WebSocket is on a loopback address, which is this computer from here");
+        }
+        if !self.usable_by(client) {
+            return Some("it is on another host, and the server offers no pre-authentication of its own");
+        }
+        None
+    }
+}
+
+/// Whether a URL's host is a loopback address or `localhost`.
+fn is_loopback(url: &Url) -> bool {
+    match url.host() {
+        Some(url::Host::Ipv4(address)) => address.is_loopback(),
+        Some(url::Host::Ipv6(address)) => address.is_loopback(),
+        Some(url::Host::Domain(name)) => name.eq_ignore_ascii_case("localhost") || name.to_ascii_lowercase().ends_with(".localhost"),
+        None => false,
+    }
 }
 
 /// What the push server says changed.
@@ -274,9 +298,9 @@ pub struct PushListener {
 
 impl PushListener {
     /// A listener for the account's events; `None` when the server has no Client Push, or only one this client
-    /// cannot authenticate to without sending its app password to another host, and its clients poll.
+    /// cannot use ([`PushEndpoints::refusal`]), and its clients poll.
     pub fn new(client: Client, capabilities: &Capabilities) -> Option<Self> {
-        let endpoints = capabilities.push.clone().filter(|endpoints| endpoints.usable_by(&client))?;
+        let endpoints = capabilities.push.clone().filter(|endpoints| endpoints.refusal(&client).is_none())?;
         Some(Self::with_endpoints(client, endpoints))
     }
 
@@ -393,6 +417,25 @@ mod tests {
         let elsewhere = Url::parse("wss://push.example.org/ws").unwrap();
         assert!(PushEndpoints { websocket: elsewhere.clone(), pre_auth: Some(own) }.usable_by(&client), "a token for a push server elsewhere");
         assert!(!PushEndpoints { websocket: elsewhere, pre_auth: None }.usable_by(&client), "no token, and elsewhere: poll");
+    }
+
+    #[test]
+    fn a_loopback_websocket_is_used_only_by_a_client_on_the_same_machine() {
+        let loopback = Url::parse("ws://127.0.0.1:8282/ws").unwrap();
+        // The lab's: Nextcloud makes the pre-authentication address from the request's host, but the WebSocket's is
+        // the one set up on the server, so a client reaching it by name would dial itself.
+        let named = Client::new("http://ind-vox-nc-1.incus:8280", "test").unwrap();
+        let endpoints = PushEndpoints { websocket: loopback.clone(), pre_auth: Some(Url::parse("http://ind-vox-nc-1.incus:8280/apps/notify_push/pre_auth").unwrap()) };
+        assert!(endpoints.usable_by(&named));
+        assert!(endpoints.refusal(&named).is_some_and(|why| why.contains("loopback")));
+        let same_machine = Client::new("http://127.0.0.1:8280", "test").unwrap();
+        let endpoints = PushEndpoints { websocket: loopback, pre_auth: Some(Url::parse("http://127.0.0.1:8280/apps/notify_push/pre_auth").unwrap()) };
+        assert_eq!(endpoints.refusal(&same_machine), None);
+        let local_name = Client::new("http://localhost:8280", "test").unwrap();
+        assert_eq!(PushEndpoints { websocket: Url::parse("ws://[::1]:8282/ws").unwrap(), pre_auth: None }.refusal(&local_name), Some("it is on another host, and the server offers no pre-authentication of its own"));
+        let public = Client::new("https://cloud.example.com", "test").unwrap();
+        assert_eq!(PushEndpoints { websocket: Url::parse("wss://cloud.example.com/push/ws").unwrap(), pre_auth: None }.refusal(&public), None);
+        assert!(PushEndpoints { websocket: Url::parse("wss://localhost/push/ws").unwrap(), pre_auth: None }.refusal(&public).is_some());
     }
 
     #[test]

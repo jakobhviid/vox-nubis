@@ -314,7 +314,7 @@ impl ConversationDriver {
         };
         runtime.spawn(task.run());
         let _ = commands.send(Work::Person(Command::LoadLatest));
-        runtime.spawn(wait_for_messages(session.client.clone(), token.to_string(), commands.clone(), cursor, alive.clone(), shared.clone()));
+        runtime.spawn(wait_for_messages(session.client.clone(), token.to_string(), commands.clone(), cursor, alive.clone(), shared.clone(), session.network.clone()));
         if talk.has("session-state") {
             runtime.spawn(session_state(typing_client.clone(), token.to_string(), alive.clone(), closing.clone(), shared.clone()));
         }
@@ -996,7 +996,15 @@ impl CommandTask {
     }
 }
 
-/// Waits for new messages while the conversation is open, and hands them to the command task.
+/// How long a failed wait for new messages pauses before the next, while the network is up.
+const WAIT_RETRY: Duration = Duration::from_secs(3);
+/// The same while the platform says the network is down: asked again at once when it comes back, and meanwhile
+/// seldom, in case the platform is wrong (a server on the local network).
+const WAIT_RETRY_OFFLINE: Duration = Duration::from_secs(30);
+
+/// Waits for new messages while the conversation is open, and hands them to the command task. When the network comes
+/// back, the wait in flight is given up for a new one at once: begun before, it may hang on a connection that went
+/// with the network until its deadline (the wait and 15 seconds).
 async fn wait_for_messages(
     client: Client,
     token: String,
@@ -1004,6 +1012,7 @@ async fn wait_for_messages(
     cursor: Arc<Mutex<(Option<i64>, Option<i64>)>>,
     alive: Arc<AtomicBool>,
     shared: Arc<Shared>,
+    mut network: crate::driver::NetworkWatch,
 ) {
     // Whether the last wait failed: the next answer means the connection is back.
     let mut failing = false;
@@ -1018,6 +1027,7 @@ async fn wait_for_messages(
             answer = client.wait_for_messages(&token, after, read, wait, 100) => answer,
             // The window showed again: this wait is given up for one that answers at once.
             _ = shared.wake.notified() => continue,
+            _ = network.back() => continue,
         };
         match answer {
             Ok(page) => {
@@ -1045,7 +1055,12 @@ async fn wait_for_messages(
             }
             Err(_) => {
                 failing = true;
-                tokio::time::sleep(Duration::from_secs(3)).await
+                let pause = if network.is_up() { WAIT_RETRY } else { WAIT_RETRY_OFFLINE };
+                tokio::select! {
+                    _ = tokio::time::sleep(pause) => {}
+                    _ = network.back() => {}
+                    _ = shared.wake.notified() => {}
+                }
             }
         }
     }

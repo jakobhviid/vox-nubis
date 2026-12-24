@@ -44,6 +44,34 @@ pub struct Session {
     pub account: Account,
     pub client: Client,
     pub capabilities: Capabilities,
+    /// Whether the network is up, as the platform says ([`AccountDriver::network_changed`]).
+    pub network: NetworkWatch,
+}
+
+/// Whether the platform says the network is up, for what waits on the server (the open conversation's wait for new
+/// messages) to ask again at once when it comes back, rather than on a connection that went with it. Always up where
+/// nobody reports it (`Default`).
+#[derive(Clone, Debug, Default)]
+pub struct NetworkWatch(Option<watch::Receiver<bool>>);
+
+impl NetworkWatch {
+    pub fn is_up(&self) -> bool {
+        self.0.as_ref().is_none_or(|network| *network.borrow())
+    }
+
+    /// Done when the network comes back after this watch saw it down, or was cloned while it was; never where nobody
+    /// reports it. Cancel-safe.
+    pub async fn back(&mut self) {
+        let Some(network) = self.0.as_mut() else { return std::future::pending().await };
+        loop {
+            if network.changed().await.is_err() {
+                return std::future::pending().await;
+            }
+            if *network.borrow_and_update() {
+                return;
+            }
+        }
+    }
 }
 
 impl Session {
@@ -156,6 +184,8 @@ struct Inner {
     state: Mutex<State>,
     /// Each sign-in's number: its loops and late answers end when it changes.
     signin: watch::Sender<u64>,
+    /// Whether the network is up, as the platform last said: each session's [`NetworkWatch`].
+    network: watch::Sender<bool>,
 }
 
 /// The account while it runs. Cheap to clone: every clone is the same driver.
@@ -186,7 +216,7 @@ impl AccountDriver {
             status_asked: 0,
             capabilities_asked: 0,
         };
-        let inner = Inner { runtime, platform, credentials, user_agent: user_agent.to_string(), state: Mutex::new(state), signin: watch::channel(0).0 };
+        let inner = Inner { runtime, platform, credentials, user_agent: user_agent.to_string(), state: Mutex::new(state), signin: watch::channel(0).0, network: watch::channel(true).0 };
         Self { inner: Arc::new(inner) }
     }
 
@@ -269,7 +299,8 @@ impl AccountDriver {
             let result = async {
                 let client = account.client(credentials, &user_agent)?;
                 let capabilities = client.capabilities().await?;
-                Ok::<_, talk_api::Error>(Session { account, client, capabilities })
+                let network = NetworkWatch(Some(driver.inner.network.subscribe()));
+                Ok::<_, talk_api::Error>(Session { account, client, capabilities, network })
             }
             .await;
             driver.connected(result);
@@ -334,9 +365,18 @@ impl AccountDriver {
         Some(account)
     }
 
-    /// The network came or went (the platform's monitor). The banner says so at once; Client Push and the timers
-    /// follow; coming back connects at once where connecting had failed.
+    /// The network came or went (the platform's monitor). The banner says so at once; Client Push, the timers and the
+    /// open conversation's wait for new messages follow; coming back connects at once where connecting had failed.
+    /// Coming back, the account's requests take new connections first (`Client::reconnect`): one kept open from
+    /// before may be gone without a word, and what is asked again at once would wait out its deadline on it.
     pub fn network_changed(&self, available: bool) {
+        if available && !*self.inner.network.borrow() {
+            let client = self.state().session.as_ref().map(|session| session.client.clone());
+            if let Some(client) = client {
+                client.reconnect();
+            }
+        }
+        self.inner.network.send_if_modified(|up| std::mem::replace(up, available) != available);
         let (events, again) = {
             let mut state = self.state();
             if let Some(network) = &state.network {
@@ -1086,6 +1126,29 @@ mod tests {
         driver.network_changed(true);
         assert_eq!(*recorder.0.lock().unwrap(), ["Banner(Some(Offline))", "Banner(None)"]);
         assert!(driver.sign_out().is_none());
+    }
+
+    #[tokio::test]
+    async fn a_session_hears_when_the_network_comes_back() {
+        let driver = AccountDriver::new(Handle::current(), Arc::new(Recorder(Mutex::new(Vec::new()))), Arc::new(MemoryCredentials::default()), "test");
+        let mut network = NetworkWatch(Some(driver.inner.network.subscribe()));
+        let soon = Duration::from_millis(50);
+        assert!(network.is_up());
+        assert!(tokio::time::timeout(soon, network.back()).await.is_err(), "up all along: nothing came back");
+        driver.network_changed(false);
+        assert!(!network.is_up());
+        assert!(tokio::time::timeout(soon, network.back()).await.is_err(), "gone is not back");
+        let waiting = tokio::spawn({
+            let mut network = network.clone();
+            async move { network.back().await }
+        });
+        driver.network_changed(true);
+        tokio::time::timeout(Duration::from_secs(1), waiting).await.expect("back").unwrap();
+        assert!(network.is_up());
+        // Where nobody reports the network, it is up and never comes back.
+        let mut nobody = NetworkWatch::default();
+        assert!(nobody.is_up());
+        assert!(tokio::time::timeout(soon, nobody.back()).await.is_err());
     }
 
     #[tokio::test]

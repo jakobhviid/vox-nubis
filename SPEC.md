@@ -796,8 +796,11 @@ holds a status code, a URL, a library's words or an "Error:".
 - The app authenticates to the push server with a single-use token it gets from the server. Only where the server
   offers no token does it send the app password, and then only to a push server on the server's own host; a push
   server elsewhere without a token is not used, and the app polls. When the credentials are refused, the app stops
-  connecting.
-- While the network is down, both are fetched every 5 minutes at most.
+  connecting. A push server the server names on a loopback address (`127.0.0.1`, `localhost`) is not used unless the
+  server is on one too, and the app says so once in its log.
+- While the network is down, both are fetched every 5 minutes at most, and the open conversation asks for new
+  messages every 30 seconds at most. When it comes back, requests go out on new connections, and the open
+  conversation asks at once.
 
 ### Breakout rooms
 
