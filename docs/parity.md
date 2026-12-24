@@ -448,7 +448,7 @@ Both take what notifies from the core (`vox_core::notifications`).
 | Push to talk switch | Built | N/A [5] | on purpose |
 | Devices | Built | Partly [9] | not yet (step 12) |
 | People strip | Built | Partly [9] | not yet (step 12) |
-| Video Effects…, Mic Mode… | N/A | Built | on purpose |
+| Video Effects…, Mic Mode… | N/A | Built (unchecked) [10] | on purpose |
 | App icon | Built [6] | Not built | not yet (step 9's icons); on purpose |
 | Top bar or menu bar icon | Built (on) | Built (on) | |
 | Stay in the Dock without a Window | N/A | Built | on purpose |
@@ -471,6 +471,9 @@ Both take what notifies from the core (`vox_core::notifications`).
 8. The Mac says whether macOS allows its notifications, with Open Notification Settings…; the switch is the system's.
 9. The pickers (System Default first, the microphone's level meter, the camera's preview, Play Test Sound) are built;
    a call uses the microphone and speakers chosen, the camera with step 12's second half.
+10. The system's menus, for the camera and microphone Settings' preview runs. The preview's camera runs on a format
+   that takes the effects (the menu lists only what the active format supports), and the app is made active first.
+   Not checked: the test VM has no camera.
 
 ## Accounts and sign-in
 

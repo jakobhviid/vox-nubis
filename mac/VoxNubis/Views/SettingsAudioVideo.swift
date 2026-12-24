@@ -1,3 +1,4 @@
+import AppKit
 import AVFoundation
 import SwiftUI
 import VoxCore
@@ -43,7 +44,7 @@ struct AudioVideoSettings: View {
                     Text("macOS is the system's voice processing, whose Mic Mode is chosen in Control Center.")
                 }
                 LabeledContent {
-                    Button(settings.title("mic-mode")) { AVCaptureDevice.showSystemUserInterface(.microphoneModes) }
+                    Button(settings.title("mic-mode")) { SystemCaptureMenus.show(.microphoneModes, camera: nil) }
                 } label: {
                     Text("Standard, Voice Isolation or Wide Spectrum, while the microphone is in use")
                 }
@@ -77,7 +78,7 @@ struct AudioVideoSettings: View {
                 .clipShape(RoundedRectangle(cornerRadius: 8))
                 .frame(maxWidth: .infinity)
                 LabeledContent {
-                    Button(settings.title("video-effects")) { AVCaptureDevice.showSystemUserInterface(.videoEffects) }
+                    Button(settings.title("video-effects")) { SystemCaptureMenus.show(.videoEffects, camera: Devices.camera(named: settings.app.camera)) }
                 } label: {
                     Text("Portrait, Studio Light and Reactions, while the camera is in use")
                 }
@@ -137,5 +138,25 @@ struct AudioVideoSettings: View {
                 cameraAllowed = AVCaptureDevice.authorizationStatus(for: .video)
             }
         }
+    }
+}
+
+/// Video Effects… and Mic Mode…: the system's own menus for the camera and the microphone in use. The app is made the
+/// active one first (the system shows them for the frontmost app using the device), and what the camera's format
+/// takes is logged, so a menu that shows nothing can be told from one that was not asked for.
+enum SystemCaptureMenus {
+    @MainActor static func show(_ menu: AVCaptureDevice.SystemUserInterface, camera: AVCaptureDevice?) {
+        NSApp.activate()
+        if let camera {
+            let format = camera.activeFormat
+            Log.app.info("""
+                settings: Video Effects for \(camera.localizedName, privacy: .public): in use \(camera.isInUseByAnotherApplication ? "elsewhere too" : "here", privacy: .public), \
+                portrait \(format.isPortraitEffectSupported, privacy: .public), studio light \(format.isStudioLightSupported, privacy: .public), \
+                reactions \(format.reactionEffectsSupported, privacy: .public), center stage \(format.isCenterStageSupported, privacy: .public)
+                """)
+        } else {
+            Log.app.info("settings: \(menu == .videoEffects ? "Video Effects with no camera" : "Mic Mode", privacy: .public) asked")
+        }
+        AVCaptureDevice.showSystemUserInterface(menu)
     }
 }

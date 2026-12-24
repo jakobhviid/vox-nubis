@@ -805,7 +805,9 @@ Accounts, Notifications, Audio and Video, Appearance, Privacy.
   as Continuity Camera (`systemPreferredCamera`), are taken, as Apple advises, unless the person chose a device by
   name. Noise Suppression (macOS, RNNoise, WebRTC's, Off; "macOS" is the system's voice processing, whose Mic Mode is
   chosen in Control Center); Video Effects… and Mic Mode…, which open the system's menus for them
-  (`AVCaptureDevice.showSystemUserInterface`); the call's strip (Automatic, Side, Bottom; ROADMAP.md, M4). The meter
+  (`AVCaptureDevice.showSystemUserInterface`, the app made active first, as the system shows them for the frontmost
+  app using the device; the preview's camera runs on a format that takes the effects, as the menu lists only what the
+  active format supports); the call's strip (Automatic, Side, Bottom; ROADMAP.md, M4). The meter
   and preview run only while the tab shows.
 - **Appearance:** **App Icon** and **Menu Bar Icon** (Show in Menu Bar, on by default; Show in Color, the blue cloud
   rather than the menu bar's black or white).

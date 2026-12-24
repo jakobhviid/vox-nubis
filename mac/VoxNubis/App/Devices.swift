@@ -142,6 +142,7 @@ final class CaptureRunner: @unchecked Sendable {
             session.inputs.forEach(session.removeInput)
             if let device, let input = try? AVCaptureDeviceInput(device: device), session.canAddInput(input) {
                 session.addInput(input)
+                CaptureRunner.preferEffects(device, in: session)
             }
             if let output, !session.outputs.contains(output), session.canAddOutput(output) {
                 session.addOutput(output)
@@ -155,6 +156,23 @@ final class CaptureRunner: @unchecked Sendable {
         queue.async { [session] in
             if session.isRunning { session.stopRunning() }
         }
+    }
+
+    /// Whether a camera format takes the system's video effects (Portrait, Studio Light, Reactions, Center Stage).
+    static func takesEffects(_ format: AVCaptureDevice.Format) -> Bool {
+        format.isPortraitEffectSupported || format.isStudioLightSupported || format.reactionEffectsSupported || format.isCenterStageSupported
+    }
+
+    /// The camera on a format that takes the system's video effects, where its preset's format takes none: the
+    /// system's Video Effects lists only what the camera's active format supports, so on such a format it showed
+    /// nothing for the app. The largest such format, at most 1080 lines, as a call sends far less.
+    static func preferEffects(_ device: AVCaptureDevice, in session: AVCaptureSession) {
+        guard !takesEffects(device.activeFormat) else { return }
+        let lines = { (format: AVCaptureDevice.Format) in CMVideoFormatDescriptionGetDimensions(format.formatDescription).height }
+        guard let best = device.formats.filter({ takesEffects($0) && lines($0) <= 1080 }).max(by: { lines($0) < lines($1) }),
+              (try? device.lockForConfiguration()) != nil else { return }
+        device.activeFormat = best
+        device.unlockForConfiguration()
     }
 }
 
