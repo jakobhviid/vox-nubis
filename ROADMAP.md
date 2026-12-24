@@ -235,8 +235,8 @@ before the first stable release.
   preview of a WebM, so videos there are file cards); the picture viewer's pinch and Ctrl+wheel zoom (Ctrl+plus was
   tried), and the viewer, file cards and mention popover at 360 px. Opening a file in its app was seen as far as
   GNOME's Open With chooser (the lab VM has no app for text). The sign-in page's Open Again was not tried (the lab VM
-  has no browser). Seen and not looked into: after the app starts and after it reconnects, a notification for an old
-  message of a conversation with 60 unread (the 49th, then the 48th of 60) appeared once each time. Open from the
+  has no browser). The notification for an old message after the app started and after it reconnected (the 49th,
+  then the 48th of 60) is explained and covered by a test in the second Linux sweep (below). Open from the
   review, as decided or for later: the poll card's 📊, bubble corners in a run, a floating date, a video's length, a
   picture's placeholder, the editing bubble's mark, the reply bar's quote, the read-only bar, Scheduled Messages'
   empty page, the details panel's width and Shared Items' square tiles, the microphone's level meter, the corner
@@ -422,8 +422,7 @@ Built (`feat/linux-followups`; DESIGN.md, "Polls", "Forward Message", "Running i
   and the menu opens that; the bridge's forward calls `send_each`; neither built on the Mac); the launcher's
   count in the Flatpak, on Ubuntu's dock and in Plasma's task manager; a choice refused by the app itself (too many
   options) said once; the same refusal twice in a row; Danish on the VM; light mode.
-- **Seen, not followed up:** while only a breakout room has an unread mention, the sidebar's row of its main
-  conversation shows no count, though the tray and the launcher count it; with the launcher's count at 0, Dash to
+- **Seen, not followed up:** with the launcher's count at 0, Dash to
   Dock shows how many of the app's notifications GNOME keeps (its own rule), so a stale "Vox Nubis is still running"
   notification shows as a count.
 - **Decisions taken in the round, for the maintainer to confirm:** (1) a breakout room counts in its main
@@ -435,6 +434,60 @@ Built (`feat/linux-followups`; DESIGN.md, "Polls", "Forward Message", "Running i
   conversations. Cannot forward to …" (recommended: keep); (6) Forward's button says "Forward to N" for more than
   one, the note is a "Note (Optional)" row under the list, and Enter in the search ticks the first row (recommended:
   keep); (7) `send_each` moved into the core so both apps send alike (recommended: keep).
+
+### The second Linux sweep (GNOME)
+
+Built (`fix/linux-sweep-2`; DESIGN.md, "Breakout rooms"; `docs/palette.md`, "Message mode"):
+- **The old notification at start and after reconnecting** (the Linux UX pass: "Long history", the 49th of 60, then
+  the 48th): reading a conversation dismisses its notifications on the server, as does another device, and the
+  server lists only its newest 25, so the next older one comes up from below the full list. The pass's build alerted
+  it as new; the core's `Inbox` alerts only an id above the newest seen (since the Mac round's notifications
+  commit). A test holds the case (`older_ones_brought_up_from_below_a_full_list_do_not_alert`); the rule is unchanged.
+- **A breakout room's unread messages in its main conversation's row:** the core's `sidebar::row_unread`, with
+  `row_token` shared with `background`, so the row, the top bar icon and the launcher's count agree. Linux's rows,
+  Go To's conversation rows (and what they say) and the bridge's rows (the Mac's) take it.
+- **Go To's Search Messages** switches Go To to message mode in place, with an empty entry. Go To vanished before:
+  with animations on, the closing dialog still counted as showing and the reopen was lost. Every close goes through
+  one `close()` (a closing flag, then `force_close`), and a `show()` asked while it closes opens it once it has
+  closed.
+- **Go To's Add People…** opens the details panel on the Add People page (it stopped at Participants).
+- **Escape closes New Conversation** and the dialogs that hold the people picker: their search field took the key.
+- **`lab/gnome-vm/deploy.sh`** lays `/opt/vox-nubis` out as the tarball does, so the top bar icon's unread, call and
+  ringing drawings are found.
+- **Checked in the GNOME VM** (`ind-vox-gnome-6`, Fedora 44 with the AppIndicator extension added, against
+  `ind-vox-nc-1`; four users made for the round and deleted; Orca 50.3; shots in `Default/shots/linux-sweep-2/`): no
+  old notification at start nor after the network came back, with the server's list full and the open
+  conversation's notification dismissed (only its withdrawal on the bus); a burst of 30 messages with a mention
+  waiting: 25 alerts, one each, nothing withdrawn, and nothing alerted again when the server's list shrank to older
+  ones; a new message after it alerted; a call hung up and started again 1.5 s later while it rang: the first a
+  missed call, the second ringing afresh past the first's 45 seconds; a breakout room's mention as 1 with the
+  mention accent on its main conversation's row, the tray's "New Messages in 7 Conversations" agreeing, gone once
+  the room was opened from the bar and still gone 40 s later, then a plain message there as a grey 1; Orca saying
+  "Breakout test, 09:09: Ben Holm added Cleo Dahl. 1 unread message."; the tray's unread, ringing and in-call
+  drawings; every Go To command chosen from Go To, compared with its menu item or key.
+- **Not checked:** the Mac (the bridge's rows take `row_unread`: build it); Camera Off (the VM has no camera) and
+  Open in Browser (no browser); Danish on the VM.
+- **Seen, not fixed:**
+  - Ctrl+K does nothing in the call window; the Mac opens Go To from every window. The call window's one-key
+    shortcuts take letters typed there.
+  - Escape in the details panel's Add People search does nothing (no way back but the back button).
+  - A burst larger than the server's list (25) between two refreshes alerts the newest 25; the rest never reach the
+    app. A summary ("and 5 more") would need the server's count.
+  - New messages and calls reached the app 10 to 40 s after they were sent in the lab (the first ring after 16 s,
+    a message after the network came back after about 30 s); whether Client Push or the poll brought them was not
+    looked into.
+  - No row is selected in the sidebar while a breakout room is open.
+  - A ring that arrives while one types in Go To takes the Return (its Dismiss has the focus).
+  - After Search Messages is chosen in Go To, Orca 50.3 says "Search messages, Type two letters to search", then
+    "Search messages Go to a conversation, person, command or setting": the main list's placeholder, which it had
+    cached. AT-SPI gives the new one ("Search messages"); setting it by hand as well changed nothing, so it was left
+    out. Ctrl+Shift+K into message mode is said without it.
+- **Decisions taken in the round, for the maintainer to confirm:** (1) a room counts in its main conversation's row
+  only where its unread messages alert, as the top bar icon counts (recommended: keep); (2) Search Messages from Go To
+  starts empty, as the text typed was the command's name (recommended: keep); (3) Add People… from Go To opens the
+  add page, as its name says (recommended: keep); (4) Escape in a dialog's search field closes the dialog at once,
+  text or not (recommended: keep; clearing the text first is the other choice); (5) the deploy script mirrors the
+  tarball, with a link where the program was (recommended: keep).
 
 ### Drag and drop (GNOME)
 
