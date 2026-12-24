@@ -125,6 +125,8 @@ pub struct ConversationView {
     composer: gtk::TextView,
     context_bar: gtk::Box,
     context_label: gtk::Label,
+    /// The context bar's icon: a reply's arrow, or a pencil while editing.
+    context_icon: gtk::Image,
     /// Files and pictures pasted into the composer, waiting for Send or Cancel in the bar above it: their paths, and
     /// whether the app wrote the file (a pasted picture's PNG, deleted when cancelled).
     staged: RefCell<Vec<(std::path::PathBuf, bool)>>,
@@ -299,6 +301,7 @@ impl ConversationView {
             composer: crate::spelling::message_view(6),
             context_bar: gtk::Box::builder().spacing(6).visible(false).margin_start(12).margin_end(12).build(),
             context_label: gtk::Label::builder().xalign(0.0).hexpand(true).ellipsize(gtk::pango::EllipsizeMode::End).build(),
+            context_icon: gtk::Image::from_icon_name("mail-reply-sender-symbolic"),
             staged: RefCell::new(Vec::new()),
             staged_bar: gtk::Box::builder().spacing(10).visible(false).margin_start(12).margin_end(12).margin_top(6).css_classes(["staged-bar"]).build(),
             staged_icon: gtk::Image::builder().pixel_size(32).width_request(48).height_request(48).build(),
@@ -1131,7 +1134,7 @@ impl ConversationView {
                 move |_| this.hold_view(this.rows_on_screen())
             ));
         }
-        self.context_bar.append(&gtk::Image::from_icon_name("mail-reply-sender-symbolic"));
+        self.context_bar.append(&self.context_icon);
         self.context_bar.append(&self.context_label);
         self.context_bar.append(&close_context);
         self.build_staged_bar();
@@ -2479,15 +2482,19 @@ impl ConversationView {
         if was_editing {
             self.composer.buffer().set_text("");
         }
+        self.update_send_button();
     }
 
-    /// The bar above the composer as the reply or the edit has it.
+    /// The bar above the composer as the reply or the edit has it: a reply's arrow, or a pencil while editing.
     fn show_context(&self) {
         let bar = self.state.borrow().composer.bar();
         self.context_bar.set_visible(bar.is_some());
         if let Some(bar) = bar {
             self.context_label.set_label(&bar);
         }
+        let editing = self.state.borrow().composer.editing.is_some();
+        self.context_icon.set_icon_name(Some(if editing { "document-edit-symbolic" } else { "mail-reply-sender-symbolic" }));
+        self.update_send_button();
     }
 
     fn last_own_message(&self) -> Option<Message> {
@@ -2784,6 +2791,15 @@ impl ConversationView {
         if let Some(schedule) = self.schedule_action.get() {
             schedule.set_enabled(has_text);
         }
+        // A check mark while editing, as the edit replaces the message rather than sending a new one.
+        let editing = self.state.try_borrow().map(|state| state.composer.editing.is_some()).unwrap_or(false);
+        // Translators: the send button's tooltip while editing a message: it saves the edit.
+        let (icon, name) = if editing { ("object-select-symbolic", tr("Save Edit")) } else { ("vox-send-symbolic", tr("Send")) };
+        if self.send_button.icon_name().as_deref() != Some(icon) {
+            self.send_button.set_icon_name(icon);
+            self.send_button.set_tooltip_text(Some(name));
+            self.send_button.update_property(&[gtk::accessible::Property::Label(name)]);
+        }
     }
 
     /// Text put into the composer at its cursor, with a space before it when it would run on from a word.
@@ -2856,7 +2872,12 @@ impl ConversationView {
                 }
                 for suggestion in suggestions {
                     let row_box = gtk::Box::builder().spacing(8).margin_top(4).margin_bottom(4).build();
-                    row_box.append(&adw::Avatar::new(24, Some(&suggestion.label), true));
+                    let avatar = adw::Avatar::new(24, Some(&suggestion.label), true);
+                    // A person's own picture, as the timeline shows them; initials for groups, guests and everyone.
+                    if suggestion.source == "users" {
+                        crate::message::load_user_avatar(&this, &vox_core::talk_api::chat::ActorType::Users, &suggestion.id, &avatar);
+                    }
+                    row_box.append(&avatar);
                     row_box.append(&gtk::Label::new(Some(&suggestion.label)));
                     if let Some(details) = &suggestion.details {
                         row_box.append(&gtk::Label::builder().label(details).css_classes(["dim-label"]).build());
@@ -2865,9 +2886,25 @@ impl ConversationView {
                     row.set_widget_name(&suggestion.mention_text());
                     this.mention_list.append(&row);
                 }
+                // The first is chosen, so it shows what Enter or Tab takes.
+                if let Some(first) = this.mention_list.row_at_index(0) {
+                    this.mention_list.select_row(Some(&first));
+                }
+                this.point_mentions_at_caret();
                 this.mentions.popup();
             }
         ));
+    }
+
+    /// Points the mention suggestions at the composer's caret, where the name is being typed, rather than at the
+    /// composer's middle.
+    fn point_mentions_at_caret(&self) {
+        let Some(parent) = self.mentions.parent() else { return };
+        let buffer = self.composer.buffer();
+        let caret = self.composer.iter_location(&buffer.iter_at_mark(&buffer.get_insert()));
+        let (x, y) = self.composer.buffer_to_window_coords(gtk::TextWindowType::Widget, caret.x(), caret.y());
+        let Some(point) = self.composer.compute_point(&parent, &gtk::graphene::Point::new(x as f32, y as f32)) else { return };
+        self.mentions.set_pointing_to(Some(&gdk::Rectangle::new(point.x() as i32, point.y() as i32, 1, caret.height().max(1))));
     }
 
     fn insert_mention(self: &Rc<Self>, text: &str) {

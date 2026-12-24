@@ -14,7 +14,7 @@ use std::collections::HashMap;
 use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::{Arc, Mutex};
 use vox_core::background::{self, Badge};
-use vox_core::i18n::{fill, to_translate, tr};
+use vox_core::i18n::{fill, tr};
 
 use tokio::sync::mpsc::UnboundedSender;
 use zbus::object_server::SignalEmitter;
@@ -33,10 +33,10 @@ type Layout = (i32, Properties, Vec<OwnedValue>);
 type Pixmaps = Vec<(i32, i32, Vec<u8>)>;
 
 /// The account's statuses, as the account menu at the sidebar's foot has them: the key the window's `status` action
-/// takes, and the label.
-// Translators: the statuses one may set, in the account menu and the top bar icon's menu. Invisible: others see one
-// as offline.
-pub const STATUSES: [(&str, &str); 5] = [("online", to_translate("Online")), ("away", to_translate("Away")), ("busy", to_translate("Busy")), ("dnd", to_translate("Do Not Disturb")), ("invisible", to_translate("Invisible"))];
+/// takes, and the label (`vox_core::statuses::SETTABLE`).
+fn statuses() -> impl Iterator<Item = (&'static str, &'static str)> {
+    vox_core::statuses::SETTABLE.iter().map(|(_, key, label)| (*key, *label))
+}
 
 /// A call ringing here: its conversation and what the menu says of it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -54,7 +54,7 @@ pub struct Ringing {
 pub struct View {
     /// Who is signed in; none while signed out, and the menu then has no statuses.
     pub signed_in: Option<String>,
-    /// The account's status, a key of `STATUSES`.
+    /// The account's status, a key of `vox_core::statuses::SETTABLE`; empty while it is not known (no item marked).
     pub status: String,
     /// How many conversations have unread messages that alert, a breakout room's in its main conversation
     /// (`vox_core::background::Background::unread_conversations`).
@@ -75,7 +75,7 @@ pub struct View {
 
 impl Default for View {
     fn default() -> Self {
-        Self { signed_in: None, status: "online".into(), unread_conversations: 0, first_unread: None, ringing: None, call: None, colour: false, shown: true, icon_folder: String::new() }
+        Self { signed_in: None, status: String::new(), unread_conversations: 0, first_unread: None, ringing: None, call: None, colour: false, shown: true, icon_folder: String::new() }
     }
 }
 
@@ -87,7 +87,7 @@ pub enum Command {
     /// Show the main window with a conversation open: the newest with unread messages that alert.
     OpenConversation(String),
     Preferences,
-    /// Set the account's status, a key of `STATUSES`.
+    /// Set the account's status, a key of `vox_core::statuses::SETTABLE`.
     Status(String),
     /// Join the ringing call in a conversation, without showing the main window.
     Answer(String),
@@ -184,7 +184,7 @@ impl View {
         }
         if self.signed_in.is_some() {
             lines.push(Line::Separator);
-            for (key, label) in STATUSES {
+            for (key, label) in statuses() {
                 lines.push(Line::Radio(tr(label).into(), Command::Status(key.into()), self.status == key));
             }
         }
@@ -213,7 +213,7 @@ fn item_id(line: &Line, index: usize) -> i32 {
             Command::ShowCall => 7,
             Command::LeaveCall => 8,
             Command::OpenConversation(_) => 9,
-            Command::Status(key) => 50 + STATUSES.iter().position(|(known, _)| known == key).unwrap_or(0) as i32,
+            Command::Status(key) => 50 + statuses().position(|(known, _)| known == key).unwrap_or(0) as i32,
         },
     }
 }
@@ -551,11 +551,17 @@ mod tests {
     use super::*;
 
     fn view() -> View {
-        View { signed_in: Some("Alice".into()), ..View::default() }
+        View { signed_in: Some("Alice".into()), status: "online".into(), ..View::default() }
     }
 
     fn ringing() -> Ringing {
         Ringing { token: "abc".into(), title: "Bob is calling".into(), answer: "Answer".into(), decline: "Decline".into() }
+    }
+
+    #[test]
+    fn no_status_is_marked_while_it_is_not_known() {
+        let lines = View { signed_in: Some("Alice".into()), ..View::default() }.lines();
+        assert!(!lines.iter().any(|line| matches!(line, Line::Radio(_, _, true))), "nothing claimed before the server says");
     }
 
     #[test]

@@ -372,25 +372,33 @@ pub fn button_row(row: adw::ButtonRow, style: &str) -> adw::ButtonRow {
 /// An avatar with a status dot at its lower end, as GNOME's chat apps show who is reachable; the dot follows
 /// [`show_status`].
 pub fn avatar_with_status(avatar: &adw::Avatar) -> (gtk::Overlay, gtk::Box) {
-    let dot = gtk::Box::builder().halign(gtk::Align::End).valign(gtk::Align::End).css_classes(["status-dot"]).visible(false).can_target(false).build();
+    let dot = status_dot();
     let overlay = gtk::Overlay::builder().child(avatar).valign(gtk::Align::Center).build();
     overlay.add_overlay(&dot);
     (overlay, dot)
 }
 
-/// Colours a status dot for a status (online, away, busy, do not disturb, each a style class of `style.css`), or
-/// hides it for offline and none.
+/// A status dot, hidden until [`show_dot`] colours it: put over an avatar's lower end.
+pub fn status_dot() -> gtk::Box {
+    gtk::Box::builder().halign(gtk::Align::End).valign(gtk::Align::End).css_classes(["status-dot"]).visible(false).can_target(false).build()
+}
+
+/// Colours someone else's status dot for their status, Talk's word for it (`vox_core::statuses::dot`), or hides it
+/// for offline, invisible and none.
 pub fn show_status(dot: &gtk::Box, status: Option<&str>) {
+    show_dot(dot, vox_core::statuses::dot(status));
+}
+
+/// Colours a status dot by the core's colour role (a style class of `style.css`), or hides it.
+pub fn show_dot(dot: &gtk::Box, colour: Option<vox_core::statuses::Colour>) {
     use gtk::prelude::*;
-    const SHOWN: [&str; 4] = ["online", "away", "busy", "dnd"];
-    for known in SHOWN {
-        dot.remove_css_class(known);
+    for known in vox_core::statuses::Colour::ALL {
+        dot.remove_css_class(known.key());
     }
-    let status = status.filter(|status| SHOWN.contains(status));
-    if let Some(status) = status {
-        dot.add_css_class(status);
+    if let Some(colour) = colour {
+        dot.add_css_class(colour.key());
     }
-    dot.set_visible(status.is_some());
+    dot.set_visible(colour.is_some());
 }
 
 /// Whether desktop notifications go through GLib's freedesktop.org backend (`org.freedesktop.Notifications`), as GLib

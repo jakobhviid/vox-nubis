@@ -1,7 +1,12 @@
 /* Vox Nubis's few styles of its own; everything else is libadwaita's. */
 
+/* Unread messages: a soft tint of the accent colour with darker (in the dark style lighter) accent text, which reads
+   at WCAG AA on the sidebar for every accent; a mention fills it with the accent; a conversation whose notifications
+   are off, and the archive's count of every unread conversation, stay grey. The window carries `dark` in the dark
+   style (`window.rs`). */
 .unread-badge {
-  background-color: alpha(currentColor, 0.15);
+  background-color: color-mix(in srgb, var(--accent-bg-color) 16%, transparent);
+  color: oklab(from var(--accent-bg-color) min(l, 0.45) a b);
   border-radius: 999px;
   padding: 0 7px;
   min-width: 10px;
@@ -9,7 +14,19 @@
   font-weight: bold;
 }
 
-.unread-badge.mentioned {
+.dark .unread-badge {
+  background-color: color-mix(in srgb, var(--accent-bg-color) 24%, transparent);
+  color: oklab(from var(--accent-bg-color) max(l, 0.85) a b);
+}
+
+.unread-badge.quiet,
+.dark .unread-badge.quiet {
+  background-color: alpha(currentColor, 0.15);
+  color: inherit;
+}
+
+.unread-badge.mentioned,
+.dark .unread-badge.mentioned {
   background-color: var(--accent-bg-color);
   color: var(--accent-fg-color);
 }
@@ -57,6 +74,17 @@
   background: none;
   border-radius: 0;
   padding: 0 2px;
+}
+
+/* A deleted message: a quiet italic line and its time, with no bubble behind them. */
+.bubble.deleted {
+  background: none;
+  padding-left: 2px;
+  padding-right: 2px;
+}
+
+.deleted-text {
+  font-style: italic;
 }
 
 .emoji-large {
@@ -158,6 +186,12 @@ listview > row:focus-within .message-actions,
   border-radius: 12px;
   background-color: alpha(currentColor, 0.08);
   padding: 8px;
+}
+
+/* A file in a bubble: in the bubble's own colour, not a grey panel on a grey bubble. */
+.bubble .file-attachment {
+  background: none;
+  padding: 2px 0;
 }
 
 /* A voice message: Play, its progress and its length, on the file card's panel. */
@@ -349,7 +383,8 @@ button.call-hang-up:active {
   background-image: image(rgb(0 0 6 / 20%));
 }
 
-/* A one-to-one's status on its avatar, in the status colours the account's own status uses. */
+/* A status on an avatar (a one-to-one's, a participant's, one's own at the sidebar's foot), by the core's colour
+   roles (`vox_core::statuses::Colour`): busy orange, do not disturb red. */
 .status-dot {
   min-width: 10px;
   min-height: 10px;
@@ -371,6 +406,11 @@ button.call-hang-up:active {
 
 .status-dot.dnd {
   background-color: #e01b24;
+}
+
+/* One's own invisible status, which only one sees. */
+.status-dot.invisible {
+  background-color: #9a9996;
 }
 
 /* A call on in the open conversation that this client is not in: a slim bar under the header, as the pinned

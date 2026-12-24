@@ -87,6 +87,8 @@ pub struct Window {
     archived_row: FooterRow,
     content: adw::NavigationPage,
     account_avatar: adw::Avatar,
+    /// One's status as a dot on the avatar's lower end (`vox_core::statuses::Own::dot`).
+    account_dot: gtk::Box,
     /// The account at the sidebar's foot: its name, and its status with the status message.
     account_name: gtk::Label,
     account_status: gtk::Label,
@@ -142,8 +144,9 @@ impl Window {
             list_box,
             content,
             account_avatar: adw::Avatar::new(32, None, true),
+            account_dot: util::status_dot(),
             account_name: gtk::Label::builder().xalign(0.0).ellipsize(gtk::pango::EllipsizeMode::End).build(),
-            account_status: gtk::Label::builder().xalign(0.0).ellipsize(gtk::pango::EllipsizeMode::End).use_markup(true).css_classes(["caption", "dim-label"]).build(),
+            account_status: gtk::Label::builder().label(vox_core::statuses::Own::Connecting.line()).xalign(0.0).ellipsize(gtk::pango::EllipsizeMode::End).css_classes(["caption", "dim-label"]).build(),
             account_card_name: gtk::Label::builder().xalign(0.0).css_classes(["heading"]).build(),
             toasts,
             palette: crate::palette::Palette::new(store.palette_path()),
@@ -191,11 +194,22 @@ impl Window {
                 this.clock_format_changed();
             }
         });
+        // The window's `dark` class, for the colours CSS takes from the style (the unread badges' text, `style.css`),
+        // as the timeline has it.
+        let follow_style = |window: &adw::ApplicationWindow| {
+            if adw::StyleManager::default().is_dark() {
+                window.add_css_class("dark");
+            } else {
+                window.remove_css_class("dark");
+            }
+        };
+        follow_style(&this.window);
         // Pictures are fetched for the style (Talk draws generated avatars light or dark): again when it changes.
         adw::StyleManager::default().connect_dark_notify(glib::clone!(
             #[weak]
             this,
             move |_| {
+                follow_style(&this.window);
                 this.state.borrow_mut().avatars.clear();
                 this.render_list();
                 if let Some(session) = this.session() {
@@ -534,7 +548,8 @@ impl Window {
             }
         ));
         app.add_action(&preferences_row);
-        let status = gio::SimpleAction::new_stateful("status", Some(glib::VariantTy::STRING), &"online".to_variant());
+        // No item marked until the server tells the status (`vox_core::statuses::Own::key`).
+        let status = gio::SimpleAction::new_stateful("status", Some(glib::VariantTy::STRING), &"".to_variant());
         status.connect_activate(glib::clone!(
             #[weak(rename_to = this)]
             self,
@@ -543,15 +558,11 @@ impl Window {
                 if this.session().is_none() {
                     return;
                 }
+                let status = vox_core::statuses::parse(&value);
+                if vox_core::statuses::key(status).is_none() {
+                    return;
+                }
                 action.set_state(&value.to_variant());
-                use vox_core::talk_api::user_status::StatusType;
-                let status = match value.as_str() {
-                    "away" => StatusType::Away,
-                    "busy" => StatusType::Busy,
-                    "dnd" => StatusType::Dnd,
-                    "invisible" => StatusType::Invisible,
-                    _ => StatusType::Online,
-                };
                 // The foot, the menu and the top bar icon show the server's status once it answers (put back where
                 // it refused).
                 let driver = this.driver.clone();
@@ -1271,14 +1282,7 @@ impl Window {
             .driver
             .calls(|controls| controls.current().filter(|(_, _, phase)| phase.is_active()).map(|(token, _, _)| token.to_string()))
             .and_then(|token| list.get(&token).map(|conversation| conversation.display_name.clone()));
-        use vox_core::talk_api::user_status::StatusType;
-        let status = match self.driver.own_status() {
-            Some(StatusType::Away) => "away",
-            Some(StatusType::Busy) => "busy",
-            Some(StatusType::Dnd) => "dnd",
-            Some(StatusType::Invisible) | Some(StatusType::Offline) => "invisible",
-            _ => "online",
-        };
+        let status = self.driver.own_status().and_then(vox_core::statuses::key).unwrap_or_default();
         let background = vox_core::background::background(&list, ringing.is_some(), call.is_some());
         vox_linux::tray::View {
             signed_in: self.session().map(|session| session.account.display_name),
@@ -1375,8 +1379,8 @@ impl Window {
         who.append_item(&card);
         menu.append_section(None, &who);
         let status = gio::Menu::new();
-        for (label, value) in [(tr("Online"), "online"), (tr("Away"), "away"), (tr("Busy"), "busy"), (tr("Do Not Disturb"), "dnd"), (tr("Invisible"), "invisible")] {
-            status.append(Some(label), Some(&format!("app.status::{value}")));
+        for (_, value, label) in vox_core::statuses::SETTABLE {
+            status.append(Some(tr(label)), Some(&format!("app.status::{value}")));
         }
         // Translators: the account menu at the foot of the conversation list.
         status.append(Some(tr("Set Status Message…")), Some("app.status-message"));
@@ -1397,7 +1401,10 @@ impl Window {
         labels.append(&self.account_name);
         labels.append(&self.account_status);
         let content = gtk::Box::builder().spacing(8).build();
-        content.append(&self.account_avatar);
+        // One's status as a dot on the picture, as the rows show others'; its words beneath the name.
+        let avatar = gtk::Overlay::builder().child(&self.account_avatar).valign(gtk::Align::Center).build();
+        avatar.add_overlay(&self.account_dot);
+        content.append(&avatar);
         content.append(&labels);
         content.append(&gtk::Image::builder().icon_name("pan-up-symbolic").css_classes(["dim-label"]).valign(gtk::Align::Center).build());
         let button = gtk::MenuButton::builder().child(&content).menu_model(&menu).direction(gtk::ArrowType::Up).hexpand(true).css_classes(["vox-account"]).tooltip_text(tr("Account")).build();
@@ -1411,21 +1418,11 @@ impl Window {
         foot.upcast()
     }
 
-    /// Shows the account's status at the sidebar's foot: a dot in the status's colour, its name, and its message.
-    fn show_own_status(&self, status: Option<vox_core::talk_api::user_status::StatusType>, message: Option<&str>) {
-        use vox_core::talk_api::user_status::StatusType;
-        let (colour, name) = match status {
-            Some(StatusType::Away) => ("#e5a50a", tr("Away")),
-            Some(StatusType::Busy) => ("#e66100", tr("Busy")),
-            Some(StatusType::Dnd) => ("#e01b24", tr("Do Not Disturb")),
-            Some(StatusType::Invisible) | Some(StatusType::Offline) => ("#9a9996", tr("Invisible")),
-            _ => ("#2ec27e", tr("Online")),
-        };
-        let mut text = format!("<span foreground=\"{colour}\">●</span> {name}");
-        if let Some(message) = message.map(str::trim).filter(|message| !message.is_empty()) {
-            text.push_str(&format!(" · {}", glib::markup_escape_text(message)));
-        }
-        self.account_status.set_markup(&text);
+    /// Shows the account's status at the sidebar's foot: a dot on the picture in the status's colour, and beneath the
+    /// name its words and message, or that it is not known yet (`vox_core::statuses::Own`).
+    fn show_own_status(&self, own: &vox_core::statuses::Own) {
+        self.account_status.set_label(&own.line());
+        util::show_dot(&self.account_dot, own.dot());
     }
 
     /// Starts at login, or no longer (`vox_linux::autostart`): the entry outside a sandbox, the Background portal in
@@ -1854,7 +1851,10 @@ impl Window {
         self.account_avatar.set_text(Some(&session.account.display_name));
         self.account_name.set_label(&session.account.display_name);
         self.account_card_name.set_label(&session.account.display_name);
-        self.show_own_status(None, None);
+        // Connected: the status is told once the server answers, never assumed before.
+        if self.driver.own_status().is_none() {
+            self.show_own_status(&vox_core::statuses::Own::NotKnown);
+        }
         self.load_account_avatar(&session);
         self.stack.set_visible_child_name("main");
     }
@@ -1948,17 +1948,10 @@ impl Window {
 
     /// The account's status as the server has it now: the foot, the status menu and the top bar icon.
     fn own_status_changed(&self, status: Option<vox_core::talk_api::user_status::StatusType>, message: Option<&str>) {
-        use vox_core::talk_api::user_status::StatusType;
-        self.show_own_status(status, message);
-        let key = match status {
-            Some(StatusType::Away) => "away",
-            Some(StatusType::Dnd) => "dnd",
-            Some(StatusType::Invisible) => "invisible",
-            Some(StatusType::Busy) => "busy",
-            _ => "online",
-        };
+        let own = vox_core::statuses::Own::new(true, status, message);
+        self.show_own_status(&own);
         if let Some(action) = self.window.application().and_then(|app| app.lookup_action("status")) {
-            action.change_state(&key.to_variant());
+            action.change_state(&own.key().unwrap_or_default().to_variant());
         }
         self.update_tray();
     }
@@ -2115,10 +2108,14 @@ impl Window {
         if archived_count > 0 && !show_archived {
             self.archived_row.badge.set_visible(archived_badge > 0);
             self.archived_row.badge.set_label(&archived_badge.to_string());
+            // In the accent only for what needs the person; a count of every unread one stays grey, so the archive
+            // stays calm.
             if archived_attention > 0 {
                 self.archived_row.badge.add_css_class("mentioned");
+                self.archived_row.badge.remove_css_class("quiet");
             } else {
                 self.archived_row.badge.remove_css_class("mentioned");
+                self.archived_row.badge.add_css_class("quiet");
             }
             let label = match archived_badge {
                 // Translators: what a screen reader says for the Archived row with its badge: how many archived
@@ -2631,21 +2628,43 @@ impl Window {
         let entry = adw::EntryRow::builder().title(tr("Server address")).build();
         let list = gtk::ListBox::builder().css_classes(["boxed-list"]).selection_mode(gtk::SelectionMode::None).build();
         list.append(&entry);
-        let button = gtk::Button::builder().label(tr("Sign In")).css_classes(["suggested-action", "pill"]).halign(gtk::Align::Center).build();
-        let waiting = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(12).visible(false).build();
+        // Why the last attempt did not start, under the field it is about, until the address changes (GNOME's
+        // entries with an error).
+        let problem = gtk::Label::builder().wrap(true).xalign(0.0).css_classes(["caption", "error"]).margin_start(12).margin_end(12).visible(false).build();
+        entry.upcast_ref::<gtk::Widget>().update_relation(&[gtk::accessible::Relation::DescribedBy(&[problem.upcast_ref()])]);
+        // Insensitive until there is an address to sign in to.
+        let button = gtk::Button::builder().label(tr("Sign In")).css_classes(["suggested-action", "pill"]).halign(gtk::Align::Center).valign(gtk::Align::Start).sensitive(false).build();
+        let waiting = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(12).valign(gtk::Align::Start).build();
         waiting.append(&adw::Spinner::builder().height_request(32).build());
-        waiting.append(&gtk::Label::new(Some(tr("Finish signing in in your browser."))));
-        let cancel = gtk::Button::builder().label(tr("Cancel")).halign(gtk::Align::Center).css_classes(["pill"]).build();
-        waiting.append(&cancel);
+        waiting.append(&gtk::Label::builder().label(tr("Finish signing in in your browser.")).wrap(true).justify(gtk::Justification::Center).build());
+        // Translators: under the spinner while signing in: what to do when no browser showed the sign-in page.
+        waiting.append(&gtk::Label::builder().label(tr("If no browser opened, open the page again or copy its link into one.")).wrap(true).justify(gtk::Justification::Center).css_classes(["dim-label", "caption"]).build());
+        // Translators: buttons under the spinner while signing in in the browser.
+        let open_again = gtk::Button::builder().label(tr("Open Again")).css_classes(["pill"]).build();
+        let copy_link = gtk::Button::builder().label(tr("Copy Link")).css_classes(["pill"]).build();
+        let cancel = gtk::Button::builder().label(tr("Cancel")).css_classes(["pill"]).build();
+        let actions = gtk::Box::builder().spacing(12).halign(gtk::Align::Center).build();
+        actions.append(&cancel);
+        actions.append(&open_again);
+        actions.append(&copy_link);
+        waiting.append(&actions);
+        // Sign In and the waiting block take turns in one place of one height, so the page does not jump as
+        // waiting starts.
+        let turns = gtk::Stack::builder().transition_type(gtk::StackTransitionType::Crossfade).vhomogeneous(true).hhomogeneous(false).build();
+        turns.add_named(&button, Some("button"));
+        turns.add_named(&waiting, Some("waiting"));
         let column = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(18).build();
-        column.append(&list);
-        column.append(&button);
-        column.append(&waiting);
+        let field = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(6).build();
+        field.append(&list);
+        field.append(&problem);
+        column.append(&field);
+        column.append(&turns);
         let clamp = adw::Clamp::builder().maximum_size(420).child(&column).build();
-        let notice = gtk::Label::builder().label(product::NOTICE).wrap(true).justify(gtk::Justification::Center).css_classes(["dim-label", "caption"]).margin_top(24).build();
+        let notice = gtk::Label::builder().label(product::NOTICE).wrap(true).justify(gtk::Justification::Center).css_classes(["dim-label", "caption"]).build();
+        let notice_clamp = adw::Clamp::builder().maximum_size(560).margin_top(24).child(&notice).build();
         let outer = gtk::Box::new(gtk::Orientation::Vertical, 0);
         outer.append(&clamp);
-        outer.append(&notice);
+        outer.append(&notice_clamp);
         let page = adw::StatusPage::builder()
             // Translators: the sign-in page's heading. {app} is Vox Nubis.
             .title(fill(tr("Welcome to {app}"), &[("app", &product::NAME)]))
@@ -2657,6 +2676,34 @@ impl Window {
         let attempt = Rc::new(std::cell::Cell::new(0u64));
         // Certificates the person trusted while signing in; the account keeps them.
         let trusted = Rc::new(RefCell::new(Vec::<vox_core::talk_api::TrustedCertificate>::new()));
+        // The page the browser was sent to, for Open Again and Copy Link.
+        let login_url = Rc::new(RefCell::new(String::new()));
+        let show_problem = glib::clone!(
+            #[weak]
+            entry,
+            #[weak]
+            problem,
+            move |text: Option<&str>| {
+                problem.set_label(text.unwrap_or_default());
+                problem.set_visible(text.is_some());
+                if text.is_some() {
+                    entry.add_css_class("error");
+                } else {
+                    entry.remove_css_class("error");
+                }
+            }
+        );
+        let show_problem = Rc::new(show_problem);
+        entry.connect_changed(glib::clone!(
+            #[weak]
+            button,
+            #[strong]
+            show_problem,
+            move |entry| {
+                button.set_sensitive(!entry.text().trim().is_empty());
+                show_problem(None);
+            }
+        ));
         let start = glib::clone!(
             #[weak(rename_to = this)]
             self,
@@ -2665,48 +2712,60 @@ impl Window {
             #[weak]
             button,
             #[weak]
-            waiting,
+            turns,
             #[strong]
             attempt,
             #[strong]
             trusted,
+            #[strong]
+            login_url,
+            #[strong]
+            show_problem,
             move || {
                 let server = entry.text().to_string();
                 if server.trim().is_empty() {
                     return;
                 }
                 button.set_sensitive(false);
+                show_problem(None);
                 attempt.set(attempt.get() + 1);
                 let mine = attempt.get();
                 let certificates = trusted.borrow().clone();
+                let typed_scheme = server.contains("://");
                 tasks::run(async move { account::begin_sign_in(&server, &user_agent(), &certificates).await }, glib::clone!(
                     #[weak]
                     this,
                     #[weak]
                     button,
                     #[weak]
-                    waiting,
+                    turns,
                     #[strong]
                     attempt,
                     #[strong]
                     trusted,
+                    #[strong]
+                    login_url,
+                    #[strong]
+                    show_problem,
                     move |result| match result {
                         Ok(pending) => {
+                            *login_url.borrow_mut() = pending.login_url().to_string();
                             util::open_uri(pending.login_url());
-                            waiting.set_visible(true);
+                            turns.set_visible_child_name("waiting");
                             tasks::run(async move { pending.wait(Duration::from_secs(2), Duration::from_secs(20 * 60)).await.map_err(|error| error.words()) }, glib::clone!(
                                 #[weak]
                                 this,
                                 #[weak]
                                 button,
                                 #[weak]
-                                waiting,
+                                turns,
                                 move |result| {
-                                    waiting.set_visible(false);
-                                    button.set_sensitive(true);
-                                    if attempt.get() == mine {
-                                        this.signed_in(result);
+                                    if attempt.get() != mine {
+                                        return;
                                     }
+                                    turns.set_visible_child_name("button");
+                                    button.set_sensitive(true);
+                                    this.signed_in(result);
                                 }
                             ));
                         }
@@ -2722,7 +2781,16 @@ impl Window {
                                         button.emit_clicked();
                                     }, |_| {});
                                 }
-                                None => this.toast(&error.words()),
+                                None => {
+                                    let mut words = error.words();
+                                    if !typed_scheme {
+                                        // Translators: a second line under the sign-in page's field when an address
+                                        // typed without http:// or https:// could not be signed in to. {app} is Vox Nubis.
+                                        let hint = fill(tr("{app} tried https://. For a server without a certificate, type http:// before the address."), &[("app", &product::NAME)]);
+                                        words = format!("{words}\n{hint}");
+                                    }
+                                    show_problem(Some(&words));
+                                }
                             }
                         }
                     }
@@ -2736,14 +2804,27 @@ impl Window {
             move |_| start()
         ));
         entry.connect_entry_activated(move |_| start());
+        open_again.connect_clicked(glib::clone!(
+            #[strong]
+            login_url,
+            move |_| util::open_uri(&login_url.borrow())
+        ));
+        copy_link.connect_clicked(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |button| {
+                button.clipboard().set_text(&login_url.borrow());
+                this.toast(tr("Link copied"));
+            }
+        ));
         cancel.connect_clicked(glib::clone!(
             #[weak]
-            waiting,
+            turns,
             #[weak]
             button,
             move |_| {
                 attempt.set(attempt.get() + 1);
-                waiting.set_visible(false);
+                turns.set_visible_child_name("button");
                 button.set_sensitive(true);
             }
         ));
@@ -3167,6 +3248,12 @@ impl ConversationRow {
             self.badge.add_css_class("mentioned");
         } else {
             self.badge.remove_css_class("mentioned");
+        }
+        // Grey where the person turned the conversation's notifications off, as muted chats are in other messengers.
+        if face.notifications_off && !face.accent {
+            self.badge.add_css_class("quiet");
+        } else {
+            self.badge.remove_css_class("quiet");
         }
         let unread = vox_core::conversations::unread_words(face.unread, face.mentioned);
         self.badge.update_property(&[gtk::accessible::Property::Label(&unread)]);

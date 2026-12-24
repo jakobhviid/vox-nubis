@@ -971,6 +971,11 @@ impl Ui {
             let mut rows: Vec<Row> = hits.iter().map(|hit| Row::Hit { why: sources::why_line(hit), hit: hit.clone() }).collect();
             *self.results.borrow_mut() = Results::new(hits, self.generation.get());
             if !query.is_empty() && !query.commands_only {
+                // A quiet line over "Search messages for" where nothing matches the name, so the list does not
+                // look as if the search had not run; people found on the server later take its place.
+                if rows.is_empty() {
+                    rows.push(Row::Note(no_match().to_string()));
+                }
                 rows.push(Row::SearchMessages(text.trim().to_string()));
             }
             rows
@@ -1032,6 +1037,7 @@ impl Ui {
                 let count = added.len();
                 this.tell_apart(&added);
                 this.insert_before_tail(added.into_iter().map(|hit| Row::Hit { why: None, hit }).collect());
+                this.remove_note(no_match());
                 // Translators: what a screen reader hears when people found on the server are added to Go To's list.
                 let said = fill(tr_n("{count} more result", "{count} more results", count as u64), &[("count", &count)]);
                 this.entry.announce(&said, gtk::AccessibleAnnouncementPriority::Low);
@@ -1337,6 +1343,16 @@ impl Ui {
         }
     }
 
+    /// Takes a note out of the list (`no_match` once people are found), keeping the selected row selected.
+    fn remove_note(&self, text: &str) {
+        let selected = self.selection.selected();
+        let Some(position) = (0..self.model.n_items()).find(|position| matches!(self.row(*position), Some(Row::Note(note)) if note == text)) else { return };
+        self.model.remove(position);
+        if selected != gtk::INVALID_LIST_POSITION && selected > position {
+            self.selection.set_selected(selected - 1);
+        }
+    }
+
     fn remove_searching(&self) {
         let selected = self.selection.selected();
         let Some(position) = (0..self.model.n_items()).find(|position| matches!(self.row(*position), Some(Row::Searching))) else { return };
@@ -1411,6 +1427,12 @@ impl Ui {
                                     parts.badge.add_css_class("mentioned");
                                 } else {
                                     parts.badge.remove_css_class("mentioned");
+                                }
+                                // Grey for a conversation whose notifications are off, as the list has it.
+                                if vox_core::conversations::notifications_off(conversation) && !conversation.unread_mention {
+                                    parts.badge.add_css_class("quiet");
+                                } else {
+                                    parts.badge.remove_css_class("quiet");
                                 }
                             }
                             parts.archived.set_visible(conversation.is_archived);
@@ -1690,6 +1712,12 @@ fn initial_order(opened: &Opened) -> Vec<Candidate> {
 fn searching() -> String {
     // Translators: a row at the end of Go To's list while the server is asked for people.
     tr("Searching the server…").to_string()
+}
+
+/// Go To's quiet line where no conversation, person, command or setting matches what is typed.
+fn no_match() -> &'static str {
+    // Translators: Go To's list, over "Search messages for", when nothing matches what is typed.
+    tr("No Conversations Found")
 }
 
 fn search_messages_title(term: &str) -> String {

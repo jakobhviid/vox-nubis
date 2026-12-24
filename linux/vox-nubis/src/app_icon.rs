@@ -66,9 +66,17 @@ pub fn name() -> &'static str {
 
 /// Show the icon on `page`, and keep it turned with the style and the choice.
 pub fn show_in(page: &adw::StatusPage) {
-    page.set_icon_name(Some(name()));
+    page.set_icon_name(Some(shown_or_symbolic(name())));
     let page = page.downgrade();
-    follow(move |name| page.upgrade().inspect(|page| page.set_icon_name(Some(name))).is_some());
+    follow(move |name| page.upgrade().inspect(|page| page.set_icon_name(Some(shown_or_symbolic(name)))).is_some());
+}
+
+/// The icon by its name where the icon theme has it, else the app's symbolic cloud, which the program carries
+/// (`vox_linux::app_icon::EMBEDDED_ICONS`): a program run without its install's icons shows the cloud on the
+/// sign-in page, not a missing image.
+fn shown_or_symbolic(name: &'static str) -> &'static str {
+    let found = gtk::gdk::Display::default().is_some_and(|display| gtk::IconTheme::for_display(&display).has_icon(name));
+    if found { name } else { "dev.hviid.VoxNubis-symbolic" }
 }
 
 /// Show the icon in `about`, and keep it turned with the style and the choice while it is open.

@@ -1495,8 +1495,14 @@ impl Details {
             move |_| {
                 // A picture opens in the viewer, among the others shown; a video in the player, as in the timeline.
                 let (set, start) = shared_items::pictures(&items, index, crate::heif::shows_as_picture);
+                // Who sent each and when, in the set's order (the pictures `shared_items::pictures` takes).
+                let captions = items
+                    .iter()
+                    .filter(|item| matches!(&item.content, Content::File(file) if file.is_image() && crate::heif::shows_as_picture(file)))
+                    .map(|item| Some(crate::viewer::Caption { author: item.author.clone(), timestamp: item.timestamp }))
+                    .collect();
                 match (start, this.view.upgrade()) {
-                    (Some(start), Some(view)) => crate::viewer::show_pictures(&view, set, start),
+                    (Some(start), Some(view)) => crate::viewer::show_pictures(&view, set, captions, start),
                     (None, Some(view)) if crate::player::plays(&file) => crate::player::show(&view, &file),
                     _ => {
                         if let Some(link) = &file.link {

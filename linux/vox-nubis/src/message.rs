@@ -818,8 +818,10 @@ fn message_row(view: &Rc<ConversationView>, message: &Message, grouped: bool, ow
     }
     let mut text_label = None;
     if message.is_deleted() {
+        // A quiet italic line with its time, without a bubble, as there is nothing in it to read.
+        bubble.set_css_classes(&["bubble", "deleted"]);
         // Translators: in place of a deleted message's text.
-        bubble.append(&gtk::Label::builder().label(tr("Message deleted")).xalign(0.0).css_classes(["dim-label"]).build());
+        bubble.append(&gtk::Label::builder().label(tr("Message deleted")).xalign(if own { 1.0 } else { 0.0 }).css_classes(["dim-label", "deleted-text"]).build());
     } else if let Some(emoji) = large_emoji(message) {
         // One to three emoji alone: large, without a bubble, the time and state still under them.
         bubble.set_css_classes(&["bubble", "emoji-only"]);
@@ -1232,7 +1234,6 @@ fn thread_link(view: &Rc<ConversationView>, thread: i64, title: &str) -> gtk::Wi
 }
 
 fn file_card(view: &Rc<ConversationView>, message_id: i64, file: &FileRef) -> gtk::Widget {
-    let link = file.link.clone();
     if crate::heif::shows_as_picture(file) {
         let (width, height) = match (file.width, file.height) {
             (Some(width), Some(height)) if width > 0 && height > 0 => {
@@ -1270,7 +1271,9 @@ fn file_card(view: &Rc<ConversationView>, message_id: i64, file: &FileRef) -> gt
         held.set_halign(gtk::Align::Start);
         return held.upcast();
     }
-    let card = gtk::Box::builder().spacing(10).css_classes(["file-card"]).halign(gtk::Align::Start).build();
+    // The file's type icon, its name and size, and a Save As button at its end; in the bubble's own colour, with no
+    // panel of its own.
+    let card = gtk::Box::builder().spacing(10).css_classes(["file-card", "file-attachment"]).halign(gtk::Align::Start).build();
     let icon = gtk::Image::from_gicon(&gtk::gio::content_type_get_icon(&gtk::gio::content_type_from_mime_type(&file.mimetype).unwrap_or_default()));
     icon.set_pixel_size(32);
     card.append(&icon);
@@ -1280,23 +1283,78 @@ fn file_card(view: &Rc<ConversationView>, message_id: i64, file: &FileRef) -> gt
         text.append(&gtk::Label::builder().label(util::file_size(size)).xalign(0.0).css_classes(["dim-label", "caption"]).build());
     }
     card.append(&text);
-    let click = gtk::GestureClick::new();
+    // A click opens it (a video or sound file in the player); the Save As button takes its own clicks.
+    let open = gtk::GestureClick::new();
     let shown = file.clone();
-    click.connect_released(glib::clone!(
+    open.connect_released(glib::clone!(
         #[weak]
         view,
-        move |_, _, _, _| open_file(&view, message_id, &shown)
+        move |_, _, _, _| {
+            if crate::player::plays(&shown) {
+                open_file(&view, message_id, &shown);
+            } else {
+                open_in_app(&view, &shown);
+            }
+        }
     ));
     if crate::player::plays(file) {
         // Translators: the tooltip of a video or sound file in the timeline, which plays it.
         card.set_tooltip_text(Some(tr("Play")));
-    } else if link.is_some() {
-        card.set_tooltip_text(Some(tr("Open in Browser")));
+    } else {
+        // Translators: the tooltip of a file in the timeline, which a click opens in the computer's app for its type.
+        card.set_tooltip_text(Some(tr("Open")));
     }
-    card.add_controller(click);
-    drag_file(view, &card, file);
+    card.add_controller(open);
     card.set_cursor_from_name(Some("pointer"));
+    // Translators: the button on a file in the timeline that saves it to the computer.
+    let save = gtk::Button::builder().icon_name("folder-download-symbolic").tooltip_text(tr("Save As…")).valign(gtk::Align::Center).css_classes(["flat", "circular"]).build();
+    save.update_property(&[gtk::accessible::Property::Label(&fill(tr("Save {name}…"), &[("name", &file.name)]))]);
+    let saved = file.clone();
+    save.connect_clicked(glib::clone!(
+        #[weak]
+        view,
+        move |_| crate::viewer::save_as(&view, &saved)
+    ));
+    card.append(&save);
+    drag_file(view, &card, file);
     card.upcast()
+}
+
+/// A file opened in the computer's app for its type, as a file manager opens it: fetched into the cache (where Open
+/// With… and a drag out fetch it too), then handed to GTK's file launcher, which goes through the OpenURI portal
+/// where it runs, and to the default app for the type where it does not.
+fn open_in_app(view: &Rc<ConversationView>, file: &FileRef) {
+    let (client, user, folder) = (view.session.client.clone(), view.own_user().to_string(), view.store.dragged_folder());
+    let name = file.name.clone();
+    let opening = adw::Toast::new(&fill(tr("Opening {name}…"), &[("name", &name)]));
+    view.add_toast(opening.clone());
+    tasks::run(fetch_to_cache(client, user, file.clone(), folder), glib::clone!(
+        #[weak]
+        view,
+        move |result| {
+            opening.dismiss();
+            match result {
+                Ok(path) => {
+                    let launcher = gtk::FileLauncher::new(Some(&gio::File::for_path(&path)));
+                    let parent = view.widget().root().and_downcast::<gtk::Window>();
+                    let name = name.clone();
+                    launcher.launch(parent.as_ref(), gio::Cancellable::NONE, glib::clone!(
+                        #[weak]
+                        view,
+                        move |launched| {
+                            if let Err(error) = launched {
+                                if !error.matches(gtk::DialogError::Dismissed) && !error.matches(gtk::DialogError::Cancelled) {
+                                    eprintln!("vox-nubis: opening a file in its app: {error}");
+                                    view.toast(&failure::said_on(Action::OpenFile, &name, failure::Kind::NoApp));
+                                }
+                            }
+                        }
+                    ));
+                }
+                Err(error) => view.toast(&failure::say_on(Action::OpenFile, &name, &error)),
+            }
+        }
+    ));
 }
 
 /// The voice message playing or paused in a conversation (one at a time), with the row's controls it moves.
@@ -1611,6 +1669,11 @@ fn pending_row(view: &Rc<ConversationView>, outgoing: &Outgoing) -> gtk::Widget 
         OutgoingState::Failed { reason } => {
             bubble.remove_css_class("message-pending");
             row.append(&gtk::Image::builder().icon_name("dialog-error-symbolic").tooltip_text(reason).css_classes(["message-failed"]).build());
+            // At the bubble's foot, where a sent message has its time: seen without a pointer, the reason in its
+            // tooltip and in what a screen reader says of the row.
+            // Translators: at the foot of a message the server refused; its reason is in the tooltip.
+            let foot = gtk::Label::builder().label(tr("Not sent")).xalign(1.0).tooltip_text(reason).css_classes(["caption", "message-failed"]).build();
+            bubble.append(&foot);
             // Translators: beside a message that could not be sent.
             let retry = gtk::Button::builder().label(tr("Retry")).css_classes(["flat"]).build();
             let discard = gtk::Button::builder().label(tr("Discard")).css_classes(["flat"]).build();
@@ -1714,7 +1777,7 @@ fn pending_menu(view: &Rc<ConversationView>, anchor: &gtk::Widget, outgoing: &Ou
     menus::show(&popover, at);
 }
 
-fn load_user_avatar(view: &Rc<ConversationView>, actor_type: &vox_core::talk_api::chat::ActorType, actor_id: &str, avatar: &adw::Avatar) {
+pub fn load_user_avatar(view: &Rc<ConversationView>, actor_type: &vox_core::talk_api::chat::ActorType, actor_id: &str, avatar: &adw::Avatar) {
     if *actor_type != vox_core::talk_api::chat::ActorType::Users {
         return;
     }
