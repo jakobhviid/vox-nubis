@@ -8,6 +8,7 @@ mod call_bar;
 mod call_window;
 mod certificates;
 mod clipboard;
+mod compact;
 mod conversation;
 mod details;
 mod forward_dialog;

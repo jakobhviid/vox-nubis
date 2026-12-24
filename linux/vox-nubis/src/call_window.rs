@@ -8,8 +8,12 @@
 //! that rings joins at once, unless the consent is asked.
 //!
 //! The call basics from Teams are the core's (`vox_core::call_basics`): "You are muted" as a toast with Unmute when
-//! the muted microphone hears speech for a while, raised hands numbered in the order raised, push to talk on Space,
-//! and, while this client shares its screen, a small window out of the way that says what is shared, with Stop.
+//! the muted microphone hears speech for a while, raised hands numbered in the order raised, and push to talk on Space.
+//!
+//! The call kept in reach while out of sight (`vox_core::mini_call`; DESIGN.md, "Compact View"): the Compact View,
+//! from the header's button and by itself while this client shares, is the window made small with one tile, its
+//! controls over it on hover and one's own state at its top (`compact`); a global key mutes from anywhere while the
+//! call runs, where the desktop has the GlobalShortcuts portal (`vox_linux::shortcuts`).
 //!
 //! The microphone, speakers and camera can be changed during the call (the menus beside the microphone's and the
 //! camera's buttons): only that device's pipeline starts again, and the call goes on. The camera is scaled to the
@@ -43,6 +47,7 @@ use vox_core::calls::Generation;
 use vox_core::talk_api::conversations::Conversation;
 use vox_linux::media::DeviceKind;
 use vox_core::i18n::{fill, to_translate, tr};
+use vox_core::mini_call::{self, Badges, Ending, Heard, Phase};
 
 /// The latest call's video, for the About window's debug information: the codecs it offered, then a line per stream
 /// with its codec and what encodes or decodes it.
@@ -68,12 +73,7 @@ const MAX_FLOATING: usize = 12;
 /// One's own tile's key, beside the others' (their session ids, and `screen:` and a session id for a share).
 const OWN: &str = "own";
 
-/// The call's window while this client shares its screen: small, out of the way of what is shown, and high enough
-/// for one tile, the line saying what is shared and the controls.
-const SHARING_WIDTH: i32 = 400;
-const SHARING_HEIGHT: i32 = 400;
-
-/// The window's size before it shrank for sharing, to go back to.
+/// The window's size before the Compact View, to go back to.
 #[derive(Clone, Copy)]
 struct SavedSize {
     width: i32,
@@ -262,14 +262,31 @@ pub struct CallWindow {
     hand_toast: RefCell<HandToast>,
     hand_toast_shown: RefCell<Option<adw::Toast>>,
     push_to_talk: RefCell<PushToTalk>,
-    /// While sharing: the size to go back to, what is shared, and the controls hidden meanwhile with whether each
-    /// showed.
-    shrunk: std::cell::Cell<Option<SavedSize>>,
+    /// While sharing, in the full view: what is shared, and Stop beside the controls.
     sharing_label: gtk::Label,
     stop_sharing: gtk::Button,
     share_button: RefCell<Option<gtk::ToggleButton>>,
-    while_sharing_hidden: RefCell<Vec<(gtk::Widget, bool)>>,
+    /// What is shared, in the core's words, while this client shares.
+    shared: RefCell<Option<String>>,
     view_button: gtk::MenuButton,
+    /// The Compact View: its widgets, whether it shows and whether sharing brought it (the share's end then takes it
+    /// away), the size to go back to, the full view's lower part it hides, and its header button.
+    compact: Rc<crate::compact::CompactView>,
+    compact_on: std::cell::Cell<bool>,
+    compact_by_sharing: std::cell::Cell<bool>,
+    saved_size: std::cell::Cell<Option<SavedSize>>,
+    lower: gtk::Box,
+    compact_button: gtk::Button,
+    /// The call is recorded, for the Compact View's badge.
+    recording_on: std::cell::Cell<bool>,
+    /// The call's conversation's unread messages, for the Compact View's badge.
+    unread: std::cell::Cell<u32>,
+    /// How the call ended, once it did, for the Compact View's line.
+    ending: RefCell<Option<Ending>>,
+    /// What a screen reader last heard of the Compact View (`mini_call::announcement`).
+    heard: RefCell<Heard>,
+    /// The global mute key, bound while the call runs.
+    mute_shortcut: RefCell<Option<vox_linux::shortcuts::MuteShortcut>>,
 }
 
 /// The processing for a call, as the person chose it (both on by default): AEC3 (behind PipeWire's echo-cancel too,
@@ -536,14 +553,25 @@ impl CallWindow {
             hand_toast: RefCell::new(HandToast::new(epoch_ms())),
             hand_toast_shown: RefCell::new(None),
             push_to_talk: RefCell::new(PushToTalk::default()),
-            shrunk: std::cell::Cell::new(None),
             sharing_label: gtk::Label::builder().css_classes(["heading"]).ellipsize(gtk::pango::EllipsizeMode::End).margin_top(6).visible(false).build(),
             // Translators: the button that stops sharing one's screen in a call.
             stop_sharing: gtk::Button::builder().label(tr("Stop")).tooltip_text(tr("Stop Sharing")).css_classes(["pill", "destructive-action"]).visible(false).build(),
             share_button: RefCell::new(None),
-            while_sharing_hidden: RefCell::new(Vec::new()),
+            shared: RefCell::new(None),
             // Translators: the button of a call's menu of how it is laid out.
             view_button: gtk::MenuButton::builder().icon_name("view-more-symbolic").tooltip_text(tr("View")).build(),
+            compact: crate::compact::CompactView::new(),
+            compact_on: std::cell::Cell::new(false),
+            compact_by_sharing: std::cell::Cell::new(false),
+            saved_size: std::cell::Cell::new(None),
+            lower: gtk::Box::new(gtk::Orientation::Vertical, 0),
+            // Translators: the header button that makes a call's window small, with one tile, to keep it in view.
+            compact_button: gtk::Button::builder().icon_name("view-restore-symbolic").tooltip_text(tr("Compact View")).build(),
+            recording_on: std::cell::Cell::new(false),
+            unread: std::cell::Cell::new(0),
+            ending: RefCell::new(None),
+            heard: RefCell::new(Heard::default()),
+            mute_shortcut: RefCell::new(None),
         });
         let talk = session.talk();
         // The reactions the server takes in a call, else Talk's own list.
@@ -801,6 +829,7 @@ impl CallWindow {
             return None;
         }
         self.running.store(false, Ordering::Relaxed);
+        self.mute_shortcut.borrow_mut().take();
         self.stop_screen_share();
         let call = self.call.borrow_mut().take()?;
         let client = self.client.borrow_mut().take()?;
@@ -822,6 +851,10 @@ impl CallWindow {
                 }
                 let change = this.muted_notice.borrow_mut().muted(muted, this.now_ms());
                 this.show_muted_notice(change);
+                this.show_compact_state();
+                if let Some(parent) = this.parent.upgrade() {
+                    parent.update_tray();
+                }
             }
         ));
         let camera = gtk::ToggleButton::builder().icon_name(if video { "camera-video-symbolic" } else { "vox-camera-off-symbolic" }).active(video).css_classes(["circular"]).build();
@@ -953,8 +986,7 @@ impl CallWindow {
             control.set_height_request(48);
             controls.append(control);
         }
-        // While sharing, the small window keeps the microphone, Stop and Leave.
-        *self.while_sharing_hidden.borrow_mut() = [camera_pair.upcast_ref::<gtk::Widget>(), share.upcast_ref(), hand.upcast_ref(), react.upcast_ref(), transcription.upcast_ref()].into_iter().map(|widget| (widget.clone(), false)).collect();
+        self.wire_compact(&camera, &share);
         for single in [mute.upcast_ref::<gtk::Widget>(), camera.upcast_ref(), share.upcast_ref(), hand.upcast_ref(), react.upcast_ref(), transcription.upcast_ref(), leave.upcast_ref()] {
             single.set_size_request(48, 48);
         }
@@ -1014,10 +1046,12 @@ impl CallWindow {
         self.corner.append(&self.own_tile.frame);
         self.drag_corner();
         column.append(&self.toasts);
-        column.append(&self.caption);
-        column.append(&self.status);
-        column.append(&self.sharing_label);
-        column.append(&controls);
+        // What the Compact View hides: the caption, the status line, what is shared and the controls.
+        self.lower.append(&self.caption);
+        self.lower.append(&self.status);
+        self.lower.append(&self.sharing_label);
+        self.lower.append(&controls);
+        column.append(&self.lower);
         let view = self.view.clone();
         let header = adw::HeaderBar::builder().title_widget(&self.title).build();
         self.recording.append(&self.recording_icon);
@@ -1037,6 +1071,12 @@ impl CallWindow {
         view_menu.append_section(None, &hide);
         self.view_button.set_menu_model(Some(&view_menu));
         header.pack_end(&self.view_button);
+        header.pack_end(&self.compact_button);
+        self.compact_button.connect_clicked(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |_| this.enter_compact(false)
+        ));
         // The grid or the speaker view, while more than one other is in the call: the choice holds, and is kept for
         // the conversation's next call.
         // Translators: a call's two layouts: every tile in a grid, or the one who speaks large; L switches.
@@ -1128,6 +1168,10 @@ impl CallWindow {
                         window.unfullscreen();
                         return glib::Propagation::Stop;
                     }
+                    gtk::gdk::Key::Escape if this.compact_on.get() => {
+                        this.leave_compact();
+                        return glib::Propagation::Stop;
+                    }
                     gtk::gdk::Key::Escape => {
                         if this.layout.borrow_mut().back() {
                             this.arrange();
@@ -1203,9 +1247,11 @@ impl CallWindow {
             move || {
                 // Ended, the subtitle says so rather than counting on.
                 if let (Some(since), true, false) = (this.connected_at.get(), this.running.load(Ordering::Relaxed), this.reconnecting.get()) {
-                    let seconds = since.elapsed().as_secs();
-                    let length = if seconds >= 3600 { format!("{}:{:02}:{:02}", seconds / 3600, seconds / 60 % 60, seconds % 60) } else { format!("{}:{:02}", seconds / 60, seconds % 60) };
-                    this.title.set_subtitle(&length);
+                    this.title.set_subtitle(&mini_call::length(since.elapsed().as_secs()));
+                }
+                // The active speaker's hold runs on time: one tile may change hands without an event.
+                if this.compact_on.get() {
+                    this.arrange();
                 }
                 let change = this.muted_notice.borrow_mut().tick(this.now_ms());
                 this.show_muted_notice(change);
@@ -1747,55 +1793,339 @@ impl CallWindow {
         self.grow_after_sharing();
     }
 
-    /// Sharing: the window gets small and out of the way, saying what is shared, with the microphone, Stop and Leave;
-    /// the stage shows one tile (`call_layout`'s compact). GNOME lets no app keep a window on top, so it is only
-    /// smaller, wherever the person puts it.
-    fn shrink_for_sharing(&self, shared: &call_basics::Shared) {
-        if self.shrunk.get().is_some() || self.closed.get() {
+    /// Sharing started: the full view says what is shared, with Stop, and the window goes to the Compact View, out of
+    /// the way of what is shown (GNOME lets no app keep a window on top, so it is only smaller, wherever the person
+    /// puts it, or kept on top with the window menu's Always on Top).
+    fn shrink_for_sharing(self: &Rc<Self>, shared: &call_basics::Shared) {
+        if self.closed.get() {
             return;
         }
-        let window = &self.window;
-        self.shrunk.set(Some(SavedSize { width: window.width(), height: window.height(), maximized: window.is_maximized(), fullscreen: window.is_fullscreen() }));
-        for (widget, was_visible) in self.while_sharing_hidden.borrow_mut().iter_mut() {
-            *was_visible = widget.is_visible();
-            widget.set_visible(false);
-        }
+        *self.shared.borrow_mut() = Some(shared.title());
         self.sharing_label.set_label(&shared.title());
         self.sharing_label.set_visible(true);
         self.stop_sharing.set_visible(true);
-        self.view_button.set_visible(false);
-        self.layout.borrow_mut().compact = true;
-        self.arrange();
+        self.compact.stop.set_visible(true);
+        if !self.compact_on.get() {
+            self.enter_compact(true);
+        }
+        self.show_compact_state();
+    }
+
+    /// Sharing stopped: Stop goes, and a Compact View that sharing brought goes with it.
+    fn grow_after_sharing(&self) {
+        if self.shared.borrow_mut().take().is_none() {
+            return;
+        }
+        self.sharing_label.set_visible(false);
+        self.stop_sharing.set_visible(false);
+        self.compact.stop.set_visible(false);
+        if self.compact_by_sharing.get() {
+            self.leave_compact();
+        }
+        self.show_compact_state();
+    }
+
+    /// The Compact View's controls follow the call's own: the same toggles, bound both ways, so a key, the full view
+    /// or the top bar icon's menu and the compact view's buttons always agree.
+    fn wire_compact(self: &Rc<Self>, camera: &gtk::ToggleButton, share: &gtk::ToggleButton) {
+        let compact = self.compact.clone();
+        for (full, small) in [(&self.mute_button, &compact.mute), (camera, &compact.camera), (&self.hand_button, &compact.hand)] {
+            full.bind_property("active", small, "active").bidirectional().sync_create().build();
+            full.bind_property("sensitive", small, "sensitive").sync_create().build();
+            full.bind_property("icon-name", small, "icon-name").sync_create().build();
+            full.bind_property("tooltip-text", small, "tooltip-text").sync_create().build();
+        }
+        compact.stop.connect_clicked(glib::clone!(
+            #[weak]
+            share,
+            move |_| share.set_active(false)
+        ));
+        compact.back.connect_clicked(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |_| this.leave_compact()
+        ));
+        compact.leave.connect_clicked(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |_| this.close_window()
+        ));
+        // The unread badge opens the call's chat: its conversation in the main window (where a call lives and its chat
+        // is undecided, ROADMAP.md, M4).
+        compact.unread.connect_clicked(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |_| {
+                if let Some(app) = this.window.application() {
+                    app.activate_action("open-conversation", Some(&this.token().to_variant()));
+                }
+            }
+        ));
+        let stage = &self.stage_overlay;
+        stage.add_overlay(&compact.top);
+        stage.set_measure_overlay(&compact.top, false);
+        stage.add_overlay(&compact.revealer);
+        stage.set_measure_overlay(&compact.revealer, false);
+        // The whole window drags in the Compact View, as its header is hidden; a double click goes back to the full
+        // view.
+        let drag = gtk::GestureDrag::builder().button(gtk::gdk::BUTTON_PRIMARY).build();
+        drag.connect_drag_update(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |gesture, dx, dy| {
+                if !this.compact_on.get() || dx.hypot(dy) < 6.0 {
+                    return;
+                }
+                let (Some(device), Some((x, y))) = (gesture.device(), gesture.start_point()) else { return };
+                let Some(surface) = this.window.surface() else { return };
+                let Ok(toplevel) = surface.downcast::<gtk::gdk::Toplevel>() else { return };
+                // The stage's point in the window's surface, where the move starts.
+                let (native_x, native_y) = this.window.surface_transform();
+                let Some(point) = this.stage_overlay.compute_point(&this.window, &gtk::graphene::Point::new(x as f32, y as f32)) else { return };
+                gesture.set_state(gtk::EventSequenceState::Claimed);
+                toplevel.begin_move(&device, gtk::gdk::BUTTON_PRIMARY as i32, f64::from(point.x()) + native_x, f64::from(point.y()) + native_y, gesture.current_event_time());
+                gesture.reset();
+            }
+        ));
+        stage.add_controller(drag);
+        let double = gtk::GestureClick::builder().button(gtk::gdk::BUTTON_PRIMARY).build();
+        double.connect_pressed(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |_, presses, _, _| {
+                if presses == 2 && this.compact_on.get() {
+                    this.leave_compact();
+                }
+            }
+        ));
+        stage.add_controller(double);
+        // The controls show with the pointer, a key or the window coming forward, and go a while after.
+        // Only a pointer that moved: GTK also reports motion where it stood when the widgets under it change (the
+        // video's tiles), which would keep the controls up for good.
+        let motion = gtk::EventControllerMotion::new();
+        let last = std::cell::Cell::new((f64::NAN, f64::NAN));
+        motion.connect_motion(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |_, x, y| {
+                let (was_x, was_y) = last.replace((x, y));
+                if this.compact_on.get() && ((x - was_x).abs() >= 1.0 || (y - was_y).abs() >= 1.0 || was_x.is_nan()) {
+                    this.compact.show_controls();
+                }
+            }
+        ));
+        motion.connect_leave(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |_| this.compact.hide_now()
+        ));
+        self.window.add_controller(motion);
+        let keys = gtk::EventControllerKey::new();
+        keys.set_propagation_phase(gtk::PropagationPhase::Capture);
+        keys.connect_key_pressed(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            #[upgrade_or]
+            glib::Propagation::Proceed,
+            move |_, _, _, _| {
+                if this.compact_on.get() {
+                    this.compact.show_controls();
+                }
+                glib::Propagation::Proceed
+            }
+        ));
+        self.window.add_controller(keys);
+        self.window.connect_is_active_notify(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |window| {
+                if window.is_active() && this.compact_on.get() {
+                    this.compact.show_controls();
+                }
+            }
+        ));
+    }
+
+    /// The Compact View: the window small, one tile edge to edge, the header and the controls' bar hidden; from the
+    /// header's button, or by itself while sharing (`by_sharing`). The first time ever, a toast says how to keep it on
+    /// top, which GNOME leaves to the person (the window menu's Always on Top).
+    fn enter_compact(self: &Rc<Self>, by_sharing: bool) {
+        if self.compact_on.get() || self.closed.get() {
+            return;
+        }
+        let window = &self.window;
+        self.saved_size.set(Some(SavedSize { width: window.width(), height: window.height(), maximized: window.is_maximized(), fullscreen: window.is_fullscreen() }));
+        self.compact_on.set(true);
+        self.compact_by_sharing.set(by_sharing);
         if window.is_fullscreen() {
             window.unfullscreen();
         }
         if window.is_maximized() {
             window.unmaximize();
         }
-        window.set_default_size(SHARING_WIDTH, SHARING_HEIGHT);
+        self.view.set_reveal_top_bars(false);
+        self.lower.set_visible(false);
+        window.add_css_class("call-compact");
+        self.grid.set_margin_start(0);
+        self.grid.set_margin_end(0);
+        self.grid.set_margin_top(0);
+        self.grid.set_margin_bottom(0);
+        // Its stage is as small as the tile shown, not as the largest of the stage's pages.
+        self.stage.set_vhomogeneous(false);
+        self.stage.set_hhomogeneous(false);
+        self.waiting_avatar.set_size(64);
+        self.compact.set_shown(true);
+        self.layout.borrow_mut().compact = true;
+        self.arrange();
+        window.set_default_size(crate::compact::WIDTH, crate::compact::HEIGHT);
+        *self.heard.borrow_mut() = self.heard_now();
+        self.show_compact_state();
+        self.compact.show_controls();
+        if let Some(parent) = self.parent.upgrade() {
+            let mut settings = parent.store.settings();
+            if !settings.told_always_on_top {
+                settings.told_always_on_top = true;
+                let _ = parent.store.save_settings(&settings);
+                // Translators: a toast the first time a call's window goes small; GNOME's window menu (Alt+Space) has
+                // Always on Top, which keeps a window over the others.
+                // A wrapping label: the compact window is too narrow for the title on one line.
+                let words = gtk::Label::builder()
+                    .label(tr("To keep it in view, open the window menu (Alt+Space) and choose Always on Top."))
+                    .wrap(true)
+                    .max_width_chars(30)
+                    .justify(gtk::Justification::Center)
+                    .build();
+                let toast = adw::Toast::builder().custom_title(&words).timeout(8).build();
+                self.toasts.add_toast(toast);
+            }
+        }
     }
 
-    /// Sharing stopped: the window goes back to its size, and the controls come back.
-    fn grow_after_sharing(&self) {
-        let Some(saved) = self.shrunk.take() else { return };
-        for (widget, was_visible) in self.while_sharing_hidden.borrow().iter() {
-            widget.set_visible(*was_visible);
+    /// Back to the full view (its button, a double click, Escape, or the share that brought it ending): the window's
+    /// size, maximized or full screen as it was, and the header and controls again.
+    fn leave_compact(&self) {
+        if !self.compact_on.replace(false) {
+            return;
         }
-        self.sharing_label.set_visible(false);
-        self.stop_sharing.set_visible(false);
-        self.view_button.set_visible(true);
+        self.compact_by_sharing.set(false);
+        self.compact.set_shown(false);
+        self.window.remove_css_class("call-compact");
+        self.lower.set_visible(true);
+        self.grid.set_margin_start(12);
+        self.grid.set_margin_end(12);
+        self.grid.set_margin_top(12);
+        self.grid.set_margin_bottom(12);
+        self.stage.set_vhomogeneous(true);
+        self.stage.set_hhomogeneous(true);
+        self.waiting_avatar.set_size(128);
         self.layout.borrow_mut().compact = false;
         if self.closed.get() {
             return;
         }
         self.arrange();
-        self.window.set_default_size(saved.width, saved.height);
-        if saved.maximized {
-            self.window.maximize();
+        let saved = self.saved_size.take();
+        self.view.set_reveal_top_bars(!saved.is_some_and(|saved| saved.fullscreen));
+        if let Some(saved) = saved {
+            self.window.set_default_size(saved.width, saved.height);
+            if saved.maximized {
+                self.window.maximize();
+            }
+            if saved.fullscreen {
+                self.window.fullscreen();
+            }
         }
-        if saved.fullscreen {
-            self.window.fullscreen();
+    }
+
+    /// Where the call is, for the Compact View's line.
+    fn phase(&self) -> Phase {
+        if let Some(ending) = self.ending.borrow().clone() {
+            return Phase::Ended(ending);
         }
+        if self.reconnecting.get() {
+            return Phase::Reconnecting;
+        }
+        if self.call.borrow().is_none() {
+            return Phase::Joining;
+        }
+        if self.connected_at.get().is_none() { Phase::Connecting } else { Phase::InCall }
+    }
+
+    /// What a screen reader is told of now.
+    fn heard_now(&self) -> Heard {
+        let ended = match self.phase() {
+            Phase::Ended(ending) => Some(mini_call::line(&Phase::Ended(ending), None, None, "", false).text),
+            _ => None,
+        };
+        Heard { muted: self.mute_button.is_active(), sharing: self.shared.borrow().clone(), ended, reconnecting: self.reconnecting.get() }
+    }
+
+    /// The Compact View's badges and line, as the call is now; a change a screen reader should hear is announced.
+    fn show_compact_state(&self) {
+        let badges = Badges { muted: self.mute_button.is_active(), hands: self.hands.borrow().order().len(), recording: self.recording_on.get(), unread: self.unread.get() };
+        // The line only where it says a state: the stage's name is on its tile already.
+        let line = mini_call::line(&self.phase(), self.shared.borrow().as_deref(), Some(""), "", false);
+        self.compact.show_state(&badges, Some(&line));
+        let now = self.heard_now();
+        let said = mini_call::announcement(&self.heard.borrow(), &now);
+        *self.heard.borrow_mut() = now;
+        if let (Some(said), true) = (said, self.compact_on.get()) {
+            self.window.upcast_ref::<gtk::Widget>().announce(&said, gtk::AccessibleAnnouncementPriority::Medium);
+        }
+    }
+
+    /// The call's conversation's unread messages (the main window's list, as it changes): the Compact View's badge.
+    pub fn set_unread(&self, count: u32) {
+        if self.unread.replace(count) != count {
+            self.show_compact_state();
+        }
+    }
+
+    /// Mutes or unmutes, as the microphone's button does (the top bar icon's menu, the global key).
+    pub fn toggle_mute(&self) {
+        self.mute_button.set_active(!self.mute_button.is_active());
+    }
+
+    pub fn is_muted(&self) -> bool {
+        self.mute_button.is_active()
+    }
+
+    /// Binds the global mute key while the call runs, where the desktop has the GlobalShortcuts portal; without it,
+    /// the call has its own keys only, and the log says why.
+    fn bind_mute_shortcut(self: &Rc<Self>) {
+        if self.mute_shortcut.borrow().is_some() {
+            return;
+        }
+        let (pressed, presses) = async_channel::unbounded::<()>();
+        // Translators: what the system's keyboard shortcut dialog says the app's global key does.
+        let description = tr("Mute or unmute the call").to_string();
+        tasks::run(
+            async move {
+                vox_linux::shortcuts::bind_mute(description, move || {
+                    let _ = pressed.send_blocking(());
+                })
+                .await
+            },
+            glib::clone!(
+                #[weak(rename_to = this)]
+                self,
+                move |bound| match bound {
+                    Ok(shortcut) if this.open.get() => {
+                        *this.mute_shortcut.borrow_mut() = Some(shortcut);
+                        glib::spawn_future_local(glib::clone!(
+                            #[weak]
+                            this,
+                            async move {
+                                while presses.recv().await.is_ok() {
+                                    this.toggle_mute();
+                                }
+                            }
+                        ));
+                    }
+                    Ok(_) => {}
+                    Err(error) => eprintln!("vox-nubis: no global mute key: {error}"),
+                }
+            ),
+        );
     }
 
     /// "You are muted" shows or goes (`MutedNotice`'s change): a toast over the stage's foot with Unmute, which stays
@@ -1921,6 +2251,7 @@ impl CallWindow {
             show(tile);
         }
         drop(hands);
+        self.show_compact_state();
         if let (true, Some(parent)) = (changed, self.parent.upgrade()) {
             parent.call_hands_changed(&self.token);
         }
@@ -1969,19 +2300,25 @@ impl CallWindow {
                 *self.hand_toast.borrow_mut() = HandToast::new(epoch_ms());
                 self.status.set_label("");
                 self.show_progress();
+                self.bind_mute_shortcut();
+                self.show_compact_state();
             }
             CallEvent::Reconnecting => {
                 self.reconnecting.set(true);
                 self.status.set_label(tr("Reconnecting…"));
                 self.title.set_subtitle(tr("Reconnecting"));
+                self.show_compact_state();
             }
             CallEvent::Reconnected { .. } => {
                 self.reconnecting.set(false);
                 self.status.set_label("");
                 self.show_progress();
+                self.show_compact_state();
             }
             CallEvent::Recording { status } => {
                 self.recording.set_visible(recording_label(status).is_some());
+                self.recording_on.set(recording_label(status).is_some() && status != vox_core::talk_api::signaling::recording::FAILED);
+                self.show_compact_state();
                 if let Some((label, tooltip)) = recording_label(status) {
                     // A dot while it records or is about to; a warning once it failed, which records nothing.
                     self.recording_icon.set_icon_name(Some(if status == vox_core::talk_api::signaling::recording::FAILED { "dialog-warning-symbolic" } else { "media-record-symbolic" }));
@@ -2012,6 +2349,7 @@ impl CallWindow {
                 self.status.set_label("");
                 if self.connected_at.get().is_none() {
                     self.connected_at.set(Some(std::time::Instant::now()));
+                    self.show_compact_state();
                 }
             }
             CallEvent::Speaking(speaking) => self.spoke(&self.own_tile, speaking),
@@ -2076,24 +2414,32 @@ impl CallWindow {
             // This client's own leave ends it as "left": the window is gone already.
             CallEvent::Ended { reason } if reason == "left" => {}
             CallEvent::Ended { reason } => {
+                let ender = self.parent.upgrade().and_then(|parent| parent.call_ender(&self.token));
                 if let Some(parent) = self.parent.upgrade() {
                     parent.call_ended(self.generation);
                 }
-                self.ended(&ended_label(&reason));
+                self.ended(&ended_label(&reason), Ending::from_reason(&reason, ender));
             }
             CallEvent::Warning(warning) => eprintln!("call: {warning}"),
             _ => {}
         }
     }
 
-    /// The call ended without this client leaving: the window says why for a moment, then goes (and with it the
-    /// call's media and objects, which leave the conversation's session).
-    pub fn ended(self: &Rc<Self>, why: &str) {
+    /// The call ended without this client leaving: the window says why for a moment (the Compact View in its line,
+    /// "Call ended" or who ended it), then goes, and with it the call's media and objects, which leave the
+    /// conversation's session.
+    pub fn ended(self: &Rc<Self>, why: &str, ending: Ending) {
         self.status.set_label(why);
         // Translators: the subtitle of a call's window after the call ended.
         self.title.set_subtitle(tr("Ended"));
         self.running.store(false, Ordering::Relaxed);
-        glib::timeout_add_seconds_local_once(2, glib::clone!(
+        *self.ending.borrow_mut() = Some(ending);
+        self.mute_shortcut.borrow_mut().take();
+        self.show_compact_state();
+        // Nothing to control any more: only the line shows, until the window goes.
+        self.compact.call_over();
+        let shown = std::time::Duration::from_millis(mini_call::ENDED_SHOWN_MS);
+        glib::timeout_add_local_once(shown, glib::clone!(
             #[weak(rename_to = this)]
             self,
             move || this.close_window()
@@ -2344,6 +2690,10 @@ impl CallWindow {
 
     /// A tile clicked: onto the stage, or back from it. One's own tile in its corner is dragged, not clicked.
     fn clicked(&self, key: &str) {
+        // The Compact View's one tile is the core's choice; a click there is the start of a drag or a double click.
+        if self.compact_on.get() {
+            return;
+        }
         let cornered = matches!(&*self.arranged.borrow(), Some(Arrangement::Waiting { .. }) | Some(Arrangement::Solo { own: Some(_), .. }));
         if key == OWN && cornered {
             return;
@@ -2677,7 +3027,7 @@ impl CallWindow {
             let user = tile.user.borrow().clone();
             let Some(name) = names.get(&format!("s:{session}")).or_else(|| names.get(&format!("u:{user}")).filter(|_| !user.is_empty())) else { continue };
             // Translators: the name on the tile of a screen someone shares in a call: {name} is theirs.
-            tile.name.set_label(&if screen { fill(tr("{name}'s screen"), &[("name", &name)]) } else { name.clone() });
+            tile.name.set_label(&if screen { vox_core::mini_call::screen_name(name) } else { name.clone() });
             tile.avatar.set_text(Some(name));
         }
     }
@@ -2766,7 +3116,7 @@ impl CallWindow {
         self.last_frame.borrow_mut().insert(tile_key.clone(), now);
         if key.room_type == "screen" && !self.tiles.borrow().contains_key(&tile_key) {
             let owner = self.tiles.borrow().get(&key.session).map(|tile| tile.name.label().to_string()).unwrap_or_default();
-            let screen = tile(&tile_key, &fill(tr("{name}'s screen"), &[("name", &owner)]), 96);
+            let screen = tile(&tile_key, &vox_core::mini_call::screen_name(&owner), 96);
             self.wire_tile(&screen);
             // A screen is read, not filled: all of it shows.
             screen.picture.set_content_fit(gtk::ContentFit::Contain);

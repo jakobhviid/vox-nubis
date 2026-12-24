@@ -375,7 +375,7 @@ final class CallModel {
             reconnecting = false
         case .recording(let on):
             recording = on
-        case .ended(let words):
+        case .ended(let words, _):
             audio.attach(nil)
             audio.stop()
             camera.stop()

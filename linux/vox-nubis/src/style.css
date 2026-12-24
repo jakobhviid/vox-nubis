@@ -579,3 +579,46 @@ menubutton.call-hang-up > button {
   padding: 6px;
   border-radius: 12px;
 }
+
+/* The call's Compact View: one tile edge to edge, rounded by the window itself, its state and controls in `.osd`
+   pills over it. */
+.call-compact .call-tile {
+  border-radius: 0;
+}
+
+.call-compact-pill {
+  border-radius: 999px;
+  padding: 2px 8px;
+}
+
+.call-compact-line {
+  font-weight: bold;
+}
+
+.call-compact-alert {
+  background-color: var(--destructive-bg-color);
+  color: var(--destructive-fg-color);
+}
+
+.call-compact-recording image {
+  color: var(--destructive-color);
+}
+
+.call-compact-controls {
+  border-radius: 999px;
+  padding: 4px;
+}
+
+/* While the compact controls show, the tile's name steps aside so the two never overlap. */
+.call-compact .call-tile-label {
+  transition: opacity 200ms;
+}
+
+.call-compact.call-compact-controls-up .call-tile-label {
+  opacity: 0;
+}
+
+.call-compact-unread {
+  min-height: 0;
+  min-width: 0;
+}

@@ -32,6 +32,7 @@ pub mod conversations;
 pub mod details;
 pub mod failure;
 pub mod forward;
+pub mod mini_call;
 pub mod notifications;
 pub mod palette;
 pub mod playing;

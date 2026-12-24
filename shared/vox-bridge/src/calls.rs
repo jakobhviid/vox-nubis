@@ -32,7 +32,7 @@ use vox_core::call_basics::{self, Entry, MutedNotice, PushToTalk, RaisedHands, S
 use vox_core::call_layout::{Arrangement, LayoutChoice, LayoutState, StripPlacement, StripSide, Tile, TileKind};
 use vox_core::calls::{self as core_calls, Buttons, Generation, Phase, Start};
 use vox_core::driver::AccountDriver;
-use vox_core::i18n::{fill, tr};
+use vox_core::i18n::tr;
 use vox_core::settings::NoiseSuppression as Noise;
 
 use crate::account::{Account, AccountEvent, AccountListener};
@@ -215,12 +215,36 @@ pub enum CallUpdate {
     Reconnected,
     /// The call is recorded, or no longer.
     Recording { on: bool },
-    /// The call is over without this client leaving: why, in words.
-    Ended { words: String },
+    /// The call is over without this client leaving: why, in words, and its kind for the mini window's line
+    /// (`mini_call::mini_line`).
+    Ended { words: String, ending: CallEnding },
     /// This client's raised hand's place in the order, from 1 (0 lowered), with its words.
     OwnHand { position: u32, words: String },
     /// A participant's shared screen came (its first picture) or went: its tile's key and its name ("Bob's screen").
     Screen { key: String, name: String, shown: bool },
+}
+
+/// How a call ended without this client leaving (`vox_core::mini_call::Ending`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum CallEnding {
+    /// A moderator ended it for everyone.
+    ForEveryone,
+    /// The connection to it was lost.
+    Lost,
+    /// It ended.
+    Ended,
+    /// Another call took its place here: nothing to say.
+    Replaced,
+}
+
+impl CallEnding {
+    fn from_reason(reason: &str) -> Self {
+        match vox_core::mini_call::Ending::from_reason(reason, None) {
+            vox_core::mini_call::Ending::ForEveryone(_) => CallEnding::ForEveryone,
+            vox_core::mini_call::Ending::Lost => CallEnding::Lost,
+            vox_core::mini_call::Ending::Ended => CallEnding::Ended,
+        }
+    }
 }
 
 /// Where a call's updates go: Swift's, which takes each to the main actor in order.
@@ -318,7 +342,7 @@ impl CallsShared {
     pub(crate) fn over(&self, generation: Generation) {
         if let Some(running) = self.take(generation) {
             running.stop();
-            running.listener.event(CallUpdate::Ended { words: tr("The call has ended").to_string() });
+            running.listener.event(CallUpdate::Ended { words: tr("The call has ended").to_string(), ending: CallEnding::Ended });
         }
     }
 }
@@ -457,7 +481,7 @@ impl Running {
     /// Tells who is in the call; asks the conversation's participants for names not known yet, at most every five
     /// seconds.
     fn tell_people(self: &Arc<Self>) {
-        let (people, own_hand, ask) = {
+        let (people, own_hand, ask, renamed) = {
             let mut state = locked(&self.state);
             let unknown = state.people.iter().any(|participant| {
                 !state.names.contains_key(&format!("s:{}", participant.session_id)) && !state.names.contains_key(&format!("u:{}", participant.user_id))
@@ -482,9 +506,29 @@ impl Running {
                     }
                 })
                 .collect();
-            (people, Self::hand(&state.hands, OWN_TILE), ask)
+            // A screen named before its sharer's name was known takes it now.
+            let mut renamed = Vec::new();
+            let names: Vec<(String, String)> = state
+                .screens
+                .iter()
+                .filter_map(|(key, name)| {
+                    let owner = state.people.iter().find(|participant| key.strip_prefix("screen:") == Some(participant.session_id.as_str()))?;
+                    let now = vox_core::mini_call::screen_name(&Self::name(&state.names, owner));
+                    (now != *name).then(|| (key.clone(), now))
+                })
+                .collect();
+            for (key, name) in names {
+                if let Some(screen) = state.screens.iter_mut().find(|(known, _)| *known == key) {
+                    screen.1 = name.clone();
+                }
+                renamed.push((key, name));
+            }
+            (people, Self::hand(&state.hands, OWN_TILE), ask, renamed)
         };
         self.listener.event(CallUpdate::People { people });
+        for (key, name) in renamed {
+            self.listener.event(CallUpdate::Screen { key, name, shown: true });
+        }
         self.listener.event(CallUpdate::OwnHand { position: own_hand.0, words: own_hand.1 });
         if ask {
             let this = self.clone();
@@ -561,7 +605,7 @@ impl Running {
                 log::info!("call: ended without leaving: {}", vox_core::failure::redact(&reason));
                 driver.calls(|controls| controls.ended(self.generation));
                 if !self.stopped.swap(true, Ordering::Relaxed) {
-                    self.listener.event(CallUpdate::Ended { words: core_calls::ended_words(&reason).to_string() });
+                    self.listener.event(CallUpdate::Ended { words: core_calls::ended_words(&reason).to_string(), ending: CallEnding::from_reason(&reason) });
                 }
                 return false;
             }
@@ -671,8 +715,7 @@ impl Running {
             }
             let came = (screen && !state.screens.iter().any(|(known, _)| *known == tile)).then(|| {
                 let owner = state.people.iter().find(|participant| participant.session_id == key.session).map(|participant| Self::name(&state.names, participant)).unwrap_or_default();
-                // Translators: a participant's shared screen in a call. {name} is theirs.
-                let name = fill(tr("{name}'s screen"), &[("name", &owner)]);
+                let name = vox_core::mini_call::screen_name(&owner);
                 state.screens.push((tile.clone(), name.clone()));
                 name
             });
@@ -875,6 +918,17 @@ impl CallSession {
         state.layout.arrange(&tiles, now, width, height, narrow).into()
     }
 
+    /// The one tile of the mini window's stage (`vox_core::call_layout::LayoutState::mini_stage`): a shared screen,
+    /// else the pinned person, else the active speaker, else the first of the others; none while nobody else is in
+    /// the call. Asked when the tiles change and once a second while the mini window shows, as the active speaker's
+    /// hold runs on time.
+    pub fn mini_stage(&self, own_camera_on: bool) -> Option<String> {
+        let now = self.running.now_ms();
+        let mut state = locked(&self.running.state);
+        let tiles = Running::tiles(&state, own_camera_on);
+        state.layout.mini_stage(&tiles, now)
+    }
+
     /// A tile clicked: onto the stage, or back to the layout when it is there by a click already.
     pub fn click_tile(&self, key: String) {
         locked(&self.running.state).layout.click(&key);
@@ -997,7 +1051,7 @@ impl Account {
                 if let Some((_, replaced, phase)) = replaces {
                     if let Some(running) = self.calls.take(replaced) {
                         running.stop();
-                        running.listener.event(CallUpdate::Ended { words: String::new() });
+                        running.listener.event(CallUpdate::Ended { words: String::new(), ending: CallEnding::Replaced });
                         if phase.tells_server() {
                             leave_on_server(&self.driver, &self.listener, &running);
                         }
@@ -1238,6 +1292,13 @@ impl Account {
                 joined: phase == Phase::InCall,
             })
         })
+    }
+
+    /// Who ended the conversation's call for everyone, where its newest message tells it (`call_ended_everyone`), for
+    /// the mini window's "Bob ended the call".
+    pub fn call_ender(&self, token: String) -> Option<String> {
+        let list = self.driver.list();
+        vox_core::mini_call::ender(list.get(&token).and_then(|conversation| conversation.last_message.as_ref()))
     }
 
     /// The call bar's count of a call this client is not in (`GET call/{token}`), without the sessions it left behind.

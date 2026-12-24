@@ -4,6 +4,7 @@
 #
 #   input.sh click <x> <y>       left click at screen coordinates
 #   input.sh rclick <x> <y>      right click there
+#   input.sh move <x> <y>        the pointer moved there, no click (hover)
 #   input.sh drag <x> <y> <x2> <y2>   press at x y, move to x2 y2 in steps, release
 #   input.sh repeat <keysym-name> <count> <ms>   one key pressed and released <count> times, <ms> apart (a held key)
 #   input.sh type <text>         type ASCII text (letters, digits, space, . _ - @ : /)
@@ -49,6 +50,7 @@ click)
   ev "global._labPointer.notify_button(Clutter.CURRENT_TIME, Clutter.BUTTON_PRIMARY, Clutter.ButtonState.PRESSED)"
   ev "global._labPointer.notify_button(Clutter.CURRENT_TIME, Clutter.BUTTON_PRIMARY, Clutter.ButtonState.RELEASED)"
   ;;
+move) ev "global._labPointer.notify_absolute_motion(Clutter.CURRENT_TIME, $2, $3)" ;;
 drag)
   ev "global._labPointer.notify_absolute_motion(Clutter.CURRENT_TIME, $2, $3)"
   ev "global._labPointer.notify_button(Clutter.CURRENT_TIME, Clutter.BUTTON_PRIMARY, Clutter.ButtonState.PRESSED)"

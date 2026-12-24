@@ -16,12 +16,16 @@
 //!   or to go through ([`LayoutState::next_share`]).
 //! - **Hidden:** participants without video, and one's own tile, each where the person asked; a share shown in a
 //!   window of its own leaves the stage.
-//! - **Compact** (while this client shares its screen, the call's window is small): one tile alone, the one clicked,
-//!   else a share, else the pinned person, else who spoke last, and nobody else, one's own included.
+//! - **Compact** (Linux's Compact View, entered by hand or while this client shares; the Mac's mini window): one tile
+//!   alone, [`LayoutState::mini_stage`]'s: a share, else the pinned person, else the active speaker
+//!   (`mini_call::ActiveSpeaker`, who holds the stage a while), else the first of the others; nobody else, one's own
+//!   included.
 //!
 //! The apps feed [`LayoutState::arrange`] the tiles as they are and draw the [`Arrangement`] it gives.
 
 use serde::{Deserialize, Serialize};
+
+use crate::mini_call::ActiveSpeaker;
 
 /// At most this many tiles on a page of the grid: four by four, past which a face is too small to read.
 pub const PAGE_SIZE: usize = 16;
@@ -225,8 +229,10 @@ pub struct LayoutState {
     pub hide_without_video: bool,
     /// One's own tile is not shown, to oneself.
     pub hide_own: bool,
-    /// The window is small, out of the way while this client shares: one tile, nobody in a strip or a corner.
+    /// The compact view (Linux's Compact View, also while this client shares): one tile, nobody in a strip or a corner.
     pub compact: bool,
+    /// Who speaks on a stage of one ([`LayoutState::mini_stage`]).
+    active: ActiveSpeaker,
     /// The tile clicked onto the stage, over anything else, until it is clicked again.
     focused: Option<String>,
     pinned: Option<String>,
@@ -382,14 +388,7 @@ impl LayoutState {
         let ordered: Vec<String> = self.order.iter().filter(|key| people.iter().any(|tile| tile.key == **key) && pinned.as_deref() != Some(key.as_str())).cloned().collect();
 
         if self.compact {
-            let one = self
-                .focused
-                .clone()
-                .or_else(|| self.current_share(&shares).map(str::to_string))
-                .or_else(|| pinned.clone())
-                .or_else(|| speaker(people.iter().copied()).map(|tile| tile.key.clone()))
-                .or_else(|| ordered.first().cloned());
-            if let Some(other) = one {
+            if let Some(other) = self.choose_one(&shares, pinned.as_deref(), &people, &ordered, now_ms) {
                 return Arrangement::Solo { other, own: None };
             }
         }
@@ -425,6 +424,27 @@ impl LayoutState {
             _ => 4,
         };
         Arrangement::Grid { tiles, across, page: self.page, pages }
+    }
+
+    /// The one tile of a stage of one (the Mac's mini window, Linux's Compact View): a shared screen, else the pinned
+    /// person, else the active speaker, else the first of the others; `None` while nobody else is in the call (the
+    /// conversation's picture then). Hidden participants count, as one tile has room for nothing but who matters.
+    pub fn mini_stage(&mut self, tiles: &[Tile], now_ms: u64) -> Option<String> {
+        let shares: Vec<&str> = tiles.iter().filter(|tile| tile.kind == TileKind::Screen && !self.is_popped_out(&tile.key)).map(|tile| tile.key.as_str()).collect();
+        let people: Vec<&Tile> = tiles.iter().filter(|tile| tile.kind == TileKind::Person).collect();
+        let pinned = self.pinned.clone().filter(|pinned| people.iter().any(|tile| tile.key == *pinned));
+        let ordered: Vec<String> = self.order.iter().filter(|key| people.iter().any(|tile| tile.key == **key)).cloned().chain(people.iter().filter(|tile| !self.order.contains(&tile.key)).map(|tile| tile.key.clone())).collect();
+        self.choose_one(&shares, pinned.as_deref(), &people, &ordered, now_ms)
+    }
+
+    fn choose_one(&mut self, shares: &[&str], pinned: Option<&str>, people: &[&Tile], ordered: &[String], now_ms: u64) -> Option<String> {
+        let speaking = people.iter().filter(|tile| tile.speaking).map(|tile| tile.key.as_str());
+        let active = self.active.update(speaking, |key| people.iter().any(|tile| tile.key == key), now_ms).map(str::to_string);
+        self.current_share(shares)
+            .map(str::to_string)
+            .or_else(|| pinned.map(str::to_string))
+            .or(active)
+            .or_else(|| ordered.first().cloned())
     }
 
     /// Moves the most relevant of the people past the first `slots` into the place of the least relevant within
@@ -790,8 +810,14 @@ mod tests {
         let mut state = LayoutState { compact: true, ..Default::default() };
         let mut tiles = people(4);
         assert_eq!(arrange(&mut state, &tiles), Arrangement::Solo { other: "p01".into(), own: None });
-        tiles[3].last_spoke_ms = Some(5);
-        assert_eq!(arrange(&mut state, &tiles), Arrangement::Solo { other: "p03".into(), own: None });
+        // P03 speaks: on the stage once they have spoken a second and a half.
+        tiles[3].speaking = true;
+        let at = |state: &mut LayoutState, tiles: &[Tile], now_ms| state.arrange(tiles, now_ms, WIDE.0, WIDE.1, false);
+        assert_eq!(at(&mut state, &tiles, 100_000), Arrangement::Solo { other: "p01".into(), own: None });
+        assert_eq!(at(&mut state, &tiles, 101_500), Arrangement::Solo { other: "p03".into(), own: None });
+        tiles[3].speaking = false;
+        assert_eq!(at(&mut state, &tiles, 102_000), Arrangement::Solo { other: "p03".into(), own: None }, "the last speaker stays");
+        assert_eq!(state.mini_stage(&tiles, 102_500).as_deref(), Some("p03"));
         state.toggle_pin("p02");
         assert_eq!(arrange(&mut state, &tiles), Arrangement::Solo { other: "p02".into(), own: None });
         tiles.push(screen("screen:p01"));

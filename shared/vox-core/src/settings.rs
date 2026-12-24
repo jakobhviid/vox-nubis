@@ -106,6 +106,16 @@ pub struct Settings {
     pub stay_in_dock: bool,
     /// The Mac's Ring in a Panel: on by default; off, a ringing call is a time-sensitive notification only.
     pub ring_in_panel: bool,
+    /// The Mac's Show When the Call Is Hidden: the mini window shows for a call window minimised, hidden, covered or on
+    /// another Space, not only a closed one (`vox_core::mini_call::wanted`); on by default.
+    pub mini_window_when_hidden: bool,
+    /// Where the Mac's mini window was left (`vox_core::mini_call::Place`): its corner's key, its width in points (0
+    /// for the first width) and its display's name (empty for the screen with the pointer).
+    pub mini_window_corner: String,
+    pub mini_window_width: i32,
+    pub mini_window_display: String,
+    /// Linux's Compact View has said once how to keep it on top (the window menu's Always on Top).
+    pub told_always_on_top: bool,
 }
 
 impl Settings {
@@ -171,6 +181,11 @@ impl Default for Settings {
             spelling_language: String::new(),
             stay_in_dock: true,
             ring_in_panel: true,
+            mini_window_when_hidden: true,
+            mini_window_corner: String::new(),
+            mini_window_width: 0,
+            mini_window_display: String::new(),
+            told_always_on_top: false,
         }
     }
 }
@@ -258,7 +273,7 @@ mod tests {
         let mac = read(&folder, Platform::Mac);
         assert!(mac.tray_show, "the menu bar item is on by default on the Mac");
         assert_eq!(NoiseSuppression::parse(&mac.noise_suppression), NoiseSuppression::System);
-        assert!(mac.stay_in_dock && mac.ring_in_panel && mac.send_smaller_pictures);
+        assert!(mac.stay_in_dock && mac.ring_in_panel && mac.send_smaller_pictures && mac.mini_window_when_hidden);
         assert!(Settings::default().tray_show && Settings::default().noise_suppression_on());
     }
 

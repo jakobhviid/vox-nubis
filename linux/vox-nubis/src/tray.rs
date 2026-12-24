@@ -118,6 +118,7 @@ fn run(window: &Rc<Window>, command: Command) {
         }
         Command::Answer(token) => window.join_call(&token, false, vox_core::call_basics::Entry::Answer),
         Command::Decline(token) => window.dismiss_call(&token),
+        Command::ToggleMute => window.toggle_call_mute(),
         Command::ShowCall => window.show_call(),
         Command::LeaveCall => window.leave_call(),
         Command::Quit => {

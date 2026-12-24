@@ -4,7 +4,8 @@
 //! system tray; GNOME shows it where the AppIndicator extension is on (Ubuntu and Bazzite ship it), and nowhere on
 //! stock GNOME, where the registration fails quietly and is made again whenever a tray starts.
 //!
-//! The menu: a ringing call with its Answer and Decline, the call this client is in with Show Call and Leave Call, then
+//! The menu: a ringing call with its Answer and Decline, the call this client is in with Mute (or Unmute), Show Call
+//! and Leave Call, so a call out of sight is still in reach (GNOME lets no app keep a window on top), then
 //! Open Vox Nubis and, while there are some, New Messages in N Conversations, the account's status as radio items,
 //! Preferences… and, at the foot, Quit Vox Nubis, as KDE's own tray items and the apps that use GNOME's AppIndicator
 //! end. What counts, which state the icon shows and the menu's words for them are the core's
@@ -65,6 +66,8 @@ pub struct View {
     pub ringing: Option<Ringing>,
     /// The name of the conversation whose call this client is in.
     pub call: Option<String>,
+    /// That call's microphone is muted: the menu offers Unmute rather than Mute.
+    pub call_muted: bool,
     /// The icon in colour rather than symbolic (Preferences, Top Bar Icon).
     pub colour: bool,
     /// The icon shows (Preferences, Top Bar Icon); hidden, the item says it is `Passive`.
@@ -75,7 +78,7 @@ pub struct View {
 
 impl Default for View {
     fn default() -> Self {
-        Self { signed_in: None, status: String::new(), unread_conversations: 0, first_unread: None, ringing: None, call: None, colour: false, shown: true, icon_folder: String::new() }
+        Self { signed_in: None, status: String::new(), unread_conversations: 0, first_unread: None, ringing: None, call: None, call_muted: false, colour: false, shown: true, icon_folder: String::new() }
     }
 }
 
@@ -93,6 +96,8 @@ pub enum Command {
     Answer(String),
     /// Stop that call's ringing.
     Decline(String),
+    /// Mute or unmute the call's microphone.
+    ToggleMute,
     ShowCall,
     LeaveCall,
     Quit,
@@ -165,7 +170,8 @@ impl View {
         if let Some(call) = &self.call {
             // The call window's own title.
             lines.push(Line::Text(fill(tr("Call: {name}"), &[("name", call)])));
-            // Translators: items of the top bar icon's menu.
+            // Translators: items of the top bar icon's menu during a call.
+            lines.push(Line::Action(if self.call_muted { tr("Unmute") } else { tr("Mute") }.into(), Command::ToggleMute));
             lines.push(Line::Action(tr("Show Call").into(), Command::ShowCall));
             lines.push(Line::Action(tr("Leave Call").into(), Command::LeaveCall));
             lines.push(Line::Separator);
@@ -213,6 +219,7 @@ fn item_id(line: &Line, index: usize) -> i32 {
             Command::ShowCall => 7,
             Command::LeaveCall => 8,
             Command::OpenConversation(_) => 9,
+            Command::ToggleMute => 11,
             Command::Status(key) => 50 + statuses().position(|(known, _)| known == key).unwrap_or(0) as i32,
         },
     }
@@ -598,8 +605,13 @@ mod tests {
         assert_eq!(lines[2], Line::Action("Decline".into(), Command::Decline("abc".into())));
         assert_eq!(lines[3], Line::Separator);
         assert_eq!(lines[4], Line::Text("Call: Design review".into()));
-        assert_eq!(lines[5], Line::Action("Show Call".into(), Command::ShowCall));
-        assert_eq!(lines[6], Line::Action("Leave Call".into(), Command::LeaveCall));
+        assert_eq!(lines[5], Line::Action("Mute".into(), Command::ToggleMute));
+        assert_eq!(lines[6], Line::Action("Show Call".into(), Command::ShowCall));
+        assert_eq!(lines[7], Line::Action("Leave Call".into(), Command::LeaveCall));
+        let muted = View { call: Some("Design review".into()), call_muted: true, ..view() }.lines();
+        assert_eq!(muted[1], Line::Action("Unmute".into(), Command::ToggleMute));
+        let ids: Vec<i32> = with_ids(&lines).map(|(id, _)| id).collect();
+        assert_eq!(ids.len(), ids.iter().collect::<std::collections::HashSet<_>>().len(), "every id once");
     }
 
     #[test]

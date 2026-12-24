@@ -30,7 +30,7 @@ bytes = "1"
 yuvutils-rs = "0.8"
 # Screen sharing and the camera in a Flatpak: the ScreenCast and Camera portals, which hand over PipeWire streams;
 # the Background portal.
-ashpd = { version = "0.14", default-features = false, features = ["tokio", "screencast", "background", "camera"] }
+ashpd = { version = "0.14", default-features = false, features = ["tokio", "screencast", "background", "camera", "global_shortcuts"] }
 tokio = { version = "1", features = ["sync", "rt", "macros"] }
 # The top bar icon (`tray`): a StatusNotifierItem and its menu on the session bus, as Verso's, and the stream of the
 # bus's signals that says when a tray starts.

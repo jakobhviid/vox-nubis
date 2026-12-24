@@ -2072,8 +2072,8 @@ stage with the people in a strip beside it or under it, click to stage, pin for 
 those without video and one's own video, a shared screen in a window of its own with zoom and pan, several shares,
 the layout remembered per conversation, and the keys. Checked in the GNOME VM with 2, 5, 9 and 18 people, through
 the HPB with Talk's web client as the others. Still open:
-- Later, for their cost: background blur or replacement (battery), a small window while minimized (GNOME lets no
-  app keep a window on top).
+- Later, for its cost: background blur or replacement (battery). The call kept in view while working elsewhere is
+  its own section below.
 - The first page taking in a camera or a recent speaker was checked in the unit tests only: in the lab every
   browser peer sends a tone, so everyone speaks at once.
 - The share window's pinch and finger panning were checked with the VM's virtual touchscreen only, not on a real
@@ -2103,6 +2103,50 @@ own stop in the top bar, the window back at its size each time, and a window, th
   screen share, in both apps (Linux's small sharing window, the Mac's mini window; M2, "Own screen share"); and on
   Linux the chat inside the call window and the controls hiding over video, as the Mac's call window has them (M3 step
   12), or kept as a difference on purpose.
+
+### The call kept in reach (both apps)
+
+The maintainer's decisions (2026-12-24): the Mac's mini window also shows for a call window minimised, hidden,
+covered or on another Space (Show When the Call Is Hidden, on by default); Linux keeps closing the call window as
+leaving the call and gets a Compact View instead of a floating window; Raise Hand in the small controls, on hover;
+the chat as an unread badge only, whose click opens the call's chat; no larger four-person layout now.
+
+Built on `feat/mini-window`: the shared rules in `vox_core::mini_call` (when the mini window shows, with the covered
+window's one second; the active speaker, 1.5 s of speech to take the stage and 3 s held; the line and the badges;
+what a screen reader hears; the corner snapping and the 16:9 sizes), `LayoutState::mini_stage`, and the bridge's
+`MiniWindowRule` and friends for the Mac. The bridge's `CallUpdate::Ended` now says how the call ended
+(`CallEnding`), and a screen's tile is named once its sharer's name is known ("'s screen" with the name missing was
+a race). On Linux (DESIGN.md, "The call window"): the Compact View, by its header button and by itself while
+sharing (replacing the 400 by 400 window), with the unread badge; Mute in the top bar icon's menu; the global mute
+key through the GlobalShortcuts portal. Checked on GNOME 50.6 (`ind-vox-gnome-2`, xdg-desktop-portal-gnome 50.0)
+with browser peers: GNOME's own "Add Keyboard Shortcuts" dialog on the first join, Ctrl+F9 chosen there muting the
+call from the main window, and bound again without the dialog on the next call; the top bar menu's Mute and Unmute;
+the Compact View from its button (one tile, the first-time toast), the controls on hover and gone 3 s after, the
+tile's name stepping aside for them, dragging by the picture, the muted badge, a peer's raised hand (badge, 40 s,
+lowered), Back to Full View; sharing one's screen (Compact View by itself with the red line and Stop, 40 s, Stop
+giving the full view back); a peer's shared screen taking the picture, named "Peer 197's screen"; a second peer
+who started speaking later taking the picture; the unread badge (4, a click opening the conversation, following the
+list's count); and "Peer 198 ended the call" for 3 s before the window closed.
+
+Still open:
+- **The Mac part** (docs/mac-design.md, "The mini window"): the panel video first at 16:9, the hover capsule with
+  Raise Hand, the badges and the line, snapping to corners and resizing, the place remembered, showing for a hidden,
+  minimised, covered or other-Space call window through `MiniWindowRule`, the setting's row, the 3 s ending line in
+  place of the silent vanish (`CallModel`, `.ended`), `.canJoinAllApplications` and Stage Manager checked on the test
+  VM. Waiting for the build Mac and the test VM.
+- **Show Call in the top bar menu does not raise the call window on GNOME:** GNOME's focus-stealing guard shows
+  "'Call: …' is ready" instead, as the menu's click brings no activation token. The StatusNotifierItem's
+  `ProvideXdgActivationToken`, where the AppIndicator extension sends one, would fix it; not tried.
+- **Back to Full View grows the window from where the compact one was,** so part of it can end up off screen; on
+  Wayland an app cannot place its window.
+- **Plasma's real floating window,** later: a layer-shell surface or the `xx-pip` protocol where KWin offers it, so
+  the compact call can float there without Always on Top.
+- Not checked: Orca hearing the line in the Compact View (announced through `gtk::Accessible::announce`, as the
+  share and hand toasts are); the recording badge and "Reconnecting…" (no recording server or dropped HPB in this
+  round); the controls staying while the keyboard is in them; Escape and the double click back to the full view;
+  the global key in the Flatpak and on Plasma (KDE's portal has GlobalShortcuts too); a desktop without the portal
+  (the log says "no global mute key", nothing else should change).
+- A peer's "raised a hand" toast queued behind another can show after the hand is already down (seen once).
 
 ### Video efficiency
 

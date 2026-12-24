@@ -31,6 +31,8 @@
 //!   hidden, and the video layer each tile asks for.
 //! - [`call_basics`]: the call basics from Teams: the sheet before joining, "You are muted", the order of raised
 //!   hands, push to talk, and what the call says while sharing.
+//! - [`mini_call`]: the call kept in reach while out of sight: when the Mac's mini window shows, the active speaker on
+//!   a stage of one (it and Linux's Compact View), their line and badges, and where the Mac's panel goes.
 //! - [`pictures`]: large pictures made smaller before they are sent.
 //! - [`playing`]: videos and sound files played: which play, streamed or fetched whole, their container, and what the
 //!   player says when it cannot play.
@@ -77,6 +79,7 @@ pub mod forward;
 pub mod i18n;
 pub mod labels;
 pub mod links;
+pub mod mini_call;
 pub mod notifications;
 pub mod palette;
 pub mod participants;

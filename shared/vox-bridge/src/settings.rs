@@ -151,6 +151,46 @@ pub struct AppSettings {
     pub people_strip: PeopleStrip,
     pub show_in_menu_bar: bool,
     pub show_in_color: bool,
+    /// Show When the Call Is Hidden (`vox_core::mini_call::wanted`).
+    pub mini_window_when_hidden: bool,
+    /// Where the mini window was left: its corner, width (0 for the first) and display's name (empty for the screen
+    /// with the pointer), kept across launches (`vox_core::mini_call::Place`).
+    pub mini_window_corner: MiniCorner,
+    pub mini_window_width: i32,
+    pub mini_window_display: String,
+}
+
+/// A corner of the screen for the mini window (`vox_core::mini_call::Corner`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum MiniCorner {
+    TopLeft,
+    TopRight,
+    BottomLeft,
+    BottomRight,
+}
+
+impl From<vox_core::mini_call::Corner> for MiniCorner {
+    fn from(corner: vox_core::mini_call::Corner) -> Self {
+        use vox_core::mini_call::Corner;
+        match corner {
+            Corner::TopLeft => MiniCorner::TopLeft,
+            Corner::TopRight => MiniCorner::TopRight,
+            Corner::BottomLeft => MiniCorner::BottomLeft,
+            Corner::BottomRight => MiniCorner::BottomRight,
+        }
+    }
+}
+
+impl From<MiniCorner> for vox_core::mini_call::Corner {
+    fn from(corner: MiniCorner) -> Self {
+        use vox_core::mini_call::Corner;
+        match corner {
+            MiniCorner::TopLeft => Corner::TopLeft,
+            MiniCorner::TopRight => Corner::TopRight,
+            MiniCorner::BottomLeft => Corner::BottomLeft,
+            MiniCorner::BottomRight => Corner::BottomRight,
+        }
+    }
 }
 
 impl From<&Settings> for AppSettings {
@@ -176,6 +216,10 @@ impl From<&Settings> for AppSettings {
             },
             show_in_menu_bar: settings.tray_show,
             show_in_color: settings.tray_colour,
+            mini_window_when_hidden: settings.mini_window_when_hidden,
+            mini_window_corner: vox_core::mini_call::Corner::parse(&settings.mini_window_corner).unwrap_or_default().into(),
+            mini_window_width: settings.mini_window_width,
+            mini_window_display: settings.mini_window_display.clone(),
         }
     }
 }
@@ -208,6 +252,10 @@ impl AppSettings {
         }
         settings.tray_show = self.show_in_menu_bar;
         settings.tray_colour = self.show_in_color;
+        settings.mini_window_when_hidden = self.mini_window_when_hidden;
+        settings.mini_window_corner = vox_core::mini_call::Corner::from(self.mini_window_corner).key().to_string();
+        settings.mini_window_width = self.mini_window_width;
+        settings.mini_window_display = self.mini_window_display.clone();
     }
 }
 

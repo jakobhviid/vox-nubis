@@ -84,7 +84,7 @@ tests use. A Flatpak signed in that way has its own app password, so its Sign Ou
 
 `exp/input.sh` runs as root in the VM (`"$EREBUS_DIR/bin/incus" exec --project lab ind-vox-gnome-1 --
 /opt/exp/input.sh key Return`), not through `run-in-session.sh`, and reaches the session by itself. It has `click`,
-`rclick`, `drag`, `type`, `key`, `combo` (a modifier held around a key: `combo Control_L v`), `repeat`, `down` and
+`rclick`, `move` (the pointer only, for hover), `drag`, `type`, `key`, `combo` (a modifier held around a key: `combo Control_L v`), `repeat`, `down` and
 `up` (a key held until let go, for push to talk: `down space`, a screenshot, `up space`), `scroll` and `swipe`; its
 header says each one's arguments. It often drops
 the first event it sends, so check typed text on a screenshot. `exp/windows.sh` lists the windows as
@@ -181,6 +181,14 @@ machine the two connect over their host candidates, without TURN.
   keeps its parent while it animates out, so code that asks "is it showing?" then sees yes). For a dialog that closes
   and opens again, turn them on: `run-in-session.sh gsettings set org.gnome.desktop.interface enable-animations
   true` (the next `session.sh` turns them off again).
+- **The GlobalShortcuts portal asks in GNOME's own dialog** ("Add Keyboard Shortcuts", GNOME 48 and later) the first
+  time an app binds a shortcut: click its row, press the key (Allow Inhibit first if it asks), Set, then Add. GNOME
+  remembers the choice per app, so the next bind has no dialog; the portal's version is in `busctl --user
+  get-property org.freedesktop.portal.Desktop /org/freedesktop/portal/desktop org.freedesktop.portal.GlobalShortcuts
+  version`.
+- **A tray menu's item cannot raise a window on GNOME:** `present()` from a StatusNotifierItem menu click has no
+  activation token, so GNOME shows "'…' is ready" instead. Raise a window for a test with the shell's Eval:
+  `w.activate(global.get_current_time())` on the window found by its title.
 - **`exp/input.sh combo` holds one modifier:** for Ctrl+Shift+K send `combo Control_L K` (the capital takes Shift).
 - **A banner GNOME is showing stays up** without pointer activity, and a newer notification waits behind it, even an
   urgent one: open the message list (click the clock) to see what arrived.

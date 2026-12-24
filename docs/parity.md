@@ -27,10 +27,10 @@ part of the release's checks (ROADMAP.md, M3, "A feature parity list").
 
 | State | Linux | Mac |
 |---|---|---|
-| Built | 219 | 207 |
-| Partly | 3 | 18 |
-| Not built | 21 | 35 |
-| N/A | 35 | 18 |
+| Built | 220 | 206 |
+| Partly | 4 | 19 |
+| Not built | 20 | 35 |
+| N/A | 34 | 18 |
 | In work | 0 | 0 |
 | Unclear | 0 | 0 |
 | Of the built, unchecked | 2 | 30 |
@@ -417,7 +417,7 @@ and through the HPB (ROADMAP.md, M3, step 12, for what was not).
 | A camera's failure said | Built [1] | Built (unchecked) | |
 | Continuity Camera | N/A | Built (unchecked) [13] | on purpose |
 | Screen sharing | Built (portal) | Built (ScreenCaptureKit) | |
-| Small window while sharing | Built | Built (the mini window) | |
+| Small window while sharing | Built (Compact View) | Built (the mini window) | |
 | A preview of one's own share | Not built | Not built | gap |
 | Grid, speaker view, pages, pin | Built | Partly (no pages) | not yet: pages (step 12) |
 | A share in its own window, zoom | Built | Partly (large on the stage) | not yet (step 12) |
@@ -433,11 +433,11 @@ and through the HPB (ROADMAP.md, M3, step 12, for what was not).
 | Calls follow breakout rooms | Built [3] | Not built | not yet (step 12) |
 | Echo cancellation, noise suppression | Built [4] | Built [4] | system's on purpose |
 | Video on the GPU | Built [5] | Partly [5] | not yet: no copies (step 12) |
-| Mini window when hidden or closed | N/A [6] | Built | on purpose |
+| The call kept in reach | Built (Compact View, top bar menu, global mute key) [6] | Partly (the mini window when closed) [6] | on purpose; not yet on the Mac: when hidden, its controls |
 | Closing the call window hangs up | Built | N/A [6] | on purpose |
 | Quitting during a call | Built (leaves it) | Built (asks first) | on purpose |
 | Chat inside the call window | Not built | Not built | unclear [12] |
-| Controls hide over video | Not built | Not built | not yet (step 12); gap on Linux |
+| Controls hide over video | Partly (Compact View) | Not built | not yet (step 12); gap on Linux |
 | Background blur, video effects | Not built | Built (the system's, unchecked) [7] | on purpose |
 | End-to-end encrypted calls | Not built | Not built | (M4) |
 | Dial-out to a phone | Not built | Not built | (parked) |
@@ -453,8 +453,13 @@ and through the HPB (ROADMAP.md, M3, step 12, for what was not).
    processing.
 5. VA-API on Intel; AMD, NVIDIA and H.264 in hardware unchecked (M4, "Video efficiency"). The Mac's is VideoToolbox
    for H.264 through the same probe, libvpx below it; each picture is copied between I420 and NV12 on its way.
-6. GNOME lets no app keep a window on top, so Linux has no mini window and closing the call window hangs up; the Mac
-   keeps the call in its mini window (`docs/mac-design.md`, "The mini window").
+6. GNOME lets no app float a window or keep it on top, so Linux keeps the call in reach with the call window itself:
+   its Compact View (one tile, 384 by 216, controls on hover, by itself while sharing), Mute, Show Call and Leave Call
+   in the top bar icon's menu, and a global mute key through the GlobalShortcuts portal (DESIGN.md, "The call
+   window"); closing the call window still leaves the call. The Mac keeps the call in its mini window, a floating
+   panel (`docs/mac-design.md`, "The mini window"); showing it while the call window is minimised, hidden, covered or
+   on another Space, and its new controls, are in work on `feat/mini-window`. Both choose the picture and say the
+   state by `vox_core::mini_call`. Plasma's floating window (layer shell or `xx-pip`) is for later (ROADMAP.md).
    Quitting leaves the call on both; the Mac asks first (`docs/mac-design.md`, "Where the Mac differs", 3).
 7. The Mac's are the system's (Control Center), applied before the app sees the camera's pictures, at no cost of
    ours; Video Effects… in Settings and in the call shows them. Linux's background blur is M4's "later, for their

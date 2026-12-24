@@ -817,11 +817,30 @@ being recorded." above the button, which reads Agree and Join; then it comes eve
 after muting), a toast says "You are muted" with Unmute. It goes four seconds after the speech stops. It comes back at
 most once a minute, and not for five minutes after it is closed with its X.
 
-**While sharing** one's screen or a window, the call window gets out of the way: it shrinks to 400 by 400 and shows one
-tile (the tile on the stage, else whoever speaks), and its bar keeps the microphone, a line saying what is shared
-("Sharing Your Screen", or "Sharing a Window", as GNOME's portal does not name the window), a red Stop pill and Leave
-Call. A window cannot stay on top on GNOME, so it is a small window rather than a floating one. Stop, or GNOME's own
-stop in the top bar, ends the share and gives the window back its size, maximized or full screen as it was.
+**Compact View** keeps the call in reach while one works in other windows. GNOME lets no app float a window or place
+it (Mutter has no picture in picture), so the call window itself goes small rather than a second, floating one: a
+button in its header (view-restore, "Compact View") shrinks it to 384 by 216, and sharing one's screen or a window
+does the same by itself. The window then shows one tile, edge to edge, rounded by the window's own corners, and no
+header: the whole picture drags the window. The tile is chosen by the shared rule (`vox_core::mini_call`, as the Mac
+mini window): a shared screen, else the pinned tile, else whoever speaks (after a second and a half of speech, held
+at least three seconds; in silence the last speaker stays), else the first other person. Over it, in `.osd` pills
+at the upper left, one's own state is always shown: a muted badge, raised hands with their count, the recording dot,
+the call's conversation's unread messages (mail-unread and the count, as the conversation list counts them; a click
+opens the conversation in the main window, as where a call's chat lives is undecided), and a line for "Sharing Your Screen" (red), "Reconnecting…", or the end ("Call ended", "Bob ended the call"), which
+stays three seconds before the window closes. The controls are an `.osd` toolbar at the bottom, in a revealer: they
+show while the pointer moves over the window or a key is pressed, and hide three seconds after, never while the
+keyboard is in them; while they show, the tile's name steps aside. They are Mute, Camera, Raise Hand, Stop (while
+sharing), Back to Full View, and Leave Call (`.destructive-action`). Back to Full View, a double click, or Escape
+give the window back its size, maximized or full screen as it was, and so does the share ending when the share
+brought it. Closing the window still leaves the call. The first time ever, a toast says "To keep it in view, open the
+window menu (Alt+Space) and choose Always on Top.", as GNOME's window menu is the only way to keep a window over the
+others. In Compact View Orca hears the line when it changes ("Muted", "Microphone on", "Sharing Your Screen",
+"Stopped sharing", the end). Plasma's real floating window (layer shell or `xx-pip`) is for later (ROADMAP).
+
+**The global mute key**: while a call runs, the app asks the GlobalShortcuts portal for one shortcut, "Mute or unmute
+the call", with no key of its own: GNOME (48 and later) asks once in its own "Add Keyboard Shortcuts" dialog which
+key to use, and remembers it. The key mutes and unmutes from any app. Without the portal, or when it is refused,
+there is no global key and nothing says so; the top bar icon's Mute item does the same.
 
 The layout: while nobody else is in the call, the stage shows the conversation's picture, large, its name and
 "Waiting for others to join", and one's own tile sits small in the lower right corner, lifted by a shadow; with one
@@ -898,7 +917,8 @@ a green disc with a white handset), a call this client is in (a handset; green),
 at the upper right; red). A ringing call also sets the item's `NeedsAttention`, which trays mark. A click shows its
 menu:
 - while a call rings, "Bob is calling" in grey, then Answer and Decline (Join and Dismiss for a group's call);
-- while in a call, "Call: Design review" in grey (the call window's title), then Show Call and Leave Call;
+- while in a call, "Call: Design review" in grey (the call window's title), then Mute (Unmute while muted), Show Call
+  and Leave Call;
 - Open Vox Nubis (Sign In… while signed out, under "Not signed in"), then, while conversations have unread messages
   that alert, New Messages in 3 Conversations, which opens the newest (a breakout room's main conversation, whose
   bar leads to the room); the tooltip says the same line;

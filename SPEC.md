@@ -484,9 +484,23 @@ DESIGN.md, "The GNOME interface", has the look; this is the behaviour.
   Failed"), and the window says "Reconnecting…" while the HPB connection is taken up again. Where the server has live
   transcription, Live Transcription turns it on for oneself and shows its latest line above the controls. Share Screen asks GNOME which screen or window to share (the ScreenCast
   portal's own chooser) and sends it scaled to 720 pixels high in its own shape; pressing it again, or leaving, stops
-  it. While it is shared the window shrinks to 400 by 400, showing one tile (the stage's, else whoever speaks), the
-  microphone, "Sharing Your Screen" or "Sharing a Window", a red Stop and Leave Call; Stop, or GNOME's own stop in
-  the top bar, ends the share and gives the window back its size, maximized or full screen as it was.
+  it. While it is shared the window goes to its Compact View by itself; Stop, or GNOME's own stop in the top bar, ends
+  the share and gives the window back its size, maximized or full screen as it was.
+- **Compact View** (the call window's header button; by itself while sharing): the window at 384 by 216, no header,
+  one tile edge to edge, dragged by the whole picture. The tile (`vox_core::mini_call`, the Mac mini window's rule):
+  a shared screen, else the pinned tile, else whoever speaks (after 1.5 s of speech, held at least 3 s; in silence
+  the last speaker stays), else the first other person. Always over it: a muted badge, raised hands with their
+  count, the recording dot, the conversation's unread messages (the list's count; a click opens the conversation in
+  the main window), and a line for "Sharing Your Screen" (red), "Reconnecting…" or the end ("Call ended",
+  "Connection lost", "Bob ended the call", who ended it from the conversation's last message), the end shown 3 s
+  before the window closes. The controls (Mute, Camera, Raise Hand, Stop while sharing, Back to Full View, Leave
+  Call) show while the pointer moves over it or a key is pressed and hide 3 s after, not while the keyboard is in
+  them. Back to Full View, a double click or Escape restore the window; so does the share ending, when the share
+  brought it. Closing the window still leaves the call. The first time ever, a toast says to choose Always on Top in
+  the window menu (Alt+Space) (`toldAlwaysOnTop`). In Compact View Orca hears the line as it changes.
+- **The global mute key:** while a call runs, the GlobalShortcuts portal is asked for one shortcut, "Mute or unmute
+  the call", with no key proposed; GNOME 48 and later ask which key in their own dialog and remember it. Pressed in
+  any app, it mutes or unmutes. Without the portal, or refused, there is none, silently.
 - **Breakout rooms** (the conversation menu's Breakout Rooms, for moderators): without rooms, how many (1 to 20)
   and how they are filled (Automatic: spread evenly at random; Manual: the moderator places each person; Free: each
   picks one), then Create Rooms. With rooms: Open Rooms or Close Rooms; the rooms asking for help, each with Dismiss
@@ -929,7 +943,7 @@ holds a status code, a URL, a library's words or an "Error:".
   conversation read in the window takes the unread badge away at once). What counts is the Mac's
   (`vox_core::background`): conversations with unread messages that alert, archived ones too, a breakout room's in
   its main conversation (the room and its main conversation count once). Its menu: the ringing call with Answer and
-  Decline, the call this client is in with Show Call and Leave Call, Open Vox Nubis (Sign In… while signed out), New
+  Decline, the call this client is in with Mute (Unmute while muted), Show Call and Leave Call, Open Vox Nubis (Sign In… while signed out), New
   Messages in N Conversations while there are some (opening the newest; a breakout room's main conversation, whose
   bar leads to the room), the account's status (Online, Away, Busy, Do Not Disturb, Invisible), Preferences… and Quit
   Vox Nubis; its tooltip says the same New Messages line; a double click opens the window.

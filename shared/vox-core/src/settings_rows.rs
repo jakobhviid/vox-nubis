@@ -186,6 +186,7 @@ setting_ids! {
     VideoEffects = "video-effects",
     MicMode = "mic-mode",
     PeopleStrip = "people-strip",
+    MiniWindowWhenHidden = "mini-window-when-hidden",
     FavoritesGrid = "favorites-grid",
     AppIcon = "app-icon",
     ShowInTopBar = "show-in-top-bar",
@@ -594,6 +595,20 @@ pub const ROWS: &[SettingRow] = &[
         shown: Shown::Always,
     },
     SettingRow {
+        id: SettingId::MiniWindowWhenHidden,
+        page: Page::Calls,
+        // Translators: a switch in the Mac's Settings, Audio and Video: the call's small floating window shows also
+        // while the call's window is minimised, hidden, covered or on another Space, not only when it is closed.
+        title: to_translate("Show When the Call Is Hidden"),
+        plasma_title: None,
+        mac_title: None,
+        group: None,
+        // Translators: words that find Show When the Call Is Hidden in Go To, comma separated, as for Sign Out….
+        keywords: Some(crate::to_translate_in!("keywords", "mini window, picture in picture, floating")),
+        platforms: MAC,
+        shown: Shown::Always,
+    },
+    SettingRow {
         id: SettingId::FavoritesGrid,
         page: Page::Appearance,
         // Translators: a switch in Preferences, Appearance: the favourite conversations as round pictures in a grid at
@@ -763,7 +778,7 @@ mod tests {
         assert_eq!((ring.mac(), ring.mac_group(), ring.group(false)), ("Ring", None, Some("Sounds")));
         let colour = SettingRow::of(SettingId::TopBarIconColour);
         assert_eq!((colour.mac(), colour.mac_group()), ("Show in Color", Some("Menu Bar Icon")));
-        for own in [SettingId::StayInDock, SettingId::RingInPanel, SettingId::VideoEffects, SettingId::MicMode] {
+        for own in [SettingId::StayInDock, SettingId::RingInPanel, SettingId::VideoEffects, SettingId::MicMode, SettingId::MiniWindowWhenHidden] {
             let row = SettingRow::of(own);
             assert!(row.is_on(Platform::Mac) && !row.is_on(Platform::Linux), "{own:?} is the Mac's alone");
         }

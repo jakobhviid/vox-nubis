@@ -921,6 +921,14 @@ impl Window {
         }
     }
 
+    /// Mutes or unmutes this client's call (the top bar icon's Mute and Unmute, the global mute key).
+    pub fn toggle_call_mute(&self) {
+        let window = self.call.borrow().clone();
+        if let Some(window) = window {
+            window.toggle_mute();
+        }
+    }
+
     /// Leaves this client's call (the top bar icon's Leave Call).
     pub fn leave_call(self: &Rc<Self>) {
         let generation = self.driver.calls(|controls| controls.current().map(|(_, generation, _)| generation));
@@ -1126,9 +1134,16 @@ impl Window {
     fn call_over(self: &Rc<Self>, generation: Generation) {
         let window = self.call.borrow().clone().filter(|window| window.generation() == generation);
         if let Some(window) = window {
-            window.ended(tr("The call has ended"));
+            let ender = self.call_ender(window.token());
+            window.ended(tr("The call has ended"), vox_core::mini_call::Ending::from_reason("", ender));
         }
         self.refresh_call_buttons();
+    }
+
+    /// Who ended a conversation's call for everyone, where its newest message in the list tells it.
+    pub fn call_ender(&self, token: &str) -> Option<String> {
+        let list = self.driver.list();
+        vox_core::mini_call::ender(list.get(token).and_then(|conversation| conversation.last_message.as_ref()))
     }
 
     /// Redraws the open conversation's call buttons from the call's state.
@@ -1393,6 +1408,7 @@ impl Window {
             .driver
             .calls(|controls| controls.current().filter(|(_, _, phase)| phase.is_active()).map(|(token, _, _)| token.to_string()))
             .and_then(|token| list.get(&token).map(|conversation| conversation.display_name.clone()));
+        let call_muted = call.is_some() && self.call.borrow().as_ref().is_some_and(|window| window.is_muted());
         let status = self.driver.own_status().and_then(vox_core::statuses::key).unwrap_or_default();
         let background = vox_core::background::background(&list, ringing.is_some(), call.is_some());
         vox_linux::tray::View {
@@ -1402,6 +1418,7 @@ impl Window {
             first_unread: background.first_unread,
             ringing,
             call,
+            call_muted,
             colour: settings.tray_colour,
             shown: settings.tray_show,
             icon_folder: crate::tray_icon_folder().unwrap_or_default(),
@@ -1411,6 +1428,11 @@ impl Window {
     /// Brings the top bar icon up to date; it says nothing on the bus while nothing changed.
     pub fn update_tray(&self) {
         crate::tray::show(self.tray_view());
+        // The call window's Compact View badges its conversation's unread messages, from the same list.
+        if let Some(window) = self.call.borrow().as_ref() {
+            let unread = self.driver.list().get(window.token()).map_or(0, |conversation| conversation.unread_messages);
+            window.set_unread(unread);
+        }
     }
 
     /// The window was closed while the app runs on: the open conversation's view closes until the window shows
