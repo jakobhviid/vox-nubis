@@ -1,7 +1,9 @@
 # Vox Nubis against the official Talk clients and older servers
 
-The sections up to "Not covered" compare Vox Nubis with Talk's own clients on Nextcloud 35. "Server versions", at the
-end, has Vox Nubis on each supported server (SPEC.md, "Servers").
+The sections up to "Not covered" compare Vox Nubis with Talk's own clients on Nextcloud 35 (first round,
+2026-12-22). "Second round" (2026-12-24) does the same for threads, polls, forwarding, scheduled messages, statuses,
+the reading place, notifications, permissions, media and breakout rooms. "Server versions", at the end, has Vox Nubis
+on each supported server (SPEC.md, "Servers").
 
 Checked on 2026-12-22, in the GNOME lab VM, with Vox Nubis and Talk Desktop side by side. The gaps it found were
 closed on branch `feat/compat-gaps` and checked again the same night ("gaps" below).
@@ -135,6 +137,117 @@ The internal signaling carries nothing for reactions or reads. With the HPB this
 - A larger file from Talk to Vox.
 - Vox's screen to the web client after the fixes.
 - Talk's Android and iOS apps.
+
+## Second round
+
+Checked on 2026-12-24 in the GNOME lab VM, with Vox Nubis, Talk Desktop and Talk's web client side by side on one
+screen. The bugs it found were fixed on the same branch and checked again in the VM ("fixed" below).
+
+| What | Version |
+| --- | --- |
+| Server | Nextcloud 35.0.4 (`ind-vox-nc-1`), internal signaling, no HPB |
+| Talk app | Talk 25.0.10 |
+| Talk Desktop | 2.3.7 (Flatpak), through an nginx TLS front in the VM, as Tom |
+| Talk web client | 25.0.10, in Firefox in the VM, as Wendy; as Vera in a private window where a case needs Vox's user on a second device |
+| Vox Nubis | branch `fix/talk-compat-2` (from develop df982de), release build, as Vera |
+| Desktop | GNOME 50 in `ind-vox-gnome-1` |
+
+The cases ran in a group (Vera, Tom, Wendy, Max), a second group Wendy owns, and the Tom and Vera one-to-one.
+Screenshots are in `lab/gnome-vm/evidence/talk-compat-2/` (not in git); the numbers below are their names' prefixes.
+Where the web client did not answer the VM's synthetic pointer (its scheduled messages' actions, its breakout rooms'
+Create), the web side's step went through the API as that user, and the row says so. Status words as in the first
+round.
+
+### Threads and polls
+
+| Case | Vox → official | Official → Vox | Notes |
+| --- | --- | --- | --- |
+| Start a thread | works (33 to 39) | works (44, 45, 40, 41) | Vox does not show the thread's title in the timeline, Talk Desktop does (gap, as in the first round). |
+| Reply in a thread | works (36, 38, 39) | fixed (87, 89, 90, 93, 94) | Vox bug, fixed: a thread's open page did not show others' replies until reopened. It reads the thread again on any message of it. |
+| Rename a thread | gap | fixed (49 to 53, 91, 92) | Vox's list of threads followed Talk Desktop's rename within 12 s; the open page's title did after the fix. Gap: Vox cannot rename a thread. |
+| List of threads | works (47, 48) | | |
+| Poll, several choices | works (54 to 60) | | |
+| Vote and change the vote | works (65 to 69) | works (61 to 64) | Talk Desktop's open vote dialog kept the old count until reopened; its own. |
+| End a poll, results | works (70 to 72) | works (84 to 86) | Vox within 10 s. Talk rounds 2 of 3 to 66 %, Vox to 67 %. |
+| Anonymous poll | | fixed (73 to 82, 95, 96) | Vox bug, fixed: Vox's poll window did not say a poll was anonymous. It says so under the question, as Talk's clients and the Mac do. The web client's own poll cards stayed stale until reloaded. |
+
+### Forwarding and scheduled messages
+
+| Case | Vox → official | Official → Vox | Notes |
+| --- | --- | --- | --- |
+| Forward to several with a note | works (97 to 104) | works (105 to 113) | Vox sent the note, then "Forwarded from Tom Desktop:" and the quote, to Note to self and a group. Talk Desktop forwards to one conversation, without a note; Vox listed it within 12 s with the New Messages line. Design: Vox heads the copy with who wrote it, Talk Desktop sends a plain copy. |
+| Send later, custom time | works (114 to 120, 123) | works (124 to 133) | Vox refuses a time in the past ("Choose a time still to come", 118). Design: the web client offers later today, tomorrow, the weekend, next week and a custom time; Vox in an hour, tomorrow at 09:00 and Custom Time. |
+| The list of scheduled messages | works (123) | partly (134 to 136) | An open list in Vox does not follow another device's new one (Talk sends no signal for it); reopened, it shows both, by time. |
+| Edit text and time | works (137 to 142) | not tested | The web client's actions did not open under the synthetic pointer (143 to 145). |
+| Cancel | works (146 to 148) | not tested | The web client's open list kept it until reloaded (147, 148); its own. |
+| Sent at its time | works (130, 174, 175) | | The server sent it on time. It counts one's own scheduled message as unread for its author; Vox shows the server's count, which went when the web client read it. |
+
+### Statuses
+
+| Case | Vox → official | Official → Vox | Notes |
+| --- | --- | --- | --- |
+| Online, Away, Busy, Do Not Disturb, Invisible | works (149 to 152) | works (158 to 162) | Talk Desktop's dot changed within seconds, Vox's within 10 s. Design: Vox's Busy dot is orange (DESIGN.md), Talk's red. |
+| Status message, with a clear time | works (153 to 157) | works (163 to 167) | Shown in Talk Desktop's header within 40 s; Vox shows "Away · Writing the compat report" in the header. The web client's dialog said "Don't clear" for a message set to clear after an hour; its own. |
+| Own status from another device | | works (168 to 172) | Set on the web client as Vera, in Vox's own line within 40 s. Vox's own line shows Away while its window is not in use (heartbeat), by design. |
+| In a call | works | works | The server's automatic "Busy · In a call" showed on both. |
+
+### Reading place
+
+| Case | Vox → official | Official → Vox | Notes |
+| --- | --- | --- | --- |
+| Read on another device | | works (173 to 182) | Vox's badge went within 45 s, often 13 s. Opened, no New Messages line. |
+| Read markers | works (183) | works | Two ticks once the others read. |
+| Mark as Unread | works (185 to 188) | works (189 to 193) | Vox's mark reached the web client's list; the web client's reached Vox within 10 s, and Vox's New Messages line stood where the web client's did. |
+
+### Notifications
+
+| Case | Status | Notes |
+| --- | --- | --- |
+| A message, one-to-one | works (194 to 198) | Within 26 s once, 65 s once: Vox asks every 30 s without Client Push. Stacked per conversation. |
+| A mention | works (201) | Within 5 s, with the mention badge. |
+| Withdrawn when read elsewhere | works (198 to 200) | Within 40 s of the web client reading. |
+| A call, ringing | works (202 to 206) | About 30 s after Talk Desktop called; Decline, Answer with Video, Answer. |
+| A missed call | works (207, 208) | "Missed call from Tom Desktop". |
+| A second call while in a call | works (209 to 215) | Rang within 5 s. Decline stops Vox's ring; the caller keeps waiting, as Talk has no decline for a group call. |
+
+### Permissions
+
+| Case | Status | Notes |
+| --- | --- | --- |
+| Member | works (184, 216) | No Delete, Pin or Breakout Rooms, as the server allows. Gap: no Reply Privately (Talk Desktop has it, 108). |
+| Read-only, set by the owner | works (217, 218) | "This conversation is read-only." within 4 s; call and reaction buttons go. |
+| Promoted, demoted | fixed (219 to 224) | Pin and Delete came within 6 s. Vox bug, fixed: Breakout Rooms in the conversation's menu did not follow a role changed from another client. |
+| Guest | not tested | Vox signs in to an account. |
+
+### Media
+
+| Case | Vox → official | Official → Vox | Notes |
+| --- | --- | --- | --- |
+| Video (MP4 H.264, WebM VP9) | works (225 to 228, 231, 232) | works (234 to 239, 241) | Within 14 s. Vox played the WebM (229); the VM has no H.264 decoder, so Vox offered Open With for the MP4 (227, 241). No video previews on the server for either client. |
+| Sound (Ogg Opus, MP3) | works (230, 232) | works (240) | Vox plays both in its small player. Design: Talk Desktop shows sound inline and video as a file tile; Vox shows both as tiles that play. |
+
+### Breakout rooms
+
+| Case | Status | Notes |
+| --- | --- | --- |
+| Vox creates, opens, messages, closes, removes | works (242 to 253) | Two rooms, automatic. Talk Desktop's Breakout tab listed Room 1 with its people (248). "Five minutes left in every room" reached each room's chat (250). The server agreed after each step. |
+| The web side creates, Vox joins | works (254 to 261) | Created through the API as Wendy (the web client's Create did not answer, 255), free choice. Vox showed "Breakout rooms are open" with Choose a Room within 30 s, and went into Room 2. |
+| Ask for Help, Withdraw | works (262 to 264) | The server had the request (status 2), then none. |
+| Back to Main Room, rooms stopped | works (265 to 267) | Vox showed Go to Your Room in the main room; when Wendy stopped the rooms, the bar went within 40 s. |
+
+### Orca
+
+From Orca's debug log in the VM. The conversation's menu: "Conversation Menu, menu, Conversation Details", then
+"Find in Conversation, Ctrl+F", "Threads", "Scheduled Messages", "Breakout Rooms" (268 to 270). The poll window
+opening: "Poll, dialog, By Wendy Web · Pick one Anonymous: the results show when the poll ends, without who voted.",
+said twice, without the question (271).
+
+### Not covered in the second round
+
+- The HPB: breakout rooms moving people in a call, and every call case, ran on the internal signaling.
+- Editing and cancelling a scheduled message from the web client.
+- A guest's permissions.
+- H.264 playback in Vox (the VM has no decoder).
 
 ## Server versions
 

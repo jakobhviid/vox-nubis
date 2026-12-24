@@ -331,6 +331,29 @@ in `lab/gnome-vm/evidence/talk-compat/`.
   mobile apps, the hand toast and voice messages with Talk Desktop (checked with the web client and the API), a
   voice message in MP3, who reacted with a guest among them.
 
+### Left open from the second Talk compatibility round
+
+From `docs/talk-compat.md`, "Second round" (2026-12-24, Talk Desktop 2.3.7 and Talk's web client 25.0.10 in
+`ind-vox-gnome-1`). Screenshots are in `lab/gnome-vm/evidence/talk-compat-2/`. Fixed in it and checked in the VM: a
+thread's open page follows others' replies and a rename; the poll window says when a poll is anonymous; Breakout
+Rooms in the conversation's menu follows a role changed from another client. All three are Linux only. Left open:
+
+- **Renaming a thread:** Vox cannot (Talk Desktop can, 49 to 51); it shows others' renames.
+- **Reply Privately:** Talk Desktop offers it on a group message (108); Vox has no such action.
+- **An open list of scheduled messages** does not follow another device's new, edited or cancelled message; Talk
+  sends no signal for it, so it needs a read when the list opens and on some timer (134 to 136).
+- **The poll window under Orca:** opening it says the byline and the anonymous note twice and not the question
+  (271). The question is the heading group's name; Orca reads the group's other labels. Not changed, and not checked
+  whether Tab into the options says the question.
+- **Notifications without Client Push** came 26 s and once 65 s after the message (194 to 197); the ring about 30 s
+  after the call started (204 to 206). Vox's 30 s timers; Client Push was not on in the lab.
+- **"Message deleted"** shows in italics without a bubble, with its time on a line of its own (269); small.
+- **A message scheduled for today** is confirmed as "Scheduled for 24 December 2026, 11:00", not "today at 11:00"
+  (120); small.
+- **Not covered:** the HPB (breakout rooms moving people in a call, calls), editing or cancelling a scheduled message
+  from the web client (its actions did not open under the VM's synthetic pointer), a guest's permissions, H.264
+  playback (the VM has no decoder), Orca beyond the conversation's menu and the poll window, the Mac.
+
 ### Left open from the server versions round
 
 From `docs/talk-compat.md`, "Server versions" (2026-12-23, Nextcloud 34.0.7 with Talk 24.0.11).
