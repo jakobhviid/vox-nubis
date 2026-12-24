@@ -434,6 +434,8 @@ private struct MiniCallPanel: View {
                     .help("Stop Sharing")
             }
             round("arrow.up.left.and.arrow.down.right", "Back to Call", tag: 4) { model.showCall() }
+            // Solid red, as the call window's Leave: a fill, since tinted glass turns grey in a window that is not key,
+            // and this panel never is.
             Button {
                 model.hangUp()
             } label: {
@@ -441,12 +443,15 @@ private struct MiniCallPanel: View {
             }
             .buttonStyle(.plain)
             .background(Color.red, in: .capsule)
+            .contentShape(.capsule)
             .focused($focusedControl, equals: 5)
             .help("Leave (⇧⌘H)")
             .accessibilityLabel("Leave")
         }
         .padding(6)
-        .glassEffect(.regular, in: .capsule)
+        // The capsule's glass is a layer behind the buttons, not an effect around them: Leave's red fill inside a glass
+        // effect came out as light glass with a red handset.
+        .background { Capsule().fill(.clear).glassEffect(.regular, in: .capsule) }
     }
 
     private func round(_ symbol: String, _ label: String, tag: Int, action: @escaping () -> Void) -> some View {

@@ -1190,8 +1190,11 @@ the call's length and the recording dot; raised hands with their count; an unrea
 click opens that chat (the call window's today; wherever M4 settles it, ROADMAP.md). The line's words and the badges'
 spoken label are the core's (`mini_line`, `mini_badges_label`).
 
-**On hover,** a glass capsule: Mute, Camera, Raise Hand, Stop (while sharing), Back to Call, Leave. It hides 3 s after
-the pointer leaves, and never while the keyboard or VoiceOver is in it.
+**On hover,** a glass capsule: Mute, Camera, Raise Hand, Stop (while sharing), Back to Call, and Leave, a solid red
+capsule with a white handset, as the call window's Leave. Leave is a red fill, not tinted glass, which turns grey in a
+window that is not key (the panel never is), and the capsule's glass is a layer behind the buttons, since a fill inside
+a glass effect shows as light glass. It hides 3 s after the pointer leaves, and never while the keyboard or VoiceOver
+is in it.
 
 **Place:** dragged anywhere; let go, it settles into the nearest corner, 16 points clear of the Dock and the menu bar.
 Resized from its edges, locked at 16:9, 240 to 480 points wide. Its corner, width and display are remembered across
