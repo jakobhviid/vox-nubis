@@ -879,6 +879,13 @@ holds a status code, a URL, a library's words or an "Error:".
   the window is closed, before it hides: GNOME gives it without asking (Settings, Apps, Run in Background takes it
   away), and lists the app among the background apps in its quick settings ("Waiting for messages and calls").
   Refused, Run in Background and Start at Login turn off, the window stays, and a toast says closing it quits.
+- **On the Mac** (docs/mac-design.md, "Running in the background") closing the last window never quits, with no
+  setting and no first-close notification, and ⌘Q quits. The Dock icon's badge counts the conversations whose unread
+  messages alert. The menu bar item is off by default (Settings, Appearance: Show in Menu Bar, `trayShow`, and Show in
+  Color, `trayColour`): the same cloud and unread dot, and a menu with Open Vox Nubis, New Messages in N Conversations
+  (opening the newest), the statuses, Set Status Message…, Settings… and Quit Vox Nubis. Stay in the Dock without a
+  Window (`stayInDock`, on) off takes the app out of the Dock while no window is open and the menu bar item shows.
+  Open at Login (`startAtLogin`) starts it with no window. The main window's conversation is kept across launches.
 
 ### Starting at login
 

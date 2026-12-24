@@ -51,8 +51,8 @@ Both apps:
    window, the Mac's mini window).
 
 Linux only:
-5. **An unread count on the launcher** (dash, dock, task manager): the Mac plans its Dock badge (step 10); Linux shows
-   a count only in the top bar icon. Ubuntu's dock, Dash to Dock and Plasma's task manager read
+5. **An unread count on the launcher** (dash, dock, task manager): the Mac has its Dock badge; Linux shows a mark only
+   in the top bar icon. Ubuntu's dock, Dash to Dock and Plasma's task manager read
    `com.canonical.Unity.LauncherEntry`. Recommend: M2, with its Flatpak impact checked.
 6. **Mark as Read on a message's notification** (the Mac plans Reply and Mark as Read, step 11). Recommend: M2. Reply
    in the notification depends on the desktop (unclear: the notification portal's newer button purposes, Plasma's own
@@ -405,15 +405,15 @@ The Mac has no notifications yet: they are step 11.
 | People strip | Built | Partly [9] | not yet (step 12) |
 | Video Effects…, Mic Mode… | N/A | Built | on purpose |
 | App icon | Built [6] | Not built | not yet (step 9's icons); on purpose |
-| Top bar or menu bar icon | Built (on) | Partly (off) [10] | not yet (step 10); on purpose |
-| Stay in the Dock without a Window | N/A | Partly [10] | not yet (step 10) |
+| Top bar or menu bar icon | Built (on) | Built (off) | on purpose |
+| Stay in the Dock without a Window | N/A | Built | on purpose |
 | Read status, typing privacy | Built | Built | |
 | A language setting | Not built | N/A [7] | on purpose |
 
 1. Six tabs in the toolbar (General, Accounts, Notifications, Audio and Video, Appearance, Privacy), the window's
    height following the tab, the last tab remembered; the rows named by the core's catalog, as Linux's pages are.
-2. The Mac offers Open at Login once, in an alert after the first sign-in, and General has its switch (SMAppService).
-   Starting without a window is step 10's.
+2. The Mac offers Open at Login once, in an alert after the first sign-in, and General has its switch (SMAppService);
+   it starts without a window.
 3. The Mac has one sound setting, Ring, with Ring in a Panel; a message's sound is the system's
    (`docs/mac-design.md`, "Settings"). Both are stored and shown; the ring itself is step 11's.
 4. The Mac's Noise Suppression is a choice (macOS, RNNoise, WebRTC's, Off), the system's by default; stored and shown,
@@ -425,7 +425,6 @@ The Mac has no notifications yet: they are step 11.
 8. The Mac says whether macOS allows its notifications, with Open Notification Settings…; the switch is the system's.
 9. The pickers (System Default first, the microphone's level meter, the camera's preview, Play Test Sound) are built;
    a call uses them in step 12.
-10. Stored and shown; the menu bar item and the Dock's behaviour come with step 10.
 
 ## Accounts and sign-in
 
@@ -450,20 +449,25 @@ The Mac has no notifications yet: they are step 11.
 
 | Feature | Linux | Mac | Why they differ |
 |---|---|---|---|
-| Closing the window keeps it running | Built (a setting) | Not built [1] | not yet (step 10); on purpose |
+| Closing the window keeps it running | Built (a setting) | Built [1] | on purpose |
 | The first close's notification | Built | N/A | on purpose |
-| Top bar icon or menu bar item | Built | Not built | not yet (step 10) |
-| Its badges and menu | Built | Not built | not yet (step 10) |
-| Unread count on the Dock or launcher | Not built | Not built | not yet (step 10); gap on Linux |
-| Starting at login, hidden | Built | Partly [2] | not yet (step 10) |
-| Stay in the Dock without a Window | N/A | Not built | not yet (step 10) |
-| Quitting during a call asks | N/A | Not built | not yet (step 10); on purpose |
-| State restored at the next launch | Partly [3] | Partly [3] | not yet (step 10) |
+| Top bar icon or menu bar item | Built (on) | Built (off) | on purpose |
+| Its badges and menu | Built | Partly [2] | not yet (step 12) |
+| Unread count on the Dock or launcher | Not built | Built [3] | gap on Linux |
+| Starting at login, hidden | Built | Built | |
+| Stay in the Dock without a Window | N/A | Built | on purpose |
+| Quitting during a call asks | N/A | Not built | not yet (step 12); on purpose |
+| State restored at the next launch | Partly [4] | Built [4] | |
 
-1. Whether the Mac app quits today when its main window closes was not checked; step 10 makes closing never quit.
-2. The Mac's login item helper starts the app at login, but it opens its window (step 10 starts it without one).
-3. Linux keeps the window's size and maximised state, not the open conversation across a restart; the Mac restores
-   its conversation windows with the system's, and the rest is step 10's state restoration.
+1. Always, as Mac apps do; the main window comes back with its conversation from the Dock icon, ⌘0, the menu bar
+   item or opening the app again.
+2. The unread dot and the menu (Open Vox Nubis, New Messages in N Conversations, Status, Set Status Message…,
+   Settings…, Quit); a ringing call and the call this client is in, with their badges and rows, come with calls.
+3. The count of conversations whose unread messages alert, the core's (`vox_core::background`), which Linux's icon
+   marks with its dot.
+4. Linux keeps the window's size and maximised state, not the open conversation across a restart. The Mac reopens
+   the main window's conversation at every launch, and restores its windows with the system's (after ⌥⌘Q, or with
+   System Settings' "Close windows when quitting an application" off); a launch at login restores none.
 
 ## Accessibility
 

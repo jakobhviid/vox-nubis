@@ -149,6 +149,18 @@ Seen on macOS 27.2.1:
   `cliclick`) while the controls show; move the pointer over the video first to bring them up.
 - **QuickTime Player claims WebM** in Launch Services but cannot open it; the app leaves it out of Open With… for
   WebM, MKV and Ogg, so the VM lists "No Apps" there.
+- **The notification permission prompt's buttons** do not show in a screenshot when hovered. Press them through
+  System Events: `osascript -e 'tell application "System Events" to tell process "NotificationCenter" to perform
+  (first action of group 2 of group 1 of scroll area 1 of group 1 of group 1 of window 1 whose description is
+  "Allow")'` (the group's index is the prompt's place in the stack; `get description of actions of ...` lists them).
+- **The Dock shows recent apps and no running dots,** so a tile does not say whether the app is in the Dock: `lsappinfo
+  list` names its type, `Foreground` in the Dock, `UIElement` out of it (`.accessory`).
+- **A restart with the app running** brings it back from loginwindow (Reopen windows when logging back in), with its
+  windows, before any login item: quit the app first to check a launch by the login item helper.
+- **⌘Q closes the windows for good** (System Settings' "Close windows when quitting an application" is on, the
+  default); ⌥⌘Q keeps them for the next launch, and so does a kill.
+- **The menu bar's items are small in a shot:** `screencapture -x -R<x>,<y>,<w>,<h>` on the VM, in the screen's points
+  (twice a shot's coordinates), gives them at full size; fetch the file with `scp`.
 - **Screenshots:** `vm.sh` writes its pictures to `~/.cache/vox-vmshot/`; delete them once read. Where a round changes
   how the app looks, keep a few that show the result in `/tmp/vox-mac-shots/` (named in order, `01-...png`) and list
   them in the report, so they can be looked at before the work is merged. Not every screenshot, and not for rounds

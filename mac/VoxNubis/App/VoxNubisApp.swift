@@ -49,6 +49,9 @@ struct VoxNubisApp: App {
             SettingsWindow(model: model)
         }
         .windowResizability(.contentSize)
+
+        // The menu bar item (Settings, Appearance, Show in Menu Bar; off by default).
+        MenuBarItem(model: model)
     }
 }
 
@@ -69,6 +72,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // HEIC photos sent as JPEGs, decoded by ImageIO (Settings, General, Send Pictures Smaller).
         setPictureReader(reader: PictureReading())
         AppModel.shared.account.start()
+        Background.shared.start()
         TextSize.followCommandEquals()
         // Files fetched to open elsewhere (Open With of a large video fetches it whole) kept to the core's limits.
         let files = TimelineTable.filesFolder
@@ -80,5 +84,30 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func application(_ application: NSApplication, open urls: [URL]) {
         Launch.opened(urls)
+    }
+
+    /// Closing the last window does not quit, as Messages and Mail run on with no window (docs/mac-design.md,
+    /// "Running in the background"): messages notify and calls ring as with the window open.
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
+        false
+    }
+
+    /// A click on the Dock icon, or opening the app again, with no window open: SwiftUI shows the main window, with
+    /// the conversation that was open (ConversationList keeps it); a login's quiet start ends.
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
+        Log.app.info("reopened, windows shown \(hasVisibleWindows, privacy: .public)")
+        Background.shared.comeForward()
+        return true
+    }
+
+    /// ⌘Q and the menu bar item's Quit quit at once: no more messages or calls until the app opens again. During a call
+    /// it is to ask first, "Leave the call and quit?" (`Background.quitAsksFirst`), which comes with calls (step 12).
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        if Background.shared.quitAsksFirst {
+            // Step 12: the alert, Quit (the default), Cancel and "Don't ask again", answered with
+            // `NSApp.reply(toApplicationShouldTerminate:)`.
+            return .terminateLater
+        }
+        return .terminateNow
     }
 }

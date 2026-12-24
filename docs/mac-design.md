@@ -160,7 +160,9 @@ its own window) opens a conversation in a window of its own: its timeline, compo
   Merge All Windows, they become tabs of one window. Off by default, as the system decides.
 - A conversation open in its own window is not also opened in the main window by a click in the sidebar: the click
   brings its window forward. One view per conversation keeps one read marker and one draft.
-- They are restored at the next launch (SwiftUI's scene restoration), as Mail restores its windows.
+- They are restored at the next launch with the system's windows (SwiftUI's scene restoration: after ⌥⌘Q, or with
+  System Settings' "Close windows when quitting an application" off), as Mail restores its windows. The main window's
+  conversation is kept at every launch, as Messages keeps its own; a launch at login restores no window.
 - **⌘K works in them** (Go To, below), as they have no sidebar to search; the conversation chosen opens in the main
   window, so a conversation window keeps its conversation. ⌥⌘F opens Go To's message mode there. They offer no New Tab
   (`newWindowForTab:` is not implemented), so ⌘T stays Add Reaction.
@@ -860,12 +862,16 @@ With one account nothing of this shows.
   system's own items are: it answers the keyboard and VoiceOver as menus do.
 - **The Dock icon's badge** is the number of conversations with unread messages that alert (the menu bar item's dot,
   as a count), through `UNUserNotificationCenter.setBadgeCount`, so the system's Badges switch for the app applies
-  (unverified that `NSDockTile`'s own badge would not respect it). A ringing call bounces the icon until answered or
+  (unverified that `NSDockTile`'s own badge would not respect it). macOS is asked once signed in, for badges, alerts
+  and sounds together, as it asks only once; a badge set before the answer does not show, so it is set again after. A ringing call bounces the icon until answered or
   stopped (`requestUserAttention(.criticalRequest)`) while another app is in front.
 - **Open at Login** registers the app with `SMAppService` (macOS 13 and later), shown in System Settings, Login Items,
   under its name; it is offered once after the first sign-in (above, "Other parts") and never turned on unasked.
   Settings shows when macOS wants it approved ("Allow in Login Items Settings…",
-  `SMAppService.openSystemSettingsLoginItems`). It starts without a window. A small login item helper in the bundle
+  `SMAppService.openSystemSettingsLoginItems`). It starts without a window, and restores none. When the app runs
+  already (registering starts the helper at once) the helper quits without opening it, and the app counts the
+  helper's URL only early in a run, before a window was seen. A Mac that logs in with the app still running from
+  before (Reopen windows when logging back in) gets it back as it was, windows included, from loginwindow itself. A small login item helper in the bundle
   (`SMAppService.loginItem`) opens the app with a URL that marks a login, because the app registered itself cannot
   tell a login from a click on its icon, and a sandboxed helper's launch arguments never reach the app (measured on
   macOS 27; ARCHITECTURE.md, "Open at Login"). Sparkle installs updates from inside the sandbox through its installer

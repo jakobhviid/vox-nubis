@@ -193,6 +193,7 @@ final class AccountModel {
         status = nil
         statusMessage = nil
         list.clear()
+        Background.shared.refresh()
         phase = .signIn
         if !toldServer {
             notice = "Signed out on this Mac. The app password could not be revoked while not connected: remove it in your Nextcloud's settings, Security."
@@ -230,7 +231,8 @@ final class AccountModel {
         offerOpenAtLogin = false
         UserDefaults.standard.set(true, forKey: Self.offeredKey)
         Log.app.info("open at login offered, answered \(open ? "open at login" : "not now", privacy: .public)")
-        if open { LoginItem.choose(.helper) }
+        // Turned on only by this yes, kept with the settings as Settings' switch keeps it.
+        if open { SettingsModel.shared.setOpenAtLogin(true) }
         AppModel.shared.refreshLoginItems()
     }
 
@@ -245,6 +247,8 @@ final class AccountModel {
             notice = nil
             if let details { list.signedIn(key: details.key) }
             Log.app.info("account: connected")
+            // The Dock's badge needs leave to notify, asked once signed in.
+            Background.shared.askToNotify()
         case .signInNeeded:
             connected = false
             phase = .signIn
@@ -265,6 +269,7 @@ final class AccountModel {
             Log.app.info("account: banner \(banner.map { "\($0)" } ?? "none", privacy: .public)")
         case .listUpdated(let removed):
             list.reload(removed: removed)
+            Background.shared.refresh()
         case .signedOutByServer:
             connected = false
             phase = .signIn

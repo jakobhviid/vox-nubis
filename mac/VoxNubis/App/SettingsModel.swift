@@ -57,6 +57,8 @@ final class SettingsModel {
             problem = failureFound(.changeSetting, .local)
         }
         Log.app.info("settings: kept")
+        // Stay in the Dock and the menu bar item take effect at once.
+        Background.shared.windowsChanged()
     }
 
     /// Reads what may have changed elsewhere: the account's Talk settings and certificates, the login item, whether

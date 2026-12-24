@@ -1,9 +1,10 @@
 import AppKit
 
 /// Whether this launch is a login's (ARCHITECTURE.md, "The Mac", "Open at Login"): the login item helper opens the app
-/// with `vox-nubis://launched-at-login` (`vox-nubis-dev:` in Vox Nubis Dev), which AppKit hands over before
-/// `applicationDidFinishLaunching`. A sandboxed helper's launch arguments and environment never reach the app, and a
-/// launch through `SMAppService.mainApp` looks like a click, so the URL is how the app tells.
+/// with `vox-nubis://launched-at-login` (`vox-nubis-dev:` in Vox Nubis Dev). A sandboxed helper's launch arguments and
+/// environment never reach the app, and a launch through `SMAppService.mainApp` looks like a click, so the URL is how
+/// the app tells. A login's launch starts with no window (`Background.startQuietly`). The URL counts only early in the
+/// run, before a window was seen: registering the helper starts it at once, with the app running.
 @MainActor
 enum Launch {
     /// The host of the URL the helper opens the app with.
@@ -12,8 +13,13 @@ enum Launch {
     /// URLs the app is opened with: the helper's, at login.
     static func opened(_ urls: [URL]) {
         for url in urls where url.host == loginHost {
+            guard Background.shared.launching else {
+                Log.app.info("opened by the login item helper while running: not a launch")
+                continue
+            }
             AppModel.shared.launchedAtLogin = true
             Log.app.info("opened by the login item helper")
+            Background.shared.startQuietly()
         }
     }
 
@@ -21,6 +27,7 @@ enum Launch {
     /// or a document, as the helper's is).
     static func finished(_ notification: Notification) {
         let isDefault = notification.userInfo?[NSApplication.launchIsDefaultUserInfoKey] as? Bool
-        Log.app.info("launched: at login \(AppModel.shared.launchedAtLogin, privacy: .public), default launch \(isDefault.map(String.init(describing:)) ?? "unknown", privacy: .public), arguments [\(ProcessInfo.processInfo.arguments.dropFirst().joined(separator: " "), privacy: .public)]")
+        let windows = NSApp.windows.filter { Background.counts($0) && $0.isVisible }.count
+        Log.app.info("launched: at login \(AppModel.shared.launchedAtLogin, privacy: .public), default launch \(isDefault.map(String.init(describing:)) ?? "unknown", privacy: .public), windows shown \(windows, privacy: .public), arguments [\(ProcessInfo.processInfo.arguments.dropFirst().joined(separator: " "), privacy: .public)]")
     }
 }

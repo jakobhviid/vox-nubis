@@ -2455,13 +2455,38 @@ a login by the URL it opens the app with, `vox-nubis://launched-at-login` (`vox-
 AppKit hands the app before `applicationDidFinishLaunching` (`Launch.swift`). Measured on the test VM (macOS 27.2.1),
 the app and the helper both sandboxed:
 - Registering works from inside the sandbox, without the person's approval: its status is enabled at once, macOS
-  starts the helper right away (so the helper must do nothing harmful when the app already runs), and posts "App
-  Background Activity" with the item listed in Login Items & Extensions.
+  starts the helper right away, and posts "App Background Activity" with the item listed in Login Items & Extensions.
+  So the helper quits without opening the app when the app runs (`NSRunningApplication`): opened with the URL, SwiftUI
+  brings the main window forward, over Settings where the switch was turned on. The app also counts the URL only early
+  in a run, before any window was seen (`Background.launching`).
 - At login the helper starts and opens the app as non-focal. The launch arguments and the environment the sandboxed
-  helper passes never reach the app; the URL does, and AppKit then calls the launch not a default one.
+  helper passes never reach the app; the URL does, before `applicationDidFinishLaunching`, and SwiftUI then opens no
+  window by itself, so a login's launch starts with none (windows the system restores after it are closed for a few
+  seconds, `Background.startQuietly`). AppKit calls the launch not a default one, but so it calls a launch by `open
+  --args`, so that flag does not tell a login.
+- An app still running at logout is reopened by loginwindow itself (Reopen windows when logging back in), with its
+  windows, before the helper starts; the helper then finds it running.
 - Not chosen: the app itself as its login item (`SMAppService.mainApp`). loginwindow starts it at login, but with no
   login mark in its launch event (`keyAELaunchedAsLogInItem`) and as a default launch, so it cannot be told from a
   click, and the app would open its window at every login.
+
+### Running in the background on the Mac
+
+The app runs on with no window (docs/mac-design.md, "Running in the background"); `Background.swift` follows the
+windows and does what the design says with them:
+- **A closed main window keeps its views:** SwiftUI hides a `Window` scene's window and keeps its view tree, so the
+  open conversation's view stays open, rather than closing as Linux's does. The list stops following it
+  (`set_open(None)`, so its notifications post) and the view is told it is not shown (`ConversationDriver::set_shown`,
+  Talk's `session-state` inactive, the longer wait for new messages); shown again, it reads what came meanwhile and
+  keeps its place. Linux closes the view because GTK destroys it; the session's state is the same to Talk.
+- **The Dock:** `NSApp.setActivationPolicy(.accessory)` while no titled window (Settings included) is open, the menu
+  bar item shows and Stay in the Dock without a Window is off; `.regular` again before a window opens from the menu
+  bar item, or as one becomes key.
+- **What counts is the core's** (`vox_core::background`): the conversations whose unread messages alert, as Linux's
+  top bar icon marks them, give the Dock's badge and the menu bar item's dot and New Messages item, read again with
+  each list update. The menu's words come from the core too (the Mac's Swift strings are not translated yet).
+- **The open conversation is kept across launches** in the app's defaults, as Messages keeps its own, whatever the
+  system's window restoration does; conversation windows come back only with the system's.
 
 ## Across the platforms
 

@@ -147,6 +147,10 @@ Verified on macOS 27.2.1 with Xcode 27.3, unless a line says otherwise; most are
 - **A changed bridge breaks a build folder made before it** ("cannot find 'uniffi_vox_bridge_checksum_...' in
   scope"): Xcode 27.3 keeps its first copy of the xcframework's headers. `mac/build-rust.sh` deletes each build
   folder's `XCBuildData`, after which Xcode copies them again; deleting the copied headers alone does not.
+- **`dev-app.sh` starts the app on the maintainer's screen,** where a signed-in Vox Nubis Dev asks macOS to notify
+  (the Dock badge's permission). To build a signed app only for the test VM, run a command file of its own in
+  `mac/build/` that runs `dev-app.sh` without its last `open` (and with its `cd` pointed at `mac/`), as for a
+  measurement build.
 - **No `osascript` over SSH, ever.** Apple events from an SSH session make macOS ask the maintainer whether
   `sshd-keygen-wrapper` may control that app, and accepting widens what every SSH session may do. Quit Vox Nubis Dev
   with `pkill -f` (a signal needs no permission; macOS cuts process names at 15 characters, so `pkill -x` misses it).

@@ -21,6 +21,8 @@ struct ContentView: View {
                 MainWindow(account: account, list: account.list)
             }
         }
+        // The main window, which the background follows: closed, the list follows no conversation (Background).
+        .background(WindowAccessor { Background.shared.mainWindow = $0 })
         .sheet(isPresented: Binding(get: { account.certificate != nil },
                                     set: { if !$0 { account.declineCertificate() } })) {
             if let certificate = account.certificate {

@@ -56,8 +56,13 @@ final class ConversationList {
     /// other rows (`FoundTag`).
     var selection: String?
 
-    /// The conversation open in the main window.
+    /// The conversation open in the main window, kept while the window is closed and across launches (the app's
+    /// settings, `openKey`), so the main window comes back with it.
     private(set) var openToken: String?
+
+    /// The main window shows: its conversation is the one the list follows and whose notifications wait while the app
+    /// is in use. While it is closed none is, and the conversation's view is told nobody looks (`mainWindowShown`).
+    private(set) var mainShown = false
 
     /// Someone being written to for the first time, in place of the open conversation (`write(to:)`).
     private(set) var writingTo: PersonDraft?
@@ -105,7 +110,29 @@ final class ConversationList {
     /// Signed in, connected or not: the account's key names its Manual order.
     func signedIn(key: String) {
         accountKey = key
+        if openToken == nil, let kept = UserDefaults.standard.string(forKey: Self.openKey) {
+            openToken = kept
+            selection = kept
+            account.setOpen(token: following)
+        }
         reload()
+    }
+
+    /// Where the conversation open in the main window is kept.
+    private static let openKey = "conversation.open"
+
+    /// The conversation the list follows: the main window's while it shows.
+    private var following: String? { mainShown ? openToken : nil }
+
+    /// The main window appeared or closed. SwiftUI keeps a closed window's views, so the open conversation's view stays
+    /// open with no window: told it is not shown, its session tells Talk nobody looks (`session-state`), as Linux's
+    /// does, and Talk notifies as for a hidden browser tab; shown again, it reads what came meanwhile.
+    func mainWindowShown(_ shown: Bool) {
+        guard shown != mainShown else { return }
+        mainShown = shown
+        account.setOpen(token: following)
+        if let openToken { TimelineModel.find(openToken)?.setShown(shown) }
+        Log.app.info("list: the main window \(shown ? "shows" : "is closed", privacy: .public)")
     }
 
     /// Signed out: nothing is shown or open.
@@ -114,6 +141,7 @@ final class ConversationList {
         sections = ConversationSections(favorites: [], conversations: [], archived: [], archivedBadge: 0,
                                         archivedAttention: false, canArchive: false)
         openToken = nil
+        UserDefaults.standard.removeObject(forKey: Self.openKey)
         selection = nil
         messageHits = nil
         found = []
@@ -253,7 +281,8 @@ final class ConversationList {
         writingTo = nil
         if openToken != token {
             openToken = token
-            account.setOpen(token: token)
+            UserDefaults.standard.set(token, forKey: Self.openKey)
+            account.setOpen(token: following)
             account.paletteUsed(token: token)
             Log.app.info("list: opened a conversation in the main window")
         }
@@ -265,6 +294,7 @@ final class ConversationList {
     /// Closes the main window's conversation (it was left, or it went).
     func close() {
         openToken = nil
+        UserDefaults.standard.removeObject(forKey: Self.openKey)
         selection = nil
         account.setOpen(token: nil)
     }
@@ -278,12 +308,12 @@ final class ConversationList {
 
     func windowClosed(_ token: String) {
         windowTokens.remove(token)
-        account.setOpen(token: openToken)
+        account.setOpen(token: following)
     }
 
     /// A conversation window became the key window: the list follows its conversation.
     func windowBecameKey(_ token: String?) {
-        account.setOpen(token: token ?? openToken)
+        account.setOpen(token: token ?? following)
     }
 
     // MARK: The row's actions
