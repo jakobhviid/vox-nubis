@@ -702,6 +702,19 @@ impl Window {
             }
         ));
         app.add_action(&open);
+        // A message's notification opens its conversation at the message, as Go To's message hits do.
+        let open_message = gio::SimpleAction::new("open-message", Some(glib::VariantTy::new("(sx)").expect("a valid type")));
+        open_message.connect_activate(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |_, parameter| {
+                if let Some((token, id)) = parameter.and_then(|value| value.get::<(String, i64)>()) {
+                    this.window.present();
+                    crate::palette::open_message(&this, &token, id, None);
+                }
+            }
+        ));
+        app.add_action(&open_message);
         // An incoming call's Answer, and Answer with Video: answering joins at once, without the sheet before joining.
         for (name, video) in [("join-call", false), ("join-call-video", true)] {
             let join = gio::SimpleAction::new(name, Some(glib::VariantTy::STRING));
@@ -2111,7 +2124,8 @@ impl Window {
     }
 
     /// Shows new notifications on the desktop, as the driver words them (`vox_core::notifications::posting`), with the
-    /// conversation's picture where it is loaded; clicking one opens its conversation. An important conversation's
+    /// conversation's picture where it is loaded; clicking one opens its conversation, at the message it is about where
+    /// it is about one. An important conversation's
     /// are urgent, which GNOME shows on Do not disturb too. One sound for however many alert at once.
     fn post_notifications(&self, posting: vox_core::notifications::Posting) {
         let Some(app) = self.window.application() else { return };
@@ -2130,8 +2144,10 @@ impl Window {
                     shown.set_icon(&util::notification_icon(texture, &key));
                 }
             }
-            if let Some(token) = &posted.token {
-                shown.set_default_action_and_target_value("app.open-conversation", Some(&token.to_variant()));
+            match (&posted.token, posted.message_id) {
+                (Some(token), Some(id)) => shown.set_default_action_and_target_value("app.open-message", Some(&(token.as_str(), id).to_variant())),
+                (Some(token), None) => shown.set_default_action_and_target_value("app.open-conversation", Some(&token.to_variant())),
+                (None, _) => {}
             }
             app.send_notification(Some(&notification_id(posted.id)), &shown);
         }

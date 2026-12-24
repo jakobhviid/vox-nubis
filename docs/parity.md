@@ -27,16 +27,16 @@ part of the release's checks (ROADMAP.md, M3, "A feature parity list").
 
 | State | Linux | Mac |
 |---|---|---|
-| Built | 220 | 209 |
-| Partly | 4 | 18 |
+| Built | 221 | 209 |
+| Partly | 3 | 18 |
 | Not built | 20 | 33 |
 | N/A | 34 | 18 |
 | In work | 0 | 0 |
 | Unclear | 0 | 0 |
 | Of the built, unchecked | 2 | 30 |
 
-Of the 278 rows, 136 are the same on both apps (an empty last column, or only a later step named there); of the rest,
-31 are **not yet** (a step brings it), 89 **on purpose**, 20 **gaps** and 2 **unclear**, counted from the rows' first
+Of the 278 rows, 137 are the same on both apps (an empty last column, or only a later step named there); of the rest,
+30 are **not yet** (a step brings it), 89 **on purpose**, 20 **gaps** and 2 **unclear**, counted from the rows' first
 words and last column. The 20 gap rows make the 18 items below.
 
 ### The gaps, with a recommendation
@@ -496,14 +496,14 @@ Both take what notifies from the core (`vox_core::notifications`).
 | Withdrawn when read elsewhere | Built | Built | |
 | Reply in the notification | Not built [2] | Built | unclear on Linux |
 | Mark as Read in the notification | Not built | Built | gap on Linux |
-| A click opens it at the message | Partly [6] | Built | not yet (M2, "Parity follow-ups (GNOME)") |
+| A click opens it at the message | Built | Built | |
 | Grouped by conversation | N/A | Built | on purpose (the system's) |
-| A ring's Answer and Decline | Built [8] | Built [8] | |
-| Missed calls, with Join | Built | Built [7] | |
+| A ring's Answer and Decline | Built [7] | Built [7] | |
+| Missed calls, with Join | Built | Built [6] | |
 | A message's sound | Built (a setting) | Built [3] | on purpose |
 | The ring's sound: a ringtone | Built [4] | Built [4] | on purpose (the default) |
 | Do Not Disturb or a Focus | Built (the status) | Built (the Focus) | |
-| Messages and rings at once (Client Push) | Built | Built (unchecked) [9] | |
+| Messages and rings at once (Client Push) | Built | Built (unchecked) [8] | |
 | A notification while not running | Not built | Not built | (M1: push proxy) |
 
 1. Linux shows the conversation's picture; the Mac's communication notifications show the sender's, with the app's
@@ -519,11 +519,10 @@ Both take what notifies from the core (`vox_core::notifications`).
    The Mac rings with the tone with the panel or without it; its notification is silent.
 5. Time-sensitive needs its entitlement, which the app's entitlements do not have: an important conversation's
    notification, and a ring's, is active.
-6. Linux opens the conversation, not the message.
-7. The Mac's missed call has Call Back, which opens the conversation and the call's sheet.
-8. Linux's ring has Answer, With Video and Decline; the Mac's panel and notification Answer, Answer with Video and
+6. The Mac's missed call has Call Back, which opens the conversation and the call's sheet.
+7. Linux's ring has Answer, With Video and Decline; the Mac's panel and notification Answer, Answer with Video and
    Decline (Join, Join with Video and Dismiss on a group's).
-9. The core's driver follows Client Push on both and leaves out a push endpoint on a loopback address; when the
+8. The core's driver follows Client Push on both and leaves out a push endpoint on a loopback address; when the
    network comes back, both start new connections and ask the open conversation again at once (the Mac's network
    from `NWPathMonitor`, Linux's from GIO). Not checked on the Mac.
 

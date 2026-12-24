@@ -655,6 +655,11 @@ Built (`fix/linux-sweep-5`; DESIGN.md, "The timeline"):
   toast when it is built; parity, "Raised hands numbered, hand toast"): one waiting behind another toast ("You are
   muted") is dropped, and one showing goes. Not checked: a showing toast taken away by a hand lowered within its four
   seconds (the browser peer's Lower takes longer than that).
+- **A message's notification opens at the message,** as the Mac's does: its target is `app.open-message` with the
+  conversation and the message (the core's `Posted::message_id`), and the timeline goes to it as Go To's message
+  hits do; one without a message opens the conversation. Not checked: a message older than those the window can
+  load (Go To opens the browser there; a notification has no link, so it opens the conversation), the main window
+  closed into the background, KDE Plasma, the Flatpak.
 
 ### Drag and drop (GNOME)
 
@@ -851,8 +856,6 @@ from it:
 
 What the Mac has and Linux should have too, small, from reading `docs/parity.md` against both apps before
 1.2.0-beta.2:
-- **A message's notification opens at the message,** as the Mac's does, not only the conversation: the notification's
-  target carries the message, and the timeline goes to it as Go To's message hits do.
 - **The design pass (spacing, the favourites grid, Paste from Clipboard), what is not checked:** Orca reading a
   favourite tile (its accessible line is the row's); dragging a tile in Manual order, and files or a message dropped
   on a tile; Paste from Clipboard after a copy in Files itself (`x-special/gnome-copied-files`; checked in the GNOME
