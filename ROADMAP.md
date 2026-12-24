@@ -910,7 +910,22 @@ or in work. Kept current: a change that adds or changes a user-facing feature up
 with a recommendation each, are at its top; those proposed as items are below ("Proposed from the feature parity
 list") and in M2 and M4, for the maintainer to decide.
 
-Steps 1 to 4 are built; the rest is to come. The design is `docs/mac-design.md` (second draft, December 2026, after the UX review; its open
+**The way to 1.2.0** (the first stable release with the Mac; agreed with the maintainer on 2026-12-25), in order:
+1. **The Mac's texts in Danish from the shared catalog** ("Translations" below): `tr()` over the Mac's texts, `po/i18n.py
+   apple`, the bridge's translator. About 200 of the Mac's 351 plain texts are already in `po/da.po` word for word; only
+   the Mac's own wording needs new Danish. After the round now open on the Mac's Swift (the parity gaps 2), not beside
+   it.
+2. **A round on the test VM over the Mac's rows marked "(unchecked)"** in docs/parity.md (30), with the full version
+   in Sparkle's window and About (step 15).
+3. **The call window's chat panel on both apps** (M4, "Where a call lives").
+4. **Communication Notifications and Time Sensitive Notifications:** the maintainer turns both on for the app's
+   identifier in Apple's developer portal and makes a new Developer ID provisioning profile for the release secret,
+   at the Mac (planned for the maintainer's next session there); then a signed build on the test VM (step 11's
+   "Entitlements").
+5. **Accessibility, VoiceOver** (step 14), last before the release.
+After 1.2.0: step 13, threads' titles and following, recording a voice message, a preview of one's own screen share.
+
+Each step below says what of it is built and what is still open. The design is `docs/mac-design.md` (second draft, December 2026, after the UX review; its open
 question, the merged accounts, is to be settled before the steps it touches). The steps, in order; each is checked on the macOS test VM against the lab
 server before the next:
 
@@ -1615,7 +1630,10 @@ server before the next:
         release, beta or stable (`ci/release.sh mac`), not only to the last stable one, which there is none of yet.
         1.2.0-beta.2's published notes stay as they are.
       - **Sparkle names the running copy "1.2.0"**, without "-beta.1", as `CFBundleShortVersionString` holds only the
-        numbers. Not fixed: decide whether the bundle's short version should carry the beta's suffix.
+        numbers. Decided by the maintainer on 2026-12-25, not built yet: `CFBundleShortVersionString` stays
+        numbers only (Apple's rule, which keeps the App Store possible); the release writes the full version
+        (`1.2.0-beta.3`) into a key of our own in Info.plist, and Sparkle's window (its version display hook) and
+        About show that. Part of the way to 1.2.0 (M3, "The way to 1.2.0").
     - **Proven by 1.2.0-beta.3** (2026-12-24): the two fixes above, on the test VM. 1.2.0-beta.2 from `install-release`
       offered 1.2.0-beta.3 with only what changed since 1.2.0-beta.2 in its notes, installed it and relaunched as build
       20261224.2106, where Check for Updates is enabled in the app menu. The first launch after `install-release` still
@@ -2148,12 +2166,17 @@ Still open:
   sends one layer (below, "SVC and simulcast").
 - End-to-end encrypted calls (`call-end-to-end-encryption`, Olm and frame keys), HPB only.
 
-### Where a call lives, and its chat: undecided (both apps)
+### Where a call lives, and its chat: decided, a window of its own with a chat panel (both apps)
 
-**Undecided.** Raised 2026-12-24; the maintainer decides after trying calls on both platforms, and nothing for
-either direction is built until then. Today both apps put a call in a
-window of its own, with the chat in the main window beside it; the Mac's design also gives the call window a Chat
-inspector (docs/mac-design.md, "The call window"), not built yet; Linux's design has none. The options:
+**Decided** by the maintainer on 2026-12-25: option 1 below, a call in a window of its own with the chat in a side
+panel, on both apps. Why: both apps already put a call in its own window, and the mini window, Compact View, the top
+bar's menu and the global mute key are built around it; the call and the chat can sit on two monitors; Teams, Zoom
+and FaceTime work so; option 2 needs a mini call kept on top, which GNOME cannot do. "Try both, then choose" is
+dropped: it was twice the work. Calls inside the main window stay possible later as a pop-in, only if using option 1
+shows a need. To build, in order: the core's two views of one open conversation (read state, the draft, the outbox),
+then the panel on each app (the Mac: the Chat inspector of docs/mac-design.md, "The call window"; Linux: a Chat button
+at the controls' end opening a side panel; Linux's DESIGN.md gets the panel). It is part of the way to 1.2.0 (M3,
+"The way to 1.2.0"). The options as they were weighed:
 1. **A call window with the chat in a side panel** (Teams, Zoom; Talk's own clients show the chat beside the call):
    a Chat button (Linux: in the controls at their end, beside People; the Mac: the title bar, the inspector's place),
    the panel the main window's own timeline and composer for the same conversation, an unread count on the button
