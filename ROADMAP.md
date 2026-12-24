@@ -1304,7 +1304,7 @@ server before the next:
     Access on the VM, with Reduce Motion, Increase Contrast and Reduce Transparency on. New messages said as they
     arrive take `vox_core::arrivals` through the bridge (its wording and gathering, which Linux uses with Orca), said
     with `NSAccessibility.post(element:notification:.announcementRequested)` at a low priority.
-15. **The release, built; the first Mac beta waits for the maintainer's last steps** (ARCHITECTURE.md, "Releases";
+15. **The release: the first Mac beta, 1.2.0-beta.1, is out** (2026-12-24; ARCHITECTURE.md, "Releases";
     the `release` skill). Apple silicon alone (the maintainer, 2026-12-24: Intel Macs are not supported), so the
     bridge, the app and the disk image are arm64. Built: `mac/release.sh` (the Release build signed with Developer ID
     under the hardened runtime, the login item helper inside, notarized with the App Store Connect key, stapled, in
@@ -1320,12 +1320,17 @@ server before the next:
       `SPARKLE_KEY_PEM`, `MAC_APP_PROFILE` ("Vox Nubis Provisioning Profile", for the App ID `dev.hviid.VoxNubis`
       with App Groups) and `MAC_LOGIN_ITEM_PROFILE` ("Vox Nubis Login Item", for `dev.hviid.VoxNubis.LoginItem`),
       made in the developer portal, until 2027-12-07 with their certificate.
-    - **Waiting for the maintainer** (the order is in the checklist of the 2026-12-24 session): GitHub Pages on with
-      GitHub Actions as its source, and the `github-pages` environment allowing the `v*` tags.
-    - **Not proven until a tag runs it:** the `macos` job on GitHub (the keychain, the two profiles in the archive
-      and the export, the notary service, the attach), the `pages` job's deploy at a tag, and a notarized disk image
-      judged on the test VM ("Notarized Developer ID"). A `workflow_dispatch` dry run needs the workflow on `main`, which it reaches with the next
-      stable release.
+    - **Proven by 1.2.0-beta.1** (2026-12-24): GitHub Pages on, with the `github-pages` environment allowing `main`
+      and the `v*` tags; the `macos` job on GitHub's runner (keychain, both profiles, notary, attach); the `pages`
+      deploy at the tag, the feed at `https://jakob.hviid.phd/vox-nubis/appcast.xml` holding the item on Sparkle's
+      beta channel with its signature; the `vox-nubis@beta` cask's `on_macos` part at 1.2.0-beta.1; on the test VM
+      (macOS 27.2.1) `vm.sh install-release` judged the disk image and the app "accepted, Notarized Developer ID",
+      macOS's first-open question said Apple had checked it, and the app opened at its sign-in page.
+    - **Not proven yet:** an update through Sparkle (it needs a second Mac release, 1.2.0-beta.2, with 1.2.0-beta.1
+      installed); signing in and a conversation on the released build (only the Dev build has); the login item from
+      the released build; the stable cask's `on_macos` part (written at the first stable release with the Mac). A
+      `workflow_dispatch` dry run needs the workflow on `main`, which it reaches with the next stable release.
+    - **The app's icon** in the release is still the blank placeholder (the drawings are open: M3 step 9, "The Mac's app icons").
     - **Not built:** a smoke test that signs the release in on the test VM, as Verso's `vm.sh smoke`; `SHA256SUMS`
       holds Linux's files alone (the disk image is signed and notarized, and its digest is on the release); the Mac's
       translations (below, "Proposed from the feature parity list").
