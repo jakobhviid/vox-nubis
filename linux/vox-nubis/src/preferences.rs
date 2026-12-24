@@ -632,17 +632,34 @@ fn calls_page(window: &Rc<Window>) -> adw::PreferencesPage {
     page
 }
 
-/// Appearance: the app icon (not in a Flatpak, which offers no choice) and the top bar icon. None with neither.
+/// Appearance: the conversation list, the app icon (not in a Flatpak, which offers no choice) and the top bar icon.
 fn appearance_page(window: &Rc<Window>) -> Option<adw::PreferencesPage> {
-    let groups: Vec<adw::PreferencesGroup> = [app_icon_group(window), top_bar_icon_group(window)].into_iter().flatten().collect();
-    if groups.is_empty() {
-        return None;
-    }
+    let groups: Vec<adw::PreferencesGroup> = [Some(conversations_group(window)), app_icon_group(window), top_bar_icon_group(window)].into_iter().flatten().collect();
     let page = adw::PreferencesPage::new();
     for group in &groups {
         page.add(group);
     }
     Some(page)
+}
+
+/// The conversation list: Show Favorites as a Grid, off by default (DESIGN.md, "The main window"), redrawn at once.
+fn conversations_group(window: &Rc<Window>) -> adw::PreferencesGroup {
+    let group = adw::PreferencesGroup::builder().title(tr("Conversations")).build();
+    let grid = setting_switch(
+        window,
+        SettingId::FavoritesGrid,
+        // Translators: the line under Show Favorites as a Grid in Preferences.
+        to_translate("Favorite conversations as pictures at the top of the list"),
+        window.store.settings().favorites_grid,
+        |settings, on| settings.favorites_grid = on,
+    );
+    grid.connect_active_notify(glib::clone!(
+        #[weak]
+        window,
+        move |_| window.render_list()
+    ));
+    group.add(&grid);
+    group
 }
 
 /// The top bar icon's settings, under App Icon: the "Top Bar Icon" group the top bar icon's module builds.

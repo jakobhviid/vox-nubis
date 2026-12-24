@@ -185,6 +185,7 @@ setting_ids! {
     VideoEffects = "video-effects",
     MicMode = "mic-mode",
     PeopleStrip = "people-strip",
+    FavoritesGrid = "favorites-grid",
     AppIcon = "app-icon",
     ShowInTopBar = "show-in-top-bar",
     TopBarIconColour = "top-bar-icon-colour",
@@ -575,6 +576,21 @@ pub const ROWS: &[SettingRow] = &[
         // Translators: words that find People Strip in Go To, comma separated, as for Sign Out….
         keywords: Some(crate::to_translate_in!("keywords", "layout, tiles, filmstrip")),
         platforms: BOTH,
+        shown: Shown::Always,
+    },
+    SettingRow {
+        id: SettingId::FavoritesGrid,
+        page: Page::Appearance,
+        // Translators: a switch in Preferences, Appearance: the favourite conversations as round pictures in a grid at
+        // the top of the list, rather than as rows.
+        title: to_translate("Show Favorites as a Grid"),
+        plasma_title: None,
+        mac_title: None,
+        group: None,
+        // Translators: words that find Show Favorites as a Grid in Go To, comma separated, as for Sign Out….
+        keywords: Some(crate::to_translate_in!("keywords", "pinned, starred, avatars")),
+        // The Mac always shows its favourites as a grid, as Messages shows its pinned conversations.
+        platforms: LINUX,
         shown: Shown::Always,
     },
     SettingRow {

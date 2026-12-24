@@ -16,6 +16,7 @@ use vox_core::talk_api::chat::{Message, Parent};
 use vox_core::talk_api::references::LinkPreview;
 use vox_core::talk_api::rich::{FileRef, MentionKind, Segment};
 use crate::shrink::ShrinkBin;
+use crate::trailing::TrailingFoot;
 use vox_core::timeline::{Gap, Outgoing, OutgoingContent, OutgoingState};
 use vox_core::failure::{self, Action};
 use vox_core::i18n::{fill, tr, tr_in, tr_n};
@@ -430,6 +431,10 @@ pub fn new_messages_position(view: &ConversationView, rows: &[RowObject]) -> Opt
 /// others' bubbles start after the avatar's column, and one's own end as far from the other side, so the jump button
 /// has a lane of its own there and never covers a bubble's time.
 pub const INSET: i32 = 12;
+/// Between the bubbles of one person's run, and between runs (another person, or a pause): tight within, so a run
+/// reads as one, and clearly more between them, on GNOME's 6, 12, 18 and 24 pixel steps (DESIGN.md, "The timeline").
+const RUN_GAP: i32 = 2;
+const RUNS_GAP: i32 = 12;
 /// Where one's own bubbles end, from the column's end: the inset and the avatar's column, as others' start.
 const OWN_END: i32 = INSET + AVATAR + AVATAR_GAP;
 /// The avatar beside others' messages, and the gap after it.
@@ -755,7 +760,7 @@ fn inline_line(line: &str) -> String {
 /// The start of a message's row: the author's avatar (a gap of its width when grouped), then the column the bubble
 /// and its reactions sit in, on the author's side.
 fn row_start(view: &Rc<ConversationView>, message: &Message, grouped: bool, own: bool) -> (gtk::Box, gtk::Box) {
-    let row = gtk::Box::builder().spacing(AVATAR_GAP).margin_start(INSET).margin_end(if own { OWN_END } else { INSET }).margin_top(if grouped { 2 } else { 10 }).css_classes(["message-row"]).build();
+    let row = gtk::Box::builder().spacing(AVATAR_GAP).margin_start(INSET).margin_end(if own { OWN_END } else { INSET }).margin_top(if grouped { RUN_GAP } else { RUNS_GAP }).css_classes(["message-row"]).build();
     if !own {
         if grouped {
             row.append(&gtk::Box::builder().width_request(AVATAR).build());
@@ -818,10 +823,14 @@ fn message_row(view: &Rc<ConversationView>, message: &Message, grouped: bool, ow
         bubble.append(&quote(view, parent));
     }
     let mut text_label = None;
+    // The text, where it is the bubble's last part: its foot goes after its last line where it fits (`TrailingFoot`).
+    let mut trailing = None;
     if message.is_deleted() {
         // In its bubble as other messages are, a quiet italic line, with its time at the foot as theirs.
         // Translators: in place of a deleted message's text.
-        bubble.append(&gtk::Label::builder().label(tr("Message deleted")).xalign(0.0).css_classes(["dim-label", "deleted-text"]).build());
+        let deleted = gtk::Label::builder().label(tr("Message deleted")).wrap(true).xalign(0.0).css_classes(["dim-label", "deleted-text"]).build();
+        bubble.append(&deleted);
+        trailing = Some(deleted);
     } else if let Some(emoji) = large_emoji(message) {
         // One to three emoji alone: large, without a bubble, the time and state still under them.
         bubble.set_css_classes(&["bubble", "emoji-only"]);
@@ -871,6 +880,9 @@ fn message_row(view: &Rc<ConversationView>, message: &Message, grouped: bool, ow
         if media_only {
             bubble.add_css_class("media");
         }
+        if !link_only && links.is_empty() && bubble.last_child().is_some_and(|last| label.as_ref().is_some_and(|label| last == *label.upcast_ref::<gtk::Widget>())) {
+            trailing = label;
+        }
     }
     // The bubble's foot: edited, a pin while it is pinned, the time, and for one's own the state mark.
     let foot = gtk::Box::builder().spacing(4).halign(gtk::Align::End).css_classes(["bubble-foot"]).build();
@@ -882,7 +894,13 @@ fn message_row(view: &Rc<ConversationView>, message: &Message, grouped: bool, ow
     }
     foot.append(&gtk::Label::builder().label(util::clock(message.timestamp)).css_classes(["message-time"]).build());
     let status = own.then(|| (message.id, status_mark(view, &foot, message.id)));
-    bubble.append(&foot);
+    match trailing {
+        Some(text) => {
+            bubble.remove(&text);
+            bubble.append(&TrailingFoot::new(&text, &foot));
+        }
+        None => bubble.append(&foot),
+    }
     if !message.is_deleted() {
         drag_message(view, &bubble, message);
     }

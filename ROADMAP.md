@@ -830,11 +830,17 @@ from it:
 
 What the Mac has and Linux should have too, small, from reading `docs/parity.md` against both apps before
 1.2.0-beta.2:
-- **Paste from Clipboard** in the composer's + menu and the conversation's picture menu while the clipboard holds an
-  image (GDK's texture or a file list), as the Mac's: the composer's onto the shelf as Ctrl+V puts it, the picture set
-  as a dropped one.
 - **A message's notification opens at the message,** as the Mac's does, not only the conversation: the notification's
   target carries the message, and the timeline goes to it as Go To's message hits do.
+- **The design pass (spacing, the favourites grid, Paste from Clipboard), what is not checked:** Orca reading a
+  favourite tile (its accessible line is the row's); dragging a tile in Manual order, and files or a message dropped
+  on a tile; Paste from Clipboard after a copy in Files itself (`x-special/gnome-copied-files`; checked in the GNOME
+  VM with a copied file list and with image data); the foot beside right-to-left text or in a right-to-left desktop
+  (it goes under there, by the code, not seen); all of it in the Flatpak.
+- **Found in the design pass, for a decision:** read rows' last message and the rows' time are libadwaita's dimmed
+  text, 3.1:1 on the sidebar in the light style (AA asks 4.5:1; the same before the pass, and in GNOME's own
+  sidebars); and in a narrow window the jump button covers the end of a full-width bubble from someone else, its
+  time there (others' bubbles reach the column's end, so the button's lane is free of one's own only).
 
 ## M3. Chat on the Mac
 

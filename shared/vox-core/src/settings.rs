@@ -80,6 +80,9 @@ pub struct Settings {
     /// The Archived row's badge counts every unread archived conversation, rather than only those that need the
     /// person (`vox_core::conversations::archived_attention`).
     pub archived_badge_all: bool,
+    /// Linux's Show Favorites as a Grid: the favourites as round pictures at the top of the conversation list, three
+    /// across, as the Mac always shows them; off by default, as GNOME's lists keep rows.
+    pub favorites_grid: bool,
     /// Conversations have been archived in Vox Nubis before, by account key: the first archive may turn on Talk's
     /// Unarchive on New Messages and says so.
     pub archived_before: Vec<String>,
@@ -154,6 +157,7 @@ impl Default for Settings {
             app_icon: AppIcon::DEFAULT_LIGHT.key().into(),
             app_icon_dark: AppIcon::DEFAULT_DARK.key().into(),
             archived_badge_all: false,
+            favorites_grid: false,
             archived_before: Vec::new(),
             unarchive_chosen: Vec::new(),
             call_strip: "auto".into(),

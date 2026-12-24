@@ -158,7 +158,16 @@ half-screen window), the split view collapses to one page at a time, with the ba
   as radio items) and New Conversation at its end, where GNOME's apps keep search and a view's options. Search opens
   Go To ("Search", below), and so does typing a letter while the list has the focus (GNOME's type to search), the
   letter already in it; the list has no filter of its own. The list itself, favourites first under a "Favorites" heading (and the rest under "Conversations"), each with a
-  small star, then in the chosen order (`vox_core::conversations`). Each row: the
+  small star, then in the chosen order (`vox_core::conversations`). With Show Favorites as a Grid (Preferences,
+  Appearance, off by default, as a list is GNOME's usual sidebar) the favourites are tiles at the top instead, as the
+  Mac's sidebar has them: a 56 px round picture with its presence dot and unread capsule (the same as a row's), a
+  call icon while a call is on, and the name under it in caption size, bold while unread; three across, fewer when
+  the sidebar is narrow (a `GtkFlowBox` in libadwaita's `navigation-sidebar` style, so hover, focus and the selected
+  tile look as a row does). Tab reaches the grid, the arrows move between tiles and on into the list, Enter opens,
+  a tile's menu and drag are a row's, and a screen reader reads a tile as it reads the row. The grid is left out
+  while archived conversations are shown, where the favourites are rows again. Each row: a 40 px picture, the
+  rows 54 px apart (as GNOME's chat and mail sidebars), the name at body size and the last message a step smaller
+  (libadwaita's subtitle size, dimmed); the
   conversation's avatar (with the other person's presence dot in a one-to-one, "Presence and unread" above; none on
   a group's), its name (bold while it has unread
   messages) with a small crossed-out bell after it, dim, while its notifications are off (Adwaita's
@@ -234,7 +243,10 @@ half-screen window), the split view collapses to one page at a time, with the ba
   GNOME's apps tint, everyone else's on the left in a neutral bubble under their avatar. The text, the time and
   mentions read at WCAG AA (4.5:1) on both bubbles, in both styles, for each of GNOME's accent colours.
   Messages from one person within a few minutes are grouped under one avatar, and in a group conversation one name
-  over the first bubble (a one-to-one needs none); days get a separator. The column has one inset, 12 pixels on both
+  over the first bubble (a one-to-one needs none); days get a separator. Bubbles of one run are 2 pixels apart, runs
+  12 (another person, or the same one after a pause), so the runs read as blocks, as in the Mac's Messages (4 and 9
+  points there); 12 is GNOME's step and needs no third gap for a pause. A bubble has an 18-pixel radius and 8 by 12
+  pixels of padding at body size, so a bubble of one short line is a pill, 34 pixels high. The column has one inset, 12 pixels on both
   sides: the lines between messages (days, system messages, "New Messages") and the jump button keep to it, others'
   bubbles start after the avatar's column, and one's own end as far from the other side, so the jump button has a
   lane of its own there and never covers a bubble's time. A bubble is at most about 60 characters wide. A
@@ -252,7 +264,12 @@ half-screen window), the split view collapses to one page at a time, with the ba
   it; Enter or Space opens it in the viewer); elsewhere on the bubble, and the toolbar beside it, are the last
   picture's; a HEIC the server has no preview of is decoded here where the
   system can, else it is a file card), the quoted message it replies to, and at its foot "edited", a small
-  pin while it is pinned, the time and, for one's own newest, the read mark (below). Markdown is drawn as text marks: headings larger and bold, lists with
+  pin while it is pinned, the time and, for one's own newest, the read mark (below). Every bubble keeps its time;
+  after a text that ends the bubble the foot sits level with the last line, at the bubble's end edge, when that line
+  leaves it room (8 pixels clear of the text; a one-line bubble widens by that much where it stays within its
+  width), and goes under the text (2 pixels below) only when the line is too long (`trailing.rs`, measured on the label's own
+  layout, so it follows the font and the text size). Right-to-left text, or a right-to-left desktop, keeps the foot
+  under, as does a bubble that ends in a file, a picture, a link card or a poll. Markdown is drawn as text marks: headings larger and bold, lists with
   bullets (nested ones indented), quotes behind a bar, code (inline and fenced) in monospace on a faint panel, tables
   in monospace columns with the header bold. The quote at the top of a reply is the quoted author on a line of their
   own, then the quoted text as plain text (no Markdown marks), at most two lines and ellipsized, with an accent bar
@@ -322,11 +339,14 @@ half-screen window), the split view collapses to one page at a time, with the ba
   Pictures, picture tiles and polls shrink the same way, so nothing in a bubble is cut off at 360 pixels. The server resolves them (`ChatSession::preview_for`, Nextcloud's
   reference API), so the app never visits a link to preview it. A message that is only a link becomes its card,
   filling the bubble; the link shows as text until the card is ready, and for good when the server has none.
-- **The composer:** its send button flat and dim until there is something to send, then in the accent (an
+- **The composer:** a rounded pill (24-pixel radius, 48 pixels high with one line, 6 pixels of padding) with the Add,
+  emoji and send buttons inside it at 36 pixels, as the Mac's and GNOME's chat apps round it; its send button flat and dim until there is something to send, then in the accent (an
   insensitive accent button draws as a muddy half-strength disc); one line to begin with, "Message <conversation>" dim in it while empty, growing with the text up
   to 160 pixels and then scrolling (its scrollbar shows only then, as its height would make the empty composer
   taller); a text view (Enter sends, Shift+Enter breaks the line), the Add button (a plus that opens a small menu:
-  File…, the file chooser portal, the composer focused again as it closes; Poll…, the new poll dialog; Thread…, the Threads dialog at its New Thread page; and Schedule Message…, while there is text, the same
+  File…, the file chooser portal, the composer focused again as it closes; Paste from Clipboard, only while the
+  clipboard holds an image (a picture, or a copied file list with an image in it), which puts it in the bar above
+  the composer as Ctrl+V does; Poll…, the new poll dialog; Thread…, the Threads dialog at its New Thread page; and Schedule Message…, while there is text, the same
   choices as a right click on Send: Send in an Hour, Send Tomorrow at 9:00 (in the desktop's clock format, "9:00 AM"
   on a 12-hour clock) and, after a separator, Custom Time…, the
   Mac's three) and drag and drop of files onto the
@@ -533,8 +553,9 @@ as pages are pushed.
   the focus when the panel opens; the dialog opens with the name focused and selected, as GNOME's rename dialogs
   have it; nothing changes until Save, and a refusal is said in the dialog, which stays open with what was typed). For them the avatar has a round edit button at its foot, as Fractal's room avatar has, with Choose
   Image… (GNOME's file chooser; the picture's middle square is uploaded), Choose Emoji… (a page: a large preview that
-  opens GTK's emoji chooser, the background's colours under it, GNOME's accent colours and the default, and Set) and
-  Remove Picture (while it has one); each changes the picture at once. A short description (one line) is centred
+  opens GTK's emoji chooser, the background's colours under it, GNOME's accent colours and the default, and Set),
+  Paste from Clipboard (only while the clipboard holds an image, a picture or a copied image file; it sets the picture
+  as a dropped one does) and Remove Picture (while it has one); each changes the picture at once. A short description (one line) is centred
   under the name; a longer one is start-aligned, shown in four lines with Show More, which shows all of it (Show
   Less folds it again). Then rows that push Participants (with "5 people · 2 online"), Shared Items and Settings,
   and Notifications (Messages: All Messages, Mentions Only or Off; Calls, a switch; Important, notifying even on Do

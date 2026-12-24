@@ -27,16 +27,16 @@ part of the release's checks (ROADMAP.md, M3, "A feature parity list").
 
 | State | Linux | Mac |
 |---|---|---|
-| Built | 216 | 204 |
+| Built | 217 | 204 |
 | Partly | 3 | 19 |
-| Not built | 22 | 35 |
+| Not built | 21 | 35 |
 | N/A | 35 | 18 |
 | In work | 0 | 0 |
 | Unclear | 0 | 0 |
 | Of the built, unchecked | 2 | 30 |
 
-Of the 276 rows, 132 are the same on both apps (an empty last column, or only a later step named there); of the rest,
-35 are **not yet** (a step brings it), 87 **on purpose**, 20 **gaps** and 2 **unclear**, counted from the rows' first
+Of the 276 rows, 133 are the same on both apps (an empty last column, or only a later step named there); of the rest,
+34 are **not yet** (a step brings it), 87 **on purpose**, 20 **gaps** and 2 **unclear**, counted from the rows' first
 words and last column. The 20 gap rows make the 18 items below.
 
 ### The gaps, with a recommendation
@@ -179,7 +179,7 @@ The rows behind each are marked **gap** in the tables below.
    solid in the accent under white text, each accent darkened until white reads at 4.5:1, where Linux tints them;
    a tail on a run's last bubble; no time in the bubbles, but a centred line over a message after a 15-minute pause
    and over a day's first row, the exact time on the hover bar (at the bubble's lower corner), in the tooltip and atop
-   the message menu, where Linux has the time in each bubble's foot; "Read" under one's own newest that everyone has
+   the message menu, where Linux has the time in each bubble's foot, trailing a text's last line where it fits; "Read" under one's own newest that everyone has
    read and "Delivered" under one's own newest that nobody has, from Talk's common read, where Linux has GNOME's ticks
    in the newest's foot alone (one: the server has it; two: read by everyone). Neither marks each older message, as
    Talk keeps one read marker: Linux marks its own newest, the Mac, as Messages, the newest read and the newest
@@ -231,7 +231,7 @@ The rows behind each are marked **gap** in the tables below.
 | Attach files | Built (Ctrl+O) | Built (⇧⌘A) | on purpose (keys) |
 | Photos library picker | N/A | Built | on purpose |
 | Paste files and pictures (a shelf) | Built | Built | |
-| Paste from Clipboard in picture menus | Not built | Built [6] | not yet (M2, "Parity follow-ups (GNOME)") |
+| Paste from Clipboard in picture menus | Built [6] | Built [6] | |
 | Drop files on the conversation | Built | Built | |
 | Drop on a sidebar row | Built | Not built | gap |
 | Drag a message to a row (forward) | Built | Not built | gap |
@@ -263,15 +263,16 @@ The rows behind each are marked **gap** in the tables below.
    MKV or Ogg: the card and the window say so with Open With… (ROADMAP.md, M3 step 16, for what is not checked).
 5. The Mac shows a voice message as a file card; a click plays it, streamed, in the player's sound window (step 16).
    No step names a player in the bubble.
-6. The Mac's composer + menu and the conversation's picture menu offer Paste from Clipboard while the pasteboard
-   holds an image (a picture, or an image file copied in Finder): the composer's waits on the shelf as ⌘V puts it, the
-   picture is set as a dropped one. Linux pastes with Ctrl+V only. Neither app chooses the account's own picture.
+6. Both apps' composer + menu and the conversation's picture menu offer Paste from Clipboard while the clipboard
+   holds an image (a picture, or an image file copied in Finder or Files): the composer's waits on the shelf as ⌘V
+   or Ctrl+V puts it, the picture is set as a dropped one. Linux watches the clipboard (`clipboard.rs`) and hides the
+   items while it holds no image. Neither app chooses the account's own picture.
 
 ## Conversations
 
 | Feature | Linux | Mac | Why they differ |
 |---|---|---|---|
-| The list: favourites, sections | Built | Built (a grid) [11] | on purpose |
+| The list: favourites, sections | Built (rows, a grid as an option) [11] | Built (a grid) [11] | on purpose |
 | Sort orders, Manual by dragging | Built | Built | |
 | Rows hold still under the pointer | Built | Built | |
 | Presence dots | Built | Built [10] | |
@@ -351,7 +352,9 @@ The rows behind each are marked **gap** in the tables below.
 11. The Mac shows the favourites as Messages shows its pinned conversations: a grid three across of round pictures
    with names, a one-to-one's presence dot with its mark at the lower right and the unread capsule at the upper right
    as an app's badge, no section headers above them or the other conversations; Archived stays
-   a folded section. Linux keeps titled sections, as GNOME's sidebars do. The row menu, VoiceOver's actions and Manual
+   a folded section. Linux keeps titled sections and rows by default, as GNOME's sidebars do; with Show Favorites as
+   a Grid (Preferences, Appearance, off by default) its favourites are such tiles at the top too, under the Favorites
+   heading, with the core's dot and capsule as on a row. The row menu, VoiceOver's actions and Manual
    sorting by dragging are the same on both.
 12. The Mac's toolbar centres the conversation's picture and name, a click opening the details, as Messages heads a
    conversation; the subtitle (people, online, a status, "In a call") is its tooltip and VoiceOver's value. Linux's

@@ -690,6 +690,10 @@ impl Details {
         let choose = gio::Menu::new();
         // Translators: a conversation's picture: an image, or an emoji on a colour.
         choose.append(Some(tr("Choose Image…")), Some("picture.image"));
+        // Shown while the clipboard holds an image (`crate::clipboard`).
+        let paste_item = gio::MenuItem::new(Some(tr("Paste from Clipboard")), Some("picture.paste"));
+        paste_item.set_attribute_value("hidden-when", Some(&"action-disabled".to_variant()));
+        choose.append_item(&paste_item);
         choose.append(Some(tr("Choose Emoji…")), Some("picture.emoji"));
         menu.append_section(None, &choose);
         let remove_section = gio::Menu::new();
@@ -716,6 +720,33 @@ impl Details {
             move |_, _| this.choose_picture()
         ));
         group.add_action(&image);
+        // The clipboard's image as the picture, as a dropped one is set.
+        let paste = gio::SimpleAction::new("paste", None);
+        paste.connect_activate(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |_, _| {
+                glib::spawn_future_local(glib::clone!(
+                    #[weak]
+                    this,
+                    async move {
+                        match crate::clipboard::read_image().await {
+                            Some(crate::clipboard::Image::File(path)) => this.set_picture(PictureSource::File(path)),
+                            Some(crate::clipboard::Image::Picture(texture)) => this.set_picture(PictureSource::Bytes(texture.save_to_png_bytes().to_vec())),
+                            // Translators: a toast when Paste from Clipboard finds the copied picture gone or unreadable.
+                            None => this.toast(tr("The copied picture cannot be read")),
+                        }
+                    }
+                ));
+            }
+        ));
+        group.add_action(&paste);
+        let paste_weak = paste.downgrade();
+        crate::clipboard::follow(move |holds| {
+            let Some(paste) = paste_weak.upgrade() else { return false };
+            paste.set_enabled(holds);
+            true
+        });
         let emoji = gio::SimpleAction::new("emoji", None);
         emoji.connect_activate(glib::clone!(
             #[weak(rename_to = this)]

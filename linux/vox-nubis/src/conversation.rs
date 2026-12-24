@@ -266,6 +266,9 @@ pub struct ConversationView {
     video_action: std::cell::OnceCell<gio::SimpleAction>,
     /// Add's File… and Poll…, hidden where the person may not send files or make polls (`vox_core::allowed`).
     add_actions: std::cell::OnceCell<(gio::SimpleAction, gio::SimpleAction, gio::SimpleAction)>,
+    /// Paste from Clipboard in the Add menu: offered while the clipboard holds an image (`crate::clipboard`) where
+    /// files may be sent.
+    paste_image: std::cell::OnceCell<gio::SimpleAction>,
     /// The message that had the keyboard's focus when it last left the timeline, for F6 to come back to
     /// (`focus_timeline`).
     last_focused: RefCell<Option<glib::WeakRef<RowObject>>>,
@@ -309,7 +312,7 @@ impl ConversationView {
             title: adw::WindowTitle::new("", ""),
             header_avatar: adw::Avatar::builder().size(32).show_initials(true).accessible_role(gtk::AccessibleRole::Presentation).build(),
             header_dot: crate::util::status_dot(),
-            timeline: gtk::ListView::builder().css_classes(["background"]).build(),
+            timeline: gtk::ListView::builder().css_classes(["background", "timeline"]).build(),
             rows_model: gio::ListStore::new::<RowObject>(),
             // External rather than Never: a row wider than a phone's window is cut at its end rather than make the
             // whole conversation (its header and composer too) wider than the window.
@@ -409,6 +412,7 @@ impl ConversationView {
             video_menu: gio::Menu::new(),
             video_action: std::cell::OnceCell::new(),
             add_actions: std::cell::OnceCell::new(),
+            paste_image: std::cell::OnceCell::new(),
             last_focused: RefCell::new(None),
             spelling: std::cell::OnceCell::new(),
             arrivals: RefCell::new(vox_core::arrivals::Arrivals::default()),
@@ -1210,7 +1214,8 @@ impl ConversationView {
         // also by a right click on Send).
         let attach_menu = gio::Menu::new();
         // Translators: the menu of the Add button beside the message field; Thread… starts a thread with a title.
-        for (label, action) in [(tr("File…"), "conversation.attach-file"), (tr("Poll…"), "conversation.new-poll"), (tr("Thread…"), "conversation.new-thread")] {
+        // Paste from Clipboard: shown while the clipboard holds an image (a picture, or a copied image file).
+        for (label, action) in [(tr("File…"), "conversation.attach-file"), (tr("Paste from Clipboard"), "conversation.paste-image"), (tr("Poll…"), "conversation.new-poll"), (tr("Thread…"), "conversation.new-thread")] {
             let item = gio::MenuItem::new(Some(label), Some(action));
             // Not offered where it cannot be done (`show_composer` turns the actions off).
             item.set_attribute_value("hidden-when", Some(&"action-disabled".to_variant()));
@@ -1292,7 +1297,7 @@ impl ConversationView {
             #[weak(rename_to = this)]
             self,
             move |composer| {
-                if this.paste(&composer.clipboard()) {
+                if this.paste(&composer.clipboard(), false) {
                     composer.stop_signal_emission_by_name("paste-clipboard");
                 }
             }
@@ -1477,6 +1482,23 @@ impl ConversationView {
             move |_, _| this.choose_file()
         ));
         group.add_action(&attach_file);
+        // Paste from Clipboard: the clipboard's image onto the shelf above the composer, as Ctrl+V puts it.
+        let paste_image = gio::SimpleAction::new("paste-image", None);
+        paste_image.connect_activate(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |_, _| {
+                this.paste(&this.composer.clipboard(), true);
+            }
+        ));
+        group.add_action(&paste_image);
+        let _ = self.paste_image.set(paste_image);
+        let weak = Rc::downgrade(self);
+        crate::clipboard::follow(move |_| {
+            let Some(this) = weak.upgrade() else { return false };
+            this.offer_paste_image();
+            true
+        });
         let search = gio::SimpleAction::new("search", None);
         search.connect_activate(glib::clone!(
             #[weak(rename_to = this)]
@@ -2681,8 +2703,9 @@ impl ConversationView {
 
     /// A paste into the composer (Ctrl+V, or Paste in its menu): files copied in Files, and a picture as image data
     /// (a screenshot, an image copied in a browser) where the clipboard holds no text, are read and wait in the bar
-    /// above the composer. `false` leaves the paste to the text view.
-    fn paste(self: &Rc<Self>, clipboard: &gdk::Clipboard) -> bool {
+    /// above the composer. `false` leaves the paste to the text view. `image`: Paste from Clipboard, which takes the
+    /// picture though the clipboard holds text beside it (a browser's image copied with its address).
+    fn paste(self: &Rc<Self>, clipboard: &gdk::Clipboard, image: bool) -> bool {
         let formats = clipboard.formats();
         let types = formats.clone().union_deserialize_types();
         if types.contains_type(gdk::FileList::static_type()) {
@@ -2710,7 +2733,7 @@ impl ConversationView {
             ));
             return true;
         }
-        if types.contains_type(gdk::Texture::static_type()) && !types.contains_type(glib::Type::STRING) {
+        if types.contains_type(gdk::Texture::static_type()) && (image || !types.contains_type(glib::Type::STRING)) {
             clipboard.read_texture_async(gio::Cancellable::NONE, glib::clone!(
                 #[weak(rename_to = this)]
                 self,
@@ -3053,8 +3076,16 @@ impl ConversationView {
             new_poll.set_enabled(self.here.borrow().polls);
             new_thread.set_enabled(self.here.borrow().start_thread());
         }
+        self.offer_paste_image();
         silence_line.set_label(silence.map_or("", |silence| silence.line()));
         silence_line.set_visible(!can_chat);
+    }
+
+    /// Paste from Clipboard is offered while the clipboard holds an image, where files may be sent.
+    fn offer_paste_image(&self) {
+        if let Some(action) = self.paste_image.get() {
+            action.set_enabled(self.here.borrow().attach && crate::clipboard::holds_image());
+        }
     }
 
     /// Something the person asked for failed (the core's words, `vox_core::failure`): a toast. A failure of the
@@ -3951,10 +3982,10 @@ pub async fn read_drop(drop: &gdk::Drop) -> Option<glib::Value> {
 }
 
 /// Files' (Nautilus's) list of copied or cut files: `copy` or `cut`, then a URI per line.
-const GNOME_COPIED_FILES: &str = "x-special/gnome-copied-files";
+pub const GNOME_COPIED_FILES: &str = "x-special/gnome-copied-files";
 
 /// The files in Files' list of copied files on the clipboard.
-async fn copied_files(clipboard: &gdk::Clipboard) -> Vec<gio::File> {
+pub async fn copied_files(clipboard: &gdk::Clipboard) -> Vec<gio::File> {
     let Ok((stream, _)) = clipboard.read_future(&[GNOME_COPIED_FILES], glib::Priority::DEFAULT).await else { return Vec::new() };
     let mut bytes = Vec::new();
     while let Ok(chunk) = stream.read_bytes_future(64 * 1024, glib::Priority::DEFAULT).await {

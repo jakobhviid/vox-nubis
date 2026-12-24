@@ -36,10 +36,12 @@
 }
 
 /* Messages as bubbles: one's own a soft tint of the accent colour (which follows the desktop's) with the window's own
-   text colour, as GNOME's apps tint, everyone else's neutral. Both read at AA in light and dark, for every accent. */
+   text colour, as GNOME's apps tint, everyone else's neutral. Both read at AA in light and dark, for every accent.
+   Round enough that a one-line bubble is a pill, with room around the text; the time trails the last line where it
+   fits (`trailing.rs`). */
 .bubble {
   border-radius: 18px;
-  padding: 7px 12px 5px 12px;
+  padding: 8px 12px;
 }
 
 .bubble.other {
@@ -206,8 +208,10 @@ listview > row:focus-within .message-actions,
   padding: 8px 10px 9px 10px;
 }
 
+/* The composer: a pill around one line (36 px buttons in 6 px of room, so its ends are as round as they are), a
+   rounded box as it grows. */
 .composer {
-  border-radius: 12px;
+  border-radius: 24px;
   background-color: alpha(currentColor, 0.06);
   padding: 6px;
   outline: 0 solid transparent;
@@ -267,6 +271,25 @@ listview > row:focus-within .message-actions,
 .composer textview,
 .composer textview text {
   background: none;
+}
+
+.composer button,
+.composer menubutton > button {
+  min-width: 36px;
+  min-height: 36px;
+}
+
+/* The timeline's rows without libadwaita's 2 px above and below each row: their own margins are the whole gap, 2 px
+   between the bubbles of one person's run and 12 px between runs (`message.rs`). */
+listview.timeline > row {
+  padding-top: 0;
+  padding-bottom: 0;
+}
+
+/* A row's last message, a step smaller than its name, as libadwaita's rows have their subtitle: the two lines are as
+   tall as the row's 40 px picture. */
+.row-preview {
+  font-size: smaller;
 }
 
 .highlighted {

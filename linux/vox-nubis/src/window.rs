@@ -46,6 +46,11 @@ pub struct Window {
     /// Each listed conversation's row, kept while the conversation is in the list: a refresh changes what differs in
     /// place, so the keyboard's focus, a screen reader's place and an open menu stay (`render_list`).
     rows: RefCell<HashMap<String, Rc<ConversationRow>>>,
+    /// Show Favorites as a Grid (Preferences, Appearance; off by default): the favourites as round pictures in a grid
+    /// above the list, under its own "Favorites" heading, each kept as a row is (`render_list`).
+    favorites_grid: gtk::FlowBox,
+    favorites_heading: gtk::Label,
+    tiles: RefCell<HashMap<String, Rc<FavoriteTile>>>,
     /// Where each conversation was left in this session, for opening it there again (`vox_core::reading_place`).
     pub reading_places: RefCell<vox_core::reading_place::ReadingPlaces>,
     /// Where each row goes in the list, by its widget's name: the list box sorts by it, so rows move without being
@@ -158,6 +163,25 @@ impl Window {
             leaving_calls: RefCell::new(Vec::new()),
             state: RefCell::new(State { open: None, avatars: HashMap::new(), show_archived: false }),
             rows: RefCell::new(HashMap::new()),
+            favorites_grid: gtk::FlowBox::builder()
+                .selection_mode(gtk::SelectionMode::Single)
+                .homogeneous(true)
+                .min_children_per_line(1)
+                .max_children_per_line(3)
+                .column_spacing(2)
+                .row_spacing(2)
+                .margin_start(6)
+                .margin_end(6)
+                .visible(false)
+                .css_classes(["navigation-sidebar", "favorites-grid"])
+                .build(),
+            favorites_heading: {
+                let heading = section_label(tr("Favorites"));
+                heading.set_margin_start(24);
+                heading.set_visible(false);
+                heading
+            },
+            tiles: RefCell::new(HashMap::new()),
             reading_places: RefCell::new(Default::default()),
             positions: Rc::new(RefCell::new(HashMap::new())),
             wanted_positions: RefCell::new(HashMap::new()),
@@ -395,6 +419,50 @@ impl Window {
             }
         ));
         self.list_box.add_controller(typing);
+        let typing = gtk::EventControllerKey::new();
+        typing.connect_key_pressed(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            #[upgrade_or]
+            glib::Propagation::Proceed,
+            move |_, key, _, modifiers| {
+                let Some(letter) = crate::palette::typed(key, modifiers) else { return glib::Propagation::Proceed };
+                this.palette.open(&this, &letter.to_string());
+                glib::Propagation::Stop
+            }
+        ));
+        self.favorites_grid.add_controller(typing);
+        // Tiles are sorted as rows are, by the same places, so they too hold still under the pointer.
+        let positions = self.positions.clone();
+        self.favorites_grid.set_sort_func(move |left, right| {
+            let positions = positions.borrow();
+            let place = |tile: &gtk::FlowBoxChild| positions.get(tile.widget_name().as_str()).copied().unwrap_or(usize::MAX);
+            place(left).cmp(&place(right)).into()
+        });
+        self.favorites_grid.connect_selected_children_changed(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |_| this.sync_selection()
+        ));
+        self.favorites_grid.connect_child_activated(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |_, tile| this.open_conversation(&tile.widget_name())
+        ));
+        // A flow box rings the bell where Down finds no tile below; the grid goes on into the list's first row, as
+        // a list box moves the focus on where it ends.
+        self.favorites_grid.connect_keynav_failed(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            #[upgrade_or]
+            glib::Propagation::Proceed,
+            move |_, direction| {
+                if direction == gtk::DirectionType::Down && this.list_box.child_focus(gtk::DirectionType::TabForward) {
+                    return glib::Propagation::Stop;
+                }
+                glib::Propagation::Proceed
+            }
+        ));
         // Rows stay in the list box across refreshes and are sorted into place (`render_list`).
         let positions = self.positions.clone();
         self.list_box.set_sort_func(move |left, right| {
@@ -403,7 +471,13 @@ impl Window {
             place(left).cmp(&place(right)).into()
         });
         let scrolled = self.list_scroller.clone();
-        scrolled.set_child(Some(&self.list_box));
+        // The grid of favourites (when chosen) over the list, scrolling with it: the list's arrow keys go on into the
+        // grid above its first row, as GTK moves the focus on where a list ends.
+        let list_column = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        list_column.append(&self.favorites_heading);
+        list_column.append(&self.favorites_grid);
+        list_column.append(&self.list_box);
+        scrolled.set_child(Some(&list_column));
         let sidebar_box = self.main_column.clone();
         sidebar_box.append(&scrolled);
         let sidebar_view = adw::ToolbarView::new();
@@ -508,7 +582,9 @@ impl Window {
             #[weak(rename_to = this)]
             self,
             move |split| {
-                this.list_box.set_selection_mode(if split.is_collapsed() { gtk::SelectionMode::None } else { gtk::SelectionMode::Single });
+                let mode = if split.is_collapsed() { gtk::SelectionMode::None } else { gtk::SelectionMode::Single };
+                this.list_box.set_selection_mode(mode);
+                this.favorites_grid.set_selection_mode(mode);
                 this.sync_selection();
                 this.show_connection();
             }
@@ -1159,8 +1235,10 @@ impl Window {
     /// on its first row; else the sidebar's first control.
     fn focus_sidebar(&self) -> bool {
         let open = self.state.borrow().open.as_ref().map(|(token, _)| token.clone());
-        let row = open.and_then(|token| self.rows.borrow().get(&token).map(|row| row.row.clone())).filter(|row| row.is_drawable());
-        if row.is_some_and(|row| row.grab_focus()) {
+        if open.and_then(|token| self.conversation_widget(&token)).is_some_and(|widget| widget.grab_focus()) {
+            return true;
+        }
+        if self.favorites_grid.is_drawable() && self.favorites_grid.child_focus(gtk::DirectionType::TabForward) {
             return true;
         }
         if self.list_box.is_drawable() && self.list_box.child_focus(gtk::DirectionType::TabForward) {
@@ -1173,7 +1251,14 @@ impl Window {
     /// new last message as it changes, so the open conversation does not say a new message itself as well.
     pub fn row_focused(&self, token: &str) -> bool {
         let Some(focus) = gtk::prelude::RootExt::focus(&self.window) else { return false };
-        self.rows.borrow().get(token).is_some_and(|row| focus == *row.row.upcast_ref::<gtk::Widget>() || focus.is_ancestor(&row.row))
+        self.conversation_widget(token).is_some_and(|widget| focus == widget || focus.is_ancestor(&widget))
+    }
+
+    /// The conversation's tile in the grid or its row in the list, where it shows now.
+    fn conversation_widget(&self, token: &str) -> Option<gtk::Widget> {
+        let tile = self.tiles.borrow().get(token).map(|tile| tile.child.clone().upcast::<gtk::Widget>());
+        let row = self.rows.borrow().get(token).map(|row| row.row.clone().upcast::<gtk::Widget>());
+        tile.into_iter().chain(row).find(|widget| widget.is_drawable())
     }
 
     /// Alt+1 to Alt+4 (and Go To's Go to Sidebar and the rest): an area, from anywhere in the window, on its place for
@@ -2092,6 +2177,7 @@ impl Window {
     pub fn render_list(self: &Rc<Self>) {
         let order = self.sort_order();
         let count_all = self.store.settings().archived_badge_all;
+        let grid_chosen = self.store.settings().favorites_grid;
         let all = self.driver.list();
         self.palette.list_changed(&all);
         let (conversations, archived_count, archived_badge, archived_attention, show_archived) = {
@@ -2114,6 +2200,10 @@ impl Window {
             .collect();
         // Rows of conversations no longer in the list at all go; those only on the other page are kept for later.
         self.rows.borrow_mut().retain(|token, _| all.get(token).is_some());
+        self.tiles.borrow_mut().retain(|token, _| all.get(token).is_some());
+        // The favourites as a grid, where chosen; never on the archive's page.
+        let grid = grid_chosen && !show_archived;
+        let mut wanted_tiles: Vec<gtk::FlowBoxChild> = Vec::new();
         let own_user = self.session().map(|session| session.account.user_id.clone()).unwrap_or_default();
         // Favourites (Talk's pinned conversations, the same on every device) in a section of their own.
         let sections = !show_archived
@@ -2124,7 +2214,24 @@ impl Window {
         for conversation in &shown {
             if sections && !conversation.is_archived && in_favorites != Some(conversation.is_favorite) {
                 in_favorites = Some(conversation.is_favorite);
-                wanted.push(if conversation.is_favorite { self.favorites_header.clone() } else { self.conversations_header.clone() });
+                // The grid has its heading above it, outside the list.
+                if !(grid && conversation.is_favorite) {
+                    wanted.push(if conversation.is_favorite { self.favorites_header.clone() } else { self.conversations_header.clone() });
+                }
+            }
+            if grid && conversation.is_favorite && !conversation.is_archived {
+                let existing = self.tiles.borrow().get(&conversation.token).cloned();
+                let tile = match existing {
+                    Some(tile) => tile,
+                    None => {
+                        let tile = self.favorite_tile(&conversation.token);
+                        self.tiles.borrow_mut().insert(conversation.token.clone(), tile.clone());
+                        tile
+                    }
+                };
+                tile.show(self, &all, conversation, &own_user);
+                wanted_tiles.push(tile.child.clone());
+                continue;
             }
             let existing = self.rows.borrow().get(&conversation.token).cloned();
             let row = match existing {
@@ -2163,8 +2270,22 @@ impl Window {
         // The archive's page says when it is empty, and where to look.
         self.archive_stack.set_visible_child_name(if show_archived && shown.is_empty() { "empty" } else { "list" });
 
-        let names: Vec<String> = wanted.iter().map(|row| row.widget_name().to_string()).collect();
-        let keep: std::collections::HashSet<&str> = names.iter().map(String::as_str).collect();
+        // The tiles first, then the rows: one order, by which both the grid and the list sort.
+        let names: Vec<String> = wanted_tiles.iter().map(|tile| tile.widget_name().to_string()).chain(wanted.iter().map(|row| row.widget_name().to_string())).collect();
+        // A favourite is a tile or a row, never both: each keeps its own.
+        let row_names: Vec<String> = wanted.iter().map(|row| row.widget_name().to_string()).collect();
+        let keep: std::collections::HashSet<&str> = row_names.iter().map(String::as_str).collect();
+        let tile_names: Vec<String> = wanted_tiles.iter().map(|tile| tile.widget_name().to_string()).collect();
+        let keep_tiles: std::collections::HashSet<&str> = tile_names.iter().map(String::as_str).collect();
+        let mut child = self.favorites_grid.first_child();
+        while let Some(current) = child {
+            child = current.next_sibling();
+            if let Some(tile) = current.downcast_ref::<gtk::FlowBoxChild>() {
+                if !keep_tiles.contains(tile.widget_name().as_str()) {
+                    self.favorites_grid.remove(tile);
+                }
+            }
+        }
         let mut child = self.list_box.first_child();
         while let Some(current) = child {
             child = current.next_sibling();
@@ -2197,6 +2318,13 @@ impl Window {
                 self.list_box.append(row);
             }
         }
+        for tile in &wanted_tiles {
+            if tile.parent().is_none() {
+                self.favorites_grid.append(tile);
+            }
+        }
+        self.favorites_grid.set_visible(!wanted_tiles.is_empty());
+        self.favorites_heading.set_visible(!wanted_tiles.is_empty() && sections);
         if *self.shown_order.borrow() != names {
             *self.shown_order.borrow_mut() = names;
             self.sort_rows();
@@ -2214,6 +2342,7 @@ impl Window {
             self.sort_pending.set(false);
             *self.positions.borrow_mut() = self.wanted_positions.borrow().clone();
             self.list_box.invalidate_sort();
+            self.favorites_grid.invalidate_sort();
             return;
         }
         if self.sort_pending.replace(true) {
@@ -2251,6 +2380,7 @@ impl Window {
         if self.sort_pending.replace(false) {
             *self.positions.borrow_mut() = self.wanted_positions.borrow().clone();
             self.list_box.invalidate_sort();
+            self.favorites_grid.invalidate_sort();
         }
     }
 
@@ -2262,21 +2392,27 @@ impl Window {
         if self.syncing_selection.get() {
             return;
         }
-        let wanted = if self.split.is_collapsed() {
+        let row_token = if self.split.is_collapsed() {
             None
         } else {
             let open = self.state.borrow().open.as_ref().map(|(token, _)| token.clone());
             let list = self.driver.list();
-            let row_token = open.map(|token| list.get(&token).map(|conversation| vox_core::sidebar::row_token(&list, conversation).to_string()).unwrap_or(token));
-            row_token.and_then(|token| self.rows.borrow().get(&token).map(|row| row.row.clone())).filter(|row| row.parent().is_some())
+            open.map(|token| list.get(&token).map(|conversation| vox_core::sidebar::row_token(&list, conversation).to_string()).unwrap_or(token))
         };
-        if self.list_box.selected_row() == wanted {
+        let wanted = row_token.as_ref().and_then(|token| self.rows.borrow().get(token).map(|row| row.row.clone())).filter(|row| row.parent().is_some());
+        let wanted_tile = row_token.as_ref().and_then(|token| self.tiles.borrow().get(token).map(|tile| tile.child.clone())).filter(|tile| tile.parent().is_some());
+        let tile_selected = self.favorites_grid.selected_children();
+        if self.list_box.selected_row() == wanted && tile_selected.first() == wanted_tile.as_ref() && tile_selected.len() <= 1 {
             return;
         }
         self.syncing_selection.set(true);
         match &wanted {
             Some(row) => self.list_box.select_row(Some(row)),
             None => self.list_box.unselect_all(),
+        }
+        match &wanted_tile {
+            Some(tile) => self.favorites_grid.select_child(tile),
+            None => self.favorites_grid.unselect_all(),
         }
         self.syncing_selection.set(false);
     }
@@ -2293,6 +2429,14 @@ impl Window {
         let unread_tokens: std::collections::HashSet<String> =
             self.driver.list().all().filter(|conversation| conversation.unread_messages > 0).map(|conversation| conversation.token.clone()).collect();
         let mut tokens = Vec::new();
+        let mut index = 0;
+        while let Some(tile) = self.favorites_grid.child_at_index(index) {
+            let token = tile.widget_name().to_string();
+            if !unread || unread_tokens.contains(&token) {
+                tokens.push(token);
+            }
+            index += 1;
+        }
         let mut index = 0;
         while let Some(row) = self.list_box.row_at_index(index) {
             let token = row.widget_name().to_string();
@@ -2321,7 +2465,7 @@ impl Window {
     /// Drag a row onto another to put it there, in Manual order: the list as shown becomes the manual order, with the
     /// move. The drag carries the app's own type, so nothing else dropped on a row moves one. In any other order, or
     /// while searching, the row does not drag.
-    fn make_draggable(self: &Rc<Self>, row: &gtk::ListBoxRow) {
+    fn make_draggable(self: &Rc<Self>, row: &gtk::Widget) {
         let token = row.widget_name().to_string();
         let source = gtk::DragSource::builder().actions(gtk::gdk::DragAction::MOVE).build();
         let weak = Rc::downgrade(self);
@@ -2340,7 +2484,7 @@ impl Window {
     /// What a conversation's row takes when dropped on it (ROADMAP.md, "Drag and drop"): another row, in Manual
     /// order; a file or message from a timeline, passed on to this conversation; and from outside, files, pictures,
     /// links and text, which open the conversation and go in as a drop on it would.
-    fn accept_drops(self: &Rc<Self>, row: &gtk::ListBoxRow) {
+    fn accept_drops(self: &Rc<Self>, row: &gtk::Widget) {
         let token = row.widget_name().to_string();
         let formats = gtk::gdk::ContentFormatsBuilder::new()
             .add_mime_type(CONVERSATION_MIME)
@@ -2471,7 +2615,7 @@ impl Window {
     /// The row's menu (DESIGN.md, "Menus"): Mark as Read or Unread and Favorite (a check); Notifications, the levels
     /// as radio items with the current one chosen; Archive; Leave Conversation… last, asking first. Its states are
     /// the conversation's as the list has it when the menu opens.
-    fn conversation_menu(self: &Rc<Self>, row: &gtk::ListBoxRow, token: &str, at: Option<(f64, f64)>) {
+    fn conversation_menu(self: &Rc<Self>, row: &gtk::Widget, token: &str, at: Option<(f64, f64)>) {
         let Some(conversation) = self.driver.conversation(token) else { return };
         use vox_core::talk_api::conversations::NotificationLevel;
         // Translators: a conversation's notifications: for every message, only when one is mentioned, or none.
@@ -2573,15 +2717,27 @@ impl Window {
     /// once, for as long as the row lives.
     fn conversation_row(self: &Rc<Self>, token: &str) -> Rc<ConversationRow> {
         let row = Rc::new(ConversationRow::new(token));
-        self.make_draggable(&row.row);
-        self.accept_drops(&row.row);
-        let (weak, row_weak, token) = (Rc::downgrade(self), row.row.downgrade(), token.to_string());
-        crate::menus::attach(&row.row, false, move |at| {
-            if let (Some(this), Some(row)) = (weak.upgrade(), row_weak.upgrade()) {
-                this.conversation_menu(&row, &token, at);
+        self.attach_conversation(row.row.upcast_ref(), token);
+        row
+    }
+
+    /// A favourite's tile, empty until [`FavoriteTile::show`] fills it: the row's menu, drag and drops, as a row has.
+    fn favorite_tile(self: &Rc<Self>, token: &str) -> Rc<FavoriteTile> {
+        let tile = Rc::new(FavoriteTile::new(token));
+        self.attach_conversation(tile.child.upcast_ref(), token);
+        tile
+    }
+
+    /// A conversation's menu, drag and drops on its row or tile, for as long as it lives.
+    fn attach_conversation(self: &Rc<Self>, widget: &gtk::Widget, token: &str) {
+        self.make_draggable(widget);
+        self.accept_drops(widget);
+        let (weak, widget_weak, token) = (Rc::downgrade(self), widget.downgrade(), token.to_string());
+        crate::menus::attach(widget, false, move |at| {
+            if let (Some(this), Some(widget)) = (weak.upgrade(), widget_weak.upgrade()) {
+                this.conversation_menu(&widget, &token, at);
             }
         });
-        row
     }
 
     pub fn load_conversation_avatar(self: &Rc<Self>, conversation: &Conversation, avatar: &adw::Avatar) {
@@ -3118,10 +3274,15 @@ const CONVERSATION_MIME: &str = "application/x-vox-nubis-conversation";
 
 /// A section's title in the conversation list: neither selectable nor activated.
 fn section_header(title: &str, name: &str) -> gtk::ListBoxRow {
-    let label = gtk::Label::builder().label(title).xalign(0.0).margin_start(10).margin_top(10).margin_bottom(4).css_classes(["caption-heading", "dim-label"]).build();
+    let label = section_label(title);
     let row = gtk::ListBoxRow::builder().child(&label).selectable(false).activatable(false).build();
     row.set_widget_name(name);
     row
+}
+
+/// A section's title, as the list's headings show it.
+fn section_label(title: &str) -> gtk::Label {
+    gtk::Label::builder().label(title).xalign(0.0).margin_start(10).margin_top(10).margin_bottom(4).css_classes(["caption-heading", "dim-label"]).build()
 }
 
 /// A row at the list's foot that does something rather than open a conversation: an icon and a label.
@@ -3221,7 +3382,7 @@ impl ConversationRow {
         let preview = gtk::Label::builder().xalign(0.0).ellipsize(gtk::pango::EllipsizeMode::End).hexpand(true).css_classes(["dim-label"]).build();
         let badge = gtk::Label::builder().css_classes(["unread-badge"]).valign(gtk::Align::Center).visible(false).build();
         let bottom = gtk::Box::new(gtk::Orientation::Horizontal, 6);
-        let preview_line = gtk::Box::new(gtk::Orientation::Horizontal, 4);
+        let preview_line = gtk::Box::builder().spacing(4).css_classes(["row-preview"]).build();
         preview_line.append(&preview_icon);
         preview_line.append(&draft_mark);
         preview_line.append(&preview);
@@ -3241,27 +3402,13 @@ impl ConversationRow {
     /// Shows the conversation as it is now, changing only what differs from what the row shows. `list` holds its
     /// breakout rooms, whose unread messages that alert its badge counts (`vox_core::sidebar::row_unread`).
     fn show(&self, window: &Rc<Window>, list: &vox_core::conversations::ConversationList, conversation: &Conversation, own_user: &str, archived_mark: bool) {
-        let unread = vox_core::sidebar::row_unread(list, conversation);
         let avatar_key = format!("{}:{}:{}", conversation.token, conversation.avatar_version, adw::StyleManager::default().is_dark());
         if *self.avatar_key.borrow() != avatar_key {
             self.avatar.set_text(Some(&conversation.display_name));
             window.load_conversation_avatar(conversation, &self.avatar);
             *self.avatar_key.borrow_mut() = avatar_key;
         }
-        let face = RowFace {
-            name: conversation.display_name.clone(),
-            preview: vox_core::conversations::RowPreview::new(conversation, own_user, window.row_draft(&conversation.token).as_ref()),
-            time: util::short_time(conversation.last_activity),
-            call_event: vox_core::conversations::last_message_is_call(conversation),
-            has_call: conversation.has_call,
-            favorite: conversation.is_favorite,
-            archived: archived_mark,
-            unread: unread.messages,
-            mentioned: unread.mentioned,
-            capsule: vox_core::sidebar::Capsule::of(conversation, unread),
-            status: conversation.status.clone().filter(|_| conversation.kind == ConversationType::OneToOne),
-            notifications_off: vox_core::conversations::notifications_off(conversation),
-        };
+        let face = RowFace::of(window, list, conversation, own_user, archived_mark);
         if self.face.borrow().as_ref() == Some(&face) {
             return;
         }
@@ -3286,6 +3433,35 @@ impl ConversationRow {
         self.preview_icon.set_visible(face.call_event && !face.preview.draft);
         util::show_capsule(&self.badge, face.capsule.as_ref(), face.unread, face.mentioned);
         util::show_status(&self.status_dot, face.status.as_deref());
+        self.row.update_property(&[gtk::accessible::Property::Label(&face.label())]);
+        *self.face.borrow_mut() = Some(face);
+    }
+}
+
+impl RowFace {
+    /// What a conversation's row (or tile) shows now. `list` holds its breakout rooms, whose unread messages that
+    /// alert its badge counts (`vox_core::sidebar::row_unread`).
+    fn of(window: &Rc<Window>, list: &vox_core::conversations::ConversationList, conversation: &Conversation, own_user: &str, archived_mark: bool) -> Self {
+        let unread = vox_core::sidebar::row_unread(list, conversation);
+        RowFace {
+            name: conversation.display_name.clone(),
+            preview: vox_core::conversations::RowPreview::new(conversation, own_user, window.row_draft(&conversation.token).as_ref()),
+            time: util::short_time(conversation.last_activity),
+            call_event: vox_core::conversations::last_message_is_call(conversation),
+            has_call: conversation.has_call,
+            favorite: conversation.is_favorite,
+            archived: archived_mark,
+            unread: unread.messages,
+            mentioned: unread.mentioned,
+            capsule: vox_core::sidebar::Capsule::of(conversation, unread),
+            status: conversation.status.clone().filter(|_| conversation.kind == ConversationType::OneToOne),
+            notifications_off: vox_core::conversations::notifications_off(conversation),
+        }
+    }
+
+    /// The row as a screen reader reads it, in one line (DESIGN.md, "The main window").
+    fn label(&self) -> String {
+        let face = self;
         let presence = vox_core::statuses::dot(face.status.as_deref());
         let mut label = vox_core::conversations::row_label(&face.name, presence, &face.time, &face.preview.spoken(), face.unread, face.mentioned, face.has_call);
         if face.notifications_off {
@@ -3295,7 +3471,71 @@ impl ConversationRow {
             // Translators: what a screen reader says at the end of an archived conversation's row.
             label.push_str(&format!(", {}", tr("archived")));
         }
-        self.row.update_property(&[gtk::accessible::Property::Label(&label)]);
+        label
+    }
+}
+
+/// The size of a favourite's picture in the grid.
+const TILE_PICTURE: i32 = 56;
+
+/// A favourite in the grid (Show Favorites as a Grid; DESIGN.md, "The main window"): its round picture with the other
+/// person's presence dot in a one-to-one and the unread capsule at its upper right, as the Mac's grid has them, and the
+/// name under it, bold while unread, after a call's mark while a call is on. Read by a screen reader as its row is.
+/// Kept across refreshes; [`FavoriteTile::show`] changes what differs.
+struct FavoriteTile {
+    child: gtk::FlowBoxChild,
+    avatar: adw::Avatar,
+    status_dot: gtk::Box,
+    badge: gtk::Label,
+    call: gtk::Image,
+    name: gtk::Label,
+    face: RefCell<Option<RowFace>>,
+    avatar_key: RefCell<String>,
+}
+
+impl FavoriteTile {
+    fn new(token: &str) -> Self {
+        let avatar = adw::Avatar::new(TILE_PICTURE, None, true);
+        let (picture, status_dot) = util::avatar_with_status(&avatar);
+        picture.set_halign(gtk::Align::Center);
+        let badge = gtk::Label::builder().css_classes(["unread-badge"]).halign(gtk::Align::End).valign(gtk::Align::Start).can_target(false).visible(false).build();
+        picture.add_overlay(&badge);
+        let call = gtk::Image::builder().icon_name("call-start-symbolic").pixel_size(12).tooltip_text(tr("A call is on")).css_classes(["accent"]).visible(false).build();
+        // As narrow as the tile is: the name ellipsizes rather than widen it.
+        let name = gtk::Label::builder().ellipsize(gtk::pango::EllipsizeMode::End).max_width_chars(1).hexpand(true).css_classes(["caption"]).build();
+        let name_line = gtk::Box::builder().spacing(3).build();
+        name_line.append(&call);
+        name_line.append(&name);
+        let content = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(4).build();
+        content.append(&picture);
+        content.append(&name_line);
+        let child = gtk::FlowBoxChild::builder().child(&content).build();
+        child.set_widget_name(token);
+        Self { child, avatar, status_dot, badge, call, name, face: RefCell::new(None), avatar_key: RefCell::new(String::new()) }
+    }
+
+    /// Shows the conversation as it is now, changing only what differs, as a row does.
+    fn show(&self, window: &Rc<Window>, list: &vox_core::conversations::ConversationList, conversation: &Conversation, own_user: &str) {
+        let avatar_key = format!("{}:{}:{}", conversation.token, conversation.avatar_version, adw::StyleManager::default().is_dark());
+        if *self.avatar_key.borrow() != avatar_key {
+            self.avatar.set_text(Some(&conversation.display_name));
+            window.load_conversation_avatar(conversation, &self.avatar);
+            *self.avatar_key.borrow_mut() = avatar_key;
+        }
+        let face = RowFace::of(window, list, conversation, own_user, false);
+        if self.face.borrow().as_ref() == Some(&face) {
+            return;
+        }
+        self.avatar.set_text(Some(&face.name));
+        self.name.set_label(&face.name);
+        self.name.set_tooltip_text(Some(&face.name));
+        // `.caption` sets the weight back to regular, so unread swaps it for `.caption-heading`.
+        let unread = face.unread > 0;
+        self.name.set_css_classes(if unread { &["caption-heading"] } else { &["caption"] });
+        self.call.set_visible(face.has_call);
+        util::show_capsule(&self.badge, face.capsule.as_ref(), face.unread, face.mentioned);
+        util::show_status(&self.status_dot, face.status.as_deref());
+        self.child.update_property(&[gtk::accessible::Property::Label(&face.label())]);
         *self.face.borrow_mut() = Some(face);
     }
 }
