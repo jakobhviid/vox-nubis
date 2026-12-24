@@ -50,7 +50,7 @@ Both apps:
    window, the Mac's mini window).
 
 Linux only:
-5. **Mark as Read on a message's notification** (the Mac plans Reply and Mark as Read, step 11). Recommend: M2. Reply
+5. **Mark as Read on a message's notification** (the Mac has Reply and Mark as Read). Recommend: M2. Reply
    in the notification depends on the desktop (unclear: the notification portal's newer button purposes, Plasma's own
    reply field); look into it with Mark as Read.
 6. **GNOME Shell's search provider and KRunner:** designed in `docs/palette.md`, section 8, on no milestone, while the
@@ -355,30 +355,37 @@ The Mac has no calls yet: they are step 12 (the core's `vox-call` with the Mac's
 
 ## Notifications
 
-The Mac has no notifications yet: they are step 11.
+Both take what notifies from the core (`vox_core::notifications`).
 
 | Feature | Linux | Mac | Why they differ |
 |---|---|---|---|
-| A message's notification | Built | Not built | not yet (step 11) |
-| A picture on it | Built [1] | Not built | not yet (step 11) |
-| Important: urgent, time-sensitive | Built | Not built | not yet (step 11) |
-| Sensitive: no text | Built | Not built | not yet (step 11) |
-| Withdrawn when read elsewhere | Built | Not built | not yet (step 11) |
-| Reply in the notification | Not built [2] | Not built | not yet (step 11); unclear on Linux |
-| Mark as Read in the notification | Not built | Not built | not yet (step 11); gap on Linux |
-| Grouped by conversation | N/A | Not built | not yet (step 11); system's |
-| Missed calls, with Join | Built | Not built | not yet (step 11) |
-| A message's sound | Built (a setting) | Not built [3] | on purpose |
-| The ring's sound | Built | Not built | not yet (steps 11, 12) [4] |
-| Do Not Disturb or a Focus | Built (the status) | Not built | not yet (step 11) |
+| A message's notification | Built | Built | |
+| A picture on it | Built [1] | Not built [1] | entitlement |
+| Important: urgent, time-sensitive | Built | Built [5] | |
+| Sensitive: no text | Built | Built (unchecked) | |
+| Withdrawn when read elsewhere | Built | Built | |
+| Reply in the notification | Not built [2] | Built | unclear on Linux |
+| Mark as Read in the notification | Not built | Built | gap on Linux |
+| A click opens it at the message | Partly [6] | Built | |
+| Grouped by conversation | N/A | Built | system's |
+| Missed calls, with Join | Built | Partly [7] | not yet (step 12) |
+| A message's sound | Built (a setting) | Built [3] | on purpose |
+| The ring's sound | Built | Partly [4] | not yet (step 12) |
+| Do Not Disturb or a Focus | Built (the status) | Built (the Focus) | |
 | A notification while not running | Not built | Not built | (M1: push proxy) |
 
 1. Linux shows the conversation's picture; the Mac's communication notifications show the sender's, with the app's
-   icon small.
+   icon small, which needs the Communication Notifications entitlement: a Dev build shows the app's icon, with the
+   sender as the title.
 2. GNOME's notifications through the portal take buttons only; whether a reply field is possible through the portal's
    newer button purposes, or Plasma's own, is unclear.
-3. On the Mac a message's sound is its notification's, under System Settings; Settings has only the ring.
-4. The Mac's ringtone is an open question (`docs/mac-design.md`, "Open questions", 2).
+3. On the Mac a message's sound is its notification's, played as the core decides and under System Settings' switches;
+   Settings has only the ring.
+4. The Mac rings with the notification's sound until its ringtone and panel (step 12; `docs/mac-design.md`, "Open
+   questions", 2).
+5. Time-sensitive needs its entitlement: a Dev build's are active.
+6. Linux opens the conversation, not the message.
+7. The Mac's missed call has Call Back, which opens the conversation until calls come.
 
 ## Settings
 
@@ -394,8 +401,8 @@ The Mac has no notifications yet: they are step 11.
 | Unarchive on New Messages | Built | Built | |
 | Count Every Unread Conversation | Built | Built | |
 | Show Notifications | Built | Partly [8] | on purpose (System Settings) |
-| Sounds for messages and calls | Built | Partly [3] | not yet (step 11); on purpose |
-| Ring in a Panel | N/A | Partly [3] | not yet (step 11) |
+| Sounds for messages and calls | Built | Partly [3] | on purpose |
+| Ring in a Panel | N/A | Partly [3] | not yet (step 12) |
 | Echo and noise switches | Built | Partly [4] | not yet (step 12); on purpose |
 | Push to talk switch | Built | N/A [5] | on purpose |
 | Devices | Built | Partly [9] | not yet (step 12) |
@@ -412,7 +419,7 @@ The Mac has no notifications yet: they are step 11.
 2. The Mac offers Open at Login once, in an alert after the first sign-in, and General has its switch (SMAppService);
    it starts without a window.
 3. The Mac has one sound setting, Ring, with Ring in a Panel; a message's sound is the system's
-   (`docs/mac-design.md`, "Settings"). Both are stored and shown; the ring itself is step 11's.
+   (`docs/mac-design.md`, "Settings"). Ring acts, with the Focus; Ring in a Panel is stored for the panel (step 12).
 4. The Mac's Noise Suppression is a choice (macOS, RNNoise, WebRTC's, Off), the system's by default; stored and shown,
    used by calls in step 12.
 5. Push to talk on the Mac is the Call menu's ⌥Space, always there; the catalog's switch is Linux's only.

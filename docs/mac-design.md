@@ -897,6 +897,22 @@ conversation, a sensitive conversation's without its text.
 - **Withdrawn** with `removeDeliveredNotifications` when read here or elsewhere, as on Linux.
 - **A missed call** is a notification of its own ("Missed call from Bob Smith", "At 14:05") with Call Back.
 
+**What the build does** (`Notifier`, `NotificationContent`; the core's `vox_core::notifications`, `ringing` and
+`replying` through the bridge's `AccountEvent::Notify`, `Withdraw`, `Ringing` and `RingEnded`):
+- **Without the Communication Notifications entitlement** (a Dev build), `usernoted` turns the content type back to
+  default: no sender picture, but the banner still has the sender as its title and a group's name under it, and the
+  body is what was said, without "Bob: " (the core's `said`).
+- **Time-sensitive without its entitlement** is reduced to active (`usernoted`: "missing authorization").
+- **Reply** sends through the open conversation's outbox, or the core's (`vox_core::replying`) with no window; it marks
+  the conversation read. A reply that cannot go is kept in the conversation's outbox and says so in a notification
+  of its own; it goes when the conversation is opened.
+- **Call Back** opens the conversation until calls come (step 12). **A ring** is a time-sensitive notification with
+  Decline until the panel exists; Ring in a Panel is stored and not read yet.
+- **The Focus status** is asked for right after notifications, at the first connection, and a Dev build without the
+  entitlement gets it (`INFocusStatusCenter` authorized on the VM): with Ring set to "unless Do Not Disturb", a Focus
+  keeps the ring quiet.
+- **The account's name as subtitle** is not built: the Mac has one account.
+
 ### An incoming call
 
 **What macOS offers:** CallKit's `CXProvider`, which gives iOS its system call screen, is not available to a native
@@ -933,8 +949,8 @@ sits (`incoming-call.png`):
   there is no global key.
 - It rings with the app's own ringtone (ours, never Apple's), as the Ring setting and the status allow, at most 45
   seconds, and goes when the call stops ringing, as Linux's dialog does (`call-notification-state-api`). With a Focus
-  on, it shows silently unless the conversation is important (`INFocusStatusCenter`, which needs the same entitlement;
-  unverified that a Mac app outside Catalyst gets its status, to check on the VM in M3).
+  on, it shows silently unless the conversation is important (`INFocusStatusCenter`, which a Dev build without the
+  entitlement reads on the VM).
 - **No notification while the panel rings,** so the call is not said twice (ROADMAP.md lists that as Linux's open
   issue). With Ring in a Panel off, the call is a time-sensitive notification with Answer, Answer with Video and
   Decline instead.

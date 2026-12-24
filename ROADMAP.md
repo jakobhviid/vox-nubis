@@ -1063,8 +1063,8 @@ server before the next:
    Mentions Only and back, each seen on the server; Sign Out's alert cancelled; the pickers with the VM's devices
    (Apple Virtual Sound Device; no camera); a microphone chosen and kept after quitting and reopening, then back to
    System Default; the window's height caught midway between Privacy and Audio and Video. Still open:
-   - **Stored and shown, not acted on yet:** Ring and Ring in a Panel (step 11), the devices, Noise Suppression and
-     People Strip in a call (step 12).
+   - **Stored and shown, not acted on yet:** Ring in a Panel, the devices, Noise Suppression and People Strip in a
+     call (step 12).
    - **App Icon** waits for the drawings (this step's first half).
    - **Not checked on the VM:** a trusted certificate listed and removed (the lab has no HTTPS; the bridge's tests
      cover the list and Remove); the meter moving (the VM's input is silent); the camera preview (the VM has no
@@ -1110,9 +1110,39 @@ server before the next:
       logout.
     - **The Dock badge's own switch:** System Settings' Badges switch for the app was not tried; a badge set before
       notifications were allowed did not show, so the app sets it again once they are.
-    - **Notifications are asked for at the first connection,** for the badge; step 11 needs no second prompt.
-11. **Notifications:** communication notifications with Reply and Mark as Read, withdrawing, time-sensitive for
-    important conversations, missed calls, the notification's own sound, the ring with the Focus.
+    - **Notifications are asked for at the first connection,** for the badge; step 11 asks only for the Focus status,
+      right after.
+11. **Notifications, built** (`feat/mac-notifications`; docs/mac-design.md, "Notifications"): the core decides what
+    notifies, as on Linux (`vox_core::notifications`), and the bridge passes it on (`AccountEvent::Notify`,
+    `Withdraw`, `Ringing`, `RingEnded`). Each message's notification is grouped by conversation, donates an
+    `INSendMessageIntent` with the sender, has Reply (through the open conversation or `vox_core::replying`, then read)
+    and Mark as Read, opens the window at the message when clicked, and goes when the conversation is read here or
+    elsewhere. An important conversation's is time-sensitive. A ring is a time-sensitive notification with Decline;
+    a missed call is a quiet one with Call Back. Settings' Message Sound and Ring act, Ring with the Focus status
+    (`INFocusStatusCenter`). The core keeps notifications that fall below the server's 25, so a burst of messages
+    neither withdraws unread ones nor alerts them again, and rings for a call that follows another between two lists.
+    `mac/check.py`'s `notifications` check. Checked on the test VM against the lab with throwaway users: a message's
+    banner with its sender; Reply seen on the server and the conversation read, held after 40 s; Mark as Read and
+    Mark as Unread from the row; withdrawn after reading through the API and in Talk's web client; a mention in a
+    Mentions Only conversation notifying, and none at Off (the server makes none); an important conversation's
+    notification and the same after unmarking it; a ring, a missed call when the caller hung up and one that rang out
+    while the call went on, Call Back opening the conversation; a click opening the closed window at a mention 20
+    messages above the newest and 20 below the first unread; 30 messages in a row without withdrawing an older
+    mention; the menu bar item and Dock badge agreeing (3) on the rebased build. Still open:
+    - **Calls (step 12):** Call Back only opens the conversation; the ring has no Answer, and Ring in a Panel is not
+      read (`Notifier.ring` is the hook for the panel and the ringtone).
+    - **Entitlements:** without Communication Notifications there is no sender picture (`usernoted` turns the content
+      type back to default), and without Time Sensitive an important conversation's notification is active. Both
+      need a signed build with the entitlements, not tried.
+    - **A reply that waits** (not connected) is kept in the conversation's outbox and goes when the conversation is
+      opened, not by itself.
+    - **The Focus prompt** is a second prompt, right after the notifications', at the first connection.
+    - **A burst** posts every notification the server lists (up to 25 banners at once in a conversation set to All).
+    - **Not seen on the VM:** a ring silenced by a Focus, the Reply notice for a reply that could not go, a sensitive
+      conversation's notification, a guest sender. Once, right after the first sign-in, two notifications came two
+      minutes late; not seen again.
+    - **The Mac's Swift strings** are English until the Mac's `tr()` is wired; the core's words (titles, actions,
+      the missed call) are translated.
 12. **Calls on the Mac:** `vox-call`'s platform edges (audio frames, video frames, the codec factory with VideoToolbox
     and libvpx, the Mac's probe), Core Audio with voice processing (designed: ARCHITECTURE.md, "Audio on the Mac"; one
     AVAudioEngine records and plays, so the canceller hears what the call plays; our own processing off while the
