@@ -114,6 +114,9 @@ pub struct Window {
     /// The conversation that was open when the window was closed into the background: its view closes with the
     /// window, so nothing waits on its messages or its typing for a window nobody sees, and opens again with it.
     suspended: RefCell<Option<String>>,
+    /// The conversation open when the app last quit (the settings' `open_conversation`), to open again once the first
+    /// list from the server has it; taken by that list, or by any conversation opened before it.
+    reopen: RefCell<Option<String>>,
     /// Calls being left: hung up here, their leave not yet answered. Quitting waits for them as for the current call
     /// (`QUIT_DEADLINE`), or a call hung up just before (its window the last one) would be cut short with the process.
     leaving_calls: RefCell<Vec<Arc<vox_call::call::Call>>>,
@@ -160,6 +163,7 @@ impl Window {
             call: RefCell::new(None),
             breakout: RefCell::new(Default::default()),
             suspended: RefCell::new(None),
+            reopen: RefCell::new(Some(settings.open_conversation.clone()).filter(|token| !token.is_empty())),
             leaving_calls: RefCell::new(Vec::new()),
             state: RefCell::new(State { open: None, avatars: HashMap::new(), show_archived: false }),
             rows: RefCell::new(HashMap::new()),
@@ -1396,6 +1400,7 @@ impl Window {
         if let Some((_, view)) = open {
             view.close();
         }
+        self.forget_kept_conversation();
         self.content.set_child(Some(&empty_content()));
         self.stack.set_visible_child_name("sign-in");
         self.toast(tr("The server no longer accepts this sign-in: sign in again"));
@@ -1845,6 +1850,7 @@ impl Window {
         let open = self.state.borrow().open.as_ref().is_some_and(|(open, _)| open == token);
         if open {
             self.close_conversation();
+            self.keep_open_conversation(None);
         }
         self.reading_places.borrow_mut().forget(token);
         self.render_list();
@@ -2048,6 +2054,7 @@ impl Window {
         let open = self.state.borrow().open.as_ref().map(|(token, _)| token.clone());
         if open.is_some_and(|token| removed.contains(&token)) {
             self.close_conversation();
+            self.keep_open_conversation(None);
         }
         if let Some(generation) = call_over {
             self.call_over(generation);
@@ -2055,6 +2062,7 @@ impl Window {
         self.render_list();
         self.update_tray();
         crate::breakout_rooms::follow(self);
+        self.reopen_kept();
         let open = self.state.borrow().open.clone();
         if let Some((token, view)) = open {
             if let Some(conversation) = self.driver.conversation(&token) {
@@ -2864,6 +2872,45 @@ impl Window {
         self.withdraw_notifications(&shown);
         // Its row shows the last message while it is open, not its draft.
         self.refresh_row(token);
+        // Opened before the first list could open the one kept: this one wins, and is kept for the next launch.
+        self.reopen.borrow_mut().take();
+        self.keep_open_conversation(Some(token));
+    }
+
+    /// Keeps the open conversation for the next launch (the settings' `open_conversation`), or none.
+    fn keep_open_conversation(&self, token: Option<&str>) {
+        let mut settings = self.store.settings();
+        let token = token.unwrap_or_default();
+        if settings.open_conversation != token {
+            settings.open_conversation = token.to_string();
+            let _ = self.store.save_settings(&settings);
+        }
+    }
+
+    /// Signed out: no conversation is kept to open, now or at the next launch.
+    fn forget_kept_conversation(&self) {
+        self.reopen.borrow_mut().take();
+        self.suspended.borrow_mut().take();
+        self.keep_open_conversation(None);
+    }
+
+    /// The first list from the server is in: the conversation open when the app last quit opens again, as the Mac's
+    /// main window does. While the window is hidden (started at login), it waits to open with the window, as one
+    /// closed into the background does; one the list no longer has is forgotten.
+    fn reopen_kept(self: &Rc<Self>) {
+        let Some(token) = self.reopen.borrow_mut().take() else { return };
+        if self.driver.conversation(&token).is_none() {
+            self.keep_open_conversation(None);
+            return;
+        }
+        if self.state.borrow().open.is_some() {
+            return;
+        }
+        if self.window.is_visible() {
+            self.open_conversation(&token);
+        } else if self.suspended.borrow().is_none() {
+            *self.suspended.borrow_mut() = Some(token);
+        }
     }
 
     fn sign_in_page(self: &Rc<Self>) -> gtk::Widget {
@@ -3122,6 +3169,7 @@ impl Window {
             self.palette.forget_account(account);
         }
         self.reading_places.borrow_mut().clear();
+        self.forget_kept_conversation();
         let _ = self.store.forget_account();
         self.sidebar_pages.pop_to_tag("conversations");
         self.render_list();

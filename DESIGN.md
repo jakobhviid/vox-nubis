@@ -918,7 +918,7 @@ Closing the window hides it, and Vox Nubis runs on, signed in, for notifications
 default). Quitting is explicit: Ctrl+Q, Quit in the account menu, or Quit Vox Nubis in the top bar icon's menu. The
 first close says so once, in a low-priority notification, "Vox Nubis is still running", with how to quit and a Quit
 button (a toast would go with the window). Opening the app again shows the window, with the conversation that was
-open.
+open; so does the next launch after quitting, as the Mac's main window does.
 
 **The top bar icon**, as Verso's: the symbolic cloud, in the top bar's own colour, or the blue cloud (Colour). It shows
 the most pressing state with a badge cut clear of the cloud: a call ringing (a handset cut out of a disc; in colour,

@@ -27,17 +27,17 @@ part of the release's checks (ROADMAP.md, M3, "A feature parity list").
 
 | State | Linux | Mac |
 |---|---|---|
-| Built | 222 | 213 |
-| Partly | 3 | 17 |
+| Built | 223 | 213 |
+| Partly | 2 | 17 |
 | Not built | 19 | 30 |
 | N/A | 34 | 18 |
 | In work | 0 | 0 |
 | Unclear | 0 | 0 |
 | Of the built, unchecked | 2 | 30 |
 
-Of the 278 rows, 140 are the same on both apps (an empty last column, or only a later step named there); of the rest,
-30 are **not yet** (a step brings it), 91 **on purpose**, 15 **gaps** and 2 **unclear**, counted from the rows' first
-words and last column. The 15 gap rows make the 13 items below.
+Of the 278 rows, 141 are the same on both apps (an empty last column, or only a later step named there); of the rest,
+30 are **not yet** (a step brings it), 91 **on purpose**, 14 **gaps** and 2 **unclear**, counted from the rows' first
+words and last column. The 14 gap rows make the 12 items below.
 
 ### The gaps, with a recommendation
 
@@ -54,26 +54,23 @@ Both apps:
    window, the Mac's mini window).
 
 Linux only:
-5. **The open conversation at the next launch:** the Mac opens the main window at the conversation it showed; Linux
-   keeps the window's size and opens at no conversation. Recommend: build on Linux, a small item (the token in the
-   settings file, as the Mac keeps it, through the same reading place).
-6. **GNOME Shell's search provider and KRunner:** designed in `docs/palette.md`, section 8, on no milestone, while the
+5. **GNOME Shell's search provider and KRunner:** designed in `docs/palette.md`, section 8, on no milestone, while the
    Mac's Spotlight is step 13. Recommend: an M2 item after 1.x, built on Go To's sources.
-7. **The controls hiding over video** (designed for the Mac's call window, step 12). Recommend: M4, "Call basics from
+6. **The controls hiding over video** (designed for the Mac's call window, step 12). Recommend: M4, "Call basics from
    Teams", for both.
-8. **Conversation windows** (the Mac opens a conversation in a window of its own). Recommend: fine to differ;
+7. **Conversation windows** (the Mac opens a conversation in a window of its own). Recommend: fine to differ;
    record as on purpose (GNOME's chat apps keep one window).
 
 Mac only (open items or designed parts that no step owns):
-9. **The Mac's texts in other languages:** planned in ROADMAP.md, "Translations", with no M3 step, while Linux has
+8. **The Mac's texts in other languages:** planned in ROADMAP.md, "Translations", with no M3 step, while Linux has
     Danish in full. Recommend: a step of its own before the first stable release with the Mac.
-10. **The status message's emoji, the server's suggestions and when it clears:** the Mac sets text only (Settings,
+9. **The status message's emoji, the server's suggestions and when it clears:** the Mac sets text only (Settings,
     Accounts, Edit…). Recommend: a follow-up of step 9, in the same sheet.
-11. **Drops on a sidebar row** (files, a link, a message to forward), open from step 4. Recommend: a follow-up of
+10. **Drops on a sidebar row** (files, a link, a message to forward), open from step 4. Recommend: a follow-up of
     step 8, on Forward's `forward::send`.
-12. **A voice message player in the bubble:** a voice message is a file card whose click plays it in the player's
+11. **A voice message player in the bubble:** a voice message is a file card whose click plays it in the player's
     sound window (step 16; not checked with a voice message). Recommend: step 8.
-13. **A conversation's emoji and colour picture:** the Mac sets an image or removes it, not Linux's emoji on a colour.
+12. **A conversation's emoji and colour picture:** the Mac sets an image or removes it, not Linux's emoji on a colour.
     Recommend: build on the Mac, talk-api's `set_emoji_avatar` through the bridge (the server draws it), with an
     emoji and colour choice in the picture's menu.
 
@@ -607,7 +604,7 @@ Both take what notifies from the core (`vox_core::notifications`).
 | Unread count on the Dock or launcher | Built [3] | Built [3] | |
 | Starting at login, hidden | Built | Built | |
 | Stay in the Dock without a Window | N/A | Built | on purpose |
-| State restored at the next launch | Partly [4] | Built [4] | gap |
+| State restored at the next launch | Built [4] | Built [4] | |
 
 1. Always, as Mac apps do, with no setting: Linux's Run in Background is a setting (on by default), and with it off
    Linux quits with its window. The main window comes back with its conversation from the Dock icon, ⌘0, the menu bar
@@ -619,9 +616,11 @@ Both take what notifies from the core (`vox_core::notifications`).
 3. The count of conversations whose unread messages alert, a breakout room's in its main conversation, the core's
    (`vox_core::background`), which both apps' menus also say ("New Messages in 3 Conversations"). Linux's is Unity's
    launcher count, which Ubuntu's dock, Dash to Dock and KDE Plasma's task manager show; GNOME's own dash shows none.
-4. Linux keeps the window's size and maximised state, not the open conversation across a restart. The Mac reopens
-   the main window's conversation at every launch, and restores its windows with the system's (after ⌥⌘Q, or with
-   System Settings' "Close windows when quitting an application" off); a launch at login restores none.
+4. Both open the main window at the conversation it showed when the app quit: Linux keeps the token in the settings
+   file (`vox_core::settings::Settings::open_conversation`) and opens it once the server's list has it (with the
+   window, after a start at login), with the window's size and maximised state; the Mac keeps it in its defaults
+   and also restores its windows with the system's (after ⌥⌘Q, or with System Settings' "Close windows when quitting
+   an application" off); a launch at login restores none of its windows.
 
 ## Accessibility
 

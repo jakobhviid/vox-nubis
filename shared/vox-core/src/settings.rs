@@ -36,6 +36,11 @@ pub struct Settings {
     pub window_width: i32,
     pub window_height: i32,
     pub window_maximized: bool,
+    /// The conversation open in the main window, by token, kept across launches so the window opens at it again;
+    /// empty for none. Kept while it is open, also while the window is closed into the background, and forgotten when
+    /// it closes (left, deleted, gone from the list) and at sign-out. Linux's; the Mac keeps the same in its own
+    /// defaults (`conversation.open`).
+    pub open_conversation: String,
     /// Closing the window keeps Vox Nubis running for notifications and calls; on by default. Kept under a key of its
     /// own: `runInBackground`, its earlier key, was written `false` into every settings file whether or not anyone
     /// chose it, so it is not read. Linux's alone: the Mac always runs on with no window.
@@ -173,6 +178,7 @@ impl Default for Settings {
             window_width: 0,
             window_height: 0,
             window_maximized: false,
+            open_conversation: String::new(),
             run_in_background: true,
             told_running_in_background: false,
             tray_show: true,
@@ -342,6 +348,17 @@ mod tests {
         assert!(!read(&folder, Platform::Linux).tray_show, "Linux keeps what is written");
         std::fs::write(path(&folder), r#"{"trayShow": false, "trayShowChosen": true}"#).unwrap();
         assert!(!read(&folder, Platform::Mac).tray_show, "turned off, it stays off");
+    }
+
+    #[test]
+    fn the_open_conversation_is_kept_under_its_key_and_none_by_default() {
+        let folder = folder();
+        assert_eq!(read(&folder, Platform::Linux).open_conversation, "");
+        let mut kept = read(&folder, Platform::Linux);
+        kept.open_conversation = "abc123".into();
+        write(&folder, &kept).unwrap();
+        assert!(std::fs::read_to_string(path(&folder)).unwrap().contains(r#""openConversation": "abc123""#));
+        assert_eq!(read(&folder, Platform::Linux).open_conversation, "abc123");
     }
 
     #[test]

@@ -529,7 +529,10 @@ DESIGN.md, "The GNOME interface", has the look; this is the behaviour.
   next refresh of the list (within 10 seconds) shows the change and the call follows the same way (Breakout rooms,
   below). A call joined while the rooms are open stays where it was joined, and a moderator is never moved into a
   room.
-- **The window** opens at the size and maximised state it was closed in.
+- **The window** opens at the size and maximised state it was closed in, and at the conversation that was open when
+  the app quit (the settings' `openConversation`), once the server's list has it, at the place it was read to; one
+  the list no longer has (left or deleted meanwhile) is forgotten, and a conversation opened before the list came (a
+  notification's) wins. Started at login with the window hidden, it opens with the window. Signing out forgets it.
 
 For the lab, `VOX_NUBIS_SERVER`, `VOX_NUBIS_LOGIN` and `VOX_NUBIS_APP_PASSWORD` sign in without the browser, and
 `VOX_NUBIS_MICROPHONE`, `VOX_NUBIS_SPEAKER` and `VOX_NUBIS_CAMERA` replace the devices with GStreamer elements

@@ -672,6 +672,13 @@ Built (`fix/linux-sweep-6`; `docs/parity.md`'s Linux gaps):
   and whether its newer button purposes or Plasma's own field could take text is unclear. Not checked: KDE Plasma, the
   Flatpak, the app started by the button while not running (it then signs in and marks nothing), a notification about
   a message newer than the list's last (read up to the list's last only, until the list catches up).
+- **The open conversation at the next launch** (SPEC.md, "The window"), as the Mac's main window: the token is kept
+  in the settings file (the core's `Settings::open_conversation`, so the Mac could keep it there too; it keeps its
+  own in its defaults), also while the window is closed into the background, and forgotten when the conversation
+  closes for good (left, deleted, gone from the list) and at sign-out. It opens once the first list from the server
+  has it, at its reading place; started at login, with the window; a conversation opened before that list (a
+  notification's) wins. Not checked: that last race (a notification clicked before the list), KDE Plasma, the
+  Flatpak, the Mac (a build for the core's new key, which it does not read).
 
 ### Drag and drop (GNOME)
 
@@ -756,8 +763,6 @@ to decide**:
 - **GNOME Shell's search provider and KRunner,** as `docs/palette.md` section 8 designs them, on Go To's sources
   (the Mac's Spotlight is M3 step 13).
 - **Conversation windows** stay the Mac's: proposed as a difference on purpose, GNOME's chat apps keeping one window.
-- **The open conversation at the next launch,** as the Mac reopens the main window's: Linux keeps the window's size
-  only.
 
 **Built** (`feat/linux-parity-small`; checked in the GNOME VM against the lab server, in English and Danish): the
 composer's emphasis keys, Ctrl+B, Ctrl+I and Ctrl+Shift+X (`vox_core::composer::Emphasis`; listed in the shortcuts
