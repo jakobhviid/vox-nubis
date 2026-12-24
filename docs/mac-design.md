@@ -407,6 +407,16 @@ the same, natively (`PlayerWindow.swift`, `FileLoader.swift`, the bridge's `play
   titled with the file's name, takes the picture's shape once AVFoundation knows it (within most of the screen), and
   has Save to Downloads, Save As… and Open With in its toolbar, as the message menu has them. A sound file is a
   small window with AVKit's inline controls. ⌘W closes it, and closing stops every read.
+- **A voice message plays in its bubble,** as Messages' do (`VoiceMessage.swift`): a play button (pause while it
+  plays), the recording's waveform in 36 bars of its loudness, filled in the bubble's text colour as far as it has
+  played and fainter after (a click or a drag's end moves it there, also while paused), and its length, then the
+  time left ("-0:03"). The recording is fetched into the files cache as its row first shows (Talk takes only MP3 and
+  WAV as voice messages, so it is small), read once for its length and waveform off the main thread, and played with
+  `AVAudioPlayer`; one plays at a time in the app, the position read ten times a second only while one plays, and it
+  stops when its conversation closes. A click on the button, Play in the message menu and Space play or pause it;
+  VoiceOver hears "Voice message, 0:05" with Play or Pause as its action. Which files are voice messages is the
+  core's (`vox_core::playing::voice_message`, Linux's too); a voice message in a kind the Mac does not play stays a
+  file card that says so.
 - **Streamed through the core, never an address with the password:** an `AVURLAsset` on a custom scheme
   (`vox-file://<file id>`), whose `AVAssetResourceLoaderDelegate` answers each `AVAssetResourceLoadingDataRequest`
   (its offset and length) from the bridge's ranged reads (`FileSource.read`, `talk_api::Client::read_file_from`) and

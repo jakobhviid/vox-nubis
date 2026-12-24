@@ -80,6 +80,12 @@ pub fn playable(file: &FileRef) -> Option<Playable> {
     }
 }
 
+/// Whether a file plays as a voice message, in its bubble: a sound file of a message Talk marks as a voice message
+/// (`voice-message`). Every other sound file is a card that opens the player.
+pub fn voice_message(message_type: &talk_api::chat::MessageType, file: &FileRef) -> bool {
+    *message_type == talk_api::chat::MessageType::VoiceMessage && file.is_audio()
+}
+
 /// How a file is played, from the server's first answer.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Way {
@@ -228,6 +234,14 @@ mod tests {
 
     fn file(name: &str, mimetype: &str) -> FileRef {
         FileRef { name: name.into(), mimetype: mimetype.into(), ..Default::default() }
+    }
+
+    #[test]
+    fn only_a_voice_message_s_sound_file_plays_in_its_bubble() {
+        use talk_api::chat::MessageType;
+        assert!(voice_message(&MessageType::VoiceMessage, &file("Talk recording.wav", "audio/wav")));
+        assert!(!voice_message(&MessageType::VoiceMessage, &file("cover.png", "image/png")));
+        assert!(!voice_message(&MessageType::Comment, &file("song.mp3", "audio/mpeg")));
     }
 
     #[test]

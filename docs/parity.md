@@ -27,8 +27,8 @@ part of the release's checks (ROADMAP.md, M3, "A feature parity list").
 
 | State | Linux | Mac |
 |---|---|---|
-| Built | 224 | 215 |
-| Partly | 1 | 15 |
+| Built | 224 | 216 |
+| Partly | 1 | 14 |
 | Not built | 19 | 30 |
 | N/A | 34 | 18 |
 | In work | 0 | 0 |
@@ -36,8 +36,8 @@ part of the release's checks (ROADMAP.md, M3, "A feature parity list").
 | Of the built, unchecked | 2 | 30 |
 
 Of the 278 rows, 142 are the same on both apps (an empty last column, or only a later step named there); of the rest,
-30 are **not yet** (a step brings it), 92 **on purpose**, 12 **gaps** and 2 **unclear**, counted from the rows' first
-words and last column. The 12 gap rows make the 9 items below.
+30 are **not yet** (a step brings it), 93 **on purpose**, 11 **gaps** and 2 **unclear**, counted from the rows' first
+words and last column. The 11 gap rows make the 8 items below.
 
 ### The gaps, with a recommendation
 
@@ -64,8 +64,6 @@ Mac only (open items or designed parts that no step owns):
     Danish in full. Recommend: a step of its own before the first stable release with the Mac.
 8. **Drops on a sidebar row** (files, a link, a message to forward), open from step 4. Recommend: a follow-up of
     step 8, on Forward's `forward::send`.
-9. **A voice message player in the bubble:** a voice message is a file card whose click plays it in the player's
-    sound window (step 16; not checked with a voice message). Recommend: step 8.
 
 The rows behind each are marked **gap** in the tables below.
 
@@ -232,7 +230,7 @@ The rows behind each are marked **gap** in the tables below.
 | Open With (choose the app) | Built | Built [3] | |
 | Share a file (system's share menu) | N/A | Built | on purpose |
 | Videos play | Built [4] | Built [4] | |
-| Voice messages play | Built | Partly [5] | gap |
+| Voice messages play | Built | Built [5] | on purpose (Messages' look) |
 | Recording a voice message | Not built | Not built | gap |
 
 1. Linux fetches the file as the drag starts (a link above 20 MB); the Mac gives the downloaded file, not yet a file
@@ -245,8 +243,11 @@ The rows behind each are marked **gap** in the tables below.
 4. Both play a video or sound file in the app, streamed with range requests (`vox_core::playing`). Linux was checked
    in the GNOME VM (the Flatpak not yet); the Mac (AVKit, M3 step 16) on the macOS test VM. The Mac opens no WebM,
    MKV or Ogg: the card and the window say so with Open With… (ROADMAP.md, M3 step 16, for what is not checked).
-5. The Mac shows a voice message as a file card; a click plays it, streamed, in the player's sound window (step 16).
-   No step names a player in the bubble.
+5. Both play a voice message in its bubble, one at a time, fetched as its row shows for its length
+   (`vox_core::playing::voice_message` decides which files): Linux with Play, a progress bar and "0:03 / 0:07"; the
+   Mac as Messages, a play button, the recording's waveform filling as it plays (a click or drag moves it) and the
+   length, then the time left. A kind the Mac does not play (Ogg, WebM) stays a card saying so; Talk takes only MP3
+   and WAV as voice messages (an M4A or Ogg sent so arrives as a plain file).
 6. Both apps' composer + menu and the conversation's picture menu offer Paste from Clipboard while the clipboard
    holds an image (a picture, or an image file copied in Finder or Files): the composer's waits on the shelf as ⌘V
    or Ctrl+V puts it, the picture is set as a dropped one. Linux watches the clipboard (`clipboard.rs`) and hides the

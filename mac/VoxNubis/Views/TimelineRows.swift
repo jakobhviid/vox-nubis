@@ -378,7 +378,11 @@ struct Bubble: View {
                 PictureTile(file: file, files: message.files, context: context, maximum: 320)
             }
             ForEach(message.files.filter { !$0.picture }, id: \.id) { file in
-                FileCard(file: file, files: message.files, context: context)
+                if file.voice && file.playsHere {
+                    VoiceMessagePlayer(file: file, context: context, look: look)
+                } else {
+                    FileCard(file: file, files: message.files, context: context)
+                }
             }
             if let poll = message.poll {
                 PollCard(question: poll, line: message.pollLine, pollId: message.pollId, model: context.model)

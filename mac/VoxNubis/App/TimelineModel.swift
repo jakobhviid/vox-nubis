@@ -124,6 +124,8 @@ final class TimelineModel {
 
     func close() {
         unregisterOpen()
+        // A voice message of this conversation stops with it, as a conversation left in Messages stops its audio.
+        VoicePlayback.shared.closed(table: table)
         composer.saveDraft()
         conversation?.close()
         conversation = nil

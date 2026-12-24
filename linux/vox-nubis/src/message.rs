@@ -853,9 +853,8 @@ fn message_row(view: &Rc<ConversationView>, message: &Message, grouped: bool, ow
         text_label = label.clone();
         let files = message.files();
         let media_only = label.is_none() && files.len() == 1 && crate::heif::shows_as_picture(&files[0]);
-        let voice = message.message_type == vox_core::talk_api::chat::MessageType::VoiceMessage;
         for file in files {
-            if voice && file.mimetype.starts_with("audio/") {
+            if vox_core::playing::voice_message(&message.message_type, &file) {
                 bubble.append(&voice_player(view, &file));
             } else {
                 bubble.append(&file_card(view, message.id, &file));

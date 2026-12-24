@@ -72,6 +72,9 @@ pub struct FileView {
     /// Whether the Mac's player opens its kind: not WebM, Matroska or Ogg, whose card says so up front
     /// (`crate::playing::plays_elsewhere_words`) and offers Open With.
     pub plays_here: bool,
+    /// A voice message's recording (`vox_core::playing::voice_message`): played in its bubble, where its kind plays
+    /// here (`plays_here`).
+    pub voice: bool,
 }
 
 impl FileView {
@@ -90,7 +93,13 @@ impl FileView {
             height: file.height,
             play: vox_core::playing::playable(file).map(Into::into),
             plays_here: crate::playing::plays_here(vox_core::playing::Container::of(file)),
+            voice: false,
         }
+    }
+
+    /// A file of a message: a voice message's recording is told apart.
+    pub(crate) fn in_message(file: &FileRef, message_type: &talk_api::chat::MessageType) -> Self {
+        FileView { voice: vox_core::playing::voice_message(message_type, file), ..FileView::of(file) }
     }
 }
 
@@ -627,7 +636,7 @@ impl Inner {
             deleted: message.is_deleted(),
             edited: message.last_edit_timestamp.is_some(),
             pinned: vox_core::labels::is_pinned(message),
-            files: message.files().iter().map(FileView::of).collect(),
+            files: message.files().iter().map(|file| FileView::in_message(file, &message.message_type)).collect(),
             reply,
             reactions,
             link: (!message.is_deleted()).then(|| vox_core::links::preview_links(&message.message).into_iter().next()).flatten(),

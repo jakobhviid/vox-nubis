@@ -1678,6 +1678,16 @@ server before the next:
       not seen on a real Mac).
     - **Not built:** a first-frame picture where the server has no preview; Open With… and a drag out of a large
       video still fetch it whole (trimmed at the next start to the core's limits).
+    - **Built since: a voice message's player in its bubble** (`feat/mac-gaps-2`; docs/mac-design.md, "Videos"), as
+      Messages draws one, on the core's `playing::voice_message`. Checked on the test VM with voice messages posted
+      as lab users through Talk's attachment endpoint (an MP3 and a WAV spoken by macOS's `say`): the waveform and
+      length showing as the rows came, playing with the time left counting down, back to its length at the end, a
+      second one stopping the first, pause and a click on the waveform moving it while paused, one's own in light
+      (white on the accent), Play from the message menu, an M4A and an Ogg as file cards (Talk sent them as plain
+      files), each still so after 40 s.
+    - **Not checked:** VoiceOver on the player, Space on a focused voice message (keys on the VM are lost), the sound
+      itself (the VM's audio is virtual), a voice message in a conversation window of its own, the stop as its
+      conversation closes (added after the VM round).
 17. **The first beta's review: the chat drawn as Messages' on macOS 27, and its bugs** (`feat/mac-imessage-design`,
     2026-12-24; docs/mac-design.md, "The sidebar", "The timeline", "Reactions", "The hover bar", "The composer"; the
     maintainer's reference shots of Messages). Built: the favourites as a grid of pictures, rows with the name in bold
@@ -1775,8 +1785,7 @@ the test VM (macOS 27.2.1) against the lab server (Talk 25), with a second lab u
 
 Gaps `docs/parity.md` found, each proposed for a step, **for the maintainer to decide**:
 - **The Mac** (designed or open, owned by no step):
-  - Step 8: a voice message player in the bubble (a file card today, played in step 16's sound window); drops on a
-    sidebar row (files, a link, a message forwarded), on Forward's `forward::send`.
+  - Step 8: drops on a sidebar row (files, a link, a message forwarded), on Forward's `forward::send`.
   - A step for the Mac's translations before its first stable release: the catalogs, `tr(_:comment:)` and
     `po/i18n.py apple` ("Translations", below "First release").
 - **Both apps:**

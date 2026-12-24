@@ -1019,8 +1019,13 @@ final class TimelineTable: NSObject, NSTableViewDataSource, NSTableViewDelegate,
         if first.play != nil { play(first) } else { quickLook(first, among: files) }
     }
 
-    /// A video or sound file in the app's player (docs/mac-design.md, "Videos"), streamed through the core.
+    /// A video or sound file in the app's player (docs/mac-design.md, "Videos"), streamed through the core; a voice
+    /// message plays or pauses in its bubble.
     func play(_ file: FileView) {
+        if file.voice && file.playsHere {
+            VoicePlayback.shared.toggle(file, table: self)
+            return
+        }
         guard let conversation = model.conversation else { return }
         PlayerWindowController.show(file, conversation: conversation, table: self)
     }
