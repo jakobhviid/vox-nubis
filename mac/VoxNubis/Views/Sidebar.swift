@@ -199,7 +199,7 @@ struct Sidebar: View {
             Text(title)
             Spacer()
             if badge > 0 {
-                Badge(count: badge, accent: accent)
+                Badge(text: capsuleText(count: badge, mentioned: false), accent: accent)
             }
         }
         .accessibilityElement(children: .combine)
@@ -235,8 +235,9 @@ struct Sidebar: View {
 }
 
 /// The favourites as Messages shows its pinned conversations: a grid three across of round pictures at 56 points, each
-/// name truncated under its picture, the unread dot at the picture's top leading edge and a green handset while a call
-/// is on. A click opens it, a double click opens it in its own window, a right click has the row's menu, and in the
+/// name truncated under its picture, a one-to-one's presence dot with its mark at the picture's lower trailing edge,
+/// the unread capsule at its upper trailing edge as an app's badge (the accent while it alerts, grey otherwise, never
+/// red), and a green handset at its upper leading edge while a call is on. A click opens it, a double click opens it in its own window, a right click has the row's menu, and in the
 /// manual order a picture dragged onto another takes its place. ⌘1 to ⌘9 open the first nine (the Conversation menu's
 /// Favorites); VoiceOver reads each as the row it was, a button.
 struct FavoritesGrid: View {
@@ -247,6 +248,8 @@ struct FavoritesGrid: View {
     let leave: (ConversationRow) -> Void
 
     static let pictureSize: CGFloat = 56
+    /// The presence dot's share of the picture: 18 points, large enough for its mark (`vox_core::statuses::MARKS_FROM`).
+    static let dotShare: CGFloat = 0.32
 
     var body: some View {
         LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 2), count: 3), spacing: 10) {
@@ -261,16 +264,13 @@ struct FavoritesGrid: View {
         let chosen = list.selection == row.token
         let time = ConversationRowView.time(row.lastActivity)
         return VStack(spacing: 5) {
-            ConversationPicture(row: row, size: Self.pictureSize)
-                .overlay(alignment: .topLeading) {
-                    if row.unread > 0 {
-                        Circle().fill(row.badgeAccent ? Color.accentColor : Color.secondary)
-                            .frame(width: 12, height: 12)
-                            .overlay(Circle().strokeBorder(.background, lineWidth: 2))
-                            .offset(x: -2, y: 2)
+            ConversationPicture(row: row, size: Self.pictureSize, dotShare: Self.dotShare)
+                .overlay(alignment: .topTrailing) {
+                    if !row.capsule.isEmpty {
+                        Badge(text: row.capsule, accent: row.badgeAccent).offset(x: 6, y: -2)
                     }
                 }
-                .overlay(alignment: .topTrailing) {
+                .overlay(alignment: .topLeading) {
                     if row.hasCall {
                         Image(systemName: "phone.circle.fill").font(.system(size: 16)).symbolRenderingMode(.palette)
                             .foregroundStyle(.white, .green)

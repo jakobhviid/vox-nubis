@@ -234,6 +234,7 @@ struct AddPeopleSheet: View {
             List(found, id: \.key) { candidate in
                 HStack(spacing: 8) {
                     PictureCircle(drawn: nil, fallback: candidate.fallback, size: 28)
+                        .presence(candidate.presence, size: 9)
                     VStack(alignment: .leading, spacing: 1) {
                         Text(candidate.name).lineLimit(1)
                         Text(candidate.detail).font(.caption).foregroundStyle(.secondary).lineLimit(1)
@@ -242,6 +243,7 @@ struct AddPeopleSheet: View {
                     Button("Add") { add(candidate) }.controlSize(.small)
                 }
                 .accessibilityElement(children: .combine)
+                .accessibilityValue(candidate.presence.map { statusColourWords(colour: $0) } ?? "")
                 .accessibilityAction(named: "Add") { add(candidate) }
             }
             .listStyle(.inset)
@@ -287,6 +289,9 @@ struct AddPeopleSheet: View {
 
 extension Candidate {
     var key: String { "\(kind):\(id)" }
+
+    /// A user's presence dot (`statusDot`, the core's); none for a group, a team, an address or a phone number.
+    var presence: StatusColour? { kind == .user ? status.flatMap { statusDot(status: $0) } : nil }
 
     var fallback: PictureCircle.Fallback {
         switch kind {

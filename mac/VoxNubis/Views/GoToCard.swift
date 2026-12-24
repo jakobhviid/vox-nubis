@@ -264,7 +264,7 @@ struct GoToRowView: View {
                     Image(systemName: "archivebox").font(.caption).foregroundStyle(.secondary)
                         .help("Archived")
                 }
-                if conversation.unread > 0 { Badge(count: conversation.unread, accent: conversation.badgeAccent) }
+                if !conversation.capsule.isEmpty { Badge(text: conversation.capsule, accent: conversation.badgeAccent) }
             }
             if !row.kindLabel.isEmpty {
                 Text(row.kindLabel).font(.caption).foregroundStyle(.secondary)
@@ -318,9 +318,11 @@ struct GoToRowView: View {
                 symbol("person.2")
             } else {
                 PictureCircle(drawn: nil, fallback: .initials(row.title), size: 26)
+                    .presence(row.presence, size: 8)
             }
         case .person:
             PictureCircle(drawn: nil, fallback: .initials(row.title), size: 26)
+                .presence(row.presence, size: 8)
         case .command:
             symbol(row.destructive ? "exclamationmark.triangle" : "command")
         case .setting:

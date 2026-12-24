@@ -118,22 +118,20 @@ extension Color {
     }
 }
 
-/// A conversation's picture in a circle, with a one-to-one's status dot; the conversation's initials or kind until it
-/// comes, or where it does not.
+/// A conversation's picture in a circle, with a one-to-one's presence dot (none on a group's); the conversation's
+/// initials or kind until it comes, or where it does not.
 struct ConversationPicture: View {
     let row: ConversationRow
     var size: CGFloat = 36
+    /// The dot's share of the picture: larger on the favourites, where it carries its mark.
+    var dotShare: CGFloat = 0.3
     @Environment(\.colorScheme) private var colorScheme
     @State private var drawn: Pictures.Drawn?
 
     var body: some View {
         let dark = colorScheme == .dark
         PictureCircle(drawn: drawn, fallback: fallback, size: size)
-            .overlay(alignment: .bottomTrailing) {
-                if let status = row.otherStatus, let colour = statusDot(status: status) {
-                    StatusDot(colour: colour, size: size * 0.3)
-                }
-            }
+            .presence(row.presence, size: size * dotShare)
             .task(id: "\(row.token):\(row.avatarVersion):\(dark)") {
                 drawn = Pictures.shared.cached("\(row.token):\(row.avatarVersion):\(dark):\(Int(size))")
                 guard drawn == nil else { return }
@@ -191,26 +189,68 @@ struct PictureCircle: View {
     }
 }
 
-/// A status as a dot, in the core's colour role (`vox_core::statuses`, through `statusDot` and `ownStatusDot`): green
-/// online, yellow away, orange busy, red do not disturb, grey for one's own invisible status, in the system's colours.
+/// Presence as a dot, in the core's palette and marks (`vox_core::statuses`, through `statusLook`), the same as
+/// Linux's: green online, yellow away, red busy (Talk's status in a call too), red with a white bar do not disturb,
+/// grey one's own invisible. From 14 points it carries a mark for those who do not tell the colours apart (a check, a
+/// clock, a handset, the bar); smaller, only the bar.
 struct StatusDot: View {
     let colour: StatusColour
     let size: CGFloat
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
-        Circle().fill(fill)
+        let look = statusLook(colour: colour, dark: colorScheme == .dark, size: Double(size))
+        let glyph = Color(hex: look.glyph)
+        Circle().fill(Color(hex: look.fill))
             .frame(width: size, height: size)
-            .overlay(Circle().stroke(Color(nsColor: .windowBackgroundColor), lineWidth: max(size * 0.18, 1.5)))
+            .overlay {
+                switch look.mark {
+                case .bar?:
+                    Capsule().fill(glyph).frame(width: size * 0.58, height: max(size * 0.17, 1.5))
+                case .check?:
+                    Image(systemName: "checkmark").font(.system(size: size * 0.52, weight: .heavy)).foregroundStyle(glyph)
+                case .clock?:
+                    Image(systemName: "clock").font(.system(size: size * 0.6, weight: .bold)).foregroundStyle(glyph)
+                case .handset?:
+                    Image(systemName: "phone.fill").font(.system(size: size * 0.5, weight: .bold)).foregroundStyle(glyph)
+                case nil:
+                    EmptyView()
+                }
+            }
+            .accessibilityHidden(true)
     }
+}
 
-    private var fill: Color {
-        switch colour {
-        case .online: Color(nsColor: .systemGreen)
-        case .away: Color(nsColor: .systemYellow)
-        case .busy: Color(nsColor: .systemOrange)
-        case .doNotDisturb: Color(nsColor: .systemRed)
-        case .invisible: Color(nsColor: .systemGray)
+/// A presence dot at a picture's lower trailing corner, ringed by cutting the picture away around it, so the ring is
+/// whatever lies behind (the sidebar's material, a chosen row's fill), as Linux rings it in the background's colour.
+struct PresenceDot: ViewModifier {
+    let colour: StatusColour?
+    let size: CGFloat
+
+    @ViewBuilder func body(content: Content) -> some View {
+        if let colour {
+            let ring = max(size * 0.18, 1.5)
+            content
+                .mask {
+                    ZStack(alignment: .bottomTrailing) {
+                        Rectangle()
+                        Circle().frame(width: size + ring * 2, height: size + ring * 2)
+                            .offset(x: ring, y: ring)
+                            .blendMode(.destinationOut)
+                    }
+                    .compositingGroup()
+                }
+                .overlay(alignment: .bottomTrailing) { StatusDot(colour: colour, size: size) }
+        } else {
+            content
         }
+    }
+}
+
+extension View {
+    /// The presence dot (`PresenceDot`); none for `nil`.
+    func presence(_ colour: StatusColour?, size: CGFloat) -> some View {
+        modifier(PresenceDot(colour: colour, size: size))
     }
 }
 

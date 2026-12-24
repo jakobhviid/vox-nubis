@@ -2146,11 +2146,9 @@ impl Window {
             // In the accent only for what needs the person; a count of every unread one stays grey, so the archive
             // stays calm.
             if archived_attention > 0 {
-                self.archived_row.badge.add_css_class("mentioned");
-                self.archived_row.badge.remove_css_class("quiet");
+                self.archived_row.badge.add_css_class("alerting");
             } else {
-                self.archived_row.badge.remove_css_class("mentioned");
-                self.archived_row.badge.add_css_class("quiet");
+                self.archived_row.badge.remove_css_class("alerting");
             }
             let label = match archived_badge {
                 // Translators: what a screen reader says for the Archived row with its badge: how many archived
@@ -3057,10 +3055,11 @@ fn empty_content() -> gtk::Widget {
     with_bare_header(&page)
 }
 
-/// The app's own styles: unread badges, mentions, message bubbles.
+/// The app's own styles: unread badges, mentions, message bubbles, and the presence dots' colours from the core's
+/// palette (`vox_core::statuses::css`), the Mac's too.
 pub fn load_css() {
     let provider = gtk::CssProvider::new();
-    provider.load_from_string(include_str!("style.css"));
+    provider.load_from_string(&format!("{}\n{}", include_str!("style.css"), vox_core::statuses::css()));
     if let Some(display) = gtk::gdk::Display::default() {
         gtk::style_context_add_provider_for_display(&display, &provider, gtk::STYLE_PROVIDER_PRIORITY_APPLICATION);
     }
@@ -3166,7 +3165,7 @@ struct RowFace {
     mentioned: bool,
     /// The badge in the accent colour: a mention, or in the archive a one-to-one's message too, as those count
     /// there (`vox_core::conversations::needs_attention`).
-    accent: bool,
+    capsule: Option<vox_core::sidebar::Capsule>,
     /// The other person's status, in a one-to-one.
     status: Option<String>,
     notifications_off: bool,
@@ -3259,7 +3258,7 @@ impl ConversationRow {
             archived: archived_mark,
             unread: unread.messages,
             mentioned: unread.mentioned,
-            accent: unread.mentioned || (conversation.is_archived && conversation.unread_messages > 0 && vox_core::conversations::needs_attention(conversation)),
+            capsule: vox_core::sidebar::Capsule::of(conversation, unread),
             status: conversation.status.clone().filter(|_| conversation.kind == ConversationType::OneToOne),
             notifications_off: vox_core::conversations::notifications_off(conversation),
         };
@@ -3268,11 +3267,14 @@ impl ConversationRow {
         }
         self.avatar.set_text(Some(&face.name));
         self.name.set_label(&face.name);
-        // Bold while unread, as other messengers mark what is new; normal weight once read.
+        // The name and the last message bold while unread, as other messengers mark what is new; normal weight once
+        // read.
         if face.unread > 0 {
             self.name.add_css_class("heading");
+            self.preview.add_css_class("unread-preview");
         } else {
             self.name.remove_css_class("heading");
+            self.preview.remove_css_class("unread-preview");
         }
         self.muted.set_visible(face.notifications_off);
         self.call.set_visible(face.has_call);
@@ -3282,24 +3284,10 @@ impl ConversationRow {
         self.preview.set_label(&face.preview.text);
         self.draft_mark.set_visible(face.preview.draft);
         self.preview_icon.set_visible(face.call_event && !face.preview.draft);
-        self.badge.set_visible(face.unread > 0);
-        self.badge.set_label(&face.unread.to_string());
-        if face.accent {
-            self.badge.add_css_class("mentioned");
-        } else {
-            self.badge.remove_css_class("mentioned");
-        }
-        // Grey where the person turned the conversation's notifications off, as muted chats are in other messengers.
-        if face.notifications_off && !face.accent {
-            self.badge.add_css_class("quiet");
-        } else {
-            self.badge.remove_css_class("quiet");
-        }
-        let unread = vox_core::conversations::unread_words(face.unread, face.mentioned);
-        self.badge.update_property(&[gtk::accessible::Property::Label(&unread)]);
-        self.badge.set_tooltip_text(Some(&unread));
+        util::show_capsule(&self.badge, face.capsule.as_ref(), face.unread, face.mentioned);
         util::show_status(&self.status_dot, face.status.as_deref());
-        let mut label = vox_core::conversations::row_label(&face.name, &face.time, &face.preview.spoken(), face.unread, face.mentioned, face.has_call);
+        let presence = vox_core::statuses::dot(face.status.as_deref());
+        let mut label = vox_core::conversations::row_label(&face.name, presence, &face.time, &face.preview.spoken(), face.unread, face.mentioned, face.has_call);
         if face.notifications_off {
             vox_core::labels::add_sentence(&mut label, vox_core::conversations::notifications_off_words());
         }

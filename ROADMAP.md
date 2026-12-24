@@ -1586,8 +1586,8 @@ server before the next:
       video still fetch it whole (trimmed at the next start to the core's limits).
 17. **The first beta's review: the chat drawn as Messages' on macOS 27, and its bugs** (`feat/mac-imessage-design`,
     2026-12-24; docs/mac-design.md, "The sidebar", "The timeline", "Reactions", "The hover bar", "The composer"; the
-    maintainer's reference shots of Messages). Built: the favourites as a grid of pictures, rows with an unread dot,
-    the name in bold and two lines of preview; the conversation's picture and name centred in the toolbar, opening the
+    maintainer's reference shots of Messages). Built: the favourites as a grid of pictures, rows with the name in bold
+    and two lines of preview (their unread mark is step 18's count); the conversation's picture and name centred in the toolbar, opening the
     details; one's own bubbles solid in the accent under white text (each accent darkened to 4.5:1), tails, runs packed
     close, 15-point text; times outside the bubbles (a centred line after a 15-minute pause, the hover bar's time, the
     tooltip, atop the message menu) with Read and Delivered under one's own; reactions as badges on the bubble's
@@ -1607,6 +1607,27 @@ server before the next:
     - **Seen, not fixed:** after a scroll, a row the pointer crossed can keep its hover bar until the pointer moves
       again; the App Icon tile and the Dock show Grey's light rendition in dark mode (the bundle's icon as Finder
       draws it); once, Go To showed one person's picture on a group (a picture cache question older than this round).
+
+18. **Presence dots and unread capsules, the same on both apps** (`feat/presence-unread`, the maintainer's decision
+    of 2026-12-24; DESIGN.md, "Presence and unread"; docs/mac-design.md, "The sidebar"). A dot on a picture is
+    presence only; unread is a count. Built in the core: the palette (light and dark, each dot at 3:1 or more on both
+    apps' backgrounds, its mark at 3:1 on it, held by tests), the marks from 14 points, busy red like do not disturb
+    with the bar telling them apart (`vox_core::statuses`), the capsule (`vox_core::sidebar::Capsule`: the count,
+    "99+", "@"; the accent while it alerts), the status said after the name (`row_label`), and the statuses Go To
+    knows for people (`palette::sources::Members::status_of`). Linux: the dots' colours as style rules from the core
+    (`statuses::css`), rings in the colour behind (sidebar, card, dialog, popover), dots in the people picker and Go
+    To, the capsule and the bold last message in rows and Go To. The Mac: the core's palette and marks
+    (`status_look`), the picture cut away as the ring, no unread dot in rows or the grid, the capsule under the time
+    and at the grid's upper right, the call's handset at the grid's upper left, dots in Add People, New
+    Conversation and Go To. Checked on the GNOME VM against the lab, light and dark: each colour in rows, a group
+    without a dot, the capsules (blue, grey on Mentions Only and with notifications off, "@", "99+"), Participants,
+    Add People, New Conversation, Go To's one-to-ones and a person from the server's search, the account's dot
+    (invisible grey, do not disturb's bar), a peer's change to Do Not Disturb and back followed within 20 s, and
+    what Orca reads for a row ("Cai Berg, Busy, 14:12: ..."); Talk sets busy with "In a call" while one is in a call.
+    - **Not checked yet:** the whole Mac side (built, not compiled: the build Mac and the test VM were another
+      agent's), VoiceOver's words, the grid's marks, the cut-out ring over the sidebar's material and a chosen row.
+    - **Open:** a person's status in Go To is as last told (their conversations' participants, the server's search),
+      not followed live; Linux's header bar has no picture, so its status is the subtitle's words alone.
 
 Still open from the design: everything it marks unverified, to be checked on the macOS test VM (it was off while the
 design was written): CallKit's absence for native Mac apps in practice, a panel over full-screen apps, the screen

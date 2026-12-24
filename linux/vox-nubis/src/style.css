@@ -1,12 +1,11 @@
 /* Vox Nubis's few styles of its own; everything else is libadwaita's. */
 
-/* Unread messages: a soft tint of the accent colour with darker (in the dark style lighter) accent text, which reads
-   at WCAG AA on the sidebar for every accent; a mention fills it with the accent; a conversation whose notifications
-   are off, and the archive's count of every unread conversation, stay grey. The window carries `dark` in the dark
-   style (`window.rs`). */
+/* Unread messages: a count in a capsule, never a dot (a dot on a picture is presence), as the core words it
+   (`vox_core::sidebar::Capsule`: "7", "99+", "@" for a mention). Filled with the accent while its messages alert the
+   person; grey otherwise (mentions only with none among them, notifications off), and for the archive's count of
+   every unread conversation. The window carries `dark` in the dark style (`window.rs`). */
 .unread-badge {
-  background-color: color-mix(in srgb, var(--accent-bg-color) 16%, transparent);
-  color: oklab(from var(--accent-bg-color) min(l, 0.45) a b);
+  background-color: alpha(currentColor, 0.15);
   border-radius: 999px;
   padding: 0 7px;
   min-width: 10px;
@@ -14,21 +13,15 @@
   font-weight: bold;
 }
 
-.dark .unread-badge {
-  background-color: color-mix(in srgb, var(--accent-bg-color) 24%, transparent);
-  color: oklab(from var(--accent-bg-color) max(l, 0.85) a b);
-}
-
-.unread-badge.quiet,
-.dark .unread-badge.quiet {
-  background-color: alpha(currentColor, 0.15);
-  color: inherit;
-}
-
-.unread-badge.mentioned,
-.dark .unread-badge.mentioned {
+.unread-badge.alerting {
   background-color: var(--accent-bg-color);
   color: var(--accent-fg-color);
+}
+
+/* A conversation with unread messages: its last message in bold and at full strength, as its name is. */
+.unread-preview {
+  font-weight: bold;
+  opacity: 1;
 }
 
 .message-author {
@@ -377,34 +370,52 @@ button.call-hang-up:active {
   background-image: image(rgb(0 0 6 / 20%));
 }
 
-/* A status on an avatar (a one-to-one's, a participant's, one's own at the sidebar's foot), by the core's colour
-   roles (`vox_core::statuses::Colour`): busy orange, do not disturb red. */
+/* Presence: a dot at a picture's lower end (a one-to-one's, a participant's, a person's, one's own at the sidebar's
+   foot), ringed in the colour behind it. Its colours are the core's palette (`vox_core::statuses::css`, added after
+   these rules by `load_css`): online green, away yellow, busy red, do not disturb red with a white bar (drawn here,
+   in the dot's `color`), one's own invisible grey. */
 .status-dot {
-  min-width: 10px;
-  min-height: 10px;
+  min-width: 12px;
+  min-height: 12px;
   border-radius: 999px;
   box-shadow: 0 0 0 2px var(--window-bg-color);
 }
 
-.status-dot.online {
-  background-color: #2ec27e;
+.sidebar-pane .status-dot {
+  box-shadow: 0 0 0 2px var(--sidebar-bg-color);
 }
 
-.status-dot.away {
-  background-color: #e5a50a;
+dialog .status-dot,
+.dialog-contents .status-dot {
+  box-shadow: 0 0 0 2px var(--dialog-bg-color);
 }
 
-.status-dot.busy {
-  background-color: #e66100;
+popover .status-dot {
+  box-shadow: 0 0 0 2px var(--popover-bg-color);
+}
+
+/* On a card (a boxed list's row) the ring is the card's translucent colour over what lies behind it, as the card
+   itself is drawn. */
+.boxed-list .status-dot,
+.card .status-dot {
+  box-shadow: 0 0 0 2px var(--card-bg-color), 0 0 0 2px var(--window-bg-color);
+}
+
+.sidebar-pane .boxed-list .status-dot,
+.sidebar-pane .card .status-dot {
+  box-shadow: 0 0 0 2px var(--card-bg-color), 0 0 0 2px var(--sidebar-bg-color);
+}
+
+dialog .boxed-list .status-dot,
+dialog .card .status-dot {
+  box-shadow: 0 0 0 2px var(--card-bg-color), 0 0 0 2px var(--dialog-bg-color);
 }
 
 .status-dot.dnd {
-  background-color: #e01b24;
-}
-
-/* One's own invisible status, which only one sees. */
-.status-dot.invisible {
-  background-color: #9a9996;
+  background-image: linear-gradient(currentColor, currentColor);
+  background-size: 7px 2px;
+  background-position: center;
+  background-repeat: no-repeat;
 }
 
 /* A call on in the open conversation that this client is not in: a slim bar under the header, as the pinned

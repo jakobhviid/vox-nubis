@@ -1,13 +1,20 @@
-//! People's statuses as both apps show them (DESIGN.md, "The main window"): each status's words, whether it has a dot
-//! on an avatar and the dot's colour role, the line beneath one's own name at the sidebar's foot, and what that line
-//! says while one's status is not known yet. One copy, so the apps say and colour the same.
+//! People's statuses as both apps show them (DESIGN.md, "Presence and unread"): each status's words, whether it has a
+//! dot on a picture, the dot's colour role, its palette and its mark, the line beneath one's own name at the sidebar's
+//! foot, and what that line says while one's status is not known yet. One copy, so the apps say and colour the same.
 //!
 //! **Rules.**
+//! - A dot on a picture means presence, and only presence: its colour is the information. Unread messages are never a
+//!   dot (they are a count, `conversations::Capsule`).
 //! - Five statuses may be set (online, away, busy, do not disturb, invisible), in that order ([`SETTABLE`]); the
 //!   server may also answer offline, or a status this version does not know ("Another status").
-//! - Someone else's avatar has a dot for online, away, busy and do not disturb; none for offline, invisible (which
+//! - Someone else's picture has a dot for online, away, busy and do not disturb; none for offline, invisible (which
 //!   others see as offline) or a status not known. One's own has a grey dot for invisible too, as only one sees it.
-//! - Busy and do not disturb are told apart: busy in orange, do not disturb in red ([`Colour`]).
+//! - The colours ([`Colour::fill`]): online green, away yellow, busy red (Talk sets busy while one is in a call), do
+//!   not disturb red with a white bar. Busy and do not disturb are told apart by the bar, not by a second red.
+//! - Each dot is ringed in the colour of what is behind it, and reads at 3:1 or more against the apps' light and
+//!   dark backgrounds (WCAG's non-text contrast), its mark at 3:1 or more on the dot.
+//! - A dot large enough ([`MARKS_FROM`], the Mac's favourites) carries a mark for those who do not tell the colours
+//!   apart ([`Mark`]): a check, a clock, a handset, the bar. A smaller dot has only do not disturb's bar.
 //! - One's own status is never claimed before the server said it: "Connecting…" before the first connection, "No
 //!   status yet" once connected until it answers (or where the account never set one).
 //! - A server whose user_status app is off has no statuses (no capability `user_status`): the line says so, and the
@@ -21,17 +28,36 @@ pub use talk_api::user_status::StatusType;
 // as offline.
 pub const SETTABLE: [(StatusType, &str, &str); 5] = [(StatusType::Online, "online", to_translate("Online")), (StatusType::Away, "away", to_translate("Away")), (StatusType::Busy, "busy", to_translate("Busy")), (StatusType::Dnd, "dnd", to_translate("Do Not Disturb")), (StatusType::Invisible, "invisible", to_translate("Invisible"))];
 
-/// A status dot's colour, as a role each app maps to its own palette: Linux to GNOME's green, yellow, orange, red and
-/// grey (`style.css`, `.status-dot`), the Mac to the system's.
+/// A status dot's colour role. Each app draws it in the palette below ([`Colour::fill`], [`Colour::glyph`]): Linux
+/// through the style rules [`css`] writes, the Mac through the bridge.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Colour {
     Online,
     Away,
+    /// Busy, which Talk also sets while one is in a call: red, with a handset where the dot has a mark.
     Busy,
+    /// Red, with a white bar.
     DoNotDisturb,
     /// One's own invisible status: grey.
     Invisible,
 }
+
+/// The mark inside a dot, for those who do not tell its colours apart.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Mark {
+    /// Online.
+    Check,
+    /// Away: a clock rather than a moon, which on the Mac means a Focus (do not disturb).
+    Clock,
+    /// Busy, and in a call.
+    Handset,
+    /// Do not disturb: a bar across the dot, at every size.
+    Bar,
+}
+
+/// The smallest dot, in points (pixels on Linux), that carries every [`Mark`]: the Mac's favourites have them; the
+/// rows' and lists' smaller dots have only do not disturb's bar.
+pub const MARKS_FROM: f64 = 14.0;
 
 impl Colour {
     /// The role's name, as a style class (`status-dot` and this).
@@ -47,6 +73,67 @@ impl Colour {
 
     /// Every role, for an app removing the one shown before showing another.
     pub const ALL: [Colour; 5] = [Colour::Online, Colour::Away, Colour::Busy, Colour::DoNotDisturb, Colour::Invisible];
+
+    /// The dot's colour as six hex digits (`1f9254`), in the light or the dark style: each reads at 3:1 or more on
+    /// the apps' backgrounds in that style. GNOME's palette where it reads (red, the greys), darker green and yellow
+    /// in the light style and a lighter red in the dark one where it does not.
+    pub fn fill(self, dark: bool) -> &'static str {
+        match (self, dark) {
+            (Colour::Online, false) => "1f9254",
+            (Colour::Online, true) => "33d17a",
+            (Colour::Away, false) => "a86f00",
+            (Colour::Away, true) => "f6d32d",
+            (Colour::Busy | Colour::DoNotDisturb, false) => "e01b24",
+            (Colour::Busy | Colour::DoNotDisturb, true) => "f66151",
+            (Colour::Invisible, false) => "77767b",
+            (Colour::Invisible, true) => "9a9996",
+        }
+    }
+
+    /// The mark's colour on the dot, as six hex digits: white, or near black on the dark style's light green and
+    /// yellow, where white would not read. Red keeps its white bar in both.
+    pub fn glyph(self, dark: bool) -> &'static str {
+        match (self, dark) {
+            (Colour::Online | Colour::Away, true) => "1e1e1e",
+            _ => "ffffff",
+        }
+    }
+
+    /// The mark a dot of `size` points carries: every mark from [`MARKS_FROM`], else only do not disturb's bar.
+    pub fn mark(self, size: f64) -> Option<Mark> {
+        let mark = match self {
+            Colour::Online => Mark::Check,
+            Colour::Away => Mark::Clock,
+            Colour::Busy => Mark::Handset,
+            Colour::DoNotDisturb => Mark::Bar,
+            Colour::Invisible => return None,
+        };
+        (size >= MARKS_FROM || mark == Mark::Bar).then_some(mark)
+    }
+
+    /// The status the dot shows, in words, for a screen reader: "Online", "Away", "Busy", "Do Not Disturb",
+    /// "Invisible".
+    pub fn words(self) -> &'static str {
+        words(match self {
+            Colour::Online => StatusType::Online,
+            Colour::Away => StatusType::Away,
+            Colour::Busy => StatusType::Busy,
+            Colour::DoNotDisturb => StatusType::Dnd,
+            Colour::Invisible => StatusType::Invisible,
+        })
+    }
+}
+
+/// The dots' colours as GTK style rules, from the palette above, for Linux's `style.css` to add to: `.status-dot.online`
+/// and the others, and the same under `.dark` (the window's class in the dark style).
+pub fn css() -> String {
+    let mut css = String::new();
+    for colour in Colour::ALL {
+        for (scope, dark) in [("", false), (".dark ", true)] {
+            css.push_str(&format!("{scope}.status-dot.{} {{ background-color: #{}; color: #{}; }}\n", colour.key(), colour.fill(dark), colour.glyph(dark)));
+        }
+    }
+    css
 }
 
 /// A status from Talk's word for it (`online`, `away`, `busy`, `dnd`, `invisible`, `offline`); another word is
@@ -202,10 +289,71 @@ mod tests {
     }
 
     #[test]
-    fn busy_and_do_not_disturb_have_their_own_colours() {
+    fn busy_and_do_not_disturb_share_red_and_differ_by_the_bar() {
         assert_ne!(dot(Some("busy")), dot(Some("dnd")));
         let keys: std::collections::HashSet<&str> = Colour::ALL.iter().map(|colour| colour.key()).collect();
         assert_eq!(keys.len(), Colour::ALL.len());
+        for dark in [false, true] {
+            assert_eq!(Colour::Busy.fill(dark), Colour::DoNotDisturb.fill(dark), "both red");
+        }
+        for size in [6.0, 10.0, 12.0, 18.0] {
+            assert_eq!(Colour::DoNotDisturb.mark(size), Some(Mark::Bar), "the bar at every size");
+        }
+        assert_eq!(Colour::Busy.mark(10.0), None);
+    }
+
+    /// WCAG's relative luminance of six hex digits.
+    fn luminance(hex: &str) -> f64 {
+        let channel = |at: usize| {
+            let value = f64::from(u8::from_str_radix(&hex[at..at + 2], 16).unwrap()) / 255.0;
+            if value <= 0.04045 { value / 12.92 } else { ((value + 0.055) / 1.055).powf(2.4) }
+        };
+        0.2126 * channel(0) + 0.7152 * channel(2) + 0.0722 * channel(4)
+    }
+
+    fn contrast(one: &str, other: &str) -> f64 {
+        let (one, other) = (luminance(one), luminance(other));
+        (one.max(other) + 0.05) / (one.min(other) + 0.05)
+    }
+
+    #[test]
+    fn every_dot_reads_on_both_apps_backgrounds_and_its_mark_on_it() {
+        // GNOME's window, sidebar and dialog backgrounds and the Mac's window and sidebar, light and dark.
+        let light = ["ffffff", "fafafb", "ebebed", "ececec", "e5e5e5", "f2f2f7"];
+        let dark = ["1e1e1e", "222226", "2e2e32", "36363a", "2b2b2b", "323232"];
+        for colour in Colour::ALL {
+            for (is_dark, backgrounds) in [(false, light), (true, dark)] {
+                for background in backgrounds {
+                    let ratio = contrast(colour.fill(is_dark), background);
+                    assert!(ratio >= 3.0, "{colour:?} (dark {is_dark}) on {background}: {ratio:.2}");
+                }
+                if colour.mark(MARKS_FROM).is_some() {
+                    let mark = contrast(colour.fill(is_dark), colour.glyph(is_dark));
+                    assert!(mark >= 3.0, "{colour:?}'s mark (dark {is_dark}): {mark:.2}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn large_dots_carry_a_mark_for_each_status() {
+        assert_eq!(Colour::Online.mark(MARKS_FROM), Some(Mark::Check));
+        assert_eq!(Colour::Away.mark(18.0), Some(Mark::Clock));
+        assert_eq!(Colour::Busy.mark(18.0), Some(Mark::Handset));
+        assert_eq!(Colour::DoNotDisturb.mark(18.0), Some(Mark::Bar));
+        assert_eq!(Colour::Invisible.mark(18.0), None);
+        assert_eq!(Colour::Online.mark(MARKS_FROM - 1.0), None, "a row's dot is colour and ring alone");
+    }
+
+    #[test]
+    fn the_style_rules_colour_every_role_in_both_styles() {
+        let css = css();
+        for colour in Colour::ALL {
+            assert!(css.contains(&format!(".status-dot.{} {{ background-color: #{};", colour.key(), colour.fill(false))));
+            assert!(css.contains(&format!(".dark .status-dot.{} {{ background-color: #{};", colour.key(), colour.fill(true))));
+        }
+        assert_eq!(Colour::Away.words(), "Away");
+        assert_eq!(Colour::DoNotDisturb.words(), "Do Not Disturb");
     }
 
     #[test]

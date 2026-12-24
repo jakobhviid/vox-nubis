@@ -473,6 +473,8 @@ struct Ui {
 /// The row widget's parts, kept on it for binding.
 struct RowParts {
     avatar: adw::Avatar,
+    /// The presence dot on the avatar: a one-to-one's other person's, or a person's as last told.
+    dot: gtk::Box,
     icon: gtk::Image,
     title: gtk::Label,
     detail: gtk::Label,
@@ -1100,6 +1102,9 @@ impl Ui {
                 }
                 this.remove_searching();
                 let found: Vec<vox_core::people::Person> = result.unwrap_or_default().into_iter().filter_map(vox_core::people::Person::from_suggestion).collect();
+                if let Some(palette) = this.palette.upgrade() {
+                    palette.members.borrow_mut().found(&found);
+                }
                 let late: Vec<Hit> = {
                     let opened = this.opened.borrow();
                     let Some(opened) = opened.as_ref() else { return };
@@ -1480,6 +1485,7 @@ impl Ui {
         parts.archived.set_visible(false);
         parts.shortcut.set_visible(false);
         parts.avatar.set_visible(false);
+        crate::util::show_dot(&parts.dot, None);
         parts.icon.set_visible(true);
         parts.excerpt.set_visible(false);
         parts.title.remove_css_class("dim-label");
@@ -1502,25 +1508,13 @@ impl Ui {
                         parts.avatar.set_visible(true);
                         parts.avatar.set_text(Some(&hit.entry.title));
                         parts.avatar.set_custom_image(None::<&gdk::Paintable>);
+                        crate::util::show_dot(&parts.dot, self.presence(&hit.entry.id));
                         let opened = self.opened.borrow();
                         if let (Some(conversation), Some(window)) = (opened.as_ref().and_then(|opened| opened.conversation(&hit.entry.id)), self.window.upgrade()) {
                             window.load_conversation_avatar(conversation, &parts.avatar);
+                            // The capsule as the list has it.
                             let unread = opened.as_ref().map(|opened| opened.unread(conversation)).unwrap_or_default();
-                            if unread.messages > 0 {
-                                parts.badge.set_label(&unread.messages.to_string());
-                                parts.badge.set_visible(true);
-                                if unread.mentioned {
-                                    parts.badge.add_css_class("mentioned");
-                                } else {
-                                    parts.badge.remove_css_class("mentioned");
-                                }
-                                // Grey for a conversation whose notifications are off, as the list has it.
-                                if vox_core::conversations::notifications_off(conversation) && !unread.mentioned {
-                                    parts.badge.add_css_class("quiet");
-                                } else {
-                                    parts.badge.remove_css_class("quiet");
-                                }
-                            }
+                            crate::util::show_capsule(&parts.badge, vox_core::sidebar::Capsule::of(conversation, unread).as_ref(), unread.messages, unread.mentioned);
                             parts.archived.set_visible(conversation.is_archived);
                         }
                     }
@@ -1594,11 +1588,27 @@ impl Ui {
         }
     }
 
+    /// The presence dot for a row's id: a one-to-one's other person's status, or a person's as last told (their
+    /// conversations' participants, the server's search); none for a group, a command or a status not known.
+    fn presence(&self, id: &str) -> Option<vox_core::statuses::Colour> {
+        match Target::parse(id)? {
+            Target::Person { user, .. } => vox_core::statuses::dot(self.palette.upgrade()?.members.borrow().status_of(&user)),
+            Target::Conversation { .. } => {
+                let opened = self.opened.borrow();
+                let conversation = opened.as_ref()?.conversation(id)?;
+                vox_core::statuses::dot(conversation.status.as_deref().filter(|_| conversation.kind == ConversationType::OneToOne))
+            }
+            _ => None,
+        }
+    }
+
     /// What a screen reader says for a row: one line, its title, kind, why, unread count and key in words.
     fn spoken(&self, row: &Row) -> String {
         match row {
             Row::Hit { hit, why } => {
-                let mut parts = vec![hit.entry.title.clone(), kind_label(&hit.entry.id, hit.entry.kind).to_string()];
+                let mut parts = vec![hit.entry.title.clone()];
+                parts.extend(self.presence(&hit.entry.id).map(|presence| presence.words().to_string()));
+                parts.push(kind_label(&hit.entry.id, hit.entry.kind).to_string());
                 if let Some(line) = why.clone().or_else(|| hit.entry.detail.clone()) {
                     parts.push(line);
                 }
@@ -1948,6 +1958,7 @@ fn marked_bytes(text: &str, ranges: &[std::ops::Range<usize>]) -> String {
 
 fn row_widget() -> gtk::Widget {
     let avatar = adw::Avatar::new(28, None, true);
+    let (avatar_overlay, dot) = crate::util::avatar_with_status(&avatar);
     let icon = gtk::Image::builder().pixel_size(16).width_request(28).height_request(28).build();
     let title = gtk::Label::builder().xalign(0.0).ellipsize(gtk::pango::EllipsizeMode::End).use_markup(true).build();
     let detail = gtk::Label::builder().xalign(0.0).ellipsize(gtk::pango::EllipsizeMode::End).css_classes(["caption", "dim-label"]).build();
@@ -1961,12 +1972,12 @@ fn row_widget() -> gtk::Widget {
     let kind = gtk::Label::builder().css_classes(["caption", "dim-label"]).valign(gtk::Align::Center).build();
     let shortcut = gtk::Label::builder().css_classes(["caption", "dim-label", "numeric"]).valign(gtk::Align::Center).build();
     let row = gtk::Box::builder().spacing(10).margin_top(4).margin_bottom(4).margin_start(4).margin_end(4).build();
-    for child in [avatar.upcast_ref::<gtk::Widget>(), icon.upcast_ref(), text.upcast_ref(), badge.upcast_ref(), archived.upcast_ref(), kind.upcast_ref(), shortcut.upcast_ref()] {
+    for child in [avatar_overlay.upcast_ref::<gtk::Widget>(), icon.upcast_ref(), text.upcast_ref(), badge.upcast_ref(), archived.upcast_ref(), kind.upcast_ref(), shortcut.upcast_ref()] {
         row.append(child);
     }
     // SAFETY: "parts" is only ever set here, to a `RowParts`, and read back as one by `parts`.
     unsafe {
-        row.set_data("parts", RowParts { avatar, icon, title, detail, badge, archived, kind, shortcut, excerpt });
+        row.set_data("parts", RowParts { avatar, dot, icon, title, detail, badge, archived, kind, shortcut, excerpt });
     }
     row.upcast()
 }

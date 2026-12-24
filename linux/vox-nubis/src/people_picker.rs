@@ -357,7 +357,14 @@ impl PeoplePicker {
             .subtitle(glib::markup_escape_text(person.detail()))
             .activatable(true)
             .build();
-        row.add_prefix(&self.avatar(person, 32));
+        // A user's presence on their picture, as the participants have it; the subtitle's words carry it for a screen
+        // reader.
+        let (avatar, dot) = util::avatar_with_status(&self.avatar(person, 32));
+        util::show_status(&dot, person.status.as_deref().filter(|_| person.is_user()));
+        if let Some(presence) = vox_core::statuses::dot(person.status.as_deref().filter(|_| person.is_user())) {
+            row.upcast_ref::<gtk::Widget>().update_property(&[gtk::accessible::Property::Description(&format!("{}, {}", person.detail(), presence.words()))]);
+        }
+        row.add_prefix(&avatar);
         row
     }
 

@@ -495,11 +495,7 @@ struct ParticipantPicture: View {
     var body: some View {
         let dark = colorScheme == .dark
         PictureCircle(drawn: drawn, fallback: fallback, size: size)
-            .overlay(alignment: .bottomTrailing) {
-                if let status = person.status, let colour = statusDot(status: status) {
-                    StatusDot(colour: colour, size: size * 0.32)
-                }
-            }
+            .presence(person.status.flatMap { statusDot(status: $0) }, size: size * 0.3)
             .task(id: "\(person.userId ?? ""):\(dark)") {
                 guard let user = person.userId else { return }
                 drawn = await Pictures.shared.user(user, dark: dark, points: size, account: AppModel.shared.account.account)

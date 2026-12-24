@@ -47,12 +47,12 @@ struct ListChecks {
         expect(hits?.hits.isEmpty == true, "no session, no messages found")
 
         let row = ConversationRow(token: "t", name: "Release planning", kind: .group, lastActivity: 10, preview: "Leon: can you check",
-                                  draft: false, lastIsCall: false, unread: 3, mentioned: true, badgeAccent: true, hasCall: true,
+                                  draft: false, lastIsCall: false, unread: 3, mentioned: true, capsule: "@", badgeAccent: true, hasCall: true,
                                   favorite: false, archived: false, notifications: .mentionsOnly, canLeave: true,
                                   here: Here(write: .yes, silence: nil, react: true, call: .yes, moderate: false, pin: false,
                                              attach: true, polls: true, inLobby: false, threads: true,
                                              startThread: true, breakoutRooms: false),
-                                  otherStatus: nil, statusMessage: nil, avatarVersion: "", link: "")
+                                  otherStatus: nil, presence: nil, statusMessage: nil, avatarVersion: "", link: "")
         expect(rowLabel(row: row, time: "12:48") == "Release planning, 12:48: Leon: can you check. 3 unread messages, mentioned. A call is on",
                "a row reads in Linux's words: \(rowLabel(row: row, time: "12:48"))")
         var draft = row
@@ -60,6 +60,14 @@ struct ListChecks {
         draft.unread = 0
         draft.hasCall = false
         expect(rowLabel(row: draft, time: "") == "Release planning: Draft: Leon: can you check", "a draft is said as one")
+        var carol = draft
+        carol.name = "Carol"
+        carol.kind = .oneToOne
+        carol.presence = .away
+        expect(rowLabel(row: carol, time: "") == "Carol, Away: Draft: Leon: can you check", "the presence dot is said in words: \(rowLabel(row: carol, time: ""))")
+        expect(capsuleText(count: 7, mentioned: false) == "7", "a capsule counts")
+        expect(capsuleText(count: 120, mentioned: false) == "99+", "99+ above 99")
+        expect(capsuleText(count: 3, mentioned: true) == "@", "@ for a mention")
 
         expect(moveInOrder(shown: ["a", "b", "c"], moved: "c", before: "a") == ["c", "a", "b"], "a drag sets the Manual order")
         expect(moveInOrder(shown: ["a", "b", "c"], moved: "a", before: nil) == ["b", "c", "a"], "a drag to the end")

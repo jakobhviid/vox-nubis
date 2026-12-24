@@ -230,10 +230,14 @@ pub fn unread_words(count: u32, mentioned: bool) -> String {
     if mentioned { fill(tr("{words}, mentioned"), &[("words", &words)]) } else { words }
 }
 
-/// What a screen reader says for a conversation's row, in the order the eye reads it: "Carol, 08:56: can you check
-/// the notes. 4 unread messages, mentioned. A call is on". `time` and `preview` as the row shows them.
-pub fn row_label(name: &str, time: &str, preview: &str, unread: u32, mentioned: bool, has_call: bool) -> String {
+/// What a screen reader says for a conversation's row, in the order the eye reads it: "Carol, Away, 08:56: can you
+/// check the notes. 4 unread messages, mentioned. A call is on". `time` and `preview` as the row shows them;
+/// `presence`, the dot on a one-to-one's picture, said in words after the name.
+pub fn row_label(name: &str, presence: Option<crate::statuses::Colour>, time: &str, preview: &str, unread: u32, mentioned: bool, has_call: bool) -> String {
     let mut label = name.to_string();
+    if let Some(presence) = presence {
+        label.push_str(&format!(", {}", presence.words()));
+    }
     if !time.is_empty() {
         label.push_str(&format!(", {time}"));
     }
@@ -471,10 +475,12 @@ mod tests {
     fn rows_and_badges_read_as_words() {
         assert_eq!(unread_words(1, false), "1 unread message");
         assert_eq!(unread_words(4, true), "4 unread messages, mentioned");
-        assert_eq!(row_label("Carol", "08:56", "can you check", 4, false, false), "Carol, 08:56: can you check. 4 unread messages");
-        assert_eq!(row_label("Design", "", "", 0, false, true), "Design. A call is on");
-        assert_eq!(row_label("Carol", "08:56", "can you check them?", 1, false, true), "Carol, 08:56: can you check them? 1 unread message. A call is on", "a question mark is not followed by a full stop");
-        assert_eq!(row_label("Carol", "", "Done. ", 1, false, false), "Carol: Done. 1 unread message");
+        assert_eq!(row_label("Carol", None, "08:56", "can you check", 4, false, false), "Carol, 08:56: can you check. 4 unread messages");
+        assert_eq!(row_label("Design", None, "", "", 0, false, true), "Design. A call is on");
+        assert_eq!(row_label("Carol", None, "08:56", "can you check them?", 1, false, true), "Carol, 08:56: can you check them? 1 unread message. A call is on", "a question mark is not followed by a full stop");
+        assert_eq!(row_label("Carol", None, "", "Done. ", 1, false, false), "Carol: Done. 1 unread message");
+        let away = Some(crate::statuses::Colour::Away);
+        assert_eq!(row_label("Carol", away, "08:56", "can you check", 0, false, false), "Carol, Away, 08:56: can you check", "the dot in words");
     }
 
     #[test]

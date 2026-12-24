@@ -22,7 +22,7 @@ struct StatusChecks {
             expect(statusWords(status: status) == said, "\(status) says \(said): \(statusWords(status: status))")
         }
 
-        // Someone else's dot: busy orange apart from do not disturb's red; none where others see no one.
+        // Someone else's dot: busy and do not disturb both red, told apart by the bar; none where others see no one.
         expect(statusDot(status: .online) == .online, "online has a green dot")
         expect(statusDot(status: .away) == .away, "away has a yellow dot")
         expect(statusDot(status: .busy) == .busy, "busy has its own dot")
@@ -38,6 +38,18 @@ struct StatusChecks {
         expect(ownStatusDot(connected: true, status: .invisible) == .invisible, "one's own invisible is a grey dot")
         expect(ownStatusDot(connected: true, status: .busy) == .busy, "one's own busy")
         expect(ownStatusDot(connected: true, status: .offline) == nil, "one's own offline has no dot")
+
+        // The palette and marks are the core's, the same as Linux's.
+        let dnd = statusLook(colour: .doNotDisturb, dark: false, size: 9)
+        expect(dnd.fill == "e01b24" && dnd.glyph == "ffffff" && dnd.mark == .bar, "do not disturb is red with a white bar: \(dnd)")
+        expect(statusLook(colour: .busy, dark: false, size: 9).fill == dnd.fill, "busy is the same red")
+        expect(statusLook(colour: .busy, dark: false, size: 9).mark == nil, "a row's busy dot has no mark")
+        expect(statusLook(colour: .busy, dark: true, size: 18).mark == .handset, "a favourite's busy dot has a handset")
+        expect(statusLook(colour: .online, dark: false, size: 18).mark == .check, "online's check")
+        expect(statusLook(colour: .away, dark: false, size: 18).mark == .clock, "away's clock")
+        expect(statusLook(colour: .online, dark: true, size: 18).glyph != "ffffff", "a dark mark on the dark style's light green")
+        expect(statusLook(colour: .invisible, dark: false, size: 18).mark == nil, "invisible has no mark")
+        expect(statusColourWords(colour: .doNotDisturb) == "Do Not Disturb", "the dot in words")
 
         expect(ownStatusLine(connected: false, offered: true, status: .online, message: nil) == "Connecting…", "Connecting… before the first connection")
         expect(ownStatusLine(connected: true, offered: true, status: nil, message: "Lunch") == "No status yet", "No status yet until the server tells")

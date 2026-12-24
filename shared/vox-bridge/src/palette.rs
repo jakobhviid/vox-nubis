@@ -153,6 +153,9 @@ pub struct PaletteRow {
     pub conversation: Option<ConversationRow>,
     /// The person's user id (a one-to-one's other person, or someone without one).
     pub user: Option<String>,
+    /// The presence dot on the picture: a one-to-one's other person's, or the person's as last told (their
+    /// conversations' participants, the server's search); none for a group or a status not known.
+    pub presence: Option<crate::account::StatusColour>,
     /// A message's id, its excerpt and the words found in it.
     pub message_id: Option<i64>,
     pub excerpt: Option<String>,
@@ -182,6 +185,7 @@ impl PaletteRow {
             selectable,
             conversation: None,
             user: None,
+            presence: None,
             message_id: None,
             excerpt: None,
             excerpt_marks: Vec::new(),
@@ -566,7 +570,15 @@ impl Palette {
         };
         let detail = why.or_else(|| entry.detail.clone());
         let label = kind_label(&entry.id, entry.kind);
-        let mut spoken = vec![entry.title.clone(), label.clone()];
+        let row = conversation.and_then(|conversation| opened.rows.get(&conversation.token).cloned());
+        let presence = match (&target, &row) {
+            (Some(Target::Person { user, .. }), _) => vox_core::statuses::dot(locked(&self.account.palette.members).status_of(user)).map(Into::into),
+            (_, Some(row)) => row.presence,
+            _ => None,
+        };
+        let mut spoken = vec![entry.title.clone()];
+        spoken.extend(presence.map(|presence| vox_core::statuses::Colour::from(presence).words().to_string()));
+        spoken.push(label.clone());
         spoken.extend(detail.clone());
         if let Some(conversation) = conversation {
             if conversation.unread_messages > 0 {
@@ -596,8 +608,9 @@ impl Palette {
             spoken: spoken.join(", "),
             destructive: entry.destructive,
             selectable: !opened.held.contains(&entry.id),
-            conversation: conversation.and_then(|conversation| opened.rows.get(&conversation.token).cloned()),
+            conversation: row,
             user,
+            presence,
             message_id: None,
             excerpt: None,
             excerpt_marks: Vec::new(),
@@ -778,6 +791,7 @@ impl Palette {
         })
         .await?;
         let found: Vec<vox_core::people::Person> = found.into_iter().filter_map(vox_core::people::Person::from_suggestion).collect();
+        locked(&self.account.palette.members).found(&found);
         let mut state = locked(&self.state);
         if state.generation != generation {
             return Ok(Vec::new());

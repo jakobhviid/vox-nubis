@@ -49,6 +49,47 @@ pub struct RowUnread {
     pub mentioned: bool,
 }
 
+/// The most a capsule counts: above it, "99+".
+pub const CAPSULE_MOST: u32 = 99;
+
+/// A row's unread count as a capsule (DESIGN.md, "Presence and unread"): unread is a count, never a dot, which on a
+/// picture means presence. The capsule says the count ("7", "99+" above [`CAPSULE_MOST`]) or "@" while one was
+/// mentioned, and is in the accent colour while its messages alert the person (the notification level: all messages,
+/// or mentions with one among them), grey otherwise (mentions only with none, or notifications off). A screen reader
+/// hears the count in words (`conversations::unread_words`), mention or not.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Capsule {
+    pub text: String,
+    pub accent: bool,
+}
+
+impl Capsule {
+    /// The capsule for `unread` messages in `conversation` (its level decides the colour); none while nothing is unread.
+    pub fn of(conversation: &Conversation, unread: RowUnread) -> Option<Self> {
+        use talk_api::conversations::NotificationLevel;
+        if unread.messages == 0 {
+            return None;
+        }
+        let accent = match conversation.notifications().effective(conversation.kind) {
+            NotificationLevel::Never => false,
+            NotificationLevel::Always => true,
+            _ => unread.mentioned,
+        };
+        Some(Capsule { text: capsule_text(unread.messages, unread.mentioned), accent })
+    }
+}
+
+/// A capsule's text: "@" while one was mentioned, the count up to [`CAPSULE_MOST`], "99+" above.
+pub fn capsule_text(count: u32, mentioned: bool) -> String {
+    if mentioned {
+        "@".to_string()
+    } else if count > CAPSULE_MOST {
+        format!("{CAPSULE_MOST}+")
+    } else {
+        count.to_string()
+    }
+}
+
 /// A row's unread badge: the conversation's own unread messages, and those of its breakout rooms that alert
 /// ([`alerts`]), which the background counts in it too; a mention in a room marks the row as mentioned. A room's
 /// messages that do not alert stay in the room, so a moderator's main conversation does not fill with every room's
@@ -163,6 +204,29 @@ mod tests {
             "isFavorite": favorite, "isArchived": archived, "unreadMessages": unread
         }))
         .unwrap()
+    }
+
+    #[test]
+    fn a_capsule_counts_says_at_for_a_mention_and_is_blue_while_it_alerts() {
+        let with = |kind: u8, level: u8| -> Conversation {
+            serde_json::from_value(serde_json::json!({
+                "id": 1, "token": "t", "type": kind, "displayName": "T", "participantType": 3, "lastActivity": 1,
+                "unreadMessages": 3, "notificationLevel": level
+            }))
+            .unwrap()
+        };
+        let unread = |messages: u32, mentioned: bool| RowUnread { messages, mentioned };
+        assert_eq!(Capsule::of(&with(2, 0), unread(0, false)), None, "nothing when read");
+        // A group by default alerts on mentions: grey for plain messages, the accent and "@" for a mention.
+        assert_eq!(Capsule::of(&with(2, 0), unread(3, false)), Some(Capsule { text: "3".into(), accent: false }));
+        assert_eq!(Capsule::of(&with(2, 0), unread(3, true)), Some(Capsule { text: "@".into(), accent: true }));
+        // A one-to-one, and a group on all messages, alert on every message.
+        assert_eq!(Capsule::of(&with(1, 0), unread(3, false)).map(|capsule| capsule.accent), Some(true));
+        assert_eq!(Capsule::of(&with(2, 1), unread(120, false)), Some(Capsule { text: "99+".into(), accent: true }));
+        // Notifications off: grey, a mention too.
+        assert_eq!(Capsule::of(&with(1, 3), unread(3, true)), Some(Capsule { text: "@".into(), accent: false }));
+        assert_eq!(capsule_text(99, false), "99");
+        assert_eq!(capsule_text(100, false), "99+");
     }
 
     fn list(conversations: Vec<Conversation>) -> ConversationList {

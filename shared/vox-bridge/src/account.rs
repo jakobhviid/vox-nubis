@@ -197,8 +197,8 @@ impl From<StatusType> for Status {
     }
 }
 
-/// A status dot's colour role (`vox_core::statuses::Colour`): the app maps each to its palette, busy orange and do
-/// not disturb red.
+/// A status dot's colour role (`vox_core::statuses::Colour`), drawn in the core's palette ([`status_look`]): busy
+/// and do not disturb both red, do not disturb with a white bar.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
 pub enum StatusColour {
     Online,
@@ -220,6 +220,57 @@ impl From<vox_core::statuses::Colour> for StatusColour {
             Colour::Invisible => StatusColour::Invisible,
         }
     }
+}
+
+impl From<StatusColour> for vox_core::statuses::Colour {
+    fn from(colour: StatusColour) -> Self {
+        use vox_core::statuses::Colour;
+        match colour {
+            StatusColour::Online => Colour::Online,
+            StatusColour::Away => Colour::Away,
+            StatusColour::Busy => Colour::Busy,
+            StatusColour::DoNotDisturb => Colour::DoNotDisturb,
+            StatusColour::Invisible => Colour::Invisible,
+        }
+    }
+}
+
+/// The mark inside a status dot (`vox_core::statuses::Mark`), for those who do not tell its colours apart.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum StatusMark {
+    Check,
+    Clock,
+    Handset,
+    Bar,
+}
+
+/// How to draw a status dot: its colour and its mark's, as six hex digits, and the mark at that size.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct StatusLook {
+    pub fill: String,
+    pub glyph: String,
+    pub mark: Option<StatusMark>,
+}
+
+/// A status dot of `size` points in the light or dark appearance, in the core's palette, the same as Linux's: every
+/// mark from 14 points (the favourites), only do not disturb's bar below (`vox_core::statuses::Colour`).
+#[uniffi::export]
+pub fn status_look(colour: StatusColour, dark: bool, size: f64) -> StatusLook {
+    use vox_core::statuses::{Colour, Mark};
+    let colour = Colour::from(colour);
+    let mark = colour.mark(size).map(|mark| match mark {
+        Mark::Check => StatusMark::Check,
+        Mark::Clock => StatusMark::Clock,
+        Mark::Handset => StatusMark::Handset,
+        Mark::Bar => StatusMark::Bar,
+    });
+    StatusLook { fill: colour.fill(dark).to_string(), glyph: colour.glyph(dark).to_string(), mark }
+}
+
+/// What a status dot says, for VoiceOver: "Online", "Away", "Busy", "Do Not Disturb", "Invisible".
+#[uniffi::export]
+pub fn status_colour_words(colour: StatusColour) -> String {
+    vox_core::statuses::Colour::from(colour).words().to_string()
 }
 
 /// A status in words, translated: "Online" ... "Do Not Disturb", "Invisible", "Offline", "Another status"
@@ -749,6 +800,11 @@ mod tests {
         assert_eq!(super::status_dot(Status::Busy), Some(super::StatusColour::Busy));
         assert_eq!(super::status_dot(Status::Invisible), None);
         assert_eq!(super::own_status_dot(true, Some(Status::Invisible)), Some(super::StatusColour::Invisible));
+        let dnd = super::status_look(super::StatusColour::DoNotDisturb, false, 9.0);
+        assert_eq!((dnd.fill.as_str(), dnd.glyph.as_str(), dnd.mark), ("e01b24", "ffffff", Some(super::StatusMark::Bar)));
+        assert_eq!(super::status_look(super::StatusColour::Busy, true, 18.0).mark, Some(super::StatusMark::Handset));
+        assert_eq!(super::status_look(super::StatusColour::Online, false, 12.0).mark, None);
+        assert_eq!(super::status_colour_words(super::StatusColour::Away), "Away");
         assert_eq!(super::own_status_line(false, true, Some(Status::Online), None), "Connecting…");
         assert_eq!(super::own_status_line(true, true, None, None), "No status yet");
         assert_eq!(super::own_status_line(true, false, None, None), "No statuses on this server");

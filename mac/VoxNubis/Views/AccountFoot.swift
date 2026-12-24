@@ -19,11 +19,7 @@ struct AccountFoot: View {
         } label: {
             HStack(spacing: 8) {
                 PictureCircle(drawn: picture, fallback: .initials(account.details?.displayName ?? ""), size: 28)
-                    .overlay(alignment: .bottomTrailing) {
-                        if let colour = ownStatusDot(connected: account.connected, status: account.status) {
-                            StatusDot(colour: colour, size: 9)
-                        }
-                    }
+                    .presence(ownStatusDot(connected: account.connected, status: account.status), size: 9)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(account.details?.displayName ?? "").lineLimit(1)
                     Text(statusLine).font(.caption).foregroundStyle(.secondary).lineLimit(1)

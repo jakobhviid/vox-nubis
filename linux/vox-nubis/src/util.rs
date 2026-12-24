@@ -395,6 +395,23 @@ pub fn show_status(dot: &gtk::Box, status: Option<&str>) {
     show_dot(dot, vox_core::statuses::dot(status));
 }
 
+/// Shows a conversation's unread capsule (`vox_core::sidebar::Capsule`), or hides it while nothing is unread: its
+/// text, the accent while it alerts, and the count in words for a screen reader and the tooltip.
+pub fn show_capsule(badge: &gtk::Label, capsule: Option<&vox_core::sidebar::Capsule>, unread: u32, mentioned: bool) {
+    use gtk::prelude::*;
+    badge.set_visible(capsule.is_some());
+    let Some(capsule) = capsule else { return };
+    badge.set_label(&capsule.text);
+    if capsule.accent {
+        badge.add_css_class("alerting");
+    } else {
+        badge.remove_css_class("alerting");
+    }
+    let words = vox_core::conversations::unread_words(unread, mentioned);
+    badge.update_property(&[gtk::accessible::Property::Label(&words)]);
+    badge.set_tooltip_text(Some(&words));
+}
+
 /// Colours a status dot by the core's colour role (a style class of `style.css`), or hides it.
 pub fn show_dot(dot: &gtk::Box, colour: Option<vox_core::statuses::Colour>) {
     use gtk::prelude::*;

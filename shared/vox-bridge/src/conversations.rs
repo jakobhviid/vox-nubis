@@ -114,7 +114,11 @@ pub struct ConversationRow {
     pub unread: u32,
     /// An unread message mentions the account.
     pub mentioned: bool,
-    /// The unread count's capsule is in the accent colour (a mention, or a one-to-one), grey otherwise.
+    /// The unread capsule's text ("7", "99+", or "@" for a mention); empty while nothing is unread
+    /// (`vox_core::sidebar::Capsule`).
+    pub capsule: String,
+    /// The capsule is in the accent colour (its messages alert the person), grey otherwise (mentions only with none
+    /// among them, or notifications off).
     pub badge_accent: bool,
     /// A call is on: a small green handset by the time.
     pub has_call: bool,
@@ -129,6 +133,8 @@ pub struct ConversationRow {
     pub here: crate::allowed::Here,
     /// The other person's status in a one-to-one, and its message.
     pub other_status: Option<Status>,
+    /// The presence dot on its picture: a one-to-one's other person's (`vox_core::statuses::dot`); none for a group.
+    pub presence: Option<crate::account::StatusColour>,
     pub status_message: Option<String>,
     /// Changes when its picture does: the key a picture is kept under.
     pub avatar_version: String,
@@ -150,6 +156,7 @@ impl ConversationRow {
             "offline" => Status::Offline,
             _ => Status::Other,
         });
+        let capsule = sidebar::Capsule::of(conversation, unread);
         let notifications = match conversation.notifications().effective(conversation.kind) {
             NotificationLevel::Always => Notifications::AllMessages,
             NotificationLevel::Never => Notifications::Off,
@@ -165,7 +172,8 @@ impl ConversationRow {
             last_is_call: core_conversations::last_message_is_call(conversation),
             unread: unread.messages,
             mentioned: unread.mentioned,
-            badge_accent: unread.mentioned || one_to_one,
+            capsule: capsule.as_ref().map(|capsule| capsule.text.clone()).unwrap_or_default(),
+            badge_accent: capsule.is_some_and(|capsule| capsule.accent),
             has_call: conversation.has_call,
             favorite: conversation.is_favorite,
             archived: conversation.is_archived,
@@ -173,6 +181,7 @@ impl ConversationRow {
             can_leave: conversation.can_leave_conversation,
             here: crate::allowed::Here::of(conversation, talk),
             other_status,
+            presence: vox_core::statuses::dot(conversation.status.as_deref().filter(|_| one_to_one)).map(Into::into),
             status_message: conversation.status_message.clone().filter(|message| one_to_one && !message.is_empty()),
             avatar_version: conversation.avatar_version.clone(),
             link,
@@ -275,7 +284,14 @@ impl From<Status> for StatusType {
 #[uniffi::export]
 pub fn row_label(row: ConversationRow, time: String) -> String {
     let preview = RowPreview { draft: row.draft, text: row.preview.clone() };
-    core_conversations::row_label(&row.name, &time, &preview.spoken(), row.unread, row.mentioned, row.has_call)
+    core_conversations::row_label(&row.name, row.presence.map(Into::into), &time, &preview.spoken(), row.unread, row.mentioned, row.has_call)
+}
+
+/// An unread capsule's text for a count: "7", "99+" above 99, "@" for a mention (`vox_core::sidebar::capsule_text`),
+/// for a badge that is not a row's (the Archived header's).
+#[uniffi::export]
+pub fn capsule_text(count: u32, mentioned: bool) -> String {
+    sidebar::capsule_text(count, mentioned)
 }
 
 /// The Manual order after a row is dragged to just before `before` (or to the end), given the order shown.
@@ -613,6 +629,8 @@ mod tests {
         let row = ConversationRow::of(&group, own_unread(&group), "alice", None, "https://cloud.example.com/index.php/call/t".into(), &crate::allowed::nothing_known());
         assert_eq!(row.preview, "Leon: can you check");
         assert!(row.badge_accent && row.has_call && row.favorite && !row.draft);
+        assert_eq!(row.capsule, "@", "a mention says @");
+        assert_eq!(row.presence, None, "a group has no dot");
         assert_eq!(row.notifications, Notifications::MentionsOnly, "a group's default is mentions");
         assert_eq!(row_label(row.clone(), "12:48".into()), "Release planning, 12:48: Leon: can you check. 3 unread messages, mentioned. A call is on");
 
@@ -623,8 +641,14 @@ mod tests {
         assert_eq!(row.other_status, Some(Status::DoNotDisturb));
         assert_eq!(row.status_message.as_deref(), Some("Away today"));
         assert!(row.badge_accent, "a one-to-one's count is in the accent colour");
+        assert_eq!(row.capsule, "1");
+        assert_eq!(row.presence, Some(crate::account::StatusColour::DoNotDisturb));
         assert_eq!(row.notifications, Notifications::AllMessages);
-        assert_eq!(row_label(row.clone(), String::new()), "Release planning: Draft: see you. 1 unread message");
+        assert_eq!(row_label(row.clone(), String::new()), "Release planning, Do Not Disturb: Draft: see you. 1 unread message");
+
+        let quiet = conversation(serde_json::json!({"unreadMessages": 140, "notificationLevel": 3}));
+        let row = ConversationRow::of(&quiet, own_unread(&quiet), "alice", None, String::new(), &crate::allowed::nothing_known());
+        assert_eq!((row.capsule.as_str(), row.badge_accent), ("99+", false), "notifications off: grey, 99+ above 99");
     }
 
     #[test]

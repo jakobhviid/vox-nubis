@@ -33,10 +33,10 @@ part of the release's checks (ROADMAP.md, M3, "A feature parity list").
 | N/A | 35 | 18 |
 | In work | 0 | 0 |
 | Unclear | 0 | 0 |
-| Of the built, unchecked | 2 | 30 |
+| Of the built, unchecked | 2 | 31 |
 
-Of the 274 rows, 131 are the same on both apps (an empty last column, or only a later step named there); of the rest,
-35 are **not yet** (a step brings it), 86 **on purpose**, 20 **gaps** and 2 **unclear**, counted from the rows' first
+Of the 274 rows, 132 are the same on both apps (an empty last column, or only a later step named there); of the rest,
+35 are **not yet** (a step brings it), 85 **on purpose**, 20 **gaps** and 2 **unclear**, counted from the rows' first
 words and last column. The 20 gap rows make the 18 items below.
 
 ### The gaps, with a recommendation
@@ -270,7 +270,7 @@ The rows behind each are marked **gap** in the tables below.
 | The list: favourites, sections | Built | Built (a grid) [11] | on purpose |
 | Sort orders, Manual by dragging | Built | Built | |
 | Rows hold still under the pointer | Built | Built | |
-| Unread badge, mention accent, status dot | Built | Built (a dot) [10] | on purpose |
+| Presence dots and unread capsules | Built | Built (unchecked) [10] | |
 | A call on, in the row | Built | Built | |
 | Notifications-off mark in the row | Built | Built | |
 | Row menu | Built | Built [1] | |
@@ -324,18 +324,23 @@ The rows behind each are marked **gap** in the tables below.
    on the VM.
 9. Both run on the core's `breakout` (the rooms fetched and changed, the bar's words). A call does not move with the
    rooms on the Mac yet (step 12, with calls).
-10. People's statuses are the core's on both (`vox_core::statuses`: the words, with "Another status" for one the
-   client does not know; which statuses show a dot and in which colour role, busy orange apart from do not disturb's
-   red; the line beneath one's own name, "Connecting…" and "No status yet" until it is known, "No statuses on this
-   server" where its user_status app is off, with the status items dimmed). The Mac reads them
-   through the bridge (`status_words`, `status_dot`, `own_status_dot`, `own_status_line`, `statuses_offered`) and maps the roles to the
-   system's colours. A breakout room's unread messages that alert count in its main conversation's badge, by the
+10. The same on both (DESIGN.md, "Presence and unread"): a dot on a picture is presence only, unread a count in a
+   capsule. People's statuses are the core's (`vox_core::statuses`: the words, with "Another status" for one the
+   client does not know; which statuses show a dot, its palette in light and dark, contrast checked by the core's
+   tests, and its mark; the line beneath one's own name, "Connecting…" and "No status yet" until it is known, "No
+   statuses on this server" where its user_status app is off, with the status items dimmed). Linux takes the palette
+   as style rules (`statuses::css`), the Mac through the bridge (`status_look`, `status_dot`, `own_status_dot`,
+   `status_colour_words`, the rows' `presence`). Dots on one-to-one rows, Participants, the people pickers, Go To's
+   one-to-ones and people, and the account; the Mac's toolbar picture too (Linux's header bar has no picture, its
+   subtitle says the status). The capsule is the core's `sidebar::Capsule` (the count, "99+", "@"; the accent while
+   it alerts), the name and last message bold while unread; screen readers hear the status after the name and the
+   count in words. A breakout room's unread messages that alert count in its main conversation's capsule, by the
    core's `sidebar::row_unread`; the bridge's rows take it, so the Mac has it too (unchecked on the Mac). While a
    room is open, Linux selects its main conversation's row (`sidebar::row_token`); the Mac's selection then is not
-   checked. The Mac's row shows an unread dot (in the accent where Linux's count is) and no count, as Messages does;
-   VoiceOver still says the count, in Linux's words.
+   checked.
 11. The Mac shows the favourites as Messages shows its pinned conversations: a grid three across of round pictures
-   with names, an unread dot on the picture, no section headers above them or the other conversations; Archived stays
+   with names, a one-to-one's presence dot with its mark at the lower right and the unread capsule at the upper right
+   as an app's badge, no section headers above them or the other conversations; Archived stays
    a folded section. Linux keeps titled sections, as GNOME's sidebars do. The row menu, VoiceOver's actions and Manual
    sorting by dragging are the same on both.
 12. The Mac's toolbar centres the conversation's picture and name, a click opening the details, as Messages heads a

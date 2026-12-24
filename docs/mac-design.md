@@ -200,8 +200,10 @@ A source list (`List` with `.sidebar` style), as Mail's and Messages' sidebars a
 
 - **Favorites as a grid** at the top, with no header, as Messages on macOS 27 shows its pinned conversations (`ref-02`):
   three across, each a round picture of 56 points with the name under it in 11 points, the open one's name in an
-  accent capsule. An unread one has a dot at the picture's top-left corner (the accent where the person is needed,
-  grey otherwise), a call on a small green handset at its foot. A click opens, a double click opens in a window of its
+  accent capsule. A one-to-one's presence dot sits at the picture's lower right, 18 points with its mark (a check, a
+  clock, a handset, the bar; DESIGN.md, "Presence and unread"); an unread one has the unread capsule at its upper
+  right, as an app's badge on the Dock (the count, "99+" or "@"; the accent while it alerts, grey otherwise, never
+  red); a call on, a small green handset at its upper left. A click opens, a double click opens in a window of its
   own, the context menu is the row's; with Manual sorting, dragging one onto another moves it, as rows are dragged.
   VoiceOver reads each as the row reads (below), with Remove from Favorites and Open in New Window as its actions. Talk's favourites are the same on every device, as Messages' pins are not; the grid is how they show here.
 - **Sections:** the other conversations follow the grid with no header, as Messages' list does, and **Archived** sits
@@ -209,15 +211,17 @@ A source list (`List` with `.sidebar` style), as Mail's and Messages' sidebars a
   mention, an unread one-to-one, a call), in the accent colour. Linux's Archived is a page of its own, as GNOME's
   sidebars push sub-lists; a Mac sidebar folds instead, and a folded section costs one line. The section is not shown
   while there is nothing archived.
-- **A row,** as Messages' on macOS 27 (`ref-02`): a dot in a gutter at the leading edge while unread (the accent when
-  the person was mentioned or in a one-to-one, grey otherwise: Messages shows a dot, not a count), the conversation's
-  picture (40 points; a one-to-one's with the other person's status dot), its name always in bold at 14 points, the
-  time at 12 points and the last message in up to two lines at 13 points in the secondary colour ("You: ..." for one's
-  own, "Name: ..." in a group, `vox_core::conversations::last_message_preview`), a hairline between rows under the
-  text, hidden on the selected one. A small green handset by the time while a call is on. A conversation with a draft
+- **A row,** as Messages' on macOS 27 (`ref-02`) but with Talk's presence and counts (DESIGN.md, "Presence and
+  unread"): the conversation's picture (40 points; a one-to-one's with the other person's presence dot, a group's
+  with none), its name always in bold at 14 points, the time at 12 points and the last message in up to two lines at
+  13 points in the secondary colour, semibold in the primary colour while unread ("You: ..." for one's own, "Name:
+  ..." in a group, `vox_core::conversations::last_message_preview`), the unread capsule at the right under the time,
+  a hairline between rows under the text, hidden on the selected one. No unread dot and no gutter for one: Messages'
+  dot means unread because Messages has no presence; here a dot on the sidebar is someone's status, and a busy
+  Talk group wants its count and its mention, as Mail, the Dock, Slack and Teams count. A small green handset by the time while a call is on. A conversation with a draft
   shows it in place of the last message, "Draft:" in the accent colour, as Slack and Messages show one. VoiceOver reads
-  a row as one line, Linux's words ("Release planning, 12:48, Leon: can you check..., 3 unread messages, mentioned"),
-  so the count dropped from the picture is still said.
+  a row as one line, Linux's words ("Carol Weber, Away, 12:48: can you check..., 3 unread messages, mentioned"), the
+  status and the count in words.
 - **The time** is worded as Messages words it: the time of day today, Yesterday, the weekday within the week, the
   date before, in the Mac's own formats.
 - **Notifications off** shows as a crossed-out bell after the name, as Messages marks a conversation whose alerts are
@@ -283,8 +287,10 @@ A source list (`List` with `.sidebar` style), as Mail's and Messages' sidebars a
   the app menu and the menu bar item, so this is a shortcut. Sign Out is in Settings, Accounts, only. The menu opens
   upward from the foot. Set Status Message… is a sheet with the message, Clear Message, Cancel and Set. The status
   is a dot on the picture and the core's words beneath the name, "Connecting…" or "No status yet" until the server
-  tells it, and "No statuses on this server" where its user_status app is off, the status items dimmed there. Every status dot (the foot, rows, Participants) takes the core's colour role in the system's colours:
-  green online, yellow away, orange busy, red do not disturb, grey for one's own invisible.
+  tells it, and "No statuses on this server" where its user_status app is off, the status items dimmed there. Every presence dot (the foot, rows, the
+  favourites, the toolbar's picture, Participants, Add People, New Conversation, Go To) is drawn in the core's palette,
+  the same as Linux's (`status_look`: green online, yellow away, red busy, red with a white bar do not disturb, grey
+  for one's own invisible), the picture cut away around it as its ring.
 - **The connection** (offline, the server unreachable or in maintenance) is a row at the top of the sidebar, under
   the search field, with Try Again, as Verso's Mac app shows it (`ServerUnreachableBanner`), drawn as a list row
   ("macOS 27's look").
@@ -1221,8 +1227,10 @@ with the call's length brings the call window forward.
     them), times outside the bubbles in centred lines with Read and Delivered under one's own (Linux has the time and
     ticks in each bubble's foot), reactions as badges on the bubble's corner (Linux has chips under it), the hover
     bar at the bubble's lower corner with the time.
-20. **Favourites are a grid of pictures** at the sidebar's top and the sections have no headers; rows show an unread
-    dot, not a count. Linux keeps Favourites and Conversations as titled sections with counts, as GNOME lists do.
+20. **Favourites are a grid of pictures** at the sidebar's top, their unread capsule as an app's badge at the
+    picture's corner, and the sections have no headers. Linux keeps Favourites and Conversations as titled sections,
+    as GNOME lists do. Rows show the same presence dots and unread capsules on both (DESIGN.md, "Presence and
+    unread").
 21. **The conversation's picture and name are centred** in the toolbar, opening the details; Linux's header bar has
     the name and subtitle as its title.
 22. **The menu bar item is on by default,** and the app keeps running with every window closed; Linux's Run in

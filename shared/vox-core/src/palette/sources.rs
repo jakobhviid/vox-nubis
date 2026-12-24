@@ -27,6 +27,8 @@ use talk_api::participants::{Participant, ParticipantSource};
 pub struct Member {
     pub user: String,
     pub name: String,
+    /// Their status as the participants were fetched with (`online`, `away`, ...), for the presence dot.
+    pub status: Option<String>,
 }
 
 /// The members of the conversations the app has seen this session (opened, or their details shown), by token: the
@@ -34,6 +36,8 @@ pub struct Member {
 #[derive(Clone, Debug, Default)]
 pub struct Members {
     by_conversation: HashMap<String, Vec<Member>>,
+    /// The statuses the server's people search told last, by user: newer than a conversation's participants.
+    found: HashMap<String, Option<String>>,
 }
 
 impl Members {
@@ -42,7 +46,11 @@ impl Members {
         let members = participants
             .iter()
             .filter(|participant| participant.actor_type == "users" && participant.actor_id != own_user)
-            .map(|participant| Member { user: participant.actor_id.clone(), name: if participant.display_name.is_empty() { participant.actor_id.clone() } else { participant.display_name.clone() } })
+            .map(|participant| Member {
+                user: participant.actor_id.clone(),
+                name: if participant.display_name.is_empty() { participant.actor_id.clone() } else { participant.display_name.clone() },
+                status: participant.status.clone(),
+            })
             .collect();
         self.by_conversation.insert(token.to_string(), members);
     }
@@ -60,8 +68,25 @@ impl Members {
         people
     }
 
+    /// The users the server's people search found, with their statuses as it told them.
+    pub fn found(&mut self, people: &[Person]) {
+        for person in people.iter().filter(|person| person.source == ParticipantSource::Users) {
+            self.found.insert(person.id.clone(), person.status.clone());
+        }
+    }
+
+    /// Someone's status, as last told (the server's search, else a conversation's participants), for the presence
+    /// dot on their row in Go To.
+    pub fn status_of(&self, user: &str) -> Option<&str> {
+        if let Some(status) = self.found.get(user) {
+            return status.as_deref();
+        }
+        self.by_conversation.values().flatten().find(|member| member.user == user).and_then(|member| member.status.as_deref())
+    }
+
     pub fn clear(&mut self) {
         self.by_conversation.clear();
+        self.found.clear();
     }
 }
 
@@ -267,6 +292,23 @@ mod tests {
             "attendeeId": 1, "actorType": "users", "actorId": user, "displayName": name, "participantType": 3
         }))
         .unwrap()
+    }
+
+    #[test]
+    fn a_persons_status_is_the_newest_told() {
+        let mut members = Members::default();
+        let away: Participant = serde_json::from_value(serde_json::json!({
+            "attendeeId": 1, "actorType": "users", "actorId": "anna", "displayName": "Anna", "participantType": 3, "status": "away"
+        }))
+        .unwrap();
+        members.remember("plan", &[away, participant("bo", "Bo")], "me");
+        assert_eq!(members.status_of("anna"), Some("away"));
+        assert_eq!(members.status_of("bo"), None);
+        let found = Person::from_suggestion(serde_json::from_value(serde_json::json!({"id": "anna", "label": "Anna", "source": "users", "status": {"status": "dnd"}})).unwrap()).unwrap();
+        members.found(&[found]);
+        assert_eq!(members.status_of("anna"), Some("dnd"), "the server's search is newer");
+        members.clear();
+        assert_eq!(members.status_of("anna"), None);
     }
 
     fn ranked(places: &Places, text: &str) -> Vec<(String, Option<String>)> {

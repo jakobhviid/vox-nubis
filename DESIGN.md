@@ -92,6 +92,43 @@ did; the camera is the kit's photo camera, as Adwaita's `camera-disabled-symboli
   app find the same things under the same names.
 - Plain, short sentences; no em-dashes (AGENTS.md).
 
+## Presence and unread
+
+The same on both apps, the roles, colours and words the core's (`vox_core::statuses`, `vox_core::sidebar::Capsule`),
+the apps thin over them.
+
+- **A dot on a picture means presence, and only presence;** its colour is the information. A small dot at the
+  picture's lower right, ringed in the colour behind it (Linux paints the ring in the background's colour; the Mac
+  cuts the picture away around the dot, so the sidebar's material or a chosen row's fill shows through):
+  - Online, green; Away, yellow; Busy, red (Talk sets Busy while one is in a call); Do Not Disturb, red with a
+    white bar; Offline and Invisible (which others see as offline), no dot. One's own Invisible is a grey dot at the
+    account, as only one sees it.
+  - Busy and Do Not Disturb share the red and are told apart by the bar, as Teams and Slack tell them apart, so the
+    reds never need telling apart.
+  - The palette (`Colour::fill`), light and dark: online `#1f9254` and `#33d17a`, away `#a86f00` and `#f6d32d`, red
+    `#e01b24` and `#f66151`, one's own invisible `#77767b` and `#9a9996`. GNOME's own red and greys; the green and
+    yellow darker in the light style and the red lighter in the dark one, where GNOME's did not read. Every dot reads
+    at 3:1 or more against both apps' window, sidebar and dialog backgrounds (WCAG's non-text contrast), and its mark
+    at 3:1 or more on it (white, or near black on the dark style's green and yellow): the core's tests hold it.
+  - From 14 points a dot carries a mark for those who do not tell the colours apart: a check (online), a clock
+    (away; a moon would read as a Mac's Focus), a handset (busy), the bar. The Mac's favourites have them; the
+    smaller dots of rows and lists have only the bar.
+  - Where: a one-to-one's row (a group's has none), the Mac's favourites, the people lists (Participants, Add People
+    and New Conversation's picker, Go To's people and one-to-ones), the Mac's conversation header and the account at
+    the sidebar's foot. Linux's header bar has no picture; its subtitle says the status.
+  - A screen reader says the status in words: after the name in a row ("Carol, Away, 08:56: ..."), Go To's row and
+    a picker's person; Participants and the header in the line under the name.
+- **Unread is never a dot but a count, in a capsule:** the row's name and last message in bold, and at the right
+  under the time a capsule with the count, "99+" above 99, or "@" while one was mentioned; nothing once read. The
+  capsule is in the accent colour while the conversation's unread messages alert the person (its notification level:
+  All Messages, or Mentions Only with a mention among them; a one-to-one's default is all, a group's mentions), grey
+  otherwise (a group's plain messages on Mentions Only, notifications off). Never red, which reads as Do Not Disturb.
+  A screen reader hears the count in words ("12 unread messages, mentioned"), so "@" loses no count for it. On the
+  Mac's favourites the capsule sits at the picture's upper right, as an app's badge on the Dock.
+- **Why counts, and not Messages' unread dot on the Mac:** Messages has no presence, so its dot means only unread
+  there; here a dot is someone's status. And a Talk group is often busy: a count and a mention tell what waits in
+  it, as Mail, the Dock, Slack and Teams count.
+
 ## The GNOME interface
 
 Vox Nubis on GNOME looks like GNOME's own communication apps (Fractal, Chatty, Polari) and Talk's own words: a list of
@@ -115,20 +152,20 @@ half-screen window), the split view collapses to one page at a time, with the ba
   Go To ("Search", below), and so does typing a letter while the list has the focus (GNOME's type to search), the
   letter already in it; the list has no filter of its own. The list itself, favourites first under a "Favorites" heading (and the rest under "Conversations"), each with a
   small star, then in the chosen order (`vox_core::conversations`). Each row: the
-  conversation's avatar (with the other person's status dot in a one-to-one: green for Online, amber for Away, orange
-  for Busy, red for Do Not Disturb, and none while they are offline or their status is not known; the words and colour
-  roles are the core's, `vox_core::statuses`), its name (bold while it has unread
+  conversation's avatar (with the other person's presence dot in a one-to-one, "Presence and unread" above; none on
+  a group's), its name (bold while it has unread
   messages) with a small crossed-out bell after it, dim, while its notifications are off (Adwaita's
   `notifications-disabled-symbolic`, as the Mac's row marks it; its tooltip and the screen reader say "Notifications
   off"), the last message in one line
   (`vox_core::conversations::last_message_preview`: "You: ..." for one's own, "Name: ..." in a group, people
   named without the `@` in system messages, a small call icon before a call's events, as an emoji needs an emoji
   font; `RowPreview`: while the conversation is not open and has a draft, "Draft:" in the accent colour and the
-  draft's text instead, as GNOME's mail and chat apps mark one), the time, and the unread count as a badge: tinted with the accent, filled with it when one was mentioned, and grey
-  while the conversation's notifications are off. One's own messages are never unread (except
+  draft's text instead, as GNOME's mail and chat apps mark one; in bold while unread), the time, and under it the unread
+  capsule ("Presence and unread": the count, "99+" or "@", in the accent while it alerts, grey otherwise). One's own messages are never unread (except
   after Mark Unread from Here, below, as Talk counts every message after the marker), and the open conversation's
   count follows what its timeline has shown. A screen reader reads a row as one line
-  (name, time, last message, "4 unread messages, mentioned", "A call is on", "Notifications off"). The list changes in place when the
+  (name, the other person's status in a one-to-one, time, last message, "4 unread messages, mentioned", "A call is on",
+  "Notifications off"). The list changes in place when the
   server reports news: rows move and change without being rebuilt, so the selection, the keyboard's focus, the scroll
   position and an open row menu stay; and rows do not move under a pointer in use (they wait while it is over the
   list and has moved in the last 4 seconds, a new conversation coming in at the foot meanwhile), so a click aimed at
@@ -145,7 +182,7 @@ half-screen window), the split view collapses to one page at a time, with the ba
   beside Undo. A row's menu ("Menus", below): Mark as Read or Unread and Favorite
   (a check item); Notifications, a submenu of All Messages, Mentions Only and Off as radio items (the details panel's
   words), the current level chosen; Archive or Unarchive; Leave Conversation…, which asks first.
-- **The sidebar's foot** is the account, as Verso's: its picture with the status's dot at its lower end, as a row's
+- **The sidebar's foot** is the account, as Verso's: its picture with the presence dot at its lower end, as a row's
   avatar has it (Invisible grey, Offline none), and beneath the name the status's words and message ("Away · In a
   meeting"). Until the status is known it never says Online: "Connecting…" before the first connection, "No status
   yet" once connected without one (`vox_core::statuses::Own`). An arrow pointing up says it opens a menu upward:
@@ -533,8 +570,8 @@ as pages are pushed.
 ### The people picker
 
 A search entry that asks the server as one types (after a quarter of a second's pause), its results as a boxed list
-of rows: the avatar (a user's picture, or an icon for a group, a team, an address, a user of another server or a
-phone number), the name, and a line under it (a user's id, or Group, Team, Email, the cloud id, Phone number). The
+of rows: the avatar (a user's picture with their presence dot, or an icon for a group, a team, an address, a user of
+another server or a phone number), the name, and a line under it (a user's id, or Group, Team, Email, the cloud id, Phone number). The
 search's placeholder names what it finds ("Search people, groups or email addresses"), in short words where that
 would be cut ("Search people, groups, teams, emails or phones"). A refusal to add someone is said in plain words
 ("their server did not take the invitation"). What is chosen shows as chips above the results (a small avatar, the name, a
@@ -567,9 +604,10 @@ suggestions show before something is typed, and Escape goes back to Participants
     (`vox_core::palette::quickpick`): the name's start or initials, any word's start, two members' names, the
     letters in order; Danish and German letters typed plainly (å as a or aa, ø as o or oe). A leading `>` shows the
     commands alone. The matched letters are bold. A conversation found by its members says why ("Anna is in it").
-  - **A row:** the avatar or a symbolic icon, the title, a dim line (why it matched, or the user id where two people
-    share a name, or a setting's page), the unread badge and the archive folder as the list has them, the kind
-    (Conversation, Person, Command, Setting) and the key dimly at the end.
+  - **A row:** the avatar or a symbolic icon (a one-to-one's and a person's with their presence dot, a person's as
+    last told by their conversations' participants or the server's search), the title, a dim line (why it matched,
+    or the user id where two people share a name, or a setting's page), the unread capsule and the archive folder as
+    the list has them, the kind (Conversation, Person, Command, Setting) and the key dimly at the end.
   - **The server's people** are asked once typing rests 250 ms, from two letters; "Searching the server…" shows
     meanwhile, and they are added below the local rows, so nothing above moves. The last row is always "Search
     messages for “budget”" (Ctrl+Shift+K), which goes to message mode with the text.

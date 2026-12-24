@@ -397,6 +397,7 @@ struct CandidateRow: View {
     var body: some View {
         HStack(spacing: 8) {
             PictureCircle(drawn: drawn, fallback: candidate.fallback, size: 28)
+                .presence(candidate.presence, size: 9)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 1) {
                 Text(candidate.name).lineLimit(1)
@@ -405,6 +406,8 @@ struct CandidateRow: View {
             Spacer()
         }
         .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
+        .accessibilityValue(candidate.presence.map { statusColourWords(colour: $0) } ?? "")
         .task(id: "\(candidate.key):\(colorScheme == .dark)") {
             guard candidate.kind == .user else { return }
             drawn = await Pictures.shared.user(candidate.id, dark: colorScheme == .dark, points: 28, account: AppModel.shared.account.account)
