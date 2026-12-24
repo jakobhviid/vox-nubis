@@ -276,8 +276,9 @@ impl Palette {
         let settings = sources::settings(settings_rows::rows_on(Platform::Linux), crate::util::on_plasma(), |id| crate::preferences::shows(window, id));
         let settings: Vec<Candidate> = settings.into_iter().map(Candidate::new).collect();
         let conversations: HashMap<String, Conversation> = list.all().map(|conversation| (conversation.token.clone(), conversation.clone())).collect();
+        let unread = list.all().map(|conversation| (conversation.token.clone(), vox_core::sidebar::row_unread(&list, conversation))).collect();
         let open = window.open_view().map(|view| view.token.clone());
-        Opened { account, places, users, owners, commands, held, settings, conversations, open, now: SystemTime::now() }
+        Opened { account, places, users, owners, commands, held, settings, conversations, unread, open, now: SystemTime::now() }
     }
 }
 
@@ -293,6 +294,8 @@ struct Opened {
     held: HashSet<String>,
     settings: Vec<Candidate>,
     conversations: HashMap<String, Conversation>,
+    /// Each conversation's badge as its row in the list shows it, its breakout rooms' among it.
+    unread: HashMap<String, vox_core::sidebar::RowUnread>,
     /// The open conversation, left out of what shows before anything is typed.
     open: Option<String>,
     now: SystemTime,
@@ -304,6 +307,11 @@ impl Opened {
             Target::Conversation { token, .. } => self.conversations.get(&token),
             _ => None,
         }
+    }
+
+    /// A conversation's badge, as its row shows it.
+    fn unread(&self, conversation: &Conversation) -> vox_core::sidebar::RowUnread {
+        self.unread.get(&conversation.token).copied().unwrap_or_default()
     }
 }
 
@@ -1079,8 +1087,10 @@ impl Ui {
             let mut changed = HashSet::new();
             for (token, held) in opened.conversations.iter_mut() {
                 let Some(now) = list.get(token) else { continue };
-                if (now.unread_messages, now.unread_mention, now.is_archived) != (held.unread_messages, held.unread_mention, held.is_archived) {
+                let unread = vox_core::sidebar::row_unread(list, now);
+                if now.is_archived != held.is_archived || opened.unread.get(token) != Some(&unread) {
                     *held = now.clone();
+                    opened.unread.insert(token.clone(), unread);
                     changed.insert(token.clone());
                 }
             }
@@ -1420,16 +1430,17 @@ impl Ui {
                         let opened = self.opened.borrow();
                         if let (Some(conversation), Some(window)) = (opened.as_ref().and_then(|opened| opened.conversation(&hit.entry.id)), self.window.upgrade()) {
                             window.load_conversation_avatar(conversation, &parts.avatar);
-                            if conversation.unread_messages > 0 {
-                                parts.badge.set_label(&conversation.unread_messages.to_string());
+                            let unread = opened.as_ref().map(|opened| opened.unread(conversation)).unwrap_or_default();
+                            if unread.messages > 0 {
+                                parts.badge.set_label(&unread.messages.to_string());
                                 parts.badge.set_visible(true);
-                                if conversation.unread_mention {
+                                if unread.mentioned {
                                     parts.badge.add_css_class("mentioned");
                                 } else {
                                     parts.badge.remove_css_class("mentioned");
                                 }
                                 // Grey for a conversation whose notifications are off, as the list has it.
-                                if vox_core::conversations::notifications_off(conversation) && !conversation.unread_mention {
+                                if vox_core::conversations::notifications_off(conversation) && !unread.mentioned {
                                     parts.badge.add_css_class("quiet");
                                 } else {
                                     parts.badge.remove_css_class("quiet");
@@ -1510,9 +1521,10 @@ impl Ui {
                     parts.push(line);
                 }
                 let opened = self.opened.borrow();
-                if let Some(conversation) = opened.as_ref().and_then(|opened| opened.conversation(&hit.entry.id)) {
-                    if conversation.unread_messages > 0 {
-                        parts.push(vox_core::conversations::unread_words(conversation.unread_messages, conversation.unread_mention));
+                if let Some((opened, conversation)) = opened.as_ref().and_then(|opened| Some((opened, opened.conversation(&hit.entry.id)?))) {
+                    let unread = opened.unread(conversation);
+                    if unread.messages > 0 {
+                        parts.push(vox_core::conversations::unread_words(unread.messages, unread.mentioned));
                     }
                     if conversation.is_archived {
                         // Translators: said for an archived conversation in Go To's list.

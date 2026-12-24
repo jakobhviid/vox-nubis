@@ -671,7 +671,11 @@ Ctrl+minus and Ctrl+0 zoom in, out and to fit.
 - **The dialog keeps its place:** it reads the server every 10 seconds while open and draws the page again only
   when something changed and nothing is being edited, so where it is scrolled to and the focus stay.
 - **Not in the conversation list:** breakout rooms are reached from their main conversation (the bar, the dialog, or a
-  call that follows the rooms opening), as Talk's web client keeps them out of its list.
+  call that follows the rooms opening), as Talk's web client keeps them out of its list. A room's unread messages
+  that alert show in its main conversation's row instead: their number added to the row's badge, a mention giving it
+  the mention accent, and gone when the room is read. The rule is the core's (`vox_core::sidebar::row_unread`), the
+  one the top bar icon counts by, so the row and the icon agree; a room whose main conversation is not in the list
+  shows as a row of its own.
 
 ### The call window
 

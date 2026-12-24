@@ -1736,7 +1736,7 @@ impl Window {
         let (Some(conversation), Some(row)) = (self.driver.conversation(token), self.rows.borrow().get(token).cloned()) else { return };
         let own_user = self.session().map(|session| session.account.user_id.clone()).unwrap_or_default();
         let show_archived = self.state.borrow().show_archived;
-        row.show(self, &conversation, &own_user, conversation.is_archived && !show_archived);
+        row.show(self, &self.driver.list(), &conversation, &own_user, conversation.is_archived && !show_archived);
     }
 
     /// Signs in with what is kept, or from the environment (a lab session), or shows the sign-in page.
@@ -2102,7 +2102,7 @@ impl Window {
                     row
                 }
             };
-            row.show(self, conversation, &own_user, conversation.is_archived && !show_archived);
+            row.show(self, &all, conversation, &own_user, conversation.is_archived && !show_archived);
             wanted.push(row.row.clone());
         }
         // The archived conversations sit behind a row at the foot, its badge counting what in them needs the person
@@ -3203,8 +3203,10 @@ impl ConversationRow {
         Self { row, avatar, status_dot, name, muted, call, star, archived, time, preview_icon, draft_mark, preview, badge, face: RefCell::new(None), avatar_key: RefCell::new(String::new()) }
     }
 
-    /// Shows the conversation as it is now, changing only what differs from what the row shows.
-    fn show(&self, window: &Rc<Window>, conversation: &Conversation, own_user: &str, archived_mark: bool) {
+    /// Shows the conversation as it is now, changing only what differs from what the row shows. `list` holds its
+    /// breakout rooms, whose unread messages that alert its badge counts (`vox_core::sidebar::row_unread`).
+    fn show(&self, window: &Rc<Window>, list: &vox_core::conversations::ConversationList, conversation: &Conversation, own_user: &str, archived_mark: bool) {
+        let unread = vox_core::sidebar::row_unread(list, conversation);
         let avatar_key = format!("{}:{}:{}", conversation.token, conversation.avatar_version, adw::StyleManager::default().is_dark());
         if *self.avatar_key.borrow() != avatar_key {
             self.avatar.set_text(Some(&conversation.display_name));
@@ -3219,9 +3221,9 @@ impl ConversationRow {
             has_call: conversation.has_call,
             favorite: conversation.is_favorite,
             archived: archived_mark,
-            unread: conversation.unread_messages,
-            mentioned: conversation.unread_mention,
-            accent: conversation.unread_mention || (conversation.is_archived && conversation.unread_messages > 0 && vox_core::conversations::needs_attention(conversation)),
+            unread: unread.messages,
+            mentioned: unread.mentioned,
+            accent: unread.mentioned || (conversation.is_archived && conversation.unread_messages > 0 && vox_core::conversations::needs_attention(conversation)),
             status: conversation.status.clone().filter(|_| conversation.kind == ConversationType::OneToOne),
             notifications_off: vox_core::conversations::notifications_off(conversation),
         };

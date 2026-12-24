@@ -5,7 +5,7 @@
 //! ([`archived_badge`]). Go to Conversation (⌘K) ranks its matches here ([`quick_switch`]), and rows that hold still
 //! under the pointer keep their places here ([`held_order`]).
 
-use crate::conversations::{archived_badge, ConversationList, SortOrder};
+use crate::conversations::{alerts, archived_badge, ConversationList, SortOrder};
 use quickpick::{Candidate, Entry, Kind, Pattern, Query, Ranker, Store};
 use talk_api::conversations::Conversation;
 
@@ -34,6 +34,33 @@ pub struct Sections<'a> {
 /// Talk's web client.
 pub fn listed(conversation: &Conversation) -> bool {
     conversation.breakout_parent().is_none()
+}
+
+/// The row a conversation shows in, by token: a breakout room's main conversation while the list has it, else its
+/// own. The background's count ([`crate::background`]) and the rows' badges ([`row_unread`]) both count by it.
+pub fn row_token<'a>(list: &ConversationList, conversation: &'a Conversation) -> &'a str {
+    conversation.breakout_parent().filter(|main| list.get(main).is_some_and(listed)).unwrap_or(conversation.token.as_str())
+}
+
+/// What a row's unread badge shows.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct RowUnread {
+    pub messages: u32,
+    pub mentioned: bool,
+}
+
+/// A row's unread badge: the conversation's own unread messages, and those of its breakout rooms that alert
+/// ([`alerts`]), which the background counts in it too; a mention in a room marks the row as mentioned. A room's
+/// messages that do not alert stay in the room, so a moderator's main conversation does not fill with every room's
+/// talk.
+pub fn row_unread(list: &ConversationList, conversation: &Conversation) -> RowUnread {
+    let mut unread = RowUnread { messages: conversation.unread_messages, mentioned: conversation.unread_mention };
+    let rooms = list.all().filter(|room| room.token != conversation.token && room.unread_messages > 0 && alerts(room) && row_token(list, room) == conversation.token);
+    for room in rooms {
+        unread.messages = unread.messages.saturating_add(room.unread_messages);
+        unread.mentioned |= room.unread_mention;
+    }
+    unread
 }
 
 /// A conversation as the engine matches it by name, its id its token; archived, a tier lower.
@@ -146,6 +173,34 @@ mod tests {
 
     fn tokens(conversations: &[&Conversation]) -> Vec<String> {
         conversations.iter().map(|conversation| conversation.token.clone()).collect()
+    }
+
+    fn room(token: &str, main: &str, unread: u32, mention: bool, level: u8) -> Conversation {
+        let mut room = conversation(token, token, 1, false, false, unread);
+        room.object_type = "room".into();
+        room.object_id = main.into();
+        room.unread_mention = mention;
+        room.notification_level = level;
+        room
+    }
+
+    #[test]
+    fn a_breakout_rooms_unread_that_alerts_shows_in_its_main_conversations_row() {
+        let rooms = list(vec![
+            conversation("main", "Workshop", 5, false, false, 0),
+            room("mentioned", "main", 2, true, 0),
+            room("chatter", "main", 7, false, 0),
+            room("loud", "main", 1, false, 1),
+            room("orphan", "gone", 3, true, 0),
+        ]);
+        let main = rooms.get("main").unwrap();
+        assert_eq!(row_unread(&rooms, main), RowUnread { messages: 3, mentioned: true }, "the mention's room and the room on every message, not the chatter");
+        let background = crate::background::background(&rooms, false, false);
+        assert_eq!(background.unread_conversations, 2, "the main conversation, and the room without one");
+        assert_eq!(row_token(&rooms, rooms.get("mentioned").unwrap()), "main");
+        assert_eq!(row_token(&rooms, rooms.get("orphan").unwrap()), "orphan", "a room whose main conversation is not in the list is its own row");
+        let read = list(vec![conversation("main", "Workshop", 5, false, false, 4), room("mentioned", "main", 0, false, 0)]);
+        assert_eq!(row_unread(&read, read.get("main").unwrap()), RowUnread { messages: 4, mentioned: false }, "read in the room, the main conversation's own");
     }
 
     #[test]

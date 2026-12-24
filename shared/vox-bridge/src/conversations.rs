@@ -137,7 +137,8 @@ pub struct ConversationRow {
 }
 
 impl ConversationRow {
-    fn of(conversation: &Conversation, own_user: &str, draft: Option<&vox_core::drafts::Draft>, link: String, talk: &TalkCapabilities) -> Self {
+    /// `unread`: the row's badge, its breakout rooms' unread messages that alert among it (`sidebar::row_unread`).
+    fn of(conversation: &Conversation, unread: sidebar::RowUnread, own_user: &str, draft: Option<&vox_core::drafts::Draft>, link: String, talk: &TalkCapabilities) -> Self {
         let preview = RowPreview::new(conversation, own_user, draft);
         let one_to_one = conversation.kind == ConversationType::OneToOne;
         let other_status = conversation.status.as_deref().filter(|_| one_to_one).map(|status| match status {
@@ -162,9 +163,9 @@ impl ConversationRow {
             preview: preview.text,
             draft: preview.draft,
             last_is_call: core_conversations::last_message_is_call(conversation),
-            unread: conversation.unread_messages,
-            mentioned: conversation.unread_mention,
-            badge_accent: conversation.unread_mention || one_to_one,
+            unread: unread.messages,
+            mentioned: unread.mentioned,
+            badge_accent: unread.mentioned || one_to_one,
             has_call: conversation.has_call,
             favorite: conversation.is_favorite,
             archived: conversation.is_archived,
@@ -313,9 +314,10 @@ impl Account {
         let drafts = session.as_ref().map(|session| self.files.drafts(&session.account.key())).unwrap_or_default();
         let link = |token: &str| session.as_ref().map(|session| session.client.conversation_link(token)).unwrap_or_default();
         let talk = session.as_ref().map_or_else(crate::allowed::nothing_known, Session::talk);
+        let list = self.driver.list();
         conversations
             .into_iter()
-            .map(|conversation| ConversationRow::of(conversation, &own_user, drafts.get(&conversation.token), link(&conversation.token), &talk))
+            .map(|conversation| ConversationRow::of(conversation, sidebar::row_unread(&list, conversation), &own_user, drafts.get(&conversation.token), link(&conversation.token), &talk))
             .collect()
     }
 
@@ -594,6 +596,10 @@ mod tests {
         serde_json::from_value(base).unwrap()
     }
 
+    fn own_unread(conversation: &Conversation) -> sidebar::RowUnread {
+        sidebar::row_unread(&vox_core::conversations::ConversationList::default(), conversation)
+    }
+
     #[test]
     fn a_row_carries_the_cores_words_and_marks() {
         let group = conversation(serde_json::json!({
@@ -601,7 +607,7 @@ mod tests {
             "lastMessage": {"id": 5, "token": "t", "actorType": "users", "actorId": "leon", "actorDisplayName": "Leon",
                 "timestamp": 10, "message": "can you check", "messageType": "comment", "systemMessage": ""}
         }));
-        let row = ConversationRow::of(&group, "alice", None, "https://cloud.example.com/index.php/call/t".into(), &crate::allowed::nothing_known());
+        let row = ConversationRow::of(&group, own_unread(&group), "alice", None, "https://cloud.example.com/index.php/call/t".into(), &crate::allowed::nothing_known());
         assert_eq!(row.preview, "Leon: can you check");
         assert!(row.badge_accent && row.has_call && row.favorite && !row.draft);
         assert_eq!(row.notifications, Notifications::MentionsOnly, "a group's default is mentions");
@@ -609,7 +615,7 @@ mod tests {
 
         let draft = vox_core::drafts::Draft { text: "see you".into(), ..Default::default() };
         let one = conversation(serde_json::json!({"type": 1, "name": "bob", "status": "dnd", "statusMessage": "Away today", "unreadMessages": 1}));
-        let row = ConversationRow::of(&one, "alice", Some(&draft), String::new(), &crate::allowed::nothing_known());
+        let row = ConversationRow::of(&one, own_unread(&one), "alice", Some(&draft), String::new(), &crate::allowed::nothing_known());
         assert_eq!((row.preview.as_str(), row.draft), ("see you", true));
         assert_eq!(row.other_status, Some(Status::DoNotDisturb));
         assert_eq!(row.status_message.as_deref(), Some("Away today"));

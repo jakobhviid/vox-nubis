@@ -283,7 +283,9 @@ The rows behind each are marked **gap** in the tables below.
    does not know; which statuses show a dot and in which colour role; the line beneath one's own name, "Connecting…"
    and "No status yet" until it is known). Linux takes them; the bridge exports them (`status_words`, `status_dot`,
    `own_status_dot`, `own_status_line`), but the Mac still has its own copies (`StatusDot`, `Status.words`) and draws
-   Busy red like Do Not Disturb, where Linux draws it orange (ROADMAP, M3).
+   Busy red like Do Not Disturb, where Linux draws it orange (ROADMAP, M3). A breakout room's unread messages that
+   alert count in its main conversation's badge, by the core's `sidebar::row_unread`; the bridge's rows take it, so
+   the Mac has it too (unchecked on the Mac).
 
 ## Search and Go To
 

@@ -9,7 +9,7 @@
 use crate::conversations::{alerts, ConversationList};
 use crate::i18n::{fill, tr, tr_n};
 use crate::product;
-use crate::sidebar::listed;
+use crate::sidebar::row_token;
 
 /// The menu bar item's badge, the most pressing first.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -42,8 +42,7 @@ pub fn background(list: &ConversationList, ringing: bool, in_call: bool) -> Back
     // Where each counts: a room in its main conversation, while the list has it; a conversation of its own otherwise.
     let mut counted: Vec<&str> = Vec::new();
     for conversation in unread {
-        let main = conversation.breakout_parent().filter(|main| list.get(main).is_some_and(listed));
-        let token = main.unwrap_or(conversation.token.as_str());
+        let token = row_token(list, conversation);
         if !counted.contains(&token) {
             counted.push(token);
         }
