@@ -348,6 +348,20 @@ final class ComposerModel {
         return false
     }
 
+    /// The + menu's Paste from Clipboard: the image on the pasteboard waits on the shelf, as a paste of it does, even
+    /// with text beside it (a paste would take the text then).
+    func pasteImage() {
+        let board = NSPasteboard.general
+        let files = ClipboardImage.imageFiles(on: board)
+        if !files.isEmpty {
+            shelve(files, own: false)
+        } else if let image = NSImage(pasteboard: board), let url = OutgoingFiles.write(image: image) {
+            shelve([url], own: true)
+        } else {
+            timeline?.problem = failureFound(.sendFile, .local)
+        }
+    }
+
     /// A drop on the conversation or the field: files and pictures are sent; links and text go into the field.
     /// Whether it took the drop.
     func drop(from pasteboard: NSPasteboard) -> Bool {

@@ -63,6 +63,10 @@ struct Composer: View {
                     Button("Photos…", systemImage: "photo.on.rectangle") { composer.photosPicking = true }
                     // ⇧⌘A is File > Attach Files…, Mail's key (`ComposerCommands`).
                     Button("Files…", systemImage: "doc") { composer.chooseFiles() }
+                    // Only while the pasteboard holds an image; it waits on the shelf, as ⌘V puts it.
+                    if ClipboardImage.shared.available {
+                        Button("Paste from Clipboard", systemImage: "doc.on.clipboard") { composer.pasteImage() }
+                    }
                 }
                 // Where polls may be made (not in a one-to-one, `Here.polls`), as Linux's Add menu.
                 if here.polls {
@@ -90,6 +94,7 @@ struct Composer: View {
         .buttonStyle(.glass)
         .buttonBorderShape(.circle)
         .fixedSize()
+        .onHover { if $0 { ClipboardImage.shared.check() } }
         .help(here.attach ? "Attach or Send Later" : "Send Later")
         .accessibilityLabel(here.attach ? "Attach" : "Send Later")
     }

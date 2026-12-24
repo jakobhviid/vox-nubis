@@ -545,7 +545,10 @@ button in a glass circle at the trailing side. Not SwiftUI's `TextField` or `Tex
   and the Globe key do the same. Linux uses GTK's chooser; the Mac's own is better and known. Genmoji and other image
   glyphs are turned off in the field (`supportsAdaptiveImageGlyph = false`), as Talk sends text.
 - **The + menu** has Photos…, Files… (`NSOpenPanel` as a sheet, its button "Send"; also File > Attach Files…, ⇧⌘A,
-  Mail's key), Poll…, New Thread… and Send Later, each with its symbol, as Messages' + menu shows them.
+  Mail's key), Paste from Clipboard (while the pasteboard holds an image: it waits on the shelf, as ⌘V puts it), Poll…,
+  New Thread… and Send Later, each with its symbol, as Messages' + menu shows them. Whether the pasteboard holds an
+  image is read as the app becomes active and as the pointer reaches the button, so the item is there exactly then,
+  with no polling.
   Chosen photos and files are sent at once, as on Linux, as choosing is the act of sending; a reply goes with the
   first. Photos… and Files… are there only where the server takes files from the person (`Here.attach`), Poll… only
   where polls may be made (`Here.polls`, not in a one-to-one), New Thread… only where a thread may be started
@@ -610,8 +613,8 @@ sheet with Archive Instead. A failed change returns the switch or menu to the se
 conversation's problem bar, in the core's words. A poll in Shared opens the poll (its menu: Open Poll, Go to the
 Message), and videos in the grid open in
 the player window. For moderators the picture has a glass pencil button with a menu: Change Picture… (an image from
-the open panel, or a file dropped on the picture), Choose from Photos… (the system's photo picker), and Remove Picture
-when one is set, as Linux's; a progress ring covers the picture while it goes. PNG, JPEG, WebP and BMP go as they are
+the open panel, or a file dropped on the picture), Choose from Photos… (the system's photo picker), Paste from Clipboard
+while the pasteboard holds an image (a picture, or an image file copied in Finder), and Remove Picture when one is set, as Linux's; a progress ring covers the picture while it goes. PNG, JPEG, WebP and BMP go as they are
 and the core makes them square; another image (HEIC from Photos, TIFF) becomes a PNG of at most 1024 pixels first
 (ImageIO). Not built yet: Linux's emoji and colour picture, and Archived in the inspector (the menus have it).
 

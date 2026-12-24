@@ -33,8 +33,8 @@ part of the release's checks (ROADMAP.md, M3, "A feature parity list").
 | Unclear | 0 | 2 |
 | Of the built, unchecked | 2 | 12 |
 
-Of the 261 rows, 79 are the same on both apps; of the rest, 109 are **not yet** (a step brings it), 46 **on
-purpose**, 23 **gaps**, 3 **in work** and 2 **unclear**. The 23 gap rows make the 18 items below.
+Of the 262 rows, 79 are the same on both apps; of the rest, 109 are **not yet** (a step brings it), 46 **on
+purpose**, 24 **gaps**, 3 **in work** and 2 **unclear**. The 24 gap rows make the 19 items below.
 
 ### The gaps, with a recommendation
 
@@ -82,6 +82,11 @@ Mac only (open items or designed parts that no step owns):
 18. **The place a conversation was left at, across launches:** closed. Both give the core's places the account's
     files (`ReadingPlaces::keep_in`, on the Mac in the bridge at the connection and as a conversation opens), and both
     tell the place and wait for the cache at Quit (two seconds at most), so the run around it is kept.
+
+Linux only, found since:
+19. **Paste from Clipboard in the Add menu and the conversation's picture menu** (the Mac's, from the first beta's
+    review). Recommend: the same item on Linux from the clipboard's formats (GDK's texture or a file list), a small
+    follow-up.
 
 The rows behind each are marked **gap** in the tables below.
 
@@ -195,6 +200,7 @@ The rows behind each are marked **gap** in the tables below.
 | Attach files | Built (Ctrl+O) | Built (⇧⌘A) | on purpose (keys) |
 | Photos library picker | N/A | Built | on purpose |
 | Paste files and pictures (a shelf) | Built | Built | |
+| Paste from Clipboard in picture menus | Not built | Built [6] | gap |
 | Drop files on the conversation | Built | Built | |
 | Drop on a sidebar row | Built | Not built | gap |
 | Drag a message to a row (forward) | Built | Not built | gap |
@@ -225,6 +231,9 @@ The rows behind each are marked **gap** in the tables below.
    MKV or Ogg: the card and the window say so with Open With… (ROADMAP.md, M3 step 16, for what is not checked).
 5. The Mac shows a voice message as a file card; a click plays it, streamed, in the player's sound window (step 16).
    No step names a player in the bubble.
+6. The Mac's composer + menu and the conversation's picture menu offer Paste from Clipboard while the pasteboard
+   holds an image (a picture, or an image file copied in Finder): the composer's waits on the shelf as ⌘V puts it, the
+   picture is set as a dropped one. Linux pastes with Ctrl+V only. Neither app chooses the account's own picture.
 
 ## Conversations
 

@@ -50,7 +50,8 @@ struct DetailsInspector: View {
 
 /// The picture, the name and the description, and Edit… for moderators of a group. Where the picture may be changed
 /// (`DetailsOffers.picture`), a button at its foot opens its menu, as Linux's: Change Picture… (the open panel),
-/// Choose from Photos… (the system's picker) and Remove Picture where one is set; an image dropped on it is taken too.
+/// Choose from Photos… (the system's picker), Paste from Clipboard while the pasteboard holds an image, and Remove
+/// Picture where one is set; an image dropped on it is taken too.
 private struct DetailsHeader: View {
     @Bindable var model: DetailsModel
     let row: ConversationRow
@@ -104,6 +105,16 @@ private struct DetailsHeader: View {
                     Menu {
                         Button("Change Picture…") { model.choosePictureFile() }
                         Button("Choose from Photos…") { model.choosingPhoto = true }
+                        // Only while the pasteboard holds an image, read as the pointer reaches the button.
+                        if ClipboardImage.shared.available {
+                            Button("Paste from Clipboard") {
+                                if let bytes = ClipboardImage.data() {
+                                    model.setPicture(bytes)
+                                } else {
+                                    TimelineModel.find(model.token)?.problem = failureFound(.openFile, .unreadable)
+                                }
+                            }
+                        }
                         if details.customPicture {
                             Divider()
                             Button("Remove Picture") { model.removePicture() }
@@ -119,6 +130,7 @@ private struct DetailsHeader: View {
                     .fixedSize()
                     .offset(x: 6, y: 4)
                     .disabled(model.changingPicture)
+                    .onHover { if $0 { ClipboardImage.shared.check() } }
                     .help("Change Picture")
                     .accessibilityLabel("Change Picture")
                 }
