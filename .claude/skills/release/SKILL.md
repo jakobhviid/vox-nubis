@@ -61,7 +61,8 @@ A pushed `v*` tag starts `.github/workflows/release.yml`:
    artifact; then `ci/release.sh flatpak TAG vox-nubis-ARCH.flatpak --no-draft` holds its files to its architecture's
    tarball (`layout-check.py --bundle`: the same files, each the same bytes but the window). The image has no `gh`.
 3. **`macos`**, beside the Linux jobs, on GitHub's `xcode-27` image (ARCHITECTURE.md, "Releases"): with the Mac's
-   secrets (below) it makes a signing keychain, installs the app's profile from `MAC_APP_PROFILE` and builds
+   secrets (below) it makes a signing keychain, installs the profiles (`MAC_APP_PROFILE`, and `MAC_LOGIN_ITEM_PROFILE`
+   where it is set) and builds
    `mac/release.sh`: the Release build for Apple silicon, signed with Developer ID under the hardened runtime, the
    login item helper inside, notarized and stapled, in `vox-nubis-VERSION.dmg`, signed, notarized, stapled and judged
    by `spctl`. It keeps the disk image as the artifact `macos`, then waits for the draft and runs `ci/release.sh mac
@@ -99,17 +100,22 @@ The repository's Actions secrets, Verso's names (the certificate, the API key an
 team): `MAC_CERTIFICATE_P12` (the Developer ID Application certificate with its key, a .p12 exported from Keychain
 Access, base64) and `MAC_CERTIFICATE_PASSWORD`, `MAC_TEAM_ID`, `ASC_KEY_P8` (the App Store Connect API key, base64),
 `ASC_KEY_ID`, `ASC_ISSUER_ID`; and Vox Nubis's own: `MAC_APP_PROFILE` (the app's Developer ID provisioning profile,
-base64) and `SPARKLE_KEY_PEM` (Vox Nubis's Ed25519 key for Sparkle, the PEM; kept on the workstation in
-`~/.config/vox-release/sparkle-ed25519.pem`). GitHub never shows a secret again: set each from its file, `base64 -i
+base64), `MAC_LOGIN_ITEM_PROFILE` (the login item helper's, base64; optional) and `SPARKLE_KEY_PEM` (Vox Nubis's
+Ed25519 key for Sparkle, the PEM; kept on the workstation in `~/.config/vox-release/sparkle-ed25519.pem`). GitHub never shows a secret again: set each from its file, `base64 -i
 FILE | gh secret set NAME -R jakobhviid/vox-nubis`, or `gh secret set NAME -R jakobhviid/vox-nubis < FILE` for the PEM.
 
-The profile is the app's alone (`dev.hviid.VoxNubis`), Developer ID, with the team's Developer ID Application
-certificate: the Keychain access group needs it; the App ID needs no capability; the login item helper needs neither
-App ID nor profile. The one in use is "Vox Nubis Provisioning Profile", made in the developer portal (the App ID
-`dev.hviid.VoxNubis`, then a profile of type Developer ID for it), valid with its certificate until 2027-12-07; the
-workflow names it to the build by the name inside it, so another name works too. `mac/release-profile.py check`
-reads what the team has, through the API key in `mac/.env.local`; `mac/release-profile.py make` makes a profile with
-a key whose role may manage profiles. A new certificate means a new profile and both secrets set again.
+The profiles are Developer ID ones, with the team's Developer ID Application certificate, made in the developer
+portal and valid with it until 2027-12-07:
+- the app's, "Vox Nubis Provisioning Profile", for the App ID `dev.hviid.VoxNubis` with App Groups on: the Keychain
+  access group needs a profile, and it grants the App Groups `group.dev.hviid.VoxNubis` and the team's (`TEAM.*`, the
+  one the app uses), as Verso's does;
+- the login item helper's, "Vox Nubis Login Item", for the App ID `dev.hviid.VoxNubis.LoginItem` with no capability.
+  It is optional: the helper's one entitlement is the sandbox, and without the secret it is signed with the
+  certificate alone, which Apple's rules allow; with it the helper carries its profile (`mac/release.sh` checks).
+
+The workflow names each to the build by the name inside it, so other names work too. `mac/release-profile.py check`
+reads what the team has, through the API key in `mac/.env.local`; `mac/release-profile.py make` makes both with a key
+whose role may manage profiles. A new certificate means new profiles and their secrets set again.
 
 ## The pieces
 
@@ -184,7 +190,7 @@ a key whose role may manage profiles. A new certificate means a new profile and 
 - **The workflow's caches reach a tag's run only from `main`:** GitHub gives a run the caches of its own ref and of
   the default branch, and each tag is a ref of its own. A run by hand from `main` (`dry_run`) saves caches every tag
   can take.
-- **The Mac's job is unproven until a tag runs it:** the signing keychain, the profile, the notary service and the
+- **The Mac's job is unproven until a tag runs it:** the signing keychain, the profiles, the notary service and the
   attach ran only in rehearsal (`mac/release.sh --unsigned` on the Mac, `publish --dry-run` on a copy of the tap). A
   dry run by hand (`-f dry_run=true`) needs the workflow on `main`.
 - **The page's job needs two settings:** GitHub Pages on, with GitHub Actions as its source, and the `github-pages`

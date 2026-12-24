@@ -1,17 +1,20 @@
 #!/usr/bin/env python3
-"""The release's App ID and Developer ID provisioning profile, through the App Store Connect API (ARCHITECTURE.md,
-"Releases"), in place of the developer portal's pages. The app's Keychain access group is an entitlement only a
-profile grants, and a release is signed with Developer ID, so its profile is a Developer ID one for the App ID
-dev.hviid.VoxNubis. Every profile grants the team's Keychain groups, so the App ID needs no capability; the login item
-helper is signed with the certificate alone, and needs neither an App ID nor a profile. Standard library and openssl
-only, so it runs on the Mac as it is. The API calls are adapted from Verso's ios/appstore.py.
+"""The release's App IDs and Developer ID provisioning profiles, through the App Store Connect API (ARCHITECTURE.md,
+"Releases", "Signing for release"), in place of the developer portal's pages. A release is signed with Developer ID,
+so its profiles are Developer ID ones:
+- the app's, for the App ID dev.hviid.VoxNubis with App Groups on: the Keychain access group is an entitlement only a
+  profile grants, and the profile grants the team-prefixed App Group too (the MAC_APP_PROFILE secret);
+- the login item helper's, for the App ID dev.hviid.VoxNubis.LoginItem with no capability (MAC_LOGIN_ITEM_PROFILE).
+  It is optional: without it the helper, whose one entitlement is the sandbox, is signed with the certificate alone.
+Standard library and openssl only, so it runs on the Mac as it is. The API calls are adapted from Verso's
+ios/appstore.py.
 
-    mac/release-profile.py check    what the team has: the App ID, its Developer ID profiles, the Developer ID
-                                    Application certificates; reads, changes nothing
-    mac/release-profile.py make     registers the App ID where it is missing, and makes a Developer ID profile for it
-                                    with the team's Developer ID Application certificates, saved as
-                                    mac/build/release-profile/VoxNubis.provisionprofile, then says how to give it to
-                                    the release workflow (the MAC_APP_PROFILE secret)
+    mac/release-profile.py check    what the team has: the App IDs, their capabilities and Developer ID profiles, the
+                                    Developer ID Application certificates; reads, changes nothing
+    mac/release-profile.py make     registers each App ID where it is missing (the app's with App Groups), and makes
+                                    a Developer ID profile for each with the team's Developer ID Application
+                                    certificates, saved in mac/build/release-profile/, then says how to give them to
+                                    the release workflow (its secrets)
 
 It reads the API key as mac/dev-app.sh does: ASC_KEY_ID and ASC_ISSUER_ID from the environment or the git-ignored
 mac/.env.local, the key from ASC_KEY_FILE, else ~/.appstoreconnect/private_keys/AuthKey_<ASC_KEY_ID>.p8. Making the
@@ -31,10 +34,16 @@ from pathlib import Path
 
 MAC = Path(__file__).resolve().parent
 API = "https://api.appstoreconnect.apple.com"
-BUNDLE_ID = "dev.hviid.VoxNubis"
-APP_NAME = "Vox Nubis"
-PROFILE_NAME = "Vox Nubis Developer ID"
-SAVED = MAC / "build/release-profile/VoxNubis.provisionprofile"
+SAVED = MAC / "build/release-profile"
+# Each signed piece of the release: its bundle identifier, the App ID's name and capabilities, the profile's name (the
+# ones made in the portal), the file it is saved as and the release workflow's secret.
+PIECES = (
+    {"identifier": "dev.hviid.VoxNubis", "name": "Vox Nubis", "capabilities": ("APP_GROUPS",),
+     "profile": "Vox Nubis Provisioning Profile", "file": "VoxNubis.provisionprofile", "secret": "MAC_APP_PROFILE"},
+    {"identifier": "dev.hviid.VoxNubis.LoginItem", "name": "Vox Nubis Login Item", "capabilities": (),
+     "profile": "Vox Nubis Login Item", "file": "VoxNubisLoginItem.provisionprofile",
+     "secret": "MAC_LOGIN_ITEM_PROFILE"},
+)
 CERTIFICATE_TYPES = ("DEVELOPER_ID_APPLICATION", "DEVELOPER_ID_APPLICATION_G2")
 
 
@@ -118,10 +127,14 @@ class Connect:
         return self.call("POST", f"/v1/{kind}", {"data": data})["data"]
 
 
-def bundle_id(connect):
-    found = [item for item in connect.all("/v1/bundleIds", **{"filter[identifier]": BUNDLE_ID})
-             if item["attributes"]["identifier"] == BUNDLE_ID]
+def bundle_id(connect, identifier):
+    found = [item for item in connect.all("/v1/bundleIds", **{"filter[identifier]": identifier})
+             if item["attributes"]["identifier"] == identifier]
     return found[0] if found else None
+
+
+def capabilities(connect, app):
+    return {item["attributes"].get("capabilityType") for item in connect.all(f"/v1/bundleIds/{app['id']}/bundleIdCapabilities")}
 
 
 def certificates(connect):
@@ -138,19 +151,23 @@ def profiles(connect, app):
 
 def check():
     connect = Connect()
-    app = bundle_id(connect)
-    if app:
-        print(f"App ID {BUNDLE_ID}: registered ({app['attributes'].get('platform')}, {app['attributes'].get('name')})")
-    else:
-        print(f"App ID {BUNDLE_ID}: not registered (make registers it)")
     found = certificates(connect)
     print(f"Developer ID Application certificates: {len(found)}")
     for item in found:
         attributes = item["attributes"]
         print(f"  {attributes.get('name')} ({attributes.get('certificateType')}), until {attributes.get('expirationDate')}")
-    if app:
+    for piece in PIECES:
+        identifier = piece["identifier"]
+        app = bundle_id(connect, identifier)
+        if app is None:
+            print(f"App ID {identifier}: not registered (make registers it)")
+            continue
+        has = capabilities(connect, app)
+        missing = [name for name in piece["capabilities"] if name not in has]
+        print(f"App ID {identifier}: registered ({app['attributes'].get('platform')}, {app['attributes'].get('name')}), "
+              f"capabilities: {', '.join(sorted(has)) or 'none'}" + (f"; missing {', '.join(missing)}" if missing else ""))
         made = profiles(connect, app)
-        print(f"Developer ID profiles for {BUNDLE_ID}: {len(made)}")
+        print(f"  Developer ID profiles: {len(made)} (the release workflow's {piece['secret']})")
         for item in made:
             attributes = item["attributes"]
             print(f"  \"{attributes.get('name')}\" ({attributes.get('profileState')}), until {attributes.get('expirationDate')}")
@@ -159,31 +176,43 @@ def check():
 
 def make():
     connect = Connect()
-    app = bundle_id(connect)
-    if app is None:
-        app = connect.create("bundleIds", {"identifier": BUNDLE_ID, "name": APP_NAME, "platform": "MAC_OS"})
-        print(f"registered the App ID {BUNDLE_ID}")
-    else:
-        print(f"the App ID {BUNDLE_ID} is registered already")
     found = certificates(connect)
     if not found:
         sys.exit("the team has no Developer ID Application certificate: only the Account Holder can make one, in the "
                  "developer portal (the release skill)")
-    try:
-        profile = connect.create("profiles", {"name": PROFILE_NAME, "profileType": "MAC_APP_DIRECT"}, {
-            "bundleId": {"data": {"type": "bundleIds", "id": app["id"]}},
-            "certificates": {"data": [{"type": "certificates", "id": item["id"]} for item in found]},
-        })
-    except RuntimeError as error:
-        sys.exit(f"Apple refused the profile ({error}): the API key's role may not make Developer ID profiles. The App "
-                 f"ID {BUNDLE_ID} is registered; make the profile in the developer portal (the release skill)")
-    attributes = profile["attributes"]
-    SAVED.parent.mkdir(parents=True, exist_ok=True)
-    SAVED.write_bytes(base64.b64decode(attributes["profileContent"]))
-    print(f"made the profile \"{attributes['name']}\" (Developer ID, {attributes.get('uuid')}), until "
-          f"{attributes.get('expirationDate')}, saved as {SAVED.relative_to(MAC.parent)}")
-    print("Give it to the release workflow:")
-    print(f"  base64 -i {SAVED.relative_to(MAC.parent)} | gh secret set MAC_APP_PROFILE -R jakobhviid/vox-nubis")
+    commands = []
+    for piece in PIECES:
+        identifier = piece["identifier"]
+        app = bundle_id(connect, identifier)
+        if app is None:
+            app = connect.create("bundleIds", {"identifier": identifier, "name": piece["name"], "platform": "MAC_OS"})
+            print(f"registered the App ID {identifier}")
+        else:
+            print(f"the App ID {identifier} is registered already")
+        has = capabilities(connect, app)
+        for name in piece["capabilities"]:
+            if name not in has:
+                connect.create("bundleIdCapabilities", {"capabilityType": name},
+                               {"bundleId": {"data": {"type": "bundleIds", "id": app["id"]}}})
+                print(f"  turned {name} on")
+        try:
+            profile = connect.create("profiles", {"name": piece["profile"], "profileType": "MAC_APP_DIRECT"}, {
+                "bundleId": {"data": {"type": "bundleIds", "id": app["id"]}},
+                "certificates": {"data": [{"type": "certificates", "id": item["id"]} for item in found]},
+            })
+        except RuntimeError as error:
+            sys.exit(f"Apple refused the profile ({error}): the API key's role may not make Developer ID profiles, or "
+                     f"one named \"{piece['profile']}\" exists. The App ID {identifier} is registered; make the profile "
+                     "in the developer portal (the release skill)")
+        attributes = profile["attributes"]
+        saved = SAVED / piece["file"]
+        saved.parent.mkdir(parents=True, exist_ok=True)
+        saved.write_bytes(base64.b64decode(attributes["profileContent"]))
+        print(f"  made the profile \"{attributes['name']}\" (Developer ID, {attributes.get('uuid')}), until "
+              f"{attributes.get('expirationDate')}, saved as {saved.relative_to(MAC.parent)}")
+        commands.append(f"  base64 -i {saved.relative_to(MAC.parent)} | gh secret set {piece['secret']} -R jakobhviid/vox-nubis")
+    print("Give them to the release workflow:")
+    print("\n".join(commands))
     return 0
 
 

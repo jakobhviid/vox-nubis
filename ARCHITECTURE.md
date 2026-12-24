@@ -2658,17 +2658,19 @@ adapted: `ci/release.sh`, whose procedure is the `release` skill.
   back, its draft kept, rather than send out a release the Mac's users silently miss: the failed job is run again, or
   `ci/release.sh publish TAG` here publishes Linux alone. The secrets are Verso's names, and the certificate, the API
   key and the team are the same (`MAC_CERTIFICATE_P12`, `MAC_CERTIFICATE_PASSWORD`, `MAC_TEAM_ID`, `ASC_KEY_P8`,
-  `ASC_KEY_ID`, `ASC_ISSUER_ID`); `MAC_APP_PROFILE` and `SPARKLE_KEY_PEM` are Vox Nubis's own.
-- **Signing for release:** one Developer ID provisioning profile, the app's, for its Keychain access group, an
-  entitlement only a profile grants (Apple's TN3125). Every profile grants the team's Keychain groups, so the App ID
-  (`dev.hviid.VoxNubis`) needs no capability. The App Group needs none either: on macOS a group named with the team's
-  prefix (`TEAM.dev.hviid.VoxNubis`) is the signing team's by its signature, Developer ID included, where a `group.`
-  name would need the profile to grant it (Vox Nubis Dev runs with its group under the team's wildcard development
-  profile, which carries no App Groups). The login item helper's one
-  entitlement is the sandbox, so it is signed with the certificate alone, and has neither an App ID nor a profile. The
-  profile is made in the developer portal, or through the App Store Connect API with a key whose role may manage
-  profiles (`mac/release-profile.py make`); the workflow installs it from `MAC_APP_PROFILE` and names it to the build
-  by the name inside it. Notarization uses the API key (scoped to the team, revocable on its own), not an Apple ID.
+  `ASC_KEY_ID`, `ASC_ISSUER_ID`); `MAC_APP_PROFILE`, `SPARKLE_KEY_PEM` and the optional `MAC_LOGIN_ITEM_PROFILE` are
+  Vox Nubis's own.
+- **Signing for release:** Developer ID provisioning profiles. The app's is for its Keychain access group, an
+  entitlement only a profile grants (Apple's TN3125); its App ID (`dev.hviid.VoxNubis`) has App Groups on, so the
+  profile grants the team's App Groups (`TEAM.*`) and `group.dev.hviid.VoxNubis`, as Verso's does. The app keeps the
+  team-prefixed group (`TEAM.dev.hviid.VoxNubis`), which macOS gives the signing team by its signature in any case,
+  where a `group.` name needs the profile (Vox Nubis Dev runs with its group under the team's wildcard development
+  profile, which carries no App Groups). The login item helper's one entitlement is the sandbox: it has an App ID and
+  a profile of its own (`dev.hviid.VoxNubis.LoginItem`, no capability), optional, and without them it is signed with
+  the certificate alone. The profiles are made in the developer portal, or through the App Store Connect API with a
+  key whose role may manage profiles (`mac/release-profile.py make`); the workflow installs them from
+  `MAC_APP_PROFILE` and `MAC_LOGIN_ITEM_PROFILE` and names each to the build by the name inside it (`APP_PROFILE`,
+  `LOGIN_ITEM_PROFILE`, which `mac/release.sh` maps in the export). Notarization uses the API key (scoped to the team, revocable on its own), not an Apple ID.
 - **Sparkle's feed is on Vox Nubis's page** (`site/build.py`, at `https://jakob.hviid.phd/vox-nubis/`, the
   repository's GitHub Pages under the maintainer's domain, as Verso's page is): `appcast.xml` holds the stable
   release's update and, where a beta came out after it, the beta's on Sparkle's `beta` channel. A release's build

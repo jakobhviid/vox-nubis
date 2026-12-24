@@ -16,9 +16,10 @@ name: release
 # release is published and the casks stay, and `ci/release.sh publish TAG` on the maintainer's machine moves them then.
 # The Mac's, as Verso's are named: MAC_CERTIFICATE_P12 and MAC_CERTIFICATE_PASSWORD (the Developer ID Application
 # certificate with its key, exported from Keychain Access, base64), MAC_TEAM_ID, MAC_APP_PROFILE (the app's Developer
-# ID provisioning profile, base64; the login item helper needs none), ASC_KEY_P8, ASC_KEY_ID and ASC_ISSUER_ID (an App
-# Store Connect API key, for the notary service; the .p8 base64), and SPARKLE_KEY_PEM (Vox Nubis's own Ed25519 key for
-# Sparkle's updates, the PEM). Without them the macos job says so, and the release carries Linux alone.
+# ID provisioning profile, base64), ASC_KEY_P8, ASC_KEY_ID and ASC_ISSUER_ID (an App Store Connect API key, for the
+# notary service; the .p8 base64), and SPARKLE_KEY_PEM (Vox Nubis's own Ed25519 key for Sparkle's updates, the PEM).
+# Without them the macos job says so, and the release carries Linux alone. MAC_LOGIN_ITEM_PROFILE (the login item
+# helper's Developer ID profile, base64) is optional: without it the helper is signed with the certificate alone.
 on:
   push:
     tags: ["v*"]
@@ -195,6 +196,7 @@ jobs:
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
           SPARKLE_KEY_PEM: ${{ secrets.SPARKLE_KEY_PEM }}
+          MAC_LOGIN_ITEM_PROFILE: ${{ secrets.MAC_LOGIN_ITEM_PROFILE }}
         run: |
           missing=""
           for name in MAC_CERTIFICATE_P12 MAC_CERTIFICATE_PASSWORD MAC_TEAM_ID MAC_APP_PROFILE ASC_KEY_P8 ASC_KEY_ID \
@@ -206,6 +208,13 @@ jobs:
           else
             echo "::notice::The Mac's secrets are not all set (missing:$missing): the release carries Linux alone."
             echo "present=no" >> "$GITHUB_OUTPUT"
+          fi
+          # The helper's profile is optional: without it, the helper is signed with the certificate alone.
+          if [ -n "$MAC_LOGIN_ITEM_PROFILE" ]; then
+            echo "helper=yes" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::MAC_LOGIN_ITEM_PROFILE is not set: the login item helper is signed with the certificate alone."
+            echo "helper=no" >> "$GITHUB_OUTPUT"
           fi
       - uses: actions/checkout@v5
         if: steps.secrets.outputs.present == 'yes'
@@ -237,6 +246,7 @@ jobs:
           CERTIFICATE: ${{ secrets.MAC_CERTIFICATE_P12 }}
           CERTIFICATE_PASSWORD: ${{ secrets.MAC_CERTIFICATE_PASSWORD }}
           APP_PROFILE_DATA: ${{ secrets.MAC_APP_PROFILE }}
+          LOGIN_ITEM_PROFILE_DATA: ${{ secrets.MAC_LOGIN_ITEM_PROFILE }}
           ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
           SPARKLE_KEY_PEM: ${{ secrets.SPARKLE_KEY_PEM }}
         run: |
@@ -252,21 +262,28 @@ jobs:
           security import "$keys/certificate.p12" -P "$CERTIFICATE_PASSWORD" -A -t cert -f pkcs12 -k "$keychain"
           security set-key-partition-list -S apple-tool:,apple: -k "$password" "$keychain" >/dev/null
           security list-keychains -d user -s "$keychain" $(security list-keychains -d user | tr -d '"')
-          # The profile where Xcode looks for it, named to the build by its own name, whatever it was made as.
-          echo "$APP_PROFILE_DATA" | base64 --decode > "$keys/app.provisionprofile"
-          security cms -D -i "$keys/app.provisionprofile" > "$keys/app.plist"
-          uuid=$(plutil -extract UUID raw "$keys/app.plist")
-          name=$(plutil -extract Name raw "$keys/app.plist")
-          for folder in "$HOME/Library/MobileDevice/Provisioning Profiles" "$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles"; do
-            mkdir -p "$folder"
-            cp "$keys/app.provisionprofile" "$folder/$uuid.provisionprofile"
-          done
-          echo "The app's profile: \"$name\" ($uuid), until $(plutil -extract ExpirationDate raw "$keys/app.plist")"
+          # Each profile where Xcode looks for it, named to the build by its own name, whatever it was made as.
+          install_profile() { # DATA FILE WHOSE VARIABLE
+            echo "$1" | base64 --decode > "$keys/$2.provisionprofile"
+            security cms -D -i "$keys/$2.provisionprofile" > "$keys/$2.plist"
+            local uuid name folder
+            uuid=$(plutil -extract UUID raw "$keys/$2.plist")
+            name=$(plutil -extract Name raw "$keys/$2.plist")
+            for folder in "$HOME/Library/MobileDevice/Provisioning Profiles" "$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles"; do
+              mkdir -p "$folder"
+              cp "$keys/$2.provisionprofile" "$folder/$uuid.provisionprofile"
+            done
+            echo "$3 profile: \"$name\" ($uuid), until $(plutil -extract ExpirationDate raw "$keys/$2.plist")"
+            echo "$4=$name" >> "$GITHUB_ENV"
+          }
+          install_profile "$APP_PROFILE_DATA" app "The app's" APP_PROFILE
+          if [ -n "$LOGIN_ITEM_PROFILE_DATA" ]; then
+            install_profile "$LOGIN_ITEM_PROFILE_DATA" login-item "The login item helper's" LOGIN_ITEM_PROFILE
+          fi
           echo "$ASC_KEY_P8" | base64 --decode > "$keys/notary.p8"
           printf '%s\n' "$SPARKLE_KEY_PEM" > "$keys/sparkle.pem"
           chmod 600 "$keys"/*
           echo "KEYCHAIN=$keychain" >> "$GITHUB_ENV"
-          echo "APP_PROFILE=$name" >> "$GITHUB_ENV"
       - name: The disk image, signed and notarized
         if: steps.secrets.outputs.present == 'yes'
         env:

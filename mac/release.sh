@@ -18,9 +18,12 @@
 #   TEAM_ID                  the Apple Developer Program team
 #   APP_PROFILE              the name (or UUID) of the app's Developer ID provisioning profile, installed, as the
 #                            release workflow installs it: the Keychain's access group is an entitlement only a profile
-#                            grants. The login item helper needs none (its one entitlement is the sandbox). Without
-#                            it, Xcode signs automatically and makes the profile itself, which needs a Mac whose Xcode
-#                            is signed in to the team (an individual membership's export stops at "No Accounts").
+#                            grants, and it grants the App Group too. Without it, Xcode signs automatically and makes
+#                            the profile itself, which needs a Mac whose Xcode is signed in to the team (an individual
+#                            membership's export stops at "No Accounts").
+#   LOGIN_ITEM_PROFILE       optional, with APP_PROFILE: the name (or UUID) of the login item helper's Developer ID
+#                            profile, installed; without it the helper, whose one entitlement is the sandbox, is
+#                            signed with the certificate alone.
 #   NOTARY_KEY, NOTARY_KEY_ID, NOTARY_ISSUER   an App Store Connect API key (.p8 path) and its IDs, or
 #   NOTARY_PROFILE           a notarytool keychain profile (`xcrun notarytool store-credentials`)
 #
@@ -46,6 +49,7 @@ out=build/release
 archive="$out/VoxNubis.xcarchive"
 app_name="Vox Nubis.app"
 helper="Contents/Library/LoginItems/VoxNubisLoginItem.app"
+helper_id=$identity_id.LoginItem
 dmg="$out/vox-nubis-$version.dmg"
 rm -rf "$out"
 mkdir -p "$out"
@@ -101,6 +105,8 @@ if [ "$signed" = no ]; then
 elif [ "$style" = manual ]; then
   settings+=(DEVELOPMENT_TEAM="$TEAM_ID" CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY="Developer ID Application"
     APP_PROFILE="$APP_PROFILE" OTHER_CODE_SIGN_FLAGS=--timestamp)
+  # project.yml names the helper's profile LOGIN_ITEM_PROFILE; left empty, the helper is signed without one.
+  [ -z "${LOGIN_ITEM_PROFILE:-}" ] || settings+=(LOGIN_ITEM_PROFILE="$LOGIN_ITEM_PROFILE")
 else
   # Signed for development here; the export below signs it again with Developer ID.
   settings+=(DEVELOPMENT_TEAM="$TEAM_ID")
@@ -110,10 +116,12 @@ xcodebuild archive -quiet -project VoxNubis.xcodeproj -scheme VoxNubis -configur
   -destination 'generic/platform=macOS' -archivePath "$archive" ${provisioning[@]+"${provisioning[@]}"} "${settings[@]}"
 
 if [ "$signed" = yes ]; then
-  # Export signs the app again for distribution with its Developer ID profile, and the helper with the certificate
-  # alone, both with a secure timestamp and the hardened runtime.
+  # Export signs the app again for distribution with its Developer ID profile, and the helper with its own where
+  # LOGIN_ITEM_PROFILE names one (else with the certificate alone), all with a secure timestamp and the hardened runtime.
   if [ "$style" = manual ]; then
-    profiles="<key>provisioningProfiles</key><dict><key>$identity_id</key><string>$APP_PROFILE</string></dict>"
+    profiles="<key>$identity_id</key><string>$APP_PROFILE</string>"
+    [ -z "${LOGIN_ITEM_PROFILE:-}" ] || profiles="$profiles<key>$helper_id</key><string>$LOGIN_ITEM_PROFILE</string>"
+    profiles="<key>provisioningProfiles</key><dict>$profiles</dict>"
   else
     profiles=""
   fi
@@ -153,12 +161,16 @@ echo "$app_name $(info CFBundleShortVersionString) (build $(info CFBundleVersion
 
 if [ "$signed" = yes ]; then
   codesign --verify --deep --strict --verbose=2 "$app"
-  # The hardened runtime on the app and the helper, which notarization demands; the profile inside the app alone.
+  # The hardened runtime on the app and the helper, which notarization demands; the app's profile inside it, and the
+  # helper's inside the helper where one was named.
   for code in "$app" "$app/$helper"; do
     codesign --display --verbose=2 "$code" 2>&1 | grep -q 'flags=.*runtime' ||
       { echo "$(basename "$code") is not signed with the hardened runtime" >&2; exit 1; }
   done
   [ -f "$app/Contents/embedded.provisionprofile" ] || { echo "$app_name carries no provisioning profile" >&2; exit 1; }
+  if [ -n "${LOGIN_ITEM_PROFILE:-}" ] && [ ! -f "$app/$helper/Contents/embedded.provisionprofile" ]; then
+    echo "the login item helper carries no provisioning profile, though LOGIN_ITEM_PROFILE names one" >&2; exit 1
+  fi
   if [ "$notarized" = yes ]; then
     # The app is notarized and stapled first, so a copy taken out of the disk image passes Gatekeeper offline too.
     ditto -c -k --keepParent "$app" "$out/app.zip"

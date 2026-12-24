@@ -160,9 +160,9 @@ job says so and the release carries Linux alone. On a Mac, the same disk image, 
 
 ```sh
 mac/release.sh --unsigned        # no certificate needed: the disk image, not signed (as over SSH)
-mac/release.sh --not-notarized   # signed with Developer ID (TEAM_ID, APP_PROFILE; in a Terminal window)
+mac/release.sh --not-notarized   # signed with Developer ID (TEAM_ID, APP_PROFILE, LOGIN_ITEM_PROFILE; in Terminal)
 mac/release.sh                   # signed and notarized (NOTARY_KEY, NOTARY_KEY_ID, NOTARY_ISSUER)
-mac/release-profile.py check     # the App ID and its Developer ID profiles, through the App Store Connect API key
+mac/release-profile.py check     # the App IDs and their Developer ID profiles, through the App Store Connect API key
 lab/mac-vm/vm.sh judge mac/build/release/vox-nubis-VERSION.dmg   # Gatekeeper on the test VM, as a download
 ```
 

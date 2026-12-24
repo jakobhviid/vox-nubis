@@ -1291,16 +1291,17 @@ server before the next:
     `publish` writing and moving each cask's `on_macos` part; the macOS section of the notes; Vox Nubis's own Sparkle
     key (`VOX_UPDATE_KEY`; its private half the `SPARKLE_KEY_PEM` secret), `SUFeedURL` on
     `https://jakob.hviid.phd/vox-nubis/appcast.xml` with Sparkle's beta channel, and the page and feed
-    (`site/build.py`, `pages.yml`); `mac/release-profile.py`, which makes the App ID and the Developer ID profile
+    (`site/build.py`, `pages.yml`); `mac/release-profile.py`, which makes the App IDs and the Developer ID profiles
     through the API key; `vm.sh judge` and `install-release`; `layout` holding the casks' Mac part to the build.
     - **Set:** all of the release's secrets, Verso's certificate, API key and team, and Vox Nubis's own
-      `SPARKLE_KEY_PEM` and `MAC_APP_PROFILE` ("Vox Nubis Provisioning Profile", made in the developer portal for the
-      App ID `dev.hviid.VoxNubis`, until 2027-12-07 with its certificate).
+      `SPARKLE_KEY_PEM`, `MAC_APP_PROFILE` ("Vox Nubis Provisioning Profile", for the App ID `dev.hviid.VoxNubis`
+      with App Groups) and `MAC_LOGIN_ITEM_PROFILE` ("Vox Nubis Login Item", for `dev.hviid.VoxNubis.LoginItem`),
+      made in the developer portal, until 2027-12-07 with their certificate.
     - **Waiting for the maintainer** (the order is in the checklist of the 2026-12-24 session): GitHub Pages on with
       GitHub Actions as its source, and the `github-pages` environment allowing the `v*` tags.
-    - **Not proven until a tag runs it:** the `macos` job on GitHub (the keychain, the profile, the export signing
-      the login item helper with the certificate alone, the notary service, the attach), the `pages` job's deploy at a tag, and a notarized disk image judged on the test VM ("Notarized
-      Developer ID"). A `workflow_dispatch` dry run needs the workflow on `main`, which it reaches with the next
+    - **Not proven until a tag runs it:** the `macos` job on GitHub (the keychain, the two profiles in the archive
+      and the export, the notary service, the attach), the `pages` job's deploy at a tag, and a notarized disk image
+      judged on the test VM ("Notarized Developer ID"). A `workflow_dispatch` dry run needs the workflow on `main`, which it reaches with the next
       stable release.
     - **Not built:** a smoke test that signs the release in on the test VM, as Verso's `vm.sh smoke`; `SHA256SUMS`
       holds Linux's files alone (the disk image is signed and notarized, and its digest is on the release); the Mac's
