@@ -493,16 +493,8 @@ Built (`fix/linux-sweep-2`; DESIGN.md, "Breakout rooms"; `docs/palette.md`, "Mes
 - **Not checked:** the Mac (the bridge's rows take `row_unread`: build it); Camera Off (the VM has no camera) and
   Open in Browser (no browser); Danish on the VM.
 - **Seen, not fixed:**
-  - Ctrl+K does nothing in the call window; the Mac opens Go To from every window. The call window's one-key
-    shortcuts take letters typed there.
-  - Escape in the details panel's Add People search does nothing (no way back but the back button).
   - A burst larger than the server's list (25) between two refreshes alerts the newest 25; the rest never reach the
     app. A summary ("and 5 more") would need the server's count.
-  - New messages and calls reached the app 10 to 40 s after they were sent in the lab (the first ring after 16 s,
-    a message after the network came back after about 30 s); whether Client Push or the poll brought them was not
-    looked into.
-  - No row is selected in the sidebar while a breakout room is open.
-  - A ring that arrives while one types in Go To takes the Return (its Dismiss has the focus).
   - After Search Messages is chosen in Go To, Orca 50.3 says "Search messages, Type two letters to search", then
     "Search messages Go to a conversation, person, command or setting": the main list's placeholder, which it had
     cached. AT-SPI gives the new one ("Search messages"); setting it by hand as well changed nothing, so it was left
@@ -513,6 +505,91 @@ Built (`fix/linux-sweep-2`; DESIGN.md, "Breakout rooms"; `docs/palette.md`, "Mes
   add page, as its name says (recommended: keep); (4) Escape in a dialog's search field closes the dialog at once,
   text or not (recommended: keep; clearing the text first is the other choice); (5) the deploy script mirrors the
   tarball, with a link where the program was (recommended: keep).
+
+### The third Linux sweep (GNOME)
+
+Built (`fix/linux-sweep-3`; ARCHITECTURE.md, "Client Push"; SPEC.md, "Updates"; DESIGN.md, "Go To", "Ringing",
+"Breakout rooms", "The people picker"):
+- **Late messages and rings, found:** the lab's Nextcloud names its push server `ws://127.0.0.1:8282/ws` (set up for
+  this host's tunnel) and makes `pre_auth` from the request's host, so an app in a VM signed in at
+  `http://ind-vox-nc-1.incus:8280` was told to dial its own loopback. Its WebSocket failed, and the app fetched
+  notifications and the list every 30 seconds: a message outside the open conversation, or a ring, came 0 to 30
+  seconds late (16 and 26 s were seen). The open conversation's long poll was never late (about 1 s). The app also
+  asked for `pre_auth` again and again, 5 times in 32 s after the network came back.
+- **Ours, fixed in the core** (so the Mac has it once built): a loopback WebSocket named by a server that is not on
+  one is not tried, and the log says why once (`PushEndpoints::refusal`); when the network comes back, requests go
+  out on new connections with the cookies kept (`Client::reconnect`: a kept-open connection from before could hang a
+  request for its whole deadline, 25 s, seen in the VM with a build in between), and the open conversation's wait asks
+  again at once (`driver::NetworkWatch`); while offline that wait retries every 30 s rather than every 3.
+- **The lab's, recorded** (`lab/nextcloud-server/docker-compose.push.yml`, the lab server skill's Traps):
+  `lab/gnome-vm/exp/forward.sh start` (socat, 8280 and 8282 to the instance) and signing in at
+  `http://127.0.0.1:8280` give a VM Client Push without changing the server. The server is unchanged; the change
+  that would make the instance's name work is in "Left open" below.
+- **Timeline, seconds from the send** (Cat's message or call to Ann, two trials each, the app in `ind-vox-gnome-6`,
+  internal signaling, Talk 25.0.10; the POST was answered at 0.15 to 0.34; before: the old build signed in by name,
+  polling; after: this build through the forward, Client Push; web: Talk's web client in the lab browser peer):
+
+  | Step | Before | After | Web |
+  |---|---|---|---|
+  | One-to-one, not open: push event | none | 0.76, 0.62 | |
+  | One-to-one, not open: fetched | 4.54, 16.42 | 0.80, 0.65 | |
+  | One-to-one, not open: on screen | 4.84, 16.61 | 0.89, 0.97 | 1.04, 0.82 |
+  | Group, not open: on screen | 3.44, 28.65 | 0.85, 1.04 | 0.84, 0.96 |
+  | Open conversation: on screen | 1.36, 0.82 | 1.24, 0.72 | 0.79, 0.27 |
+  | Call: push event | none | 0.77, 0.79 | |
+  | Call: notifications fetched | 26.16, 2.24 | 0.80, 0.83 | |
+  | Call: ring dialog on screen | 26.37, 2.27 | 1.17, 1.12 | 0.89 |
+  | Call stopped: dialog gone | 1.21, 11.9 | 10.7, 10.6 | |
+  | Message sent while offline, network back after 27 s: on screen | 0.45 | 0.27 | |
+
+  The old build's 0.45 after the network came back was its 3 s retry happening to fire; the build in between, with
+  the wait but without new connections, hung about 25 s.
+- **Ctrl+K in the call window** opens Go To over it; the call's commands (Mute, Camera, Raise Hand, Share Screen,
+  the layouts, Leave and End Call, Show Call) leave the call in front, and a place picked opens in the main window,
+  brought forward. The call window's one-key shortcuts leave a focused text field's letters alone.
+- **Escape in the Add People search** goes back to Participants; in any people picker on a page pushed onto a
+  navigation view (New Conversation's Join Open Conversation too) it goes back, and elsewhere it closes the dialog.
+- **A ring while one types** (the focus in a text field, a key pressed or the text changed in the last 3 s) rings
+  with the notification, which takes no focus, and the dialog comes once the typing pauses. Letters typed on GNOME's
+  Wayland come through the input method as text, not keys, so the field's changes count.
+- **A breakout room open** selects its main conversation's row (`sidebar::row_token`), also after the list refreshes.
+- **Checked in the GNOME VM** (`ind-vox-gnome-6` against `ind-vox-nc-1`; three users made and deleted; Orca 50.3
+  through its debug log with a silent speech module; shots in `Default/shots/linux-sweep-3/`): the timeline above; the
+  log line for the loopback push signed in by name, and none at 127.0.0.1; "cat sw" typed in Go To while Cat's call
+  came: the banner only, Return opened Cat Sweep, the dialog 3 s later with Decline focused, gone 1 s after Cat
+  stopped and still gone 40 s later (Orca: "notification, Vox Nubis Just now Cat Sweep is calling", then "Incoming
+  Call, dialog, Decline, button."); Escape in Add People with text and empty (Orca: "Participants, grouping, Add
+  People, button."), and Escape still closing New Conversation; Ctrl+K in the call window (Orca: "Go To, dialog"),
+  "mute" typed without muting, Mute chosen with the call kept in front, Ben Sweep chosen with the main window brought
+  forward, Show Call back, a plain M unmuting; Room 1 joined from Breakout Rooms with Sweep group's row selected, and
+  still after a list refresh 40 s later, then Back to Main Room.
+- **Not checked:** the Mac (build it: the core's push refusal, reconnect and wait reach it through the bridge; its
+  `NetworkWatch.swift` already feeds `networkChanged`; its sidebar's selection in a breakout room); the HPB (port
+  8290); this build signed in by name in the VM timed (it polls as the old one did, without the repeated
+  `pre_auth`); the hung request on a dead connection seen only with the build in between, not made to happen on
+  purpose since; Danish on the VM.
+- **Seen, not fixed:**
+  - A ring stops 10 to 11 s after the caller hangs up with Client Push (1 to 12 s before): the ring's check of
+    `notification-state` runs every 5 s, and the push event of the missed call was not followed. Not looked into.
+  - Choosing a conversation in Go To, Orca 50.3 says the composer, then "Conversations, grouping, List with 8 items"
+    and the conversation's row, while the focus stays in the composer (Tab goes on to Insert Emoji). Not checked on
+    `develop`.
+  - With the call stopped and the window not typed in, a GNOME banner ("Missed call from Cat Sweep") stays up for
+    over 40 s in the VM: the shell keeps banners while the session is idle.
+- **Left open, the lab (for the maintainer):** VMs reach push only through the forward. To let a VM use it signed in
+  by the instance's name, the server's push endpoint would need a name that is the tunnel on this host and the
+  instance in a VM: `ind-vox-nc-1.incus` as 127.0.0.1 in this host's `/etc/hosts`, then `occ notify_push:setup
+  http://ind-vox-nc-1.incus:8282` (recommended, if the shared server may change); `notify_push:setup` alone serves the
+  VMs and breaks this host's clients.
+- **Decisions taken in the round, for the maintainer to confirm:** (1) Go To over the call window, the call's
+  commands keeping the call in front and everything else bringing the main window forward (recommended: keep); (2) a
+  ring while typing waits for a 3 s pause, the notification ringing meanwhile (recommended: keep; a shorter pause is
+  the other choice); (3) Escape in a people picker on a pushed page goes back rather than closing, which changes New
+  Conversation's Join Open Conversation page as well as Add People (recommended: keep, as Escape does elsewhere on
+  such pages); (4) a loopback push server not tried from another machine (recommended: keep); (5) new connections
+  when the network comes back, and a 30 s retry of the open conversation's wait while offline (recommended: keep);
+  (6) the lab served by the VM's forward, not by a server change (recommended: keep until the change above is
+  decided).
 
 ### Drag and drop (GNOME)
 
