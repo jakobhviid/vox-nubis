@@ -591,7 +591,9 @@ Both take what notifies from the core (`vox_core::notifications`).
 
 1. Read through the accessibility tree (AT-SPI, the Mac's accessibility API); Orca was heard for Go To and the
    keyboard areas only, VoiceOver's caption panel read for Go To only.
-2. M2's open accessibility item; Orca in the lab VM stops answering after a few events.
+2. M2's open accessibility item. Heard with Orca on Linux so far: Go To and the keyboard areas, a conversation
+   opened from Go To (its name and the composer, not the sidebar, which only selects its row), steps in the sidebar
+   (the row stepped to), and the poll window (note 7 of the timeline).
 3. Linux follows GTK's animations switch (the call's reactions, Preferences' row light) and libadwaita's high
    contrast (the composer's ring).
 4. GNOME scales text for every app; macOS has no system text size for Mac apps, so the Mac's View menu has Make Text

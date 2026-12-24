@@ -604,6 +604,8 @@ copied with its notice into `THIRD-PARTY-NOTICES.md` rather than depended on, si
   with `gtk::Accessible::announce` (GTK 4.14 and later; CI builds with GTK 4.18): "Design review, conversation, 3
   unread". Results arriving are announced once, at low priority ("12 more results"). **Unverified** whether Orca
   follows the active descendant from a GTK 4 entry; to be heard on the GNOME VM in the step that builds it.
+  A conversation chosen selects its sidebar row without telling screen readers of the list's selection (it is told
+  only on the row with the focus), so Orca says the conversation's header and the composer, not the list.
 
 ### Mac (macOS 27)
 

@@ -483,6 +483,25 @@ impl Window {
             self,
             move |_, _| this.sync_selection()
         ));
+        // The list's selection changing is told to screen readers only when the selected row has the keyboard's
+        // focus. Orca moves its focus to a list whose selection changes and reads the selected row, so a conversation
+        // opened from Go To, a notification or a search read the list ("Conversations, grouping, List with 8 items"
+        // and the row) while the focus is in the composer, and a step down the list read the open conversation's row
+        // again after the row stepped to, as the selection is put back there (GTK says the step's change after that).
+        // GTK tells screen readers from this signal, in a handler of its own connected when the window is shown, after
+        // this one, which ends the emission first. The rows' own selected state still changes, and the focus on the
+        // row stepped to is told as before.
+        self.list_box.connect_selected_rows_changed(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |list| {
+                let focus = gtk::prelude::GtkWindowExt::focus(&this.window);
+                let focused = list.selected_row().is_some_and(|row| focus.is_some_and(|focus| focus == *row.upcast_ref::<gtk::Widget>() || focus.is_ancestor(&row)));
+                if !focused {
+                    list.stop_signal_emission_by_name("selected-rows-changed");
+                }
+            }
+        ));
         // Collapsed to one page at a time, the list shows no selected row (the HIG's sidebars); widened, the open
         // conversation's row is selected again. The banner under the conversation's header shows only then.
         self.split.connect_collapsed_notify(glib::clone!(
