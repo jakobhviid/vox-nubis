@@ -14,10 +14,14 @@
 #   run.sh hand|lower [--user U]                          raise or lower the hand, alike
 #   run.sh room [--with N]                                a new group conversation of alice's, with bob and carol
 #                                                         (and peer01 to peerNN with --with)
-#   run.sh users <N> [<first>]                            the lab users peer01 (or peer<first>) to peerNN, each with a
-#                                                         random password and an app password, kept in the
-#                                                         instance's seed/state.env (existing ones are kept); prints
+#   run.sh users <N> [<first>] | users <name>...          the lab users peer01 (or peer<first>) to peerNN, or users
+#                                                         by name (display name the name), each with a random
+#                                                         password and an app password, kept in the instance's
+#                                                         seed/state.env; a user the server has, whose app password
+#                                                         it takes, is kept, any other made or set again; prints
 #                                                         their env lines (in the instance only)
+#   run.sh drop <name>...                                 deletes those users on the server (their app passwords go
+#                                                         with them) and their lines from seed/state.env
 #
 # A peer's own API calls take the user's app password from the state (NC_<USER>_APP_PASSWORD) when it has one.
 # Env: PEER_ENGINE (docker, or podman), PEER_ENV (an env file with NEXTCLOUD_URL and the passwords; default: the
@@ -50,9 +54,12 @@ while [ $# -gt 0 ]; do
     *) rest+=("$1"); shift ;;
   esac
 done
-password_var=NC_${user^^}_PASSWORD
+# A user's env lines are named by its name in capitals, with anything but letters and digits as _ (ls6-ann:
+# NC_LS6_ANN_PASSWORD).
+stem() { local upper=${1^^}; printf '%s' "${upper//[^A-Z0-9]/_}"; }
+password_var=NC_$(stem "$user")_PASSWORD
 password=${!password_var:-}
-app_password_var=NC_${user^^}_APP_PASSWORD
+app_password_var=NC_$(stem "$user")_APP_PASSWORD
 name=vox-peer-$user
 engine_options=()
 [ "$ENGINE" = podman ] && engine_options+=(--security-opt label=disable)
@@ -142,12 +149,13 @@ room)
   for member in "${members[@]}"; do ocs "/$room/participants" -d newParticipant="$member" -d source=users >/dev/null; done
   echo "$room"
   ;;
-users)
-  # peer01..peerNN (Peer 01 ..), or peerFF..peerNN with a first number, random passwords and an app password each,
-  # kept in the instance's state.env; an existing user and its passwords are kept. Prints their env lines.
-  count=${rest[0]:?usage: run.sh users <N> [<first>]}
-  first=${rest[1]:-1}
-  [ -z "${PEER_ENV:-}" ] || { echo "users runs in the instance, not with --here" >&2; exit 2; }
+users|drop)
+  # users: peer01..peerNN (Peer 01 ..), or peerFF..peerNN with a first number, or users by name; random passwords and
+  # an app password each, kept in the instance's state.env. The server decides what is kept, not the state: a user it
+  # does not have is made again with a new password, and an app password it refuses is asked again. Prints their env
+  # lines. drop: the users deleted on the server and their lines taken out of the state.
+  [ -z "${PEER_ENV:-}" ] || { echo "$command runs in the instance, not with --here" >&2; exit 2; }
+  [ ${#rest[@]} -gt 0 ] || { echo "usage: run.sh users <N> [<first>] | users <name>... | drop <name>..." >&2; exit 2; }
   S=/opt/nc/seed
   occ() { (cd /opt/nc && docker compose exec -T "$@"); }
   put() {
@@ -156,19 +164,53 @@ users)
     mv "$S/state.tmp" "$S/state.env"
     printf -v "$1" '%s' "$2"
   }
-  for ((n = 10#$first; n <= count; n++)); do
-    member=$(printf 'peer%02d' "$n")
-    upper=${member^^}
+  forget() {
+    grep -v -e "^$1_USER=" -e "^$1_PASSWORD=" -e "^$1_APP_PASSWORD=" "$S/state.env" > "$S/state.tmp" || true
+    mv "$S/state.tmp" "$S/state.env"
+  }
+  exists() { occ -u www-data app php occ user:info "$1" >/dev/null 2>&1; }
+  members=() names=()
+  if [[ ${rest[0]} =~ ^[0-9]+$ ]]; then
+    [ "$command" = users ] || { echo "drop takes names, not numbers" >&2; exit 2; }
+    last=${rest[0]} first=${rest[1]:-1}
+    # The last number, not a count: "users 2 91" would make nobody.
+    [ $((10#$first)) -le $((10#$last)) ] || { echo "users <N> [<first>]: N ($last) is the last number and below the first ($first)" >&2; exit 2; }
+    for ((n = 10#$first; n <= 10#$last; n++)); do members+=("$(printf 'peer%02d' "$n")"); names+=("Peer $(printf %02d "$n")"); done
+  else
+    for member in "${rest[@]}"; do
+      [[ $member =~ ^[a-z0-9][a-z0-9._-]*$ ]] || { echo "not a lab user's name: $member" >&2; exit 2; }
+      members+=("$member") names+=("$member")
+    done
+  fi
+  if [ "$command" = drop ]; then
+    for member in "${members[@]}"; do
+      if exists "$member"; then occ -u www-data app php occ user:delete "$member" >/dev/null; fi
+      forget "NC_$(stem "$member")"
+      echo "dropped $member" >&2
+    done
+    exit 0
+  fi
+  for i in "${!members[@]}"; do
+    member=${members[$i]}
+    upper=$(stem "$member")
     password_var=NC_${upper}_PASSWORD app_var=NC_${upper}_APP_PASSWORD
-    if [ -z "${!password_var:-}" ]; then
+    if ! exists "$member"; then
       password=$(head -c 300 /dev/urandom | tr -dc A-Za-z0-9 | cut -c1-24)
-      if occ -u www-data app php occ user:info "$member" >/dev/null 2>&1; then
-        occ -e OC_PASS="$password" -u www-data app php occ user:resetpassword --password-from-env "$member" >/dev/null
-      else
-        occ -e OC_PASS="$password" -u www-data app php occ user:add --password-from-env \
-          --display-name "Peer $(printf %02d "$n")" "$member" >/dev/null
-      fi
+      occ -e OC_PASS="$password" -u www-data app php occ user:add --password-from-env \
+        --display-name "${names[$i]}" "$member" >/dev/null
+      put "NC_${upper}_USER" "$member"
       put "$password_var" "$password"
+      put "$app_var" ""
+    elif [ -z "${!password_var:-}" ]; then
+      password=$(head -c 300 /dev/urandom | tr -dc A-Za-z0-9 | cut -c1-24)
+      occ -e OC_PASS="$password" -u www-data app php occ user:resetpassword --password-from-env "$member" >/dev/null
+      put "NC_${upper}_USER" "$member"
+      put "$password_var" "$password"
+      put "$app_var" ""
+    fi
+    # An app password the server no longer takes (revoked by a Sign Out, say) is asked again.
+    if [ -n "${!app_var:-}" ] && [ "$(curl -s -o /dev/null -w '%{http_code}' -u "$member:${!app_var}" \
+        -H 'OCS-APIRequest: true' "$URL/ocs/v2.php/cloud/user")" != 200 ]; then
       put "$app_var" ""
     fi
     if [ -z "${!app_var:-}" ]; then
@@ -179,7 +221,7 @@ users)
     printf 'NC_%s_USER=%s\nNC_%s_PASSWORD=%s\nNC_%s_APP_PASSWORD=%s\n' \
       "$upper" "$member" "$upper" "${!password_var}" "$upper" "${!app_var}"
   done
-  echo "users $(printf 'peer%02d' "$first") to $(printf 'peer%02d' "$count")" >&2
+  echo "users ${members[*]}" >&2
   ;;
-*) echo "usage: run.sh join|start <token> [--user U] [options] | status|stop|share|unshare|hand|lower [--user U] | room [--with N] | users <N> [<first>]" >&2; exit 2 ;;
+*) echo "usage: run.sh join|start <token> [--user U] [options] | status|stop|share|unshare|hand|lower [--user U] | room [--with N] | users <N> [<first>] | users <name>... | drop <name>..." >&2; exit 2 ;;
 esac

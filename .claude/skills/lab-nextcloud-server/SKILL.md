@@ -231,7 +231,9 @@ $P --hpb unshare --user alice                            # and stops (Talk's own
 $P hand --user peer02                                    # a started peer raises its hand (Talk's own button)
 $P lower --user peer02                                   # and lowers it
 $P --hpb users 16                                        # lab users peer01 to peer16, kept if they exist
-$P users 64 60                                           # peer60 to peer64 alone
+$P users 64 60                                           # peer60 to peer64 alone (64 is the last, not a count)
+$P users ls6-ann ls6-ben                                 # users by name, an agent's own (--user ls6-ann)
+$P drop ls6-ann ls6-ben                                  # deleted on the server, their lines gone
 room=$($P --hpb room --with 16)                          # alice, bob, carol and peer01 to peer16
 ```
 
@@ -263,9 +265,15 @@ at 15, 960x540 at 20). While a screen is shared, Talk's page shows it large with
 random passwords and an app password each (`getapppassword`), and keeps them in the instance's
 `/opt/nc/seed/state.env` (`NC_PEER01_PASSWORD`, `NC_PEER01_APP_PASSWORD`), where `--user peer01` finds them, and in
 `.env.hpb.peers.local` here (`.env.peers.local` without `--hpb`; git-ignored, mode 600: `NC_PEER01_USER`,
-`_PASSWORD`, `_APP_PASSWORD`), for a Rust peer. Re-running keeps existing users and passwords (16 new users take
-about 2 min, an existing set under a second). The snapshot has none of them: after `up.sh` restores it, run `users`
-again. `room --with N` adds `peer01` to `peerNN` to the new conversation beside bob and carol. Three options make a
+`_PASSWORD`, `_APP_PASSWORD`), for a Rust peer. That file is merged, not written anew: a run's users replace their
+own lines and other users' stay. `<N>` is the last number, and a first above it is refused. Users by name
+(`users ls6-ann ls6-ben`, display name the name) are for an agent's own, beside others' (one prefix per agent);
+their lines are named by the name in capitals with `_` for anything else (`NC_LS6_ANN_PASSWORD`), as `--user ls6-ann`
+looks them up. Re-running keeps a user the server has and its app password while the server takes it; a user the
+server lacks is made again with a new password, and a refused app password is asked again, whatever `state.env` says
+(16 new users take about 2 min, an existing set a few seconds). `drop <name>...` deletes users on the server, their
+app passwords with them, and their lines from `state.env` and the file here. The snapshot has none of them: after
+`up.sh` restores it, run `users` again. `room --with N` adds `peer01` to `peerNN` to the new conversation beside bob and carol. Three options make a
 peer cheaper: `--window WxH` (default 1280x800; at 640x400 Talk shows the call without video tiles, so the peer
 decodes almost no video), `--camera WxH@FPS` (the camera's size and frame rate) and `--no-camera` (the page has no
 camera, so it captures and sends no video; Talk shows "Error while accessing camera"). The peer never loads Talk's
@@ -325,15 +333,9 @@ way. A debug build of the peer is about 220 MB: strip a copy first (`call-intero
 ## Traps
 
 - Source `$EREBUS_DIR/lib/erebus.sh` from bash, never zsh (it needs `BASH_SOURCE`).
-- **`browser-peer.sh users <N> [<first>]` takes the last number, not a count,** and writes `.env.peers.local` anew
-  with only the users of that run, so `users 2 91` makes nobody and empties the file, and `users 92 91` leaves only
-  peer91 and peer92 in it. For a few users of one's own beside others', run the instance's script directly and keep
-  its lines in a file of one's own: `inc exec --project lab ind-vox-nc-1 -- bash /opt/nc/browser-peer/run.sh users 92
-  91 > own.env` (mode 0600). The instance's `/opt/nc/seed/state.env` still has every user's lines, so a lost
-  `.env.peers.local` is written again from it.
-- **A user deleted on the server is still in `state.env`,** and `users` keeps its old password and app password
-  rather than make the user again, so the peer cannot sign in (401). Delete a user's `NC_PEERNN_` lines from
-  `state.env` when deleting the user, or before `users` makes it again.
+- **`users` checks each app password it keeps with one request,** and one the server refuses counts as a failed
+  login in Nextcloud's brute-force throttle for the lab host's address; a handful is harmless, a loop over many
+  revoked ones slows every client's sign-in there.
 - **Client Push by the instance's name** (PUSH_VERSION 2, 2026-12-24): the capabilities name the push server
   `ws://<instance>.incus:<PUSH_PORT>/ws`. The GNOME VMs resolve that name to the instance; this host resolves it to
   127.0.0.1, the tunnel, through a line in `/etc/hosts` (`127.0.0.1 ind-vox-nc-1.incus ind-vox-nc-hpb-1.incus`, added

@@ -20,9 +20,16 @@
 #                                        bob and carol, and peer01 to peerNN with --with), for a call test of its own;
 #                                        prints its token
 #   lab/nextcloud-server/browser-peer.sh [--hpb] users <N> [<first>]            the lab users peer01 (or peer<first>)
-#                                        to peerNN (display names Peer 01 ...) on the instance, with random passwords; keeps
-#                                        those that exist. Their passwords and app passwords go to the instance's
-#                                        state and to .env.peers.local here (.env.hpb.peers.local with --hpb)
+#                                        to peerNN (display names Peer 01 ...) on the instance, with random passwords;
+#                                        N is the last number, not a count. Keeps those the server has whose app
+#                                        password it takes, and makes or sets again the others (whatever the
+#                                        instance's state says). Their passwords and app passwords go to the
+#                                        instance's state and into .env.peers.local here (.env.hpb.peers.local with
+#                                        --hpb), beside the lines of users made before, which stay
+#   lab/nextcloud-server/browser-peer.sh [--hpb] users <name>...                the same for users by name (ls6-ann:
+#                                        display name ls6-ann, env lines NC_LS6_ANN_...), for an agent's own users
+#   lab/nextcloud-server/browser-peer.sh [--hpb] drop <name>...                 deletes those users on the server,
+#                                        their app passwords with them, and their lines from the state and here
 #   lab/nextcloud-server/browser-peer.sh [--hpb] --here <any of the above>      the peer on this host instead (podman,
 #                                        image built on first use), through the tunnel and TURN over TCP, as a client
 #                                        here connects; its documents and screenshots go to evidence/peer-<instance>/
@@ -45,7 +52,7 @@ lab_instance "$@"
 set -- "${ARGS[@]}"
 here=false
 if [ "${1:-}" = --here ]; then here=true; shift; fi
-[ $# -ge 1 ] || die "usage: $0 [--hpb] [--here] join|start <token> [options] | status|stop|share|unshare|hand|lower [--user U] | room [--with N] | users <N> [<first>]"
+[ $# -ge 1 ] || die "usage: $0 [--hpb] [--here] join|start <token> [options] | status|stop|share|unshare|hand|lower [--user U] | room [--with N] | users <N> [<first>] | users <name>... | drop <name>..."
 
 arguments=()
 user=bob
@@ -80,13 +87,29 @@ in_ct mkdir -p /opt/nc/browser-peer/out/media
 [ -z "$audio" ] || inc file push --project "$P" "$audio" "$NAME/opt/nc/browser-peer/out/media/$(basename "$audio")" </dev/null
 
 status=0
-if [ "${arguments[0]}" = users ]; then
+if [ "${arguments[0]}" = users ] || [ "${arguments[0]}" = drop ]; then
   # The users' credentials, for a client on this host (a Rust peer): the instance's env file's name with .peers.
+  # Merged: the lines of these users replace their old ones, and other users' lines stay; dropped users' go.
   peers_env=${ENV_FILE%.local}.peers.local
   lines=$(inc exec --project "$P" "$NAME" -- bash /opt/nc/browser-peer/run.sh "${arguments[@]}" </dev/null) || exit
-  (umask 077; printf '%s\n' "$lines" > "$peers_env.tmp")
+  if [ "${arguments[0]}" = drop ]; then
+    gone=()
+    for member in "${arguments[@]:1}"; do upper=${member^^}; gone+=("NC_${upper//[^A-Z0-9]/_}_"); done
+  else
+    gone=()
+    while IFS= read -r line; do [ -n "$line" ] && gone+=("${line%%=*}="); done <<< "$lines"
+  fi
+  (
+    umask 077
+    {
+      # The old file's lines, but for those starting with one of the prefixes in `gone`.
+      [ ! -f "$peers_env" ] || awk -v gone="${gone[*]}" 'BEGIN { n = split(gone, prefixes, " ") }
+        { for (i = 1; i <= n; i++) if (index($0, prefixes[i]) == 1) next; print }' "$peers_env"
+      [ -z "$lines" ] || printf '%s\n' "$lines"
+    } > "$peers_env.tmp"
+  )
   mv "$peers_env.tmp" "$peers_env"
-  step "wrote $(basename "$peers_env")"
+  step "updated $(basename "$peers_env")"
   exit 0
 fi
 inc exec --project "$P" "$NAME" -- bash /opt/nc/browser-peer/run.sh "${arguments[@]}" </dev/null || status=$?

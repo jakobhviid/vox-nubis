@@ -679,6 +679,10 @@ Built (`fix/linux-sweep-6`; `docs/parity.md`'s Linux gaps):
   has it, at its reading place; started at login, with the window; a conversation opened before that list (a
   notification's) wins. Not checked: that last race (a notification clicked before the list), KDE Plasma, the
   Flatpak, the Mac (a build for the core's new key, which it does not read).
+- **The lab's `browser-peer.sh users`** merges `.env.peers.local` rather than writing it anew, refuses a first number
+  above the last, asks the server whether each user exists and whether it takes the kept app password (rather than
+  trust `state.env`), takes users by name for an agent's own (`users ls6-ann`), and `drop` deletes users with their
+  lines (`lab-nextcloud-server` skill, "Many peers"). Not checked: `--hpb` (the same script, another instance).
 
 ### Drag and drop (GNOME)
 
