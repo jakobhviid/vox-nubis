@@ -465,6 +465,17 @@ hold across runs. Alternatives that lost: dropping the newest messages on a jump
 back a reload and lose the newest run's place; loading everything between would be hundreds of requests for one
 click on an old quote.
 
+**Where a conversation was left, kept for the session** (`vox_core::reading_place`; DESIGN.md, "The timeline"). A
+conversation's view keeps, as it closes, the message at its top and where that message was (nothing where it was at
+the newest), in memory, by token; opened again, the view goes back to it, through the same context request as going
+to a message when the server's newest run does not reach it, and places it at the same height rather than centring
+and highlighting it. Found only among the cached messages the view opens with, the place waits for the server's run,
+which replaces them; the person scrolling first keeps their own place. Unread messages win over it (the "New Messages" line), and a message gone to wins over both; the
+order is the core's, so the Mac's timeline takes the same. Alternatives that lost: saving the place with the cache
+across starts would need the run around it cached too (the cache holds the newest run; ROADMAP.md), or a context
+request before anything shows; keeping the closed view's whole timeline in memory would hold every conversation
+visited for the session, its pictures too, for one place in each.
+
 **The outbox, and honest sending** (PRINCIPLES.md, 1 and 2). Every outgoing message gets a random reference id
 (64 hex characters, `vox_core::new_reference_id`), which comes back on its message. Messages go in the order they were
 written, one at a time. A send that fails at the server (too long, read-only, no permission) is marked failed with the
@@ -1776,7 +1787,7 @@ with `CannotPlay`'s words), and `FileView` carries what a file is to the player 
 
 ### Spell checking
 
-The composer checks spelling with libspelling (GNOME's, LGPL-2.1-or-later, the library GNOME Text Editor and Builder
+The composer and Scheduled Messages' editor check spelling with libspelling (GNOME's, LGPL-2.1-or-later, the library GNOME Text Editor and Builder
 use), which checks through enchant with the system's dictionaries (hunspell's or nuspell's) and gives the corrections
 menu, Add to Dictionary, Ignore, Check Spelling and the Languages submenu in its own words and translations (DESIGN.md,
 "Spell checking in the composer"). `vox-nubis`'s `spelling.rs` holds the GTK side; the spans left unchecked are the
@@ -1803,7 +1814,9 @@ core's (`vox_core::composer::unchecked_spans`), so the Mac's composer can leave 
   the caret where it was (unless it is in the selection) and asks the adapter for that word's corrections, as GNOME
   Text Editor does.
 - **Kept:** Check Spelling is the adapter's `enabled`, the language its `language` action's state, both saved in the
-  window's settings when they change (`checkSpelling`, `spellingLanguage`) and set again on each composer. The
+  window's settings when they change (`checkSpelling`, `spellingLanguage`) and set again on each composer and each
+  scheduled message's editor (`spelling::attach_kept`); a change in the editor's menu is followed by the open
+  composer at once. The
   language is followed by the action's state rather than the `language` property, as libspelling 0.4.10 (Fedora
   44's) tells nothing when its menu sets the property, nor checks the text again after it; the window asks it to
   (`spelling_text_buffer_adapter_invalidate_all`). 0.4.11 does both itself.

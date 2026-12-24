@@ -115,8 +115,15 @@ fn row(view: &Rc<ConversationView>, list: &gtk::ListBox, navigation: &adw::Navig
 /// desktop's clock format). Nothing changes until Save, which Talk takes as the whole message again
 /// (`ScheduledChange`), keeping what it replies to.
 fn edit(view: &Rc<ConversationView>, list: &gtk::ListBox, navigation: &adw::NavigationView, message: &ScheduledMessage) {
-    let text = gtk::TextView::builder().wrap_mode(gtk::WrapMode::WordChar).accepts_tab(false).top_margin(8).bottom_margin(8).left_margin(8).right_margin(8).build();
+    let text = crate::spelling::message_view(8);
     text.buffer().set_text(&message.message);
+    // Spelling checked as in the composer, where the system has libspelling (Check Spelling in Preferences); the
+    // checker lives as long as the text view.
+    if let Some(spelling) = view.window().and_then(|window| crate::spelling::attach_kept(&window, &text, false)) {
+        text.connect_destroy(move |_| {
+            let _ = &spelling;
+        });
+    }
     // Translators: what a screen reader says for the text field of a scheduled message.
     text.update_property(&[gtk::accessible::Property::Label(tr("Message"))]);
     let frame = gtk::ScrolledWindow::builder().child(&text).min_content_height(96).max_content_height(240).propagate_natural_height(true).hscrollbar_policy(gtk::PolicyType::Never).css_classes(["card"]).build();

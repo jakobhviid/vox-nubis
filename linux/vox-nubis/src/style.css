@@ -208,6 +208,20 @@ listview > row:focus-within .message-actions,
   }
 }
 
+/* A picture of a run reached by the keyboard (`picture_tile`): the ring inside the tile, solid, as a vivid picture
+   would hide a faint one. */
+.picture-tile:focus-visible {
+  outline: 3px solid var(--accent-color);
+  outline-offset: -3px;
+}
+
+@media (prefers-contrast: more) {
+  .picture-tile:focus-visible {
+    outline-width: 4px;
+    outline-offset: -4px;
+  }
+}
+
 .call-tile {
   border-radius: 12px;
   background-color: alpha(black, 0.75);

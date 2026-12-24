@@ -227,15 +227,15 @@ first stable release.
 - **Threads and older messages in the timeline:** a run around an older message is not kept in the cache, so
   reopening the conversation shows the newest run alone. The cache holds one run (`Timeline` keeps several spans in
   memory, but what is saved is the newest); keeping more means saving the spans and their gaps and loading an older
-  page into the right span (`Timeline::apply_history` takes a page as older than the first span). A smaller step:
-  remember the reading place in memory for the session and go to it on reopening, with the context around it. Not
+  page into the right span (`Timeline::apply_history` takes a page as older than the first span). Within a session
+  the place is kept in memory (`vox_core::reading_place`): after a restart the conversation opens at the newest. Not
   checked in the VM: a thread renamed while open in place, and going to a message on a server without
   `chat-get-context`. A thread reply deleted leaves the Threads list's count as it was, as Talk's `numReplies` does.
 - **Timeline:** others' reactions arrive 6 to 20 seconds late, as Talk's long poll wakes slowly for them. Small marks,
   a pixel or two of a thread summary's text, were seen several times about 40 pixels from the summary (after a reply
   sent into a thread open in place, after a file was posted); they stay at one place on the screen while the
   messages move, and go with the next scroll, so they look like a region GTK did not paint again (not looked into
-  further). Right-clicking a picture in a run gives the menu of the run's last picture (Open With… opens that one).
+  further). A run's picture menu opened with the Menu key in a window 800 pixels tall is squeezed and scrolls.
 - **Message menu and polls:** the poll card's icon (📊) needs an emoji font, which the lab VM lacks.
 - **Sidebar:** the focus ring fades a few seconds after the last key press, refresh or not: GTK's own timeout for
   `focus-visible`, left as GTK has it. A conversation whose unread messages are a call's system messages keeping its
@@ -386,11 +386,7 @@ its announcements reach Orca; `ci/release.sh layout` with that bundle agrees wit
 - **libspelling 0.4.10** (Fedora 44's) does not underline the word the caret is in until the caret leaves it, as
   GNOME Text Editor does; and its language menu needs the window's help to be kept and checked again (fixed in 0.4.11,
   which the Flatpak builds).
-- **Heard twice with the sidebar focused:** while the open conversation's sidebar row has the focus, Orca reads the
-  row's new last message as its name changes and then the announcement. Recommend: leave the announcement out while
-  that row has the focus.
-- **Not spell-checked:** the scheduled messages' editor, a text view too, and the one-line fields (libspelling checks
-  text views only). Recommend: the scheduled messages' editor next, with the same `spelling.rs`.
+- **Not spell-checked:** the one-line fields (libspelling checks text views only).
 - **Thread replies** arriving in the open conversation are said like any other message; once threads have a pane of
   their own (parity gap 1), a reply in a thread not shown could be left out.
 - **The toolbox** has `libspelling-devel`, `gtksourceview5-devel` and `hunspell-da` (installed with `podman exec -u
@@ -400,6 +396,21 @@ its announcements reach Orca; `ci/release.sh layout` with that bundle agrees wit
   libspelling's own menu items stay English under a Danish locale there. Orca's debug log (`orca --replace
   --debug-file FILE`) is written in blocks, so the newest lines show only once more has happened (a few Tab presses);
   a stall at its end is not a hang.
+
+**Built** (`feat/linux-polish`; checked in the GNOME VM against the lab server, Orca heard through its debug log):
+the scheduled messages' editor spell-checked with the composer's choices (Check Spelling and the language, kept in the
+settings both share); an arrival not said while the open conversation's sidebar row has the focus (Orca said "Polish
+group, 01:19: Anna Holm: Are you coming to the meeting at ten." once, the row's name; with the composer focused, "Anna
+Holm: I will bring the coffee"); each picture of a run with its own menu, reached with Tab and opened with Enter or
+Space; and a conversation opened again where it was left in the session (DESIGN.md, "The timeline"), the place
+checked older than the cache, just above it, inside it, and after the window was closed and shown again. Left open
+from it:
+- **Unread wins as the list knows it:** a message that arrives after the conversation was left, opened again before
+  the conversation list's next refresh, opens at the place with the jump button's count, not at the "New Messages"
+  line. Recommend: let the server's first snapshot decide too, unread from others in it then winning.
+- **Not checked:** the person scrolling while a place's messages are on their way (the place gives way to them), and a
+  server without `chat-get-context` (the place is dropped and the conversation opens at the newest).
+- **The Mac** does not use `vox_core::reading_place` yet (`docs/parity.md`).
 
 ## M3. Chat on the Mac
 
@@ -739,7 +750,8 @@ server before the next:
    - **Once, "Unarchiving failed. The server cannot be reached."** on Undo after Leave's Archive Instead; the next
      try and every other unarchive worked. The VM's tunnel to the lab, as step 4 saw.
 8. **The rest of M2's chat:** the details inspector (Info, People, Shared) with moderation and conversation settings,
-   New Conversation and the people picker, Forward, polls, Scheduled Messages, the thread pane, breakout rooms.
+   New Conversation and the people picker, Forward, polls, Scheduled Messages, the thread pane, breakout rooms, and
+   a conversation opened again where it was left in the session (`vox_core::reading_place`, which Linux uses).
    - **Built: the details inspector** (the design, "The details inspector"): the split view's `inspector`, 300 points,
      shown per window (⌥⌘I, the toolbar's Details, View > Show Details, Go to Details ⌃4); the picture, name and
      description with Edit… for moderators; Info (notifications, Conversation Settings with Read-Only, Message

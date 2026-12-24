@@ -25,15 +25,15 @@ part of the release's checks (ROADMAP.md, M3, "A feature parity list").
 
 | State | Linux | Mac |
 |---|---|---|
-| Built | 198 | 94 |
+| Built | 199 | 94 |
 | Partly | 2 | 15 |
-| Not built | 23 | 129 |
+| Not built | 23 | 130 |
 | N/A | 35 | 18 |
 | In work | 2 | 2 |
 | Unclear | 0 | 2 |
 | Of the built, unchecked | 2 | 11 |
 
-Of the 260 rows, 74 are the same on both apps; of the rest, 115 are **not yet** (a step brings it), 43 **on
+Of the 261 rows, 74 are the same on both apps; of the rest, 116 are **not yet** (a step brings it), 43 **on
 purpose**, 24 **gaps**, 3 **in work** and 2 **unclear**. The 24 gap rows make the 17 items below.
 
 ### The gaps, with a recommendation
@@ -98,6 +98,7 @@ The rows behind each are marked **gap** in the tables below.
 | Jump keys (⌘J, ⇧⌘J) | N/A | Built | |
 | Older pages keep the view still | Built [2] | Built | |
 | Going to a message, gaps filling | Built | Built | |
+| Opening again where it was left (the session) | Built | Not built | not yet (step 8; `vox_core::reading_place`) |
 | Reactions shown, who reacted | Built | Built (unchecked) [3] | |
 | Adding any reaction | Built | Built [4] | |
 | Hover bar on a message | Built | Built | |

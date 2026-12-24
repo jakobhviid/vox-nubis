@@ -1,8 +1,9 @@
-//! Spell checking in the composer (DESIGN.md, "The composer"; ARCHITECTURE.md, "Spell checking"): libspelling, GNOME's
-//! spell checker, over a GtkSourceView, the text view it needs. Misspelt words are underlined, and the composer's
-//! menu has the corrections, Add to Dictionary, Ignore, the languages and Check Spelling, in libspelling's own words
-//! and translations. The language is libspelling's choice, which follows the system's, until one is chosen in the
-//! menu; it is kept in the settings, as Check Spelling is.
+//! Spell checking in the composer and in Scheduled Messages' editor (DESIGN.md, "The composer"; ARCHITECTURE.md,
+//! "Spell checking"): libspelling, GNOME's spell checker, over a GtkSourceView, the text view it needs. Misspelt words
+//! are underlined, and the text view's menu has the corrections, Add to Dictionary, Ignore, the languages and Check
+//! Spelling, in libspelling's own words and translations. The language is libspelling's choice, which follows the
+//! system's, until one is chosen in a menu; it is kept in the settings, as Check Spelling is, and both text views
+//! follow them.
 //!
 //! Both libraries are looked up when the first composer is made (`dlopen`), not linked: the release tarball then runs
 //! as before where the system lacks them (KDE Plasma without GNOME's text editor, say), with a plain text view and no
@@ -80,7 +81,7 @@ pub fn available() -> bool {
     library().is_some()
 }
 
-/// A text view for the composer: a GtkSourceView where libspelling is there, set up as plain text (no colour scheme,
+/// A text view to check: a GtkSourceView where libspelling is there, set up as plain text (no colour scheme,
 /// no brackets lit, Tab never indenting), else GTK's own text view.
 pub fn text_view() -> gtk::TextView {
     let Some(library) = library() else { return gtk::TextView::new() };
@@ -96,7 +97,50 @@ pub fn text_view() -> gtk::TextView {
     view
 }
 
-/// libspelling's checker on a composer made by [`text_view`].
+/// A text view a message is typed in (the composer, Scheduled Messages' editor): [`text_view`], wrapping at words,
+/// Tab moving on, with `margin` pixels inside its edges.
+pub fn message_view(margin: i32) -> gtk::TextView {
+    let view = text_view();
+    view.set_wrap_mode(gtk::WrapMode::WordChar);
+    view.set_accepts_tab(false);
+    view.set_top_margin(margin);
+    view.set_bottom_margin(margin);
+    view.set_left_margin(margin);
+    view.set_right_margin(margin);
+    view
+}
+
+/// libspelling on a text view made by [`text_view`], as the settings have it: on as Check Spelling is, in the
+/// language last chosen in a spelling menu. What its menu changes is kept in the settings; from any text view but the
+/// composer (`composer` false: Scheduled Messages' editor), the open conversation's composer follows it at once.
+/// `None` without libspelling.
+pub fn attach_kept(window: &std::rc::Rc<crate::window::Window>, view: &gtk::TextView, composer: bool) -> Option<Spelling> {
+    let settings = window.store.settings();
+    let spelling = Spelling::attach(view, settings.check_spelling, &settings.spelling_language)?;
+    let weak = std::rc::Rc::downgrade(window);
+    spelling.connect_changed(move |spelling, changed| {
+        let Some(window) = weak.upgrade() else { return };
+        let mut settings = window.store.settings();
+        let before = settings.clone();
+        match changed {
+            "language" => settings.spelling_language = spelling.language(),
+            _ => settings.check_spelling = spelling.is_enabled(),
+        }
+        if settings == before {
+            return;
+        }
+        let _ = window.store.save_settings(&settings);
+        if !composer {
+            if let Some(open) = window.open_view() {
+                open.follow_spelling(&settings);
+            }
+        }
+    });
+    view.buffer().connect_changed(mark_unchecked);
+    Some(spelling)
+}
+
+/// libspelling's checker on a text view made by [`text_view`].
 pub struct Spelling {
     adapter: glib::Object,
 }
@@ -185,6 +229,17 @@ impl Spelling {
         self.adapter.property("enabled")
     }
 
+    /// On or off and in `language` (empty: as it is) as another text view's menu chose: only what differs is set.
+    pub fn follow(&self, enabled: bool, language: &str) {
+        if self.is_enabled() != enabled {
+            self.set_enabled(enabled);
+        }
+        if !language.is_empty() && self.language() != language {
+            self.set_language(language);
+            self.check_again();
+        }
+    }
+
     /// The language checked, as libspelling names it (`en_US`).
     pub fn language(&self) -> String {
         let Some(library) = library() else { return String::new() };
@@ -202,7 +257,7 @@ impl Spelling {
     }
 
     /// Calls `changed` with the setting changed, `enabled` or `language`, when Check Spelling or the language is
-    /// set, by the composer's menu or by [`Spelling::set_enabled`], to keep the choice. The language is followed by its
+    /// set, by the text view's menu or by [`Spelling::set_enabled`], to keep the choice. The language is followed by its
     /// action's state: libspelling 0.4.10 (Fedora 44's) tells of no change to its `language` property when the menu
     /// sets it, nor checks the text again, which this does for it (0.4.11 does both).
     pub fn connect_changed(&self, changed: impl Fn(&Spelling, &str) + 'static) {
@@ -227,7 +282,7 @@ impl Spelling {
     }
 }
 
-/// Puts what is not a word to check under the tag libspelling skips: after each change to the composer's text. Only
+/// Puts what is not a word to check under the tag libspelling skips: after each change to a checked text view's text. Only
 /// the spans that changed are tagged or untagged, as libspelling checks again wherever the tag changes; a tag moves
 /// with its text, so typing elsewhere changes none.
 pub fn mark_unchecked(buffer: &gtk::TextBuffer) {

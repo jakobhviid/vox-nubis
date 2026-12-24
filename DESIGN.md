@@ -184,7 +184,11 @@ half-screen window), the split view collapses to one page at a time, with the ba
   colour (the accent made darker in the light style and lighter in the dark one, as far as it takes to read at AA;
   links take the same colour), a mention of the person on a faint tint of it, files as cards with their preview (images and
   videos large; a picture alone fills its bubble, and pictures one person sends one after another, each alone and
-  within two minutes, share one bubble as tiles; a HEIC the server has no preview of is decoded here where the
+  within two minutes, share one bubble as tiles, each its own message: a right click or a long press on a tile opens
+  that picture's menu (Open With…, Save As…, Delete, a reaction: each for that picture), and so does the Menu key or
+  Shift+F10 on a tile, which Tab reaches within the focused message (named by its file, with the accent ring inside
+  it; Enter or Space opens it in the viewer); elsewhere on the bubble, and the toolbar beside it, are the last
+  picture's; a HEIC the server has no preview of is decoded here where the
   system can, else it is a file card), the quoted message it replies to, and at its foot "edited", a small
   pin while it is pinned, the time and, for one's own, the read mark. Markdown is drawn as text marks: headings larger and bold, lists with
   bullets (nested ones indented), quotes behind a bar, code (inline and fenced) in monospace on a faint panel, tables
@@ -202,7 +206,15 @@ half-screen window), the split view collapses to one page at a time, with the ba
   "N more", which shows the rest in place. Opened with unread messages, the timeline has a "New Messages" line in the
   accent colour before the first one someone else wrote, and opens with it at the top of the view, the unread
   messages under it; after Mark Unread from Here it moves to
-  that message at once. Scrolled up, a round button with a down
+  that message at once.
+  Left at an older place (scrolled up from the newest) and opened again while the app runs, a conversation opens
+  where it was: the message that was at the view's top, at the same height, with the messages around it loaded as
+  for a message gone to (a gap to the newest when it is far up, the jump button showing) and nothing highlighted. Where it opens, first
+  rule first (`vox_core::reading_place`): a message gone to (a search hit, a quote, a pin); else the "New Messages"
+  line, when there are unread messages, as what came since is what it is opened for (the place is forgotten); else
+  the place it was left at; else the newest. Left at the newest, it opens at the newest. The places are kept in
+  memory only, so a new start or signing out opens each conversation at its newest or its unread again; a place
+  whose message has gone (deleted, or in a thread) opens at the newest without a word. Scrolled up, a round button with a down
   arrow at the lower end of the column, inside its inset, jumps back to the newest: it fades in once the newest
   message is further below than the button is tall (so it never covers it), with the number of messages from others
   below that the person has not seen on it, in a small accent badge. One's own message's foot has its state: a clock
@@ -220,7 +232,7 @@ half-screen window), the split view collapses to one page at a time, with the ba
   reader's place and an open menu stay where they are, and so does the scroll position. Tab reaches the timeline
   ("Messages") at the message in view (the newest, or the "New Messages" line on opening), and the timeline's own
   scrolling moves that place only while the keyboard is elsewhere; the arrow keys move from message to message, Tab goes
-  through the focused message's buttons and links and then out, and Enter, the Menu key or Shift+F10 opens its menu.
+  through the focused message's buttons, links and run of pictures and then out, and Enter, the Menu key or Shift+F10 opens its menu.
   Each row is named for a screen reader: "Carol, 08:56. Can you check the notes. Reactions: Thumbs up, 2", with "Sent"
   or "Read by everyone" for one's own; days, system messages and the "New Messages" line say what they show.
 - **New messages and a screen reader:** a message from someone else that arrives in the open conversation while the
@@ -229,7 +241,8 @@ half-screen window), the split view collapses to one page at a time, with the ba
   within a second of each other are said once, "3 new messages from Anna Holm and Bo Berg" (three names, then "and 2
   others"). Not said: one's own, older messages loaded by scrolling up or on opening, edits, reactions and system
   messages, nor messages that came while the window was not active (they are not said later either: the
-  notification and the unread count tell of them). The wording and the gathering are `vox_core::arrivals`, for the
+  notification and the unread count tell of them), nor while the conversation's row in the sidebar has the focus,
+  where Orca reads the row's new last message itself and would say it twice. The wording and the gathering are `vox_core::arrivals`, for the
   Mac as well. No setting: Orca has its own for how much it says.
 - **Link previews:** as other messengers show links: the page's image across the top of a card, its title and its
   site under it, the whole card opening the link. The card is the picture's width, 300 pixels where there is room
@@ -266,7 +279,9 @@ half-screen window), the split view collapses to one page at a time, with the ba
   Spelling is also in Preferences. Mentions (`@bob`, `@"Anna Holm"`), emoji shortcodes (`:thumbsup:`), links and mail
   addresses, and code between backticks are not checked (`vox_core::composer::unchecked_spans`); nor is the word
   being typed at the caret, which libspelling leaves until the caret moves on. Where the system has no libspelling
-  the composer is a plain text view without it and Preferences has no switch.
+  the composer is a plain text view without it and Preferences has no switch. Scheduled Messages' editor (the page
+  that changes a scheduled message's text) is checked the same way, with the same menu, and Check Spelling or a
+  language chosen in either is the other's too.
 - **Custom Time…** (`send_later_dialog.rs`): a small dialog titled Send Later, Cancel and Schedule (suggested) in its
   header bar where its close button would be, as GNOME's dialogs that ask for one thing do, and in it the date and time
   picker of Scheduled Messages and the lobby (`time_picker`: the calendar, then the hour and the minute in the

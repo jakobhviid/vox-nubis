@@ -174,7 +174,7 @@ DESIGN.md, "The GNOME interface", has the look; this is the behaviour.
   anything is sent, the message on its way marked as sending, so a crash brings it back unconfirmed), so both survive
   a restart. A conversation with a draft shows it in its row while it is not open: "Draft:" in the accent colour,
   then the draft's text, in place of the last message.
-- **Spell checking:** the composer underlines misspelt words with the system's libspelling and dictionaries (enchant:
+- **Spell checking:** the composer, and the text of a scheduled message as it is changed, underline misspelt words with the system's libspelling and dictionaries (enchant:
   hunspell or nuspell), and its menu has the word's corrections, Add to Dictionary (enchant's personal word list for
   that language, `~/.config/enchant`), Ignore (for as long as the app runs), Check Spelling and Languages. The
   language is the system's (libspelling's choice from the locale) until one is chosen in the menu; the choice is kept
@@ -182,14 +182,16 @@ DESIGN.md, "The GNOME interface", has the look; this is the behaviour.
   Preferences). Mentions, emoji shortcodes, links, mail addresses and code spans are not checked
   (`vox_core::composer::unchecked_spans`). The app loads libspelling when it starts and runs without it where the
   system lacks it: no underlines, no menu items, no switch in Preferences. The Flatpak has its own libspelling and
-  the runtime's dictionaries (ARCHITECTURE.md, "Spell checking"). The scheduled messages' editor is not checked.
+  the runtime's dictionaries (ARCHITECTURE.md, "Spell checking"). The scheduled messages' editor has the same menu,
+  and what is chosen in either is kept for both.
 - **New messages said to a screen reader:** messages from others that arrive in the open conversation while the
   window is active are announced (`gtk::Accessible::announce`, low priority): one as "{author}: {text}", its text
   without Markdown and cut at 140 characters at a word with "…" (a file as "File {name}", a picture as "Picture
   {name}"); those within a second of the first as one, "{count} new messages from {names}" (`vox_core::arrivals`).
   Not one's own, older messages loaded by scrolling up or around a message gone to, the messages there on opening
   (the cache's, then the server's first answer), edits, reactions, deleted or system messages, nor those that came
-  while the window was not active, which are not said later.
+  while the window was not active, which are not said later, nor those that come while the conversation's row in
+  the sidebar has the keyboard's focus (the screen reader reads the row's new last message then).
 - **Messages' menu** (a right click anywhere on the message, a long press on a touch screen, the Menu key or
   Shift+F10, or More in the toolbar a message shows under the pointer): six quick reactions (those the person gave
   most in the loaded messages, then 👍 ❤️ 😂 😮 😢 🎉, their order kept while the conversation is open; one already

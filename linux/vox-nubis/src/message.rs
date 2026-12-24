@@ -1034,7 +1034,8 @@ fn is_lone_picture(message: &Message) -> bool {
     files.len() == 1 && crate::heif::shows_as_picture(&files[0]) && markup(message, "", false).is_empty()
 }
 
-/// Pictures sent one after another, as tiles in one bubble; its menu is the last one's.
+/// Pictures sent one after another, as tiles in one bubble. A tile's menu is its picture's (`attach_run_menu`); the
+/// hover toolbar's, and the menu opened elsewhere on the bubble, are the last one's.
 fn picture_group_row(view: &Rc<ConversationView>, run: &[&Message], grouped: bool, own: bool) -> gtk::Widget {
     let first = run[0];
     let last = run[run.len() - 1];
@@ -1046,9 +1047,12 @@ fn picture_group_row(view: &Rc<ConversationView>, run: &[&Message], grouped: boo
     // Two to a row; three for three, and when there are many.
     let across = if run.len() == 3 || run.len() > 4 { 3 } else { 2 };
     let size = if across == 3 { 118 } else { 178 };
+    let mut tiles = Vec::new();
     for (position, message) in run.iter().enumerate() {
         if let Some(file) = message.files().into_iter().next() {
-            grid.attach(&picture_tile(view, message.id, &file, size), (position % across) as i32, (position / across) as i32, 1, 1);
+            let (tile, picture) = picture_tile(view, message.id, &file, size);
+            grid.attach(&tile, (position % across) as i32, (position / across) as i32, 1, 1);
+            tiles.push((picture.upcast::<gtk::Widget>().downgrade(), (*message).clone()));
         }
     }
     bubble.append(&grid);
@@ -1059,7 +1063,7 @@ fn picture_group_row(view: &Rc<ConversationView>, run: &[&Message], grouped: boo
     bubble.append(&foot);
     let actions = hover_actions(view, last, own, None);
     column.append(&bubble_line(&bubble, &actions, own));
-    attach_menu(view, &row, &bubble, last, own, None);
+    attach_run_menu(view, &row, &bubble, tiles, last, own);
     let author = if own { tr("You").to_string() } else { author_name(first) };
     let names: Vec<String> = run.iter().filter_map(|message| message.files().into_iter().next().map(|file| file.name)).collect();
     // Translators: what a screen reader says for pictures sent together: {names} are the files' names.
@@ -1075,9 +1079,12 @@ fn sized(picture: &gtk::Picture, width: i32, height: i32) -> ShrinkBin {
     ShrinkBin::new(picture, width, height as f64 / width.max(1) as f64)
 }
 
-/// A square tile of a picture or video, opening it on a click.
-fn picture_tile(view: &Rc<ConversationView>, message_id: i64, file: &FileRef, size: i32) -> gtk::Widget {
-    let picture = gtk::Picture::builder().content_fit(gtk::ContentFit::Cover).can_shrink(true).tooltip_text(&file.name).build();
+/// A square tile of a picture or video, opening it on a click, and with the keyboard: it takes the focus (Tab within
+/// the focused message), named by its file for a screen reader, and Enter or Space opens it. The tile, and its
+/// picture, which has the focus.
+fn picture_tile(view: &Rc<ConversationView>, message_id: i64, file: &FileRef, size: i32) -> (gtk::Widget, gtk::Picture) {
+    let picture = gtk::Picture::builder().content_fit(gtk::ContentFit::Cover).can_shrink(true).tooltip_text(&file.name).focusable(true).css_classes(["picture-tile"]).build();
+    picture.update_property(&[gtk::accessible::Property::Label(&file.name)]);
     crate::heif::load(view, file, (size * 2) as u32, (size * 2) as u32, glib::clone!(
         #[weak]
         picture,
@@ -1095,10 +1102,26 @@ fn picture_tile(view: &Rc<ConversationView>, message_id: i64, file: &FileRef, si
         move |_, _, _, _| open_file(&view, message_id, &shown)
     ));
     picture.add_controller(click);
+    let keys = gtk::EventControllerKey::new();
+    let shown = file.clone();
+    keys.connect_key_pressed(glib::clone!(
+        #[weak]
+        view,
+        #[upgrade_or]
+        glib::Propagation::Proceed,
+        move |_, key, _, modifiers| {
+            if !matches!(key, gdk::Key::Return | gdk::Key::KP_Enter | gdk::Key::space | gdk::Key::KP_Space) || !modifiers.is_empty() {
+                return glib::Propagation::Proceed;
+            }
+            open_file(&view, message_id, &shown);
+            glib::Propagation::Stop
+        }
+    ));
+    picture.add_controller(keys);
     drag_file(view, &picture, file);
     picture.set_cursor_from_name(Some("pointer"));
     picture.set_can_shrink(true);
-    ShrinkBin::new(&play_marked(&picture, file), size, 1.0).upcast()
+    (ShrinkBin::new(&play_marked(&picture, file), size, 1.0).upcast(), picture)
 }
 
 /// A video's picture with a play mark over it, so it does not pass for a picture; anything else as it is.
@@ -2141,6 +2164,30 @@ fn attach_menu(view: &Rc<ConversationView>, row: &gtk::Box, bubble: &gtk::Box, m
         let label = label.as_ref().and_then(|label| label.upgrade());
         let anchor: gtk::Widget = if at.is_some() { row.upcast() } else { bubble.upcast() };
         open_menu(&view, &anchor, &message, own, label.as_ref(), at, false);
+    });
+}
+
+/// A picture run's menu: the picture's under the pointer (a right click or a long press on a tile) or with the
+/// keyboard's focus (the Menu key or Shift+F10 on a tile), each action in it that picture's message's; elsewhere on
+/// the bubble, and from the keyboard on the row itself, the last picture's, as the hover toolbar's. `tiles` are the
+/// tiles' focusable pictures with their messages.
+fn attach_run_menu(view: &Rc<ConversationView>, row: &gtk::Box, bubble: &gtk::Box, tiles: Vec<(glib::WeakRef<gtk::Widget>, Message)>, last: &Message, own: bool) {
+    let (weak, row_weak, bubble_weak, last) = (Rc::downgrade(view), row.downgrade(), bubble.downgrade(), last.clone());
+    menus::attach(row, true, move |at| {
+        let (Some(view), Some(row), Some(bubble)) = (weak.upgrade(), row_weak.upgrade(), bubble_weak.upgrade()) else { return };
+        // The widget pointed at, or the one with the focus, and the tile it is in.
+        let at_widget = match at {
+            Some((x, y)) => row.pick(x, y, gtk::PickFlags::DEFAULT),
+            None => row.root().and_then(|root| gtk::prelude::RootExt::focus(&root)),
+        };
+        let tile = at_widget.and_then(|widget| tiles.iter().find_map(|(tile, message)| tile.upgrade().filter(|tile| widget == *tile || widget.is_ancestor(tile)).map(|tile| (tile, message))));
+        let (anchor, message): (gtk::Widget, &Message) = match (tile, at) {
+            (Some((_, message)), Some(_)) => (row.upcast(), message),
+            (Some((tile, message)), None) => (tile, message),
+            (None, Some(_)) => (row.upcast(), &last),
+            (None, None) => (bubble.upcast(), &last),
+        };
+        open_menu(&view, &anchor, message, own, None, at, false);
     });
 }
 

@@ -46,6 +46,8 @@ pub struct Window {
     /// Each listed conversation's row, kept while the conversation is in the list: a refresh changes what differs in
     /// place, so the keyboard's focus, a screen reader's place and an open menu stay (`render_list`).
     rows: RefCell<HashMap<String, Rc<ConversationRow>>>,
+    /// Where each conversation was left in this session, for opening it there again (`vox_core::reading_place`).
+    pub reading_places: RefCell<vox_core::reading_place::ReadingPlaces>,
     /// Where each row goes in the list, by its widget's name: the list box sorts by it, so rows move without being
     /// taken out.
     positions: Rc<RefCell<HashMap<String, usize>>>,
@@ -153,6 +155,7 @@ impl Window {
             leaving_calls: RefCell::new(Vec::new()),
             state: RefCell::new(State { open: None, avatars: HashMap::new(), show_archived: false }),
             rows: RefCell::new(HashMap::new()),
+            reading_places: RefCell::new(Default::default()),
             positions: Rc::new(RefCell::new(HashMap::new())),
             wanted_positions: RefCell::new(HashMap::new()),
             shown_order: RefCell::new(Vec::new()),
@@ -294,6 +297,10 @@ impl Window {
                     settings.window_height = window.default_height();
                 }
                 let _ = this.store.save_settings(&settings);
+                // Where the open conversation was read, while it still shows (the window may hide below).
+                if let Some(view) = this.open_view() {
+                    view.leave_place();
+                }
                 // Running in the background, closing hides the window; the app stays for notifications and calls.
                 // In a Flatpak the Background portal is asked first, as the portal stops a sandboxed app without
                 // leave the moment its last window hides: refused, the window stays and says closing quits.
@@ -1125,6 +1132,13 @@ impl Window {
         self.sidebar_pages.child_focus(gtk::DirectionType::TabForward)
     }
 
+    /// Whether the conversation's row in the sidebar has the keyboard's focus: a screen reader then reads the row's
+    /// new last message as it changes, so the open conversation does not say a new message itself as well.
+    pub fn row_focused(&self, token: &str) -> bool {
+        let Some(focus) = gtk::prelude::RootExt::focus(&self.window) else { return false };
+        self.rows.borrow().get(token).is_some_and(|row| focus == *row.row.upcast_ref::<gtk::Widget>() || focus.is_ancestor(&row.row))
+    }
+
     /// Alt+1 to Alt+4 (and Go To's Go to Sidebar and the rest): an area, from anywhere in the window, on its place for
     /// the keyboard. Collapsed to one page at a time, its page is brought forward first, as Ctrl+L brings the
     /// conversation's; Alt+4 opens the details when they are closed. Nothing for an area that has nothing to show: the
@@ -1679,6 +1693,7 @@ impl Window {
         if open {
             self.close_conversation();
         }
+        self.reading_places.borrow_mut().forget(token);
         self.render_list();
     }
 
@@ -2794,6 +2809,7 @@ impl Window {
         if let Some(account) = &account {
             self.palette.forget_account(account);
         }
+        self.reading_places.borrow_mut().clear();
         let _ = self.store.forget_account();
         self.sidebar_pages.pop_to_tag("conversations");
         self.render_list();

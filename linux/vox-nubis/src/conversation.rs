@@ -28,6 +28,7 @@ use vox_core::talk_api::conversations::{Conversation, ConversationType};
 use vox_core::timeline::{Gap, GapEdge, ReadMarker};
 use vox_linux::store::Store;
 use vox_core::i18n::{fill, tr, tr_in, tr_n};
+use vox_core::reading_place::ReadingPlace;
 
 /// A thread view's list, given the timeline's new messages (`ConversationView::watch_threads`); `false` once closed.
 pub type ThreadWatcher = Box<dyn Fn(&[Message]) -> bool>;
@@ -88,6 +89,9 @@ struct ViewState {
     loading_older: bool,
     /// A message to go to once it is loaded or its thread opened, and where it opens when the server cannot load it.
     jump: Option<(i64, Option<String>)>,
+    /// The place the conversation was left at in this session, to open at once its message is shown, and whether the
+    /// messages around it were asked for (`go_back_to_place`).
+    returning: Option<(ReadingPlace, bool)>,
     /// A page into a gap is on its way, and the place to keep when it comes.
     filling_gap: bool,
     place: Option<Place>,
@@ -262,6 +266,12 @@ impl ConversationView {
         let driver = ConversationDriver::open(tasks::runtime().handle().clone(), platform, Arc::new(vox_core::session::PathReferences), store.files().clone(), &session, &token, opening);
         let unread_from = if conversation.unread_messages > 0 { conversation.last_read_message } else { 0 };
         let read_from = conversation.last_read_message;
+        // Opened again where it was left in this session, unless unread messages open it at their line
+        // (`vox_core::reading_place`; a message gone to after opening wins too, `reveal_message`).
+        let returning = match window.reading_places.borrow_mut().open(&token, conversation.unread_messages > 0) {
+            vox_core::reading_place::Opening::Place(place) => Some((place, false)),
+            _ => None,
+        };
         let breakout_banner = crate::breakout_rooms::Banner::new(window, &session, &token);
         let call_bar = crate::call_bar::CallBar::new(window, session.client.clone(), &token);
         let this = Rc::new(ConversationView {
@@ -279,7 +289,7 @@ impl ConversationView {
             // External rather than Never: a row wider than a phone's window is cut at its end rather than make the
             // whole conversation (its header and composer too) wider than the window.
             scrolled: gtk::ScrolledWindow::builder().vexpand(true).hscrollbar_policy(gtk::PolicyType::External).build(),
-            composer: composer_view(),
+            composer: crate::spelling::message_view(6),
             context_bar: gtk::Box::builder().spacing(6).visible(false).margin_start(12).margin_end(12).build(),
             context_label: gtk::Label::builder().xalign(0.0).hexpand(true).ellipsize(gtk::pango::EllipsizeMode::End).build(),
             staged: RefCell::new(Vec::new()),
@@ -307,6 +317,7 @@ impl ConversationView {
                 has_older: true,
                 loading_older: false,
                 jump: None,
+                returning,
                 filling_gap: false,
                 place: None,
                 mention_generation: 0,
@@ -458,6 +469,10 @@ impl ConversationView {
     }
 
     pub fn close(&self) {
+        // Not where it no longer shows (the window hid first, having kept it: `leave_place`).
+        if self.root.is_mapped() {
+            self.leave_place();
+        }
         self.save_draft();
         self.clear_staged();
         self.driver.close();
@@ -465,6 +480,19 @@ impl ConversationView {
         if let Some(window) = self.window.upgrade() {
             window.refresh_row(&self.token);
         }
+    }
+
+    /// Keeps where the timeline is read, for opening the conversation there again in this session: the message at the
+    /// view's top and where it is, unless the view is at the newest messages (`vox_core::reading_place`).
+    pub fn leave_place(&self) {
+        let Some(window) = self.window.upgrade() else { return };
+        let on_screen: Vec<(i64, f64)> = {
+            let rows = self.rows_on_screen();
+            let state = self.state.borrow();
+            rows.iter().map(|(row, top)| (message::built(row).and_then(|widget| state.info.get(&widget).map(|info| info.newest)).unwrap_or(0), f64::from(*top))).collect()
+        };
+        let place = vox_core::reading_place::left_at(self.stuck.get(), on_screen);
+        window.reading_places.borrow_mut().leave(&self.token, place);
     }
 
     /// Done once the chat's signaling session, closed with the view, has left the conversation (or never joined), for
@@ -1574,6 +1602,7 @@ impl ConversationView {
         if let Some(place) = place {
             self.keep_place(place);
         }
+        let returned = !jumped && self.go_back_to_place(cached);
         // Opened with unread messages: the first time the "New messages" line is there, it is scrolled to, unless the
         // person has scrolled already; what is below it is not read until it is seen.
         let (unread_from, scrolled_to_line) = self.unread.get();
@@ -1585,7 +1614,7 @@ impl ConversationView {
         }
         // A change while the person reads further up (a reaction, a picture deleted from a run, a thread opened in
         // place, an edit): what they read stays where it is on screen.
-        let goes_elsewhere = place.is_some() || older_page || line.is_some() || jumped || self.placing_line.get();
+        let goes_elsewhere = place.is_some() || older_page || line.is_some() || jumped || returned || self.placing_line.get();
         if !goes_elsewhere {
             self.hold_view(on_screen);
         }
@@ -2262,9 +2291,11 @@ impl ConversationView {
     }
 
     /// Says the burst gathered, at a low priority so it waits for what the screen reader is saying; forgotten where
-    /// the window lost the focus meanwhile.
+    /// the window lost the focus meanwhile, or where the conversation's row in the sidebar has the focus: the screen
+    /// reader reads that row's new last message itself, and would say it twice.
     fn say_arrivals(&self) {
-        if !self.says_arrivals() {
+        let row_focused = self.window.upgrade().is_some_and(|window| window.row_focused(&self.token));
+        if !self.says_arrivals() || row_focused {
             self.arrivals.borrow_mut().forget();
             return;
         }
@@ -2274,34 +2305,26 @@ impl ConversationView {
         }
     }
 
-    /// Spell checking in the composer, where the system has libspelling: on as Preferences has it, in the language
-    /// last chosen in its menu, and what that menu changes kept in the settings.
+    /// Spell checking in the composer, where the system has libspelling (`spelling::attach_kept`).
     fn attach_spelling(self: &Rc<Self>) {
         let Some(window) = self.window.upgrade() else { return };
-        let settings = window.store.settings();
-        let Some(spelling) = crate::spelling::Spelling::attach(&self.composer, settings.check_spelling, &settings.spelling_language) else { return };
-        // Keeps what is chosen in the composer's menu or in Preferences.
-        let weak = Rc::downgrade(&window);
-        spelling.connect_changed(move |spelling, changed| {
-            let Some(window) = weak.upgrade() else { return };
-            let mut settings = window.store.settings();
-            let before = settings.clone();
-            match changed {
-                "language" => settings.spelling_language = spelling.language(),
-                _ => settings.check_spelling = spelling.is_enabled(),
-            }
-            if settings != before {
-                let _ = window.store.save_settings(&settings);
-            }
-        });
-        self.composer.buffer().connect_changed(crate::spelling::mark_unchecked);
-        let _ = self.spelling.set(spelling);
+        if let Some(spelling) = crate::spelling::attach_kept(&window, &self.composer, true) {
+            let _ = self.spelling.set(spelling);
+        }
     }
 
     /// Check Spelling switched in Preferences.
     pub fn set_spell_checking(&self, enabled: bool) {
         if let Some(spelling) = self.spelling.get() {
             spelling.set_enabled(enabled);
+        }
+    }
+
+    /// The composer's spell checking as the settings have it now, after Check Spelling or the language was changed
+    /// in another text view's menu (Scheduled Messages' editor).
+    pub fn follow_spelling(&self, settings: &vox_linux::store::Settings) {
+        if let Some(spelling) = self.spelling.get() {
+            spelling.follow(settings.check_spelling, &settings.spelling_language);
         }
     }
 
@@ -3369,6 +3392,8 @@ impl ConversationView {
     /// newest), and the timeline goes to it when they come. `fallback` is where it opens when the server cannot load
     /// around it (its link, for a search hit). `false` when it is not shown and cannot be loaded.
     pub fn reveal_message(self: &Rc<Self>, id: i64, fallback: Option<String>) -> bool {
+        // Going to a message wins over the place the conversation was left at.
+        self.state.borrow_mut().returning = None;
         if self.scroll_to_message(id) {
             return true;
         }
@@ -3389,6 +3414,13 @@ impl ConversationView {
     /// After `Command::Reveal`: the snapshot with the message has been drawn (and gone to, `render`); a message the
     /// server no longer has, or a server that cannot load around one, is said so.
     fn revealed(self: &Rc<Self>, id: i64, found: Option<bool>) {
+        // The place left at, not found (deleted, in a thread, a server without `chat-get-context`): the conversation
+        // stays at the newest messages, without a word.
+        let returning = self.state.borrow().returning.is_some_and(|(place, _)| place.message_id == id);
+        if returning {
+            self.state.borrow_mut().returning = None;
+            return;
+        }
         let Some((target, fallback)) = self.state.borrow().jump.clone() else { return };
         if target != id {
             return;
@@ -3476,16 +3508,44 @@ impl ConversationView {
         self.stuck.set(false);
         self.scroll_rows(position);
         let widget = message::widget(self, &row);
-        self.center_row(&widget, 10);
+        self.place_row(&widget, None, 10);
         widget.add_css_class("highlighted");
         glib::timeout_add_seconds_local_once(2, move || widget.remove_css_class("highlighted"));
         true
     }
 
-    /// Puts a row gone to in the middle of the view (its top at the view's top when it is taller than the view), once
-    /// the list has laid it out: `scroll_rows` brings it only as far as the view's edge. Tries again on the next frames
-    /// while it is not laid out yet; the person scrolling first wins.
-    fn center_row(self: &Rc<Self>, widget: &gtk::Widget, tries: u32) {
+    /// Opened again where it was left (`returning`): the message that was at the view's top, where it was, once the
+    /// timeline shows it; else the messages around it are asked for, once (`revealed` drops the place where they do
+    /// not come). Whether it went there. Found among the `cached` messages the conversation opens with, the place is
+    /// kept for the server's, which replace them and may not reach it; the person moving the view first wins.
+    fn go_back_to_place(self: &Rc<Self>, cached: bool) -> bool {
+        let Some((place, asked)) = self.state.borrow().returning else { return false };
+        if self.handled.get().is_some() {
+            self.state.borrow_mut().returning = None;
+            return false;
+        }
+        let row = self.state.borrow().rows.get(&format!("m{}", place.message_id)).map(|(_, row)| row.clone());
+        let Some(position) = row.as_ref().and_then(|row| self.position_of(row)) else {
+            if !asked {
+                self.state.borrow_mut().returning = Some((place, true));
+                self.send(Command::Reveal { id: place.message_id });
+            }
+            return false;
+        };
+        if !cached {
+            self.state.borrow_mut().returning = None;
+        }
+        self.stuck.set(false);
+        self.scroll_rows(position);
+        let widget = message::widget(self, row.as_ref().expect("found above"));
+        self.place_row(&widget, Some(place.offset as f32), 10);
+        true
+    }
+
+    /// Puts a row gone to in the middle of the view (its top at the view's top when it is taller than the view), or
+    /// with its top at `top` in the view, once the list has laid it out: `scroll_rows` brings it only as far as the
+    /// view's edge. Tries again on the next frames while it is not laid out yet; the person scrolling first wins.
+    fn place_row(self: &Rc<Self>, widget: &gtk::Widget, top: Option<f32>, tries: u32) {
         let (weak, widget) = (Rc::downgrade(self), widget.downgrade());
         self.timeline.add_tick_callback(move |_, _| {
             let (Some(this), Some(widget)) = (weak.upgrade(), widget.upgrade()) else { return glib::ControlFlow::Break };
@@ -3496,16 +3556,16 @@ impl ConversationView {
             let bounds = widget.is_drawable().then(|| widget.compute_bounds(&this.scrolled)).flatten().filter(|bounds| bounds.y() + bounds.height() > 0.0 && bounds.y() < height);
             match bounds {
                 Some(bounds) => {
-                    let target = if bounds.height() >= height { 0.0 } else { (height - bounds.height()) / 2.0 };
+                    let target = top.unwrap_or(if bounds.height() >= height { 0.0 } else { (height - bounds.height()) / 2.0 });
                     let adjustment = this.scrolled.vadjustment();
                     let before = adjustment.value();
                     adjustment.set_value((before + f64::from(bounds.y() - target)).clamp(0.0, (adjustment.upper() - adjustment.page_size()).max(0.0)));
                     // Again on the next frame, as rows coming into view are measured and may move it.
                     if tries > 1 && (adjustment.value() - before).abs() >= 1.0 {
-                        this.center_row(&widget, tries - 1);
+                        this.place_row(&widget, top, tries - 1);
                     }
                 }
-                None if tries > 1 => this.center_row(&widget, tries - 1),
+                None if tries > 1 => this.place_row(&widget, top, tries - 1),
                 None => {}
             }
             glib::ControlFlow::Break
@@ -3833,19 +3893,6 @@ type Connected = (glib::WeakRef<gtk::Window>, glib::SignalHandlerId);
 /// libadwaita rings a focused entry (`.composer.keyboard-focus` in style.css); a click shows the caret alone. It
 /// follows GTK's "focus visible": set once a key has moved the focus, cleared by a click, so typing after a click
 /// does not ring it either. The text view alone: a button of the composer has its own ring.
-/// The composer's text view: wrapping at words, Tab moving on, with libspelling's GtkSourceView where the system has
-/// it (`spelling`).
-fn composer_view() -> gtk::TextView {
-    let composer = crate::spelling::text_view();
-    composer.set_wrap_mode(gtk::WrapMode::WordChar);
-    composer.set_accepts_tab(false);
-    composer.set_top_margin(6);
-    composer.set_bottom_margin(6);
-    composer.set_left_margin(6);
-    composer.set_right_margin(6);
-    composer
-}
-
 fn ring_when_reached_by_keys(composer: &gtk::TextView, frame: &gtk::Box) {
     let update: Rc<dyn Fn(Option<bool>)> = {
         let (composer, frame) = (composer.downgrade(), frame.downgrade());
