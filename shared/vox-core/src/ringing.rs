@@ -8,6 +8,11 @@
 //!   (`notificationCalls`, as Talk sends those no notification). Archived conversations ring too.
 //! - A ring stops when the call is answered or declined here, when the server says to stop (the account joined on
 //!   another device) or that the call was missed, after [`RING_SECONDS`], or when the call ends.
+//! - **How the end is heard:** Client Push says nothing when a call ends or is joined elsewhere (Talk changes no
+//!   notification then), but Talk writes it into the conversation's chat at once (`call_left`, `call_missed`,
+//!   `call_ended`, `call_joined`). So while a call rings, the driver waits on that chat, and a message about the call
+//!   ([`about_the_call`]) has it ask the server at once (`notification-state`, which reads the room's call flag);
+//!   it also asks every [`crate::sounds::RING_CHECK_SECONDS`], in case the wait fails.
 //! - A call that ends while it rings, or that the server calls missed, is a missed call. So is a ring that rings out,
 //!   but its call goes on and can still be joined: when that call ends, it is a missed call like the others.
 
@@ -15,6 +20,7 @@ use crate::calls::{announce, Announcement};
 use crate::sounds::RING_SECONDS;
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
+use talk_api::chat::Message;
 use talk_api::conversations::Conversation;
 use talk_api::ringing::Ringing;
 
@@ -155,6 +161,12 @@ impl Ringer {
     }
 }
 
+/// Whether a message in a ringing conversation's chat is about its call (someone joined, left, or it ended or was
+/// missed), so the server is asked at once whether it still rings ([module docs](self)).
+pub fn about_the_call(message: &Message) -> bool {
+    message.system_message.starts_with("call_")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -278,6 +290,23 @@ mod tests {
         assert!(!ringer.missed_goes_on("c"));
         let changes = ringer.list(&[conversation("c", false)], None, now, 0);
         assert!(matches!(changes.as_slice(), [RingChange::Over { token, missed: None }] if token == "c"), "{changes:?}");
+    }
+
+    #[test]
+    fn a_calls_own_messages_have_the_server_asked() {
+        let message = |system: &str| -> Message {
+            serde_json::from_value(serde_json::json!({
+                "id": 7, "token": "a", "actorType": "users", "actorId": "cat", "actorDisplayName": "Cat", "timestamp": 1,
+                "message": "", "messageParameters": [], "systemMessage": system, "messageType": "system"
+            }))
+            .unwrap()
+        };
+        for system in ["call_left", "call_missed", "call_ended", "call_ended_everyone", "call_joined", "call_tried"] {
+            assert!(about_the_call(&message(system)), "{system}");
+        }
+        for system in ["", "reaction", "conversation_renamed", "message_deleted"] {
+            assert!(!about_the_call(&message(system)), "{system:?}");
+        }
     }
 
     #[test]

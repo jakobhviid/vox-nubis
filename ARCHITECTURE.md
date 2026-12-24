@@ -634,6 +634,16 @@ debounces, and may drop or send an event for nothing), so connecting and losing 
 - **A setting changed elsewhere** in the open conversation (read-only, the lobby, the name and the rest Talk leaves a
   notice for) is read from that notice, which the chat's long poll brings within a second: the conversation is
   fetched once then (`ConversationView::follow_settings`), rather than waiting for the list's next timer.
+- **A ring's end** comes with no Client Push event: Talk changes no notification when a call ends or the account
+  joins it on another device (the call's notification is made as it starts and turned into a missed call only as it
+  is read), so the list did not follow and the ring went on until its next `notification-state` check, 5 seconds
+  apart. Talk writes both into the conversation's chat at once (`call_left` and `call_missed` or `call_ended`,
+  `call_joined`), so while a call rings the driver keeps one wait on that chat (`driver::follow_ring_chat`, 30 s at a
+  time) and asks `notification-state` as soon as a message about the call comes (`ringing::about_the_call`), then
+  fetches the list so the row's call goes too. In the lab (Talk 25.0.10) a ring stopped 0.2 to 0.6 seconds after the
+  caller hung up and within 0.1 seconds of a join elsewhere. The 5-second check stays, for a wait that fails. Not
+  chosen: asking `notification-state` every second or two while it rings (a request a second for 45 seconds, and
+  still up to the interval late).
 - **Not chosen: a full list at each push event,** which would fetch every conversation for each message, nor the
   HPB's room-list events for the conversation list: only servers with the HPB have them, and they need a signaling
   session per account outside calls. Client Push needs only Redis and the app.

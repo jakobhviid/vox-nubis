@@ -133,6 +133,15 @@ pub trait AccountPlatform: Send + Sync + 'static {
 /// How long telling the server that this client left a call may take before it counts as unconfirmed.
 pub const LEAVE_DEADLINE: Duration = Duration::from_secs(8);
 
+/// How long one wait on a ringing conversation's chat lasts ([`AccountDriver::follow_ring_chat`]); another follows
+/// while it rings.
+const RING_WAIT: Duration = Duration::from_secs(30);
+
+/// The client to ask whether a call still rings, where the server answers it (`call-notification-state-api`).
+fn ring_client(state: &State) -> Option<Client> {
+    state.session.as_ref().filter(|session| session.talk().has("call-notification-state-api")).map(|session| session.client.clone())
+}
+
 /// A leave's answer: confirmed, or why not. The server no longer knowing the session (404) is as good as confirmed:
 /// it does not count this client in the call.
 pub fn leave_outcome(answer: Result<talk_api::Result<()>, tokio::time::error::Elapsed>) -> Result<(), LeaveFailure> {
@@ -881,8 +890,10 @@ impl AccountDriver {
 
     // Calls that ring.
 
-    /// While the call in `token` rings: rung out after a while, or stopped as the server says.
+    /// While the call in `token` rings: rung out after a while, or stopped as the server says, asked every
+    /// [`RING_CHECK_SECONDS`] and at once when the chat says something of the call ([`AccountDriver::follow_ring_chat`]).
     fn watch_ring(&self, token: String) {
+        self.follow_ring_chat(token.clone());
         let (driver, signin) = (self.clone(), self.signin());
         self.spawn(async move {
             loop {
@@ -897,18 +908,58 @@ impl AccountDriver {
                         driver.tell_ring(change);
                         return;
                     }
-                    let session = state.session.as_ref().filter(|session| session.talk().has("call-notification-state-api"));
-                    session.map(|session| session.client.clone())
+                    ring_client(&state)
                 };
                 let Some(client) = client else { continue };
-                let Ok(answer) = client.ringing(&token).await else { continue };
-                let change = driver.state().ringer.server_said(&token, answer);
-                if let Some(change) = change {
-                    driver.tell_ring(change);
+                if driver.ask_ring(&client, &token).await {
                     return;
                 }
             }
         });
+    }
+
+    /// While the call in `token` rings, waits on its chat: Talk writes a call's end and a join from another device
+    /// there at once, where Client Push says nothing (`ringing`, "How the end is heard"). A message about the call
+    /// has the server asked at once; a failed wait leaves it to the timed check.
+    fn follow_ring_chat(&self, token: String) {
+        let (driver, signin) = (self.clone(), self.signin());
+        self.spawn(async move {
+            let Some(mut after) = driver.state().list.list().get(&token).and_then(|conversation| conversation.last_message.as_ref().map(|message| message.id)) else {
+                return;
+            };
+            loop {
+                let client = {
+                    let state = driver.state();
+                    if !driver.current(signin) || !state.ringer.is_ringing(&token) {
+                        return;
+                    }
+                    ring_client(&state)
+                };
+                let Some(client) = client else { return };
+                let page = match client.wait_for_messages(&token, after, None, RING_WAIT, 20).await {
+                    Ok(page) => page,
+                    Err(_) => {
+                        tokio::time::sleep(Duration::from_secs(RING_CHECK_SECONDS)).await;
+                        continue;
+                    }
+                };
+                after = page.messages.iter().map(|message| message.id).max().unwrap_or(after).max(after);
+                if page.messages.iter().any(crate::ringing::about_the_call) && driver.ask_ring(&client, &token).await {
+                    return;
+                }
+            }
+        });
+    }
+
+    /// Asks the server whether the call in `token` still rings, and stops it where it says not: whether it stopped.
+    /// The list follows at once, so the conversation's row no longer shows a call that ended.
+    async fn ask_ring(&self, client: &Client, token: &str) -> bool {
+        let Ok(answer) = client.ringing(token).await else { return false };
+        let change = self.state().ringer.server_said(token, answer);
+        let Some(change) = change else { return false };
+        self.tell_ring(change);
+        self.refresh();
+        true
     }
 
     fn tell_ring(&self, change: RingChange) {

@@ -370,6 +370,7 @@ sharing and the mini window are its second half, whose core and bridge part is o
 | Sheet before joining | Built | Built [11] | |
 | Recording consent | Built | Built (unchecked) | |
 | Ringing: dialog or panel | Built (dialog) [10] | Partly (notification) | not yet: panel (step 12); panel on purpose |
+| A ring stops as the call ends or is answered elsewhere | Built [13] | Built (unchecked) [13] | |
 | Call bar in a conversation, Join | Built | Built | |
 | Tiles with names, who speaks | Built | Built | |
 | The call's length shown | Built (the window's subtitle) | Built (the toolbar, the window) | |
@@ -428,6 +429,9 @@ sharing and the mini window are its second half, whose core and bridge part is o
    consent; Linux also the camera's preview and joining with it (the Mac with video).
 12. Where a call lives and its chat is undecided for both apps (ROADMAP.md, M4, "Where a call lives, and its chat");
    the Mac's design has a chat inspector in the call window, Linux's has none.
+13. The core's driver waits on the ringing conversation's chat and asks `notification-state` as soon as a message
+   about the call comes, with the 5 s check behind it: in the Linux VM a ring stopped 0.2 to 0.6 s after the caller
+   hung up. The Mac has it through the bridge once built; not checked there.
 
 ## Notifications
 
