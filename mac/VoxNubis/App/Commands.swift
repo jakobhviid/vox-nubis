@@ -401,7 +401,8 @@ struct MessageCommands: Commands {
             Button(MenuCommand.title("new-poll")) { timeline?.creatingPoll = true }
                 .menuKey("new-poll")
                 .disabled(timeline?.here?.polls != true)
-            Button("New Thread…") { timeline?.startingThread = true }
+            Button(MenuCommand.title("new-thread")) { timeline?.startingThread = true }
+                .menuKey("new-thread")
                 .disabled(timeline?.here?.startThread != true)
             Divider()
             pendingItems

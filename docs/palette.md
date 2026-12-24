@@ -222,6 +222,7 @@ only" or "Linux only" where the other app has no such entry. Names follow each p
 | Open in New Window | in, Mac only | ⌘ + Return on the row too | a conversation is open | Mac's conversation windows |
 | Attach File… | in | Ctrl+O / ⇧⌘A | the composer can send files | Common verb, button hidden from keyboard users |
 | New Poll… | in | none / none | a group where polls are allowed | Two clicks |
+| New Thread… | in | none / none | the server has threads and the person may write | Two clicks; dim with the lobby's words in the lobby |
 | Leave Conversation… | in | none / none | the account may leave | Destructive, asks first |
 | Delete Conversation… | in | none / none | the account may delete it | Destructive, asks first; aliases "trash", "remove" |
 | Start Call, Join Call | in | none / none (on purpose) | a conversation that allows calls | Daily verb; a call by a slip is worse than a click, and Enter on a typed name is no slip; aliases "phone, dial" |

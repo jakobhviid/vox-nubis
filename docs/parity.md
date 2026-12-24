@@ -25,24 +25,23 @@ part of the release's checks (ROADMAP.md, M3, "A feature parity list").
 
 | State | Linux | Mac |
 |---|---|---|
-| Built | 199 | 102 |
+| Built | 200 | 102 |
 | Partly | 2 | 13 |
-| Not built | 23 | 124 |
+| Not built | 22 | 124 |
 | N/A | 35 | 18 |
 | In work | 2 | 2 |
 | Unclear | 0 | 2 |
 | Of the built, unchecked | 2 | 11 |
 
-Of the 261 rows, 78 are the same on both apps; of the rest, 109 are **not yet** (a step brings it), 46 **on
-purpose**, 24 **gaps**, 3 **in work** and 2 **unclear**. The 24 gap rows make the 17 items below.
+Of the 261 rows, 79 are the same on both apps; of the rest, 109 are **not yet** (a step brings it), 46 **on
+purpose**, 23 **gaps**, 3 **in work** and 2 **unclear**. The 23 gap rows make the 17 items below.
 
 ### The gaps, with a recommendation
 
 Both apps:
-1. **Starting a thread on Linux, a thread's title, and following a thread** (notifications per thread): the Mac starts
-   threads with a title (New Thread…, the core's `threads::first_message`); Linux does not, and neither shows a
-   thread's title in the timeline or follows a thread. Talk Desktop does all three, and `talk-api` has following.
-   Recommend: starting a thread on Linux on the same core call, then the title and following as one item for both.
+1. **A thread's title and following a thread** (notifications per thread): both apps start threads with a title on
+   the core's `threads::first_message`, but neither shows a thread's title in the timeline or follows a thread.
+   Talk Desktop does both, and `talk-api` has following. Recommend: the title and following as one item for both.
 2. **Recording a voice message:** neither (ROADMAP.md, M2, "Left open from the Talk compatibility round", has no
    milestone). Recommend: one item for both after the video player, the recording (MP3 or WAV) in the core's terms.
 3. **Captions on files** (Talk's `media-caption`): both send the text as a message of its own. A design question
@@ -123,7 +122,7 @@ The rows behind each are marked **gap** in the tables below.
 | Threads summarised in place | Built | Built | |
 | Threads list and a thread's view | Built (dialog) | Built (popover, pane) | on purpose |
 | Reply in Thread | Built (composer) | Built (the pane) | on purpose |
-| Start a thread | Not built | Built | gap |
+| Start a thread | Built [10] | Built | |
 | A thread's title in the timeline | Not built | Not built | gap |
 | Following a thread | Not built | Not built | gap |
 | Poll card | Built | Built | |
@@ -142,15 +141,16 @@ The rows behind each are marked **gap** in the tables below.
 4. The Mac's Add Reaction (the hover bar, the menus, ⌘T) opens a popover with the quick reactions and a search of
    every emoji. A chip's click adds or takes back as on Linux.
 5. Both apps offer what the core's `allowed` answers; the Mac's pinning was not tried with a moderator.
-6. The Mac's Message menu also has New Poll… and New Thread…, as its composer's + menu does (Linux's + menu has
-   Poll… only).
-7. The Mac's poll sheet names who voted for each option once a public poll has ended (Talk sends the names only
-   then; the core's `polls::OptionView::voters`); Linux's dialog does not show them yet. The Mac asks before End Poll;
-   Linux ends it at once.
+6. The Mac's Message menu also has New Poll… and New Thread…, as its composer's + menu does (Linux has them in the
+   composer's + menu, as Poll… and Thread…, and in Go To).
+7. Both name who voted for each option once a public poll has ended (Talk sends the names only then; the core's
+   `polls::OptionView::voters`). The Mac asks before End Poll; Linux ends it at once.
 8. The Mac's sidebar shows the server's first 25 message hits, and a hit opens the conversation, not the message
    (step 4's open item); "Search messages for" goes on in Go To's message mode, which pages.
 9. Both apps forward through the core's `forward::send`. The Mac's sheet forwards to several conversations at once,
    with an optional note sent first; Linux's dialog forwards to one, with no note.
+10. Linux starts a thread from the composer's + menu (Thread…), the Threads dialog's plus and Go To's New Thread…,
+   on a page of the Threads dialog; the Mac from its + menu, Message > New Thread…, the popover's foot and Go To.
 
 ## Chat: the composer
 

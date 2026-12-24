@@ -1,26 +1,46 @@
-//! The thread view (Talk's `threads`): a conversation's recent threads, and one thread's messages with a reply field.
-//! The timeline shows a thread in place under its first message (DESIGN.md, "Threads"); this is where all of a long
-//! one is read, and where the threads are found from the conversation's menu.
+//! The thread view (Talk's `threads`): a conversation's recent threads, one thread's messages with a reply field, and
+//! New Thread, which starts one with a title. The timeline shows a thread in place under its first message
+//! (DESIGN.md, "Threads"); this is where all of a long one is read, and where the threads are found from the
+//! conversation's menu.
 
 use crate::conversation::ConversationView;
 use crate::tasks;
 use adw::prelude::*;
 use gtk::glib;
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use vox_core::talk_api::chat::Message;
 use vox_core::threads::ThreadList;
 use vox_core::talk_api::Client;
 use vox_core::i18n::tr;
 
-pub fn show(view: &Rc<ConversationView>) {
-    show_at(view, None);
+/// What the thread view opens at, the list of threads always behind it.
+enum Opening {
+    List,
+    /// A thread, by its id and title.
+    Thread(i64, String),
+    /// New Thread's page.
+    NewThread,
 }
 
-/// The thread view, opened at one thread (its id and title) when given, the list of threads behind it. The list
-/// follows the messages that come into the conversation's timeline while it is open (`vox_core::threads::ThreadList`):
-/// a reply's count and the newest activity change without opening it again.
-pub fn show_at(conversation: &Rc<ConversationView>, thread: Option<(i64, String)>) {
+pub fn show(view: &Rc<ConversationView>) {
+    open(view, Opening::List);
+}
+
+/// The thread view opened at one thread (its id and title) when given.
+pub fn show_at(view: &Rc<ConversationView>, thread: Option<(i64, String)>) {
+    open(view, thread.map_or(Opening::List, |(id, title)| Opening::Thread(id, title)));
+}
+
+/// New Thread (Add's Thread…, Go To's New Thread…): the thread view opened at the page that starts one, where the
+/// person may (`Here::start_thread`).
+pub fn start(view: &Rc<ConversationView>) {
+    open(view, Opening::NewThread);
+}
+
+/// The list follows the messages that come into the conversation's timeline while it is open
+/// (`vox_core::threads::ThreadList`): a reply's count and the newest activity change without opening it again.
+fn open(conversation: &Rc<ConversationView>, opening: Opening) {
     let (client, token) = (conversation.session.client.clone(), conversation.token.clone());
     let parent = conversation.widget().root().map(|root| root.upcast::<gtk::Widget>());
     // Translators: the title of the dialog listing a conversation's threads (replies gathered under a first message).
@@ -28,15 +48,31 @@ pub fn show_at(conversation: &Rc<ConversationView>, thread: Option<(i64, String)
     let navigation = adw::NavigationView::new();
     let list = gtk::ListBox::builder().css_classes(["boxed-list"]).selection_mode(gtk::SelectionMode::None).margin_start(12).margin_end(12).margin_top(12).margin_bottom(12).valign(gtk::Align::Start).build();
     let view = adw::ToolbarView::new();
-    view.add_top_bar(&adw::HeaderBar::new());
+    let header = adw::HeaderBar::new();
+    view.add_top_bar(&header);
     view.set_content(Some(&gtk::ScrolledWindow::builder().child(&list).vexpand(true).build()));
     navigation.push(&adw::NavigationPage::new(&view, tr("Threads")));
     dialog.set_child(Some(&navigation));
     dialog.present(parent.as_ref());
 
-    let state = Rc::new((client, token, navigation));
-    if let Some((id, title)) = thread {
-        open_thread(&state, id, &title);
+    let state = Rc::new((client, token, navigation, Rc::downgrade(conversation)));
+    // Starting a thread where the person may write and the server has threads; not offered where it can never be.
+    if conversation.here().start_thread() {
+        // Translators: the button in the Threads dialog's header, and the menus' item, that starts a thread.
+        let new = gtk::Button::builder().icon_name("list-add-symbolic").tooltip_text(tr("New Thread…")).build();
+        new.connect_clicked(glib::clone!(
+            #[strong]
+            state,
+            move |_| new_thread(&state)
+        ));
+        header.pack_start(&new);
+    }
+    match opening {
+        Opening::List => {}
+        Opening::Thread(id, title) => {
+            open_thread(&state, id, &title);
+        }
+        Opening::NewThread => new_thread(&state),
     }
     // The threads as last fetched, then as the timeline's messages change them; `None` until the server answers.
     let threads: Rc<RefCell<Option<ThreadList>>> = Rc::new(RefCell::new(None));
@@ -61,12 +97,17 @@ pub fn show_at(conversation: &Rc<ConversationView>, thread: Option<(i64, String)
         }
     ));
     let (weak_list, weak_state) = (list.downgrade(), Rc::downgrade(&state));
-    conversation.watch_threads(Box::new(move |messages: &[Message]| {
+    conversation.watch_threads(Box::new(move |messages: &[Message], held: &[Message]| {
         let (Some(list), Some(state)) = (weak_list.upgrade(), weak_state.upgrade()) else { return false };
         let changed = match threads.borrow_mut().as_mut() {
             // Oldest first, so the newest message of a thread has the last word on its count.
             // Every message is applied: a later one may change another thread.
-            Some(known) => messages.iter().filter(|message| known.apply_message(message).is_some()).count() > 0,
+            Some(known) => {
+                let followed = messages.iter().filter(|message| known.apply_message(message).is_some()).count();
+                // A rename shows as the first message renamed, which is not new (`ThreadList::apply_title`).
+                let renamed = held.iter().filter(|message| known.apply_title(message).is_some()).count();
+                followed + renamed > 0
+            }
             None => false,
         };
         if changed {
@@ -74,6 +115,129 @@ pub fn show_at(conversation: &Rc<ConversationView>, thread: Option<(i64, String)
         }
         true
     }));
+}
+
+/// New Thread's page: a title and the first message, Start Thread dimmed with the core's reason under them until both
+/// are there (`vox_core::threads::start_refusal`). Started, the page gives way to the new thread's.
+fn new_thread(state: &State) {
+    let page = adw::PreferencesPage::builder().vexpand(true).build();
+    let group = adw::PreferencesGroup::new();
+    // Translators: in the window that starts a thread: the field its title is typed in.
+    let title = adw::EntryRow::builder().title(tr("Title")).build();
+    group.add(&title);
+    page.add(&group);
+    // Translators: in the window that starts a thread: the heading over the field its first message is written in.
+    let message_group = adw::PreferencesGroup::builder().title(tr("First Message")).build();
+    let text = gtk::TextView::builder().wrap_mode(gtk::WrapMode::WordChar).accepts_tab(false).top_margin(10).bottom_margin(10).left_margin(12).right_margin(12).build();
+    text.update_property(&[gtk::accessible::Property::Label(tr("First Message"))]);
+    let frame = gtk::ScrolledWindow::builder().child(&text).min_content_height(120).max_content_height(240).propagate_natural_height(true).hscrollbar_policy(gtk::PolicyType::Never).css_classes(["card"]).build();
+    message_group.add(&frame);
+    page.add(&message_group);
+    // The core's reason while it cannot be started, dim; the server's refusal, in red.
+    let why = gtk::Label::builder().wrap(true).xalign(0.0).margin_start(24).margin_end(24).margin_bottom(12).css_classes(["dim-label"]).visible(false).build();
+    // Translators: the button that starts a thread with its title and first message.
+    let start = gtk::Button::builder().label(tr("Start Thread")).css_classes(["suggested-action", "pill"]).halign(gtk::Align::Center).margin_bottom(18).sensitive(false).build();
+    let column = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    column.append(&page);
+    column.append(&why);
+    column.append(&start);
+    let view = adw::ToolbarView::new();
+    view.add_top_bar(&adw::HeaderBar::new());
+    view.set_content(Some(&column));
+    // Translators: the title of the page that starts a thread.
+    state.2.push(&adw::NavigationPage::new(&view, tr("New Thread")));
+    crate::util::focus_once_shown(&title);
+    let busy = Rc::new(Cell::new(false));
+    let written = {
+        let text = text.clone();
+        move || {
+            let buffer = text.buffer();
+            buffer.text(&buffer.start_iter(), &buffer.end_iter(), false).to_string()
+        }
+    };
+    let refresh = Rc::new(glib::clone!(
+        #[weak]
+        title,
+        #[weak]
+        start,
+        #[weak]
+        why,
+        #[strong]
+        busy,
+        #[strong]
+        written,
+        move || {
+            let (typed_title, typed_text) = (title.text(), written());
+            let refusal = vox_core::threads::start_refusal(&typed_title, &typed_text);
+            start.set_sensitive(refusal.is_none() && !busy.get());
+            why.remove_css_class("error");
+            why.add_css_class("dim-label");
+            // Nothing said before anything is typed.
+            let typed = !typed_title.is_empty() || !typed_text.is_empty();
+            why.set_label(refusal.filter(|_| typed).unwrap_or(""));
+            why.set_visible(!why.label().is_empty());
+        }
+    ));
+    title.connect_changed(glib::clone!(
+        #[strong]
+        refresh,
+        move |_| refresh()
+    ));
+    text.buffer().connect_changed(glib::clone!(
+        #[strong]
+        refresh,
+        move |_| refresh()
+    ));
+    // Enter in the title goes on to the message.
+    title.connect_entry_activated(glib::clone!(
+        #[weak]
+        text,
+        move |_| {
+            text.grab_focus();
+        }
+    ));
+    start.connect_clicked(glib::clone!(
+        #[strong]
+        state,
+        #[weak]
+        title,
+        #[weak]
+        why,
+        move |button| {
+            let Ok(first) = vox_core::threads::first_message(&title.text(), &written()) else { return };
+            let shown = title.text().trim().to_string();
+            busy.set(true);
+            button.set_sensitive(false);
+            let (client, token, busy) = (state.0.clone(), state.1.clone(), busy.clone());
+            tasks::run(async move { client.send_message(&token, &first).await }, glib::clone!(
+                #[strong]
+                state,
+                #[weak]
+                why,
+                #[weak]
+                button,
+                move |result| match result {
+                    Ok(sent) => {
+                        // The first message shows in the timeline as it comes, as a sent message does.
+                        if let Some(view) = state.3.upgrade() {
+                            view.jump_to_foot();
+                        }
+                        state.2.pop();
+                        // The new thread's reply field takes the focus, the button that started it gone.
+                        open_thread(&state, sent.thread().unwrap_or(sent.id), &shown).grab_focus();
+                    }
+                    Err(error) => {
+                        busy.set(false);
+                        button.set_sensitive(true);
+                        why.remove_css_class("dim-label");
+                        why.add_css_class("error");
+                        why.set_label(&vox_core::failure::say(vox_core::failure::Action::Send, &error));
+                        why.set_visible(true);
+                    }
+                }
+            ));
+        }
+    ));
 }
 
 /// The list's rows, newest activity first, made again from what is known of the threads.
@@ -97,15 +261,20 @@ fn fill_list(list: &gtk::ListBox, state: &State, threads: Option<&ThreadList>) {
         row.connect_activated(glib::clone!(
             #[strong]
             state,
-            move |_| open_thread(&state, id, &title)
+            move |_| {
+                open_thread(&state, id, &title);
+            }
         ));
         list.append(&row);
     }
 }
 
-type State = Rc<(Client, String, adw::NavigationView)>;
+/// The client, the conversation's token, the dialog's pages, and the conversation's view (its timeline follows a
+/// thread started here).
+type State = Rc<(Client, String, adw::NavigationView, std::rc::Weak<ConversationView>)>;
 
-fn open_thread(state: &State, thread_id: i64, title: &str) {
+/// A thread's page pushed: its messages and its reply field, which it answers.
+fn open_thread(state: &State, thread_id: i64, title: &str) -> gtk::Entry {
     let messages = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(10).margin_start(12).margin_end(12).margin_top(12).build();
     // Translators: the placeholder of the field that replies in a thread.
     let entry = gtk::Entry::builder().placeholder_text(tr("Reply in thread")).hexpand(true).build();
@@ -151,6 +320,7 @@ fn open_thread(state: &State, thread_id: i64, title: &str) {
         move |_| submit()
     ));
     entry.connect_activate(move |_| submit());
+    entry
 }
 
 fn load_thread(state: &State, thread_id: i64, messages: &gtk::Box) {

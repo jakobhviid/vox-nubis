@@ -278,8 +278,8 @@ first stable release.
 From `docs/talk-compat.md` (2026-12-22, against Talk Desktop 2.3.7 and Talk's web client 25.0.10). Screenshots are
 in `lab/gnome-vm/evidence/talk-compat/`.
 
-- **Threads:** Vox cannot start a thread (Talk Desktop does, from the composer's "+" menu), and a thread's title is
-  not shown in the timeline, only its summary and Reply (62-td-thread-echo).
+- **Threads:** a thread's title is not shown in the timeline, only its summary and Reply (62-td-thread-echo); Talk
+  Desktop shows it. Both apps start threads with a title.
 - **Recording a voice message:** Vox plays them in the timeline but cannot record one (Talk Desktop and the web
   client record from the composer). The recording has to be MP3 or WAV (ARCHITECTURE.md, "Voice messages").
 - **Captions:** Vox sends text with a file as a message of its own (SPEC). Talk sends a caption on the file; Vox
@@ -306,6 +306,65 @@ From `docs/talk-compat.md`, "Server versions" (2026-12-23, Nextcloud 34.0.7 with
 - **CI on 34:** the contract job now runs on 34 too; untried on a GitHub runner until its first run.
 - **An early Nextcloud 35** (35.0.0 with Talk 25.0.0) was not built: the changelog shows nothing Vox Nubis reads
   apart from the `unarchive` setting, whose absence the run on 34 covered. The lab's build would need Talk pinned.
+
+### Polls, threads and breakout rooms on the core (GNOME)
+
+Linux's polls, threads and breakout rooms run on the core's rules (`vox_core::polls`, `threads`, `breakout`), as the
+Mac's do. On top of them (DESIGN.md, "Threads", "Polls", "Breakout rooms"): who voted, under each result once a
+public poll has ended; Most Choices for a poll with several choices; Create Poll dim with the core's reason, and the
+dialog staying open on a refusal; starting a thread on a page of the Threads dialog, from Add's Thread…, the
+dialog's plus and Go To's New Thread… (a core command, which the Mac's Go To and Message menu run too).
+
+- **Checked in the GNOME VM** (`ind-vox-gnome-6` against `ind-vox-nc-1`, with users made for the round; Orca 50.3
+  heard through its debug log; the screenshots are kept outside the repo): a poll with four options and up to two
+  choices, voted, a third choice refused ("Choose at most 2 options."), the vote changed (the server agreed), ended
+  with who voted under each option and "3 people voted"; an anonymous single-choice poll with its results hidden
+  until it ended, then counts without names; the Threads list, a thread opened and replied to, its count and place
+  following; a thread renamed through the API followed within seconds, and renamed back; a thread started from the
+  dialog's plus, Add's Thread… and Go To, the page giving way to the thread, the timeline at its foot and the list
+  showing it; a thread's first message deleted (the thread stays, "Message deleted"); breakout rooms as a moderator
+  in each mode (Automatic, Free, Manual with Who Goes Where), a room renamed and back, opened, a person moved to the
+  other room and back with Apply Changes (the server agreed, and still after 40 s), Message All Rooms (in both rooms
+  on the server), a room joined and left with Back to Main Room, closed, opened again, removed; as a participant, Go
+  to Your Room, Choose a Room in Free mode, Ask for Help (the room's status 2 on the server, held after 40 s),
+  Withdraw Request, Back to Main Room, the bar following the rooms made again in another mode and going when they
+  closed, and no Breakout Rooms in the menu; what `Here` does not allow: a one-to-one's Add without Poll… and its
+  menu without Breakout Rooms; a read-only conversation without the composer, calls, Breakout Rooms, the Threads
+  dialog's plus, and Go To's New Poll… and New Thread…; the lobby with Go To's New Poll… and New Thread… dim with the
+  lobby's words, and a toast when one is chosen. Orca said the New Poll dialog and the New Thread page as they
+  opened ("New Poll, dialog, grouping, List with 1 item, Question, text"), "Most Choices, combo box, Up to 2",
+  "Create Poll, button grayed", and in a breakout room "You asked a moderator for help" and "You are in a breakout
+  room".
+- **Fixed on the way, found on the VM:** a new poll or thread was not followed into view (the timeline goes to its
+  foot); the Threads list did not follow a thread renamed or started while it was open (Talk's `thread_renamed`
+  notice is a message of the thread, which the timeline folds away: the core's `ThreadList::apply_title` and
+  `apply_message`); a dialog opened from a menu was not announced (`util::focus_once_shown`); the breakout dialog
+  drew its page again every 10 seconds, losing where it was scrolled to, the focus and a choice being made; the
+  bar's new line after Ask for Help or Withdraw Request was not said; a participant's bar offered a removed room
+  ("Go to Your Room", then "This conversation is gone.") or "you stay in the main room" after the moderator made the
+  rooms again, as an incremental list neither brings the main conversation again nor says that rooms went (the bar
+  fetches the main conversation and asks for the whole list where it differs).
+- **Not checked:** the Mac's side of Go To's New Thread… (`GoTo.swift`, `MenuCommands.swift` and the Message menu's
+  item in `Commands.swift` were edited but not built: the Mac was not used in this round); a reply by someone else
+  seen live in an open thread; Orca on a poll's results after Vote and End Poll (nothing is said as the dialog draws
+  again, below); Danish on the VM; a participant's bar when rooms are first made in Free mode while the main
+  conversation is open (nothing in the list changes until the whole list, every 5 minutes); light mode; touch.
+- **Still open** (as before the move onto the core): the poll dialog reads the poll once, so others' votes show
+  when it is opened again (the Mac's sheet reads every 10 seconds); End Poll ends at once (the Mac asks); a refused
+  vote adds its line again on each try and it is not said; the focus is lost when the poll dialog draws again after
+  Vote or End Poll; a moderator has no bar in the main conversation while its rooms are open (the dialog says it).
+  Recommended: one small round for the poll dialog (reading every 10 seconds, End Poll… asked first, the focus kept
+  and the refusal said).
+- **Decisions taken in the round, for the maintainer to confirm:** (1) New Thread on Linux is a page of the Threads
+  dialog, opened from Add's Thread… (beside Poll…), the dialog's plus and Go To's New Thread…; the conversation menu
+  keeps Threads alone (recommended: keep; it is one more click from there); (2) Go To's New Thread… is a core
+  command for both apps, and the Mac's Message menu item takes its title and key from it (recommended: keep, and
+  build and check it on the Mac); (3) Most Choices is a combo row under Allow Several Choices, "Any Number" or "Up to
+  N" for the options filled (recommended: keep); (4) the new poll dialog stays open on a refusal, with the core's
+  sentence in red (recommended: keep); (5) who voted is the names joined with commas under each result
+  (recommended: keep); (6) a dialog opened from a menu takes its focus again a moment after it shows, so Orca says
+  it (recommended: keep until GTK announces it itself); (7) the bar of a participant fetches the main conversation
+  on each list while it has breakout rooms (one request per 30 seconds while it is open; recommended: keep).
 
 ### Drag and drop (GNOME)
 
@@ -923,19 +982,17 @@ server before the next:
      poll, "Any number of choices" voted, ⇧⌘R and the other keys (keys typed on the VM are lost, as step 8's first
      part saw), the hover bar's Reply in Thread button (synthetic pointer moves did not bring the bar up; the menu
      was used), New Thread… from the popover and the Message menu, View > Threads and Go To's commands, a reply in a
-     read-only conversation's pane, VoiceOver, light mode, the pane at narrow widths. **Linux was not run on the lab
-     VM** after its poll, thread and breakout code moved onto the core: the gate builds and tests it, nothing more.
+     read-only conversation's pane, VoiceOver, light mode, the pane at narrow widths. Linux on the core was checked
+     on the lab VM afterwards (M2, "Polls, threads and breakout rooms on the core").
    - **Not built:** a call moving with the breakout rooms on the Mac (step 12, with calls); mentions, files and Send
-     Later in the thread pane's field; who voted in Linux's poll dialog and starting a thread on Linux (proposed
-     below); a thread's title in the timeline and following a thread (both apps). The sheets' and the pane's texts
+     Later in the thread pane's field; a thread's title in the timeline and following a thread (both apps). The sheets' and the pane's texts
      are English only, as the Mac's others; the core's new texts have their Danish.
    - **Decisions taken in the round, for the maintainer to confirm:** (1) "End Poll…" with an alert first, Linux's
      and the core's word where Talk says "close" (recommended: keep; it cannot be taken back); (2) who voted shows
-     once a public poll ends, from the core, on the Mac only so far (recommended: add it to Linux's dialog); (3) the
+     once a public poll ends, from the core (Linux's dialog shows it too); (3) the
      thread pane's field is plain text (recommended: keep until mentions are wanted there; the main composer has
      them); (4) Reply in Thread opens the pane focused, where Linux replies in its composer (recommended: keep; the
-     pane is where the thread is); (5) New Thread… is built on the Mac ahead of Linux (recommended: Linux next, on the
-     same core call); (6) the poll sheet and the breakout sheet read the server every 10 seconds while open
+     pane is where the thread is); (5) New Thread… on both apps, on the same core call; (6) the poll sheet and the breakout sheet read the server every 10 seconds while open
      (recommended: keep until Talk's signalling events are followed); (7) a vote fetches the poll first so the core
      can check the choice (one request more; recommended: keep); (8) the breakout sheet's summary lines ("2 rooms ·
      Manual", "Nobody yet", what was done) are Swift's English (recommended: into the core with the Mac's
@@ -1081,10 +1138,7 @@ Gaps `docs/parity.md` found, each proposed for a step, **for the maintainer to d
   - A step for the Mac's translations before the release (step 15): the catalogs, `tr(_:comment:)` and
     `po/i18n.py apple` ("Translations", below "First release").
 - **Both apps:**
-  - Threads: starting one on Linux (the Mac's New Thread… runs on the core's `threads::first_message`, which Linux
-    can call), a thread's title in the timeline, and following it (`talk-api` has it), for both.
-  - Who voted in Linux's poll dialog: the core gives it (`polls::OptionView::voters`, once a public poll has ended),
-    and the Mac's sheet shows it.
+  - Threads: a thread's title in the timeline, and following it (`talk-api` has it), for both.
   - Recording a voice message (MP3 or WAV), after the video player, the recording's rules in the core.
   - Captions on files: whether to send them as Talk does (M2, "Left open from the Talk compatibility round"); fine to
     keep as is until decided.

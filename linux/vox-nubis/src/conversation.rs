@@ -30,8 +30,9 @@ use vox_linux::store::Store;
 use vox_core::i18n::{fill, tr, tr_in, tr_n};
 use vox_core::reading_place::ReadingPlace;
 
-/// A thread view's list, given the timeline's new messages (`ConversationView::watch_threads`); `false` once closed.
-pub type ThreadWatcher = Box<dyn Fn(&[Message]) -> bool>;
+/// A thread view's list, given the timeline's new messages and all it holds (`ConversationView::watch_threads`); `false`
+/// once closed.
+pub type ThreadWatcher = Box<dyn Fn(&[Message], &[Message]) -> bool>;
 
 /// Where the person is in the timeline, kept while a gap is filled beside what they read: the distance from the top
 /// when the page comes in below them (scrolling down into the gap), from the bottom when it comes in above.
@@ -250,7 +251,7 @@ pub struct ConversationView {
     video_menu: gio::Menu,
     video_action: std::cell::OnceCell<gio::SimpleAction>,
     /// Add's File… and Poll…, hidden where the person may not send files or make polls (`vox_core::allowed`).
-    add_actions: std::cell::OnceCell<(gio::SimpleAction, gio::SimpleAction)>,
+    add_actions: std::cell::OnceCell<(gio::SimpleAction, gio::SimpleAction, gio::SimpleAction)>,
     /// The message that had the keyboard's focus when it last left the timeline, for F6 to come back to
     /// (`focus_timeline`).
     last_focused: RefCell<Option<glib::WeakRef<RowObject>>>,
@@ -635,6 +636,11 @@ impl ConversationView {
     /// The details panel, for Go To's commands that act through it.
     pub fn details(&self) -> Option<Rc<crate::details::Details>> {
         self.details.get().cloned()
+    }
+
+    /// What the person may do here now (`vox_core::allowed::Here`).
+    pub fn here(&self) -> Here {
+        self.here.borrow().clone()
     }
 
     /// The conversation as the view has it now.
@@ -1170,11 +1176,11 @@ impl ConversationView {
                 }
             }
         ));
-        // Add: a file (Ctrl+O goes straight to the chooser), a poll, or the message scheduled (Send Later, also by a
-        // right click on Send).
+        // Add: a file (Ctrl+O goes straight to the chooser), a poll, a thread, or the message scheduled (Send Later,
+        // also by a right click on Send).
         let attach_menu = gio::Menu::new();
-        // Translators: the menu of the Add button beside the message field.
-        for (label, action) in [(tr("File…"), "conversation.attach-file"), (tr("Poll…"), "conversation.new-poll")] {
+        // Translators: the menu of the Add button beside the message field; Thread… starts a thread with a title.
+        for (label, action) in [(tr("File…"), "conversation.attach-file"), (tr("Poll…"), "conversation.new-poll"), (tr("Thread…"), "conversation.new-thread")] {
             let item = gio::MenuItem::new(Some(label), Some(action));
             // Not offered where it cannot be done (`show_composer` turns the actions off).
             item.set_attribute_value("hidden-when", Some(&"action-disabled".to_variant()));
@@ -1454,11 +1460,24 @@ impl ConversationView {
             self,
             move |_, _| {
                 let root = this.root.root().map(|root| root.upcast::<gtk::Widget>());
-                crate::poll_dialog::create(this.session.client.clone(), this.token.clone(), root, || {});
+                let view = Rc::downgrade(&this);
+                // Made, the timeline goes to its foot, where the poll comes, as a sent message's does.
+                crate::poll_dialog::create(this.session.client.clone(), this.token.clone(), root, move || {
+                    if let Some(view) = view.upgrade() {
+                        view.jump_to_foot();
+                    }
+                });
             }
         ));
         group.add_action(&new_poll);
-        let _ = self.add_actions.set((attach_file.clone(), new_poll.clone()));
+        let new_thread = gio::SimpleAction::new("new-thread", None);
+        new_thread.connect_activate(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |_, _| crate::thread_dialog::start(&this)
+        ));
+        group.add_action(&new_thread);
+        let _ = self.add_actions.set((attach_file.clone(), new_poll.clone(), new_thread.clone()));
         self.show_composer();
         let schedule = gio::SimpleAction::new("schedule", None);
         schedule.connect_activate(glib::clone!(
@@ -2082,8 +2101,9 @@ impl ConversationView {
         true
     }
 
-    /// Back to the newest: everything on the way counts as seen.
-    fn jump_to_foot(&self) {
+    /// Back to the newest: everything on the way counts as seen. Also where a poll or a thread was just made, so it
+    /// shows as it comes, as a sent message does.
+    pub fn jump_to_foot(&self) {
         self.stuck.set(true);
         let count = self.rows_model.n_items();
         if count > 0 {
@@ -2926,9 +2946,10 @@ impl ConversationView {
             self.save_draft();
         }
         composer.set_visible(can_chat);
-        if let Some((attach_file, new_poll)) = self.add_actions.get() {
+        if let Some((attach_file, new_poll, new_thread)) = self.add_actions.get() {
             attach_file.set_enabled(self.here.borrow().attach);
             new_poll.set_enabled(self.here.borrow().polls);
+            new_thread.set_enabled(self.here.borrow().start_thread());
         }
         silence_line.set_label(silence.map_or("", |silence| silence.line()));
         silence_line.set_visible(!can_chat);
@@ -3490,8 +3511,9 @@ impl ConversationView {
         crate::thread_dialog::show_at(self, Some((root, title.to_string())));
     }
 
-    /// A thread view's list, given the timeline's messages newer than it was last given as they come (oldest first);
-    /// it answers `false` once closed, and is dropped.
+    /// A thread view's list, given the timeline's messages newer than it was last given as they come (oldest first),
+    /// and every message the timeline holds (a thread's first message renamed is not new); it answers `false` once
+    /// closed, and is dropped.
     pub fn watch_threads(&self, watcher: ThreadWatcher) {
         let newest = message::held_messages(&self.state.borrow().items).map(|message| message.id).max().unwrap_or(0);
         self.thread_watchers.borrow_mut().push((newest, watcher));
@@ -3508,7 +3530,7 @@ impl ConversationView {
         watchers.retain_mut(|(seen, watcher)| {
             let from = messages.partition_point(|message| message.id <= *seen);
             *seen = messages.last().map_or(*seen, |message| message.id.max(*seen));
-            watcher(&messages[from..])
+            watcher(&messages[from..], &messages)
         });
         self.thread_watchers.borrow_mut().extend(watchers);
     }

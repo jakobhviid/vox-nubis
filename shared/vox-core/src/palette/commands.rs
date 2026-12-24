@@ -50,6 +50,8 @@ pub struct ConversationContext {
     pub attach: Offer,
     /// Making polls.
     pub polls: Offer,
+    /// Starting a thread (a first message with a title), where the server has threads.
+    pub start_thread: Offer,
     /// The call, started or joined.
     pub call: Offer,
     /// Waiting in the lobby: what reads the chat (read marks, threads, scheduled messages) waits with it.
@@ -82,6 +84,7 @@ impl ConversationContext {
             write: here.write,
             attach: like_writing(talk.attachments.allowed),
             polls: like_writing(group),
+            start_thread: like_writing(talk.has("threads")),
             call: here.call,
             in_lobby: here.in_lobby,
             can_leave: conversation.can_leave_conversation,
@@ -213,6 +216,7 @@ pub const COMMANDS: &[Definition] = &[
     Definition { only: Some(Platform::Mac), ..command("open-in-new-window", to_translate("Open in New Window"), |context| open(context).is_some()) },
     Definition { mac_title: Some(to_translate("Attach Files…")), linux: Some("<Control>o"), mac: Some("⇧⌘A"), held: |context| waiting(context, |conversation| conversation.attach), ..command("attach-file", to_translate("Attach File…"), |context| shown(context, |conversation| conversation.attach)) },
     Definition { held: |context| waiting(context, |conversation| conversation.polls), ..command("new-poll", to_translate("New Poll…"), |context| shown(context, |conversation| conversation.polls)) },
+    Definition { held: |context| waiting(context, |conversation| conversation.start_thread), ..command("new-thread", to_translate("New Thread…"), |context| shown(context, |conversation| conversation.start_thread)) },
     Definition { destructive: true, ..command("leave-conversation", to_translate("Leave Conversation…"), |context| with(context, |conversation| conversation.can_leave)) },
     Definition { aliases: crate::to_translate_in!("keywords", "trash, remove"), destructive: true, ..command("delete-conversation", to_translate("Delete Conversation…"), |context| with(context, |conversation| conversation.can_delete)) },
     Definition { aliases: crate::to_translate_in!("keywords", "phone, dial"), held: |context| waiting(context, |conversation| conversation.call), exclusive: Some("call"), ..command("start-call", to_translate("Start Call"), |context| callable(context, false)) },
@@ -423,7 +427,7 @@ mod tests {
     #[test]
     fn go_to_offers_what_the_conversation_allows() {
         let member = offers(&member_in_group());
-        for title in ["Start Call", "Start Video Call", "Attach File…", "New Poll…", "Go to Message Field", "Leave Conversation…", "Threads"] {
+        for title in ["Start Call", "Start Video Call", "Attach File…", "New Poll…", "New Thread…", "Go to Message Field", "Leave Conversation…", "Threads"] {
             assert_eq!(has(&member, title), Some(None), "{title} is offered and can be done");
         }
         for title in ["Add People…", "Rename Conversation…", "Breakout Rooms…"] {
@@ -436,7 +440,7 @@ mod tests {
         let mut read_only = member_in_group();
         read_only.read_only = 1;
         let offers = offers(&read_only);
-        for title in ["Start Call", "Join Call", "Start Video Call", "Attach File…", "New Poll…", "Go to Message Field", "Scheduled Messages"] {
+        for title in ["Start Call", "Join Call", "Start Video Call", "Attach File…", "New Poll…", "New Thread…", "Go to Message Field", "Scheduled Messages"] {
             assert_eq!(has(&offers, title), None, "{title} can never be done there");
         }
         for title in ["Leave Conversation…", "Mark as Unread", "Conversation Details", "Copy Link"] {
@@ -451,7 +455,7 @@ mod tests {
         lobby.can_start_call = false;
         let offers = offers(&lobby);
         let why = Some(Some(crate::allowed::lobby().to_string()));
-        for title in ["Start Call", "Start Video Call", "Attach File…", "New Poll…", "Go to Message Field", "Mark as Unread", "Threads"] {
+        for title in ["Start Call", "Start Video Call", "Attach File…", "New Poll…", "New Thread…", "Go to Message Field", "Mark as Unread", "Threads"] {
             assert_eq!(has(&offers, title), why, "{title} waits for the lobby");
         }
         assert_eq!(has(&offers, "Leave Conversation…"), Some(None));

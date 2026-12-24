@@ -1866,7 +1866,7 @@ fn run(window: &Rc<Window>, name: &str) {
                 details.show();
             }
         }
-        "threads" | "breakout-rooms" | "new-poll" => {
+        "threads" | "breakout-rooms" | "new-poll" | "new-thread" => {
             if let Some(view) = &view {
                 view.run_action(name);
             }

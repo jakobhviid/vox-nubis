@@ -257,7 +257,7 @@ half-screen window), the split view collapses to one page at a time, with the ba
   insensitive accent button draws as a muddy half-strength disc); one line to begin with, "Message <conversation>" dim in it while empty, growing with the text up
   to 160 pixels and then scrolling (its scrollbar shows only then, as its height would make the empty composer
   taller); a text view (Enter sends, Shift+Enter breaks the line), the Add button (a plus that opens a small menu:
-  File…, the file chooser portal, the composer focused again as it closes; Poll…, the new poll dialog; and Schedule Message…, while there is text, the same
+  File…, the file chooser portal, the composer focused again as it closes; Poll…, the new poll dialog; Thread…, the Threads dialog at its New Thread page; and Schedule Message…, while there is text, the same
   choices as a right click on Send: Send in an Hour, Send Tomorrow at 9:00 (in the desktop's clock format, "9:00 AM"
   on a 12-hour clock) and, after a separator, Custom Time…, the
   Mac's three) and drag and drop of files onto the
@@ -332,6 +332,28 @@ text, a link that goes to the first message ("Going to an older message") and op
 is read when it is seen: the replies it stands for count as read with it. On a server without threads, every
 message is a message of the timeline.
 
+The Threads dialog (the conversation menu's Threads, All Replies, Go To) is a navigation view: the list of threads,
+newest activity first, each with its title and "3 replies", then a thread's page with its replies and a field to
+reply in. The list follows the conversation while it is open: a thread started or renamed (Talk says so with a
+message in the thread, which the timeline folds away) shows at once. Where a thread may be started
+(`Here.start_thread`), the header has a plus, "New Thread…", which pushes a New Thread page: a Title row (Enter
+moves on), a First Message field, a dim line with what is still missing (the core's `threads::start_refusal`) and
+Start Thread, dim until both are there. Started, the page gives way to the new thread's page with its reply field
+focused, and the timeline goes to its foot, where the first message is. Add's Thread… and Go To's New Thread… open
+the dialog at that page.
+
+### Polls
+
+The new poll dialog (Add's Poll…, Go To's New Poll…): Question, Options (a new empty row appears as the last is
+filled), then Allow Several Choices with Most Choices under it ("Any Number", "Up to 2", up to the options filled)
+and Hide Results Until It Ends. Create Poll stays dim until the core's `polls::new_poll` takes the poll, with a dim
+line saying what is missing ("Give at least two options."); a refusal from the server shows in red under it and
+the dialog stays open with what was typed. Made, the dialog closes and the timeline goes to its foot, where the
+poll is. The poll dialog (a poll's tile) shows the question, who made it and "Pick one" or "Pick up to 2", then
+check boxes or radio buttons until the person has voted, then the results; once a public poll has ended, each
+option's result has who voted for it under it (Talk sends the names only then), read by a screen reader as "Voted
+for it: …". End Poll is there for its author and moderators.
+
 ### Menus
 
 Every menu, a context menu or a button's, is a menu model (`GMenu`) in a `GtkPopoverMenu`, as GNOME's apps have
@@ -366,11 +388,11 @@ for both apps:
   cannot write in this conversation.", the lobby's words), never an empty space.
 - **Reaction chips** stay where the person may not react: they say who reacted; a click changes nothing, and they do
   not look pressable.
-- Add's File… and Poll… are hidden (`hidden-when`, `action-disabled`) where the person may not send files or make
-  polls.
+- Add's File…, Poll… and Thread… are hidden (`hidden-when`, `action-disabled`) where the person may not send files,
+  make polls or start a thread (`Here.start_thread`: threads on the server and writing allowed).
 - **Go To** offers the same: its commands read `allowed::Here` (`palette::commands::ConversationContext`). In a
-  read-only conversation there is no Start Call, Join Call, Attach File…, New Poll…, Scheduled Messages or Go to
-  Message Field; in the lobby these, the read marks and Threads show dim with the lobby's words as their line, and
+  read-only conversation there is no Start Call, Join Call, Attach File…, New Poll…, New Thread…, Scheduled Messages or
+  Go to Message Field; in the lobby these, the read marks and Threads show dim with the lobby's words as their line, and
   choosing one says them (a toast on Linux; on the Mac the row is not selected). A row's Call and Video Call actions
   show only where a call can be joined now.
 - What the person may do is asked when a menu opens, and the rows, the composer and the call buttons are drawn again
@@ -609,9 +631,12 @@ Ctrl+minus and Ctrl+0 zoom in, out and to fit.
   "Asking for Help" (a question mark, the room, Dismiss and Join), "Rooms" (each with who is in it and Join),
   "Message All Rooms" (an entry row that sends on apply), "Who Goes Where" with Apply Changes, and Remove Breakout
   Rooms in red while they are closed.
-- **The bar** above a breakout room's timeline (and a main conversation's while its rooms are open): one line of what
-  it is ("You are in a breakout room", "You asked a moderator for help", "Breakout rooms are open") and its buttons,
-  the way back or onward suggested.
+- **The bar** above a breakout room's timeline (and, for those who are not moderators, a main conversation's while
+  its rooms are open): one line of what it is ("You are in a breakout room", "You asked a moderator for help",
+  "Breakout rooms are open") and its buttons, the way back or onward suggested. Asking for help or withdrawing it,
+  the new line is said to a screen reader.
+- **The dialog keeps its place:** it reads the server every 10 seconds while open and draws the page again only
+  when something changed and nothing is being edited, so where it is scrolled to and the focus stay.
 - **Not in the conversation list:** breakout rooms are reached from their main conversation (the bar, the dialog, or a
   call that follows the rooms opening), as Talk's web client keeps them out of its list.
 

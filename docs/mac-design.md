@@ -438,10 +438,10 @@ A side pane keeps the conversation readable beside the thread, which a sheet wou
   line takes the field's place. Closing it brings the details back if they were showing.
 - **Reply in Thread** (⇧⌘R, the hover bar, the menus, on a message in a thread) opens the pane with its field
   focused. Linux puts the reply in its main composer instead; the pane is where the thread already is here.
-- **New Thread…** (the + menu, Message > New Thread…, the popover's foot, where Talk lets the person start one,
-  `Here.startThread`): a sheet with the title and the first message, Start Thread dimmed until both are there; the
-  core says what is missing (`threads::start_refusal`). The new thread opens in the pane. Linux does not start
-  threads yet (docs/parity.md).
+- **New Thread…** (the + menu, Message > New Thread…, the popover's foot, Go To, where Talk lets the person start
+  one, `Here.startThread`): a sheet with the title and the first message, Start Thread dimmed until both are there;
+  the core says what is missing (`threads::start_refusal`). The new thread opens in the pane. Linux starts one on
+  a page of its Threads dialog, from the same core call (DESIGN.md, "Threads").
 
 ### Pins
 
@@ -539,7 +539,7 @@ button in a glass circle at the trailing side. Not SwiftUI's `TextField` or `Tex
   Chosen photos and files are sent at once, as on Linux, as choosing is the act of sending; a reply goes with the
   first. Photos… and Files… are there only where the server takes files from the person (`Here.attach`), Poll… only
   where polls may be made (`Here.polls`, not in a one-to-one), New Thread… only where a thread may be started
-  (`Here.startThread`), as Linux's Add menu hides File… and Poll…; File >
+  (`Here.startThread`), as Linux's Add menu hides File…, Poll… and Thread…; File >
   Attach Files… is dimmed instead, as a menu bar item is never hidden, and a drop or paste of files is not taken.
 - **Where the person may not write** (a read-only conversation, the chat permission taken, waiting in the lobby;
   `Here.silence`), the composer gives way to a dim line in its place that says why ("This conversation is

@@ -438,6 +438,31 @@ pub fn notification_icon(texture: &gdk::Texture, key: &str) -> gtk::gio::Icon {
     gio::BytesIcon::new(&bytes).upcast()
 }
 
+/// Gives a field of a dialog just opened the keyboard's focus, and again once the dialog shows: taken before the
+/// dialog's accessible is there (a dialog opened from a menu), the focus is not told to a screen reader, which then
+/// says nothing of the dialog. GTK tells accessibility of a state change once per turn of its loop, so the focus is
+/// let go of and taken again a moment apart, or nothing changed.
+pub fn focus_once_shown(widget: &impl glib::prelude::IsA<gtk::Widget>) {
+    use gtk::prelude::*;
+    let widget = widget.as_ref().clone();
+    widget.grab_focus();
+    let weak = widget.downgrade();
+    glib::timeout_add_local_once(std::time::Duration::from_millis(300), move || {
+        let Some(widget) = weak.upgrade() else { return };
+        let Some(root) = widget.root() else { return };
+        if !root.focus().is_some_and(|focus| focus == widget || focus.is_ancestor(&widget)) {
+            return;
+        }
+        root.set_focus(None::<&gtk::Widget>);
+        let weak = widget.downgrade();
+        glib::timeout_add_local_once(std::time::Duration::from_millis(50), move || {
+            if let Some(widget) = weak.upgrade() {
+                widget.grab_focus();
+            }
+        });
+    });
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -508,3 +533,4 @@ mod tests {
         assert_eq!(portal_string(&boxed).as_deref(), Some("12h"));
     }
 }
+

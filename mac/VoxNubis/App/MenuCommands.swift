@@ -22,7 +22,7 @@ enum MenuCommand {
         "go-to-sidebar", "go-to-messages", "go-to-message-field", "go-to-details",
         "conversation-details", "add-people", "rename-conversation", "delete-conversation",
         "new-conversation", "new-group", "join-open-conversation", "scheduled-messages",
-        "threads", "breakout-rooms", "new-poll",
+        "threads", "breakout-rooms", "new-poll", "new-thread",
     ]
 
     /// Commands whose menu item is the system's: Settings… (⌘,), which SwiftUI's `Settings` scene puts in the app menu.

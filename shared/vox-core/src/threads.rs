@@ -2,14 +2,17 @@
 //! messages that arrive, so the list does not need fetching again for every reply.
 //!
 //! A message in a thread (`isThread`) moves its thread to the top, counts as its last message, and carries the
-//! thread's reply count (`threadReplies`); `thread_renamed` carries the first message with the new title.
+//! thread's reply count (`threadReplies`); `thread_renamed` carries the first message with the new title. Talk sends
+//! that notice as a message of the thread (`threadId`), so a timeline that folds a thread's messages under its first
+//! one holds the first message renamed rather than the notice: [`ThreadList::apply_title`] follows that.
 //!
 //! **Starting a thread** is sending its first message with a title (`talk_api::chat::SendMessage::thread_title`):
 //! both are needed ([`start_refusal`]); Talk keeps a title to 255 characters.
 
 use std::collections::HashMap;
 use talk_api::chat::{Message, SendMessage};
-use talk_api::threads::ThreadInfo;
+use talk_api::conversations::NotificationLevel;
+use talk_api::threads::{Thread, ThreadAttendee, ThreadInfo};
 
 use crate::i18n::{fill, tr, tr_n};
 
@@ -70,8 +73,9 @@ impl ThreadList {
         }
     }
 
-    /// Follows a message from the chat. Answers the thread it changed, if any. A message of a thread not known yet
-    /// changes nothing: the app fetches that thread when it wants it.
+    /// Follows a message from the chat. Answers the thread it changed, if any. A thread's first message not known yet
+    /// adds the thread (a thread just started, here or by someone else); a reply in a thread not known yet changes
+    /// nothing: the app fetches that thread when it wants it.
     pub fn apply_message(&mut self, message: &Message) -> Option<i64> {
         if message.system_message == "thread_renamed" || message.system_message == "thread_created" {
             let parent = match &message.parent {
@@ -89,6 +93,19 @@ impl ThreadList {
         if !message.system_message.is_empty() {
             return None;
         }
+        if message.starts_thread() && !self.by_id.contains_key(&thread_id) {
+            let thread = Thread {
+                id: thread_id,
+                room_token: message.token.clone(),
+                title: message.thread_title.clone().unwrap_or_default(),
+                last_message_id: message.id,
+                last_activity: message.timestamp,
+                num_replies: message.thread_replies.unwrap_or(0),
+            };
+            let attendee = ThreadAttendee { notification_level: NotificationLevel::Default };
+            self.by_id.insert(thread_id, ThreadInfo { thread, attendee, first: Some(message.clone()), last: None });
+            return Some(thread_id);
+        }
         let info = self.by_id.get_mut(&thread_id)?;
         if message.id >= info.thread.last_message_id {
             info.thread.last_message_id = message.id;
@@ -99,6 +116,22 @@ impl ThreadList {
             info.thread.num_replies = replies;
         }
         Some(thread_id)
+    }
+
+    /// Follows a thread's first message as the timeline holds it, renamed there by the server's `thread_renamed`.
+    /// Answers the thread whose title it changed, if any.
+    pub fn apply_title(&mut self, first: &Message) -> Option<i64> {
+        if !first.starts_thread() || !first.system_message.is_empty() {
+            return None;
+        }
+        let title = first.thread_title.as_ref().filter(|title| !title.is_empty())?;
+        let info = self.by_id.get_mut(&first.id)?;
+        if info.thread.title == *title {
+            return None;
+        }
+        info.thread.title = title.clone();
+        info.first = Some(first.clone());
+        Some(first.id)
     }
 
     pub fn get(&self, thread_id: i64) -> Option<&ThreadInfo> {
@@ -144,6 +177,12 @@ mod tests {
         let old = threads.get(10).unwrap();
         assert_eq!((old.thread.num_replies, old.thread.last_message_id), (1, 30));
         assert_eq!(threads.apply_message(&message(31, 99, 1, "", None)), None, "an unknown thread");
+        // A thread's first message, just started: the thread shows at once, newest first.
+        let mut started = message(32, 32, 0, "", None);
+        started.thread_title = Some("Holiday rota".into());
+        assert_eq!(threads.apply_message(&started), Some(32));
+        let new = threads.ordered()[0];
+        assert_eq!((new.thread.id, new.thread.title.as_str(), new.thread.num_replies), (32, "Holiday rota", 0));
     }
 
     #[test]
@@ -167,7 +206,14 @@ mod tests {
         threads.apply_infos(vec![info(10, "Old", 50)]);
         let root = serde_json::json!({ "id": 10, "token": "t", "actorType": "users", "actorId": "alice", "timestamp": 1,
             "messageType": "comment", "message": "root", "threadId": 10, "isThread": true, "threadTitle": "Renamed" });
-        assert_eq!(threads.apply_message(&message(40, 10, 0, "thread_renamed", Some(root))), Some(10));
+        assert_eq!(threads.apply_message(&message(40, 10, 0, "thread_renamed", Some(root.clone()))), Some(10));
         assert_eq!(threads.get(10).unwrap().thread.title, "Renamed");
+        // The first message as the timeline holds it once renamed again; a reply or the same title changes nothing.
+        let mut again: Message = serde_json::from_value(root).unwrap();
+        again.thread_title = Some("Again".into());
+        assert_eq!(threads.apply_title(&again), Some(10));
+        assert_eq!(threads.get(10).unwrap().thread.title, "Again");
+        assert_eq!(threads.apply_title(&again), None, "already so");
+        assert_eq!(threads.apply_title(&message(41, 10, 0, "", None)), None, "a reply is not the first message");
     }
 }
