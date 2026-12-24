@@ -105,11 +105,11 @@ FILE | gh secret set NAME -R jakobhviid/vox-nubis`, or `gh secret set NAME -R ja
 
 The profile is the app's alone (`dev.hviid.VoxNubis`), Developer ID, with the team's Developer ID Application
 certificate: the Keychain access group needs it; the App ID needs no capability; the login item helper needs neither
-App ID nor profile. Make it with `mac/release-profile.py make` on the Mac, through the API key in `mac/.env.local`
-(a key whose role may manage profiles), or in the developer portal (Certificates, Identifiers & Profiles: register
-the macOS App ID `dev.hviid.VoxNubis`, then a profile of type Developer ID for it). `mac/release-profile.py check`
-reads what the team has. A Developer ID profile lasts as long as its certificate: a new certificate means a new
-profile and both secrets set again.
+App ID nor profile. The one in use is "Vox Nubis Provisioning Profile", made in the developer portal (the App ID
+`dev.hviid.VoxNubis`, then a profile of type Developer ID for it), valid with its certificate until 2027-12-07; the
+workflow names it to the build by the name inside it, so another name works too. `mac/release-profile.py check`
+reads what the team has, through the API key in `mac/.env.local`; `mac/release-profile.py make` makes a profile with
+a key whose role may manage profiles. A new certificate means a new profile and both secrets set again.
 
 ## The pieces
 

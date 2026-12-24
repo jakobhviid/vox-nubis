@@ -2661,8 +2661,10 @@ adapted: `ci/release.sh`, whose procedure is the `release` skill.
   `ASC_KEY_ID`, `ASC_ISSUER_ID`); `MAC_APP_PROFILE` and `SPARKLE_KEY_PEM` are Vox Nubis's own.
 - **Signing for release:** one Developer ID provisioning profile, the app's, for its Keychain access group, an
   entitlement only a profile grants (Apple's TN3125). Every profile grants the team's Keychain groups, so the App ID
-  (`dev.hviid.VoxNubis`) needs no capability; the team-prefixed App Group needs none either (Vox Nubis Dev runs with
-  it under the team's wildcard development profile, which carries no App Groups). The login item helper's one
+  (`dev.hviid.VoxNubis`) needs no capability. The App Group needs none either: on macOS a group named with the team's
+  prefix (`TEAM.dev.hviid.VoxNubis`) is the signing team's by its signature, Developer ID included, where a `group.`
+  name would need the profile to grant it (Vox Nubis Dev runs with its group under the team's wildcard development
+  profile, which carries no App Groups). The login item helper's one
   entitlement is the sandbox, so it is signed with the certificate alone, and has neither an App ID nor a profile. The
   profile is made in the developer portal, or through the App Store Connect API with a key whose role may manage
   profiles (`mac/release-profile.py make`); the workflow installs it from `MAC_APP_PROFILE` and names it to the build
