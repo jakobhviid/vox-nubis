@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Build the bridge (shared/vox-bridge) for the Xcode project: a static library for both Mac architectures, its Swift
-# bindings, an xcframework that wraps them (ARCHITECTURE.md, "The Mac"), and the version for Xcode. Runs on a Mac with
-# the Rust targets added (`rustup target add aarch64-apple-darwin x86_64-apple-darwin`); xcodegen reads the results
-# from mac/build/.
+# Build the bridge (shared/vox-bridge) for the Xcode project: a static library for Apple silicon (the Mac app is arm64
+# alone; ARCHITECTURE.md, "The Mac's build"), its Swift bindings, an xcframework that wraps them, and the version for
+# Xcode. Runs on an Apple silicon Mac with the Rust target added (`rustup target add aarch64-apple-darwin`); xcodegen
+# reads the results from mac/build/.
 #
 #   mac/build-rust.sh [debug|release]      (release when not given)
 set -euo pipefail
@@ -31,11 +31,11 @@ export VOX_NUBIS_VERSION=$version
 export MACOSX_DEPLOYMENT_TARGET=26.0
 
 # Where Homebrew's `rust` formula is installed beside Homebrew's rustup, its cargo comes first on the PATH and has only
-# the host's standard library; rustup's own cargo has both targets. Put it first, for this script only.
+# the host's standard library; rustup's own cargo has the target. Put it first, for this script only.
 if command -v brew >/dev/null && [ -x "$(brew --prefix rustup 2>/dev/null)/bin/cargo" ]; then
   PATH="$(brew --prefix rustup)/bin:$PATH"
 fi
-targets=(aarch64-apple-darwin x86_64-apple-darwin)
+target=aarch64-apple-darwin
 
 # The call's C and C++ parts are built from source (ARCHITECTURE.md, "The Mac's build"): libopus with cmake, AEC3
 # (webrtc-audio-processing) with meson and ninja. Where the Mac lacks them they are kept in mac/build/tools, a Python
@@ -65,45 +65,26 @@ if [ ! -x "$(rustc --print sysroot)/lib/rustlib/$host/bin/rust-objcopy" ]; then
   chmod +x "$tools/rustc/rustc"
   export RUSTC=$tools/rustc/rustc
 fi
-# meson runs as the machine it builds for, or it leaves the other architecture's sources out: for x86_64, the
-# system's universal Python under Rosetta, in an environment of its own.
-if [ ! -x "$tools/x86/bin/python3" ]; then
-  /usr/bin/arch -x86_64 /usr/bin/python3 -m venv "$tools/x86"
-  /usr/bin/arch -x86_64 "$tools/x86/bin/python3" -m pip install -q meson==1.7.0 ninja==1.11.1.4
-fi
-mkdir -p "$tools/x86-meson" "$tools/no-pkgconfig"
-printf '#!/bin/sh\nexec /usr/bin/arch -x86_64 "%s" -m mesonbuild.mesonmain "$@"\n' "$tools/x86/bin/python3" > "$tools/x86-meson/meson"
-chmod +x "$tools/x86-meson/meson"
+mkdir -p "$tools/no-pkgconfig"
 
 # Homebrew stays out of the build from here on (its abseil, found through pkg-config or cmake, is a library the app
 # cannot carry): AEC3 builds its own, and the bridge links nothing outside the system.
 export PATH="$(dirname "$(command -v cargo)"):${tools_path:+$tools_path:}/usr/bin:/bin:/usr/sbin:/sbin"
 export PKG_CONFIG_LIBDIR=$tools/no-pkgconfig PKG_CONFIG_PATH=
 
-libraries=()
-for target in "${targets[@]}"; do
-  arch=${target%%-*}
-  meson_path=
-  case "$arch" in
-    aarch64) arch=arm64 ;;
-    x86_64) meson_path=$tools/x86-meson: ;;
-  esac
-  PATH="$meson_path$PATH" CFLAGS="-arch $arch" CXXFLAGS="-arch $arch" LDFLAGS="-arch $arch" \
-    cargo build -p vox-bridge --lib "${cargo_profile[@]}" --target "$target"
-  libraries+=("target/$target/$profile/libvox_bridge.a")
-done
+CFLAGS="-arch arm64" CXXFLAGS="-arch arm64" LDFLAGS="-arch arm64" \
+  cargo build -p vox-bridge --lib "${cargo_profile[@]}" --target "$target"
 
 rm -rf "$out/VoxBridge.xcframework" "$out/Generated" "$out/headers" "$out/universal"
-mkdir -p "$out/Generated" "$out/headers" "$out/universal"
-lipo -create "${libraries[@]}" -output "$out/universal/libvox_bridge.a"
+mkdir -p "$out/Generated" "$out/headers"
 
 # The bindings come from the library's own metadata, so they always match what was built.
 cargo run -q -p vox-bridge --features bindgen --bin uniffi-bindgen -- generate \
-  --library "target/${targets[0]}/$profile/libvox_bridge.dylib" --language swift --out-dir "$out/Generated"
+  --library "target/$target/$profile/libvox_bridge.dylib" --language swift --out-dir "$out/Generated"
 mv "$out/Generated/vox_bridgeFFI.h" "$out/headers/"
 mv "$out/Generated/vox_bridgeFFI.modulemap" "$out/headers/module.modulemap"
 
-xcodebuild -create-xcframework -library "$out/universal/libvox_bridge.a" -headers "$out/headers" \
+xcodebuild -create-xcframework -library "target/$target/$profile/libvox_bridge.a" -headers "$out/headers" \
   -output "$out/VoxBridge.xcframework" >/dev/null
 # Xcode copies the xcframework's library and headers into each build folder once and, with Xcode 27.3, does not copy
 # them again when the bridge changes: the build then fails at the bindings' checksums ("cannot find

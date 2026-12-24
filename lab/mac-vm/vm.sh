@@ -6,6 +6,9 @@
 #   lab/mac-vm/vm.sh status                       reachable, which Vox Nubis apps are installed and running
 #   lab/mac-vm/vm.sh install-mac [APP]            an app from the maintainer's Mac (default /Applications/Vox Nubis Dev.app)
 #   lab/mac-vm/vm.sh install FILE                 a local .app, .zip of one, or .dmg
+#   lab/mac-vm/vm.sh judge DMG                    a disk image as a person downloads it: marked as from the internet,
+#                                                 judged by Gatekeeper, its app copied to /Applications, judged, opened
+#   lab/mac-vm/vm.sh install-release TAG          the release TAG's disk image from GitHub, through `judge`
 #   lab/mac-vm/vm.sh start [APP] [-- ARGS...]     open it in the session (default Vox Nubis Dev; a name or a path)
 #   lab/mac-vm/vm.sh quit [APP]                   quit it, by signal
 #   lab/mac-vm/vm.sh reset                        quit every Vox Nubis app, delete them and all they keep
@@ -116,6 +119,36 @@ case $command in
       scp -q "${ssh_options[@]}" "$file" "$MAC_VM_HOST:/tmp/$(basename "$file")"
       install_bundle "/tmp/$(basename "$file")"
     fi ;;
+  judge)
+    # What a downloaded copy meets (the release skill): the quarantine a browser sets, then Gatekeeper's verdict on the
+    # disk image and on its app (a release says "Notarized Developer ID" for both), then the app opened, where an
+    # app Gatekeeper refuses shows macOS's dialog on the VM's screen (`shot`).
+    file=${1:?judge DMG}
+    name=$(basename "$file")
+    scp -q "${ssh_options[@]}" "$file" "$MAC_VM_HOST:/tmp/$name"
+    remote "file=/tmp/$(quote "$name"); mark=\"0083;\$(printf %x \$(date +%s));Safari;\"
+      xattr -w com.apple.quarantine \"\$mark\" \"\$file\"
+      echo 'The disk image, as Gatekeeper judges it:'
+      spctl --assess --type open --context context:primary-signature --verbose=2 \"\$file\" 2>&1 || true
+      xcrun stapler validate \"\$file\" 2>&1 | tail -n 1 || true
+      mount=\$(hdiutil attach -nobrowse -readonly \"\$file\" 2>/dev/null | awk -F'\t' '/Volumes/{print \$NF}')
+      for app in \"\$mount\"/*.app(N); do
+        target=\"/Applications/\${app:t}\"
+        pkill -f \"\$target/Contents/\" ; rm -rf \"\$target\"; ditto \"\$app\" \"\$target\"
+        xattr -w com.apple.quarantine \"\$mark\" \"\$target\"
+        echo \"\$target, as Gatekeeper judges it:\"
+        spctl --assess --type execute --verbose=2 \"\$target\" 2>&1 || true
+        codesign --verify --deep --strict \"\$target\" 2>&1 && echo 'its signature: valid' || true
+        open \"\$target\" 2>&1 || true
+      done
+      hdiutil detach -quiet \"\$mount\"; rm -f \"\$file\"" ;;
+  install-release)
+    tag=${1:?install-release TAG}
+    mkdir -p "$HOME/.cache"
+    tmp=$(mktemp -d "$HOME/.cache/vox-vm-release.XXXXXX")
+    gh release download "$tag" --repo jakobhviid/vox-nubis --pattern 'vox-nubis-*.dmg' --dir "$tmp"
+    "$0" judge "$tmp"/vox-nubis-*.dmg
+    rm -rf "$tmp" ;;
   start)
     app="Vox Nubis Dev"
     if [ $# -gt 0 ] && [ "$1" != -- ]; then app=$1; shift; fi

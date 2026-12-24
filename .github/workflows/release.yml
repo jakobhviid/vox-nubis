@@ -4,14 +4,21 @@ name: release
 # tag` pushes a signed tag (v0.1.0-beta.1 for a beta, v0.1.0 for a stable release), and this builds the tarball from
 # it for x86_64 and for aarch64, each on a runner of its own (`ci/release.sh build --no-draft`), then the Flatpak of
 # each from the same tree, held to its tarball (`ci/release.sh flatpak --no-draft`), then makes the draft release of
-# the four with their checksums (`ci/release.sh draft`), then publishes it, a beta as a pre-release and a stable release
-# as GitHub's Latest, and moves the tap's casks to it (`ci/release.sh publish`). By hand, `gh workflow run release.yml
-# -f tag=TAG` builds a tag again once its draft is deleted; with dry_run it builds and changes nothing, and the run
-# keeps the tarballs and bundles as artifacts.
+# the four with their checksums (`ci/release.sh draft`); meanwhile the Mac's disk image is built, signed, notarized and
+# signed for Sparkle, and joins the draft (`mac/release.sh`, `ci/release.sh mac`). Then it publishes the draft, a beta
+# as a pre-release and a stable release as GitHub's Latest, moves the tap's casks to it (`ci/release.sh publish`), and
+# publishes Vox Nubis's page with Sparkle's feed (pages.yml). By hand, `gh workflow run release.yml -f tag=TAG` builds
+# a tag again once its draft is deleted; with dry_run it builds and changes nothing, and the run keeps the tarballs,
+# bundles and disk image as artifacts.
 #
-# Its one secret (Settings, Secrets and variables, Actions): TAP_DEPLOY_KEY, the private half of an SSH deploy key with
-# write access on jakobhviid/homebrew-tap, as the maintainer's other projects push to the tap with. Without it the
-# release is published and the casks stay; `ci/release.sh publish TAG` on the maintainer's machine moves them then.
+# Its secrets (Settings, Secrets and variables, Actions): TAP_DEPLOY_KEY, the private half of an SSH deploy key with
+# write access on jakobhviid/homebrew-tap, as the maintainer's other projects push to the tap with; without it the
+# release is published and the casks stay, and `ci/release.sh publish TAG` on the maintainer's machine moves them then.
+# The Mac's, as Verso's are named: MAC_CERTIFICATE_P12 and MAC_CERTIFICATE_PASSWORD (the Developer ID Application
+# certificate with its key, exported from Keychain Access, base64), MAC_TEAM_ID, MAC_APP_PROFILE (the app's Developer
+# ID provisioning profile, base64; the login item helper needs none), ASC_KEY_P8, ASC_KEY_ID and ASC_ISSUER_ID (an App
+# Store Connect API key, for the notary service; the .p8 base64), and SPARKLE_KEY_PEM (Vox Nubis's own Ed25519 key for
+# Sparkle's updates, the PEM). Without them the macos job says so, and the release carries Linux alone.
 on:
   push:
     tags: ["v*"]
@@ -166,11 +173,136 @@ jobs:
           DRY_RUN: ${{ inputs.dry_run && '--dry-run' || '' }}
         run: ci/release.sh draft "$TAG" $DRY_RUN
 
-  # The Mac joins here when it is released (ROADMAP.md, M3): a job that builds its disk image and attaches it to the
-  # draft, which `publish` then waits for, as Verso's release does.
+  # The Mac's disk image (mac/release.sh), on the draft the draft job makes, as Verso's release has it. Built while the
+  # Linux jobs build; it waits for the draft only to attach its files. Without the Mac's secrets it says so and stops,
+  # and the release goes on with Linux alone; with them, a Mac build that fails holds the release back, its draft kept
+  # (re-run the failed job, or publish Linux alone with `ci/release.sh publish TAG`).
+  macos:
+    runs-on: xcode-27 # macOS 27 with Xcode 27, as the Mac builds with (ci.yml, macos)
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ inputs.tag || github.ref_name }}
+      DRY_RUN: ${{ inputs.dry_run && 'yes' || '' }}
+    steps:
+      - name: The Mac's secrets
+        id: secrets
+        env:
+          MAC_CERTIFICATE_P12: ${{ secrets.MAC_CERTIFICATE_P12 }}
+          MAC_CERTIFICATE_PASSWORD: ${{ secrets.MAC_CERTIFICATE_PASSWORD }}
+          MAC_TEAM_ID: ${{ secrets.MAC_TEAM_ID }}
+          MAC_APP_PROFILE: ${{ secrets.MAC_APP_PROFILE }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          SPARKLE_KEY_PEM: ${{ secrets.SPARKLE_KEY_PEM }}
+        run: |
+          missing=""
+          for name in MAC_CERTIFICATE_P12 MAC_CERTIFICATE_PASSWORD MAC_TEAM_ID MAC_APP_PROFILE ASC_KEY_P8 ASC_KEY_ID \
+              ASC_ISSUER_ID SPARKLE_KEY_PEM; do
+            [ -n "${!name}" ] || missing="$missing $name"
+          done
+          if [ -z "$missing" ]; then
+            echo "present=yes" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::The Mac's secrets are not all set (missing:$missing): the release carries Linux alone."
+            echo "present=no" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/checkout@v5
+        if: steps.secrets.outputs.present == 'yes'
+        with:
+          # The whole history and the tags: ci/version.sh numbers the build from them, and the notes count from the last.
+          fetch-depth: 0
+          ref: ${{ inputs.tag || github.ref }}
+      - name: The newest Xcode, and the tools
+        if: steps.secrets.outputs.present == 'yes'
+        run: |
+          newest=$(ls -d /Applications/Xcode_*.app | sort -V | tail -1)
+          echo "DEVELOPER_DIR=$newest/Contents/Developer" >> "$GITHUB_ENV"
+          # OpenSSL 3 signs for Sparkle (macOS's LibreSSL cannot sign Ed25519 with -rawin).
+          brew install xcodegen openssl@3
+          echo "$(brew --prefix openssl@3)/bin" >> "$GITHUB_PATH"
+      - uses: dtolnay/rust-toolchain@stable
+        if: steps.secrets.outputs.present == 'yes'
+        with:
+          # llvm-tools has the rust-objcopy AEC3's build renames its symbols with (mac/build-rust.sh).
+          components: llvm-tools
+          targets: aarch64-apple-darwin
+      - uses: Swatinem/rust-cache@v2
+        if: steps.secrets.outputs.present == 'yes'
+        with:
+          key: mac-release
+      - name: The signing keychain, the profile and the keys
+        if: steps.secrets.outputs.present == 'yes'
+        env:
+          CERTIFICATE: ${{ secrets.MAC_CERTIFICATE_P12 }}
+          CERTIFICATE_PASSWORD: ${{ secrets.MAC_CERTIFICATE_PASSWORD }}
+          APP_PROFILE_DATA: ${{ secrets.MAC_APP_PROFILE }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          SPARKLE_KEY_PEM: ${{ secrets.SPARKLE_KEY_PEM }}
+        run: |
+          keys="$RUNNER_TEMP/keys"
+          mkdir -p "$keys"
+          chmod 700 "$keys"
+          keychain="$RUNNER_TEMP/release.keychain-db"
+          password=$(uuidgen)
+          security create-keychain -p "$password" "$keychain"
+          security set-keychain-settings -lut 21600 "$keychain"
+          security unlock-keychain -p "$password" "$keychain"
+          echo "$CERTIFICATE" | base64 --decode > "$keys/certificate.p12"
+          security import "$keys/certificate.p12" -P "$CERTIFICATE_PASSWORD" -A -t cert -f pkcs12 -k "$keychain"
+          security set-key-partition-list -S apple-tool:,apple: -k "$password" "$keychain" >/dev/null
+          security list-keychains -d user -s "$keychain" $(security list-keychains -d user | tr -d '"')
+          # The profile where Xcode looks for it, named to the build by its own name, whatever it was made as.
+          echo "$APP_PROFILE_DATA" | base64 --decode > "$keys/app.provisionprofile"
+          security cms -D -i "$keys/app.provisionprofile" > "$keys/app.plist"
+          uuid=$(plutil -extract UUID raw "$keys/app.plist")
+          name=$(plutil -extract Name raw "$keys/app.plist")
+          for folder in "$HOME/Library/MobileDevice/Provisioning Profiles" "$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles"; do
+            mkdir -p "$folder"
+            cp "$keys/app.provisionprofile" "$folder/$uuid.provisionprofile"
+          done
+          echo "The app's profile: \"$name\" ($uuid), until $(plutil -extract ExpirationDate raw "$keys/app.plist")"
+          echo "$ASC_KEY_P8" | base64 --decode > "$keys/notary.p8"
+          printf '%s\n' "$SPARKLE_KEY_PEM" > "$keys/sparkle.pem"
+          chmod 600 "$keys"/*
+          echo "KEYCHAIN=$keychain" >> "$GITHUB_ENV"
+          echo "APP_PROFILE=$name" >> "$GITHUB_ENV"
+      - name: The disk image, signed and notarized
+        if: steps.secrets.outputs.present == 'yes'
+        env:
+          TEAM_ID: ${{ secrets.MAC_TEAM_ID }}
+          NOTARY_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          NOTARY_ISSUER: ${{ secrets.ASC_ISSUER_ID }}
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          NOTARY_KEY="$RUNNER_TEMP/keys/notary.p8" mac/release.sh
+      - uses: actions/upload-artifact@v7
+        if: steps.secrets.outputs.present == 'yes'
+        with:
+          name: macos
+          path: mac/build/release/vox-nubis-*.dmg
+          retention-days: 5
+          if-no-files-found: error
+      - name: Signed for Sparkle, and on the draft
+        if: steps.secrets.outputs.present == 'yes' && env.DRY_RUN != 'yes'
+        run: |
+          version=${TAG#v}
+          dmg="mac/build/release/vox-nubis-$version.dmg"
+          # The draft job's draft, which this job was built beside: waited for, for up to an hour and a half.
+          for _ in $(seq 1 180); do
+            gh release view "$TAG" >/dev/null 2>&1 && break
+            sleep 30
+          done
+          build=$(sed -n 's/^CURRENT_PROJECT_VERSION = //p' mac/build/Version.xcconfig)
+          VOX_NUBIS_SPARKLE_KEY="$RUNNER_TEMP/keys/sparkle.pem" ci/release.sh mac "$TAG" "$dmg" "$build"
+      - name: The keychain and the keys removed
+        if: always() && steps.secrets.outputs.present == 'yes'
+        run: |
+          [ -n "${KEYCHAIN:-}" ] && security delete-keychain "$KEYCHAIN" || true
+          rm -rf "$RUNNER_TEMP/keys"
 
   publish:
-    needs: [linux, flatpak, draft]
+    needs: [linux, flatpak, draft, macos]
     if: ${{ !inputs.dry_run }}
     runs-on: ubuntu-latest
     steps:
@@ -202,3 +334,15 @@ jobs:
       - name: The deploy key removed
         if: always()
         run: rm -f ~/.ssh/tap
+
+  # Vox Nubis's page and Sparkle's feed (pages.yml), from the releases as published now: the Mac's updates, a beta's on
+  # Sparkle's beta channel. It runs at the tag, so the github-pages environment must allow the release tags (v*) besides
+  # main; until GitHub Pages is on for the repository, the page's job says so and deploys nothing.
+  pages:
+    needs: publish
+    if: ${{ !inputs.dry_run }}
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    uses: ./.github/workflows/pages.yml

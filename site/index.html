@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vox Nubis for Nextcloud Talk</title>
+<meta name="description" content="A native client for Nextcloud Talk's chat and calls, on Linux and the Mac (unofficial).">
+<link rel="canonical" href="{{page}}">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<style>
+  :root { color-scheme: light dark; --accent: #0082c9; }
+  body { font: 16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; max-width: 46rem; margin: 0 auto;
+         padding: 2rem 1.25rem 3rem; }
+  header { display: flex; gap: 1rem; align-items: center; }
+  header img { width: 72px; height: 72px; }
+  h1 { font-size: 1.6rem; margin: 0; }
+  header p { margin: 0.2rem 0 0; opacity: 0.8; }
+  section { border: 1px solid color-mix(in srgb, currentColor 18%, transparent); border-radius: 12px;
+            padding: 0.4rem 1.2rem 0.8rem; margin-top: 1.5rem; }
+  h2 { font-size: 1.2rem; }
+  .when { font-weight: 600; margin-bottom: 0.3rem; }
+  pre { background: color-mix(in srgb, currentColor 8%, transparent); border-radius: 8px; padding: 0.6rem 0.8rem;
+        overflow-x: auto; }
+  code { font: 0.9em ui-monospace, monospace; }
+  a { color: var(--accent); }
+  .button { display: inline-block; background: var(--accent); color: white; border-radius: 8px;
+            padding: 0.45rem 1rem; text-decoration: none; font-weight: 600; }
+  footer { margin-top: 2rem; font-size: 0.85rem; opacity: 0.8; }
+</style>
+</head>
+<body>
+<header>
+  <img src="icon.svg" alt="">
+  <div>
+    <h1>Vox Nubis for Nextcloud Talk</h1>
+    <p>Chat and calls for Nextcloud Talk, as a native app on Linux and the Mac. Free and open source.</p>
+  </div>
+</header>
+
+<section>
+  <h2>Linux</h2>
+  {{linux}}
+</section>
+
+<section>
+  <h2>Mac</h2>
+  {{macos}}
+</section>
+
+<footer>
+  <p>The source, the issues and every release: <a href="{{repository}}">github.com/jakobhviid/vox-nubis</a>.</p>
+  <p>Vox Nubis is an independent, unofficial project. It is not affiliated with, endorsed by, or sponsored by
+    Nextcloud GmbH. “Nextcloud” and “Nextcloud Talk” are used only to describe the server this software works with,
+    and remain the marks of their owner.</p>
+</footer>
+</body>
+</html>

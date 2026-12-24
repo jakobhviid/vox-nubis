@@ -558,17 +558,19 @@ Both take what notifies from the core (`vox_core::notifications`).
 | Release tarball, x86_64 and aarch64 | Built [1] | N/A | on purpose |
 | Flatpak bundle | Built | N/A | on purpose |
 | Flathub | Not built | N/A | on purpose; Linux: First release |
-| Homebrew cask | Built | Not built | not yet (step 15) |
-| Signed, notarized disk image | N/A | Not built | not yet (step 15) |
+| Homebrew cask | Built | Built, unreleased [3] | in work (step 15) |
+| Signed, notarized disk image | N/A | Built, unreleased [3] | in work (step 15) |
 | In-app updates | N/A | Built [2] | on purpose |
-| Release notes per platform | Built | Not built | not yet (step 15) |
+| Release notes per platform | Built | Built, unreleased [3] | in work (step 15) |
 | Sandboxed | Built (Flatpak) | Built | |
 | About with the non-affiliation notice | Built | Built | |
 | Troubleshooting information | Built (About) | Built (Help) | on purpose |
 
 1. aarch64 is built by the release workflow but has not run on ARM hardware with a desktop.
-2. Sparkle installs from inside the sandbox (checked); its feed and key come with the first Mac release (step 15).
-   Linux updates through Homebrew or Flatpak.
+2. Sparkle installs from inside the sandbox (checked), from the feed on Vox Nubis's page, checked against Vox Nubis's
+   own key. Linux updates through Homebrew or Flatpak.
+3. The release workflow's `macos` job, the casks' `on_macos` part and the macOS section of the notes are built; the
+   first Mac release waits for the maintainer's last steps (ROADMAP.md, M3, step 15). Apple silicon alone.
 
 ## The desktop's own integration
 

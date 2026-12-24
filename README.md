@@ -79,7 +79,8 @@ flatpak install --user ./vox-nubis-x86_64.flatpak
 A newer release installs from its own file the same way. To build it yourself: [WORKFLOWS.md](WORKFLOWS.md), "The
 Flatpak".
 
-**The Mac** comes later, through the same Homebrew casks ([ROADMAP.md](ROADMAP.md), M3).
+**The Mac** comes later, through the same Homebrew casks and as a signed, notarized disk image
+([ROADMAP.md](ROADMAP.md), M3), for macOS 26 or later on Apple silicon: Intel Macs are not supported.
 
 ## Building from source
 

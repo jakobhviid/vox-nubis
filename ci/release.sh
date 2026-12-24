@@ -1,17 +1,18 @@
 #!/usr/bin/env bash
-# Vox Nubis's releases (AGENTS.md, "Versioning"; ARCHITECTURE.md, "Releases"): Verso's three stages, for Linux, each
-# one command that ends in a line a step, ok or failed, with its log's path and a failed step's error lines; and the
-# steps they are made of, which also run alone. A tag starts the release workflow (.github/workflows/release.yml),
-# which runs `build`, `flatpak`, `draft` and `publish` on GitHub's runners; run here, the same steps are its backup.
+# Vox Nubis's releases (AGENTS.md, "Versioning"; ARCHITECTURE.md, "Releases"): Verso's three stages, for Linux and the
+# Mac, each one command that ends in a line a step, ok or failed, with its log's path and a failed step's error lines;
+# and the steps they are made of, which also run alone. A tag starts the release workflow
+# (.github/workflows/release.yml), which runs `build`, `flatpak`, `draft`, `mac` and `publish` on GitHub's runners; run
+# here, the Linux steps are its backup.
 #
 #   ci/release.sh internal [--vm]  internal testing, no tag: the tarball from HEAD into target/dist/internal, after
 #                                  clippy and the tests where Rust changed since the last internal build
 #                                  (target/release-state), and with --vm unpacked in the GNOME lab VM as tester
 #                                  would, into ~/.local/opt/vox-nubis
 #   ci/release.sh beta             external testing: check, layout, push develop, tag the next beta (v0.1.0-beta.1),
-#                                  then follow the release workflow the tag starts, which builds the tarball and the
-#                                  Flatpak, publishes the pre-release with their checksums, and moves the
-#                                  vox-nubis@beta cask to it
+#                                  then follow the release workflow the tag starts, which builds the tarball, the
+#                                  Flatpak and the Mac's disk image, publishes the pre-release with them, and moves
+#                                  the vox-nubis@beta cask to it
 #   ci/release.sh stable           the release: the last published beta's commit (or develop's head, where only what
 #                                  does not ship changed since it), checked, made main's, tagged, then the workflow,
 #                                  which publishes it as GitHub's Latest and moves both casks to it
@@ -26,7 +27,8 @@
 #                                  that passes is noted in target/release-checks, which `tag` asks for
 #   ci/release.sh layout [BUNDLE]  the packaging check: the tarball's files laid out in the toolbox, building nothing,
 #                                  against the Flatpak's manifest and the tap's casks (linux/packaging/layout-check.py),
-#                                  and against the files of the Flatpak BUNDLE where one is given
+#                                  the casks' Mac part (and the one `publish` writes) against what mac/release.sh
+#                                  builds, and against the files of the Flatpak BUNDLE where one is given
 #   ci/release.sh tag [VERSION [COMMIT]]
 #                                  tag HEAD (or COMMIT), clean, checked and on origin/main (a beta's on
 #                                  origin/develop), as vVERSION (for HEAD the suggested one when not given), signed,
@@ -45,9 +47,16 @@
 #   ci/release.sh draft TAG        the tag's draft release, of what target/dist/TAG holds (each architecture's tarball
 #                                  and Flatpak built so far) with their checksums (SHA256SUMS): made where there is
 #                                  none, else the files added to it
+#   ci/release.sh mac TAG DMG BUILD
+#                                  the Mac's disk image (mac/release.sh's, BUILD its app's build number), signed for
+#                                  Sparkle with VOX_NUBIS_SPARKLE_KEY (default ~/.config/vox-release/sparkle-ed25519.pem)
+#                                  and attached to the draft with its update file, whose title and notes then name
+#                                  macOS (the release workflow's `macos` job runs it)
 #   ci/release.sh publish TAG      publish the draft, which must hold the tarball and the Flatpak of each architecture
-#                                  (a beta as a pre-release), then move the tap's casks to it:
-#                                  vox-nubis@beta for every release, vox-nubis too for a stable one
+#                                  (a beta as a pre-release), then move the tap's casks to it: vox-nubis@beta for
+#                                  every release, vox-nubis too for a stable one, their on_linux part and, where the
+#                                  release carries the disk image, their on_macos part (written the first time); then
+#                                  the page and Sparkle's feed (pages.yml), where the release workflow does not
 #   ci/release.sh watch TAG        follow the release workflow's run for the tag until it ends
 #
 # A release carries x86_64 and aarch64 (VOX_NUBIS_ARCHES, default "x86_64 aarch64"), each built on a machine of its
@@ -95,7 +104,7 @@ contract_port=8380
 usage() {
   echo "usage: ci/release.sh [internal [--vm] | beta | stable | check [REF] | layout [BUNDLE] |" \
     "tag [VERSION [COMMIT]] | build TAG [--no-draft] | flatpak TAG [BUNDLE] [--no-draft] | draft TAG |" \
-    "publish TAG | watch TAG] [--dry-run]" >&2
+    "mac TAG DMG BUILD | publish TAG | watch TAG] [--dry-run]" >&2
   exit 2
 }
 
@@ -433,8 +442,10 @@ layout() {
     tail -n 15 "$folder/layout.log"
     die "the tarball's files could not be laid out"
   }
+  # The Mac's part `publish` writes into a cask that has none, held to what mac/release.sh builds, as the casks are.
+  { echo 'cask "vox-nubis" do'; mac_part; echo 'end'; } > "$folder/mac-part.rb"
   python3 -I linux/packaging/layout-check.py linux/packaging/flatpak/dev.hviid.VoxNubis.yml "$folder/tarball/vox-nubis" \
-    ${casks[@]+"${casks[@]}"} || die "the packaging check failed"
+    ${casks[@]+"${casks[@]}"} "$folder/mac-part.rb" || die "the packaging check failed"
   [ -n "$bundle_file" ] || return 0
   echo "The bundle's files, against the tarball's"
   bundle_files "$bundle_file" "$folder/bundle"
@@ -608,6 +619,63 @@ cask_at() {
     { print }'
 }
 
+# The Mac's part of a cask, written by the first release that carries the disk image, before its `on_linux` part:
+# the notarized app for Apple silicon (Intel Macs are not supported), which Sparkle updates (so Homebrew leaves it be),
+# its sandbox's folders to zap, and the non-affiliation notice. `cask_at macos` then sets its version and sha256, in place of these placeholders.
+mac_part() {
+  cat <<'PART'
+  on_macos do
+    version "0"
+    sha256 "0000000000000000000000000000000000000000000000000000000000000000"
+
+    # The notarized app, for Apple silicon alone.
+    url "https://github.com/jakobhviid/vox-nubis/releases/download/v#{version}/vox-nubis-#{version}.dmg"
+
+    # Why: the app updates itself (Sparkle, from Vox Nubis's page's signed feed), so `brew upgrade` leaves it be.
+    auto_updates true
+    depends_on arch: :arm64
+    depends_on macos: :tahoe
+
+    app "Vox Nubis.app"
+
+    zap trash: [
+      "~/Library/Containers/dev.hviid.VoxNubis",
+      "~/Library/Group Containers/*.dev.hviid.VoxNubis",
+    ]
+
+    caveats <<~EOS
+      Open Vox Nubis and sign in to your Nextcloud. It updates itself.
+
+      Vox Nubis is an independent, unofficial project, not affiliated with,
+      endorsed by, or sponsored by Nextcloud GmbH.
+    EOS
+  end
+PART
+}
+
+# The cask from stdin with a Mac part: as it is where it has one; else with mac_part before its `on_linux` part, and
+# the note on why it had Linux's alone made the note on why one cask serves both.
+cask_with_mac() {
+  local text token
+  text=$(cat)
+  if grep -q '^  on_macos do$' <<<"$text"; then
+    printf '%s\n' "$text"
+    return
+  fi
+  token=$(sed -n 's/^cask "\(.*\)" do$/\1/p' <<<"$text")
+  printf '%s\n' "$text" | awk -v token="$token" -v part="$(mac_part)" '
+    /^  # Why a part for Linux alone: / {
+      print "  # Why one cask for both systems: `brew install --cask jakobhviid/tap/" token "` is the one command on"
+      print "  # either. Each part has a version of its own, as a release carries the Mac only when it was built for it."
+      skip = 1
+      next
+    }
+    skip && /^  # / { next }
+    { skip = 0 }
+    $0 == "  on_linux do" && !written { print part; written = 1 }
+    { print }'
+}
+
 # A cask released for the first time: the stable one waits disabled until the first stable release (its `disable!`
 # and the two lines that say why), which takes that away; the blank lines left fold to one.
 cask_released() {
@@ -615,10 +683,10 @@ cask_released() {
     cat -s
 }
 
-# Move one cask in the tap's clone FOLDER to version $3 with the sha256 of x86_64's tarball $4 and of aarch64's $5;
-# says whether it moved.
+# Move one cask in the tap's clone FOLDER to version $3 with the sha256 of x86_64's tarball $4 and of aarch64's $5,
+# and of the Mac's disk image $6 where the release carries one; says whether it moved.
 bump_cask() {
-  local folder=$1 file=$2 version=$3 sha=$4 arm_sha=$5 current at updated
+  local folder=$1 file=$2 version=$3 sha=$4 arm_sha=$5 mac_sha=${6:-} current at updated
   current=$(cat "$folder/$file") || die "the tap has no $file"
   at=$(printf '%s\n' "$current" | awk '$0 == "  on_linux do" { inside = 1 } inside && !found && /^    version / { gsub(/[^0-9a-z.~-]/, "", $2); print $2; found = 1 }')
   # A cask with an arm part takes the version only with aarch64's tarball, as its arm part would name a file the
@@ -629,6 +697,9 @@ bump_cask() {
     echo "$file has no arm part: it installs x86_64's tarball alone, and aarch64's is on the release."
   fi
   updated=$(printf '%s\n' "$current" | cask_at linux "$version" "$sha" "$arm_sha" | cask_released)
+  if [ -n "$mac_sha" ]; then
+    updated=$(printf '%s\n' "$updated" | cask_with_mac | cask_at macos "$version" "$mac_sha" "")
+  fi
   if [ "$current" = "$updated" ]; then
     echo "$file is at $version already."
     return 1
@@ -640,24 +711,36 @@ bump_cask() {
     die "the tap's $file has no on_linux sha256 line to set; move it by hand"
   [ -z "$arm_sha" ] || ! grep -q '^    on_arm do$' <<<"$updated" || grep -q "^      sha256 \"$arm_sha\"$" <<<"$updated" ||
     die "the tap's $file has an arm sha256 this could not set; move it by hand"
+  [ -z "$mac_sha" ] || grep -q "^    sha256 \"$mac_sha\"$" <<<"$updated" ||
+    die "the tap's $file has no on_macos sha256 line to set; move it by hand"
   echo "$file, moved:"
   diff -u --label "a/$file" --label "b/$file" <(printf '%s\n' "$current") <(printf '%s\n' "$updated") || true
   printf '%s\n' "$updated" > "$folder/$file"
 }
 
 # The casks a release moves, in a clone of the tap, committed to its main and pushed: a beta reaches the beta channel's
-# alone, a stable release both, so the beta channel takes it too.
+# alone, a stable release both, so the beta channel takes it too. With VOX_NUBIS_TAP_DIR, a folder holding a copy of
+# the tap, that copy is changed in place instead, and nothing is committed or pushed: a rehearsal of what a release
+# would write.
 bump_casks() {
-  local version=$1 sha=$2 arm_sha=$3 clone files=("$beta_cask") file moved=()
+  local version=$1 sha=$2 arm_sha=$3 mac_sha=${4:-} clone files=("$beta_cask") file moved=()
   is_prerelease "$version" || files=("$cask" "$beta_cask")
   if [ -n "${VOX_NUBIS_NO_TAP:-}" ]; then
     echo "VOX_NUBIS_NO_TAP is set: the casks stay. Move them with ci/release.sh publish v$version where the tap is reached."
     return
   fi
+  if [ -n "${VOX_NUBIS_TAP_DIR:-}" ]; then
+    [ -f "$VOX_NUBIS_TAP_DIR/$beta_cask" ] || die "no $beta_cask in VOX_NUBIS_TAP_DIR ($VOX_NUBIS_TAP_DIR)"
+    echo "VOX_NUBIS_TAP_DIR is set: the casks in $VOX_NUBIS_TAP_DIR are changed in place, and nothing is committed."
+    for file in "${files[@]}"; do
+      bump_cask "$VOX_NUBIS_TAP_DIR" "$file" "$version" "$sha" "$arm_sha" "$mac_sha" || true
+    done
+    return
+  fi
   clone=$(mktemp -d)
   git clone --quiet --depth 1 "$tap_url" "$clone/tap"
   for file in "${files[@]}"; do
-    if bump_cask "$clone/tap" "$file" "$version" "$sha" "$arm_sha"; then moved+=("$file"); fi
+    if bump_cask "$clone/tap" "$file" "$version" "$sha" "$arm_sha" "$mac_sha"; then moved+=("$file"); fi
   done
   if [ ${#moved[@]} -eq 0 ]; then
     rm -rf "$clone"
@@ -719,8 +802,12 @@ flatpak_release() {
 
 publish() {
   [ $# -eq 1 ] || usage
-  local tag=$1 version draft assets listed arch file digest intel_sha="" arm_sha="" latest=(--latest)
+  local tag=$1 version draft assets listed arch file digest intel_sha="" arm_sha="" mac_digest disk_image
+  local latest=(--latest)
   version=$(version_of "$tag")
+  # A copy of the tap is for a rehearsal: a real release moves the tap itself.
+  [ -z "${VOX_NUBIS_TAP_DIR:-}" ] || [ "$dry_run" = yes ] ||
+    die "VOX_NUBIS_TAP_DIR names a copy of the tap, for a rehearsal (--dry-run): unset it to publish"
   signed_in_to_github
   draft=$(gh release view "$tag" --repo "$repository" --json isDraft --jq .isDraft 2>/dev/null) ||
     die "$repository has no release $tag; build it first (ci/release.sh build $tag)"
@@ -740,11 +827,85 @@ publish() {
       aarch64) arm_sha=${digest#sha256:} ;;
     esac
   done
+  # The Mac's disk image where the release carries one (the release workflow's `macos` job, `mac`), with the update file
+  # Sparkle's feed is made from; a release without it leaves the casks' on_macos parts as they are.
+  disk_image=vox-nubis-$version.dmg
+  mac_digest=$(awk -v name="$disk_image" '$1 == name { print $2 }' <<<"$assets")
+  if [ -n "$mac_digest" ]; then
+    grep -q "^$disk_image.update " <<<"$assets" ||
+      die "$repository's $tag has $disk_image without its update file (ci/release.sh mac)"
+    echo "$tag: $disk_image $mac_digest"
+  else
+    echo "$tag carries no disk image: the casks' on_macos parts stay as they are."
+  fi
   is_prerelease "$version" && latest=(--prerelease --latest=false)
   [ "$draft" != true ] || change gh release edit "$tag" --repo "$repository" --draft=false "${latest[@]}"
   is_prerelease "$version" && echo "A beta: vox-nubis@beta takes it, and vox-nubis stays at the last stable release."
   [ -n "$intel_sha" ] || die "a release without x86_64's tarball moves no cask"
-  bump_casks "$version" "$intel_sha" "$arm_sha"
+  bump_casks "$version" "$intel_sha" "$arm_sha" "${mac_digest#sha256:}"
+  pages_after_release
+}
+
+# Vox Nubis's page and Sparkle's feed follow each release (site/build.py, from the published releases): the release
+# workflow's `pages` job publishes them after `publish`. Run here, the pages workflow is started by hand, which GitHub
+# allows only once the workflow is on the default branch (main).
+pages_after_release() {
+  if [ -n "${GITHUB_ACTIONS:-}" ]; then
+    echo "The page and Sparkle's feed: the release workflow's pages job publishes them next."
+  elif gh api "repos/$repository/contents/.github/workflows/pages.yml?ref=main" >/dev/null 2>&1; then
+    change gh workflow run pages.yml --repo "$repository" --ref main
+  else
+    echo "The page and Sparkle's feed: pages.yml is not on main yet, so the release workflow's pages job publishes them."
+  fi
+}
+
+# The Mac's disk image on the tag's draft (the release workflow's `macos` job runs this): signed for Sparkle with Vox
+# Nubis's own key (ci/sign-mac-update.sh), attached with its update file, and the draft's title and notes naming macOS,
+# with a macOS section of the Mac's changes (`ci/release-notes.sh --platform mac`) since the last stable release that
+# carried a disk image, for a beta as for a release, so the Mac's users skip Linux's changes. Sparkle's update window
+# shows that section (site/build.py).
+mac_release() {
+  [ $# -eq 3 ] || usage
+  local tag=$1 dmg=$2 build=$3 version key state commit previous notes install body title notes_file
+  version=$(version_of "$tag")
+  key=${VOX_NUBIS_SPARKLE_KEY:-$HOME/.config/vox-release/sparkle-ed25519.pem}
+  [ -f "$key" ] || die "no Sparkle key at $key (VOX_NUBIS_SPARKLE_KEY)"
+  [ -f "$dmg" ] || die "no disk image at $dmg"
+  [ "$(basename "$dmg")" = "vox-nubis-$version.dmg" ] || die "$dmg is not vox-nubis-$version.dmg"
+  [[ $build =~ ^[0-9]+(\.[0-9]+)*$ ]] || die "$build is not the app's build number (mac/build/Version.xcconfig)"
+  signed_in_to_github
+  state=$(gh release view "$tag" --repo "$repository" --json isDraft --jq .isDraft 2>/dev/null) ||
+    die "no release $tag yet: its draft comes first (ci/release.sh draft $tag)"
+  [ "$state" = true ] || refuse "$repository's $tag is published already; its files stay"
+  ci/sign-mac-update.sh "$dmg" "$key" "$build"
+  change gh release upload "$tag" "$dmg" "$dmg.update" --repo "$repository" --clobber
+  commit=$(git rev-parse --quiet --verify "refs/tags/$tag^{commit}" || git rev-parse HEAD)
+  previous=$(gh release list --repo "$repository" --limit 50 --json tagName,isDraft,isPrerelease \
+    --jq '.[] | select(.isDraft | not) | select(.isPrerelease | not) | .tagName' | while read -r earlier; do
+      if gh release view "$earlier" --repo "$repository" --json assets --jq '.assets[].name' |
+        grep -E '^vox-nubis-.*\.dmg$' >/dev/null; then
+        echo "$earlier"
+        break
+      fi
+    done) || true
+  if [ -n "$previous" ]; then
+    notes=$(ci/release-notes.sh --platform mac "$previous" "$commit")
+    [ -n "$notes" ] || notes="Since ${previous#v}: nothing on the Mac changed."
+  else
+    notes="The first release of Vox Nubis for the Mac: [what it does](https://github.com/$repository#status)."
+  fi
+  install='Or `brew install --cask jakobhviid/tap/vox-nubis`. Vox Nubis offers each release after it in Check for Updates….'
+  is_prerelease "$version" &&
+    install='A beta, from the beta channel: `brew install --cask jakobhviid/tap/vox-nubis@beta` takes it too, and Vox Nubis offers each beta and release after it in Check for Updates….'
+  body=$(gh release view "$tag" --repo "$repository" --json body --jq .body)
+  case $body in "## macOS"*) echo "The draft names macOS already."; return ;; esac
+  title=$(gh release view "$tag" --repo "$repository" --json name --jq .name | sed 's/ (Linux)$/ (Linux and macOS)/')
+  mkdir -p "$root/target/dist"
+  notes_file=$root/target/dist/$tag.mac-notes.md
+  printf '## macOS\n\n`vox-nubis-%s.dmg`, for macOS 26 or later on Apple silicon, signed and notarized: open it and drag Vox Nubis into Applications. %s\n\n%s\n\n## Linux\n\n%s\n' \
+    "$version" "$install" "$notes" "$body" > "$notes_file"
+  change gh release edit "$tag" --repo "$repository" --title "$title" --notes-file "$notes_file"
+  echo "The Mac's disk image is on $tag's draft, \"$title\"."
 }
 
 # The release workflow's run for a tag, followed until it ends: it appears a few seconds after the tag's push.
@@ -975,6 +1136,7 @@ case "${1:-}" in
   draft) shift; draft_release "$@" ;;
   tag) shift; tag_head "$@" ;;
   build) shift; build "$@" ;;
+  mac) shift; mac_release "$@" ;;
   publish) shift; publish "$@" ;;
   watch) shift; watch "$@" ;;
   *) usage ;;

@@ -2065,8 +2065,11 @@ The choices made so far, each the system's own:
  vox-bridge (mac/build/VoxBridge.xcframework) ─▶ vox-core, talk-api ─▶ Nextcloud
 ```
 
-- **`mac/build-rust.sh [debug|release]`** builds `vox-bridge` as a static library for both Mac architectures, joins
-  them with `lipo`, writes the Swift bindings from the library's own metadata (`uniffi-bindgen`, a binary of the
+- **Apple silicon alone:** the app, its bridge and its release are arm64 (`ARCHS` in `mac/project.yml`); Intel Macs
+  are not supported (the maintainer, December 2026). Apple's own move to Apple silicon is done, and one architecture
+  halves the bridge's build (abseil and AEC3 built once, with no meson under Rosetta) and the disk image.
+- **`mac/build-rust.sh [debug|release]`** builds `vox-bridge` as a static library for Apple silicon
+  (`aarch64-apple-darwin`), writes the Swift bindings from the library's own metadata (`uniffi-bindgen`, a binary of the
   bridge behind its `bindgen` feature, so they always match), wraps library and headers in
   `mac/build/VoxBridge.xcframework`, and writes `mac/build/Version.xcconfig`: the release line's version
   (`ci/version.sh`, also built into the core as `VOX_NUBIS_VERSION`, so the window and the user agent say it) and a
@@ -2077,9 +2080,8 @@ The choices made so far, each the system's own:
   `libc++` for it. Where the Mac lacks cmake, meson or ninja, `mac/build-rust.sh` keeps them in `mac/build/tools`, a
   Python environment of the checkout's own (git-ignored, never installed on the Mac); where rustup's llvm-tools are
   missing, a rustc wrapper hands AEC3's build Homebrew's `llvm-objcopy` as `rust-objcopy`. Homebrew stays off the
-  build's PATH and pkg-config, so nothing outside the system is linked, and meson runs under Rosetta for the x86_64
-  half (the system's universal Python), or it leaves that architecture's SIMD sources out. The first build takes
-  several minutes; later ones reuse `target/`.
+  build's PATH and pkg-config, so nothing outside the system is linked. The first build takes several minutes; later
+  ones reuse `target/`.
 - **`mac/project.yml`**, from which `xcodegen` writes `mac/VoxNubis.xcodeproj` (not committed): `VoxCore`, a static
   library with the generated bindings and `mac/VoxCore/` (the bindings in Swift 5's checking, as uniffi writes them,
   and in a module of their own so their types never meet the app's), `VoxNubis`, the app (Swift 6), and
@@ -2482,9 +2484,9 @@ entitlements (`mac/Config/VoxNubis.entitlements`):
 | `temporary-exception.mach-lookup.global-name` (`<id>-spks`, `<id>-spki`) | Sparkle's installer (below) |
 
 The app's home is its container (`~/Library/Containers/dev.hviid.VoxNubis[.Dev]`). The Keychain's access group
-brought a provisioning profile (Vox Nubis Dev's, above; a release's Developer ID profile comes with the release,
-step 15), and the notifications that need Apple's provisioning (Communication Notifications, Time Sensitive) join it
-with notifications (step 11).
+brought a provisioning profile (Vox Nubis Dev's, above; a release's Developer ID one, "Releases"), and the
+notifications that need Apple's provisioning (Communication Notifications, Time Sensitive) join it with notifications
+(step 11).
 
 ### Updates with Sparkle
 
@@ -2496,9 +2498,10 @@ dev.hviid.VoxNubis.Dev-spks`) and Sparkle reports "An error occurred while runni
 sandboxed Vox Nubis Dev found an update in a feed, downloaded it, checked its signature, replaced itself in
 `/Applications` and started again as the new build, its signature valid (*verified* on the macOS test VM, macOS
 27.2.1). The app's own network entitlement is enough for the feed and the download, so Sparkle's downloader service
-stays off. The release's feed and key come with the first Mac release (ROADMAP.md, M3, step 15); until then a
-release starts no updater, and Vox Nubis Dev updates only from a feed given on its command line (`-updateFeed`), so
-no release ever replaces it.
+stays off. A release run from Applications reads the feed on Vox Nubis's page (`SUFeedURL`,
+`https://jakob.hviid.phd/vox-nubis/appcast.xml`; "Releases"), and its key is `VOX_UPDATE_KEY` in
+`mac/Config/Base.xcconfig`, Vox Nubis's own, not Verso's. Vox Nubis Dev updates only from a feed given on its command
+line (`-updateFeed`), so no release ever replaces it.
 
 ### Open at Login
 
@@ -2640,9 +2643,48 @@ adapted: `ci/release.sh`, whose procedure is the `release` skill.
 - **The first release is 0.1.0:** before the first tag there is no version to count from, and `ci/release.sh` takes
   0.1.0, so the first tag is `v0.1.0-beta.1`. Cargo.toml stays at 0.0.0; a release's build takes the tag's version
   through `VOX_NUBIS_VERSION` (`vox_core::product::VERSION`).
-- **The Mac joins as Verso's does** (ROADMAP.md, M3): a job in the release workflow that attaches its disk image to the
-  draft before `publish`, and an `on_macos` part in each cask, with a version of its own, which `publish` moves as it
-  moves `on_linux` (`cask_at`).
+- **The Mac's disk image is built from the tag on GitHub's macOS runner,** as Verso's is (the workflow's `macos` job,
+  on the `xcode-27` image), while the Linux jobs build: `mac/release.sh` builds the bridge and archives the Release
+  build for Apple silicon, signs it with Developer ID under the hardened runtime, the login item helper inside,
+  notarizes it with an App Store Connect API key and staples it, then puts it in `vox-nubis-VERSION.dmg`, which is
+  signed, notarized and stapled in turn, and checks it as Gatekeeper will (`codesign --verify --deep --strict`,
+  `stapler validate`, `spctl` saying "Notarized Developer ID"). Then `ci/release.sh mac` signs the disk image for
+  Sparkle (`ci/sign-mac-update.sh`: an Ed25519 signature over the whole file and the app's build number, beside it as
+  `vox-nubis-VERSION.dmg.update`), attaches both to the draft, and makes the draft's title "(Linux and macOS)" and its
+  notes begin with a macOS section: the Mac's changes since the last stable release that carried a disk image
+  (`ci/release-notes.sh --platform mac`), so the Mac's users skip Linux's. A beta's disk image carries the beta's
+  whole version in its name, its app the bare version with the beta channel (`mac/build-rust.sh`).
+- **Without the Mac's secrets the release carries Linux alone;** with them, a Mac build that fails holds `publish`
+  back, its draft kept, rather than send out a release the Mac's users silently miss: the failed job is run again, or
+  `ci/release.sh publish TAG` here publishes Linux alone. The secrets are Verso's names, and the certificate, the API
+  key and the team are the same (`MAC_CERTIFICATE_P12`, `MAC_CERTIFICATE_PASSWORD`, `MAC_TEAM_ID`, `ASC_KEY_P8`,
+  `ASC_KEY_ID`, `ASC_ISSUER_ID`); `MAC_APP_PROFILE` and `SPARKLE_KEY_PEM` are Vox Nubis's own.
+- **Signing for release:** one Developer ID provisioning profile, the app's, for its Keychain access group, an
+  entitlement only a profile grants (Apple's TN3125). Every profile grants the team's Keychain groups, so the App ID
+  (`dev.hviid.VoxNubis`) needs no capability; the team-prefixed App Group needs none either (Vox Nubis Dev runs with
+  it under the team's wildcard development profile, which carries no App Groups). The login item helper's one
+  entitlement is the sandbox, so it is signed with the certificate alone, and has neither an App ID nor a profile. The
+  profile is made in the developer portal, or through the App Store Connect API with a key whose role may manage
+  profiles (`mac/release-profile.py make`); the workflow installs it from `MAC_APP_PROFILE` and names it to the build
+  by the name inside it. Notarization uses the API key (scoped to the team, revocable on its own), not an Apple ID.
+- **Sparkle's feed is on Vox Nubis's page** (`site/build.py`, at `https://jakob.hviid.phd/vox-nubis/`, the
+  repository's GitHub Pages under the maintainer's domain, as Verso's page is): `appcast.xml` holds the stable
+  release's update and, where a beta came out after it, the beta's on Sparkle's `beta` channel. A release's build
+  takes releases alone; a beta's (`VoxUpdateChannel`, which `mac/build-rust.sh` writes from the version) takes betas
+  and releases. Each update's notes are the macOS sections of the releases since the installed one. A feed with no
+  update is written too, so a check finds nothing newer rather than an error. The key is Vox Nubis's own Ed25519 pair,
+  made with openssl (no Keychain): the private half is the `SPARKLE_KEY_PEM` secret, kept outside the repository on
+  the maintainer's workstation (`~/.config/vox-release/`), the public half `VOX_UPDATE_KEY`.
+- **The page follows each release from the release workflow** (its `pages` job, which calls `pages.yml` at the tag),
+  not from `gh workflow run pages.yml --ref main` as Verso's `publish` does: GitHub runs a workflow by hand only from
+  the default branch, where `pages.yml` arrives only with a stable release, and a beta's tag is on `develop`. So the
+  `github-pages` environment allows the release tags (`v*`) besides `main`. Until GitHub Pages is on for the
+  repository, the page's job says so and deploys nothing.
+- **Each cask's `on_macos` part,** with a version of its own as Verso's has, is written by the first `publish` whose
+  release carries a disk image (`mac_part`, before `on_linux`) and moved by each one after it, as `on_linux` is
+  (`cask_at`): the notarized app, `depends_on arch: :arm64` and `macos: :tahoe`, `auto_updates true` (Sparkle updates
+  it, so `brew upgrade` leaves it be), and its sandbox's folders to zap. `ci/release.sh layout` holds the part, in the
+  tap's casks and as `publish` would write it, to what `mac/release.sh` builds.
 
 ### Testing
 

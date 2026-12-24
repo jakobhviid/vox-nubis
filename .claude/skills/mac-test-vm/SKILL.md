@@ -43,6 +43,8 @@ centres in the same coordinates, and `click` and its kin take them.
 V=lab/mac-vm/vm.sh
 $V status                                  # reachable, Vox Nubis apps installed and running (and a Verso one, named)
 $V install-mac                             # /Applications/Vox Nubis Dev.app from the Mac that builds
+$V judge vox-nubis-1.2.0.dmg               # a disk image as downloaded: Gatekeeper's verdicts, installed, opened
+$V install-release v1.2.0-beta.1           # the release's disk image from GitHub, through judge
 $V start -- -serverAddress cloud.nextcloud.com   # Vox Nubis Dev, quitting a running one first, with launch arguments
 $V shot [name]                             # prints the picture's path (~/.cache/vox-vmshot/<name>.jpg); read it
 $V ui                                      # role "label" @x,y for each element of Vox Nubis Dev's windows (about 30 s)
@@ -60,6 +62,13 @@ Take a screenshot right after each action and look at it before the next.
 whole. A copy carries no quarantine, so Gatekeeper does not stop it. The Dev build is signed with Apple Development
 and carries the team's development profile for its Keychain access group (the `mac-dev` skill), which lists the VM:
 it is registered among the team's devices (as "Verso test VM", for Verso Dev's profiles).
+
+**A release's disk image** goes through `judge` (or `install-release TAG`, which fetches it from GitHub first): the
+VM gets the quarantine a browser sets, Gatekeeper's verdict on the disk image and on its app is printed (a release
+says "Notarized Developer ID" for both), the app is copied into `/Applications` and opened. One that is not notarized
+(`mac/release.sh --unsigned` or `--not-notarized`) is refused: the verdict says `rejected`, and macOS's dialog is on
+the screen (`shot`); close it with `key esc`. A release build is `Vox Nubis.app`, beside Vox Nubis Dev; `reset`
+removes it too.
 
 **Leave it clean:** `start -- -loginItem off` before `reset` when a check registered a login item, then `reset`, so
 the next check starts from a fresh Mac; stop any server a check started. `reset` first starts Vox Nubis Dev with

@@ -44,10 +44,13 @@
 	<!-- The channel this build updates on, stable or beta (mac/build-rust.sh). -->
 	<key>VoxUpdateChannel</key>
 	<string>$(VOX_CHANNEL)</string>
-	<!-- Sparkle: its installer, which replaces the sandboxed app from outside the sandbox, and the key an update is
-	     checked against. The feed is the release's (ROADMAP.md, M3, step 15). -->
+	<!-- Sparkle: its installer, which replaces the sandboxed app from outside the sandbox, the feed on Vox Nubis's
+	     page (site/build.py, which the pages workflow publishes after each release), and the key an update is checked
+	     against. Only a release run from Applications reads the feed (Updates.swift). -->
 	<key>SUEnableInstallerLauncherService</key>
 	<true/>
+	<key>SUFeedURL</key>
+	<string>https://jakob.hviid.phd/vox-nubis/appcast.xml</string>
 	<key>SUPublicEDKey</key>
 	<string>$(VOX_UPDATE_KEY)</string>
 </dict>

@@ -152,6 +152,20 @@ here. With GitHub's runners away, the workstation does the workflow's steps for 
 `VOX_NUBIS_ARCHES=x86_64` exported: `ci/release.sh build TAG`, `ci/release.sh flatpak TAG`, then `ci/release.sh publish
 TAG`. A stable release, later, is `ci/release.sh stable`: the last published beta, made `main`'s and tagged `v0.1.0`.
 
+**The Mac** joins the same tag (ARCHITECTURE.md, "Releases"): the workflow's `macos` job builds
+`vox-nubis-VERSION.dmg` for Apple silicon with `mac/release.sh`, signed with Developer ID and notarized, signs it for
+Sparkle and attaches it to the draft (`ci/release.sh mac TAG DMG BUILD`), and `publish` moves each cask's `on_macos`
+part (writing it the first time) and the page with Sparkle's feed follows (`pages.yml`). Without the Mac's secrets the
+job says so and the release carries Linux alone. On a Mac, the same disk image, to check the build:
+
+```sh
+mac/release.sh --unsigned        # no certificate needed: the disk image, not signed (as over SSH)
+mac/release.sh --not-notarized   # signed with Developer ID (TEAM_ID, APP_PROFILE; in a Terminal window)
+mac/release.sh                   # signed and notarized (NOTARY_KEY, NOTARY_KEY_ID, NOTARY_ISSUER)
+mac/release-profile.py check     # the App ID and its Developer ID profiles, through the App Store Connect API key
+lab/mac-vm/vm.sh judge mac/build/release/vox-nubis-VERSION.dmg   # Gatekeeper on the test VM, as a download
+```
+
 A tarball alone, to try, from the toolbox (with a version given until the first tag). It builds libvpx and Google's
 audio processing module from source for the window to link, which needs `nasm` on x86_64, `meson`, `ninja-build` and
 `clang` (`sudo dnf install nasm meson ninja-build clang`), and the network for abseil's source:

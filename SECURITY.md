@@ -35,7 +35,10 @@ Only to the Nextcloud server you sign in to, the Client Push server it names (Ne
 has it), and the signaling and TURN servers it names for calls. No analytics, no crash reporting, no other servers,
 with one exception you choose: with Look Up Link Previews Here on (off by default), the app visits a link in a
 message to make its preview where the server made none, so that site learns your address; it sends no credentials
-or cookies there.
+or cookies there. On the Mac, a release run from Applications also checks Vox Nubis's update feed
+(`https://jakob.hviid.phd/vox-nubis/appcast.xml`, on GitHub Pages) once you let it (Sparkle asks), sending no
+information about you or your Mac, and downloads an update from the repository's releases on GitHub; an update is
+installed only when its signature matches Vox Nubis's own key.
 The app password goes to the push server only where the server offers no single-use token, and then only to a push
 server on the server's own host.
 

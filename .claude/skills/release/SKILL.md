@@ -1,6 +1,6 @@
 ---
 name: release
-description: Use to cut or check a release of Vox Nubis, or when the maintainer asks to "make a beta", "make a stable release", "build the tarball" or "build the Flatpak" - the three stages (internal, untagged; the beta from develop; stable from main), each one command of ci/release.sh (internal, beta, stable) that ends in a line a step, what each checks and builds, the release workflow a tag starts (the tarball, the Flatpak, the AppStream `<releases>`), the Homebrew casks it moves, and the release's traps. AGENTS.md, "Versioning", has the rules; this is the procedure. Adapted from Verso's release skill.
+description: Use to cut or check a release of Vox Nubis, or when the maintainer asks to "make a beta", "make a stable release", "build the tarball", "build the Flatpak" or "build the disk image" - the three stages (internal, untagged; the beta from develop; stable from main), each one command of ci/release.sh (internal, beta, stable) that ends in a line a step, what each checks and builds, the release workflow a tag starts (the tarball, the Flatpak, the AppStream `<releases>`, the Mac's signed and notarized disk image, Sparkle's feed on the page), the Homebrew casks it moves, the Mac's secrets and profile, and the release's traps. AGENTS.md, "Versioning", has the rules; this is the procedure. Adapted from Verso's release skill.
 ---
 
 # Releasing Vox Nubis
@@ -9,8 +9,8 @@ AGENTS.md, "Versioning", has the rules: the three stages, what passes before eac
 a beta and its release; ARCHITECTURE.md, "Releases" and "Packaging", the decisions. Each stage is one command, run
 from the main checkout on the workstation; `--dry-run` prints its steps and runs none. Each ends in a summary, a line
 a step (ok, failed or skipped, its time and its log in `target/release-logs/STAGE-WHEN/`), with a failed step's error
-lines quoted. A failed step skips the steps after it. Linux is the only platform released; the Mac joins with M3
-(ROADMAP.md).
+lines quoted. A failed step skips the steps after it. Linux and the Mac are released together from one tag; the Mac
+is Apple silicon alone, and its part is built only where the repository has the Mac's secrets (below).
 
 ## The commands
 
@@ -60,16 +60,29 @@ A pushed `v*` tag starts `.github/workflows/release.yml`:
    bundle from that one source, `vox-nubis-ARCH.flatpak` with Flathub as its runtime's home, and keeps it as the run's
    artifact; then `ci/release.sh flatpak TAG vox-nubis-ARCH.flatpak --no-draft` holds its files to its architecture's
    tarball (`layout-check.py --bundle`: the same files, each the same bytes but the window). The image has no `gh`.
-3. **`draft`**: `ci/release.sh draft TAG` with every artifact, which writes `SHA256SUMS` of the four files and makes
+3. **`macos`**, beside the Linux jobs, on GitHub's `xcode-27` image (ARCHITECTURE.md, "Releases"): with the Mac's
+   secrets (below) it makes a signing keychain, installs the app's profile from `MAC_APP_PROFILE` and builds
+   `mac/release.sh`: the Release build for Apple silicon, signed with Developer ID under the hardened runtime, the
+   login item helper inside, notarized and stapled, in `vox-nubis-VERSION.dmg`, signed, notarized, stapled and judged
+   by `spctl`. It keeps the disk image as the artifact `macos`, then waits for the draft and runs `ci/release.sh mac
+   TAG DMG BUILD`: the disk image signed for Sparkle with `SPARKLE_KEY_PEM` (`ci/sign-mac-update.sh`, the
+   `.dmg.update` beside it), both attached, the title made "(Linux and macOS)" and a macOS section put at the top of
+   the notes (the Mac's changes since the last stable release with a disk image). Without the secrets it says which
+   are missing and stops, and the release carries Linux alone; with them, a failed Mac build holds `publish` back.
+4. **`draft`**: `ci/release.sh draft TAG` with every artifact, which writes `SHA256SUMS` of the four files and makes
    the draft release with them, titled "Vox Nubis VERSION (Linux)", its notes since the last stable release (none for
    the first beta: it points to the README's Status), a pre-release for a beta. On a draft already there it uploads
    the files again.
-4. **`publish`**: `ci/release.sh publish TAG`, which refuses a draft without each architecture's tarball and bundle or
-   with a `SHA256SUMS` that lacks a line, then publishes the draft (a beta as a pre-release and never Latest, a stable
-   release as Latest) and moves the casks in `jakobhviid/homebrew-tap`: `vox-nubis@beta` for every release,
-   `vox-nubis` too for a stable one, each commit named `vox-nubis@beta 0.1.0-beta.1` on the tap's `main`, the tap's
-   README list made again with its `scripts/gen-readme.py`. It pushes with the `TAP_DEPLOY_KEY` secret; without it, a
-   warning, and the casks stay.
+5. **`publish`**, after `macos` too: `ci/release.sh publish TAG`, which refuses a draft without each architecture's
+   tarball and bundle or with a `SHA256SUMS` that lacks a line (and a disk image without its `.update`), then
+   publishes the draft (a beta as a pre-release and never Latest, a stable release as Latest) and moves the casks in
+   `jakobhviid/homebrew-tap`: `vox-nubis@beta` for every release, `vox-nubis` too for a stable one, their `on_linux`
+   part and, where the release has a disk image, their `on_macos` part (written by the first such release), each
+   commit named `vox-nubis@beta 0.1.0-beta.1` on the tap's `main`, the tap's README list made again with its
+   `scripts/gen-readme.py`. It pushes with the `TAP_DEPLOY_KEY` secret; without it, a warning, and the casks stay.
+6. **`pages`**: `pages.yml`, called at the tag: Vox Nubis's page and Sparkle's feed (`site/build.py`,
+   `https://jakob.hviid.phd/vox-nubis/appcast.xml`) from the releases as published now. Until GitHub Pages is on, a
+   warning and nothing deployed; the `github-pages` environment must allow the `v*` tags (Traps).
 
 By hand, `gh workflow run release.yml -f tag=TAG` builds a tag again (delete its draft first), and `-f dry_run=true`
 builds and changes nothing, the bundle kept as the run's artifact. GitHub runs a workflow by hand, or finds it by its
@@ -79,6 +92,24 @@ file, only once it is on the default branch (`main`): until the first stable rel
 workflow's name. Here `build` and `flatpak` add to the draft themselves, and `flatpak TAG` builds the bundle itself,
 with `linux/packaging/flatpak/build.sh --from target/dist/TAG/flatpak` (podman, privileged; the runtime and SDK kept in
 `~/.cache/vox-nubis-flatpak`), and reads it with `ostree`, which Silverblue has.
+
+## The Mac's secrets and profile
+
+The repository's Actions secrets, Verso's names (the certificate, the API key and the team are Verso's, the same
+team): `MAC_CERTIFICATE_P12` (the Developer ID Application certificate with its key, a .p12 exported from Keychain
+Access, base64) and `MAC_CERTIFICATE_PASSWORD`, `MAC_TEAM_ID`, `ASC_KEY_P8` (the App Store Connect API key, base64),
+`ASC_KEY_ID`, `ASC_ISSUER_ID`; and Vox Nubis's own: `MAC_APP_PROFILE` (the app's Developer ID provisioning profile,
+base64) and `SPARKLE_KEY_PEM` (Vox Nubis's Ed25519 key for Sparkle, the PEM; kept on the workstation in
+`~/.config/vox-release/sparkle-ed25519.pem`). GitHub never shows a secret again: set each from its file, `base64 -i
+FILE | gh secret set NAME -R jakobhviid/vox-nubis`, or `gh secret set NAME -R jakobhviid/vox-nubis < FILE` for the PEM.
+
+The profile is the app's alone (`dev.hviid.VoxNubis`), Developer ID, with the team's Developer ID Application
+certificate: the Keychain access group needs it; the App ID needs no capability; the login item helper needs neither
+App ID nor profile. Make it with `mac/release-profile.py make` on the Mac, through the API key in `mac/.env.local`
+(a key whose role may manage profiles), or in the developer portal (Certificates, Identifiers & Profiles: register
+the macOS App ID `dev.hviid.VoxNubis`, then a profile of type Developer ID for it). `mac/release-profile.py check`
+reads what the team has. A Developer ID profile lasts as long as its certificate: a new certificate means a new
+profile and both secrets set again.
 
 ## The pieces
 
@@ -99,6 +130,12 @@ with `linux/packaging/flatpak/build.sh --from target/dist/TAG/flatpak` (podman, 
   AppStream metadata's screenshots to `docs/screenshots/`; `layout BUNDLE` holds a built bundle's files to them too. A
   new file needs its place in the manifest, or `TARBALL_ONLY`, `FLATPAK_ONLY` or `BUNDLE_ONLY` in the script, and in
   the casks where Homebrew should move it.
+- **The disk image** (`vox-nubis-VERSION.dmg`, and `vox-nubis-VERSION.dmg.update` with its build number and Sparkle
+  signature): `Vox Nubis.app` for macOS 26 or later on Apple silicon, beside a link to Applications. `mac/release.sh
+  --unsigned` builds it with no certificate (over SSH, the login keychain is out of reach), `--not-notarized` signs
+  it, and `lab/mac-vm/vm.sh judge DMG` (or `install-release TAG`) shows Gatekeeper's verdict on the test VM.
+- **Sparkle's feed** (`appcast.xml` on the page, `site/build.py`): the stable release's update, and the newest beta's
+  on the `beta` channel where it is newer; a beta's build takes both, a release's build releases alone.
 - **The casks** (`Casks/vox-nubis@beta.rb`, `Casks/vox-nubis.rb` in the tap): an `on_linux` part with the version, the
   sha256 and the tarball's URL, which `publish` sets (`cask_at`). With x86_64's alone the part has one `sha256` and
   `depends_on arch: :x86_64`; with both it has an `on_arm` and an `on_intel` block, each with its `sha256` and `url`,
@@ -106,13 +143,18 @@ with `linux/packaging/flatpak/build.sh --from target/dist/TAG/flatpak` (podman, 
   no sha256 in Homebrew 7.0.) The arm part is the tap's change, made by hand once a release carries aarch64; until then
   `publish` says the cask has none. Until its first release a cask carries a placeholder
   sha256 with a `# Placeholder until` line above it, and the stable one a `disable!` with the two lines that say why;
-  the first bump takes both away.
+  the first bump takes both away. The `on_macos` part (`mac_part` in `ci/release.sh`: the disk image's URL,
+  `depends_on arch: :arm64` and `macos: :tahoe`, `auto_updates true`, the app, its sandbox's folders to zap) goes in
+  before `on_linux` with the first release that carries a disk image, and moves with each one after it. `publish
+  TAG --dry-run` with `VOX_NUBIS_TAP_DIR` pointing at a copy of the tap writes what it would into that copy, and
+  refuses that variable on a real run.
 
 ## What each channel gets
 
 | Channel | Internal | Beta | Stable |
 |---|---|---|---|
-| GitHub release (the tarball, the Flatpak, `SHA256SUMS`) | | a pre-release, never Latest | Latest |
+| GitHub release (the tarball, the Flatpak, `SHA256SUMS`, the disk image) | | a pre-release, never Latest | Latest |
+| The Mac's updates (Sparkle) | | the beta channel | the default channel, and the beta channel too |
 | Homebrew `jakobhviid/tap/vox-nubis@beta` | | the beta | the release |
 | Homebrew `jakobhviid/tap/vox-nubis` | | | the release |
 | The GNOME lab VM | the tarball, with `--vm` | | |
@@ -142,6 +184,15 @@ with `linux/packaging/flatpak/build.sh --from target/dist/TAG/flatpak` (podman, 
 - **The workflow's caches reach a tag's run only from `main`:** GitHub gives a run the caches of its own ref and of
   the default branch, and each tag is a ref of its own. A run by hand from `main` (`dry_run`) saves caches every tag
   can take.
+- **The Mac's job is unproven until a tag runs it:** the signing keychain, the profile, the notary service and the
+  attach ran only in rehearsal (`mac/release.sh --unsigned` on the Mac, `publish --dry-run` on a copy of the tap). A
+  dry run by hand (`-f dry_run=true`) needs the workflow on `main`.
+- **The page's job needs two settings:** GitHub Pages on, with GitHub Actions as its source, and the `github-pages`
+  environment allowing the `v*` tags (the job runs at the tag): `gh api -X POST
+  repos/jakobhviid/vox-nubis/environments/github-pages/deployment-branch-policies -f name='v*' -f type=tag`. Without
+  the tag rule the deploy is refused after the release is published; run the `pages` job again once it is there.
+- **The Developer ID profile and the certificate expire together:** a release with an expired one stops at the
+  export. The `macos` job's log prints the profile's end date.
 - **aarch64 is unproven until a tag runs it:** the arm runners with a `fedora:44` container, the Flatpak action's
   `arch` on the arm image, and the `draft` job ran on GitHub only once a tag starts them. A tarball built under qemu
   (`lab/packaging/aarch64.sh`) proves the scripts; a dry run by hand from `main` (`-f dry_run=true`) proves the

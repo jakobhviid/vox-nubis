@@ -8,8 +8,8 @@ options:
   createIntermediateGroups: true
   developmentLanguage: en
 
-# Sparkle (MIT) updates a release in place from Vox Nubis's own feed, as Verso's Mac app does (ARCHITECTURE.md, "The
-# Mac"). Wired from the start; the feed comes with the release (ROADMAP.md, M3, step 15).
+# Sparkle (MIT) updates a release in place from Vox Nubis's own feed, as Verso's Mac app does (ARCHITECTURE.md,
+# "Updates with Sparkle"): the feed on Vox Nubis's page (site/build.py), checked against Vox Nubis's own key.
 packages:
   Sparkle:
     url: https://github.com/sparkle-project/Sparkle
@@ -22,6 +22,8 @@ configFiles:
 settings:
   base:
     SWIFT_VERSION: "6.0"
+    # Apple silicon alone: Intel Macs are not supported, and the bridge is built for arm64 only (build-rust.sh).
+    ARCHS: arm64
     CODE_SIGN_STYLE: Automatic
     ENABLE_HARDENED_RUNTIME: YES
     DEAD_CODE_STRIPPING: YES

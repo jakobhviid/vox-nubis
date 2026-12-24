@@ -12,8 +12,9 @@ the tarball and the Flatpak install the same files, each in its own place (the m
 vox-nubis module, under /app, and its `po/i18n.py` lines: the desktop entry, and a catalog for each language in po/;
 PLACES), but for those one of them alone holds (TARBALL_ONLY, FLATPAK_ONLY); that every
 file a cask names (`binary`, `artifact`, and the desktop entry its `inreplace` edits) is in the tarball, as Homebrew
-stops at a missing one; and that every screenshot the AppStream metadata names is in this repository, at the path its
-URL gives. With --bundle, the files of a built Flatpak (FLATPAK_FILES, a bundle's `files/`, which is /app) take the
+stops at a missing one; that a cask's `on_macos` part installs what mac/release.sh builds (the disk image's name, the
+app's name and identity, the oldest macOS, read from mac/release.sh and mac/project.yml, and Apple silicon alone); and that every screenshot
+the AppStream metadata names is in this repository, at the path its URL gives. With --bundle, the files of a built Flatpak (FLATPAK_FILES, a bundle's `files/`, which is /app) take the
 manifest's place, the other modules' files among them (BUNDLE_ONLY); and against a built tarball, every file both carry
 but the window must be the same, byte for byte, so the two of one release say the same (the AppStream metadata with
 its `<releases>` above all). Prints a line a problem, and exits 1 on any. Adapted from Verso's (THIRD-PARTY-NOTICES.md).
@@ -117,6 +118,51 @@ def cask_files(cask):
     return found
 
 
+# The Homebrew names of the macOS versions a cask's `depends_on macos:` may give, by their major version.
+MACOS_NAMES = {"sequoia": 15, "tahoe": 26}
+
+
+def mac_build():
+    """What mac/release.sh builds: the disk image's name before its version, and the release's app name, bundle
+    identifier and oldest macOS (mac/project.yml: the base settings come before the Debug configuration's)."""
+    script = (REPOSITORY / "mac/release.sh").read_text()
+    project = (REPOSITORY / "mac/project.yml").read_text()
+    image = re.search(r'^dmg="\$out/(.+)\$version\.dmg"$', script, re.MULTILINE)
+    name = re.search(r"^\s+VOX_APP_NAME: (.+)$", project, re.MULTILINE)
+    identity = re.search(r"^\s+VOX_IDENTITY: (.+)$", project, re.MULTILINE)
+    oldest = re.search(r'^\s+macOS: "(\d+)', project, re.MULTILINE)
+    if not (image and name and identity and oldest):
+        return None
+    return image.group(1), name.group(1).strip(), identity.group(1).strip(), int(oldest.group(1))
+
+
+def mac_part_problems(cask):
+    """A cask's `on_macos` part, where it has one, against what mac/release.sh builds."""
+    text = Path(cask).read_text()
+    part = re.search(r"^  on_macos do$(.*?)^  end$", text, re.MULTILINE | re.DOTALL)
+    if not part:
+        return []
+    part, label, problems = part.group(1), Path(cask).name, []
+    built = mac_build()
+    if built is None:
+        return [f"{label}: mac/release.sh or mac/project.yml no longer say what layout-check.py reads from them"]
+    image, name, identity, oldest = built
+    url = re.search(r'^\s+url "([^"]+)"', part, re.MULTILINE)
+    if not url or not url.group(1).endswith(f"/{image}#{{version}}.dmg"):
+        problems.append(f"{label}: its on_macos url is not mac/release.sh's {image}VERSION.dmg")
+    if not re.search(rf'^\s+app "{re.escape(name)}\.app"$', part, re.MULTILINE):
+        problems.append(f"{label}: its on_macos part does not install {name}.app, the release's app")
+    macos = re.search(r"^\s+depends_on macos: :(\w+)$", part, re.MULTILINE)
+    if not macos or MACOS_NAMES.get(macos.group(1)) != oldest:
+        problems.append(f"{label}: its on_macos part does not ask for macOS {oldest}, the app's oldest")
+    if not re.search(r"^\s+depends_on arch: :arm64$", part, re.MULTILINE) or re.search(r"^\s+on_intel do$", part, re.MULTILINE):
+        problems.append(f"{label}: its on_macos part is not for Apple silicon alone (depends_on arch: :arm64)")
+    for folder in re.findall(r'"(~/Library/[^"]*Containers/[^"]*)"', part):
+        if not folder.endswith("/" + identity) and not folder.endswith("." + identity):
+            problems.append(f"{label}: zaps {folder}, which is not {identity}'s")
+    return problems
+
+
 def compare(tarball, flatpak, flatpak_only, problems):
     """The tarball's files against the Flatpak's paths: each in its place, but for those one of them alone holds."""
     mapped = {}
@@ -145,6 +191,7 @@ def main(manifest, stage, casks):
         for path in cask_files(cask):
             if not path.startswith(TOP) or path[len(TOP):] not in tarball.files:
                 problems.append(f"{Path(cask).name}: names {path}, which the tarball does not have")
+        problems += mac_part_problems(cask)
     if METAINFO in tarball.files:
         problems += screenshots(tarball.read(METAINFO).decode())
     else:

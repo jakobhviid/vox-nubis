@@ -65,7 +65,7 @@ ci/mac.sh sh 'cp ~/Developer/Private/verso/mac/Config/Local.xcconfig mac/Config/
 Through `ci/mac.sh sh`, in the checkout, with `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer` (Traps):
 
 ```sh
-mac/build-rust.sh debug        # the bridge for both architectures, its Swift bindings, the xcframework, the version
+mac/build-rust.sh debug        # the bridge for Apple silicon, its Swift bindings, the xcframework, the version
 cd mac && xcodegen             # VoxNubis.xcodeproj, git-ignored
 xcodebuild -project VoxNubis.xcodeproj -scheme VoxNubis -configuration Debug -destination platform=macOS \
   -derivedDataPath build/UnsignedData CODE_SIGNING_ALLOWED=NO build
@@ -126,13 +126,13 @@ Verified on macOS 27.2.1 with Xcode 27.3, unless a line says otherwise; most are
 - **`xcode-select` may point at the Command Line Tools,** where `xcodebuild` refuses to run. Set
   `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer` on our own commands (`dev-app.sh` and `check.py` set it
   themselves); never change `xcode-select`.
-- **Homebrew's `rust` formula beside rustup** puts a cargo without the x86_64 standard library first on the PATH.
+- **Homebrew's `rust` formula beside rustup** puts its own cargo, without rustup's targets, first on the PATH.
   `mac/build-rust.sh` puts rustup's first for itself; other cargo commands need
   `PATH=$(brew --prefix rustup)/bin:$PATH`.
 - **The build Mac has no cmake, meson, ninja or `rust-objcopy`,** which the call's libopus and AEC3 need, and nothing
   may be installed on it. `mac/build-rust.sh` makes them for this checkout alone in `mac/build/tools` (from PyPI;
   `llvm-objcopy` is Homebrew's `llvm`, already there), about a minute the first time. The first build with AEC3 takes
-  several minutes (abseil and AEC3 for both architectures); deleting `mac/build/tools` costs only that minute again.
+  several minutes (abseil and AEC3); deleting `mac/build/tools` costs only that minute again.
 - **In zsh, `log` is a builtin:** call `/usr/bin/log`. **zsh aborts a command whose glob matches nothing** ("no
   matches found"), and the rest of the line with it: add `(N)` to the glob, or run it through `bash -s`.
 - **A Debug build's code is in `<name>.debug.dylib`,** beside a stub executable in `Contents/MacOS`, so `nm` on the

@@ -40,7 +40,7 @@ bridge = repo / 'build'
 core = out / 'core'
 # VoxCore loaded whole: an object file only a conformance needs (BridgeError's LocalizedError) is otherwise left out.
 linking_core = ['-I', str(core), '-I', str(bridge / 'headers'), '-Xlinker', '-force_load', '-Xlinker', str(core / 'libVoxCore.a'),
-                str(bridge / 'universal/libvox_bridge.a'), '-framework', 'Security', '-framework', 'SystemConfiguration', '-lc++']
+                str(bridge / 'VoxBridge.xcframework/macos-arm64/libvox_bridge.a'), '-framework', 'Security', '-framework', 'SystemConfiguration', '-lc++']
 
 
 def build_core():

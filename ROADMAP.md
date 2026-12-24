@@ -664,9 +664,9 @@ server before the next:
    registered and started the app at a real login, where only its URL told the app so.
    Still open from it:
    - **CI's `macos` job has not run on GitHub yet** (it runs on a pull request, weekly or by hand); its runner label,
-     `xcode-27`, is Verso's.
-   - **Sparkle's release feed, key and `SUFeedURL`** come with the first Mac release (step 15), and with it
-     `vm.sh install-release` and a smoke test of the disk image, as Verso's VM helper has them.
+     `xcode-27`, is Verso's, on which Verso's own `macos` job runs.
+   - **Sparkle's feed, key and `SUFeedURL`** are step 15's (built); `vm.sh judge` and `install-release` show
+     Gatekeeper's verdict on a disk image. A smoke test that signs a release in on the VM, as Verso's has, is not built.
    - **No app icon yet** (step 9), and the window's texts are English only until the catalogs in `po/` come.
 2. **Built: the core made ready for a second app** (the design, "What the Mac needs from the core"; ARCHITECTURE.md,
    "The account's driver"): the account's running logic is `vox_core::driver::AccountDriver` (connecting and its
@@ -721,7 +721,7 @@ server before the next:
      instead (cooperative activation), so the Open at Login sheet waits for a click on it.
    - **The certificate sheet's details sit on a darker band** (the grouped form's background); to settle with the
      design's other sheets.
-   - **A release's provisioning profile** (Developer ID, with the access group) comes with the release (step 15).
+   - **A release's provisioning profile** (Developer ID, with the access group) is step 15's: the maintainer makes it.
 4. **Built: the main window and the sidebar** (the design, "The window structure", "The sidebar"; ARCHITECTURE.md,
    "The conversation list on the Mac"): the split view with the conversation's side as a placeholder (its picture,
    name and header line); the toolbar with New Conversation, Threads, the call group and Details there but dimmed
@@ -1281,10 +1281,29 @@ server before the next:
     Access on the VM, with Reduce Motion, Increase Contrast and Reduce Transparency on. New messages said as they
     arrive take `vox_core::arrivals` through the bridge (its wording and gathering, which Linux uses with Orca), said
     with `NSAccessibility.post(element:notification:.announcementRequested)` at a low priority.
-15. **The release,** joining Linux's as Verso's does (ARCHITECTURE.md, "Releases"): the signed and notarized disk image
-    built in the release workflow and attached to the draft before `publish`, Sparkle's feed, an `on_macos` part in
-    both casks that `ci/release.sh publish` moves, and a macOS section in the release's notes
-    (`ci/release-notes.sh --platform mac`).
+15. **The release, built; the first Mac beta waits for the maintainer's last steps** (ARCHITECTURE.md, "Releases";
+    the `release` skill). Apple silicon alone (the maintainer, 2026-12-24: Intel Macs are not supported), so the
+    bridge, the app and the disk image are arm64. Built: `mac/release.sh` (the Release build signed with Developer ID
+    under the hardened runtime, the login item helper inside, notarized with the App Store Connect key, stapled, in
+    `vox-nubis-VERSION.dmg`, signed, notarized, stapled and checked); the release workflow's `macos` job, as Verso's
+    (the secrets checked first, Linux alone without them; the signing keychain; the disk image signed for Sparkle and
+    attached to the draft before `publish`; `dry_run` honoured) and its `pages` job; `ci/release.sh mac`, and
+    `publish` writing and moving each cask's `on_macos` part; the macOS section of the notes; Vox Nubis's own Sparkle
+    key (`VOX_UPDATE_KEY`; its private half the `SPARKLE_KEY_PEM` secret), `SUFeedURL` on
+    `https://jakob.hviid.phd/vox-nubis/appcast.xml` with Sparkle's beta channel, and the page and feed
+    (`site/build.py`, `pages.yml`); `mac/release-profile.py`, which makes the App ID and the Developer ID profile
+    through the API key; `vm.sh judge` and `install-release`; `layout` holding the casks' Mac part to the build.
+    - **Waiting for the maintainer** (the order is in the checklist of the 2026-12-24 session): the Developer ID
+      profile (`mac/release-profile.py make` on the Mac, or the developer portal) set as `MAC_APP_PROFILE`; GitHub
+      Pages on with GitHub Actions as its source, and the `github-pages` environment allowing the `v*` tags. The
+      certificate, API key and team secrets are set from his Mac, Verso's values.
+    - **Not proven until a tag runs it:** the `macos` job on GitHub (the keychain, the profile, the notary service,
+      the attach), the `pages` job's deploy at a tag, and a notarized disk image judged on the test VM ("Notarized
+      Developer ID"). A `workflow_dispatch` dry run needs the workflow on `main`, which it reaches with the next
+      stable release.
+    - **Not built:** a smoke test that signs the release in on the test VM, as Verso's `vm.sh smoke`; `SHA256SUMS`
+      holds Linux's files alone (the disk image is signed and notarized, and its digest is on the release); the Mac's
+      translations (below, "Proposed from the feature parity list").
 16. **Built: videos and sound files** in a player of the app's own (docs/mac-design.md, "Videos"; ARCHITECTURE.md,
     "Playing videos"): an `AVPlayerView` window opened by a click or Space on the card or Play in the message menu,
     with Save to Downloads, Save As… and Open With… in its toolbar; an `AVURLAsset` on `vox-file://` whose resource

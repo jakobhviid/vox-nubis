@@ -4,9 +4,9 @@ import SwiftUI
 
 /// Updates on the Mac (ARCHITECTURE.md, "The Mac"): Sparkle reads Vox Nubis's appcast and replaces the app in place,
 /// checking the update against Vox Nubis's own key (`SUPublicEDKey`), through its installer service, which works from
-/// inside the sandbox (`SUEnableInstallerLauncherService`). A release run from Applications updates itself once its
-/// feed exists (ROADMAP.md, M3, step 15); a Dev build only from a feed given on its command line (`-updateFeed`), for
-/// a measurement, so no release replaces it.
+/// inside the sandbox (`SUEnableInstallerLauncherService`). A release run from Applications updates itself from the
+/// feed on Vox Nubis's page (`SUFeedURL`, made by site/build.py after each release); a Dev build only from a feed
+/// given on its command line (`-updateFeed`), for a measurement, so no release replaces it.
 @MainActor
 enum Updates {
     private(set) static var controller: SPUStandardUpdaterController?
