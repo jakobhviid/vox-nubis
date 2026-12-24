@@ -1593,6 +1593,21 @@ Still open:
   sends one layer (below, "SVC and simulcast").
 - End-to-end encrypted calls (`call-end-to-end-encryption`, Olm and frame keys), HPB only.
 
+### Where a call lives, and its chat: open, for the maintainer (both apps)
+
+Raised 2026-12-24, to settle once the maintainer has tried calls on both platforms. Today both apps put a call in a
+window of its own, with the chat in the main window beside it; the Mac's design also gives the call window a Chat
+inspector (docs/mac-design.md, "The call window"), not built yet; Linux's design has none. The options:
+1. **A call window with the chat in a side panel** (Teams, Zoom; Talk's own clients show the chat beside the call):
+   a Chat button (Linux: in the controls at their end, beside People; the Mac: the title bar, the inspector's place),
+   the panel the main window's own timeline and composer for the same conversation, an unread count on the button
+   while hidden, no notifications for the conversation while it shows. **Recommended.**
+2. **The call inside the main window,** in the conversation's place with the chat beside it (Element, Discord, Talk's
+   web client): needs a floating mini call while another conversation is open, which GNOME cannot keep on top.
+3. **Both** (inside, with a pop-out): twice the work and the testing; only if trying 1 shows a need.
+Whichever is chosen, two views of one open conversation (read state, the draft, the outbox) need checking in the
+core first.
+
 ### Call layouts
 
 Built (ARCHITECTURE.md, "Calls"; DESIGN.md, "The call window"): the chosen layout holds, a shared screen takes the
