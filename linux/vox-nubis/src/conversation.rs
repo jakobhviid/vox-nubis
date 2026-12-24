@@ -1028,10 +1028,16 @@ impl ConversationView {
             self,
             #[upgrade_or]
             glib::Propagation::Proceed,
-            move |_, _, _| {
+            move |_, _, dy| {
                 this.handled.set(Some(std::time::Instant::now()));
                 this.wheeled.set(Some(std::time::Instant::now()));
                 this.edge_hold.set(None);
+                // At the very top a wheel moves nothing, so neither the view's move nor the edge asks for older
+                // messages: an older page that landed there while the wheel turned (the edge reached while the page
+                // was on its way) would leave the view at the top with nothing more coming.
+                if dy < 0.0 && this.scrolled.vadjustment().value() < 1.0 {
+                    this.load_older();
+                }
                 glib::Propagation::Proceed
             }
         ));
