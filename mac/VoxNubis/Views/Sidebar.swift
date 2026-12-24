@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import UniformTypeIdentifiers
 import VoxCore
 
 /// The sidebar (docs/mac-design.md, "The sidebar"): a source list, as Messages' own: the favourites as a grid of large
@@ -179,6 +180,7 @@ struct Sidebar: View {
         ForEach(rows, id: \.token) { row in
             ConversationRowView(row: row, showArchived: searching && row.archived, selected: list.selection == row.token)
                 .tag(row.token)
+                .modifier(RowDrop(token: row.token, list: list))
                 .swipeActions(edge: .leading, allowsFullSwipe: true) {
                     // As in Mail: a swipe right marks it read or unread.
                     Button(row.unread > 0 ? "Read" : "Unread", systemImage: row.unread > 0 ? "envelope.open" : "envelope.badge") {
@@ -301,6 +303,7 @@ struct FavoritesGrid: View {
         .contextMenu {
             RowMenu(row: row, list: list, canArchive: canArchive, openInWindow: openInWindow, leave: leave)
         }
+        .modifier(RowDrop(token: row.token, list: list, round: true))
         .draggable(row.token)
         .dropDestination(for: String.self) { tokens, _ in
             guard list.reorderable, let moved = tokens.first, let from = favorites.firstIndex(where: { $0.token == moved }),
@@ -432,6 +435,146 @@ enum KeyboardNavigation {
                 MainActor.assumeIsolated { last = Date() }
             }
             return event
+        }
+    }
+}
+
+/// What a conversation's row takes when something is dropped on it (ROADMAP.md, "Drag and drop", cases 2, 8 and 9), as
+/// Linux's rows do: a message or a file dragged from a timeline is passed on to this conversation (the message as
+/// Forward… sends it, a file shared from the account's files; `Conversation.passOn`, on the core's `forward`), where
+/// it went said in passing in the conversation it came from; files, a picture, a link or text from elsewhere open this
+/// conversation and go in as a drop on it would (`ComposerModel.drop`: files sent, a link or text into the
+/// composer). The row lights up in the accent while a drop is over it.
+struct RowDrop: ViewModifier {
+    let token: String
+    let list: ConversationList
+    /// A favourite's round picture rather than a row.
+    var round = false
+    @State private var targeted = false
+
+    static let types: [UTType] = [TimelineTable.passedType, .fileURL, .url, .png, .tiff, .utf8PlainText, .plainText]
+
+    func body(content: Content) -> some View {
+        content
+            .background {
+                RoundedRectangle(cornerRadius: round ? 14 : 8, style: .continuous)
+                    .fill(Color.accentColor.opacity(targeted ? 0.22 : 0))
+                    .overlay {
+                        RoundedRectangle(cornerRadius: round ? 14 : 8, style: .continuous)
+                            .strokeBorder(Color.accentColor, lineWidth: targeted ? 2 : 0)
+                    }
+                    .padding(round ? -2 : -4)
+            }
+            .onDrop(of: Self.types, isTargeted: $targeted) { providers in
+                RowDropper.take(providers, token: token, list: list)
+            }
+    }
+}
+
+/// Reads a drop on a row, off the drop's own call, and passes it on.
+@MainActor
+enum RowDropper {
+    static func take(_ providers: [NSItemProvider], token: String, list: ConversationList) -> Bool {
+        if let passed = providers.first(where: { $0.hasItemConformingToTypeIdentifier(TimelineTable.passedType.identifier) }) {
+            _ = passed.loadDataRepresentation(forTypeIdentifier: TimelineTable.passedType.identifier) { data, _ in
+                guard let data, let moved = try? JSONDecoder().decode(TimelineTable.Passed.self, from: data) else { return }
+                Task { @MainActor in passOn(moved, to: token) }
+            }
+            return true
+        }
+        Log.app.info("row drop: \(providers.map { $0.registeredTypeIdentifiers.joined(separator: ",") }.joined(separator: "; "), privacy: .public)")
+        Task { @MainActor in
+            let board = await pasteboard(of: providers)
+            guard board.pasteboardItems?.isEmpty == false else { return }
+            list.selection = token
+            // The conversation opens in the window; its composer takes the drop once it is there.
+            for _ in 0..<60 {
+                if let model = TimelineModel.find(token), model.conversation != nil, model.composer.textView != nil {
+                    if !model.composer.drop(from: board) {
+                        Log.app.info("row drop: the conversation took nothing of it")
+                    }
+                    return
+                }
+                try? await Task.sleep(for: .milliseconds(50))
+            }
+            Log.app.error("row drop: the conversation did not open in time")
+        }
+        return true
+    }
+
+    /// A message or file from another conversation, forwarded here; said in the conversation it came from.
+    private static func passOn(_ moved: TimelineTable.Passed, to token: String) {
+        guard moved.token != token, let source = TimelineModel.find(moved.token), let conversation = source.conversation else { return }
+        Task {
+            do {
+                let outcome = try await conversation.passOn(id: moved.message, file: moved.file, target: token)
+                if let said = outcome.said { source.notice = said }
+                if !outcome.problems.isEmpty { source.problem = outcome.problems.joined(separator: "\n") }
+                Log.app.info("row drop: passed \(moved.file == nil ? "a message" : "a file", privacy: .public) on")
+            } catch {
+                source.problem = error.saying(.send)
+            }
+        }
+    }
+
+    /// The drop's items on a pasteboard of the app's own, as the composer reads a drop: files, else a picture without
+    /// a file, else a link, else text.
+    private static func pasteboard(of providers: [NSItemProvider]) async -> NSPasteboard {
+        let board = NSPasteboard(name: NSPasteboard.Name("dev.hviid.VoxNubis.row-drop"))
+        board.clearContents()
+        var urls: [URL] = []
+        var text: String?
+        var picture: (Data, NSPasteboard.PasteboardType)?
+        for provider in providers {
+            if provider.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier) || provider.hasItemConformingToTypeIdentifier(UTType.url.identifier) {
+                if let url = await url(provider) { urls.append(url) }
+            } else if let file = await fileInPlace(provider) {
+                // Finder hands a file over as its own kind (a picture's as png, a note's as text), kept where it is.
+                urls.append(file)
+            } else if provider.hasItemConformingToTypeIdentifier(UTType.png.identifier) {
+                if let data = await data(provider, .png) { picture = (data, .png) }
+            } else if provider.hasItemConformingToTypeIdentifier(UTType.tiff.identifier) {
+                if let data = await data(provider, .tiff) { picture = (data, .tiff) }
+            } else if provider.canLoadObject(ofClass: NSString.self) {
+                text = await string(provider)
+            }
+        }
+        if !urls.isEmpty {
+            board.writeObjects(urls as [NSURL])
+        } else if let picture {
+            board.setData(picture.0, forType: picture.1)
+        } else if let text, !text.isEmpty {
+            board.setString(text, forType: .string)
+        }
+        return board
+    }
+
+    /// The file itself where a drop offers its content as a file that stays where it is, as Finder does.
+    private static func fileInPlace(_ provider: NSItemProvider) async -> URL? {
+        // Text dragged out of a document comes as data too, but not as a file kept in place.
+        guard let kind = provider.registeredTypeIdentifiers.first(where: { UTType($0)?.conforms(to: .data) == true }) else { return nil }
+        return await withCheckedContinuation { continuation in
+            _ = provider.loadInPlaceFileRepresentation(forTypeIdentifier: kind) { url, inPlace, _ in
+                continuation.resume(returning: inPlace ? url : nil)
+            }
+        }
+    }
+
+    private static func url(_ provider: NSItemProvider) async -> URL? {
+        await withCheckedContinuation { continuation in
+            _ = provider.loadObject(ofClass: NSURL.self) { object, _ in continuation.resume(returning: (object as? NSURL) as URL?) }
+        }
+    }
+
+    private static func string(_ provider: NSItemProvider) async -> String? {
+        await withCheckedContinuation { continuation in
+            _ = provider.loadObject(ofClass: NSString.self) { object, _ in continuation.resume(returning: (object as? NSString) as String?) }
+        }
+    }
+
+    private static func data(_ provider: NSItemProvider, _ type: UTType) async -> Data? {
+        await withCheckedContinuation { continuation in
+            _ = provider.loadDataRepresentation(forTypeIdentifier: type.identifier) { data, _ in continuation.resume(returning: data) }
         }
     }
 }

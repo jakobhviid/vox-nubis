@@ -294,7 +294,10 @@ A source list (`List` with `.sidebar` style), as Mail's and Messages' sidebars a
   (`swipeActions`), in Mail's tints (blue, indigo). A trackpad's quickest way to tidy the list. VoiceOver has them as
   the row's actions (Read or Unread, Archive), with Add to Favorites and Open in New Window.
 - **Drops on a row:** files, links, pictures and a message dragged onto a conversation go there, as on Linux
-  (ROADMAP.md, "Drag and drop", cases 2, 8 and 9), the row lighting up as a drop target.
+  (ROADMAP.md, "Drag and drop", cases 2, 8 and 9), the row (or a favourite's tile) lighting up in the accent as a
+  drop target. A message or a file dragged from a timeline is forwarded at once, and a note in the conversation it
+  came from says where it went; the rest open the conversation and go as a drop on its composer does (files sent, a
+  link or text into the message field). In Manual order a dragged row still moves, with the list's own line.
 - **The account at the sidebar's foot,** as Linux and Verso have it: picture, name, status, and a menu: Status (as
   radio items: Online, Away, Busy, Do Not Disturb, Invisible), Set Status Message…, Settings…. The same items are in
   the app menu and the menu bar item, so this is a shortcut. Sign Out is in Settings, Accounts, only. The menu opens

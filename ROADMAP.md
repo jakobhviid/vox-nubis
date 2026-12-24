@@ -1026,8 +1026,26 @@ server before the next:
    - **Linux's window keeps its own row actions** (favourite, archive, read and unread, notifications, leave): moving
      it onto the driver's is a Linux change of its own, with its checks.
    - **The call group is dimmed** until step 12.
-   - **Drops on a row** (files, links, a message): the conversation and the composer take drops since step 6; the
-     sidebar's rows do not yet.
+   - **Built since: drops on a row** (`feat/mac-gaps-2`; the design, "The sidebar"), as on Linux: a message or a file
+     dragged from a timeline onto a row or a favourite's tile is forwarded there at once (the bridge's `pass_on`, on
+     `forward::send`; the note in the conversation it came from says where it went); files, a picture, a link or text
+     open the conversation and go as a drop on its composer does. The row lights in the accent while the drop is over
+     it; a drag in Manual order still moves the row (no light, the list's own line). A message is dragged from the
+     room beside its bubble (the table's row gives it), a voice message by its length (a drag on its waveform moves the playing place). Finder offers a file as its own kind rather than as a
+     file URL; the row takes it in place, so it goes by its name ("Bridge.png", not "Picture.png"). Checked on the test
+     VM: a file card, a message and a voice message onto rows, a message onto Note to self's tile, a PNG and a text
+     file from Finder (sent as files), text selected in TextEdit (into the message field, not sent), each lit while
+     over the row, in light and dark, still so after 40 s; the forwarded message deleted again; a row moved in Manual
+     order.
+     Still open from it:
+     - **A file its owner did not let be shared on** (a voice message sent through Talk's attachment endpoint comes to
+       others with read permission only) fails to forward with "you cannot write in this conversation", in both apps
+       and from Forward… too: the server refuses the reshare and the core words a 403 on sending so. Recommend:
+       `talk-api`'s `FileRef` to read the file's permissions, the core to leave such a file out of Forward (or say
+       "its owner does not let it be shared"), for both apps.
+     - **Not checked:** VoiceOver (a drop has no accessible path but Forward…, as on Linux), several files at once, a
+       picture or link dragged from Safari, a row in a conversation window's sidebar (none has one), a drop while the
+       account is signed out.
    - **People's statuses** are the core's on the Mac (`vox_core::statuses` through the bridge), busy orange apart from
      Do Not Disturb's red. Still open: Participants asks for the people when its tab shows, so a status that changes
      while it shows is seen only when the tab is shown again (the rows and the header follow the list).
@@ -1183,7 +1201,7 @@ server before the next:
      `incus exec` per connection against Erebus's API, and that tunnel's log has such connections reset after
      `incus exec` timed out ("context deadline exceeded"). To settle it: note the time when it shows and read the
      tunnel's log (`$XDG_RUNTIME_DIR/vox-lab-tunnel/ind-vox-nc-1/8280.log`) for it.
-   - **Not built yet:** files dropped on the Dock icon or a sidebar row (step 13 and step 4's item), the placeholder
+   - **Not built yet:** files dropped on the Dock icon (step 13), the placeholder
      naming the account (step 9).
    - **Photos… checked on the test VM** (2026-12-23): seven CC0 photos from Wikimedia Commons imported into the VM's
      Photos library, one and then two picked in Photos… and sent; all three reached the lab's server (`photo-1.jpeg`,
@@ -1684,10 +1702,10 @@ server before the next:
       length showing as the rows came, playing with the time left counting down, back to its length at the end, a
       second one stopping the first, pause and a click on the waveform moving it while paused, one's own in light
       (white on the accent), Play from the message menu, an M4A and an Ogg as file cards (Talk sent them as plain
-      files), each still so after 40 s.
+      files), each still so after 40 s. With the drops round: one playing stops as another conversation opens, and
+      shows its length again on coming back.
     - **Not checked:** VoiceOver on the player, Space on a focused voice message (keys on the VM are lost), the sound
-      itself (the VM's audio is virtual), a voice message in a conversation window of its own, the stop as its
-      conversation closes (added after the VM round).
+      itself (the VM's audio is virtual), a voice message in a conversation window of its own.
 17. **The first beta's review: the chat drawn as Messages' on macOS 27, and its bugs** (`feat/mac-imessage-design`,
     2026-12-24; docs/mac-design.md, "The sidebar", "The timeline", "Reactions", "The hover bar", "The composer"; the
     maintainer's reference shots of Messages). Built: the favourites as a grid of pictures, rows with the name in bold
@@ -1785,7 +1803,6 @@ the test VM (macOS 27.2.1) against the lab server (Talk 25), with a second lab u
 
 Gaps `docs/parity.md` found, each proposed for a step, **for the maintainer to decide**:
 - **The Mac** (designed or open, owned by no step):
-  - Step 8: drops on a sidebar row (files, a link, a message forwarded), on Forward's `forward::send`.
   - A step for the Mac's translations before its first stable release: the catalogs, `tr(_:comment:)` and
     `po/i18n.py apple` ("Translations", below "First release").
 - **Both apps:**

@@ -96,6 +96,10 @@ final class TimelineTable: NSObject, NSTableViewDataSource, NSTableViewDelegate,
         // Files and pictures dropped on the timeline are sent; links and text go into the composer.
         table.registerForDraggedTypes([.fileURL, .URL, .string, .png, .tiff])
         table.draggingDestinationFeedbackStyle = .none
+        // A message is dragged sideways, toward the sidebar; an up or down drag stays the table's own.
+        table.verticalMotionCanBeginDrag = false
+        table.setDraggingSourceOperationMask(.copy, forLocal: true)
+        table.setDraggingSourceOperationMask(.copy, forLocal: false)
         model.table = self
         scrollView.contentInsets.top = topInset
         shown = model.rows.map(\.id)
@@ -970,6 +974,35 @@ final class TimelineTable: NSObject, NSTableViewDataSource, NSTableViewDelegate,
         }
     }
 
+    // MARK: Passing on
+
+    /// What a drag from the timeline carries to another conversation's row (`RowDrop`): the conversation, the message,
+    /// and the file where one file was dragged from its card. Inside the app only.
+    struct Passed: Codable {
+        let token: String
+        let message: Int64
+        let file: String?
+    }
+
+    nonisolated static let passedType = UTType(exportedAs: "dev.hviid.VoxNubis.passed", conformingTo: .data)
+
+    /// A message dragged from its row, as a message is dragged from Mail's list: from the row's room beside the bubble
+    /// (the bubble's text selects, its files and pictures drag themselves). Its text for other apps, and for another
+    /// conversation's row, the message, which is forwarded there (`Conversation.passOn`).
+    func tableView(_ tableView: NSTableView, pasteboardWriterForRow row: Int) -> (any NSPasteboardWriting)? {
+        guard row >= 0, row < model.rows.count else { return nil }
+        let message: MessageView
+        switch model.rows[row].content {
+        case .message(let shown), .threadReply(let shown): message = shown
+        default: return nil
+        }
+        guard !message.deleted, let passed = try? JSONEncoder().encode(Passed(token: model.token, message: message.id, file: nil)) else { return nil }
+        let item = NSPasteboardItem()
+        item.setData(passed, forType: NSPasteboard.PasteboardType(Self.passedType.identifier))
+        if !message.plain.isEmpty { item.setString(message.plain, forType: .string) }
+        return item
+    }
+
     // MARK: Files
 
     private var cacheFolder: String { Self.filesFolder }
@@ -1079,10 +1112,21 @@ final class TimelineTable: NSObject, NSTableViewDataSource, NSTableViewDelegate,
         }
     }
 
-    /// A file dragged out: given as a file promise, downloaded only when the receiver asks.
+    /// A file dragged out: given as a file promise, downloaded only when the receiver asks; dropped on another
+    /// conversation's row, it is passed on there from the account's files (`RowDrop`).
     func dragProvider(_ file: FileView) -> NSItemProvider {
         let provider = NSItemProvider()
         provider.suggestedName = file.name
+        if let message = model.rows.lazy.compactMap({ $0.content.messageAndFiles?.0 }).first(where: { $0.files.contains(file) }) ?? model.rows.lazy.flatMap({ row -> [MessageView] in
+            if case .pictures(let messages) = row.content { return messages }
+            return []
+        }).first(where: { $0.files.contains(file) }),
+           let passed = try? JSONEncoder().encode(Passed(token: model.token, message: message.id, file: file.id)) {
+            provider.registerDataRepresentation(forTypeIdentifier: Self.passedType.identifier, visibility: .ownProcess) { completion in
+                completion(passed, nil)
+                return nil
+            }
+        }
         let type = UTType(mimeType: file.mimetype) ?? UTType(filenameExtension: (file.name as NSString).pathExtension) ?? .data
         provider.registerFileRepresentation(forTypeIdentifier: type.identifier, fileOptions: [], visibility: .all) { [weak self] completion in
             Task { @MainActor in

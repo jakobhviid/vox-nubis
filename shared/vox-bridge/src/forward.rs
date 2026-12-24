@@ -42,9 +42,27 @@ impl Conversation {
     /// Forwards message `id` to each conversation of `targets` in turn, with `note` (empty for none) first. One that
     /// fails does not stop the rest; the list is fetched after.
     pub async fn forward(&self, id: i64, targets: Vec<String>, note: String) -> Result<ForwardOutcome, BridgeError> {
+        self.forward_part(id, None, targets, note).await
+    }
+
+    /// A message dragged onto another conversation's row: all of it as Forward… sends it, or with `file` (its id)
+    /// that one file alone, dragged from its card (ROADMAP.md, "Drag and drop", cases 8 and 9).
+    pub async fn pass_on(&self, id: i64, file: Option<String>, target: String) -> Result<ForwardOutcome, BridgeError> {
+        if target == self.inner.token {
+            return Ok(ForwardOutcome { said: None, problems: Vec::new() });
+        }
+        self.forward_part(id, file, vec![target], String::new()).await
+    }
+}
+
+impl Conversation {
+    async fn forward_part(&self, id: i64, file: Option<String>, targets: Vec<String>, note: String) -> Result<ForwardOutcome, BridgeError> {
         let message = held_messages(&locked(&self.inner.shown).items).find(|message| message.id == id).cloned();
         let Some(message) = message else { return Err(BridgeError::Failed { reason: String::new(), kind: FailureKind::NotFound }) };
-        let forwarded = Forwarded::of(&message);
+        let forwarded = match file {
+            None => Forwarded::of(&message),
+            Some(file) => Forwarded { files: message.files().into_iter().filter(|candidate| candidate.id == file).collect(), text: None },
+        };
         if forwarded.is_empty() {
             return Ok(ForwardOutcome { said: None, problems: Vec::new() });
         }

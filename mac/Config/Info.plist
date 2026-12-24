@@ -38,6 +38,18 @@
 			<array><string>$(VOX_URL_SCHEME)</string></array>
 		</dict>
 	</array>
+	<!-- What a drag from the timeline carries to another conversation's row, inside the app (RowDrop). -->
+	<key>UTExportedTypeDeclarations</key>
+	<array>
+		<dict>
+			<key>UTTypeIdentifier</key>
+			<string>dev.hviid.VoxNubis.passed</string>
+			<key>UTTypeDescription</key>
+			<string>Vox Nubis message</string>
+			<key>UTTypeConformsTo</key>
+			<array><string>public.data</string></array>
+		</dict>
+	</array>
 	<!-- The App Group the share extension will share with the app (docs/mac-design.md). -->
 	<key>VoxAppGroup</key>
 	<string>$(VOX_APP_GROUP)</string>

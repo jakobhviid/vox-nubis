@@ -27,17 +27,17 @@ part of the release's checks (ROADMAP.md, M3, "A feature parity list").
 
 | State | Linux | Mac |
 |---|---|---|
-| Built | 224 | 216 |
+| Built | 224 | 218 |
 | Partly | 1 | 14 |
-| Not built | 19 | 30 |
+| Not built | 19 | 28 |
 | N/A | 34 | 18 |
 | In work | 0 | 0 |
 | Unclear | 0 | 0 |
 | Of the built, unchecked | 2 | 30 |
 
-Of the 278 rows, 142 are the same on both apps (an empty last column, or only a later step named there); of the rest,
-30 are **not yet** (a step brings it), 93 **on purpose**, 11 **gaps** and 2 **unclear**, counted from the rows' first
-words and last column. The 11 gap rows make the 8 items below.
+Of the 278 rows, 144 are the same on both apps (an empty last column, or only a later step named there); of the rest,
+30 are **not yet** (a step brings it), 93 **on purpose**, 9 **gaps** and 2 **unclear**, counted from the rows' first
+words and last column. The 9 gap rows make the 7 items below.
 
 ### The gaps, with a recommendation
 
@@ -62,8 +62,6 @@ Linux only:
 Mac only (open items or designed parts that no step owns):
 7. **The Mac's texts in other languages:** planned in ROADMAP.md, "Translations", with no M3 step, while Linux has
     Danish in full. Recommend: a step of its own before the first stable release with the Mac.
-8. **Drops on a sidebar row** (files, a link, a message to forward), open from step 4. Recommend: a follow-up of
-    step 8, on Forward's `forward::send`.
 
 The rows behind each are marked **gap** in the tables below.
 
@@ -215,8 +213,8 @@ The rows behind each are marked **gap** in the tables below.
 | Paste files and pictures (a shelf) | Built | Built | |
 | Paste from Clipboard in picture menus | Built [6] | Built [6] | |
 | Drop files on the conversation | Built | Built | |
-| Drop on a sidebar row | Built | Not built | gap |
-| Drag a message to a row (forward) | Built | Not built | gap |
+| Drop on a sidebar row | Built | Built [7] | |
+| Drag a message to a row (forward) | Built | Built [7] | |
 | Drop on the Dock icon | N/A | Not built | not yet (step 13) |
 | A link or text dragged in | Built | Built | |
 | Drag files out | Built | Built [1] | |
@@ -252,6 +250,12 @@ The rows behind each are marked **gap** in the tables below.
    holds an image (a picture, or an image file copied in Finder or Files): the composer's waits on the shelf as ⌘V
    or Ctrl+V puts it, the picture is set as a dropped one. Linux watches the clipboard (`clipboard.rs`) and hides the
    items while it holds no image. Neither app chooses the account's own picture.
+7. Both take a drop on a conversation's row (and the Mac on a favourite's tile), the row lit while the drop is
+   over it: a message or a file dragged from a timeline is forwarded there at once (`forward::send`, a note in the
+   conversation it came from says where it went); files, a picture, a link or text open the conversation and go
+   as a drop on its composer does (files sent, a link or text put in the message field). The Mac drags a message
+   from the room beside its bubble, a file by its card, a voice message by its length; dragging on the waveform
+   moves the playing place instead.
 
 ## Conversations
 
