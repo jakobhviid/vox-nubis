@@ -446,6 +446,17 @@ pub fn notification_icon(texture: &gdk::Texture, key: &str) -> gtk::gio::Icon {
     gio::BytesIcon::new(&bytes).upcast()
 }
 
+/// Escape in a dialog's search field closes the dialog, as it does anywhere else in it: GTK's search field takes
+/// Escape for itself (`stop-search`), so without this the dialog stays.
+pub fn close_dialog_on_escape(entry: &gtk::SearchEntry) {
+    use adw::prelude::*;
+    entry.connect_stop_search(|entry| {
+        if let Some(dialog) = entry.ancestor(adw::Dialog::static_type()).and_downcast::<adw::Dialog>() {
+            dialog.close();
+        }
+    });
+}
+
 /// Gives a field of a dialog just opened the keyboard's focus, and again once the dialog shows: taken before the
 /// dialog's accessible is there (a dialog opened from a menu), the focus is not told to a screen reader, which then
 /// says nothing of the dialog. GTK tells accessibility of a state change once per turn of its loop, so the focus is

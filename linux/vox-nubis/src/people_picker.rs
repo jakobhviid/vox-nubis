@@ -146,6 +146,7 @@ impl PeoplePicker {
             self.root.append(&below);
         }
 
+        crate::util::close_dialog_on_escape(&self.entry);
         self.entry.connect_search_changed(glib::clone!(
             #[weak(rename_to = this)]
             self,

@@ -366,7 +366,8 @@ and from what was learned about it, as VS Code's "Remove from Recently Used" doe
 Search, Enter, write: the person stays in one typing flow from the key to the message.
 
 - **Way in:** "Search messages for "budget"" (the main list's last row) carries the text over; ⌘⇧K / Ctrl+Shift+K
-  opens it straight away; Backspace in an empty entry goes back to the main list.
+  opens it straight away; the Search Messages command switches the open palette to it in place, with an empty
+  entry (the text typed was the command's name); Backspace in an empty entry goes back to the main list.
 - **The entry** shows a "Messages" chip at its start, and its placeholder says "Search messages".
 - **Results fill in as one types:**
   1. **Local first:** messages already loaded in the app (the timelines held in memory), matched by the crate at

@@ -158,7 +158,7 @@ impl Palette {
     /// Ctrl+K: opens Go To, or closes it when it shows.
     pub fn toggle(self: &Rc<Self>, window: &Rc<Window>) {
         if let Some(ui) = self.showing() {
-            ui.dialog.close();
+            ui.close();
             return;
         }
         self.open(window, "");
@@ -172,9 +172,9 @@ impl Palette {
         }
     }
 
-    /// Go To's window, while it shows.
+    /// Go To's window, while it shows and is not closing.
     fn showing(&self) -> Option<Rc<Ui>> {
-        self.ui.borrow().clone().filter(|ui| ui.dialog.parent().is_some())
+        self.ui.borrow().clone().filter(|ui| ui.dialog.parent().is_some() && !ui.closing.get())
     }
 
     /// Opens Go To with `text` typed (the letter typed in the list, or nothing).
@@ -188,7 +188,7 @@ impl Palette {
         if let Some(ui) = self.showing() {
             match ui.mode.get() {
                 Mode::Messages => {
-                    ui.dialog.close();
+                    ui.close();
                 }
                 Mode::Main => ui.to_messages(term.unwrap_or_else(|| ui.entry.text().trim().to_string())),
             }
@@ -207,6 +207,12 @@ impl Palette {
             *self.ui.borrow_mut() = Some(ui.clone());
             ui
         });
+        // Still closing (its animation runs): shown again once it has closed, so nothing asked for meanwhile is lost
+        // with the closing window.
+        if ui.closing.get() {
+            *ui.reopen.borrow_mut() = Some((text.to_string(), mode));
+            return;
+        }
         *ui.opened.borrow_mut() = Some(self.gather(window));
         if ui.dialog.parent().is_none() {
             ui.dialog.present(Some(&window.window));
@@ -448,6 +454,10 @@ struct Ui {
     quiet: Cell<bool>,
     /// The person whose conversations show, while their groups' members are asked for.
     aside_for: RefCell<Option<String>>,
+    /// Closing: its animation runs, and it does not count as showing ([`Palette::showing`]).
+    closing: Cell<bool>,
+    /// What to show once it has closed: asked for while it was closing.
+    reopen: RefCell<Option<(String, Mode)>>,
 }
 
 /// The row widget's parts, kept on it for binding.
@@ -515,7 +525,11 @@ impl Ui {
             filter_chip,
             quiet: Cell::new(false),
             aside_for: RefCell::new(None),
+            closing: Cell::new(false),
+            reopen: RefCell::new(None),
         });
+        // Escape and every other way of closing it come to `close`, which marks it closing.
+        ui.dialog.set_can_close(false);
         ui.connect(&factory);
         ui
     }
@@ -569,7 +583,7 @@ impl Ui {
             #[weak(rename_to = this)]
             self,
             move |_| {
-                this.dialog.close();
+                this.close();
             }
         ));
         self.list.connect_activate(glib::clone!(
@@ -596,10 +610,21 @@ impl Ui {
             move |_, key, _, modifiers| this.key(key, modifiers)
         ));
         self.entry.add_controller(keys);
+        self.dialog.connect_close_attempt(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |_| this.close()
+        ));
         self.dialog.connect_closed(glib::clone!(
             #[weak(rename_to = this)]
             self,
             move |_| {
+                this.closing.set(false);
+                if let Some((text, mode)) = this.reopen.borrow_mut().take() {
+                    if let (Some(palette), Some(window)) = (this.palette.upgrade(), this.window.upgrade()) {
+                        glib::idle_add_local_once(move || palette.show(&window, &text, mode));
+                    }
+                }
                 if let Some(wait) = this.server_wait.borrow_mut().take() {
                     wait.remove();
                 }
@@ -610,6 +635,14 @@ impl Ui {
                 }
             }
         ));
+    }
+
+    /// Closes Go To: the only way it closes, so it counts as closing from the first frame of its animation.
+    fn close(&self) {
+        if self.dialog.parent().is_none() || self.closing.replace(true) {
+            return;
+        }
+        self.dialog.force_close();
     }
 
     fn key(self: &Rc<Self>, key: gdk::Key, modifiers: gdk::ModifierType) -> glib::Propagation {
@@ -874,11 +907,11 @@ impl Ui {
         let text = self.entry.text().trim().to_string();
         match self.mode.get() {
             Mode::Main if is("app.go-to") => {
-                self.dialog.close();
+                self.close();
             }
             Mode::Main if is("app.search-messages") || is("app.search-all") => self.to_messages(text),
             Mode::Messages if is("app.search-messages") || is("app.search-all") => {
-                self.dialog.close();
+                self.close();
             }
             Mode::Messages if is("app.go-to") => {
                 self.set_mode(Mode::Main);
@@ -1560,12 +1593,21 @@ impl Ui {
             // Message mode in the same window, the text carried over.
             Row::SearchMessages(term) => self.to_messages(term),
             Row::Message(found) => {
-                self.dialog.close();
+                self.close();
                 open_at(&window, &found);
             }
             Row::Hit { hit, .. } => {
                 let id = hit.entry.id.clone();
-                self.dialog.close();
+                // A command that shows another list in Go To changes it in place; the text that found the command
+                // is not the search.
+                if let Some(Target::Command(name)) = Target::parse(&id) {
+                    if stays_in_go_to(&name) {
+                        palette.picked(&id, &key);
+                        self.to_messages(String::new());
+                        return;
+                    }
+                }
+                self.close();
                 match Target::parse(&id) {
                     Some(Target::Conversation { token, .. }) => {
                         // Opening it counts its use (`Window::open_conversation`); the text is learned here.
@@ -1607,7 +1649,7 @@ impl Ui {
             }
             RowAction::ConversationsWith => self.show_conversations_with(&subject),
             RowAction::Open | RowAction::Chat => {
-                self.dialog.close();
+                self.close();
                 match &subject.token {
                     Some(token) => {
                         palette.learn(&subject.id, key);
@@ -1622,7 +1664,7 @@ impl Ui {
             }
             RowAction::Call | RowAction::VideoCall | RowAction::Details => {
                 let Some(token) = subject.token.clone() else { return };
-                self.dialog.close();
+                self.close();
                 palette.learn(&subject.id, key);
                 window.open_conversation(&token);
                 when_open(&window, &token, move |view| match action {
@@ -1880,6 +1922,12 @@ fn context(window: &Rc<Window>) -> Context {
     Context { signed_in: session.is_some(), open_conversations_listed: has("listable-rooms"), conversation, call, status }
 }
 
+/// Whether a command, chosen in Go To, shows another list in it rather than closing it: Search Messages, its
+/// message mode.
+fn stays_in_go_to(name: &str) -> bool {
+    name == "search-messages"
+}
+
 /// Runs a command picked in Go To, as its menu item or key does; one that waits (the lobby) says why instead.
 fn run(window: &Rc<Window>, name: &str) {
     if let Some(why) = commands::held(name, &context(window)) {
@@ -2023,5 +2071,19 @@ mod tests {
             let name = command.entry.id.trim_start_matches("cmd:");
             assert!(run.contains(&format!("\"{name}\"")), "Go To's {name} runs nothing on Linux");
         }
+    }
+
+    #[test]
+    fn only_search_messages_stays_in_go_to_and_nothing_closes_it_but_close() {
+        // A command that runs after Go To closed and then shows Go To again would find it still closing, and be lost
+        // with it: the one that shows a list in Go To changes it in place.
+        let staying: Vec<String> = commands::registry(Platform::Linux).all().map(|command| command.entry.id.trim_start_matches("cmd:").to_string()).filter(|name| stays_in_go_to(name)).collect();
+        assert_eq!(staying, ["search-messages"]);
+        // Every way of closing goes through `Ui::close`, which marks Go To closing, so nothing asked for while it
+        // closes is lost (`Palette::show` shows it again once it has closed).
+        let source = include_str!("palette.rs");
+        let code = &source[..source.find("#[cfg(test)]").expect("tests")];
+        assert_eq!(code.matches(".dialog.close()").count(), 0, "close Go To with Ui::close");
+        assert_eq!(code.matches(".force_close()").count(), 1, "only Ui::close closes the dialog");
     }
 }

@@ -122,6 +122,8 @@ pub struct Details {
     /// The participants asked for so far: only the latest answer is shown, so one asked for before a change and
     /// answered after it does not undo it.
     participants_asked: Cell<u64>,
+    /// Add People… from Go To: the Add People page opens once the participants are in.
+    add_when_loaded: Cell<bool>,
     /// The participants in the call shown, by their sessions, with a raised hand and its number in the order raised
     /// (this client's call's, `CallWindow::hand_positions`).
     hand_marks: RefCell<Vec<(Vec<String>, gtk::Box, gtk::Label)>>,
@@ -168,6 +170,7 @@ impl Details {
             filling: Cell::new(false),
             participant_avatars: RefCell::new(Vec::new()),
             participants_asked: Cell::new(0),
+            add_when_loaded: Cell::new(false),
             hand_marks: RefCell::new(Vec::new()),
         });
         this.rebuild();
@@ -248,8 +251,10 @@ impl Details {
         self.edit_dialog();
     }
 
-    /// Add People… from Go To: the panel open on its participants, whose Add People is at the top.
+    /// Add People… from Go To: the panel open on its Add People page, as the participants' Add People row opens it,
+    /// once the participants are in (those already in are not offered).
     pub fn add_people(self: &Rc<Self>) {
+        self.add_when_loaded.set(true);
         self.show();
         self.show_participants();
     }
@@ -1038,6 +1043,7 @@ impl Details {
     fn participants_content(self: &Rc<Self>, toolbar: &adw::ToolbarView, participants: &[Participant], bans: Option<&[Ban]>) -> adw::PreferencesPage {
         let conversation = self.conversation.borrow().clone();
         let page = adw::PreferencesPage::new();
+        let add_now = self.add_when_loaded.take();
         if self.offers().add_people {
             let add_group = adw::PreferencesGroup::new();
             let add = adw::ButtonRow::builder().title(tr("Add People")).start_icon_name("list-add-symbolic").build();
@@ -1065,6 +1071,9 @@ impl Details {
             ));
             add_group.add(&add);
             page.add(&add_group);
+            if add_now {
+                add.emit_by_name::<()>("activated", &[]);
+            }
         }
         let online = vox_core::participants::online_count(participants);
         let group = adw::PreferencesGroup::builder()

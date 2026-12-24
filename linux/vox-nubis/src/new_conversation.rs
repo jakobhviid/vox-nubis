@@ -260,6 +260,7 @@ fn group_page(context: &Rc<Context>, picker: &Rc<PeoplePicker>, members: Vec<Per
 /// Open conversations (listed for the account), with a search, each joined with a click.
 fn open_page(context: &Rc<Context>) -> adw::NavigationPage {
     let entry = gtk::SearchEntry::builder().placeholder_text(tr("Search open conversations")).search_delay(250).hexpand(true).build();
+    crate::util::close_dialog_on_escape(&entry);
     let results = gtk::ListBox::builder().css_classes(["boxed-list"]).selection_mode(gtk::SelectionMode::None).valign(gtk::Align::Start).build();
     let status = adw::StatusPage::builder().icon_name("network-workgroup-symbolic").title(tr("No Open Conversations")).vexpand(true).build();
     let stack = gtk::Stack::new();
