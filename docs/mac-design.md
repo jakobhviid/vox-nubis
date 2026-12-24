@@ -471,7 +471,8 @@ Access, opens a context menu in groups, by meaning (`message-menu.png`):
    Finder's, the default first), then Share… (the system's share picker at the message, with the files or the text)
 4. Copy (⌘C: the selection, else the whole text), Copy Link to Message (⌥⌘C), Open in Browser
 5. Edit (one's own), Pin for Everyone or Unpin (⌥⌘P; moderators, and both people in a one-to-one), Mark Unread from
-   Here (others' messages), Remind Me (In an Hour, Tomorrow at 9:00, Next Monday at 9:00)
+   Here (others' messages), Remind Me (In an Hour, Tomorrow at 9:00, Next Monday at 9:00, the time in the Mac's
+   own format)
 6. Delete… (one's own, ⌘⌫), last, which asks first, as it deletes for everyone
 
 A message not sent yet has its own: Retry (failed), Edit (back into the composer), Copy, Discard. With text selected
@@ -801,6 +802,15 @@ the choice changes); Finder and Launchpad show the bundle's own icon, whose Icon
 dark looks. The drawings are **Day** (the cloud on the light tile) and **Night** (the cloud on the charcoal tile), drawn
 again on Apple's grid with a Dev variant; Linux's tile-less clouds are left out, as macOS 26 puts any icon that does
 not fill its rounded square on a grey tile of its own. Day by day and Night by night unless chosen, as on Linux.
+
+As built (step 9): the settings are kept in the core's settings file (`vox_core::settings`, the Mac's defaults with the
+menu bar item off and the system's noise suppression), the tabs and rows named by its catalog (`settings_rows`). Where
+the build differs from the above: App Icon is left out until its drawings exist; Trusted Certificates are rows (host,
+subject, expiry, fingerprint) each with Remove, not a table; Status Message's Edit… opens a sheet with the text only
+(no emoji, suggestions or Clear After); the account's colour is not there (one account); Notifications says "Not asked
+yet" before the app has asked; the camera's preview says "No camera connected" without one; and Privacy also has
+**Forget What Go To Has Learned** (Forget…, which asks first), shown while signed out too. The window takes each tab's
+measured height, in the tab's animated transaction.
 
 Why tabs and not a sidebar: Verso's Settings, which the maintainer holds up, is tabs, and Apple's own apps use tabs up
 to about eight pages; six fit. Accounts is a list inside its tab, as in Mail, so a second account adds no tab. A sidebar, as System Settings has, is for when pages grow past that, as Verso plans

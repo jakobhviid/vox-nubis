@@ -368,8 +368,9 @@ Scheduled Messages' Save uses too). Left open from it:
   server's `sendAt` the same.
 - **Fixed on Linux, not yet released:** Send Later's "Send Tomorrow at 9:00" and Remind Me's "Tomorrow at 9:00" were
   fixed words, so a 12-hour desktop read "9:00" beside Custom Time…'s "9:00 AM"; both take the desktop's clock
-  (`util::clock`). Seen on Plasma: "Send Tomorrow at 9:00 AM" and "Tomorrow at 9:00 AM". Not checked: the Mac's
-  menus, and the Danish words on screen ("Send i morgen kl. {time}", "I morgen kl. {time}").
+  (`util::clock`). Seen on Plasma: "Send Tomorrow at 9:00 AM" and "Tomorrow at 9:00 AM". The Mac's menus take the
+  same words through the core with the Mac's clock (M3 step 9), checked by `mac/check.py`, not on screen. Not
+  checked: the Danish words on screen ("Send i morgen kl. {time}", "I morgen kl. {time}").
 - **Not checked:** the bell in the Flatpak; the emphasis keys on a non-Latin keyboard layout (GTK's shortcut matching
   should find them by key position); Orca reading the bell (the accessible label was read through AT-SPI, not heard,
   on GNOME and on Plasma).
@@ -537,8 +538,7 @@ server before the next:
      a certificate that changes while signed in, and Client Push's own certificate. The driver does each as on Linux.
    - **The certificate's browser half:** the lab has no HTTPS, so behind the TLS proxy Nextcloud names its Login Flow
      page `http://`, and Safari could not open it. Trusting the certificate did start the flow over TLS.
-   - **Sign Out and Open at Login's switch live in the Settings window as step 3's account view** until Settings'
-     Accounts and General tabs (step 9).
+   - **Sign Out and Open at Login's switch** live in Settings' Accounts and General tabs (step 9).
    - **After the browser, the app asks to come forward;** with the browser in front, macOS 27 bounces its Dock icon
      instead (cooperative activation), so the Open at Login sheet waits for a click on it.
    - **At a real login the app opened its window** and its launch line said "at login false" before the helper's URL
@@ -945,8 +945,50 @@ server before the next:
      Manual", "Nobody yet", what was done) are Swift's English (recommended: into the core with the Mac's
      translations).
 9. **The Mac's app icons** drawn on Apple's grid (Day and Night, an Icon Composer document with its light and dark
-   looks, a Dev variant), then **Settings:** the six tabs (General, Accounts, Notifications, Audio and Video,
-   Appearance, Privacy), App Icon among them, Accounts with + and −.
+   looks, a Dev variant), not drawn yet, then **Settings, built** (`feat/mac-settings`; docs/mac-design.md,
+   "Settings"): a `Settings` scene (⌘,) with six tabs in its toolbar (General, Accounts, Notifications, Audio and
+   Video, Appearance, Privacy), each a grouped form, the window's height following the tab (animated in the tab's
+   transaction, so the window grows and shrinks with it) and the last tab remembered. The settings file and its
+   defaults per platform are the core's (`vox_core::settings`, Linux's `store::Settings` re-exports it); the tabs, the
+   rows' titles and groups come from `settings_rows` (the Mac's own rows: Stay in the Dock without a Window, Ring in
+   a Panel, Video Effects…, Mic Mode…; its own names for shared ones), and `mac/check.py`'s `settings` check holds the
+   views to the catalog. The bridge keeps the settings (`SettingsKeeper`) and does Talk's own settings, the trusted
+   certificates and the account's page. Built:
+   - **General:** Open at Login (SMAppService, with the row for Login Items Settings when macOS wants approval), Stay
+     in the Dock without a Window, Send Pictures Smaller (in the core, as Linux's, through ImageIO for HEIC: the
+     bridge's `PictureReader`), Look Up Link Previews Here, Unarchive on New Messages (Talk's, where the server has
+     it) and Count Every Unread Conversation.
+   - **Accounts:** the list with + (dimmed while signed in) and − (Sign Out's alert); the picture, name, server,
+     login, Status and Status Message (Edit… opens a sheet), Trusted Certificates with Remove, Open Account Settings in
+     Browser; Sign In… while signed out.
+   - **Notifications:** whether macOS allows them, with Open Notification Settings…; Ring; Ring in a Panel.
+   - **Audio and Video:** Microphone with an input level meter, Speakers with Play Test Sound, Camera with a preview
+     ("No camera connected" without one), System Default first and a kept device that is away listed as Not
+     Connected; Noise Suppression, Mic Mode… and Video Effects… (the system's panels), People Strip.
+   - **Appearance:** Show in Menu Bar and Show in Color. App Icon is left out until the icons are drawn.
+   - **Privacy:** Share Read Status and Share When You Are Typing under the line that they are Talk's (hidden where
+     the server has neither), and Forget What Go To Has Learned.
+   - **Times in the Mac's format:** Tomorrow at and Next Monday at (Send Later, Remind Me) take the core's words and
+     the Mac's clock (`Later.words`, `Date.FormatStyle`), not a fixed "9:00".
+
+   Checked on the test VM against the lab with throwaway users: each tab; Status (Away) and a Status Message set and
+   seen on the server, held after 40 s, then reversed; Share Read Status off and on, Unarchive on New Messages to
+   Mentions Only and back, each seen on the server; Sign Out's alert cancelled; the pickers with the VM's devices
+   (Apple Virtual Sound Device; no camera); a microphone chosen and kept after quitting and reopening, then back to
+   System Default; the window's height caught midway between Privacy and Audio and Video. Still open:
+   - **Stored and shown, not acted on yet:** Stay in the Dock without a Window and the menu bar item with its colour
+     (step 10), Open at Login starting without a window (step 10), Ring and Ring in a Panel (step 11), the devices,
+     Noise Suppression and People Strip in a call (step 12).
+   - **App Icon** waits for the drawings (this step's first half).
+   - **Not checked on the VM:** a trusted certificate listed and removed (the lab has no HTTPS; the bridge's tests
+     cover the list and Remove); the meter moving (the VM's input is silent); the camera preview (the VM has no
+     camera); Play Test Sound heard; Send Pictures Smaller on a HEIC photo; the Mac's Later words on screen in the
+     composer's menus (`mac/check.py` checks them against the core).
+   - **Not built:** the status message's emoji, suggestions and Clear After; Go To's settings rows and Forget row on
+     the Mac; the certificates as a table (they are rows with Remove); the Mac's Swift strings are English until the
+     Mac's `tr()` is wired (the core's titles are translated).
+   - **The microphone and camera prompts:** a denial kept by the VM's privacy database from an earlier build outlives
+     `vm.sh reset`; `tccutil reset Microphone dev.hviid.VoxNubis.Dev` on the VM asks again.
 10. **Running in the background:** closing the last window, ⌘Q's question during a call, Stay in the Dock without a
     Window, the menu bar item (off by default) and its badges, the Dock badge, Open at Login with its helper, state
     restoration.
@@ -1071,13 +1113,13 @@ in English and Danish, platforms and when it shows), Preferences' rows named by 
 ways, and the action `app.preferences-row` that opens Preferences at a row, scrolled to it, focused and lit for two
 seconds, whether Preferences were open or not. Checked in the GNOME VM. Still open for step 7:
 - **Forget What Go To Has Learned** (step 9) gets its row and id in Privacy when it is built.
-- **The Mac's rows and titles** come with its Settings (M3 step 9): its own rows (Stay in the Dock without a Window,
-  Ring in a Panel, Video Effects, Mic Mode) and its own names for shared ones (Open at Login, Show in Menu Bar, Show
-  in Color, its Ring for Incoming Calls); the catalog's Mac platforms follow `docs/mac-design.md` until then.
+- **The Mac's rows and titles, done** with its Settings (M3 step 9): its own rows (Stay in the Dock without a Window,
+  Ring in a Panel, Video Effects…, Mic Mode…), its own names for shared ones (Open at Login, Show in Menu Bar, Show
+  in Color, Ring, Allow Notifications), its tab names (Accounts, Audio and Video) and its group (Menu Bar Icon).
 - **Titles that say little alone, done** (`feat/goto-fixes`): the catalog names the group of a row whose title says
   little alone (`SettingRow::group`: Sounds for New Messages and Incoming Calls, Top Bar Icon, System Tray Icon on
   Plasma, for Colour), Go To shows it before the page ("Top Bar Icon · Appearance", "Sounds · Notifications"), and
-  Preferences titles those groups from the same `Group`. The Mac names its own groups with its Settings (M3 step 9).
+  Preferences titles those groups from the same `Group`; the Mac's own group names are `Group::mac_title`.
 
 **Built on Linux** (build order, `docs/palette.md` section 9):
 1. `quickpick`'s folding and matching (ARCHITECTURE.md, "The palette's engine"), checked by unit tests: Danish and
@@ -1248,8 +1290,8 @@ seconds, whether Preferences were open or not. Checked in the GNOME VM. Still op
   someone with no one-to-one, ⌥⌘F's two meanings, ⌃1 to ⌃3 and ⌘L, typing in the timeline going to the composer and
   Escape back to it, focus sections. Checked on the test VM against the lab with a throwaway user, light and dark,
   VoiceOver's caption panel read (the field, the selected row, nothing matched).
-- **Not done on the Mac:** settings rows and the Forget row (they wait for the Mac's Settings, step 9;
-  `settings_rows`' `ForgetGoTo` is marked for both); a row's Details (step 8); the call's
+- **Not done on the Mac:** settings rows and the Forget row in Go To (the Mac's Settings has the rows, step 9, and
+  Privacy's Forget; Go To opening Settings at a row is not built); a row's Details (step 8); the call's
   commands and a row's Call and Video Call (step 12; the row's actions open the conversation meanwhile); New
   Conversation, New Group, Join, New Poll, Threads, Scheduled Messages, Breakout Rooms and
   Find in Conversation as commands (`MenuCommand.notBuilt` names each one's step). The people with no one-to-one come

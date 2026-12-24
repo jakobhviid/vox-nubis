@@ -262,8 +262,8 @@ What only a platform can do well, the core asks for through a trait, and each ap
 | Trait | What it is for | Linux | Mac |
 |---|---|---|---|
 | `account::CredentialStore` | Keeps, loads and forgets the app password; the driver loads it on start, keeps it on sign-in, forgets it on sign-out | `vox_linux::keyring::Keyring`: Secret Service (oo7), a private file where there is none | Keychain |
-| `files::Paths`, `files::AccountFiles` | Where the account's files are (config, data, cache); the core keeps the account, its drafts, cached messages, call layout and outbox under them | XDG folders (`vox_linux::store`) | The app's container |
-| `pictures::PictureDecoder` | Decodes what the core cannot (HEIF) for Send Pictures Smaller | `heif::Decoder` (GdkPixbuf) | ImageIO |
+| `files::Paths`, `files::AccountFiles` | Where the account's files are (config, data, cache); the core keeps the account, its drafts, cached messages, call layout, outbox and settings file (`vox_core::settings`, defaults per platform) under them | XDG folders (`vox_linux::store`) | The app's container |
+| `pictures::PictureDecoder` | Decodes what the core cannot (HEIF) for Send Pictures Smaller | `heif::Decoder` (GdkPixbuf) | ImageIO, through the bridge's `PictureReader` |
 | `session::FileReferences` | An outbox file is kept as an opaque reference, opened when it is sent and released after | `PathReferences`: the path | A security-scoped bookmark |
 
 The network's reachability is an input (`AccountDriver::network_changed`), not a trait: the platform watches it and
@@ -1566,7 +1566,8 @@ Go To finds a setting by name and opens Preferences at its row (`docs/palette.md
 data in the core, `vox_core::settings_rows::ROWS`, a slice of `SettingRow`: a stable id (`SettingId`, whose key such
 as `start-at-login` never changes once released), the page, the title in English (and KDE Plasma's where it names the
 place otherwise), a few keywords as one translated text, the platforms, and when it shows (`Shown`: always, signed
-in, where the server has a Talk feature, and so on). The Mac's Settings will take the same ids. Each app decides what
+in, where the server has a Talk feature, and so on). The Mac's Settings takes the same ids, with its own rows and titles
+(`SettingRow::mac_title`), and `mac/check.py`'s `settings` check holds its views to the catalog. Each app decides what
 `Shown` means with what it knows (Linux: `preferences::shows`).
 
 - **Rows and catalog cannot drift:** Linux's Preferences takes each row's title from the catalog and names the row's

@@ -66,20 +66,23 @@ Linux only:
    record as on purpose (GNOME's chat apps keep one window).
 
 Mac only (open items or designed parts that no step owns):
-10. **Pictures sent smaller, and HEIC sent as JPEG:** the Mac sends the original (the bridge's platform has no
-    `prepare_file`). Recommend: step 9, with its Send Pictures Smaller setting.
-11. **HEIC with no server preview** is not decoded (designed: ImageIO). Recommend: step 8, or a follow-up of step 5.
+10. **Pictures sent smaller, and HEIC sent as JPEG:** built with step 9's Send Pictures Smaller (the core's
+    `pictures::smaller` through the bridge's ImageIO `PictureReader`); a HEIC photo sent is unchecked on the VM.
+11. **HEIC with no server preview** is not decoded for the card (the decoder exists since step 9). Recommend: step 8,
+    or a follow-up of step 5.
 12. **A voice message player:** a voice message is a file card whose click plays it in the player's sound window
     (step 16; not checked with a voice message), not in the bubble. Recommend: step 8.
 13. **Drops on a sidebar row** (files, a link, a message to forward), open from step 4. Recommend: a follow-up of
     step 8, on Forward's `forward::send`.
 14. **The first archive's nudge** (Unarchive on New Messages), open from step 4. Recommend: step 7, with Undo.
-15. **The status message's emoji, the server's suggestions and when it clears:** the Mac sets text only. Recommend:
-    step 9, Accounts.
+15. **The status message's emoji, the server's suggestions and when it clears:** the Mac sets text only (Settings,
+    Accounts, Edit…). Recommend: a follow-up of step 9, in the same sheet.
 16. **The sidebar's message hits:** the first 25 only, and a hit opens the conversation, not the message (step 4's
     open item). Recommend: step 7.
 17. **The Mac's texts in other languages:** planned in ROADMAP.md, "Translations", with no M3 step. Recommend: a step
     of its own before the release (step 15), as Linux's catalogs exist.
+18. **Settings in Go To:** the Mac's Settings rows are the catalog's, but Go To neither lists them nor opens Settings
+    at a row. Recommend: a follow-up of step 9 (the Mac's Settings has no row focusing yet).
 
 The rows behind each are marked **gap** in the tables below.
 
@@ -191,8 +194,8 @@ The rows behind each are marked **gap** in the tables below.
 | Large files in chunks, with progress | Built | Built (unchecked) | |
 | Picture viewer | Built (its own) | Built (Quick Look) | on purpose |
 | HEIC with no server preview | Built | Not built | gap |
-| Pictures sent smaller | Built | Not built [2] | gap |
-| HEIC sent as JPEG | Built | Not built [2] | gap |
+| Pictures sent smaller | Built | Built [2] | |
+| HEIC sent as JPEG | Built | Built (unchecked) [2] | |
 | Save a file | Built (Save As…) | Built (to Downloads) | on purpose |
 | Save As… on the Mac | N/A | Built | on purpose |
 | Open With (choose the app) | Built | Built [3] | |
@@ -203,8 +206,8 @@ The rows behind each are marked **gap** in the tables below.
 
 1. Linux fetches the file as the drag starts (a link above 20 MB); the Mac gives the downloaded file, not yet a file
    promise (M3 step 5's open list).
-2. The Mac's bridge queues the picked file as it is (the core's default `prepare_file`); the setting is in step 9's
-   design, but nothing on the Mac makes the smaller copy (ImageIO, `pictures::PictureDecoder`).
+2. With Send Pictures Smaller on (the default), the Mac's bridge makes the smaller copy with the core's
+   `pictures::smaller`, decoding through ImageIO (the bridge's `PictureReader`); off, the file goes as it is.
 3. The Mac's message menu and the player's toolbar have Open With… with the apps that open the file; QuickTime Player
    is left out for WebM, MKV and Ogg, which it claims but cannot open.
 4. Both play a video or sound file in the app, streamed with range requests (`vox_core::playing`). Linux was checked
@@ -284,9 +287,9 @@ The rows behind each are marked **gap** in the tables below.
 | In: and From: filters | Built | Built [2] | |
 | A row's actions (→, Tab) | Built | Partly [3] | not yet (steps 8, 12) |
 | Commands | Built | Partly [4] | not yet (steps 7, 12) |
-| Settings found by name | Built | Not built | not yet (step 9) |
+| Settings found by name | Built | Not built | gap |
 | Forget a row (Ctrl+Delete, ⌘⌫) | Built | Built (unchecked) | |
-| Forget What Go To Has Learned | Built | Not built | not yet (step 9) |
+| Forget What Go To Has Learned | Built | Built [5] | |
 | Learned order kept on the device | Built | Built | |
 | Open in a new window (⌘Return) | N/A | Built | on purpose |
 
@@ -296,6 +299,7 @@ The rows behind each are marked **gap** in the tables below.
 2. The Mac's sidebar takes Mail's tokens, both at once; message mode takes the first.
 3. The Mac lacks a row's Call and Video Call (step 12; they open the conversation meanwhile) and Details (step 8).
 4. On the Mac `MenuCommand.notBuilt` names each missing command's step: the call's (step 12).
+5. In Settings, Privacy on the Mac, as Forget… with a question first; not in Go To.
 
 ## Calls
 
@@ -383,40 +387,45 @@ The Mac has no notifications yet: they are step 11.
 
 | Feature | Linux | Mac | Why they differ |
 |---|---|---|---|
-| The window | Built (pages) | Partly [1] | not yet (step 9); tabs on purpose |
+| The window | Built (pages) | Built [1] | tabs on purpose |
 | The account and Sign Out | Built | Built | |
-| Trusted certificates, Remove | Built | Not built | not yet (step 9) |
+| Trusted certificates, Remove | Built | Built (unchecked) | |
 | Run in Background | Built | N/A | on purpose |
-| Start or Open at Login | Built | Partly [2] | not yet (step 9) |
-| Send Pictures Smaller | Built | Not built | gap (see Files) |
-| Look Up Link Previews Here | Built | Not built | not yet (step 9) |
-| Unarchive on New Messages | Built | Not built | not yet (step 9) |
-| Count Every Unread Conversation | Built | Not built | not yet (step 9) |
-| Show Notifications | Built | N/A | on purpose (System Settings) |
-| Sounds for messages and calls | Built | Not built [3] | not yet (step 9); on purpose |
-| Ring in a Panel | N/A | Not built | not yet (step 9) |
-| Echo and noise switches | Built | Not built | not yet (step 9); on purpose [4] |
-| Push to talk switch | Built | Unclear [5] | unclear |
-| Devices | Built | Not built | not yet (step 9) |
-| People strip | Built | Not built | not yet (step 9) |
-| Video Effects…, Mic Mode… | N/A | Not built | not yet (step 9) |
-| App icon | Built [6] | Not built | not yet (step 9); on purpose |
-| Top bar or menu bar icon | Built (on) | Not built (off) | not yet (steps 9, 10); on purpose |
-| Read status, typing privacy | Built | Not built | not yet (step 9) |
+| Start or Open at Login | Built | Built [2] | |
+| Send Pictures Smaller | Built | Built | |
+| Look Up Link Previews Here | Built | Built | |
+| Unarchive on New Messages | Built | Built | |
+| Count Every Unread Conversation | Built | Built | |
+| Show Notifications | Built | Partly [8] | on purpose (System Settings) |
+| Sounds for messages and calls | Built | Partly [3] | not yet (step 11); on purpose |
+| Ring in a Panel | N/A | Partly [3] | not yet (step 11) |
+| Echo and noise switches | Built | Partly [4] | not yet (step 12); on purpose |
+| Push to talk switch | Built | N/A [5] | on purpose |
+| Devices | Built | Partly [9] | not yet (step 12) |
+| People strip | Built | Partly [9] | not yet (step 12) |
+| Video Effects…, Mic Mode… | N/A | Built | on purpose |
+| App icon | Built [6] | Not built | not yet (step 9's icons); on purpose |
+| Top bar or menu bar icon | Built (on) | Partly (off) [10] | not yet (step 10); on purpose |
+| Stay in the Dock without a Window | N/A | Partly [10] | not yet (step 10) |
+| Read status, typing privacy | Built | Built | |
 | A language setting | Not built | N/A [7] | on purpose |
 
-1. The Mac's Settings window is step 3's account view: who, the server, the connection, Open at Login's state and
-   Sign Out…. Its six tabs are step 9.
-2. The Mac offers Open at Login once, in an alert after the first sign-in. Settings shows it as On or Off, with no
-   switch: turning it off is in System Settings, Login Items. ROADMAP.md, step 3, says the switch is in Settings; the
-   code shows a label (`AccountView.swift`).
-3. The Mac has one sound setting, Ring; a message's sound is the system's (`docs/mac-design.md`, "Settings").
-4. The Mac's Noise Suppression is a choice (macOS, RNNoise, WebRTC's, Off), the system's by default.
-5. The Mac's design has push to talk (⌥Space) in the Call menu but no setting for it in Settings; whether it is always
-   on is not said.
+1. Six tabs in the toolbar (General, Accounts, Notifications, Audio and Video, Appearance, Privacy), the window's
+   height following the tab, the last tab remembered; the rows named by the core's catalog, as Linux's pages are.
+2. The Mac offers Open at Login once, in an alert after the first sign-in, and General has its switch (SMAppService).
+   Starting without a window is step 10's.
+3. The Mac has one sound setting, Ring, with Ring in a Panel; a message's sound is the system's
+   (`docs/mac-design.md`, "Settings"). Both are stored and shown; the ring itself is step 11's.
+4. The Mac's Noise Suppression is a choice (macOS, RNNoise, WebRTC's, Off), the system's by default; stored and shown,
+   used by calls in step 12.
+5. Push to talk on the Mac is the Call menu's ⌥Space, always there; the catalog's switch is Linux's only.
 6. Not offered in the Flatpak (ARCHITECTURE.md, "The app icon's choice"). The Mac's offers its two tiles only.
 7. Linux has none (`LANGUAGE` chooses; ROADMAP.md, "Translations"); the Mac gets the system's per-app language once it
    has catalogs.
+8. The Mac says whether macOS allows its notifications, with Open Notification Settings…; the switch is the system's.
+9. The pickers (System Default first, the microphone's level meter, the camera's preview, Play Test Sound) are built;
+   a call uses them in step 12.
+10. Stored and shown; the menu bar item and the Dock's behaviour come with step 10.
 
 ## Accounts and sign-in
 
