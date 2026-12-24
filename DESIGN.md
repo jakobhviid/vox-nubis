@@ -417,7 +417,9 @@ as pages are pushed.
   at once and said in a toast; those already in are not offered), then everyone in `vox_core::participants`'s order: avatar with a status dot, name, role, status or status message, "In
   the call" with a call icon. A moderator's menu on each row offers what Talk accepts: Make Moderator or Remove as
   Moderator, Permissions… (a page of switches, applied as turned, with Reset to Default), Send Invitation Again,
-  Remove from Conversation and Ban… (an alert with a note for moderators). Banned people follow, with Unban.
+  Remove from Conversation… (an alert, "Remove {name}?": "They can come back only if someone adds them again, or it
+  is open to join.", with Cancel and a red Remove, as the Mac asks) and Ban… (an alert with a note for moderators).
+  Banned people follow, with Unban.
 - **Shared Items:** the pinned messages first, under Pinned (the text, its author and time; a click goes to the
   message, "Going to an older message"), then Talk's overview by kind (Photos and Videos, Files, Voice Messages, Audio, Recordings, Links,
   Polls, Locations, Deck Cards, Other; `vox_core::shared_items`), Show All on a kind with more pushing all of it a

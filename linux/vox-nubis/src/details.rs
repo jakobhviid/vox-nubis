@@ -1191,7 +1191,7 @@ impl Details {
         menu.append_section(None, &first);
         let last = gio::Menu::new();
         if actions.remove {
-            last.append(Some(tr("Remove from Conversation")), Some("participant.remove"));
+            last.append(Some(tr("Remove from Conversation…")), Some("participant.remove"));
         }
         if actions.ban {
             last.append(Some(tr("Ban…")), Some("participant.ban"));
@@ -1226,7 +1226,6 @@ impl Details {
         simple("promote", Rc::new(move |client: Client, token: String| -> Work { Box::pin(async move { client.promote_moderator(&token, attendee).await }) }));
         simple("demote", Rc::new(move |client: Client, token: String| -> Work { Box::pin(async move { client.demote_moderator(&token, attendee).await }) }));
         simple("resend", Rc::new(move |client: Client, token: String| -> Work { Box::pin(async move { client.resend_invitations(&token, Some(attendee)).await }) }));
-        simple("remove", Rc::new(move |client: Client, token: String| -> Work { Box::pin(async move { client.remove_attendee(&token, attendee).await }) }));
 
         let permissions = gio::SimpleAction::new("permissions", None);
         let (name, current) = (participant.name().to_string(), participant.permissions);
@@ -1253,6 +1252,34 @@ impl Details {
             }
         ));
         group.add_action(&permissions);
+
+        let remove = gio::SimpleAction::new("remove", None);
+        let name = participant.name().to_string();
+        remove.connect_activate(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            #[strong]
+            reload,
+            move |_, _| {
+                // Translators: asks before a participant is removed from the conversation; {name} is the
+                // participant's name.
+                let confirm = adw::AlertDialog::new(Some(&fill(tr("Remove {name}?"), &[("name", &name)])), Some(tr("They can come back only if someone adds them again, or it is open to join.")));
+                confirm.add_responses(&[("cancel", tr("Cancel")), ("remove", tr("Remove"))]);
+                confirm.set_response_appearance("remove", adw::ResponseAppearance::Destructive);
+                confirm.connect_response(Some("remove"), glib::clone!(
+                    #[weak]
+                    this,
+                    #[strong]
+                    reload,
+                    move |_, _| {
+                        let (client, token) = (this.client(), this.token.clone());
+                        this.act(async move { client.remove_attendee(&token, attendee).await }, reload.clone());
+                    }
+                ));
+                confirm.present(this.parent().as_ref());
+            }
+        ));
+        group.add_action(&remove);
 
         let ban = gio::SimpleAction::new("ban", None);
         let (actor_type, actor_id, name) = (participant.actor_type.clone(), participant.actor_id.clone(), participant.name().to_string());

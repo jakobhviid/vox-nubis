@@ -261,9 +261,10 @@ msgstr ""
 #: linux/vox-nubis/src/certificates.rs:108
 #: linux/vox-nubis/src/conversation.rs:2654
 #: linux/vox-nubis/src/details.rs:923
-#: linux/vox-nubis/src/details.rs:1271
-#: linux/vox-nubis/src/details.rs:1921
-#: linux/vox-nubis/src/details.rs:1966
+#: linux/vox-nubis/src/details.rs:1267
+#: linux/vox-nubis/src/details.rs:1298
+#: linux/vox-nubis/src/details.rs:1948
+#: linux/vox-nubis/src/details.rs:1993
 #: linux/vox-nubis/src/message.rs:2005
 #: linux/vox-nubis/src/preferences.rs:770
 #: linux/vox-nubis/src/send_later_dialog.rs:20
@@ -276,6 +277,7 @@ msgstr "Annulla"
 
 #: linux/vox-nubis/src/breakout_rooms.rs:553
 #: linux/vox-nubis/src/certificates.rs:196
+#: linux/vox-nubis/src/details.rs:1267
 msgid "Remove"
 msgstr "Rimuovi"
 
@@ -1172,7 +1174,7 @@ msgid "That message is no longer in the conversation"
 msgstr ""
 
 #: linux/vox-nubis/src/conversation.rs:3460
-#: linux/vox-nubis/src/details.rs:1503
+#: linux/vox-nubis/src/details.rs:1530
 msgid "That message is older than those loaded"
 msgstr ""
 
@@ -1219,12 +1221,12 @@ msgid "Delete “{name}”?"
 msgstr ""
 
 #: linux/vox-nubis/src/details.rs:269
-#: linux/vox-nubis/src/details.rs:1757
+#: linux/vox-nubis/src/details.rs:1784
 msgid "It is deleted for everyone, with its messages."
 msgstr ""
 
 #: linux/vox-nubis/src/details.rs:269
-#: linux/vox-nubis/src/details.rs:1757
+#: linux/vox-nubis/src/details.rs:1784
 #: linux/vox-nubis/src/message.rs:2005
 msgid "Delete"
 msgstr "Elimina"
@@ -1247,13 +1249,13 @@ msgstr ""
 
 #. pictures, files, links and polls shared in a conversation.
 #: linux/vox-nubis/src/details.rs:409
-#: linux/vox-nubis/src/details.rs:1303
+#: linux/vox-nubis/src/details.rs:1330
 msgid "Shared Items"
 msgstr ""
 
 #: linux/vox-nubis/src/details.rs:416
-#: linux/vox-nubis/src/details.rs:1768
-#: linux/vox-nubis/src/details.rs:1770
+#: linux/vox-nubis/src/details.rs:1795
+#: linux/vox-nubis/src/details.rs:1797
 msgid "Settings"
 msgstr "Impostazioni"
 
@@ -1340,7 +1342,7 @@ msgid "Change…"
 msgstr ""
 
 #: linux/vox-nubis/src/details.rs:610
-#: linux/vox-nubis/src/details.rs:1878
+#: linux/vox-nubis/src/details.rs:1905
 msgid "Set…"
 msgstr ""
 
@@ -1398,8 +1400,8 @@ msgstr ""
 #. sets the chosen emoji as the conversation's picture.
 #. the button that sets the status message.
 #: linux/vox-nubis/src/details.rs:875
-#: linux/vox-nubis/src/details.rs:1781
-#: linux/vox-nubis/src/details.rs:1921
+#: linux/vox-nubis/src/details.rs:1808
+#: linux/vox-nubis/src/details.rs:1948
 #: linux/vox-nubis/src/status_dialog.rs:59
 msgid "Set"
 msgstr ""
@@ -1434,7 +1436,7 @@ msgid "Cannot Show the Participants"
 msgstr ""
 
 #: linux/vox-nubis/src/details.rs:1043
-#: linux/vox-nubis/src/details.rs:2007
+#: linux/vox-nubis/src/details.rs:2034
 msgid "Add People"
 msgstr ""
 
@@ -1485,7 +1487,7 @@ msgid "Send Invitation Again"
 msgstr ""
 
 #: linux/vox-nubis/src/details.rs:1194
-msgid "Remove from Conversation"
+msgid "Remove from Conversation…"
 msgstr ""
 
 #: linux/vox-nubis/src/details.rs:1197
@@ -1497,70 +1499,80 @@ msgid "Participant Actions"
 msgstr ""
 
 #. above one participant's permissions; {name} is the participant's name.
-#: linux/vox-nubis/src/details.rs:1251
-#: linux/vox-nubis/src/details.rs:1693
-#: linux/vox-nubis/src/details.rs:1710
+#: linux/vox-nubis/src/details.rs:1250
+#: linux/vox-nubis/src/details.rs:1720
+#: linux/vox-nubis/src/details.rs:1737
 msgid "Permissions"
 msgstr ""
 
 #. above one participant's permissions; {name} is the participant's name.
-#: linux/vox-nubis/src/details.rs:1251
+#: linux/vox-nubis/src/details.rs:1250
 msgid "What {name} may do here."
 msgstr ""
 
+#. asks before a participant is removed from the conversation; {name} is the participant's name.
+#: linux/vox-nubis/src/details.rs:1266
+msgid "Remove {name}?"
+msgstr ""
+
+#. asks before a participant is removed from the conversation; {name} is the participant's name.
+#: linux/vox-nubis/src/details.rs:1266
+msgid "They can come back only if someone adds them again, or it is open to join."
+msgstr ""
+
 #. asks before a participant is banned from the conversation; {name} is the participant's name.
-#: linux/vox-nubis/src/details.rs:1267
+#: linux/vox-nubis/src/details.rs:1294
 msgid "Ban {name}?"
 msgstr ""
 
 #. asks before a participant is banned from the conversation; {name} is the participant's name.
-#: linux/vox-nubis/src/details.rs:1267
+#: linux/vox-nubis/src/details.rs:1294
 msgid "They are removed and cannot join again until the ban is lifted."
 msgstr ""
 
 #. a note with the ban, which only moderators see.
-#: linux/vox-nubis/src/details.rs:1269
+#: linux/vox-nubis/src/details.rs:1296
 msgid "Note for moderators (optional)"
 msgstr ""
 
-#: linux/vox-nubis/src/details.rs:1271
+#: linux/vox-nubis/src/details.rs:1298
 msgid "Ban"
 msgstr ""
 
-#: linux/vox-nubis/src/details.rs:1330
+#: linux/vox-nubis/src/details.rs:1357
 msgid "Cannot Show the Shared Items"
 msgstr ""
 
-#: linux/vox-nubis/src/details.rs:1335
+#: linux/vox-nubis/src/details.rs:1362
 msgid "Nothing Shared Yet"
 msgstr ""
 
-#: linux/vox-nubis/src/details.rs:1335
+#: linux/vox-nubis/src/details.rs:1362
 msgid "Pictures, files, links and polls shared here show up here."
 msgstr ""
 
 #. messages pinned to the top of the conversation.
 #. a message pinned to the top of its conversation.
-#: linux/vox-nubis/src/details.rs:1341
+#: linux/vox-nubis/src/details.rs:1368
 #: linux/vox-nubis/src/message.rs:879
 #: shared/vox-core/src/labels.rs:71
 msgid "Pinned"
 msgstr ""
 
-#: linux/vox-nubis/src/details.rs:1350
+#: linux/vox-nubis/src/details.rs:1377
 msgid "Show All"
 msgstr ""
 
-#: linux/vox-nubis/src/details.rs:1400
+#: linux/vox-nubis/src/details.rs:1427
 msgid "Load More"
 msgstr ""
 
-#: linux/vox-nubis/src/details.rs:1489
+#: linux/vox-nubis/src/details.rs:1516
 msgid "Go to the Message"
 msgstr ""
 
 #. a message's menu, for each of its files when it has several; {name} is the file's name.
-#: linux/vox-nubis/src/details.rs:1520
+#: linux/vox-nubis/src/details.rs:1547
 #: linux/vox-nubis/src/message.rs:1904
 #: linux/vox-nubis/src/player.rs:133
 #: linux/vox-nubis/src/viewer.rs:67
@@ -1570,7 +1582,7 @@ msgstr ""
 #. the tooltip of a video or sound file in the timeline, which plays it.
 #. the button of a voice message's player.
 #. the player's buttons and their tooltips.
-#: linux/vox-nubis/src/details.rs:1533
+#: linux/vox-nubis/src/details.rs:1560
 #: linux/vox-nubis/src/message.rs:1292
 #: linux/vox-nubis/src/message.rs:1334
 #: linux/vox-nubis/src/player.rs:90
@@ -1578,7 +1590,7 @@ msgstr ""
 msgid "Play"
 msgstr ""
 
-#: linux/vox-nubis/src/details.rs:1546
+#: linux/vox-nubis/src/details.rs:1573
 #: linux/vox-nubis/src/message.rs:1294
 #: linux/vox-nubis/src/message.rs:1891
 #: linux/vox-nubis/src/viewer.rs:68
@@ -1587,199 +1599,199 @@ msgid "Open in Browser"
 msgstr ""
 
 #. the kind of a row in Go To, shown beside it.
-#: linux/vox-nubis/src/details.rs:1595
+#: linux/vox-nubis/src/details.rs:1622
 #: linux/vox-nubis/src/palette.rs:1751
 #: shared/vox-bridge/src/palette.rs:346
 msgid "Conversation"
 msgstr ""
 
-#: linux/vox-nubis/src/details.rs:1598
+#: linux/vox-nubis/src/details.rs:1625
 msgid "Read-Only"
 msgstr ""
 
-#: linux/vox-nubis/src/details.rs:1598
+#: linux/vox-nubis/src/details.rs:1625
 msgid "Nobody can write until it is turned off"
 msgstr ""
 
-#: linux/vox-nubis/src/details.rs:1616
+#: linux/vox-nubis/src/details.rs:1643
 msgid "Message Expiration"
 msgstr ""
 
-#: linux/vox-nubis/src/details.rs:1616
+#: linux/vox-nubis/src/details.rs:1643
 msgid "Messages disappear after this long"
 msgstr ""
 
 #. a conversation's lobby: while it is on, others wait until a moderator lets them in.
-#: linux/vox-nubis/src/details.rs:1635
+#: linux/vox-nubis/src/details.rs:1662
 msgid "Lobby"
 msgstr ""
 
 #. a conversation's lobby: while it is on, others wait until a moderator lets them in.
-#: linux/vox-nubis/src/details.rs:1635
+#: linux/vox-nubis/src/details.rs:1662
 msgid "Only moderators can chat and call until it is turned off"
 msgstr ""
 
 #. @all is what one types to mention everyone; keep it as it is.
-#: linux/vox-nubis/src/details.rs:1655
+#: linux/vox-nubis/src/details.rs:1682
 msgid "Only Moderators Mention Everyone"
 msgstr ""
 
 #. @all is what one types to mention everyone; keep it as it is.
-#: linux/vox-nubis/src/details.rs:1655
+#: linux/vox-nubis/src/details.rs:1682
 msgid "Others cannot write @all"
 msgstr ""
 
 #. Talk's open conversations, which people can find and join without an invitation (not the verb).
-#: linux/vox-nubis/src/details.rs:1675
+#: linux/vox-nubis/src/details.rs:1702
 msgid "Open Conversation"
 msgstr ""
 
 #. Talk's open conversations, which people can find and join without an invitation (not the verb).
-#: linux/vox-nubis/src/details.rs:1675
+#: linux/vox-nubis/src/details.rs:1702
 msgid "Who can join without an invitation"
 msgstr ""
 
-#: linux/vox-nubis/src/details.rs:1694
+#: linux/vox-nubis/src/details.rs:1721
 msgid "What participants may do"
 msgstr ""
 
-#: linux/vox-nubis/src/details.rs:1710
+#: linux/vox-nubis/src/details.rs:1737
 msgid "What participants may do here, unless a moderator sets their own."
 msgstr ""
 
-#: linux/vox-nubis/src/details.rs:1731
+#: linux/vox-nubis/src/details.rs:1758
 msgid "Clear History"
 msgstr ""
 
-#: linux/vox-nubis/src/details.rs:1735
+#: linux/vox-nubis/src/details.rs:1762
 msgid "Clear History?"
 msgstr ""
 
-#: linux/vox-nubis/src/details.rs:1735
+#: linux/vox-nubis/src/details.rs:1762
 msgid "Every message is deleted for everyone. This cannot be undone."
 msgstr ""
 
-#: linux/vox-nubis/src/details.rs:1735
+#: linux/vox-nubis/src/details.rs:1762
 msgid "Clear"
 msgstr ""
 
-#: linux/vox-nubis/src/details.rs:1740
+#: linux/vox-nubis/src/details.rs:1767
 msgid "Leave Conversation"
 msgstr ""
 
-#: linux/vox-nubis/src/details.rs:1753
+#: linux/vox-nubis/src/details.rs:1780
 msgid "Delete Conversation"
 msgstr ""
 
-#: linux/vox-nubis/src/details.rs:1757
+#: linux/vox-nubis/src/details.rs:1784
 msgid "Delete Conversation?"
 msgstr ""
 
-#: linux/vox-nubis/src/details.rs:1764
+#: linux/vox-nubis/src/details.rs:1791
 msgid "No Settings"
 msgstr ""
 
-#: linux/vox-nubis/src/details.rs:1764
+#: linux/vox-nubis/src/details.rs:1791
 msgid "Moderators change this conversation's settings."
 msgstr ""
 
 #. when the lobby opens by itself.
-#: linux/vox-nubis/src/details.rs:1779
+#: linux/vox-nubis/src/details.rs:1806
 msgid "Start Time"
 msgstr ""
 
-#: linux/vox-nubis/src/details.rs:1786
+#: linux/vox-nubis/src/details.rs:1813
 msgid "Set Start Time"
 msgstr ""
 
 #. under a date and time picker for a scheduled message, when the time chosen has already passed.
-#: linux/vox-nubis/src/details.rs:1809
+#: linux/vox-nubis/src/details.rs:1836
 #: shared/vox-core/src/send_later.rs:56
 msgid "Choose a time still to come"
 msgstr ""
 
-#: linux/vox-nubis/src/details.rs:1815
+#: linux/vox-nubis/src/details.rs:1842
 msgid "Clear Start Time"
 msgstr ""
 
 #. people without an account, who join a conversation by its link.
-#: linux/vox-nubis/src/details.rs:1835
+#: linux/vox-nubis/src/details.rs:1862
 msgid "Guests"
 msgstr ""
 
 #. a dialog that asks for the password guests type to join.
-#: linux/vox-nubis/src/details.rs:1837
-#: linux/vox-nubis/src/details.rs:1914
+#: linux/vox-nubis/src/details.rs:1864
+#: linux/vox-nubis/src/details.rs:1941
 msgid "Allow Guests"
 msgstr ""
 
-#: linux/vox-nubis/src/details.rs:1837
+#: linux/vox-nubis/src/details.rs:1864
 msgid "Anyone with the link can join"
 msgstr ""
 
-#: linux/vox-nubis/src/details.rs:1868
-#: linux/vox-nubis/src/details.rs:1917
+#: linux/vox-nubis/src/details.rs:1895
+#: linux/vox-nubis/src/details.rs:1944
 msgid "Password"
 msgstr "Password"
 
-#: linux/vox-nubis/src/details.rs:1869
+#: linux/vox-nubis/src/details.rs:1896
 msgid "Remove Password"
 msgstr ""
 
-#: linux/vox-nubis/src/details.rs:1875
+#: linux/vox-nubis/src/details.rs:1902
 msgid "Password removed"
 msgstr ""
 
-#: linux/vox-nubis/src/details.rs:1894
+#: linux/vox-nubis/src/details.rs:1921
 #: shared/vox-core/src/palette/commands.rs:211
 msgid "Copy Link"
 msgstr "Copia link"
 
 #. shown when Go To's Copy Link has put the conversation's link on the clipboard.
-#: linux/vox-nubis/src/details.rs:1901
+#: linux/vox-nubis/src/details.rs:1928
 #: linux/vox-nubis/src/palette.rs:1911
 msgid "Link copied"
 msgstr ""
 
 #. a dialog that asks for the password guests type to join.
-#: linux/vox-nubis/src/details.rs:1914
+#: linux/vox-nubis/src/details.rs:1941
 msgid "Change Password"
 msgstr ""
 
 #. a dialog that asks for the password guests type to join.
-#: linux/vox-nubis/src/details.rs:1914
+#: linux/vox-nubis/src/details.rs:1941
 msgid "Set Password"
 msgstr ""
 
-#: linux/vox-nubis/src/details.rs:1915
+#: linux/vox-nubis/src/details.rs:1942
 msgid "This server asks for a password: guests type it to join."
 msgstr ""
 
-#: linux/vox-nubis/src/details.rs:1915
+#: linux/vox-nubis/src/details.rs:1942
 msgid "Guests type it to join."
 msgstr ""
 
-#: linux/vox-nubis/src/details.rs:1921
+#: linux/vox-nubis/src/details.rs:1948
 msgid "Allow"
 msgstr ""
 
-#: linux/vox-nubis/src/details.rs:1950
+#: linux/vox-nubis/src/details.rs:1977
 msgid "Guests can join with the password"
 msgstr ""
 
-#: linux/vox-nubis/src/details.rs:1950
+#: linux/vox-nubis/src/details.rs:1977
 msgid "Password set"
 msgstr ""
 
 #. a toast after a person was added to the conversation; {name} is their name.
 #. said after a person was added to the conversation; {name} is their name.
-#: linux/vox-nubis/src/details.rs:2022
+#: linux/vox-nubis/src/details.rs:2049
 #: shared/vox-bridge/src/details.rs:925
 msgid "{name} added"
 msgstr ""
 
 #. sets a participant's permissions back to the conversation's.
-#: linux/vox-nubis/src/details.rs:2074
+#: linux/vox-nubis/src/details.rs:2101
 msgid "Reset to Default"
 msgstr ""
 

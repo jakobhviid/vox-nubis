@@ -269,7 +269,8 @@ The rows behind each are marked **gap** in the tables below.
    unchecked on the VM; Read-Only and the lobby with its start time were checked.
 7. The Mac shows the pinned messages and Talk's kinds with Show All as a sheet; a poll opens the poll (its menu also
    goes to the message). Links and Show All are unchecked (Talk 25's overview has no link kind).
-8. The Mac asks before Remove too; Linux removes a person at once. Clear History is unchecked on the VM.
+8. Both apps ask before Remove, with the same words ("Remove {name}?", a red Remove). Clear History is unchecked
+   on the VM.
 9. Both run on the core's `breakout` (the rooms fetched and changed, the bar's words). A call does not move with the
    rooms on the Mac yet (step 12, with calls).
 
