@@ -92,7 +92,12 @@ Still open:
   icon following a live switch to Breeze Dark and back; in the cask, the clock following the clock's own 12 or
   24-hour choice at once, and App Icon's choice showing at once in the launcher, the task manager and the window; in
   the Flatpak, the clock following the region's time format (12 hours in Canadian English, 24 in Danish English).
-  On Fedora KDE Plasma Desktop 45 (the rpm edition, Plasma 6.8.4, in an ad hoc VM): the tarball signs in, shows its
+  In a release build from the tree (`feat/linux-plasma`), the chat rounds checked on GNOME before: the bell and the
+  emphasis keys (M2's bell and Send Later items), spell checking, the pictures of a run and the reading place, a
+  short conversation read when opened, older pages, Attach File's focus and the error words, each marked where it is
+  recorded; the toolbox build needed Fedora 44's `libvpx.so.9` beside it on Kinoite 45 (a lab shim, not shipped).
+  Not done on Plasma in that round: Orca (accessible names were read through AT-SPI instead), the Danish interface,
+  the Flatpak. On Fedora KDE Plasma Desktop 45 (the rpm edition, Plasma 6.8.4, in an ad hoc VM): the tarball signs in, shows its
   tray icon and follows a switch to Breeze Dark, closes into the background, rings with a critical notification
   with Decline, Answer with Video and Answer (Answer opens the call), and leaves; the Flatpak signs in through
   KWallet, rings (the popup hid then, as below; Decline from the history stops the ring), and shares the screen to a
@@ -354,17 +359,29 @@ off, with "Notifications off" for the screen reader, following a change in the a
 the list's refresh (`vox_core::conversations::notifications_off`); and Send Later's Custom Time…, a dialog with
 `time_picker` starting at tomorrow 9:00 whose Schedule refuses a time already gone (`vox_core::send_later`, which
 Scheduled Messages' Save uses too). Left open from it:
-- **Not checked:** the bell on KDE Plasma (GTK takes Breeze's `notifications-disabled-symbolic`, or its plain
-  `notifications-disabled`; the app carries no copy) and in the Flatpak; the emphasis keys on a non-Latin keyboard
-  layout (GTK's shortcut matching should find them by key position); Orca reading the bell (the accessible label was
-  read through AT-SPI, not heard).
+- **Checked on KDE Plasma** (`feat/linux-plasma`, the release build in `ind-vox-kde-2`, Kinoite 45 with Plasma 6.8.4,
+  against the lab): the bell is Breeze's crossed-out bell, small and dim after the name (GTK takes Breeze's
+  `notifications-disabled-symbolic`; the app carries no copy), the row's accessible name ends "Notifications off"
+  (read through AT-SPI), and it goes within 40 s of the level set back on the server; Ctrl+B, Ctrl+I and
+  Ctrl+Shift+X wrap the selection; Custom Time… opens at tomorrow with a 12-hour picker, refuses a past day with
+  "Choose a time still to come", and the message scheduled says "Scheduled for 25 December 2026, 9:00 AM", the
+  server's `sendAt` the same.
+- **Fixed on Linux, not yet released:** Send Later's "Send Tomorrow at 9:00" and Remind Me's "Tomorrow at 9:00" were
+  fixed words, so a 12-hour desktop read "9:00" beside Custom Time…'s "9:00 AM"; both take the desktop's clock
+  (`util::clock`). Seen on Plasma: "Send Tomorrow at 9:00 AM" and "Tomorrow at 9:00 AM". Not checked: the Mac's
+  menus, and the Danish words on screen ("Send i morgen kl. {time}", "I morgen kl. {time}").
+- **Not checked:** the bell in the Flatpak; the emphasis keys on a non-Latin keyboard layout (GTK's shortcut matching
+  should find them by key position); Orca reading the bell (the accessible label was read through AT-SPI, not heard,
+  on GNOME and on Plasma).
 - **The emphasis keys only wrap,** as the Mac's Format menu does: pressing Ctrl+B again on a bold selection adds a
   second pair rather than taking the marks off. Toggling (unwrap when the marks sit just outside the selection) is a
   small change for both apps, for the maintainer to decide.
 - **The Mac's Send Later sheet** could take `vox_core::send_later` through the bridge (it has its own Swift today).
 - **Fixed, not yet released:** cancelling the last message in Scheduled Messages left an empty list's outline until
-  the dialog was opened again; the list is loaded again after a cancel, so it says "Nothing scheduled". Built and
-  tested by the gate only, not seen in the lab.
+  the dialog was opened again; the list is loaded again after a cancel, so it says "Nothing scheduled". Seen in the
+  lab (`feat/linux-plasma`): in the GNOME VM two scheduled, one cancelled, then the last, "Nothing scheduled" at once
+  and after 40 s with the server listing none; one scheduled again and cancelled, "Nothing scheduled" again. On
+  Plasma, cancelling the only one, after the editor's spell check (below), left "Nothing scheduled" too.
 
 **Built** (`feat/linux-spell-orca`; checked in the GNOME VM against the lab server, in English and Danish, Orca 50.3
 heard through its debug log): spell checking in the composer with libspelling, loaded at run time (ARCHITECTURE.md,
@@ -379,7 +396,14 @@ the focus. The Flatpak, built with `build.sh` and installed in the VM with GNOME
 Danish (the Danish dictionary from `org.gnome.Platform.Locale`, which a user installation there has for every
 language), keeps the language chosen, writes Add to Dictionary in `~/.var/app/dev.hviid.VoxNubis/config/enchant`, and
 its announcements reach Orca; `ci/release.sh layout` with that bundle agrees with the tarball. Left open from it:
-- **Not checked:** spell checking on KDE Plasma, on Ubuntu and on Arch; the Flatpak on a system installation whose
+- **Checked on KDE Plasma** (`feat/linux-plasma`, `ind-vox-kde-2`): the composer and the Scheduled Messages editor
+  underline a misspelt word, and the menu offers corrections, Add to Dictionary, Ignore, Check Spelling and
+  Languages; a correction replaces the word, and the edited scheduled message is saved on the server. Kinoite 45
+  ships neither libspelling nor a Danish dictionary, so they were layered in the VM for the check (`rpm-ostree install
+  --apply-live libspelling gtksourceview5 hunspell-da`); on a stock Kinoite the tarball and the Homebrew cask
+  find no spell checker to load (ARCHITECTURE.md, "Spell checking"), not looked at on screen. Recommendation: say so in the Kinoite notes of the
+  install docs, or point Kinoite users to the Flatpak, which brings its own.
+- **Not checked:** spell checking on Ubuntu and on Arch; the Flatpak on a system installation whose
   languages leave Danish out (`flatpak config --set languages`); older messages loaded by scrolling up staying unsaid in the VM (the lab conversation
   had too few messages; the unit tests cover it); Low priority heard through a real voice (Orca's log shows the
   announcement spoken, with a silent speech-dispatcher module in the VM; Medium was not needed).
@@ -411,8 +435,24 @@ from it:
   a count, opened again at once, the line above the new message, still there after 40 s; nothing new, the place kept to
   the pixel. **Fixed with it:** a conversation whose messages were all in the cache did not open at its place (at the
   top or at the newest instead), as the place was asked of a view not laid out yet; the view brings the row into view
-  again until it is laid out, and the cached run's placing gives way to the server's. Not checked: the Mac (it does
-  not use `reading_place` yet).
+  again until it is laid out, and the cached run's placing gives way to the server's. On Plasma (`ind-vox-kde-2`):
+  scrolled up, another conversation opened and this one again, the place kept to the pixel at once and after 2 s; a
+  message from Mads while it was left opened it at the line above that message (the list had its count by then, so
+  the server-only case was seen on GNOME alone). Not checked: the Mac (it does not use `reading_place` yet).
+- **Checked on Plasma** (`feat/linux-plasma`, `ind-vox-kde-2`): each picture of a run has its own menu on a right
+  click; F6 reaches the sidebar, then the timeline; Tab moves from picture to picture with a focus ring; Space opens
+  the viewer at "2 of 3", Escape gives the focus back to that picture, and the Menu key opens its menu, whose items
+  the arrow keys walk down to Delete….
+- **Linux asks before removing a person** (`feat/linux-plasma`), as the Mac does: Remove from Conversation… opens
+  "Remove {name}?" with "They can come back only if someone adds them again, or it is open to join." and Cancel and a
+  red Remove (DESIGN.md, "Participants"). Checked in the GNOME VM: Escape keeps the person, Remove removes them (two
+  left on the server after 40 s), Add People brings them back (three); on Plasma the alert as above, AT-SPI showing an
+  alert named "Remove Nora Dahl?" with the sentence and the two buttons, and Escape keeping her with the focus back on
+  her menu button. Not checked: the Danish words on screen ("Fjern {name}?"), Orca hearing the alert.
+- **A stale sliver after a name on Plasma:** when a list row's name went from bold (unread) to regular, a sliver of
+  the bold name stayed past its end until the row was drawn again (a hover cleared it), and once after the header's
+  name; seen in `ind-vox-kde-2`'s screenshots only, never on GNOME. Likely the headless KWin's or GTK's redraw of the
+  damaged area. Recommendation: look on a real Plasma desktop before chasing it.
 - **Not checked:** the person scrolling while a place's messages are on their way (the place gives way to them), and a
   server without `chat-get-context` (the place is dropped and the conversation opens at the newest).
 - **The Mac** does not use `vox_core::reading_place` yet (`docs/parity.md`).
@@ -669,7 +709,9 @@ server before the next:
      held) opened the Add menu with File... selected, and the next one a second dialog; the keys go to the composer
      as the dialog closes. Checked on Plasma (Kinoite VM, KDE's portal dialog): before, two Returns after the dialog
      opened the second one; after, they did nothing and the typing went into the composer. With a draft in the
-     composer a stray Return sends it, as a Return there always does.
+     composer a stray Return sends it, as a Return there always does. Checked again on Plasma (`feat/linux-plasma`,
+     `ind-vox-kde-2`): a file chosen with a click and Return in KDE's dialog was sent, the composer had the focus
+     ring, and the text typed next went into it and was sent with Return; no second dialog.
    - **The problem bar keeps the core's raw error** ("cannot reach the server: error sending request for url ...",
      the conversation's token in it) and stays after the connection is back (step 5's item above). The core now gives
      words only (the address in the log, cut to its host) and `TimelineEvent::ProblemOver` once the server answers
@@ -1236,7 +1278,9 @@ seconds, whether Preferences were open or not. Checked in the GNOME VM. Still op
     timeline looks once more as it settles where it opens. Reproduced in the GNOME VM before (four short
     conversations, from Go To and from the sidebar, with `look_again` turned off); after, one opened from the sidebar
     and one from Go To with the dialog over it were read, and still read after 40 s; marked unread and opened again,
-    read at once and after 40 s. Not checked: Plasma.
+    read at once and after 40 s. On Plasma (`feat/linux-plasma`, `ind-vox-kde-2`) the same from the sidebar: a short
+    conversation with an unread message read when opened, the server's count 0 after 40 s; marked unread, opened
+    again, read again. Not checked on Plasma: one opened from Go To.
   - "Type two letters to search" once: the entry's active descendant is let go before the rows are replaced (the
     recycled row's new name was said too), and a first row is said once (it was said by the selection's change
     and again after it, also as message mode opened on a text). Checked with the accessibility events logged in the
@@ -1538,7 +1582,16 @@ Still open:
     it started, so it undid the list's hold), and a page landing at the very top holds the lowest message on screen
     for its first frames (DESIGN.md, "The timeline"). Checked in the GNOME VM against a 350-message conversation:
     scrolled from the foot to the first message by hand and by flings, with screenshots before and after each page
-    (no jump; the rows on screen moved by 0 px as each page landed). Not checked: Plasma, a touchpad's kinetic
+    (no jump; the rows on screen moved by 0 px as each page landed). On Plasma (`feat/linux-plasma`,
+    `ind-vox-kde-2`), the same conversation scrolled up three wheel steps at a time from message 202 to 117, across
+    a page landing at 131: one or two messages a step and no jump (`111-kde-pace-*`), and on to the first message.
+    **Fixed with it, not yet released:** a fast wheel (40 steps at once, just after the conversation opened at its
+    "New Messages" line) left the view at the very top of the page that had landed (message 231), and further wheel
+    turns loaded nothing, as at the very top a wheel moves nothing and neither the view's move nor the edge asked
+    again; a wheel turned up at the very top asks for the next page. Before: stuck at 231 after three more turns;
+    after: on to 170, 166, 162, 157. Still open: during such a burst the view shows the top of the page that landed
+    rather than holding the rows that were on screen (the wheel lets go of the hold at the edge, `edge_hold`); worth a
+    look with a real wheel and touchpad before changing it. Not checked: a touchpad's kinetic
     scrolling on hardware (the VM's flings are synthetic). Between the shots before and after a page lands
     (`older-pages-3`, `-4`) the same rows sit about 100 px lower; the sweep puts it down to the scroll's own
     momentum, worth a look on a real touchpad.
@@ -1555,6 +1608,12 @@ Still open:
     menu was open says "You cannot react in this conversation." and the menu follows at once; offline, "Cannot change
     the reaction: the server cannot be reached. Try again when the connection is back." and the banner "Cannot reach
     the server", gone about ten seconds after the connection is back; a non-moderator's Settings hold only Leave.
+    On Plasma (`feat/linux-plasma`, `ind-vox-kde-2`): a reaction picked from a menu opened before the conversation
+    was locked through the API said "You cannot react in this conversation.", the composer gave way to "This
+    conversation is read-only." and the call buttons went; unlocked, both came back within 40 s. With port 8280
+    refused by nftables, "Cannot change the reaction: the server cannot be reached. Try again when the connection is
+    back."; with it dropped, "Cannot change the reaction: the server did not answer in time. Try again in a moment.",
+    both with the banner "Cannot reach the server" and Retry, gone within 15 s of the rule's removal.
     Still open:
     - **The Mac follows it** (`feat/mac-allowed`), built and checked on the macOS 27 test VM against the lab's Talk:
       each row carries the core's `Here`; the composer gives way to the core's line (read-only, no chat permission,
