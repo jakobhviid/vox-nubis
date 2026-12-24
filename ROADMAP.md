@@ -338,8 +338,10 @@ From `docs/talk-compat.md`, "Second round" (2026-12-24, Talk Desktop 2.3.7 and T
 thread's open page follows others' replies and a rename; the poll window says when a poll is anonymous; Breakout
 Rooms in the conversation's menu follows a role changed from another client. All three are Linux only. Left open:
 
-- **Renaming a thread:** Vox cannot (Talk Desktop can, 49 to 51); it shows others' renames.
-- **Reply Privately:** Talk Desktop offers it on a group message (108); Vox has no such action.
+- **Renaming a thread:** Vox cannot (Talk Desktop can, 49 to 51); it shows others' renames. **Decided** (the
+  maintainer, 2026-12-24): Vox offers it, on both apps. Not built yet.
+- **Reply Privately:** Talk Desktop offers it on a group message (108); Vox has no such action. **Decided** (the
+  maintainer, 2026-12-24): Vox offers it, on both apps. Not built yet.
 - **An open list of scheduled messages** does not follow another device's new, edited or cancelled message; Talk
   sends no signal for it, so it needs a read when the list opens and on some timer (134 to 136).
 - **The poll window under Orca:** opening it says the byline and the anonymous note twice and not the question
