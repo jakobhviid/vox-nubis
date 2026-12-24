@@ -233,7 +233,9 @@ A source list (`List` with `.sidebar` style), as Mail's and Messages' sidebars a
   click on a person or a command does what Go To does with it, the arrows only move onto it and Return chooses it.
   Escape clears the field. This replaces Linux's separate search dialog.
 - **Go To** (⌘K, from every window, docs/palette.md): a card in the system's glass over the top of the window, about
-  600 points wide, with a field and the rows under it, in place of a sheet. The core gathers, matches and ranks
+  600 points wide, with a field and the rows under it, in place of a sheet. The field has the keyboard's focus the
+  moment the card shows, made first responder by AppKit as well as SwiftUI; ⌘K in a window without the card (the call
+  window) brings the main window forward with it. The core gathers, matches and ranks
   (`vox_core::palette` through the bridge's `Palette`): places, people, commands from the core's table, the unread and
   recent first with nothing typed, `>` for the commands alone, "Search messages for" last. Return opens or runs the
   chosen row, ⌘Return opens a conversation in a window of its own, → (at the end of the text) or Tab shows a row's

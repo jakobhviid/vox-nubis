@@ -99,6 +99,8 @@ struct MainWindow: View {
             if goTo.showing { GoToCard(model: goTo) }
         }
         .animation(.easeOut(duration: 0.15), value: goTo.showing)
+        .onChange(of: GoToRequest.shared.serial) { _, _ in takeGoToRequest() }
+        .onAppear { takeGoToRequest() }
         .background { MessageFieldKey { commands.run("go-to-message-field") } }
         .modifier(LeaveQuestion(leaving: $leaving, list: list))
         .sheet(item: $list.starting) { mode in
@@ -111,6 +113,13 @@ struct MainWindow: View {
             }
         }
         .focusedSceneValue(\.windowCommands, commands)
+    }
+
+    /// Go To asked for from a window without one (the call window): opened here, the window in front.
+    private func takeGoToRequest() {
+        guard let mode = GoToRequest.shared.take() else { return }
+        goTo.commands = commands
+        if goTo.showing { goTo.focusSerial += 1 } else { goTo.open(mode: mode, text: "") }
     }
 
     /// The sidebar shows: not hidden by the window's width or by the person.

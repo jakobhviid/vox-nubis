@@ -224,12 +224,22 @@ struct ListCommands: Commands {
                 .disabled(commands == nil || !signedIn)
             Divider()
             Button("Go To…") {
-                if let commands { commands.goTo(.main) } else { openWindow(id: "main") }
+                if let commands {
+                    commands.goTo(.main)
+                } else {
+                    openWindow(id: "main")
+                    GoToRequest.shared.ask(.main)
+                }
             }
             .keyboardShortcut("k")
             .disabled(!signedIn)
             Button(MenuCommand.title("search-messages")) {
-                if let commands { commands.run("search-messages") } else { openWindow(id: "main") }
+                if let commands {
+                    commands.run("search-messages")
+                } else {
+                    openWindow(id: "main")
+                    GoToRequest.shared.ask(.messages)
+                }
             }
             .menuKey("search-messages")
             .disabled(!signedIn)

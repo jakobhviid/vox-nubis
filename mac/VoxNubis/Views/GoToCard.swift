@@ -75,6 +75,9 @@ struct GoToCard: View {
         }
         .padding(.horizontal, 16)
         .frame(height: 52)
+        // The focus goes to the field the moment the card shows, every time (first open, reopen, the menu, the key):
+        // SwiftUI's focus alone was dropped while an AppKit view (the composer, the timeline) held it.
+        .background(KeyField(serial: model.focusSerial))
         .onAppear { fieldFocused = true }
         .onChange(of: model.focusSerial) { _, _ in fieldFocused = true }
     }
@@ -158,6 +161,67 @@ struct GoToCard: View {
             .onChange(of: model.selected) { _, index in
                 if let index { scroll.scrollTo(index) }
             }
+        }
+    }
+}
+
+/// Makes the text field it sits behind the window's first responder, the window key, whenever `serial` changes and
+/// when it first shows: AppKit's own focus, which SwiftUI's `FocusState` does not take from an AppKit view that holds
+/// it. Tried again on the next turns of the run loop while the card is still being put in place.
+struct KeyField: NSViewRepresentable {
+    let serial: Int
+
+    func makeNSView(context: Context) -> KeyFieldView { KeyFieldView() }
+
+    func updateNSView(_ view: KeyFieldView, context: Context) {
+        if view.serial != serial {
+            view.serial = serial
+            view.focusSoon()
+        }
+    }
+
+    final class KeyFieldView: NSView {
+        var serial = -1
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            if window != nil { focusSoon() }
+        }
+
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+        func focusSoon() {
+            Task { @MainActor [weak self] in
+                for pause in [0, 50, 150] {
+                    try? await Task.sleep(for: .milliseconds(pause))
+                    self?.focus()
+                }
+            }
+        }
+
+        private func focus() {
+            guard let window, let field = field(in: window) else { return }
+            if let editor = window.firstResponder as? NSTextView, editor.delegate === field { return }
+            if !window.isKeyWindow { window.makeKeyAndOrderFront(nil) }
+            window.makeFirstResponder(field)
+        }
+
+        /// The card's field: of the window's editable text fields (the sidebar's search field aside), the one that
+        /// lies most within the field row this view backs.
+        private func field(in window: NSWindow) -> NSTextField? {
+            guard let content = window.contentView else { return nil }
+            let row = convert(bounds, to: nil)
+            var best: (field: NSTextField, area: CGFloat)?
+            func search(_ view: NSView) {
+                if let field = view as? NSTextField, !(field is NSSearchField), field.isEditable, !field.isHiddenOrHasHiddenAncestor {
+                    let overlap = field.convert(field.bounds, to: nil).intersection(row)
+                    let area = overlap.isNull ? 0 : overlap.width * overlap.height
+                    if area > 0, area > (best?.area ?? 0) { best = (field, area) }
+                }
+                view.subviews.forEach(search)
+            }
+            search(content)
+            return best?.field
         }
     }
 }

@@ -124,6 +124,27 @@ struct WindowCommands {
     }
 }
 
+/// ⌘K or ⇧⌘K from a window without Go To of its own (the call window, or none in front): the main window comes forward
+/// and opens it, with the focus in its field.
+@MainActor
+@Observable
+final class GoToRequest {
+    static let shared = GoToRequest()
+    private(set) var serial = 0
+    @ObservationIgnored private var pending: GoToModel.Mode?
+
+    func ask(_ mode: GoToModel.Mode) {
+        pending = mode
+        serial += 1
+    }
+
+    /// The mode asked for, once.
+    func take() -> GoToModel.Mode? {
+        defer { pending = nil }
+        return pending
+    }
+}
+
 /// Go To (docs/palette.md): one presentation of the core's palette, a window's glass card. The core gathers, matches
 /// and ranks (`Palette`); this keeps what the card shows: the text, the rows, the selection, the mode and its filter,
 /// a row's actions shown in place, and the server's late rows put above the list's tail.
