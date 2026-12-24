@@ -325,6 +325,15 @@ way. A debug build of the peer is about 220 MB: strip a copy first (`call-intero
 ## Traps
 
 - Source `$EREBUS_DIR/lib/erebus.sh` from bash, never zsh (it needs `BASH_SOURCE`).
+- **`browser-peer.sh users <N> [<first>]` takes the last number, not a count,** and writes `.env.peers.local` anew
+  with only the users of that run, so `users 2 91` makes nobody and empties the file, and `users 92 91` leaves only
+  peer91 and peer92 in it. For a few users of one's own beside others', run the instance's script directly and keep
+  its lines in a file of one's own: `inc exec --project lab ind-vox-nc-1 -- bash /opt/nc/browser-peer/run.sh users 92
+  91 > own.env` (mode 0600). The instance's `/opt/nc/seed/state.env` still has every user's lines, so a lost
+  `.env.peers.local` is written again from it.
+- **A user deleted on the server is still in `state.env`,** and `users` keeps its old password and app password
+  rather than make the user again, so the peer cannot sign in (401). Delete a user's `NC_PEERNN_` lines from
+  `state.env` when deleting the user, or before `users` makes it again.
 - **Client Push by the instance's name** (PUSH_VERSION 2, 2026-12-24): the capabilities name the push server
   `ws://<instance>.incus:<PUSH_PORT>/ws`. The GNOME VMs resolve that name to the instance; this host resolves it to
   127.0.0.1, the tunnel, through a line in `/etc/hosts` (`127.0.0.1 ind-vox-nc-1.incus ind-vox-nc-hpb-1.incus`, added
