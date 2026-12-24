@@ -244,6 +244,10 @@ pub struct ConversationView {
     /// The message that had the keyboard's focus when it last left the timeline, for F6 to come back to
     /// (`focus_timeline`).
     last_focused: RefCell<Option<glib::WeakRef<RowObject>>>,
+    /// libspelling's checker on the composer, where the system has it (`spelling`).
+    spelling: std::cell::OnceCell<crate::spelling::Spelling>,
+    /// Messages from others said by a screen reader as they arrive (`say_arrivals`).
+    arrivals: RefCell<vox_core::arrivals::Arrivals>,
 }
 
 impl ConversationView {
@@ -275,7 +279,7 @@ impl ConversationView {
             // External rather than Never: a row wider than a phone's window is cut at its end rather than make the
             // whole conversation (its header and composer too) wider than the window.
             scrolled: gtk::ScrolledWindow::builder().vexpand(true).hscrollbar_policy(gtk::PolicyType::External).build(),
-            composer: gtk::TextView::builder().wrap_mode(gtk::WrapMode::WordChar).accepts_tab(false).top_margin(6).bottom_margin(6).left_margin(6).right_margin(6).build(),
+            composer: composer_view(),
             context_bar: gtk::Box::builder().spacing(6).visible(false).margin_start(12).margin_end(12).build(),
             context_label: gtk::Label::builder().xalign(0.0).hexpand(true).ellipsize(gtk::pango::EllipsizeMode::End).build(),
             staged: RefCell::new(Vec::new()),
@@ -366,6 +370,8 @@ impl ConversationView {
             video_action: std::cell::OnceCell::new(),
             add_actions: std::cell::OnceCell::new(),
             last_focused: RefCell::new(None),
+            spelling: std::cell::OnceCell::new(),
+            arrivals: RefCell::new(vox_core::arrivals::Arrivals::default()),
         });
         {
             // The wait for new messages is shorter while the window shows, and gives up when it shows again; the
@@ -1222,6 +1228,7 @@ impl ConversationView {
                 this.typed();
             }
         ));
+        self.attach_spelling();
 
         let column = gtk::Box::new(gtk::Orientation::Vertical, 0);
         self.build_pin_bar();
@@ -1516,6 +1523,7 @@ impl ConversationView {
 
     fn render(self: &Rc<Self>, snapshot: Snapshot) {
         let older_page = self.state.borrow().loading_older;
+        let cached = snapshot.cached;
         let place = if snapshot.filled_gap { self.state.borrow_mut().place.take() } else { None };
         // Where the rows on screen are before the change, to keep them there (`hold_view`), unless the view goes
         // somewhere of its own (below).
@@ -1546,6 +1554,7 @@ impl ConversationView {
             state.has_older = snapshot.has_older;
             state.loading_older = false;
         }
+        self.hold_arrivals(cached);
         self.name_reply();
         self.follow_pins();
         self.follow_settings();
@@ -2229,6 +2238,71 @@ impl ConversationView {
         actions.add_action(&custom);
         let popover = crate::menus::popover(send, &menu, "later", &actions);
         crate::menus::show(&popover, at);
+    }
+
+    /// New messages from others, said by a screen reader once a burst has gathered (`vox_core::arrivals`): while the
+    /// conversation shows and the window has the focus.
+    fn hold_arrivals(self: &Rc<Self>, cached: bool) {
+        let first = {
+            let state = self.state.borrow();
+            self.arrivals.borrow_mut().hold(message::held_messages(&state.items), self.own_user(), cached, self.says_arrivals(), crate::heif::shows_as_picture)
+        };
+        if first {
+            glib::timeout_add_local_once(vox_core::arrivals::GATHER, glib::clone!(
+                #[weak(rename_to = this)]
+                self,
+                move || this.say_arrivals()
+            ));
+        }
+    }
+
+    /// Whether arrivals are said now: the conversation shows in the window that has the focus.
+    fn says_arrivals(&self) -> bool {
+        self.root.is_mapped() && self.root.root().and_downcast::<gtk::Window>().is_some_and(|window| window.is_active())
+    }
+
+    /// Says the burst gathered, at a low priority so it waits for what the screen reader is saying; forgotten where
+    /// the window lost the focus meanwhile.
+    fn say_arrivals(&self) {
+        if !self.says_arrivals() {
+            self.arrivals.borrow_mut().forget();
+            return;
+        }
+        let said = self.arrivals.borrow_mut().take();
+        if let Some(said) = said {
+            self.root.upcast_ref::<gtk::Widget>().announce(&said, gtk::AccessibleAnnouncementPriority::Low);
+        }
+    }
+
+    /// Spell checking in the composer, where the system has libspelling: on as Preferences has it, in the language
+    /// last chosen in its menu, and what that menu changes kept in the settings.
+    fn attach_spelling(self: &Rc<Self>) {
+        let Some(window) = self.window.upgrade() else { return };
+        let settings = window.store.settings();
+        let Some(spelling) = crate::spelling::Spelling::attach(&self.composer, settings.check_spelling, &settings.spelling_language) else { return };
+        // Keeps what is chosen in the composer's menu or in Preferences.
+        let weak = Rc::downgrade(&window);
+        spelling.connect_changed(move |spelling, changed| {
+            let Some(window) = weak.upgrade() else { return };
+            let mut settings = window.store.settings();
+            let before = settings.clone();
+            match changed {
+                "language" => settings.spelling_language = spelling.language(),
+                _ => settings.check_spelling = spelling.is_enabled(),
+            }
+            if settings != before {
+                let _ = window.store.save_settings(&settings);
+            }
+        });
+        self.composer.buffer().connect_changed(crate::spelling::mark_unchecked);
+        let _ = self.spelling.set(spelling);
+    }
+
+    /// Check Spelling switched in Preferences.
+    pub fn set_spell_checking(&self, enabled: bool) {
+        if let Some(spelling) = self.spelling.get() {
+            spelling.set_enabled(enabled);
+        }
     }
 
     /// The composer's keys for emphasis (Ctrl+B, Ctrl+I, Ctrl+Shift+X; `shortcuts::EMPHASIS`): Talk's Markdown marks
@@ -3759,6 +3833,19 @@ type Connected = (glib::WeakRef<gtk::Window>, glib::SignalHandlerId);
 /// libadwaita rings a focused entry (`.composer.keyboard-focus` in style.css); a click shows the caret alone. It
 /// follows GTK's "focus visible": set once a key has moved the focus, cleared by a click, so typing after a click
 /// does not ring it either. The text view alone: a button of the composer has its own ring.
+/// The composer's text view: wrapping at words, Tab moving on, with libspelling's GtkSourceView where the system has
+/// it (`spelling`).
+fn composer_view() -> gtk::TextView {
+    let composer = crate::spelling::text_view();
+    composer.set_wrap_mode(gtk::WrapMode::WordChar);
+    composer.set_accepts_tab(false);
+    composer.set_top_margin(6);
+    composer.set_bottom_margin(6);
+    composer.set_left_margin(6);
+    composer.set_right_margin(6);
+    composer
+}
+
 fn ring_when_reached_by_keys(composer: &gtk::TextView, frame: &gtk::Box) {
     let update: Rc<dyn Fn(Option<bool>)> = {
         let (composer, frame) = (composer.downgrade(), frame.downgrade());

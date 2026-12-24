@@ -190,6 +190,61 @@ impl Emphasis {
     }
 }
 
+/// What spell checking leaves alone in the composer's text, as ranges of characters in order: mentions (`@anna`,
+/// `@"user id"`), links and mail addresses (the whole word), code (between backticks; a fenced block not closed yet
+/// runs to the end) and emoji shortcodes (`:smile:`). Linux's composer marks them so libspelling skips them; the
+/// Mac's text view checks spelling its own way.
+pub fn unchecked_spans(text: &str) -> Vec<std::ops::Range<usize>> {
+    let characters: Vec<char> = text.chars().collect();
+    let backticks_at = |at: usize| characters[at..].iter().take_while(|&&next| next == '`').count();
+    let mut spans = Vec::new();
+    let mut index = 0;
+    while index < characters.len() {
+        let character = characters[index];
+        if character == '`' {
+            let run = backticks_at(index);
+            // The same run of backticks again closes it.
+            let close = (index + run..characters.len()).find(|&at| characters[at - 1] != '`' && backticks_at(at) == run);
+            match close {
+                Some(close) => {
+                    spans.push(index..close + run);
+                    index = close + run;
+                }
+                // A fence still being typed covers what follows it; a lone backtick is only a backtick.
+                None if run >= 3 => {
+                    spans.push(index..characters.len());
+                    index = characters.len();
+                }
+                None => index += run,
+            }
+            continue;
+        }
+        let starts_word = index == 0 || characters[index - 1].is_whitespace();
+        if !starts_word || character.is_whitespace() {
+            index += 1;
+            continue;
+        }
+        let end = (index..characters.len()).find(|&at| characters[at].is_whitespace()).unwrap_or(characters.len());
+        let word: String = characters[index..end].iter().collect();
+        let quoted_mention = if word.starts_with("@\"") { (index + 2..characters.len()).find(|&at| characters[at] == '"') } else { None };
+        let shortcode = if character == ':' {
+            (index + 1..end).find(|&at| characters[at] == ':').filter(|&close| close > index + 1 && characters[index + 1..close].iter().all(|&letter| letter.is_ascii_alphanumeric() || matches!(letter, '_' | '+' | '-')))
+        } else {
+            None
+        };
+        if let Some(close) = quoted_mention.or(shortcode) {
+            spans.push(index..close + 1);
+            index = close + 1;
+        } else if word.contains('@') || word.contains("://") || word.starts_with("www.") {
+            spans.push(index..end);
+            index = end;
+        } else {
+            index += 1;
+        }
+    }
+    spans
+}
+
 /// One's own last message that can be edited, for Up in an empty composer: not a system message, not deleted, and
 /// not a file (its text is the file's name; saved as an edit it would lose the file).
 pub fn last_own_message<'a>(items: &'a [Item], own_user: &str) -> Option<&'a Message> {
@@ -530,5 +585,26 @@ mod tests {
         assert_eq!(Emphasis::Bold.selection_after(4, 7), (6, 9));
         assert_eq!(Emphasis::Italic.selection_after(0, 0), (1, 1), "the caret between the marks");
         assert_eq!(Emphasis::Strikethrough.selection_after(2, 5), (4, 7));
+    }
+
+    /// The text each span covers.
+    fn unchecked(text: &str) -> Vec<String> {
+        let characters: Vec<char> = text.chars().collect();
+        unchecked_spans(text).into_iter().map(|span| characters[span].iter().collect()).collect()
+    }
+
+    #[test]
+    fn spell_checking_leaves_mentions_links_code_and_shortcodes_alone() {
+        assert_eq!(unchecked("Ask @anna and @\"jens hansen\" about it"), ["@anna", "@\"jens hansen\""]);
+        assert_eq!(unchecked("See https://exmaple.org/a_b, or www.nxtcld.dk and mail jo@exmaple.dk"), ["https://exmaple.org/a_b,", "www.nxtcld.dk", "jo@exmaple.dk"]);
+        assert_eq!(unchecked("Run `cargo tset` then ``a ` b`` now"), ["`cargo tset`", "``a ` b``"]);
+        assert_eq!(unchecked("Code:\n```rust\nfn mian() {}\n```\nDone"), ["```rust\nfn mian() {}\n```"]);
+        assert_eq!(unchecked("Typing ```\nlet x"), ["```\nlet x"], "a fence not closed yet runs to the end");
+        assert_eq!(unchecked("A lone ` backtick"), Vec::<String>::new());
+        assert_eq!(unchecked("Grat :thumbsup: and :+1: but not Note: this or :two words:"), [":thumbsup:", ":+1:"]);
+        assert_eq!(unchecked("Æblé @øjvind"), ["@øjvind"]);
+        // Character ranges, not bytes, as a text view counts.
+        let span = unchecked_spans("Æø @bo").into_iter().next().unwrap();
+        assert_eq!((span.start, span.end), (3, 6));
     }
 }

@@ -88,6 +88,7 @@ pub fn shows(window: &Window, id: SettingId) -> bool {
             Shown::AppIconChoice => crate::app_icon::offered(),
             Shown::UnarchiveSetting => window.session().is_some_and(|session| session.talk().unarchive().is_some()),
             Shown::TalkFeature(feature) => window.session().is_some_and(|session| session.talk().has(feature)),
+            Shown::SpellChecker => crate::spelling::available(),
         }
 }
 
@@ -418,6 +419,23 @@ fn general_page(window: &Rc<Window>) -> adw::PreferencesPage {
         settings.local_link_previews,
         |settings, on| settings.local_link_previews = on,
     ));
+    if crate::spelling::available() {
+        // Translators: under Check Spelling in Preferences; the message field is where a message is typed.
+        let spelling = searchable(adw::SwitchRow::builder().subtitle(tr("Underline misspelt words in the message field, with corrections in its menu")).active(settings.check_spelling).build(), SettingId::CheckSpelling);
+        spelling.connect_active_notify(glib::clone!(
+            #[weak]
+            window,
+            move |row| {
+                let mut settings = window.store.settings();
+                settings.check_spelling = row.is_active();
+                let _ = window.store.save_settings(&settings);
+                if let Some(view) = window.open_view() {
+                    view.set_spell_checking(row.is_active());
+                }
+            }
+        ));
+        messages.add(&spelling);
+    }
     page.add(&messages);
     page.add(&archived_group(window));
     page

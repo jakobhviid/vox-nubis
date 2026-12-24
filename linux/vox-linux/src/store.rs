@@ -92,6 +92,11 @@ pub struct Settings {
     pub call_strip: String,
     /// Holding Space in the call's window unmutes the microphone (`vox_core::call_basics::PushToTalk`); on by default.
     pub push_to_talk: bool,
+    /// Misspelt words in the composer are underlined (libspelling, where the system has it); on by default.
+    pub check_spelling: bool,
+    /// The language spelling is checked in, as libspelling names it (`da_DK`), chosen in the composer's menu; empty
+    /// for libspelling's own choice, which follows the system's language.
+    pub spelling_language: String,
 }
 
 impl Settings {
@@ -113,7 +118,7 @@ impl Settings {
 
 impl Default for Settings {
     fn default() -> Self {
-        Self { noise_suppression: "rnnoise".into(), echo_cancellation: true, notifications: true, send_typing: true, window_width: 0, window_height: 0, window_maximized: false, run_in_background: true, told_running_in_background: false, tray_show: true, tray_colour: false, microphone: String::new(), speakers: String::new(), camera: String::new(), send_smaller_pictures: true, message_sound: "unless-dnd".into(), call_sound: "unless-dnd".into(), start_at_login: false, conversation_order: "latest".into(), manual_order: Default::default(), local_link_previews: false, app_icon: AppIcon::DEFAULT_LIGHT.key().into(), app_icon_dark: AppIcon::DEFAULT_DARK.key().into(), archived_badge_all: false, archived_before: Vec::new(), unarchive_chosen: Vec::new(), call_strip: "auto".into(), push_to_talk: true }
+        Self { noise_suppression: "rnnoise".into(), echo_cancellation: true, notifications: true, send_typing: true, window_width: 0, window_height: 0, window_maximized: false, run_in_background: true, told_running_in_background: false, tray_show: true, tray_colour: false, microphone: String::new(), speakers: String::new(), camera: String::new(), send_smaller_pictures: true, message_sound: "unless-dnd".into(), call_sound: "unless-dnd".into(), start_at_login: false, conversation_order: "latest".into(), manual_order: Default::default(), local_link_previews: false, app_icon: AppIcon::DEFAULT_LIGHT.key().into(), app_icon_dark: AppIcon::DEFAULT_DARK.key().into(), archived_badge_all: false, archived_before: Vec::new(), unarchive_chosen: Vec::new(), call_strip: "auto".into(), push_to_talk: true, check_spelling: true, spelling_language: String::new() }
     }
 }
 

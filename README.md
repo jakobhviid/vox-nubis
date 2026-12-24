@@ -63,7 +63,10 @@ sed "s|^Exec=vox-nubis|Exec=$HOME/.local/opt/vox-nubis/bin/vox-nubis|" \
 
 Then open **Vox Nubis** from the app grid. On an older system it says what it needs when it starts. Closed, it keeps
 running with an icon in the top bar where GNOME has the AppIndicator extension: Ubuntu's has it, and on Arch or Fedora
-install `gnome-shell-extension-appindicator` and turn it on in Extensions.
+install `gnome-shell-extension-appindicator` and turn it on in Extensions. Spell checking in the message field uses
+the system's libspelling and dictionaries where they are installed (Fedora and Arch: `libspelling`, Ubuntu:
+`libspelling-1-2`, with a hunspell dictionary for each language, such as `hunspell-da`); GNOME Text Editor needs
+the same, so GNOME desktops usually have them.
 
 **The Flatpak** runs on older systems too, on any Linux with Flatpak. Each release after 0.1.0-beta.5 has it,
 `vox-nubis-x86_64.flatpak` (and `vox-nubis-aarch64.flatpak`), beside the tarball; install it with GNOME's runtime from

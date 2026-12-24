@@ -17,6 +17,9 @@ Video decoded and the camera converted on the GPU need GStreamer's `va` plugin a
 the CPU does it (ARCHITECTURE.md, "Video efficiency"). `cargo run -p vox-linux --example video-probe` prints what this
 machine offers, codec by codec.
 
+Spell checking in the composer needs `libspelling` at run time, with a dictionary such as `hunspell-en` or
+`hunspell-da`; building needs neither, as the window loads it at run time (ARCHITECTURE.md, "Spell checking").
+
 The texts follow the desktop's language. A run from the tree reads the catalogs compiled into `target/locale`;
 `LANGUAGE` picks another language for one run:
 

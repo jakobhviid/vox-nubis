@@ -345,8 +345,6 @@ to decide**:
   newer button purposes, Plasma's own), unclear.
 - **GNOME Shell's search provider and KRunner,** as `docs/palette.md` section 8 designs them, on Go To's sources
   (the Mac's Spotlight is M3 step 13).
-- **Spell checking in the composer** (libspelling; the Flatpak's dictionaries to check).
-- **New messages announced to Orca** in the open conversation, at a low priority (the Mac's VoiceOver, M3 step 14).
 - **Conversation windows** stay the Mac's: proposed as a difference on purpose, GNOME's chat apps keeping one window.
 
 **Built** (`feat/linux-parity-small`; checked in the GNOME VM against the lab server, in English and Danish): the
@@ -367,6 +365,37 @@ Scheduled Messages' Save uses too). Left open from it:
 - **Fixed, not yet released:** cancelling the last message in Scheduled Messages left an empty list's outline until
   the dialog was opened again; the list is loaded again after a cancel, so it says "Nothing scheduled". Built and
   tested by the gate only, not seen in the lab.
+
+**Built** (`feat/linux-spell-orca`; checked in the GNOME VM against the lab server, in English and Danish, Orca 50.3
+heard through its debug log): spell checking in the composer with libspelling, loaded at run time (ARCHITECTURE.md,
+"Spell checking"), with corrections, Add to Dictionary, Ignore, Check Spelling and Languages in the composer's menu,
+the language chosen there kept, Check Spelling in Preferences, and mentions, shortcodes, links, mail addresses and
+code spans left unchecked (`vox_core::composer::unchecked_spans`); and new messages said to Orca as they arrive in the
+open conversation while the window is active, a burst said once (`vox_core::arrivals`). Orca said "Anna Holm: Har du
+proevet den nye stavekontrol i beskedfeltet endnu", "3 new messages from Anna Holm and Bo Berg", a long message cut
+at a word with "…", and in Danish "2 nye beskeder fra Anna Holm og Bo Berg"; nothing for one's own message, an edit,
+a reaction, opening a conversation with unread messages (rechecked after 40 s), or a message while the overview had
+the focus. Left open from it:
+- **Not checked:** the Flatpak with libspelling (the module is in the manifest, not built in this round), and which
+  dictionaries it finds (English from the runtime, others from `org.gnome.Platform.Locale`); spell checking on KDE
+  Plasma, on Ubuntu and on Arch; older messages loaded by scrolling up staying unsaid in the VM (the lab conversation
+  had too few messages; the unit tests cover it); Low priority heard through a real voice (Orca's log shows the
+  announcement spoken, with a silent speech-dispatcher module in the VM; Medium was not needed).
+- **libspelling 0.4.10** (Fedora 44's) does not underline the word the caret is in until the caret leaves it, as
+  GNOME Text Editor does; and its language menu needs the window's help to be kept and checked again (fixed in 0.4.11,
+  which the Flatpak builds).
+- **Heard twice with the sidebar focused:** while the open conversation's sidebar row has the focus, Orca reads the
+  row's new last message as its name changes and then the announcement. Recommend: leave the announcement out while
+  that row has the focus.
+- **Not spell-checked:** the scheduled messages' editor, a text view too, and the one-line fields (libspelling checks
+  text views only). Recommend: the scheduled messages' editor next, with the same `spelling.rs`.
+- **Thread replies** arriving in the open conversation are said like any other message; once threads have a pane of
+  their own (parity gap 1), a reply in a thread not shown could be left out.
+- **The toolbox** has `libspelling-devel`, `gtksourceview5-devel` and `hunspell-da` (installed with `podman exec -u
+  root`), for trying spell checking there: none is needed to build, as the window loads libspelling at run time.
+- **The GNOME VM** (`ind-vox-gnome-1`) has `orca`, `libspelling`, `gtksourceview5`, `hunspell-da` and
+  `glibc-langpack-da`; its image installs only English translations (`%_install_langs en_US`), so GTK's and
+  libspelling's own menu items stay English under a Danish locale there.
 
 ## M3. Chat on the Mac
 
@@ -724,7 +753,9 @@ server before the next:
 13. **What the Mac adds:** the share extension, Spotlight's conversations, Handoff's link, Translate, drops on the Dock
     icon. App Intents with the Focus filter, and widgets, after the first release.
 14. **Accessibility,** heard with VoiceOver (the chat, the ringing panel and a call) and driven with Full Keyboard
-    Access on the VM, with Reduce Motion, Increase Contrast and Reduce Transparency on.
+    Access on the VM, with Reduce Motion, Increase Contrast and Reduce Transparency on. New messages said as they
+    arrive take `vox_core::arrivals` through the bridge (its wording and gathering, which Linux uses with Orca), said
+    with `NSAccessibility.post(element:notification:.announcementRequested)` at a low priority.
 15. **The release,** joining Linux's as Verso's does (ARCHITECTURE.md, "Releases"): the signed and notarized disk image
     built in the release workflow and attached to the draft before `publish`, Sparkle's feed, an `on_macos` part in
     both casks that `ci/release.sh publish` moves, and a macOS section in the release's notes

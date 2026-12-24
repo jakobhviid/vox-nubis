@@ -223,6 +223,14 @@ half-screen window), the split view collapses to one page at a time, with the ba
   through the focused message's buttons and links and then out, and Enter, the Menu key or Shift+F10 opens its menu.
   Each row is named for a screen reader: "Carol, 08:56. Can you check the notes. Reactions: Thumbs up, 2", with "Sent"
   or "Read by everyone" for one's own; days, system messages and the "New Messages" line say what they show.
+- **New messages and a screen reader:** a message from someone else that arrives in the open conversation while the
+  window is active is said to the screen reader (`gtk::Accessible::announce`, low priority, so it waits for what is
+  being read), as "Anna Holm: Are you coming?", its text cut at about 140 characters with "…". Messages that come
+  within a second of each other are said once, "3 new messages from Anna Holm and Bo Berg" (three names, then "and 2
+  others"). Not said: one's own, older messages loaded by scrolling up or on opening, edits, reactions and system
+  messages, nor messages that came while the window was not active (they are not said later either: the
+  notification and the unread count tell of them). The wording and the gathering are `vox_core::arrivals`, for the
+  Mac as well. No setting: Orca has its own for how much it says.
 - **Link previews:** as other messengers show links: the page's image across the top of a card, its title and its
   site under it, the whole card opening the link. The card is the picture's width, 300 pixels where there is room
   and narrower in a phone-sized window, the picture across all of it at its own proportions (from 100 to 200 pixels
@@ -249,6 +257,16 @@ half-screen window), the split view collapses to one page at a time, with the ba
   struck text (`**`, `*`, `~~`) around the selection, which stays selected inside them, or around the caret to type
   between them, as the Mac's Format menu does (`vox_core::composer::Emphasis`); a second press wraps again, and one
   Ctrl+Z takes a wrap back. The marks show as typed: the composer is plain text.
+- **Spell checking in the composer** (`spelling.rs`, ARCHITECTURE.md, "Spell checking"): misspelt words have GNOME's
+  red wavy underline as one types, as GNOME Text Editor's, with the system's dictionaries (libspelling). A right
+  click on a word puts the caret there, and the composer's menu has its corrections, Add to Dictionary and Ignore
+  below GTK's own items, then Check Spelling (a check box) and Languages (the dictionaries installed, by language
+  and then by country), all libspelling's own words in its own translation. The language follows the system's until
+  one is chosen there; the choice and Check Spelling are kept (`checkSpelling`, `spellingLanguage`), and Check
+  Spelling is also in Preferences. Mentions (`@bob`, `@"Anna Holm"`), emoji shortcodes (`:thumbsup:`), links and mail
+  addresses, and code between backticks are not checked (`vox_core::composer::unchecked_spans`); nor is the word
+  being typed at the caret, which libspelling leaves until the caret moves on. Where the system has no libspelling
+  the composer is a plain text view without it and Preferences has no switch.
 - **Custom Time…** (`send_later_dialog.rs`): a small dialog titled Send Later, Cancel and Schedule (suggested) in its
   header bar where its close button would be, as GNOME's dialogs that ask for one thing do, and in it the date and time
   picker of Scheduled Messages and the lobby (`time_picker`: the calendar, then the hour and the minute in the
@@ -727,7 +745,8 @@ says it is `Passive`, which GNOME's AppIndicator extension hides at once.
   - **Account:** signed in as, with Sign Out…; Trusted Certificates when there are any (host, subject, expiry and
     fingerprint, each with a trash button).
   - **General:** Background (Run in Background, Start at Login), Messages (Send Pictures Smaller, Look Up Link
-    Previews Here) and Archived Conversations (Unarchive on New Messages: Off, Mentions Only, All Messages, where the
+    Previews Here, Check Spelling: "Underline misspelt words in the message field, with corrections in its menu", on
+    by default, where the system has libspelling) and Archived Conversations (Unarchive on New Messages: Off, Mentions Only, All Messages, where the
     server has it, "on every device"; Count Every Unread Conversation, for the Archived badge, off by default).
   - **Notifications:** Show Notifications, and Sounds (New Messages and Incoming Calls: Always, Unless Do Not Disturb,
     Never).

@@ -25,16 +25,16 @@ part of the release's checks (ROADMAP.md, M3, "A feature parity list").
 
 | State | Linux | Mac |
 |---|---|---|
-| Built | 196 | 94 |
+| Built | 198 | 94 |
 | Partly | 2 | 15 |
-| Not built | 25 | 129 |
+| Not built | 23 | 129 |
 | N/A | 35 | 18 |
 | In work | 2 | 2 |
 | Unclear | 0 | 2 |
 | Of the built, unchecked | 2 | 11 |
 
-Of the 260 rows, 73 are the same on both apps; of the rest, 114 are **not yet** (a step brings it), 43 **on
-purpose**, 26 **gaps**, 3 **in work** and 2 **unclear**. The 26 gap rows make the 19 items below.
+Of the 260 rows, 74 are the same on both apps; of the rest, 115 are **not yet** (a step brings it), 43 **on
+purpose**, 24 **gaps**, 3 **in work** and 2 **unclear**. The 24 gap rows make the 17 items below.
 
 ### The gaps, with a recommendation
 
@@ -58,30 +58,26 @@ Linux only:
    reply field); look into it with Mark as Read.
 7. **GNOME Shell's search provider and KRunner:** designed in `docs/palette.md`, section 8, on no milestone, while the
    Mac's Spotlight is step 13. Recommend: an M2 item after 1.x, built on Go To's sources.
-8. **Spell checking in the composer** (the Mac has the system's, Writing Tools and dictation with `NSTextView`).
-   Recommend: M2, with libspelling; check the Flatpak's dictionaries.
-9. **New messages announced to a screen reader** in the open conversation (the Mac plans it, step 14). Recommend: M2,
-    with the Orca item already open.
-10. **The chat inside the call window, and the controls hiding over video** (both designed for the Mac's call window,
-    step 12). Recommend: M4, "Call basics from Teams"; fine to differ if the maintainer prefers the main window for
-    chat.
-11. **Conversation windows** (the Mac opens a conversation in a window of its own). Recommend: fine to differ;
-    record as on purpose (GNOME's chat apps keep one window).
+8. **The chat inside the call window, and the controls hiding over video** (both designed for the Mac's call window,
+   step 12). Recommend: M4, "Call basics from Teams"; fine to differ if the maintainer prefers the main window for
+   chat.
+9. **Conversation windows** (the Mac opens a conversation in a window of its own). Recommend: fine to differ;
+   record as on purpose (GNOME's chat apps keep one window).
 
 Mac only (open items or designed parts that no step owns):
-12. **Pictures sent smaller, and HEIC sent as JPEG:** the Mac sends the original (the bridge's platform has no
+10. **Pictures sent smaller, and HEIC sent as JPEG:** the Mac sends the original (the bridge's platform has no
     `prepare_file`). Recommend: step 9, with its Send Pictures Smaller setting.
-13. **HEIC with no server preview** is not decoded (designed: ImageIO). Recommend: step 8, or a follow-up of step 5.
-14. **A voice message player:** a voice message is a file card whose click plays it in the player's sound window
+11. **HEIC with no server preview** is not decoded (designed: ImageIO). Recommend: step 8, or a follow-up of step 5.
+12. **A voice message player:** a voice message is a file card whose click plays it in the player's sound window
     (step 16; not checked with a voice message), not in the bubble. Recommend: step 8.
-15. **Drops on a sidebar row** (files, a link, a message to forward), open from step 4. Recommend: step 8, with
+13. **Drops on a sidebar row** (files, a link, a message to forward), open from step 4. Recommend: step 8, with
     Forward.
-16. **The first archive's nudge** (Unarchive on New Messages), open from step 4. Recommend: step 7, with Undo.
-17. **The status message's emoji, the server's suggestions and when it clears:** the Mac sets text only. Recommend:
+14. **The first archive's nudge** (Unarchive on New Messages), open from step 4. Recommend: step 7, with Undo.
+15. **The status message's emoji, the server's suggestions and when it clears:** the Mac sets text only. Recommend:
     step 9, Accounts.
-18. **The sidebar's message hits:** the first 25 only, and a hit opens the conversation, not the message (step 4's
+16. **The sidebar's message hits:** the first 25 only, and a hit opens the conversation, not the message (step 4's
     open item). Recommend: step 7.
-19. **The Mac's texts in other languages:** planned in ROADMAP.md, "Translations", with no M3 step. Recommend: a step
+17. **The Mac's texts in other languages:** planned in ROADMAP.md, "Translations", with no M3 step. Recommend: a step
     of its own before the release (step 15), as Linux's catalogs exist.
 
 The rows behind each are marked **gap** in the tables below.
@@ -163,7 +159,7 @@ The rows behind each are marked **gap** in the tables below.
 | Scheduled messages list, edit, cancel | Built | Not built | not yet (step 8) |
 | Keys for bold, italic, struck | Built (Ctrl+B, Ctrl+I, Ctrl+Shift+X) | Built (unchecked) (⌘B, ⌘I, ⇧⌘X) | on purpose (keys) |
 | Format menu | N/A | Built | |
-| Spell checking | Not built | Built (system's) | gap |
+| Spell checking | Built (libspelling) | Built (system's) | |
 | Writing Tools, dictation, substitutions | N/A | Built (system's) | on purpose |
 | Captions sent with a file | Not built | Not built | gap |
 | Placeholder names the account | N/A | Not built | not yet (step 9, with accounts) |
@@ -450,7 +446,7 @@ The Mac has no notifications yet: they are step 11.
 |---|---|---|---|
 | Rows and messages named for a reader | Built [1] | Built [1] | |
 | A message's actions as reader actions | N/A | Built | on purpose |
-| New messages announced | Not built | Not built | not yet (step 14); gap on Linux |
+| New messages announced | Built | Not built | not yet (step 14) |
 | Rotors (messages, mentions, links) | N/A | Not built | not yet (step 14) |
 | Heard end to end with a screen reader | Not built [2] | Not built | (Linux: M2; Mac: step 14) |
 | Reduced motion | Built [3] | Not built | not yet (step 14) |

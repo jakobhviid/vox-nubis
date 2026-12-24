@@ -62,7 +62,7 @@ them (Verso's `verso-desktop`).
 |---|---|
 | Core | `reqwest` (rustls with the system's root certificates, no OpenSSL; `multipart` for a conversation's picture), `serde`, `thiserror`, `url`, `tokio` (timers, channels, and the I/O traits streamed files go through), `tokio-tungstenite` (Client Push's WebSocket), `getrandom` (reference ids), `rustls`, `rustls-native-certs`, `tokio-rustls`, `x509-parser` and `sha2` (trusted certificates: "Certificates") |
 | Calls | `webrtc` and `rtc` (webrtc-rs 0.21), `tokio-tungstenite` (the HPB), `opus` (libopus), `nnnoiseless`, `libvpx-native-sys` (libvpx), and with `apm` `webrtc-audio-processing` |
-| Window | `gtk4`, `libadwaita`; for media `gstreamer` with its `app`, `video` and `allocators` crates, and `yuvutils-rs` (I420 to RGB with SIMD) |
+| Window | `gtk4`, `libadwaita`; libspelling and GtkSourceView 5 (LGPL-2.1-or-later) loaded at run time where the system has them ("Spell checking"); for media `gstreamer` with its `app`, `video` and `allocators` crates, and `yuvutils-rs` (I420 to RGB with SIMD) |
 | Mac bridge | `uniffi`, `oslog` (its log lines in the unified log) |
 
 **Error types:** the core uses typed errors (`thiserror`), so each app can tell offline from signed out from a
@@ -1774,6 +1774,50 @@ with `CannotPlay`'s words), and `FileView` carries what a file is to the player 
 - **Files fetched for other apps** (Quick Look, Open With, Save, a drag out: the cache's `files` folder) are trimmed
   to the core's limits as the app starts (`trim_fetched_files`), as Linux trims its `dragged` folder.
 
+### Spell checking
+
+The composer checks spelling with libspelling (GNOME's, LGPL-2.1-or-later, the library GNOME Text Editor and Builder
+use), which checks through enchant with the system's dictionaries (hunspell's or nuspell's) and gives the corrections
+menu, Add to Dictionary, Ignore, Check Spelling and the Languages submenu in its own words and translations (DESIGN.md,
+"Spell checking in the composer"). `vox-nubis`'s `spelling.rs` holds the GTK side; the spans left unchecked are the
+core's (`vox_core::composer::unchecked_spans`), so the Mac's composer can leave the same ones to its own checker.
+
+- **Loaded at run time, not linked:** the window opens `libspelling-1.so.2` (or `.so.1`) with `dlopen` the first time a
+  composer or Preferences needs it, and looks up each call it makes, as the newer GTK calls are looked up ("Video
+  efficiency"). Where the system has no libspelling, the composer is a plain `GtkTextView` and Preferences has no
+  switch (`Shown::SpellChecker`). Linking it would make the tarball refuse to start on a system without it, as the
+  loader binds every library before `main`; the `libspelling` and `sourceview5` crates (MIT) would link it so.
+  Building needs none of it: the toolbox's `libspelling-devel` is only for trying it (ROADMAP.md).
+- **The composer is a GtkSourceView** where libspelling is there, as libspelling's buffer adapter checks a
+  `GtkSourceBuffer`: `GtkSourceView`'s type is the one the library gives (`gtk_source_view_get_type`), made with
+  `glib::Object::with_type`, so the window has no GtkSourceView bindings either. Its own looks and keys are turned off
+  (no style scheme, so libadwaita's colours stay; no syntax or bracket highlighting; Tab not indenting), and the
+  composer's keys (Enter, Up, Alt+Up and Alt+Down, Tab) were checked in the GNOME VM to do what the plain text view's
+  do.
+- **What is not checked** carries the tag libspelling skips (`gtksourceview:context-classes:no-spell-check`): after
+  each change, the composer's text is matched against `unchecked_spans` and only the tag's ranges that changed are
+  put or taken away, as libspelling checks again each range a tag changes in.
+- **The menu:** libspelling's adapter is a `GActionGroup` (`spelling.correct`, `.add`, `.ignore`, `.enabled`,
+  `.language`) and gives a menu model, which goes into the composer's own menu (`set_extra_menu`). GTK's text view
+  does not move the caret on a right click, and the corrections are the caret's word's, so a right click first puts
+  the caret where it was (unless it is in the selection) and asks the adapter for that word's corrections, as GNOME
+  Text Editor does.
+- **Kept:** Check Spelling is the adapter's `enabled`, the language its `language` action's state, both saved in the
+  window's settings when they change (`checkSpelling`, `spellingLanguage`) and set again on each composer. The
+  language is followed by the action's state rather than the `language` property, as libspelling 0.4.10 (Fedora
+  44's) tells nothing when its menu sets the property, nor checks the text again after it; the window asks it to
+  (`spelling_text_buffer_adapter_invalidate_all`). 0.4.11 does both itself.
+- **Battery:** libspelling checks in idle time, a few words at a time, and only the text that changed; the composer
+  holds a message's text, so a check is a few words.
+- **Flatpak impact:** the manifest builds libspelling 0.4.11 as a module; GtkSourceView 5 and enchant 2 are the
+  runtime's. The dictionaries are the runtime's: English in `org.gnome.Platform` itself, the others in its
+  `org.gnome.Platform.Locale` extension, for the languages Flatpak installs (the system's, or those
+  `flatpak config --set languages` names). Add to Dictionary writes in the sandbox's own `~/.var/app/dev.hviid.VoxNubis/config/enchant`,
+  so the host's word list is not shared. Not checked yet: the Flatpak's build with it, and which dictionaries it
+  finds (ROADMAP.md).
+- **Not chosen: GSpell** (GNOME's older checker, for GTK 3), nor a checker of the app's own over hunspell's library:
+  libspelling is GTK 4's, keeps its menu and translations, and checks in the background.
+
 ### Packaging
 
 Vox Nubis installs from two channels, as Verso does: the release tarball, which Homebrew's casks install, and the
@@ -1816,7 +1860,9 @@ claims no release.
 **The window links the system's libraries: glibc 2.43, libadwaita 1.8, GTK 4.18 and GStreamer 1.24 or newer** (the
 `v1_8`, `v4_18` and `v1_24` features; glibc 2.43 because Fedora 44 links `log10f` at that version, which nnnoiseless
 and the audio level take). Newer GTK's calls the window uses where present are looked up at run time ("Video
-efficiency").
+efficiency"), and so is libspelling 0.4 with the GtkSourceView 5 it needs, which the window runs without ("Spell
+checking": Fedora's `libspelling`, Ubuntu's `libspelling-1-2`, Arch's `libspelling`, each with the dictionaries the
+distribution installs for the system's languages).
 So the tarball runs on Fedora 44 and newer, Ubuntu 26.04 LTS and newer, and the rolling distributions; the Flatpak
 runs where it does not.
 
@@ -1854,8 +1900,9 @@ our own builds, for testing and for the bundles on each release (`vox-nubis-x86_
 there, and forbid AI tools for it (ROADMAP.md, "First release").
 
 - **The runtime is GNOME's** (`org.gnome.Platform` 51) with the `rust-stable` SDK extension: it has GTK 4.24,
-  libadwaita 1.10, GStreamer with its PipeWire, PulseAudio, VP8 and VA-API plugins, libvpx 1.17 (which `libvpx-native-sys` has
-  bindings for), libopus and webrtc-audio-processing 2, so no library is built as a module of the Flatpak's own.
+  libadwaita 1.10, GtkSourceView 5, enchant 2 with hunspell's English dictionaries, GStreamer with its PipeWire,
+  PulseAudio, VP8 and VA-API plugins, libvpx 1.17 (which `libvpx-native-sys` has bindings for), libopus and
+  webrtc-audio-processing 2, so libspelling is the only library built as a module of the Flatpak's own.
 - **Echo cancellation links the runtime's library:** the window always builds `apm` ("Audio"), and the runtime has
   `webrtc-audio-processing` 2, so no module builds it. Its bindings need libclang, which the SDK lacks: the LLVM
   extension (`org.freedesktop.Sdk.Extension.llvm22`) is in the build alone, not in the bundle.
@@ -1870,8 +1917,10 @@ there, and forbid AI tools for it (ROADMAP.md, "First release").
 - **The bundle carries Flathub as its runtime's home** (`--runtime-repo`), so `flatpak install
   ./vox-nubis-x86_64.flatpak` fetches GNOME's runtime by itself. Its origin is a remote without an address, so
   `flatpak update` leaves it: the next release installs from its own bundle the same way, over it.
-- **One module of its own: freedesktop.org's sound theme,** its files alone. The runtime has no sound theme, and the
+- **Two modules of its own: freedesktop.org's sound theme,** its files alone. The runtime has no sound theme, and the
   sandbox sees none of the host's, so without it no message sound plays and no call rings (SPEC.md, "Sounds").
+  **And libspelling** 0.4.11 (meson, without its introspection, Vala bindings, documentation or sysprof), which the
+  runtime lacks, for the composer's spell checking ("Spell checking"); its headers are left out of the bundle.
 - **Installed:** the program in `/app/bin`; the desktop entry and the AppStream metadata, both validated during the
   build (`desktop-file-validate`, `appstreamcli validate`); the app icon (hicolor scalable) and the symbolic one;
   and the tile-less cloud and the symbolic icons Adwaita lacks in `/app/share/vox-nubis/icons`, the folder beside the

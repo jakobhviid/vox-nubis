@@ -13,8 +13,9 @@
 //!   the changes from one layout to the next.
 //! - [`typing`]: who is typing, and when this client says it types.
 //! - [`labels`]: what a screen reader says for the timeline's rows, and system messages' words.
+//! - [`arrivals`]: new messages said by a screen reader as they arrive in the open conversation, a burst as one.
 //! - [`composer`]: the composer's rules: a reply or an edit and its bar, Return and Escape, the draft, the mention
-//!   list's word, a message's text to edit, and Up in an empty field.
+//!   list's word, a message's text to edit, Up in an empty field, and what spell checking leaves alone.
 //! - [`drafts`]: what is typed and not sent, kept through a crash ([`drafts::DraftStore`]).
 //! - [`files`]: the account's files (the account, drafts, the outbox, the cache) in the folders the platform gives.
 //! - [`links`]: finding links in a message, and their previews.
@@ -54,6 +55,7 @@ pub use talk_api;
 pub mod account;
 pub mod account_list;
 pub mod allowed;
+pub mod arrivals;
 pub mod breakout;
 pub mod call_basics;
 pub mod call_layout;

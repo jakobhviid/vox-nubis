@@ -30,6 +30,7 @@ mod share_window;
 mod shortcuts;
 mod shrink;
 mod sounds;
+mod spelling;
 mod status_dialog;
 mod tasks;
 mod thread_dialog;

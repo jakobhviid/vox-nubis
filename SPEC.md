@@ -174,6 +174,22 @@ DESIGN.md, "The GNOME interface", has the look; this is the behaviour.
   anything is sent, the message on its way marked as sending, so a crash brings it back unconfirmed), so both survive
   a restart. A conversation with a draft shows it in its row while it is not open: "Draft:" in the accent colour,
   then the draft's text, in place of the last message.
+- **Spell checking:** the composer underlines misspelt words with the system's libspelling and dictionaries (enchant:
+  hunspell or nuspell), and its menu has the word's corrections, Add to Dictionary (enchant's personal word list for
+  that language, `~/.config/enchant`), Ignore (for as long as the app runs), Check Spelling and Languages. The
+  language is the system's (libspelling's choice from the locale) until one is chosen in the menu; the choice is kept
+  (`spellingLanguage`, empty for the system's), as is Check Spelling (`checkSpelling`, on by default, also in
+  Preferences). Mentions, emoji shortcodes, links, mail addresses and code spans are not checked
+  (`vox_core::composer::unchecked_spans`). The app loads libspelling when it starts and runs without it where the
+  system lacks it: no underlines, no menu items, no switch in Preferences. The Flatpak has its own libspelling and
+  the runtime's dictionaries (ARCHITECTURE.md, "Spell checking"). The scheduled messages' editor is not checked.
+- **New messages said to a screen reader:** messages from others that arrive in the open conversation while the
+  window is active are announced (`gtk::Accessible::announce`, low priority): one as "{author}: {text}", its text
+  without Markdown and cut at 140 characters at a word with "…" (a file as "File {name}", a picture as "Picture
+  {name}"); those within a second of the first as one, "{count} new messages from {names}" (`vox_core::arrivals`).
+  Not one's own, older messages loaded by scrolling up or around a message gone to, the messages there on opening
+  (the cache's, then the server's first answer), edits, reactions, deleted or system messages, nor those that came
+  while the window was not active, which are not said later.
 - **Messages' menu** (a right click anywhere on the message, a long press on a touch screen, the Menu key or
   Shift+F10, or More in the toolbar a message shows under the pointer): six quick reactions (those the person gave
   most in the loaded messages, then 👍 ❤️ 😂 😮 😢 🎉, their order kept while the conversation is open; one already
@@ -402,7 +418,7 @@ DESIGN.md, "The GNOME interface", has the look; this is the behaviour.
   each on by default and each changing from the next call; the microphone, speakers and camera, by name, or the system's default
   (a device that is gone falls back to the default); read status and typing privacy, where the server has
   `chat-read-status` and `typing-privacy`, each changing Talk's user setting (`read_status_privacy`,
-  `typing_privacy`) at once, put back with a toast if the server refuses; where a call's strip of people goes (`callStrip`: `auto`, `side` or `below`); push to talk (`pushToTalk`, on by default); the app icon, one for the desktop's light style
+  `typing_privacy`) at once, put back with a toast if the server refuses; where a call's strip of people goes (`callStrip`: `auto`, `side` or `below`); push to talk (`pushToTalk`, on by default); spell checking (`checkSpelling`, on by default, where the system has libspelling: "Spell checking"); the app icon, one for the desktop's light style
   (`appIcon`) and one for its dark style (`appIconDark`), each on its tile or without it, by day or by night (`tile`,
   `cloud`, `tile-night`, `cloud-night`; the tile by day and the tile by night unless chosen, and where only `appIcon`
   is set, its drawing by night for the dark style), the current style's drawing named in the launcher entry at once,

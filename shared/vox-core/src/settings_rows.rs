@@ -106,6 +106,8 @@ pub enum Shown {
     UnarchiveSetting,
     /// Where the server has this Talk feature (`chat-read-status`, `typing-privacy`).
     TalkFeature(&'static str),
+    /// Where the system has the spell checker (libspelling, on Linux).
+    SpellChecker,
 }
 
 macro_rules! setting_ids {
@@ -144,6 +146,7 @@ setting_ids! {
     StartAtLogin = "start-at-login",
     SendPicturesSmaller = "send-pictures-smaller",
     LinkPreviews = "link-previews",
+    CheckSpelling = "check-spelling",
     UnarchiveOnNewMessages = "unarchive-on-new-messages",
     CountEveryUnread = "count-every-unread",
     ShowNotifications = "show-notifications",
@@ -294,6 +297,19 @@ pub const ROWS: &[SettingRow] = &[
         keywords: Some(crate::to_translate_in!("keywords", "url, thumbnail")),
         platforms: BOTH,
         shown: Shown::Always,
+    },
+    SettingRow {
+        id: SettingId::CheckSpelling,
+        page: Page::General,
+        // Translators: a switch in Preferences: misspelt words in the message field are underlined, with corrections
+        // in its menu. GNOME's own apps name it so.
+        title: to_translate("Check Spelling"),
+        plasma_title: None,
+        group: None,
+        // Translators: words that find Check Spelling in Go To, comma separated, as for Sign Out….
+        keywords: Some(crate::to_translate_in!("keywords", "spellcheck, dictionary, typos")),
+        platforms: LINUX,
+        shown: Shown::SpellChecker,
     },
     SettingRow {
         id: SettingId::UnarchiveOnNewMessages,

@@ -74,19 +74,7 @@ pub fn message_label(message: &Message, own: bool, clock: &str, shows_as_picture
         // Translators: what a screen reader says for a reply: {name} wrote the message it answers.
         parts.push(fill(tr("Replying to {name}"), &[("name", &if parent.actor_display_name.is_empty() { tr("Guest") } else { parent.actor_display_name.as_str() })]));
     }
-    let text = talk_api::rich::plain_text(&message.message, &message.message_parameters);
-    let text = if message.markdown { crate::text::markdown_plain(&text) } else { text };
-    let files = message.files();
-    let text = text.trim();
-    // A file's name is its message's whole text: said once, as the file.
-    if !text.is_empty() && !(files.len() == 1 && text == files[0].name) {
-        parts.push(text.to_string());
-    }
-    for file in &files {
-        // Translators: what a screen reader says for a file in a message; {name} is the file's name.
-        let kind = if file.is_image() { tr("Picture {name}") } else if shows_as_picture(file) { tr("Video {name}") } else { tr("File {name}") };
-        parts.push(fill(kind, &[("name", &file.name)]));
-    }
+    parts.extend(content(message, shows_as_picture));
     if message.last_edit_timestamp.is_some() {
         // Translators: a message changed after it was sent.
         parts.push(tr("Edited").into());
@@ -96,6 +84,26 @@ pub fn message_label(message: &Message, own: bool, clock: &str, shows_as_picture
         parts.push(fill(tr("Reactions: {reactions}"), &[("reactions", &reactions.join("; "))]));
     }
     join_sentences(&parts)
+}
+
+/// What a message says, as a screen reader says it: its text without Markdown, then each file it carries ("Picture
+/// lunch.jpg"). A file's name that is the message's whole text is said once, as the file. `shows_as_picture`: whether
+/// the platform shows a file as a picture or video.
+pub fn content(message: &Message, shows_as_picture: impl Fn(&FileRef) -> bool) -> Vec<String> {
+    let mut parts = Vec::new();
+    let text = talk_api::rich::plain_text(&message.message, &message.message_parameters);
+    let text = if message.markdown { crate::text::markdown_plain(&text) } else { text };
+    let files = message.files();
+    let text = text.trim();
+    if !text.is_empty() && !(files.len() == 1 && text == files[0].name) {
+        parts.push(text.to_string());
+    }
+    for file in &files {
+        // Translators: what a screen reader says for a file in a message; {name} is the file's name.
+        let kind = if file.is_image() { tr("Picture {name}") } else if shows_as_picture(file) { tr("Video {name}") } else { tr("File {name}") };
+        parts.push(fill(kind, &[("name", &file.name)]));
+    }
+    parts
 }
 
 /// A reaction as words, for a screen reader: "Thumbs up, 2, including you".

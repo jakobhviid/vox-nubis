@@ -47,6 +47,11 @@ These are read to learn how Talk's API and signaling behave. Their licenses diff
 - **[yuvutils-rs](https://github.com/awxkee/yuvutils-rs)** (BSD-3-Clause OR Apache-2.0): I420 to RGB with SIMD, where
   GTK cannot take YUV.
 - **[gtk-rs](https://gtk-rs.org)** (MIT): GTK 4 and libadwaita for Rust.
+- **[libspelling](https://gitlab.gnome.org/GNOME/libspelling)** (LGPL-2.1-or-later), with
+  **[GtkSourceView](https://gitlab.gnome.org/GNOME/gtksourceview)** (LGPL-2.1-or-later) and
+  **[Enchant](https://rrthomas.github.io/enchant/)** (LGPL-2.1-or-later) underneath: spell checking in the composer on
+  Linux, loaded at run time where the system has them (the Flatpak builds libspelling; ARCHITECTURE.md, "Spell
+  checking").
 - **[UniFFI](https://github.com/mozilla/uniffi-rs)** (MPL-2.0): the bridge between the Mac's Swift and the Rust core.
 - **[Sparkle](https://sparkle-project.org)** (MIT): updates on the Mac. Its notice, with those of the parts it
   includes, is in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md), which the app carries.
