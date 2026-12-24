@@ -166,12 +166,16 @@ final class Background {
         }
     }
 
-    /// Asks macOS once whether the app may notify, with badges, once signed in: the Dock's badge needs it, as the
-    /// notifications will (step 11). Alerts and sounds are asked for with it, as macOS asks only once.
+    /// Asks macOS once whether the app may notify, with badges, alerts and sounds together, once signed in: the Dock's
+    /// badge and the notifications (`Notifier`) need it, and macOS asks only once. Then whether it may read the Focus,
+    /// for the ring.
     func askToNotify() {
         Task {
             let center = UNUserNotificationCenter.current()
-            guard await center.notificationSettings().authorizationStatus == .notDetermined else { return }
+            guard await center.notificationSettings().authorizationStatus == .notDetermined else {
+                Notifier.shared.askForFocus()
+                return
+            }
             do {
                 let allowed = try await center.requestAuthorization(options: [.badge, .alert, .sound])
                 Log.app.info("background: notifications \(allowed ? "allowed" : "not allowed", privacy: .public)")
@@ -180,6 +184,7 @@ final class Background {
             }
             badgeShown = nil
             refresh()
+            Notifier.shared.askForFocus()
         }
     }
 

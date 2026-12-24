@@ -361,6 +361,11 @@ final class ConversationList {
         }
     }
 
+    /// Mark as Read by its token (a notification's action): its notifications go with it, here and on the server.
+    func markRead(_ token: String) {
+        act("marking as read", .markRead) { [account] in try await account.markRead(token: token) }
+    }
+
     func setNotifications(_ token: String, _ level: Notifications) {
         act("setting the notifications", .notifications) { [account] in try await account.setNotifications(token: token, level: level) }
     }

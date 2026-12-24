@@ -25,6 +25,8 @@ struct ListCommands: Commands {
     @AppStorage("text.sizeStep") private var sizeStep = 1
 
     var body: some Commands {
+        // The commands live as long as the app: a notification's click opens windows with their action.
+        let _ = Notifier.shared.openWindow = openWindow
         CommandGroup(after: .appSettings) {
             Menu("Status") {
                 Picker("Status", selection: Binding(get: { model.account.status ?? .offline }, set: { model.account.setStatus($0) })) {

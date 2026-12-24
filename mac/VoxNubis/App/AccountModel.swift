@@ -193,6 +193,7 @@ final class AccountModel {
         status = nil
         statusMessage = nil
         list.clear()
+        Notifier.shared.clear()
         Background.shared.refresh()
         phase = .signIn
         if !toldServer {
@@ -247,7 +248,7 @@ final class AccountModel {
             notice = nil
             if let details { list.signedIn(key: details.key) }
             Log.app.info("account: connected")
-            // The Dock's badge needs leave to notify, asked once signed in.
+            // The Dock's badge and the notifications need leave to notify, asked once signed in.
             Background.shared.askToNotify()
         case .signInNeeded:
             connected = false
@@ -270,15 +271,26 @@ final class AccountModel {
         case .listUpdated(let removed):
             list.reload(removed: removed)
             Background.shared.refresh()
+            // The Focus as it is now, for the next list's rings.
+            Notifier.shared.readFocus()
         case .signedOutByServer:
             connected = false
             phase = .signIn
             notice = "The server no longer accepts this sign-in: sign in again."
+            Notifier.shared.clear()
             Log.app.info("account: signed out by the server")
         case .ownStatus(let status, let message):
             self.status = status
             statusMessage = message
             Log.app.info("account: status \(status.map { "\($0)" } ?? "none", privacy: .public)")
+        case .notify(let notifications):
+            Notifier.shared.post(notifications)
+        case .withdraw(let ids):
+            Notifier.shared.withdraw(ids)
+        case .ringing(let call):
+            Notifier.shared.ring(call)
+        case .ringEnded(let token, let missed):
+            Notifier.shared.ringEnded(token, missed: missed)
         }
     }
 

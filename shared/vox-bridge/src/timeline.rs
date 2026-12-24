@@ -682,7 +682,12 @@ impl Inner {
         let left = self.unread_below(&shown);
         let newest = held_messages(&shown.items).map(|message| message.id).max().unwrap_or(0);
         drop(shown);
-        if self.account.read(&self.token, vox_core::account_list::ReadMark { marker: seen, left, newest }).row_changed {
+        let read = self.account.read(&self.token, vox_core::account_list::ReadMark { marker: seen, left, newest });
+        // What was read takes its notifications off the screen, as on the server.
+        if !read.withdraw.is_empty() {
+            self.account_listener.event(crate::account::AccountEvent::Withdraw { ids: read.withdraw });
+        }
+        if read.row_changed {
             self.account_listener.event(crate::account::AccountEvent::ListUpdated { removed: Vec::new() });
         }
         self.tell(TimelineEvent::Read { marker, unread_below: left });
@@ -919,7 +924,9 @@ impl Account {
                 }
             });
         }
-        Ok(Arc::new(Conversation { driver, inner }))
+        let conversation = Arc::new(Conversation { driver, inner });
+        self.conversation_opened(&token, &conversation);
+        Ok(conversation)
     }
 }
 

@@ -871,6 +871,7 @@ msgstr ""
 #: linux/vox-nubis/src/conversation.rs:2682
 #: linux/vox-nubis/src/person_composer.rs:30
 #: linux/vox-nubis/src/shortcuts.rs:77
+#: shared/vox-core/src/notifications.rs:319
 msgid "Send"
 msgstr ""
 
@@ -1880,9 +1881,13 @@ msgid "Show Replies"
 msgstr ""
 
 #. a message's menu.
+#. a message notification's action, which opens a field to answer in.
+#. the placeholder of the field a message notification's Reply opens.
 #: linux/vox-nubis/src/message.rs:388
 #: linux/vox-nubis/src/message.rs:1846
 #: linux/vox-nubis/src/message.rs:2207
+#: shared/vox-core/src/notifications.rs:318
+#: shared/vox-core/src/notifications.rs:321
 msgid "Reply"
 msgstr ""
 
@@ -3414,6 +3419,7 @@ msgstr[0] ""
 
 #. the menu of a conversation in the list.
 #: linux/vox-nubis/src/window.rs:2455
+#: shared/vox-core/src/notifications.rs:322
 #: shared/vox-core/src/palette/commands.rs:205
 msgid "Mark as Read"
 msgstr ""
@@ -4496,7 +4502,9 @@ msgid "{done}. {failures}"
 msgstr ""
 
 #. beside one's own message that could not be sent: {reason} is why.
+#. why a reply typed in a notification was not sent; {reason} is the server's refusal in words.
 #: shared/vox-core/src/labels.rs:37
+#: shared/vox-core/src/notifications.rs:337
 msgid "Not sent: {reason}"
 msgstr ""
 
@@ -4613,6 +4621,21 @@ msgstr ""
 msgid "{text}, {clock}, and {count} more event"
 msgid_plural "{text}, {clock}, and {count} more events"
 msgstr[0] ""
+
+#. a missed call's notification action, which calls the person (or the group) back.
+#: shared/vox-core/src/notifications.rs:324
+msgid "Call Back"
+msgstr ""
+
+#. the title of a notification after a reply typed in a notification could not be sent. {name} is the conversation's name.
+#: shared/vox-core/src/notifications.rs:334
+msgid "Your reply to {name} was not sent"
+msgstr ""
+
+#. a reply typed in a notification that could not go now: it waits in the conversation.
+#: shared/vox-core/src/notifications.rs:339
+msgid "It waits in the conversation, and goes when you open it."
+msgstr ""
 
 #: shared/vox-core/src/palette/commands.rs:192
 msgctxt "keywords"

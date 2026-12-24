@@ -13,7 +13,8 @@
 //! in, Client Push), and [`Account::trust`] trusts the one with that fingerprint as Linux does for each case.
 
 use std::collections::HashMap;
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 use std::time::Duration;
 
 use talk_api::user_status::StatusType;
@@ -24,6 +25,8 @@ use vox_core::driver::{AccountDriver, AccountEvent as CoreEvent, AccountPlatform
 use vox_core::files::{AccountFiles, Paths};
 use vox_core::notifications::Alerting;
 use vox_core::product;
+use vox_core::ringing::RingEnd;
+use vox_core::sounds::SoundChoice;
 
 use crate::{cancellable, runtime, BridgeError, Cancel, PLATFORM};
 
@@ -194,8 +197,8 @@ impl From<StatusType> for Status {
     }
 }
 
-/// What the account tells the app (`vox_core::driver::AccountEvent`), so far what sign-in, the account and the list
-/// need; the notifications' and the calls' come with their steps (ROADMAP.md, M3).
+/// What the account tells the app (`vox_core::driver::AccountEvent`): what sign-in, the account, the list and the
+/// notifications need; this client's own call comes with calls (ROADMAP.md, M3, step 12).
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
 pub enum AccountEvent {
     /// Connected: [`Account::details`] is the session's account. The list and the status follow.
@@ -218,6 +221,15 @@ pub enum AccountEvent {
     SignedOutByServer,
     /// The account's status, as the server has it now (after each heartbeat).
     OwnStatus { status: Option<Status>, message: Option<String> },
+    /// Notifications to post, oldest first (`crate::notifications`).
+    Notify { notifications: Vec<crate::notifications::PostedNotification> },
+    /// Notifications to take off the screen, by the server's ids: read here or elsewhere, or dismissed elsewhere.
+    Withdraw { ids: Vec<i64> },
+    /// A call rings in a conversation: announced until it stops (`RingEnded`).
+    Ringing { call: crate::notifications::RingingCall },
+    /// The call in `token` stopped ringing here, or is over: its announcement goes. `missed`: nobody answered it here,
+    /// a missed call to post.
+    RingEnded { token: String, missed: Option<crate::notifications::MissedCall> },
 }
 
 /// Where the account's events go: Swift's, which takes each to the main actor in order.
@@ -321,14 +333,23 @@ impl Shared {
     }
 }
 
-/// The driver's platform: its events, as the bridge's, to Swift's listener.
+/// The driver's platform: its events, as the bridge's, to Swift's listener, and the person's choices about alerts.
 struct Platform {
     listener: Arc<dyn AccountListener>,
     shared: Arc<Shared>,
+    settings: Arc<crate::settings::SettingsKeeper>,
+    focused: Arc<AtomicBool>,
 }
 
 impl AccountPlatform for Platform {
     fn event(&self, event: CoreEvent) {
+        match &event {
+            CoreEvent::Post(posting) => log::info!("notifications: {} to post, sound {}", posting.posted.len(), posting.sound),
+            CoreEvent::Withdraw(ids) => log::info!("notifications: {} to withdraw", ids.len()),
+            CoreEvent::Ring { audible, .. } => log::info!("a call rings, aloud {audible}"),
+            CoreEvent::RingStopped { why, .. } => log::info!("a ring stopped: {why:?}"),
+            _ => {}
+        }
         let event = match event {
             CoreEvent::Connected => AccountEvent::Connected,
             CoreEvent::SignInNeeded => AccountEvent::SignInNeeded,
@@ -347,8 +368,25 @@ impl AccountPlatform for Platform {
             CoreEvent::ListUpdated { removed, .. } => AccountEvent::ListUpdated { removed },
             CoreEvent::SignedOutByServer => AccountEvent::SignedOutByServer,
             CoreEvent::OwnStatus { status, message } => AccountEvent::OwnStatus { status: status.map(Status::from), message },
-            // Notifications, rings and calls come with their steps (ROADMAP.md, M3, steps 11 and 12).
-            other => {
+            CoreEvent::Post(posting) => match AccountEvent::notify(posting) {
+                Some(event) => event,
+                None => return,
+            },
+            CoreEvent::Withdraw(ids) => AccountEvent::Withdraw { ids },
+            CoreEvent::Ring { conversation, audible } => AccountEvent::ringing(&conversation, audible),
+            CoreEvent::RingStopped { token, why } => {
+                let missed = match &why {
+                    RingEnd::Missed(missed) => Some(crate::notifications::MissedCall::of(token.clone(), missed, false)),
+                    RingEnd::RangOut(missed) => Some(crate::notifications::MissedCall::of(token.clone(), missed, true)),
+                    RingEnd::Elsewhere => None,
+                };
+                AccountEvent::RingEnded { token, missed }
+            }
+            // A call that rang out and went on is over: its missed call stays as it was (Call Back starts a call
+            // where Join joined one), and only an announcement left goes.
+            CoreEvent::CallOver { token, .. } => AccountEvent::RingEnded { token, missed: None },
+            // This client's call comes with calls (ROADMAP.md, M3, step 12).
+            other @ CoreEvent::LeaveAnswered { .. } => {
                 log::debug!("not yet shown on the Mac: {other:?}");
                 return;
             }
@@ -356,9 +394,17 @@ impl AccountPlatform for Platform {
         self.listener.event(event);
     }
 
-    /// The person's choices about alerts come with notifications (ROADMAP.md, M3, step 11).
+    /// What the person chose (Settings, Notifications): whether macOS shows notifications is the system's, so they
+    /// are always posted; a message's sound follows the core's rule (the account's status, an important
+    /// conversation) and then the system's switches; the ring follows Ring, with the Focus where the app may read it.
     fn alerting(&self) -> Alerting {
-        Alerting::default()
+        let settings = self.settings.get();
+        Alerting {
+            show: true,
+            message_sound: SoundChoice::parse(&settings.message_sound),
+            call_sound: SoundChoice::parse(&settings.call_sound),
+            focused: self.focused.load(Ordering::Relaxed),
+        }
     }
 }
 
@@ -375,6 +421,11 @@ pub struct Account {
     pub(crate) reading_places: Arc<Mutex<vox_core::reading_place::ReadingPlaces>>,
     /// The app's settings (`crate::settings`), which the timeline reads too.
     pub(crate) settings: Arc<crate::settings::SettingsKeeper>,
+    /// The conversations open in windows, by token: a reply from a notification goes through an open one's outbox
+    /// (`crate::notifications`).
+    pub(crate) open_conversations: Mutex<Vec<(String, Weak<crate::timeline::Conversation>)>>,
+    /// The system's Focus, as Swift last told it (`Account::set_focused`).
+    pub(crate) focused: Arc<AtomicBool>,
     keeper: Arc<dyn CredentialKeeper>,
     shared: Arc<Shared>,
     /// The sign-in waiting for the browser, between [`Account::begin_sign_in`] and [`Account::finish_sign_in`].
@@ -409,12 +460,13 @@ impl Account {
     #[uniffi::constructor]
     pub fn new(paths: AccountPaths, listener: Arc<dyn AccountListener>, keeper: Arc<dyn CredentialKeeper>) -> Arc<Self> {
         let shared = Arc::new(Shared::default());
-        let platform = Arc::new(Platform { listener: listener.clone(), shared: shared.clone() });
+        let files = AccountFiles::new(Paths { config: paths.config.into(), data: paths.data.into(), cache: paths.cache.into() });
+        let settings = crate::settings::SettingsKeeper::open(&files.paths().config);
+        let focused = Arc::new(AtomicBool::new(false));
+        let platform = Arc::new(Platform { listener: listener.clone(), shared: shared.clone(), settings: settings.clone(), focused: focused.clone() });
         let store = Arc::new(Keeper(keeper.clone()));
         let driver = AccountDriver::new(runtime().handle().clone(), platform, store, &product::user_agent(PLATFORM));
-        let files = AccountFiles::new(Paths { config: paths.config.into(), data: paths.data.into(), cache: paths.cache.into() });
         let palette = crate::palette::PaletteShared::open(&files.paths().data);
-        let settings = crate::settings::SettingsKeeper::open(&files.paths().config);
         Arc::new(Self {
             driver,
             files,
@@ -422,6 +474,8 @@ impl Account {
             palette,
             reading_places: Arc::default(),
             settings,
+            open_conversations: Mutex::new(Vec::new()),
+            focused,
             keeper,
             shared,
             pending: Mutex::new(None),

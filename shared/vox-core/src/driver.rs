@@ -509,7 +509,7 @@ impl AccountDriver {
             // The rings, read off the list.
             let calling = state.calls.current().filter(|(_, _, phase)| phase.is_active()).map(|(token, _, _)| token.to_string());
             let ring_changes = state.ringer.list(list.all(), calling.as_deref(), Instant::now(), crate::now_seconds());
-            let audible = alerting.call_sound.plays(state.own_status);
+            let audible = alerting.rings(state.own_status);
             let mut rings = Vec::new();
             for change in ring_changes {
                 events.push(match change {

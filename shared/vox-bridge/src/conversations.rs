@@ -359,7 +359,8 @@ impl Account {
     /// The conversation open in the main window or a window of its own (none: none is): the list follows its read
     /// marks and newest message, and its notifications are not posted while the app is in use.
     pub fn set_open(&self, token: Option<String>) {
-        let _withdraw = self.driver.set_open(token.as_deref());
+        // Opening one takes its notifications off the screen (SPEC.md, "Notifications").
+        self.withdraw(self.driver.set_open(token.as_deref()));
     }
 
     /// Fetches the list now (Try Again's kin, and coming back from a sleep).
@@ -386,9 +387,10 @@ impl Account {
     /// Mark as Read, up to the last message.
     pub async fn mark_read(&self, token: String) -> Result<(), BridgeError> {
         let driver = self.driver.clone();
-        let result = cancellable(None, async move { driver.mark_read(&token).await.map(|_| ()).map_err(BridgeError::from) }).await;
+        let result = cancellable(None, async move { driver.mark_read(&token).await.map_err(BridgeError::from) }).await;
         self.list_changed();
-        result
+        // Its notifications go, here as on the server.
+        result.map(|read| self.withdraw(read.withdraw))
     }
 
     /// Puts a conversation's read marker at `marker`: Undo after Mark Unread from Here, once its timeline has closed.

@@ -20,7 +20,7 @@ impl AccountPlatform for Platform {
 
     fn alerting(&self) -> Alerting {
         let settings = self.store.settings();
-        Alerting { show: settings.notifications, message_sound: SoundChoice::parse(&settings.message_sound), call_sound: SoundChoice::parse(&settings.call_sound) }
+        Alerting { show: settings.notifications, message_sound: SoundChoice::parse(&settings.message_sound), call_sound: SoundChoice::parse(&settings.call_sound), focused: false }
     }
 }
 

@@ -1,0 +1,272 @@
+import AppKit
+import Intents
+import SwiftUI
+import UserNotifications
+import VoxCore
+
+/// Notifications (docs/mac-design.md, "Notifications"; ROADMAP.md, M3, step 11) through `UNUserNotificationCenter`,
+/// with the core's rules, Linux's own: what alerts and when, its words, an important conversation's urgency, whether
+/// the sound plays, what is withdrawn (read here or elsewhere), which calls ring and when they are missed. This posts
+/// what the bridge tells (`AccountEvent.notify`, `.withdraw`, `.ringing`, `.ringEnded`) and answers the actions: Reply
+/// through the core's outbox, Mark as Read through the core, Call Back and a click opening the conversation, at the
+/// message. macOS is asked once, at the first connection, with the badge (`Background.askToNotify`).
+@MainActor
+final class Notifier: NSObject, UNUserNotificationCenterDelegate {
+    static let shared = Notifier()
+
+    private let center = UNUserNotificationCenter.current()
+    private var account: AccountModel { AppModel.shared.account }
+
+    /// Opens a window; kept from the menu bar's commands, which live as long as the app (`ListCommands`), so a click
+    /// opens the main window with no window open.
+    var openWindow: OpenWindowAction?
+
+    /// Senders' pictures as PNG for their notifications, by user id, for this run.
+    private var pictures: [String: Data] = [:]
+
+    /// Takes the notifications' answers, and gives them their actions: before the launch ends, so a click that
+    /// launched the app is answered.
+    func start() {
+        center.delegate = self
+        center.setNotificationCategories(NotificationContent.categories(notificationWords(), decline: declineTitle))
+    }
+
+    /// Decline's words for the categories: the ring's own (Decline or Dismiss) comes with each ring.
+    private var declineTitle = ""
+
+    // MARK: Posting
+
+    /// Posts the core's notifications, each a communication notification where macOS allows it.
+    func post(_ notifications: [PostedNotification]) {
+        Log.app.info("notifications: \(notifications.count, privacy: .public) to post")
+        for posted in notifications {
+            Task { await self.post(posted) }
+        }
+    }
+
+    private func post(_ posted: PostedNotification) async {
+        var content: UNNotificationContent = NotificationContent.message(posted)
+        if let intent = NotificationContent.intent(posted, picture: await picture(posted.senderUser), me: account.details) {
+            let interaction = INInteraction(intent: intent, response: nil)
+            interaction.direction = .incoming
+            do {
+                try await interaction.donate()
+            } catch {
+                Log.app.info("notifications: the sender was not donated: \(error.localizedDescription, privacy: .public)")
+            }
+            do {
+                // macOS names the sender itself, so the body is what they said, without "Bob: ".
+                let updated = try content.updating(from: intent)
+                if let said = posted.said, let named = updated.mutableCopy() as? UNMutableNotificationContent {
+                    named.body = said
+                    content = named
+                } else {
+                    content = updated
+                }
+            } catch {
+                Log.app.info("notifications: not a communication notification: \(error.localizedDescription, privacy: .public)")
+            }
+        }
+        await add(NotificationContent.identifier(notification: posted.id), content, what: "a message's")
+    }
+
+    /// The sender's picture as PNG, fetched once per run; none for a guest, or where it does not come in a few seconds.
+    private func picture(_ user: String?) async -> Data? {
+        guard let user else { return nil }
+        if let kept = pictures[user] { return kept }
+        let account = account.account
+        let drawn = await withCheckedContinuation { (continuation: CheckedContinuation<Pictures.Drawn?, Never>) in
+            let first = FirstAnswer(continuation)
+            Task { first.give(await Pictures.shared.user(user, dark: false, points: 64, account: account)) }
+            Task {
+                try? await Task.sleep(for: .seconds(3))
+                first.give(nil)
+            }
+        }
+        guard case .image(let image)? = drawn, let tiff = image.tiffRepresentation,
+              let png = NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:]) else { return nil }
+        pictures[user] = png
+        return png
+    }
+
+    private func add(_ identifier: String, _ content: UNNotificationContent, what: String) async {
+        do {
+            try await center.add(UNNotificationRequest(identifier: identifier, content: content, trigger: nil))
+            Log.app.info("notifications: posted \(what, privacy: .public) (\(content.interruptionLevel.rawValue, privacy: .public), sound \(content.sound != nil, privacy: .public))")
+        } catch {
+            Log.app.error("notifications: \(what, privacy: .public) not posted: \(error.localizedDescription, privacy: .public)")
+        }
+    }
+
+    /// Takes notifications off the screen, by the server's ids.
+    func withdraw(_ ids: [Int64]) {
+        let identifiers = ids.map(NotificationContent.identifier(notification:))
+        center.removeDeliveredNotifications(withIdentifiers: identifiers)
+        center.removePendingNotificationRequests(withIdentifiers: identifiers)
+        Log.app.info("notifications: withdrew \(ids.count, privacy: .public)")
+    }
+
+    // MARK: Calls
+
+    /// A call rings: a time-sensitive notification with Decline (Dismiss for a group's call). The ringing panel
+    /// (Settings, Ring in a Panel) and Answer come with calls (step 12): until then the notification announces it
+    /// either way, and Answer is not offered, as there is no call to answer into.
+    func ring(_ call: RingingCall) {
+        if SettingsModel.shared.app.ringInPanel {
+            // Step 12: the panel shows here instead (docs/mac-design.md, "An incoming call"), and no notification.
+            Log.app.info("notifications: a call rings; the panel comes with calls, so a notification announces it")
+        }
+        if call.decline != declineTitle {
+            declineTitle = call.decline
+            center.setNotificationCategories(NotificationContent.categories(notificationWords(), decline: declineTitle))
+        }
+        Task { await add(NotificationContent.identifier(ringing: call.token), NotificationContent.ringing(call), what: "a ring") }
+    }
+
+    /// The call in `token` stopped ringing or is over: its ring goes; a call nobody answered here is a missed call.
+    func ringEnded(_ token: String, missed: MissedCall?) {
+        let ringing = NotificationContent.identifier(ringing: token)
+        center.removeDeliveredNotifications(withIdentifiers: [ringing])
+        guard let missed else { return }
+        Task { await add(NotificationContent.identifier(missed: token), NotificationContent.missed(missed), what: "a missed call's") }
+    }
+
+    /// Signed out: nothing of the account stays on screen.
+    func clear() {
+        center.removeAllDeliveredNotifications()
+        center.removeAllPendingNotificationRequests()
+        pictures = [:]
+    }
+
+    // MARK: The Focus
+
+    /// Whether the app may read the Focus, asked once with the notifications (`INFocusStatusCenter`, which needs the
+    /// Communication Notifications entitlement).
+    func askForFocus() {
+        let focus = INFocusStatusCenter.default
+        guard focus.authorizationStatus == .notDetermined else {
+            readFocus()
+            return
+        }
+        focus.requestAuthorization { status in
+            Task { @MainActor in
+                Log.app.info("notifications: Focus status \(status.rawValue, privacy: .public) (0 not asked, 1 restricted, 2 denied, 3 allowed)")
+                Notifier.shared.readFocus()
+            }
+        }
+    }
+
+    /// Tells the core whether a Focus is on, where the app may read it: for the Ring setting's "Unless a Focus or Do
+    /// Not Disturb". Read with each list, which comes before a ring is decided.
+    func readFocus() {
+        let focus = INFocusStatusCenter.default
+        guard focus.authorizationStatus == .authorized else { return }
+        account.account.setFocused(focused: focus.focusStatus.isFocused ?? false)
+    }
+
+    // MARK: Answers
+
+    /// A notification shows while the app is in front too: the core already holds back those about the conversation
+    /// being looked at.
+    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {
+        [.banner, .list, .sound]
+    }
+
+    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
+        let info = response.notification.request.content.userInfo
+        let token = info[NotificationContent.Key.token] as? String
+        let message = (info[NotificationContent.Key.messageId] as? NSNumber)?.int64Value
+        let kind = info[NotificationContent.Key.kind] as? String
+        let action = response.actionIdentifier
+        let text = (response as? UNTextInputNotificationResponse)?.userText
+        await answer(action: action, kind: kind, token: token, message: message, text: text)
+    }
+
+    private func answer(action: String, kind: String?, token: String?, message: Int64?, text: String?) async {
+        Log.app.info("notifications: answered \(action, privacy: .public) on \(kind ?? "?", privacy: .public)")
+        guard let token else { return }
+        switch action {
+        case NotificationContent.Action.reply:
+            await reply(token, text ?? "")
+        case NotificationContent.Action.markRead:
+            await whenConnected()
+            AppModel.shared.account.list.markRead(token)
+        case NotificationContent.Action.decline:
+            let rang = account.account.stopRinging(token: token)
+            Log.app.info("notifications: the ring stopped here, it rang \(rang, privacy: .public)")
+        case NotificationContent.Action.callBack:
+            account.account.forgetMissed(token: token)
+            // Step 12: Call Back starts a call here, or joins the one that goes on; until then it opens the
+            // conversation, whose call buttons follow.
+            open(token, at: nil)
+        case UNNotificationDefaultActionIdentifier:
+            if kind == NotificationContent.Category.missedCall { account.account.forgetMissed(token: token) }
+            open(token, at: message)
+        default:
+            return
+        }
+    }
+
+    /// A reply typed in a notification, through the core's outbox; one that did not go says so in a notification.
+    private func reply(_ token: String, _ text: String) async {
+        await whenConnected()
+        do {
+            switch try await account.account.reply(token: token, text: text) {
+            case .sent, .queued:
+                Log.app.info("notifications: a reply sent")
+            case .notSent(let title, let body):
+                Log.app.info("notifications: a reply not sent now")
+                await add(NotificationContent.identifier(reply: token), NotificationContent.notSent(token: token, title: title, body: body), what: "a reply's")
+            }
+        } catch {
+            Log.app.error("notifications: a reply failed: \(error.localizedDescription, privacy: .public)")
+        }
+    }
+
+    /// An action that launched the app waits for the connection, a few seconds at most: the reply then goes at once
+    /// rather than wait in the outbox, and Mark as Read reaches the server.
+    private func whenConnected() async {
+        for _ in 0..<50 where !account.connected {
+            try? await Task.sleep(for: .milliseconds(200))
+        }
+    }
+
+    /// Opens the conversation in the main window (or brings forward its own window), at the message where there is
+    /// one, as Go To opens a message.
+    private func open(_ token: String, at message: Int64?) {
+        let list = account.list
+        if list.windowTokens.contains(token) {
+            Background.shared.comeForward()
+            openWindow?(value: token)
+        } else {
+            list.open(token)
+            if let openWindow { Background.shared.showMain(openWindow) } else { NSApp.activate() }
+        }
+        guard let message else { return }
+        Task {
+            for _ in 0..<100 {
+                if let timeline = TimelineModel.find(token), timeline.conversation != nil, timeline.loaded {
+                    timeline.goTo(message)
+                    return
+                }
+                try? await Task.sleep(for: .milliseconds(100))
+            }
+            Log.app.info("notifications: the conversation did not load to go to the message")
+        }
+    }
+}
+
+/// Hands a continuation the first answer it is given and ignores the rest: a fetch racing its timeout.
+@MainActor
+private final class FirstAnswer<Value: Sendable> {
+    private var continuation: CheckedContinuation<Value, Never>?
+
+    init(_ continuation: CheckedContinuation<Value, Never>) {
+        self.continuation = continuation
+    }
+
+    func give(_ value: Value) {
+        continuation?.resume(returning: value)
+        continuation = nil
+    }
+}

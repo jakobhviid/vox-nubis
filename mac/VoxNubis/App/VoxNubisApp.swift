@@ -63,6 +63,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             Log.app.info("keychain: forgot every item, status \(status, privacy: .public)")
             exit(0)
         }
+        // Before the launch ends, so a click on a notification that launched the app is answered.
+        Notifier.shared.start()
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {

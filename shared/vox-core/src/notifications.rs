@@ -12,15 +12,22 @@
 //! - The same thing never alerts twice: two notifications about one Talk message (a mention and a reply, say) alert
 //!   as one, by what they point at.
 //! - A notification gone from the server (dismissed on another device, or read there) is withdrawn from the desktop.
+//!   The server lists only its newest [`PAGE_LIMIT`]: when a list is full, those older than its oldest have fallen off
+//!   it, not gone, and stay (so a burst of messages does not withdraw an unread mention). One that comes back from
+//!   below when the list shrinks is older than what has been seen, and does not alert (ids only grow).
 //! - When the person reads a conversation, its notifications are dismissed on the server too
 //!   ([`Inbox::for_conversation`]), as history and waiting never mark them read (ARCHITECTURE.md, "Chat").
 
 use crate::conversations::ConversationList;
+use crate::i18n::tr;
 use crate::sounds::SoundChoice;
 use std::collections::{BTreeMap, HashSet};
 use talk_api::conversations::ConversationType;
 use talk_api::notifications::{Notification, NotificationsPage};
 use talk_api::user_status::StatusType;
+
+/// How many notifications the server lists at most, newest first (the notifications app's own limit).
+pub const PAGE_LIMIT: usize = 25;
 
 #[derive(Clone, Debug, Default)]
 pub struct Inbox {
@@ -29,6 +36,8 @@ pub struct Inbox {
     loaded: bool,
     /// What has alerted, by what it points at, so the same thing does not alert twice.
     alerted: HashSet<String>,
+    /// The newest id seen: only one above it is new to the server, not one come back from below a full list.
+    newest: i64,
 }
 
 /// What a list changed.
@@ -55,8 +64,12 @@ impl Inbox {
         let first = !self.loaded;
         self.loaded = true;
         self.etag = etag;
-        let fresh: BTreeMap<i64, Notification> = notifications.into_iter().map(|notification| (notification.notification_id, notification)).collect();
-        changes.withdraw = self.known.keys().filter(|id| !fresh.contains_key(id)).copied().collect();
+        let mut fresh: BTreeMap<i64, Notification> = notifications.into_iter().map(|notification| (notification.notification_id, notification)).collect();
+        let oldest = (fresh.len() >= PAGE_LIMIT).then(|| fresh.keys().next().copied()).flatten();
+        let off_page = |id: i64| oldest.is_some_and(|oldest| id < oldest);
+        let newest = self.newest;
+        self.newest = fresh.keys().next_back().copied().unwrap_or_default().max(newest);
+        changes.withdraw = self.known.keys().filter(|id| !fresh.contains_key(id) && !off_page(**id)).copied().collect();
         for (id, notification) in &fresh {
             if self.known.contains_key(id) {
                 continue;
@@ -65,10 +78,12 @@ impl Inbox {
             let key = target_key(notification);
             let seen = !self.alerted.insert(key);
             let about_open = looking_at.is_some_and(|token| notification.talk_target().is_some_and(|target| target.token == token));
-            if !first && !seen && notification.should_notify && !about_open && alerts_here(notification) {
+            if !first && !seen && *id > newest && notification.should_notify && !about_open && alerts_here(notification) {
                 changes.alert.push(*id);
             }
         }
+        let kept: Vec<(i64, Notification)> = std::mem::take(&mut self.known).into_iter().filter(|(id, _)| off_page(*id)).collect();
+        fresh.extend(kept);
         self.known = fresh;
         changes
     }
@@ -175,12 +190,31 @@ pub struct Alerting {
     pub show: bool,
     pub message_sound: SoundChoice,
     pub call_sound: SoundChoice,
+    /// The system's own quiet is on: a Focus on the Mac, where the app may read it. "Unless do not disturb" counts it
+    /// too, for the ring (the Mac's Ring, "Unless a Focus or Do Not Disturb"); a message's sound is the notification's,
+    /// which the system silences itself.
+    pub focused: bool,
 }
 
 impl Default for Alerting {
     fn default() -> Self {
-        Self { show: true, message_sound: SoundChoice::default(), call_sound: SoundChoice::default() }
+        Self { show: true, message_sound: SoundChoice::default(), call_sound: SoundChoice::default(), focused: false }
     }
+}
+
+impl Alerting {
+    /// Whether an incoming call's ring plays, with the account's status as last known.
+    pub fn rings(&self, status: Option<StatusType>) -> bool {
+        self.call_sound.plays(status) && !(self.focused && self.call_sound == SoundChoice::UnlessDoNotDisturb)
+    }
+}
+
+/// Who sent the message a notification is about, from the server's subject.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Sender {
+    /// Their user id, for their picture; none for a guest.
+    pub user_id: Option<String>,
+    pub name: String,
 }
 
 /// A notification to post, as the platform shows it.
@@ -191,6 +225,15 @@ pub struct Posted {
     pub alert: Alert,
     /// The conversation it opens, where it is about one.
     pub token: Option<String>,
+    /// The message it is about, which a click opens the conversation at.
+    pub message_id: Option<i64>,
+    /// Who sent it: the sender a platform names on the notification (the Mac's communication notifications).
+    pub sender: Option<Sender>,
+    /// The body without the sender's name ("Bob: "), for a platform that names the sender itself; with a sender only.
+    pub said: Option<String>,
+    /// The group conversation's name, where it is about a message in one; none in a one-to-one, whose sender is the
+    /// conversation.
+    pub group: Option<String>,
     /// The conversation's picture version, where the list has the conversation: its picture is the notification's
     /// icon where the platform has it.
     pub avatar_version: Option<String>,
@@ -222,9 +265,16 @@ pub fn posting(inbox: &Inbox, ids: &[i64], list: &ConversationList, alerting: &A
         let about = conversation.map(|conversation| About { name: &conversation.display_name, one_to_one: conversation.kind == ConversationType::OneToOne, sensitive: conversation.is_sensitive });
         let urgent = conversation.is_some_and(|conversation| conversation.is_important);
         important |= urgent;
+        let group = conversation.filter(|conversation| conversation.kind != ConversationType::OneToOne).map(|conversation| conversation.display_name.clone());
+        let sender = sender(notification);
+        let said = sender.as_ref().and(about).and_then(|about| alert(notification, Some(About { one_to_one: true, ..about })).body);
         posting.posted.push(Posted {
             id: *id,
             alert: alert(notification, about),
+            message_id: target.as_ref().and_then(|target| target.message_id),
+            sender,
+            said,
+            group,
             token: target.map(|target| target.token),
             avatar_version: conversation.map(|conversation| conversation.avatar_version.clone()),
             urgent,
@@ -232,6 +282,63 @@ pub fn posting(inbox: &Inbox, ids: &[i64], list: &ConversationList, alerting: &A
     }
     posting.sound = alerting.message_sound.plays(status) || (important && alerting.message_sound != SoundChoice::Never);
     posting
+}
+
+/// Who sent the message a notification is about: the subject's user or guest.
+fn sender(notification: &Notification) -> Option<Sender> {
+    if notification.object_type != "chat" {
+        return None;
+    }
+    let parameters = &notification.subject_rich_parameters;
+    let (user, guest) = (parameters.get("user").filter(|user| user.kind == "user"), parameters.get("guest"));
+    match (user, guest) {
+        (Some(user), _) => Some(Sender { user_id: Some(user.id.clone()).filter(|id| !id.is_empty()), name: user.name.clone() }),
+        (None, Some(guest)) => Some(Sender { user_id: None, name: guest.name.clone() }),
+        _ => None,
+    }
+    .filter(|sender| !sender.name.is_empty())
+}
+
+/// The words of a notification's actions where the platform offers them (the Mac's): Reply with its field, Mark as
+/// Read, and a missed call's Call Back.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ActionWords {
+    pub reply: String,
+    /// Reply's button, which sends what was typed.
+    pub send: String,
+    /// The placeholder of Reply's field.
+    pub reply_placeholder: String,
+    pub mark_read: String,
+    pub call_back: String,
+}
+
+pub fn action_words() -> ActionWords {
+    ActionWords {
+        // Translators: a message notification's action, which opens a field to answer in.
+        reply: tr("Reply").to_string(),
+        send: tr("Send").to_string(),
+        // Translators: the placeholder of the field a message notification's Reply opens.
+        reply_placeholder: tr("Reply").to_string(),
+        mark_read: tr("Mark as Read").to_string(),
+        // Translators: a missed call's notification action, which calls the person (or the group) back.
+        call_back: tr("Call Back").to_string(),
+    }
+}
+
+/// What a reply typed in a notification became, where it did not go at once: the title and body of a notification
+/// that says so (`crate::replying`). `name` is the conversation's.
+pub fn reply_not_sent(name: &str, reason: Option<&str>) -> Alert {
+    use crate::i18n::fill;
+    // Translators: the title of a notification after a reply typed in a notification could not be sent. {name} is the
+    // conversation's name.
+    let title = fill(tr("Your reply to {name} was not sent"), &[("name", &name)]);
+    let body = match reason {
+        // Translators: why a reply typed in a notification was not sent; {reason} is the server's refusal in words.
+        Some(reason) => fill(tr("Not sent: {reason}"), &[("reason", &reason)]),
+        // Translators: a reply typed in a notification that could not go now: it waits in the conversation.
+        None => tr("It waits in the conversation, and goes when you open it.").to_string(),
+    };
+    Alert { title, body: Some(body) }
 }
 
 /// What a notification points at: for Talk the conversation and message, otherwise the app's object.
@@ -267,6 +374,27 @@ mod tests {
         let second = inbox.apply(page(vec![notification(1, "chat", "a/10", true), notification(2, "chat", "a/11", true)]), None);
         assert_eq!(second.alert, vec![2]);
         assert!(inbox.apply(NotificationsPage::Unchanged, None) == InboxChanges::default());
+    }
+
+    #[test]
+    fn a_full_list_keeps_those_that_fell_off_it() {
+        let mut inbox = Inbox::default();
+        inbox.apply(page(vec![notification(1, "chat", "a/10", true), notification(2, "chat", "b/20", true)]), None);
+        let burst: Vec<Notification> = (0..PAGE_LIMIT as i64).map(|n| notification(10 + n, "chat", &format!("c/{}", 100 + n), true)).collect();
+        let changes = inbox.apply(page(burst.clone()), None);
+        assert!(changes.withdraw.is_empty());
+        assert_eq!(changes.alert.len(), PAGE_LIMIT);
+        assert_eq!(inbox.for_conversation("a"), vec![1]);
+        // Read elsewhere: the list drops below the limit without them, and then they go.
+        let changes = inbox.apply(page(burst[..3].to_vec()), None);
+        assert_eq!(changes.withdraw.first(), Some(&1));
+        assert!(changes.withdraw.contains(&2) && changes.alert.is_empty());
+        assert!(inbox.get(1).is_none());
+        // One that was below the full list all along comes back without alerting.
+        let mut back = burst[..3].to_vec();
+        back.push(notification(5, "chat", "d/30", true));
+        let changes = inbox.apply(page(back), None);
+        assert_eq!((changes.added, changes.alert), (vec![5], vec![]));
     }
 
     #[test]
@@ -369,6 +497,12 @@ mod tests {
         let posted = &posting.posted[0];
         assert_eq!((posted.token.as_deref(), posted.avatar_version.as_deref(), posted.urgent), (Some("abc"), Some("v2"), false));
         assert_eq!(posted.alert.title, "Design review");
+        assert_eq!(posted.message_id, Some(14));
+        assert_eq!(posted.sender, Some(Sender { user_id: Some("bob".into()), name: "Bob".into() }));
+        assert_eq!(posted.group.as_deref(), Some("Design review"), "a group's name, for the sender's group");
+        let body = posted.alert.body.as_deref().unwrap_or_default();
+        assert!(body.starts_with("Bob: "), "{body}");
+        assert_eq!(posted.said.as_deref(), body.strip_prefix("Bob: "), "what was said, without the name");
         assert!(!posting.sound, "do not disturb silences it");
         conversation.is_important = true;
         list.upsert(conversation);
@@ -378,5 +512,35 @@ mod tests {
         assert!(!super::posting(&inbox, &changes.alert, &list, &never, dnd).sound);
         let off = Alerting { show: false, ..alerting };
         assert_eq!(super::posting(&inbox, &changes.alert, &list, &off, None), Posting::default());
+    }
+
+    #[test]
+    fn a_guest_sends_without_a_picture_and_an_invitation_has_no_sender() {
+        let mut from_guest = chat("Bob");
+        from_guest.subject_rich_parameters.remove("user");
+        from_guest.subject_rich_parameters.insert("guest".into(), serde_json::from_value(serde_json::json!({"type": "guest", "id": "g1", "name": "Visitor"})).unwrap());
+        assert_eq!(sender(&from_guest), Some(Sender { user_id: None, name: "Visitor".into() }));
+        let mut invitation = chat("Bob");
+        invitation.object_type = "room".into();
+        assert_eq!(sender(&invitation), None);
+    }
+
+    #[test]
+    fn a_focus_silences_the_ring_only_where_do_not_disturb_would() {
+        let focused = Alerting { focused: true, ..Alerting::default() };
+        assert!(!focused.rings(None), "Unless a Focus or Do Not Disturb");
+        assert!(Alerting { call_sound: SoundChoice::Always, ..focused }.rings(None));
+        assert!(Alerting::default().rings(Some(StatusType::Online)));
+        assert!(!Alerting::default().rings(Some(StatusType::Dnd)));
+    }
+
+    #[test]
+    fn the_actions_and_a_reply_not_sent_have_words() {
+        let words = action_words();
+        assert_eq!((words.reply.as_str(), words.send.as_str(), words.mark_read.as_str(), words.call_back.as_str()), ("Reply", "Send", "Mark as Read", "Call Back"));
+        let waiting = reply_not_sent("Design review", None);
+        assert_eq!(waiting.title, "Your reply to Design review was not sent");
+        assert_eq!(waiting.body.as_deref(), Some("It waits in the conversation, and goes when you open it."));
+        assert_eq!(reply_not_sent("Bob", Some("you cannot write here")).body.as_deref(), Some("Not sent: you cannot write here"));
     }
 }

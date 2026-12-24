@@ -47,6 +47,7 @@
 //! - [`palette`]: Go To, Vox's palette: its sources over the engine (`quickpick`), the ids, and the rows' words.
 //! - [`connection`]: the connection's banner, and connecting again after a failed start.
 //! - [`ringing`]: which calls ring, and how a ring ends.
+//! - [`replying`]: a reply typed in a notification, sent through the conversation's outbox without opening it.
 //! - [`presence`]: the status heartbeat.
 //! - [`i18n`]: the texts a person sees, marked for translation and looked up in the platform's catalogs.
 //! - [`background`]: what the Mac's menu bar item and Dock badge show while it runs in the background.
@@ -88,6 +89,7 @@ pub mod presence;
 pub mod product;
 pub mod reactions;
 pub mod reading_place;
+pub mod replying;
 pub mod ringing;
 pub mod rows;
 pub mod send_later;
