@@ -3,6 +3,11 @@
 # entry (its Exec pointing there) and the app icon. GNOME shows the app's notifications only when the session has its
 # entry, and names the app in its dialogs (the screen share's) from it. Does not start the app: run-in-session.sh does.
 #
+# /opt/vox-nubis is laid out as the release tarball is: the program in libexec/, the app's own icons in
+# share/vox-nubis/icons, which the program looks for beside its folder (`app_icon::icon_folders`) and names to the
+# desktop for the top bar icon (its unread, call and ringing drawings, which no icon theme has). /opt/vox-nubis/vox-nubis
+# links to the program, so the commands that start it from there stay as they were.
+#
 #   lab/gnome-vm/deploy.sh [binary]      default target/release/vox-nubis
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
@@ -12,9 +17,16 @@ binary=${1:-$repo/target/release/vox-nubis}
 [ -x "$binary" ] || die "no program at $binary (build it first: cargo build --release -p vox-nubis)"
 home=/home/$TESTER
 
-vm mkdir -p /opt/vox-nubis
-inc file push --project "$P" "$binary" "$VM/opt/vox-nubis/vox-nubis" --mode 0755 </dev/null
-step "program -> /opt/vox-nubis/vox-nubis"
+vm mkdir -p /opt/vox-nubis/libexec /opt/vox-nubis/share/vox-nubis/icons
+inc file push --project "$P" "$binary" "$VM/opt/vox-nubis/libexec/vox-nubis" --mode 0755 </dev/null
+vm ln -sfn libexec/vox-nubis /opt/vox-nubis/vox-nubis
+step "program -> /opt/vox-nubis/libexec/vox-nubis (and /opt/vox-nubis/vox-nubis)"
+# Every drawing the tarball carries in share/vox-nubis/icons is among these: the top bar icon's, the app icon's looks
+# and the interface's symbolic icons.
+for icon in "$repo"/linux/packaging/icons/*.svg; do
+  inc file push --project "$P" "$icon" "$VM/opt/vox-nubis/share/vox-nubis/icons/" --mode 0644 </dev/null
+done
+step "the app's own icons -> /opt/vox-nubis/share/vox-nubis/icons"
 
 entry=$(mktemp)
 trap 'rm -f "$entry"' EXIT

@@ -53,8 +53,13 @@ GNOME_VM=ind-vox-gnome-1 lab/gnome-vm/deploy.sh        # or deploy.sh <binary>, 
 lab/gnome-vm/run-in-session.sh -d /opt/vox-nubis/vox-nubis
 ```
 
-- **A missing library:** `ldd /opt/vox-nubis/vox-nubis | grep 'not found'` in the VM.
-- **Pushing over a running program** fails with "text file busy": `pkill -x vox-nubis` first.
+- **The layout is the release tarball's:** the program in `/opt/vox-nubis/libexec/vox-nubis` (with
+  `/opt/vox-nubis/vox-nubis` a link to it) and the app's own icons in `/opt/vox-nubis/share/vox-nubis/icons`, where
+  the program looks for the top bar icon's drawings (unread, call, ringing). A build put there alone shows the plain
+  icon whatever happens.
+- **A missing library:** `ldd /opt/vox-nubis/libexec/vox-nubis | grep 'not found'` in the VM.
+- **Pushing over a running program** fails with "text file busy": stop it first, by its PID
+  (`ps -u tester -o pid,args | grep vox-nubis`, then `kill <pid>`), as another agent's build may run there too.
 
 ## Putting the Flatpak in
 
@@ -172,6 +177,11 @@ machine the two connect over their host candidates, without TURN.
   Start it again before the next check. A provider started twice gives two cameras of one name.
 - **GNOME 51 has no `Clutter.get_default_backend`:** `exp/input.sh` takes the backend from the stage's context
   there.
+- **`session.sh` turns animations off,** which hides bugs that live in a dialog's closing animation (an `AdwDialog`
+  keeps its parent while it animates out, so code that asks "is it showing?" then sees yes). For a dialog that closes
+  and opens again, turn them on: `run-in-session.sh gsettings set org.gnome.desktop.interface enable-animations
+  true` (the next `session.sh` turns them off again).
+- **`exp/input.sh combo` holds one modifier:** for Ctrl+Shift+K send `combo Control_L K` (the capital takes Shift).
 - **A banner GNOME is showing stays up** without pointer activity, and a newer notification waits behind it, even an
   urgent one: open the message list (click the clock) to see what arrived.
 - **`pkill -f <name>` inside `in-session sh -c`** kills its own shell, whose command line holds the name; match the
