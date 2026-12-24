@@ -702,8 +702,9 @@ each older run is asked for again once, as the newest page comes, by one history
 in a stale stretch and did not (expired, or before a cleared history). A cache from before it kept several runs (a
 list of the newest messages) is read as the newest run; one of another version, or that cannot be read, is dropped.
 **The bound,** kind to the disk and the battery: at most three runs, 100 messages each (the newest run's newest; the
-run around the place the conversation was left at, around it; then the newest of the others, at their newest end),
-a few hundred kilobytes at most and usually a tenth of that, as most conversations hold one run. A run cut short ends
+messages around the place the conversation was left at, in whichever run holds it, the newest too; then the newest of
+the others, at their newest end; a place just above the newest run's newest joins them, up to 200), a few hundred
+kilobytes at most (about 560 bytes a message) and usually a tenth of that, as most conversations hold one run. A run cut short ends
 where its messages do, so a gap shows what it lost. The cache is written compact, at most every 10 s while the
 timeline changes, only when what it would write changed, and as the view closes (which Quit waits for), rather than
 at every change. Alternatives that lost: showing the cache beside the timeline and replacing it whole with the

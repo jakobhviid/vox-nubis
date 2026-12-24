@@ -237,7 +237,7 @@ half-screen window), the split view collapses to one page at a time, with the ba
   spinner and "Loading Messages", which fills a page at a time as it comes within half a view, from the side being
   read (scrolling down fills it from above, scrolling up from below), and the messages on screen keep their place
   while it fills, so reading on from an old message is the same as reading on anywhere. The runs and their gaps are
-  kept in the cache (the newest and two more, up to 100 messages each), so the conversation opened again, after a
+  kept in the cache (the newest, the one where the conversation was left, and one more, up to 100 messages each), so the conversation opened again, after a
   new start too, shows them as they were at once, and the server's answers replace them as they come. Where the server lacks Talk's
   context API (`chat-get-context`) a match opens in the browser and a quote or a pin says it is older; a message
   deleted for good says so in a toast.

@@ -243,13 +243,33 @@ before the first stable release.
   tile's size, Mark as Read on a notification, the composer's paging keys, the focus after closing the details
   panel, the mention popover's transition.
 
-- **Threads and older messages in the timeline:** a run around an older message is not kept in the cache, so
-  reopening the conversation shows the newest run alone. The cache holds one run (`Timeline` keeps several spans in
-  memory, but what is saved is the newest); keeping more means saving the spans and their gaps and loading an older
-  page into the right span (`Timeline::apply_history` takes a page as older than the first span). Within a session
-  the place is kept in memory (`vox_core::reading_place`): after a restart the conversation opens at the newest. Not
-  checked in the VM: a thread renamed while open in place, and going to a message on a server without
-  `chat-get-context`. A thread reply deleted leaves the Threads list's count as it was, as Talk's `numReplies` does.
+- **Threads and older messages in the timeline:** not checked in the VM: a thread renamed while open in place, and
+  going to a message on a server without `chat-get-context`. A thread reply deleted leaves the Threads list's count as
+  it was, as Talk's `numReplies` does.
+- **The cache keeps runs and gaps, and the place outlives the app** (`feat/timeline-cache`): the cache holds up to
+  three runs of 100 messages with their gaps (the newest, the one the conversation was left in, one more), restored
+  into the live timeline and asked again of the server (ARCHITECTURE.md, "A cache, not a store"); an older page goes
+  into the run it is older than; the place is saved with the cache on Linux and forgotten on signing out
+  (ARCHITECTURE.md, "Where a conversation was left"). Checked in the GNOME VM (`ind-vox-gnome-2`) against the lab: a
+  search hit 240 messages up read and left, the app started again and the server cut off, the conversation opened at
+  the place from the cache; a gap shown offline as "Loading Messages" without retrying in a loop (four tries in 20 s),
+  filled when the server came back; the place kept across a restart within a pixel; a message from another person
+  while the app was closed opening it at the "New Messages" line instead, and the place file gone; with nothing
+  unread, the newest; develop's cache (one run) read offline, then written as runs; Orca reading the timeline's
+  messages after F6. Left open:
+  - **The Mac keeps places in memory** (the bridge's `ReadingPlaces` without `keep_in`), so after a restart it opens
+    at the newest, and its cache keeps the newest runs, not the one it was left in. Recommendation: call `keep_in`
+    when the bridge's account signs in, and check it in the macOS VM (`docs/parity.md`, gap 18). The core's driver
+    changes (runs in the cache, the refresh, writes every 10 seconds and on close) reach the Mac; not run there.
+  - **Started without the server**, Linux shows no conversation list (it is not cached), so cached runs are reached
+    only once the app has connected and lost the server again. Not new; a cached list is its own step.
+  - **The Mac asks a gap once** (`gapsAsked`), so a gap whose fill failed offline is not asked again there until the
+    conversation is opened again; the core offers it again on the next 10-second tick, which Linux follows.
+  - **Not checked:** a cached run refreshed against edits, deletions and expired messages on a live server (the unit
+    tests cover them), a history cleared while the app was closed, and a cache written by a newer build read by an
+    older one (dropped, by design, as any unknown version).
+  - **Orca on opening** says the conversation's name and the composer; the place's message is heard only after F6
+    into the timeline, at a message in view rather than the top one.
 - **Timeline:** others' reactions arrive 6 to 20 seconds late, as Talk's long poll wakes slowly for them. Small marks,
   a pixel or two of a thread summary's text, were seen several times about 40 pixels from the summary (after a reply
   sent into a thread open in place, after a file was posted); they stay at one place on the screen while the
@@ -546,7 +566,7 @@ from it:
   again until it is laid out, and the cached run's placing gives way to the server's. On Plasma (`ind-vox-kde-2`):
   scrolled up, another conversation opened and this one again, the place kept to the pixel at once and after 2 s; a
   message from Mads while it was left opened it at the line above that message (the list had its count by then, so
-  the server-only case was seen on GNOME alone). Not checked: the Mac (it does not use `reading_place` yet).
+  the server-only case was seen on GNOME alone). Not checked: the Mac.
 - **Checked on Plasma** (`feat/linux-plasma`, `ind-vox-kde-2`): each picture of a run has its own menu on a right
   click; F6 reaches the sidebar, then the timeline; Tab moves from picture to picture with a focus ring; Space opens
   the viewer at "2 of 3", Escape gives the focus back to that picture, and the Menu key opens its menu, whose items
@@ -563,7 +583,7 @@ from it:
   damaged area. Recommendation: look on a real Plasma desktop before chasing it.
 - **Not checked:** the person scrolling while a place's messages are on their way (the place gives way to them), and a
   server without `chat-get-context` (the place is dropped and the conversation opens at the newest).
-- **The Mac** does not use `vox_core::reading_place` yet (`docs/parity.md`).
+- **The Mac** keeps places through the bridge in memory only, so not across a restart (`docs/parity.md`, gap 18).
 
 ## M3. Chat on the Mac
 

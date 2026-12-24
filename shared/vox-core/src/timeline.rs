@@ -168,7 +168,8 @@ fn without(spans: &[Span], from: i64, to: i64) -> Vec<Span> {
 /// a little more than a page and a half (DESIGN.md, "The timeline").
 pub const CACHED_RUN: usize = 100;
 /// The most runs the cache keeps of a conversation: the newest, the one with the place the conversation was left at,
-/// and one more. At most 300 messages, a few hundred kilobytes, written at most every ten seconds while it changes.
+/// and one more ([`Timeline::cached_runs`]). At most 400 messages (300 but where the place is just above the newest
+/// run's newest), a few hundred kilobytes, written at most every ten seconds while it changes.
 pub const CACHED_RUNS: usize = 3;
 
 /// A run as the cache keeps it ([`Timeline::cached_runs`]): the stretch of ids it holds every message of, as the
@@ -268,19 +269,22 @@ impl Timeline {
     }
 
     /// What the cache keeps of the timeline, oldest run first, within the bound ([`CACHED_RUN`], [`CACHED_RUNS`]): the
-    /// newest run's newest messages; then the run holding `keep` (the place the conversation was left at), around it;
-    /// then the newest of the others, at their newest end. A run cut short ends where its messages do, so a gap shows
-    /// what it lost. Messages that belong to no run (a thread's, fetched for its summary) are not kept.
+    /// newest run's newest messages; then the messages around `keep` (the place the conversation was left at), in
+    /// whichever run holds it (the newest too, where the place is above its newest messages: just above, the two
+    /// join, up to twice [`CACHED_RUN`]); then the newest of the other runs, at their newest end. A run cut short ends
+    /// where its messages do, so a gap shows what it lost. Messages that belong to no run (a thread's, fetched for its
+    /// summary) are not kept.
     pub fn cached_runs(&self, keep: Option<i64>) -> Vec<CachedRun> {
         let Some(newest) = self.spans.last() else { return Vec::new() };
+        let holds = |span: &Span, id: i64| span.from <= id && id <= span.to;
+        let messages_of = |span: &Span| -> Vec<&Message> { self.messages.range(span.from..=span.to).map(|(_, message)| message).collect() };
+        // The messages to keep around the place, by their places among a run's messages.
+        let around = |messages: &[&Message], keep: i64| -> (usize, usize) {
+            let end = (messages.partition_point(|message| message.id < keep) + CACHED_RUN / 2).clamp(CACHED_RUN.min(messages.len()), messages.len());
+            (end.saturating_sub(CACHED_RUN), end)
+        };
         // A run's messages from `start` to `end`: cut short at a side, the run ends where the messages kept do.
-        let run = |span: &Span, around: Option<i64>| -> Option<CachedRun> {
-            let messages: Vec<&Message> = self.messages.range(span.from..=span.to).map(|(_, message)| message).collect();
-            let end = match around {
-                Some(keep) => (messages.partition_point(|message| message.id < keep) + CACHED_RUN / 2).clamp(CACHED_RUN.min(messages.len()), messages.len()),
-                None => messages.len(),
-            };
-            let start = end.saturating_sub(CACHED_RUN);
+        let piece = |span: &Span, messages: &[&Message], start: usize, end: usize| -> Option<CachedRun> {
             let kept = &messages[start..end];
             let (first, last) = (kept.first()?.id, kept.last()?.id);
             Some(CachedRun {
@@ -289,16 +293,32 @@ impl Timeline {
                 messages: kept.iter().map(|message| (*message).clone()).collect(),
             })
         };
+        let newest_messages = messages_of(newest);
+        let mut newest_start = newest_messages.len().saturating_sub(CACHED_RUN);
+        let mut place = None;
+        if let Some(keep) = keep.filter(|keep| holds(newest, *keep)) {
+            match around(&newest_messages, keep) {
+                (start, end) if end >= newest_start => newest_start = newest_start.min(start),
+                window => place = Some(window),
+            }
+        }
+        let mut runs: Vec<CachedRun> = Vec::new();
+        runs.extend(piece(newest, &newest_messages, newest_start, newest_messages.len()));
+        runs.extend(place.and_then(|(start, end)| piece(newest, &newest_messages, start, end)));
         let mut older: Vec<&Span> = self.spans[..self.spans.len() - 1].iter().rev().collect();
-        let holds = |span: &Span, id: i64| span.from <= id && id <= span.to;
         if let Some(at) = keep.and_then(|keep| older.iter().position(|span| holds(span, keep))) {
             let holding = older.remove(at);
             older.insert(0, holding);
         }
-        let mut runs: Vec<CachedRun> = std::iter::once(run(newest, None))
-            .chain(older.into_iter().take(CACHED_RUNS - 1).map(|span| run(span, keep.filter(|keep| holds(span, *keep)))))
-            .flatten()
-            .collect();
+        let room = CACHED_RUNS - 1 - usize::from(place.is_some());
+        for span in older.into_iter().take(room) {
+            let messages = messages_of(span);
+            let (start, end) = match keep.filter(|keep| holds(span, *keep)) {
+                Some(keep) => around(&messages, keep),
+                None => (messages.len().saturating_sub(CACHED_RUN), messages.len()),
+            };
+            runs.extend(piece(span, &messages, start, end));
+        }
         runs.sort_by_key(|run| run.from);
         runs
     }
@@ -1340,6 +1360,13 @@ pub(crate) mod tests {
         let runs = timeline.cached_runs(Some(940));
         assert_eq!(runs_of(&runs), vec![(598, 603, 6), (925, 1024, 100), (1901, i64::MAX, 100)]);
         assert!(runs.iter().all(|run| run.messages.len() <= CACHED_RUN) && runs.len() <= CACHED_RUNS);
+        // The place in the newest run, above its newest 100: the messages around it as a run of their own, and one
+        // older run fewer.
+        let runs = timeline.cached_runs(Some(1800));
+        assert_eq!(runs_of(&runs), vec![(975, 1074, 100), (1751, 1850, 100), (1901, i64::MAX, 100)]);
+        // Just above them: the newest run's kept messages reach down to it.
+        let runs = timeline.cached_runs(Some(1880));
+        assert_eq!(runs_of(&runs), vec![(598, 603, 6), (975, 1074, 100), (1830, i64::MAX, 171)]);
         // Restored, a run cut short shows a gap where it lost messages.
         let restored = restarted(&timeline, Some(940));
         assert_eq!(restored.gaps(), vec![Gap { after: 603, before: 925 }, Gap { after: 1024, before: 1901 }]);
