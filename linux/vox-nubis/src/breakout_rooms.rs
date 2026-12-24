@@ -178,23 +178,34 @@ impl Banner {
         &self.revealer
     }
 
-    /// Shows what the account's place offers, from the conversation as it is and the list. A participant picking a
-    /// room freely has none in the list to tell when the rooms open, and an incremental list does not bring the main
-    /// conversation again when they do (`vox_core::breakout::rooms_open`), so it is fetched for them on each update.
+    /// Shows what the account's place offers, from the conversation as it is and the list. An incremental list does
+    /// not bring the main conversation again when its rooms change (its last activity stays), nor say that rooms
+    /// were removed, so for a participant of a conversation with breakout rooms (or a room of it in the list) it is
+    /// fetched on each update; where it differs from the list's, the whole list is fetched, which drops rooms gone.
     pub fn update(self: &Rc<Self>, conversation: &Conversation) {
         self.show(conversation);
-        let free = conversation.breakout_room_mode == BreakoutRoomMode::Free && !conversation.participant_type.is_moderator();
-        if !free {
+        if conversation.participant_type.is_moderator() {
             return;
         }
-        let (client, token) = (self.client.clone(), self.token.clone());
+        let Some(window) = self.window.upgrade() else { return };
+        let token = self.token.clone();
+        let has_room = window.conversations().iter().any(|known| known.breakout_parent() == Some(token.as_str()));
+        if !conversation.has_breakout_rooms() && !has_room {
+            return;
+        }
+        let (mode, status) = (conversation.breakout_room_mode, conversation.breakout_room_status);
+        let client = self.client.clone();
         tasks::run(async move { client.conversation(&token).await }, glib::clone!(
             #[weak(rename_to = this)]
             self,
             move |result| {
-                if let Ok(fresh) = result {
-                    this.show(&fresh);
+                let Ok(fresh) = result else { return };
+                if (fresh.breakout_room_mode, fresh.breakout_room_status) != (mode, status) {
+                    if let Some(window) = this.window.upgrade() {
+                        window.refresh_fully();
+                    }
                 }
+                this.show(&fresh);
             }
         ));
     }
@@ -230,6 +241,10 @@ impl Banner {
                 move |result| match result {
                     Ok(room) => {
                         this.show(&room);
+                        // The pressed button only changes its name, which a screen reader does not say; the bar's
+                        // line tells what happened. Said from the button, which the screen reader knows (a label it
+                        // has not met sends nothing).
+                        this.help.announce(&this.title.label(), gtk::AccessibleAnnouncementPriority::Medium);
                         if let Some(window) = this.window.upgrade() {
                             window.refresh();
                         }
@@ -341,6 +356,11 @@ impl Dialog {
                     Ok(rooms) => rooms,
                     Err(error) => return this.toast(&vox_core::failure::say(vox_core::failure::Action::BreakoutRooms, &error)),
                 };
+                // A poll that finds what is shown leaves the page alone, so where it is scrolled to and the keyboard
+                // focus stay.
+                if !fresh && this.rooms.borrow().as_ref() == Some(&rooms) {
+                    return;
+                }
                 let was_configured = this.rooms.borrow().as_ref().is_some_and(|known| known.configured());
                 // A poll only comes while nothing is being edited, so the draft is the server's state anyway.
                 if fresh || rooms.configured() || was_configured {
