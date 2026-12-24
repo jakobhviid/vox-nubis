@@ -597,6 +597,33 @@ pub fn focus_next_with(token: &str) {
     }
 }
 
+/// Asks whether a screen reader runs, and answers on the main loop: AT-SPI's `ScreenReaderEnabled` on the session
+/// bus (`org.a11y.Bus`), which GNOME sets with its screen reader switch (Orca started from GNOME's settings or Super+Alt+S).
+/// No answer within a second, or no accessibility bus, reads as none.
+pub fn ask_screen_reader(answer: impl FnOnce(bool) + 'static) {
+    use gtk::gio;
+    use gtk::prelude::*;
+    let Ok(bus) = gio::bus_get_sync(gio::BusType::Session, None::<&gio::Cancellable>) else {
+        answer(false);
+        return;
+    };
+    bus.call(
+        Some("org.a11y.Bus"),
+        "/org/a11y/bus",
+        "org.freedesktop.DBus.Properties",
+        "Get",
+        Some(&("org.a11y.Status", "ScreenReaderEnabled").to_variant()),
+        Some(glib::VariantTy::new("(v)").expect("a valid type")),
+        gio::DBusCallFlags::NO_AUTO_START,
+        1_000,
+        None::<&gio::Cancellable>,
+        move |result| {
+            let on = result.ok().and_then(|reply| reply.child_value(0).as_variant()).and_then(|value| value.get::<bool>()).unwrap_or(false);
+            answer(on);
+        },
+    );
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

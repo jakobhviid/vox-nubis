@@ -491,7 +491,10 @@ DESIGN.md, "The GNOME interface", has the look; this is the behaviour.
   transcription, Live Transcription turns it on for oneself and shows its latest line above the controls. Share Screen asks GNOME which screen or window to share (the ScreenCast
   portal's own chooser) and sends it scaled to 720 pixels high in its own shape; pressing it again, or leaving, stops
   it. While it is shared the window goes to its Compact View by itself; Stop, or GNOME's own stop in the top bar, ends
-  the share and gives the window back its size, maximized or full screen as it was.
+  the share and gives the window back its size, maximized or full screen as it was. While someone's video or a shared
+  screen is on the stage (no grid pages), the controls lie over it and hide 3 s after the pointer last moved over the
+  window; the pointer, a key, the window coming forward or a line under them brings them back; not while one of
+  their menus is open, the keyboard is in them, or GNOME's screen reader is on.
 - **Compact View** (the call window's header button; by itself while sharing): the window at 384 by 216, no header,
   one tile edge to edge, dragged by the whole picture. The tile (`vox_core::mini_call`, the Mac mini window's rule):
   a shared screen, else the pinned tile, else whoever speaks (after 1.5 s of speech, held at least 3 s; in silence

@@ -13,6 +13,8 @@
 //!   or for hands that were up before joining; hands raised close together share one toast.
 //! - **Push to talk** ([`PushToTalk`]): a held key unmutes, and letting go mutes again.
 //! - **Sharing** ([`Shared::title`]): what the call says while this client shares.
+//! - **The controls over video** ([`controls_hide`]): they hide a while after the pointer last moved, only over video
+//!   and while nothing holds them up.
 //!
 //! The apps feed them what happened, with the time in milliseconds of a clock of their own, and show what they say.
 
@@ -356,9 +358,45 @@ impl Shared {
     }
 }
 
+/// What holds a call's controls up over video, as FaceTime's do and the Mac's call window and Linux's call window
+/// have them (docs/mac-design.md, "The call window"; DESIGN.md, "The call window").
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct ControlsHeld {
+    /// A menu or popover of the controls is open.
+    pub menu_open: bool,
+    /// The keyboard is in the controls (the focus there, shown as keyboard focus).
+    pub keyboard_inside: bool,
+    /// A screen reader runs (Orca, VoiceOver): the controls stay where it found them.
+    pub screen_reader: bool,
+    /// The controls say something besides their buttons: live transcription's line, a status line, what is shared.
+    pub saying: bool,
+}
+
+/// Whether the call's controls hide, [`crate::mini_call::CONTROLS_HIDE_MS`] after the pointer last moved, a key was
+/// pressed or the window came forward (each shows them again): only while someone's video or a shared screen shows,
+/// and nothing holds them up.
+pub fn controls_hide(video: bool, held: ControlsHeld) -> bool {
+    let ControlsHeld { menu_open, keyboard_inside, screen_reader, saying } = held;
+    video && !(menu_open || keyboard_inside || screen_reader || saying)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_controls_hide_over_video_unless_something_holds_them() {
+        assert!(controls_hide(true, ControlsHeld::default()));
+        assert!(!controls_hide(false, ControlsHeld::default()), "no video: they stay");
+        for held in [
+            ControlsHeld { menu_open: true, ..Default::default() },
+            ControlsHeld { keyboard_inside: true, ..Default::default() },
+            ControlsHeld { screen_reader: true, ..Default::default() },
+            ControlsHeld { saying: true, ..Default::default() },
+        ] {
+            assert!(!controls_hide(true, held), "{held:?}");
+        }
+    }
 
     #[test]
     fn the_sheet_shows_when_starting_or_where_consent_is_asked() {

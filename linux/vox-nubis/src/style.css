@@ -622,3 +622,9 @@ menubutton.call-hang-up > button {
   min-height: 0;
   min-width: 0;
 }
+
+/* The call window's controls over video (the stage reaches under them): the window's colour, a little see-through,
+   so the bar reads over any picture. */
+.call-controls-over {
+  background-color: alpha(@window_bg_color, 0.88);
+}

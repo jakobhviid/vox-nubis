@@ -27,8 +27,8 @@ part of the release's checks (ROADMAP.md, M3, "A feature parity list").
 
 | State | Linux | Mac |
 |---|---|---|
-| Built | 223 | 213 |
-| Partly | 2 | 17 |
+| Built | 224 | 213 |
+| Partly | 1 | 17 |
 | Not built | 19 | 30 |
 | N/A | 34 | 18 |
 | In work | 0 | 0 |
@@ -37,7 +37,7 @@ part of the release's checks (ROADMAP.md, M3, "A feature parity list").
 
 Of the 278 rows, 141 are the same on both apps (an empty last column, or only a later step named there); of the rest,
 30 are **not yet** (a step brings it), 91 **on purpose**, 14 **gaps** and 2 **unclear**, counted from the rows' first
-words and last column. The 14 gap rows make the 12 items below.
+words and last column. The 14 gap rows make the 11 items below.
 
 ### The gaps, with a recommendation
 
@@ -56,21 +56,19 @@ Both apps:
 Linux only:
 5. **GNOME Shell's search provider and KRunner:** designed in `docs/palette.md`, section 8, on no milestone, while the
    Mac's Spotlight is step 13. Recommend: an M2 item after 1.x, built on Go To's sources.
-6. **The controls hiding over video** (designed for the Mac's call window, step 12). Recommend: M4, "Call basics from
-   Teams", for both.
-7. **Conversation windows** (the Mac opens a conversation in a window of its own). Recommend: fine to differ;
+6. **Conversation windows** (the Mac opens a conversation in a window of its own). Recommend: fine to differ;
    record as on purpose (GNOME's chat apps keep one window).
 
 Mac only (open items or designed parts that no step owns):
-8. **The Mac's texts in other languages:** planned in ROADMAP.md, "Translations", with no M3 step, while Linux has
+7. **The Mac's texts in other languages:** planned in ROADMAP.md, "Translations", with no M3 step, while Linux has
     Danish in full. Recommend: a step of its own before the first stable release with the Mac.
-9. **The status message's emoji, the server's suggestions and when it clears:** the Mac sets text only (Settings,
+8. **The status message's emoji, the server's suggestions and when it clears:** the Mac sets text only (Settings,
     Accounts, Edit…). Recommend: a follow-up of step 9, in the same sheet.
-10. **Drops on a sidebar row** (files, a link, a message to forward), open from step 4. Recommend: a follow-up of
+9. **Drops on a sidebar row** (files, a link, a message to forward), open from step 4. Recommend: a follow-up of
     step 8, on Forward's `forward::send`.
-11. **A voice message player in the bubble:** a voice message is a file card whose click plays it in the player's
+10. **A voice message player in the bubble:** a voice message is a file card whose click plays it in the player's
     sound window (step 16; not checked with a voice message). Recommend: step 8.
-12. **A conversation's emoji and colour picture:** the Mac sets an image or removes it, not Linux's emoji on a colour.
+11. **A conversation's emoji and colour picture:** the Mac sets an image or removes it, not Linux's emoji on a colour.
     Recommend: build on the Mac, talk-api's `set_emoji_avatar` through the bridge (the server draws it), with an
     emoji and colour choice in the picture's menu.
 
@@ -428,7 +426,7 @@ and through the HPB (ROADMAP.md, M3, step 12, for what was not).
 | Closing the call window hangs up | Built | N/A [6] | on purpose |
 | Quitting during a call | Built (leaves it) | Built (asks first) | on purpose |
 | Chat inside the call window | Not built | Not built | unclear [12] |
-| Controls hide over video | Partly (Compact View) | Not built | not yet (step 12); gap on Linux |
+| Controls hide over video | Built | Not built | not yet (step 12) |
 | Background blur, video effects | Not built | Built (the system's, unchecked) [7] | on purpose |
 | End-to-end encrypted calls | Not built | Not built | (M4) |
 | Dial-out to a phone | Not built | Not built | (parked) |

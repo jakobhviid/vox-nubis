@@ -33,7 +33,8 @@ pub const ENDED_SHOWN_MS: u64 = 3_000;
 pub const SPEECH_TO_SWITCH_MS: u64 = 1_500;
 /// Whoever takes the stage keeps it at least this long, so two people talking over each other do not make it flicker.
 pub const STAGE_HOLD_MS: u64 = 3_000;
-/// The controls hide this long after the pointer last moved over the mini window or the compact view.
+/// The controls hide this long after the pointer last moved over the mini window or the compact view, and over video
+/// in the call window (`call_basics::controls_hide`).
 pub const CONTROLS_HIDE_MS: u64 = 3_000;
 
 /// Where the call's own view is, as the platform tells it: the call window today, or the main window should the call

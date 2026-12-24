@@ -798,6 +798,18 @@ End Call for Everyone…, which asks in an `AdwAlertDialog` ("End the Call for E
 Call destructive): kept apart from Leave, so leaving never ends it for others by a slip. The tooltips say what a press
 does now and its key (Mute (M) or Unmute (M), Turn Camera On (V), Raise Hand (R) or Lower Hand (R)).
 
+**Over video the controls hide**, as FaceTime's do and as the Mac's call window is designed: while someone's video or
+a shared screen is on the stage (one's own corner tile aside), the stage reaches to the window's foot and the bar
+lies over it, on the window's colour at 88 percent, sliding away three seconds after the pointer last moved over the
+window (`vox_core::call_basics::controls_hide`). The pointer moving, a key, the window coming forward, or a line to
+read under the controls (live transcription's, the status line, what is shared) brings it back. It stays while one of
+its menus is open, while the keyboard is in it (focus that came by Tab or another key since the last click, as GTK's
+own focus ring fades after a few seconds), and while GNOME's screen reader is on (Settings, Accessibility; the
+AT-SPI bus's `ScreenReaderEnabled`, asked each time it would hide). With reduced motion it still hides, without the
+slide, as libadwaita follows the setting. Without video, with the grid's pages (their pill would sit under it) and
+in Compact View the bar sits under the stage, always shown. While it shows over the stage, the toasts and one's own
+corner tile at the stage's foot are lifted above it; a tile's name at the foot is covered.
+
 Its header's subtitle says one state: Joining, Waiting for Others, Connecting, then the call's length (Reconnecting
 while the HPB is taken up again), Could not join or Ended; the status line under the tiles says why, and what happens
 in the call. While the call is recorded, the header's start shows a red dot and "Recording" in a pill tinted the

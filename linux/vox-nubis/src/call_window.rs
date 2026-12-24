@@ -301,6 +301,19 @@ pub struct CallWindow {
     heard: RefCell<Heard>,
     /// The global mute key, bound while the call runs.
     mute_shortcut: RefCell<Option<vox_linux::shortcuts::MuteShortcut>>,
+    /// The controls over video (`call_basics::controls_hide`; DESIGN.md, "The call window"): while someone's video
+    /// shows in the full view, the stage reaches under the controls' bar, which hides a while after the pointer last
+    /// moved. Whether it is over video now, its timer, whether the focus is in it, whether the keyboard was used
+    /// since the last click (GTK's own focus ring fades after a while, so it cannot tell), its menus, and the corner
+    /// tile's distance from the stage's foot (lifted by the bar while it shows).
+    controls_over: std::cell::Cell<bool>,
+    controls_timer: RefCell<Option<glib::SourceId>>,
+    controls_focus: std::cell::Cell<bool>,
+    keyboard_used: std::cell::Cell<bool>,
+    controls_menus: RefCell<Vec<gtk::MenuButton>>,
+    corner_bottom: std::cell::Cell<i32>,
+    /// This window, for timers started where only a reference is at hand (the layout's `arrange`).
+    me: RefCell<std::rc::Weak<CallWindow>>,
 }
 
 /// The processing for a call, as the person chose it (both on by default): AEC3 (behind PipeWire's echo-cancel too,
@@ -586,7 +599,15 @@ impl CallWindow {
             ending: RefCell::new(None),
             heard: RefCell::new(Heard::default()),
             mute_shortcut: RefCell::new(None),
+            controls_over: std::cell::Cell::new(false),
+            controls_timer: RefCell::new(None),
+            controls_focus: std::cell::Cell::new(false),
+            keyboard_used: std::cell::Cell::new(false),
+            controls_menus: RefCell::new(Vec::new()),
+            corner_bottom: std::cell::Cell::new(CORNER_MARGIN_Y as i32),
+            me: RefCell::new(std::rc::Weak::new()),
         });
+        *this.me.borrow_mut() = Rc::downgrade(&this);
         let talk = session.talk();
         // The reactions the server takes in a call, else Talk's own list.
         let reactions: Vec<String> = talk
@@ -1041,8 +1062,6 @@ impl CallWindow {
         self.stage.set_visible_child_name("waiting");
         let stage = self.stage_overlay.clone();
         stage.set_child(Some(&self.stage));
-        // "You are muted" sits over the stage's foot, above the controls.
-        self.toasts.set_child(Some(&stage));
         stage.add_overlay(&self.corner);
         // Reactions float over everything, and let every click through.
         stage.add_overlay(&self.reactions_layer);
@@ -1056,17 +1075,27 @@ impl CallWindow {
         ));
         stage.add_overlay(&watcher);
         stage.set_measure_overlay(&watcher, false);
+        // "You are muted" sits over the stage's foot, above the controls: the toasts are an overlay of their own, as
+        // small as the toast showing, so they can be lifted over the controls' bar while it covers the stage's foot
+        // (`lift_over_controls`) and take no click elsewhere.
+        self.toasts.set_child(Some(&gtk::Box::builder().can_target(false).build()));
+        self.toasts.set_halign(gtk::Align::Center);
+        self.toasts.set_valign(gtk::Align::End);
+        stage.add_overlay(&self.toasts);
+        stage.set_measure_overlay(&self.toasts, false);
         self.own_tile.frame.add_css_class("call-corner-tile");
         self.corner.append(&self.own_tile.frame);
         self.drag_corner();
-        column.append(&self.toasts);
-        // What the Compact View hides: the caption, the status line, what is shared and the controls.
+        column.append(&stage);
+        // What the Compact View hides: the caption, the status line, what is shared and the controls. The view's
+        // bottom bar, so the stage can reach under it while video shows (`follow_video`).
         self.lower.append(&self.caption);
         self.lower.append(&self.status);
         self.lower.append(&self.sharing_label);
         self.lower.append(&controls);
-        column.append(&self.lower);
+        self.wire_controls_over(&controls);
         let view = self.view.clone();
+        view.add_bottom_bar(&self.lower);
         let header = adw::HeaderBar::builder().title_widget(&self.title).build();
         self.recording.append(&self.recording_icon);
         self.recording.append(&self.recording_text);
@@ -1923,8 +1952,12 @@ impl CallWindow {
             self,
             move |_, x, y| {
                 let (was_x, was_y) = last.replace((x, y));
-                if this.compact_on.get() && ((x - was_x).abs() >= 1.0 || (y - was_y).abs() >= 1.0 || was_x.is_nan()) {
-                    this.compact.show_controls();
+                if (x - was_x).abs() >= 1.0 || (y - was_y).abs() >= 1.0 || was_x.is_nan() {
+                    if this.compact_on.get() {
+                        this.compact.show_controls();
+                    } else {
+                        this.show_controls();
+                    }
                 }
             }
         ));
@@ -1942,19 +1975,33 @@ impl CallWindow {
             #[upgrade_or]
             glib::Propagation::Proceed,
             move |_, _, _, _| {
+                this.keyboard_used.set(true);
                 if this.compact_on.get() {
                     this.compact.show_controls();
+                } else {
+                    this.show_controls();
                 }
                 glib::Propagation::Proceed
             }
         ));
         self.window.add_controller(keys);
+        let clicks = gtk::GestureClick::new();
+        clicks.set_button(0);
+        clicks.set_propagation_phase(gtk::PropagationPhase::Capture);
+        clicks.connect_pressed(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |_, _, _, _| this.keyboard_used.set(false)
+        ));
+        self.window.add_controller(clicks);
         self.window.connect_is_active_notify(glib::clone!(
             #[weak(rename_to = this)]
             self,
             move |window| {
                 if window.is_active() && this.compact_on.get() {
                     this.compact.show_controls();
+                } else if window.is_active() {
+                    this.show_controls();
                 }
             }
         ));
@@ -1990,6 +2037,7 @@ impl CallWindow {
         self.waiting_avatar.set_size(64);
         self.compact.set_shown(true);
         self.layout.borrow_mut().compact = true;
+        // `arrange` takes the controls out from over the video (`follow_video`).
         self.arrange();
         window.set_default_size(crate::compact::WIDTH, crate::compact::HEIGHT);
         *self.heard.borrow_mut() = self.heard_now();
@@ -2617,6 +2665,7 @@ impl CallWindow {
         };
         self.pages.set(pages);
         self.pager.set_visible(pages > 1);
+        self.follow_video();
         self.page_label.set_label(&fill(tr("{position} of {count}"), &[("position", &(page + 1)), ("count", &pages)]));
         self.page_previous.set_sensitive(page > 0);
         self.page_next.set_sensitive(page + 1 < pages);
@@ -2921,7 +2970,8 @@ impl CallWindow {
         corner.set_margin_end(if start { 0 } else { x });
         let top = vertical == gtk::Align::Start;
         corner.set_margin_top(if top { y } else { 0 });
-        corner.set_margin_bottom(if top { 0 } else { y });
+        self.corner_bottom.set(if top { 0 } else { y });
+        self.lift_over_controls();
     }
 
     /// A reaction floats up over the stage from its lower left, with who sent it, and fades: a few seconds of
@@ -3161,8 +3211,157 @@ impl CallWindow {
         self.log_once(format!("video: received pictures drawn with {}", rung.describe()));
         let tiles = self.tiles.borrow();
         let Some(tile) = tiles.get(&tile_key) else { return };
+        let started = !tile.picture.is_visible();
         tile.picture.set_visible(true);
         tile.avatar.set_visible(false);
+        drop(tiles);
+        if started {
+            self.follow_video();
+        }
+    }
+
+    // The controls over video (`call_basics::controls_hide`).
+
+    /// Whether someone's video or a shared screen shows on the stage (one's own corner tile aside).
+    fn video_on_stage(&self) -> bool {
+        self.tiles.borrow().values().any(|tile| tile.picture.is_visible() && tile.frame.parent().is_some())
+    }
+
+    /// The stage reaches under the controls while video shows in the full view, with no pages to turn (the pager
+    /// would sit under them), and the controls hide a while after; otherwise they stay below the stage, shown.
+    fn follow_video(&self) {
+        let over = !self.compact_on.get() && !self.closed.get() && !self.pager.is_visible() && self.video_on_stage();
+        if over == self.controls_over.replace(over) {
+            return;
+        }
+        self.view.set_extend_content_to_bottom_edge(over);
+        if over {
+            self.lower.add_css_class("call-controls-over");
+            self.show_controls();
+        } else {
+            self.lower.remove_css_class("call-controls-over");
+            if let Some(source) = self.controls_timer.take() {
+                source.remove();
+            }
+            self.view.set_reveal_bottom_bars(true);
+        }
+        self.lift_over_controls();
+    }
+
+    /// The pointer moved, a key was pressed, the window came forward or the controls began to say something: they
+    /// show, and over video hide again a while after.
+    fn show_controls(&self) {
+        self.view.set_reveal_bottom_bars(true);
+        if !self.controls_over.get() {
+            return;
+        }
+        if let Some(source) = self.controls_timer.take() {
+            source.remove();
+        }
+        let weak = self.me.borrow().clone();
+        let source = glib::timeout_add_local_once(Duration::from_millis(mini_call::CONTROLS_HIDE_MS), move || {
+            if let Some(this) = weak.upgrade() {
+                this.controls_timer.take();
+                this.hide_controls();
+            }
+        });
+        *self.controls_timer.borrow_mut() = Some(source);
+    }
+
+    /// The timer ran out: the controls hide unless something holds them up. A screen reader is asked each time, so
+    /// one started during the call counts.
+    fn hide_controls(&self) {
+        let held = call_basics::ControlsHeld {
+            menu_open: self.controls_menus.borrow().iter().any(|menu| menu.is_active()),
+            keyboard_inside: self.controls_focus.get() && self.keyboard_used.get(),
+            screen_reader: false,
+            saying: [&self.caption, &self.status, &self.sharing_label].iter().any(|label| label.is_visible() && !label.label().is_empty()),
+        };
+        if !call_basics::controls_hide(self.controls_over.get(), held) {
+            return;
+        }
+        let weak = self.me.borrow().clone();
+        crate::util::ask_screen_reader(move |screen_reader| {
+            let Some(this) = weak.upgrade() else { return };
+            // Moved meanwhile: the timer runs again.
+            if screen_reader || this.controls_timer.borrow().is_some() || !this.controls_over.get() {
+                return;
+            }
+            this.view.set_reveal_bottom_bars(false);
+        });
+    }
+
+    /// The toasts and a corner tile at the stage's foot sit above the controls' bar while it covers the stage, so
+    /// neither hides under it; they follow it as it slides.
+    fn lift_over_controls(&self) {
+        let lift = if self.controls_over.get() { self.view.bottom_bar_height() } else { 0 };
+        self.toasts.set_margin_bottom(lift);
+        let bottom = self.corner_bottom.get();
+        self.corner.set_margin_bottom(if self.corner.valign() == gtk::Align::End { bottom + lift } else { 0 });
+    }
+
+    /// The controls stay while the keyboard is in them or one of their menus is open, and show when they begin to
+    /// say something (live transcription's line, a status line, what is shared); the toasts and the corner tile
+    /// follow the bar's height.
+    fn wire_controls_over(self: &Rc<Self>, controls: &gtk::Box) {
+        let focus = gtk::EventControllerFocus::new();
+        focus.connect_enter(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |_| {
+                this.controls_focus.set(true);
+                this.show_controls();
+            }
+        ));
+        focus.connect_leave(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |_| {
+                this.controls_focus.set(false);
+                this.show_controls();
+            }
+        ));
+        self.lower.add_controller(focus);
+        // Each control, or a pair of them (a button and its menu).
+        let mut candidates = Vec::new();
+        let mut next = controls.first_child();
+        while let Some(control) = next {
+            next = control.next_sibling();
+            let mut inner = control.first_child();
+            while let Some(child) = inner {
+                inner = child.next_sibling();
+                candidates.push(child);
+            }
+            candidates.push(control);
+        }
+        let mut menus = Vec::new();
+        for menu in candidates.into_iter().filter_map(|widget| widget.downcast::<gtk::MenuButton>().ok()) {
+            menu.connect_active_notify(glib::clone!(
+                #[weak(rename_to = this)]
+                self,
+                move |_| this.show_controls()
+            ));
+            menus.push(menu);
+        }
+        *self.controls_menus.borrow_mut() = menus;
+        for label in [&self.caption, &self.status, &self.sharing_label] {
+            let said = glib::clone!(
+                #[weak(rename_to = this)]
+                self,
+                move |label: &gtk::Label| {
+                    if label.is_visible() && !label.label().is_empty() {
+                        this.show_controls();
+                    }
+                }
+            );
+            label.connect_label_notify(said.clone());
+            label.connect_visible_notify(said);
+        }
+        self.view.connect_bottom_bar_height_notify(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |_| this.lift_over_controls()
+        ));
     }
 }
 

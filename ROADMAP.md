@@ -688,6 +688,14 @@ Built (`fix/linux-sweep-6`; `docs/parity.md`'s Linux gaps):
   above the last, asks the server whether each user exists and whether it takes the kept app password (rather than
   trust `state.env`), takes users by name for an agent's own (`users ls6-ann`), and `drop` deletes users with their
   lines (`lab-nextcloud-server` skill, "Many peers"). Not checked: `--hpb` (the same script, another instance).
+- **The controls hide over video** (DESIGN.md, "The call window"), as designed for the Mac's call window: the stage
+  reaches under the bar while video shows, and the bar goes three seconds after the pointer last moved; it stays with
+  a menu open, the keyboard in it, or GNOME's screen reader on, and lifts the toasts and the corner tile while it
+  shows. The rule is the core's (`call_basics::controls_hide`), for the Mac's step 12. Not checked: the slide itself
+  (the lab VM runs with animations off, so only the reduced-motion case was seen), Orca started by hand rather than
+  by GNOME's switch (not seen as a screen reader), the Flatpak (whether its sandbox reaches `org.a11y.Bus`; without
+  it the controls hide), KDE Plasma, a shared screen and live transcription's line over video, a tile's name at the
+  foot covered while the bar shows (left so; a lift for the names is open).
 
 ### Drag and drop (GNOME)
 
@@ -1551,7 +1559,8 @@ server before the next:
       drops what arrives from a session not in the call).
     - **Not built:** reactions in a call; the hand's toast; the grid's pages (the bridge hands the page and the count,
       the window shows the first page only); a share in a window of its own and zoom; the in-call and ringing Dock badges and menu bar rows (`Account.background` passes no call yet);
-      calls following breakout rooms; live transcription; the controls hiding over video (a gap on both).
+      calls following breakout rooms; live transcription; the controls hiding over video (built on Linux, with the
+      rule in the core's `call_basics::controls_hide`).
     - **Copies:** each picture is copied between I420 and NV12 once each way; the decoder's own pixel buffers handed to
       the view, and the camera's to the encoder, without the copy, are open. VP9 and AV1 through VideoToolbox are not
       offered (H.264 alone; libvpx and the core's AV1 cover them in software).
@@ -2191,8 +2200,8 @@ own stop in the top bar, the window back at its size each time, and a window, th
   out (unit tests only); the hand order by Talk's timestamp against another client's clock that is off.
 - **Proposed from the feature parity list, for the maintainer to decide** (`docs/parity.md`): a preview of one's own
   screen share, in both apps (Linux's small sharing window, the Mac's mini window; M2, "Own screen share"); and on
-  Linux the chat inside the call window and the controls hiding over video, as the Mac's call window has them (M3 step
-  12), or kept as a difference on purpose.
+  Linux the chat inside the call window, as the Mac's call window has it (M3 step 12), or kept as a difference on
+  purpose. The controls hiding over video are built on Linux (the sixth Linux sweep).
 
 ### The call kept in reach (both apps)
 
