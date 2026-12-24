@@ -24,10 +24,23 @@ struct CallBar: View {
                     Image(systemName: "phone.fill").foregroundStyle(.green)
                     Text(words ?? callBarWords(people: nil)).lineLimit(1)
                     Spacer()
+                    // A menu button takes no tint on macOS, so the green Join is a plain button and joining with
+                    // video sits in a small chevron menu beside it.
                     Button("Join") { calls.begin(row.token, entry: .start) }
                         .buttonStyle(.borderedProminent)
                         .tint(.green)
                         .help("Join the call")
+                    Menu {
+                        Button("Join with Video") { calls.begin(row.token, entry: .start, video: true) }
+                    } label: {
+                        Image(systemName: "chevron.down")
+                    }
+                    .menuStyle(.button)
+                    .buttonStyle(.borderless)
+                    .menuIndicator(.hidden)
+                    .fixedSize()
+                    .accessibilityLabel("More Ways to Join")
+                    .help("Join with Video")
                 }
                 .padding(.horizontal, 14)
                 .padding(.vertical, 8)
@@ -55,9 +68,9 @@ struct CallBar: View {
     }
 }
 
-/// The toolbar's call buttons (docs/mac-design.md, "The call bar in a conversation"): Start Audio Call starts or joins
-/// the call; in the call, a green capsule with its length brings its window forward. Video waits for the second half
-/// of step 12, so its button stays dimmed.
+/// The toolbar's call buttons (docs/mac-design.md, "The call bar in a conversation"): Start Audio Call and Start Video
+/// Call start or join the call, the second with the camera on; in the call, a green capsule with its length brings its
+/// window forward, and the video button turns the camera on or off.
 struct CallButton: View {
     let title: String
     let symbol: String
@@ -67,7 +80,12 @@ struct CallButton: View {
     private var calls: CallModel { CallModel.shared }
 
     var body: some View {
-        if !video, let token, calls.token == token, calls.active {
+        if video, let token, calls.token == token, calls.active {
+            Button(calls.cameraOn ? "Turn Camera Off" : "Turn Camera On", systemImage: calls.cameraOn ? "video.fill" : "video.slash") {
+                Task { await calls.setCamera(!calls.cameraOn) }
+            }
+            .help(calls.cameraOn ? "Turn Camera Off (⇧⌘O)" : "Turn Camera On (⇧⌘O)")
+        } else if !video, let token, calls.token == token, calls.active {
             TimelineView(.periodic(from: .now, by: 1)) { context in
                 Button {
                     calls.begin(token, entry: .start)
@@ -82,11 +100,11 @@ struct CallButton: View {
             }
         } else {
             let buttons = token.map { AppModel.shared.account.account.callButtons(token: $0, canStart: call.usable) }
-            let usable = !video && (buttons == .join || buttons == .start(enabled: true))
+            let usable = buttons == .join || buttons == .start(enabled: true)
             Button(title, systemImage: symbol) {
-                if let token { calls.begin(token, entry: .start) }
+                if let token { calls.begin(token, entry: .start, video: video) }
             }
-            .help(video ? "Video calls are not on the Mac yet" : (call.reason ?? title))
+            .help(call.reason ?? title)
             .accessibilityHint(call.reason ?? "")
             .disabled(!usable)
         }

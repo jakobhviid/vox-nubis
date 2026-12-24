@@ -1044,6 +1044,9 @@ call bar, the toolbar's capsule, "You are muted" and push to talk are as below; 
   (Open questions, 2). While the app is in the background, the ring's notification is posted too, silently, so the
   call waits in Notification Center should the panel be missed; with the app active, the panel alone.
 - **The camera** sends 360 lines in its own shape and a share 720 lines at 15 a second.
+- **The call bar's Join** is a green button with a small chevron menu beside it holding Join with Video (a menu
+  button takes no tint on macOS). The toolbar's video button starts or joins with the camera on; in a call it turns
+  the camera on and off.
 
 ### The call window
 

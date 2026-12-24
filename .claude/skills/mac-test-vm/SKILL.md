@@ -175,6 +175,18 @@ Seen on macOS 27.2.1:
   System Events: `osascript -e 'tell application "System Events" to tell process "NotificationCenter" to perform
   (first action of group 2 of group 1 of scroll area 1 of group 1 of group 1 of window 1 whose description is
   "Allow")'` (the group's index is the prompt's place in the stack; `get description of actions of ...` lists them).
+- **The VM has no camera:** start the app with `-testCamera YES` (`vm.sh start -- -testCamera YES`) for the colour
+  bars; without it, the sheet before joining says the camera stopped. Its VideoToolbox runs on the host's media
+  engine, so H.264 is encoded and decoded in hardware there, as on a Mac.
+- **The incoming call panel's buttons may miss a click:** `move` onto the button first, then `click`, as for a context
+  menu's item. The panel sits at the top centre, over the conversation's call bar.
+- **A browser peer's large test camera lags behind:** a 1920x1080 camera over TURN on TCP, through the tunnel and the
+  SSH forward, builds a queue, so its pictures (and a share started after) arrive minutes late, even after it left.
+  Give peers `--camera 640x360@15`.
+- **A call started again right after a Decline does not ring** until the list has seen the declined call end (the
+  core's rule; about 50 s on the lab).
+- **ScreenCaptureKit's picker** is the system's: Share Entire Screen at the top right of the screen shares the display;
+  the menu bar's sharing item shows while it runs.
 - **The Dock shows recent apps and no running dots,** so a tile does not say whether the app is in the Dock: `lsappinfo
   list` names its type, `Foreground` in the Dock, `UIElement` out of it (`.accessory`).
 - **A restart with the app running** brings it back from loginwindow (Reopen windows when logging back in), with its

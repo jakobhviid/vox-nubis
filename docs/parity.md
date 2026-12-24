@@ -27,16 +27,17 @@ part of the release's checks (ROADMAP.md, M3, "A feature parity list").
 
 | State | Linux | Mac |
 |---|---|---|
-| Built | 213 | 187 |
-| Partly | 3 | 21 |
-| Not built | 22 | 48 |
-| N/A | 35 | 17 |
+| Built | 214 | 202 |
+| Partly | 3 | 19 |
+| Not built | 22 | 35 |
+| N/A | 35 | 18 |
 | In work | 0 | 0 |
 | Unclear | 0 | 0 |
-| Of the built, unchecked | 2 | 24 |
+| Of the built, unchecked | 2 | 30 |
 
-Of the 273 rows, 120 are the same on both apps; of the rest, 48 are **not yet** (a step brings it), 81 **on
-purpose**, 21 **gaps**, 1 **in work** and 2 **unclear**. The 21 gap rows make the 18 items below.
+Of the 274 rows, 131 are the same on both apps (an empty last column, or only a later step named there); of the rest,
+35 are **not yet** (a step brings it), 86 **on purpose**, 20 **gaps** and 2 **unclear**, counted from the rows' first
+words and last column. The 20 gap rows make the 18 items below.
 
 ### The gaps, with a recommendation
 
@@ -377,15 +378,16 @@ The rows behind each are marked **gap** in the tables below.
 
 Both run the core's `vox-call` and its layout; the Mac adds its audio, video and screen edges (ARCHITECTURE.md,
 "Audio on the Mac", "Video on the Mac"). The Mac's video, screen sharing, mini window and incoming call panel
-(step 12's second half) are not yet checked on the test VM.
+(step 12's second half) were checked on the test VM against the lab with browser peers, on the internal signaling
+and through the HPB (ROADMAP.md, M3, step 12, for what was not).
 
 | Feature | Linux | Mac | Why they differ |
 |---|---|---|---|
-| Audio and video calls | Built | Built (video unchecked) | |
+| Audio and video calls | Built | Built | |
 | Mesh, HPB, TURN, ICE restarts | Built | Built [8] | |
 | Sheet before joining | Built | Built [11] | |
 | Recording consent | Built | Built (unchecked) | |
-| Ringing: dialog or panel | Built (dialog) [10] | Built (panel, unchecked) | panel on purpose |
+| Ringing: dialog or panel | Built (dialog) [10] | Built (panel) | panel on purpose |
 | A ring stops as the call ends or is answered elsewhere | Built [14] | Built (unchecked) [14] | |
 | Call bar in a conversation, Join | Built | Built | |
 | Tiles with names, who speaks | Built | Built | |
@@ -395,24 +397,24 @@ Both run the core's `vox-call` and its layout; the Mac adds its audio, video and
 | USB cameras (MJPEG, H.264), named | Built [1] | Built (unchecked) [13] | |
 | A camera's failure said | Built [1] | Built (unchecked) | |
 | Continuity Camera | N/A | Built (unchecked) [13] | on purpose |
-| Screen sharing | Built (portal) | Built (ScreenCaptureKit, unchecked) | |
-| Small window while sharing | Built | Built (the mini window, unchecked) | |
+| Screen sharing | Built (portal) | Built (ScreenCaptureKit) | |
+| Small window while sharing | Built | Built (the mini window) | |
 | A preview of one's own share | Not built | Not built | gap |
-| Grid, speaker view, pages, pin | Built | Partly (no pages, unchecked) | not yet: pages (step 12) |
+| Grid, speaker view, pages, pin | Built | Partly (no pages) | not yet: pages (step 12) |
 | A share in its own window, zoom | Built | Partly (large on the stage) | not yet (step 12) |
-| Raised hands numbered, hand toast | Built | Partly (numbered, unchecked) | not yet: the toast (step 12) |
+| Raised hands numbered, hand toast | Built | Partly (numbered) | not yet: the toast (step 12) |
 | Reactions in a call | Built | Not built | not yet (step 12) |
 | "You are muted" | Built | Built | |
 | Push to talk | Built (Space) | Built (⌥Space, unchecked) | key on purpose |
 | Call keys | Built (M, V, R) | Built (⇧⌘M, ⇧⌘O, ⇧⌘E, ⇧⌘Y, ⌥⌘1, ⌥⌘2, ⇧⌘H, ⇧⌘0) | ⇧⌘ on purpose |
 | Full screen | Built (F11) | Built (the window's own, unchecked) | |
-| End Call for Everyone (groups) | Built | Built (unchecked) | |
+| End Call for Everyone (groups) | Built | Built | |
 | Recording state shown | Built | Built (unchecked) | |
 | Live transcription | Built (unchecked) [2] | Not built | not yet (step 12) |
 | Calls follow breakout rooms | Built [3] | Not built | not yet (step 12) |
 | Echo cancellation, noise suppression | Built [4] | Built [4] | system's on purpose |
 | Video on the GPU | Built [5] | Partly [5] | not yet: no copies (step 12) |
-| Mini window when hidden or closed | N/A [6] | Built (unchecked) | on purpose |
+| Mini window when hidden or closed | N/A [6] | Built | on purpose |
 | Closing the call window hangs up | Built | N/A [6] | on purpose |
 | Quitting during a call | Built (leaves it) | Built (asks first) | on purpose |
 | Chat inside the call window | Not built | Not built | unclear [12] |

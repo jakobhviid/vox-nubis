@@ -1476,10 +1476,29 @@ server before the next:
     with the app's own tone, from `Notifier.ring`, with Answer, Answer with Video and Decline (Join, Join with Video
     and Dismiss for a group's); the ring's notification gained Answer with Video. The Call menu runs every call command
     with the table's keys (⇧⌘O, ⇧⌘E, ⇧⌘Y, ⌥⌘1, ⌥⌘2), and Go To offers them (the bridge's `PaletteContext.call`) and
-    runs a row's Call and Video Call. `mac/check.py`'s `video` check (the test picture, I420 to NV12 and back,
-    H.264 encoded and decoded through VideoToolbox, the probe's lines, the sharing titles). Still open:
-    - **Not checked on the test VM yet:** everything of the second half (the VM was taken for 1.2.0-beta.2 while it was
-      built).
+    runs a row's Call and Video Call. The call bar's green Join has a chevron menu beside it with Join with Video, and
+    the toolbar's video button starts or joins with the camera on (in a call it turns the camera on and off).
+    `mac/check.py`'s `video` check (the test picture, I420 to NV12 and back, H.264 encoded and decoded through
+    VideoToolbox, the probe's lines, the sharing titles). Checked on the test VM against the lab with browser peers
+    (`--video --camera 640x360@15`), on the internal signaling and through the HPB: the group ring's panel with Join
+    with Video and Dismiss, the one-to-one's with Answer and Decline; the peer's video in its tile and the Mac's colour
+    bars decoded on the peer's page (H.264 at 640x360 on the internal signaling, VideoToolbox in hardware both ways on
+    the VM; VP8 through libvpx through the HPB, which offers no H.264); Camera off and on as the peer saw it, held
+    after 40 s; the Mac's share of the whole display decoded by the peer (H.264 at 1108x720, VP8 through the HPB),
+    the app's own windows, the mini window too, left out of it; starting it leaving the mini window, Stop from there;
+    a peer's share large on the stage with the strip beside it, gone at once when it stopped; numbered hands; Grid and
+    Speaker View with ⌥⌘1 and ⌥⌘2; the call window closed into the mini window, back to the call and Leave from it,
+    seen on the server; End Call for Everyone… asking first and ending the call for all on the server; the call bar's
+    Join and its Join with Video; the sheet's camera preview; a missing camera said in the sheet. Still open:
+    - **Not checked on the test VM:** Show Mini Window from More; the window hidden rather than closed; Answer with
+      Video on the ring's notification and the ring in the background; the call commands from Go To; Video Effects…;
+      switching cameras, Continuity Camera and a real camera (the VM has none); full screen; the recording's state.
+      After a Decline, a call started again at once does not ring until the list has seen the first end (the core's
+      rule; it rang after about 50 s).
+    - **The lab's large test cameras lag:** a peer's 1920x1080 camera over TURN on TCP, through the tunnel and the SSH
+      forward to the VM, builds a queue, and its pictures arrive minutes late, even after it left (`--camera
+      640x360@15` keeps it live). A late picture from a session that left no longer brings its tile back (the bridge
+      drops what arrives from a session not in the call).
     - **Not built:** reactions in a call; the hand's toast; the grid's pages (the bridge hands the page and the count,
       the window shows the first page only); a share in a window of its own and zoom; the in-call and ringing Dock badges and menu bar rows (`Account.background` passes no call yet);
       calls following breakout rooms; live transcription; the controls hiding over video (a gap on both).
@@ -1489,8 +1508,6 @@ server before the next:
     - **The ring's sound is a placeholder,** two tones the app makes (`Devices.ring`), until the maintainer's ringtone
       (`docs/mac-design.md`, "Open questions", 2). While the app is active the panel rings alone; in the background the
       notification is posted too, silently, so the call waits in Notification Center if the panel is missed.
-    - **One's own window in a display's share:** the picker leaves the app's own windows out of a window or app share;
-      whether the mini window shows in a whole display's share is unchecked.
     - **Settings changed during a call** apply to the next one, except devices, which apply at once.
     - **Without Ring in a Panel the ring is a banner** under the system's default style and goes after a few seconds;
       it stays in Notification Center with its actions until the ring ends.

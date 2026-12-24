@@ -2494,8 +2494,9 @@ bridge's `video` and `calls`). The engine, its codec plan and the layout are `vo
   decoded to its size), the media engine first and software after, and logs a line per codec
   (`video: probe: encoding H.264: VideoToolbox (hardware): ...`). A call waits for the probe and builds its
   `EncoderFactory` and `DecoderFactory` from what passed; libvpx is the rung below for VP8, VP9 and AV1. The codec
-  plan sends H.264 only where it is encoded in hardware, so a Mac sends H.264 and a VM without the media engine sends
-  VP8. On Apple silicon VideoToolbox has no software H.264 encoder (asked for with hardware off, it makes none) but
+  plan sends H.264 only where it is encoded in hardware, so a Mac sends H.264 (the macOS test VM too: its
+  VideoToolbox runs on the host's media engine), a machine without one VP8, and every Mac VP8 to the HPB ("Published
+  to the HPB"). On Apple silicon VideoToolbox has no software H.264 encoder (asked for with hardware off, it makes none) but
   does have a software decoder, so a Mac without the media engine still decodes a peer's H.264.
 - **H.264 goes between Annex B and AVCC in the bridge** (`vox_call::codecs::h264`): RTP's Annex B stream is cut into
   NAL units, its SPS and PPS handed to the decoder as parameter sets (a new set makes a new session) and the rest as

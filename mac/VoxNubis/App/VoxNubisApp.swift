@@ -41,7 +41,7 @@ struct VoxNubisApp: App {
         Window("Call", id: "call") {
             CallWindowView()
         }
-        .defaultSize(width: 760, height: 520)
+        .defaultSize(width: 880, height: 620)
         .windowResizability(.contentMinSize)
         .restorationBehavior(.disabled)
 

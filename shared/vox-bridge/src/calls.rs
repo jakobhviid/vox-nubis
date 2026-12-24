@@ -660,6 +660,11 @@ impl Running {
             if state.sizes.get(&tile) != Some(&size) {
                 state.sizes.insert(tile.clone(), size);
             }
+            // A session no longer in the call: what still arrives from it (late, from a queue on the way) shows
+            // nothing, and does not bring its screen back.
+            if !state.people.iter().any(|participant| participant.session_id == key.session) {
+                return;
+            }
             let due = state.last_picture.get(&tile).is_none_or(|last| now.duration_since(*last) >= Duration::from_millis(1000 / PICTURES_A_SECOND));
             if due {
                 state.last_picture.insert(tile.clone(), now);

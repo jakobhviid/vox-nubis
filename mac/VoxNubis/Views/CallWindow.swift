@@ -439,7 +439,8 @@ private struct BeforeJoiningSheet: View {
                     Label(model.cameraProblem ?? "Camera Off", systemImage: "video.slash.fill").foregroundStyle(.secondary).padding()
                 }
             }
-            .frame(height: 225)
+            .frame(width: 284, height: 160)
+            .frame(maxWidth: .infinity)
             .accessibilityElement(children: .combine)
             .accessibilityLabel("Camera Preview")
             Form {
