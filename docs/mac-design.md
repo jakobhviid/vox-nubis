@@ -547,8 +547,9 @@ button in a glass circle at the trailing side. Not SwiftUI's `TextField` or `Tex
 - **The + menu** has Photos…, Files… (`NSOpenPanel` as a sheet, its button "Send"; also File > Attach Files…, ⇧⌘A,
   Mail's key), Paste from Clipboard (while the pasteboard holds an image: it waits on the shelf, as ⌘V puts it), Poll…,
   New Thread… and Send Later, each with its symbol, as Messages' + menu shows them. Whether the pasteboard holds an
-  image is read as the app becomes active and as the pointer reaches the button, so the item is there exactly then,
-  with no polling.
+  image is read when the app becomes active and then from the pasteboard's change count every half second while it is
+  active (one integer read; nothing while in the background), as a SwiftUI menu says nothing as it opens and a glass
+  button's hover is not reported, so the item is there exactly while an image is.
   Chosen photos and files are sent at once, as on Linux, as choosing is the act of sending; a reply goes with the
   first. Photos… and Files… are there only where the server takes files from the person (`Here.attach`), Poll… only
   where polls may be made (`Here.polls`, not in a one-to-one), New Thread… only where a thread may be started

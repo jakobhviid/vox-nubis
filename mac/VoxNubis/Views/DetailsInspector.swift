@@ -105,7 +105,7 @@ private struct DetailsHeader: View {
                     Menu {
                         Button("Change Picture…") { model.choosePictureFile() }
                         Button("Choose from Photos…") { model.choosingPhoto = true }
-                        // Only while the pasteboard holds an image, read as the pointer reaches the button.
+                        // Only while the pasteboard holds an image (`ClipboardImage`: read while the app is active).
                         if ClipboardImage.shared.available {
                             Button("Paste from Clipboard") {
                                 if let bytes = ClipboardImage.data() {
