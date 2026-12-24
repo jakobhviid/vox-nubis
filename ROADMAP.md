@@ -640,6 +640,12 @@ Built (`fix/linux-sweep-4`; SPEC.md, "Calls" and "The composer"; ARCHITECTURE.md
 Built (`fix/linux-sweep-5`; DESIGN.md, "The timeline"):
 - **The jump button has its lane in a narrow window:** others' bubbles end as far from the column's end as one's own
   (the inset and the avatar's column), so a full-width bubble from someone else keeps its time clear of the button.
+- **The top bar menu raises the window it shows** (Show Call, Open Vox Nubis, New Messages, Preferences…): the item
+  takes the activation token GNOME's AppIndicator extension sends before each click (`ProvideXdgActivationToken`,
+  kept 5 s, used once), and GTK raises the window with it rather than GNOME saying "'Call: …' is ready". Not
+  checked: KDE Plasma's tray (it sends a token before `Activate`; whether before a menu item's click is unknown), an
+  older AppIndicator extension without the method (the menu then works as before, the window not raised), Answer in
+  the menu (the call window it opens takes no token), the Flatpak.
 
 ### Drag and drop (GNOME)
 
@@ -2155,9 +2161,6 @@ Still open:
   corner, and "Peer 197 ended the call" for 3 s in place of the silent vanish.
 - **The Mac's end can come late:** after a moderator ends the call, the internal signaling says nothing; the list
   tells it, 8 to 25 s later in the lab, and the panel shows the conversation's picture meanwhile.
-- **Show Call in the top bar menu does not raise the call window on GNOME:** GNOME's focus-stealing guard shows
-  "'Call: …' is ready" instead, as the menu's click brings no activation token. The StatusNotifierItem's
-  `ProvideXdgActivationToken`, where the AppIndicator extension sends one, would fix it; not tried.
 - **Back to Full View grows the window from where the compact one was,** so part of it can end up off screen; on
   Wayland an app cannot place its window.
 - **Plasma's real floating window,** later: a layer-shell surface or the `xx-pip` protocol where KWin offers it, so

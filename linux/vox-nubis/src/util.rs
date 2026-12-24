@@ -569,6 +569,34 @@ pub fn focus_once_shown(widget: &impl glib::prelude::IsA<gtk::Widget>) {
     });
 }
 
+/// Lets the next window shown or raised take the focus with `token`, an activation token from the click that asked for
+/// it (the top bar icon's menu, through StatusNotifierItem's `ProvideXdgActivationToken`): on Wayland a window takes
+/// the focus only with one, and GNOME otherwise shows "'…' is ready" instead. The token goes where GTK keeps a D-Bus
+/// activation's (`gdk_wayland_display_set_startup_notification_id`, as GtkApplication does), so the next `present`
+/// uses it, whether its window is shown already or not; a window's own `set_startup_id` comes after `present` has
+/// asked the compositor for a token of its own. Looked up at run time: it is GDK Wayland's, deprecated since 4.10
+/// though still there. Elsewhere (X11) nothing happens.
+pub fn focus_next_with(token: &str) {
+    use glib::prelude::ObjectExt;
+    use glib::translate::ToGlibPtr;
+    type SetId = unsafe extern "C" fn(*mut gdk::ffi::GdkDisplay, *const libc::c_char);
+    let Some(display) = gdk::Display::default() else { return };
+    if display.type_().name() != "GdkWaylandDisplay" {
+        return;
+    }
+    let Ok(token) = std::ffi::CString::new(token) else { return };
+    // SAFETY: looked up by name in the libraries already loaded, with GDK's signature; the display is a Wayland one,
+    // and GDK copies the string.
+    unsafe {
+        let set = libc::dlsym(libc::RTLD_DEFAULT, c"gdk_wayland_display_set_startup_notification_id".as_ptr());
+        if set.is_null() {
+            return;
+        }
+        let set = std::mem::transmute::<*mut libc::c_void, SetId>(set);
+        set(display.to_glib_none().0, token.as_ptr());
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -639,4 +667,3 @@ mod tests {
         assert_eq!(portal_string(&boxed).as_deref(), Some("12h"));
     }
 }
-

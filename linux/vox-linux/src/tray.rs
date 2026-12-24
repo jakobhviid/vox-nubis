@@ -9,11 +9,13 @@
 //! Open Vox Nubis and, while there are some, New Messages in N Conversations, the account's status as radio items,
 //! Preferences… and, at the foot, Quit Vox Nubis, as KDE's own tray items and the apps that use GNOME's AppIndicator
 //! end. What counts, which state the icon shows and the menu's words for them are the core's
-//! (`vox_core::background`), as the Mac's menu bar item has them.
+//! (`vox_core::background`), as the Mac's menu bar item has them. A tray's activation token, sent before a click, is
+//! kept for the window the click shows.
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 use vox_core::background::{self, Badge};
 use vox_core::i18n::{fill, tr};
 
@@ -266,6 +268,10 @@ fn owned(text: &str) -> OwnedValue {
     OwnedValue::try_from(Value::from(text)).expect("a string is a value")
 }
 
+/// How long an activation token a tray sent is kept for the click it came before: the click's command follows it at
+/// once, so an older one belongs to a click that showed nothing.
+const TOKEN_KEPT: Duration = Duration::from_secs(5);
+
 /// Whether a tray took the item: unknown until the first registration has its answer.
 const TRAY_UNKNOWN: u8 = 0;
 const TRAY_SHOWN: u8 = 1;
@@ -276,6 +282,8 @@ struct Shared {
     revision: Mutex<u32>,
     commands: UnboundedSender<Command>,
     tray: AtomicU8,
+    /// The activation token the tray sent last, and when.
+    activation: Mutex<Option<(String, Instant)>>,
 }
 
 impl Shared {
@@ -285,6 +293,11 @@ impl Shared {
 
     fn send(&self, command: Command) {
         let _ = self.commands.send(command);
+    }
+
+    fn take_token(&self) -> Option<String> {
+        let taken = self.activation.lock().expect("tray token lock").take();
+        taken.filter(|(_, when)| when.elapsed() < TOKEN_KEPT).map(|(token, _)| token)
     }
 }
 
@@ -377,6 +390,13 @@ impl Item {
     /// A double click, as GNOME's AppIndicator extension sends it (a click shows the menu): the window.
     fn activate(&self, _x: i32, _y: i32) {
         self.shared.send(Command::Open);
+    }
+
+    /// An activation token, which a tray sends just before a click (StatusNotifierItem's newer method): GNOME's
+    /// AppIndicator extension sends one before each menu item's click and before `Activate`. With it, the window the
+    /// click shows may take the focus on Wayland ([`Tray::take_activation_token`]).
+    fn provide_xdg_activation_token(&self, token: String) {
+        *self.shared.activation.lock().expect("tray token lock") = Some((token, Instant::now()));
     }
 
     fn secondary_activate(&self, _x: i32, _y: i32) {}
@@ -495,7 +515,7 @@ impl Tray {
     /// whenever a tray starts. Runs on a tokio runtime. None where the session bus cannot be reached.
     pub async fn start(view: View, commands: UnboundedSender<Command>) -> Option<Tray> {
         let connection = zbus::Connection::session().await.ok()?;
-        let shared = Arc::new(Shared { view: Mutex::new(view), revision: Mutex::new(1), commands, tray: AtomicU8::new(TRAY_UNKNOWN) });
+        let shared = Arc::new(Shared { view: Mutex::new(view), revision: Mutex::new(1), commands, tray: AtomicU8::new(TRAY_UNKNOWN), activation: Mutex::new(None) });
         let server = connection.object_server();
         if server.at(ITEM_PATH, Item { shared: shared.clone() }).await.is_err() || server.at(MENU_PATH, Menu { shared: shared.clone() }).await.is_err() {
             return None;
@@ -520,6 +540,12 @@ impl Tray {
     /// Whether a tray shows the icon: one took it, and it is not hidden. False until the tray has answered.
     pub fn is_shown(&self) -> bool {
         self.shared.view().shown && self.shared.tray.load(Ordering::Relaxed) == TRAY_SHOWN
+    }
+
+    /// The activation token the tray sent with the click just made, once: the window that click shows takes the focus
+    /// with it. None when the tray sent none, or only long ago.
+    pub fn take_activation_token(&self) -> Option<String> {
+        self.shared.take_token()
     }
 
     /// Shows `view`: the icon, its tooltip, its status and the menu follow. Nothing is said when nothing changed.
@@ -563,6 +589,19 @@ mod tests {
 
     fn ringing() -> Ringing {
         Ringing { token: "abc".into(), title: "Bob is calling".into(), answer: "Answer".into(), decline: "Decline".into() }
+    }
+
+    #[test]
+    fn an_activation_token_is_taken_once_and_only_while_fresh() {
+        let (commands, _asked) = tokio::sync::mpsc::unbounded_channel();
+        let shared = Arc::new(Shared { view: Mutex::new(view()), revision: Mutex::new(1), commands, tray: AtomicU8::new(TRAY_UNKNOWN), activation: Mutex::new(None) });
+        let item = Item { shared: shared.clone() };
+        assert_eq!(shared.take_token(), None, "none before the tray sends one");
+        item.provide_xdg_activation_token("token-1".into());
+        assert_eq!(shared.take_token().as_deref(), Some("token-1"));
+        assert_eq!(shared.take_token(), None, "a token is used once");
+        *shared.activation.lock().unwrap() = Some(("stale".into(), Instant::now() - TOKEN_KEPT));
+        assert_eq!(shared.take_token(), None, "an old one belonged to another click");
     }
 
     #[test]

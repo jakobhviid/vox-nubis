@@ -76,8 +76,19 @@ pub fn is_shown() -> bool {
     TRAY.lock().expect("tray lock").as_ref().is_some_and(|tray| tray.is_shown())
 }
 
+/// The activation token the tray sent with the click just made, once.
+fn take_activation_token() -> Option<String> {
+    TRAY.lock().expect("tray lock").as_ref().and_then(|tray| tray.take_activation_token())
+}
+
 fn run(window: &Rc<Window>, command: Command) {
     let app = window.window.application();
+    // The window a click shows takes the focus with the click's token, which GNOME's AppIndicator extension sends:
+    // without one, GNOME says "'…' is ready" rather than raising it. Taken for every click, so none is left over.
+    let token = take_activation_token();
+    if let Some(token) = token.filter(|_| matches!(command, Command::Open | Command::OpenConversation(_) | Command::Preferences | Command::ShowCall)) {
+        crate::util::focus_next_with(&token);
+    }
     match command {
         Command::Open => window.window.present(),
         Command::OpenConversation(token) => {

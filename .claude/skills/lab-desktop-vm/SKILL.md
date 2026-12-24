@@ -186,9 +186,10 @@ machine the two connect over their host candidates, without TURN.
   remembers the choice per app, so the next bind has no dialog; the portal's version is in `busctl --user
   get-property org.freedesktop.portal.Desktop /org/freedesktop/portal/desktop org.freedesktop.portal.GlobalShortcuts
   version`.
-- **A tray menu's item cannot raise a window on GNOME:** `present()` from a StatusNotifierItem menu click has no
-  activation token, so GNOME shows "'…' is ready" instead. Raise a window for a test with the shell's Eval:
-  `w.activate(global.get_current_time())` on the window found by its title.
+- **A tray menu's item raises a window on GNOME only with the item's activation token:** the AppIndicator extension
+  (64 in the VM) calls `ProvideXdgActivationToken` before each menu item's click, and Vox Nubis raises the window with
+  it; without one, `present()` gets "'…' is ready". To raise a window for a test without the menu, use the shell's
+  Eval: `w.activate(global.get_current_time())` on the window found by its title.
 - **`exp/input.sh combo` holds one modifier:** for Ctrl+Shift+K send `combo Control_L K` (the capital takes Shift).
 - **A banner GNOME is showing stays up** without pointer activity, and a newer notification waits behind it, even an
   urgent one: open the message list (click the clock) to see what arrived.

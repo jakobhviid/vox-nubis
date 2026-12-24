@@ -946,7 +946,9 @@ holds a status code, a URL, a library's words or an "Error:".
   Decline, the call this client is in with Mute (Unmute while muted), Show Call and Leave Call, Open Vox Nubis (Sign In… while signed out), New
   Messages in N Conversations while there are some (opening the newest; a breakout room's main conversation, whose
   bar leads to the room), the account's status (Online, Away, Busy, Do Not Disturb, Invisible), Preferences… and Quit
-  Vox Nubis; its tooltip says the same New Messages line; a double click opens the window.
+  Vox Nubis; its tooltip says the same New Messages line; a double click opens the window. The window an item
+  shows comes to the front with the focus where the tray sends an activation token with the click (GNOME's
+  AppIndicator extension does).
 - **The launcher icon's count:** the same number of conversations, on the app's icon where the dock or task manager
   shows Unity's launcher counts (Ubuntu's dock, Dash to Dock, KDE Plasma's task manager; GNOME's own dash shows
   none), and none while all is read. Preferences, Appearance, Top Bar Icon: Show in Top Bar (`trayShow`, on) and Colour (`trayColour`, off);
