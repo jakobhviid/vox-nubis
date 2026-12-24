@@ -1977,7 +1977,7 @@ fn open_menu(view: &Rc<ConversationView>, anchor: &gtk::Widget, message: &Messag
                 // 9:00 on a day to come: tomorrow, or next week's Monday.
                 let at = match parameter.and_then(|parameter| parameter.get::<String>()).as_deref() {
                     Some("tomorrow") => util::morning_in(1),
-                    Some("week") => util::morning_in(8 - glib::DateTime::now_local().map(|time| time.day_of_week()).unwrap_or(1)),
+                    Some("week") => util::next_monday_morning(),
                     _ => vox_core::send_later::in_an_hour(vox_core::now_seconds()),
                 };
                 let (client, token) = (view.session.client.clone(), view.token.clone());

@@ -1,7 +1,12 @@
 //! Send Later's rules, the same in every app (DESIGN.md, "The conversation"; docs/mac-design.md, "The composer"): the
 //! times offered, and which time a person may choose. Talk sends a scheduled message itself at its time
-//! (`talk_api::scheduled`). A time in the person's calendar (tomorrow at 9:00, a day and an hour picked) is the app's
-//! to make, from the system's clock and time zone; what is decided about it is here.
+//! (`talk_api::scheduled`).
+//!
+//! **A time in the person's calendar** (tomorrow at 9:00, next Monday at 9:00) is worked out here, from the system's
+//! clock and the system's time zone, which the app gives as its offset from UTC at an instant (`offset_at`, in
+//! seconds: GLib's on Linux, Foundation's `TimeZone` on the Mac). The core holds no time zone rules of its own, so the
+//! offset is asked for at the time chosen as well as at now: a day that changes to or from summer time still sends at
+//! 9:00 on the clock. Remind Me takes the same times.
 
 use crate::i18n::tr;
 
@@ -11,9 +16,31 @@ pub const AN_HOUR: i64 = 3600;
 /// The hour Tomorrow at 9:00 sends at, and the time a custom time starts at, tomorrow, as the Mac's sheet does.
 pub const MORNING: u32 = 9;
 
+const DAY: i64 = 86_400;
+
 /// In an Hour, from `now` (seconds since the epoch).
 pub fn in_an_hour(now: i64) -> i64 {
     now + AN_HOUR
+}
+
+/// 9:00 ([`MORNING`]) on the clock `days` from today, in seconds since the epoch: Tomorrow at 9:00 for 1, and where
+/// Send Later's custom time starts. `offset_at` is the system's offset from UTC, in seconds, at an instant
+/// ([module docs](self)).
+pub fn morning_in(days: i32, now: i64, offset_at: impl Fn(i64) -> i64) -> i64 {
+    let today = (now + offset_at(now)).div_euclid(DAY);
+    let on_the_clock = (today + i64::from(days)) * DAY + i64::from(MORNING) * 3600;
+    // The offset at the time itself: first guessed from now's, then asked again at the guess, which settles it unless
+    // 9:00 falls in the hour a clock skips (no zone moves its clocks at 9:00).
+    let guess = on_the_clock - offset_at(now);
+    on_the_clock - offset_at(guess)
+}
+
+/// Next Monday at 9:00 (Remind Me's Next Week): on a Monday, next week's.
+pub fn next_monday_morning(now: i64, offset_at: impl Fn(i64) -> i64) -> i64 {
+    let today = (now + offset_at(now)).div_euclid(DAY);
+    // 1 January 1970 was a Thursday: day 0 is weekday 4, counting Monday as 1 and Sunday as 7.
+    let weekday = (today + 3).rem_euclid(7) + 1;
+    morning_in(i32::try_from(8 - weekday).unwrap_or(7), now, offset_at)
 }
 
 /// Whether a chosen time may be scheduled: one still to come. A time already gone is never sent on time, so a picker
@@ -29,6 +56,16 @@ pub fn refusal(at: i64, now: i64) -> Option<&'static str> {
     (!still_to_come(at, now)).then(|| tr("Choose a time still to come"))
 }
 
+/// Why a scheduled message cannot be saved as changed, where it cannot: it needs text (to send nothing, it is
+/// cancelled), and a time still to come ([`refusal`]).
+pub fn change_refusal(text: &str, at: i64, now: i64) -> Option<&'static str> {
+    if text.trim().is_empty() {
+        // Translators: Cancel names the Cancel Message button.
+        return Some(tr("A scheduled message needs text; Cancel it to send nothing"));
+    }
+    refusal(at, now)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -42,5 +79,49 @@ mod tests {
         assert!(!still_to_come(now - 60, now));
         assert_eq!(refusal(now + 60, now), None);
         assert_eq!(refusal(now - 86_400, now), Some("Choose a time still to come"));
+    }
+
+    #[test]
+    fn a_change_needs_text_and_a_time_to_come() {
+        let now = 1_766_000_000;
+        assert_eq!(change_refusal("  \n", now + 60, now), Some("A scheduled message needs text; Cancel it to send nothing"));
+        assert_eq!(change_refusal("hi", now - 60, now), Some("Choose a time still to come"));
+        assert_eq!(change_refusal("hi", now + 60, now), None);
+    }
+
+    /// Copenhagen's offset in 2025: UTC+2 from 30 March 01:00 UTC to 26 October 01:00 UTC, else UTC+1.
+    fn copenhagen(at: i64) -> i64 {
+        if (1_743_296_400..1_761_440_400).contains(&at) { 7200 } else { 3600 }
+    }
+
+    #[test]
+    fn tomorrow_morning_is_on_the_clock() {
+        // Wednesday 24 December 2025, 22:30 in Copenhagen: 9:00 on the 25th there.
+        let evening = 1_766_611_800;
+        assert_eq!(morning_in(1, evening, copenhagen), 1_766_649_600);
+        // Two hours on it is the 25th already: tomorrow is the 26th.
+        assert_eq!(morning_in(1, evening + 2 * 3600, copenhagen), 1_766_736_000);
+        assert_eq!(morning_in(1, evening, |_| 0), 1_766_653_200, "in UTC, still the 24th");
+        // 22:30 on the 24th in New York.
+        assert_eq!(morning_in(1, 1_766_633_400, |_| -5 * 3600), 1_766_671_200, "west of UTC");
+        assert_eq!(morning_in(0, evening, copenhagen), 1_766_649_600 - 86_400, "today's, though gone");
+    }
+
+    #[test]
+    fn a_change_of_summer_time_keeps_nine_on_the_clock() {
+        // Saturday 29 March 2025 at noon in Copenhagen; the clocks go forward that night.
+        assert_eq!(morning_in(1, 1_743_246_000, copenhagen), 1_743_318_000);
+        // Saturday 25 October 2025 at noon; back to winter time that night.
+        assert_eq!(morning_in(1, 1_761_386_400, copenhagen), 1_761_465_600);
+    }
+
+    #[test]
+    fn next_monday_is_next_weeks_on_a_monday() {
+        // From Wednesday 24 December 2025, 22:30: Monday 29 December at 9:00.
+        assert_eq!(next_monday_morning(1_766_611_800, copenhagen), 1_766_995_200);
+        // From Monday 29 December at 10:00: Monday 5 January 2026.
+        assert_eq!(next_monday_morning(1_766_998_800, copenhagen), 1_767_600_000);
+        // From Sunday 28 December at 20:00: the next day.
+        assert_eq!(next_monday_morning(1_766_948_400, copenhagen), 1_766_995_200);
     }
 }

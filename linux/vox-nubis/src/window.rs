@@ -2391,35 +2391,18 @@ impl Window {
         }
         let name = self.driver.conversation(token).map(|conversation| conversation.display_name.clone()).unwrap_or_default();
         let (client, target, author) = (session.client.clone(), token.to_string(), author.to_string());
-        let (done, failed) = match (forwarded.files.as_slice(), &forwarded.text) {
-            // Translators: toasts after forwarding: {file} is a file's name, {name} the conversation's.
-            ([file], None) => (fill(tr("Shared {file} in {name}"), &[("file", &file.name), ("name", &name)]), fill(tr("Cannot share {file} in {name}"), &[("file", &file.name), ("name", &name)])),
-            _ => (fill(tr("Forwarded to {name}"), &[("name", &name)]), fill(tr("Cannot forward to {name}"), &[("name", &name)])),
-        };
-        tasks::run(
-            async move {
-                use vox_core::talk_api::files::AttachmentMeta;
-                for file in &forwarded.files {
-                    client.share_existing_file(&target, &file.path, &AttachmentMeta { reference_id: vox_core::new_reference_id(), ..Default::default() }).await?;
+        let sent = forwarded.clone();
+        tasks::run(async move { vox_core::forward::send(&client, &target, &author, &sent, None).await }, glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |result| {
+                match result {
+                    Ok(()) => this.toast(&vox_core::forward::done(&forwarded, &name)),
+                    Err(error) => this.toast(&vox_core::forward::failed(&forwarded, &name, &error)),
                 }
-                if let Some(text) = &forwarded.text {
-                    let message = vox_core::talk_api::chat::SendMessage { message: vox_core::forward::forwarded_text(&author, text), reference_id: Some(vox_core::new_reference_id()), ..Default::default() };
-                    client.send_message(&target, &message).await?;
-                }
-                Ok::<(), vox_core::talk_api::Error>(())
-            },
-            glib::clone!(
-                #[weak(rename_to = this)]
-                self,
-                move |result| {
-                    match result {
-                        Ok(()) => this.toast(&done),
-                        Err(error) => this.toast(&fill(tr("{failed}: {why}."), &[("failed", &failed), ("why", &failure::why(Action::Send, &error))])),
-                    }
-                    this.refresh();
-                }
-            ),
-        );
+                this.refresh();
+            }
+        ));
         true
     }
 

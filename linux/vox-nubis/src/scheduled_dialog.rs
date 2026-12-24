@@ -159,12 +159,8 @@ fn edit(view: &Rc<ConversationView>, list: &gtk::ListBox, navigation: &adw::Navi
         move |save| {
             let buffer = text.buffer();
             let message = buffer.text(&buffer.start_iter(), &buffer.end_iter(), false).trim().to_string();
-            if message.is_empty() {
-                // Translators: Cancel names the Cancel Message button.
-                return view.toast(tr("A scheduled message needs text; Cancel it to send nothing"));
-            }
             let Some(send_at) = picker.chosen() else { return };
-            if let Some(why) = vox_core::send_later::refusal(send_at, vox_core::now_seconds()) {
+            if let Some(why) = vox_core::send_later::change_refusal(&message, send_at, vox_core::now_seconds()) {
                 return view.toast(why);
             }
             save.set_sensitive(false);

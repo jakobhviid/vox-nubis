@@ -10,7 +10,7 @@ use gtk::glib;
 use std::cell::Cell;
 use std::rc::Rc;
 use vox_core::people::{self, Person, Plan};
-use vox_core::talk_api::conversations::{Conversation, ConversationType};
+use vox_core::talk_api::conversations::Conversation;
 use vox_core::talk_api::Client;
 use vox_core::i18n::{tr, tr_in};
 
@@ -375,16 +375,7 @@ fn open_page(context: &Rc<Context>) -> adw::NavigationPage {
 
 /// An open conversation: its avatar, name and description, joined on activation.
 fn open_row(context: &Rc<Context>, conversation: Conversation) -> adw::ActionRow {
-    let about = conversation.description.lines().next().unwrap_or_default().trim().to_string();
-    let about = if !about.is_empty() {
-        about
-    } else if conversation.kind == ConversationType::Public {
-        // Translators: under an open conversation without a description: public ones take guests with a link, group
-        // ones only the server's users.
-        tr("Public conversation").to_string()
-    } else {
-        tr("Group conversation").to_string()
-    };
+    let about = people::open_line(&conversation);
     let row = adw::ActionRow::builder()
         .title(glib::markup_escape_text(&conversation.display_name))
         .subtitle(glib::markup_escape_text(&about))

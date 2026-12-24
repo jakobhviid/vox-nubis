@@ -2,11 +2,18 @@
 //! message's files are shared into the other conversation from the account's files, and its text is posted there,
 //! quoted under "Forwarded from Name:". The same rules serve the message menu's Forward… and a drag onto a
 //! conversation's row.
+//!
+//! **A note** written with it (the Mac's Forward… sheet) goes first, as the person's own message, then the files,
+//! then the quoted text, so the conversation reads the note and then what it is about. Forwarding to several
+//! conversations is forwarding to each in turn; one that fails does not stop the rest ([`said`] puts the outcome in
+//! words).
 
-use talk_api::chat::Message;
+use talk_api::chat::{Message, SendMessage};
 use talk_api::conversations::{Conversation, ConversationType};
+use talk_api::files::AttachmentMeta;
 use talk_api::rich::{FileRef, Segment};
-use crate::i18n::{fill, tr};
+use talk_api::Client;
+use crate::i18n::{fill, tr, tr_n};
 
 /// What forwarding a message posts: its files, each shared on its own, and its text (without the files' names, which
 /// stand in for them in the text), if it has any.
@@ -44,6 +51,58 @@ pub fn forwarded_text(author: &str, text: &str) -> String {
     let quoted = text.lines().map(|line| if line.is_empty() { ">".to_string() } else { format!("> {line}") }).collect::<Vec<_>>().join("\n");
     // Translators: the line before a forwarded message, which is sent as the person's own message. {author} wrote it.
     format!("{}\n{quoted}", fill(tr("Forwarded from {author}:"), &[("author", &author)]))
+}
+
+/// Posts what is forwarded into the conversation `target`: the note first, if there is one, then each file, then the
+/// text quoted under `author` ([module docs](self)). The first request that fails is the error; what was posted
+/// before it stays.
+pub async fn send(client: &Client, target: &str, author: &str, forwarded: &Forwarded, note: Option<&str>) -> talk_api::Result<()> {
+    if let Some(note) = note.map(str::trim).filter(|note| !note.is_empty()) {
+        let message = SendMessage { message: note.to_string(), reference_id: Some(crate::new_reference_id()), ..Default::default() };
+        client.send_message(target, &message).await?;
+    }
+    for file in &forwarded.files {
+        client.share_existing_file(target, &file.path, &AttachmentMeta { reference_id: crate::new_reference_id(), ..Default::default() }).await?;
+    }
+    if let Some(text) = &forwarded.text {
+        let message = SendMessage { message: forwarded_text(author, text), reference_id: Some(crate::new_reference_id()), ..Default::default() };
+        client.send_message(target, &message).await?;
+    }
+    Ok(())
+}
+
+/// The words after forwarding to one conversation, named `name`: "Shared notes.pdf in Design" for a lone file, else
+/// "Forwarded to Design".
+pub fn done(forwarded: &Forwarded, name: &str) -> String {
+    match (forwarded.files.as_slice(), &forwarded.text) {
+        // Translators: toasts after forwarding: {file} is a file's name, {name} the conversation's.
+        ([file], None) => fill(tr("Shared {file} in {name}"), &[("file", &file.name), ("name", &name)]),
+        _ => fill(tr("Forwarded to {name}"), &[("name", &name)]),
+    }
+}
+
+/// The words when forwarding to the conversation `name` failed: "Cannot forward to Design: the server cannot be
+/// reached."
+pub fn failed(forwarded: &Forwarded, name: &str, error: &talk_api::Error) -> String {
+    let failed = match (forwarded.files.as_slice(), &forwarded.text) {
+        ([file], None) => fill(tr("Cannot share {file} in {name}"), &[("file", &file.name), ("name", &name)]),
+        _ => fill(tr("Cannot forward to {name}"), &[("name", &name)]),
+    };
+    fill(tr("{failed}: {why}."), &[("failed", &failed), ("why", &crate::failure::why(crate::failure::Action::Send, error))])
+}
+
+/// What forwarding to several conversations says: those it reached, in one sentence ([`done`] for one, "Forwarded
+/// to 2 conversations" for more; none when it reached none), and each failure ([`failed`]).
+pub fn said(forwarded: &Forwarded, reached: &[String], failures: &[(String, talk_api::Error)]) -> (Option<String>, Vec<String>) {
+    let reached_words = match reached {
+        [] => None,
+        [name] => Some(done(forwarded, name)),
+        many => {
+            // Translators: said after forwarding a message to several conversations at once.
+            Some(fill(tr_n("Forwarded to {count} conversation", "Forwarded to {count} conversations", many.len() as u64), &[("count", &many.len())]))
+        }
+    };
+    (reached_words, failures.iter().map(|(name, error)| failed(forwarded, name, error)).collect())
 }
 
 /// The conversations a message can be forwarded to, as the chooser lists them: those the account can write in, other
@@ -107,6 +166,21 @@ mod tests {
         only_file.message = "{file}".into();
         assert_eq!(Forwarded::of(&only_file).text, None);
         assert!(!Forwarded::of(&only_file).is_empty());
+    }
+
+    #[test]
+    fn the_outcome_names_what_was_reached_and_each_failure() {
+        let text = Forwarded { files: Vec::new(), text: Some("hi".into()) };
+        let file = FileRef { id: "42".into(), name: "notes.pdf".into(), path: "Talk/notes.pdf".into(), ..FileRef::default() };
+        let lone_file = Forwarded { files: vec![file], text: None };
+        assert_eq!(said(&text, &["Design".into()], &[]), (Some("Forwarded to Design".into()), Vec::new()));
+        assert_eq!(said(&lone_file, &["Design".into()], &[]).0.as_deref(), Some("Shared notes.pdf in Design"));
+        assert_eq!(said(&text, &["A".into(), "B".into()], &[]).0.as_deref(), Some("Forwarded to 2 conversations"));
+        let gone = talk_api::Error::Status { what: "a message", status: 404, message: None };
+        let (reached, failures) = said(&lone_file, &[], &[("Design".into(), gone)]);
+        assert_eq!(reached, None);
+        assert_eq!(failures.len(), 1);
+        assert!(failures[0].starts_with("Cannot share notes.pdf in Design: "), "{failures:?}");
     }
 
     #[test]

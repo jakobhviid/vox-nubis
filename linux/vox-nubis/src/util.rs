@@ -66,15 +66,19 @@ pub fn date_and_time(timestamp: i64) -> String {
 }
 
 /// 9:00 (`vox_core::send_later::MORNING`) on a day to come, `days` from today in the system's time zone, in seconds
-/// since the epoch: Send Later's and Remind Me's Tomorrow at 9:00, Remind Me's Next Week, and where Send Later's custom
-/// time starts.
+/// since the epoch: Send Later's and Remind Me's Tomorrow at 9:00, and where Send Later's custom time starts.
 pub fn morning_in(days: i32) -> i64 {
-    glib::DateTime::now_local()
-        .ok()
-        .and_then(|time| time.add_days(days).ok())
-        .and_then(|time| glib::DateTime::from_local(time.year(), time.month(), time.day_of_month(), vox_core::send_later::MORNING as i32, 0, 0.0).ok())
-        .map(|time| time.to_unix())
-        .unwrap_or(vox_core::now_seconds() + i64::from(days) * 86_400)
+    vox_core::send_later::morning_in(days, vox_core::now_seconds(), local_offset)
+}
+
+/// Remind Me's Next Week: next Monday at 9:00 in the system's time zone (`vox_core::send_later`).
+pub fn next_monday_morning() -> i64 {
+    vox_core::send_later::next_monday_morning(vox_core::now_seconds(), local_offset)
+}
+
+/// The system's offset from UTC at `at`, in seconds, as `vox_core::send_later` asks for it.
+fn local_offset(at: i64) -> i64 {
+    glib::DateTime::from_unix_local(at).map(|time| time.utc_offset().as_seconds()).unwrap_or(0)
 }
 
 /// When someone is back, from the time their status message clears: "Back at 14:00" today, "Back tomorrow at 9:00",

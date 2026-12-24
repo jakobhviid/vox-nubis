@@ -346,6 +346,22 @@ pub async fn join_open(client: &Client, token: &str) -> talk_api::Result<Convers
     client.conversation(token).await
 }
 
+/// The line under an open conversation in Join Open Conversation: its description's first line, else what kind it
+/// is.
+pub fn open_line(conversation: &Conversation) -> String {
+    let about = conversation.description.lines().next().unwrap_or_default().trim();
+    if !about.is_empty() {
+        return about.to_string();
+    }
+    if conversation.kind == ConversationType::Public {
+        // Translators: under an open conversation without a description: public ones take guests with a link, group
+        // ones only the server's users.
+        tr("Public conversation").to_string()
+    } else {
+        tr("Group conversation").to_string()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
