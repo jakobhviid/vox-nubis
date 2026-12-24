@@ -20,6 +20,17 @@ public enum Later {
     public static func tomorrowMorning() -> Date { date(times.tomorrowMorning) }
     public static func nextMondayMorning() -> Date { date(times.nextMondayMorning) }
 
+    /// The mornings' titles, "Tomorrow at 9:00" and "Next Monday at 9:00", in the core's words with the time as the
+    /// system writes it (`Date.FormatStyle`: "9.00" in Danish, "9:00 AM" on a 12-hour clock), as Linux fills them from
+    /// the desktop's clock.
+    public static var words: LaterWords {
+        let times = times
+        return laterWords(tomorrow: clock(times.tomorrowMorning), nextMonday: clock(times.nextMondayMorning))
+    }
+
+    /// A time of day as the system writes it.
+    public static func clock(_ seconds: Int64) -> String { date(seconds).formatted(date: .omitted, time: .shortened) }
+
     /// Why `date` cannot be scheduled, where it cannot ("Choose a time still to come").
     public static func refusal(_ date: Date) -> String? { laterRefusal(at: seconds(date)) }
 

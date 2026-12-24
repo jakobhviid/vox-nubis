@@ -47,7 +47,7 @@ struct Composer: View {
         }
         .sheet(isPresented: $composer.choosingTime) { laterSheet }
         // Back to typing once a sheet or the menu's picker closes: focus otherwise stays nowhere.
-        // Custom… from the + menu or Message > Send Later: the sheet starts at tomorrow 9:00.
+        // Custom… from the + menu or Message > Send Later: the sheet starts at tomorrow morning (9:00).
         .onChange(of: composer.choosingTime) { _, open in if open { laterDate = Later.tomorrowMorning() } else { composer.focus() } }
         .onChange(of: composer.photosPicking) { _, open in if !open { composer.focus() } }
     }
@@ -75,7 +75,7 @@ struct Composer: View {
                 if here.attach || here.polls || here.startThread { Divider() }
                 Menu("Send Later", systemImage: "clock") {
                     Button("In an Hour") { composer.sendLater(at: Later.inAnHour()) }
-                    Button("Tomorrow at 9:00") { composer.sendLater(at: Later.tomorrowMorning()) }
+                    Button(Later.words.tomorrow) { composer.sendLater(at: Later.tomorrowMorning()) }
                     Divider()
                     Button("Custom…") { composer.choosingTime = true }
                 }

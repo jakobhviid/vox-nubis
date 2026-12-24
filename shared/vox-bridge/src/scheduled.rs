@@ -52,6 +52,30 @@ pub fn later_times(clock: Arc<dyn LocalClock>) -> LaterTimes {
     later_times_at(vox_core::now_seconds(), clock.as_ref())
 }
 
+/// Send Later's and Remind Me's titles for the mornings, in the core's words with the clock's time filled in as the
+/// system writes it (Swift's `Date.FormatStyle`: "9:00", "9:00 AM"), as Linux fills them from the desktop's clock.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct LaterWords {
+    /// "Tomorrow at 9:00": Send Later's and Remind Me's.
+    pub tomorrow: String,
+    /// "Next Monday at 9:00": Remind Me's.
+    pub next_monday: String,
+}
+
+/// The mornings' titles, each with its time as the system writes it (`tomorrow`, `next_monday`).
+#[uniffi::export]
+pub fn later_words(tomorrow: String, next_monday: String) -> LaterWords {
+    use vox_core::i18n::{fill, tr};
+    LaterWords {
+        // Translators: a message's menu, Remind Me; {time} is 9 o'clock in the desktop's clock format ("9:00",
+        // "9:00 AM").
+        tomorrow: fill(tr("Tomorrow at {time}"), &[("time", &tomorrow)]),
+        // Translators: the Mac's Remind Me in a message's menu: next Monday morning; {time} is 9 o'clock in the system's
+        // clock format ("9:00", "9:00 AM").
+        next_monday: fill(tr("Next Monday at {time}"), &[("time", &next_monday)]),
+    }
+}
+
 /// Why `at` cannot be scheduled, where it cannot ("Choose a time still to come"): shown under the picker.
 #[uniffi::export]
 pub fn later_refusal(at: i64) -> Option<String> {
@@ -166,6 +190,12 @@ mod tests {
         assert_eq!(later_refusal(0).as_deref(), Some("Choose a time still to come"));
         assert_eq!(later_refusal(i64::MAX), None);
         assert_eq!(scheduled_change_refusal(" ".into(), i64::MAX).as_deref(), Some("A scheduled message needs text; Cancel it to send nothing"));
+    }
+
+    #[test]
+    fn the_mornings_are_titled_with_the_systems_clock() {
+        let words = later_words("9:00 AM".into(), "9.00".into());
+        assert_eq!(words, LaterWords { tomorrow: "Tomorrow at 9:00 AM".into(), next_monday: "Next Monday at 9.00".into() });
     }
 
     #[test]

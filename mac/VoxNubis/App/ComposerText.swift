@@ -112,12 +112,14 @@ final class MentionAttachment: NSTextAttachment {
 }
 
 /// Remind Me's times (docs/mac-design.md, "The message menu"), as Linux's: in an hour, tomorrow at 9:00, and next
-/// Monday at 9:00, worked out by the core in the system's time zone (`Later`, `vox_core::send_later`). Each asked when
-/// chosen, so a menu left open does not keep an old time.
+/// Monday at 9:00, worked out by the core in the system's time zone (`Later`, `vox_core::send_later`), their titles
+/// in the core's words with the time as the system writes it (`Later.words`). Each asked when chosen, so a menu left
+/// open does not keep an old time.
 enum RemindMe {
     static func choices() -> [(title: String, date: () -> Date)] {
-        [("In an Hour", { Later.inAnHour() }),
-         ("Tomorrow at 9:00", { Later.tomorrowMorning() }),
-         ("Next Monday at 9:00", { Later.nextMondayMorning() })]
+        let words = Later.words
+        return [("In an Hour", { Later.inAnHour() }),
+                (words.tomorrow, { Later.tomorrowMorning() }),
+                (words.nextMonday, { Later.nextMondayMorning() })]
     }
 }

@@ -437,7 +437,7 @@ struct MessageCommands: Commands {
         let off = composer?.canSendLater != true
         return Menu("Send Later") {
             Button("In an Hour") { composer?.sendLater(at: Later.inAnHour()) }.disabled(off)
-            Button("Tomorrow at 9:00") { composer?.sendLater(at: Later.tomorrowMorning()) }.disabled(off)
+            Button(Later.words.tomorrow) { composer?.sendLater(at: Later.tomorrowMorning()) }.disabled(off)
             Divider()
             Button("Custom…") { composer?.choosingTime = true }.disabled(off)
         }
