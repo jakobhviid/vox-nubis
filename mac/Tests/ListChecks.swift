@@ -50,7 +50,8 @@ struct ListChecks {
                                   draft: false, lastIsCall: false, unread: 3, mentioned: true, badgeAccent: true, hasCall: true,
                                   favorite: false, archived: false, notifications: .mentionsOnly, canLeave: true,
                                   here: Here(write: .yes, silence: nil, react: true, call: .yes, moderate: false, pin: false,
-                                             attach: true, polls: true, inLobby: false),
+                                             attach: true, polls: true, inLobby: false, threads: true,
+                                             startThread: true, breakoutRooms: false),
                                   otherStatus: nil, statusMessage: nil, avatarVersion: "", link: "")
         expect(rowLabel(row: row, time: "12:48") == "Release planning, 12:48: Leon: can you check. 3 unread messages, mentioned. A call is on",
                "a row reads in Linux's words: \(rowLabel(row: row, time: "12:48"))")

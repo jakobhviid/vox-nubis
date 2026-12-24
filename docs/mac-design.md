@@ -409,12 +409,13 @@ the same, natively (`PlayerWindow.swift`, `FileLoader.swift`, the bridge's `play
 ### The hover bar
 
 A small glass capsule beside the bubble, at its upper inner corner, while the pointer is over the message, the message
-has the keyboard's focus, or its reaction popover is open: Add Reaction, Reply, Forward, Reply in Thread (with the
-thread pane, step 8), More (the context menu, at the pointer). Each button's tooltip names it and its key ("Add Reaction (⌘T)").
+has the keyboard's focus, or its reaction popover is open: Add Reaction, Reply, Forward, Reply in Thread (on a message
+in a thread; it opens the thread pane), More (the context menu, at the pointer). Each button's tooltip names it and its key ("Add Reaction (⌘T)").
 It offers what the message menu offers (the core's answer, below): in a read-only conversation only More shows. The
 row keeps its room while it is hidden, so nothing moves when it shows, as on Linux; below 520 points of timeline it
 does not show, and the menus and keys do the same. VoiceOver does not see it: the message's own actions (Add
-Reaction, Reply, Forward, Copy, Copy Link to Message, Edit, Delete…) and its menu (VO-Shift-M) reach the same.
+Reaction, Reply, Forward, Reply in Thread, Open Poll, Copy, Copy Link to Message, Edit, Delete…) and its menu
+(VO-Shift-M) reach the same.
 
 - **The reaction popover:** the quick reactions in a row, a Search Emoji field with the focus (Return takes the first
   match), and the emoji in a grid under it, found by the words of their Unicode names ("rock" finds 🪨 and 🚀). It
@@ -425,8 +426,20 @@ Reaction, Reply, Forward, Copy, Copy Link to Message, Edit, Delete…) and its m
 As on Linux (DESIGN.md, "Threads"): a thread's replies fold under its first message into a summary ("4 replies",
 "Last reply from Leon, 10:05", Reply); the disclosure opens the newest ten in place. **All Replies opens the thread in
 the inspector's place,** at the window's trailing side, with its own composer, as Slack and Teams show a thread beside
-the channel; Linux uses a dialog. The toolbar's Threads button lists the recent threads in a popover, each opening
-there too. A side pane keeps the conversation readable beside the thread, which a sheet would cover.
+the channel; Linux uses a dialog. The toolbar's Threads button (View > Threads, Go To's Threads) lists the recent
+threads in a popover as tall as its rows, each with its title and "3 replies · 10:05 · Leon", each opening there too.
+A side pane keeps the conversation readable beside the thread, which a sheet would cover.
+
+- **The pane:** the thread's title and its replies at the top with a close button, the messages oldest first, and a
+  glass "Reply in Thread" field at its foot (plain text; mentions, files and Send Later stay in the main composer).
+  It fetches the thread again when the summary's count changes. Where the person may not write, the composer's dim
+  line takes the field's place. Closing it brings the details back if they were showing.
+- **Reply in Thread** (⇧⌘R, the hover bar, the menus, on a message in a thread) opens the pane with its field
+  focused. Linux puts the reply in its main composer instead; the pane is where the thread already is here.
+- **New Thread…** (the + menu, Message > New Thread…, the popover's foot, where Talk lets the person start one,
+  `Here.startThread`): a sheet with the title and the first message, Start Thread dimmed until both are there; the
+  core says what is missing (`threads::start_refusal`). The new thread opens in the pane. Linux does not start
+  threads yet (docs/parity.md).
 
 ### Pins
 
@@ -437,6 +450,11 @@ click goes to the message, the cross hides it for this account (`main-window-lig
 
 - **"New Messages":** a line in the accent colour with the words in it, before the first unread message from someone
   else, the timeline opening with it at the top of the view, as on Linux (SPEC.md, "The read marker").
+- **Opened again where it was left,** in the same session: a conversation left part-way up opens with the same
+  message at the same height (the rows on screen, from the view's top under the toolbar, go to the core's
+  `reading_place` through the bridge as it is left). Unread messages win and it opens at "New Messages"; left at the
+  newest, it opens at the newest; a message gone to (a search hit, a reply's quote) wins over both. Nothing is kept
+  across launches, as on Linux.
 - **The jump button:** scrolled up, a round glass button with a down arrow at the timeline's lower trailing corner,
   with the count of unseen messages from others in an accent badge (`main-window-dark.png`). View > Jump to Newest
   (⌘J) and Jump to New Messages (⇧⌘J) do the same from the keyboard. Scrolling with the keyboard: Page Up and Down,
@@ -470,7 +488,8 @@ Look Up, Translate, Search With, Speech, Services (no Cut, Paste, Font, Spelling
   timeline holds still while the menu is open, as on Linux.
 - **The Message menu in the menu bar** holds the same items for the focused message (a click on a bubble focuses it;
   the arrow keys move between messages), dimmed where they do not apply, the file items on its first file, then Send
-  Later (the composer's text), New Poll… (step 8), Retry and Discard (a message not sent yet), and Delete… (⌘⌫) last.
+  Later (the composer's text), New Poll… and New Thread…, Retry and Discard (a message not sent yet), and Delete… (⌘⌫)
+  last.
   With no message focused, Reply (⌘R) and Add Reaction… (⌘T) act on the newest message from someone else. ⌘⌫ deletes
   only while a message has the focus; in the composer it is the text's own key.
 - **What the person may do** decides the items, from the core's answer asked as the menu opens
@@ -513,10 +532,11 @@ button in a glass circle at the trailing side. Not SwiftUI's `TextField` or `Tex
   and the Globe key do the same. Linux uses GTK's chooser; the Mac's own is better and known. Genmoji and other image
   glyphs are turned off in the field (`supportsAdaptiveImageGlyph = false`), as Talk sends text.
 - **The + menu** has Photos…, Files… (`NSOpenPanel` as a sheet, its button "Send"; also File > Attach Files…, ⇧⌘A,
-  Mail's key), Poll… (dimmed until step 8) and Send Later, each with its symbol, as Messages' + menu shows them.
+  Mail's key), Poll…, New Thread… and Send Later, each with its symbol, as Messages' + menu shows them.
   Chosen photos and files are sent at once, as on Linux, as choosing is the act of sending; a reply goes with the
   first. Photos… and Files… are there only where the server takes files from the person (`Here.attach`), Poll… only
-  where polls may be made (`Here.polls`, not in a one-to-one), as Linux's Add menu hides File… and Poll…; File >
+  where polls may be made (`Here.polls`, not in a one-to-one), New Thread… only where a thread may be started
+  (`Here.startThread`), as Linux's Add menu hides File… and Poll…; File >
   Attach Files… is dimmed instead, as a menu bar item is never hidden, and a drop or paste of files is not taken.
 - **Where the person may not write** (a read-only conversation, the chat permission taken, waiting in the lobby;
   `Here.silence`), the composer gives way to a dim line in its place that says why ("This conversation is
@@ -574,7 +594,8 @@ menu bar's Add People…, Rename Conversation… and Delete Conversation… stay
 Permissions…, the password and Show All are sheets; Remove…, Ban…, Clear History… and Delete Conversation… ask with an
 alert as a window sheet, its destructive button red and none of them the default, and Leave uses the sidebar's Leave
 sheet with Archive Instead. A failed change returns the switch or menu to the server's value and says why in the
-conversation's problem bar, in the core's words. A poll in Shared opens its message, and videos in the grid open in
+conversation's problem bar, in the core's words. A poll in Shared opens the poll (its menu: Open Poll, Go to the
+Message), and videos in the grid open in
 the player window. For moderators the picture has a glass pencil button with a menu: Change Picture… (an image from
 the open panel, or a file dropped on the picture), Choose from Photos… (the system's photo picker), and Remove Picture
 when one is set, as Linux's; a progress ring covers the picture while it goes. PNG, JPEG, WebP and BMP go as they are
@@ -608,7 +629,28 @@ and the core makes them square; another image (HEIC from Photos, TIFF) becomes a
   ticked. The core sends (`vox_core::forward::send`): the note first as its own message, then the files as files and
   the text quoted, to each conversation in turn; the notice says "Forwarded to 2 conversations", and one that failed
   is said in the problem bar with why.
-- **Polls, Breakout Rooms:** sheets as on Linux, in the Mac's controls.
+- **Polls:** a poll's card in the timeline says whether it is open or ended in the core's words ("Poll · open to vote
+  or see the results") and opens the poll sheet, as Open Poll in the message menu and a poll in the inspector's
+  Shared do. The sheet: the question, "By Leon · Pick up to 2", the options as radio buttons or checkboxes (the rest
+  dimmed at the maximum), Vote, then Change Vote; the results once Talk shows them (each option's bar, "1 vote ·
+  50%", and, once a public poll has ended, who picked it), "2 people voted", and End Poll… for its author or a
+  moderator, asked first with an alert ("Nobody can vote after it ends, and everyone sees the results."). It reads
+  the poll again every 10 seconds while open, keeping a choice being changed. "End" is Linux's and the core's word
+  (Talk's own is "close").
+- **New Poll…** (the + menu, Message > New Poll…, Go To): a sheet with the question, the options (Add Option; each
+  row's handle drags it, and its menu has Move Up, Move Down and Remove Option), Anonymous Poll, and Allow Several
+  Choices with "At most 2 choices" or "Any number of choices". Create Poll is dimmed with the core's reason under the
+  fields until the poll can be made (`polls::new_poll`).
+- **Breakout Rooms…** (Conversation menu, Go To; moderators of a group, `Here.breakoutRooms`): a sheet as Linux's
+  dialog. With none, New Breakout Rooms (Rooms, Participants: Automatic, Manual or Free, Create Rooms) and, for manual
+  rooms, Who Goes Where with a pop-up per person. With rooms: Open Rooms or Close Rooms with "2 rooms · Manual", each
+  room with who is in it, Rename… and Join, Message All Rooms, Remove Breakout Rooms… (asked first; while the rooms
+  are closed), Who Goes Where with Apply Changes; a line at the foot says what was done ("The breakout rooms are
+  open"). It reads the rooms again every 10 seconds while nothing is being edited.
+- **The breakout bar:** a glass bar under the toolbar, as Linux's banner, over a main room whose rooms are open ("Go
+  to Your Room", or Choose a Room's menu when picking freely) and over a breakout room ("You are in a breakout room",
+  Ask for Help or Withdraw Request for a participant, Back to Main Room). Its words are the core's
+  (`breakout::Place::banner`); it follows the list, and the timeline makes room for it as for the pin bar.
 - **Find in Conversation… (⌘F)** is a find bar under the toolbar, as Notes' on macOS 27: a strip with a search field
   (the count inside it on Notes; "2 of 3" beside it here, with "No Matches" and "Searching…"), a ‹ › pair and Done.
   It searches the server, as Linux's find bar does (the conversation's messages, newest first, more pages as the
@@ -635,7 +677,7 @@ ringing call, the focused message) are dimmed otherwise, never hidden, so their 
 | **Format** | Bold (⌘B) · Italic (⌘I) · Strikethrough (⇧⌘X) · Code · Code Block · Quote (⌘') · Bulleted List · Numbered List · Link… (all on the composer's selection, as Talk's Markdown) |
 | **View** | Go to Sidebar (⌃1) · Go to Messages (⌃2) · Go to Message Field (⌃3; ⌘L too) · Go to Details (⌃4) · Show Sidebar (⌃⌘S) · Show Details (⌥⌘I) · Sort Conversations By (Latest Activity, Oldest Activity, Name, Unread First, Manual) · Show Archived · Show Accounts (All, or one; with more than one account) · Threads · Jump to New Messages (⇧⌘J) · Jump to Newest (⌘J) · Make Text Bigger (⌘+, ⌘= too) · Make Text Normal Size (⌥⌘0) · Make Text Smaller (⌘−) · Enter Full Screen (⌃⌘F) |
 | **Conversation** | Next Conversation (⌃Tab) · Previous Conversation (⌃⇧Tab) · Next Unread (⌥⌘↓) · Previous Unread (⌥⌘↑) · Go To… (⌘K) · Search Messages (⇧⌘K) · Favorites (the first nine, ⌘1 to ⌘9) · Mark as Read or Unread (⇧⌘U) · Add to Favorites or Remove from Favorites · Notifications (All Messages, Mentions Only, Off) · Scheduled Messages… · Breakout Rooms… · Copy Link · Open in Browser · Archive (⌃⌘A) · Leave Conversation… · Delete Conversation… |
-| **Message** | Reply (⌘R) · Reply in Thread (⇧⌘R) · Forward… (⇧⌘F) · Add Reaction… (⌘T) · Edit · Pin for Everyone (⌥⌘P) · Mark Unread from Here (⌥⇧⌘U) · Remind Me · Quick Look (⌘Y) · Open With · Share… · Send Later · New Poll… · Retry · Discard · Delete… (⌘⌫) |
+| **Message** | Reply (⌘R) · Reply in Thread (⇧⌘R) · Forward… (⇧⌘F) · Add Reaction… (⌘T) · Edit · Pin for Everyone (⌥⌘P) · Mark Unread from Here (⌥⇧⌘U) · Remind Me · Quick Look (⌘Y) · Open With · Share… · Send Later · New Poll… · New Thread… · Retry · Discard · Delete… (⌘⌫) |
 | **Call** | Start Audio Call or Join Call · Start Video Call or Join with Video · Answer (⇧⌘↩) · Answer with Video (⌥⇧⌘↩) · Decline (⇧⌘D) · Mute (⇧⌘M) · Turn Camera On or Off (⇧⌘O) · Share Screen… (⇧⌘E) · Raise Hand (⇧⌘Y) · Push to Talk (hold ⌥Space) · Reactions · Live Transcription · Layout (Grid ⌥⌘1, Speaker View ⌥⌘2) · Microphone, Speakers, Camera (devices as radio items) · Video Effects… · Leave Call (⇧⌘H) · End Call for Everyone… |
 | **Window** | Minimize (⌘M) · Zoom · the system's Fill, Center, Move & Resize · Vox Nubis (⌘0) · Call (⇧⌘0) · Bring All to Front · the open windows |
 | **Help** | Search · Keyboard Shortcuts · Report an Issue… · Open Talk in Browser · Copy Troubleshooting Information (the app's name and version, macOS's version, the processor; no server or account) |
@@ -648,8 +690,8 @@ How the menus are built (ROADMAP.md, M3 step 7):
   Mailbox ⌘1 to ⌘9), Notes' (Edit > Find; its find bar under the toolbar) and Finder's and Mail's Help, which open the
   Tips app's user guide with a "Keyboard shortcuts" page (Action, Shortcut).
 - **Every command of Go To's table is an item,** its title and key the table's (`MenuCommand`, `mac/check.py palette`).
-  One the Mac does not run yet shows dimmed with its title and key (`NotBuilt`): Threads, Breakout Rooms…, New
-  Poll…, Reply in Thread, the Call menu and Window > Show Call.
+  One the Mac does not run yet shows dimmed with its title and key (`NotBuilt`): the Call menu and Window > Show
+  Call.
 - **Open in New Window is in the File menu,** as Mail's Open Conversation in New Window, and the conversation
   windows' own New Window item is gone: ⌘N is New Conversation.
 - **Edit > Find has no system Find items:** SwiftUI's `TextEditingCommands` would add Find and Replace (⌥⌘F, which

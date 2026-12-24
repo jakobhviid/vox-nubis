@@ -25,23 +25,24 @@ part of the release's checks (ROADMAP.md, M3, "A feature parity list").
 
 | State | Linux | Mac |
 |---|---|---|
-| Built | 199 | 94 |
-| Partly | 2 | 15 |
-| Not built | 23 | 130 |
+| Built | 199 | 102 |
+| Partly | 2 | 13 |
+| Not built | 23 | 124 |
 | N/A | 35 | 18 |
 | In work | 2 | 2 |
 | Unclear | 0 | 2 |
 | Of the built, unchecked | 2 | 11 |
 
-Of the 261 rows, 74 are the same on both apps; of the rest, 116 are **not yet** (a step brings it), 43 **on
+Of the 261 rows, 78 are the same on both apps; of the rest, 109 are **not yet** (a step brings it), 46 **on
 purpose**, 24 **gaps**, 3 **in work** and 2 **unclear**. The 24 gap rows make the 17 items below.
 
 ### The gaps, with a recommendation
 
 Both apps:
-1. **Starting a thread, a thread's title, and following a thread** (notifications per thread): neither app; Talk
-   Desktop starts threads, and `talk-api` has following. Recommend: M3 step 8 for the Mac with the thread pane, and
-   the same round for Linux, as one item for both.
+1. **Starting a thread on Linux, a thread's title, and following a thread** (notifications per thread): the Mac starts
+   threads with a title (New Thread…, the core's `threads::first_message`); Linux does not, and neither shows a
+   thread's title in the timeline or follows a thread. Talk Desktop does all three, and `talk-api` has following.
+   Recommend: starting a thread on Linux on the same core call, then the title and following as one item for both.
 2. **Recording a voice message:** neither (ROADMAP.md, M2, "Left open from the Talk compatibility round", has no
    milestone). Recommend: one item for both after the video player, the recording (MP3 or WAV) in the core's terms.
 3. **Captions on files** (Talk's `media-caption`): both send the text as a message of its own. A design question
@@ -98,7 +99,7 @@ The rows behind each are marked **gap** in the tables below.
 | Jump keys (⌘J, ⇧⌘J) | N/A | Built | |
 | Older pages keep the view still | Built [2] | Built | |
 | Going to a message, gaps filling | Built | Built | |
-| Opening again where it was left (the session) | Built | Not built | not yet (step 8; `vox_core::reading_place`) |
+| Opening again where it was left (the session) | Built | Built | |
 | Reactions shown, who reacted | Built | Built (unchecked) [3] | |
 | Adding any reaction | Built | Built [4] | |
 | Hover bar on a message | Built | Built | |
@@ -113,17 +114,17 @@ The rows behind each are marked **gap** in the tables below.
 | Mark Unread from Here | Built | Built | |
 | Its Undo | Built (toast) | Built (⌘Z) | on purpose |
 | Remind Me | Built | Built (unchecked) | |
-| Message menu complete | Built | Partly [6] | not yet (step 8) |
+| Message menu complete | Built | Built [6] | |
 | A message's menu by keyboard | Built | Built (the Message menu) | on purpose |
 | Pending message: Retry, Edit, Discard | Built | Built | |
 | Threads summarised in place | Built | Built | |
-| Threads list and a thread's view | Built (dialog) | Not built | not yet (step 8); pane on purpose |
-| Reply in Thread | Built | Not built | not yet (step 8) |
-| Start a thread | Not built | Not built | gap |
+| Threads list and a thread's view | Built (dialog) | Built (popover, pane) | on purpose |
+| Reply in Thread | Built (composer) | Built (the pane) | on purpose |
+| Start a thread | Not built | Built | gap |
 | A thread's title in the timeline | Not built | Not built | gap |
 | Following a thread | Not built | Not built | gap |
-| Poll card | Built | Partly [7] | not yet (step 8) |
-| Voting, results, ending a poll | Built | Not built | not yet (step 8) |
+| Poll card | Built | Built | |
+| Voting, results, ending a poll | Built | Built [7] | |
 | Find in Conversation | Built | Built | |
 | Look Up, Translate, Services on text | N/A | Built | on purpose |
 | Translate a whole message | N/A | Not built | not yet (step 13) |
@@ -138,8 +139,11 @@ The rows behind each are marked **gap** in the tables below.
 4. The Mac's Add Reaction (the hover bar, the menus, ⌘T) opens a popover with the quick reactions and a search of
    every emoji. A chip's click adds or takes back as on Linux.
 5. Both apps offer what the core's `allowed` answers; the Mac's pinning was not tried with a moderator.
-6. The Mac's menus have every item of the design but Reply in Thread (step 8).
-7. The Mac's poll card shows the poll's name only; it does not open.
+6. The Mac's Message menu also has New Poll… and New Thread…, as its composer's + menu does (Linux's + menu has
+   Poll… only).
+7. The Mac's poll sheet names who voted for each option once a public poll has ended (Talk sends the names only
+   then; the core's `polls::OptionView::voters`); Linux's dialog does not show them yet. The Mac asks before End Poll;
+   Linux ends it at once.
 8. The Mac's sidebar shows the server's first 25 message hits, and a hit opens the conversation, not the message
    (step 4's open item); "Search messages for" goes on in Go To's message mode, which pages.
 9. Both apps forward through the core's `forward::send`. The Mac's sheet forwards to several conversations at once,
@@ -244,7 +248,7 @@ The rows behind each are marked **gap** in the tables below.
 | Calls switch, important, sensitive | Built | Built | |
 | Shared items | Built | Built [7] | |
 | Clear History, Delete Conversation | Built | Built [8] | |
-| Breakout rooms: dialog and bar | Built | Not built | not yet (step 8) |
+| Breakout rooms: dialog and bar | Built | Built (a sheet) [9] | on purpose |
 | Only what may be done is offered | In work | Built [4] | in work |
 | Failures said in words | In work | Built [4] | in work |
 
@@ -257,15 +261,17 @@ The rows behind each are marked **gap** in the tables below.
 4. The core's `allowed` and `failure` for both apps. On the Mac each row carries `Here`: the composer gives way to
    the core's line, the call group hides or shows disabled with why, chips do not toggle where reacting is not
    allowed, and the + menu, File > Attach Files… and drops follow; its failures are the core's sentences through the
-   bridge (`failure_words`). Polls are not built on the Mac yet (step 8). Both apps' details
+   bridge (`failure_words`). Poll…, New Thread… and Breakout Rooms… follow `Here` too. Both apps' details
    follow the core's `vox_core::details::Offers`.
 5. The Mac's Edit… changes the name and the description; the picture's menu sets an image (a file, a dropped file or
    a photo) and removes it. Linux's emoji and colour picture is not built on the Mac.
 6. On the Mac Message Expiration, Only Moderators Mention Everyone, Open Conversation, Permissions… and Guests are
    unchecked on the VM; Read-Only and the lobby with its start time were checked.
-7. The Mac shows the pinned messages and Talk's kinds with Show All as a sheet; a poll opens its message. Links and
-   Show All are unchecked (Talk 25's overview has no link kind).
+7. The Mac shows the pinned messages and Talk's kinds with Show All as a sheet; a poll opens the poll (its menu also
+   goes to the message). Links and Show All are unchecked (Talk 25's overview has no link kind).
 8. The Mac asks before Remove too; Linux removes a person at once. Clear History is unchecked on the VM.
+9. Both run on the core's `breakout` (the rooms fetched and changed, the bar's words). A call does not move with the
+   rooms on the Mac yet (step 12, with calls).
 
 ## Search and Go To
 
@@ -276,7 +282,7 @@ The rows behind each are marked **gap** in the tables below.
 | Message mode (Ctrl+Shift+K, ⇧⌘K) | Built | Built | |
 | In: and From: filters | Built | Built [2] | |
 | A row's actions (→, Tab) | Built | Partly [3] | not yet (steps 8, 12) |
-| Commands | Built | Partly [4] | not yet (steps 7, 8, 12) |
+| Commands | Built | Partly [4] | not yet (steps 7, 12) |
 | Settings found by name | Built | Not built | not yet (step 9) |
 | Forget a row (Ctrl+Delete, ⌘⌫) | Built | Built (unchecked) | |
 | Forget What Go To Has Learned | Built | Not built | not yet (step 9) |
@@ -288,8 +294,7 @@ The rows behind each are marked **gap** in the tables below.
    or message mode where the field does not show.
 2. The Mac's sidebar takes Mail's tokens, both at once; message mode takes the first.
 3. The Mac lacks a row's Call and Video Call (step 12; they open the conversation meanwhile) and Details (step 8).
-4. On the Mac `MenuCommand.notBuilt` names each missing command's step: threads, breakout rooms, new poll (step 8),
-   and the call's (step 12).
+4. On the Mac `MenuCommand.notBuilt` names each missing command's step: the call's (step 12).
 
 ## Calls
 
@@ -485,7 +490,7 @@ The Mac has no notifications yet: they are step 11.
 | Typing in the messages goes to the field | Built | Built | |
 | Undo for what a toast undoes | Built (toast) | Built (⌘Z) | on purpose |
 
-1. Every menu of the design; the commands of later steps (Threads, calls) are there, dimmed, with their keys.
+1. Every menu of the design; the commands of later steps (calls) are there, dimmed, with their keys.
 2. Linux's shortcuts dialog (Ctrl+?); the Mac's menus show each key, and Help > Keyboard Shortcuts lists them in a
    window read from the menus (no Apple Help Book yet).
 3. ⌃4 (the details) is unchecked on the VM.

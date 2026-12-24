@@ -178,6 +178,8 @@ struct ConversationDetail: View {
     let account: Account
     @Binding var detailsShown: Bool
     let leave: (ConversationRow) -> Void
+    /// The Threads popover under the toolbar's button.
+    @State private var threadsShown = false
 
     var body: some View {
         Group {
@@ -194,6 +196,9 @@ struct ConversationDetail: View {
                     .toolbar(removing: .title)
             }
         }
+        .onReceive(NotificationCenter.default.publisher(for: .showThreads)) { note in
+            if let row, row.here.threads, note.object as? String == row.token { threadsShown = true }
+        }
         // A conversation window's toolbar has other items than the main window's (no sidebar), so it is its own
         // family: AppKit keeps the toolbars of one identifier alike across windows, and asserts when they differ.
         // Three groups, each its own glass (HIG, "Toolbars", item groupings): Threads; the call, whose two buttons
@@ -203,9 +208,14 @@ struct ConversationDetail: View {
         .toolbar(id: inOwnWindow ? "conversationWindow" : "conversation") {
             ToolbarSpacer(.flexible, placement: .primaryAction)
             ToolbarItem(id: "threads", placement: .primaryAction) {
-                // A popover of the recent threads, with the timeline's threads (step 5).
-                Button("Threads", systemImage: "bubble.left.and.text.bubble.right") {}
-                    .disabled(true).help("Threads")
+                // A popover of the recent threads, each opening in the thread pane (step 8). Where the server has no
+                // threads it is dimmed, so the toolbar keeps the same items in every window of its kind.
+                Button("Threads", systemImage: "bubble.left.and.text.bubble.right") { threadsShown.toggle() }
+                    .disabled(row?.here.threads != true)
+                    .help("Threads")
+                    .popover(isPresented: $threadsShown, arrowEdge: .bottom) {
+                        if let row { threadsPopover(row) }
+                    }
             }
             ToolbarSpacer(.fixed, placement: .primaryAction)
             // Calling comes with step 12.
@@ -239,6 +249,16 @@ struct ConversationDetail: View {
         .hidden(!call.shown)
     }
 
+    private func threadsPopover(_ row: ConversationRow) -> some View {
+        ThreadsPopover(token: row.token, account: account, canStart: row.here.startThread, open: { thread in
+            threadsShown = false
+            TimelineModel.find(row.token)?.showThread(thread.id, title: thread.title)
+        }, start: {
+            threadsShown = false
+            TimelineModel.find(row.token)?.startingThread = true
+        })
+    }
+
     /// The header's line: a one-to-one's status message or status; a call that is on.
     private func subtitle(_ row: ConversationRow) -> String {
         var parts: [String] = []
@@ -259,6 +279,10 @@ struct OpenConversation: View {
     @Binding var detailsShown: Bool
     let leave: (ConversationRow) -> Void
     @State private var details: DetailsModel
+    /// The timeline, here so the inspector's place can show its thread pane.
+    @State private var timeline: TimelineModel
+    /// The inspector was opened for the thread pane: closing the thread closes it again.
+    @State private var openedForThread = false
     /// Read so the details follow each change of the list.
     private var generation: Int { AppModel.shared.account.list.generation }
 
@@ -268,19 +292,53 @@ struct OpenConversation: View {
         _detailsShown = detailsShown
         self.leave = leave
         _details = State(initialValue: DetailsModel(token: row.token, account: account))
+        let isGroup = row.kind != .oneToOne && row.kind != .formerOneToOne && row.kind != .noteToSelf
+        _timeline = State(initialValue: TimelineModel(token: row.token, name: row.name, isGroup: isGroup, account: account))
     }
 
     var body: some View {
-        ConversationPane(row: row, account: account)
+        ConversationPane(model: timeline, here: row.here)
+            // The thread pane takes the inspector's place while a thread is open (docs/mac-design.md, "Threads"),
+            // wider than the details, as a conversation of its own.
             .inspector(isPresented: $detailsShown) {
-                DetailsInspector(model: details, row: row) { leave(row) }
-                    .inspectorColumnWidth(min: 300, ideal: 300, max: 300)
+                if let thread = timeline.threadPane {
+                    ThreadPane(model: timeline, thread: thread, here: row.here) { closeThread() }
+                        .inspectorColumnWidth(min: 300, ideal: 360, max: 520)
+                } else {
+                    DetailsInspector(model: details, row: row) { leave(row) }
+                        .inspectorColumnWidth(min: 300, ideal: 300, max: 300)
+                }
+            }
+            .onChange(of: timeline.threadPane) { _, thread in
+                if thread != nil && !detailsShown {
+                    openedForThread = true
+                    detailsShown = true
+                }
+            }
+            .onChange(of: detailsShown) { _, shown in
+                if !shown {
+                    timeline.threadPane = nil
+                    openedForThread = false
+                }
             }
             .modifier(DetailsQuestions(model: details))
             .onChange(of: generation) { _, _ in details.reload() }
             .onAppear { details.registerOpen() }
             .onDisappear { details.unregisterOpen() }
     }
+
+    /// The thread pane's close button: back to the details where they showed, else the inspector closes.
+    private func closeThread() {
+        timeline.threadPane = nil
+        if openedForThread { detailsShown = false }
+        openedForThread = false
+    }
+}
+
+extension Notification.Name {
+    /// View > Threads and Go To's Threads: the conversation's window opens its Threads popover (the object is the
+    /// conversation's token).
+    static let showThreads = Notification.Name("VoxNubisShowThreads")
 }
 
 /// A call button in the toolbar. Calls come with step 12, so it stays disabled; where the core says it is only for now

@@ -383,8 +383,8 @@ turns it into what the apps show, as state machines with no network in them, so 
 | `vox_core::participants` | The participants in the apps' order, and what the account may do to each |
 | `vox_core::shared_items` | A conversation's shared items in sections by kind, in the apps' order, each item read off its message (a file, a link, a poll, a named object) |
 | `vox_core::people` | The people picker's state (searches numbered, answers cut down, what is chosen), what a choice makes, and starting it: a one-to-one, a group with everyone added, an open conversation joined |
-| `vox_core::breakout` | A parent's rooms and who is where, the moderator's draft and what applying it takes, what the account's place offers (the banner), and the calls that move when the rooms open and close |
-| `vox_core::pins`, `threads`, `polls` | The pinned list and the banner, a conversation's threads kept current, a poll's results and whether a choice is valid |
+| `vox_core::breakout` | A parent's rooms and who is where (fetched with `fetch`), the moderator's draft and what applying it takes (`apply` runs it), the modes offered, what the account's place offers (the banner's words and buttons), and the calls that move when the rooms open and close |
+| `vox_core::pins`, `threads`, `polls` | The pinned list and the banner; a conversation's threads kept current, their reply counts in words, and what starting one or replying in one sends; a poll's results, its byline and result lines, who voted, whether a choice is valid, and what a new poll needs |
 | `vox_core::reactions` | Who reacted, in the words a reaction chip's tooltip uses, and Talk's list kept per message until its reactions change |
 | `vox_core::forward` | What forwarding a message posts (its files shared again, its text quoted under its author) and the conversations it can go to |
 | `vox_core::notifications` | Which notifications alert, which are withdrawn, and which to dismiss when a conversation is read |

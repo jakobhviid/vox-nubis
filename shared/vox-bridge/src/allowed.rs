@@ -51,6 +51,12 @@ pub struct Here {
     pub polls: bool,
     /// Waiting in the lobby: the messages do not load.
     pub in_lobby: bool,
+    /// The conversation's threads: the toolbar's Threads, View > Threads, the thread pane.
+    pub threads: bool,
+    /// Starting a thread with a title (the + menu's New Thread…).
+    pub start_thread: bool,
+    /// Managing breakout rooms: Conversation > Breakout Rooms….
+    pub breakout_rooms: bool,
 }
 
 impl Here {
@@ -66,6 +72,9 @@ impl Here {
             attach: here.attach,
             polls: here.polls,
             in_lobby: here.in_lobby,
+            threads: here.threads(),
+            start_thread: here.start_thread(),
+            breakout_rooms: here.breakout_rooms,
         }
     }
 }

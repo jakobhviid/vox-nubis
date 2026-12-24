@@ -12,7 +12,7 @@
 //! the driver's order; Swift yields each into one `AsyncStream` read on the main actor, so a change never overtakes the
 //! one before it.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use talk_api::chat::{Message, Parent};
@@ -150,6 +150,12 @@ pub struct MessageView {
     pub link: Option<String>,
     /// A poll's name, shown as its card.
     pub poll: Option<String>,
+    /// The poll's id, which its card opens.
+    pub poll_id: Option<i64>,
+    /// The card's line under the question: whether the poll ended (`vox_core::polls::card_line`).
+    pub poll_line: Option<String>,
+    /// The thread it is in, by id (its first message's), where it is in one: Reply in Thread opens it.
+    pub thread_id: Option<i64>,
     pub replyable: bool,
     /// What VoiceOver says for it (Linux's words), its state (sent, read) aside.
     pub label: String,
@@ -406,6 +412,10 @@ pub(crate) struct Inner {
     pub(crate) files: vox_core::files::AccountFiles,
     /// Where the outbox's files are opened, and told once sent.
     keeper: Arc<dyn crate::composer::FileKeeper>,
+    /// The account's places kept for the session (`crate::reading`): a conversation gone forgets its own.
+    pub(crate) reading_places: Arc<Mutex<vox_core::reading_place::ReadingPlaces>>,
+    /// Where the conversation opened (`vox_core::reading_place`), for the table's first placing.
+    pub(crate) opening: crate::reading::ReadingOpening,
 }
 
 impl Inner {
@@ -441,7 +451,9 @@ impl Inner {
                 }
             });
         }
-        let placed = |index: usize| PlacedRow { index: index as u32, row: self.row(identities[index], &laid[index]) };
+        // A poll's card says whether it ended (the row's fingerprint changes with it, `rows::layout`).
+        let ended = rows::ended_polls(&shown.items);
+        let placed = |index: usize| PlacedRow { index: index as u32, row: self.row(identities[index], &laid[index], &ended) };
         let change = TimelineChange {
             removed: changes.removed.iter().map(|at| *at as u32).collect(),
             inserted: changes.inserted.iter().map(|at| placed(*at)).collect(),
@@ -461,7 +473,7 @@ impl Inner {
         vox_core::timeline::count_unread(held_messages(&shown.items), shown.read.seen(), &self.own_user) as u32
     }
 
-    fn row(&self, id: u64, row: &Row) -> TimelineRow {
+    fn row(&self, id: u64, row: &Row, ended: &HashSet<i64>) -> TimelineRow {
         let (newest, content) = match &row.kind {
             RowKind::NewMessages => (0, RowContent::NewMessages),
             RowKind::Day { timestamp, .. } => (0, RowContent::Day { timestamp: *timestamp }),
@@ -477,9 +489,9 @@ impl Inner {
                 let more = events.iter().filter(|event| event.id != telling.id).map(|event| system_line(event)).collect();
                 (events.last().map_or(0, |event| event.id), RowContent::System { shown: system_line(telling), more, label })
             }
-            RowKind::Message { message, grouped, own } => (message.id, RowContent::Message { message: self.message(message, *grouped, *own) }),
+            RowKind::Message { message, grouped, own } => (message.id, RowContent::Message { message: self.message(message, *grouped, *own, ended) }),
             RowKind::Pictures { run, grouped, own } => {
-                let messages = run.iter().enumerate().map(|(at, message)| self.message(message, *grouped || at > 0, *own)).collect();
+                let messages = run.iter().enumerate().map(|(at, message)| self.message(message, *grouped || at > 0, *own, ended)).collect();
                 (run.last().map_or(0, |message| message.id), RowContent::Pictures { messages })
             }
             RowKind::Pending { outgoing, in_thread } => (0, RowContent::Pending { pending: pending(outgoing, *in_thread) }),
@@ -504,13 +516,13 @@ impl Inner {
                 };
                 (thread.newest, RowContent::Thread { thread: view })
             }
-            RowKind::ThreadReply { message, own } => (message.id, RowContent::ThreadReply { message: self.message(message, true, *own) }),
+            RowKind::ThreadReply { message, own } => (message.id, RowContent::ThreadReply { message: self.message(message, true, *own, ended) }),
             RowKind::Typing => (0, RowContent::Typing),
         };
         TimelineRow { id, key: row.key.clone(), newest, content }
     }
 
-    fn message(&self, message: &Message, grouped: bool, own: bool) -> MessageView {
+    pub(crate) fn message(&self, message: &Message, grouped: bool, own: bool, ended: &HashSet<i64>) -> MessageView {
         let parts = message
             .segments()
             .into_iter()
@@ -567,6 +579,9 @@ impl Inner {
             reactions,
             link: (!message.is_deleted()).then(|| vox_core::links::preview_links(&message.message).into_iter().next()).flatten(),
             poll: message.poll_id().map(|_| message.message_parameters.values().find(|parameter| parameter.kind == "talk-poll").map(|poll| poll.name.clone()).unwrap_or_default()),
+            poll_id: message.poll_id(),
+            poll_line: message.poll_id().map(|poll| vox_core::polls::card_line(ended.contains(&poll)).to_string()),
+            thread_id: message.thread(),
             replyable: message.is_replyable && !message.is_deleted(),
             label: vox_core::labels::message_label(message, own, &self.listener.clock(message.timestamp), shows_as_picture),
         }
@@ -788,6 +803,7 @@ impl ConversationPlatform for Platform {
             ConversationEvent::SignedOut => TimelineEvent::SignedOut,
             ConversationEvent::Gone => {
                 inner.account.gone(&inner.token);
+                locked(&inner.reading_places).forget(&inner.token);
                 TimelineEvent::Gone
             }
             ConversationEvent::TakenBack { text, reply_to } => TimelineEvent::TakenBack { text, reply_to },
@@ -827,6 +843,9 @@ impl Account {
         let Some(session) = self.driver.session() else { return Err(BridgeError::Unreachable { reason: "not connected".into() }) };
         let conversation = self.driver.conversation(&token);
         let unread_from = conversation.as_ref().filter(|conversation| conversation.unread_messages > 0).map_or(0, |conversation| conversation.last_read_message);
+        // Opened again where it was left in this session, unless unread messages open it at their line.
+        let has_unread = conversation.as_ref().is_some_and(|conversation| conversation.unread_messages > 0);
+        let opening = crate::reading::ReadingOpening::from(locked(&self.reading_places).open(&token, has_unread));
         let read_from = conversation.as_ref().map_or(0, |conversation| conversation.last_read_message);
         let last_pinned = conversation.as_ref().map_or(0, |conversation| conversation.last_pinned_id);
         let pin_hidden = conversation.as_ref().map_or(0, |conversation| conversation.hidden_pinned_id);
@@ -860,6 +879,8 @@ impl Account {
             composer: Mutex::new(vox_core::composer::Context::default()),
             files: self.files.clone(),
             keeper: files.clone(),
+            reading_places: self.reading_places.clone(),
+            opening,
         });
         let platform = Arc::new(Platform { inner: inner.clone() });
         let opening = Opening { local_previews: false, shown };

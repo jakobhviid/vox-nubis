@@ -13,7 +13,7 @@ import VoxCore
 /// height as its inset, so nothing rests under it. The pin bar, the problem bar and the jump button are the system's
 /// glass (`glassEffect`, the glass button style), floating controls over the content, as the design has them.
 struct ConversationPane: View {
-    @State private var model: TimelineModel
+    @Bindable var model: TimelineModel
     /// The toolbar's height over the timeline, which runs on under it.
     @State private var underToolbar: CGFloat = 0
     @Environment(\.controlActiveState) private var activeState
@@ -22,10 +22,9 @@ struct ConversationPane: View {
     /// What the person may do here now: the row is made again with each change of the list.
     private let here: Here
 
-    init(row: ConversationRow, account: Account) {
-        let model = TimelineModel(token: row.token, name: row.name, isGroup: row.kind != .oneToOne && row.kind != .formerOneToOne && row.kind != .noteToSelf, account: account)
-        _model = State(initialValue: model)
-        here = row.here
+    init(model: TimelineModel, here: Here) {
+        self.model = model
+        self.here = here
     }
 
     var body: some View {
@@ -35,9 +34,12 @@ struct ConversationPane: View {
                     .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.top } action: { underToolbar = $0 }
                     .ignoresSafeArea(.container, edges: .top)
             }
+            .background { BreakoutBannerLoader(model: model) }
             .overlay(alignment: .top) {
                 GlassEffectContainer(spacing: 6) {
                     VStack(spacing: 6) {
+                        // A breakout room's bar, or a main room's whose rooms are open (step 8).
+                        BreakoutBar(model: model)
                         if model.finding.showing { FindBar(find: model.finding) }
                         if let pin = model.pin { PinBar(pin: pin, model: model) }
                         if let problem = model.problem { ProblemBar(text: problem) { model.problem = nil } }
@@ -59,6 +61,11 @@ struct ConversationPane: View {
         // Forward… and Scheduled Messages, from the menus, the hover bar and Go To (step 8).
         .sheet(item: $model.forwarding) { message in ForwardSheet(model: model, message: message) }
         .sheet(isPresented: $model.showingScheduled) { ScheduledMessagesSheet(model: model) }
+        // Polls, threads and breakout rooms (step 8).
+        .sheet(item: $model.openingPoll) { poll in PollSheet(model: model, poll: poll) }
+        .sheet(isPresented: $model.creatingPoll) { NewPollSheet(model: model) }
+        .sheet(isPresented: $model.startingThread) { NewThreadSheet(model: model) }
+        .sheet(isPresented: $model.showingBreakoutRooms) { BreakoutRoomsSheet(model: model) }
         .focusedSceneValue(\.composer, model.composer)
         .focusedSceneValue(\.timeline, model)
         .onChange(of: model.finding.showing) { _, _ in model.table?.pinChanged() }

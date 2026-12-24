@@ -64,12 +64,15 @@ struct Composer: View {
                     // ⇧⌘A is File > Attach Files…, Mail's key (`ComposerCommands`).
                     Button("Files…", systemImage: "doc") { composer.chooseFiles() }
                 }
-                // Polls come with the rest of M2's chat (step 8): dimmed where they may be made, so its place is
-                // learned; not offered where they may not (a one-to-one, `Here.polls`).
+                // Where polls may be made (not in a one-to-one, `Here.polls`), as Linux's Add menu.
                 if here.polls {
-                    Button("Poll…", systemImage: "chart.bar.xaxis") {}.disabled(true)
+                    Button("Poll…", systemImage: "chart.bar.xaxis") { composer.timeline?.creatingPoll = true }
                 }
-                if here.attach || here.polls { Divider() }
+                // A thread started with a title, where Talk allows it (`Here.startThread`).
+                if here.startThread {
+                    Button("New Thread…", systemImage: "bubble.left.and.text.bubble.right") { composer.timeline?.startingThread = true }
+                }
+                if here.attach || here.polls || here.startThread { Divider() }
                 Menu("Send Later", systemImage: "clock") {
                     Button("In an Hour") { composer.sendLater(at: Later.inAnHour()) }
                     Button("Tomorrow at 9:00") { composer.sendLater(at: Later.tomorrowMorning()) }

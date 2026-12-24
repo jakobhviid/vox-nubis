@@ -22,6 +22,10 @@ final class TimelineModel {
     private(set) var cards: [Int64: LinkCard?] = [:]
     /// What failed, said under the toolbar until closed.
     var problem: String?
+    /// The breakout bar's words and buttons over this conversation, where its place has them (`BreakoutBannerLoader`).
+    var breakoutBanner: BreakoutBanner? {
+        didSet { if (oldValue == nil) != (breakoutBanner == nil) { table?.pinChanged() } }
+    }
     /// An outcome said in passing under the toolbar ("Scheduled for ..."), for a few seconds.
     var notice: String? {
         didSet {
@@ -56,6 +60,20 @@ final class TimelineModel {
     var forwarding: MessageView?
     /// Scheduled Messages' sheet shows.
     var showingScheduled = false
+    /// The poll sheet: the poll it shows (its card, the inspector's Shared).
+    var openingPoll: PollRef?
+    /// New Poll…'s sheet shows.
+    var creatingPoll = false
+    /// New Thread…'s sheet shows.
+    var startingThread = false
+    /// The thread pane, in the inspector's place: the thread it shows (docs/mac-design.md, "Threads").
+    var threadPane: ThreadRef?
+    /// Reply in Thread asked for the pane's field: it takes the focus when this changes.
+    var threadFieldSerial = 0
+    /// Breakout Rooms…' sheet shows (moderators).
+    var showingBreakoutRooms = false
+    /// Where the conversation opened (`vox_core::reading_place`), once open: the table places its view there.
+    private(set) var opening: ReadingOpening?
     /// Find in Conversation (⌘F): the find bar and what it found (`FindModel`).
     let finding = FindModel()
     /// What the person may do here now (the core's `allowed`, with the conversation's row): observed, so the rows'
@@ -96,6 +114,7 @@ final class TimelineModel {
             conversation = try account.openConversation(token: token, listener: TimelineListenerBox(continuation), files: OutgoingFiles.shared, shown: shown)
             Log.app.info("timeline: opened a conversation")
             registerOpen()
+            opening = conversation?.opening()
             composer.restoreDraft()
         } catch {
             problem = error.saying(.openConversation)
@@ -146,6 +165,8 @@ final class TimelineModel {
             progress[reference] = total > 0 ? Double(done) / Double(total) : 0
             if done >= total { progress[reference] = nil }
         case .revealed(let id, let found):
+            // The place the conversation was left at, loaded around it, or not found (the newest stay).
+            if table?.revealedPlace(id, found: found) == true { break }
             if found == true { table?.scrollTo(message: id) }
         case .editFailed(let id, let text, let reason):
             composer.editFailed(id, text: text, reason: reason)
@@ -344,8 +365,10 @@ final class TimelineModel {
         return nil
     }
 
-    /// Goes to a message: its row if shown, else the server loads around it.
+    /// Goes to a message: its row if shown, else the server loads around it. Going to a message wins over the place
+    /// the conversation was left at.
     func goTo(_ message: Int64) {
+        table?.dropPlace()
         if conversation?.indexOfMessage(id: message) != nil {
             table?.scrollTo(message: message)
         } else {
@@ -354,7 +377,60 @@ final class TimelineModel {
     }
 
     func setShown(_ shown: Bool) { conversation?.setShown(shown: shown) }
+
+    /// Loads the messages around one not shown (the place left at), without going to it: `Revealed` answers.
+    func reveal(_ message: Int64) { conversation?.reveal(id: message) }
+
+    /// The view was left (another conversation opened, the window closed): where it was, for opening it there again
+    /// in this session (`vox_core::reading_place`).
+    func leaveReadingPlace(atNewest: Bool, onScreen: [OnScreen]) {
+        account.leaveReadingPlace(token: token, atNewest: atNewest, onScreen: onScreen)
+    }
+
+    // MARK: Threads and polls
+
+    /// Opens a thread in the thread pane, in the inspector's place.
+    func showThread(_ id: Int64, title: String) {
+        if threadPane?.id != id { threadPane = ThreadRef(id: id, title: title) }
+        Log.app.info("threads: opened the thread pane")
+    }
+
+    /// Reply in Thread (⇧⌘R, the hover bar, the menus): the message's thread in the pane, its field focused.
+    func replyInThread(_ message: MessageView) {
+        guard let thread = message.threadId else { return }
+        showThread(thread, title: threadTitle(thread) ?? "")
+        threadFieldSerial += 1
+    }
+
+    /// A thread's title where the timeline shows its summary.
+    func threadTitle(_ thread: Int64) -> String? {
+        for row in rows {
+            if case .thread(let view) = row.content, view.root == thread { return view.title }
+        }
+        return nil
+    }
+
+    /// A thread's summary as the timeline shows it, for the pane to follow its count.
+    func threadSummary(_ thread: Int64) -> ThreadView? {
+        for row in rows {
+            if case .thread(let view) = row.content, view.root == thread { return view }
+        }
+        return nil
+    }
+
+    func openPoll(_ id: Int64) { openingPoll = PollRef(id: id) }
     func cameBack() { conversation?.cameBack() }
+}
+
+/// A poll to show in the poll sheet, by its id.
+struct PollRef: Identifiable, Hashable {
+    let id: Int64
+}
+
+/// The thread the thread pane shows: its first message's id, and its title as known when it opened.
+struct ThreadRef: Equatable {
+    let id: Int64
+    var title: String
 }
 
 /// The bridge's events into the stream the model reads, in order; the day and the time as the person's calendar and

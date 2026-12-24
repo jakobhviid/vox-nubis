@@ -34,6 +34,13 @@ final class TimelineTable: NSObject, NSTableViewDataSource, NSTableViewDelegate,
     private var observers: [NSObjectProtocol] = []
     /// The toolbar's height: the table runs on under the toolbar's glass, and keeps this much room at its top.
     private var underToolbar: CGFloat = 0
+    /// The model's opening (`vox_core::reading_place`) was read.
+    private var openingTaken = false
+    /// Opened again where it was left: the message that was at the view's top and its top's distance below it, until
+    /// the server's rows are placed there, the person scrolls or goes to a message first, or it cannot be found.
+    private var returning: (id: Int64, offset: CGFloat)?
+    /// The messages around the place were asked for (once).
+    private var returningAsked = false
 
     init(model: TimelineModel) {
         self.model = model
@@ -92,12 +99,14 @@ final class TimelineTable: NSObject, NSTableViewDataSource, NSTableViewDelegate,
         DispatchQueue.main.async { [weak self] in self?.settleOpening() }
     }
 
-    /// The room at the table's top: the toolbar's height, and the pin bar's and the find bar's while they show, so the
-    /// first row can still be scrolled clear of them.
-    private var topInset: CGFloat { underToolbar + (model.pin == nil ? 8 : 52) + (model.finding.showing ? 46 : 0) }
+    /// The room at the table's top: the toolbar's height, and the pin bar's, the find bar's and the breakout bar's while
+    /// they show, so the first row can still be scrolled clear of them.
+    private var topInset: CGFloat {
+        underToolbar + (model.pin == nil ? 8 : 52) + (model.finding.showing ? 46 : 0) + (model.breakoutBanner == nil ? 0 : 44)
+    }
 
-    /// The pin bar (or the find bar) lies over the timeline's top: while it shows, the first row can still be scrolled
-    /// clear of it.
+    /// The pin bar (or the find bar, or the breakout bar) lies over the timeline's top: while it shows, the first row can
+    /// still be scrolled clear of it.
     func pinChanged() {
         insetsChanged()
     }
@@ -128,6 +137,7 @@ final class TimelineTable: NSObject, NSTableViewDataSource, NSTableViewDelegate,
     }
 
     func stop() {
+        leavePlace()
         observers.forEach(NotificationCenter.default.removeObserver)
         observers = []
         readTask?.cancel()
@@ -246,6 +256,7 @@ final class TimelineTable: NSObject, NSTableViewDataSource, NSTableViewDelegate,
     /// After a change: the "New Messages" line at the top the first time it is there (unless the person scrolled);
     /// else the foot while following it, not while a menu is open; else the first row on screen where it was.
     private func place(keeping anchor: (id: UInt64, offset: CGFloat)?) {
+        if goBackToPlace() { return }
         if !linePlaced, stuck, let line = model.rows.firstIndex(where: { if case .newMessages = $0.content { true } else { false } }) {
             linePlaced = true
             stuck = false
@@ -258,6 +269,72 @@ final class TimelineTable: NSObject, NSTableViewDataSource, NSTableViewDelegate,
             scroll(to: table.rect(ofRow: index).minY - anchor.offset)
         }
         model.atFoot = stuck
+    }
+
+    // MARK: The reading place
+
+    /// Opened again where it was left (`ReadingOpening.place`): the message that was at the view's top, where it was,
+    /// once the rows hold it; else the messages around it are asked for, once (`revealedPlace` drops the place where
+    /// they do not come). Found among the cached rows the conversation opens with, the place is kept for the
+    /// server's, which replace them. Whether it placed the view.
+    private func goBackToPlace() -> Bool {
+        if !openingTaken, let opening = model.opening {
+            openingTaken = true
+            if case .place(let message, let offset) = opening {
+                returning = (message, CGFloat(offset))
+                Log.app.info("timeline: opening where it was left")
+            }
+        }
+        guard let target = returning else { return false }
+        guard let index = model.rows.firstIndex(where: { $0.content.holds(target.id) }) else {
+            if model.loaded && !returningAsked {
+                returningAsked = true
+                model.reveal(target.id)
+            }
+            return false
+        }
+        if model.loaded { returning = nil }
+        stuck = false
+        linePlaced = true
+        scroll(to: table.rect(ofRow: index).minY - scrollView.contentInsets.top - target.offset)
+        model.atFoot = false
+        return true
+    }
+
+    /// After the messages around the place were asked for: placed there where they came, else the place is dropped
+    /// and the conversation stays at its newest, without a word. False when `id` is not the place.
+    func revealedPlace(_ id: Int64, found: Bool?) -> Bool {
+        guard let target = returning, target.id == id else { return false }
+        if found == true, goBackToPlace() { return true }
+        returning = nil
+        return true
+    }
+
+    /// A message gone to wins over the place the conversation was left at.
+    func dropPlace() {
+        returning = nil
+        openingTaken = true
+    }
+
+    /// Where the view is as the conversation is left: following the newest, or each row on screen from the view's top
+    /// (under the toolbar and the bars) down with the newest message it stands for and its top's distance below it.
+    private func leavePlace() {
+        guard !model.rows.isEmpty else { return }
+        let visible = scrollView.contentView.bounds
+        let top = visible.minY + scrollView.contentInsets.top
+        let range = table.rows(in: visible)
+        var onScreen: [OnScreen] = []
+        for index in range.location..<(range.location + range.length) where index < model.rows.count {
+            let rect = table.rect(ofRow: index)
+            // Rows wholly under the toolbar are not read.
+            guard rect.maxY > top else { continue }
+            // A thread's summary is found again by its first message; the rest by the newest they stand for.
+            let row = model.rows[index]
+            var message = row.newest
+            if case .thread(let thread) = row.content { message = thread.root }
+            onScreen.append(OnScreen(messageId: message, offset: Double(rect.minY - top)))
+        }
+        model.leaveReadingPlace(atNewest: stuck, onScreen: onScreen)
     }
 
     private func settleOpening() {
@@ -321,6 +398,8 @@ final class TimelineTable: NSObject, NSTableViewDataSource, NSTableViewDelegate,
         let fromFoot = table.frame.height + scrollView.contentInsets.bottom - clip.maxY
         stuck = fromFoot < 4
         linePlaced = true
+        // The person moving the view first wins over the place it was left at.
+        if returning != nil { returning = nil }
         if model.atFoot != stuck { model.atFoot = stuck }
         // Older messages as the top comes near; a gap filled as it comes into view.
         if clip.minY < clip.height { model.loadOlder() }
@@ -499,6 +578,12 @@ final class TimelineTable: NSObject, NSTableViewDataSource, NSTableViewDelegate,
         }
         if offers.forward {
             respond.append(Self.item("Forward…", key: "f", [.command, .shift]) { model.forwarding = message })
+        }
+        if offers.replyInThread {
+            respond.append(Self.item("Reply in Thread", key: "r", [.command, .shift]) { model.replyInThread(message) })
+        }
+        if let poll = message.pollId {
+            respond.append(Self.item("Open Poll") { model.openPoll(poll) })
         }
         var react: [NSMenuItem] = []
         if offers.react {

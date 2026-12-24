@@ -692,10 +692,15 @@ private struct SharedRow: View {
                 help: "Open in Browser") {
                 if let address = URL(string: url) { NSWorkspace.shared.open(address) }
             }
-        case .poll(_, let question):
+        case .poll(let id, let question):
+            // The poll itself, to vote or see the results, as Linux's Shared opens it.
             row(icon: Image(systemName: "chart.bar.xaxis"), title: question,
-                detail: "\(item.author) · \(SharedWords.time(item.timestamp))", help: "Go to the Message") {
-                TimelineModel.find(token)?.goTo(item.messageId)
+                detail: "\(item.author) · \(SharedWords.time(item.timestamp))", help: "Open the Poll") {
+                TimelineModel.find(token)?.openPoll(id)
+            }
+            .contextMenu {
+                Button("Open Poll") { TimelineModel.find(token)?.openPoll(id) }
+                Button("Go to the Message") { TimelineModel.find(token)?.goTo(item.messageId) }
             }
         case .object(let name, let link):
             row(icon: Image(systemName: "doc"), title: name,

@@ -371,6 +371,8 @@ pub struct Account {
     pub(crate) listener: Arc<dyn AccountListener>,
     /// What Go To learned, for every palette of the app (`crate::palette`).
     pub(crate) palette: Arc<crate::palette::PaletteShared>,
+    /// Where each conversation was left in this session (`crate::reading`).
+    pub(crate) reading_places: Arc<Mutex<vox_core::reading_place::ReadingPlaces>>,
     keeper: Arc<dyn CredentialKeeper>,
     shared: Arc<Shared>,
     /// The sign-in waiting for the browser, between [`Account::begin_sign_in`] and [`Account::finish_sign_in`].
@@ -415,6 +417,7 @@ impl Account {
             files,
             listener,
             palette,
+            reading_places: Arc::default(),
             keeper,
             shared,
             pending: Mutex::new(None),
@@ -573,6 +576,7 @@ impl Account {
             log::error!("the account's files could not all be removed: {error}");
         }
         self.shared.refused().clear();
+        locked(&self.reading_places).clear();
         log::info!("signed out (the server told: {told_server})");
         told_server
     }

@@ -1,0 +1,318 @@
+import AppKit
+import SwiftUI
+import VoxCore
+
+/// The toolbar's Threads (and View > Threads, Go To): the conversation's recent threads in a popover, as Linux's
+/// Threads dialog lists them, each with its title, its replies and when the last came, newest activity first; one
+/// opens in the thread pane (docs/mac-design.md, "Threads"). New Thread… starts one where Talk allows it. The list is
+/// the core's (`vox_core::threads`), fetched as the popover opens.
+struct ThreadsPopover: View {
+    let token: String
+    let account: Account
+    /// The person may start a thread here (`Here.startThread`).
+    let canStart: Bool
+    let open: (ThreadItem) -> Void
+    let start: () -> Void
+    @State private var threads: [ThreadItem]?
+    @State private var failure: String?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text("Threads").font(.headline).padding(.horizontal, 14).padding(.top, 12).padding(.bottom, 6)
+                .accessibilityAddTraits(.isHeader)
+            Group {
+                if let threads, !threads.isEmpty {
+                    List(threads, id: \.id) { thread in
+                        Button { open(thread) } label: {
+                            HStack(alignment: .firstTextBaseline) {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(thread.title.isEmpty ? "Thread" : thread.title).bold().lineLimit(2)
+                                    Text(detail(thread)).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                                }
+                                Spacer(minLength: 4)
+                                Image(systemName: "chevron.right").imageScale(.small).foregroundStyle(.tertiary)
+                            }
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("\(thread.title), \(detail(thread))")
+                    }
+                    .listStyle(.plain)
+                    .scrollContentBackground(.hidden)
+                } else if threads != nil {
+                    ContentUnavailableView("No Threads Yet", systemImage: "bubble.left.and.text.bubble.right",
+                                           description: Text(canStart ? "Start one with New Thread…" : "Threads started here show up here."))
+                } else if let failure {
+                    Text(failure).font(.callout).foregroundStyle(.secondary).padding(14)
+                } else {
+                    ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
+            }
+            .frame(height: listHeight)
+            if canStart {
+                Divider()
+                Button("New Thread…", systemImage: "plus") { start() }
+                    .buttonStyle(.borderless)
+                    .padding(.horizontal, 14).padding(.vertical, 8)
+            }
+        }
+        .frame(width: 320)
+        .task { await load() }
+    }
+
+    /// As tall as its rows, up to about seven; room for the empty state's words otherwise.
+    private var listHeight: CGFloat {
+        guard let threads, !threads.isEmpty else { return 180 }
+        return min(CGFloat(threads.count) * 46 + 12, 320)
+    }
+
+    /// "3 replies · 10:05", with the last reply's author where the server says.
+    private func detail(_ thread: ThreadItem) -> String {
+        var parts = [thread.repliesLine]
+        if thread.lastActivity > 0 { parts.append(SharedWords.time(thread.lastActivity)) }
+        if let author = thread.lastAuthor, thread.replies > 0 { parts.append(author) }
+        return parts.joined(separator: " · ")
+    }
+
+    private func load() async {
+        do {
+            threads = try await account.recentThreads(token: token)
+            Log.app.info("threads: listed \(threads?.count ?? 0) threads")
+        } catch {
+            failure = error.localizedDescription
+        }
+    }
+}
+
+/// The thread pane (docs/mac-design.md, "Threads"): one thread in the inspector's place, at the window's trailing
+/// side, beside the conversation, as Slack and Teams show a thread: its title and count, its messages oldest first,
+/// and a field of its own that replies in the thread. It follows the timeline: a reply that comes (its summary's count
+/// changes) fetches the thread again. Linux shows the same in its Threads dialog.
+struct ThreadPane: View {
+    let model: TimelineModel
+    let thread: ThreadRef
+    let here: Here
+    let close: () -> Void
+    @State private var messages: [MessageView]?
+    @State private var info: ThreadItem?
+    @State private var failure: String?
+    @State private var text = ""
+    @State private var sending = false
+    @FocusState private var fieldFocused: Bool
+
+    private var title: String { info?.title ?? (thread.title.isEmpty ? "Thread" : thread.title) }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(title).font(.headline).lineLimit(2).accessibilityAddTraits(.isHeader)
+                    if let info { Text(info.repliesLine).font(.caption).foregroundStyle(.secondary) }
+                }
+                Spacer(minLength: 0)
+                Button(action: close) { Image(systemName: "xmark") }
+                    .buttonStyle(.borderless)
+                    .help("Close the Thread")
+                    .accessibilityLabel("Close the Thread")
+            }
+            .padding(.horizontal, 14).padding(.vertical, 10)
+            Divider()
+            ScrollViewReader { scroller in
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 8) {
+                        ForEach(messages ?? [], id: \.id) { message in
+                            ThreadMessageRow(message: message, model: model).id(message.id)
+                        }
+                    }
+                    .padding(12)
+                }
+                .defaultScrollAnchor(.bottom)
+                .overlay {
+                    if messages == nil && failure == nil { ProgressView() }
+                    if let failure, messages == nil {
+                        ContentUnavailableView("Cannot Show the Thread", systemImage: "exclamationmark.triangle", description: Text(failure))
+                    }
+                }
+                .onChange(of: messages?.last?.id) { _, last in
+                    if let last { scroller.scrollTo(last, anchor: .bottom) }
+                }
+            }
+            if let failure, messages != nil {
+                Text(failure).font(.caption).foregroundStyle(.red).lineLimit(2).padding(.horizontal, 12).padding(.top, 4)
+            }
+            field
+        }
+        .background(Color(nsColor: .textBackgroundColor))
+        .task(id: thread.id) { await load() }
+        // A reply from anyone shows in the summary's count: the thread again.
+        .onChange(of: model.threadSummary(thread.id)?.replies) { _, _ in Task { await load() } }
+        .onChange(of: model.threadFieldSerial, initial: true) { _, _ in
+            DispatchQueue.main.async { fieldFocused = true }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Thread \(title)")
+    }
+
+    /// Its own field, as the composer's look: a glass capsule with the send arrow once there is text; Return sends,
+    /// Option-Return breaks the line. In its place, the line that says why where the person may not write.
+    @ViewBuilder private var field: some View {
+        if let silence = here.silence {
+            SilenceLine(text: silence)
+        } else {
+            HStack(alignment: .bottom, spacing: 6) {
+                TextField("Reply in Thread", text: $text, prompt: Text("Reply in Thread"), axis: .vertical)
+                    .textFieldStyle(.plain)
+                    .lineLimit(1...6)
+                    .focused($fieldFocused)
+                    .onSubmit { send() }
+                    .disabled(!here.write.usable)
+                if !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    Button(action: send) {
+                        Image(systemName: "arrow.up.circle.fill").font(.system(size: 20)).foregroundStyle(Color.accentColor)
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(sending)
+                    .help("Send")
+                    .accessibilityLabel("Send")
+                }
+            }
+            .padding(.horizontal, 12).padding(.vertical, 7)
+            .glassEffect(.regular, in: .rect(cornerRadius: 17))
+            .padding(10)
+        }
+    }
+
+    private func load() async {
+        guard let conversation = model.conversation else { return }
+        async let fetched = conversation.threadMessages(threadId: thread.id)
+        async let about = model.accountForDetails.thread(token: model.token, threadId: thread.id)
+        do {
+            messages = try await fetched
+            failure = nil
+        } catch {
+            failure = error.localizedDescription
+        }
+        if let about = try? await about { info = about }
+    }
+
+    private func send() {
+        let reply = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !reply.isEmpty, !sending else { return }
+        sending = true
+        text = ""
+        Task {
+            do {
+                try await model.accountForDetails.replyInThread(token: model.token, threadId: thread.id, text: reply)
+                await load()
+            } catch {
+                // Nothing typed is lost: it goes back in the field.
+                if text.isEmpty { text = reply }
+                failure = error.localizedDescription
+            }
+            sending = false
+        }
+    }
+}
+
+/// A message in the thread pane: the author and time over its text in a bubble of the timeline's colours; files by
+/// name, opened as the timeline opens them.
+struct ThreadMessageRow: View {
+    let message: MessageView
+    let model: TimelineModel
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        let look = BubbleLook(own: message.own, dark: colorScheme == .dark)
+        VStack(alignment: message.own ? .trailing : .leading, spacing: 2) {
+            if !message.grouped {
+                HStack(spacing: 6) {
+                    Text(message.own ? "You" : message.author).font(.caption.bold())
+                    Text(TimelineFormat.clock(message.timestamp)).font(.caption).foregroundStyle(.secondary)
+                }
+                .padding(.horizontal, 4)
+            }
+            VStack(alignment: .leading, spacing: 4) {
+                if message.deleted {
+                    Text("Message deleted").italic().foregroundStyle(.secondary)
+                } else {
+                    if !message.plain.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && message.files.isEmpty {
+                        SelectableText(text: MessageText.attributed(parts: message.parts, markdown: message.markdown, style: .standard(link: look.link)))
+                    }
+                    ForEach(message.files, id: \.id) { file in
+                        Button { model.table?.open(file, among: message.files) } label: {
+                            Label(file.name, systemImage: file.picture ? "photo" : "doc").lineLimit(1)
+                        }
+                        .buttonStyle(.link)
+                    }
+                    if let poll = message.poll {
+                        PollCard(question: poll, line: message.pollLine, pollId: message.pollId, model: model)
+                    }
+                }
+            }
+            .padding(.horizontal, 10).padding(.vertical, 6)
+            .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(look.fill))
+            .fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity, alignment: message.own ? .trailing : .leading)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(message.label)
+    }
+}
+
+/// New Thread… (the + menu, the Threads list): a thread started with a title and its first message, where Talk allows
+/// it (`Here.startThread`). What it needs is the core's (`vox_core::threads::start_refusal`); Start Thread is dimmed,
+/// with why, until then. The new thread opens in the thread pane.
+struct NewThreadSheet: View {
+    let model: TimelineModel
+    @Environment(\.dismiss) private var dismiss
+    @State private var title = ""
+    @State private var text = ""
+    @State private var failure: String?
+    @State private var busy = false
+    @FocusState private var titleFocused: Bool
+
+    private var refusal: String? { threadStartRefusal(title: title, text: text) }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            SheetTitle(text: "New Thread").padding(.top, 16)
+            Form {
+                TextField("Title", text: $title, prompt: Text("What is it about?"))
+                    .focused($titleFocused)
+                TextField("Message", text: $text, prompt: Text("The first message"), axis: .vertical)
+                    .lineLimit(3...8)
+            }
+            .formStyle(.grouped)
+            if let shown = failure ?? (title.isEmpty && text.isEmpty ? nil : refusal) {
+                Text(shown).font(.callout).foregroundStyle(failure == nil ? AnyShapeStyle(.secondary) : AnyShapeStyle(.red))
+                    .lineLimit(3).padding(.horizontal, 20).padding(.bottom, 6)
+            }
+        }
+        .frame(width: 420, height: 320)
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+            ToolbarItem(placement: .confirmationAction) {
+                Button("Start Thread") { start() }.disabled(busy || refusal != nil)
+            }
+        }
+        .onAppear { titleFocused = true }
+    }
+
+    private func start() {
+        busy = true
+        failure = nil
+        let shownTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        Task {
+            do {
+                let id = try await model.accountForDetails.startThread(token: model.token, title: title, text: text)
+                Log.app.info("threads: started a thread")
+                model.table?.scrollToBottom()
+                dismiss()
+                model.showThread(id, title: shownTitle)
+            } catch {
+                failure = error.localizedDescription
+            }
+            busy = false
+        }
+    }
+}

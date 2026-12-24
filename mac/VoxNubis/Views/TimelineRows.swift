@@ -258,9 +258,7 @@ struct Bubble: View {
                 FileCard(file: file, files: message.files, context: context)
             }
             if let poll = message.poll {
-                Label(poll.isEmpty ? "Poll" : poll, systemImage: "chart.bar.xaxis")
-                    .font(.body.bold()).padding(8)
-                    .background(RoundedRectangle(cornerRadius: 8).fill(Color.primary.opacity(0.06)))
+                PollCard(question: poll, line: message.pollLine, pollId: message.pollId, model: context.model)
             }
             if let card = context.model.card(for: message) {
                 LinkCardView(card: card, context: context)
@@ -623,7 +621,38 @@ struct PendingRow: View {
     }
 }
 
-/// A thread's summary under its first message: the disclosure opens the newest replies in place.
+/// A poll in its message's bubble: its question and whether it ended (the core's line); a click opens the poll, to vote
+/// or see the results.
+struct PollCard: View {
+    let question: String
+    let line: String?
+    let pollId: Int64?
+    let model: TimelineModel
+
+    var body: some View {
+        Button { if let pollId { model.openPoll(pollId) } } label: {
+            HStack(spacing: 10) {
+                Image(systemName: "chart.bar.xaxis").font(.title3).foregroundStyle(.secondary)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(question.isEmpty ? "Poll" : question).font(.body.bold()).multilineTextAlignment(.leading)
+                    if let line { Text(line).font(.caption).foregroundStyle(.secondary) }
+                }
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.right").imageScale(.small).foregroundStyle(.tertiary)
+            }
+            .padding(8)
+            .background(RoundedRectangle(cornerRadius: 8).fill(Color.primary.opacity(0.06)))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(pollId == nil)
+        .help("Open the Poll")
+        .accessibilityLabel([question, line].compactMap { $0 }.joined(separator: ", "))
+    }
+}
+
+/// A thread's summary under its first message: the disclosure opens the newest replies in place, All Replies opens
+/// the thread in the thread pane.
 struct ThreadSummary: View {
     let thread: ThreadView
     let context: RowContext
@@ -645,6 +674,10 @@ struct ThreadSummary: View {
                 .font(.callout)
             }
             .buttonStyle(.plain)
+            // The whole thread with its own field, beside the timeline (docs/mac-design.md, "Threads").
+            Button("All Replies") { context.model.showThread(thread.root, title: thread.title) }
+                .buttonStyle(.link).font(.callout)
+                .help("Open the thread beside the conversation")
             if !thread.own { Spacer(minLength: 60) }
         }
         .padding(.leading, thread.own ? 0 : (context.isGroup ? 48 : 10))
@@ -654,6 +687,7 @@ struct ThreadSummary: View {
         .accessibilityLabel(thread.label)
         .accessibilityAddTraits(.isButton)
         .accessibilityAction { context.model.openThread(thread.root, !thread.open) }
+        .accessibilityAction(named: "All Replies") { context.model.showThread(thread.root, title: thread.title) }
     }
 }
 
@@ -749,14 +783,14 @@ final class BubbleTextView: NSTextView {
 /// The hover bar (docs/mac-design.md, "The hover bar"): a small glass bar at the bubble's upper inner corner while
 /// the pointer is over the message or the message has the keyboard's focus, with Add Reaction, Reply, Forward (its
 /// sheet) and More (the message's menu). Its room beside the bubble is kept while it is hidden (`RowContext.innerRoom`),
-/// so nothing moves when it shows. Reply in Thread joins it with the thread pane. What it offers is the menus'
-/// (`TimelineModel.offers(for:)`).
+/// so nothing moves when it shows. Reply in Thread shows on a message in a thread, opening the thread pane. What it
+/// offers is the menus' (`TimelineModel.offers(for:)`).
 struct HoverBar: View {
     let message: MessageView
     let context: RowContext
 
-    /// The room it needs beside a bubble: four buttons and the gap to the bubble.
-    nonisolated static let room: CGFloat = 140
+    /// The room it needs beside a bubble: five buttons and the gap to the bubble.
+    nonisolated static let room: CGFloat = 168
 
     var body: some View {
         let offers = context.model.offers(for: message)
@@ -769,6 +803,9 @@ struct HoverBar: View {
             }
             if offers.forward {
                 button("Forward", key: "⇧⌘F", symbol: "arrowshape.turn.up.right") { context.model.forwarding = message }
+            }
+            if offers.replyInThread {
+                button("Reply in Thread", key: "⇧⌘R", symbol: "bubble.left.and.text.bubble.right") { context.model.replyInThread(message) }
             }
             button("More", key: nil, symbol: "ellipsis") { context.table.showMenu(forMessage: message.id) }
         }
@@ -821,6 +858,12 @@ extension View {
             }
             if offers.forward {
                 Button("Forward") { context.model.forwarding = message }
+            }
+            if offers.replyInThread {
+                Button("Reply in Thread") { context.model.replyInThread(message) }
+            }
+            if let poll = message.pollId {
+                Button("Open Poll") { context.model.openPoll(poll) }
             }
             if offers.copy {
                 Button("Copy") { TimelineTable.copy(message.plain) }

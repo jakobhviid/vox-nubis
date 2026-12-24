@@ -7,6 +7,8 @@ import VoxCore
 /// be done here is not offered.
 struct MessageOffers: Equatable {
     var reply = false
+    /// Reply in Thread: a message in a thread, where one may write and the server has threads (`vox_core::allowed`).
+    var replyInThread = false
     var react = false
     var edit = false
     var pin = false
@@ -30,7 +32,7 @@ extension TimelineModel {
         _ = here
         guard !message.deleted else { return .none }
         let may = actions(message.id)
-        return MessageOffers(reply: may.reply, react: may.react, edit: may.edit, pin: may.pin, markUnread: may.markUnread,
+        return MessageOffers(reply: may.reply, replyInThread: may.replyInThread, react: may.react, edit: may.edit, pin: may.pin, markUnread: may.markUnread,
                              remind: may.remind, forward: may.forward, delete: may.delete, copy: true)
     }
 }

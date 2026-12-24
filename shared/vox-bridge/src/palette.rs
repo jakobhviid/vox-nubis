@@ -611,6 +611,7 @@ impl Palette {
         let conversation = open.and_then(|token| driver.conversation(token)).zip(session.as_ref()).map(|(conversation, session)| {
             let mut context = ConversationContext::of(&conversation, &session.talk());
             context.has_scheduled = true;
+            context.has_breakout_rooms = vox_core::allowed::Here::of(&conversation, &session.talk()).breakout_rooms;
             context
         });
         let status = driver.own_status().map(|status| {

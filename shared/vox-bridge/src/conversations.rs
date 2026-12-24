@@ -428,6 +428,9 @@ impl Account {
         let driver = self.driver.clone();
         let asked = token.clone();
         let result = cancellable(None, async move { Ok(driver.leave(&asked).await?) }).await;
+        if result.is_ok() {
+            crate::timeline::locked(&self.reading_places).forget(&token);
+        }
         let removed = if result.is_ok() { vec![token] } else { Vec::new() };
         self.listener.event(AccountEvent::ListUpdated { removed });
         result

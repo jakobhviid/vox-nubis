@@ -530,8 +530,7 @@ server before the next:
      it onto the driver's is a Linux change of its own, with its checks.
    - **Message results show the first page (25);** more on scrolling, and the conversation opening at the message
      found (the timeline can go to a message since step 5), are still to come.
-   - **New Conversation, Threads and the call group are dimmed** until steps 8 and 12; Details opens the inspector
-     (step 8).
+   - **The call group is dimmed** until step 12.
    - **Linux's first-archive nudge** ("Unarchive on New Messages") has no Mac form yet; Undo for Archive and Leave's
      Archive Instead is the Edit menu's (step 7).
    - **Drops on a row** (files, links, a message): the conversation and the composer take drops since step 6; the
@@ -575,7 +574,6 @@ server before the next:
    - **VoiceOver:** the rows have labels and actions; rotors (messages, mentions, links) and announcements of new
      messages are still to come, and nothing was listened to with VoiceOver itself.
    - **HEIC without a server preview** is not decoded on the Mac yet (ImageIO, as the design has it).
-   - **The thread pane** (step 8).
    - **A failed request shows the core's error text** in the problem bar ("cannot reach the server: error sending
      request for url ..."), as on Linux; plain words for it are the core's to give. The core and the bridge give them
      now (`vox_core::failure`, `feat/errors-permissions`), and the Mac uses them (`feat/mac-allowed`): the problem bar,
@@ -685,7 +683,7 @@ server before the next:
      `incus exec` per connection against Erebus's API, and that tunnel's log has such connections reset after
      `incus exec` timed out ("context deadline exceeded"). To settle it: note the time when it shows and read the
      tunnel's log (`$XDG_RUNTIME_DIR/vox-lab-tunnel/ind-vox-nc-1/8280.log`) for it.
-   - **Not built yet:** Conversation > Poll… (step 8), files dropped on the Dock icon or a sidebar row (step 8 and step 4's item), the placeholder
+   - **Not built yet:** files dropped on the Dock icon or a sidebar row (step 13 and step 4's item), the placeholder
      naming the account (step 9).
    - **Photos… checked on the test VM** (2026-12-23): seven CC0 photos from Wikimedia Commons imported into the VM's
      Photos library, one and then two picked in Photos… and sent; all three reached the lab's server (`photo-1.jpeg`,
@@ -741,7 +739,6 @@ server before the next:
    - **No Apple Help Book:** Help has no Vox Nubis Help; Keyboard Shortcuts is a window, not a help page. Whether the
      Tips app shows a third-party help book on macOS 27 is unchecked. Recommended: keep the window until a help book
      is written, then make Keyboard Shortcuts its page.
-   - **Reply in Thread** in the hover bar and the menus comes with the thread pane (step 8).
    - **Window > Show Call** sits at the Window menu's end, not beside Vox Nubis (⌘0); it comes alive with calls.
    - **Not checked on the test VM:** Jump to New Messages (⇧⌘J) in a long conversation, Remind Me reaching the
      server (Talk's notification at the time), Pin for Everyone (the lab user was no moderator), Retry and Discard on
@@ -775,8 +772,7 @@ server before the next:
      and People without moderator items and the menu bar's items dimmed, Leave confirmed, Delete confirmed; each
      change read from the server and still so after 40 s.
    - **Not built in the inspector:** Linux's emoji and colour picture (an image is built, below);
-     Archived (the row menu and the Conversation menu have it); a poll in Shared opens its message, not the poll;
-     drops on the picture; the description's links are plain text.
+     Archived (the row menu and the Conversation menu have it); drops on the picture; the description's links are plain text.
    - **Copy Link gives no visible confirmation** (the pasteboard gets the link).
    - **Seen once on the test VM, not followed up:** the Shared tab's screenshot (`32-shared-tab`) shows "Cannot reach
      the server" in the sidebar and a message's pending mark; likely a short network drop in the VM, worth watching.
@@ -844,6 +840,63 @@ server before the next:
      platform `prepare_file` with step 9); (6) a group may have one person (New Group, or Next and then a token
      taken back), its tokens editable while it is named; (7) the bridge's record of an open conversation is
      `JoinableConversation` (the app has a view named `OpenConversation`).
+   - **Built: polls, threads, breakout rooms and the reading place** (the design, "Threads", "Polls", "Breakout
+     Rooms…", "Opened again where it was left"). Polls: the card opens the poll sheet (vote, Change Vote, results,
+     who voted once a public poll has ended, End Poll… asked first), as do Open Poll in the message menu and a poll in
+     the inspector's Shared; New Poll… from the + menu, the Message menu and Go To, with options added, removed and
+     put in order, anonymous, several choices and a maximum. Threads: the toolbar's Threads popover (View > Threads,
+     Go To), the thread pane in the inspector's place with its own field, Reply in Thread (⇧⌘R, the hover bar, the
+     menus) opening it focused, New Thread… with a title where Talk allows. Breakout rooms: Conversation > Breakout
+     Rooms… for moderators (create, assign, open, close, move people, message all rooms, rename, remove) and the
+     breakout bar (Go to Your Room, Choose a Room, Ask for Help, Withdraw Request, Back to Main Room). The timeline
+     opens again where it was left in the session, unread messages winning. Each follows `Here` (`threads`,
+     `start_thread`, `breakout_rooms` are new); `MenuCommand.notBuilt` keeps only the call's. The rules are the
+     core's, moved from Linux where Linux had them (`polls::byline`, `result_line`, `voters_line`, `card_line`,
+     `new_poll`; `threads::replies_line`, `first_message`, `reply`; `breakout::fetch`, `apply`, `Place::banner`,
+     `MODES`), and Linux runs on them; the bridge's `polls.rs`, `threads.rs`, `breakout.rs` and `reading.rs` are thin,
+     with `Action::CreatePoll` for the new failure. Checked: the gate on Linux (688 tests, Danish 100 %); on the
+     maintainer's Mac the app unsigned and signed and `check.py` with a new `threads-polls` check (each new call
+     failing in words when signed out, the refusals); on the test VM against the lab with three throwaway users (a
+     moderator, a member, a third): a conversation left part-way up and opened again at the same rows, and with
+     unread messages opened at "New Messages" instead; a poll made with three options put in order and at most two
+     choices, voted by the moderator in the app and the member through the API, the second vote seen after 40 s,
+     the moderator's vote changed, the member's change seen in the open sheet, ended from the inspector's Shared with
+     who voted shown, each read from the server; a thread started with a title, replied to from the pane and through
+     Reply in Thread, the member's reply through the API seen in the pane, the summary and the Threads list after
+     40 s; breakout rooms made with manual assignment, opened, a person moved to the other room and back, a message
+     to all rooms (in both rooms on the server), closed, opened again, joined by the moderator, removed; as the
+     member, Go to Your Room, Ask for Help (Room 1's status 2 on the server, still so after 40 s), Withdraw Request,
+     Back to Main Room; the member's inspector without moderator settings, Breakout Rooms…, Add People…, Rename
+     Conversation… and Delete Conversation… dimmed, and the poll without End Poll.
+     Fixed on the way, found on the VM: the breakout bar never showed (its loading hung on a view that is empty until
+     the banner comes; the banner is kept on the timeline's model, loaded from the timeline's background); the open
+     poll sheet did not follow others' votes; a new poll or thread was not followed into view; the breakout bar
+     covered the first message (the timeline's top inset makes room for it); the Threads popover was a fixed 380
+     points tall.
+   - **Seen once on the VM, not repeated:** the first round trip of the reading place came back about 20 points
+     lower than it was left (the name over the top message cut off); every later one, on a later build, came back to
+     the point.
+   - **Not checked on the VM:** Free and Automatic modes (Choose a Room's menu), Rename… of a room, an anonymous
+     poll, "Any number of choices" voted, ⇧⌘R and the other keys (keys typed on the VM are lost, as step 8's first
+     part saw), the hover bar's Reply in Thread button (synthetic pointer moves did not bring the bar up; the menu
+     was used), New Thread… from the popover and the Message menu, View > Threads and Go To's commands, a reply in a
+     read-only conversation's pane, VoiceOver, light mode, the pane at narrow widths. **Linux was not run on the lab
+     VM** after its poll, thread and breakout code moved onto the core: the gate builds and tests it, nothing more.
+   - **Not built:** a call moving with the breakout rooms on the Mac (step 12, with calls); mentions, files and Send
+     Later in the thread pane's field; who voted in Linux's poll dialog and starting a thread on Linux (proposed
+     below); a thread's title in the timeline and following a thread (both apps). The sheets' and the pane's texts
+     are English only, as the Mac's others; the core's new texts have their Danish.
+   - **Decisions taken in the round, for the maintainer to confirm:** (1) "End Poll…" with an alert first, Linux's
+     and the core's word where Talk says "close" (recommended: keep; it cannot be taken back); (2) who voted shows
+     once a public poll ends, from the core, on the Mac only so far (recommended: add it to Linux's dialog); (3) the
+     thread pane's field is plain text (recommended: keep until mentions are wanted there; the main composer has
+     them); (4) Reply in Thread opens the pane focused, where Linux replies in its composer (recommended: keep; the
+     pane is where the thread is); (5) New Thread… is built on the Mac ahead of Linux (recommended: Linux next, on the
+     same core call); (6) the poll sheet and the breakout sheet read the server every 10 seconds while open
+     (recommended: keep until Talk's signalling events are followed); (7) a vote fetches the poll first so the core
+     can check the choice (one request more; recommended: keep); (8) the breakout sheet's summary lines ("2 rooms ·
+     Manual", "Nobody yet", what was done) are Swift's English (recommended: into the core with the Mac's
+     translations).
 9. **The Mac's app icons** drawn on Apple's grid (Day and Night, an Icon Composer document with its light and dark
    looks, a Dev variant), then **Settings:** the six tabs (General, Accounts, Notifications, Audio and Video,
    Appearance, Privacy), App Icon among them, Accounts with + and −.
@@ -911,8 +964,10 @@ Gaps `docs/parity.md` found, each proposed for a step, **for the maintainer to d
   - A step for the Mac's translations before the release (step 15): the catalogs, `tr(_:comment:)` and
     `po/i18n.py apple` ("Translations", below "First release").
 - **Both apps:**
-  - Threads: starting one, its title in the timeline, and following it (`talk-api` has it): in step 8 for the Mac
-    with the thread pane, and in the same round for Linux.
+  - Threads: starting one on Linux (the Mac's New Thread… runs on the core's `threads::first_message`, which Linux
+    can call), a thread's title in the timeline, and following it (`talk-api` has it), for both.
+  - Who voted in Linux's poll dialog: the core gives it (`polls::OptionView::voters`, once a public poll has ended),
+    and the Mac's sheet shows it.
   - Recording a voice message (MP3 or WAV), after the video player, the recording's rules in the core.
   - Captions on files: whether to send them as Talk does (M2, "Left open from the Talk compatibility round"); fine to
     keep as is until decided.

@@ -114,6 +114,9 @@ struct WindowCommands {
         case "new-group": startConversation(.group)
         case "join-open-conversation": startConversation(.open)
         case "scheduled-messages": timeline?.showingScheduled = true
+        case "threads": if let row { NotificationCenter.default.post(name: .showThreads, object: row.token) }
+        case "breakout-rooms": timeline?.showingBreakoutRooms = true
+        case "new-poll": timeline?.creatingPoll = true
         case "delete-conversation": details?.question = .delete
         default: Log.app.error("go to: no way to run \(name, privacy: .public)")
         }

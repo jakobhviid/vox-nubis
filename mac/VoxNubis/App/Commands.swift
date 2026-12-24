@@ -173,7 +173,9 @@ struct ListCommands: Commands {
             }
             Toggle("Show Archived", isOn: $archivedExpanded)
             Divider()
-            NotBuilt(name: "threads")
+            Button(MenuCommand.title("threads")) { commands?.run("threads") }
+                .menuKey("threads")
+                .disabled(commands?.row?.here.threads != true || commands?.timeline == nil)
             Button("Jump to New Messages") { timeline?.table?.scrollToNewMessages() }
                 .keyboardShortcut("j", modifiers: [.command, .shift])
                 .disabled(timeline?.hasNewMessagesLine != true)
@@ -285,7 +287,10 @@ struct ListCommands: Commands {
         Button(MenuCommand.title("scheduled-messages")) { commands?.run("scheduled-messages") }
             .menuKey("scheduled-messages")
             .disabled(row?.here.write.shown != true || commands?.timeline == nil)
-        NotBuilt(name: "breakout-rooms")
+        // For moderators, where Talk has them on (`Here.breakoutRooms`); participants have the bar over the room.
+        Button(MenuCommand.title("breakout-rooms")) { commands?.run("breakout-rooms") }
+            .menuKey("breakout-rooms")
+            .disabled(row?.here.breakoutRooms != true || commands?.timeline == nil)
         Divider()
         Button(MenuCommand.title("copy-link")) { commands?.run("copy-link") }
             .disabled(row == nil)
@@ -361,8 +366,10 @@ struct MessageCommands: Commands {
             Button("Reply") { if let either { timeline?.reply(to: either) } }
                 .keyboardShortcut("r")
                 .disabled(eitherOffers?.reply != true)
-            // Threads come with the thread pane (step 8).
-            Button("Reply in Thread") {}.keyboardShortcut("r", modifiers: [.command, .shift]).disabled(true)
+            // The focused message's thread in the thread pane, its field focused.
+            Button("Reply in Thread") { if let message { timeline?.replyInThread(message) } }
+                .keyboardShortcut("r", modifiers: [.command, .shift])
+                .disabled(offers?.replyInThread != true)
             Button("Forward…") { if let message { timeline?.forwarding = message } }
                 .keyboardShortcut("f", modifiers: [.command, .shift])
                 .disabled(offers?.forward != true)
@@ -390,7 +397,12 @@ struct MessageCommands: Commands {
             fileItems(focused)
             Divider()
             sendLater
-            NotBuilt(name: "new-poll")
+            // Where polls may be made (`Here.polls`), as the + menu's Poll….
+            Button(MenuCommand.title("new-poll")) { timeline?.creatingPoll = true }
+                .menuKey("new-poll")
+                .disabled(timeline?.here?.polls != true)
+            Button("New Thread…") { timeline?.startingThread = true }
+                .disabled(timeline?.here?.startThread != true)
             Divider()
             pendingItems
             Divider()
