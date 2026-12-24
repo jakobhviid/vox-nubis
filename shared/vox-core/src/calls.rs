@@ -467,8 +467,35 @@ pub fn can_end_for_everyone(conversation: &Conversation) -> bool {
     conversation.participant_type.is_moderator() && matches!(conversation.kind, ConversationType::Group | ConversationType::Public)
 }
 
+/// Whether joining the conversation's call asks the person to agree to its recording: the server asks for consent
+/// (`config => call => recording-consent`), for every call or for this conversation (ARCHITECTURE.md, "Calls").
+pub fn needs_consent(talk: &talk_api::capabilities::TalkCapabilities, conversation: &Conversation) -> bool {
+    let setting = talk.config.pointer("/call/recording-consent").and_then(|value| value.as_u64()).unwrap_or(0);
+    talk.has("recording-consent") && conversation.needs_recording_consent(setting)
+}
+
+/// What a call's window says when the call ended without this client leaving, from `vox_call`'s reason
+/// (`CallEvent::Ended`): a moderator ended it for everyone, the connection to it was lost, or it ended.
+pub fn ended_words(reason: &str) -> &'static str {
+    if reason == "ended for everyone" {
+        // Translators: in a call's window after the call ended without one leaving it.
+        tr("A moderator ended the call for everyone")
+    } else if reason.starts_with("signaling") {
+        tr("The connection to the call was lost")
+    } else {
+        tr("The call ended")
+    }
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_call_ended_without_leaving_says_why() {
+        assert_eq!(ended_words("ended for everyone"), "A moderator ended the call for everyone");
+        assert_eq!(ended_words("signaling: the connection closed"), "The connection to the call was lost");
+        assert_eq!(ended_words("the session was lost"), "The call ended");
+    }
+
     use super::*;
 
     fn conversation(kind: u8, participant_type: u8, last_message: serde_json::Value) -> Conversation {

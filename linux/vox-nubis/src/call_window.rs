@@ -417,9 +417,7 @@ fn recording_label(status: u8) -> Option<(&'static str, &'static str)> {
 
 /// Whether joining the conversation's call asks the person to agree to being recorded first.
 pub fn needs_consent(session: &Session, conversation: &Conversation) -> bool {
-    let talk = session.talk();
-    let setting = talk.config.pointer("/call/recording-consent").and_then(|value| value.as_u64()).unwrap_or(0);
-    talk.has("recording-consent") && conversation.needs_recording_consent(setting)
+    vox_core::calls::needs_consent(&session.talk(), conversation)
 }
 
 /// Now, in milliseconds since the epoch: when one's own hand went up, as Talk's `raiseHand` tells it.
@@ -429,15 +427,10 @@ fn epoch_ms() -> i64 {
 
 /// What the call window says when a call ended without this client leaving (`CallEvent::Ended`).
 fn ended_label(reason: &str) -> String {
-    if reason == "ended for everyone" {
-        // Translators: in a call's window after the call ended without one leaving it.
-        tr("A moderator ended the call for everyone").to_string()
-    } else if reason.starts_with("signaling") {
-        tr("The connection to the call was lost").to_string()
-    } else {
+    if reason != "ended for everyone" && !reason.starts_with("signaling") {
         eprintln!("vox-nubis: the call ended: {}", vox_core::failure::redact(reason));
-        tr("The call ended").to_string()
     }
+    vox_core::calls::ended_words(reason).to_string()
 }
 
 impl CallWindow {
