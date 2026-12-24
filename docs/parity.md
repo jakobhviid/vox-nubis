@@ -33,7 +33,7 @@ part of the release's checks (ROADMAP.md, M3, "A feature parity list").
 | N/A | 35 | 18 |
 | In work | 0 | 0 |
 | Unclear | 0 | 0 |
-| Of the built, unchecked | 2 | 32 |
+| Of the built, unchecked | 2 | 30 |
 
 Of the 275 rows, 132 are the same on both apps (an empty last column, or only a later step named there); of the rest,
 35 are **not yet** (a step brings it), 86 **on purpose**, 20 **gaps** and 2 **unclear**, counted from the rows' first
@@ -181,8 +181,10 @@ The rows behind each are marked **gap** in the tables below.
    and over a day's first row, the exact time on the hover bar (at the bubble's lower corner), in the tooltip and atop
    the message menu, where Linux has the time in each bubble's foot; "Read" under one's own newest that everyone has
    read and "Delivered" under one's own newest that nobody has, from Talk's common read, where Linux has GNOME's ticks
-   in the newest's foot (one: the server has it; two: read by everyone). Both show the state once, on one's own
-   newest, as Talk keeps one read marker; a pending clock and a failed mark stay on each message that has one;
+   in the newest's foot alone (one: the server has it; two: read by everyone). Neither marks each older message, as
+   Talk keeps one read marker: Linux marks its own newest, the Mac, as Messages, the newest read and the newest
+   delivered (two lines while newer messages wait to be read); a pending clock and a failed mark stay on each
+   message that has one;
    reactions as badges on the bubble's upper corner, where Linux has chips under it. What each shows is the same.
 15. Both draw a deleted message in its bubble, on its side, with "Message deleted" in italics; Linux has its time at
    the foot, as every bubble there does, and the Mac on the hover bar, as for every message.
@@ -272,8 +274,8 @@ The rows behind each are marked **gap** in the tables below.
 | The list: favourites, sections | Built | Built (a grid) [11] | on purpose |
 | Sort orders, Manual by dragging | Built | Built | |
 | Rows hold still under the pointer | Built | Built | |
-| Presence dots and unread capsules | Built | Built (unchecked) [10] | |
-| Bold in the list | Built (unread) | Built (unchecked; names always) [10] | on purpose (each platform's meaning of bold) |
+| Presence dots and unread capsules | Built | Built [10] | |
+| Bold in the list | Built (unread) | Built (names always) [10] | on purpose (each platform's meaning of bold) |
 | A call on, in the row | Built | Built | |
 | Notifications-off mark in the row | Built | Built | |
 | Row menu | Built | Built [1] | |

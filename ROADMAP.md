@@ -1629,10 +1629,14 @@ server before the next:
     what Orca reads for a row ("Cai Berg, Busy, 14:12: ..."); Talk sets busy with "In a call" while one is in a call.
     Also on the VM: the header's picture with a one-to-one's dot and a group's without, one tick on one's own newest
     alone, two once read, the tick moving to a new message sent, and Orca saying "Sent" on the newest alone.
-    - **Not checked yet:** the whole Mac side (built, not compiled: the build Mac and the test VM were another
-      agent's), VoiceOver's words, the grid's marks, the cut-out ring over the sidebar's material and a chosen row,
-      the toolbar picture's dot, the Mac row's preview turning primary while unread; on Linux, the pending clock
-      (sending was too quick to catch).
+    Checked on the macOS test VM against the lab, light and dark (`check.py` passing): the grid's marks (check,
+    handset, bar) and capsules at the upper right, groups without a dot, the rows' capsules (blue; grey on Mentions
+    Only and with notifications off), the preview semibold and primary while unread and regular once read (Mark as
+    Unread brings it back), the cut-out ring over the sidebar and a chosen row, the toolbar picture's dot (a group's
+    without), Participants, New Conversation and a Go To person, a peer's change to Do Not Disturb and back within
+    40 s, and VoiceOver's words for the grid and the rows ("Cai Berg, Busy, 6.12: ... 1 unread message").
+    - **Not checked yet:** on the Mac, Add People, the "@" and "99+" capsules, the account's invisible and do not
+      disturb dots; on Linux, the pending clock (sending was too quick to catch).
     - **Open:** a person's status in Go To is as last told (their conversations' participants, the server's search),
       not followed live.
 

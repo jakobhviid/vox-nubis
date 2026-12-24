@@ -1228,8 +1228,8 @@ with the call's length brings the call window forward.
 17. **The call window** has a mini window, a chat inspector and hiding controls.
 18. **Settings** is a tabbed window.
 19. **The chat looks as Messages' does:** one's own bubbles solid in the accent under white text (Linux tints
-    them), times outside the bubbles in centred lines with Read or Delivered under one's own newest (Linux has the
-    time in each bubble's foot and the ticks in its own newest's), reactions as badges on the bubble's corner (Linux has chips under it), the hover
+    them), times outside the bubbles in centred lines with Read under one's own newest read and Delivered under one's
+    own newest not yet read (Linux has the time in each bubble's foot and the ticks in its own newest's alone), reactions as badges on the bubble's corner (Linux has chips under it), the hover
     bar at the bubble's lower corner with the time.
 20. **Favourites are a grid of pictures** at the sidebar's top, their unread capsule as an app's badge at the
     picture's corner, and the sections have no headers. Linux keeps Favourites and Conversations as titled sections,
