@@ -352,8 +352,9 @@ DESIGN.md, "The GNOME interface", has the look; this is the behaviour.
 - **Polls** show as a card, which says whether the poll is open to vote or has ended (once the timeline holds the
   notice of its end); it opens the poll, to vote (one or several choices, as the poll allows) and to see the
   results when Talk shows them (to voters in a public poll, to everyone once it ends); its author and moderators
-  can end it. A vote or the end shows in the poll at once, from the server's answer; refused, the poll as it is
-  with why under it. A new poll has a question, two or more options, one or several choices, and results shown as votes
+  can end it, asked first, as it cannot be taken back. A vote or the end shows in the poll at once, from the server's
+  answer; refused, the poll as it is with why under it, once, said by a screen reader. While the poll is shown and
+  open, it is read again every 10 seconds, so others' votes and an end come in. A new poll has a question, two or more options, one or several choices, and results shown as votes
   come or only when it ends.
 - **A call on** in the open conversation that this client is not in makes its call button the suggested one, "Join
   Call" (the video button joins with the camera on), and shows the call bar at the top of the conversation: "Call in
@@ -650,10 +651,11 @@ onto a conversation's row) shares its files into the other conversation from the
 and posts its text there, mentions by name and the files' names left out, as a Markdown quote under "Forwarded from
 Name:". Forward… lists the conversations the account can write in, other than the message's own, favourites first,
 then by latest activity, archived ones last; as one types, those whose name matches, ranked as Go To ranks them
-(docs/palette.md, "Ranking"); Enter takes the first. A toast says where
-it went, or why it could not. On the Mac the sheet takes several conversations, ticked, and an optional note: the note
-goes first as its own message, then the files and the quote, to each conversation in turn (`forward::send`); the
-notice counts those reached ("Forwarded to 2 conversations"), and each that failed is said with why.
+(docs/palette.md, "Ranking"). It takes several conversations, ticked (Enter ticks the first), and an optional note:
+the note goes first as its own message, then the files and the quote, to each conversation in turn
+(`forward::send_each`). Where it went is said once: one conversation by name ("Forwarded to Design"), more as a
+count ("Forwarded to 2 conversations"), and each that failed with why; on Linux in one toast, on the Mac in the
+conversation. A drag onto a row forwards to that conversation alone, with no note.
 
 ### Threads
 
@@ -869,10 +871,16 @@ holds a status code, a URL, a library's words or an "Error:".
 - **The top bar icon** (where the desktop has a tray; on GNOME, with the AppIndicator extension), shown by default:
   the app's symbolic cloud, or the blue one (Colour), with a badge for a call ringing, a call this client is in, or
   unread messages that alert, the first of those that holds, following the conversation list as it changes (a
-  conversation read in the window takes the unread badge away at once). Its menu: the ringing call with Answer and Decline, the
-  call this client is in with Show Call and Leave Call, Open Vox Nubis (Sign In… while signed out), the account's
-  status (Online, Away, Busy, Do Not Disturb, Invisible), Preferences… and Quit Vox Nubis; a double click opens the
-  window. Preferences, Appearance, Top Bar Icon: Show in Top Bar (`trayShow`, on) and Colour (`trayColour`, off);
+  conversation read in the window takes the unread badge away at once). What counts is the Mac's
+  (`vox_core::background`): conversations with unread messages that alert, archived ones too, a breakout room's in
+  its main conversation (the room and its main conversation count once). Its menu: the ringing call with Answer and
+  Decline, the call this client is in with Show Call and Leave Call, Open Vox Nubis (Sign In… while signed out), New
+  Messages in N Conversations while there are some (opening the newest; a breakout room's main conversation, whose
+  bar leads to the room), the account's status (Online, Away, Busy, Do Not Disturb, Invisible), Preferences… and Quit
+  Vox Nubis; its tooltip says the same New Messages line; a double click opens the window.
+- **The launcher icon's count:** the same number of conversations, on the app's icon where the dock or task manager
+  shows Unity's launcher counts (Ubuntu's dock, Dash to Dock, KDE Plasma's task manager; GNOME's own dash shows
+  none), and none while all is read. Preferences, Appearance, Top Bar Icon: Show in Top Bar (`trayShow`, on) and Colour (`trayColour`, off);
   on KDE Plasma, System Tray Icon: Show in System Tray, and Colour, and the first close's notification says to quit
   from the system tray icon.
 - In a Flatpak, running with no window open needs the Background portal's leave, asked when the app starts and when

@@ -1,46 +1,85 @@
-//! Forward… from a message's menu (DESIGN.md, "Message actions"): a dialog choosing the conversation to forward it
-//! to, searched by name as one types and ranked as Go To ranks it (`vox_core::forward::targets`). Choosing one forwards at once and closes the
-//! dialog; a toast says where it went (`Window::forward`).
+//! Forward… from a message's menu (DESIGN.md, "Message actions"): a dialog choosing the conversations to forward it
+//! to, one or several, with an optional note. The conversations are searched by name as one types and ranked as Go
+//! To ranks them (`vox_core::forward::targets`), each a row with a check box; what is chosen stays chosen while the
+//! search changes. Forward, in the header bar, is dim until one is chosen and says how many; it forwards to each in
+//! turn, the note first, and closes the dialog; one toast says where it went and what failed (`Window::forward_to`).
 
 use crate::conversation::ConversationView;
 use adw::prelude::*;
 use gtk::glib;
+use std::cell::RefCell;
 use std::rc::Rc;
 use vox_core::forward::Forwarded;
-use vox_core::i18n::tr;
+use vox_core::i18n::{fill, tr, tr_n};
 
 pub fn show(view: &Rc<ConversationView>, author: &str, forwarded: Forwarded) {
     let Some(window) = view.window() else { return };
-    let dialog = adw::Dialog::builder().title(tr("Forward Message")).content_width(400).content_height(520).build();
+    let dialog = adw::Dialog::builder().title(tr("Forward Message")).content_width(420).content_height(600).build();
+    let cancel = gtk::Button::with_label(tr("Cancel"));
+    // Translators: the button that forwards a message to the conversations chosen.
+    let send = gtk::Button::builder().label(tr("Forward")).css_classes(["suggested-action"]).sensitive(false).build();
+    let header = adw::HeaderBar::builder().show_start_title_buttons(false).show_end_title_buttons(false).build();
+    header.pack_start(&cancel);
+    header.pack_end(&send);
+    // What goes: its text, else its files' names.
+    let preview_text = forwarded.text.clone().unwrap_or_else(|| forwarded.files.iter().map(|file| file.name.as_str()).collect::<Vec<_>>().join(", "));
+    let preview = gtk::Label::builder().label(&preview_text).wrap(true).lines(2).ellipsize(gtk::pango::EllipsizeMode::End).justify(gtk::Justification::Center).css_classes(["dim-label"]).build();
     let search = gtk::SearchEntry::builder().placeholder_text(tr("Search conversations")).hexpand(true).build();
-    let header = adw::HeaderBar::new();
     let list = gtk::ListBox::builder().css_classes(["boxed-list"]).selection_mode(gtk::SelectionMode::None).valign(gtk::Align::Start).build();
     list.update_property(&[gtk::accessible::Property::Label(tr("Conversations"))]);
     let empty = adw::StatusPage::builder().icon_name("system-search-symbolic").title(tr("No Conversations Found")).css_classes(["compact"]).vexpand(true).visible(false).build();
-    let column = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(12).margin_start(12).margin_end(12).margin_top(6).margin_bottom(12).build();
-    column.append(&search);
-    column.append(&list);
-    column.append(&empty);
+    let scrolled_column = gtk::Box::builder().orientation(gtk::Orientation::Vertical).margin_start(12).margin_end(12).margin_top(2).margin_bottom(6).build();
+    scrolled_column.append(&list);
+    scrolled_column.append(&empty);
+    let scrolled = gtk::ScrolledWindow::builder().child(&scrolled_column).hscrollbar_policy(gtk::PolicyType::Never).vexpand(true).build();
+    // Translators: the field for a note sent with a forwarded message, before it; it may stay empty.
+    let note = adw::EntryRow::builder().title(tr("Note (Optional)")).build();
+    let note_list = gtk::ListBox::builder().css_classes(["boxed-list"]).selection_mode(gtk::SelectionMode::None).margin_start(12).margin_end(12).margin_bottom(12).build();
+    note_list.append(&note);
+    let top = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(12).margin_start(12).margin_end(12).margin_top(6).margin_bottom(6).build();
+    top.append(&preview);
+    top.append(&search);
+    let column = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    column.append(&top);
+    column.append(&scrolled);
+    column.append(&note_list);
     let content = adw::ToolbarView::new();
     content.add_top_bar(&header);
-    content.set_content(Some(&gtk::ScrolledWindow::builder().child(&column).hscrollbar_policy(gtk::PolicyType::Never).vexpand(true).build()));
+    content.set_content(Some(&column));
     dialog.set_child(Some(&content));
 
+    // The conversations chosen, by token and name, in the order chosen.
+    let chosen: Rc<RefCell<Vec<(String, String)>>> = Rc::default();
+    let chosen_changed = Rc::new(glib::clone!(
+        #[weak]
+        send,
+        #[strong]
+        chosen,
+        move || {
+            let count = chosen.borrow().len();
+            send.set_sensitive(count > 0);
+            let label = if count > 1 {
+                // Translators: the Forward button once several conversations are chosen: {count} of them.
+                fill(tr_n("Forward to {count}", "Forward to {count}", count as u64), &[("count", &count)])
+            } else {
+                tr("Forward").to_string()
+            };
+            send.set_label(&label);
+        }
+    ));
+
     let from = view.token.clone();
-    let author = author.to_string();
-    let fill = glib::clone!(
+    let fill_list = Rc::new(glib::clone!(
         #[weak]
         list,
         #[weak]
         empty,
-        #[weak]
-        dialog,
         #[strong]
         window,
         #[strong]
-        forwarded,
+        chosen,
         #[strong]
-        author,
+        chosen_changed,
         move |filter: &str| {
             while let Some(child) = list.first_child() {
                 list.remove(&child);
@@ -51,35 +90,40 @@ pub fn show(view: &Rc<ConversationView>, author: &str, forwarded: Forwarded) {
             list.set_visible(!targets.is_empty());
             empty.set_visible(targets.is_empty());
             for conversation in targets {
-                let row = adw::ActionRow::builder().title(glib::markup_escape_text(&conversation.display_name)).activatable(true).build();
+                let token = conversation.token.clone();
+                let check = gtk::CheckButton::builder().valign(gtk::Align::Center).active(chosen.borrow().iter().any(|(known, _)| *known == token)).build();
+                let row = adw::ActionRow::builder().title(glib::markup_escape_text(&conversation.display_name)).activatable_widget(&check).build();
                 let avatar = adw::Avatar::new(32, Some(&conversation.display_name), true);
                 window.load_conversation_avatar(conversation, &avatar);
+                // add_prefix puts each widget first, so the check box, added last, is leftmost.
                 row.add_prefix(&avatar);
-                let token = conversation.token.clone();
-                row.connect_activated(glib::clone!(
-                    #[weak]
-                    dialog,
+                row.add_prefix(&check);
+                let name = conversation.display_name.clone();
+                check.connect_toggled(glib::clone!(
                     #[strong]
-                    window,
+                    chosen,
                     #[strong]
-                    forwarded,
-                    #[strong]
-                    author,
-                    move |_| {
-                        window.forward(&token, &author, forwarded.clone());
-                        dialog.close();
+                    chosen_changed,
+                    move |check| {
+                        {
+                            let mut chosen = chosen.borrow_mut();
+                            chosen.retain(|(known, _)| *known != token);
+                            if check.is_active() {
+                                chosen.push((token.clone(), name.clone()));
+                            }
+                        }
+                        chosen_changed();
                     }
                 ));
                 list.append(&row);
             }
         }
-    );
-    fill("");
-    let fill = Rc::new(fill);
+    ));
+    fill_list("");
     search.connect_search_changed(glib::clone!(
         #[strong]
-        fill,
-        move |entry| fill(&entry.text())
+        fill_list,
+        move |entry| fill_list(&entry.text())
     ));
     // Escape in the search closes the dialog, as it would anywhere else in it.
     search.connect_stop_search(glib::clone!(
@@ -89,7 +133,7 @@ pub fn show(view: &Rc<ConversationView>, author: &str, forwarded: Forwarded) {
             dialog.close();
         }
     ));
-    // Enter forwards to the first match; Down goes into the list.
+    // Enter checks the first match, or unchecks it; Down goes into the list.
     search.connect_activate(glib::clone!(
         #[weak]
         list,
@@ -116,6 +160,40 @@ pub fn show(view: &Rc<ConversationView>, author: &str, forwarded: Forwarded) {
         }
     ));
     search.add_controller(keys);
+
+    cancel.connect_clicked(glib::clone!(
+        #[weak]
+        dialog,
+        move |_| {
+            dialog.close();
+        }
+    ));
+    let author = author.to_string();
+    let forward = Rc::new(glib::clone!(
+        #[weak]
+        dialog,
+        #[weak]
+        note,
+        #[strong]
+        window,
+        #[strong]
+        chosen,
+        move || {
+            let targets = chosen.borrow().clone();
+            if targets.is_empty() {
+                return;
+            }
+            window.forward_to(&targets, &author, forwarded.clone(), &note.text());
+            dialog.close();
+        }
+    ));
+    send.connect_clicked(glib::clone!(
+        #[strong]
+        forward,
+        move |_| forward()
+    ));
+    // Enter in the note forwards, once a conversation is chosen.
+    note.connect_entry_activated(move |_| forward());
     dialog.present(view.widget().root().as_ref());
     search.grab_focus();
 }

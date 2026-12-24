@@ -5,12 +5,15 @@
 //! stock GNOME, where the registration fails quietly and is made again whenever a tray starts.
 //!
 //! The menu: a ringing call with its Answer and Decline, the call this client is in with Show Call and Leave Call, then
-//! Open Vox Nubis, the account's status as radio items, Preferences… and, at the foot, Quit Vox Nubis, as KDE's own
-//! tray items and the apps that use GNOME's AppIndicator end.
+//! Open Vox Nubis and, while there are some, New Messages in N Conversations, the account's status as radio items,
+//! Preferences… and, at the foot, Quit Vox Nubis, as KDE's own tray items and the apps that use GNOME's AppIndicator
+//! end. What counts, which state the icon shows and the menu's words for them are the core's
+//! (`vox_core::background`), as the Mac's menu bar item has them.
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::{Arc, Mutex};
+use vox_core::background::{self, Badge};
 use vox_core::i18n::{fill, to_translate, tr};
 
 use tokio::sync::mpsc::UnboundedSender;
@@ -53,8 +56,11 @@ pub struct View {
     pub signed_in: Option<String>,
     /// The account's status, a key of `STATUSES`.
     pub status: String,
-    /// A conversation has unread messages that alert (as its notification level allows).
-    pub unread: bool,
+    /// How many conversations have unread messages that alert, a breakout room's in its main conversation
+    /// (`vox_core::background::Background::unread_conversations`).
+    pub unread_conversations: usize,
+    /// The newest of them, which New Messages in N Conversations opens.
+    pub first_unread: Option<String>,
     /// The call ringing, the first if several are.
     pub ringing: Option<Ringing>,
     /// The name of the conversation whose call this client is in.
@@ -69,7 +75,7 @@ pub struct View {
 
 impl Default for View {
     fn default() -> Self {
-        Self { signed_in: None, status: "online".into(), unread: false, ringing: None, call: None, colour: false, shown: true, icon_folder: String::new() }
+        Self { signed_in: None, status: "online".into(), unread_conversations: 0, first_unread: None, ringing: None, call: None, colour: false, shown: true, icon_folder: String::new() }
     }
 }
 
@@ -78,6 +84,8 @@ impl Default for View {
 pub enum Command {
     /// Show the main window.
     Open,
+    /// Show the main window with a conversation open: the newest with unread messages that alert.
+    OpenConversation(String),
     Preferences,
     /// Set the account's status, a key of `STATUSES`.
     Status(String),
@@ -101,26 +109,11 @@ pub enum Line {
     Radio(String, Command, bool),
 }
 
-/// The state the icon shows, the most pressing first: a call ringing, then one this client is in, then unread messages.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum State {
-    Ringing,
-    InCall,
-    Unread,
-    Idle,
-}
-
 impl View {
-    pub fn state(&self) -> State {
-        if self.ringing.is_some() {
-            State::Ringing
-        } else if self.call.is_some() {
-            State::InCall
-        } else if self.unread {
-            State::Unread
-        } else {
-            State::Idle
-        }
+    /// The state the icon shows, the most pressing first: a call ringing, then one this client is in, then unread
+    /// messages (`vox_core::background::badge`).
+    pub fn state(&self) -> Badge {
+        background::badge(self.ringing.is_some(), self.call.is_some(), self.unread_conversations > 0)
     }
 
     /// The icon for the state (DESIGN.md, "The icon"): the symbolic cloud, which the top bar colours as its own, or the
@@ -128,10 +121,10 @@ impl View {
     pub fn icon(&self) -> String {
         let id = product::APP_ID;
         let state = match self.state() {
-            State::Ringing => Some("ringing"),
-            State::InCall => Some("call"),
-            State::Unread => Some("unread"),
-            State::Idle => None,
+            Badge::Ringing => Some("ringing"),
+            Badge::InCall => Some("call"),
+            Badge::Unread => Some("unread"),
+            Badge::None => None,
         };
         match (self.colour, state) {
             (true, Some(state)) => format!("{id}-tray-{state}"),
@@ -154,9 +147,8 @@ impl View {
         if self.signed_in.is_none() {
             return tr("Not signed in").into();
         }
-        if self.unread {
-            // Translators: the top bar icon's tooltip while there are unread messages.
-            return tr("Unread messages").into();
+        if self.unread_conversations > 0 {
+            return background::new_messages_title(self.unread_conversations);
         }
         String::new()
     }
@@ -179,8 +171,12 @@ impl View {
             lines.push(Line::Separator);
         }
         match &self.signed_in {
-            // Translators: an item of the top bar icon's menu that opens the window. {app} is Vox Nubis.
-            Some(_) => lines.push(Line::Action(fill(tr("Open {app}"), &[("app", &product::NAME)]), Command::Open)),
+            Some(_) => {
+                lines.push(Line::Action(background::open_title(), Command::Open));
+                if let Some(token) = self.first_unread.as_ref().filter(|_| self.unread_conversations > 0) {
+                    lines.push(Line::Action(background::new_messages_title(self.unread_conversations), Command::OpenConversation(token.clone())));
+                }
+            }
             None => {
                 lines.push(Line::Text(tr("Not signed in").into()));
                 lines.push(Line::Action(tr("Sign In…").into(), Command::Open));
@@ -194,8 +190,7 @@ impl View {
         }
         lines.push(Line::Separator);
         lines.push(Line::Action(tr("Preferences…").into(), Command::Preferences));
-        // Translators: {app} is Vox Nubis.
-        lines.push(Line::Action(fill(tr("Quit {app}"), &[("app", &product::NAME)]), Command::Quit));
+        lines.push(Line::Action(background::quit_title(), Command::Quit));
         lines
     }
 }
@@ -217,6 +212,7 @@ fn item_id(line: &Line, index: usize) -> i32 {
             Command::Decline(_) => 6,
             Command::ShowCall => 7,
             Command::LeaveCall => 8,
+            Command::OpenConversation(_) => 9,
             Command::Status(key) => 50 + STATUSES.iter().position(|(known, _)| known == key).unwrap_or(0) as i32,
         },
     }
@@ -295,7 +291,7 @@ struct Item {
 fn item_status(view: &View) -> &'static str {
     match (view.shown, view.state()) {
         (false, _) => "Passive",
-        (true, State::Ringing) => "NeedsAttention",
+        (true, Badge::Ringing) => "NeedsAttention",
         (true, _) => "Active",
     }
 }
@@ -576,6 +572,19 @@ mod tests {
     }
 
     #[test]
+    fn unread_messages_offer_the_newest_in_the_cores_words() {
+        let unread = View { unread_conversations: 3, first_unread: Some("design".into()), ..view() };
+        let lines = unread.lines();
+        assert_eq!(lines[0], Line::Action("Open Vox Nubis".into(), Command::Open));
+        assert_eq!(lines[1], Line::Action("New Messages in 3 Conversations".into(), Command::OpenConversation("design".into())));
+        assert_eq!(lines[2], Line::Separator);
+        assert_eq!(unread.status_line(), "New Messages in 3 Conversations", "the tooltip says the same");
+        assert!(!view().lines().iter().any(|line| matches!(line, Line::Action(_, Command::OpenConversation(_)))), "none while all is read");
+        let ids: Vec<i32> = with_ids(&lines).map(|(id, _)| id).collect();
+        assert_eq!(ids.len(), ids.iter().collect::<std::collections::HashSet<_>>().len(), "every id once");
+    }
+
+    #[test]
     fn a_ringing_call_and_the_call_this_client_is_in_come_first() {
         let lines = View { ringing: Some(ringing()), call: Some("Design review".into()), ..view() }.lines();
         assert_eq!(lines[0], Line::Text("Bob is calling".into()));
@@ -590,11 +599,11 @@ mod tests {
     #[test]
     fn the_icon_shows_the_most_pressing_state() {
         assert_eq!(view().icon(), "dev.hviid.VoxNubis-symbolic");
-        assert_eq!(View { unread: true, ..view() }.icon(), "dev.hviid.VoxNubis-unread-symbolic");
-        assert_eq!(View { unread: true, call: Some("Bob".into()), ..view() }.icon(), "dev.hviid.VoxNubis-call-symbolic");
-        assert_eq!(View { unread: true, call: Some("Bob".into()), ringing: Some(ringing()), ..view() }.icon(), "dev.hviid.VoxNubis-ringing-symbolic");
+        assert_eq!(View { unread_conversations: 1, ..view() }.icon(), "dev.hviid.VoxNubis-unread-symbolic");
+        assert_eq!(View { unread_conversations: 1, call: Some("Bob".into()), ..view() }.icon(), "dev.hviid.VoxNubis-call-symbolic");
+        assert_eq!(View { unread_conversations: 1, call: Some("Bob".into()), ringing: Some(ringing()), ..view() }.icon(), "dev.hviid.VoxNubis-ringing-symbolic");
         assert_eq!(View { colour: true, ..view() }.icon(), "dev.hviid.VoxNubis-tray");
-        assert_eq!(View { colour: true, unread: true, ..view() }.icon(), "dev.hviid.VoxNubis-tray-unread");
+        assert_eq!(View { colour: true, unread_conversations: 2, ..view() }.icon(), "dev.hviid.VoxNubis-tray-unread");
         assert_eq!(item_status(&View { ringing: Some(ringing()), ..view() }), "NeedsAttention");
         assert_eq!(item_status(&View { ringing: Some(ringing()), shown: false, ..view() }), "Passive", "hidden stays hidden");
         assert_eq!(item_status(&view()), "Active");

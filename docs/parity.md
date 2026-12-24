@@ -25,16 +25,16 @@ part of the release's checks (ROADMAP.md, M3, "A feature parity list").
 
 | State | Linux | Mac |
 |---|---|---|
-| Built | 200 | 102 |
+| Built | 201 | 102 |
 | Partly | 2 | 13 |
-| Not built | 22 | 124 |
+| Not built | 21 | 124 |
 | N/A | 35 | 18 |
 | In work | 2 | 2 |
 | Unclear | 0 | 2 |
 | Of the built, unchecked | 2 | 11 |
 
-Of the 261 rows, 79 are the same on both apps; of the rest, 109 are **not yet** (a step brings it), 46 **on
-purpose**, 23 **gaps**, 3 **in work** and 2 **unclear**. The 23 gap rows make the 17 items below.
+Of the 261 rows, 80 are the same on both apps; of the rest, 109 are **not yet** (a step brings it), 46 **on
+purpose**, 22 **gaps**, 3 **in work** and 2 **unclear**. The 22 gap rows make the 17 items below.
 
 ### The gaps, with a recommendation
 
@@ -50,37 +50,34 @@ Both apps:
    window, the Mac's mini window).
 
 Linux only:
-5. **An unread count on the launcher** (dash, dock, task manager): the Mac has its Dock badge; Linux shows a mark only
-   in the top bar icon. Ubuntu's dock, Dash to Dock and Plasma's task manager read
-   `com.canonical.Unity.LauncherEntry`. Recommend: M2, with its Flatpak impact checked.
-6. **Mark as Read on a message's notification** (the Mac plans Reply and Mark as Read, step 11). Recommend: M2. Reply
+5. **Mark as Read on a message's notification** (the Mac plans Reply and Mark as Read, step 11). Recommend: M2. Reply
    in the notification depends on the desktop (unclear: the notification portal's newer button purposes, Plasma's own
    reply field); look into it with Mark as Read.
-7. **GNOME Shell's search provider and KRunner:** designed in `docs/palette.md`, section 8, on no milestone, while the
+6. **GNOME Shell's search provider and KRunner:** designed in `docs/palette.md`, section 8, on no milestone, while the
    Mac's Spotlight is step 13. Recommend: an M2 item after 1.x, built on Go To's sources.
-8. **The chat inside the call window, and the controls hiding over video** (both designed for the Mac's call window,
+7. **The chat inside the call window, and the controls hiding over video** (both designed for the Mac's call window,
    step 12). Recommend: M4, "Call basics from Teams"; fine to differ if the maintainer prefers the main window for
    chat.
-9. **Conversation windows** (the Mac opens a conversation in a window of its own). Recommend: fine to differ;
+8. **Conversation windows** (the Mac opens a conversation in a window of its own). Recommend: fine to differ;
    record as on purpose (GNOME's chat apps keep one window).
 
 Mac only (open items or designed parts that no step owns):
-10. **Pictures sent smaller, and HEIC sent as JPEG:** built with step 9's Send Pictures Smaller (the core's
+9. **Pictures sent smaller, and HEIC sent as JPEG:** built with step 9's Send Pictures Smaller (the core's
     `pictures::smaller` through the bridge's ImageIO `PictureReader`); a HEIC photo sent is unchecked on the VM.
-11. **HEIC with no server preview** is not decoded for the card (the decoder exists since step 9). Recommend: step 8,
+10. **HEIC with no server preview** is not decoded for the card (the decoder exists since step 9). Recommend: step 8,
     or a follow-up of step 5.
-12. **A voice message player:** a voice message is a file card whose click plays it in the player's sound window
+11. **A voice message player:** a voice message is a file card whose click plays it in the player's sound window
     (step 16; not checked with a voice message), not in the bubble. Recommend: step 8.
-13. **Drops on a sidebar row** (files, a link, a message to forward), open from step 4. Recommend: a follow-up of
+12. **Drops on a sidebar row** (files, a link, a message to forward), open from step 4. Recommend: a follow-up of
     step 8, on Forward's `forward::send`.
-14. **The first archive's nudge** (Unarchive on New Messages), open from step 4. Recommend: step 7, with Undo.
-15. **The status message's emoji, the server's suggestions and when it clears:** the Mac sets text only (Settings,
+13. **The first archive's nudge** (Unarchive on New Messages), open from step 4. Recommend: step 7, with Undo.
+14. **The status message's emoji, the server's suggestions and when it clears:** the Mac sets text only (Settings,
     Accounts, Edit…). Recommend: a follow-up of step 9, in the same sheet.
-16. **The sidebar's message hits:** the first 25 only, and a hit opens the conversation, not the message (step 4's
+15. **The sidebar's message hits:** the first 25 only, and a hit opens the conversation, not the message (step 4's
     open item). Recommend: step 7.
-17. **The Mac's texts in other languages:** planned in ROADMAP.md, "Translations", with no M3 step. Recommend: a step
+16. **The Mac's texts in other languages:** planned in ROADMAP.md, "Translations", with no M3 step. Recommend: a step
     of its own before the release (step 15), as Linux's catalogs exist.
-18. **Settings in Go To:** the Mac's Settings rows are the catalog's, but Go To neither lists them nor opens Settings
+17. **Settings in Go To:** the Mac's Settings rows are the catalog's, but Go To neither lists them nor opens Settings
     at a row. Recommend: a follow-up of step 9 (the Mac's Settings has no row focusing yet).
 
 The rows behind each are marked **gap** in the tables below.
@@ -144,11 +141,11 @@ The rows behind each are marked **gap** in the tables below.
 6. The Mac's Message menu also has New Poll… and New Thread…, as its composer's + menu does (Linux has them in the
    composer's + menu, as Poll… and Thread…, and in Go To).
 7. Both name who voted for each option once a public poll has ended (Talk sends the names only then; the core's
-   `polls::OptionView::voters`). The Mac asks before End Poll; Linux ends it at once.
+   `polls::OptionView::voters`), ask before End Poll, and read an open poll again every 10 seconds while it shows.
 8. The Mac's sidebar shows the server's first 25 message hits, and a hit opens the conversation, not the message
    (step 4's open item); "Search messages for" goes on in Go To's message mode, which pages.
-9. Both apps forward through the core's `forward::send`. The Mac's sheet forwards to several conversations at once,
-   with an optional note sent first; Linux's dialog forwards to one, with no note.
+9. Both apps forward through the core's `forward::send_each`, to several conversations at once, with an optional note
+   sent first. Linux says the outcome in one toast, the Mac in the conversation.
 10. Linux starts a thread from the composer's + menu (Thread…), the Threads dialog's plus and Go To's New Thread…,
    on a page of the Threads dialog; the Mac from its + menu, Message > New Thread…, the popover's foot and Go To.
 
@@ -453,7 +450,7 @@ The Mac has no notifications yet: they are step 11.
 | The first close's notification | Built | N/A | on purpose |
 | Top bar icon or menu bar item | Built (on) | Built (off) | on purpose |
 | Its badges and menu | Built | Partly [2] | not yet (step 12) |
-| Unread count on the Dock or launcher | Not built | Built [3] | gap on Linux |
+| Unread count on the Dock or launcher | Built [3] | Built [3] | |
 | Starting at login, hidden | Built | Built | |
 | Stay in the Dock without a Window | N/A | Built | on purpose |
 | Quitting during a call asks | N/A | Not built | not yet (step 12); on purpose |
@@ -463,8 +460,9 @@ The Mac has no notifications yet: they are step 11.
    item or opening the app again.
 2. The unread dot and the menu (Open Vox Nubis, New Messages in N Conversations, Status, Set Status Message…,
    Settings…, Quit); a ringing call and the call this client is in, with their badges and rows, come with calls.
-3. The count of conversations whose unread messages alert, the core's (`vox_core::background`), which Linux's icon
-   marks with its dot.
+3. The count of conversations whose unread messages alert, a breakout room's in its main conversation, the core's
+   (`vox_core::background`), which both apps' menus also say ("New Messages in 3 Conversations"). Linux's is Unity's
+   launcher count, which Ubuntu's dock, Dash to Dock and KDE Plasma's task manager show; GNOME's own dash shows none.
 4. Linux keeps the window's size and maximised state, not the open conversation across a restart. The Mac reopens
    the main window's conversation at every launch, and restores its windows with the system's (after ⌥⌘Q, or with
    System Settings' "Close windows when quitting an application" off); a launch at login restores none.

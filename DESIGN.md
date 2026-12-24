@@ -300,8 +300,8 @@ half-screen window), the split view collapses to one page at a time, with the ba
   the six the person used most in the loaded conversation and then Talk's usual ones (`vox_core::timeline::quick_reactions`),
   in the order first shown while the conversation is open, so a button stays where it was between two reactions,
   those already given shown pressed (choosing one again takes it back), and a final + for GTK's emoji chooser; then
-  Reply, Reply in Thread (a message in a thread: the composer replies into it, the thread opening in place) and Forward… (a dialog
-  of the conversations, searched by name); Copy Text (the selection if there is one, else the whole message), Copy
+  Reply, Reply in Thread (a message in a thread: the composer replies into it, the thread opening in place) and Forward… (the
+  Forward Message dialog, below); Copy Text (the selection if there is one, else the whole message), Copy
   Link to Message and Open in Browser; Save As… and Open With… for each file (GTK's app chooser, through the desktop portal; where the portal does not run,
   the file opens in the default app for its type and a toast says why there was no choice; a Flatpak always has the
   portal, so there it is the chooser); Edit (one's own) and Pin or Unpin (moderators, and both people in a one-to-one); Mark Unread from Here (others'
@@ -314,6 +314,15 @@ half-screen window), the split view collapses to one page at a time, with the ba
   a change to the message (a reaction, an edit) shows once it closes, and the timeline holds still rather than follow
   its foot, so nothing moves under the pointer between two clicks; it goes to the foot when the menu closes. Closing
   a menu leaves the text's selection as it was.
+
+**Forward Message** (Forward… on a message): Cancel and Forward in the header bar, then the message's text (or its
+files' names) in two dim lines, a search field, the conversations as a boxed list, each row with a check box and the
+conversation's picture, ranked as Go To ranks them (`vox_core::forward::targets`), and at the foot a Note (Optional)
+field. Several may be ticked; what is ticked stays ticked as the search changes. Enter in the search ticks the first
+match (or unticks it), Down goes into the list, Escape closes. Forward is dim until one is ticked and reads "Forward
+to 3" for several; it and Enter in the note forward to each in turn, the note first, and close the dialog. One toast
+says where it went ("Forwarded to Design", "Forwarded to 3 conversations") and, after it, each failure in words
+("Cannot forward to Design: the server cannot be reached.").
 
 ### Threads
 
@@ -352,7 +361,15 @@ the dialog stays open with what was typed. Made, the dialog closes and the timel
 poll is. The poll dialog (a poll's tile) shows the question, who made it and "Pick one" or "Pick up to 2", then
 check boxes or radio buttons until the person has voted, then the results; once a public poll has ended, each
 option's result has who voted for it under it (Talk sends the names only then), read by a screen reader as "Voted
-for it: …". End Poll is there for its author and moderators.
+for it: …". While it shows and the poll is open, the dialog reads the poll again every 10 seconds (one timer, stopped
+while the dialog is hidden, the window closed into the background included), so others' votes and an end come in:
+when only the counts changed, the bars and lines change where they are; otherwise the dialog draws again, keeping a
+choice being made. The focus stays where it was as it draws again: on Vote after voting, on the same option; after
+End Poll, whose button goes, on the poll's heading (a group named by the question, with its byline), as nothing
+else in an ended poll takes the focus. End Poll… is there for its author and moderators, and
+asks first, as it cannot be taken back: an alert, "End Poll?", "Nobody can vote after it ends, and everyone sees the
+results.", with Cancel (the default) and End Poll in red. A refused vote or end is one red line under the poll, said
+by a screen reader each time, kept until a vote or the end goes through.
 
 ### Menus
 
@@ -758,9 +775,20 @@ at the upper right; red). A ringing call also sets the item's `NeedsAttention`, 
 menu:
 - while a call rings, "Bob is calling" in grey, then Answer and Decline (Join and Dismiss for a group's call);
 - while in a call, "Call: Design review" in grey (the call window's title), then Show Call and Leave Call;
-- Open Vox Nubis (Sign In… while signed out, under "Not signed in");
+- Open Vox Nubis (Sign In… while signed out, under "Not signed in"), then, while conversations have unread messages
+  that alert, New Messages in 3 Conversations, which opens the newest (a breakout room's main conversation, whose
+  bar leads to the room); the tooltip says the same line;
 - the account's status as radio items: Online, Away, Busy, Do Not Disturb, Invisible, as the account menu has them;
 - Preferences… and Quit Vox Nubis.
+
+What counts, which badge shows and the menu's words for them are the core's (`vox_core::background`), as the Mac's
+menu bar item has them: a breakout room counts in its main conversation, so a room and its main conversation with
+unread messages count once.
+
+**The launcher icon's count:** the same number, on the app's icon where the dock or task manager reads Unity's
+launcher counts (`com.canonical.Unity.LauncherEntry`: Ubuntu's dock, Dash to Dock, KDE Plasma's task manager), none
+while all is read. GNOME's own dash shows no counts. Its Flatpak impact is none: the count is a broadcast signal,
+which the sandbox's D-Bus proxy lets out without a permission.
 
 A double click opens the window. GNOME shows the icon only with the AppIndicator extension (Ubuntu and Bazzite ship
 it); without one, the app is reached the way GNOME's own are, from the app grid or the dash, and, in a Flatpak, among

@@ -58,18 +58,7 @@ impl Conversation {
             .collect();
         let author = message.actor_display_name.clone();
         let (client, sent) = (inner.session.client.clone(), forwarded.clone());
-        let (reached, failures) = cancellable(None, async move {
-            let mut reached = Vec::new();
-            let mut failures = Vec::new();
-            for (token, name) in named {
-                match forward::send(&client, &token, &author, &sent, Some(note.as_str())).await {
-                    Ok(()) => reached.push(name),
-                    Err(error) => failures.push((name, error)),
-                }
-            }
-            Ok((reached, failures))
-        })
-        .await?;
+        let (reached, failures) = cancellable(None, async move { Ok(forward::send_each(&client, &named, &author, &sent, Some(note.as_str())).await) }).await?;
         inner.account_listener.event(AccountEvent::ListUpdated { removed: Vec::new() });
         inner.account.refresh();
         let (said, problems) = forward::said(&forwarded, &reached, &failures);

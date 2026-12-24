@@ -349,12 +349,8 @@ dialog's plus and Go To's New Thread… (a core command, which the Mac's Go To a
   seen live in an open thread; Orca on a poll's results after Vote and End Poll (nothing is said as the dialog draws
   again, below); Danish on the VM; a participant's bar when rooms are first made in Free mode while the main
   conversation is open (nothing in the list changes until the whole list, every 5 minutes); light mode; touch.
-- **Still open** (as before the move onto the core): the poll dialog reads the poll once, so others' votes show
-  when it is opened again (the Mac's sheet reads every 10 seconds); End Poll ends at once (the Mac asks); a refused
-  vote adds its line again on each try and it is not said; the focus is lost when the poll dialog draws again after
-  Vote or End Poll; a moderator has no bar in the main conversation while its rooms are open (the dialog says it).
-  Recommended: one small round for the poll dialog (reading every 10 seconds, End Poll… asked first, the focus kept
-  and the refusal said).
+- **Still open:** a moderator has no bar in the main conversation while its rooms are open (the dialog says it).
+  The poll dialog's four items are built ("Linux follow-ups", below).
 - **Decisions taken in the round, for the maintainer to confirm:** (1) New Thread on Linux is a page of the Threads
   dialog, opened from Add's Thread… (beside Poll…), the dialog's plus and Go To's New Thread…; the conversation menu
   keeps Threads alone (recommended: keep; it is one more click from there); (2) Go To's New Thread… is a core
@@ -365,6 +361,46 @@ dialog's plus and Go To's New Thread… (a core command, which the Mac's Go To a
   (recommended: keep); (6) a dialog opened from a menu takes its focus again a moment after it shows, so Orca says
   it (recommended: keep until GTK announces it itself); (7) the bar of a participant fetches the main conversation
   on each list while it has breakout rooms (one request per 30 seconds while it is open; recommended: keep).
+
+### Linux follow-ups: the poll dialog, Forward to several, the background count (GNOME)
+
+Built (`feat/linux-followups`; DESIGN.md, "Polls", "Forward Message", "Running in the background"):
+- **The poll dialog** reads an open poll every 10 seconds while it shows (one timer, from shown to hidden) and
+  changes the counts in place; End Poll… asks first (an alert, End Poll destructive, Cancel the default); a refused
+  vote shows one line under the poll and is announced once; after Vote the focus stays on Vote (or the same option),
+  after End Poll it goes to the poll's heading, as nothing else in an ended poll takes the focus.
+- **Forward Message** picks several conversations (a search over check rows, the ticks kept while the search
+  changes) with a note; the core's `forward::send_each` sends to each (the bridge uses it too, the Mac's behaviour
+  unchanged) and one toast says the outcome, each failure in words (`forward::said_together`).
+- **The top bar icon and the launcher's count** come from `vox_core::background`, as the Mac's menu bar item does: a
+  breakout room's unread message counts in its main conversation, once; the menu gains "New Messages in N
+  Conversations", opening the newest. The launcher's count is new (`com.canonical.Unity.LauncherEntry`, a broadcast
+  signal, so no Flatpak permission). Linux's own copy of the rule is gone.
+- **Checked in the GNOME VM** (`ind-vox-gnome-1` against `ind-vox-nc-1`, three users made for the round and deleted;
+  Orca 50; shots in `Default/shots/linux-followups/`): another user's vote and its change appearing within 10 seconds
+  and held after 40; End Poll… cancelled, then confirmed, by mouse and keyboard, Orca saying the alert; a vote the
+  server refused said once by Orca, after the heading; the focus on Vote after Change Vote; a message forwarded to
+  three conversations with a note, the toast, and each conversation showing the note then the message (also read
+  through the API); the tray menu and Dash to Dock's badge at 1 for a breakout room's mention, still 1 with a mention
+  in its main conversation too, the menu item opening the main conversation, and both gone once the room was read
+  (the launcher signal seen with `dbus-monitor`).
+- **Not checked:** the Mac (the core's background rule changed: a breakout room counts in its main conversation
+  and the menu opens that; the bridge's forward calls `send_each`; neither built on the Mac); the launcher's
+  count in the Flatpak, on Ubuntu's dock and in Plasma's task manager; a choice refused by the app itself (too many
+  options) said once; the same refusal twice in a row; Danish on the VM; light mode.
+- **Seen, not followed up:** while only a breakout room has an unread mention, the sidebar's row of its main
+  conversation shows no count, though the tray and the launcher count it; with the launcher's count at 0, Dash to
+  Dock shows how many of the app's notifications GNOME keeps (its own rule), so a stale "Vox Nubis is still running"
+  notification shows as a count.
+- **Decisions taken in the round, for the maintainer to confirm:** (1) a breakout room counts in its main
+  conversation, once, and New Messages opens the main conversation (recommended: keep; the room is reached from the
+  main conversation's bar); (2) the launcher's count was built here, as the brief's "launcher's counts" asked for one
+  (recommended: keep); (3) the top bar icon's tooltip says "New Messages in N Conversations" in place of "Unread
+  messages" (recommended: keep, one sentence for both); (4) after End Poll the focus goes to the poll's heading, a
+  group named by the question (recommended: keep); (5) the toast joins the outcome and each failure, "Forwarded to 2
+  conversations. Cannot forward to …" (recommended: keep); (6) Forward's button says "Forward to N" for more than
+  one, the note is a "Note (Optional)" row under the list, and Enter in the search ticks the first row (recommended:
+  keep); (7) `send_each` moved into the core so both apps send alike (recommended: keep).
 
 ### Drag and drop (GNOME)
 
@@ -403,8 +439,6 @@ From inside out:
 
 What the Mac has or plans and Linux has not, nothing planning it (`docs/parity.md`, "The gaps"), **for the maintainer
 to decide**:
-- **An unread count on the launcher:** `com.canonical.Unity.LauncherEntry`, which Ubuntu's dock, Dash to Dock and
-  Plasma's task manager show (the Mac has its Dock badge, M3 step 10). Its Flatpak impact to check.
 - **Mark as Read on a message's notification;** with it, whether a reply field is possible (the notification portal's
   newer button purposes, Plasma's own), unclear.
 - **GNOME Shell's search provider and KRunner,** as `docs/palette.md` section 8 designs them, on Go To's sources
@@ -929,8 +963,8 @@ server before the next:
      search, the next search fine (the VM's tunnel, as steps 4 and 7 saw); a Keyboard Shortcuts window restored at
      launch, invisible yet holding the keys, until brought forward from the Window menu and closed; the Edit
      Scheduled Message sheet has empty room above its title; a sidebar row grows when its last message wraps.
-   - **Not built:** Linux's emoji and colour picture; Forward to several with a note on Linux (the core's
-     `forward::send` takes the note; Linux's dialog picks one conversation); the sheets' texts are English only, as
+   - **Not built:** Linux's emoji and colour picture (Forward to several with a note on Linux is built: "Linux
+     follow-ups", GNOME); the sheets' texts are English only, as
      the Mac's others.
    - **Decisions taken in the round, for the maintainer to confirm:** (1) the core takes the platform's UTC offset
      instead of a time zone library (recommended: keep; no time zone data shipped twice); (2) Forward's note goes

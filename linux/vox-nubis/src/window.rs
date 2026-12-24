@@ -1255,8 +1255,9 @@ impl Window {
         });
     }
 
-    /// What the top bar icon shows (`crate::tray`): who is signed in and their status, whether a conversation has
-    /// unread messages that alert, the call ringing and the call this client is in, and the icon's settings.
+    /// What the top bar icon and the launcher's count show (`crate::tray`): who is signed in and their status, how many
+    /// conversations have unread messages that alert and the newest of them (the core's `background`, breakout rooms
+    /// counted in their main conversation), the call ringing and the call this client is in, and the icon's settings.
     pub fn tray_view(&self) -> vox_linux::tray::View {
         let settings = self.store.settings();
         let list = self.driver.list();
@@ -1278,12 +1279,12 @@ impl Window {
             Some(StatusType::Invisible) | Some(StatusType::Offline) => "invisible",
             _ => "online",
         };
-        // Archived ones too: they alert as their notification level says.
-        let unread = list.all().any(|conversation| conversation.unread_messages > 0 && vox_core::conversations::alerts(conversation));
+        let background = vox_core::background::background(&list, ringing.is_some(), call.is_some());
         vox_linux::tray::View {
             signed_in: self.session().map(|session| session.account.display_name),
             status: status.into(),
-            unread,
+            unread_conversations: background.unread_conversations,
+            first_unread: background.first_unread,
             ringing,
             call,
             colour: settings.tray_colour,
@@ -2385,21 +2386,25 @@ impl Window {
     /// Forwards a message to a conversation (SPEC.md, "Forwarding"): its files shared there from the account's files,
     /// its text posted as forwarded from `author`; a toast says where it went, or why not. Whether it was sent off.
     pub fn forward(self: &Rc<Self>, token: &str, author: &str, forwarded: vox_core::forward::Forwarded) -> bool {
+        let name = self.driver.conversation(token).map(|conversation| conversation.display_name.clone()).unwrap_or_default();
+        self.forward_to(&[(token.to_string(), name)], author, forwarded, "")
+    }
+
+    /// Forwards a message to each of `targets` (token and name) in turn, with `note` first where it is not empty
+    /// (SPEC.md, "Forwarding"; the core's `forward::send_each`); one that fails does not stop the rest. One toast says
+    /// where it went and, in words, each failure. Whether it was sent off.
+    pub fn forward_to(self: &Rc<Self>, targets: &[(String, String)], author: &str, forwarded: vox_core::forward::Forwarded, note: &str) -> bool {
         let Some(session) = self.session() else { return false };
-        if forwarded.is_empty() {
+        if forwarded.is_empty() || targets.is_empty() {
             return false;
         }
-        let name = self.driver.conversation(token).map(|conversation| conversation.display_name.clone()).unwrap_or_default();
-        let (client, target, author) = (session.client.clone(), token.to_string(), author.to_string());
+        let (client, targets, author, note) = (session.client.clone(), targets.to_vec(), author.to_string(), note.to_string());
         let sent = forwarded.clone();
-        tasks::run(async move { vox_core::forward::send(&client, &target, &author, &sent, None).await }, glib::clone!(
+        tasks::run(async move { vox_core::forward::send_each(&client, &targets, &author, &sent, Some(note.as_str())).await }, glib::clone!(
             #[weak(rename_to = this)]
             self,
-            move |result| {
-                match result {
-                    Ok(()) => this.toast(&vox_core::forward::done(&forwarded, &name)),
-                    Err(error) => this.toast(&vox_core::forward::failed(&forwarded, &name, &error)),
-                }
+            move |(reached, failures)| {
+                this.toast(&vox_core::forward::said_together(&forwarded, &reached, &failures));
                 this.refresh();
             }
         ));

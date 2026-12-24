@@ -1,6 +1,7 @@
 //! The top bar icon on GNOME (DESIGN.md, "Running in the background"): `vox_linux::tray` serves it on the runtime, and
-//! this side hands it what the window shows and does what its menu asks. Its settings are a preferences group of their
-//! own, Top Bar Icon (`preferences_group`).
+//! this side hands it what the window shows and does what its menu asks. The launcher icon's unread count
+//! (`vox_linux::launcher`) follows the same view. Its settings are a preferences group of their own, Top Bar Icon
+//! (`preferences_group`).
 
 use crate::preferences::searchable;
 use crate::tasks;
@@ -10,6 +11,7 @@ use gtk::glib;
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::{Arc, Mutex};
+use vox_linux::launcher::Launcher;
 use vox_linux::tray::{Command, Tray, View};
 use vox_core::i18n::tr;
 use vox_core::settings_rows::SettingId;
@@ -22,11 +24,21 @@ thread_local! {
 /// The icon, once it is on the bus: asked whether a tray shows it.
 static TRAY: Mutex<Option<Arc<Tray>>> = Mutex::new(None);
 
-/// Puts the icon on the session bus with the window's view, and does what its menu asks while the window lives. Its
-/// views are coalesced: the icon shows the latest, and nothing goes over the bus while nothing changes.
+/// Puts the icon and the launcher's count on the session bus with the window's view, and does what the icon's menu
+/// asks while the window lives. Its views are coalesced: both show the latest, and nothing goes over the bus while
+/// nothing changes.
 pub fn start(window: &Rc<Window>) {
     let (views, mut receiver) = tokio::sync::watch::channel(window.tray_view());
     let (commands, mut asked) = tokio::sync::mpsc::unbounded_channel();
+    let mut counts = receiver.clone();
+    tasks::runtime().spawn(async move {
+        let first = counts.borrow_and_update().unread_conversations;
+        let Some(launcher) = Launcher::start(first).await else { return };
+        while counts.changed().await.is_ok() {
+            let count = counts.borrow_and_update().unread_conversations;
+            launcher.update(count).await;
+        }
+    });
     tasks::runtime().spawn(async move {
         let first = receiver.borrow_and_update().clone();
         let Some(tray) = Tray::start(first, commands).await.map(Arc::new) else { return };
@@ -68,6 +80,11 @@ fn run(window: &Rc<Window>, command: Command) {
     let app = window.window.application();
     match command {
         Command::Open => window.window.present(),
+        Command::OpenConversation(token) => {
+            if let Some(app) = app {
+                app.activate_action("open-conversation", Some(&token.to_variant()));
+            }
+        }
         Command::Preferences => {
             // Over the window once the desktop shows it: a window closed into the background is placed only then, and
             // Preferences, opened at once, was centred on nothing, half off the screen.

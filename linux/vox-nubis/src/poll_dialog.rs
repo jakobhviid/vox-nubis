@@ -1,155 +1,469 @@
 //! Polls (DESIGN.md, "The timeline"): a poll's dialog, to vote and see the results as Talk lets them show, and the
 //! dialog that makes one.
+//!
+//! **The poll's dialog** reads the poll again every 10 seconds while it shows and the poll is open, so others' votes
+//! and an end by someone else come in (one timer, started as the dialog is mapped and stopped as it is unmapped: the
+//! window closed into the background reads nothing). When only the counts changed, the results are updated where
+//! they are; otherwise the dialog draws again, keeping a choice being changed. The focus stays where it was as it draws
+//! again: on Vote after voting, on the same option; after End Poll, whose button goes, on the poll's heading.
+//! A refusal (the core's check before Vote, or the server's) is one line under the poll, said by a screen reader
+//! each time; it stays until a vote or the end goes through. End Poll… asks first, as it cannot be taken back.
 
 use crate::tasks;
 use adw::prelude::*;
 use gtk::glib;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
-use vox_core::talk_api::polls::Poll;
+use vox_core::polls::PollView;
+use vox_core::talk_api::polls::{Poll, PollStatus};
 use vox_core::talk_api::Client;
 use vox_core::i18n::{fill, tr, tr_n};
+
+/// How often the open poll is read again while its dialog shows, as the Mac's sheet does.
+const READ_EVERY_SECONDS: u32 = 10;
 
 pub fn show(client: Client, token: String, poll_id: i64, moderator: bool, own_user: String, parent: Option<gtk::Widget>) {
     // Translators: the title of the dialog that shows a poll, to vote in it.
     let dialog = adw::Dialog::builder().title(tr("Poll")).content_width(420).build();
+    let content = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(12).build();
+    let why = gtk::Label::builder().wrap(true).xalign(0.0).css_classes(["error"]).visible(false).build();
     let column = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(12).margin_start(18).margin_end(18).margin_top(6).margin_bottom(18).build();
+    column.append(&content);
+    column.append(&why);
     let view = adw::ToolbarView::new();
     view.add_top_bar(&adw::HeaderBar::new());
     view.set_content(Some(&column));
     dialog.set_child(Some(&view));
+    let state = Rc::new(PollDialog {
+        client,
+        token,
+        poll_id,
+        moderator,
+        own_user,
+        dialog: dialog.clone(),
+        content,
+        why,
+        shown: RefCell::new(None),
+        drawn: RefCell::new(Drawn::default()),
+        busy: Cell::new(false),
+        reading: Cell::new(false),
+        timer: RefCell::new(None),
+    });
+    // The dialog holds the state while it is open; every handler holds it weakly, so closing frees both.
+    let keep = RefCell::new(Some(state.clone()));
+    dialog.connect_closed(move |_| {
+        if let Some(state) = keep.take() {
+            state.stop_reading();
+        }
+    });
+    dialog.connect_map(glib::clone!(
+        #[weak]
+        state,
+        move |_| state.start_reading()
+    ));
+    dialog.connect_unmap(glib::clone!(
+        #[weak]
+        state,
+        move |_| state.stop_reading()
+    ));
     dialog.present(parent.as_ref());
-    let state = Rc::new((client, token, poll_id, moderator, own_user, column));
-    load(&state);
+    state.load();
 }
 
-type State = Rc<(Client, String, i64, bool, String, gtk::Box)>;
-
-fn load(state: &State) {
-    let (client, token, poll_id) = (state.0.clone(), state.1.clone(), state.2);
-    tasks::run(async move { client.poll(&token, poll_id).await }, glib::clone!(
-        #[strong]
-        state,
-        move |result| match result {
-            Ok(poll) => draw(&state, &poll),
-            Err(error) => {
-                clear(&state.5);
-                state.5.append(&gtk::Label::builder().label(vox_core::failure::say(vox_core::failure::Action::ShowPoll, &error)).wrap(true).build());
-            }
-        }
-    ));
+/// Where the focus was among the poll's controls, found again among the new ones after the dialog draws again.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Focus {
+    Option(u32),
+    Vote,
+    End,
 }
 
-/// The poll fetched again, with why a change was refused under it.
-fn refused(state: &State, why: &str) {
-    let (client, token, poll_id, why) = (state.0.clone(), state.1.clone(), state.2, why.to_string());
-    tasks::run(async move { client.poll(&token, poll_id).await }, glib::clone!(
-        #[strong]
-        state,
-        move |result| {
-            if let Ok(poll) = result {
-                draw(&state, &poll);
-            } else {
-                clear(&state.5);
-            }
-            state.5.append(&gtk::Label::builder().label(&why).wrap(true).xalign(0.0).css_classes(["error"]).build());
+/// The results of one option as drawn, updated where they are when only the counts change.
+struct DrawnResult {
+    bar: gtk::LevelBar,
+    line: gtk::Label,
+}
+
+/// The controls and labels the dialog drew last.
+#[derive(Default)]
+struct Drawn {
+    checks: Vec<(u32, gtk::CheckButton)>,
+    results: Vec<DrawnResult>,
+    /// The question and the byline, a group named by the question: the focus goes there when no control is left.
+    heading: Option<gtk::Box>,
+    byline: Option<gtk::Label>,
+    voters: Option<gtk::Label>,
+    vote: Option<gtk::Button>,
+    end: Option<gtk::Button>,
+}
+
+struct PollDialog {
+    client: Client,
+    token: String,
+    poll_id: i64,
+    moderator: bool,
+    own_user: String,
+    dialog: adw::Dialog,
+    /// What is drawn again: the question, the options and their results, the buttons.
+    content: gtk::Box,
+    /// Why a vote or the end was refused, kept as the content draws again.
+    why: gtk::Label,
+    /// The poll as drawn.
+    shown: RefCell<Option<Poll>>,
+    drawn: RefCell<Drawn>,
+    /// A vote or the end is under way: reading again waits.
+    busy: Cell<bool>,
+    /// A reading is under way: the next tick does not start another.
+    reading: Cell<bool>,
+    timer: RefCell<Option<glib::SourceId>>,
+}
+
+/// What decides the dialog's controls: while it stays the same, only the counts change, in place.
+fn shape(poll: &Poll, view: &PollView) -> impl PartialEq {
+    let options: Vec<(u32, String, bool, bool)> = view.options.iter().map(|option| (option.index, option.text.clone(), option.voted_self, option.voters.is_empty())).collect();
+    (poll.question.clone(), options, view.results_visible, view.can_vote, view.can_close, view.max_choices, view.voters.is_some())
+}
+
+impl PollDialog {
+    fn view(&self, poll: &Poll) -> PollView {
+        let author = poll.actor_type == "users" && poll.actor_id == self.own_user;
+        vox_core::polls::view(poll, author || self.moderator)
+    }
+
+    fn closed(&self) -> bool {
+        self.shown.borrow().as_ref().is_some_and(|poll| poll.status == PollStatus::Closed)
+    }
+
+    /// The one timer, while the dialog shows and the poll is open.
+    fn start_reading(self: &Rc<Self>) {
+        if self.timer.borrow().is_some() || self.closed() {
+            return;
         }
-    ));
+        let weak = Rc::downgrade(self);
+        let source = glib::timeout_add_seconds_local(READ_EVERY_SECONDS, move || {
+            let Some(state) = weak.upgrade() else { return glib::ControlFlow::Break };
+            if state.closed() {
+                // Ending the source by returning Break: it is forgotten, not removed.
+                state.timer.take();
+                return glib::ControlFlow::Break;
+            }
+            state.read_again();
+            glib::ControlFlow::Continue
+        });
+        *self.timer.borrow_mut() = Some(source);
+    }
+
+    fn stop_reading(&self) {
+        if let Some(source) = self.timer.take() {
+            source.remove();
+        }
+    }
+
+    fn load(self: &Rc<Self>) {
+        let (client, token, poll_id) = (self.client.clone(), self.token.clone(), self.poll_id);
+        tasks::run(async move { client.poll(&token, poll_id).await }, glib::clone!(
+            #[strong(rename_to = state)]
+            self,
+            move |result| match result {
+                Ok(poll) => state.draw(&poll, false),
+                Err(error) => {
+                    clear(&state.content);
+                    state.content.append(&gtk::Label::builder().label(vox_core::failure::say(vox_core::failure::Action::ShowPoll, &error)).wrap(true).build());
+                }
+            }
+        ));
+    }
+
+    /// The poll read again by the timer: what changed shows, a failure keeps what is shown.
+    fn read_again(self: &Rc<Self>) {
+        if self.busy.get() || self.reading.get() || self.shown.borrow().is_none() {
+            return;
+        }
+        self.reading.set(true);
+        let (client, token, poll_id) = (self.client.clone(), self.token.clone(), self.poll_id);
+        let weak = Rc::downgrade(self);
+        tasks::run(async move { client.poll(&token, poll_id).await }, move |result| {
+            let Some(state) = weak.upgrade() else { return };
+            state.reading.set(false);
+            if let (Ok(poll), false) = (result, state.busy.get()) {
+                state.show_poll(&poll);
+            }
+        });
+    }
+
+    /// Shows `poll` as read again: nothing when it is as shown, the counts in place when only they changed, else the
+    /// dialog drawn again, keeping a choice being changed.
+    fn show_poll(self: &Rc<Self>, poll: &Poll) {
+        let Some(shown) = self.shown.borrow().clone() else { return };
+        if shown == *poll {
+            return;
+        }
+        let view = self.view(poll);
+        if shape(&shown, &self.view(&shown)) == shape(poll, &view) {
+            self.update_counts(poll, &view);
+        } else {
+            self.draw(poll, true);
+        }
+        if poll.status == PollStatus::Closed {
+            self.stop_reading();
+        }
+    }
+
+    fn update_counts(&self, poll: &Poll, view: &PollView) {
+        {
+            let drawn = self.drawn.borrow();
+            if let Some(byline) = &drawn.byline {
+                byline.set_label(&vox_core::polls::byline(poll, view));
+            }
+            for (option, result) in view.options.iter().zip(&drawn.results) {
+                result.bar.set_value(f64::from(option.share));
+                result.line.set_label(&vox_core::polls::result_line(option));
+            }
+            if let (Some(label), Some(voters)) = (&drawn.voters, view.voters) {
+                label.set_label(&vox_core::polls::voters_line(voters));
+            }
+        }
+        *self.shown.borrow_mut() = Some(poll.clone());
+    }
+
+    /// Which of the poll's controls has the focus, if one has.
+    fn focused(&self) -> Option<Focus> {
+        let focus = self.dialog.root()?.focus()?;
+        let holds = |widget: &gtk::Widget| focus == *widget || focus.is_ancestor(widget);
+        let drawn = self.drawn.borrow();
+        if drawn.vote.as_ref().is_some_and(|button| holds(button.upcast_ref())) {
+            return Some(Focus::Vote);
+        }
+        if drawn.end.as_ref().is_some_and(|button| holds(button.upcast_ref())) {
+            return Some(Focus::End);
+        }
+        drawn.checks.iter().find(|(_, check)| holds(check.upcast_ref())).map(|(index, _)| Focus::Option(*index))
+    }
+
+    /// The focus back on the control that had it, or, where that one went, the nearest that is left.
+    fn focus_again(&self, focus: Focus) {
+        let drawn = self.drawn.borrow();
+        let option = |index: u32| drawn.checks.iter().find(|(known, check)| *known == index && check.is_sensitive()).map(|(_, check)| check.clone().upcast::<gtk::Widget>());
+        let vote = drawn.vote.clone().map(|button| button.upcast::<gtk::Widget>());
+        let end = drawn.end.clone().map(|button| button.upcast::<gtk::Widget>());
+        let found = match focus {
+            Focus::Option(index) => option(index).or(vote),
+            Focus::Vote => vote,
+            Focus::End => end.or(vote),
+        };
+        // Ended, no control of the poll's is left (End Poll and Vote go, and the header bar's close button takes no
+        // focus): the heading, so the focus is not lost and a screen reader says the poll as it is now.
+        let found = found.or_else(|| {
+            drawn.heading.as_ref().map(|heading| {
+                heading.set_focusable(true);
+                heading.clone().upcast::<gtk::Widget>()
+            })
+        });
+        // On the next turn of the main loop: grabbed at once, as the control that had the focus goes, the window's
+        // focus is empty again right after.
+        if let Some(widget) = found {
+            glib::idle_add_local_once(move || {
+                widget.grab_focus();
+            });
+        }
+    }
+
+    /// Why a vote or the end was refused: one line under the poll, said by a screen reader.
+    fn refuse(&self, why: &str) {
+        self.why.set_label(why);
+        self.why.set_visible(true);
+        self.content.announce(why, gtk::AccessibleAnnouncementPriority::Medium);
+    }
+
+    fn accepted(&self) {
+        self.why.set_visible(false);
+        self.why.set_label("");
+    }
+
+    /// The poll fetched again after a refusal, drawn as it is, then why: said after the focus has found its place
+    /// again, which a screen reader says first and would cut it short.
+    fn refused(self: &Rc<Self>, why: &str) {
+        let (client, token, poll_id, why) = (self.client.clone(), self.token.clone(), self.poll_id, why.to_string());
+        tasks::run(async move { client.poll(&token, poll_id).await }, glib::clone!(
+            #[strong(rename_to = state)]
+            self,
+            move |result| {
+                state.busy.set(false);
+                if let Ok(poll) = result {
+                    state.draw(&poll, false);
+                }
+                // After the focus, which `draw` puts back on the next turn of the main loop.
+                let weak = Rc::downgrade(&state);
+                glib::idle_add_local_once(move || {
+                    if let Some(state) = weak.upgrade() {
+                        state.refuse(&why);
+                    }
+                });
+            }
+        ));
+    }
+
+    fn vote(self: &Rc<Self>) {
+        let Some(poll) = self.shown.borrow().clone() else { return };
+        let choice: Vec<u32> = self.drawn.borrow().checks.iter().filter(|(_, check)| check.is_active()).map(|(index, _)| *index).collect();
+        if let Err(error) = vox_core::polls::check_choice(&poll, &choice) {
+            self.refuse(&error.words());
+            return;
+        }
+        self.busy.set(true);
+        let (client, token, poll_id) = (self.client.clone(), self.token.clone(), self.poll_id);
+        tasks::run(async move { client.vote_poll(&token, poll_id, &choice).await }, glib::clone!(
+            #[strong(rename_to = state)]
+            self,
+            move |result| match result {
+                Ok(poll) => {
+                    state.busy.set(false);
+                    state.accepted();
+                    state.draw(&poll, false);
+                }
+                Err(error) => state.refused(&vox_core::failure::say(vox_core::failure::Action::Vote, &error)),
+            }
+        ));
+    }
+
+    /// End Poll…: asked first (it cannot be taken back), then ended.
+    fn ask_to_end(self: &Rc<Self>) {
+        // Translators: the question before a poll is ended, its line, and its buttons.
+        let confirm = adw::AlertDialog::new(Some(tr("End Poll?")), Some(tr("Nobody can vote after it ends, and everyone sees the results.")));
+        confirm.add_responses(&[("cancel", tr("Cancel")), ("end", tr("End Poll"))]);
+        confirm.set_response_appearance("end", adw::ResponseAppearance::Destructive);
+        confirm.set_default_response(Some("cancel"));
+        confirm.set_close_response("cancel");
+        confirm.connect_response(Some("end"), glib::clone!(
+            #[weak(rename_to = state)]
+            self,
+            move |_, _| state.end()
+        ));
+        confirm.present(Some(&self.dialog));
+    }
+
+    fn end(self: &Rc<Self>) {
+        self.busy.set(true);
+        let (client, token, poll_id) = (self.client.clone(), self.token.clone(), self.poll_id);
+        // The ended poll from the server's answer at once; refused, why, the poll as it is.
+        tasks::run(async move { client.close_poll(&token, poll_id).await }, glib::clone!(
+            #[strong(rename_to = state)]
+            self,
+            move |result| match result {
+                Ok(Some(poll)) => {
+                    state.busy.set(false);
+                    state.accepted();
+                    state.draw(&poll, false);
+                    state.stop_reading();
+                }
+                Ok(None) => {
+                    state.busy.set(false);
+                    state.accepted();
+                    state.load();
+                }
+                Err(error) => state.refused(&vox_core::failure::say(vox_core::failure::Action::EndPoll, &error)),
+            }
+        ));
+    }
+
+    /// Draws `poll`, the focus kept where it was. `keep_choice`: a choice being changed (the options picked differ from
+    /// the account's vote) stays picked, where one may still vote.
+    fn draw(self: &Rc<Self>, poll: &Poll, keep_choice: bool) {
+        let focus = self.focused();
+        let changing: Option<Vec<u32>> = keep_choice
+            .then(|| {
+                let drawn = self.drawn.borrow();
+                let picked: Vec<u32> = drawn.checks.iter().filter(|(_, check)| check.is_active()).map(|(index, _)| *index).collect();
+                let own: Vec<u32> = self.shown.borrow().as_ref().map(|shown| self.view(shown).options.iter().filter(|option| option.voted_self).map(|option| option.index).collect()).unwrap_or_default();
+                (picked != own).then_some(picked)
+            })
+            .flatten();
+        let column = &self.content;
+        clear(column);
+        let view = self.view(poll);
+        let mut drawn = Drawn::default();
+        let byline_text = vox_core::polls::byline(poll, &view);
+        let heading = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(12).accessible_role(gtk::AccessibleRole::Group).build();
+        heading.update_property(&[gtk::accessible::Property::Label(&poll.question)]);
+        heading.append(&gtk::Label::builder().label(&poll.question).wrap(true).xalign(0.0).css_classes(["title-3"]).build());
+        let byline = gtk::Label::builder().label(&byline_text).xalign(0.0).css_classes(["dim-label"]).build();
+        heading.append(&byline);
+        column.append(&heading);
+        drawn.heading = Some(heading);
+        drawn.byline = Some(byline);
+        let mut group: Option<gtk::CheckButton> = None;
+        for option in &view.options {
+            let row = gtk::Box::new(gtk::Orientation::Vertical, 4);
+            let active = match (&changing, view.can_vote) {
+                (Some(picked), true) => picked.contains(&option.index),
+                _ => option.voted_self,
+            };
+            let check = gtk::CheckButton::builder().label(&option.text).active(active).sensitive(view.can_vote).build();
+            if view.max_choices == Some(1) {
+                match &group {
+                    Some(first) => check.set_group(Some(first)),
+                    None => group = Some(check.clone()),
+                }
+            }
+            row.append(&check);
+            if view.results_visible {
+                let bar = gtk::LevelBar::builder().value(f64::from(option.share)).build();
+                row.append(&bar);
+                let line = gtk::Label::builder().label(vox_core::polls::result_line(option)).xalign(0.0).css_classes(["dim-label", "caption"]).build();
+                row.append(&line);
+                drawn.results.push(DrawnResult { bar, line });
+                // Who picked it, where Talk tells it (a public poll once it has ended: `polls::OptionView::voters`).
+                if !option.voters.is_empty() {
+                    let names = option.voters.join(", ");
+                    let voters = gtk::Label::builder().label(&names).wrap(true).xalign(0.0).css_classes(["dim-label", "caption"]).build();
+                    // Translators: what a screen reader says for the names under a poll's answer: {names} picked it.
+                    voters.update_property(&[gtk::accessible::Property::Label(&fill(tr("Voted for it: {names}"), &[("names", &names)]))]);
+                    row.append(&voters);
+                }
+            }
+            drawn.checks.push((option.index, check));
+            column.append(&row);
+        }
+        if let Some(voters) = view.voters {
+            let label = gtk::Label::builder().label(vox_core::polls::voters_line(voters)).xalign(0.0).css_classes(["dim-label"]).build();
+            column.append(&label);
+            drawn.voters = Some(label);
+        }
+        let buttons = gtk::Box::builder().spacing(8).halign(gtk::Align::End).build();
+        if view.can_close {
+            // Translators: a button that closes a poll, so nobody votes any more; it asks first.
+            let close = gtk::Button::builder().label(tr("End Poll…")).css_classes(["destructive-action"]).build();
+            close.connect_clicked(glib::clone!(
+                #[weak(rename_to = state)]
+                self,
+                move |_| state.ask_to_end()
+            ));
+            buttons.append(&close);
+            drawn.end = Some(close);
+        }
+        if view.can_vote {
+            let vote = gtk::Button::builder().label(tr("Vote")).css_classes(["suggested-action"]).build();
+            vote.connect_clicked(glib::clone!(
+                #[weak(rename_to = state)]
+                self,
+                move |_| state.vote()
+            ));
+            buttons.append(&vote);
+            drawn.vote = Some(vote);
+        }
+        column.append(&buttons);
+        *self.drawn.borrow_mut() = drawn;
+        *self.shown.borrow_mut() = Some(poll.clone());
+        if let Some(focus) = focus {
+            self.focus_again(focus);
+        }
+    }
 }
 
 fn clear(column: &gtk::Box) {
     while let Some(child) = column.first_child() {
         column.remove(&child);
     }
-}
-
-fn draw(state: &State, poll: &Poll) {
-    let column = &state.5;
-    clear(column);
-    let author = poll.actor_type == "users" && poll.actor_id == state.4;
-    let view = vox_core::polls::view(poll, author || state.3);
-    column.append(&gtk::Label::builder().label(&poll.question).wrap(true).xalign(0.0).css_classes(["title-3"]).build());
-    column.append(&gtk::Label::builder().label(vox_core::polls::byline(poll, &view)).xalign(0.0).css_classes(["dim-label"]).build());
-    let mut checks: Vec<(u32, gtk::CheckButton)> = Vec::new();
-    let mut group: Option<gtk::CheckButton> = None;
-    for option in &view.options {
-        let row = gtk::Box::new(gtk::Orientation::Vertical, 4);
-        let check = gtk::CheckButton::builder().label(&option.text).active(option.voted_self).sensitive(view.can_vote).build();
-        if view.max_choices == Some(1) {
-            match &group {
-                Some(first) => check.set_group(Some(first)),
-                None => group = Some(check.clone()),
-            }
-        }
-        row.append(&check);
-        if view.results_visible {
-            let bar = gtk::LevelBar::builder().value(option.share as f64).build();
-            row.append(&bar);
-            row.append(&gtk::Label::builder().label(vox_core::polls::result_line(option)).xalign(0.0).css_classes(["dim-label", "caption"]).build());
-            // Who picked it, where Talk tells it (a public poll once it has ended: `polls::OptionView::voters`).
-            if !option.voters.is_empty() {
-                let names = option.voters.join(", ");
-                let voters = gtk::Label::builder().label(&names).wrap(true).xalign(0.0).css_classes(["dim-label", "caption"]).build();
-                // Translators: what a screen reader says for the names under a poll's answer: {names} picked it.
-                voters.update_property(&[gtk::accessible::Property::Label(&fill(tr("Voted for it: {names}"), &[("names", &names)]))]);
-                row.append(&voters);
-            }
-        }
-        checks.push((option.index, check));
-        column.append(&row);
-    }
-    if let Some(voters) = view.voters {
-        column.append(&gtk::Label::builder().label(vox_core::polls::voters_line(voters)).xalign(0.0).css_classes(["dim-label"]).build());
-    }
-    let buttons = gtk::Box::builder().spacing(8).halign(gtk::Align::End).build();
-    if view.can_close {
-        // Translators: a button that closes a poll, so nobody votes any more.
-        let close = gtk::Button::builder().label(tr("End Poll")).css_classes(["destructive-action"]).build();
-        close.connect_clicked(glib::clone!(
-            #[strong]
-            state,
-            move |_| {
-                let (client, token, poll_id) = (state.0.clone(), state.1.clone(), state.2);
-                // The ended poll from the server's answer at once; refused, why, the poll as it is.
-                tasks::run(async move { client.close_poll(&token, poll_id).await }, glib::clone!(
-                    #[strong]
-                    state,
-                    move |result| match result {
-                        Ok(Some(poll)) => draw(&state, &poll),
-                        Ok(None) => load(&state),
-                        Err(error) => refused(&state, &vox_core::failure::say(vox_core::failure::Action::EndPoll, &error)),
-                    }
-                ));
-            }
-        ));
-        buttons.append(&close);
-    }
-    if view.can_vote {
-        let vote = gtk::Button::builder().label(tr("Vote")).css_classes(["suggested-action"]).build();
-        let poll = poll.clone();
-        vote.connect_clicked(glib::clone!(
-            #[strong]
-            state,
-            move |_| {
-                let choice: Vec<u32> = checks.iter().filter(|(_, check)| check.is_active()).map(|(index, _)| *index).collect();
-                if let Err(error) = vox_core::polls::check_choice(&poll, &choice) {
-                    state.5.append(&gtk::Label::builder().label(error.words()).css_classes(["error"]).build());
-                    return;
-                }
-                let (client, token, poll_id) = (state.0.clone(), state.1.clone(), state.2);
-                tasks::run(async move { client.vote_poll(&token, poll_id, &choice).await }, glib::clone!(
-                    #[strong]
-                    state,
-                    move |result| match result {
-                        Ok(poll) => draw(&state, &poll),
-                        Err(error) => refused(&state, &vox_core::failure::say(vox_core::failure::Action::Vote, &error)),
-                    }
-                ));
-            }
-        ));
-        buttons.append(&vote);
-    }
-    column.append(&buttons);
 }
 
 /// The dialog that makes a poll: a question, options (more as they are filled), one or many choices (and at most how

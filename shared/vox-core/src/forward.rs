@@ -5,8 +5,8 @@
 //!
 //! **A note** written with it (the Mac's Forward… sheet) goes first, as the person's own message, then the files,
 //! then the quoted text, so the conversation reads the note and then what it is about. Forwarding to several
-//! conversations is forwarding to each in turn; one that fails does not stop the rest ([`said`] puts the outcome in
-//! words).
+//! conversations is forwarding to each in turn ([`send_each`], both apps' Forward…); one that fails does not stop the
+//! rest ([`said`] puts the outcome in words, [`said_together`] in one text for a toast).
 
 use talk_api::chat::{Message, SendMessage};
 use talk_api::conversations::{Conversation, ConversationType};
@@ -71,6 +71,20 @@ pub async fn send(client: &Client, target: &str, author: &str, forwarded: &Forwa
     Ok(())
 }
 
+/// Forwards to each of `targets` (token and name) in turn ([`send`], with the same note), one that fails not stopping
+/// the rest: the names of those it reached, and each failure with its name, in the order given.
+pub async fn send_each(client: &Client, targets: &[(String, String)], author: &str, forwarded: &Forwarded, note: Option<&str>) -> (Vec<String>, Vec<(String, talk_api::Error)>) {
+    let mut reached = Vec::new();
+    let mut failures = Vec::new();
+    for (token, name) in targets {
+        match send(client, token, author, forwarded, note).await {
+            Ok(()) => reached.push(name.clone()),
+            Err(error) => failures.push((name.clone(), error)),
+        }
+    }
+    (reached, failures)
+}
+
 /// The words after forwarding to one conversation, named `name`: "Shared notes.pdf in Design" for a lone file, else
 /// "Forwarded to Design".
 pub fn done(forwarded: &Forwarded, name: &str) -> String {
@@ -103,6 +117,20 @@ pub fn said(forwarded: &Forwarded, reached: &[String], failures: &[(String, talk
         }
     };
     (reached_words, failures.iter().map(|(name, error)| failed(forwarded, name, error)).collect())
+}
+
+/// [`said`] as one text, for a toast: what was reached, then each failure ("Forwarded to 2 conversations. Cannot
+/// forward to Design: the server cannot be reached.").
+pub fn said_together(forwarded: &Forwarded, reached: &[String], failures: &[(String, talk_api::Error)]) -> String {
+    let (reached, failures) = said(forwarded, reached, failures);
+    let failures = failures.join(" ");
+    match reached {
+        Some(reached) if failures.is_empty() => reached,
+        // Translators: a toast after forwarding to several conversations, some of them failing: {done} says where it
+        // went ("Forwarded to 2 conversations"), {failures} the sentences saying where it did not.
+        Some(reached) => fill(tr("{done}. {failures}"), &[("done", &reached), ("failures", &failures)]),
+        None => failures,
+    }
 }
 
 /// The conversations a message can be forwarded to, as the chooser lists them: those the account can write in, other
@@ -181,6 +209,12 @@ mod tests {
         assert_eq!(reached, None);
         assert_eq!(failures.len(), 1);
         assert!(failures[0].starts_with("Cannot share notes.pdf in Design: "), "{failures:?}");
+        let gone = || talk_api::Error::Status { what: "a message", status: 404, message: None };
+        assert_eq!(said_together(&text, &["A".into(), "B".into()], &[]), "Forwarded to 2 conversations");
+        let mixed = said_together(&text, &["A".into(), "B".into()], &[("Design".into(), gone())]);
+        assert!(mixed.starts_with("Forwarded to 2 conversations. Cannot forward to Design: ") && mixed.ends_with('.'), "{mixed}");
+        let none = said_together(&text, &[], &[("A".into(), gone()), ("B".into(), gone())]);
+        assert!(none.starts_with("Cannot forward to A: ") && none.contains(". Cannot forward to B: "), "{none}");
     }
 
     #[test]
