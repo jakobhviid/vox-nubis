@@ -99,6 +99,7 @@ pub mod settings;
 pub mod settings_rows;
 pub mod shared_items;
 pub mod sounds;
+pub mod statuses;
 pub mod text;
 pub mod threads;
 pub mod timeline;

@@ -197,6 +197,58 @@ impl From<StatusType> for Status {
     }
 }
 
+/// A status dot's colour role (`vox_core::statuses::Colour`): the app maps each to its palette, busy orange and do
+/// not disturb red.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum StatusColour {
+    Online,
+    Away,
+    Busy,
+    DoNotDisturb,
+    /// One's own invisible status: grey.
+    Invisible,
+}
+
+impl From<vox_core::statuses::Colour> for StatusColour {
+    fn from(colour: vox_core::statuses::Colour) -> Self {
+        use vox_core::statuses::Colour;
+        match colour {
+            Colour::Online => StatusColour::Online,
+            Colour::Away => StatusColour::Away,
+            Colour::Busy => StatusColour::Busy,
+            Colour::DoNotDisturb => StatusColour::DoNotDisturb,
+            Colour::Invisible => StatusColour::Invisible,
+        }
+    }
+}
+
+/// A status in words, translated: "Online" ... "Do Not Disturb", "Invisible", "Offline", "Another status"
+/// (`vox_core::statuses::words`).
+#[uniffi::export]
+pub fn status_words(status: Status) -> String {
+    vox_core::statuses::words(status.into()).to_string()
+}
+
+/// The dot on someone else's avatar for their status: none for offline, invisible and one not known.
+#[uniffi::export]
+pub fn status_dot(status: Status) -> Option<StatusColour> {
+    let word = vox_core::statuses::key(status.into());
+    vox_core::statuses::dot(word).map(StatusColour::from)
+}
+
+/// The dot on one's own avatar: none until the status is known (`connected` and `status`), grey for invisible.
+#[uniffi::export]
+pub fn own_status_dot(connected: bool, status: Option<Status>) -> Option<StatusColour> {
+    vox_core::statuses::Own::new(connected, status.map(StatusType::from), None).dot().map(StatusColour::from)
+}
+
+/// The line beneath one's name: "Connecting…" before the first connection, "No status yet" until the server tells
+/// it, else "Away" or "Away · message" (`vox_core::statuses::Own::line`).
+#[uniffi::export]
+pub fn own_status_line(connected: bool, status: Option<Status>, message: Option<String>) -> String {
+    vox_core::statuses::Own::new(connected, status.map(StatusType::from), message.as_deref()).line()
+}
+
 /// What the account tells the app (`vox_core::driver::AccountEvent`): what sign-in, the account, the list and the
 /// notifications need; this client's own call comes with calls (ROADMAP.md, M3, step 12).
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
@@ -650,6 +702,19 @@ impl Account {
 
 #[cfg(test)]
 mod tests {
+    use super::Status;
+
+    #[test]
+    fn statuses_come_from_the_core() {
+        assert_eq!(super::status_words(Status::DoNotDisturb), "Do Not Disturb");
+        assert_eq!(super::status_words(Status::Other), "Another status");
+        assert_eq!(super::status_dot(Status::Busy), Some(super::StatusColour::Busy));
+        assert_eq!(super::status_dot(Status::Invisible), None);
+        assert_eq!(super::own_status_dot(true, Some(Status::Invisible)), Some(super::StatusColour::Invisible));
+        assert_eq!(super::own_status_line(false, Some(Status::Online), None), "Connecting…");
+        assert_eq!(super::own_status_line(true, None, None), "No status yet");
+        assert_eq!(super::own_status_line(true, Some(Status::Away), Some("Lunch".into())), "Away · Lunch");
+    }
     use super::*;
 
     #[derive(Default)]

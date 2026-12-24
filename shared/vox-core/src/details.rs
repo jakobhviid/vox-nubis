@@ -179,17 +179,9 @@ pub fn participant_line(participant: &Participant) -> String {
     if let Some(message) = participant.status_message.as_ref().filter(|message| !message.is_empty()) {
         let icon = participant.status_icon.as_deref().unwrap_or_default();
         details.push(format!("{icon} {message}").trim().to_string());
-    } else if let Some(status) = participant.status.as_deref() {
-        let word = match status {
-            "online" => tr("Online"),
-            "away" => tr("Away"),
-            "busy" => tr("Busy"),
-            "dnd" => tr("Do not disturb"),
-            _ => "",
-        };
-        if !word.is_empty() {
-            details.push(word.to_string());
-        }
+    } else if let Some(status) = participant.status.as_deref().filter(|status| crate::statuses::dot(Some(status)).is_some()) {
+        // Only a status with a dot (online, away, busy, do not disturb), in the core's words.
+        details.push(crate::statuses::words(crate::statuses::parse(status)).to_string());
     }
     if participant.in_call() {
         details.push(tr("In the call").to_string());

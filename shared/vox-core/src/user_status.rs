@@ -7,7 +7,6 @@
 //! server leaves to the client.
 
 use talk_api::user_status::{ClearAt, OwnStatus, PredefinedStatus, StatusType};
-use crate::i18n::tr;
 
 /// Where a status sorts among others: online, away, busy, do not disturb, then offline, invisible or none.
 pub fn presence_rank(status: Option<&str>) -> u8 {
@@ -37,19 +36,15 @@ pub fn shown(status: StatusType, icon: Option<&str>, message: Option<&str>, clea
     Shown { status, icon: keep(icon), message: keep(message) }
 }
 
-/// Someone else's status in one line, for a one-to-one's header: its name ("Online", "Away", "Busy", "Do not
-/// disturb", "Offline"), their message with its emoji while it has not cleared, and, while they are away, busy or
+/// Someone else's status in one line, for a one-to-one's header: its name ("Online", "Away", "Busy", "Do Not
+/// Disturb", "Offline"), their message with its emoji while it has not cleared, and, while they are away, busy or
 /// not to be disturbed with a message that clears, when they are back (`back` words that time: "Back at 14:00").
 /// Empty when the server tells no status (its user status app is off).
 pub fn presence_line(status: Option<&str>, icon: Option<&str>, message: Option<&str>, clear_at: Option<i64>, now: i64, back: impl Fn(i64) -> String) -> String {
+    // In the core's words (`crate::statuses`); invisible is offline to others.
     let name = match status {
-        // Translators: a person's status, as Nextcloud names them.
-        Some("online") => tr("Online"),
-        Some("away") => tr("Away"),
-        Some("busy") => tr("Busy"),
-        Some("dnd") => tr("Do not disturb"),
-        // Translators: a person's status: they are not connected.
-        Some("offline" | "invisible") => tr("Offline"),
+        Some("online" | "away" | "busy" | "dnd" | "offline") => crate::statuses::words(crate::statuses::parse(status.unwrap_or_default())),
+        Some("invisible") => crate::statuses::words(StatusType::Offline),
         _ => return String::new(),
     };
     let cleared = clear_at.is_some_and(|at| at <= now);
@@ -131,7 +126,7 @@ mod tests {
     fn a_presence_line_names_the_status_then_the_message_then_the_return() {
         let back = |at: i64| format!("Back at {at}");
         assert_eq!(presence_line(Some("online"), None, None, None, 0, back), "Online");
-        assert_eq!(presence_line(Some("dnd"), Some("📅"), Some("In a meeting"), Some(100), 50, back), "Do not disturb · 📅 In a meeting · Back at 100");
+        assert_eq!(presence_line(Some("dnd"), Some("📅"), Some("In a meeting"), Some(100), 50, back), "Do Not Disturb · 📅 In a meeting · Back at 100");
         // Online with a message: no return to tell.
         assert_eq!(presence_line(Some("online"), Some("🏠"), Some("Working from home"), Some(100), 50, back), "Online · 🏠 Working from home");
         // A cleared message is not shown, nor its time.
