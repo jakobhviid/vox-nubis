@@ -1813,8 +1813,8 @@ core's (`vox_core::composer::unchecked_spans`), so the Mac's composer can leave 
   runtime's. The dictionaries are the runtime's: English in `org.gnome.Platform` itself, the others in its
   `org.gnome.Platform.Locale` extension, for the languages Flatpak installs (the system's, or those
   `flatpak config --set languages` names). Add to Dictionary writes in the sandbox's own `~/.var/app/dev.hviid.VoxNubis/config/enchant`,
-  so the host's word list is not shared. Not checked yet: the Flatpak's build with it, and which dictionaries it
-  finds (ROADMAP.md).
+  so the host's word list is not shared. The bundle's libspelling and its catalogs are the Flatpak's own in the
+  packaging check (`layout-check.py`, `BUNDLE_ONLY`), as the tarball takes them from the system.
 - **Not chosen: GSpell** (GNOME's older checker, for GTK 3), nor a checker of the app's own over hunspell's library:
   libspelling is GTK 4's, keeps its menu and translations, and checks in the background.
 

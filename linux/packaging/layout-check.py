@@ -33,9 +33,11 @@ TARBALL_ONLY += [f"share/vox-nubis/icons/dev.hviid.VoxNubis-{icon}.svg" for icon
 # The Flatpak's own (the sound theme is a module of its own, not read here).
 FLATPAK_ONLY = ["/app/share/icons/hicolor/symbolic/apps/dev.hviid.VoxNubis-*-symbolic.svg",
                 "/app/share/icons/hicolor/scalable/apps/dev.hviid.VoxNubis-tray*.svg"]
-# A built Flatpak's own besides: the other modules' (the sound theme, with its license), and what flatpak-builder adds:
-# the manifest, the composed AppStream catalog, and every module's license files gathered under the app's ID.
+# A built Flatpak's own besides: the other modules' (the sound theme, with its license; libspelling, which the tarball
+# takes from the system, with its catalogs), and what flatpak-builder adds: the manifest, the composed AppStream
+# catalog, and every module's license files gathered under the app's ID.
 BUNDLE_ONLY = ["/app/share/sounds/freedesktop/*", "/app/share/licenses/sound-theme-freedesktop/*", "/app/manifest.json",
+               "/app/lib/libspelling-1.so*", "/app/share/locale/*/LC_MESSAGES/libspelling.mo",
                "/app/share/app-info/*", "/app/share/swcatalog/*", "/app/share/licenses/dev.hviid.VoxNubis/*"]
 # The cask's paths start with the tarball's folder, which Homebrew unpacks into the version's folder.
 TOP = "vox-nubis/"

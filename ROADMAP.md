@@ -375,10 +375,12 @@ open conversation while the window is active, a burst said once (`vox_core::arri
 proevet den nye stavekontrol i beskedfeltet endnu", "3 new messages from Anna Holm and Bo Berg", a long message cut
 at a word with "…", and in Danish "2 nye beskeder fra Anna Holm og Bo Berg"; nothing for one's own message, an edit,
 a reaction, opening a conversation with unread messages (rechecked after 40 s), or a message while the overview had
-the focus. Left open from it:
-- **Not checked:** the Flatpak with libspelling (the module is in the manifest, not built in this round), and which
-  dictionaries it finds (English from the runtime, others from `org.gnome.Platform.Locale`); spell checking on KDE
-  Plasma, on Ubuntu and on Arch; older messages loaded by scrolling up staying unsaid in the VM (the lab conversation
+the focus. The Flatpak, built with `build.sh` and installed in the VM with GNOME's runtime 51, checks English and
+Danish (the Danish dictionary from `org.gnome.Platform.Locale`, which a user installation there has for every
+language), keeps the language chosen, writes Add to Dictionary in `~/.var/app/dev.hviid.VoxNubis/config/enchant`, and
+its announcements reach Orca; `ci/release.sh layout` with that bundle agrees with the tarball. Left open from it:
+- **Not checked:** spell checking on KDE Plasma, on Ubuntu and on Arch; the Flatpak on a system installation whose
+  languages leave Danish out (`flatpak config --set languages`); older messages loaded by scrolling up staying unsaid in the VM (the lab conversation
   had too few messages; the unit tests cover it); Low priority heard through a real voice (Orca's log shows the
   announcement spoken, with a silent speech-dispatcher module in the VM; Medium was not needed).
 - **libspelling 0.4.10** (Fedora 44's) does not underline the word the caret is in until the caret leaves it, as
@@ -393,9 +395,11 @@ the focus. Left open from it:
   their own (parity gap 1), a reply in a thread not shown could be left out.
 - **The toolbox** has `libspelling-devel`, `gtksourceview5-devel` and `hunspell-da` (installed with `podman exec -u
   root`), for trying spell checking there: none is needed to build, as the window loads libspelling at run time.
-- **The GNOME VM** (`ind-vox-gnome-1`) has `orca`, `libspelling`, `gtksourceview5`, `hunspell-da` and
-  `glibc-langpack-da`; its image installs only English translations (`%_install_langs en_US`), so GTK's and
-  libspelling's own menu items stay English under a Danish locale there.
+- **The GNOME VM** (`ind-vox-gnome-1`) has `orca`, `libspelling`, `gtksourceview5`, `hunspell-da`,
+  `glibc-langpack-da` and `flatpak`, with GNOME's runtime 51 for tester (`--user`, Flathub); its image installs only English translations (`%_install_langs en_US`), so GTK's and
+  libspelling's own menu items stay English under a Danish locale there. Orca's debug log (`orca --replace
+  --debug-file FILE`) is written in blocks, so the newest lines show only once more has happened (a few Tab presses);
+  a stall at its end is not a hang.
 
 ## M3. Chat on the Mac
 
