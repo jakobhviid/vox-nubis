@@ -1,10 +1,12 @@
 import AppKit
 
-/// The timeline's colours (docs/mac-design.md, "The timeline"): one's own bubble a light tint of the accent, 18% over
-/// the timeline's background (the content's, `textBackgroundColor`) in light mode and 30% in dark mode, with the label
-/// colour for its text; the time and the read mark the label colour at 65% (light) and 75% (dark); mentions and links
-/// the accent, darkened in light mode or lightened in dark mode as far as it takes to read at 4.5:1 on the bubble
-/// (WCAG AA). `Tests/BubbleColorChecks.swift` checks all of it for the Mac's eight accent colours in both appearances.
+/// The timeline's colours (docs/mac-design.md, "The timeline"): one's own bubble the accent itself, as Messages' is
+/// blue, with white text, the accent darkened as far as it takes for the white to read at 4.5:1 (WCAG AA); others'
+/// bubbles a grey that follows the appearance, with the label colour, their foot (edited, pinned) the label colour at
+/// 65% (light) and 75% (dark), mentions and links the accent, darkened in light mode or lightened in dark mode as far
+/// as it takes to read at 4.5:1. The light tint of the accent (18% over the background in light mode, 30% in dark) is
+/// the composer's mention chips'. `Tests/TimelineChecks.swift` checks all of it for the Mac's eight accent colours in
+/// both appearances.
 enum BubbleColors {
     static func tintOpacity(dark: Bool) -> CGFloat { dark ? 0.30 : 0.18 }
     static func footOpacity(dark: Bool) -> CGFloat { dark ? 0.75 : 0.65 }
@@ -58,7 +60,25 @@ enum BubbleColors {
     /// The timeline's background: the content's, white in light mode, as Messages' transcript is on macOS 27.
     static func background(dark: Bool) -> RGB { RGB(.textBackgroundColor, dark: dark) }
 
-    /// One's own bubble with this accent.
+    static let white = RGB(red: 1, green: 1, blue: 1)
+
+    /// One's own bubble with this accent: the accent, darkened in steps until white reads on it at 4.5:1.
+    static func ownFill(accent: NSColor, dark: Bool) -> RGB {
+        let start = RGB(accent, dark: dark)
+        let black = RGB(red: 0, green: 0, blue: 0)
+        var step: CGFloat = 0
+        var color = start
+        while contrast(white, color) < 4.5 && step < 1 {
+            step += 0.02
+            color = black.over(start, opacity: step)
+        }
+        return color
+    }
+
+    /// The text, the links, the mentions and the foot on one's own bubble.
+    static let ownText = white
+
+    /// The accent's light tint, for the composer's mention chips.
     static func ownBubble(accent: NSColor, dark: Bool) -> RGB {
         RGB(accent, dark: dark).over(background(dark: dark), opacity: tintOpacity(dark: dark))
     }

@@ -15,9 +15,19 @@ enum MessageText {
         var mentionTint: NSColor
         var codeBackground: NSColor
 
-        static func standard(link: NSColor, size: CGFloat = NSFont.systemFontSize * TextSize.scale) -> Style {
+        /// A bubble's text size: two points over the system's, as Messages' bubbles are larger than the rest of the
+        /// window (docs/mac-design.md, "The timeline"), times the person's text size.
+        static var bubbleSize: CGFloat { (NSFont.systemFontSize + 2) * TextSize.scale }
+
+        static func standard(link: NSColor, size: CGFloat = bubbleSize) -> Style {
             Style(font: .systemFont(ofSize: size), text: .labelColor, secondary: .secondaryLabelColor, link: link,
                   mentionTint: link.withAlphaComponent(0.18), codeBackground: .labelColor.withAlphaComponent(0.08))
+        }
+
+        /// On one's own bubble, the accent: white text, links and mentions, a mention of oneself on a white tint.
+        static func onAccent(size: CGFloat = bubbleSize) -> Style {
+            Style(font: .systemFont(ofSize: size), text: .white, secondary: .white.withAlphaComponent(0.8), link: .white,
+                  mentionTint: .white.withAlphaComponent(0.25), codeBackground: .white.withAlphaComponent(0.18))
         }
     }
 

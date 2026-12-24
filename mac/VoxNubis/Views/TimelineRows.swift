@@ -14,8 +14,22 @@ struct RowContext {
     /// "Narrow sizes"); narrower, the context menu and the Message menu keep every action.
     var wide = true
 
+    /// The time line over the row, after a pause (`TimelineTable.pause`).
+    var timeLine: Int64?
+    /// A day's line: the time of the day's first message, said with the day.
+    var dayTime: Int64?
+    /// Read or Delivered under one's own message.
+    var ownState = OwnState.none
+
+    enum OwnState: String {
+        case none, read, delivered
+    }
+
     /// The room kept beside a bubble on its inner side, where the hover bar shows.
     var innerRoom: CGFloat { wide ? HoverBar.room : 60 }
+
+    /// What the row's height depends on besides the row: measured again when it changes.
+    var key: String { "\(lastOfRun):\(timeLine ?? 0):\(dayTime ?? 0):\(ownState.rawValue):\(wide)" }
 }
 
 /// One row of the timeline (docs/mac-design.md, "The timeline"), as the bridge describes it. Each row is one element
@@ -30,9 +44,8 @@ struct TimelineRowView: View {
             case .newMessages:
                 NewMessagesLine()
             case .day(let timestamp):
-                Text(TimelineFormat.day(timestamp))
-                    .font(.caption.bold()).foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity).padding(.vertical, 8)
+                // Messages has no day headings: the time line over the day's first message says the day.
+                TimeLine(text: context.dayTime.map { TimelineFormat.line($0) } ?? TimelineFormat.day(timestamp))
                     .accessibilityAddTraits(.isHeader)
             case .system(let shown, let more, let label):
                 SystemLines(id: row.id, shown: shown, more: more, label: label, context: context)
@@ -61,6 +74,17 @@ struct TimelineRowView: View {
             }
         }
         .padding(.horizontal, 12)
+    }
+}
+
+/// The time between runs, as Messages shows it: centred in small secondary type, the day and the time.
+struct TimeLine: View {
+    let text: String
+
+    var body: some View {
+        Text(text)
+            .font(.system(size: 11, weight: .medium)).foregroundStyle(.secondary)
+            .frame(maxWidth: .infinity).padding(.top, 12).padding(.bottom, 4)
     }
 }
 
@@ -112,23 +136,80 @@ struct SystemLines: View {
     }
 }
 
-/// The bubble's colours for the appearance and the accent (`BubbleColors`).
+/// The bubble's colours for the appearance and the accent (`BubbleColors`): one's own the accent with white text,
+/// others' grey with the label colour, as Messages'.
 struct BubbleLook {
+    let own: Bool
     let fill: Color
     let link: NSColor
     let foot: Color
+    let text: Color
 
     init(own: Bool, dark: Bool) {
+        self.own = own
         let accent = NSColor.controlAccentColor
-        let bubble = own ? BubbleColors.ownBubble(accent: accent, dark: dark) : BubbleColors.otherBubble(dark: dark)
-        fill = Color(nsColor: bubble.color)
-        link = BubbleColors.link(accent: accent, on: bubble, dark: dark).color
-        foot = Color(nsColor: .labelColor).opacity(BubbleColors.footOpacity(dark: dark))
+        if own {
+            fill = Color(nsColor: BubbleColors.ownFill(accent: accent, dark: dark).color)
+            link = BubbleColors.ownText.color
+            foot = Color.white.opacity(0.85)
+            text = .white
+        } else {
+            let bubble = BubbleColors.otherBubble(dark: dark)
+            fill = Color(nsColor: bubble.color)
+            link = BubbleColors.link(accent: accent, on: bubble, dark: dark).color
+            foot = Color(nsColor: .labelColor).opacity(BubbleColors.footOpacity(dark: dark))
+            text = Color(nsColor: .labelColor)
+        }
+    }
+
+    /// The text's look in the bubble.
+    var style: MessageText.Style { own ? .onAccent() : .standard(link: link) }
+}
+
+/// A bubble's tail, as Messages draws it on the last bubble of a run: at the lower corner on the sender's side,
+/// curling outward six points past the side. Drawn for one's own (lower right), mirrored for others'; it covers the
+/// rounded corner, so the bubble runs into it.
+struct BubbleTail: Shape {
+    var own: Bool
+
+    func path(in rect: CGRect) -> Path {
+        let x = rect.maxX
+        let y = rect.maxY
+        var path = Path()
+        path.move(to: CGPoint(x: x - 24, y: y - 20))
+        path.addLine(to: CGPoint(x: x, y: y - 20))
+        path.addCurve(to: CGPoint(x: x + 6, y: y), control1: CGPoint(x: x, y: y - 7), control2: CGPoint(x: x + 2, y: y - 1.5))
+        path.addCurve(to: CGPoint(x: x - 11, y: y - 0.5), control1: CGPoint(x: x + 0.5, y: y + 1), control2: CGPoint(x: x - 5, y: y + 0.5))
+        path.addLine(to: CGPoint(x: x - 24, y: y))
+        path.closeSubpath()
+        guard !own else { return path }
+        return path.applying(CGAffineTransform(a: -1, b: 0, c: 0, d: 1, tx: rect.minX + rect.maxX, ty: 0))
     }
 }
 
-/// A message: the author's name over the first bubble of a run (groups only), their picture beside the last, the
-/// bubble with the quote, text, pictures, files, poll and link card, its foot, and the reactions under it.
+/// A bubble's corners: rounder than before, as Messages' (18 points, at most half the height).
+let bubbleRadius: CGFloat = 18
+
+extension View {
+    /// A bubble's background: its rounded shape with the tail where it ends a run, outlined while Increase Contrast
+    /// is on.
+    func bubbleBackground(fill: Color, tail: Bool, own: Bool, outlined: Bool) -> some View {
+        let shape = RoundedRectangle(cornerRadius: bubbleRadius, style: .continuous)
+        return background {
+            ZStack {
+                shape.fill(fill)
+                if tail { BubbleTail(own: own).fill(fill) }
+                if outlined { shape.stroke(Color.primary.opacity(0.5), lineWidth: 1) }
+            }
+        }
+    }
+}
+
+/// A message, as Messages lays one out: the time line over it after a pause, the author's name over the first bubble
+/// of a run (groups only), their picture beside the last, the bubble with the quote, text, pictures, files, poll and
+/// link card, and its foot where it was edited or pinned; the reactions as badges on its upper inner corner; Read or
+/// Delivered under one's own last. The exact time is the tooltip, the hover bar's first word and the menu's first
+/// line.
 struct MessageRow: View {
     let message: MessageView
     let context: RowContext
@@ -141,42 +222,49 @@ struct MessageRow: View {
         let dark = colorScheme == .dark
         let look = BubbleLook(own: message.own, dark: dark)
         let showsPeople = context.isGroup && !message.own
-        HStack(alignment: .bottom, spacing: 8) {
-            if message.own { Spacer(minLength: context.innerRoom) }
-            if showsPeople {
-                Group {
-                    if context.lastOfRun {
-                        PersonPicture(message: message, context: context)
+        VStack(spacing: 0) {
+            if let time = context.timeLine { TimeLine(text: TimelineFormat.line(time)) }
+            HStack(alignment: .bottom, spacing: 8) {
+                if message.own { Spacer(minLength: context.innerRoom) }
+                if showsPeople {
+                    Group {
+                        if context.lastOfRun {
+                            PersonPicture(message: message, context: context)
+                        } else {
+                            Color.clear
+                        }
+                    }
+                    .frame(width: 30, height: 30)
+                    .padding(.leading, indent)
+                } else if !message.own && indent > 0 {
+                    Color.clear.frame(width: indent, height: 1)
+                }
+                VStack(alignment: message.own ? .trailing : .leading, spacing: 2) {
+                    if showsPeople && !message.grouped {
+                        Text(message.author).font(.system(size: 11)).foregroundStyle(.secondary).padding(.leading, 12)
+                    }
+                    if let emoji = message.largeEmoji, !message.deleted {
+                        Text(emoji).font(.system(size: 48 * TextSize.scale))
+                            .reactionBadges(message: message, context: context)
+                            .hoverBar(message: message, rowID: rowID, hovering: hovering, context: context)
+                        if message.edited || message.pinned { Foot(message: message, colour: Color.secondary) }
                     } else {
-                        Color.clear
+                        Bubble(message: message, context: context, look: look, tail: context.lastOfRun, outlined: contrast == .increased)
+                            .reactionBadges(message: message, context: context)
+                            .hoverBar(message: message, rowID: rowID, hovering: hovering, context: context)
                     }
                 }
-                .frame(width: 30, height: 30)
-                .padding(.leading, indent)
-            } else if !message.own && indent > 0 {
-                Color.clear.frame(width: indent, height: 1)
+                .frame(maxWidth: 560, alignment: message.own ? .trailing : .leading)
+                .help(TimelineFormat.full(message.timestamp))
+                if !message.own { Spacer(minLength: context.innerRoom) }
             }
-            VStack(alignment: message.own ? .trailing : .leading, spacing: 3) {
-                if showsPeople && !message.grouped {
-                    Text(message.author).font(.caption.bold()).foregroundStyle(.secondary).padding(.leading, 10)
-                }
-                if let emoji = message.largeEmoji, !message.deleted {
-                    Text(emoji).font(.system(size: 44))
-                        .hoverBar(message: message, rowID: rowID, hovering: hovering, context: context)
-                    Foot(message: message, context: context, colour: Color.secondary)
-                } else {
-                    Bubble(message: message, context: context, look: look, outlined: contrast == .increased)
-                        .hoverBar(message: message, rowID: rowID, hovering: hovering, context: context)
-                }
-                if !message.reactions.isEmpty {
-                    Reactions(message: message, context: context)
-                }
+            .padding(.top, message.reactions.isEmpty ? 0 : ReactionBadges.rise)
+            if context.ownState != .none {
+                OwnStateLine(state: context.ownState)
             }
-            .frame(maxWidth: 520, alignment: message.own ? .trailing : .leading)
-            if !message.own { Spacer(minLength: context.innerRoom) }
         }
         .padding(.trailing, message.own ? indent : 0)
-        .padding(.top, message.grouped ? 1 : 6)
+        .padding(.top, message.grouped && context.timeLine == nil ? 2 : 8)
         .padding(.bottom, 1)
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
@@ -197,11 +285,13 @@ struct MessageRow: View {
 }
 
 /// A bubble's parts, one under another: as wide as its widest part (a short message makes a narrow bubble), the
-/// last part, the foot, at the trailing edge. Each part is measured once, at the width the bubble is offered, and
+/// foot, where there is one, at the trailing edge. Each part is measured once, at the width the bubble is offered, and
 /// placed at exactly that size: measuring again at the bubble's own (narrower) width let a text wrap once more than
 /// it was measured, so the bubble ended above its foot and cut the time off.
 struct BubbleStack: Layout {
     var spacing: CGFloat
+    /// The last part is the foot, placed at the trailing edge.
+    var footLast = true
 
     struct Measured {
         var width: CGFloat?
@@ -230,10 +320,22 @@ struct BubbleStack: Layout {
         var y = bounds.minY
         for (index, subview) in subviews.enumerated() {
             let size = sizes[index]
-            let x = index == subviews.count - 1 ? bounds.maxX - size.width : bounds.minX
+            let x = footLast && index == subviews.count - 1 ? bounds.maxX - size.width : bounds.minX
             subview.place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(width: size.width, height: size.height))
             y += size.height + spacing
         }
+    }
+}
+
+/// Read or Delivered under one's own last message, as Messages says it (Talk tells no time for it).
+struct OwnStateLine: View {
+    let state: RowContext.OwnState
+
+    var body: some View {
+        Text(state == .read ? "Read" : "Delivered")
+            .font(.system(size: 11, weight: .medium)).foregroundStyle(.secondary)
+            .frame(maxWidth: .infinity, alignment: .trailing)
+            .padding(.trailing, 6).padding(.top, 3)
     }
 }
 
@@ -242,19 +344,19 @@ struct Bubble: View {
     let message: MessageView
     let context: RowContext
     let look: BubbleLook
+    var tail = false
     let outlined: Bool
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
-        BubbleStack(spacing: 6) {
+        BubbleStack(spacing: 6, footLast: message.edited || message.pinned) {
             if let reply = message.reply {
                 Button { context.model.goTo(reply.id) } label: {
                     HStack(spacing: 6) {
                         Rectangle().fill(Color(nsColor: look.link)).frame(width: 3)
                         VStack(alignment: .leading, spacing: 1) {
-                            Text(reply.author).font(.caption.bold())
-                            Text(reply.deleted ? "Message deleted" : reply.text).font(.caption).lineLimit(1)
-                                .foregroundStyle(.secondary)
+                            Text(reply.author).font(.system(size: 12, weight: .semibold))
+                            Text(reply.deleted ? "Message deleted" : reply.text).font(.system(size: 12)).lineLimit(1)
+                                .foregroundStyle(look.text.opacity(0.75))
                         }
                     }
                     .fixedSize(horizontal: false, vertical: true)
@@ -267,7 +369,7 @@ struct Bubble: View {
             } else if hasText {
                 let find = context.model.finding
                 SelectableText(text: FindMarks.marked(MessageText.attributed(parts: message.parts, markdown: message.markdown,
-                                                                             style: .standard(link: look.link)),
+                                                                             style: look.style),
                                                       term: find.showing ? find.searchable : nil, current: find.current == message.id))
             }
             ForEach(message.files.filter(\.picture), id: \.id) { file in
@@ -282,11 +384,13 @@ struct Bubble: View {
             if let card = context.model.card(for: message) {
                 LinkCardView(card: card, context: context)
             }
-            Foot(message: message, context: context, colour: look.foot)
+            if message.edited || message.pinned {
+                Foot(message: message, colour: look.foot)
+            }
         }
-        .padding(.horizontal, 10).padding(.vertical, 7)
-        .background(shape.fill(look.fill))
-        .overlay { if outlined { shape.stroke(Color.primary.opacity(0.5), lineWidth: 1) } }
+        .foregroundStyle(look.text)
+        .padding(.horizontal, 13).padding(.vertical, 8)
+        .bubbleBackground(fill: look.fill, tail: tail, own: message.own, outlined: outlined)
         .fixedSize(horizontal: false, vertical: true)
     }
 
@@ -300,42 +404,72 @@ struct Bubble: View {
     }
 }
 
-/// A bubble's foot: edited, a pin, the time, and one's own state.
+/// A bubble's foot, where there is something to say: edited, and a pin. The time is out of the bubble (the time
+/// lines, the hover bar, the tooltip), as in Messages.
 struct Foot: View {
     let message: MessageView
-    let context: RowContext
     let colour: Color
 
     var body: some View {
         HStack(spacing: 4) {
-            if message.edited { Text("edited") }
+            if message.edited { Text("Edited") }
             if message.pinned { Image(systemName: "pin.fill").imageScale(.small) }
-            Text(TimelineFormat.clock(message.timestamp))
-            if message.own && !message.deleted {
-                let read = context.model.lastCommonRead.map { message.id <= $0 } ?? false
-                Image(systemName: read ? "checkmark.circle.fill" : "checkmark").imageScale(.small)
-                    .help(read ? "Read by everyone" : "Sent")
-            }
         }
-        .font(.caption2).foregroundStyle(colour)
+        .font(.system(size: 11)).foregroundStyle(colour)
     }
 }
 
-/// Reactions as chips under the bubble: the emoji and the count, one's own outlined in the accent; a click adds or
-/// takes back that reaction; who reacted is the tooltip, asked once the pointer reaches the chip. Where the person
-/// may not react (the core's `allowed`: a read-only conversation, the react permission taken, the lobby), the chips
-/// still say who reacted, and are not buttons: a click changes nothing and they do not look pressable (DESIGN.md,
+/// Reactions as Messages' tapbacks: a small badge on the bubble's upper inner corner, raised half over it, holding
+/// each emoji with its count where more than one gave it, one's own on the accent; a click adds or takes back that
+/// reaction; who reacted is the tooltip, asked once the pointer reaches it. Talk's reactions are any emoji, many at
+/// once, so the badge holds them all side by side, where Messages' holds one or a stack. Where the person may not
+/// react (the core's `allowed`: a read-only conversation, the react permission taken, the lobby), the badge still says
+/// who reacted, and its emoji are not buttons: a click changes nothing and they do not look pressable (DESIGN.md,
 /// "What cannot be done"). VoiceOver reads the message row as one element, so the reason is the row's hint
-/// (`messageActions`), not the chip's.
-struct Reactions: View {
+/// (`messageActions`), not the badge's.
+struct ReactionBadges: View {
     let message: MessageView
     let context: RowContext
+    @Environment(\.colorScheme) private var colorScheme
+
+    /// How far the badge stands over the bubble's top: the row keeps this room over the bubble. It reaches
+    /// `overlap` points into the bubble, at its corner, so it covers no text.
+    static let rise: CGFloat = 24
+    static let overlap: CGFloat = 6
 
     var body: some View {
         let mayReact = context.model.offers(for: message).react
-        HStack(spacing: 4) {
+        HStack(spacing: 1) {
             ForEach(message.reactions, id: \.emoji) { reaction in
                 ReactionChip(message: message.id, reaction: reaction, mayReact: mayReact, context: context)
+            }
+        }
+        .padding(2)
+        .background(Capsule().fill(BubbleLook(own: false, dark: colorScheme == .dark).fill))
+        .background(Capsule().fill(Color(nsColor: .textBackgroundColor)).padding(-2))
+    }
+}
+
+extension View {
+    /// The time line over a row of pictures after a pause, and Read or Delivered under it.
+    func timeAndState(_ context: RowContext) -> some View {
+        VStack(spacing: 0) {
+            if let time = context.timeLine { TimeLine(text: TimelineFormat.line(time)) }
+            self
+            if context.ownState != .none { OwnStateLine(state: context.ownState) }
+        }
+    }
+
+    /// The reactions' badge on this bubble's upper inner corner, standing over its top.
+    func reactionBadges(message: MessageView, context: RowContext) -> some View {
+        overlay(alignment: message.own ? .topLeading : .topTrailing) {
+            if !message.reactions.isEmpty {
+                // A frame of no size at the bubble's upper inner corner, the badge drawn outward and upward from it,
+                // reaching back over the corner by `overlap` points.
+                ReactionBadges(message: message, context: context)
+                    .fixedSize()
+                    .offset(x: message.own ? ReactionBadges.overlap + 4 : -(ReactionBadges.overlap + 4), y: ReactionBadges.overlap)
+                    .frame(width: 0, height: 0, alignment: message.own ? .bottomTrailing : .bottomLeading)
             }
         }
     }
@@ -365,16 +499,18 @@ struct ReactionChip: View {
         }
     }
 
-    /// The emoji and the count in a capsule; one's own outlined in the accent. Where a click changes nothing, the fill
-    /// is the plainer one, so it does not read as a control.
+    /// The emoji, and the count where more than one gave it; one's own on the accent, as Messages marks one's own
+    /// tapback. Where a click changes nothing, one's own is on a fainter accent, so it does not read as a control.
     private var chip: some View {
-        HStack(spacing: 3) {
-            Text(reaction.emoji)
-            Text("\(reaction.count)").font(.caption.monospacedDigit())
+        HStack(spacing: 2) {
+            Text(reaction.emoji).font(.system(size: 14))
+            if reaction.count > 1 {
+                Text("\(reaction.count)").font(.system(size: 11, weight: .semibold).monospacedDigit())
+                    .foregroundStyle(reaction.own ? Color.white : Color.secondary)
+            }
         }
-        .padding(.horizontal, 7).padding(.vertical, 2)
-        .background(Capsule().fill(reaction.own ? Color.accentColor.opacity(mayReact ? 0.18 : 0.1) : Color.primary.opacity(mayReact ? 0.07 : 0.04)))
-        .overlay(Capsule().stroke(reaction.own ? Color.accentColor.opacity(mayReact ? 1 : 0.5) : Color.clear, lineWidth: 1))
+        .padding(.horizontal, 5).padding(.vertical, 2)
+        .background(Capsule().fill(reaction.own ? Color.accentColor.opacity(mayReact ? 1 : 0.5) : Color.clear))
     }
 }
 
@@ -484,7 +620,8 @@ struct FileCard: View {
     }
 }
 
-/// A link's preview card: the picture, the title and the site.
+/// A link's preview card inside the bubble, as Messages': the picture across the top, the title and the site under
+/// it on a grey of its own, the label colour on either side's bubble.
 struct LinkCardView: View {
     let card: LinkCard
     let context: RowContext
@@ -501,17 +638,18 @@ struct LinkCardView: View {
                     .frame(width: 280, height: 140).clipped()
                 }
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(card.title).font(.callout.bold()).lineLimit(2).multilineTextAlignment(.leading)
+                    Text(card.title).font(.system(size: 13, weight: .semibold)).lineLimit(2).multilineTextAlignment(.leading)
                     if let description = card.description, !description.isEmpty {
-                        Text(description).font(.caption).lineLimit(2).foregroundStyle(.secondary)
+                        Text(description).font(.system(size: 12)).lineLimit(2).foregroundStyle(.secondary)
                     }
-                    Text(URL(string: card.url)?.host() ?? card.url).font(.caption).foregroundStyle(.secondary)
+                    Text(URL(string: card.url)?.host() ?? card.url).font(.system(size: 12)).foregroundStyle(.secondary)
                 }
-                .padding(8).frame(width: 280, alignment: .leading)
+                .padding(.horizontal, 10).padding(.vertical, 8).frame(width: 280, alignment: .leading)
             }
-            .background(.background.opacity(0.6))
-            .clipShape(RoundedRectangle(cornerRadius: 8))
-            .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.primary.opacity(0.12)))
+            .foregroundStyle(Color(nsColor: .labelColor))
+            .background(Color(nsColor: .quaternaryLabelColor).opacity(0.5))
+            .background(Color(nsColor: .textBackgroundColor))
+            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
         }
         .buttonStyle(.plain)
         .onDrag { NSItemProvider(object: (URL(string: card.url) ?? URL(fileURLWithPath: "/")) as NSURL) }
@@ -563,17 +701,19 @@ struct PicturesRow: View {
                     }
                 }
                 .padding(4)
-                .background(RoundedRectangle(cornerRadius: 14).fill(BubbleLook(own: own, dark: colorScheme == .dark).fill))
+                .bubbleBackground(fill: BubbleLook(own: own, dark: colorScheme == .dark).fill, tail: context.lastOfRun, own: own, outlined: false)
                 .fixedSize()
+                .help(TimelineFormat.full(first.timestamp))
                 .hoverBar(message: messages[messages.count - 1], rowID: context.model.rows.first { $0.content.holds(first.id) }?.id,
                           hovering: hovering, context: context)
-                if let last = messages.last {
-                    Foot(message: last, context: context, colour: .secondary)
+                if let last = messages.last, last.edited || last.pinned {
+                    Foot(message: last, colour: .secondary)
                 }
             }
             if !own { Spacer(minLength: context.innerRoom) }
         }
-        .padding(.top, first.grouped ? 1 : 6)
+        .timeAndState(context)
+        .padding(.top, first.grouped && context.timeLine == nil ? 2 : 8)
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
         .accessibilityElement(children: .ignore)
@@ -616,8 +756,9 @@ struct PendingRow: View {
                     }
                     .font(.caption2).foregroundStyle(look.foot)
                 }
-                .padding(.horizontal, 10).padding(.vertical, 7)
-                .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(look.fill))
+                .foregroundStyle(look.text)
+                .padding(.horizontal, 13).padding(.vertical, 8)
+                .bubbleBackground(fill: look.fill, tail: true, own: true, outlined: false)
                 .opacity(failed == nil ? 0.75 : 1)
                 if failed != nil || pending.state == .unconfirmed {
                     HStack(spacing: 8) {
@@ -801,21 +942,24 @@ final class BubbleTextView: NSTextView {
     }
 }
 
-/// The hover bar (docs/mac-design.md, "The hover bar"): a small glass bar at the bubble's upper inner corner while
-/// the pointer is over the message or the message has the keyboard's focus, with Add Reaction, Reply, Forward (its
-/// sheet) and More (the message's menu). Its room beside the bubble is kept while it is hidden (`RowContext.innerRoom`),
+/// The hover bar (docs/mac-design.md, "The hover bar"): a small glass bar at the bubble's lower inner corner while
+/// the pointer is over the message or the message has the keyboard's focus, with the message's time first, then Add
+/// Reaction, Reply, Forward (its sheet) and More (the message's menu); the reactions' badge keeps the upper corner. Its room beside the bubble is kept while it is hidden (`RowContext.innerRoom`),
 /// so nothing moves when it shows. Reply in Thread shows on a message in a thread, opening the thread pane. What it
 /// offers is the menus' (`TimelineModel.offers(for:)`).
 struct HoverBar: View {
     let message: MessageView
     let context: RowContext
 
-    /// The room it needs beside a bubble: five buttons and the gap to the bubble.
-    nonisolated static let room: CGFloat = 168
+    /// The room it needs beside a bubble: the time, five buttons and the gap to the bubble.
+    nonisolated static let room: CGFloat = 212
 
     var body: some View {
         let offers = context.model.offers(for: message)
         HStack(spacing: 0) {
+            Text(TimelineFormat.clock(message.timestamp))
+                .font(.system(size: 11).monospacedDigit()).foregroundStyle(.secondary)
+                .padding(.horizontal, 6)
             if offers.react {
                 button("Add Reaction", key: "⌘T", symbol: "face.smiling") { context.table.showReactions(for: message.id) }
             }
@@ -850,7 +994,7 @@ extension View {
     func hoverBar(message: MessageView, rowID: UInt64?, hovering: Bool, context: RowContext) -> some View {
         let shown = context.wide && !message.deleted
             && (hovering || (rowID != nil && context.model.focusedRow == rowID) || context.model.reactingTo == message.id)
-        return overlay(alignment: message.own ? .topLeading : .topTrailing) {
+        return overlay(alignment: message.own ? .bottomLeading : .bottomTrailing) {
             // Made only while shown: what it offers is asked of the core then. Its room beside the bubble is kept
             // by the row (`RowContext.innerRoom`), so nothing moves.
             if shown {

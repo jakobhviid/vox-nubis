@@ -306,32 +306,41 @@ A source list (`List` with `.sidebar` style), as Mail's and Messages' sidebars a
     kept the row on screen in place. Rows above growing (120 points each, as pictures load) moved the row on screen by
     128 points; rows below growing moved it too; after an edit the visible range it reported was inconsistent and its
     frames stale. So the timeline is `NSTableView`, as above.
-- **Bubbles:** one's own on the right in a light tint of the accent, others' on the left in grey under their picture. In a group the sender's name is over the first bubble of a run, and their picture
-  beside the run's last bubble, as Messages places it, where the eye ends. A bubble is at most about 60 characters
-  wide; a run is one person's messages within a few minutes; days get a centred separator ("Today", "Monday 21
-  December").
-  - **One's own bubble is the accent at 18% over the window's background in light mode and 30% in dark mode, with the
-    label colour for its text,** as Linux measured (DESIGN.md, "The timeline"; the maintainer's decision). Mentions and
-    links keep the accent colour, made darker in light mode and lighter in dark mode as far as it takes to read at
-    4.5:1 on the bubble; the time and the read mark are the label colour at about 65% (light) and 75% (dark), as the
-    secondary label colour reads at only about 4:1 on a tint. Checked for the Mac's eight accent colours in both
-    appearances (blue, purple, pink, red, orange, yellow, green, graphite): the text reads at 6.8:1 or better
-    (yellow in dark mode the lowest), the time at 4.5:1 with those opacities, and links need the accent darkened by up
-    to half for yellow in light mode and lightened by about a third in dark mode. Increase Contrast adds an outline.
-  - **Why a tint and not Messages' solid blue under white:** our bubbles hold more than a line of text: mentions,
-    links, code, quotes, the selection's highlight, link and file cards. On a solid bubble each needs a second palette
-    (the first draft's mockup had a blue link card running into a blue bubble), the text turns from white to dark with
-    a yellow or graphite accent, and long Markdown tires the eye. WhatsApp and Teams tint for the same reason.
-- **Each bubble's foot:** "edited", a small pin while pinned, the time, and for one's own the state (a clock while
-  pending, one tick, two once read by everyone where read status is shared, an error with Retry and Discard beside a
-  failed one), as Linux shows it.
+- **Bubbles,** as Messages draws them on macOS 27 (`ref-02`): one's own on the right in the accent, solid, with white
+  text; others' on the left in grey with the label colour. Text is 15 points (the system's 13 and 2, scaled by View >
+  Make Text Bigger), as Messages' transcript text is larger than the system's body text. Corners are round (18
+  points), and the last bubble of a run has a tail at its lower outer corner; bubbles of a run sit 2 points apart, runs
+  8. In a group the sender's name (11 points, secondary) is over the first bubble of a run, and their picture beside
+  the run's last bubble, as Messages places it, where the eye ends. A bubble is at most 560 points wide (about 60
+  characters), and as narrow as its widest part. A run is one person's messages with no pause of 15 minutes.
+  - **One's own bubble is the accent, darkened in steps until white text reads on it at 4.5:1** (WCAG AA; HIG, "Color"
+    and "Accessibility": text at 4.5:1). Every accent lands between 4.5:1 and 4.7:1, so each stays close to its own
+    hue; blue is darkened a little, yellow and orange the most. Links in it are white, mentions white on a faint white
+    tint, the reply quote's text white at 75%; link and
+    file cards inside it keep their own light or dark fill with the label colour, so no second palette is needed on
+    the accent. The composer's mention chips keep the light tint. `mac/Tests/TimelineChecks.swift` checks white on
+    every accent in both appearances. Increase Contrast adds an outline.
+  - **Why solid and not a tint, as decided before:** the maintainer asked for Messages' look (December 2026, the first
+    beta's review), and the tint read as a different app beside Messages. The tint's reasons (a second palette for
+    links and cards, text turning dark on a yellow accent) are answered by darkening the accent for white and by
+    cards keeping their own fill. Linux keeps the tint (DESIGN.md, "The timeline"), as GNOME's chat apps tint.
+- **Times outside the bubbles,** as Messages shows them: a centred line ("Today 15.09", "Yesterday 9.12", "Monday
+  21.40", "Sun 6 Dec at 10.02", 11 points, secondary) over a message more than 15 minutes after the one before it, and
+  over a day's first row in place of a separate day line. The exact time is in the hover bar, in the bubble's tooltip
+  (the full date and time) and as the first, dimmed item of the message menu. Under one's own newest message that
+  everyone has read, "Read", and under one's own newest that nobody has read yet, "Delivered", as Messages marks them,
+  from Talk's common read (`lastCommonRead`; where read status is not shared, only Delivered shows). With no time in
+  the bubble, nothing can be cut off at its foot.
+- **Each bubble's foot** holds only "Edited" and a small pin while pinned. A pending, waiting or failed message shows its
+  state under the bubble (below, "The outbox's states"), with Retry and Discard beside a failed one, as Linux shows it.
 - **Text** is Talk's Markdown drawn as text marks (bold, italic, struck, code, quotes, lists, headings, fenced code,
   tables), mentions in bold in the accent, a mention of the person on a faint tint of it, as Linux. Text in a bubble
   is selectable, so the system's Look Up, Translate, Speak and Services work on it. A double click selects a word, as
   in all Mac text, and never reacts or opens anything; only a picture or a file card opens on a click.
 - **A two-finger swipe to the right on a message replies** to it, as in Messages and Telegram, the bubble following
   the fingers a little with a reply arrow coming in behind it.
-- **Big emoji:** one to three emoji alone show large without a bubble.
+- **Big emoji:** one to three emoji alone show large (48 points, scaled with the text) without a bubble, as Messages
+  shows them.
 - **System messages** are a quiet centred line; three or more in a row fold into one with "N more", as Linux.
 - **Typing** is a dim line at the timeline's foot ("Leon is typing…"), always there so it never moves the messages.
 
@@ -341,7 +350,10 @@ A source list (`List` with `.sidebar` style), as Mail's and Messages' sidebars a
   same engine (TextKit 1: TextKit 2 lays out lists and quotes taller than TextKit 1 measures them), and each part of
   a bubble is placed at the size it was measured at, so a bubble is never shorter than what it holds.
 - **At the foot means within 4 points of it.** The view holds the first row on screen otherwise.
-- **A bubble is at most 520 points wide** (about 60 characters of body text), and as narrow as its widest part.
+- **Content runs under the toolbar's glass,** as Messages' does (`ref-03`), and the timeline keeps the toolbar's
+  height as room at its top, so its first row scrolls clear of the title. The height is SwiftUI's safe area, read
+  outside `ignoresSafeArea` (read inside, it is zero), with the window's titlebar over its content layout rectangle
+  as the fallback.
 - **The pin bar lies over the timeline's top,** and the timeline keeps room under it, so its first row can be scrolled
   clear and "New Messages" opens under it.
 - **Until the hover bar and the reaction popover (ROADMAP.md),** Add Reaction in the menu is a submenu of the quick
@@ -412,13 +424,15 @@ the same, natively (`PlayerWindow.swift`, `FileLoader.swift`, the bridge's `play
 
 ### Reactions
 
-- **Chips under the bubble,** on its side, each the emoji and the count, one's own outlined in the accent; a click
-  adds or takes back that reaction. Where the person may not react (a read-only conversation, the react permission
+- **Badges on the bubble's upper outer corner,** as Messages' Tapbacks sit (`ref-02`): a capsule in others' grey, ringed in the window's background, holding each
+  emoji, its count beside it only when more than one reacted, one's own on an accent fill; the row keeps room above the
+  bubble for them, so they never cover the message before. A click on one adds or takes back that reaction. Where the person may not react (a read-only conversation, the react permission
   taken, the lobby; the core's `actions`), the chips still say who reacted, but are not buttons: a click changes
   nothing, their fill is fainter so they do not look pressable, and the message row (one element for VoiceOver) has
   no Add Reaction action and the core's words for why as its hint (as a refusal says it). Who reacted is the chip's tooltip and its VoiceOver label ("Thumbs up: Carol,
-  Leon and you"), from Talk's reactions endpoint, asked when the pointer or VoiceOver reaches the chip. Talk's reactions are any emoji with counts, which chips show honestly; Messages'
-  Tapbacks are a fixed few on the bubble's corner and would hide the counts.
+  Leon and you"), from Talk's reactions endpoint, asked when the pointer or VoiceOver reaches the chip. Talk's reactions are any emoji with counts,
+  where Messages' Tapbacks are a fixed few: so the badge holds as many emoji as there are, and the counts where they
+  are more than one.
 - **Adding one:** the hover bar's first button, or Add Reaction… (⌘T, as Messages' Tapback key, unverified) in the
   context menu and the Message menu, opens a small popover over the bubble: the six quick reactions (the person's
   most used, then 👍 ❤️ 😂 😮 😢 🎉, `vox_core::timeline::quick_reactions`), and a search field into the full emoji
@@ -430,9 +444,10 @@ the same, natively (`PlayerWindow.swift`, `FileLoader.swift`, the bridge's `play
 
 ### The hover bar
 
-A small glass capsule beside the bubble, at its upper inner corner, while the pointer is over the message, the message
-has the keyboard's focus, or its reaction popover is open: Add Reaction, Reply, Forward, Reply in Thread (on a message
-in a thread; it opens the thread pane), More (the context menu, at the pointer). Each button's tooltip names it and its key ("Add Reaction (⌘T)").
+A small glass capsule beside the bubble, at its lower inner corner, while the pointer is over the message, the message
+has the keyboard's focus, or its reaction popover is open: first the message's time, as Messages shows the time when
+the transcript is pulled aside (the bubbles carry none), then Add Reaction, Reply, Forward, Reply in Thread (on a
+message in a thread; it opens the thread pane), More (the context menu, at the pointer). Each button's tooltip names it and its key ("Add Reaction (⌘T)").
 It offers what the message menu offers (the core's answer, below): in a read-only conversation only More shows. The
 row keeps its room while it is hidden, so nothing moves when it shows, as on Linux; below 520 points of timeline it
 does not show, and the menus and keys do the same. VoiceOver does not see it: the message's own actions (Add
@@ -550,7 +565,7 @@ button in a glass circle at the trailing side. Not SwiftUI's `TextField` or `Tex
   the draft back.
 - **Mentions:** `@` and letters open a list above the field from the caret's place, with the matches' pictures and
   names, the chosen row drawn as a selected row; the arrows move, Return or Tab picks, a click too. A picked mention
-  is a token (an attachment drawn as a pill in the own bubble's tint, light or dark as the field is drawn) that
+  is a token (an attachment drawn as a pill in a light tint of the accent, light or dark as the field is drawn) that
   deletes as one, so the `@id` underneath is never half edited. Sent as `@id`, as Linux sends it; copied, it gives
   the tokens back inside the app and "@Name" outside it.
 - **Emoji:** the button opens the system's Character Viewer (`orderFrontCharacterPalette`), as Messages' does; ⌃⌘Space
@@ -1188,6 +1203,16 @@ with the call's length brings the call window forward.
 
 The core stays shared (AGENTS.md). Where the Mac needs something Linux does not have, it goes into `shared/` for both,
 or behind a trait the platforms fill:
+19. **The chat looks as Messages' does:** one's own bubbles solid in the accent under white text (Linux tints
+    them), times outside the bubbles in centred lines with Read and Delivered under one's own (Linux has the time and
+    ticks in each bubble's foot), reactions as badges on the bubble's corner (Linux has chips under it), the hover
+    bar at the bubble's lower corner with the time.
+20. **Favourites are a grid of pictures** at the sidebar's top and the sections have no headers; rows show an unread
+    dot, not a count. Linux keeps Favourites and Conversations as titled sections with counts, as GNOME lists do.
+21. **The conversation's picture and name are centred** in the toolbar, opening the details; Linux's header bar has
+    the name and subtitle as its title.
+22. **The menu bar item is on by default,** and the app keeps running with every window closed; Linux's Run in
+    Background is a setting, on by default too.
 
 - **`vox-bridge`** (uniffi), exposing the session, the conversation list, the timeline and its outbox, drafts,
   participants, the people search, shared items, polls, threads, pins, breakout rooms, statuses, notifications and the
@@ -1255,7 +1280,11 @@ Only what the maintainer still decides:
 - **The oldest macOS is 26:** the design is 26's look and APIs; a second path for 15 would cost every view.
 - **⌘Q quits,** asking only during a call ("Leave the call and quit?", Quit the default, "Don't ask again"); the menu
   bar item's Quit the same.
-- **One's own bubbles are a tint of the accent,** as on Linux, measured for every accent at AA.
+- **One's own bubbles are the accent, solid, under white text,** as Messages draws them, each accent darkened until
+  white reads at 4.5:1 (December 2026, after the first beta; it replaces the tint decided before, which Linux keeps).
+- **The chat is drawn as Messages' on macOS 27:** the favourites as a grid, rows with a dot and no count, the
+  conversation's picture and name centred over it, times outside the bubbles, reactions on the bubble's corner, the
+  Character Viewer at its button (December 2026, the maintainer's reference shots).
 - **Reactions:** Add Reaction… in the message menu, the emoji on the hover bar, ⌘T; no emoji row in the menu.
 - **The ring panel at the top centre,** below the menu bar and clear of the notch.
 - **Noise suppression's default is the system's voice processing,** RNNoise and WebRTC's as choices until M5 measures

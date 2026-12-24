@@ -471,6 +471,27 @@ enum TimelineFormat {
         date(timestamp).formatted(date: .omitted, time: .shortened)
     }
 
+    /// The time line between runs, as Messages words it: "Today 15.09", "Yesterday 15.09", the weekday and the time
+    /// within a week, else "Sun 6 Dec at 15.09" (the year too in another year), in the Mac's own formats.
+    static func line(_ timestamp: Int64, now: Date = Date()) -> String {
+        let calendar = Calendar.current
+        let day = date(timestamp)
+        let time = clock(timestamp)
+        if calendar.isDateInToday(day) { return "Today \(time)" }
+        if calendar.isDateInYesterday(day) { return "Yesterday \(time)" }
+        let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: day), to: calendar.startOfDay(for: now)).day ?? 0
+        if days < 7 && days > 0 { return "\(day.formatted(.dateTime.weekday(.wide))) \(time)" }
+        if calendar.isDate(day, equalTo: now, toGranularity: .year) {
+            return "\(day.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated))) at \(time)"
+        }
+        return "\(day.formatted(.dateTime.day().month(.abbreviated).year())) at \(time)"
+    }
+
+    /// The exact time, for the tooltip and the message menu: "Tuesday 24 December 2026 at 15.09".
+    static func full(_ timestamp: Int64) -> String {
+        date(timestamp).formatted(.dateTime.weekday(.wide).day().month(.wide).year().hour().minute())
+    }
+
     /// A day's heading: Today, Yesterday, the weekday within a week, else the date.
     static func day(_ timestamp: Int64, now: Date = Date()) -> String {
         let calendar = Calendar.current

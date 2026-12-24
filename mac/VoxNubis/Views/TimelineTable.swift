@@ -19,6 +19,8 @@ final class TimelineTable: NSObject, NSTableViewDataSource, NSTableViewDelegate,
     /// The rows' identities as the table has them, to find the first row on screen across a change.
     private var shown: [UInt64] = []
     private var heights: [UInt64: CGFloat] = [:]
+    /// The context each height was measured in (`RowContext.key`): a row whose context changed is measured again.
+    private var heightKeys: [UInt64: String] = [:]
     private var measuredWidth: CGFloat = 0
     private let sizing = NSHostingController(rootView: AnyView(EmptyView()))
 
@@ -104,7 +106,7 @@ final class TimelineTable: NSObject, NSTableViewDataSource, NSTableViewDelegate,
     /// The room at the table's top: the toolbar's height, and the pin bar's, the find bar's and the breakout bar's while
     /// they show, so the first row can still be scrolled clear of them.
     private var topInset: CGFloat {
-        underToolbar + (model.pin == nil ? 8 : 52) + (model.finding.showing ? 46 : 0) + (model.breakoutBanner == nil ? 0 : 44)
+        toolbarHeight + (model.pin == nil ? 8 : 52) + (model.finding.showing ? 46 : 0) + (model.breakoutBanner == nil ? 0 : 44)
     }
 
     /// The pin bar (or the find bar, or the breakout bar) lies over the timeline's top: while it shows, the first row can
@@ -116,6 +118,7 @@ final class TimelineTable: NSObject, NSTableViewDataSource, NSTableViewDelegate,
     private func textSizeChanged() {
         let anchor = firstOnScreen()
         heights = [:]
+        marks = nil
         table.reloadData()
         place(keeping: anchor)
     }
@@ -125,6 +128,13 @@ final class TimelineTable: NSObject, NSTableViewDataSource, NSTableViewDelegate,
         guard underToolbar != height else { return }
         underToolbar = height
         insetsChanged()
+    }
+
+    /// The toolbar's height over the table: SwiftUI's safe area where it tells one, else the window's own, the
+    /// titlebar and toolbar over its content layout rectangle (SwiftUI reports none for a table laid out under it).
+    private var toolbarHeight: CGFloat {
+        guard let window = scrollView.window, let content = window.contentView else { return underToolbar }
+        return max(underToolbar, content.bounds.height - window.contentLayoutRect.height)
     }
 
     private func insetsChanged() {
@@ -182,11 +192,13 @@ final class TimelineTable: NSObject, NSTableViewDataSource, NSTableViewDelegate,
             heights = [:]
         }
         let id = model.rows[row].id
-        if let height = heights[id] { return height }
-        sizing.rootView = rowView(row)
+        let context = context(for: row)
+        if let height = heights[id], heightKeys[id] == context.key { return height }
+        sizing.rootView = rowView(row, context: context)
         let size = sizing.sizeThatFits(in: CGSize(width: width, height: 100_000))
         let height = max(1, ceil(size.height))
         heights[id] = height
+        heightKeys[id] = context.key
         return height
     }
 
@@ -199,12 +211,74 @@ final class TimelineTable: NSObject, NSTableViewDataSource, NSTableViewDelegate,
     }
 
     /// The SwiftUI view for a row, with what it needs from around it.
-    private func rowView(_ index: Int) -> AnyView {
+    private func rowView(_ index: Int, context: RowContext? = nil) -> AnyView {
+        let row = model.rows[index]
+        // Its own identity per row: a reused cell starts with fresh state (a picture, who reacted), not the last row's.
+        return AnyView(TimelineRowView(row: row, context: context ?? self.context(for: index)).id(row.id))
+    }
+
+    /// What a row needs from around it: whether it ends its author's run, the time line over it, the time a day's
+    /// line shows, and Read or Delivered under one's own last messages.
+    private func context(for index: Int) -> RowContext {
         let row = model.rows[index]
         let next = index + 1 < model.rows.count ? model.rows[index + 1] : nil
-        let context = RowContext(isGroup: model.isGroup, lastOfRun: Self.lastOfRun(row, next: next), model: model, table: self, wide: wide)
-        // Its own identity per row: a reused cell starts with fresh state (a picture, who reacted), not the last row's.
-        return AnyView(TimelineRowView(row: row, context: context).id(row.id))
+        var state = RowContext.OwnState.none
+        if let message = row.content.lastMessage, message.own {
+            let marks = ownMarks()
+            if message.id == marks.read { state = .read } else if message.id == marks.delivered { state = .delivered }
+        }
+        var dayTime: Int64?
+        if case .day = row.content {
+            dayTime = model.rows[(index + 1)...].prefix(4).lazy.compactMap(\.content.dayTime).first
+        }
+        return RowContext(isGroup: model.isGroup, lastOfRun: Self.lastOfRun(row, next: next), model: model, table: self, wide: wide,
+                          timeLine: timeLine(at: index), dayTime: dayTime, ownState: state)
+    }
+
+    /// Messages' pause: a message more than this after the one before it has the time over it, centred.
+    static let pause: Int64 = 15 * 60
+
+    /// The time line over a message or pictures: their time where the row before with a time is a pause earlier. A
+    /// day's line says it after a new day, so none follows one.
+    private func timeLine(at index: Int) -> Int64? {
+        guard let time = model.rows[index].content.firstTime else { return nil }
+        var before = index - 1
+        while before >= 0 {
+            let content = model.rows[before].content
+            if case .day = content { return nil }
+            if let earlier = content.lastTime { return time - earlier >= Self.pause ? time : nil }
+            before -= 1
+        }
+        return nil
+    }
+
+    private var marks: (read: Int64?, delivered: Int64?)?
+
+    /// One's own newest message everyone has read (Read under it), and one's own newest if nobody has read it yet
+    /// (Delivered under it), as Messages marks them; Talk's common read is what it tells (`lastCommonRead`).
+    private func ownMarks() -> (read: Int64?, delivered: Int64?) {
+        if let marks { return marks }
+        var newest: Int64?
+        var read: Int64?
+        for row in model.rows.reversed() {
+            guard let message = row.content.lastMessage, message.own, !message.deleted else { continue }
+            if newest == nil { newest = message.id }
+            guard let common = model.lastCommonRead else { break }
+            if message.id <= common {
+                read = message.id
+                break
+            }
+        }
+        let found = (read: read, delivered: newest == read ? nil : newest)
+        marks = found
+        return found
+    }
+
+    /// The rows Read and Delivered stand under.
+    private var markedRows: IndexSet {
+        let found = ownMarks()
+        let ids = [found.read, found.delivered].compactMap { $0 }
+        return IndexSet(model.rows.indices.filter { index in ids.contains { model.rows[index].content.lastMessage?.id == $0 } })
     }
 
     /// Whether a message is the last of its author's run, where their picture goes: the next row is not theirs, grouped.
@@ -220,6 +294,8 @@ final class TimelineTable: NSObject, NSTableViewDataSource, NSTableViewDelegate,
     func apply(_ change: TimelineChange, commonReadMoved: Bool) {
         let anchor = firstOnScreen()
         for placed in change.changed { heights[placed.row.id] = nil }
+        let markedBefore = Set(markedRows.map { model.rows.indices.contains($0) ? model.rows[$0].id : 0 })
+        marks = nil
         table.beginUpdates()
         if !change.removed.isEmpty {
             table.removeRows(at: IndexSet(change.removed.map { Int($0) }), withAnimation: [])
@@ -237,10 +313,17 @@ final class TimelineTable: NSObject, NSTableViewDataSource, NSTableViewDelegate,
             let visible = table.rows(in: table.visibleRect)
             reload.formUnion(IndexSet(integersIn: visible.location..<(visible.location + visible.length)))
         }
+        // Rows whose context may have changed, measured again where it did: the row after each new one (its time
+        // line), and where Read and Delivered stood and stand.
+        var remeasure = IndexSet(change.changed.map { Int($0.index) })
+        for index in change.inserted.map({ Int($0.index) }) { remeasure.insert(index + 1) }
+        remeasure.formUnion(markedRows)
+        remeasure.formUnion(IndexSet(model.rows.indices.filter { markedBefore.contains(model.rows[$0].id) }))
+        reload.formUnion(remeasure)
         reload = reload.filteredIndexSet { $0 < model.rows.count }
         if !reload.isEmpty {
             table.reloadData(forRowIndexes: reload, columnIndexes: [0])
-            table.noteHeightOfRows(withIndexesChanged: IndexSet(change.changed.map { Int($0.index) }).filteredIndexSet { $0 < model.rows.count })
+            table.noteHeightOfRows(withIndexesChanged: remeasure.filteredIndexSet { $0 < model.rows.count })
         }
         shown = model.rows.map(\.id)
         place(keeping: anchor)
@@ -456,6 +539,7 @@ final class TimelineTable: NSObject, NSTableViewDataSource, NSTableViewDelegate,
     }
 
     private func resized() {
+        if scrollView.contentInsets.top != topInset { insetsChanged() }
         let width = table.bounds.width
         guard width > 0, width != measuredWidth else { return }
         let anchor = firstOnScreen()
@@ -673,7 +757,10 @@ final class TimelineTable: NSObject, NSTableViewDataSource, NSTableViewDelegate,
         if offers.delete {
             last.append(Self.item("Delete…", key: "\u{8}") { [weak self] in self?.confirmDelete(message) })
         }
-        return [respond, react, fileGroup, copyGroup, changeGroup, last]
+        // The exact time first, as a line that is not a command (Messages shows a message's time on hover only).
+        let time = NSMenuItem(title: TimelineFormat.full(message.timestamp), action: nil, keyEquivalent: "")
+        time.isEnabled = false
+        return [[time], respond, react, fileGroup, copyGroup, changeGroup, last]
     }
 
     /// Open With: the apps that open the file's type, its default first, as Finder's submenu lists them.
@@ -1199,6 +1286,40 @@ extension RowContent {
         switch self {
         case .message(let message), .threadReply(let message): "\(message.actorType)/\(message.actorId)"
         case .pictures(let messages): messages.first.map { "\($0.actorType)/\($0.actorId)" }
+        default: nil
+        }
+    }
+
+    /// The message a row ends with, for Read and Delivered: a message, or a run of pictures' last.
+    var lastMessage: MessageView? {
+        switch self {
+        case .message(let message): message
+        case .pictures(let messages): messages.last
+        default: nil
+        }
+    }
+
+    /// The time a message row starts with, for the time lines.
+    var firstTime: Int64? {
+        switch self {
+        case .message(let message): message.timestamp
+        case .pictures(let messages): messages.first?.timestamp
+        default: nil
+        }
+    }
+
+    /// The time a day's line shows: its first row's, a system line's too.
+    var dayTime: Int64? {
+        if case .system(let shown, let more, _) = self { return min(shown.timestamp, more.map(\.timestamp).min() ?? .max) }
+        return firstTime
+    }
+
+    /// The time a row ends with, for the pause before the next.
+    var lastTime: Int64? {
+        switch self {
+        case .message(let message), .threadReply(let message): message.timestamp
+        case .pictures(let messages): messages.last?.timestamp
+        case .system(let shown, let more, _): max(shown.timestamp, more.map(\.timestamp).max() ?? 0)
         default: nil
         }
     }

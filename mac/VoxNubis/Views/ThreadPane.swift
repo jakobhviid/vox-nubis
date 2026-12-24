@@ -236,7 +236,7 @@ struct ThreadMessageRow: View {
                     Text("Message deleted").italic().foregroundStyle(.secondary)
                 } else {
                     if !message.plain.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && message.files.isEmpty {
-                        SelectableText(text: MessageText.attributed(parts: message.parts, markdown: message.markdown, style: .standard(link: look.link)))
+                        SelectableText(text: MessageText.attributed(parts: message.parts, markdown: message.markdown, style: look.style))
                     }
                     ForEach(message.files, id: \.id) { file in
                         Button { model.table?.open(file, among: message.files) } label: {
@@ -249,8 +249,9 @@ struct ThreadMessageRow: View {
                     }
                 }
             }
-            .padding(.horizontal, 10).padding(.vertical, 6)
-            .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(look.fill))
+            .foregroundStyle(look.text)
+            .padding(.horizontal, 12).padding(.vertical, 7)
+            .bubbleBackground(fill: look.fill, tail: false, own: message.own, outlined: false)
             .fixedSize(horizontal: false, vertical: true)
         }
         .frame(maxWidth: .infinity, alignment: message.own ? .trailing : .leading)

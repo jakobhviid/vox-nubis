@@ -22,15 +22,15 @@ struct TimelineChecks {
             let other = BubbleColors.otherBubble(dark: dark)
             expect(BubbleColors.contrast(BubbleColors.text(dark: dark), other) >= 4.5, "\(mode): text on others' bubbles")
             expect(BubbleColors.contrast(BubbleColors.foot(on: other, dark: dark), other) >= 4.5, "\(mode): the time on others' bubbles")
+            expect(BubbleColors.contrast(BubbleColors.link(accent: .systemBlue, on: other, dark: dark), other) >= 4.5, "\(mode): a link on others' bubbles")
             for (name, accent) in BubbleColors.accents {
-                let own = BubbleColors.ownBubble(accent: accent, dark: dark)
-                let text = BubbleColors.contrast(BubbleColors.text(dark: dark), own)
-                let foot = BubbleColors.contrast(BubbleColors.foot(on: own, dark: dark), own)
-                let link = BubbleColors.contrast(BubbleColors.link(accent: accent, on: own, dark: dark), own)
-                print(String(format: "%@ %@: text %.1f:1, time %.1f:1, link %.1f:1", mode, name, text, foot, link))
+                let own = BubbleColors.ownFill(accent: accent, dark: dark)
+                let text = BubbleColors.contrast(BubbleColors.ownText, own)
+                print(String(format: "%@ %@: white text %.1f:1", mode, name, text))
                 expect(text >= 4.5, "\(mode) \(name): text on one's own bubble reads at \(text)")
-                expect(foot >= 4.5, "\(mode) \(name): the time on one's own bubble reads at \(foot)")
-                expect(link >= 4.5, "\(mode) \(name): a link on one's own bubble reads at \(link)")
+                // The composer's mention chip, on the accent's tint.
+                let chip = BubbleColors.ownBubble(accent: accent, dark: dark)
+                expect(BubbleColors.contrast(BubbleColors.text(dark: dark), chip) >= 4.5, "\(mode) \(name): a mention chip's name")
             }
         }
 

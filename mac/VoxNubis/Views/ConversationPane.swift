@@ -31,8 +31,8 @@ struct ConversationPane: View {
         VStack(spacing: 0) {
             ZStack {
                 TimelineTableRepresentable(model: model, underToolbar: underToolbar)
-                    .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.top } action: { underToolbar = $0 }
                     .ignoresSafeArea(.container, edges: .top)
+                    .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.top } action: { underToolbar = $0 }
             }
             .background { BreakoutBannerLoader(model: model) }
             .overlay(alignment: .top) {

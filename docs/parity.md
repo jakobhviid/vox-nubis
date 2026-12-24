@@ -94,22 +94,22 @@ The rows behind each are marked **gap** in the tables below.
 
 | Feature | Linux | Mac | Why they differ |
 |---|---|---|---|
-| Bubbles, runs, days, big emoji | Built | Built | |
+| Bubbles, runs, days, big emoji | Built | Built [14] | on purpose (Messages' look) |
 | Markdown, mentions, links | Built | Built | |
 | Cached runs and gaps at once on opening | Built | Built (unchecked) | |
 | Link preview cards | Built | Built | |
 | Pictures and picture groups | Built | Built | |
 | System lines, folded runs | Built | Built | |
 | Typing line, and telling others | Built | Built (unchecked) | |
-| Read ticks | Built | Built | |
+| Read ticks | Built | Built (Read, Delivered) [14] | on purpose |
 | "New Messages" line, jump button | Built [1] | Built | |
 | Jump keys (⌘J, ⇧⌘J) | N/A | Built | |
 | Older pages keep the view still | Built [2] | Built | |
 | Going to a message, gaps filling | Built | Built | |
 | Opening again where it was left | Built (across starts) | Partly (the session) [11] | gap |
-| Reactions shown, who reacted | Built | Built (unchecked) [3] | |
+| Reactions shown, who reacted | Built | Built (unchecked) [3] | on purpose (on the corner) [14] |
 | Adding any reaction | Built | Built [4] | |
-| Hover bar on a message | Built | Built | |
+| Hover bar on a message | Built | Built [14] | on purpose (with the time) |
 | Reply | Built | Built | |
 | Reply by a two-finger swipe | N/A | Built (unchecked) | on purpose |
 | Reply Privately | Built [12] | Not built (the bridge's calls are ready) | not yet |
@@ -166,6 +166,14 @@ The rows behind each are marked **gap** in the tables below.
    them yet.
 13. Linux renames from the Threads dialog: a thread's row menu and its page's header menu. The Mac's bridge has
    `Account::can_rename_thread`, `Account::rename_thread`, `thread_rename_refusal` and `thread_new_title`.
+14. The Mac draws the chat as Messages on macOS 27 does (`docs/mac-design.md`, "The timeline"; the maintainer's
+   decision, December 2026), Linux as GNOME's chat apps do (DESIGN.md, "The timeline"). On the Mac: one's own bubbles
+   solid in the accent under white text, each accent darkened until white reads at 4.5:1, where Linux tints them;
+   a tail on a run's last bubble; no time in the bubbles, but a centred line over a message after a 15-minute pause
+   and over a day's first row, the exact time on the hover bar (at the bubble's lower corner), in the tooltip and atop
+   the message menu, where Linux has the time in each bubble's foot; "Read" under one's own newest that everyone has
+   read and "Delivered" under one's own newest that nobody has, from Talk's common read, where Linux has ticks;
+   reactions as badges on the bubble's upper corner, where Linux has chips under it. What each shows is the same.
 
 ## Chat: the composer
 
