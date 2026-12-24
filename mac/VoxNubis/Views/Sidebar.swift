@@ -327,16 +327,14 @@ struct ArchiveNote: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            LabeledContent {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Image(systemName: "archivebox").foregroundStyle(.secondary)
+                Text("Archived. It comes back when someone writes.").lineLimit(3)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 Button("Close", systemImage: "xmark", action: close)
                     .labelStyle(.iconOnly).buttonStyle(.borderless)
                     .help("Close")
-            } label: {
-                Label {
-                    Text("Archived. It comes back when someone writes.").fixedSize(horizontal: false, vertical: true)
-                } icon: {
-                    Image(systemName: "archivebox").foregroundStyle(.secondary)
-                }
             }
             HStack(spacing: 8) {
                 Button("Change…", action: change)

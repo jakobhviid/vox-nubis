@@ -602,10 +602,12 @@ final class ConversationList {
         }
     }
 
+    /// Clears the message results. A selection resting on one of them goes back to the open conversation's row.
     func clearMessageHits() {
         messageHits = nil
         messageCursor = nil
         messageQuery = nil
+        if MessageHitTag(selection ?? "") != nil { selection = openToken }
     }
 
     /// Suggestions for tokens as the text is typed: In: for conversations whose names match, From: for people.
