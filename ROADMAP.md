@@ -226,8 +226,22 @@ Still open:
 ### Left open from the December 2026 UX rounds
 
 What the review (`docs/ux-review-2026-12.md`) and the rounds that followed it did not finish, so it is not forgotten.
-The review's other "should fix" and "polish" items not listed here are still open too: go through it again before the
-first stable release.
+The review was gone through again on Linux on 24 December 2026: it keeps the 19 items still open, each with its state
+(all polish but the videos' length), and what is done is in `docs/ux-review-2026-12-done.md`. Go through it again
+before the first stable release.
+
+- **From the Linux pass of 24 December 2026:** not checked in the VM: calls, notifications, Orca, Join, the call
+  window's items and the incoming call dialog (judged from the code); a video's play mark (the lab's server makes no
+  preview of a WebM, so videos there are file cards); the picture viewer's pinch and Ctrl+wheel zoom (Ctrl+plus was
+  tried), and the viewer, file cards and mention popover at 360 px. Opening a file in its app was seen as far as
+  GNOME's Open With chooser (the lab VM has no app for text). The sign-in page's Open Again was not tried (the lab VM
+  has no browser). Seen and not looked into: after the app starts and after it reconnects, a notification for an old
+  message of a conversation with 60 unread (the 49th, then the 48th of 60) appeared once each time. Open from the
+  review, as decided or for later: the poll card's 📊, bubble corners in a run, a floating date, a video's length, a
+  picture's placeholder, the editing bubble's mark, the reply bar's quote, the read-only bar, Scheduled Messages'
+  empty page, the details panel's width and Shared Items' square tiles, the microphone's level meter, the corner
+  tile's size, Mark as Read on a notification, the composer's paging keys, the focus after closing the details
+  panel, the mention popover's transition.
 
 - **Threads and older messages in the timeline:** a run around an older message is not kept in the cache, so
   reopening the conversation shows the newest run alone. The cache holds one run (`Timeline` keeps several spans in
@@ -669,6 +683,12 @@ server before the next:
      Archive Instead is the Edit menu's (step 7).
    - **Drops on a row** (files, links, a message): the conversation and the composer take drops since step 6; the
      sidebar's rows do not yet.
+   - **People's statuses from the core,** next after the notifications round (step 11, built): the Mac moves onto
+     `vox_core::statuses` through the bridge (`status_words`, `status_dot`, `own_status_dot`, `own_status_line`,
+     `StatusColour`), as Linux has since the December 2026 UX pass. Busy gets its own colour role, orange, apart from
+     Do Not Disturb's red, and the Mac's own copies go: `StatusDot`'s colours and `Status.words`
+     (`App/Pictures.swift`) and the foot's line (`Views/AccountFoot.swift`). The Mac's participant subtitles already
+     take the core's words ("Do Not Disturb" in Title Case since that pass).
    - **Not checked on the VM:** a real two-finger swipe (cliclick cannot make one; the swipes' actions were read
      through the accessibility API), tabbing conversation windows, the sidebar hiding below 760 points, the
      main window growing from the sign-in window's size after a first sign-in, and listening with VoiceOver itself.

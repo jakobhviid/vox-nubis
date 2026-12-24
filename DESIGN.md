@@ -107,14 +107,17 @@ half-screen window), the split view collapses to one page at a time, with the ba
   Go To ("Search", below), and so does typing a letter while the list has the focus (GNOME's type to search), the
   letter already in it; the list has no filter of its own. The list itself, favourites first under a "Favorites" heading (and the rest under "Conversations"), each with a
   small star, then in the chosen order (`vox_core::conversations`). Each row: the
-  conversation's avatar (with the other person's status dot in a one-to-one), its name (bold while it has unread
+  conversation's avatar (with the other person's status dot in a one-to-one: green for Online, amber for Away, orange
+  for Busy, red for Do Not Disturb, and none while they are offline or their status is not known; the words and colour
+  roles are the core's, `vox_core::statuses`), its name (bold while it has unread
   messages) with a small crossed-out bell after it, dim, while its notifications are off (Adwaita's
   `notifications-disabled-symbolic`, as the Mac's row marks it; its tooltip and the screen reader say "Notifications
   off"), the last message in one line
   (`vox_core::conversations::last_message_preview`: "You: ..." for one's own, "Name: ..." in a group, people
   named without the `@` in system messages, a small call icon before a call's events, as an emoji needs an emoji
   font; `RowPreview`: while the conversation is not open and has a draft, "Draft:" in the accent colour and the
-  draft's text instead, as GNOME's mail and chat apps mark one), the time, and the unread count as a badge, accented when one was mentioned. One's own messages are never unread (except
+  draft's text instead, as GNOME's mail and chat apps mark one), the time, and the unread count as a badge: tinted with the accent, filled with it when one was mentioned, and grey
+  while the conversation's notifications are off. One's own messages are never unread (except
   after Mark Unread from Here, below, as Talk counts every message after the marker), and the open conversation's
   count follows what its timeline has shown. A screen reader reads a row as one line
   (name, time, last message, "4 unread messages, mentioned", "A call is on", "Notifications off"). The list changes in place when the
@@ -127,21 +130,23 @@ half-screen window), the split view collapses to one page at a time, with the ba
   one page at a time, no row shows as selected (the HIG's sidebars). A search that matches no name shows a quiet
   "No Conversations Found" over "Search messages for ...", and an archived conversation it finds has a small folder
   after its name. The archived conversations sit behind "Archived" at the list's foot (a folder, and a badge in the
-  accent colour for those that need the person); it opens a sidebar page of its own (the HIG's sub-list), "Archived"
+  accent colour for those that need the person, grey for the count of the rest); it opens a sidebar page of its own (the HIG's sub-list), "Archived"
   with the back button and no sort, the list moving into it, and an `AdwStatusPage` when it is empty ("No Archived
   Conversations", naming the setting in Preferences); the account stays at the sidebar's foot under both pages, and
   the connection's banner shows on both. The first archive's toast has a custom title with Change…
   beside Undo. A row's menu ("Menus", below): Mark as Read or Unread and Favorite
   (a check item); Notifications, a submenu of All Messages, Mentions Only and Off as radio items (the details panel's
   words), the current level chosen; Archive or Unarchive; Leave Conversation…, which asks first.
-- **The sidebar's foot** is the account, as Verso's: its picture, name, and status beneath (a dot in the status's
-  colour, its name and message, as the server has them), with an arrow pointing up that says it opens a menu upward:
+- **The sidebar's foot** is the account, as Verso's: its picture with the status's dot at its lower end, as a row's
+  avatar has it (Invisible grey, Offline none), and beneath the name the status's words and message ("Away · In a
+  meeting"). Until the status is known it never says Online: "Connecting…" before the first connection, "No status
+  yet" once connected without one (`vox_core::statuses::Own`). An arrow pointing up says it opens a menu upward:
   who is signed in (their name alone: with one account, the server and the login tell the person nothing), Status with Set Status Message (an emoji and text of one's own, or
   one of the server's suggestions, and when it clears), Preferences, Keyboard Shortcuts, About, then Sign Out… (which
   asks first, below) and Quit, as closing the window leaves the app running ("Running in the background"). It has no
   panel at rest and lights up under the pointer, as a row does.
 - **The conversation:** a header bar with the name and a subtitle: in a one-to-one, the other person's status
-  ("Online", "Away", "Do not disturb"), their status message with its emoji and, when they are away or busy with a
+  ("Online", "Away", "Do Not Disturb"), their status message with its emoji and, when they are away or busy with a
   message that clears, when they are back ("Back at 14:00", "Back tomorrow at 9:00"); in a group, "4 people · 1
   online" (online is the Online status: away, busy and do not disturb are not counted), from the participants the
   app already has (fetched when the conversation opens and again when someone
@@ -182,7 +187,10 @@ half-screen window), the split view collapses to one page at a time, with the ba
   message of one to three emoji and nothing else shows them large, without a bubble, its time and state under them.
   A bubble holds the message's segments: text (Markdown where the message says so), mentions in bold in the accent
   colour (the accent made darker in the light style and lighter in the dark one, as far as it takes to read at AA;
-  links take the same colour), a mention of the person on a faint tint of it, files as cards with their preview (images and
+  links take the same colour), a mention of the person on a faint tint of it, files as cards with their preview (a file
+  without one is its type's icon, name and size straight on the bubble, with no panel of its own: a click opens it in
+  its app, downloaded first, through the desktop portal, or plays it where the player can, and a Save As button sits
+  at its end; images and
   videos large; a picture alone fills its bubble, and pictures one person sends one after another, each alone and
   within two minutes, share one bubble as tiles, each its own message: a right click or a long press on a tile opens
   that picture's menu (Open With…, Save As…, Delete, a reaction: each for that picture), and so does the Menu key or
@@ -220,7 +228,8 @@ half-screen window), the split view collapses to one page at a time, with the ba
   message is further below than the button is tall (so it never covers it), with the number of messages from others
   below that the person has not seen on it, in a small accent badge. One's own message's foot has its state: a clock
   beside the bubble while it is pending, one tick once the server has it, two once everyone has read it (where read
-  status is shared); a failed one has an error icon and Retry and Discard beside it.
+  status is shared); a failed one has an error icon and Retry and Discard beside it, and "Not sent" in red in its foot, the reason in
+  its tooltip. A deleted message is a quiet italic line, "Message deleted", without a bubble.
 - **Going to an older message** (a quote, a pin, a match of the find bar or of the search, an "In thread" link):
   the timeline loads the messages around it (Talk's context, 30 on each side), scrolls to it and highlights it,
   without leaving the conversation. The newest messages stay below, with a gap between the two runs: a row with a
@@ -267,7 +276,9 @@ half-screen window), the split view collapses to one page at a time, with the ba
   pasted (Ctrl+V, or Paste in the composer's menu: files copied in Files, a screenshot, an image copied in a browser)
   waits in a bar above the composer, as a picture pasted by mistake would otherwise go at once: a thumbnail (the
   file type's icon where it is no picture), the name or "3 files", Cancel and Send. Enter sends it too, then the
-  text as a message of its own; Escape cancels. Text pastes as text. `@` opens the mention suggestions in a popover. Up edits one's last message. The draft is kept per
+  text as a message of its own; Escape cancels. Text pastes as text. `@` opens the mention suggestions in a popover at the caret, with avatars, the first one selected so Enter's choice
+  shows. Up edits one's last message: the bar above the composer says "Editing message" beside a pencil, and Send
+  becomes a check ("Save Edit") until the edit is sent or Escape cancels it. The draft is kept per
   conversation (`vox_core::drafts`). Ctrl+B, Ctrl+I and Ctrl+Shift+X put Talk's Markdown marks for bold, italic and
   struck text (`**`, `*`, `~~`) around the selection, which stays selected inside them, or around the caret to type
   between them, as the Mac's Format menu does (`vox_core::composer::Emphasis`); a second press wraps again, and one
@@ -607,9 +618,11 @@ Ctrl+minus and Ctrl+0 zoom in, out and to fit.
 
 ### The picture viewer
 
-- A click on a picture opens it large in a dialog nearly the window's size: its name and "3 of 10" in the header,
-  Save As and Open in Browser at the header's start, and round arrows on either side to the conversation's other
-  pictures (those loaded, in the timeline's order; from Shared Items, the shared pictures shown); the left and right
+- A click on a picture opens it large in a dialog nearly the window's size: its name in the header, and under it
+  who sent it and when with where it is ("Bob, 08:56 · 3 of 10"); it zooms with Ctrl and the wheel, a pinch, a double
+  click (to twice the fitted size and back), Ctrl+plus, Ctrl+minus and Ctrl+0, scrolling when larger than the window,
+  and each picture starts fitted. Save As and Open in Browser sit at the header's start, and round arrows on either
+  side go to the conversation's other pictures (those loaded, in the timeline's order; from Shared Items, the shared pictures shown); the left and right
   arrow keys, Page Up and Down, and Space move too, and Escape closes it. A video plays in the player (below).
 - **Save As** downloads a file to where the person picks (GNOME's file chooser, the file's name filled in), from the
   account's own files over WebDAV; a toast says when it is saved or why not. It is in a message's menu, one item
@@ -801,8 +814,12 @@ says it is `Passive`, which GNOME's AppIndicator extension hides at once.
 
 ### Sign-in and preferences
 
-- **Sign-in:** an `AdwStatusPage` with the server's address and Sign In, which opens the browser (Login Flow v2) and
-  waits with a spinner and Cancel; errors say what to do ("The server is in maintenance"). It, and "Connecting", sit
+- **Sign-in:** an `AdwStatusPage` with the server's address and Sign In (insensitive until there is an address),
+  which opens the browser (Login Flow v2) and waits in the button's place, so the page does not move: a spinner,
+  "Finish signing in in your browser.", a hint for when no browser opened, and Cancel, Open Again and Copy Link.
+  Errors stay under the field in red, the field marked, until it is changed, and say what to do ("The server is in
+  maintenance"); when no scheme was typed, a line adds that https:// was tried and that a server without a certificate
+  needs http:// typed before its address. The disclaimer under it keeps to the page's clamp. It, and "Connecting", sit
   under a flat header bar without a title, as GNOME's welcome pages do: the window is moved by it, and closed by its
   close button.
 - **An untrusted certificate:** an `AdwAlertDialog`, "Untrusted Certificate" (or "Certificate Changed"), saying why

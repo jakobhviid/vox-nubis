@@ -220,7 +220,7 @@ The rows behind each are marked **gap** in the tables below.
 | The list: favourites, sections | Built | Built | |
 | Sort orders, Manual by dragging | Built | Built | |
 | Rows hold still under the pointer | Built | Built | |
-| Unread badge, mention accent, status dot | Built | Built | |
+| Unread badge, mention accent, status dot | Built | Built [10] | |
 | A call on, in the row | Built | Built | |
 | Notifications-off mark in the row | Built | Built | |
 | Row menu | Built | Built [1] | |
@@ -273,6 +273,11 @@ The rows behind each are marked **gap** in the tables below.
    on the VM.
 9. Both run on the core's `breakout` (the rooms fetched and changed, the bar's words). A call does not move with the
    rooms on the Mac yet (step 12, with calls).
+10. People's statuses are the core's (`vox_core::statuses`: the words, with "Another status" for one the client
+   does not know; which statuses show a dot and in which colour role; the line beneath one's own name, "Connecting…"
+   and "No status yet" until it is known). Linux takes them; the bridge exports them (`status_words`, `status_dot`,
+   `own_status_dot`, `own_status_line`), but the Mac still has its own copies (`StatusDot`, `Status.words`) and draws
+   Busy red like Do Not Disturb, where Linux draws it orange (ROADMAP, M3).
 
 ## Search and Go To
 
@@ -440,7 +445,7 @@ Both take what notifies from the core (`vox_core::notifications`).
 | Where the app password is kept | Built (keyring) | Built (Keychain) | on purpose |
 | Sign Out revokes the app password | Built | Built | |
 | Signed out by the server | Built | Built (unchecked) | |
-| Status | Built | Built | |
+| Status | Built | Built [3] | |
 | Status message | Built | Partly [2] | gap |
 | Presence heartbeat | Built | Built | |
 | The account at the sidebar's foot | Built | Built | |
@@ -448,6 +453,8 @@ Both take what notifies from the core (`vox_core::notifications`).
 
 1. The Mac adds Show Certificate… (the system's panel). Its browser half is unchecked: the lab has no HTTPS.
 2. The Mac sets a text, or clears it; Linux also takes an emoji, the server's suggested messages and when it clears.
+3. Both show one's own status as a dot on the account's picture at the sidebar's foot, its words beneath the name;
+   Linux's come from the core (Conversations, note 10), the Mac's from its own copies.
 
 ## Running in the background
 

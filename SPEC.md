@@ -218,7 +218,8 @@ DESIGN.md, "The GNOME interface", has the look; this is the behaviour.
 - **Pictures** show the server's preview. A HEIF picture (HEIC, a phone camera's, `image/heic` or `image/heif`, at
   most 40 MB) the server has no preview of (Nextcloud previews HEIC only with an Imagick that reads HEIF) is fetched
   into the cache and decoded on the computer, in the timeline, the picture viewer and Shared Items, where the
-  system decodes HEIC (ARCHITECTURE.md, "Pictures in HEIF"); elsewhere it is a file card that opens in the browser.
+  system decodes HEIC (ARCHITECTURE.md, "Pictures in HEIF"); elsewhere it is a file card, which opens
+  it in its app (fetched first) and has Save As.
 - **Videos and sound files** play in the app's player (DESIGN.md, "The video player"), from a click in the timeline
   or in Shared Items: streamed from the server as they play, with range requests over WebDAV and the account's
   credentials, so a video of any size starts within seconds and seeks without fetching the rest; where the server
