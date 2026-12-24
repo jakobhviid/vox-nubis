@@ -218,7 +218,8 @@ A source list (`List` with `.sidebar` style), as Mail's and Messages' sidebars a
   13 points in the secondary colour, semibold in the primary colour while unread ("You: ..." for one's own, "Name:
   ..." in a group, `vox_core::conversations::last_message_preview`), the unread capsule at the right under the time.
   The name is bold on every row, as in Messages and Mail, so unread shows in the last message and the capsule; on
-  Linux bold means unread, as in GNOME's apps, and a read row is regular (on purpose: each platform's meaning of bold),
+  Linux bold means unread, as in GNOME's apps, and a read row is regular (on purpose: each platform's meaning of bold).
+  The row and the grid draw unread through one view (`UnreadMark`), so its look is decided in one place. Then
   a hairline between rows under the text, hidden on the selected one. No unread dot and no gutter for one: Messages'
   dot means unread because Messages has no presence; here a dot on the sidebar is someone's status, and a busy
   Talk group wants its count and its mention, as Mail, the Dock, Slack and Teams count. A small green handset by the time while a call is on. A conversation with a draft

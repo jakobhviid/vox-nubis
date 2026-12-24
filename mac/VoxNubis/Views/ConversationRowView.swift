@@ -4,9 +4,8 @@ import VoxCore
 /// A conversation's row (docs/mac-design.md, "The sidebar"), as Messages draws its own but with Talk's presence and
 /// counts: the picture at 40 points with a one-to-one's presence dot, the name in bold, the time at the trailing edge
 /// in the secondary colour with a small green handset while a call is on, the last message or the draft in two lines,
-/// in bold and the primary colour while unread, and the unread capsule under the time (the core's: the count, "99+",
-/// "@" for a mention; the accent while it alerts, grey otherwise); a crossed-out bell when its notifications are off;
-/// a separator under the text, inset to it. No unread dot: a dot on this sidebar is presence. VoiceOver reads it as
+/// and the unread mark (`UnreadMark`: the last message bold and primary, the capsule under the time); a crossed-out
+/// bell when its notifications are off; a separator under the text, inset to it. VoiceOver reads it as
 /// one line, in Linux's words (`row_label`), the status and the unread count with it.
 struct ConversationRowView: View {
     let row: ConversationRow
@@ -22,7 +21,6 @@ struct ConversationRowView: View {
 
     var body: some View {
         let time = Self.time(row.lastActivity)
-        let unread = !row.capsule.isEmpty
         HStack(alignment: .center, spacing: 0) {
             ConversationPicture(row: row, size: Self.pictureSize)
                 .padding(.trailing, 10)
@@ -46,13 +44,11 @@ struct ConversationRowView: View {
                 }
                 HStack(alignment: .top, spacing: 6) {
                     preview
-                        .font(.system(size: Self.previewSize, weight: unread ? .semibold : .regular))
-                        .foregroundStyle(unread ? Color.primary : Color.secondary)
+                        .font(.system(size: Self.previewSize, weight: UnreadMark.previewWeight(row)))
+                        .foregroundStyle(UnreadMark.previewColour(row))
                         .lineLimit(2, reservesSpace: true)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                    if unread {
-                        Badge(text: row.capsule, accent: row.badgeAccent, selected: selected).padding(.top, 1)
-                    }
+                    UnreadMark(row: row, place: .row, selected: selected)
                 }
             }
             .padding(.vertical, 8)
@@ -90,22 +86,5 @@ struct ConversationRowView: View {
             return date.formatted(.dateTime.weekday(.wide))
         }
         return date.formatted(date: .numeric, time: .omitted)
-    }
-}
-
-/// The unread capsule, the core's (`vox_core::sidebar::Capsule`): its text ("7", "99+", "@" for a mention), in the
-/// accent colour while its messages alert the person, grey otherwise. Never red, which reads as Do Not Disturb.
-struct Badge: View {
-    let text: String
-    let accent: Bool
-    var selected = false
-
-    var body: some View {
-        Text(text)
-            .font(.caption2.weight(.semibold)).monospacedDigit()
-            .padding(.horizontal, 6).padding(.vertical, 1.5)
-            .foregroundStyle(selected ? (accent ? Color.accentColor : Color.secondary) : Color.white)
-            .background(Capsule().fill(selected ? Color.white : (accent ? Color.accentColor : Color.secondary.opacity(0.55))))
-            .accessibilityHidden(true)
     }
 }
