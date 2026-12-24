@@ -178,8 +178,13 @@ Seen on macOS 27.2.1:
 - **The VM has no camera:** start the app with `-testCamera YES` (`vm.sh start -- -testCamera YES`) for the colour
   bars; without it, the sheet before joining says the camera stopped. Its VideoToolbox runs on the host's media
   engine, so H.264 is encoded and decoded in hardware there, as on a Mac.
-- **The incoming call panel's buttons may miss a click:** `move` onto the button first, then `click`, as for a context
-  menu's item. The panel sits at the top centre, over the conversation's call bar.
+- **The incoming call panel's buttons take a plain `click`** (Decline and Answer with Video did, the panel not key
+  and the app in the background); an earlier round saw a click missed, so if one does, `move` onto the button first,
+  then `click`, as for a context menu's item. The panel sits at the top centre, over the conversation's call bar.
+- **A call that rings the Mac without a browser peer:** a lab user joins the conversation
+  (`POST .../room/<token>/participants/active`) and its call (`POST .../call/<token>`) with curl, then pulls the
+  internal signaling (`GET .../signaling/<token>`) to keep the session. curl needs a cookie jar (`-c` and `-b`) for
+  all of these: Talk ties the session to the PHP session's cookie, and without the jar the call's join answers 404.
 - **A browser peer's large test camera lags behind:** a 1920x1080 camera over TURN on TCP, through the tunnel and the
   SSH forward, builds a queue, so its pictures (and a share started after) arrive minutes late, even after it left.
   Give peers `--camera 640x360@15`.

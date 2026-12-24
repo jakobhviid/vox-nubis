@@ -2029,9 +2029,9 @@ Not done:
 - **A long menu on the Mac:** macOS 27 has 78 ringtones, so the Ringtone menu scrolls. A sheet with a list, as
   iPhone's Sounds settings have, would fit better if it bothers.
 - **Not checked:** an import in the Flatpak (the file chooser portal; the GNOME VM runs the plain build); the Mac's
-  ring on speakers other than the default (the test VM has one output); Decline in the Mac's panel while it rings (the
-  test VM's synthetic clicks do nothing on the panel's buttons; the ring stopped with the call's end and its 45 s
-  ring-out); the Mac's banner without the panel on screen (logged as posted, silent, while the tone rang).
+  ring on speakers other than the default (the test VM has one output); the Mac's banner without the panel on screen
+  (logged as posted, silent, while the tone rang). Decline in the Mac's panel stops the ring (checked on the test VM
+  with a plain click; Answer with Video, Join with Video and Answer through the accessibility API's press answer too).
 
 ## M4. Calls
 

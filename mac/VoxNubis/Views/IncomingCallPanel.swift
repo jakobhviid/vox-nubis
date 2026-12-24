@@ -116,7 +116,9 @@ private struct IncomingCallView: View {
         }
         .padding(16)
         .frame(width: 420, height: 150)
-        .glassEffect(.regular, in: .rect(cornerRadius: 26))
+        // The panel's glass is a layer behind the content, not an effect around it, so the buttons' colours are their
+        // own.
+        .background { RoundedRectangle(cornerRadius: 26).fill(.clear).glassEffect(.regular, in: .rect(cornerRadius: 26)) }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(call.title)
         .task(id: call.token) {
@@ -132,9 +134,23 @@ private struct IncomingCallView: View {
                 Image(systemName: symbol).font(.title3).foregroundStyle(.white).frame(width: 44, height: 44)
             }
             .buttonStyle(.plain)
-            .glassEffect(tint.map { .regular.tint($0).interactive() } ?? .regular.interactive(), in: .circle)
+            .modifier(RoundFill(tint: tint))
             .accessibilityLabel(words)
             Text(words).font(.caption2).lineLimit(1).fixedSize()
+        }
+    }
+}
+
+/// Decline's red and Answer's green are solid fills, as FaceTime's: tinted glass turns grey in a window that is not
+/// key, and this panel never is until clicked. The other button is plain glass.
+private struct RoundFill: ViewModifier {
+    let tint: Color?
+
+    func body(content: Content) -> some View {
+        if let tint {
+            content.background(tint, in: .circle).contentShape(.circle)
+        } else {
+            content.glassEffect(.regular.interactive(), in: .circle)
         }
     }
 }

@@ -1034,7 +1034,8 @@ sits (`incoming-call.png`):
   picture, "Bob Smith is calling" (a group's: "Call in Design review", "Bob started a call"), "Vox Nubis · Video call"
   (with more than one account, the account's name in place of the app's: "Acme · Video call"), and three round
   buttons with words under them: Decline (red), Answer with Video, Answer (green); for a group's call Dismiss, Join
-  with Video and Join.
+  with Video and Join. The red and the green are solid fills, as FaceTime's, and Answer with Video is glass: tinted
+  glass turns grey in a window that is not key, which the panel is not until clicked.
 - **Top centre and not the top right,** because the top right is where banners stack, and Teams' call window is
   hidden under them there.
 - **On every Space and over full-screen apps** (`collectionBehavior: [.canJoinAllSpaces, .fullScreenAuxiliary]`, a
