@@ -256,7 +256,7 @@ fn build(view: &Rc<ConversationView>, plan: &Plan) -> gtk::Widget {
         }
         Plan::Typing => {
             // The view's one label, which changes in place as people start and stop typing.
-            let row = gtk::Box::builder().margin_start(INSET + AVATAR + AVATAR_GAP).margin_end(INSET).margin_top(4).margin_bottom(4).build();
+            let row = gtk::Box::builder().margin_start(INSET + AVATAR + AVATAR_GAP).margin_end(BUBBLE_END).margin_top(4).margin_bottom(4).build();
             let label = view.typing_label();
             if let Some(parent) = label.parent().and_downcast::<gtk::Box>() {
                 parent.remove(label);
@@ -355,11 +355,11 @@ fn thread_row(view: &Rc<ConversationView>, thread: &ThreadItem) -> gtk::Widget {
     let row = gtk::Box::builder().spacing(6).margin_top(2).css_classes(["thread-summary"]).build();
     if own {
         row.set_margin_start(INSET);
-        row.set_margin_end(OWN_END);
+        row.set_margin_end(BUBBLE_END);
         row.set_halign(gtk::Align::End);
     } else {
         row.set_margin_start(INSET + AVATAR + AVATAR_GAP);
-        row.set_margin_end(INSET);
+        row.set_margin_end(BUBBLE_END);
     }
     let count = match thread.replies {
         0 => tr("No replies yet").to_string(),
@@ -428,15 +428,16 @@ pub fn new_messages_position(view: &ConversationView, rows: &[RowObject]) -> Opt
 
 
 /// The timeline's one inset, on both sides of its column: the lines between messages and the jump button keep to it,
-/// others' bubbles start after the avatar's column, and one's own end as far from the other side, so the jump button
-/// has a lane of its own there and never covers a bubble's time.
+/// others' bubbles start after the avatar's column, and every bubble (one's own and others') ends as far from the
+/// column's end, so the jump button has a lane of its own there and never covers a bubble's time.
 pub const INSET: i32 = 12;
 /// Between the bubbles of one person's run, and between runs (another person, or a pause): tight within, so a run
 /// reads as one, and clearly more between them, on GNOME's 6, 12, 18 and 24 pixel steps (DESIGN.md, "The timeline").
 const RUN_GAP: i32 = 2;
 const RUNS_GAP: i32 = 12;
-/// Where one's own bubbles end, from the column's end: the inset and the avatar's column, as others' start.
-const OWN_END: i32 = INSET + AVATAR + AVATAR_GAP;
+/// Where every bubble's row ends, from the column's end: the inset and the avatar's column, as others' start. The
+/// jump button (36 pixels, in the inset) fits in the lane this leaves.
+const BUBBLE_END: i32 = INSET + AVATAR + AVATAR_GAP;
 /// The avatar beside others' messages, and the gap after it.
 const AVATAR: i32 = 32;
 const AVATAR_GAP: i32 = 8;
@@ -760,7 +761,7 @@ fn inline_line(line: &str) -> String {
 /// The start of a message's row: the author's avatar (a gap of its width when grouped), then the column the bubble
 /// and its reactions sit in, on the author's side.
 fn row_start(view: &Rc<ConversationView>, message: &Message, grouped: bool, own: bool) -> (gtk::Box, gtk::Box) {
-    let row = gtk::Box::builder().spacing(AVATAR_GAP).margin_start(INSET).margin_end(if own { OWN_END } else { INSET }).margin_top(if grouped { RUN_GAP } else { RUNS_GAP }).css_classes(["message-row"]).build();
+    let row = gtk::Box::builder().spacing(AVATAR_GAP).margin_start(INSET).margin_end(BUBBLE_END).margin_top(if grouped { RUN_GAP } else { RUNS_GAP }).css_classes(["message-row"]).build();
     if !own {
         if grouped {
             row.append(&gtk::Box::builder().width_request(AVATAR).build());
@@ -1674,7 +1675,7 @@ pub fn fill_preview(view: &Rc<ConversationView>, slot: &gtk::Box, preview: &Link
 
 fn pending_row(view: &Rc<ConversationView>, outgoing: &Outgoing) -> gtk::Widget {
     // One's own bubble on the right, faded until the server has it; its state and actions to its left.
-    let row = gtk::Box::builder().spacing(6).margin_start(INSET).margin_end(OWN_END).margin_top(2).halign(gtk::Align::End).build();
+    let row = gtk::Box::builder().spacing(6).margin_start(INSET).margin_end(BUBBLE_END).margin_top(2).halign(gtk::Align::End).build();
     let text = match &outgoing.content {
         OutgoingContent::Text(text) => text.clone(),
         OutgoingContent::File { name, .. } => format!("📎 {name}"),

@@ -248,8 +248,8 @@ half-screen window), the split view collapses to one page at a time, with the ba
   points there); 12 is GNOME's step and needs no third gap for a pause. A bubble has an 18-pixel radius and 8 by 12
   pixels of padding at body size, so a bubble of one short line is a pill, 34 pixels high. The column has one inset, 12 pixels on both
   sides: the lines between messages (days, system messages, "New Messages") and the jump button keep to it, others'
-  bubbles start after the avatar's column, and one's own end as far from the other side, so the jump button has a
-  lane of its own there and never covers a bubble's time. A bubble is at most about 60 characters wide. A
+  bubbles start after the avatar's column, and every bubble, one's own and others', ends as far from the column's
+  end, so the jump button has a lane of its own there and never covers a bubble's time, in a narrow window too. A bubble is at most about 60 characters wide. A
   message of one to three emoji and nothing else shows them large, without a bubble, its time and state under them.
   A bubble holds the message's segments: text (Markdown where the message says so), mentions in bold in the accent
   colour (the accent made darker in the light style and lighter in the dark one, as far as it takes to read at AA;

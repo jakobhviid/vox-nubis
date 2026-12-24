@@ -635,6 +635,12 @@ Built (`fix/linux-sweep-4`; SPEC.md, "Calls" and "The composer"; ARCHITECTURE.md
   which looked like Orca stopping after a few events (parity's accessibility note said so); `orca --replace` kills
   the old Orca with SIGKILL, and the shell crashed once with it.
 
+### The fifth Linux sweep (GNOME)
+
+Built (`fix/linux-sweep-5`; DESIGN.md, "The timeline"):
+- **The jump button has its lane in a narrow window:** others' bubbles end as far from the column's end as one's own
+  (the inset and the avatar's column), so a full-width bubble from someone else keeps its time clear of the button.
+
 ### Drag and drop (GNOME)
 
 What should work, and how. Built, and checked in the GNOME VM with Files, Epiphany and Loupe beside the app, in the
@@ -839,8 +845,7 @@ What the Mac has and Linux should have too, small, from reading `docs/parity.md`
   (it goes under there, by the code, not seen); all of it in the Flatpak.
 - **Found in the design pass, for a decision:** read rows' last message and the rows' time are libadwaita's dimmed
   text, 3.1:1 on the sidebar in the light style (AA asks 4.5:1; the same before the pass, and in GNOME's own
-  sidebars); and in a narrow window the jump button covers the end of a full-width bubble from someone else, its
-  time there (others' bubbles reach the column's end, so the button's lane is free of one's own only).
+  sidebars).
 
 ## M3. Chat on the Mac
 
