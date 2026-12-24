@@ -211,7 +211,8 @@ half-screen window), the split view collapses to one page at a time, with the ba
   where it was: the message that was at the view's top, at the same height, with the messages around it loaded as
   for a message gone to (a gap to the newest when it is far up, the jump button showing) and nothing highlighted. Where it opens, first
   rule first (`vox_core::reading_place`): a message gone to (a search hit, a quote, a pin); else the "New Messages"
-  line, when there are unread messages, as what came since is what it is opened for (the place is forgotten); else
+  line, when there are unread messages, as what came since is what it is opened for (the place is forgotten; unread
+  messages the conversation list has not seen yet count once the server's first messages show them); else
   the place it was left at; else the newest. Left at the newest, it opens at the newest. The places are kept in
   memory only, so a new start or signing out opens each conversation at its newest or its unread again; a place
   whose message has gone (deleted, or in a thread) opens at the newest without a word. Scrolled up, a round button with a down

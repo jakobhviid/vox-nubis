@@ -176,6 +176,9 @@ pub struct ConversationView {
     wheeled: std::cell::Cell<Option<std::time::Instant>>,
     /// Counts the holds of the view (`hold_view`): only the newest corrects the scroll position.
     hold_generation: std::cell::Cell<u64>,
+    /// Counts the rows placed (`place_row`): only the newest is placed, as two snapshots drawn one after the other
+    /// (the cached messages, then the server's) would otherwise move the view against each other.
+    place_generation: std::cell::Cell<u64>,
     /// An older page landed with the view at the very top, where the list keeps the top in view rather than the rows
     /// that were there: the distance from the view's top to the list's foot, kept as the list grows (in rows' heights
     /// it measures) until the person scrolls or a few frames pass.
@@ -184,6 +187,9 @@ pub struct ConversationView {
     /// Here was chosen on (the "New messages" line goes after it), and whether the timeline was scrolled to that line
     /// yet.
     unread: std::cell::Cell<(i64, bool)>,
+    /// The server's first snapshot of the messages was drawn: it decides once more where the conversation opens
+    /// (`settle_place`).
+    server_snapshot: std::cell::Cell<bool>,
     /// After Mark Unread from Here, for Undo or a failure: the server's read marker and the line as they were.
     unread_before: std::cell::Cell<Option<(i64, i64)>>,
     /// Back to the newest, shown while the person has scrolled up, with the number of unread messages below it.
@@ -339,8 +345,10 @@ impl ConversationView {
             handled: std::cell::Cell::new(None),
             wheeled: std::cell::Cell::new(None),
             hold_generation: std::cell::Cell::new(0),
+            place_generation: std::cell::Cell::new(0),
             edge_hold: std::cell::Cell::new(None),
             unread: std::cell::Cell::new((unread_from, false)),
+            server_snapshot: std::cell::Cell::new(false),
             unread_before: std::cell::Cell::new(None),
             // Translators: the button that scrolls a conversation down to its newest message.
             jump_down: gtk::Button::builder().icon_name("go-down-symbolic").tooltip_text(tr("Jump to the Newest")).css_classes(["osd", "circular", "jump-down"]).build(),
@@ -1581,6 +1589,9 @@ impl ConversationView {
             state.last_common_read = snapshot.last_common_read;
             state.has_older = snapshot.has_older;
             state.loading_older = false;
+        }
+        if !cached && !self.server_snapshot.replace(true) {
+            self.settle_place();
         }
         self.hold_arrivals(cached);
         self.name_reply();
@@ -3508,10 +3519,33 @@ impl ConversationView {
         self.stuck.set(false);
         self.scroll_rows(position);
         let widget = message::widget(self, &row);
-        self.place_row(&widget, None, 10);
+        self.place_row(&row, None, 10);
         widget.add_css_class("highlighted");
         glib::timeout_add_seconds_local_once(2, move || widget.remove_css_class("highlighted"));
         true
+    }
+
+    /// The server's first snapshot decides again where a conversation opened at its place goes
+    /// (`vox_core::reading_place::settle`): messages from others past the read marker, which the list's count did not
+    /// know yet, open it at the "New Messages" line instead, as `render` places it; unless the person moved the view
+    /// first.
+    fn settle_place(&self) {
+        let Some((place, _)) = self.state.borrow().returning else { return };
+        if self.handled.get().is_some() {
+            return;
+        }
+        let read_marker = self.conversation.borrow().last_read_message;
+        let opening = {
+            let state = self.state.borrow();
+            vox_core::reading_place::settle(vox_core::reading_place::Opening::Place(place), read_marker, self.own_user(), message::held_messages(&state.items))
+        };
+        if opening == vox_core::reading_place::Opening::Unread {
+            self.state.borrow_mut().returning = None;
+            self.unread.set((read_marker, false));
+            self.stuck.set(true);
+            // The cached messages' place, still being put in view, gives way to the line.
+            self.place_generation.set(self.place_generation.get() + 1);
+        }
     }
 
     /// Opened again where it was left (`returning`): the message that was at the view's top, where it was, once the
@@ -3537,23 +3571,35 @@ impl ConversationView {
         }
         self.stuck.set(false);
         self.scroll_rows(position);
-        let widget = message::widget(self, row.as_ref().expect("found above"));
-        self.place_row(&widget, Some(place.offset as f32), 10);
+        let row = row.expect("found above");
+        message::widget(self, &row);
+        self.place_row(&row, Some(place.offset as f32), 10);
         true
     }
 
     /// Puts a row gone to in the middle of the view (its top at the view's top when it is taller than the view), or
     /// with its top at `top` in the view, once the list has laid it out: `scroll_rows` brings it only as far as the
-    /// view's edge. Tries again on the next frames while it is not laid out yet; the person scrolling first wins.
-    fn place_row(self: &Rc<Self>, widget: &gtk::Widget, top: Option<f32>, tries: u32) {
-        let (weak, widget) = (Rc::downgrade(self), widget.downgrade());
+    /// view's edge. Tries again on the next frames while it is not laid out yet, bringing it into view again each time:
+    /// a view just opened may not have its size yet, and the list then loses where `scroll_rows` sent it. The person
+    /// scrolling first wins.
+    fn place_row(self: &Rc<Self>, row: &RowObject, top: Option<f32>, tries: u32) {
+        let generation = self.place_generation.get() + 1;
+        self.place_generation.set(generation);
+        self.place_row_again(row, top, tries, generation);
+    }
+
+    fn place_row_again(self: &Rc<Self>, row: &RowObject, top: Option<f32>, tries: u32, generation: u64) {
+        let (weak, row) = (Rc::downgrade(self), row.downgrade());
         self.timeline.add_tick_callback(move |_, _| {
-            let (Some(this), Some(widget)) = (weak.upgrade(), widget.upgrade()) else { return glib::ControlFlow::Break };
+            let (Some(this), Some(row)) = (weak.upgrade(), row.upgrade()) else { return glib::ControlFlow::Break };
+            if this.place_generation.get() != generation {
+                return glib::ControlFlow::Break;
+            }
             if this.wheeled.get().is_some_and(|at| at.elapsed() < Duration::from_millis(500)) {
                 return glib::ControlFlow::Break;
             }
             let height = this.scrolled.height() as f32;
-            let bounds = widget.is_drawable().then(|| widget.compute_bounds(&this.scrolled)).flatten().filter(|bounds| bounds.y() + bounds.height() > 0.0 && bounds.y() < height);
+            let bounds = message::built(&row).filter(|widget| widget.is_drawable()).and_then(|widget| widget.compute_bounds(&this.scrolled)).filter(|bounds| bounds.y() + bounds.height() > 0.0 && bounds.y() < height);
             match bounds {
                 Some(bounds) => {
                     let target = top.unwrap_or(if bounds.height() >= height { 0.0 } else { (height - bounds.height()) / 2.0 });
@@ -3562,10 +3608,15 @@ impl ConversationView {
                     adjustment.set_value((before + f64::from(bounds.y() - target)).clamp(0.0, (adjustment.upper() - adjustment.page_size()).max(0.0)));
                     // Again on the next frame, as rows coming into view are measured and may move it.
                     if tries > 1 && (adjustment.value() - before).abs() >= 1.0 {
-                        this.place_row(&widget, top, tries - 1);
+                        this.place_row_again(&row, top, tries - 1, generation);
                     }
                 }
-                None if tries > 1 => this.place_row(&widget, top, tries - 1),
+                None if tries > 1 => {
+                    if let Some(position) = this.position_of(&row) {
+                        this.scroll_rows(position);
+                    }
+                    this.place_row_again(&row, top, tries - 1, generation);
+                }
                 None => {}
             }
             glib::ControlFlow::Break

@@ -405,9 +405,14 @@ Holm: I will bring the coffee"); each picture of a run with its own menu, reache
 Space; and a conversation opened again where it was left in the session (DESIGN.md, "The timeline"), the place
 checked older than the cache, just above it, inside it, and after the window was closed and shown again. Left open
 from it:
-- **Unread wins as the list knows it:** a message that arrives after the conversation was left, opened again before
-  the conversation list's next refresh, opens at the place with the jump button's count, not at the "New Messages"
-  line. Recommend: let the server's first snapshot decide too, unread from others in it then winning.
+- **Unread wins as the server shows it** (`feat/linux-plasma`): the server's first run of messages decides too
+  (`vox_core::reading_place::settle`), so a message that arrived after the conversation was left, opened again before
+  the list's next refresh, opens at the "New Messages" line. Checked in the GNOME VM against the lab: the list without
+  a count, opened again at once, the line above the new message, still there after 40 s; nothing new, the place kept to
+  the pixel. **Fixed with it:** a conversation whose messages were all in the cache did not open at its place (at the
+  top or at the newest instead), as the place was asked of a view not laid out yet; the view brings the row into view
+  again until it is laid out, and the cached run's placing gives way to the server's. Not checked: the Mac (it does
+  not use `reading_place` yet).
 - **Not checked:** the person scrolling while a place's messages are on their way (the place gives way to them), and a
   server without `chat-get-context` (the place is dropped and the conversation opens at the newest).
 - **The Mac** does not use `vox_core::reading_place` yet (`docs/parity.md`).

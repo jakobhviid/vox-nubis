@@ -470,7 +470,12 @@ conversation's view keeps, as it closes, the message at its top and where that m
 the newest), in memory, by token; opened again, the view goes back to it, through the same context request as going
 to a message when the server's newest run does not reach it, and places it at the same height rather than centring
 and highlighting it. Found only among the cached messages the view opens with, the place waits for the server's run,
-which replaces them; the person scrolling first keeps their own place. Unread messages win over it (the "New Messages" line), and a message gone to wins over both; the
+which replaces them; the person scrolling first keeps their own place. Unread messages win over it (the "New Messages" line), known from the
+list's count as the view opens and again from the server's first run of messages (`reading_place::settle`), as a
+message that came after the conversation was left is in the list only after its next refresh, up to 30 s later; a
+message gone to wins over both. The view keeps bringing the place's row into view until it is laid out, as a view
+just opened has no size yet and the list loses a scroll asked of it then; only the newest placing runs, so the
+cached run's and the server's do not pull against each other. The
 order is the core's, so the Mac's timeline takes the same. Alternatives that lost: saving the place with the cache
 across starts would need the run around it cached too (the cache holds the newest run; ROADMAP.md), or a context
 request before anything shows; keeping the closed view's whole timeline in memory would hold every conversation

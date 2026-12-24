@@ -8,12 +8,19 @@
 //!    place kept is dropped ([`ReadingPlaces::open`] is told nothing of it; the platform drops [`Opening::Place`]).
 //! 2. **Unread messages:** the "New Messages" line, before the first unread message, with the unread under it
 //!    ([`Opening::Unread`]). What came since the person left is what they open it for; the jump button and the
-//!    line's place are as on any opening with unread messages, and the place kept is forgotten.
+//!    line's place are as on any opening with unread messages, and the place kept is forgotten. Known from the
+//!    conversation list's count as it opens, and again from the server's first snapshot of its messages
+//!    ([`settle`]): a message that came after the conversation was left, opened again before the list's next
+//!    refresh, is in that snapshot only.
 //! 3. **The place kept** ([`Opening::Place`]): the message that was at the top of the view, at the same height in it,
 //!    with the jump button to the newest.
 //! 4. **The newest messages** ([`Opening::Newest`]).
 
 use std::collections::HashMap;
+
+use talk_api::chat::Message;
+
+use crate::timeline::count_unread;
 
 /// A place in a conversation's timeline: the message at the top of the view, and where its top was in the view, in
 /// the platform's own units (negative where the message was cut off at the view's top).
@@ -42,6 +49,17 @@ pub enum Opening {
     Unread,
     /// Where it was left.
     Place(ReadingPlace),
+}
+
+/// The server's first snapshot of a conversation's messages decides again where it opens: the list's count is from
+/// its last refresh, so a message from someone else that came after the conversation was left is known only here.
+/// Opened at its place, with such messages past the account's read marker as it opened (`read_marker`), the "New
+/// Messages" rule wins ([`Opening::Unread`]), as it would have with the list's count; any other opening stands.
+pub fn settle<'a>(opening: Opening, read_marker: i64, own_user: &str, messages: impl IntoIterator<Item = &'a Message>) -> Opening {
+    match opening {
+        Opening::Place(_) if count_unread(messages, read_marker, own_user) > 0 => Opening::Unread,
+        _ => opening,
+    }
 }
 
 /// The places conversations were left at in this session, by token.
@@ -92,6 +110,41 @@ mod tests {
 
     fn place(message_id: i64, offset: f64) -> ReadingPlace {
         ReadingPlace { message_id, offset }
+    }
+
+    fn message(id: i64, actor: &str) -> Message {
+        serde_json::from_value(serde_json::json!({
+            "id": id, "token": "t", "actorType": "users", "actorId": actor, "actorDisplayName": actor,
+            "timestamp": 1_765_990_000 + id, "messageType": "comment", "message": "Hello", "messageParameters": {}
+        }))
+        .unwrap()
+    }
+
+    #[test]
+    fn unread_in_the_first_snapshot_wins_over_the_place() {
+        // Left at 42 with everything read up to 50; Anna wrote 51 before the list's refresh knew it.
+        let messages = [message(49, "anna"), message(50, "me"), message(51, "anna")];
+        assert_eq!(settle(Opening::Place(place(42, 50.0)), 50, "me", &messages), Opening::Unread);
+        // Nothing past the marker, or only one's own: the place stands.
+        assert_eq!(settle(Opening::Place(place(42, 50.0)), 51, "me", &messages), Opening::Place(place(42, 50.0)));
+        let own = [message(49, "anna"), message(51, "me")];
+        assert_eq!(settle(Opening::Place(place(42, 50.0)), 50, "me", &own), Opening::Place(place(42, 50.0)));
+    }
+
+    #[test]
+    fn a_system_message_past_the_marker_keeps_the_place() {
+        // Talk does not count events (someone joined, a call ended) as unread, nor does the list.
+        let mut joined = message(51, "anna");
+        joined.message_type = talk_api::chat::MessageType::System;
+        assert_eq!(settle(Opening::Place(place(42, 50.0)), 50, "me", [&joined]), Opening::Place(place(42, 50.0)));
+    }
+
+    #[test]
+    fn the_snapshot_changes_no_other_opening() {
+        let messages = [message(51, "anna")];
+        assert_eq!(settle(Opening::Newest, 50, "me", &messages), Opening::Newest);
+        assert_eq!(settle(Opening::Unread, 50, "me", &messages), Opening::Unread);
+        assert_eq!(settle(Opening::Unread, 51, "me", &messages), Opening::Unread);
     }
 
     #[test]
