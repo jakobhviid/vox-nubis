@@ -129,7 +129,7 @@ async fn sending_does_not_take_the_server_away() {
     let started = tokio::time::Instant::now();
     let mut banners = Vec::new();
     for round in 0..12u64 {
-        conversation.send(vox_core::conversation::Command::SendText { text: format!("Sent in a row, {round}"), reply_to: None });
+        conversation.send(vox_core::conversation::Command::SendText { text: format!("Sent in a row, {round}"), reply_to: None, reply_from: None });
         driver.refresh();
         let until = tokio::time::Instant::now() + Duration::from_secs(3 + round % 4);
         while let Ok(Some(event)) = tokio::time::timeout_at(until, events.recv()).await {

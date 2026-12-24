@@ -292,6 +292,7 @@ impl ChatSession {
         let message = SendMessage {
             message: text.clone(),
             reply_to: next.reply_to,
+            reply_to_token: next.reply_from.clone().filter(|_| next.reply_to.is_some()),
             reference_id: Some(next.reference_id.clone()),
             silent: next.silent && self.talk.has("silent-send"),
             ..Default::default()
@@ -349,6 +350,7 @@ impl ChatSession {
                 reference_id: reference_id.to_string(),
                 caption: caption.clone().filter(|_| self.talk.has("media-caption")),
                 reply_to: outgoing.reply_to,
+                reply_to_token: outgoing.reply_from.clone().filter(|_| outgoing.reply_to.is_some()),
                 silent: outgoing.silent,
                 message_type: voice.then(|| talk_api::files::VOICE_MESSAGE.to_string()),
                 ..Default::default()

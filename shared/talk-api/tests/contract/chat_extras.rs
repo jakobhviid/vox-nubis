@@ -111,6 +111,39 @@ async fn threads_are_started_followed_and_renamed() {
 
 #[tokio::test]
 #[ignore]
+async fn a_private_reply_quotes_the_group_message_in_the_one_to_one() {
+    let (alice, bob) = (client("alice"), client("bob"));
+    let token = group_with(&alice, "Private reply", &["bob"]).await;
+    let theirs = bob.send_message(&token, &text("Lunch at noon?")).await.unwrap();
+    let mine = alice.send_message(&token, &text("Mine")).await.unwrap();
+    let new = talk_api::conversations::NewConversation {
+        room_type: talk_api::conversations::ConversationType::OneToOne,
+        invite: Some(env("NC_BOB_USER")),
+        room_name: None,
+    };
+    let one = alice.create_conversation(&new).await.unwrap().token;
+    let private = |reply_to: i64, message: &str| SendMessage { reply_to: Some(reply_to), reply_to_token: Some(token.clone()), ..text(message) };
+
+    let sent = alice.send_message(&one, &private(theirs.id, "Yes, privately")).await.unwrap();
+    let Some(talk_api::chat::Parent::Message(copy)) = &sent.parent else { panic!("the reply quotes a copy") };
+    let origin = copy.private_origin().expect("the copy says where it came from");
+    assert_eq!((origin.token.as_str(), origin.message_id), (token.as_str(), theirs.id));
+    assert_eq!(copy.message, "Lunch at noon?");
+    // Bob sees the reply with its quote, and not the hidden copy.
+    let history = bob.history(&one, None, 20).await.unwrap().messages;
+    let seen = history.iter().find(|message| message.id == sent.id).expect("bob sees the reply");
+    assert!(seen.parent.as_ref().and_then(|parent| match parent {
+        talk_api::chat::Parent::Message(parent) => parent.private_origin(),
+        talk_api::chat::Parent::Deleted { .. } => None,
+    }).is_some());
+    assert!(history.iter().all(|message| message.id != copy.id), "the copy is not in the history");
+
+    assert_eq!(alice.send_message(&one, &private(mine.id, "Mine")).await.unwrap_err().status(), Some(400), "not one's own message");
+    alice.delete_conversation(&token).await.unwrap();
+}
+
+#[tokio::test]
+#[ignore]
 async fn polls_are_voted_closed_and_drafted() {
     let (alice, bob, carol) = (client("alice"), client("bob"), client("carol"));
     let token = group_with(&alice, "Polls", &["bob", "carol"]).await;

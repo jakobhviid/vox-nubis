@@ -101,7 +101,7 @@ async fn the_driver_receives_sends_edits_reacts_reads_and_hears_typing() {
     let arrived = wait_for("arrived", &mut events, 40, |event| message_in(event, |message| message.message == "While open")).await;
 
     // Sent: shown pending at once, then the server's message in its place.
-    driver.send(Command::SendText { text: "From the driver".into(), reply_to: None });
+    driver.send(Command::SendText { text: "From the driver".into(), reply_to: None, reply_from: None });
     wait_for("pending", &mut events, 10, |event| match event {
         ConversationEvent::Timeline(snapshot) => snapshot.items.iter().any(|item| matches!(item, Item::Pending(_))).then_some(()),
         _ => None,

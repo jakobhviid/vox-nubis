@@ -349,6 +349,7 @@ even after server people, so its place is learned.
 |---|---|
 | Conversation | Open, Call, Video Call, Details, Search Messages Here, and on the Mac Open in New Window |
 | Person | Chat, Call, Video Call, Conversations with Anna, Messages from Anna |
+| Message found (message mode) | Show in Conversation (what Enter does), and Reply Privately where the message menu offers it |
 | Command, setting | None; Enter only |
 
 A one-to-one's row is the person's, so it offers the person's actions (Chat opening the one-to-one); Call and Video

@@ -1,7 +1,8 @@
 //! The thread view (Talk's `threads`): a conversation's recent threads, one thread's messages with a reply field, and
-//! New Thread, which starts one with a title. The timeline shows a thread in place under its first message
-//! (DESIGN.md, "Threads"); this is where all of a long one is read, and where the threads are found from the
-//! conversation's menu.
+//! New Thread, which starts one with a title, and Rename Thread… in a thread's page and its row, for its author and
+//! the conversation's moderators (`vox_core::allowed::Here::rename_thread`). The timeline shows a thread in place
+//! under its first message (DESIGN.md, "Threads"); this is where all of a long one is read, and where the threads are
+//! found from the conversation's menu.
 
 use crate::conversation::ConversationView;
 use crate::tasks;
@@ -9,10 +10,12 @@ use adw::prelude::*;
 use gtk::glib;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
+use gtk::gio;
 use vox_core::talk_api::chat::Message;
+use vox_core::talk_api::threads::ThreadInfo;
 use vox_core::threads::ThreadList;
 use vox_core::talk_api::Client;
-use vox_core::i18n::tr;
+use vox_core::i18n::{fill, tr};
 
 /// What the thread view opens at, the list of threads always behind it.
 enum Opening {
@@ -52,10 +55,13 @@ fn open(conversation: &Rc<ConversationView>, opening: Opening) {
     view.add_top_bar(&header);
     view.set_content(Some(&gtk::ScrolledWindow::builder().child(&list).vexpand(true).build()));
     navigation.push(&adw::NavigationPage::new(&view, tr("Threads")));
-    dialog.set_child(Some(&navigation));
+    // A refused rename says so here, over the dialog, where the window's toasts would be hidden.
+    let toasts = adw::ToastOverlay::new();
+    toasts.set_child(Some(&navigation));
+    dialog.set_child(Some(&toasts));
     dialog.present(parent.as_ref());
 
-    let state = Rc::new((client, token, navigation, Rc::downgrade(conversation), RefCell::new(None)));
+    let state = Rc::new((client, token, navigation, Rc::downgrade(conversation), RefCell::new(None), Shared { threads: RefCell::new(None), list: list.downgrade(), toasts: toasts.downgrade() }));
     // Starting a thread where the person may write and the server has threads; not offered where it can never be.
     if conversation.here().start_thread() {
         // Translators: the button in the Threads dialog's header, and the menus' item, that starts a thread.
@@ -75,22 +81,19 @@ fn open(conversation: &Rc<ConversationView>, opening: Opening) {
         Opening::NewThread => new_thread(&state),
     }
     // The threads as last fetched, then as the timeline's messages change them; `None` until the server answers.
-    let threads: Rc<RefCell<Option<ThreadList>>> = Rc::new(RefCell::new(None));
     let (client, token) = (state.0.clone(), state.1.clone());
     tasks::run(async move { client.recent_threads(&token, 50).await }, glib::clone!(
         #[weak]
         list,
         #[strong]
         state,
-        #[strong]
-        threads,
         move |result| {
             match result {
                 Ok(infos) => {
                     let mut known = ThreadList::default();
                     known.apply_infos(infos);
-                    threads.replace(Some(known));
-                    fill_list(&list, &state, threads.borrow().as_ref());
+                    state.5.threads.replace(Some(known));
+                    fill_list(&list, &state, state.5.threads.borrow().as_ref(), None);
                 }
                 Err(error) => list.append(&adw::ActionRow::builder().title(glib::markup_escape_text(&vox_core::failure::say(vox_core::failure::Action::ShowThread, &error))).build()),
             }
@@ -99,7 +102,7 @@ fn open(conversation: &Rc<ConversationView>, opening: Opening) {
     let (weak_list, weak_state) = (list.downgrade(), Rc::downgrade(&state));
     conversation.watch_threads(Box::new(move |messages: &[Message], held: &[Message]| {
         let (Some(list), Some(state)) = (weak_list.upgrade(), weak_state.upgrade()) else { return false };
-        let changed = match threads.borrow_mut().as_mut() {
+        let changed = match state.5.threads.borrow_mut().as_mut() {
             // Oldest first, so the newest message of a thread has the last word on its count.
             // Every message is applied: a later one may change another thread.
             Some(known) => {
@@ -111,9 +114,9 @@ fn open(conversation: &Rc<ConversationView>, opening: Opening) {
             None => false,
         };
         if changed {
-            fill_list(&list, &state, threads.borrow().as_ref());
+            fill_list(&list, &state, state.5.threads.borrow().as_ref(), None);
         }
-        follow_open_thread(&state, messages, threads.borrow().as_ref());
+        follow_open_thread(&state, messages, state.5.threads.borrow().as_ref());
         true
     }));
 }
@@ -254,8 +257,9 @@ fn new_thread(state: &State) {
     ));
 }
 
-/// The list's rows, newest activity first, made again from what is known of the threads.
-fn fill_list(list: &gtk::ListBox, state: &State, threads: Option<&ThreadList>) {
+/// The list's rows, newest activity first, made again from what is known of the threads. With `focus`, that
+/// thread's menu button takes the focus, as it had it before the rows were made again.
+fn fill_list(list: &gtk::ListBox, state: &State, threads: Option<&ThreadList>, focus: Option<i64>) {
     let Some(threads) = threads else { return };
     list.remove_all();
     let ordered = threads.ordered();
@@ -270,6 +274,16 @@ fn fill_list(list: &gtk::ListBox, state: &State, threads: Option<&ThreadList>) {
             .subtitle(format!("{replies} · {}", crate::util::short_time(thread.last_activity)))
             .activatable(true)
             .build();
+        // Its actions, where the person may rename it: its author, or a moderator.
+        if may_rename(state, info) {
+            let menu = thread_menu(state, thread.id, &thread.title, false);
+            row.add_suffix(&menu);
+            if focus == Some(thread.id) {
+                glib::idle_add_local_once(move || {
+                    menu.grab_focus();
+                });
+            }
+        }
         row.add_suffix(&gtk::Image::from_icon_name("go-next-symbolic"));
         let (id, title) = (thread.id, thread.title.clone());
         row.connect_activated(glib::clone!(
@@ -283,9 +297,149 @@ fn fill_list(list: &gtk::ListBox, state: &State, threads: Option<&ThreadList>) {
     }
 }
 
+/// Whether the person may rename this thread (`Here::rename_thread`): its first message's author, or an owner or a
+/// moderator, where they may write.
+fn may_rename(state: &State, info: &ThreadInfo) -> bool {
+    let Some(view) = state.3.upgrade() else { return false };
+    view.here().rename_thread(vox_core::threads::own_first(info, view.own_user()))
+}
+
+/// A thread's menu: Rename Thread…, on its row (`in_header` false) and in its page's header bar.
+fn thread_menu(state: &State, thread_id: i64, title: &str, in_header: bool) -> gtk::MenuButton {
+    let menu = gio::Menu::new();
+    // Translators: in a thread's menu, on its row in the Threads dialog and in its page's header bar.
+    menu.append(Some(tr("Rename Thread…")), Some("thread.rename"));
+    let (tooltip, name) = if in_header {
+        // Translators: the tooltip and the screen reader's name of the menu button in a thread's page's header bar.
+        let both = tr("Thread Menu").to_string();
+        (both.clone(), both)
+    } else {
+        // Translators: the tooltip of the menu button on a thread's row in the Threads dialog.
+        let tooltip = tr("Thread Actions").to_string();
+        // Translators: what a screen reader says for the menu button on a thread's row in the Threads dialog. {title}
+        // is the thread's title.
+        (tooltip, fill(tr("Actions for “{title}”"), &[("title", &title)]))
+    };
+    let button = gtk::MenuButton::builder().icon_name("view-more-symbolic").tooltip_text(&tooltip).menu_model(&menu).valign(gtk::Align::Center).build();
+    if !in_header {
+        button.add_css_class("flat");
+    }
+    button.update_property(&[gtk::accessible::Property::Label(&name)]);
+    let group = gio::SimpleActionGroup::new();
+    let rename_action = gio::SimpleAction::new("rename", None);
+    let (weak, shown_title) = (Rc::downgrade(state), title.to_string());
+    rename_action.connect_activate(move |_, _| {
+        let Some(state) = weak.upgrade() else { return };
+        // The title as the dialog knows it now: another client may have renamed it since the menu was made.
+        let current = state.5.threads.borrow().as_ref().and_then(|known| known.get(thread_id)).map(|info| info.thread.title.clone());
+        rename(&state, thread_id, &current.unwrap_or_else(|| shown_title.clone()));
+    });
+    group.add_action(&rename_action);
+    button.insert_action_group("thread", Some(&group));
+    button
+}
+
+/// Rename Thread…: a dialog with the title, Rename dimmed until it is a new one Talk takes
+/// (`vox_core::threads::new_title`), and the core's words where it is not. Renamed, the list and the thread's page
+/// show the new title at once; others see it with the server's `thread_renamed`.
+fn rename(state: &State, thread_id: i64, current: &str) {
+    let entry = gtk::Entry::builder().text(current).activates_default(true).build();
+    // Translators: the screen reader's name of the field in Rename Thread.
+    entry.update_property(&[gtk::accessible::Property::Label(tr("Title"))]);
+    let why = gtk::Label::builder().wrap(true).xalign(0.0).css_classes(["dim-label"]).visible(false).build();
+    let column = gtk::Box::new(gtk::Orientation::Vertical, 6);
+    column.append(&entry);
+    column.append(&why);
+    // Translators: the heading of the dialog that renames a thread.
+    let dialog = adw::AlertDialog::builder().heading(tr("Rename Thread")).extra_child(&column).build();
+    dialog.add_responses(&[("cancel", tr("Cancel")), ("rename", tr("Rename"))]);
+    dialog.set_response_appearance("rename", adw::ResponseAppearance::Suggested);
+    dialog.set_default_response(Some("rename"));
+    dialog.set_close_response("cancel");
+    let unchanged = current.to_string();
+    let check = glib::clone!(
+        #[weak]
+        dialog,
+        #[weak]
+        why,
+        move |entry: &gtk::Entry| {
+            let text = entry.text();
+            dialog.set_response_enabled("rename", vox_core::threads::new_title(&text, &unchanged).is_some());
+            let refusal = vox_core::threads::rename_refusal(&text).unwrap_or("");
+            why.set_label(refusal);
+            why.set_visible(!refusal.is_empty());
+        }
+    );
+    check(&entry);
+    entry.connect_changed(check);
+    let (weak, unchanged) = (Rc::downgrade(state), current.to_string());
+    dialog.connect_response(Some("rename"), glib::clone!(
+        #[weak]
+        entry,
+        move |_, _| {
+            let (Some(state), Some(title)) = (weak.upgrade(), vox_core::threads::new_title(&entry.text(), &unchanged)) else { return };
+            let (client, token) = (state.0.clone(), state.1.clone());
+            tasks::run(async move { client.rename_thread(&token, thread_id, &title).await }, glib::clone!(
+                #[strong]
+                state,
+                move |result| match result {
+                    Ok(info) => renamed(&state, info),
+                    Err(error) => {
+                        if let Some(toasts) = state.5.toasts.upgrade() {
+                            toasts.add_toast(adw::Toast::new(&vox_core::failure::say(vox_core::failure::Action::RenameThread, &error)));
+                        }
+                    }
+                }
+            ));
+        }
+    ));
+    dialog.present(Some(&state.2));
+    entry.grab_focus();
+    // The field took the focus before the dialog showed, and Orca was not told: once it shows, the field is given
+    // the focus again (Go To does the same).
+    glib::timeout_add_local_once(std::time::Duration::from_millis(300), glib::clone!(
+        #[weak]
+        dialog,
+        #[weak]
+        entry,
+        move || {
+            if dialog.focus().is_some_and(|focus| focus.is_ancestor(&entry)) {
+                dialog.set_focus(None::<&gtk::Widget>);
+                entry.grab_focus();
+            }
+        }
+    ));
+}
+
+/// The server answered a rename: the thread's row and, where it shows, its page take the new title.
+fn renamed(state: &State, info: ThreadInfo) {
+    let (id, title) = (info.thread.id, info.thread.title.clone());
+    if let Some(known) = state.5.threads.borrow_mut().as_mut() {
+        known.apply_infos(vec![info]);
+    }
+    if let Some(list) = state.5.list.upgrade() {
+        // Renamed from its row, the focus stays on that row's menu button, not on the list's first row.
+        let in_list = list.root().and_then(|root| root.focus()).is_some_and(|focused| focused.is_ancestor(&list));
+        fill_list(&list, state, state.5.threads.borrow().as_ref(), in_list.then_some(id));
+    }
+    if let Some((open, _, page)) = state.4.borrow().as_ref().and_then(OpenThread::alive) {
+        if open == id {
+            page.set_title(&title);
+        }
+    }
+}
+
+/// What the dialog's parts share besides the pages: the threads as last known (`None` until the server answers), the
+/// list they fill, and the toasts over the dialog.
+struct Shared {
+    threads: RefCell<Option<ThreadList>>,
+    list: glib::WeakRef<gtk::ListBox>,
+    toasts: glib::WeakRef<adw::ToastOverlay>,
+}
+
 /// The client, the conversation's token, the dialog's pages, the conversation's view (its timeline follows a thread
-/// started here), and the thread whose page was pushed last.
-type State = Rc<(Client, String, adw::NavigationView, std::rc::Weak<ConversationView>, RefCell<Option<OpenThread>>)>;
+/// started here), the thread whose page was pushed last, and what the parts share.
+type State = Rc<(Client, String, adw::NavigationView, std::rc::Weak<ConversationView>, RefCell<Option<OpenThread>>, Shared)>;
 
 /// A thread's page, while it lives: its id, the box of its messages and the page.
 struct OpenThread {
@@ -313,12 +467,33 @@ fn open_thread(state: &State, thread_id: i64, title: &str) -> gtk::Entry {
     column.append(&gtk::ScrolledWindow::builder().child(&messages).vexpand(true).build());
     column.append(&composer);
     let view = adw::ToolbarView::new();
-    view.add_top_bar(&adw::HeaderBar::new());
+    let header = adw::HeaderBar::new();
+    view.add_top_bar(&header);
     view.set_content(Some(&column));
     let page = adw::NavigationPage::new(&view, title);
     state.2.push(&page);
     state.4.replace(Some(OpenThread { id: thread_id, messages: messages.downgrade(), page: page.downgrade() }));
     load_thread(state, thread_id, &messages);
+    // Rename Thread… in the header, once the thread as the server has it says the person may.
+    let (client, token) = (state.0.clone(), state.1.clone());
+    tasks::run(async move { client.thread(&token, thread_id).await }, glib::clone!(
+        #[strong]
+        state,
+        #[weak]
+        header,
+        move |result| {
+            let Ok(info) = result else { return };
+            if may_rename(&state, &info) {
+                header.pack_end(&thread_menu(&state, thread_id, &info.thread.title, true));
+            }
+            // Known now, the list follows this thread too (opened from the timeline before the list came).
+            if let Some(known) = state.5.threads.borrow_mut().as_mut() {
+                if known.get(thread_id).is_none() {
+                    known.apply_infos(vec![info]);
+                }
+            }
+        }
+    ));
     let submit = Rc::new(glib::clone!(
         #[strong]
         state,

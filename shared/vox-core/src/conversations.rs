@@ -490,7 +490,7 @@ mod tests {
         assert_eq!(shown.spoken(), "Draft: can you check");
         let mentioning = crate::drafts::Draft { text: "Hi @alice".into(), mentions: vec![crate::drafts::DraftMention { text: "@alice".into(), name: "Alice".into() }], ..Default::default() };
         assert_eq!(RowPreview::new(&conversation, "alice", Some(&mentioning)).spoken(), "Draft: Hi @Alice", "a mention by name");
-        let replying = crate::drafts::Draft { text: " ".into(), reply_to: Some(5), reply_label: None, mentions: Vec::new() };
+        let replying = crate::drafts::Draft { text: " ".into(), reply_to: Some(5), reply_label: None, reply_from: None, mentions: Vec::new() };
         assert_eq!(RowPreview::new(&conversation, "alice", Some(&replying)), RowPreview { draft: false, text: "Bob: the notes".into() });
         assert_eq!(RowPreview::new(&conversation, "alice", None).spoken(), "Bob: the notes");
     }

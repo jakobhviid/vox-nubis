@@ -33,6 +33,10 @@ pub struct Outgoing {
     pub reference_id: String,
     pub content: OutgoingContent,
     pub reply_to: Option<i64>,
+    /// With `reply_to`, a private reply's group conversation, where the message replied to is
+    /// (`talk_api::chat::SendMessage::reply_to_token`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reply_from: Option<String>,
     pub silent: bool,
     /// When it was queued, seconds since the epoch.
     pub queued_at: i64,
@@ -792,8 +796,15 @@ impl Timeline {
     /// Queues a message; returns its reference id.
     pub fn queue(&mut self, content: OutgoingContent, reply_to: Option<i64>, silent: bool, now: i64) -> String {
         let reference_id = crate::new_reference_id();
-        self.outbox.push(Outgoing { reference_id: reference_id.clone(), content, reply_to, silent, queued_at: now, state: OutgoingState::Queued });
+        self.outbox.push(Outgoing { reference_id: reference_id.clone(), content, reply_to, reply_from: None, silent, queued_at: now, state: OutgoingState::Queued });
         reference_id
+    }
+
+    /// Makes a queued reply a private one: the message it answers is in the group conversation `token`.
+    pub fn set_reply_from(&mut self, reference_id: &str, token: String) {
+        if let Some(outgoing) = self.outbox.iter_mut().find(|outgoing| outgoing.reference_id == reference_id && outgoing.reply_to.is_some()) {
+            outgoing.reply_from = Some(token);
+        }
     }
 
     /// Puts back an outbox saved before (after a restart), so nothing typed is lost.

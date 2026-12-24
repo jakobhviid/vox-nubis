@@ -36,6 +36,7 @@ pub enum Action {
     SendFile,
     MarkRead,
     ShowThread,
+    RenameThread,
     HidePin,
     Schedule,
     ShowScheduled,
@@ -89,7 +90,7 @@ impl Action {
         use Action::*;
         match self {
             React | Edit | Delete | Pin | Unpin | Remind | MarkUnread | ShowMessage | Vote | EndPoll | ShowPoll => Scope::Message,
-            LoadMessages | Send | CreatePoll | SendFile | MarkRead | ShowThread | HidePin | Schedule | ShowScheduled | ChangeScheduled => Scope::Chat,
+            LoadMessages | Send | CreatePoll | SendFile | MarkRead | ShowThread | RenameThread | HidePin | Schedule | ShowScheduled | ChangeScheduled => Scope::Chat,
             OpenConversation | StartConversation | Favorite | Archive | Unarchive | Notifications | ChangeSetting | Leave | DeleteConversation | AddPeople
             | ChangeParticipant | ShowParticipants | ShowSharedItems | BreakoutRooms | JoinRoom | AskForHelp => Scope::Conversation,
             JoinCall | EndCallForEveryone => Scope::Call,
@@ -121,6 +122,7 @@ impl Action {
             SendFile => tr("The file was not sent"),
             MarkRead => tr("Cannot mark as read"),
             ShowThread => tr("Cannot show the thread"),
+            RenameThread => tr("Cannot rename the thread"),
             HidePin => tr("Cannot hide the pinned message"),
             Schedule => tr("Cannot schedule the message"),
             ShowScheduled => tr("Cannot show the scheduled messages"),

@@ -636,6 +636,8 @@ pub struct AttachmentMeta {
     pub reference_id: String,
     pub caption: Option<String>,
     pub reply_to: Option<i64>,
+    /// With `reply_to`, a private reply's group conversation (capability `private-reply`; [`crate::chat::SendMessage::reply_to_token`]).
+    pub reply_to_token: Option<String>,
     pub silent: bool,
     /// `voice-message` for a voice message ([`AttachmentMeta::voice_message`]); `None` for an ordinary file.
     pub message_type: Option<String>,
@@ -669,6 +671,8 @@ impl AttachmentMeta {
             caption: Option<&'a str>,
             #[serde(skip_serializing_if = "Option::is_none")]
             reply_to: Option<i64>,
+            #[serde(skip_serializing_if = "Option::is_none")]
+            reply_to_token: Option<&'a str>,
             #[serde(skip_serializing_if = "std::ops::Not::not")]
             silent: bool,
             #[serde(skip_serializing_if = "Option::is_none")]
@@ -680,6 +684,7 @@ impl AttachmentMeta {
             message_type: self.message_type.as_deref(),
             caption: self.caption.as_deref().filter(|caption| !caption.is_empty()),
             reply_to: self.reply_to,
+            reply_to_token: self.reply_to.and(self.reply_to_token.as_deref()),
             silent: self.silent,
             thread_id: self.thread_id,
             thread_title: self.thread_title.as_deref().filter(|title| !title.is_empty()),
@@ -848,6 +853,8 @@ mod tests {
     fn voice_messages_and_threads_travel_in_the_meta_data() {
         let voice = AttachmentMeta { thread_id: Some(146), ..AttachmentMeta::voice_message("r") };
         assert_eq!(voice.talk_meta_data(), r#"{"messageType":"voice-message","threadId":146}"#);
+        let private = AttachmentMeta { reply_to: Some(7143), reply_to_token: Some("group".into()), ..AttachmentMeta::default() };
+        assert_eq!(private.talk_meta_data(), r#"{"replyTo":7143,"replyToToken":"group"}"#);
     }
 
     #[test]

@@ -70,7 +70,7 @@ pub fn show(window: &Rc<Window>, user: &str, name: &str) {
                     Ok(started) => {
                         window.show_conversation(started.conversation);
                         if let Some(view) = window.open_view() {
-                            view.send(Command::SendText { text, reply_to: None });
+                            view.send(Command::SendText { text, reply_to: None, reply_from: None });
                         }
                     }
                     Err(error) => {

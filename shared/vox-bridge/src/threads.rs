@@ -1,6 +1,6 @@
 //! Threads on the Mac (ROADMAP.md, M3, step 8; docs/mac-design.md, "Threads"): the conversation's recent threads for
-//! the toolbar's list, one thread's messages for the thread pane, a reply from the pane, and a thread started with a
-//! title (Talk's `threads`).
+//! the toolbar's list, one thread's messages for the thread pane, a reply from the pane, a thread started with a
+//! title, and a thread renamed (Talk's `threads`).
 //!
 //! **The rules are the core's** (`vox_core::threads`): the list's order (newest activity first), the reply count's
 //! words, what a new thread needs, and the messages sent. Messages are sent straight to the server, as Linux's thread
@@ -61,8 +61,58 @@ pub fn thread_start_refusal(title: String, text: String) -> Option<String> {
     threads::start_refusal(&title, &text).map(str::to_string)
 }
 
+/// Why a thread cannot be renamed to this title, where it cannot ("Give the thread a title."): shown in the rename
+/// sheet, with Rename dimmed. Rename is dimmed too, without words, while [`thread_new_title`] is none.
+#[uniffi::export]
+pub fn thread_rename_refusal(title: String) -> Option<String> {
+    threads::rename_refusal(&title).map(str::to_string)
+}
+
+/// The title a rename sends: the one typed, trimmed, where it may be sent and differs from `current`.
+#[uniffi::export]
+pub fn thread_new_title(title: String, current: String) -> Option<String> {
+    threads::new_title(&title, &current)
+}
+
 #[uniffi::export]
 impl Account {
+    /// Whether the account may rename a thread of conversation `token` (`vox_core::allowed::Here::rename_thread`):
+    /// its first message's author, or an owner or moderator, where they may write. Asked as the thread's menu or pane
+    /// opens, with the thread as the server has it now.
+    pub async fn can_rename_thread(&self, token: String, thread_id: i64) -> Result<bool, BridgeError> {
+        let Some(conversation) = self.driver.conversation(&token) else { return Ok(false) };
+        let session = self.driver.session().ok_or_else(not_connected)?;
+        let here = vox_core::allowed::Here::of(&conversation, &session.talk());
+        if here.rename_thread(false) {
+            return Ok(true);
+        }
+        if !here.rename_thread(true) {
+            return Ok(false);
+        }
+        let own_user = session.account.user_id.clone();
+        let info = cancellable(None, async move {
+            session.client.thread(&token, thread_id).await.map_err(|error| worded(Action::ShowThread, error))
+        })
+        .await?;
+        Ok(threads::own_first(&info, &own_user))
+    }
+
+    /// Renames a thread: the title as [`thread_new_title`] gives it, refused before asking where the core refuses
+    /// it. The thread as the server answers it; every client then follows the rename (`thread_renamed`).
+    pub async fn rename_thread(&self, token: String, thread_id: i64, title: String) -> Result<ThreadItem, BridgeError> {
+        if let Some(why) = threads::rename_refusal(&title) {
+            return Err(refused(why));
+        }
+        let title = title.trim().to_string();
+        let session = self.driver.session().ok_or_else(not_connected)?;
+        let info = cancellable(None, async move {
+            session.client.rename_thread(&token, thread_id, &title).await.map_err(|error| worded(Action::RenameThread, error))
+        })
+        .await?;
+        log::info!("threads: renamed a thread");
+        Ok(ThreadItem::of(&info))
+    }
+
     /// The conversation's threads with the newest activity first, for the toolbar's list.
     pub async fn recent_threads(&self, token: String) -> Result<Vec<ThreadItem>, BridgeError> {
         let session = self.driver.session().ok_or_else(not_connected)?;
@@ -154,5 +204,13 @@ mod tests {
     fn a_thread_needs_its_title_and_first_message() {
         assert_eq!(thread_start_refusal(String::new(), "Hi".into()).as_deref(), Some("Give the thread a title."));
         assert_eq!(thread_start_refusal("Plans".into(), "Hi".into()), None);
+    }
+
+    #[test]
+    fn a_rename_needs_a_new_title() {
+        assert_eq!(thread_rename_refusal("  ".into()).as_deref(), Some("Give the thread a title."));
+        assert_eq!(thread_rename_refusal("Budget".into()), None);
+        assert_eq!(thread_new_title(" Budget 2027 ".into(), "Budget".into()).as_deref(), Some("Budget 2027"));
+        assert_eq!(thread_new_title("Budget".into(), "Budget".into()), None);
     }
 }

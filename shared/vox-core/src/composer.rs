@@ -276,6 +276,9 @@ pub struct Reply {
     pub label: String,
     /// Into a thread: the label names the thread.
     pub in_thread: bool,
+    /// A private reply (Reply Privately, `crate::private_reply`): the group conversation the message replied to is
+    /// in, the reply being written in the one-to-one with its author.
+    pub from: Option<String>,
 }
 
 /// What Return does with the composer's text.
@@ -283,7 +286,8 @@ pub struct Reply {
 pub enum Submit {
     /// Nothing typed.
     Nothing,
-    Send { text: String, reply_to: Option<i64> },
+    /// `reply_from`: with `reply_to`, a private reply's group conversation ([`Reply::from`]).
+    Send { text: String, reply_to: Option<i64>, reply_from: Option<String> },
     Edit { id: i64, text: String },
 }
 
@@ -293,6 +297,8 @@ pub struct Submission {
     pub shelf: bool,
     /// The message the first of the files replies to: the reply goes with what is sent first.
     pub files_reply_to: Option<i64>,
+    /// With `files_reply_to`, a private reply's group conversation.
+    pub files_reply_from: Option<String>,
     pub text: Submit,
 }
 
@@ -324,7 +330,14 @@ pub fn escape(mentions_open: bool, shelf_waiting: bool, context: &Context) -> Es
 
 impl Context {
     pub fn start_reply(&mut self, id: i64, label: String) {
-        self.reply = Some(Reply { id, label, in_thread: false });
+        self.reply = Some(Reply { id, label, in_thread: false, from: None });
+        self.editing = None;
+    }
+
+    /// A private reply, in the one-to-one with the author of message `id` of the group conversation `from`
+    /// (`crate::private_reply::PrivateReply`).
+    pub fn start_private_reply(&mut self, id: i64, from: String, label: String) {
+        self.reply = Some(Reply { id, label, in_thread: false, from: Some(from) });
         self.editing = None;
     }
 
@@ -333,7 +346,7 @@ impl Context {
         // Translators: a thread, named above the message field while replying in it (Replying in thread “Plans”), and
         // in a draft's reply. {title} is the thread's title.
         let label = if title.is_empty() { tr("a thread").to_string() } else { fill(tr("thread “{title}”"), &[("title", &title)]) };
-        self.reply = Some(Reply { id: root, label, in_thread: true });
+        self.reply = Some(Reply { id: root, label, in_thread: true, from: None });
         self.editing = None;
     }
 
@@ -351,6 +364,11 @@ impl Context {
 
     pub fn reply_to(&self) -> Option<i64> {
         self.reply.as_ref().map(|reply| reply.id)
+    }
+
+    /// A private reply's group conversation, while one is written.
+    pub fn reply_from(&self) -> Option<String> {
+        self.reply.as_ref().and_then(|reply| reply.from.clone())
     }
 
     /// A reply kept without its name is named once the message it answers is known: whether it was.
@@ -371,7 +389,15 @@ impl Context {
             return Some(tr("Editing message").to_string());
         }
         let reply = self.reply.as_ref()?;
-        Some(if reply.label.is_empty() {
+        Some(if reply.from.is_some() && reply.label.is_empty() {
+            // Translators: above the message field in a one-to-one, while replying there to a message of a group
+            // conversation whose text is not known (Reply Privately).
+            tr("Replying privately to a message").to_string()
+        } else if reply.from.is_some() {
+            // Translators: above the message field in a one-to-one, while replying there to a message its author
+            // wrote in a group conversation (Reply Privately). {name} is the author and the start of the message.
+            fill(tr("Replying privately to {name}"), &[("name", &reply.label)])
+        } else if reply.label.is_empty() {
             tr("Replying to an earlier message").to_string()
         } else if reply.in_thread {
             // Translators: above the message field while replying in a thread: {thread} is the thread as named above.
@@ -388,16 +414,16 @@ impl Context {
         if self.editing.is_some() {
             return None;
         }
-        let (reply_to, reply_label) = match &self.reply {
-            Some(reply) => (Some(reply.id), (!reply.label.is_empty()).then(|| reply.label.clone())),
-            None => (None, None),
+        let (reply_to, reply_label, reply_from) = match &self.reply {
+            Some(reply) => (Some(reply.id), (!reply.label.is_empty()).then(|| reply.label.clone()), reply.from.clone()),
+            None => (None, None, None),
         };
-        Some(Draft { text: text_of(parts), reply_to, reply_label, mentions: mentions_of(parts) })
+        Some(Draft { text: text_of(parts), reply_to, reply_label, reply_from, mentions: mentions_of(parts) })
     }
 
     /// The context a kept draft had, and its text as parts.
     pub fn from_draft(draft: &Draft) -> (Context, Vec<Part>) {
-        let reply = draft.reply_to.map(|id| Reply { id, label: draft.reply_label.clone().unwrap_or_default(), in_thread: false });
+        let reply = draft.reply_to.map(|id| Reply { id, label: draft.reply_label.clone().unwrap_or_default(), in_thread: false, from: draft.reply_from.clone() });
         (Context { reply, editing: None }, parts_of(&draft.text, &draft.mentions))
     }
 
@@ -407,16 +433,17 @@ impl Context {
     pub fn submit(&mut self, text: &str, shelf_waiting: bool) -> Submission {
         let shelf = shelf_waiting && self.editing.is_none();
         let text = text.trim();
-        let files_reply_to = if shelf { self.reply_to() } else { None };
+        let (files_reply_to, files_reply_from) = if shelf { (self.reply_to(), self.reply_from()) } else { (None, None) };
         let submit = match self.editing {
             _ if text.is_empty() => Submit::Nothing,
             Some(id) => Submit::Edit { id, text: text.to_string() },
-            None => Submit::Send { text: text.to_string(), reply_to: if shelf { None } else { self.reply_to() } },
+            None if shelf => Submit::Send { text: text.to_string(), reply_to: None, reply_from: None },
+            None => Submit::Send { text: text.to_string(), reply_to: self.reply_to(), reply_from: self.reply_from() },
         };
         if shelf || submit != Submit::Nothing {
             *self = Context::default();
         }
-        Submission { shelf, files_reply_to, text: submit }
+        Submission { shelf, files_reply_to, files_reply_from, text: submit }
     }
 }
 
@@ -515,24 +542,38 @@ mod tests {
         let mut context = Context::default();
         context.start_reply(5, "Bob: hi".into());
         assert_eq!(context.bar().as_deref(), Some("Replying to Bob: hi"));
-        assert_eq!(context.submit("  ", false), Submission { shelf: false, files_reply_to: None, text: Submit::Nothing });
+        assert_eq!(context.submit("  ", false), Submission { shelf: false, files_reply_to: None, files_reply_from: None, text: Submit::Nothing });
         assert_eq!(context.reply_to(), Some(5), "nothing sent keeps the reply");
-        assert_eq!(context.submit("  ", true), Submission { shelf: true, files_reply_to: Some(5), text: Submit::Nothing });
+        assert_eq!(context.submit("  ", true), Submission { shelf: true, files_reply_to: Some(5), files_reply_from: None, text: Submit::Nothing });
         assert_eq!(context, Context::default(), "the files took the reply");
         context.start_reply(5, "Bob: hi".into());
         assert_eq!(
             context.submit(" yes ", true),
-            Submission { shelf: true, files_reply_to: Some(5), text: Submit::Send { text: "yes".into(), reply_to: None } },
+            Submission { shelf: true, files_reply_to: Some(5), files_reply_from: None, text: Submit::Send { text: "yes".into(), reply_to: None, reply_from: None } },
             "the reply goes with the first file"
         );
         context.start_reply(5, "Bob: hi".into());
-        assert_eq!(context.submit(" yes ", false), Submission { shelf: false, files_reply_to: None, text: Submit::Send { text: "yes".into(), reply_to: Some(5) } });
+        assert_eq!(context.submit(" yes ", false), Submission { shelf: false, files_reply_to: None, files_reply_from: None, text: Submit::Send { text: "yes".into(), reply_to: Some(5), reply_from: None } });
         assert_eq!(context, Context::default());
+
+        // A private reply carries its group conversation, with the text or with the first file.
+        context.start_private_reply(7, "group".into(), "Bob: hi".into());
+        assert_eq!(context.bar().as_deref(), Some("Replying privately to Bob: hi"));
+        assert_eq!(
+            context.submit(" yes ", false),
+            Submission { shelf: false, files_reply_to: None, files_reply_from: None, text: Submit::Send { text: "yes".into(), reply_to: Some(7), reply_from: Some("group".into()) } }
+        );
+        context.start_private_reply(7, "group".into(), "Bob: hi".into());
+        assert_eq!(context.submit("", true), Submission { shelf: true, files_reply_to: Some(7), files_reply_from: Some("group".into()), text: Submit::Nothing });
+        context.start_private_reply(7, "group".into(), "Bob: hi".into());
+        context.start_reply(5, "Bob: hi".into());
+        assert_eq!(context.reply_from(), None, "an ordinary reply is no private one");
+        context.clear();
 
         context.start_edit(9);
         assert_eq!(context.bar().as_deref(), Some("Editing message"));
         assert_eq!(context.draft(&[Part::Text("x".into())]), None, "an edit is no draft");
-        assert_eq!(context.submit("fixed", true), Submission { shelf: false, files_reply_to: None, text: Submit::Edit { id: 9, text: "fixed".into() } });
+        assert_eq!(context.submit("fixed", true), Submission { shelf: false, files_reply_to: None, files_reply_from: None, text: Submit::Edit { id: 9, text: "fixed".into() } });
     }
 
     #[test]
@@ -559,7 +600,12 @@ mod tests {
         let draft = context.draft(&parts).unwrap();
         assert_eq!((draft.text.as_str(), draft.reply_to, draft.reply_label.as_deref()), ("@bob see this", Some(5), Some("Bob: hi")));
         let (restored, restored_parts) = Context::from_draft(&draft);
-        assert_eq!((restored, restored_parts), (context, parts));
+        assert_eq!((restored, restored_parts), (context.clone(), parts.clone()));
+        // A private reply's draft keeps where the message replied to is.
+        context.start_private_reply(7, "group".into(), "Bob: hi".into());
+        let draft = context.draft(&parts).unwrap();
+        assert_eq!((draft.reply_to, draft.reply_from.as_deref()), (Some(7), Some("group")));
+        assert_eq!(Context::from_draft(&draft).0, context);
     }
 
     #[test]

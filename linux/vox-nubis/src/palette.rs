@@ -31,7 +31,7 @@ use std::time::{Duration, SystemTime};
 use vox_core::conversations::ConversationList;
 use vox_core::i18n::{fill, tr, tr_n};
 use vox_core::palette::commands::{self, Context, ConversationContext, Platform};
-use vox_core::palette::messages::{self, Found};
+use vox_core::palette::messages::{self, Found, FoundAction};
 use vox_core::palette::quickpick::{byte_ranges, Candidate, FileStore, Hit, Kind, Query, Ranker, Results, Store};
 use vox_core::palette::sources::{self, Members, RowAction};
 use vox_core::palette::{conversation_id, Target};
@@ -343,6 +343,8 @@ enum Row {
     Heading(String, Subject),
     /// One of a row's actions (→ or Tab).
     Action(RowAction, Subject),
+    /// One of a message found's actions (→ or Tab).
+    MessageAction(FoundAction, Found),
 }
 
 /// What a row's actions act on: the row's id and title, its conversation, and its person.
@@ -746,6 +748,9 @@ impl Ui {
     /// The selected row's actions in place of the results, its name over them; `false` where it has none.
     fn show_actions(self: &Rc<Self>) -> bool {
         let selected = self.selection.selected();
+        if let Some(Row::Message(found)) = self.row(selected) {
+            return self.show_message_actions(found);
+        }
         let Some(Row::Hit { hit, .. }) = self.row(selected) else { return false };
         let (subject, actions) = {
             let opened = self.opened.borrow();
@@ -766,6 +771,27 @@ impl Ui {
         let said = fill(tr_n("Actions for {name}, {count} action", "Actions for {name}, {count} actions", count as u64), &[("name", &subject.title), ("count", &count)]);
         let mut rows = vec![Row::Heading(subject.title.clone(), subject.clone())];
         rows.extend(actions.into_iter().map(|action| Row::Action(action, subject.clone())));
+        self.show_aside(rows, &said);
+        true
+    }
+
+    /// A message found's actions in place of the results (`messages::actions`): Show in Conversation, and Reply
+    /// Privately where the message menu offers it. Its author and excerpt over them.
+    fn show_message_actions(self: &Rc<Self>, found: Found) -> bool {
+        let Some(window) = self.window.upgrade() else { return false };
+        let Some(session) = window.session() else { return false };
+        let actions = {
+            let opened = self.opened.borrow();
+            let here = opened.as_ref().and_then(|opened| opened.conversations.get(&found.token)).map(|conversation| vox_core::allowed::Here::of(conversation, &session.talk()));
+            messages::actions(&found, here.as_ref(), &session.account.user_id)
+        };
+        let title = vox_core::drafts::reply_label(&found.author, &found.excerpt);
+        // The heading's avatar is the author's, by their name, not the conversation's.
+        let subject = Subject { id: String::new(), title: found.author.clone(), token: None, user: None };
+        let count = actions.len();
+        let said = fill(tr_n("Actions for {name}, {count} action", "Actions for {name}, {count} actions", count as u64), &[("name", &title), ("count", &count)]);
+        let mut rows = vec![Row::Heading(title, subject)];
+        rows.extend(actions.into_iter().map(|action| Row::MessageAction(action, found.clone())));
         self.show_aside(rows, &said);
         true
     }
@@ -1558,6 +1584,13 @@ impl Ui {
                 parts.title.set_markup(&glib::markup_escape_text(&action_title(*action, &subject.title)));
                 parts.icon.set_icon_name(Some(action_icon(*action)));
             }
+            Row::MessageAction(action, _) => {
+                parts.title.set_markup(&glib::markup_escape_text(&found_action_title(*action)));
+                parts.icon.set_icon_name(Some(match action {
+                    FoundAction::Show => "go-next-symbolic",
+                    FoundAction::ReplyPrivately => "avatar-default-symbolic",
+                }));
+            }
         }
     }
 
@@ -1594,6 +1627,7 @@ impl Ui {
             }
             Row::Note(note) | Row::Heading(note, _) => note.clone(),
             Row::Action(action, subject) => action_title(*action, &subject.title),
+            Row::MessageAction(action, _) => found_action_title(*action),
         }
     }
 
@@ -1606,6 +1640,14 @@ impl Ui {
         match row {
             Row::Searching | Row::Note(_) | Row::Heading(..) => {}
             Row::Action(action, subject) => self.act(action, subject, &key),
+            Row::MessageAction(action, found) => {
+                self.close();
+                self.to_main(&window);
+                match (action, found.private_reply(), window.session()) {
+                    (FoundAction::ReplyPrivately, Some(reply), Some(session)) => crate::conversation::reply_privately(&window, &session.client, reply),
+                    _ => open_at(&window, &found),
+                }
+            }
             // Message mode in the same window, the text carried over.
             Row::SearchMessages(term) => self.to_messages(term),
             Row::Message(found) => {
@@ -1727,6 +1769,15 @@ fn action_title(action: RowAction, name: &str) -> String {
     }
 }
 
+/// A message found's action on its row.
+fn found_action_title(action: FoundAction) -> String {
+    match action {
+        // Translators: Go To's actions on a message found (→ or Tab): open its conversation at it.
+        FoundAction::Show => tr("Show in Conversation").to_string(),
+        FoundAction::ReplyPrivately => tr("Reply Privately").to_string(),
+    }
+}
+
 fn conversations_with_title(name: &str) -> String {
     // Translators: actions on a person's row of Go To: the conversations both are in. {name} is theirs.
     fill(tr("Conversations with {name}"), &[("name", &name)])
@@ -1821,9 +1872,15 @@ fn loaded_messages(window: &Rc<Window>) -> Loaded {
 /// (`ConversationView::reveal_message`); a server that cannot load around it opens it in the browser. The composer
 /// takes the focus, so the next keys write the answer.
 fn open_at(window: &Rc<Window>, found: &Found) {
-    window.open_conversation(&found.token);
-    let (shown, id, link) = (window.clone(), found.message_id, found.link.clone());
-    when_open(window, &found.token, move |view| {
+    open_message(window, &found.token, found.message_id, found.link.clone());
+}
+
+/// Opens conversation `token` at message `id`, the focus in its composer; where the window cannot load the message,
+/// `link` (Talk's web address for it) opens in the browser.
+pub fn open_message(window: &Rc<Window>, token: &str, id: i64, link: Option<String>) {
+    window.open_conversation(token);
+    let shown = window.clone();
+    when_open(window, token, move |view| {
         if !view.reveal_message(id, link.clone()) {
             if let Some(link) = &link {
                 // Translators: a toast after choosing a message found that the window cannot load; Talk's web app

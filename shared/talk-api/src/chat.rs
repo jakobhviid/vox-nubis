@@ -307,6 +307,11 @@ pub struct SendMessage {
     pub message: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub reply_to: Option<i64>,
+    /// With `reply_to`, a private reply (capability `private-reply`): the group conversation `reply_to` is in, the
+    /// message sent into the one-to-one with its author. The server keeps a hidden copy of the original as the
+    /// reply's parent ([`Message::private_origin`]).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reply_to_token: Option<String>,
     /// A random string (Talk suggests a sha256's 64 hex characters) to recognise the echo by (capability
     /// `chat-reference-id`).
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -467,6 +472,15 @@ pub struct MessageMeta {
     pub reply_to_actor_display_name: Option<String>,
 }
 
+/// Where a private reply's quoted message is: the group conversation and the message there.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PrivateOrigin {
+    pub token: String,
+    pub message_id: i64,
+    /// The conversation's name as the server gave it when the reply was sent.
+    pub conversation_name: String,
+}
+
 /// A message's pin.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Pin {
@@ -561,6 +575,17 @@ impl Message {
             actor_display_name: meta.pinned_actor_display_name.clone().unwrap_or_default(),
             pinned_at: meta.pinned_at?,
             until: meta.pinned_until.filter(|until| *until > 0),
+        })
+    }
+
+    /// Where a private reply's quoted message came from, read on the reply's parent: the server's hidden copy of the
+    /// original carries the group conversation and the original's id (capability `private-reply`).
+    pub fn private_origin(&self) -> Option<PrivateOrigin> {
+        let meta = self.meta_data.as_ref()?;
+        Some(PrivateOrigin {
+            token: meta.reply_to_conversation_token.clone().filter(|token| !token.is_empty())?,
+            message_id: meta.reply_to_message_id?,
+            conversation_name: meta.reply_to_conversation_name.clone().unwrap_or_default(),
         })
     }
 
@@ -765,6 +790,26 @@ mod tests {
         assert!(!message.starts_thread());
         let send = SendMessage { message: "x".into(), thread_title: Some("Topic".into()), ..Default::default() };
         assert_eq!(serde_json::to_string(&send).unwrap(), r#"{"message":"x","threadTitle":"Topic"}"#);
+    }
+
+    #[test]
+    fn a_private_reply_names_where_its_quote_came_from() {
+        // As the lab's Talk 25 answered a reply sent into the one-to-one with `replyTo` and `replyToToken`.
+        let body = r#"{"id":7146,"token":"one","actorType":"users","actorId":"ann","actorDisplayName":"Ann","timestamp":2,
+            "message":"Privately: hi Ben","messageParameters":[],"systemMessage":"","messageType":"comment","isReplyable":true,
+            "threadId":7145,"parent":{"id":7145,"token":"group","actorType":"users","actorId":"ben","actorDisplayName":"Ben",
+            "timestamp":1,"message":"Ben says hi","messageParameters":[],"systemMessage":"","messageType":"comment",
+            "isReplyable":true,"reactions":[],"threadId":0,"metaData":{"silent":true,"can_mention_all":true,
+            "replyToMessageId":7143,"replyToConversationToken":"group","replyToConversationName":"Plans",
+            "replyToActorDisplayName":"Ben"}}}"#;
+        let message: Message = serde_json::from_str(body).unwrap();
+        assert!(message.private_origin().is_none(), "the reply itself is no copy");
+        let Some(Parent::Message(parent)) = &message.parent else { panic!("a parent") };
+        let origin = parent.private_origin().unwrap();
+        assert_eq!((origin.token.as_str(), origin.message_id, origin.conversation_name.as_str()), ("group", 7143, "Plans"));
+        assert_eq!(message.thread(), None, "a private reply is in no thread, whatever its threadId");
+        let send = SendMessage { message: "x".into(), reply_to: Some(7143), reply_to_token: Some("group".into()), ..Default::default() };
+        assert_eq!(serde_json::to_string(&send).unwrap(), r#"{"message":"x","replyTo":7143,"replyToToken":"group"}"#);
     }
 
     #[test]

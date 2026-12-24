@@ -315,8 +315,9 @@ half-screen window), the split view collapses to one page at a time, with the ba
   the six the person used most in the loaded conversation and then Talk's usual ones (`vox_core::timeline::quick_reactions`),
   in the order first shown while the conversation is open, so a button stays where it was between two reactions,
   those already given shown pressed (choosing one again takes it back), and a final + for GTK's emoji chooser; then
-  Reply, Reply in Thread (a message in a thread: the composer replies into it, the thread opening in place) and Forward… (the
-  Forward Message dialog, below); Copy Text (the selection if there is one, else the whole message), Copy
+  Reply, Reply in Thread (a message in a thread: the composer replies into it, the thread opening in place), Reply
+  Privately (another user's message in a group: the one-to-one with them opens, or is made, with the reply started,
+  "Replying privately to Ben: ...") and Forward… (the Forward Message dialog, below); Copy Text (the selection if there is one, else the whole message), Copy
   Link to Message and Open in Browser; Save As… and Open With… for each file (GTK's app chooser, through the desktop portal; where the portal does not run,
   the file opens in the default app for its type and a toast says why there was no choice; a Flatpak always has the
   portal, so there it is the chooser); Edit (one's own) and Pin or Unpin (moderators, and both people in a one-to-one); Mark Unread from Here (others'
@@ -366,7 +367,16 @@ title. Where a thread may be started
 moves on), a First Message field, a dim line with what is still missing (the core's `threads::start_refusal`) and
 Start Thread, dim until both are there. Started, the page gives way to the new thread's page with its reply field
 focused, and the timeline goes to its foot, where the first message is. Add's Thread… and Go To's New Thread… open
-the dialog at that page.
+the dialog at that page. Where the person may rename a thread (`Here.rename_thread`: its author, or an owner or a
+moderator), its row has a flat menu button, Thread Actions (a screen reader hears "Actions for “Budget”"), and its
+page's header bar a menu button, Thread Menu, each with Rename Thread…: a small dialog, Rename Thread, with the title
+selected in a field, Cancel and Rename (suggested), Rename dim until the title is new and Talk takes it, and the
+core's words under the field where it does not ("Give the thread a title."). Renamed, the row and the page take the
+new title at once; a refusal is a toast over the dialog. Talk Desktop calls it Edit Thread Details; Vox Nubis names
+the one thing it changes.
+
+A private reply's quote in the one-to-one names the group the message was written in ("Ben in Budget team"), and
+choosing it opens the group at the message.
 
 ### Polls
 

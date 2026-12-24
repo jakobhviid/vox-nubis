@@ -164,7 +164,7 @@ round.
 | --- | --- | --- | --- |
 | Start a thread | works (33 to 39) | works (44, 45, 40, 41) | Vox does not show the thread's title in the timeline, Talk Desktop does (gap, as in the first round). |
 | Reply in a thread | works (36, 38, 39) | fixed (87, 89, 90, 93, 94) | Vox bug, fixed: a thread's open page did not show others' replies until reopened. It reads the thread again on any message of it. |
-| Rename a thread | gap | fixed (49 to 53, 91, 92) | Vox's list of threads followed Talk Desktop's rename within 12 s; the open page's title did after the fix. Gap: Vox cannot rename a thread. |
+| Rename a thread | works, Linux, with the web client | fixed (49 to 53, 91, 92) | Vox's list of threads followed Talk Desktop's rename within 12 s; the open page's title did after the fix. Vox renames a thread from its row's menu or its page's header bar (Linux; the Mac has not got it yet); the web client showed the new title after the server's echo, and Vox followed the web client's rename within 2 s (ROADMAP, "Thread rename and Reply Privately (GNOME)"). Not checked with Talk Desktop. |
 | List of threads | works (47, 48) | | |
 | Poll, several choices | works (54 to 60) | | |
 | Vote and change the vote | works (65 to 69) | works (61 to 64) | Talk Desktop's open vote dialog kept the old count until reopened; its own. |
@@ -214,7 +214,7 @@ round.
 
 | Case | Status | Notes |
 | --- | --- | --- |
-| Member | works (184, 216) | No Delete, Pin or Breakout Rooms, as the server allows. Gap: no Reply Privately (Talk Desktop has it, 108). |
+| Member | works (184, 216) | No Delete, Pin or Breakout Rooms, as the server allows. Reply Privately on others' messages (Linux; the Mac has not got it yet), checked with the web client: the quote showed in its one-to-one with the group's name. |
 | Read-only, set by the owner | works (217, 218) | "This conversation is read-only." within 4 s; call and reaction buttons go. |
 | Promoted, demoted | fixed (219 to 224) | Pin and Delete came within 6 s. Vox bug, fixed: Breakout Rooms in the conversation's menu did not follow a role changed from another client. |
 | Guest | not tested | Vox signs in to an account. |

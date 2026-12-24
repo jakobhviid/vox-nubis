@@ -1573,7 +1573,7 @@ impl ConversationView {
             ConversationEvent::MarkedUnread { marker, conversation } => self.marked_unread(marker, conversation.map(|conversation| *conversation)),
             ConversationEvent::MarkUnreadFailed => self.take_back_unread(false),
             ConversationEvent::Revealed { id, found } => self.revealed(id, found),
-            ConversationEvent::TakenBack { text, reply_to } => self.edit_taken_back(&text, reply_to),
+            ConversationEvent::TakenBack { text, reply_to, reply_from } => self.edit_taken_back(&text, reply_to, reply_from),
             ConversationEvent::EditFailed { id, text, reason } => self.edit_refused(id, &text, &reason),
             ConversationEvent::Read { marker } => {
                 let mut read = self.read.get();
@@ -2243,7 +2243,7 @@ impl ConversationView {
         let text = self.composer_text();
         let has_staged = !self.staged.borrow().is_empty();
         let submission = self.state.borrow_mut().composer.submit(&text, has_staged);
-        let files_sent = submission.shelf && self.send_staged(submission.files_reply_to);
+        let files_sent = submission.shelf && self.send_staged(submission.files_reply_to, submission.files_reply_from.clone());
         self.show_context();
         let (reply_to, editing) = match submission.text {
             Submit::Nothing => {
@@ -2256,8 +2256,8 @@ impl ConversationView {
                 self.send(Command::Edit { id, text });
                 (None, true)
             }
-            Submit::Send { text, reply_to } => {
-                self.send(Command::SendText { text, reply_to });
+            Submit::Send { text, reply_to, reply_from } => {
+                self.send(Command::SendText { text, reply_to, reply_from });
                 (reply_to, false)
             }
         };
@@ -2397,7 +2397,9 @@ impl ConversationView {
     /// The composer's text scheduled for `at`: Talk sends it then, and the composer empties once the server has it.
     pub fn schedule(self: &Rc<Self>, at: i64) {
         let text = self.composer_text().trim().to_string();
-        let reply_to = self.state.borrow().composer.reply_to();
+        // A private reply's quote is of another conversation, which a scheduled message cannot carry: its text goes
+        // alone (ROADMAP.md).
+        let reply_to = self.state.borrow().composer.reply_to().filter(|_| self.state.borrow().composer.reply_from().is_none());
         let message = vox_core::talk_api::scheduled::NewScheduledMessage { message: text, send_at: at, reply_to, ..Default::default() };
         let client = self.session.client.clone();
         let token = self.token.clone();
@@ -2426,13 +2428,36 @@ impl ConversationView {
         self.save_draft();
     }
 
+    /// Reply Privately from a message's menu: the one-to-one with its author opened or made, and the reply started
+    /// there ([`reply_privately`]).
+    pub fn reply_privately(self: &Rc<Self>, message: &Message) {
+        if let Some(window) = self.window() {
+            reply_privately(&window, &self.session.client, vox_core::private_reply::PrivateReply::of(message));
+        }
+    }
+
+    /// A message of another conversation (a private reply's quote): that conversation opened at it.
+    pub fn open_message_elsewhere(&self, token: &str, id: i64) {
+        if let Some(window) = self.window() {
+            crate::palette::open_message(&window, token, id, None);
+        }
+    }
+
+    /// Reply Privately, in this one-to-one: a reply to the author's message in the group conversation it names.
+    pub fn start_private_reply(self: &Rc<Self>, reply: &vox_core::private_reply::PrivateReply) {
+        self.state.borrow_mut().composer.start_private_reply(reply.message_id, reply.from.clone(), reply.label.clone());
+        self.show_context();
+        self.composer.grab_focus();
+        self.save_draft();
+    }
+
     /// Whether the composer is free for a pending message taken back: nothing typed, pasted, or being edited there.
     pub fn composer_is_free(&self) -> bool {
         self.composer_text().trim().is_empty() && self.staged.borrow().is_empty() && self.state.borrow().composer.editing.is_none()
     }
 
     /// Edit on a pending or failed message: its text in the composer, replying to what it replied to, to send again.
-    fn edit_taken_back(self: &Rc<Self>, text: &str, reply_to: Option<i64>) {
+    fn edit_taken_back(self: &Rc<Self>, text: &str, reply_to: Option<i64>, reply_from: Option<String>) {
         if !self.composer_is_free() {
             // Typed into meanwhile: what was typed stays, and the taken-back text goes on after it, so nothing is lost.
             let buffer = self.composer.buffer();
@@ -2441,7 +2466,11 @@ impl ConversationView {
             return;
         }
         self.clear_context();
-        if let Some(id) = reply_to {
+        if let (Some(id), Some(from)) = (reply_to, reply_from) {
+            // A private reply: the message it answers is in the group, so the bar names it without its text.
+            self.state.borrow_mut().composer.start_private_reply(id, from, String::new());
+            self.show_context();
+        } else if let Some(id) = reply_to {
             let message = self.state.borrow().items.iter().find_map(|item| match item {
                 Item::Message(message) if message.id == id => Some((**message).clone()),
                 _ => None,
@@ -2709,8 +2738,8 @@ impl ConversationView {
             #[weak(rename_to = this)]
             self,
             move |_| {
-                let reply_to = this.state.borrow().composer.reply_to();
-                if this.send_staged(reply_to) {
+                let (reply_to, reply_from) = { let state = this.state.borrow(); (state.composer.reply_to(), state.composer.reply_from()) };
+                if this.send_staged(reply_to, reply_from) {
                     this.clear_context();
                 }
                 this.composer.grab_focus();
@@ -2758,13 +2787,14 @@ impl ConversationView {
 
     /// Sends what waits in the bar, in the order it was pasted, the first replying to `reply_to`. Whether there was
     /// anything.
-    fn send_staged(self: &Rc<Self>, reply_to: Option<i64>) -> bool {
+    fn send_staged(self: &Rc<Self>, reply_to: Option<i64>, reply_from: Option<String>) -> bool {
         let staged = self.staged.take();
         if staged.is_empty() {
             return false;
         }
         for (at, (path, _)) in staged.into_iter().enumerate() {
-            self.send_file_replying(path, if at == 0 { reply_to } else { None });
+            let (reply_to, reply_from) = if at == 0 { (reply_to, reply_from.clone()) } else { (None, None) };
+            self.send_file_replying(path, reply_to, reply_from);
         }
         self.show_staged();
         true
@@ -2825,15 +2855,15 @@ impl ConversationView {
     /// Sends a file (chosen, dropped or pasted), and brings the view to the foot where it waits, as sending text does.
     /// A chosen or dropped file takes the reply being written, and ends it.
     fn send_file(self: &Rc<Self>, path: std::path::PathBuf) {
-        let reply_to = self.state.borrow().composer.reply_to();
-        self.send_file_replying(path, reply_to);
+        let (reply_to, reply_from) = { let state = self.state.borrow(); (state.composer.reply_to(), state.composer.reply_from()) };
+        self.send_file_replying(path, reply_to, reply_from);
         self.clear_context();
     }
 
-    fn send_file_replying(self: &Rc<Self>, path: std::path::PathBuf, reply_to: Option<i64>) {
+    fn send_file_replying(self: &Rc<Self>, path: std::path::PathBuf, reply_to: Option<i64>, reply_from: Option<String>) {
         let into_open_thread = reply_to.is_some_and(|id| self.in_open_thread(id));
         let name = path.file_name().map(|name| name.to_string_lossy().to_string()).unwrap_or_else(|| "file".into());
-        self.send(Command::SendFile { source: path.to_string_lossy().to_string(), name, reply_to });
+        self.send(Command::SendFile { source: path.to_string_lossy().to_string(), name, reply_to, reply_from });
         if !into_open_thread {
             self.jump_to_foot();
         }
@@ -4063,6 +4093,27 @@ fn ring_when_reached_by_keys(composer: &gtk::TextView, frame: &gtk::Box) {
             }
         }
     });
+}
+
+/// Reply Privately (`vox_core::private_reply`), from a message's menu or Go To: the one-to-one with the message's
+/// author, opened or made (the server answers the one there is), shown, and the reply started in its composer. A
+/// refusal (the author's account gone, say) is a toast in the core's words.
+pub fn reply_privately(window: &Rc<Window>, client: &vox_core::talk_api::Client, reply: vox_core::private_reply::PrivateReply) {
+    let client = client.clone();
+    let plan = vox_core::people::Plan::OneToOne { user_id: reply.author.clone() };
+    tasks::run(async move { vox_core::people::start(&client, &plan, "").await }, glib::clone!(
+        #[weak]
+        window,
+        move |result| match result {
+            Ok(started) => {
+                window.show_conversation(started.conversation);
+                if let Some(view) = window.open_view() {
+                    view.start_private_reply(&reply);
+                }
+            }
+            Err(error) => window.toast(&vox_core::failure::say(vox_core::failure::Action::StartConversation, &error)),
+        }
+    ));
 }
 
 #[cfg(test)]

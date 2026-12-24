@@ -85,6 +85,7 @@ pub mod pictures;
 pub mod pins;
 pub mod playing;
 pub mod polls;
+pub mod private_reply;
 pub mod presence;
 pub mod product;
 pub mod reactions;

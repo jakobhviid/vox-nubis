@@ -47,9 +47,11 @@ pub enum Command {
     /// The newest messages again (the driver loads them as it starts).
     LoadLatest,
     LoadOlder,
-    SendText { text: String, reply_to: Option<i64> },
+    /// `reply_from`: with `reply_to`, a private reply's group conversation, where the message it answers is
+    /// (`vox_core::private_reply`).
+    SendText { text: String, reply_to: Option<i64>, reply_from: Option<String> },
     /// A file, as the platform's reference to it ([`FileReferences`]), with its name.
-    SendFile { source: String, name: String, reply_to: Option<i64> },
+    SendFile { source: String, name: String, reply_to: Option<i64>, reply_from: Option<String> },
     Edit { id: i64, text: String },
     Delete { id: i64 },
     React { id: i64, emoji: String },
@@ -121,7 +123,7 @@ pub enum ConversationEvent {
     /// The conversation is gone: deleted, or the account removed from it.
     Gone,
     /// A pending or failed message taken back out of the outbox, to change in the composer.
-    TakenBack { text: String, reply_to: Option<i64> },
+    TakenBack { text: String, reply_to: Option<i64>, reply_from: Option<String> },
     /// An upload's progress: bytes sent of the whole.
     Progress { reference_id: String, done: u64, total: u64 },
     /// After [`Command::Reveal`]: whether the message is held now; `None` when the server cannot load around it.
@@ -804,8 +806,11 @@ impl CommandTask {
             }
             Command::OpenThread { id, open } => self.chat.set_thread_open(id, open).await.map(|_| ()).map_err(|error| Failure::of(Action::ShowThread, &error)),
             Command::FillGap { gap, edge } => self.chat.fill_gap(gap, edge, PAGE).await.map(|_| ()).map_err(|error| Failure::of(Action::LoadMessages, &error)),
-            Command::SendText { text, reply_to } => {
-                self.chat.queue_text(&text, reply_to, false);
+            Command::SendText { text, reply_to, reply_from } => {
+                let reference_id = self.chat.queue_text(&text, reply_to, false);
+                if let Some(token) = reply_from {
+                    self.chat.timeline_mut().set_reply_from(&reference_id, token);
+                }
                 // Kept on disk before anything goes out, so a crash or Quit loses nothing (PRINCIPLES.md, 1).
                 self.save_outbox();
                 self.tell(ConversationEvent::Timeline(snapshot(self.chat.timeline())));
@@ -816,7 +821,7 @@ impl CommandTask {
                 }
                 sent
             }
-            Command::SendFile { source, name, reply_to } => {
+            Command::SendFile { source, name, reply_to, reply_from } => {
                 let (platform, files) = (self.platform.clone(), self.files.clone());
                 let prepared = tokio::task::spawn_blocking(move || platform.prepare_file(&source, &name, files.as_ref()))
                     .await
@@ -824,7 +829,10 @@ impl CommandTask {
                         eprintln!("vox-nubis: preparing a file failed: {error}");
                         Failure::from(format!("{}.", Action::SendFile.failed()))
                     })?;
-                self.chat.queue_file(&prepared.name, &prepared.source, prepared.size, None, reply_to);
+                let reference_id = self.chat.queue_file(&prepared.name, &prepared.source, prepared.size, None, reply_to);
+                if let Some(token) = reply_from {
+                    self.chat.timeline_mut().set_reply_from(&reference_id, token);
+                }
                 self.save_outbox();
                 self.tell(ConversationEvent::Timeline(snapshot(self.chat.timeline())));
                 self.send_all(uploading).await
@@ -912,8 +920,8 @@ impl CommandTask {
                 Ok(())
             }
             Command::TakeBack { reference_id } => match self.chat.timeline_mut().take_back(&reference_id) {
-                Some(Outgoing { content: OutgoingContent::Text(text), reply_to, .. }) => {
-                    self.tell(ConversationEvent::TakenBack { text, reply_to });
+                Some(Outgoing { content: OutgoingContent::Text(text), reply_to, reply_from, .. }) => {
+                    self.tell(ConversationEvent::TakenBack { text, reply_to, reply_from });
                     Ok(())
                 }
                 // It left meanwhile: it is the server's now, and edited as a message once it shows.

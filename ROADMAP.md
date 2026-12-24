@@ -338,10 +338,9 @@ From `docs/talk-compat.md`, "Second round" (2026-12-24, Talk Desktop 2.3.7 and T
 thread's open page follows others' replies and a rename; the poll window says when a poll is anonymous; Breakout
 Rooms in the conversation's menu follows a role changed from another client. All three are Linux only. Left open:
 
-- **Renaming a thread:** Vox cannot (Talk Desktop can, 49 to 51); it shows others' renames. **Decided** (the
-  maintainer, 2026-12-24): Vox offers it, on both apps. Not built yet.
-- **Reply Privately:** Talk Desktop offers it on a group message (108); Vox has no such action. **Decided** (the
-  maintainer, 2026-12-24): Vox offers it, on both apps. Not built yet.
+- **Renaming a thread** and **Reply Privately:** **Decided** (the maintainer, 2026-12-24): Vox offers both, on both
+  apps. Built on Linux, the core and the bridge ready for the Mac ("Thread rename and Reply Privately (GNOME)" below;
+  the Mac's part in M3).
 - **An open list of scheduled messages** does not follow another device's new, edited or cancelled message; Talk
   sends no signal for it, so it needs a read when the list opens and on some timer (134 to 136).
 - **The poll window under Orca:** opening it says the byline and the anonymous note twice and not the question
@@ -623,6 +622,47 @@ From inside out:
     as the drag starts; a file too large to fetch quickly offers its link instead).
 11. A link preview card or a link dragged out: its address (`text/uri-list` and text).
 12. A message dragged out: its text.
+
+### Thread rename and Reply Privately (GNOME)
+
+**Built** (`feat/thread-rename-reply-privately`; checked in `ind-vox-gnome-6` against the lab server, Talk 25, with
+Talk's web client in Firefox beside the app; Orca 50.3 heard through its debug log, with no speech server):
+- **Renaming a thread** (`PUT .../chat/{token}/threads/{id}`, the `threads` capability): Rename Thread… in a thread's
+  row menu in the Threads dialog and in its page's header bar, for the author of its first message or an owner or
+  moderator, where they may write and not in a Matrix room (`Here::rename_thread`). The dialog dims Rename until the
+  title is new and not empty (`threads::new_title`). Checked: renamed from the row, the web client showed it after the
+  server's echo; renamed in the web client (Edit thread details), Vox's open list followed within 2 s; both renamed
+  back, from the page's header by keyboard, and rechecked after 40 s on both sides. Ben's thread showed no menu to
+  Ann on its row or its page. Found and fixed in the VM: the focus fell to the list's first row after a rename (it
+  stays on the renamed row's menu button), and Orca was not told of the dialog until Tab (the field takes the focus
+  again once the dialog shows). Orca said "Actions for “Budget”, toggle button not pressed. Thread Actions. opens
+  popup", "menu, Rename Thread…", then "Rename Thread. Title, text, Budget, selected", and after the rename
+  "Actions for “Budget Q1”".
+- **Reply Privately** (the `private-reply` capability, Talk 24 and 25): in a message's menu and in Go To's actions on
+  a message found, on another user's message in a group or public conversation, not for a guest account, not in a
+  classified conversation (`Here::reply_privately_to`, `MessageActions::reply_privately`). It opens the one-to-one with
+  the author (made if there is none), starts a reply bar ("Replying privately to Ben Reply: ...") and sends with
+  `replyToToken`; the quote names the group ("Ben Reply in Budget team") and opens it at the message when clicked.
+  Checked: sent from Vox, seen by Ben in the web client with the group's name on the quote, his answer seen in Vox;
+  the action absent on Ann's own message and in the one-to-one; from Go To (Tab on the message found) and cancelled.
+  Orca said "Reply Privately." in the menu, and in Go To "Actions for Ben Reply: Ann, could you send me the draft
+  privately?, 2 actions, Show in Conversation", then "Reply Privately". Found and fixed in the VM: Go To's heading
+  avatar took its initials from the whole line ("BP"); it is the author's.
+- Contract tests against the lab: `a_private_reply_quotes_the_group_message_in_the_one_to_one` and
+  `threads_are_started_followed_and_renamed`.
+
+**Not done or not verified:**
+- **Send Later** of a private reply schedules its text without the quote: Talk's schedule endpoint takes no
+  `replyToToken` (Talk 25's `ChatController::scheduleMessage`). Not tried in the VM.
+- **A file sent as a private reply** (`talkMetaData` with `replyToToken`): unit tested, not tried in the VM.
+- **Federated conversations:** not told apart from local ones for either action. Not tried.
+- **Without the capability** (servers before Talk 24): the action is not offered; Talk's web client opens the
+  one-to-one there instead. Not supported servers anyway.
+- **Talk Desktop** was not used in this round (the web client was); its rename and its private quote were not
+  checked against Vox.
+- **The one-to-one made by Reply Privately:** Ann and Ben's existed already, so making a new one from the action was
+  not seen in the VM (the same call as New Conversation's, `people::start`).
+- **A rename refused by the server** (403, 406): shown as a toast with the core's words; not tried in the VM.
 
 ### Proposed from the feature parity list (GNOME)
 
@@ -1441,6 +1481,17 @@ Dock badge and the system's Badges switch, `inspector` at narrow widths, context
 Talk versions before 25 filter message search by person and conversation (Talk 25 does), whether Talk's push proxy could serve a third-party
 Mac app, and how Messages, FaceTime and Mail look on macOS 27. Decided by the maintainer and still to come: more
 than one account (M2) and the ringtone.
+
+### Thread rename and Reply Privately on the Mac
+
+Built on Linux ("Thread rename and Reply Privately (GNOME)" in M2); the core and the bridge are ready, the Swift is
+not written. The bridge's calls: `Account::can_rename_thread` and `Account::rename_thread`, `thread_rename_refusal`
+and `thread_new_title` for the dialog; `Conversation::private_reply` for the menu (`Some` where it offers Reply
+Privately; the bridge's `MessageActions` record is unchanged) and what to open, `Account::one_to_one` to open or make the one-to-one, `Conversation::start_private_reply` for the
+reply bar (sending carries `replyToToken`), and `Conversation::quoted_place` for the quote's line and where clicking
+it goes. Still to do there: Go To's actions on a message found (the core's `palette::messages::actions`, not yet in
+the bridge), and a private reply taken back with Undo (the bridge's `TakenBack` drops whether it was private, so it
+comes back as a plain reply). Not tried on the Mac.
 
 ### Proposed from the feature parity list
 

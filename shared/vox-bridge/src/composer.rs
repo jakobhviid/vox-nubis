@@ -231,6 +231,13 @@ impl Conversation {
         locked(&self.inner.composer).start_reply(id, label);
     }
 
+    /// Reply Privately, in the one-to-one this conversation is (after [`Conversation::private_reply`] and
+    /// [`crate::account::Account::one_to_one`]): a reply to message `message_id` of the group conversation `from`,
+    /// named `label` in the bar ("Replying privately to Ben: ...").
+    pub fn start_private_reply(&self, message_id: i64, from: String, label: String) {
+        locked(&self.inner.composer).start_private_reply(message_id, from, label);
+    }
+
     /// Reply in Thread: the reply goes to the thread's first message, which Talk puts in the thread.
     pub fn start_thread_reply(&self, root: i64, title: String) {
         locked(&self.inner.composer).start_thread_reply(root, &title);
@@ -303,9 +310,9 @@ impl Conversation {
         let mut thread_reply = None;
         if submission.shelf {
             for (at, file) in files.into_iter().enumerate() {
-                let reply_to = if at == 0 { submission.files_reply_to } else { None };
+                let (reply_to, reply_from) = if at == 0 { (submission.files_reply_to, submission.files_reply_from.clone()) } else { (None, None) };
                 thread_reply = thread_reply.or(reply_to);
-                self.driver.send(Command::SendFile { source: file.reference, name: file.name, reply_to });
+                self.driver.send(Command::SendFile { source: file.reference, name: file.name, reply_to, reply_from });
                 sent = true;
             }
         }
@@ -316,8 +323,8 @@ impl Conversation {
                 self.driver.send(Command::Edit { id, text });
                 Submitted::Edited
             }
-            Submit::Send { text, reply_to } => {
-                self.send_text(text, reply_to);
+            Submit::Send { text, reply_to, reply_from } => {
+                self.send_reply(text, reply_to, reply_from);
                 let reply_to = reply_to.or(thread_reply);
                 Submitted::Sent { into_open_thread: reply_to.is_some_and(|id| self.inner.in_open_thread(id)) }
             }
@@ -334,19 +341,20 @@ impl Conversation {
     /// the reply being written, which then ends (the app saves the draft again, without it). Whether the view goes to
     /// the foot.
     pub fn send_files(&self, files: Vec<OutgoingFile>) -> bool {
-        let reply_to = {
+        let (reply_to, reply_from) = {
             let mut context = locked(&self.inner.composer);
             if context.editing.is_some() {
-                None
+                (None, None)
             } else {
-                let reply_to = context.reply_to();
+                let reply = (context.reply_to(), context.reply_from());
                 context.clear();
-                reply_to
+                reply
             }
         };
         for (at, file) in files.into_iter().enumerate() {
             locked(&self.inner.shown).read.release();
-            self.driver.send(Command::SendFile { source: file.reference, name: file.name, reply_to: if at == 0 { reply_to } else { None } });
+            let (reply_to, reply_from) = if at == 0 { (reply_to, reply_from.clone()) } else { (None, None) };
+            self.driver.send(Command::SendFile { source: file.reference, name: file.name, reply_to, reply_from });
         }
         !reply_to.is_some_and(|id| self.inner.in_open_thread(id))
     }
@@ -372,7 +380,12 @@ impl Conversation {
             return Err(crate::scheduled::refused(why));
         }
         let text = composer::text_of(&to_core(parts)).trim().to_string();
-        let reply_to = locked(&self.inner.composer).reply_to();
+        // A private reply's quote is of another conversation, which a scheduled message cannot carry: its text goes
+        // alone (ROADMAP.md).
+        let reply_to = {
+            let context = locked(&self.inner.composer);
+            context.reply_to().filter(|_| context.reply_from().is_none())
+        };
         let (client, token) = (self.inner.session.client.clone(), self.inner.token.clone());
         let message = talk_api::scheduled::NewScheduledMessage { message: text, send_at, reply_to, ..Default::default() };
         cancellable(None, async move {

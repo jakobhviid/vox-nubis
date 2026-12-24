@@ -107,6 +107,7 @@ The rows behind each are marked **gap** in the tables below.
 | Hover bar on a message | Built | Built | |
 | Reply | Built | Built | |
 | Reply by a two-finger swipe | N/A | Built (unchecked) | on purpose |
+| Reply Privately | Built [12] | Not built (the bridge's calls are ready) | not yet |
 | Edit, Up edits the last | Built | Built | |
 | Delete | Built | Built | |
 | Copy, copy link, open in browser | Built | Built | |
@@ -123,6 +124,7 @@ The rows behind each are marked **gap** in the tables below.
 | Threads list and a thread's view | Built (dialog) | Built (popover, pane) | on purpose |
 | Reply in Thread | Built (composer) | Built (the pane) | on purpose |
 | Start a thread | Built [10] | Built | |
+| Rename a thread | Built [13] | Not built (the bridge's calls are ready) | not yet |
 | A thread's title in the timeline | Not built | Not built | gap |
 | Following a thread | Not built | Not built | gap |
 | Poll card | Built | Built | |
@@ -153,6 +155,12 @@ The rows behind each are marked **gap** in the tables below.
    on a page of the Threads dialog; the Mac from its + menu, Message > New Thread…, the popover's foot and Go To.
 11. Both keep the place across starts, with the cache. The cached runs and gaps come from the core's driver on both,
    and both ask a gap again once the core answers an ask that failed for the connection.
+12. Linux offers it in the message menu and on a message found in Go To (→ or Tab), where the core's `allowed` does,
+   and its quote opens the group. The Mac's bridge has `Conversation::private_reply`, `Account::one_to_one`,
+   `Conversation::start_private_reply` and `Conversation::quoted_place`; its menu, composer and quote do not use
+   them yet.
+13. Linux renames from the Threads dialog: a thread's row menu and its page's header menu. The Mac's bridge has
+   `Account::can_rename_thread`, `Account::rename_thread`, `thread_rename_refusal` and `thread_new_title`.
 
 ## Chat: the composer
 

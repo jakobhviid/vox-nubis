@@ -14,6 +14,10 @@ pub struct Draft {
     /// text"), so the bar says it again before that message is loaded, or where it is older than those loaded.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reply_label: Option<String>,
+    /// With `reply_to`, a private reply's group conversation, where the message it answers is
+    /// (`composer::Reply::from`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reply_from: Option<String>,
     /// The mentions in the text, with the names their tokens show, so an app that draws mentions as tokens draws
     /// them again (`composer::parts_of`). Linux's composer keeps mentions as text and leaves this empty.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]

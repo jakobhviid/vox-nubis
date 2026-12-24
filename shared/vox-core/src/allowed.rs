@@ -13,11 +13,24 @@
 //! the chat permission, writing, editing and deleting (403), and reacting where the server has no separate react
 //! permission; in the lobby, everything in the chat and the call for those who wait (412); pinning, for anyone but a
 //! moderator (403); reacting to a system message (400). Reminders and read marks are refused only in the lobby.
+//!
+//! **Renaming a thread** (Talk's `PUT .../threads/{id}`) is refused where writing is (the chat permission, a
+//! read-only conversation, the lobby), to anyone who neither wrote the thread's first message nor is an owner or
+//! moderator (403; a guest moderator counts as neither), and in a Matrix conversation (406).
+//!
+//! **Reply Privately** (capability `private-reply`) is refused (400) on one's own message, a message not written by a
+//! user (a guest, a bot, a federated user), and from a guest's account; and (403) from a classified conversation. It
+//! goes into the one-to-one with the author, which the server opens or makes for any user but oneself.
 
 use crate::i18n::tr;
 use talk_api::capabilities::TalkCapabilities;
-use talk_api::chat::Message;
-use talk_api::conversations::{permissions, Conversation, ConversationType};
+use talk_api::chat::{ActorType, Message};
+use talk_api::conversations::{permissions, Conversation, ConversationType, ParticipantType};
+
+/// A conversation bridged to Matrix (`objectType`): Talk renames no thread there, as Matrix has no thread titles.
+const MATRIX_OBJECT_TYPE: &str = "matrix";
+/// The classified conversation's bit in `attributes`: nothing of it may leave, a private reply included.
+const CLASSIFIED: u32 = 4;
 
 /// How long Talk lets one's own message be edited (but in a note to self, where the server allows it).
 pub const EDIT_FOR: i64 = 24 * 3600;
@@ -134,6 +147,12 @@ pub struct Here {
     delete_for: Option<i64>,
     delete_others: bool,
     threads: bool,
+    /// Renaming any thread, not only one's own: owners and moderators (not guest moderators), where they may write.
+    rename_any_thread: bool,
+    /// Renaming one's own threads: where the person may write and the server has threads, but in Matrix rooms.
+    rename_threads: bool,
+    /// Reply Privately from here: a group conversation, not classified, a user's account, `private-reply`.
+    private_reply: bool,
 }
 
 impl Here {
@@ -164,6 +183,8 @@ impl Here {
         let group = matches!(conversation.kind, ConversationType::Group | ConversationType::Public);
         let one_to_one = matches!(conversation.kind, ConversationType::OneToOne | ConversationType::FormerOneToOne);
         let note_to_self = conversation.kind == ConversationType::NoteToSelf;
+        let guest = matches!(conversation.participant_type, ParticipantType::Guest | ParticipantType::GuestModerator);
+        let rename_threads = talk.has("threads") && write.usable() && conversation.object_type != MATRIX_OBJECT_TYPE;
         Here {
             write,
             silence,
@@ -180,7 +201,16 @@ impl Here {
             delete_for: (!talk.has("delete-messages-unlimited")).then_some(DELETE_FOR),
             delete_others: moderator && !one_to_one,
             threads: talk.has("threads"),
+            rename_any_thread: rename_threads && matches!(conversation.participant_type, ParticipantType::Owner | ParticipantType::Moderator),
+            rename_threads,
+            private_reply: group && !guest && conversation.attributes & CLASSIFIED == 0 && talk.has("private-reply"),
         }
+    }
+
+    /// Renaming a thread whose first message the account wrote (`own_first`), or any thread for an owner or a
+    /// moderator; `own_first` is false where the first message is gone.
+    pub fn rename_thread(&self, own_first: bool) -> bool {
+        self.rename_any_thread || (self.rename_threads && own_first)
     }
 
     /// The conversation's threads: the list of them and a thread's view, where the server has threads.
@@ -191,6 +221,13 @@ impl Here {
     /// Starting a thread: a message sent with a title, where the person may write.
     pub fn start_thread(&self) -> bool {
         self.threads && self.write.usable()
+    }
+
+    /// Reply Privately on a message here, written by a user (`by_user`: not a guest, a bot or a federated user) and
+    /// not the account (`own`): the server opens the one-to-one with them and keeps the quote there. The message
+    /// menu's and Go To's.
+    pub fn reply_privately_to(&self, by_user: bool, own: bool) -> bool {
+        self.private_reply && by_user && !own
     }
 
     /// What the person may do to `message`, at `now` (seconds since the epoch); `own` when it is the account's.
@@ -209,6 +246,7 @@ impl Here {
             pin: self.pin && open,
             forward: open,
             remind: open && !self.in_lobby,
+            reply_privately: open && message.is_replyable && self.reply_privately_to(message.actor_type == ActorType::Users, own),
         }
     }
 }
@@ -224,6 +262,8 @@ pub struct MessageActions {
     pub pin: bool,
     pub forward: bool,
     pub remind: bool,
+    /// Reply Privately: in the one-to-one with the author (`crate::private_reply`).
+    pub reply_privately: bool,
 }
 
 #[cfg(test)]
@@ -255,7 +295,7 @@ mod tests {
     }
 
     fn server() -> TalkCapabilities {
-        talk(&["reactions", "react-permission", "edit-messages", "edit-messages-note-to-self", "delete-messages-unlimited", "pinned-messages", "threads"])
+        talk(&["reactions", "react-permission", "edit-messages", "edit-messages-note-to-self", "delete-messages-unlimited", "pinned-messages", "threads", "private-reply"])
     }
 
     fn conversation(kind: u8, participant: u8, permissions: u32) -> Conversation {
@@ -287,9 +327,9 @@ mod tests {
         assert_eq!(here.call, Offer::Yes);
         assert!(!here.moderate && !here.pin);
         let own = here.message(&message("me", 60), true, NOW);
-        assert_eq!(own, MessageActions { react: true, reply: true, reply_in_thread: false, edit: true, delete: true, pin: false, forward: true, remind: true });
+        assert_eq!(own, MessageActions { react: true, reply: true, reply_in_thread: false, edit: true, delete: true, pin: false, forward: true, remind: true, reply_privately: false });
         let theirs = here.message(&message("bob", 60), false, NOW);
-        assert!(theirs.react && theirs.reply && !theirs.edit && !theirs.delete);
+        assert!(theirs.react && theirs.reply && !theirs.edit && !theirs.delete && theirs.reply_privately);
     }
 
     #[test]
@@ -424,6 +464,49 @@ mod tests {
         let mut deleted = message("me", 60);
         deleted.message_type = talk_api::chat::MessageType::CommentDeleted;
         assert_eq!(here.message(&deleted, true, NOW), MessageActions::default());
+    }
+
+    #[test]
+    fn reply_privately_is_for_another_users_message_in_a_group() {
+        let group = Here::of(&user_in_group(DEFAULT), &server());
+        assert!(group.message(&message("bob", 60), false, NOW).reply_privately);
+        assert!(!group.message(&message("me", 60), true, NOW).reply_privately, "not on one's own message");
+        for actor in ["guests", "bots", "federated_users"] {
+            let mut theirs = message("bob", 60);
+            theirs.actor_type = serde_json::from_value(serde_json::json!(actor)).unwrap();
+            assert!(!group.message(&theirs, false, NOW).reply_privately, "not on a message from {actor}");
+        }
+        let one_to_one = Here::of(&conversation(1, 1, ALL), &server());
+        assert!(!one_to_one.message(&message("bob", 60), false, NOW).reply_privately, "not in a one-to-one");
+        assert!(Here::of(&conversation(3, 3, DEFAULT), &server()).message(&message("bob", 60), false, NOW).reply_privately, "a public conversation too");
+        assert!(!Here::of(&conversation(2, 4, DEFAULT), &server()).message(&message("bob", 60), false, NOW).reply_privately, "not for a guest");
+        let mut classified = user_in_group(DEFAULT);
+        classified.attributes = CLASSIFIED;
+        assert!(!Here::of(&classified, &server()).message(&message("bob", 60), false, NOW).reply_privately, "not from a classified conversation");
+        let older = talk(&["reactions", "threads"]);
+        assert!(!Here::of(&user_in_group(DEFAULT), &older).message(&message("bob", 60), false, NOW).reply_privately, "a server without private-reply");
+        // Writing in the group is not needed: the reply is written in the one-to-one.
+        let mut read_only = user_in_group(DEFAULT);
+        read_only.read_only = 1;
+        assert!(Here::of(&read_only, &server()).message(&message("bob", 60), false, NOW).reply_privately);
+    }
+
+    #[test]
+    fn a_thread_is_renamed_by_its_author_or_a_moderator_where_they_may_write() {
+        let member = Here::of(&user_in_group(DEFAULT), &server());
+        assert!(member.rename_thread(true) && !member.rename_thread(false), "a member renames their own thread");
+        let moderator = Here::of(&conversation(2, 2, ALL), &server());
+        assert!(moderator.rename_thread(false), "a moderator renames any thread");
+        assert!(!Here::of(&conversation(2, 6, ALL), &server()).rename_thread(false), "a guest moderator only their own");
+        let mut read_only = conversation(2, 2, ALL);
+        read_only.read_only = 1;
+        assert!(!Here::of(&read_only, &server()).rename_thread(true), "nobody in a read-only conversation");
+        let custom = permissions::CUSTOM | permissions::JOIN_CALL;
+        assert!(!Here::of(&user_in_group(custom), &server()).rename_thread(true), "nobody without the chat permission");
+        let mut matrix = conversation(2, 1, ALL);
+        matrix.object_type = MATRIX_OBJECT_TYPE.into();
+        assert!(!Here::of(&matrix, &server()).rename_thread(true), "nobody in a Matrix room");
+        assert!(!Here::of(&conversation(2, 1, ALL), &talk(&["reactions"])).rename_thread(true), "a server without threads");
     }
 
     #[test]

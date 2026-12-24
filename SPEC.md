@@ -199,7 +199,8 @@ DESIGN.md, "The GNOME interface", has the look; this is the behaviour.
   most in the loaded messages, then 👍 ❤️ 😂 😮 😢 🎉, their order kept while the conversation is open; one already
   given is taken back) and any other from the emoji
   chooser; Reply, Reply in Thread (a message in a thread, where the server has `threads`: the composer replies into the
-  thread, "Replying in thread", and the thread opens in place) and Forward… ("Forwarding"); Copy Text (the selection, else the whole text), Copy Link
+  thread, "Replying in thread", and the thread opens in place), Reply Privately ("Private replies") and Forward…
+  ("Forwarding"); Copy Text (the selection, else the whole text), Copy Link
   to Message and Open in Browser (the conversation's link with `#message_<id>`); Save As… and Open With… per file
   (the file fetched into the cache, then opened in the app the person picks, through the desktop portal's OpenURI;
   where the portal does not run, the default app for its type opens it and a toast says choosing another needs the
@@ -213,7 +214,7 @@ DESIGN.md, "The GNOME interface", has the look; this is the behaviour.
   Bob and Carol reacted with 👍", one's own first, then in the order they reacted, ten names and then "and N
   others"), from Talk's list of reactions, asked for the first time it is needed and kept until the message's
   reactions change. A click on a reply's quote
-  goes to the quoted message. Messages Talk marks as Markdown show
+  goes to the quoted message (a private reply's quote opens the group conversation at it). Messages Talk marks as Markdown show
   `**bold**`, `__bold__`, `*italic*`, `_italic_`, `~~struck~~` and `` `code` `` (marks within a line; underscores at a word's edges only, so `snake_case` stays as written), quotes (`> `), lists (`- `, `* `,
   numbered, nested by indent), headings (`# `), fenced code and tables; a reply's quote shows the quoted text without
   its Markdown.
@@ -671,6 +672,25 @@ conversation. A drag onto a row forwards to that conversation alone, with no not
   replies. A reply whose first message is not loaded shows on its own, marked as in the thread (not as a quote),
   and going to the thread from it loads the first message and opens the thread there.
 - Following a thread (always, on mention, never, or the conversation's default) is set on the thread itself.
+- Renaming a thread (Rename Thread…, in its row's menu and its page's in the Threads dialog) is offered to its first
+  message's author and to owners and moderators (not guest moderators), where they may write, and not in a
+  conversation bridged to Matrix. The new title must differ, be non-empty and fit 255 characters; the server cuts one
+  longer than 203 to 200 and an ellipsis. The list and the page show the new title as the server answers; everyone
+  else's clients follow its `thread_renamed`, as Vox Nubis follows theirs.
+
+### Private replies
+
+Reply Privately (capability `private-reply`) answers another user's message in a group or public conversation in
+the one-to-one with its author, as Talk's own clients do. It is offered on a message a user wrote (not a guest, a bot
+or a federated user), not one's own, not in a one-to-one, not from a guest's account, not in a classified
+conversation, and not on a server without `private-reply`; where the person may not write in the group, it is still
+offered, as the reply is written in the one-to-one. It opens the one-to-one, or makes it (the server answers the one
+there is), and starts a reply there, its bar saying "Replying privately to Ben: ...". The reply is sent with
+`replyTo` and `replyToToken`, with the text or with the first file sent; the server keeps a hidden copy of the
+message in the one-to-one as the reply's parent, so both people see the quote, named "Ben in Budget team". A refusal
+(the author gone from the group, say) is said in words. A draft and a pending message taken back keep the reply
+private. Send Later schedules the text without the quote, as a scheduled message cannot carry one from another
+conversation. Go To offers it too, on a message found (→ or Tab).
 
 ### Polls
 
@@ -702,6 +722,8 @@ Per message, beyond what the conversation allows:
 
 - **React:** not to a system or deleted message (Talk answers 400).
 - **Reply:** where the server says the message is replyable.
+- **Reply Privately:** another user's replyable message in a group or public conversation ("Private replies").
+- **Rename a thread:** its first message's author, or an owner or moderator, where they may write ("Threads").
 - **Edit:** one's own message, not a file's or a poll's, within a day of sending (`edit-messages`); a note to self
   without a limit (`edit-messages-note-to-self`).
 - **Delete:** one's own, or anyone's for a moderator outside a one-to-one; within six hours unless the server has

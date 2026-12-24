@@ -8,6 +8,11 @@
 //!
 //! **Starting a thread** is sending its first message with a title (`talk_api::chat::SendMessage::thread_title`):
 //! both are needed ([`start_refusal`]); Talk keeps a title to 255 characters.
+//!
+//! **Renaming a thread** (`talk_api::Client::rename_thread`) is for its first message's author, and for owners and
+//! moderators (`allowed::Here::rename_thread`, with [`own_first`]). The server answers the thread renamed, and posts
+//! `thread_renamed`, which every client follows as it follows another's rename. It cuts a title longer than 203
+//! characters to 200 and an ellipsis.
 
 use std::collections::HashMap;
 use talk_api::chat::{Message, SendMessage};
@@ -39,6 +44,30 @@ pub fn start_refusal(title: &str, text: &str) -> Option<&'static str> {
     } else {
         None
     }
+}
+
+/// Why a thread cannot be renamed to this title, where it cannot: the same words as starting one.
+pub fn rename_refusal(title: &str) -> Option<&'static str> {
+    if title.trim().is_empty() {
+        Some(tr("Give the thread a title."))
+    } else if title.trim().chars().count() > TITLE_MAX {
+        Some(tr("The title is too long."))
+    } else {
+        None
+    }
+}
+
+/// The title a rename sends: the one typed, trimmed, where it may be sent ([`rename_refusal`]) and is not the title
+/// the thread has.
+pub fn new_title(title: &str, current: &str) -> Option<String> {
+    let title = title.trim();
+    (rename_refusal(title).is_none() && title != current.trim()).then(|| title.to_string())
+}
+
+/// Whether the account wrote the thread's first message, as the server gave it: false where that message is gone,
+/// and only owners and moderators may rename the thread.
+pub fn own_first(info: &ThreadInfo, own_user: &str) -> bool {
+    info.first.as_ref().is_some_and(|first| first.actor_type == talk_api::chat::ActorType::Users && first.actor_id == own_user && !first.is_deleted())
 }
 
 /// The first message of a new thread, where it may be started ([`start_refusal`]).
@@ -198,6 +227,19 @@ mod tests {
         assert!(reply(42, " ").is_none());
         assert_eq!(replies_line(1), "1 reply");
         assert_eq!(replies_line(3), "3 replies");
+    }
+
+    #[test]
+    fn a_rename_needs_a_new_title_and_knows_whose_thread_it_is() {
+        assert_eq!(rename_refusal("  "), Some("Give the thread a title."));
+        assert_eq!(rename_refusal(&"x".repeat(TITLE_MAX + 1)), Some("The title is too long."));
+        assert_eq!(new_title(" Budget 2027 ", "Budget"), Some("Budget 2027".into()));
+        assert_eq!(new_title(" Budget ", "Budget"), None, "the same title");
+        assert_eq!(new_title(" ", "Budget"), None);
+        let mut first = info(10, "Budget", 50);
+        assert!(!own_first(&first, "alice"), "the first message is gone");
+        first.first = Some(message(10, 10, 0, "", None));
+        assert!(own_first(&first, "bob") && !own_first(&first, "alice"));
     }
 
     #[test]

@@ -1176,8 +1176,9 @@ fn quote(view: &Rc<ConversationView>, parent: &Parent) -> gtk::Widget {
     let quote = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(1).css_classes(["quote"]).build();
     match parent {
         Parent::Message(parent) => {
-            let author = if parent.actor_display_name.is_empty() { tr("Guest") } else { parent.actor_display_name.as_str() };
-            quote.append(&gtk::Label::builder().label(author).xalign(0.0).ellipsize(gtk::pango::EllipsizeMode::End).max_width_chars(1).css_classes(["caption-heading"]).build());
+            // A private reply's quote names the group it was written in.
+            let author = vox_core::private_reply::quote_author(parent);
+            quote.append(&gtk::Label::builder().label(&author).xalign(0.0).ellipsize(gtk::pango::EllipsizeMode::End).max_width_chars(1).css_classes(["caption-heading"]).build());
             let text = vox_core::talk_api::rich::plain_text(&parent.message, &parent.message_parameters);
             let text = if parent.markdown { vox_core::text::markdown_plain(&text) } else { text };
             let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
@@ -1197,12 +1198,16 @@ fn quote(view: &Rc<ConversationView>, parent: &Parent) -> gtk::Widget {
         Parent::Deleted { .. } => quote.append(&gtk::Label::builder().label(tr("Message deleted")).xalign(0.0).css_classes(["quote-text"]).build()),
     }
     let id = parent.id();
+    // A private reply's quote is a copy of a message in the group: it opens there.
+    let elsewhere = vox_core::private_reply::quoted_place(parent);
     let click = gtk::GestureClick::new();
     click.connect_released(glib::clone!(
         #[weak]
         view,
         move |_, _, _, _| {
-            if !view.reveal_message(id, None) {
+            if let Some(place) = &elsewhere {
+                view.open_message_elsewhere(&place.token, place.message_id);
+            } else if !view.reveal_message(id, None) {
                 view.toast(tr("The quoted message is older than those loaded"));
             }
         }
@@ -1921,6 +1926,18 @@ fn open_menu(view: &Rc<ConversationView>, anchor: &gtk::Widget, message: &Messag
             add("reply-in-thread", Box::new(move |_| {
                 if let Some(view) = weak.upgrade() {
                     view.reply_in_thread(thread_id, title.as_deref());
+                }
+            }), None);
+        }
+        // Into the one-to-one with its author, the reply quoting it there (another user's message in a group).
+        if may.reply_privately {
+            // Translators: a message's menu, and Go To's actions on a message found: answer it in the one-to-one with
+            // its author rather than in the group.
+            respond.append(Some(tr("Reply Privately")), Some("message.reply-privately"));
+            let (weak, message) = (weak.clone(), message.clone());
+            add("reply-privately", Box::new(move |_| {
+                if let Some(view) = weak.upgrade() {
+                    view.reply_privately(&message);
                 }
             }), None);
         }

@@ -301,6 +301,42 @@ pub struct PinView {
     pub text: String,
 }
 
+/// Reply Privately's start ([`Conversation::private_reply`]): the author's user id, and the message answered with its
+/// group conversation and the bar's name for it.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct PrivateReplyStart {
+    pub author: String,
+    pub message_id: i64,
+    pub from: String,
+    pub label: String,
+}
+
+/// A private reply's quote: the group conversation and the message there, and the quote's author line ("Ben in
+/// Plans").
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct QuotedPlace {
+    pub token: String,
+    pub message_id: i64,
+    pub author_line: String,
+}
+
+/// Reply Privately's start on `message`, where `here` offers it.
+fn private_reply_start(here: &vox_core::allowed::Here, message: &talk_api::chat::Message, own_user: &str, now: i64) -> Option<PrivateReplyStart> {
+    let own = message.actor_type == talk_api::chat::ActorType::Users && message.actor_id == own_user;
+    if !here.message(message, own, now).reply_privately {
+        return None;
+    }
+    let reply = vox_core::private_reply::PrivateReply::of(message);
+    Some(PrivateReplyStart { author: reply.author, message_id: reply.message_id, from: reply.from, label: reply.label })
+}
+
+/// A private reply's quote, on the reply `message`.
+fn quoted_place_of(message: &talk_api::chat::Message) -> Option<QuotedPlace> {
+    let talk_api::chat::Parent::Message(parent) = message.parent.as_ref()? else { return None };
+    let origin = parent.private_origin()?;
+    Some(QuotedPlace { token: origin.token, message_id: origin.message_id, author_line: vox_core::private_reply::quote_author(parent) })
+}
+
 /// What the person may do to one message (`vox_core::allowed::MessageActions`): what its menu offers.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, uniffi::Record)]
 pub struct MessageActions {
@@ -818,7 +854,9 @@ impl ConversationPlatform for Platform {
                 locked(&inner.reading_places).forget(&inner.token);
                 TimelineEvent::Gone
             }
-            ConversationEvent::TakenBack { text, reply_to } => TimelineEvent::TakenBack { text, reply_to },
+            // A private reply's group conversation stays behind: the Mac's composer does not take it back yet
+            // (ROADMAP.md).
+            ConversationEvent::TakenBack { text, reply_to, .. } => TimelineEvent::TakenBack { text, reply_to },
             ConversationEvent::Progress { reference_id, done, total } => TimelineEvent::Progress { reference_id, done, total },
             ConversationEvent::Revealed { id, found } => TimelineEvent::Revealed { id, found },
             ConversationEvent::EditFailed { id, text, reason } => TimelineEvent::EditFailed { id, text, reason },
@@ -979,14 +1017,46 @@ impl Conversation {
 
     /// Sends a text, replying to `reply_to` if given. Writing reads the conversation.
     pub fn send_text(&self, text: String, reply_to: Option<i64>) {
+        self.send_reply(text, reply_to, None);
+    }
+
+    /// What a private reply needs to start, for Reply Privately on message `id` (`vox_core::private_reply`): the
+    /// author to open the one-to-one with ([`crate::account::Account::one_to_one`]), then
+    /// [`Conversation::start_private_reply`] there. None where it is not offered (`MessageActions`' rule) or the message
+    /// is not held.
+    pub fn private_reply(&self, id: i64) -> Option<PrivateReplyStart> {
+        let conversation = self.inner.account.conversation(&self.inner.token)?;
+        let here = vox_core::allowed::Here::of(&conversation, &self.inner.session.talk());
+        let shown = locked(&self.inner.shown);
+        let message = held_messages(&shown.items).find(|message| message.id == id)?;
+        private_reply_start(&here, message, &self.inner.own_user, vox_core::now_seconds())
+    }
+
+    /// Where choosing the quote on message `id` goes when it is in another conversation: a private reply's quote opens
+    /// the group conversation at the message. None for a quote of this conversation.
+    pub fn quoted_place(&self, id: i64) -> Option<QuotedPlace> {
+        let shown = locked(&self.inner.shown);
+        let message = held_messages(&shown.items).find(|message| message.id == id)?;
+        quoted_place_of(message)
+    }
+}
+
+impl Conversation {
+    /// Sends a text, replying to `reply_to` if given, privately where `reply_from` names the group conversation of the
+    /// message replied to. Writing reads the conversation.
+    pub(crate) fn send_reply(&self, text: String, reply_to: Option<i64>, reply_from: Option<String>) {
         {
             let mut shown = locked(&self.inner.shown);
             shown.read.release();
             shown.unread_before = None;
         }
         self.driver.typed(false);
-        self.driver.send(Command::SendText { text, reply_to });
+        self.driver.send(Command::SendText { text, reply_to, reply_from });
     }
+}
+
+#[uniffi::export]
+impl Conversation {
 
     pub fn edit(&self, id: i64, text: String) {
         self.driver.send(Command::Edit { id, text });
@@ -1238,5 +1308,48 @@ mod tests {
     #[test]
     fn text_becomes_one_line() {
         assert_eq!(one_line("one\n two\tthree "), "one two three");
+    }
+
+    fn talk() -> talk_api::capabilities::TalkCapabilities {
+        talk_api::capabilities::TalkCapabilities {
+            version: "25.0.10".into(),
+            features: ["threads", "private-reply"].iter().map(|feature| feature.to_string()).collect(),
+            chat: talk_api::capabilities::ChatConfig { max_length: 32000, read_privacy_private: false, typing_privacy_private: false },
+            attachments: talk_api::capabilities::AttachmentsConfig { allowed: true, folder: "/Talk".into(), conversation_subfolders: false },
+            config: serde_json::Value::Null,
+        }
+    }
+
+    fn here(kind: u8) -> vox_core::allowed::Here {
+        let conversation: talk_api::conversations::Conversation = serde_json::from_value(serde_json::json!({
+            "id": 1, "token": "group", "type": kind, "displayName": "Plans", "participantType": 3, "permissions": 502, "lastActivity": 1
+        }))
+        .unwrap();
+        vox_core::allowed::Here::of(&conversation, &talk())
+    }
+
+    fn message(actor: &str) -> talk_api::chat::Message {
+        serde_json::from_value(serde_json::json!({ "id": 7143, "token": "group", "actorType": "users", "actorId": actor,
+            "actorDisplayName": "Ben", "timestamp": 1, "messageType": "comment", "message": "Lunch?", "isReplyable": true }))
+        .unwrap()
+    }
+
+    #[test]
+    fn reply_privately_starts_on_another_users_group_message() {
+        let start = private_reply_start(&here(2), &message("ben"), "ann", 2).unwrap();
+        assert_eq!(start, PrivateReplyStart { author: "ben".into(), message_id: 7143, from: "group".into(), label: "Ben: Lunch?".into() });
+        assert!(private_reply_start(&here(2), &message("ann"), "ann", 2).is_none(), "not on one's own message");
+        assert!(private_reply_start(&here(1), &message("ben"), "ann", 2).is_none(), "not in a one-to-one");
+    }
+
+    #[test]
+    fn a_private_replys_quote_opens_the_group() {
+        let reply: talk_api::chat::Message = serde_json::from_value(serde_json::json!({ "id": 7146, "token": "one", "actorType": "users",
+            "actorId": "ann", "timestamp": 2, "messageType": "comment", "message": "Yes", "parent": { "id": 7145, "token": "group",
+            "actorType": "users", "actorId": "ben", "actorDisplayName": "Ben", "timestamp": 1, "messageType": "comment", "message": "Lunch?",
+            "metaData": { "replyToMessageId": 7143, "replyToConversationToken": "group", "replyToConversationName": "Plans" } } }))
+        .unwrap();
+        assert_eq!(quoted_place_of(&reply), Some(QuotedPlace { token: "group".into(), message_id: 7143, author_line: "Ben in Plans".into() }));
+        assert_eq!(quoted_place_of(&message("ben")), None, "no quote");
     }
 }
