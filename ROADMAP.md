@@ -694,8 +694,8 @@ Built (`fix/linux-sweep-6`; `docs/parity.md`'s Linux gaps):
   shows. The rule is the core's (`call_basics::controls_hide`), for the Mac's step 12. Not checked: the slide itself
   (the lab VM runs with animations off, so only the reduced-motion case was seen), Orca started by hand rather than
   by GNOME's switch (not seen as a screen reader), the Flatpak (whether its sandbox reaches `org.a11y.Bus`; without
-  it the controls hide), KDE Plasma, a shared screen and live transcription's line over video, a tile's name at the
-  foot covered while the bar shows (left so; a lift for the names is open).
+  it the controls hide), KDE Plasma, a shared screen and live transcription's line over video. A tile's name at the
+  foot, covered while the bar showed, is lifted since the seventh Linux sweep.
 
 ### The seventh Linux sweep (GNOME)
 
@@ -725,6 +725,11 @@ Built (`feat/linux-sweep-7`):
     artifacts to the tap's casks at the next release (the tap is outside this repository).
   - **Its Comment is English only** (`po/i18n.py desktop` translates the launcher entry alone); it shows in Plasma's
     search settings. Recommend: run it through `po/i18n.py desktop` too.
+- **A tile's name lifts above the controls** while they show over video (DESIGN.md, "The call window"): each tile's
+  name, one's own too when it is not the corner tile, rises just above the bar where the bar would cover it, and goes
+  back to the tile's foot when the bar hides. Checked in the GNOME VM with a browser peer's camera: the name above the
+  bar, at the foot once the bar went, the same 40 seconds on. Not checked: the grid's pages (the bar sits under the
+  stage there) and a shared screen.
 
 ### Drag and drop (GNOME)
 

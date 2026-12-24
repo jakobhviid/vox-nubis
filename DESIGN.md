@@ -829,7 +829,8 @@ own focus ring fades after a few seconds), and while GNOME's screen reader is on
 AT-SPI bus's `ScreenReaderEnabled`, asked each time it would hide). With reduced motion it still hides, without the
 slide, as libadwaita follows the setting. Without video, with the grid's pages (their pill would sit under it) and
 in Compact View the bar sits under the stage, always shown. While it shows over the stage, the toasts and one's own
-corner tile at the stage's foot are lifted above it; a tile's name at the foot is covered.
+corner tile at the stage's foot are lifted above it, and so is a tile's name where the bar would cover it (its
+own small dark label, back at the foot when the bar goes).
 
 Its header's subtitle says one state: Joining, Waiting for Others, Connecting, then the call's length (Reconnecting
 while the HPB is taken up again), Could not join or Ended; the status line under the tiles says why, and what happens

@@ -119,6 +119,9 @@ struct Tile {
     picture: gtk::Picture,
     avatar: adw::Avatar,
     name: gtk::Label,
+    /// The name's pill at the tile's foot, with the microphone, the hand and the pin: lifted where the controls over
+    /// video would cover it (`CallWindow::lift_names`).
+    label: gtk::Box,
     muted: gtk::Image,
     hand: gtk::Image,
     /// The hand's place in the order raised.
@@ -338,7 +341,7 @@ fn tile(key: &str, name: &str, avatar_size: i32) -> Tile {
     let hand_number = gtk::Label::builder().css_classes(["numeric", "call-hand-number"]).visible(false).build();
     // Translators: the tooltip of the pin on a tile one pinned to the stage of a call, for oneself alone.
     let pin = gtk::Image::builder().icon_name("vox-pin-symbolic").tooltip_text(tr("Pinned for you")).visible(false).build();
-    let bar = gtk::Box::builder().spacing(6).halign(gtk::Align::Start).valign(gtk::Align::End).margin_start(8).margin_end(8).margin_bottom(8).css_classes(["osd", "call-tile-label"]).build();
+    let bar = gtk::Box::builder().spacing(6).halign(gtk::Align::Start).valign(gtk::Align::End).margin_start(NAME_MARGIN).margin_end(NAME_MARGIN).margin_bottom(NAME_MARGIN).css_classes(["osd", "call-tile-label"]).build();
     bar.append(&pin);
     bar.append(&muted);
     bar.append(&label);
@@ -382,6 +385,7 @@ fn tile(key: &str, name: &str, avatar_size: i32) -> Tile {
         picture,
         avatar,
         name: label,
+        label: bar,
         muted,
         hand,
         hand_number,
@@ -407,6 +411,9 @@ fn paired(button: &gtk::Widget, menu: &gtk::MenuButton, class: &str) -> gtk::Box
     pair.append(menu);
     pair
 }
+
+/// How far a tile's name sits from its foot, and from what covers the foot when it is lifted.
+const NAME_MARGIN: i32 = 8;
 
 /// What the status line says when the camera did not start; it goes once the camera's pictures come.
 const NO_CAMERA_FOUND: &str = to_translate("No camera found");
@@ -2674,6 +2681,7 @@ impl CallWindow {
         self.layout_switch.set_visible(!compact && tiles.iter().filter(|tile| tile.kind == TileKind::Person).count() >= 2);
         self.ask_layers(&arrangement);
         *self.arranged.borrow_mut() = Some(arrangement);
+        self.lift_names_soon();
     }
 
     /// Through the HPB, each of the others' tiles asks for the video layer it needs now, when that changed.
@@ -2845,6 +2853,7 @@ impl CallWindow {
     /// laid out, as nothing may move while it is).
     fn stage_resized(self: &Rc<Self>, width: f64, height: f64) {
         self.stage_size.set((width, height));
+        self.lift_names_soon();
         let Some(side) = self.strip_side.get() else { return };
         if call_layout::strip_side(self.layout.borrow().strip, width, height) != side {
             self.strip_side.set(None);
@@ -3291,13 +3300,56 @@ impl CallWindow {
         });
     }
 
-    /// The toasts and a corner tile at the stage's foot sit above the controls' bar while it covers the stage, so
-    /// neither hides under it; they follow it as it slides.
+    /// The toasts, a corner tile at the stage's foot and the names the bar would cover sit above the controls' bar
+    /// while it covers the stage, so none hides under it; they follow it as it slides.
     fn lift_over_controls(&self) {
         let lift = if self.controls_over.get() { self.view.bottom_bar_height() } else { 0 };
         self.toasts.set_margin_bottom(lift);
         let bottom = self.corner_bottom.get();
         self.corner.set_margin_bottom(if self.corner.valign() == gtk::Align::End { bottom + lift } else { 0 });
+        self.lift_names();
+    }
+
+    /// What the controls cover of the stage while they show over video, in the stage's coordinates.
+    fn covered(&self) -> Option<gtk::graphene::Rect> {
+        if !self.controls_over.get() {
+            return None;
+        }
+        let lift = self.view.bottom_bar_height();
+        let (width, height) = (self.stage_overlay.width(), self.stage_overlay.height());
+        (lift > 0).then(|| gtk::graphene::Rect::new(0.0, (height - lift) as f32, width as f32, lift as f32))
+    }
+
+    /// A tile's name at its foot sits above the controls while they cover it, and back at the foot when they go: only
+    /// the names they would cover move. One's own tile in its corner moves with the corner.
+    fn lift_names(&self) {
+        let covered = self.covered();
+        let tiles = self.tiles.borrow();
+        let cornered = self.own_tile.frame.parent().as_ref() == Some(self.corner.upcast_ref());
+        let shown = tiles.values().chain((!cornered).then_some(&self.own_tile));
+        for tile in shown {
+            let margin = covered.and_then(|covered| {
+                let frame = tile.frame.compute_bounds(&self.stage_overlay)?;
+                let (left, right) = (frame.x() + NAME_MARGIN as f32, frame.x() + NAME_MARGIN as f32 + tile.label.width() as f32);
+                let beside = right <= covered.x() || left >= covered.x() + covered.width();
+                let foot = frame.y() + frame.height();
+                (!beside && foot > covered.y()).then(|| (foot - covered.y()).ceil() as i32 + NAME_MARGIN)
+            });
+            let margin = margin.unwrap_or(NAME_MARGIN).max(NAME_MARGIN);
+            if tile.label.margin_bottom() != margin {
+                tile.label.set_margin_bottom(margin);
+            }
+        }
+    }
+
+    /// The names follow once the tiles have their new places (an arrangement or the stage's size changed).
+    fn lift_names_soon(&self) {
+        let weak = self.me.borrow().clone();
+        glib::idle_add_local_once(move || {
+            if let Some(this) = weak.upgrade() {
+                this.lift_names();
+            }
+        });
     }
 
     /// The controls stay while the keyboard is in them or one of their menus is open, and show when they begin to
