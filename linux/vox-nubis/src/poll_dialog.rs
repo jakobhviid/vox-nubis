@@ -5,9 +5,15 @@
 //! and an end by someone else come in (one timer, started as the dialog is mapped and stopped as it is unmapped: the
 //! window closed into the background reads nothing). When only the counts changed, the results are updated where
 //! they are; otherwise the dialog draws again, keeping a choice being changed. The focus stays where it was as it draws
-//! again: on Vote after voting, on the same option; after End Poll, whose button goes, on the poll's heading.
+//! again: on Vote after voting, on the same option; after End Poll, whose button goes, on the poll's question.
 //! A refusal (the core's check before Vote, or the server's) is one line under the poll, said by a screen reader
 //! each time; it stays until a vote or the end goes through. End Poll… asks first, as it cannot be taken back.
+//!
+//! **Under a screen reader** the dialog shows once the poll is read (or after [`SHOW_WITHIN_MS`], for a slow
+//! server), with the focus on its first control, so Orca says the dialog, then its text in order (the question, the
+//! byline, the anonymous note), then the control, each once. A dialog shown empty would have the focus on its content
+//! itself, which Orca reads out as well. With no control left (an ended poll), the focus is on the question, which
+//! Orca says once, after the byline and the results.
 
 use crate::tasks;
 use adw::prelude::*;
@@ -21,6 +27,9 @@ use vox_core::i18n::{fill, tr, tr_n};
 
 /// How often the open poll is read again while its dialog shows, as the Mac's sheet does.
 const READ_EVERY_SECONDS: u32 = 10;
+
+/// The dialog shows at the latest this long after it is asked for, the poll read or not.
+const SHOW_WITHIN_MS: u64 = 1000;
 
 pub fn show(client: Client, token: String, poll_id: i64, moderator: bool, own_user: String, parent: Option<gtk::Widget>) {
     // Translators: the title of the dialog that shows a poll, to vote in it.
@@ -48,6 +57,7 @@ pub fn show(client: Client, token: String, poll_id: i64, moderator: bool, own_us
         busy: Cell::new(false),
         reading: Cell::new(false),
         timer: RefCell::new(None),
+        parent: RefCell::new(Some(parent)),
     });
     // The dialog holds the state while it is open; every handler holds it weakly, so closing frees both.
     let keep = RefCell::new(Some(state.clone()));
@@ -66,8 +76,13 @@ pub fn show(client: Client, token: String, poll_id: i64, moderator: bool, own_us
         state,
         move |_| state.stop_reading()
     ));
-    dialog.present(parent.as_ref());
     state.load();
+    let weak = Rc::downgrade(&state);
+    glib::timeout_add_local_once(std::time::Duration::from_millis(SHOW_WITHIN_MS), move || {
+        if let Some(state) = weak.upgrade() {
+            state.present();
+        }
+    });
 }
 
 /// Where the focus was among the poll's controls, found again among the new ones after the dialog draws again.
@@ -89,8 +104,8 @@ struct DrawnResult {
 struct Drawn {
     checks: Vec<(u32, gtk::CheckButton)>,
     results: Vec<DrawnResult>,
-    /// The question and the byline, a group named by the question: the focus goes there when no control is left.
-    heading: Option<gtk::Box>,
+    /// The question: the focus goes there when no control is left.
+    question: Option<gtk::Label>,
     byline: Option<gtk::Label>,
     voters: Option<gtk::Label>,
     vote: Option<gtk::Button>,
@@ -116,6 +131,8 @@ struct PollDialog {
     /// A reading is under way: the next tick does not start another.
     reading: Cell<bool>,
     timer: RefCell<Option<glib::SourceId>>,
+    /// Where the dialog shows, until it does ([module docs](self)).
+    parent: RefCell<Option<Option<gtk::Widget>>>,
 }
 
 /// What decides the dialog's controls: while it stays the same, only the counts change, in place.
@@ -164,14 +181,30 @@ impl PollDialog {
         tasks::run(async move { client.poll(&token, poll_id).await }, glib::clone!(
             #[strong(rename_to = state)]
             self,
-            move |result| match result {
-                Ok(poll) => state.draw(&poll, false),
-                Err(error) => {
-                    clear(&state.content);
-                    state.content.append(&gtk::Label::builder().label(vox_core::failure::say(vox_core::failure::Action::ShowPoll, &error)).wrap(true).build());
+            move |result| {
+                match result {
+                    Ok(poll) => {
+                        state.draw(&poll, false);
+                        // The first control takes the focus, as nothing of the poll's had it.
+                        if state.focused().is_none() {
+                            state.focus_again(Focus::Option(0));
+                        }
+                    }
+                    Err(error) => {
+                        clear(&state.content);
+                        state.content.append(&gtk::Label::builder().label(vox_core::failure::say(vox_core::failure::Action::ShowPoll, &error)).wrap(true).build());
+                    }
                 }
+                state.present();
             }
         ));
+    }
+
+    /// Shows the dialog, once.
+    fn present(&self) {
+        if let Some(parent) = self.parent.take() {
+            self.dialog.present(parent.as_ref());
+        }
     }
 
     /// The poll read again by the timer: what changed shows, a failure keeps what is shown.
@@ -252,16 +285,36 @@ impl PollDialog {
             Focus::End => end.or(vote),
         };
         // Ended, no control of the poll's is left (End Poll and Vote go, and the header bar's close button takes no
-        // focus): the heading, so the focus is not lost and a screen reader says the poll as it is now.
+        // focus): the question, so the focus is not lost and a screen reader says the poll as it is now. The label
+        // itself, as Orca says a focused group's own name only when nothing comes before it, and the dialog comes first.
+        // A label takes the focus only when it is selectable; GTK then selects its text, which is let go right after
+        // (before a screen reader asks), as Orca would say "selected", and its menu is not told ("opens popup").
         let found = found.or_else(|| {
-            drawn.heading.as_ref().map(|heading| {
-                heading.set_focusable(true);
-                heading.clone().upcast::<gtk::Widget>()
+            drawn.question.as_ref().map(|question| {
+                if !question.is_selectable() {
+                    question.set_selectable(true);
+                    question.update_property(&[gtk::accessible::Property::HasPopup(false)]);
+                    question.connect_has_focus_notify(|label| {
+                        if label.has_focus() {
+                            let label = label.clone();
+                            glib::idle_add_local_full(glib::Priority::HIGH, move || {
+                                label.select_region(0, 0);
+                                glib::ControlFlow::Break
+                            });
+                        }
+                    });
+                }
+                question.clone().upcast::<gtk::Widget>()
             })
         });
-        // On the next turn of the main loop: grabbed at once, as the control that had the focus goes, the window's
-        // focus is empty again right after.
-        if let Some(widget) = found {
+        let Some(widget) = found else { return };
+        if self.parent.borrow().is_some() {
+            // Not shown yet: the dialog's own focus, which it takes as it shows (a grab before then is lost, and the
+            // dialog shows with the focus on nothing).
+            adw::prelude::AdwDialogExt::set_focus(&self.dialog, Some(&widget));
+        } else {
+            // On the next turn of the main loop: grabbed at once, as the control that had the focus goes, the
+            // window's focus is empty again right after.
             glib::idle_add_local_once(move || {
                 widget.grab_focus();
             });
@@ -383,9 +436,11 @@ impl PollDialog {
         let view = self.view(poll);
         let mut drawn = Drawn::default();
         let byline_text = vox_core::polls::byline(poll, &view);
-        let heading = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(12).accessible_role(gtk::AccessibleRole::Group).build();
-        heading.update_property(&[gtk::accessible::Property::Label(&poll.question)]);
-        heading.append(&gtk::Label::builder().label(&poll.question).wrap(true).xalign(0.0).css_classes(["title-3"]).build());
+        // Not a group named by the question: Orca leaves a label out of the dialog's text when its parent has the
+        // same name, and the question went unsaid.
+        let heading = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(12).build();
+        let question = gtk::Label::builder().label(&poll.question).wrap(true).xalign(0.0).css_classes(["title-3"]).build();
+        heading.append(&question);
         let byline = gtk::Label::builder().label(&byline_text).xalign(0.0).css_classes(["dim-label"]).build();
         heading.append(&byline);
         // Said before one votes, as Talk's own clients and the Mac's sheet do: no results until it ends, and no names.
@@ -395,7 +450,7 @@ impl PollDialog {
             heading.append(&gtk::Label::builder().label(note).wrap(true).xalign(0.0).css_classes(["dim-label", "caption"]).build());
         }
         column.append(&heading);
-        drawn.heading = Some(heading);
+        drawn.question = Some(question);
         drawn.byline = Some(byline);
         let mut group: Option<gtk::CheckButton> = None;
         for option in &view.options {

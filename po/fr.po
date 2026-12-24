@@ -206,7 +206,7 @@ msgstr ""
 #: linux/vox-nubis/src/details.rs:2008
 #: linux/vox-nubis/src/forward_dialog.rs:18
 #: linux/vox-nubis/src/message.rs:2087
-#: linux/vox-nubis/src/poll_dialog.rs:333
+#: linux/vox-nubis/src/poll_dialog.rs:386
 #: linux/vox-nubis/src/preferences.rs:770
 #: linux/vox-nubis/src/send_later_dialog.rs:20
 #: linux/vox-nubis/src/status_dialog.rs:62
@@ -2507,89 +2507,89 @@ msgid "Installed. Close the player and open the file again to play it."
 msgstr ""
 
 #. the title of the dialog that shows a poll, to vote in it.
-#: linux/vox-nubis/src/poll_dialog.rs:27
+#: linux/vox-nubis/src/poll_dialog.rs:36
 msgid "Poll"
 msgstr ""
 
 #. the question before a poll is ended, its line, and its buttons.
-#: linux/vox-nubis/src/poll_dialog.rs:332
+#: linux/vox-nubis/src/poll_dialog.rs:385
 msgid "End Poll?"
 msgstr ""
 
 #. the question before a poll is ended, its line, and its buttons.
-#: linux/vox-nubis/src/poll_dialog.rs:332
+#: linux/vox-nubis/src/poll_dialog.rs:385
 msgid "Nobody can vote after it ends, and everyone sees the results."
 msgstr ""
 
-#: linux/vox-nubis/src/poll_dialog.rs:333
+#: linux/vox-nubis/src/poll_dialog.rs:386
 msgid "End Poll"
 msgstr ""
 
 #. under an open anonymous poll's question, in the poll's window.
-#: linux/vox-nubis/src/poll_dialog.rs:394
+#: linux/vox-nubis/src/poll_dialog.rs:449
 msgid "Anonymous: the results show when the poll ends, without who voted."
 msgstr ""
 
 #. what a screen reader says for the names under a poll's answer: {names} picked it.
-#: linux/vox-nubis/src/poll_dialog.rs:426
+#: linux/vox-nubis/src/poll_dialog.rs:481
 msgid "Voted for it: {names}"
 msgstr ""
 
 #. a button that closes a poll, so nobody votes any more; it asks first.
-#: linux/vox-nubis/src/poll_dialog.rs:441
+#: linux/vox-nubis/src/poll_dialog.rs:496
 msgid "End Poll…"
 msgstr ""
 
-#: linux/vox-nubis/src/poll_dialog.rs:451
+#: linux/vox-nubis/src/poll_dialog.rs:506
 msgid "Vote"
 msgstr ""
 
-#: linux/vox-nubis/src/poll_dialog.rs:480
+#: linux/vox-nubis/src/poll_dialog.rs:535
 msgid "New Poll"
 msgstr ""
 
 #. a new poll's question, and the field it is typed in.
-#: linux/vox-nubis/src/poll_dialog.rs:483
-#: linux/vox-nubis/src/poll_dialog.rs:484
+#: linux/vox-nubis/src/poll_dialog.rs:538
+#: linux/vox-nubis/src/poll_dialog.rs:539
 msgid "Question"
 msgstr ""
 
 #. the heading over a new poll's answers to choose from.
-#: linux/vox-nubis/src/poll_dialog.rs:488
+#: linux/vox-nubis/src/poll_dialog.rs:543
 msgid "Options"
 msgstr ""
 
-#: linux/vox-nubis/src/poll_dialog.rs:492
+#: linux/vox-nubis/src/poll_dialog.rs:547
 msgid "Allow Several Choices"
 msgstr ""
 
 #. in the window that makes a poll, under Allow Several Choices: how many answers each person may pick (Any Number, Up to 2, Up to 3).
-#: linux/vox-nubis/src/poll_dialog.rs:496
+#: linux/vox-nubis/src/poll_dialog.rs:551
 msgid "Most Choices"
 msgstr ""
 
-#: linux/vox-nubis/src/poll_dialog.rs:498
+#: linux/vox-nubis/src/poll_dialog.rs:553
 msgid "Hide Results Until It Ends"
 msgstr ""
 
-#: linux/vox-nubis/src/poll_dialog.rs:505
+#: linux/vox-nubis/src/poll_dialog.rs:560
 msgid "Create Poll"
 msgstr ""
 
 #. the choices of Most Choices in the window that makes a poll: no limit, or {count} answers at most ({count} is 2 or more).
-#: linux/vox-nubis/src/poll_dialog.rs:528
+#: linux/vox-nubis/src/poll_dialog.rs:583
 msgid "Any Number"
 msgstr ""
 
 #. one of Most Choices in the window that makes a poll: {count} answers at most, 2 or more.
-#: linux/vox-nubis/src/poll_dialog.rs:530
+#: linux/vox-nubis/src/poll_dialog.rs:585
 msgid "Up to {count}"
 msgid_plural "Up to {count}"
 msgstr[0] ""
 msgstr[1] ""
 
 #. the field of a new poll's answer: {number} is its place (Option 3).
-#: linux/vox-nubis/src/poll_dialog.rs:570
+#: linux/vox-nubis/src/poll_dialog.rs:625
 msgid "Option {number}"
 msgstr ""
 

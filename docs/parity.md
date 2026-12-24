@@ -149,6 +149,9 @@ The rows behind each are marked **gap** in the tables below.
 7. Both name who voted for each option once a public poll has ended (Talk sends the names only then; the core's
    `polls::OptionView::voters`), say before one votes that an anonymous poll shows its results only when it ends and
    without names, ask before End Poll, and read an open poll again every 10 seconds while it shows.
+   Linux's poll window is heard in order with Orca as it opens: the dialog, the question, the byline and the
+   anonymous note, each once, then the first option; an ended poll's question takes the focus. VoiceOver on the
+   Mac's sheet is not checked.
 8. The Mac's sidebar shows the server's first 25 message hits, and a hit opens the conversation, not the message
    (step 4's open item); "Search messages for" goes on in Go To's message mode, which pages.
 9. Both apps forward through the core's `forward::send_each`, to several conversations at once, with an optional note

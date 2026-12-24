@@ -401,9 +401,10 @@ option's result has who voted for it under it (Talk sends the names only then), 
 for it: …". While it shows and the poll is open, the dialog reads the poll again every 10 seconds (one timer, stopped
 while the dialog is hidden, the window closed into the background included), so others' votes and an end come in:
 when only the counts changed, the bars and lines change where they are; otherwise the dialog draws again, keeping a
-choice being made. The focus stays where it was as it draws again: on Vote after voting, on the same option; after
-End Poll, whose button goes, on the poll's heading (a group named by the question, with its byline), as nothing
-else in an ended poll takes the focus. End Poll… is there for its author and moderators, and
+choice being made. The dialog shows once the poll is read (a second at most), with the focus on its first option,
+so a screen reader says the question, the byline and the anonymous note once, then the option. The focus stays where
+it was as it draws again: on Vote after voting, on the same option; after End Poll, whose button goes, and in an
+ended poll, on the question, as nothing else there takes the focus. End Poll… is there for its author and moderators, and
 asks first, as it cannot be taken back: an alert, "End Poll?", "Nobody can vote after it ends, and everyone sees the
 results.", with Cancel (the default) and End Poll in red. A refused vote or end is one red line under the poll, said
 by a screen reader each time, kept until a vote or the end goes through.
