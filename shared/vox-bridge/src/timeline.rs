@@ -14,6 +14,7 @@
 
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::Duration;
 
 use talk_api::chat::{Message, Parent};
 use talk_api::rich::{FileRef, MentionKind, Segment};
@@ -27,6 +28,10 @@ use vox_core::timeline::{Gap, GapEdge, Outgoing, OutgoingContent, OutgoingState,
 use crate::account::Account;
 use crate::conversations::PictureData;
 use crate::{cancellable, runtime, BridgeError};
+
+/// How long Quit waits for an open conversation to leave and write its cache (`Conversation::close_for_quit`), as long
+/// as Linux's Quit does.
+const QUIT_DEADLINE: Duration = Duration::from_secs(2);
 
 /// What the platform answers while the bridge lays rows out: the day a time falls on, and the time as the person
 /// reads it. Called on the bridge's runtime; neither may call back into the bridge.
@@ -414,7 +419,7 @@ pub(crate) struct Inner {
     keeper: Arc<dyn crate::composer::FileKeeper>,
     /// The app's settings: Send Pictures Smaller, read as a file is queued.
     settings: Arc<crate::settings::SettingsKeeper>,
-    /// The account's places kept for the session (`crate::reading`): a conversation gone forgets its own.
+    /// The account's places, kept with its cache (`crate::reading`): a conversation gone forgets its own.
     pub(crate) reading_places: Arc<Mutex<vox_core::reading_place::ReadingPlaces>>,
     /// Where the conversation opened (`vox_core::reading_place`), for the table's first placing.
     pub(crate) opening: crate::reading::ReadingOpening,
@@ -869,9 +874,14 @@ impl Account {
         let Some(session) = self.driver.session() else { return Err(BridgeError::Unreachable { reason: "not connected".into() }) };
         let conversation = self.driver.conversation(&token);
         let unread_from = conversation.as_ref().filter(|conversation| conversation.unread_messages > 0).map_or(0, |conversation| conversation.last_read_message);
-        // Opened again where it was left in this session, unless unread messages open it at their line.
+        // Opened again where it was left, in this session or before it (the place kept with the cache), unless unread
+        // messages open it at their line.
         let has_unread = conversation.as_ref().is_some_and(|conversation| conversation.unread_messages > 0);
-        let opening = crate::reading::ReadingOpening::from(locked(&self.reading_places).open(&token, has_unread));
+        let opening = {
+            let mut places = locked(&self.reading_places);
+            places.keep_in(self.files.clone(), &session.account.key());
+            crate::reading::ReadingOpening::from(places.open(&token, has_unread))
+        };
         let read_from = conversation.as_ref().map_or(0, |conversation| conversation.last_read_message);
         let last_pinned = conversation.as_ref().map_or(0, |conversation| conversation.last_pinned_id);
         let pin_hidden = conversation.as_ref().map_or(0, |conversation| conversation.hidden_pinned_id);
@@ -939,6 +949,22 @@ impl Conversation {
     /// Closes it: the waiting stops and the chat's signaling session leaves. Nothing is told after.
     pub fn close(&self) {
         self.driver.close();
+    }
+
+    /// Quitting: closed, and done once the chat's session has left the conversation and the cache is written (with
+    /// the run around the place it was left at, told before this), or after [`QUIT_DEADLINE`], as Linux waits at Quit.
+    /// Otherwise Talk would list the person in the conversation until the session expires, and the next launch would
+    /// open without the messages around the place.
+    pub async fn close_for_quit(&self) {
+        self.driver.close();
+        let left = self.driver.left();
+        let _ = cancellable(None, async move {
+            if tokio::time::timeout(QUIT_DEADLINE, left).await.is_err() {
+                log::info!("quit: a conversation had not left after {} s", QUIT_DEADLINE.as_secs());
+            }
+            Ok(())
+        })
+        .await;
     }
 
     /// The window shows or not (minimised, hidden, another Space).

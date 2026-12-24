@@ -41,6 +41,8 @@ final class TimelineTable: NSObject, NSTableViewDataSource, NSTableViewDelegate,
     private var returning: (id: Int64, offset: CGFloat)?
     /// The messages around the place were asked for (once).
     private var returningAsked = false
+    /// The place was told as the app quit (`quitting`).
+    private var placeTold = false
 
     init(model: TimelineModel) {
         self.model = model
@@ -136,8 +138,19 @@ final class TimelineTable: NSObject, NSTableViewDataSource, NSTableViewDelegate,
         place(keeping: anchor)
     }
 
+    /// The app quits: the place is told now, as the window shows it, and not again as the view is taken down after it
+    /// (by then the window may be gone and the view no longer where the person left it).
+    func quitting() {
+        leavePlace(why: "quitting")
+        placeTold = true
+    }
+
     func stop() {
-        leavePlace()
+        if placeTold {
+            Log.app.info("timeline: taken down after quitting, the place told before (it would say at the newest \(self.stuck, privacy: .public))")
+        } else {
+            leavePlace(why: "closed")
+        }
         observers.forEach(NotificationCenter.default.removeObserver)
         observers = []
         readTask?.cancel()
@@ -231,6 +244,9 @@ final class TimelineTable: NSObject, NSTableViewDataSource, NSTableViewDelegate,
         }
         shown = model.rows.map(\.id)
         place(keeping: anchor)
+        // The ask into a gap has its answer: what is still a gap on screen may be asked again.
+        if change.filledGap { gapsAsked.removeAll() }
+        fillGapsInView()
         scheduleRead()
     }
 
@@ -289,11 +305,15 @@ final class TimelineTable: NSObject, NSTableViewDataSource, NSTableViewDelegate,
         guard let index = model.rows.firstIndex(where: { $0.content.holds(target.id) }) else {
             if model.loaded && !returningAsked {
                 returningAsked = true
+                Log.app.info("timeline: the place's message is not held, asked for around it")
                 model.reveal(target.id)
             }
             return false
         }
-        if model.loaded { returning = nil }
+        if model.loaded {
+            returning = nil
+            Log.app.info("timeline: placed where it was left")
+        }
         stuck = false
         linePlaced = true
         scroll(to: table.rect(ofRow: index).minY - scrollView.contentInsets.top - target.offset)
@@ -305,6 +325,7 @@ final class TimelineTable: NSObject, NSTableViewDataSource, NSTableViewDelegate,
     /// and the conversation stays at its newest, without a word. False when `id` is not the place.
     func revealedPlace(_ id: Int64, found: Bool?) -> Bool {
         guard let target = returning, target.id == id else { return false }
+        Log.app.info("timeline: the messages around the place came: \(found.map { "\($0)" } ?? "none", privacy: .public)")
         if found == true, goBackToPlace() { return true }
         returning = nil
         return true
@@ -318,7 +339,7 @@ final class TimelineTable: NSObject, NSTableViewDataSource, NSTableViewDelegate,
 
     /// Where the view is as the conversation is left: following the newest, or each row on screen from the view's top
     /// (under the toolbar and the bars) down with the newest message it stands for and its top's distance below it.
-    private func leavePlace() {
+    private func leavePlace(why: String) {
         guard !model.rows.isEmpty else { return }
         let visible = scrollView.contentView.bounds
         let top = visible.minY + scrollView.contentInsets.top
@@ -334,6 +355,7 @@ final class TimelineTable: NSObject, NSTableViewDataSource, NSTableViewDelegate,
             if case .thread(let thread) = row.content { message = thread.root }
             onScreen.append(OnScreen(messageId: message, offset: Double(rect.minY - top)))
         }
+        Log.app.info("timeline: left (\(why, privacy: .public)), at the newest \(self.stuck, privacy: .public), \(onScreen.count, privacy: .public) rows on screen")
         model.leaveReadingPlace(atNewest: stuck, onScreen: onScreen)
     }
 
@@ -398,12 +420,32 @@ final class TimelineTable: NSObject, NSTableViewDataSource, NSTableViewDelegate,
         let fromFoot = table.frame.height + scrollView.contentInsets.bottom - clip.maxY
         stuck = fromFoot < 4
         linePlaced = true
-        // The person moving the view first wins over the place it was left at.
-        if returning != nil { returning = nil }
+        // The person moving the view first wins over the place it was left at; a layout moving it does not (the rows
+        // and the window settling as the conversation opens).
+        if returning != nil, personScrolling {
+            returning = nil
+            Log.app.info("timeline: scrolled before the place was reached, the place dropped")
+        }
         if model.atFoot != stuck { model.atFoot = stuck }
         // Older messages as the top comes near; a gap filled as it comes into view.
         if clip.minY < clip.height { model.loadOlder() }
-        let range = table.rows(in: clip)
+        fillGapsInView()
+        scheduleRead()
+    }
+
+    /// Whether the view moves because the person moves it now (the wheel, a trackpad, the scroller), not by a layout.
+    private var personScrolling: Bool {
+        guard let event = NSApp.currentEvent else { return false }
+        let moving: Set<NSEvent.EventType> = [.scrollWheel, .leftMouseDragged, .swipe, .gesture]
+        return moving.contains(event.type) && ProcessInfo.processInfo.systemUptime - event.timestamp < 0.5
+    }
+
+    /// A gap on screen is asked for once, until the core answers the ask (`filledGap`): a page came, which leaves a
+    /// narrower gap (a row of its own) or none, or the page failed for the connection and the core says when it may be
+    /// asked again, as Linux's view does.
+    private func fillGapsInView() {
+        guard model.conversation != nil else { return }
+        let range = table.rows(in: scrollView.contentView.bounds)
         for index in range.location..<(range.location + range.length) where index < model.rows.count {
             let row = model.rows[index]
             if case .gap(let after, let before) = row.content, !gapsAsked.contains(row.id) {
@@ -411,7 +453,6 @@ final class TimelineTable: NSObject, NSTableViewDataSource, NSTableViewDelegate,
                 model.fillGap(after: after, before: before)
             }
         }
-        scheduleRead()
     }
 
     private func resized() {

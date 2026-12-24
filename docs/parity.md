@@ -79,10 +79,9 @@ Mac only (open items or designed parts that no step owns):
     of its own before the release (step 15), as Linux's catalogs exist.
 17. **Settings in Go To:** the Mac's Settings rows are the catalog's, but Go To neither lists them nor opens Settings
     at a row. Recommend: a follow-up of step 9 (the Mac's Settings has no row focusing yet).
-18. **The place a conversation was left at, across launches:** the core keeps it with the cache
-    (`ReadingPlaces::keep_in`), and Linux gives it the account's files; the bridge keeps its places in memory, so the
-    Mac opens at the newest after a launch. Recommend: the bridge gives its places the account's files at sign-in
-    (a line or two), checked on the macOS test VM.
+18. **The place a conversation was left at, across launches:** closed. Both give the core's places the account's
+    files (`ReadingPlaces::keep_in`, on the Mac in the bridge at the connection and as a conversation opens), and both
+    tell the place and wait for the cache at Quit (two seconds at most), so the run around it is kept.
 
 The rows behind each are marked **gap** in the tables below.
 
@@ -152,8 +151,8 @@ The rows behind each are marked **gap** in the tables below.
    sent first. Linux says the outcome in one toast, the Mac in the conversation.
 10. Linux starts a thread from the composer's + menu (Thread…), the Threads dialog's plus and Go To's New Thread…,
    on a page of the Threads dialog; the Mac from its + menu, Message > New Thread…, the popover's foot and Go To.
-11. Linux keeps the place across starts, with the cache; the Mac's bridge keeps it in memory, so after a launch the
-   Mac opens at the newest (gap 18). The cached runs and gaps come from the core's driver on both.
+11. Both keep the place across starts, with the cache. The cached runs and gaps come from the core's driver on both,
+   and both ask a gap again once the core answers an ask that failed for the connection.
 
 ## Chat: the composer
 

@@ -456,11 +456,13 @@ click goes to the message, the cross hides it for this account (`main-window-lig
 
 - **"New Messages":** a line in the accent colour with the words in it, before the first unread message from someone
   else, the timeline opening with it at the top of the view, as on Linux (SPEC.md, "The read marker").
-- **Opened again where it was left,** in the same session: a conversation left part-way up opens with the same
-  message at the same height (the rows on screen, from the view's top under the toolbar, go to the core's
+- **Opened again where it was left,** in the session and after a new start: a conversation left part-way up opens with
+  the same message at the same height (the rows on screen, from the view's top under the toolbar, go to the core's
   `reading_place` through the bridge as it is left). Unread messages win and it opens at "New Messages"; left at the
-  newest, it opens at the newest; a message gone to (a search hit, a reply's quote) wins over both. Nothing is kept
-  across launches yet: the bridge keeps places in memory, where Linux keeps them with the cache (ROADMAP.md).
+  newest, it opens at the newest; a message gone to (a search hit, a reply's quote) wins over both. The places are
+  kept with the cache, as on Linux. Quit tells each open conversation's place first, while its window shows as it was
+  left (SwiftUI does not take the views down at Quit), then closes the conversations and waits for their caches, two
+  seconds at most, so the run around the place is there at the next launch.
 - **The jump button:** scrolled up, a round glass button with a down arrow at the timeline's lower trailing corner,
   with the count of unseen messages from others in an accent badge (`main-window-dark.png`). View > Jump to Newest
   (⌘J) and Jump to New Messages (⇧⌘J) do the same from the keyboard. Scrolling with the keyboard: Page Up and Down,

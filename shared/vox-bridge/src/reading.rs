@@ -1,11 +1,12 @@
-//! A conversation opened again where it was left in the session, on the Mac (ROADMAP.md, M3, step 8;
-//! `vox_core::reading_place`, which Linux uses too): the account keeps each conversation's place while the app runs,
-//! the table tells where its view was as it goes ([`Account::leave_reading_place`]), and an opened conversation says
-//! where it opens ([`Conversation::opening`]).
+//! A conversation opened again where it was left, on the Mac (ROADMAP.md, M3, step 8; `vox_core::reading_place`,
+//! which Linux uses too): the account keeps each conversation's place, the table tells where its view was as it goes
+//! ([`Account::leave_reading_place`]), and an opened conversation says where it opens ([`Conversation::opening`]).
 //!
 //! **The order is the core's:** a message gone to (the app's, which drops the place), then the "New Messages" line
-//! where there are unread messages, then the place kept, then the newest. Kept in memory only: signing out forgets
-//! every place, and leaving a conversation, or the conversation going, forgets its own.
+//! where there are unread messages, then the place kept, then the newest. Kept with the account's cache from the
+//! connection on (`ReadingPlaces::keep_in`, at [`crate::account::AccountEvent::Connected`] and as a conversation opens),
+//! so a conversation opens where it was left after a new start too: signing out forgets every place, and leaving a
+//! conversation, or the conversation going, forgets its own.
 
 use vox_core::reading_place::{self, Opening, ReadingPlace};
 

@@ -575,6 +575,23 @@ extension TimelineModel {
 
     func registerOpen() { Self.open[token] = WeakTimeline(model: self) }
     func unregisterOpen() { if Self.open[token]?.model === self { Self.open[token] = nil } }
+
+    /// The app quits: every open timeline tells where its view is now, while its window still shows as it was left,
+    /// keeps its draft, and closes, waiting (two seconds at most, the bridge's) for each conversation to leave and
+    /// write its cache with the run around that place, as Linux's Quit does. Otherwise the next launch has the place
+    /// without the messages around it, and Talk lists the person in the conversation until the session expires.
+    static func quitting() async {
+        var closing: [Conversation] = []
+        for model in open.values.compactMap(\.model) {
+            model.table?.quitting()
+            model.composer.saveDraft()
+            if let conversation = model.conversation { closing.append(conversation) }
+        }
+        await withTaskGroup(of: Void.self) { group in
+            for conversation in closing { group.addTask { await conversation.closeForQuit() } }
+        }
+        Log.app.info("quit: \(closing.count, privacy: .public) conversations closed")
+    }
 }
 
 struct WeakTimeline {

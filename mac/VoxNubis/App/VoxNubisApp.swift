@@ -110,12 +110,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return true
     }
 
-    /// ⌘Q and the menu bar item's Quit quit at once: no more messages or calls until the app opens again. During a call
-    /// they ask first, "Leave the call and quit?", with Quit the default, Cancel and "Don't ask again"
-    /// (`Background.quitAsksFirst`); quitting leaves the call, telling the server, before the app ends.
+    /// ⌘Q and the menu bar item's Quit quit at once, after the open conversations told their places and wrote their
+    /// caches (two seconds at most): no more messages or calls until the app opens again. During a call they ask first,
+    /// "Leave the call and quit?", with Quit the default, Cancel and "Don't ask again" (`Background.quitAsksFirst`);
+    /// quitting leaves the call, telling the server, before the app ends.
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         MainActor.assumeIsolated {
-            guard CallModel.shared.active else { return .terminateNow }
+            guard CallModel.shared.active else {
+                // Each conversation's place told before the windows go, and its cache written with the messages
+                // around it, so it opens there at the next launch.
+                Task { @MainActor in
+                    await TimelineModel.quitting()
+                    NSApp.reply(toApplicationShouldTerminate: true)
+                }
+                return .terminateLater
+            }
             if Background.shared.quitAsksFirst {
                 let alert = NSAlert()
                 alert.messageText = "Leave the call and quit?"
@@ -132,7 +141,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 guard answer == .alertFirstButtonReturn else { return .terminateCancel }
             }
             Task { @MainActor in
+                async let conversations: Void = TimelineModel.quitting()
                 await CallModel.shared.hangUpForQuit()
+                await conversations
                 NSApp.reply(toApplicationShouldTerminate: true)
             }
             return .terminateLater

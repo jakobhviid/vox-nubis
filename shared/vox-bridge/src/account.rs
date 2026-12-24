@@ -394,6 +394,8 @@ struct Platform {
     settings: Arc<crate::settings::SettingsKeeper>,
     focused: Arc<AtomicBool>,
     calls: Arc<crate::calls::CallsShared>,
+    files: AccountFiles,
+    reading_places: Arc<Mutex<vox_core::reading_place::ReadingPlaces>>,
 }
 
 impl AccountPlatform for Platform {
@@ -406,7 +408,14 @@ impl AccountPlatform for Platform {
             _ => {}
         }
         let event = match event {
-            CoreEvent::Connected => AccountEvent::Connected,
+            CoreEvent::Connected => {
+                // Places conversations were left at outlive the app, kept with the account's cache, as on Linux
+                // (`vox_core::reading_place`). Connected means the account is kept.
+                if let Some(account) = self.files.account() {
+                    locked(&self.reading_places).keep_in(self.files.clone(), &account.key());
+                }
+                AccountEvent::Connected
+            }
             CoreEvent::SignInNeeded => AccountEvent::SignInNeeded,
             CoreEvent::CredentialNotKept { reason } => AccountEvent::CredentialNotKept { reason },
             CoreEvent::ConnectFailed => AccountEvent::ConnectFailed,
@@ -479,7 +488,7 @@ pub struct Account {
     pub(crate) listener: Arc<dyn AccountListener>,
     /// What Go To learned, for every palette of the app (`crate::palette`).
     pub(crate) palette: Arc<crate::palette::PaletteShared>,
-    /// Where each conversation was left in this session (`crate::reading`).
+    /// Where each conversation was left, kept with the account's cache once connected (`crate::reading`).
     pub(crate) reading_places: Arc<Mutex<vox_core::reading_place::ReadingPlaces>>,
     /// The app's settings (`crate::settings`), which the timeline reads too.
     pub(crate) settings: Arc<crate::settings::SettingsKeeper>,
@@ -528,7 +537,16 @@ impl Account {
         let settings = crate::settings::SettingsKeeper::open(&files.paths().config);
         let focused = Arc::new(AtomicBool::new(false));
         let calls = Arc::new(crate::calls::CallsShared::default());
-        let platform = Arc::new(Platform { listener: listener.clone(), shared: shared.clone(), settings: settings.clone(), focused: focused.clone(), calls: calls.clone() });
+        let reading_places: Arc<Mutex<vox_core::reading_place::ReadingPlaces>> = Arc::default();
+        let platform = Arc::new(Platform {
+            listener: listener.clone(),
+            shared: shared.clone(),
+            settings: settings.clone(),
+            focused: focused.clone(),
+            calls: calls.clone(),
+            files: files.clone(),
+            reading_places: reading_places.clone(),
+        });
         let store = Arc::new(Keeper(keeper.clone()));
         let driver = AccountDriver::new(runtime().handle().clone(), platform, store, &product::user_agent(PLATFORM));
         let palette = crate::palette::PaletteShared::open(&files.paths().data);
@@ -537,7 +555,7 @@ impl Account {
             files,
             listener,
             palette,
-            reading_places: Arc::default(),
+            reading_places,
             settings,
             open_conversations: Mutex::new(Vec::new()),
             focused,

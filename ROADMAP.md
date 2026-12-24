@@ -759,6 +759,9 @@ server before the next:
    - **People's statuses** are the core's on the Mac (`vox_core::statuses` through the bridge), busy orange apart from
      Do Not Disturb's red. Still open: Participants asks for the people when its tab shows, so a status that changes
      while it shows is seen only when the tab is shown again (the rows and the header follow the list).
+   - **The reading place, fetched again:** where the place's message is not in the cache at launch and is loaded
+     around it, the Mac's view lands some rows off the place (seen once, eight rows lower, on the macOS test VM); from
+     the cache it lands exactly. Not explained yet.
    - **Not checked on the VM:** a real two-finger swipe (cliclick cannot make one; the swipes' actions were read
      through the accessibility API), tabbing conversation windows, the sidebar hiding below 760 points, the
      main window growing from the sign-in window's size after a first sign-in, and listening with VoiceOver itself.

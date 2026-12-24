@@ -381,8 +381,8 @@ final class TimelineModel {
     /// Loads the messages around one not shown (the place left at), without going to it: `Revealed` answers.
     func reveal(_ message: Int64) { conversation?.reveal(id: message) }
 
-    /// The view was left (another conversation opened, the window closed): where it was, for opening it there again
-    /// in this session (`vox_core::reading_place`).
+    /// The view was left (another conversation opened, the window closed, the app quit): where it was, for opening it
+    /// there again, in this session or after a new start (`vox_core::reading_place`).
     func leaveReadingPlace(atNewest: Bool, onScreen: [OnScreen]) {
         account.leaveReadingPlace(token: token, atNewest: atNewest, onScreen: onScreen)
     }
