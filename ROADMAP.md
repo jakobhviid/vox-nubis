@@ -2169,8 +2169,6 @@ Still open:
   Call and unhiding taking it away, 320 by 180 at first, the hover capsule (Raise Hand among it) hiding after 3 s,
   the muted, hand and unread badges, the unread click opening the conversation, dragging and settling into a
   corner, and "Peer 197 ended the call" for 3 s in place of the silent vanish.
-- **The Mac's end can come late:** after a moderator ends the call, the internal signaling says nothing; the list
-  tells it, 8 to 25 s later in the lab, and the panel shows the conversation's picture meanwhile.
 - **Back to Full View grows the window from where the compact one was** (on Wayland an app cannot place its window):
   GNOME keeps a window that fits on screen, moving it in from the corner, but one dragged partly off screen comes
   back partly off screen. The size it returns to is made to fit its monitor (the fifth Linux sweep, M2).

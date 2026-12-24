@@ -170,6 +170,8 @@ pub struct Controller {
     sharing_screen: bool,
     /// Connections made anew after they were lost, since [`Controller::take_remade`] was last asked.
     remade: u64,
+    /// This session was seen in the call in a list of sessions ([`Controller::ended_for_everyone`]).
+    own_seen_in_call: bool,
 }
 
 impl Controller {
@@ -185,6 +187,7 @@ impl Controller {
             next_sid: 0,
             sharing_screen: false,
             remade: 0,
+            own_seen_in_call: false,
         }
     }
 
@@ -316,7 +319,20 @@ impl Controller {
     /// Everyone in the conversation, as a full list (the internal signaling's `usersInRoom`, the HPB's `users`).
     pub fn set_sessions(&mut self, sessions: Vec<SignalingSession>, now: u64) -> Vec<Action> {
         self.sessions = sessions.into_iter().map(|session| (session.session_id.clone(), session)).collect();
+        if self.sessions.get(&self.own_session).is_some_and(SignalingSession::in_call) {
+            self.own_seen_in_call = true;
+        }
         self.reconcile(now)
+    }
+
+    /// Whether the sessions last listed say a moderator ended the call for everyone: this session, seen in the call
+    /// before, is listed out of it, and so is everyone else. The internal signaling sends no message for it, but the
+    /// poll waiting then answers within about two seconds with every session's call flags cleared; the HPB says it
+    /// in an event of its own. A session not seen in the call yet (its join still on its way) ends nothing.
+    pub fn ended_for_everyone(&self) -> bool {
+        self.own_seen_in_call
+            && self.sessions.get(&self.own_session).is_some_and(|own| !own.in_call())
+            && !self.sessions.values().any(SignalingSession::in_call)
     }
 
     /// Some participants changed (the HPB's `changed`).
@@ -752,6 +768,27 @@ mod tests {
     fn from(sender: &str, mut message: PeerMessage) -> PeerMessage {
         message.from = Some(sender.into());
         message
+    }
+
+    #[test]
+    fn a_list_with_everyone_out_of_the_call_after_being_in_it_is_the_end_for_everyone() {
+        let mut controller = Controller::new(Mode::Mesh, "m", true);
+        // Not seen in the call yet: its join is on its way, nothing ends.
+        controller.set_sessions(vec![session("m", 0), session("a", 0)], 0);
+        assert!(!controller.ended_for_everyone());
+        controller.set_sessions(vec![session("m", AUDIO), session("a", AUDIO)], 0);
+        assert!(!controller.ended_for_everyone());
+        // Someone else still in the call: not the end for everyone (the list then tells).
+        controller.set_sessions(vec![session("m", 0), session("a", AUDIO)], 0);
+        assert!(!controller.ended_for_everyone());
+        // The internal signaling's answer after a moderator ended it: every flag cleared, the old sessions gone.
+        controller.set_sessions(vec![session("m", 0), session("a", 0)], 0);
+        assert!(controller.ended_for_everyone());
+        // This session not listed: not this rule's to say.
+        let mut other = Controller::new(Mode::Mesh, "m", true);
+        other.set_sessions(vec![session("m", AUDIO)], 0);
+        other.set_sessions(vec![session("a", 0)], 0);
+        assert!(!other.ended_for_everyone());
     }
 
     #[test]

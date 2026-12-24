@@ -990,6 +990,11 @@ impl Driver {
                                 }
                             }
                         }
+                        // The internal signaling says nothing when a moderator ends the call for everyone; its poll's
+                        // list of sessions shows it, within about two seconds (`Controller::ended_for_everyone`).
+                        if self.controller.ended_for_everyone() {
+                            break "ended for everyone".to_string();
+                        }
                     }
                     Some(Incoming::Hpb(event)) => match event {
                         HpbEvent::Message { message, .. } => self.on_message(message, &link_tx).await,

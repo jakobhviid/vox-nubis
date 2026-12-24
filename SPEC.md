@@ -420,9 +420,10 @@ DESIGN.md, "The GNOME interface", has the look; this is the behaviour.
   error goes to the log). Through the HPB an unreachable server or no answer is not mentioned: the HPB takes the
   session out of the call itself once its connection ends (its goodbye, or 30 seconds after the connection is lost),
   and the next try finds it gone. A call that ends without this client leaving (a moderator ended it for everyone, the
-  connection to it was lost) says why for two seconds, then its window closes. The internal signaling does not tell a
-  call ended for everyone: there, a refresh of the list asked for after joining that shows no call in the conversation
-  ends it (within 10 seconds). A join that fails says why in the window ("Could not join"), and the buttons offer
+  connection to it was lost) says why for two seconds, then its window closes. The internal signaling sends no message
+  for a call ended for everyone: there, its next list of sessions, within about two seconds, showing this one and
+  everyone else out of the call ends it; failing that, a refresh of the list asked for after joining that shows no
+  call in the conversation does. A join that fails says why in the window ("Could not join"), and the buttons offer
   Start or Join again.
 - **Preferences:** the account and Sign Out (which asks first: it revokes the app password on the server and removes
   the account's data on this computer); notifications on or off; Unarchive on New Messages and what the Archived

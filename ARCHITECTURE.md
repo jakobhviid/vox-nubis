@@ -1406,10 +1406,13 @@ Two crates, as Verso splits its own: `vox-linux` holds what Linux needs without 
   plain words by what failed (unreachable, no answer, refused; `vox_core::calls::LeaveFailure`), the request's error
   going to the log, and not at all when the call was over the HPB and the server could not be reached or did not
   answer: the HPB takes the session out of the call itself once its connection ends, by the call's goodbye or 30
-  seconds after it is lost (nextcloud-spreed-signaling tells Talk the session left), so the next try finds it gone. The list also ends a call the
-  signaling did not: one asked for after the call came up that shows no call in its conversation (Talk's internal
-  signaling does not tell a call ended for everyone, *verified* in the lab: the call's session is simply out of the
-  call). No Flatpak impact.
+  seconds after it is lost (nextcloud-spreed-signaling tells Talk the session left), so the next try finds it gone.
+  Talk's internal signaling sends no message when a moderator ends the call for everyone, but the long poll waiting
+  then answers within about two seconds, its `usersInRoom` with every session's call flags cleared (*verified* in the
+  lab, Talk 25): `vox-call` ends the call there once this session, seen in the call before, is listed out of it with
+  nobody else in it (`Controller::ended_for_everyone`); the HPB says it in an event of its own. The list also ends a
+  call the signaling did not: one asked for after the call came up that shows no call in its conversation. No
+  Flatpak impact.
   - **Not chosen: the buttons from the list alone,** as they were: they showed a snapshot (Start while in the call,
     a failed join counted as in it until its window closed) and offered no way to leave from the conversation.
   - **Not chosen: waiting for the server before closing,** which would leave the person in a call they asked to
