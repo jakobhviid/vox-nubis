@@ -2249,10 +2249,11 @@ impl ConversationView {
         }
         let menu = gio::Menu::new();
         let soon = gio::Menu::new();
-        // Translators: the menu of the send button that schedules a message: in an hour, or tomorrow morning at 9
-        // o'clock.
-        for (label, when) in [(tr("Send in an Hour"), vox_core::send_later::in_an_hour(vox_core::now_seconds())), (tr("Send Tomorrow at 9:00"), crate::util::morning_in(1))] {
-            soon.append_item(&crate::menus::item(label, "later.send", Some(&when.to_variant())));
+        let morning = crate::util::morning_in(1);
+        // Translators: the menu of the send button that schedules a message: in an hour, or tomorrow morning; {time}
+        // is 9 o'clock in the desktop's clock format ("9:00", "9:00 AM").
+        for (label, when) in [(tr("Send in an Hour").to_string(), vox_core::send_later::in_an_hour(vox_core::now_seconds())), (fill(tr("Send Tomorrow at {time}"), &[("time", &crate::util::clock(morning))]), morning)] {
+            soon.append_item(&crate::menus::item(&label, "later.send", Some(&when.to_variant())));
         }
         menu.append_section(None, &soon);
         let custom = gio::Menu::new();

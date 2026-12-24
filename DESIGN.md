@@ -258,7 +258,8 @@ half-screen window), the split view collapses to one page at a time, with the ba
   to 160 pixels and then scrolling (its scrollbar shows only then, as its height would make the empty composer
   taller); a text view (Enter sends, Shift+Enter breaks the line), the Add button (a plus that opens a small menu:
   File…, the file chooser portal, the composer focused again as it closes; Poll…, the new poll dialog; and Schedule Message…, while there is text, the same
-  choices as a right click on Send: Send in an Hour, Send Tomorrow at 9:00 and, after a separator, Custom Time…, the
+  choices as a right click on Send: Send in an Hour, Send Tomorrow at 9:00 (in the desktop's clock format, "9:00 AM"
+  on a 12-hour clock) and, after a separator, Custom Time…, the
   Mac's three) and drag and drop of files onto the
   conversation, an emoji button, and a reply bar above it while
   replying. Who is typing shows dim at the timeline's foot, in a last row that is there while nobody types too, so
@@ -304,7 +305,7 @@ half-screen window), the split view collapses to one page at a time, with the ba
   Link to Message and Open in Browser; Save As… and Open With… for each file (GTK's app chooser, through the desktop portal; where the portal does not run,
   the file opens in the default app for its type and a toast says why there was no choice; a Flatpak always has the
   portal, so there it is the chooser); Edit (one's own) and Pin or Unpin (moderators, and both people in a one-to-one); Mark Unread from Here (others'
-  messages) and Remind Me (In an Hour, Tomorrow at 9:00, Next Week), the two that are for the person alone; and
+  messages) and Remind Me (In an Hour, Tomorrow at 9:00 in the desktop's clock format, Next Week), the two that are for the person alone; and
   Delete… (one's own) last, which asks first, as it deletes for everyone. Mark Unread from Here moves the "New
   Messages" line to the message, the conversation's row takes Talk's count from there, and a toast says "Marked
   unread" with Undo, as GNOME's apps offer Undo in a toast for what can be taken back at once. A message not sent

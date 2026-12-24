@@ -1967,7 +1967,9 @@ fn open_menu(view: &Rc<ConversationView>, anchor: &gtk::Widget, message: &Messag
             let remind = gio::Menu::new();
             // Translators: a message's menu, Remind Me: when a notification brings the message back.
             remind.append_item(&menus::item(tr("In an Hour"), "message.remind", Some(&"hour".to_variant())));
-            remind.append_item(&menus::item(tr("Tomorrow at 9:00"), "message.remind", Some(&"tomorrow".to_variant())));
+            // Translators: a message's menu, Remind Me; {time} is 9 o'clock in the desktop's clock format ("9:00",
+            // "9:00 AM").
+            remind.append_item(&menus::item(&fill(tr("Tomorrow at {time}"), &[("time", &util::clock(util::morning_in(1)))]), "message.remind", Some(&"tomorrow".to_variant())));
             remind.append_item(&menus::item(tr("Next Week"), "message.remind", Some(&"week".to_variant())));
             later.append_submenu(Some(tr("Remind Me")), &remind);
             let weak = weak.clone();

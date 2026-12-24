@@ -59,7 +59,7 @@ programgitteret; KDE Plasma's system tray is statusområdet and its application 
   system, on its 24-hour or 12-hour setting.
 - **A date** puts a full stop after the day, and a weekday takes "den": `%-d. %B %Y` (17. november 2026), `%A den %-d.
   %B %Y` (tirsdag den 17. november 2026), `%-d. %B`. `%-d` is the day without padding.
-- **"Tomorrow at 9:00"** is "I morgen kl. 9.00", with Danish's full stop in the clock.
+- **"Tomorrow at {time}"** is "I morgen kl. {time}": the clock (9 o'clock) is the system's, as above.
 
 ## Plurals
 
