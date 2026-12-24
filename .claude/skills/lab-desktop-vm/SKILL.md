@@ -221,6 +221,14 @@ machine the two connect over their host candidates, without TURN.
   there.
 - **A drag left half done** (the pointer released where nothing took it) keeps the target's highlight and eats the
   next drag: press Escape first.
+- **Orca's debug log (`orca --debug-file`) is written through a buffer Orca never flushes** (`orca/debug.py`), so its
+  last few kilobytes show only once more is logged, which looks like Orca having stopped. Flush it before reading,
+  as root in the VM: `gdb -p <orca's pid> -batch -ex "call (int)PyGILState_Ensure()" -ex "call
+  (int)PyRun_SimpleString(\"import orca.debug as d; d.debugFile and d.debugFile.flush()\")" -ex "call (void)PyGILState_Release(\$1)"`.
+  Its `SPEECH OUTPUT:` lines are what it said.
+- **`orca --replace` kills the running Orca with SIGKILL,** and GNOME Shell 50 crashed with it once (a segfault in
+  libmutter), taking the apps; `session.sh` brings the shell back. Once Orca's speech connection is broken, SIGTERM
+  does not end it either: stop it by its PID with SIGKILL and start the new one without `--replace`.
 
 ## Screenshots
 

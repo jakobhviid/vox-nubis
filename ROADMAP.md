@@ -341,16 +341,12 @@ Rooms in the conversation's menu follows a role changed from another client. All
 - **Renaming a thread** and **Reply Privately:** **Decided** (the maintainer, 2026-12-24): Vox offers both, on both
   apps. Built on Linux, the core and the bridge ready for the Mac ("Thread rename and Reply Privately (GNOME)" below;
   the Mac's part in M3).
-- **An open list of scheduled messages** does not follow another device's new, edited or cancelled message; Talk
-  sends no signal for it, so it needs a read when the list opens and on some timer (134 to 136).
-- **The poll window under Orca:** opening it says the byline and the anonymous note twice and not the question
-  (271). The question is the heading group's name; Orca reads the group's other labels. Not changed, and not checked
-  whether Tab into the options says the question.
+- **An open list of scheduled messages** (134 to 136) and **the poll window under Orca** (271): done in the fourth
+  Linux sweep (below).
 - **Notifications without Client Push** came 26 s and once 65 s after the message (194 to 197); the ring about 30 s
   after the call started (204 to 206). Vox's 30 s timers; Client Push was not on in the lab.
-- **"Message deleted"** shows in italics without a bubble, with its time on a line of its own (269); small.
-- **A message scheduled for today** is confirmed as "Scheduled for 24 December 2026, 11:00", not "today at 11:00"
-  (120); small.
+- **"Message deleted"** in its bubble (269) and **a message scheduled for today** confirmed as "today at 11:00"
+  (120): done in the fourth Linux sweep (below).
 - **Not covered:** the HPB (breakout rooms moving people in a call, calls), editing or cancelling a scheduled message
   from the web client (its actions did not open under the VM's synthetic pointer), a guest's permissions, H.264
   playback (the VM has no decoder), Orca beyond the conversation's menu and the poll window, the Mac.
@@ -568,18 +564,13 @@ Built (`fix/linux-sweep-3`; ARCHITECTURE.md, "Client Push"; SPEC.md, "Updates"; 
   `pre_auth`); the hung request on a dead connection seen only with the build in between, not made to happen on
   purpose since; Danish on the VM.
 - **Seen, not fixed:**
-  - A ring stops 10 to 11 s after the caller hangs up with Client Push (1 to 12 s before): the ring's check of
-    `notification-state` runs every 5 s, and the push event of the missed call was not followed. Not looked into.
-  - Choosing a conversation in Go To, Orca 50.3 says the composer, then "Conversations, grouping, List with 8 items"
-    and the conversation's row, while the focus stays in the composer (Tab goes on to Insert Emoji). Not checked on
-    `develop`.
+  - A ring stopping 10 to 11 s after the caller hangs up, and Go To's pick read with the sidebar's list by Orca:
+    fixed in the fourth Linux sweep (below).
   - With the call stopped and the window not typed in, a GNOME banner ("Missed call from Cat Sweep") stays up for
     over 40 s in the VM: the shell keeps banners while the session is idle.
-- **Left open, the lab (for the maintainer):** VMs reach push only through the forward. To let a VM use it signed in
-  by the instance's name, the server's push endpoint would need a name that is the tunnel on this host and the
-  instance in a VM: `ind-vox-nc-1.incus` as 127.0.0.1 in this host's `/etc/hosts`, then `occ notify_push:setup
-  http://ind-vox-nc-1.incus:8282` (recommended, if the shared server may change); `notify_push:setup` alone serves the
-  VMs and breaks this host's clients.
+- **The lab, done** (the maintainer agreed; 1702e80): `ind-vox-nc-1.incus` is 127.0.0.1 in this host's `/etc/hosts`,
+  and the server's push endpoint is `http://ind-vox-nc-1.incus:8282`, so a VM signed in by the instance's name has
+  Client Push, as this host does, without the forward.
 - **Decisions taken in the round, for the maintainer to confirm:** (1) Go To over the call window, the call's
   commands keeping the call in front and everything else bringing the main window forward (recommended: keep); (2) a
   ring while typing waits for a 3 s pause, the notification ringing meanwhile (recommended: keep; a shorter pause is
@@ -587,8 +578,62 @@ Built (`fix/linux-sweep-3`; ARCHITECTURE.md, "Client Push"; SPEC.md, "Updates"; 
   Conversation's Join Open Conversation page as well as Add People (recommended: keep, as Escape does elsewhere on
   such pages); (4) a loopback push server not tried from another machine (recommended: keep); (5) new connections
   when the network comes back, and a 30 s retry of the open conversation's wait while offline (recommended: keep);
-  (6) the lab served by the VM's forward, not by a server change (recommended: keep until the change above is
-  decided).
+  (6) the lab served by the VM's forward, not by a server change (decided since: the server change, 1702e80).
+
+### The fourth Linux sweep (GNOME)
+
+Built (`fix/linux-sweep-4`; SPEC.md, "Calls" and "The composer"; ARCHITECTURE.md, "Client Push"; DESIGN.md,
+"Polls" and "The timeline"; `docs/palette.md`, "Orca"):
+- **A ring stops as the call ends** (the core, so the Mac has it once built): Talk 25 sends no Client Push event when
+  a call ends or is answered elsewhere, but writes `call_left`, `call_missed`, `call_ended` or `call_joined` into the
+  chat at once. While a call rings, the core waits on the conversation's chat (`driver::follow_ring_chat`, a 30 s
+  long poll) and asks `notification-state` at once on a call's message; the 5 s check stays as the fallback.
+- **Go To's pick under Orca:** the open conversation's row selected while the focus is elsewhere is not told to
+  screen readers as the list's selection (told only on the row with the focus), so Orca says the conversation and
+  the composer, not "Conversations, grouping, List with 8 items" and the row. A step down the sidebar reads the row
+  stepped to only, not the open conversation's row after it (the selection put back there is not told either).
+- **The poll window under Orca:** it shows once the poll is read (1 s at most), with the dialog's own focus on the
+  first option, so Orca says the dialog, the question, the byline and the anonymous note once each, then the option;
+  the heading is not a group named by the question (Orca left the question out). An ended poll focuses the question
+  (a label made selectable then, its selection let go), said once after the byline and the results.
+- **An open list of scheduled messages** is read again every 60 s while it shows (decided, reversible; the core's
+  `send_later::SCHEDULED_READ_EVERY`), drawn again only when what it shows changed (`ScheduledShown`), the focus kept
+  on the same message; a failed reading keeps the list.
+- **"Message deleted"** keeps its bubble, its side and its time.
+- **"Scheduled for today at 15:00"** and **"Scheduled for tomorrow at 09:00"**, else the date and time, in the core
+  (`send_later::scheduled_for`, Danish too), for Send Later's toasts and Save in Scheduled Messages; the bridge's
+  `scheduled_notice` has them for the Mac.
+- **Timeline, seconds** (Cat to Ann, the app in `ind-vox-gnome-6` signed in by the instance's name with Client Push,
+  internal signaling, Talk 25.0.10; before: `develop`; after: this branch):
+
+  | Step | Before | After |
+  |---|---|---|
+  | One-to-one message, not open: notification shown | 0.63, 0.65 | 0.80, 2.59 (that POST took 2.01) |
+  | Call: ring notification shown | 0.65 | 0.67, 0.66 |
+  | Call: ring dialog shown | | 0.68, 0.69 |
+  | Caller hung up: ring gone | 2.59, 4.01, 3.59 | 0.62, 0.21 |
+  | Answered on another device: ring gone after the join's answer | up to 5 | 0.06 |
+
+- **Checked in the GNOME VM** (`ind-vox-gnome-6` against `ind-vox-nc-1`; three users made and deleted; Orca 50.3
+  through its debug log; Talk's web client in Firefox; shots in `Default/shots/linux-sweep-4/`): the timeline above;
+  "cat" typed in Go To while Cat's call came, Return within the typing pause (Orca: "Cat Four Busy · In a call Call
+  in progress · 1 person Message Cat Four, grouping, Message Cat Four, text."; on `develop` it went on with
+  "Conversations, grouping, List with 8 items, Cat Four, 12:50: Incoming call..."); Alt+1 and two steps down (Orca:
+  "Four team ... not selected", then "Ben Four ... not selected", the open conversation's row not read again); the
+  open anonymous poll (Orca: "Poll, dialog, Which day suits the team best? By Ben Four · Pick one Anonymous: the
+  results show when the poll ends, without who voted. Monday"; before: the byline and the note twice, no question),
+  the ended one (Orca: "Poll, dialog, By Ben Four · Closed 0 votes · 0% ... 0 people voted, Where should the team
+  lunch be?"), and Escape back to the poll's row; a message scheduled in the web client appearing in Vox's open list
+  within the minute, then its edit, then its cancellation (the list empty again); "Scheduled for today at 15:03" and
+  "Scheduled for tomorrow at 09:00", both in the list, both cancelled (the server's list empty after 40 s); one's own
+  and Ben's deleted message in their bubbles, still so 40 s later.
+- **Not checked:** the Mac (build it: the core's ring change, `send_later`'s new words and timer, the bridge's
+  `scheduled_notice`); the Mac's Swift does not use `scheduled_notice` yet (its notice still says the date) nor read
+  its open sheet again (parity, gap 19); Danish on the VM; the Up step in the sidebar under Orca; the ring's end with
+  the HPB.
+- **The lab's, recorded** (lab-desktop-vm's Traps): Orca's debug log is written through a buffer it never flushes,
+  which looked like Orca stopping after a few events (parity's accessibility note said so); `orca --replace` kills
+  the old Orca with SIGKILL, and the shell crashed once with it.
 
 ### Drag and drop (GNOME)
 
