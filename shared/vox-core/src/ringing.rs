@@ -4,7 +4,7 @@
 //!
 //! **Rules.**
 //! - A call rings when a conversation's call starts, after the first list (what was on before the app ran does not
-//!   ring), unless this client is in it, the conversation's notifications are off, or its calls are turned off
+//!   ring), also when one call ended and the next began between two lists (its start time differs), unless this client is in it, the conversation's notifications are off, or its calls are turned off
 //!   (`notificationCalls`, as Talk sends those no notification). Archived conversations ring too.
 //! - A ring stops when the call is answered or declined here, when the server says to stop (the account joined on
 //!   another device) or that the call was missed, after [`RING_SECONDS`], or when the call ends.
@@ -58,8 +58,8 @@ struct Ring {
 
 #[derive(Clone, Debug, Default)]
 pub struct Ringer {
-    /// Conversations known to have a call, so a call is announced once.
-    known: HashMap<String, bool>,
+    /// Conversations known, with the start time of their call where they have one, so a call is announced once.
+    known: HashMap<String, Option<i64>>,
     rings: HashMap<String, Ring>,
     /// Calls that rang out here and go on, as they were announced.
     rang_out: HashMap<String, Missed>,
@@ -72,7 +72,18 @@ impl Ringer {
         let first = self.known.is_empty();
         let mut changes = Vec::new();
         for conversation in conversations {
-            let was = self.known.insert(conversation.token.clone(), conversation.has_call).unwrap_or(false);
+            let call = conversation.has_call.then_some(conversation.call_start_time);
+            let before = self.known.insert(conversation.token.clone(), call).flatten();
+            let next_call = !first && call.is_some() && before.is_some() && call != before;
+            if next_call {
+                // One call ended and the next began between two lists: the first is over.
+                let missed = self.rang_out.remove(&conversation.token);
+                changes.push(RingChange::Over { token: conversation.token.clone(), missed });
+                if let Some(ring) = self.rings.remove(&conversation.token) {
+                    changes.push(RingChange::Stopped { token: conversation.token.clone(), why: RingEnd::Missed(ring.missed) });
+                }
+            }
+            let was = before.is_some() && !next_call;
             if !conversation.has_call {
                 if was {
                     let missed = self.rang_out.remove(&conversation.token);
@@ -169,6 +180,24 @@ mod tests {
         assert_eq!(rings(&changes), ["b"]);
         assert!(ringer.list(&[conversation("a", true), conversation("b", true)], None, now, 0).is_empty(), "announced once");
         assert_eq!(ringer.ringing(), ["b"]);
+    }
+
+    #[test]
+    fn the_next_call_between_two_lists_rings_again() {
+        let mut ringer = Ringer::default();
+        let now = Instant::now();
+        let call = |start: i64| {
+            let mut conversation = conversation("a", true);
+            conversation.call_start_time = start;
+            conversation
+        };
+        ringer.list(&[conversation("a", false)], None, now, 0);
+        assert_eq!(rings(&ringer.list(&[call(100)], None, now, 1000)), ["a"]);
+        assert!(ringer.rang_out("a", now + Duration::from_secs(RING_SECONDS + 1)).is_some());
+        let changes = ringer.list(&[call(200)], None, now, 2000);
+        assert!(matches!(&changes[0], RingChange::Over { missed: Some(_), .. }), "the first call is over: {changes:?}");
+        assert_eq!(rings(&changes), ["a"], "and the next rings");
+        assert!(ringer.list(&[call(200)], None, now, 2000).is_empty(), "announced once");
     }
 
     #[test]

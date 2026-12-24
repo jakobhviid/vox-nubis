@@ -328,6 +328,9 @@ pub struct Conversation {
     pub read_only: u8,
     #[serde(default)]
     pub has_call: bool,
+    /// When the call started, in seconds since the epoch; 0 without a call. Tells one call from the next.
+    #[serde(default)]
+    pub call_start_time: i64,
     /// This client's session's in-call flags ([`crate::signaling::flags`]); 0 when not in the call.
     #[serde(default)]
     pub participant_flags: u8,
