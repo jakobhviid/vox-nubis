@@ -766,6 +766,8 @@ server before the next:
      Archived (the row menu and the Conversation menu have it); a poll in Shared opens its message, not the poll;
      drops on the picture; the description's links are plain text.
    - **Copy Link gives no visible confirmation** (the pasteboard gets the link).
+   - **Seen once on the test VM, not followed up:** the Shared tab's screenshot (`32-shared-tab`) shows "Cannot reach
+     the server" in the sidebar and a message's pending mark; likely a short network drop in the VM, worth watching.
    - **Not checked on the VM:** Links in Shared (Talk 25's overview has no link kind, so the section stays empty on
      the lab), Show All (no kind had more than seven items), a video opening in the player from the grid, Message
      Expiration, Only Moderators Mention Everyone, Open Conversation, Permissions…, Guests and the password, Send
