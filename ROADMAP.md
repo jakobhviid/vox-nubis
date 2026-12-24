@@ -1462,7 +1462,8 @@ server before the next:
       installed); signing in and a conversation on the released build (only the Dev build has); the login item from
       the released build; the stable cask's `on_macos` part (written at the first stable release with the Mac). A
       `workflow_dispatch` dry run needs the workflow on `main`, which it reaches with the next stable release.
-    - **The app's icon** in the release is still the blank placeholder (the drawings are open: M3 step 9, "The Mac's app icons").
+    - **The app's icon** was the blank placeholder in 1.2.0-beta.1; the drawn icons (M3 step 9, Grey and Sky) ship from
+      1.2.0-beta.2.
     - **Not built:** a smoke test that signs the release in on the test VM, as Verso's `vm.sh smoke`; `SHA256SUMS`
       holds Linux's files alone (the disk image is signed and notarized, and its digest is on the release); the Mac's
       translations (below, "Proposed from the feature parity list").
