@@ -91,6 +91,7 @@ pub mod rows;
 pub mod send_later;
 pub mod sidebar;
 pub mod session;
+pub mod settings;
 pub mod settings_rows;
 pub mod shared_items;
 pub mod sounds;

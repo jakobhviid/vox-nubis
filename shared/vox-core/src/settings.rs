@@ -1,0 +1,284 @@
+//! The app's own settings, kept on this device (SPEC.md, "Settings"): one file, `settings.json` in the platform's
+//! config folder, which Linux's Preferences and the Mac's Settings both read and write through here, so a setting the
+//! two apps share is one field with one meaning. A setting only one app has is a field the other leaves alone.
+//!
+//! **Defaults by platform** ([`Settings::defaults`]): where the two apps' designs differ on a default (the menu bar
+//! item is off on the Mac, Linux's top bar icon on; the Mac's noise suppression is the system's voice processing), a
+//! key missing from the file takes the platform's default ([`read`]). Linux's defaults are [`Settings::default`].
+//!
+//! The account's own settings in Talk (sharing one's read status, Unarchive on New Messages) are not here: they are the
+//! server's (`talk_api::settings`), the same on every device.
+
+use std::path::{Path, PathBuf};
+
+use serde::{Deserialize, Serialize};
+
+use crate::files::{read_json, write_json};
+use crate::product::AppIcon;
+use crate::settings_rows::Platform;
+
+/// The file's name in the config folder.
+const FILE: &str = "settings.json";
+
+/// The app's settings, as Preferences (Linux) and Settings (the Mac) show them.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Settings {
+    /// Noise suppression: `rnnoise`, on by default on Linux, or `off` (`platform`, an older name, reads as off, and
+    /// `webrtc`, an older name, as on). The Mac's choices are [`NoiseSuppression`]'s, the system's voice processing
+    /// (`macos`) by default. It says nothing of echo cancellation, which has its own key.
+    pub noise_suppression: String,
+    /// Echo cancellation (AEC3, `vox_call::audio::Processing`): on by default. A settings file written before there
+    /// was a choice has no key, and reads as on, whatever its noise suppression says.
+    pub echo_cancellation: bool,
+    pub notifications: bool,
+    pub send_typing: bool,
+    pub window_width: i32,
+    pub window_height: i32,
+    pub window_maximized: bool,
+    /// Closing the window keeps Vox Nubis running for notifications and calls; on by default. Kept under a key of its
+    /// own: `runInBackground`, its earlier key, was written `false` into every settings file whether or not anyone
+    /// chose it, so it is not read. Linux's alone: the Mac always runs on with no window.
+    #[serde(rename = "keepRunning")]
+    pub run_in_background: bool,
+    /// The one-time notification that closing the window left the app running has been shown.
+    pub told_running_in_background: bool,
+    /// The top bar icon (Linux's `tray`), the Mac's menu bar item: shown, and in colour rather than symbolic. Shown
+    /// by default on Linux, hidden on the Mac.
+    pub tray_show: bool,
+    pub tray_colour: bool,
+    /// Devices by name; empty for the system's default.
+    pub microphone: String,
+    pub speakers: String,
+    pub camera: String,
+    /// Large pictures are made smaller before they are sent (`vox_core::pictures`).
+    pub send_smaller_pictures: bool,
+    /// When new messages play a sound, and incoming calls ring (`vox_core::sounds::SoundChoice::key`). The Mac has
+    /// only the ring (its Ring): a message's sound is its notification's.
+    pub message_sound: String,
+    pub call_sound: String,
+    /// Starts at login with the window hidden (Linux's `autostart`; it needs `run_in_background`), the Mac's Open at
+    /// Login.
+    pub start_at_login: bool,
+    /// The conversation list's order (`vox_core::conversations::SortOrder::key`), and each account's own order for
+    /// Manual, by account key, as tokens.
+    pub conversation_order: String,
+    pub manual_order: std::collections::HashMap<String, Vec<String>>,
+    /// Link previews the server does not give are looked up from this computer (`talk_api::pages`).
+    pub local_link_previews: bool,
+    /// The app icon in the desktop's light style (`vox_core::product::AppIcon::key`, the tile by day by default),
+    /// and in its dark style (the tile by night by default), named in the launcher entry by style (`app_icon`).
+    pub app_icon: String,
+    /// Empty in settings written before there was one for each style: read as the light style's drawing by night
+    /// ([`Settings::app_icon`]), so the cloud chosen then stays the cloud.
+    #[serde(default)]
+    pub app_icon_dark: String,
+    /// The Archived row's badge counts every unread archived conversation, rather than only those that need the
+    /// person (`vox_core::conversations::archived_attention`).
+    pub archived_badge_all: bool,
+    /// Conversations have been archived in Vox Nubis before, by account key: the first archive may turn on Talk's
+    /// Unarchive on New Messages and says so.
+    pub archived_before: Vec<String>,
+    /// The person chose Unarchive on New Messages in Preferences, by account key: the first archive leaves it be.
+    pub unarchive_chosen: Vec<String>,
+    /// Where a call's strip of people goes (`vox_core::call_layout::StripPlacement::key`): `auto`, `side` or `below`.
+    pub call_strip: String,
+    /// Holding Space in the call's window unmutes the microphone (`vox_core::call_basics::PushToTalk`); on by default.
+    pub push_to_talk: bool,
+    /// Misspelt words in the composer are underlined (libspelling, where the system has it); on by default.
+    pub check_spelling: bool,
+    /// The language spelling is checked in, as libspelling names it (`da_DK`), chosen in the composer's menu; empty
+    /// for libspelling's own choice, which follows the system's language.
+    pub spelling_language: String,
+    /// The Mac's Stay in the Dock without a Window: on by default; off, the app leaves the Dock when its last window
+    /// closes, while the menu bar item shows (docs/mac-design.md, "Running in the background").
+    pub stay_in_dock: bool,
+    /// The Mac's Ring in a Panel: on by default; off, a ringing call is a time-sensitive notification only.
+    pub ring_in_panel: bool,
+}
+
+impl Settings {
+    /// The defaults on a platform: Linux's are [`Settings::default`]; the Mac's differ where its design does.
+    pub fn defaults(platform: Platform) -> Self {
+        match platform {
+            Platform::Linux => Self::default(),
+            Platform::Mac => Self { tray_show: false, noise_suppression: NoiseSuppression::System.key().into(), ..Self::default() },
+        }
+    }
+
+    /// Whether noise suppression is on (Preferences: on by default). Settings written before echo cancellation was
+    /// always on keep their choice: `rnnoise` and `webrtc` are on, `off` and `platform` off.
+    pub fn noise_suppression_on(&self) -> bool {
+        !matches!(self.noise_suppression.as_str(), "off" | "platform")
+    }
+
+    /// The app icon chosen for the desktop's dark style (`dark`) or its light style; the default for anything else.
+    pub fn app_icon(&self, dark: bool) -> AppIcon {
+        if dark {
+            AppIcon::parse(&self.app_icon_dark).unwrap_or(AppIcon::DEFAULT_DARK)
+        } else {
+            AppIcon::parse(&self.app_icon).unwrap_or(AppIcon::DEFAULT_LIGHT)
+        }
+    }
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Self {
+            noise_suppression: "rnnoise".into(),
+            echo_cancellation: true,
+            notifications: true,
+            send_typing: true,
+            window_width: 0,
+            window_height: 0,
+            window_maximized: false,
+            run_in_background: true,
+            told_running_in_background: false,
+            tray_show: true,
+            tray_colour: false,
+            microphone: String::new(),
+            speakers: String::new(),
+            camera: String::new(),
+            send_smaller_pictures: true,
+            message_sound: "unless-dnd".into(),
+            call_sound: "unless-dnd".into(),
+            start_at_login: false,
+            conversation_order: "latest".into(),
+            manual_order: Default::default(),
+            local_link_previews: false,
+            app_icon: AppIcon::DEFAULT_LIGHT.key().into(),
+            app_icon_dark: AppIcon::DEFAULT_DARK.key().into(),
+            archived_badge_all: false,
+            archived_before: Vec::new(),
+            unarchive_chosen: Vec::new(),
+            call_strip: "auto".into(),
+            push_to_talk: true,
+            check_spelling: true,
+            spelling_language: String::new(),
+            stay_in_dock: true,
+            ring_in_panel: true,
+        }
+    }
+}
+
+/// Where the settings file is, in the platform's config folder.
+pub fn path(config: &Path) -> PathBuf {
+    config.join(FILE)
+}
+
+/// The settings kept in `config`, each key the file lacks at the platform's default; the platform's defaults where
+/// there is no file, or it cannot be read.
+pub fn read(config: &Path, platform: Platform) -> Settings {
+    let defaults = Settings::defaults(platform);
+    let Some(serde_json::Value::Object(kept)) = read_json::<serde_json::Value>(&path(config)) else { return defaults };
+    let mut merged = match serde_json::to_value(&defaults) {
+        Ok(serde_json::Value::Object(merged)) => merged,
+        _ => return defaults,
+    };
+    // A file from before there was a dark style's icon has none: its light style's drawing by night stands for it.
+    let dark_kept = kept.contains_key("appIconDark");
+    merged.extend(kept);
+    let mut settings: Settings = serde_json::from_value(serde_json::Value::Object(merged)).unwrap_or(defaults);
+    if !dark_kept || settings.app_icon_dark.is_empty() {
+        settings.app_icon_dark = settings.app_icon(false).by_night().key().to_owned();
+    }
+    settings
+}
+
+/// Keeps the settings in `config`, written whole.
+pub fn write(config: &Path, settings: &Settings) -> std::io::Result<()> {
+    write_json(&path(config), settings)
+}
+
+/// The Mac's Noise Suppression (docs/mac-design.md, "Settings"): the system's voice processing, RNNoise, WebRTC's
+/// module, or none. Linux's switch keeps `rnnoise` or `off`, which read as the same choices here.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NoiseSuppression {
+    /// The system's voice processing (macOS's, with its Mic Mode chosen in Control Center).
+    System,
+    RnNoise,
+    WebRtc,
+    Off,
+}
+
+impl NoiseSuppression {
+    pub fn key(self) -> &'static str {
+        match self {
+            Self::System => "macos",
+            Self::RnNoise => "rnnoise",
+            Self::WebRtc => "webrtc",
+            Self::Off => "off",
+        }
+    }
+
+    /// The choice a kept value names; an unknown one is the system's (the Mac's default). `platform`, Linux's older
+    /// name for off, is off.
+    pub fn parse(key: &str) -> Self {
+        match key {
+            "rnnoise" => Self::RnNoise,
+            "webrtc" => Self::WebRtc,
+            "off" | "platform" => Self::Off,
+            _ => Self::System,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn folder() -> PathBuf {
+        let folder = std::env::temp_dir().join(format!("vox-core-settings-{}", crate::new_reference_id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        folder
+    }
+
+    #[test]
+    fn a_missing_file_gives_the_platforms_defaults() {
+        let folder = folder();
+        assert_eq!(read(&folder, Platform::Linux), Settings::default());
+        let mac = read(&folder, Platform::Mac);
+        assert!(!mac.tray_show, "the menu bar item is off by default on the Mac");
+        assert_eq!(NoiseSuppression::parse(&mac.noise_suppression), NoiseSuppression::System);
+        assert!(mac.stay_in_dock && mac.ring_in_panel && mac.send_smaller_pictures);
+        assert!(Settings::default().tray_show && Settings::default().noise_suppression_on());
+    }
+
+    #[test]
+    fn a_kept_key_wins_and_a_missing_one_takes_the_platforms_default() {
+        let folder = folder();
+        std::fs::write(path(&folder), r#"{"sendSmallerPictures": false, "speakers": "AirPods"}"#).unwrap();
+        let mac = read(&folder, Platform::Mac);
+        assert!(!mac.send_smaller_pictures);
+        assert_eq!(mac.speakers, "AirPods");
+        assert!(!mac.tray_show);
+        let linux = read(&folder, Platform::Linux);
+        assert!(linux.tray_show);
+        assert_eq!(linux.noise_suppression, "rnnoise");
+
+        let mut chosen = mac.clone();
+        chosen.tray_show = true;
+        chosen.stay_in_dock = false;
+        write(&folder, &chosen).unwrap();
+        assert_eq!(read(&folder, Platform::Mac), chosen);
+    }
+
+    #[test]
+    fn an_unreadable_file_gives_the_defaults() {
+        let folder = folder();
+        std::fs::write(path(&folder), "not json").unwrap();
+        assert_eq!(read(&folder, Platform::Mac), Settings::defaults(Platform::Mac));
+        std::fs::write(path(&folder), r#"{"traySHow": true, "trayShow": "yes"}"#).unwrap();
+        assert_eq!(read(&folder, Platform::Mac), Settings::defaults(Platform::Mac), "a wrong type is no setting");
+    }
+
+    #[test]
+    fn noise_suppression_reads_linuxs_values() {
+        for (key, choice) in [("macos", NoiseSuppression::System), ("rnnoise", NoiseSuppression::RnNoise), ("webrtc", NoiseSuppression::WebRtc), ("off", NoiseSuppression::Off), ("platform", NoiseSuppression::Off), ("", NoiseSuppression::System)] {
+            assert_eq!(NoiseSuppression::parse(key), choice, "{key}");
+        }
+        for choice in [NoiseSuppression::System, NoiseSuppression::RnNoise, NoiseSuppression::WebRtc, NoiseSuppression::Off] {
+            assert_eq!(NoiseSuppression::parse(choice.key()), choice);
+        }
+    }
+}

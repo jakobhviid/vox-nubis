@@ -17,10 +17,11 @@ pub enum Platform {
 }
 
 const LINUX: &[Platform] = &[Platform::Linux];
+const MAC: &[Platform] = &[Platform::Mac];
 const BOTH: &[Platform] = &[Platform::Linux, Platform::Mac];
 
-/// A page of Preferences: Linux's sidebar, in its order. The Mac's tabs reuse them (Accounts, Audio and Video and its
-/// General-first order are the Mac's to name, M3 step 9).
+/// A page of Preferences: Linux's sidebar, in its order. The Mac's Settings has them as its tabs, in its own order
+/// ([`Page::MAC`]) and two by its own names ([`Page::english_on`]: Accounts, Audio and Video).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Page {
     Account,
@@ -33,6 +34,8 @@ pub enum Page {
 
 impl Page {
     pub const ALL: [Page; 6] = [Page::Account, Page::General, Page::Notifications, Page::Calls, Page::Appearance, Page::Privacy];
+    /// The Mac's tabs, in their order: General first, as on the Mac (docs/mac-design.md, "Settings").
+    pub const MAC: [Page; 6] = [Page::General, Page::Account, Page::Notifications, Page::Calls, Page::Appearance, Page::Privacy];
 
     /// Its stable name: Linux's stack page and the toast's "Change…" (`preferences::show_page`).
     pub fn key(self) -> &'static str {
@@ -59,9 +62,25 @@ impl Page {
         }
     }
 
+    /// Its title in English on a platform: the Mac names two tabs its own way.
+    pub fn english_on(self, platform: Platform) -> &'static str {
+        match (platform, self) {
+            // Translators: the Mac's Settings tabs named otherwise than Linux's pages: its list of accounts, and its
+            // microphone, speakers and camera.
+            (Platform::Mac, Page::Account) => to_translate("Accounts"),
+            (Platform::Mac, Page::Calls) => to_translate("Audio and Video"),
+            _ => self.english(),
+        }
+    }
+
     /// Its title, translated: the detail Go To shows beside a row ("Start at Login · General").
     pub fn title(self) -> &'static str {
         tr(self.english())
+    }
+
+    /// Its title on a platform, translated.
+    pub fn title_on(self, platform: Platform) -> &'static str {
+        tr(self.english_on(platform))
     }
 }
 
@@ -72,6 +91,8 @@ pub struct Group {
     pub title: &'static str,
     /// The title on KDE Plasma, where the place is named otherwise.
     pub plasma_title: Option<&'static str>,
+    /// The title on the Mac; `None` where the Mac's Settings has no such group (its Ring stands alone).
+    pub mac_title: Option<&'static str>,
 }
 
 impl Group {
@@ -86,11 +107,12 @@ impl Group {
 
 /// Notifications' sounds: New Messages and Incoming Calls.
 // Translators: a group in Preferences, Notifications: the sounds for new messages and incoming calls.
-pub const SOUNDS: Group = Group { title: to_translate("Sounds"), plasma_title: None };
+pub const SOUNDS: Group = Group { title: to_translate("Sounds"), plasma_title: None, mac_title: None };
 
 /// The app's icon in the top bar (KDE Plasma's system tray): whether it shows, and in colour.
-// Translators: Preferences' group for the app's icon in GNOME's top bar, and in KDE Plasma's system tray.
-pub const TOP_BAR_ICON: Group = Group { title: to_translate("Top Bar Icon"), plasma_title: Some(to_translate("System Tray Icon")) };
+// Translators: Preferences' group for the app's icon in GNOME's top bar, and in KDE Plasma's system tray; Menu Bar
+// Icon is the Mac's Settings' group for the app's icon in the Mac's menu bar.
+pub const TOP_BAR_ICON: Group = Group { title: to_translate("Top Bar Icon"), plasma_title: Some(to_translate("System Tray Icon")), mac_title: Some(to_translate("Menu Bar Icon")) };
 
 /// When a row shows, beyond its platform: each app decides it from what it knows (Linux: `preferences::shows`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -144,6 +166,7 @@ setting_ids! {
     TrustedCertificates = "trusted-certificates",
     RunInBackground = "run-in-background",
     StartAtLogin = "start-at-login",
+    StayInDock = "stay-in-dock",
     SendPicturesSmaller = "send-pictures-smaller",
     LinkPreviews = "link-previews",
     CheckSpelling = "check-spelling",
@@ -152,12 +175,15 @@ setting_ids! {
     ShowNotifications = "show-notifications",
     MessageSound = "message-sound",
     CallSound = "call-sound",
+    RingInPanel = "ring-in-panel",
     EchoCancellation = "echo-cancellation",
     NoiseSuppression = "noise-suppression",
     PushToTalk = "push-to-talk",
     Microphone = "microphone",
     Speakers = "speakers",
     Camera = "camera",
+    VideoEffects = "video-effects",
+    MicMode = "mic-mode",
     PeopleStrip = "people-strip",
     AppIcon = "app-icon",
     ShowInTopBar = "show-in-top-bar",
@@ -176,8 +202,10 @@ pub struct SettingRow {
     pub title: &'static str,
     /// The title on KDE Plasma, where the place is named otherwise (the system tray for the top bar).
     pub plasma_title: Option<&'static str>,
+    /// The title on the Mac, where its Settings names the row otherwise (Open at Login, Show in Menu Bar).
+    pub mac_title: Option<&'static str>,
     /// The group it is in, named where the title says little alone ("Colour" is the top bar icon's): Go To shows it
-    /// before the page. Linux's groups; the Mac's Settings name theirs when they come (M3 step 9).
+    /// before the page. The Mac's Settings names it by the group's `mac_title`, or has none.
     pub group: Option<Group>,
     /// Its keywords in English, comma separated, translated as one text ([`SettingRow::keywords`]).
     pub keywords: Option<&'static str>,
@@ -204,9 +232,24 @@ impl SettingRow {
         tr(self.english(on_plasma))
     }
 
+    /// The title in English on the Mac: its own where it has one, else Linux's on GNOME.
+    pub fn mac_english(&self) -> &'static str {
+        self.mac_title.unwrap_or(self.title)
+    }
+
+    /// The title as the Mac's Settings shows it, translated.
+    pub fn mac(&self) -> &'static str {
+        tr(self.mac_english())
+    }
+
     /// Its group's title on this desktop, translated, where the row names it (`group`).
     pub fn group(&self, on_plasma: bool) -> Option<&'static str> {
         self.group.map(|group| group.title(on_plasma))
+    }
+
+    /// Its group's title on the Mac, translated, where the Mac's Settings has the group.
+    pub fn mac_group(&self) -> Option<&'static str> {
+        self.group.and_then(|group| group.mac_title).map(tr)
     }
 
     /// The keywords in the person's language, each trimmed; none for a row without.
@@ -224,15 +267,16 @@ pub fn rows_on(platform: Platform) -> impl Iterator<Item = &'static SettingRow> 
     ROWS.iter().filter(move |row| row.is_on(platform))
 }
 
-/// Every setting Go To finds, page by page in the window's order. The Mac's own rows (Stay in the Dock without a
-/// Window, Ring in a Panel, Video Effects…) and its own titles (Open at Login, Show in Menu Bar) come with its
-/// Settings (M3 step 9); the Mac's platforms here follow `docs/mac-design.md`, "Settings".
+/// Every setting Go To finds, page by page in Linux's order, with the Mac's own rows (Stay in the Dock without a
+/// Window, Ring in a Panel, Video Effects…) and its own titles (Open at Login, Show in Menu Bar): the rows its Settings
+/// shows (`mac/VoxNubis/Views/Settings*.swift`, held to it by `mac/check.py`'s `settings` check).
 pub const ROWS: &[SettingRow] = &[
     SettingRow {
         id: SettingId::SignOut,
         page: Page::Account,
         title: to_translate("Sign Out…"),
         plasma_title: None,
+        mac_title: None,
         group: None,
         // Translators: words that find a setting in Go To (the palette), comma separated: at most three, each a word
         // people use for it and at least three letters, never another setting's name. Here: Sign Out….
@@ -246,6 +290,7 @@ pub const ROWS: &[SettingRow] = &[
         // Translators: a group in Preferences listing the servers' certificates one trusted by hand.
         title: to_translate("Trusted Certificates"),
         plasma_title: None,
+        mac_title: None,
         group: None,
         // Translators: words that find Trusted Certificates in Go To, comma separated, as for Sign Out….
         keywords: Some(crate::to_translate_in!("keywords", "fingerprint, ssl, tls")),
@@ -257,6 +302,7 @@ pub const ROWS: &[SettingRow] = &[
         page: Page::General,
         title: to_translate("Run in Background"),
         plasma_title: None,
+        mac_title: None,
         group: None,
         // Translators: words that find Run in Background in Go To, comma separated, as for Sign Out….
         keywords: Some(crate::to_translate_in!("keywords", "keep running")),
@@ -268,6 +314,8 @@ pub const ROWS: &[SettingRow] = &[
         page: Page::General,
         title: to_translate("Start at Login"),
         plasma_title: None,
+        // Translators: the Mac's name for Start at Login, in its Settings, General.
+        mac_title: Some(to_translate("Open at Login")),
         group: None,
         // Translators: words that find Start at Login in Go To, comma separated, as for Sign Out….
         keywords: Some(crate::to_translate_in!("keywords", "autostart, startup, boot")),
@@ -275,10 +323,25 @@ pub const ROWS: &[SettingRow] = &[
         shown: Shown::Always,
     },
     SettingRow {
+        id: SettingId::StayInDock,
+        page: Page::General,
+        // Translators: a switch in the Mac's Settings, General: off, the app leaves the Dock when its last window
+        // closes and stays in the menu bar.
+        title: to_translate("Stay in the Dock without a Window"),
+        plasma_title: None,
+        mac_title: None,
+        group: None,
+        // Translators: words that find Stay in the Dock without a Window in Go To, comma separated, as for Sign Out….
+        keywords: Some(crate::to_translate_in!("keywords", "hide, background")),
+        platforms: MAC,
+        shown: Shown::Always,
+    },
+    SettingRow {
         id: SettingId::SendPicturesSmaller,
         page: Page::General,
         title: to_translate("Send Pictures Smaller"),
         plasma_title: None,
+        mac_title: None,
         group: None,
         // Translators: words that find Send Pictures Smaller in Go To, comma separated, as for Sign Out….
         keywords: Some(crate::to_translate_in!("keywords", "photos, resize, location")),
@@ -292,6 +355,7 @@ pub const ROWS: &[SettingRow] = &[
         // computer fetches the page itself.
         title: to_translate("Look Up Link Previews Here"),
         plasma_title: None,
+        mac_title: None,
         group: None,
         // Translators: words that find Look Up Link Previews Here in Go To, comma separated, as for Sign Out….
         keywords: Some(crate::to_translate_in!("keywords", "url, thumbnail")),
@@ -305,6 +369,7 @@ pub const ROWS: &[SettingRow] = &[
         // in its menu. GNOME's own apps name it so.
         title: to_translate("Check Spelling"),
         plasma_title: None,
+        mac_title: None,
         group: None,
         // Translators: words that find Check Spelling in Go To, comma separated, as for Sign Out….
         keywords: Some(crate::to_translate_in!("keywords", "spellcheck, dictionary, typos")),
@@ -318,6 +383,7 @@ pub const ROWS: &[SettingRow] = &[
         // message arrives in it.
         title: to_translate("Unarchive on New Messages"),
         plasma_title: None,
+        mac_title: None,
         group: None,
         // "archive" and "archived" are the Archive command's and the Archived place's; the title's word start finds it.
         keywords: None,
@@ -331,6 +397,7 @@ pub const ROWS: &[SettingRow] = &[
         // conversation with unread messages.
         title: to_translate("Count Every Unread Conversation"),
         plasma_title: None,
+        mac_title: None,
         group: None,
         // Translators: words that find Count Every Unread Conversation in Go To, comma separated, as for Sign Out….
         keywords: Some(crate::to_translate_in!("keywords", "badge, counter")),
@@ -342,6 +409,9 @@ pub const ROWS: &[SettingRow] = &[
         page: Page::Notifications,
         title: to_translate("Show Notifications"),
         plasma_title: None,
+        // Translators: the Mac's row for whether macOS lets the app show notifications, as System Settings names its
+        // switch for each app.
+        mac_title: Some(to_translate("Allow Notifications")),
         group: None,
         // Translators: words that find Show Notifications in Go To, comma separated, as for Sign Out….
         keywords: Some(crate::to_translate_in!("keywords", "alerts, banners")),
@@ -354,6 +424,7 @@ pub const ROWS: &[SettingRow] = &[
         // Translators: the sounds in Preferences: for new messages and for incoming calls.
         title: to_translate("New Messages"),
         plasma_title: None,
+        mac_title: None,
         group: Some(SOUNDS),
         // Translators: words that find the sound for New Messages in Go To, comma separated, as for Sign Out….
         keywords: Some(crate::to_translate_in!("keywords", "sound, chime")),
@@ -365,6 +436,9 @@ pub const ROWS: &[SettingRow] = &[
         page: Page::Notifications,
         title: to_translate("Incoming Calls"),
         plasma_title: None,
+        // Translators: the Mac's name for the sound of incoming calls, in its Settings, Notifications: when a call
+        // rings (Always, Unless a Focus or Do Not Disturb, Never).
+        mac_title: Some(to_translate("Ring")),
         group: Some(SOUNDS),
         // Translators: words that find the sound for Incoming Calls in Go To, comma separated, as for Sign Out…
         // ("ring" is Start Call's).
@@ -373,11 +447,26 @@ pub const ROWS: &[SettingRow] = &[
         shown: Shown::Always,
     },
     SettingRow {
+        id: SettingId::RingInPanel,
+        page: Page::Notifications,
+        // Translators: a switch in the Mac's Settings, Notifications: an incoming call rings in a small window of the
+        // app's own; off, in a notification only.
+        title: to_translate("Ring in a Panel"),
+        plasma_title: None,
+        mac_title: None,
+        group: None,
+        // Translators: words that find Ring in a Panel in Go To, comma separated, as for Sign Out….
+        keywords: Some(crate::to_translate_in!("keywords", "popup, call window")),
+        platforms: MAC,
+        shown: Shown::Always,
+    },
+    SettingRow {
         id: SettingId::EchoCancellation,
         page: Page::Calls,
         // Translators: a switch in Preferences, Calls: removing the speakers' sound from what the microphone picks up.
         title: to_translate("Echo Cancellation"),
         plasma_title: None,
+        mac_title: None,
         group: None,
         // Translators: words that find Echo Cancellation in Go To, comma separated, as for Sign Out….
         keywords: Some(crate::to_translate_in!("keywords", "feedback")),
@@ -389,6 +478,7 @@ pub const ROWS: &[SettingRow] = &[
         page: Page::Calls,
         title: to_translate("Noise Suppression"),
         plasma_title: None,
+        mac_title: None,
         group: None,
         // Translators: words that find Noise Suppression in Go To, comma separated, as for Sign Out….
         keywords: Some(crate::to_translate_in!("keywords", "denoise")),
@@ -401,10 +491,12 @@ pub const ROWS: &[SettingRow] = &[
         // Translators: a switch in Preferences: while muted in a call, holding the Space key turns the microphone on.
         title: to_translate("Push to Talk"),
         plasma_title: None,
+        mac_title: None,
         group: None,
         // Translators: words that find Push to Talk in Go To, comma separated, as for Sign Out….
         keywords: Some(crate::to_translate_in!("keywords", "ptt, spacebar")),
-        platforms: BOTH,
+        // The Mac's push to talk (⌥Space) comes with its calls (M3 step 12).
+        platforms: LINUX,
         shown: Shown::Always,
     },
     SettingRow {
@@ -412,6 +504,7 @@ pub const ROWS: &[SettingRow] = &[
         page: Page::Calls,
         title: to_translate("Microphone"),
         plasma_title: None,
+        mac_title: None,
         group: None,
         // Translators: words that find Microphone in Go To, comma separated, as for Sign Out….
         keywords: Some(crate::to_translate_in!("keywords", "mic, input")),
@@ -423,6 +516,7 @@ pub const ROWS: &[SettingRow] = &[
         page: Page::Calls,
         title: to_translate("Speakers"),
         plasma_title: None,
+        mac_title: None,
         group: None,
         // Translators: words that find Speakers in Go To, comma separated, as for Sign Out….
         keywords: Some(crate::to_translate_in!("keywords", "headphones, headset, output")),
@@ -434,10 +528,39 @@ pub const ROWS: &[SettingRow] = &[
         page: Page::Calls,
         title: to_translate("Camera"),
         plasma_title: None,
+        mac_title: None,
         group: None,
         // Translators: words that find Camera in Go To, comma separated, as for Sign Out….
         keywords: Some(crate::to_translate_in!("keywords", "webcam")),
         platforms: BOTH,
+        shown: Shown::Always,
+    },
+    SettingRow {
+        id: SettingId::VideoEffects,
+        page: Page::Calls,
+        // Translators: a button in the Mac's Settings, Audio and Video: opens the system's menu of the camera's effects
+        // (Portrait, Studio Light, Reactions).
+        title: to_translate("Video Effects…"),
+        plasma_title: None,
+        mac_title: None,
+        group: None,
+        // Translators: words that find Video Effects… in Go To, comma separated, as for Sign Out….
+        keywords: Some(crate::to_translate_in!("keywords", "blur, portrait, studio light")),
+        platforms: MAC,
+        shown: Shown::Always,
+    },
+    SettingRow {
+        id: SettingId::MicMode,
+        page: Page::Calls,
+        // Translators: a button in the Mac's Settings, Audio and Video: opens the system's menu of the microphone's
+        // modes (Standard, Voice Isolation, Wide Spectrum).
+        title: to_translate("Mic Mode…"),
+        plasma_title: None,
+        mac_title: None,
+        group: None,
+        // Translators: words that find Mic Mode… in Go To, comma separated, as for Sign Out….
+        keywords: Some(crate::to_translate_in!("keywords", "voice isolation, wide spectrum")),
+        platforms: MAC,
         shown: Shown::Always,
     },
     SettingRow {
@@ -447,6 +570,7 @@ pub const ROWS: &[SettingRow] = &[
         // the call.
         title: to_translate("People Strip"),
         plasma_title: None,
+        mac_title: None,
         group: None,
         // Translators: words that find People Strip in Go To, comma separated, as for Sign Out….
         keywords: Some(crate::to_translate_in!("keywords", "layout, tiles, filmstrip")),
@@ -458,6 +582,7 @@ pub const ROWS: &[SettingRow] = &[
         page: Page::Appearance,
         title: to_translate("App Icon"),
         plasma_title: None,
+        mac_title: None,
         group: None,
         // Translators: words that find App Icon in Go To, comma separated, as for Sign Out….
         keywords: Some(crate::to_translate_in!("keywords", "logo")),
@@ -471,6 +596,8 @@ pub const ROWS: &[SettingRow] = &[
         title: to_translate("Show in Top Bar"),
         // Translators: the switch that shows the app's icon in KDE Plasma's system tray, in Preferences.
         plasma_title: Some(to_translate("Show in System Tray")),
+        // Translators: the Mac's name for the switch that shows the app's icon in the Mac's menu bar, in its Settings.
+        mac_title: Some(to_translate("Show in Menu Bar")),
         group: None,
         // Translators: words that find Show in Top Bar in Go To, comma separated, as for Sign Out….
         keywords: Some(crate::to_translate_in!("keywords", "tray, indicator, panel")),
@@ -483,6 +610,8 @@ pub const ROWS: &[SettingRow] = &[
         // Translators: a switch: the top bar's icon in its own colour rather than the bar's.
         title: to_translate("Colour"),
         plasma_title: None,
+        // Translators: the Mac's name for the switch that draws the menu bar icon in its colour (the blue cloud).
+        mac_title: Some(to_translate("Show in Color")),
         group: Some(TOP_BAR_ICON),
         // Translators: words that find the top bar icon's Colour in Go To, comma separated, as for Sign Out….
         keywords: Some(crate::to_translate_in!("keywords", "color, monochrome")),
@@ -496,6 +625,7 @@ pub const ROWS: &[SettingRow] = &[
         // others'.
         title: to_translate("Share Read Status"),
         plasma_title: None,
+        mac_title: None,
         group: None,
         // Translators: words that find Share Read Status in Go To, comma separated, as for Sign Out….
         keywords: Some(crate::to_translate_in!("keywords", "read receipts, seen")),
@@ -507,6 +637,7 @@ pub const ROWS: &[SettingRow] = &[
         page: Page::Privacy,
         title: to_translate("Share When You Are Typing"),
         plasma_title: None,
+        mac_title: None,
         group: None,
         keywords: None,
         platforms: BOTH,
@@ -519,6 +650,7 @@ pub const ROWS: &[SettingRow] = &[
         // from what was picked in it.
         title: to_translate("Forget What Go To Has Learned"),
         plasma_title: None,
+        mac_title: None,
         group: None,
         // Translators: words that find Forget What Go To Has Learned in Go To, comma separated, as for Sign Out….
         keywords: Some(crate::to_translate_in!("keywords", "history, clear, palette")),
@@ -554,7 +686,7 @@ mod tests {
     /// never another row's title or keyword.
     #[test]
     fn keywords_follow_the_alias_rules() {
-        let titles: BTreeSet<String> = ROWS.iter().flat_map(|row| [Some(row.title), row.plasma_title]).flatten().map(str::to_lowercase).collect();
+        let titles: BTreeSet<String> = ROWS.iter().flat_map(|row| [Some(row.title), row.plasma_title, row.mac_title]).flatten().map(str::to_lowercase).collect();
         let mut seen = BTreeSet::new();
         for row in ROWS {
             let keywords = row.keywords();
@@ -585,6 +717,27 @@ mod tests {
         assert_eq!(SettingRow::of(SettingId::MessageSound).group(false), Some("Sounds"));
         assert_eq!(login.group(false), None);
         assert!(rows_on(Platform::Mac).all(|row| row.id != SettingId::RunInBackground));
-        assert_eq!(rows_on(Platform::Linux).count(), ROWS.len());
+        assert!(rows_on(Platform::Linux).all(|row| row.mac_title.is_none() || row.is_on(Platform::Mac)));
+    }
+
+    /// The Mac's Settings: its tabs in its order and by its names, its own titles and groups, and its own rows.
+    #[test]
+    fn the_macs_titles_and_tabs() {
+        let tabs: Vec<&str> = Page::MAC.iter().map(|page| page.title_on(Platform::Mac)).collect();
+        assert_eq!(tabs, ["General", "Accounts", "Notifications", "Audio and Video", "Appearance", "Privacy"]);
+        assert_eq!(Page::Calls.title_on(Platform::Linux), "Calls");
+        assert_eq!(SettingRow::of(SettingId::StartAtLogin).mac(), "Open at Login");
+        assert_eq!(SettingRow::of(SettingId::SendPicturesSmaller).mac(), "Send Pictures Smaller");
+        let ring = SettingRow::of(SettingId::CallSound);
+        assert_eq!((ring.mac(), ring.mac_group(), ring.group(false)), ("Ring", None, Some("Sounds")));
+        let colour = SettingRow::of(SettingId::TopBarIconColour);
+        assert_eq!((colour.mac(), colour.mac_group()), ("Show in Color", Some("Menu Bar Icon")));
+        for own in [SettingId::StayInDock, SettingId::RingInPanel, SettingId::VideoEffects, SettingId::MicMode] {
+            let row = SettingRow::of(own);
+            assert!(row.is_on(Platform::Mac) && !row.is_on(Platform::Linux), "{own:?} is the Mac's alone");
+        }
+        for linux in [SettingId::RunInBackground, SettingId::CheckSpelling, SettingId::MessageSound, SettingId::EchoCancellation, SettingId::PushToTalk] {
+            assert!(!SettingRow::of(linux).is_on(Platform::Mac), "{linux:?} is Linux's alone");
+        }
     }
 }
