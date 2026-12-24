@@ -21,6 +21,56 @@ use std::collections::{BTreeMap, HashMap};
 use talk_api::breakout::{AttendeeMap, BreakoutRoomMode, BreakoutRoomStatus, MAX_ROOMS, MIN_ROOMS};
 use talk_api::conversations::Conversation;
 use talk_api::participants::Participant;
+use talk_api::Client;
+
+use crate::i18n::{fill, to_translate, tr};
+
+/// The ways a moderator fills the rooms, in the order the apps list them: each with its name and a line on what it
+/// does.
+pub const MODES: [(BreakoutRoomMode, &str, &str); 3] = [
+    // Translators: how participants are put in breakout rooms, with a line under each: at random, by the moderator,
+    // or each picks one.
+    (BreakoutRoomMode::Automatic, to_translate("Automatic"), to_translate("Spread evenly at random")),
+    (BreakoutRoomMode::Manual, to_translate("Manual"), to_translate("You choose who goes where")),
+    (BreakoutRoomMode::Free, to_translate("Free"), to_translate("Each participant picks a room")),
+];
+
+/// A mode's name, translated.
+pub fn mode_label(mode: BreakoutRoomMode) -> &'static str {
+    MODES.iter().find(|(known, _, _)| *known == mode).map(|(_, label, _)| tr(label)).unwrap_or(tr("Unknown mode"))
+}
+
+/// A room's name before the rooms are made (Room 1, Room 2), counted from 1.
+pub fn draft_room_name(number: u32) -> String {
+    // Translators: a breakout room's name before the rooms are made: Room 1, Room 2.
+    fill(tr("Room {number}"), &[("number", &number)])
+}
+
+/// The parent, its rooms and everyone in them as the server has them now; before rooms are configured, the parent's
+/// participants alone, for a draft.
+pub async fn fetch(client: &Client, parent: &str) -> talk_api::Result<BreakoutRooms> {
+    let conversation = client.conversation(parent).await?;
+    if conversation.has_breakout_rooms() {
+        let rooms = client.breakout_rooms(parent).await?;
+        let participants = client.breakout_room_participants(parent).await?;
+        Ok(BreakoutRooms::new(&conversation, &rooms, &participants))
+    } else {
+        let participants = client.participants(parent, false).await?;
+        Ok(BreakoutRooms::new(&conversation, &[], &participants))
+    }
+}
+
+/// Makes the rooms look like the draft's changes ([`BreakoutRooms::changes`]): the moves in one attendee map, then
+/// each removal from a room.
+pub async fn apply(client: &Client, parent: &str, changes: &Changes) -> talk_api::Result<()> {
+    if !changes.assignments.is_empty() {
+        client.apply_breakout_assignments(parent, &changes.assignments).await?;
+    }
+    for (room, attendee_id) in &changes.removals {
+        client.remove_attendee(room, *attendee_id).await?;
+    }
+    Ok(())
+}
 
 /// One breakout room.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -259,6 +309,41 @@ pub enum Place {
     ParentOpen { own_room: Option<String>, free: bool },
     /// Nothing to show.
     Elsewhere,
+}
+
+/// What the bar over a conversation says and offers for the account's place ([`Place::banner`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Banner {
+    pub title: &'static str,
+    /// Asking a moderator for help, or taking the request back: a participant in a room.
+    pub help: Option<&'static str>,
+    /// Going on: back to the main room, to one's own room, or choosing one.
+    pub go: Option<&'static str>,
+}
+
+impl Place {
+    /// The bar's words and buttons; none where the place shows nothing.
+    pub fn banner(&self) -> Option<Banner> {
+        match self {
+            Place::InRoom { moderator, asking_for_help, .. } => Some(Banner {
+                title: if *asking_for_help { tr("You asked a moderator for help") } else { tr("You are in a breakout room") },
+                // Translators: the bar in a breakout room: asking for help calls a moderator to the room.
+                help: (!moderator).then(|| if *asking_for_help { tr("Withdraw Request") } else { tr("Ask for Help") }),
+                go: Some(tr("Back to Main Room")),
+            }),
+            Place::ParentOpen { own_room, free } => Some(if own_room.is_some() || *free {
+                Banner {
+                    // Translators: the bar in the main conversation while its breakout rooms are open.
+                    title: tr("Breakout rooms are open"),
+                    help: None,
+                    go: Some(if own_room.is_some() { tr("Go to Your Room") } else { tr("Choose a Room") }),
+                }
+            } else {
+                Banner { title: tr("Breakout rooms are open; you stay in the main room"), help: None, go: None }
+            }),
+            Place::Elsewhere => None,
+        }
+    }
 }
 
 /// Whether `parent`'s rooms are open, as the list tells ([module docs](self)): by the lobby of its newest room in the
@@ -518,5 +603,21 @@ mod tests {
         assert_eq!(rooms_open("parent", &[&parent(1, 2, 1), &stale, &fresh]), Some(false));
         assert_eq!(rooms_open("parent", &[&parent(1, 2, 1)]), Some(true));
         assert_eq!(rooms_open("parent", &[&conversation(10, "parent", 1, json!({}))]), None, "no rooms configured");
+    }
+
+    #[test]
+    fn the_banner_says_what_the_place_offers() {
+        let room = Place::InRoom { parent: "parent".into(), moderator: false, asking_for_help: false }.banner().unwrap();
+        assert_eq!((room.title, room.help, room.go), ("You are in a breakout room", Some("Ask for Help"), Some("Back to Main Room")));
+        let asking = Place::InRoom { parent: "parent".into(), moderator: false, asking_for_help: true }.banner().unwrap();
+        assert_eq!((asking.title, asking.help), ("You asked a moderator for help", Some("Withdraw Request")));
+        assert_eq!(Place::InRoom { parent: "parent".into(), moderator: true, asking_for_help: false }.banner().unwrap().help, None, "moderators ask nobody");
+        assert_eq!(Place::ParentOpen { own_room: Some("one".into()), free: false }.banner().unwrap().go, Some("Go to Your Room"));
+        assert_eq!(Place::ParentOpen { own_room: None, free: true }.banner().unwrap().go, Some("Choose a Room"));
+        let staying = Place::ParentOpen { own_room: None, free: false }.banner().unwrap();
+        assert_eq!((staying.title, staying.go), ("Breakout rooms are open; you stay in the main room", None));
+        assert_eq!(Place::Elsewhere.banner(), None);
+        assert_eq!(mode_label(BreakoutRoomMode::Free), "Free");
+        assert_eq!(draft_room_name(2), "Room 2");
     }
 }

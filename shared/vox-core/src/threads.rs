@@ -3,10 +3,59 @@
 //!
 //! A message in a thread (`isThread`) moves its thread to the top, counts as its last message, and carries the
 //! thread's reply count (`threadReplies`); `thread_renamed` carries the first message with the new title.
+//!
+//! **Starting a thread** is sending its first message with a title (`talk_api::chat::SendMessage::thread_title`):
+//! both are needed ([`start_refusal`]); Talk keeps a title to 255 characters.
 
 use std::collections::HashMap;
-use talk_api::chat::Message;
+use talk_api::chat::{Message, SendMessage};
 use talk_api::threads::ThreadInfo;
+
+use crate::i18n::{fill, tr, tr_n};
+
+/// The longest title Talk keeps.
+pub const TITLE_MAX: usize = 255;
+
+/// A thread's replies counted, as its row in the list says them ("3 replies").
+pub fn replies_line(count: u32) -> String {
+    // Translators: under a thread's title in the list of threads, before the time of its last reply.
+    fill(tr_n("{count} reply", "{count} replies", u64::from(count)), &[("count", &count)])
+}
+
+/// Why a thread cannot be started with this title and first message, where it cannot.
+pub fn start_refusal(title: &str, text: &str) -> Option<&'static str> {
+    if title.trim().is_empty() {
+        // Translators: in the window that starts a thread, while it has no title.
+        Some(tr("Give the thread a title."))
+    } else if title.trim().chars().count() > TITLE_MAX {
+        // Translators: in the window that starts a thread, when its title is longer than Talk keeps.
+        Some(tr("The title is too long."))
+    } else if text.trim().is_empty() {
+        // Translators: in the window that starts a thread, while its first message is empty.
+        Some(tr("Write the thread's first message."))
+    } else {
+        None
+    }
+}
+
+/// The first message of a new thread, where it may be started ([`start_refusal`]).
+pub fn first_message(title: &str, text: &str) -> Result<SendMessage, &'static str> {
+    if let Some(why) = start_refusal(title, text) {
+        return Err(why);
+    }
+    Ok(SendMessage {
+        message: text.trim().to_string(),
+        thread_title: Some(title.trim().to_string()),
+        reference_id: Some(crate::new_reference_id()),
+        ..Default::default()
+    })
+}
+
+/// A reply into a thread, by its id, without quoting a message.
+pub fn reply(thread_id: i64, text: &str) -> Option<SendMessage> {
+    let text = text.trim();
+    (!text.is_empty()).then(|| SendMessage { message: text.to_string(), thread_id: Some(thread_id), reference_id: Some(crate::new_reference_id()), ..Default::default() })
+}
 
 #[derive(Clone, Debug, Default)]
 pub struct ThreadList {
@@ -95,6 +144,21 @@ mod tests {
         let old = threads.get(10).unwrap();
         assert_eq!((old.thread.num_replies, old.thread.last_message_id), (1, 30));
         assert_eq!(threads.apply_message(&message(31, 99, 1, "", None)), None, "an unknown thread");
+    }
+
+    #[test]
+    fn a_thread_needs_a_title_and_a_first_message() {
+        assert_eq!(start_refusal(" ", "Hello"), Some("Give the thread a title."));
+        assert_eq!(start_refusal("Plans", "  "), Some("Write the thread's first message."));
+        assert_eq!(start_refusal(&"x".repeat(TITLE_MAX + 1), "Hello"), Some("The title is too long."));
+        let first = first_message(" Plans ", " Hello ").unwrap();
+        assert_eq!((first.message.as_str(), first.thread_title.as_deref(), first.thread_id), ("Hello", Some("Plans"), None));
+        assert!(first.reference_id.is_some());
+        let into = reply(42, " Sure ").unwrap();
+        assert_eq!((into.message.as_str(), into.thread_id, into.thread_title), ("Sure", Some(42), None));
+        assert!(reply(42, " ").is_none());
+        assert_eq!(replies_line(1), "1 reply");
+        assert_eq!(replies_line(3), "3 replies");
     }
 
     #[test]

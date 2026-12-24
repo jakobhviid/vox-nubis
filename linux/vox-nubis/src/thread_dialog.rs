@@ -8,10 +8,10 @@ use adw::prelude::*;
 use gtk::glib;
 use std::cell::RefCell;
 use std::rc::Rc;
-use vox_core::talk_api::chat::{Message, SendMessage};
+use vox_core::talk_api::chat::Message;
 use vox_core::threads::ThreadList;
 use vox_core::talk_api::Client;
-use vox_core::i18n::{fill, tr, tr_n};
+use vox_core::i18n::tr;
 
 pub fn show(view: &Rc<ConversationView>) {
     show_at(view, None);
@@ -86,8 +86,7 @@ fn fill_list(list: &gtk::ListBox, state: &State, threads: Option<&ThreadList>) {
     }
     for info in ordered {
         let thread = &info.thread;
-        // Translators: under a thread's title in the list of threads, before the time of its last reply.
-        let replies = fill(tr_n("{count} reply", "{count} replies", thread.num_replies as u64), &[("count", &thread.num_replies)]);
+        let replies = vox_core::threads::replies_line(thread.num_replies);
         let row = adw::ActionRow::builder()
             .title(glib::markup_escape_text(&thread.title))
             .subtitle(format!("{replies} · {}", crate::util::short_time(thread.last_activity)))
@@ -136,7 +135,7 @@ fn open_thread(state: &State, thread_id: i64, title: &str) {
             }
             entry.set_text("");
             let (client, token) = (state.0.clone(), state.1.clone());
-            let message = SendMessage { message: text, thread_id: Some(thread_id), reference_id: Some(vox_core::new_reference_id()), ..Default::default() };
+            let Some(message) = vox_core::threads::reply(thread_id, &text) else { return };
             tasks::run(async move { client.send_message(&token, &message).await }, glib::clone!(
                 #[strong]
                 state,

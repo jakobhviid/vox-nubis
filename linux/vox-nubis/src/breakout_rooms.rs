@@ -11,32 +11,16 @@ use gtk::{gio, glib};
 use std::cell::{Cell, RefCell};
 use std::future::Future;
 use std::rc::{Rc, Weak};
-use vox_core::breakout::{BreakoutRooms, Draft, Place};
+use vox_core::breakout::{mode_label, BreakoutRooms, Draft, Place, MODES};
 use vox_core::talk_api::breakout::{BreakoutRoomMode, MAX_ROOMS, MIN_ROOMS};
-use vox_core::talk_api::conversations::{Conversation, ConversationType};
+use vox_core::talk_api::conversations::Conversation;
 use vox_core::talk_api::Client;
-use vox_core::i18n::{fill, to_translate, tr, tr_in, tr_n};
+use vox_core::i18n::{fill, tr, tr_in, tr_n};
 
-/// The modes a moderator picks from, in the order the dialog lists them.
-const MODES: [(BreakoutRoomMode, &str, &str); 3] = [
-    // Translators: how participants are put in breakout rooms, with a line under each: at random, by the moderator,
-    // or each picks one.
-    (BreakoutRoomMode::Automatic, to_translate("Automatic"), to_translate("Spread evenly at random")),
-    (BreakoutRoomMode::Manual, to_translate("Manual"), to_translate("You choose who goes where")),
-    (BreakoutRoomMode::Free, to_translate("Free"), to_translate("Each participant picks a room")),
-];
-
-fn mode_label(mode: BreakoutRoomMode) -> &'static str {
-    MODES.iter().find(|(known, _, _)| *known == mode).map(|(_, label, _)| tr(label)).unwrap_or(tr("Unknown mode"))
-}
-
-/// Whether the account may manage breakout rooms here: a moderator of a group or public conversation that is not a
-/// breakout room itself, on a server that has them on.
+/// Whether the account may manage breakout rooms here (the core's `Here::breakout_rooms`): a moderator of a group or
+/// public conversation that is not a breakout room itself, on a server that has them on.
 pub fn can_manage(session: &Session, conversation: &Conversation) -> bool {
-    session.talk().breakout_rooms()
-        && conversation.participant_type.is_moderator()
-        && matches!(conversation.kind, ConversationType::Group | ConversationType::Public)
-        && conversation.breakout_parent().is_none()
+    vox_core::allowed::Here::of(conversation, &session.talk()).breakout_rooms
 }
 
 // Moving between a parent and its rooms.
@@ -160,8 +144,7 @@ pub struct Banner {
 impl Banner {
     pub fn new(window: &Rc<Window>, session: &Session, token: &str) -> Rc<Self> {
         let title = gtk::Label::builder().xalign(0.0).hexpand(true).wrap(true).build();
-        // Translators: the bar in a breakout room: asking for help calls a moderator to the room.
-        let help = gtk::Button::builder().label(tr("Ask for Help")).valign(gtk::Align::Center).build();
+        let help = gtk::Button::builder().valign(gtk::Align::Center).build();
         let go = gtk::Button::builder().valign(gtk::Align::Center).css_classes(["suggested-action"]).build();
         let bar = gtk::Box::builder().spacing(12).margin_start(12).margin_end(12).margin_top(6).margin_bottom(6).build();
         bar.append(&title);
@@ -220,26 +203,17 @@ impl Banner {
         let Some(window) = self.window.upgrade() else { return };
         let conversations = window.conversations();
         let place = vox_core::breakout::place(conversation, conversations.iter().filter(|known| known.token != conversation.token).chain([conversation]));
-        match &place {
-            Place::InRoom { moderator, asking_for_help, .. } => {
-                self.title.set_label(if *asking_for_help { tr("You asked a moderator for help") } else { tr("You are in a breakout room") });
-                self.help.set_visible(!moderator);
-                self.help.set_label(if *asking_for_help { tr("Withdraw Request") } else { tr("Ask for Help") });
-                self.go.set_label(tr("Back to Main Room"));
-                self.go.set_visible(true);
+        // The bar's words and buttons are the core's (`Place::banner`), as the Mac's bar says them.
+        if let Some(banner) = place.banner() {
+            self.title.set_label(banner.title);
+            self.help.set_visible(banner.help.is_some());
+            if let Some(help) = banner.help {
+                self.help.set_label(help);
             }
-            Place::ParentOpen { own_room, free } => {
-                self.help.set_visible(false);
-                self.go.set_visible(own_room.is_some() || *free);
-                if own_room.is_some() || *free {
-                    // Translators: the bar in the main conversation while its breakout rooms are open.
-                    self.title.set_label(tr("Breakout rooms are open"));
-                    self.go.set_label(if own_room.is_some() { tr("Go to Your Room") } else { tr("Choose a Room") });
-                } else {
-                    self.title.set_label(tr("Breakout rooms are open; you stay in the main room"));
-                }
+            self.go.set_visible(banner.go.is_some());
+            if let Some(go) = banner.go {
+                self.go.set_label(go);
             }
-            Place::Elsewhere => {}
         }
         self.revealer.set_reveal_child(place != Place::Elsewhere);
         *self.place.borrow_mut() = place;
@@ -358,17 +332,7 @@ impl Dialog {
     /// server's state.
     fn load(self: &Rc<Self>, fresh: bool) {
         let (client, parent) = (self.client.clone(), self.parent.clone());
-        let work = async move {
-            let conversation = client.conversation(&parent).await?;
-            if conversation.has_breakout_rooms() {
-                let rooms = client.breakout_rooms(&parent).await?;
-                let participants = client.breakout_room_participants(&parent).await?;
-                Ok(BreakoutRooms::new(&conversation, &rooms, &participants))
-            } else {
-                let participants = client.participants(&parent, false).await?;
-                Ok::<_, vox_core::talk_api::Error>(BreakoutRooms::new(&conversation, &[], &participants))
-            }
-        };
+        let work = async move { vox_core::breakout::fetch(&client, &parent).await };
         tasks::run(work, glib::clone!(
             #[weak(rename_to = this)]
             self,
@@ -671,8 +635,7 @@ impl Dialog {
         if !configured && draft.mode() != BreakoutRoomMode::Manual {
             return;
         }
-        // Translators: a breakout room's name before the rooms are made: Room 1, Room 2.
-        let names: Vec<String> = if configured { rooms.rooms.iter().map(|room| room.name.clone()).collect() } else { (1..=draft.amount()).map(|number| fill(tr("Room {number}"), &[("number", &number)])).collect() };
+        let names: Vec<String> = if configured { rooms.rooms.iter().map(|room| room.name.clone()).collect() } else { (1..=draft.amount()).map(vox_core::breakout::draft_room_name).collect() };
         // Translators: the choice that puts a participant in no breakout room.
         let mut labels = vec![tr("No Room").to_string()];
         labels.extend(names);
@@ -707,18 +670,7 @@ impl Dialog {
                 move |_| {
                     let Some(changes) = this.rooms.borrow().as_ref().map(|rooms| rooms.changes(&this.draft.borrow())) else { return };
                     let (client, parent) = (this.client.clone(), this.parent.clone());
-                    this.act(
-                        async move {
-                            if !changes.assignments.is_empty() {
-                                client.apply_breakout_assignments(&parent, &changes.assignments).await?;
-                            }
-                            for (room, attendee_id) in &changes.removals {
-                                client.remove_attendee(room, *attendee_id).await?;
-                            }
-                            Ok(())
-                        },
-                        None,
-                    );
+                    this.act(async move { vox_core::breakout::apply(&client, &parent, &changes).await }, None);
                 }
             ));
             group.add(&apply);

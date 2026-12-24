@@ -32,6 +32,7 @@ pub enum Action {
     // The conversation's chat.
     LoadMessages,
     Send,
+    CreatePoll,
     SendFile,
     MarkRead,
     ShowThread,
@@ -88,7 +89,7 @@ impl Action {
         use Action::*;
         match self {
             React | Edit | Delete | Pin | Unpin | Remind | MarkUnread | ShowMessage | Vote | EndPoll | ShowPoll => Scope::Message,
-            LoadMessages | Send | SendFile | MarkRead | ShowThread | HidePin | Schedule | ShowScheduled | ChangeScheduled => Scope::Chat,
+            LoadMessages | Send | CreatePoll | SendFile | MarkRead | ShowThread | HidePin | Schedule | ShowScheduled | ChangeScheduled => Scope::Chat,
             OpenConversation | StartConversation | Favorite | Archive | Unarchive | Notifications | ChangeSetting | Leave | DeleteConversation | AddPeople
             | ChangeParticipant | ShowParticipants | ShowSharedItems | BreakoutRooms | JoinRoom | AskForHelp => Scope::Conversation,
             JoinCall | EndCallForEveryone => Scope::Call,
@@ -116,6 +117,7 @@ impl Action {
             ShowPoll => tr("Cannot show the poll"),
             LoadMessages => tr("Cannot load the messages"),
             Send => tr("The message was not sent"),
+            CreatePoll => tr("Cannot create the poll"),
             SendFile => tr("The file was not sent"),
             MarkRead => tr("Cannot mark as read"),
             ShowThread => tr("Cannot show the thread"),
@@ -445,7 +447,7 @@ fn specific(action: Action, kind: Kind) -> Option<&'static str> {
     // begins one): what the person cannot do, or what is gone.
     Some(match (kind, action, scope) {
         (Kind::Forbidden, React, _) => tr("you cannot react in this conversation"),
-        (Kind::Forbidden, Send | SendFile | Schedule | ChangeScheduled | Vote, _) => tr("you cannot write in this conversation"),
+        (Kind::Forbidden, Send | CreatePoll | SendFile | Schedule | ChangeScheduled | Vote, _) => tr("you cannot write in this conversation"),
         (Kind::Forbidden, Edit, _) => tr("you cannot edit this message"),
         (Kind::Forbidden, Delete, _) => tr("you cannot delete this message"),
         (Kind::Forbidden, Pin | Unpin | HidePin, _) => tr("only moderators can pin messages here"),

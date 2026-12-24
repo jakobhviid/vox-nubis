@@ -124,6 +124,9 @@ pub struct Here {
     pub polls: bool,
     /// Waiting in the lobby: the messages do not load.
     pub in_lobby: bool,
+    /// Managing breakout rooms (making, opening and closing them, placing people): a moderator of a group or public
+    /// conversation that is not a breakout room itself, on a server that has them on.
+    pub breakout_rooms: bool,
     /// How long one's own messages may be edited, in seconds; `None` for no limit; edits not at all where `edits`
     /// is false.
     edits: bool,
@@ -171,12 +174,23 @@ impl Here {
             attach: write.usable() && talk.attachments.allowed,
             polls: write.usable() && group,
             in_lobby,
+            breakout_rooms: moderator && group && conversation.breakout_parent().is_none() && talk.breakout_rooms(),
             edits: talk.has("edit-messages"),
             edit_for: (!(note_to_self && talk.has("edit-messages-note-to-self"))).then_some(EDIT_FOR),
             delete_for: (!talk.has("delete-messages-unlimited")).then_some(DELETE_FOR),
             delete_others: moderator && !one_to_one,
             threads: talk.has("threads"),
         }
+    }
+
+    /// The conversation's threads: the list of them and a thread's view, where the server has threads.
+    pub fn threads(&self) -> bool {
+        self.threads
+    }
+
+    /// Starting a thread: a message sent with a title, where the person may write.
+    pub fn start_thread(&self) -> bool {
+        self.threads && self.write.usable()
     }
 
     /// What the person may do to `message`, at `now` (seconds since the epoch); `own` when it is the account's.
@@ -362,6 +376,28 @@ mod tests {
         assert!(!one_to_one.moderate && one_to_one.pin, "both people in a one-to-one own it, and may pin");
         assert!(!one_to_one.message(&message("bob", 60), false, NOW).delete);
         assert!(!Here::of(&conversation(2, 2, ALL), &talk(&["reactions"])).pin, "a server without pins");
+    }
+
+    #[test]
+    fn threads_and_breakout_rooms_follow_the_server_and_the_role() {
+        let member = Here::of(&user_in_group(DEFAULT), &server());
+        assert!(member.threads() && member.start_thread() && !member.breakout_rooms);
+        let mut read_only = user_in_group(DEFAULT);
+        read_only.read_only = 1;
+        let reading = Here::of(&read_only, &server());
+        assert!(reading.threads() && !reading.start_thread(), "a read-only conversation's threads are read, not started");
+        assert!(!Here::of(&user_in_group(DEFAULT), &talk(&["reactions"])).threads(), "a server without threads");
+        let mut with_rooms = server();
+        with_rooms.features.insert("breakout-rooms-v1".into());
+        with_rooms.config = serde_json::json!({"call": {"breakout-rooms": true}});
+        assert!(Here::of(&conversation(2, 2, ALL), &with_rooms).breakout_rooms);
+        assert!(!Here::of(&conversation(2, 2, ALL), &server()).breakout_rooms, "the server has them off");
+        assert!(!Here::of(&conversation(1, 1, ALL), &with_rooms).breakout_rooms, "not in a one-to-one");
+        assert!(!Here::of(&user_in_group(DEFAULT), &with_rooms).breakout_rooms, "not for a member");
+        let mut room = conversation(2, 2, ALL);
+        room.object_type = talk_api::breakout::PARENT_OBJECT_TYPE.into();
+        room.object_id = "parent".into();
+        assert!(!Here::of(&room, &with_rooms).breakout_rooms, "not in a breakout room");
     }
 
     #[test]

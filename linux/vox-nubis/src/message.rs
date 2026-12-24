@@ -1154,8 +1154,7 @@ fn poll_card(view: &Rc<ConversationView>, message: &Message, poll_id: i64) -> gt
     text.append(&gtk::Label::builder().label(&name).xalign(0.0).wrap(true).css_classes(["heading"]).build());
     // Ended once the timeline holds its `poll_closed` notice (which shows as a card of its own).
     let ended = view.poll_ended(poll_id);
-    // Translators: under a poll's question in the timeline; a click opens the poll.
-    let state = if ended { tr("Poll · ended, see the results") } else { tr("Poll · open to vote or see the results") };
+    let state = vox_core::polls::card_line(ended);
     text.append(&gtk::Label::builder().label(state).xalign(0.0).wrap(true).css_classes(["dim-label", "caption"]).build());
     card.append(&text);
     let click = gtk::GestureClick::new();

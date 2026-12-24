@@ -5,9 +5,9 @@ use crate::tasks;
 use adw::prelude::*;
 use gtk::glib;
 use std::rc::Rc;
-use vox_core::talk_api::polls::{NewPoll, Poll, PollResultMode, PollStatus};
+use vox_core::talk_api::polls::Poll;
 use vox_core::talk_api::Client;
-use vox_core::i18n::{fill, tr, tr_in, tr_n};
+use vox_core::i18n::{fill, tr};
 
 pub fn show(client: Client, token: String, poll_id: i64, moderator: bool, own_user: String, parent: Option<gtk::Widget>) {
     // Translators: the title of the dialog that shows a poll, to vote in it.
@@ -68,20 +68,7 @@ fn draw(state: &State, poll: &Poll) {
     let author = poll.actor_type == "users" && poll.actor_id == state.4;
     let view = vox_core::polls::view(poll, author || state.3);
     column.append(&gtk::Label::builder().label(&poll.question).wrap(true).xalign(0.0).css_classes(["title-3"]).build());
-    let status = match poll.status {
-        // Translators: a poll's state, after who made it (By Alice · Closed).
-        PollStatus::Closed => tr_in("poll", "Closed").to_string(),
-        PollStatus::Draft => tr_in("poll", "Draft").to_string(),
-        PollStatus::Open => match view.max_choices {
-            // Translators: how many of a poll's answers may be chosen, after who made it (By Alice · Pick one).
-            // {count} is 2 or more.
-            Some(1) => tr("Pick one").to_string(),
-            Some(count) => fill(tr("Pick up to {count}"), &[("count", &count)]),
-            None => tr("Pick any").to_string(),
-        },
-    };
-    // Translators: under a poll's question: {name} made it, {status} is its state or how many answers may be chosen.
-    column.append(&gtk::Label::builder().label(fill(tr("By {name} · {status}"), &[("name", &poll.actor_display_name), ("status", &status)])).xalign(0.0).css_classes(["dim-label"]).build());
+    column.append(&gtk::Label::builder().label(vox_core::polls::byline(poll, &view)).xalign(0.0).css_classes(["dim-label"]).build());
     let mut checks: Vec<(u32, gtk::CheckButton)> = Vec::new();
     let mut group: Option<gtk::CheckButton> = None;
     for option in &view.options {
@@ -97,15 +84,13 @@ fn draw(state: &State, poll: &Poll) {
         if view.results_visible {
             let bar = gtk::LevelBar::builder().value(option.share as f64).build();
             row.append(&bar);
-            // Translators: under a poll's answer: its votes and its share of them.
-            row.append(&gtk::Label::builder().label(fill(tr_n("{count} vote · {percent}%", "{count} votes · {percent}%", option.votes as u64), &[("count", &option.votes), ("percent", &format!("{:.0}", option.share * 100.0))])).xalign(0.0).css_classes(["dim-label", "caption"]).build());
+            row.append(&gtk::Label::builder().label(vox_core::polls::result_line(option)).xalign(0.0).css_classes(["dim-label", "caption"]).build());
         }
         checks.push((option.index, check));
         column.append(&row);
     }
     if let Some(voters) = view.voters {
-        // Translators: under a poll's answers: how many people voted.
-        column.append(&gtk::Label::builder().label(fill(tr_n("{count} person voted", "{count} people voted", voters as u64), &[("count", &voters)])).xalign(0.0).css_classes(["dim-label"]).build());
+        column.append(&gtk::Label::builder().label(vox_core::polls::voters_line(voters)).xalign(0.0).css_classes(["dim-label"]).build());
     }
     let buttons = gtk::Box::builder().spacing(8).halign(gtk::Align::End).build();
     if view.can_close {
@@ -212,17 +197,9 @@ pub fn create(client: Client, token: String, parent: Option<gtk::Widget>, done: 
         #[weak]
         dialog,
         move |_| {
-            let texts: Vec<String> = options.borrow().iter().map(|row| row.text().trim().to_string()).filter(|text| !text.is_empty()).collect();
-            if question.text().trim().is_empty() || texts.len() < 2 {
-                return;
-            }
-            let poll = NewPoll {
-                question: question.text().trim().to_string(),
-                options: texts,
-                result_mode: if hidden.is_active() { PollResultMode::Hidden } else { PollResultMode::Public },
-                max_votes: if multiple.is_active() { 0 } else { 1 },
-                ..Default::default()
-            };
+            let texts: Vec<String> = options.borrow().iter().map(|row| row.text().to_string()).collect();
+            // The core's rules (`vox_core::polls::new_poll`): nothing is sent until the poll can be made.
+            let Ok(poll) = vox_core::polls::new_poll(&question.text(), &texts, hidden.is_active(), if multiple.is_active() { 0 } else { 1 }) else { return };
             let (client, token, done) = (client.clone(), token.clone(), done.clone());
             tasks::run(async move { client.create_poll(&token, &poll).await }, move |_| done());
             dialog.close();
