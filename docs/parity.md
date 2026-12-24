@@ -27,17 +27,17 @@ part of the release's checks (ROADMAP.md, M3, "A feature parity list").
 
 | State | Linux | Mac |
 |---|---|---|
-| Built | 225 | 218 |
+| Built | 226 | 218 |
 | Partly | 1 | 14 |
-| Not built | 18 | 28 |
+| Not built | 17 | 28 |
 | N/A | 34 | 18 |
 | In work | 0 | 0 |
 | Unclear | 0 | 0 |
-| Of the built, unchecked | 2 | 30 |
+| Of the built, unchecked | 3 | 30 |
 
 Of the 278 rows, 144 are the same on both apps (an empty last column, or only a later step named there); of the rest,
-30 are **not yet** (a step brings it), 94 **on purpose**, 8 **gaps** and 2 **unclear**, counted from the rows' first
-words and last column. The 8 gap rows make the 7 items below.
+30 are **not yet** (a step brings it), 95 **on purpose**, 7 **gaps** and 2 **unclear**, counted from the rows' first
+words and last column. The 7 gap rows make the 6 items below.
 
 ### The gaps, with a recommendation
 
@@ -54,14 +54,11 @@ Both apps:
    window, the Mac's mini window).
 
 Linux only:
-5. **KRunner:** designed in `docs/palette.md`, section 8, on no milestone; GNOME Shell's search provider is built (the
-   seventh Linux sweep), and the Mac's Spotlight is step 13. Recommend: the same answers as GNOME's provider, from
-   `vox_core::palette::system`, checked on Plasma's lab VM.
-6. **Conversation windows** (the Mac opens a conversation in a window of its own). Recommend: fine to differ;
+5. **Conversation windows** (the Mac opens a conversation in a window of its own). Recommend: fine to differ;
    record as on purpose (GNOME's chat apps keep one window).
 
 Mac only (open items or designed parts that no step owns):
-7. **The Mac's texts in other languages:** planned in ROADMAP.md, "Translations", with no M3 step, while Linux has
+6. **The Mac's texts in other languages:** planned in ROADMAP.md, "Translations", with no M3 step, while Linux has
     Danish in full. Recommend: a step of its own before the first stable release with the Mac.
 
 The rows behind each are marked **gap** in the tables below.
@@ -723,7 +720,7 @@ Each platform's own; a row only one platform can have is N/A on the other.
 | Portals: files, camera, screen, secret | Built | N/A | on purpose |
 | App icon following the style | Built [1] | Partly [1] | not yet (step 17's open items) |
 | GNOME Shell search provider | Built [2] | N/A | on purpose |
-| KRunner | Not built | N/A | gap |
+| KRunner | Built (unchecked) [2] | N/A | on purpose |
 | Spotlight: conversations | N/A | Not built | not yet (step 13) |
 | Share extension | N/A | Not built | not yet (step 13) |
 | Handoff | N/A | Not built | not yet (step 13) |
@@ -736,5 +733,6 @@ Each platform's own; a row only one platform can have is N/A on the other.
    tinted and clear looks, and the chosen one is set as the Dock's icon while it runs; the App Icon tile and the Dock
    show Grey's light rendition in dark mode (seen, not fixed).
 2. Conversations and people from Go To's places and ranking, five at most, a click opening the conversation, and the
-   app's icon opening Go To with the words (DESIGN.md, "The desktop's search"). Not checked: the Flatpak (its exported
-   files), Ubuntu's and Arch's sessions.
+   app's icon opening Go To with the words (DESIGN.md, "The desktop's search"). KRunner has the same answers through
+   its D-Bus runner, called on the GNOME VM but not seen in Plasma. Not checked: the Flatpak (its exported files),
+   Ubuntu's and Arch's sessions.

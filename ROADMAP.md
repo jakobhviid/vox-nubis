@@ -700,7 +700,7 @@ Built (`fix/linux-sweep-6`; `docs/parity.md`'s Linux gaps):
 ### The seventh Linux sweep (GNOME)
 
 Built (`feat/linux-sweep-7`):
-- **GNOME Shell's search provider** (`docs/parity.md`'s gap 5; DESIGN.md, "The desktop's search"): conversations and
+- **GNOME Shell's search provider** (`docs/parity.md`'s Linux gap; DESIGN.md, "The desktop's search"): conversations and
   people from Go To's places and ranking (`vox_core::palette::system`), five at most, the last message's preview as
   the dim line (none for a sensitive conversation), a click opening the conversation, the app's icon opening Go To
   with the words; the app started by the bus for a search, hidden, and quitting after three quiet minutes with Run in
@@ -715,6 +715,16 @@ Built (`feat/linux-sweep-7`):
     one-to-one); a group without one shows the app's icon rather than its initials.
   - Not checked: the Flatpak (its exported files and the `flatpak run` the export writes), Ubuntu's and Arch's
     sessions, the app started by a search while signed out (it should find nothing at once), and Danish (no new text).
+- **KRunner's runner** (`org.kde.krunner1`), the same answers (DESIGN.md, "The desktop's search"), declared in
+  `krunner/dbusplugins` by the tarball and the Flatpak. Left open from it:
+  - **Not seen in Plasma:** called with `gdbus` on the GNOME VM (Match from a stopped app started it and answered;
+    Run opened the conversation from the background), not in KRunner itself. Recommend: a look on Plasma's lab VM
+    (`lab-kde-vm`): the rows, Enter, and the app started by KRunner.
+  - **The casks could install it** (KRunner reads `~/.local/share/krunner/dbusplugins`, and the bus
+    `~/.local/share/dbus-1/services`), with the service's `Exec` written as the desktop entry's is. Recommend: add both
+    artifacts to the tap's casks at the next release (the tap is outside this repository).
+  - **Its Comment is English only** (`po/i18n.py desktop` translates the launcher entry alone); it shows in Plasma's
+    search settings. Recommend: run it through `po/i18n.py desktop` too.
 
 ### Drag and drop (GNOME)
 
@@ -796,8 +806,6 @@ What the Mac has or plans and Linux has not, nothing planning it (`docs/parity.m
 to decide**:
 - **Whether a reply field is possible on a message's notification** (the notification portal's newer button
   purposes, Plasma's own), unclear; Mark as Read is built (the sixth Linux sweep).
-- **KRunner,** as `docs/palette.md` section 8 designs it, on the same answers as GNOME Shell's search provider, which
-  is built (the seventh Linux sweep; the Mac's Spotlight is M3 step 13).
 - **Conversation windows** stay the Mac's: proposed as a difference on purpose, GNOME's chat apps keeping one window.
 
 **Built** (`feat/linux-parity-small`; checked in the GNOME VM against the lab server, in English and Danish): the

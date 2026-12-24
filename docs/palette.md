@@ -727,7 +727,7 @@ discourages. Linux keeps R in the call window.
 
 ## 8. The system's search
 
-Built on Linux for GNOME Shell (DESIGN.md, "The desktop's search"); KRunner and Spotlight are not built (ROADMAP.md).
+Built on Linux for GNOME Shell and KRunner (DESIGN.md, "The desktop's search"); Spotlight is not built (ROADMAP.md).
 
 - **What goes there:** conversations and people (places) only. Not commands (the app's own window is the place for
   them), not settings, not messages (server load, and message text in a system index is a privacy question of its
@@ -749,8 +749,12 @@ Built on Linux for GNOME Shell (DESIGN.md, "The desktop's search"); KRunner and 
   the app starts waits for the first list, ten seconds at most. GNOME reads providers from the system's data folders
   only (`/usr/share`, `/usr/local/share`, Flatpak's exports), never from `~/.local/share`, so the Homebrew casks,
   which install into the user's folders, cannot add it.
-- **KRunner:** a D-Bus runner (`org.kde.krunner1`: `Match`, `Actions`, `Run`) declared by a file in
-  `krunner/dbusplugins`, the same answers. Plasma's lab VM can check it.
+- **KRunner:** a D-Bus runner (`org.kde.krunner1`: `Match`, `Actions`, `Run`, `Teardown`) at
+  `/dev/hviid/VoxNubis/KRunner`, declared by `dev.hviid.VoxNubis.desktop` in `krunner/dbusplugins`, the same answers
+  and the same service file to start the app: each match the app's icon, the conversation's name, the preview as its
+  subtext, KRunner's category highest for the whole name and high otherwise, and a relevance falling with the order.
+  No actions beside opening. KRunner reads the user's data folder too, so a cask could install it; the tarball and
+  the Flatpak carry it. Not yet seen in Plasma (its lab VM can check it).
 - **Spotlight:** conversations and people as `IndexedEntity` App Entities (macOS 15 and later), indexed with
   `CSSearchableItem(appEntity:)`, opened through `NSUserActivity`; App Intents for a few verbs ("Call Anna", "Set Do
   Not Disturb") as App Shortcuts. Off until the step that adds them; what is indexed stays on the device.
@@ -789,7 +793,7 @@ Each step is testable on its own and leaves both apps working.
 12. **Message mode and keyboard areas on the Mac:** ⌘⇧K, ⌥⌘F's two meanings, the sidebar field on the engine, focus
     sections, ⌘L, typing to the composer; Raise Hand's key moved in `docs/mac-design.md` and taken when calls come
     (M3, step 12).
-13. **The system's search** (section 8): GNOME Shell's provider is built on Linux; KRunner and Spotlight later.
+13. **The system's search** (section 8): GNOME Shell's provider and KRunner's runner are built on Linux; Spotlight later.
 
 Each step's doc changes go with it: SPEC.md for behaviour, DESIGN.md's "Search" and "Keyboard shortcuts",
 `docs/mac-design.md`'s sidebar, menu bar and key tables, and ARCHITECTURE.md for the crate.

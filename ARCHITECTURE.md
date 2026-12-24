@@ -1613,11 +1613,11 @@ Two crates, as Verso splits its own: `vox-linux` holds what Linux needs without 
 software centres read the metadata, which carries the non-affiliation notice. The icon is to draw (DESIGN.md).
 
 **The desktop's search** (`search_provider.rs`; `docs/palette.md`, section 8): GNOME Shell's search provider is an
-object on the app's own connection, `org.gnome.Shell.SearchProvider2` at `/dev/hviid/VoxNubis/SearchProvider`,
-answering from Go To's folded places and what it learned (`vox_core::palette::system`, so the Mac's Spotlight could
-rank the same way).
+object on the app's own connection, `org.gnome.Shell.SearchProvider2` at `/dev/hviid/VoxNubis/SearchProvider`, and
+KRunner's runner another beside it, `org.kde.krunner1` at `/dev/hviid/VoxNubis/KRunner`, both answering from Go
+To's folded places and what it learned (`vox_core::palette::system`, so the Mac's Spotlight could rank the same way).
 - **Put on the bus before the name is taken:** the app is an `AdwApplication` subclass (`application.rs`) whose
-  `dbus_register` exports the object, as GApplication calls it before it asks for its name. A search that starts the
+  `dbus_register` exports the objects, as GApplication calls it before it asks for its name. A search that starts the
   app is delivered the moment the name is taken, so an object exported at `startup` would not yet be there for it.
 - **Started for a search:** the D-Bus service file (`dev.hviid.VoxNubis.service`) runs `vox-nubis --search-provider`,
   which starts as `--background` does, the window made and hidden so the session signs in and fetches the list. A
@@ -1631,8 +1631,8 @@ rank the same way).
 - **Raising the window:** `ActivateResult` carries a timestamp and no activation token, so on Wayland a window already
   shown behind another app's is not raised (GNOME says "'Vox Nubis' is ready"); a hidden one, shown, takes the focus.
   Unmapping a shown window to map it again would raise it, at the cost of its place on screen: not done.
-- **Packaging:** the provider's file goes in `share/gnome-shell/search-providers` and the service file in
-  `share/dbus-1/services`, the same files in the tarball and the Flatpak (whose export writes the service's `Exec` as a
+- **Packaging:** the provider's file goes in `share/gnome-shell/search-providers`, KRunner's in
+  `share/krunner/dbusplugins` and the service file in `share/dbus-1/services`, the same files in the tarball and the Flatpak (whose export writes the service's `Exec` as a
   `flatpak run`). GNOME reads providers from the system's data folders only, never `~/.local/share`, so the casks
   cannot install it. **Flatpak impact:** none asked: the app owns its own name, and calls to it come in through the
   bus proxy without a permission.
@@ -1936,8 +1936,8 @@ toolbox, or the release workflow's container, on x86_64 and on aarch64) is laid 
   meson builds abseil 20240722 from its wrap, downloaded with a checksum, as a static library too; and where the
   toolchain has no `rust-objcopy` (Fedora's Rust), which the crate prefixes the module's symbols with, it hands
   cargo a `rustc` whose sysroot has binutils' `objcopy` under that name.
-- In `share/`: the desktop entry and the AppStream metadata; GNOME Shell's search provider and its D-Bus service
-  ("The desktop's search"); the app icon and the symbolic one in `icons/hicolor`;
+- In `share/`: the desktop entry and the AppStream metadata; GNOME Shell's search provider, KRunner's runner and
+  their D-Bus service ("The desktop's search"); the app icon and the symbolic one in `icons/hicolor`;
   the tile-less cloud and the symbolic icons Adwaita lacks (DESIGN.md, "Symbolic icons") in `vox-nubis/icons`,
   where the window looks beside its own folder (`add_icon_folders`); and in
   `doc/vox-nubis` the license and `THIRD-PARTY-LICENSES.md` (`linux/packaging/third-party-licenses.py`:

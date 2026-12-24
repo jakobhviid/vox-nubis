@@ -997,8 +997,8 @@ holds a status code, a URL, a library's words or an "Error:".
 
 ### The desktop's search (Linux)
 
-- GNOME Shell's search asks the app for conversations and people (DESIGN.md, "The desktop's search"); it is answered
-  from what the app holds, never by asking the server.
+- GNOME Shell's search and KDE Plasma's KRunner ask the app for conversations and people (DESIGN.md, "The desktop's
+  search"); they are answered from what the app holds, never by asking the server.
 - Not running, the app is started for the search by the session bus, as `vox-nubis --search-provider`: signed in,
   its window hidden, as at login. With Run in Background off it quits once three minutes pass without a search while
   none of its windows shows; with it on, it runs on as if its window had been closed.

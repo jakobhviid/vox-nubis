@@ -1,5 +1,6 @@
 //! The desktop's search (docs/palette.md, section 8; DESIGN.md, "The desktop's search"): GNOME Shell's search provider,
-//! `org.gnome.Shell.SearchProvider2`, on the app's own name on the session bus.
+//! `org.gnome.Shell.SearchProvider2`, and KDE Plasma's KRunner, `org.kde.krunner1`, on the app's own name on the
+//! session bus, with the same answers.
 //!
 //! - **Answered from what the app holds:** Go To's places and ranking (`vox_core::palette::system`), over the list and
 //!   the members it has seen. Nothing is asked of the server for a search.
@@ -24,6 +25,26 @@ use vox_core::talk_api::conversations::ConversationType;
 
 /// Where the Shell finds the provider: the path in `dev.hviid.VoxNubis.search-provider.ini`.
 const GNOME_PATH: &str = "/dev/hviid/VoxNubis/SearchProvider";
+
+/// Where KRunner finds the runner: the path in `dev.hviid.VoxNubis.krunner.desktop`.
+const KRUNNER_PATH: &str = "/dev/hviid/VoxNubis/KRunner";
+
+const KRUNNER_INTERFACE: &str = r#"<node>
+  <interface name="org.kde.krunner1">
+    <method name="Actions">
+      <arg type="a(sss)" name="matches" direction="out"/>
+    </method>
+    <method name="Match">
+      <arg type="s" name="query" direction="in"/>
+      <arg type="a(sssida{sv})" name="matches" direction="out"/>
+    </method>
+    <method name="Run">
+      <arg type="s" name="matchId" direction="in"/>
+      <arg type="s" name="actionId" direction="in"/>
+    </method>
+    <method name="Teardown"/>
+  </interface>
+</node>"#;
 
 const GNOME_INTERFACE: &str = r#"<node>
   <interface name="org.gnome.Shell.SearchProvider2">
@@ -67,9 +88,17 @@ enum Readiness {
     SignedOut,
 }
 
+/// Who asked: the reply's shape differs.
+#[derive(Clone, Copy)]
+enum Asker {
+    Gnome,
+    KRunner,
+}
+
 /// A search waiting for the first list.
 struct Waiting {
     terms: Vec<String>,
+    asker: Asker,
     invocation: gio::DBusMethodInvocation,
 }
 
@@ -80,24 +109,31 @@ struct State {
     /// Started by a search (`--search-provider`): the quiet time is counted.
     started_for_search: bool,
     quiet: Option<glib::SourceId>,
+    /// KRunner's last words, which its `Run` does not repeat: what a pick is learned for.
+    krunner_terms: Vec<String>,
 }
 
 thread_local! {
     static STATE: RefCell<State> = const {
-        RefCell::new(State { window: Weak::new(), readiness: Readiness::Starting, waiting: Vec::new(), started_for_search: false, quiet: None })
+        RefCell::new(State { window: Weak::new(), readiness: Readiness::Starting, waiting: Vec::new(), started_for_search: false, quiet: None, krunner_terms: Vec::new() })
     };
 }
 
-/// Puts the provider's object on the bus (`crate::application`'s `dbus_register`, before the name is taken), its
+/// Puts the providers' objects on the bus (`crate::application`'s `dbus_register`, before the name is taken), their
 /// calls answered on the main loop.
 pub fn export(connection: &gio::DBusConnection) -> Vec<gio::RegistrationId> {
+    type Call = fn(&str, &glib::Variant, gio::DBusMethodInvocation);
+    let objects: [(&str, &str, &str, Call); 2] = [
+        (GNOME_INTERFACE, "org.gnome.Shell.SearchProvider2", GNOME_PATH, gnome_call),
+        (KRUNNER_INTERFACE, "org.kde.krunner1", KRUNNER_PATH, krunner_call),
+    ];
     let mut registered = Vec::new();
-    let Ok(node) = gio::DBusNodeInfo::for_xml(GNOME_INTERFACE) else { return registered };
-    let Some(interface) = node.lookup_interface("org.gnome.Shell.SearchProvider2") else { return registered };
-    let registration = connection.register_object(GNOME_PATH, &interface).method_call(|_, _, _, _, method, parameters, invocation| gnome_call(method, &parameters, invocation)).build();
-    match registration {
-        Ok(id) => registered.push(id),
-        Err(error) => eprintln!("vox-nubis: the search provider could not be put on the bus: {error}"),
+    for (xml, name, path, call) in objects {
+        let Some(interface) = gio::DBusNodeInfo::for_xml(xml).ok().and_then(|node| node.lookup_interface(name)) else { continue };
+        match connection.register_object(path, &interface).method_call(move |_, _, _, _, method, parameters, invocation| call(method, &parameters, invocation)).build() {
+            Ok(id) => registered.push(id),
+            Err(error) => eprintln!("vox-nubis: {name} could not be put on the bus: {error}"),
+        }
     }
     registered
 }
@@ -130,7 +166,7 @@ fn settle(readiness: Readiness) {
         std::mem::take(&mut state.waiting)
     });
     for search in waiting {
-        answer(&search.terms, search.invocation);
+        answer(&search.terms, search.asker, search.invocation);
     }
 }
 
@@ -143,12 +179,12 @@ fn gnome_call(method: &str, parameters: &glib::Variant, invocation: gio::DBusMet
     match method {
         "GetInitialResultSet" => {
             let Some((terms,)) = parameters.get::<(Vec<String>,)>() else { return invocation.return_value(None) };
-            search(terms, invocation);
+            search(terms, Asker::Gnome, invocation);
         }
         // The rows before were cut to what the Shell shows, so the narrower words are searched over every place.
         "GetSubsearchResultSet" => {
             let Some((_, terms)) = parameters.get::<(Vec<String>, Vec<String>)>() else { return invocation.return_value(None) };
-            search(terms, invocation);
+            search(terms, Asker::Gnome, invocation);
         }
         "GetResultMetas" => {
             let Some((ids,)) = parameters.get::<(Vec<String>,)>() else { return invocation.return_value(None) };
@@ -175,30 +211,89 @@ fn gnome_call(method: &str, parameters: &glib::Variant, invocation: gio::DBusMet
     }
 }
 
+fn krunner_call(method: &str, parameters: &glib::Variant, invocation: gio::DBusMethodInvocation) {
+    asked();
+    match method {
+        "Match" => {
+            let Some((query,)) = parameters.get::<(String,)>() else { return invocation.return_value(None) };
+            let terms: Vec<String> = query.split_whitespace().map(str::to_string).collect();
+            STATE.with(|state| state.borrow_mut().krunner_terms = terms.clone());
+            search(terms, Asker::KRunner, invocation);
+        }
+        // No actions beside a match's own (opening it).
+        "Actions" => {
+            let none: Vec<(String, String, String)> = Vec::new();
+            invocation.return_value(Some(&(none,).to_variant()));
+        }
+        "Run" => {
+            if let (Some((id, _)), Some(window)) = (parameters.get::<(String, String)>(), window()) {
+                let terms = STATE.with(|state| state.borrow().krunner_terms.clone());
+                open(&window, &id, &system::key(&terms));
+            }
+            invocation.return_value(None);
+        }
+        "Teardown" => invocation.return_value(None),
+        _ => invocation.return_dbus_error("org.freedesktop.DBus.Error.UnknownMethod", method),
+    }
+}
+
 /// Answers a search now, or once the first list has come.
-fn search(terms: Vec<String>, invocation: gio::DBusMethodInvocation) {
+fn search(terms: Vec<String>, asker: Asker, invocation: gio::DBusMethodInvocation) {
     let starting = STATE.with(|state| state.borrow().readiness == Readiness::Starting);
     if !starting {
-        return answer(&terms, invocation);
+        return answer(&terms, asker, invocation);
     }
     let first = STATE.with(|state| {
         let mut state = state.borrow_mut();
-        state.waiting.push(Waiting { terms, invocation });
+        state.waiting.push(Waiting { terms, asker, invocation });
         state.waiting.len() == 1
     });
     if first {
         glib::timeout_add_local_once(FIRST_LIST, || {
             let waiting = STATE.with(|state| std::mem::take(&mut state.borrow_mut().waiting));
             for search in waiting {
-                answer(&search.terms, search.invocation);
+                answer(&search.terms, search.asker, search.invocation);
             }
         });
     }
 }
 
-fn answer(terms: &[String], invocation: gio::DBusMethodInvocation) {
-    let ids: Vec<String> = window().map(|window| hits(&window, terms).iter().map(|hit| hit.id().to_string()).collect()).unwrap_or_default();
-    invocation.return_value(Some(&(ids,).to_variant()));
+fn answer(terms: &[String], asker: Asker, invocation: gio::DBusMethodInvocation) {
+    let window = window();
+    let hits = window.as_ref().map(|window| hits(window, terms)).unwrap_or_default();
+    match asker {
+        Asker::Gnome => {
+            let ids: Vec<String> = hits.iter().map(|hit| hit.id().to_string()).collect();
+            invocation.return_value(Some(&(ids,).to_variant()));
+        }
+        Asker::KRunner => {
+            let matches: Vec<(String, String, String, i32, f64, glib::VariantDict)> = window
+                .map(|window| hits.iter().enumerate().filter_map(|(position, hit)| krunner_match(&window, hit, position)).collect())
+                .unwrap_or_default();
+            let matches: Vec<glib::Variant> = matches
+                .into_iter()
+                .map(|(id, text, icon, category, relevance, properties)| {
+                    glib::Variant::tuple_from_iter([id.to_variant(), text.to_variant(), icon.to_variant(), category.to_variant(), relevance.to_variant(), properties.end()])
+                })
+                .collect();
+            let array = glib::Variant::array_from_iter_with_type(glib::VariantTy::new("(sssida{sv})").expect("a valid type"), matches);
+            invocation.return_value(Some(&glib::Variant::tuple_from_iter([array])));
+        }
+    }
+}
+
+/// A KRunner row: the id, the name, the app's icon, how sure (KRunner's category: highest for the whole name, high
+/// otherwise; and the relevance, in the order given), and the second line.
+fn krunner_match(window: &Rc<Window>, hit: &Hit, position: usize) -> Option<(String, String, String, i32, f64, glib::VariantDict)> {
+    let properties = glib::VariantDict::new(None);
+    let session = window.session()?;
+    if let Some(Target::Conversation { token, .. }) = system::target(hit.id(), &session.account.key()) {
+        if let Some(description) = window.driver.conversation(&token).and_then(|conversation| system::description(&conversation, &session.account.user_id)) {
+            properties.insert("subtext", description.as_str());
+        }
+    }
+    let whole = hit.matched.as_ref().is_some_and(|matched| matched.tier == vox_core::palette::quickpick::Tier::Exact);
+    Some((hit.id().to_string(), hit.entry.title.clone(), vox_core::product::APP_ID.to_string(), if whole { 100 } else { 70 }, system::relevance(hit, position), properties))
 }
 
 /// The places that match, as many as the Shell shows.

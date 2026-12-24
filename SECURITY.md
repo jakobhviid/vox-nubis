@@ -28,11 +28,11 @@ Problems in Nextcloud or Talk themselves belong to Nextcloud: [its security poli
   conversation's messages last seen (at most three runs of 100) and the place it was left at in
   `$XDG_CACHE_HOME/vox-nubis/`, for a fast start and reading offline (only ever a copy of what the server has). All of these are files readable only by you (0600, in folders 0700), and signing
   out deletes them. In a Flatpak these folders are under `~/.var/app/dev.hviid.VoxNubis/`.
-- **What GNOME's search is told** (Linux): while signed in, the app answers GNOME Shell's search on the session bus
-  with the names of your conversations and of people seen in them, the list's preview of a conversation's last
-  message (none for a conversation marked sensitive) and its picture. Any program of yours on that bus could ask the
-  same, as it could read the files above; a Flatpak app cannot, as its sandbox's bus proxy lets it reach no other
-  app's name unless it was granted. Nothing of it is written to disk or sent anywhere.
+- **What the desktop's search is told** (Linux): while signed in, the app answers GNOME Shell's search and KRunner on
+  the session bus with the names of your conversations and of people seen in them, the list's preview of a
+  conversation's last message (none for a conversation marked sensitive) and its picture. Any program of yours on that
+  bus could ask the same, as it could read the files above; a Flatpak app cannot, as its sandbox's bus proxy lets it
+  reach no other app's name unless it was granted. Nothing of it is written to disk or sent anywhere.
 
 ## Where it connects
 

@@ -662,7 +662,7 @@ suggestions show before something is typed, and Escape goes back to Participants
 ### The desktop's search
 
 GNOME Shell's search shows Vox Nubis's conversations and people as one of its providers, as it shows Files' and
-Settings' results (`search_provider.rs`; docs/palette.md, section 8):
+Settings' results, and KDE Plasma's KRunner the same (`search_provider.rs`; docs/palette.md, section 8):
 - **What shows:** five rows at most (the most the Shell shows for one app), Go To's places for the words typed, in
   Go To's order: what was learned for the words, how well they match, then frecency. The letters-in-order match is
   left out, as the Shell shows every app's results for every word. A row is the conversation's name, the list's
@@ -674,6 +674,8 @@ Settings' results (`search_provider.rs`; docs/palette.md, section 8):
   focus; shown behind another app's window it stays there, and GNOME says "'Vox Nubis' is ready" (the Shell gives a
   search provider no activation token).
 - **The app's icon beside the rows** opens Go To in the main window with the words typed.
+- **KRunner** on KDE Plasma has the same rows from the same answers, each with the app's icon and the preview under
+  the name; Enter opens it as a click does.
 - **Nothing is asked of the server for a search:** only what the app holds. Not running, the app is started for the
   search with no window, signs in, and answers once its list has come. With Run in Background off it quits again
   three minutes after the last search, while none of its windows shows. Signed out, it finds nothing.
