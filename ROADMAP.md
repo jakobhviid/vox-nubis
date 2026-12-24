@@ -646,6 +646,11 @@ Built (`fix/linux-sweep-5`; DESIGN.md, "The timeline"):
   checked: KDE Plasma's tray (it sends a token before `Activate`; whether before a menu item's click is unknown), an
   older AppIndicator extension without the method (the menu then works as before, the window not raised), Answer in
   the menu (the call window it opens takes no token), the Flatpak.
+- **Back to Full View fits its monitor:** the size it returns to is at most the monitor's less 64 pixels each way
+  (`SCREEN_ROOM`, room for GNOME's top bar or Ubuntu's dock; GDK has no work area on Wayland), so a size from a larger
+  monitor stays within this one's edges. Not checked: two monitors (the case the clamp is for; the VM has
+  one, where GNOME already keeps a window within the work area), KDE Plasma, a compact window dragged partly off
+  screen (GNOME then keeps only part of the full one on screen).
 
 ### Drag and drop (GNOME)
 
@@ -2161,13 +2166,14 @@ Still open:
   corner, and "Peer 197 ended the call" for 3 s in place of the silent vanish.
 - **The Mac's end can come late:** after a moderator ends the call, the internal signaling says nothing; the list
   tells it, 8 to 25 s later in the lab, and the panel shows the conversation's picture meanwhile.
-- **Back to Full View grows the window from where the compact one was,** so part of it can end up off screen; on
-  Wayland an app cannot place its window.
+- **Back to Full View grows the window from where the compact one was** (on Wayland an app cannot place its window):
+  GNOME keeps a window that fits on screen, moving it in from the corner, but one dragged partly off screen comes
+  back partly off screen. The size it returns to is made to fit its monitor (the fifth Linux sweep, M2).
 - **Plasma's real floating window,** later: a layer-shell surface or the `xx-pip` protocol where KWin offers it, so
   the compact call can float there without Always on Top.
 - Not checked: Orca hearing the line in the Compact View (announced through `gtk::Accessible::announce`, as the
   share and hand toasts are); the recording badge and "Reconnecting…" (no recording server or dropped HPB in this
-  round); the controls staying while the keyboard is in them; Escape and the double click back to the full view;
+  round); the controls staying while the keyboard is in them; the double click back to the full view;
   the global key in the Flatpak and on Plasma (KDE's portal has GlobalShortcuts too); a desktop without the portal
   (the log says "no global mute key", nothing else should change).
 - A peer's "raised a hand" toast queued behind another can show after the hand is already down (seen once).

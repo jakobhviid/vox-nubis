@@ -831,7 +831,8 @@ stays three seconds before the window closes. The controls are an `.osd` toolbar
 show while the pointer moves over the window or a key is pressed, and hide three seconds after, never while the
 keyboard is in them; while they show, the tile's name steps aside. They are Mute, Camera, Raise Hand, Stop (while
 sharing), Back to Full View, and Leave Call (`.destructive-action`). Back to Full View, a double click, or Escape
-give the window back its size, maximized or full screen as it was, and so does the share ending when the share
+give the window back its size (within its monitor, less 64 pixels each way for a top bar or a dock, as GDK knows no
+work area on Wayland), maximized or full screen as it was, and so does the share ending when the share
 brought it. Closing the window still leaves the call. The first time ever, a toast says "To keep it in view, open the
 window menu (Alt+Space) and choose Always on Top.", as GNOME's window menu is the only way to keep a window over the
 others. In Compact View Orca hears the line when it changes ("Muted", "Microphone on", "Sharing Your Screen",

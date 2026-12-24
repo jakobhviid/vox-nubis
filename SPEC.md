@@ -495,7 +495,8 @@ DESIGN.md, "The GNOME interface", has the look; this is the behaviour.
   "Connection lost", "Bob ended the call", who ended it from the conversation's last message), the end shown 3 s
   before the window closes. The controls (Mute, Camera, Raise Hand, Stop while sharing, Back to Full View, Leave
   Call) show while the pointer moves over it or a key is pressed and hide 3 s after, not while the keyboard is in
-  them. Back to Full View, a double click or Escape restore the window; so does the share ending, when the share
+  them. Back to Full View, a double click or Escape restore the window (its size made to fit its monitor, less 64
+  pixels each way for a top bar or a dock); so does the share ending, when the share
   brought it. Closing the window still leaves the call. The first time ever, a toast says to choose Always on Top in
   the window menu (Alt+Space) (`toldAlwaysOnTop`). In Compact View Orca hears the line as it changes.
 - **The global mute key:** while a call runs, the GlobalShortcuts portal is asked for one shortcut, "Mute or unmute

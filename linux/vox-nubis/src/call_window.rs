@@ -82,6 +82,20 @@ struct SavedSize {
     fullscreen: bool,
 }
 
+/// The room kept free of the full view's size on each axis of its monitor, for a top bar or a dock: GDK knows a
+/// monitor's size on Wayland but not its work area (GNOME's top bar, Ubuntu's dock).
+const SCREEN_ROOM: i32 = 64;
+
+impl SavedSize {
+    /// The size to go back to, made to fit `monitor` (width, height, in its logical pixels) less [`SCREEN_ROOM`]: a
+    /// size from a larger monitor, or one that filled this one, would grow past its edges, as the window grows from
+    /// where the compact one is and an app on Wayland cannot place it.
+    fn fitting(self, monitor: (i32, i32)) -> (i32, i32) {
+        let (width, height) = ((monitor.0 - SCREEN_ROOM).max(crate::compact::WIDTH), (monitor.1 - SCREEN_ROOM).max(crate::compact::HEIGHT));
+        (self.width.min(width), self.height.min(height))
+    }
+}
+
 /// How far one's own corner tile sits from the stage's sides.
 const CORNER_MARGIN_X: f64 = 20.0;
 const CORNER_MARGIN_Y: f64 = 12.0;
@@ -2002,7 +2016,7 @@ impl CallWindow {
     }
 
     /// Back to the full view (its button, a double click, Escape, or the share that brought it ending): the window's
-    /// size, maximized or full screen as it was, and the header and controls again.
+    /// size (within its monitor), maximized or full screen as it was, and the header and controls again.
     fn leave_compact(&self) {
         if !self.compact_on.replace(false) {
             return;
@@ -2026,7 +2040,9 @@ impl CallWindow {
         let saved = self.saved_size.take();
         self.view.set_reveal_top_bars(!saved.is_some_and(|saved| saved.fullscreen));
         if let Some(saved) = saved {
-            self.window.set_default_size(saved.width, saved.height);
+            let monitor = self.window.surface().and_then(|surface| surface.display().monitor_at_surface(&surface)).map(|monitor| (monitor.geometry().width(), monitor.geometry().height()));
+            let (width, height) = monitor.map_or((saved.width, saved.height), |monitor| saved.fitting(monitor));
+            self.window.set_default_size(width, height);
             if saved.maximized {
                 self.window.maximize();
             }
@@ -3140,5 +3156,19 @@ impl CallWindow {
         let Some(tile) = tiles.get(&tile_key) else { return };
         tile.picture.set_visible(true);
         tile.avatar.set_visible(false);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_full_view_comes_back_within_its_monitor() {
+        let saved = SavedSize { width: 1800, height: 1100, maximized: false, fullscreen: false };
+        assert_eq!(saved.fitting((1280, 800)), (1216, 736), "a size from a larger monitor fits this one, a top bar's room kept");
+        let small = SavedSize { width: 900, height: 600, ..saved };
+        assert_eq!(small.fitting((1280, 800)), (900, 600), "a size that fits is kept");
+        assert_eq!(saved.fitting((300, 200)), (crate::compact::WIDTH, crate::compact::HEIGHT), "never below the compact size");
     }
 }
