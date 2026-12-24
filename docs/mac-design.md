@@ -133,9 +133,13 @@ The toolbar is unified with the title bar, as Mail's and Messages' are, its butt
 - **Over the sidebar:** New Conversation (`square.and.pencil`) at its trailing end, as Messages and Mail put New
   Message, and the system's sidebar button. The search field sits under it at the top of the sidebar
   (`searchable(placement: .sidebar)`), as in Messages.
-- **Over the conversation:** at the leading end, the conversation's name in bold and, under it, the line Linux has in
-  its header subtitle ("5 people · 2 online", a one-to-one's status and message, "In a call"), as macOS 26 shows a
-  title and subtitle. At the trailing end, in this order: Threads (a popover of the recent threads); the call group
+- **Over the conversation:** in the centre, the conversation's picture (26 points) with its name under it in a small
+  glass capsule with a chevron, as Messages on macOS 27 heads a conversation (the maintainer's reference shots,
+  `ref-02` and `ref-03`). A click on it opens or closes the details, as Messages' opens the contact's card. The line
+  Linux has in its header subtitle ("5 people · 2 online", a one-to-one's status and message, "In a call") is its
+  tooltip and VoiceOver's value, as Messages shows no subtitle there. The window's title stays the conversation's
+  name (`navigationTitle`), so the Window menu, Mission Control and VoiceOver's window name keep it. At the trailing
+  end, in this order: Threads (a popover of the recent threads); the call group
   (Start Audio Call and Start Video Call, which join a call that is on, the call bar below holding the one green
   Join; in the call, a green capsule with the call's length, which shows the call window, and a red Leave Call); then
   Details (`sidebar.trailing`, ⌥⌘I). No More menu: its items are the Conversation menu's and the row's, and a menu of
@@ -194,18 +198,26 @@ its own window) opens a conversation in a window of its own: its timeline, compo
 
 A source list (`List` with `.sidebar` style), as Mail's and Messages' sidebars are (`main-window-light.png`).
 
-- **Sections,** each a disclosure the person can fold, as Mac sidebars nest: **Favorites** (Talk's favourites, the same
-  on every device), **Conversations**, and **Archived** at the foot, folded by default, its header carrying the badge
-  of those that need the person (an unread mention, an unread one-to-one, a call), in the accent colour. Linux's
-  Archived is a page of its own, as GNOME's sidebars push sub-lists; a Mac sidebar folds instead, and a folded section
-  costs one line. The section is not shown while there is nothing archived.
-- **A row:** the conversation's picture (36 points; a one-to-one's with the other person's status dot), its name (bold
-  while unread), the time, and the last message in up to two lines, as Messages shows them ("You: ..." for one's own,
-  "Name: ..." in a group, `vox_core::conversations::last_message_preview`). At the trailing edge the unread count as a
-  capsule, in the accent colour when the person was mentioned or in a one-to-one, grey otherwise; a small green
-  handset by the time while a call is on. A conversation with a draft shows it in place of the last message, "Draft:"
-  in the accent colour, as Slack and Messages show one. VoiceOver reads a row as one line, Linux's words ("Release
-  planning, 12:48, Leon: can you check..., 3 unread messages, mentioned").
+- **Favorites as a grid** at the top, with no header, as Messages on macOS 27 shows its pinned conversations (`ref-02`):
+  three across, each a round picture of 56 points with the name under it in 11 points, the open one's name in an
+  accent capsule. An unread one has a dot at the picture's top-left corner (the accent where the person is needed,
+  grey otherwise), a call on a small green handset at its foot. A click opens, a double click opens in a window of its
+  own, the context menu is the row's; with Manual sorting, dragging one onto another moves it, as rows are dragged.
+  VoiceOver reads each as the row reads (below), with Remove from Favorites and Open in New Window as its actions. Talk's favourites are the same on every device, as Messages' pins are not; the grid is how they show here.
+- **Sections:** the other conversations follow the grid with no header, as Messages' list does, and **Archived** sits
+  at the foot, a disclosure folded by default, its header carrying the badge of those that need the person (an unread
+  mention, an unread one-to-one, a call), in the accent colour. Linux's Archived is a page of its own, as GNOME's
+  sidebars push sub-lists; a Mac sidebar folds instead, and a folded section costs one line. The section is not shown
+  while there is nothing archived.
+- **A row,** as Messages' on macOS 27 (`ref-02`): a dot in a gutter at the leading edge while unread (the accent when
+  the person was mentioned or in a one-to-one, grey otherwise: Messages shows a dot, not a count), the conversation's
+  picture (40 points; a one-to-one's with the other person's status dot), its name always in bold at 14 points, the
+  time at 12 points and the last message in up to two lines at 13 points in the secondary colour ("You: ..." for one's
+  own, "Name: ..." in a group, `vox_core::conversations::last_message_preview`), a hairline between rows under the
+  text, hidden on the selected one. A small green handset by the time while a call is on. A conversation with a draft
+  shows it in place of the last message, "Draft:" in the accent colour, as Slack and Messages show one. VoiceOver reads
+  a row as one line, Linux's words ("Release planning, 12:48, Leon: can you check..., 3 unread messages, mentioned"),
+  so the count dropped from the picture is still said.
 - **The time** is worded as Messages words it: the time of day today, Yesterday, the weekday within the week, the
   date before, in the Mac's own formats.
 - **Notifications off** shows as a crossed-out bell after the name, as Messages marks a conversation whose alerts are

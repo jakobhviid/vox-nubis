@@ -239,10 +239,10 @@ The rows behind each are marked **gap** in the tables below.
 
 | Feature | Linux | Mac | Why they differ |
 |---|---|---|---|
-| The list: favourites, sections | Built | Built | |
+| The list: favourites, sections | Built | Built (a grid) [11] | on purpose |
 | Sort orders, Manual by dragging | Built | Built | |
 | Rows hold still under the pointer | Built | Built | |
-| Unread badge, mention accent, status dot | Built | Built [10] | |
+| Unread badge, mention accent, status dot | Built | Built (a dot) [10] | on purpose |
 | A call on, in the row | Built | Built | |
 | Notifications-off mark in the row | Built | Built | |
 | Row menu | Built | Built [1] | |
@@ -257,7 +257,7 @@ The rows behind each are marked **gap** in the tables below.
 | Conversation windows | Not built | Built | gap |
 | One page at a time when narrow | Built | N/A | on purpose |
 | Connection banner, Try Again | Built | Built | |
-| Header: name, status, people online | Built | Built | |
+| Header: name, status, people online | Built | Built (centred) [12] | on purpose |
 | New Conversation, people picker | Built | Built (tokens) | |
 | New Group, Join Open Conversation | Built | Built | |
 | First message to someone new | Built | Built | |
@@ -303,7 +303,15 @@ The rows behind each are marked **gap** in the tables below.
    system's colours. A breakout room's unread messages that alert count in its main conversation's badge, by the
    core's `sidebar::row_unread`; the bridge's rows take it, so the Mac has it too (unchecked on the Mac). While a
    room is open, Linux selects its main conversation's row (`sidebar::row_token`); the Mac's selection then is not
-   checked.
+   checked. The Mac's row shows an unread dot (in the accent where Linux's count is) and no count, as Messages does;
+   VoiceOver still says the count, in Linux's words.
+11. The Mac shows the favourites as Messages shows its pinned conversations: a grid three across of round pictures
+   with names, an unread dot on the picture, no section headers above them or the other conversations; Archived stays
+   a folded section. Linux keeps titled sections, as GNOME's sidebars do. The row menu, VoiceOver's actions and Manual
+   sorting by dragging are the same on both.
+12. The Mac's toolbar centres the conversation's picture and name, a click opening the details, as Messages heads a
+   conversation; the subtitle (people, online, a status, "In a call") is its tooltip and VoiceOver's value. Linux's
+   header bar shows the name and the subtitle as its title.
 
 ## Search and Go To
 

@@ -2,8 +2,9 @@ import AppKit
 import SwiftUI
 import VoxCore
 
-/// The sidebar (docs/mac-design.md, "The sidebar"): a source list with Favorites, Conversations and Archived (folded
-/// by default, its header carrying the badge of what needs the person), each a disclosure; while searching, Go To's
+/// The sidebar (docs/mac-design.md, "The sidebar"): a source list, as Messages' own: the favourites as a grid of large
+/// round pictures three across, the conversations under them with no header, and Archived (folded by default, its
+/// header carrying the badge of what needs the person) as a disclosure; while searching, Go To's
 /// rows for the text (docs/palette.md, decision 7: the card's engine, its results in the sidebar's own sections:
 /// Conversations, People, Commands) and, once typing rests, a Messages section with the server's matches, ending in
 /// "Search messages for", which opens Go To's message mode. The connection's banner and a notice sit at its top, under
@@ -19,8 +20,6 @@ struct Sidebar: View {
     let activate: (PaletteRow) -> Void
 
     @Environment(\.openWindow) private var openWindow
-    @AppStorage("sidebar.favoritesExpanded") private var favoritesExpanded = true
-    @AppStorage("sidebar.conversationsExpanded") private var conversationsExpanded = true
     @AppStorage("sidebar.archivedExpanded") private var archivedExpanded = false
 
     var body: some View {
@@ -60,17 +59,16 @@ struct Sidebar: View {
                 messagesSection
             } else {
                 if !sections.favorites.isEmpty {
-                    Section(isExpanded: $favoritesExpanded) {
-                        rows(sections.favorites, searching: searching)
-                    } header: {
-                        header("Favorites")
+                    Section {
+                        FavoritesGrid(favorites: sections.favorites, list: list, canArchive: sections.canArchive,
+                                      openInWindow: { openWindow(value: $0) }, leave: leave)
+                            .selectionDisabled()
+                            .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 8, trailing: 0))
                     }
                 }
                 if !sections.conversations.isEmpty || sections.favorites.isEmpty {
-                    Section(isExpanded: $conversationsExpanded) {
+                    Section {
                         rows(sections.conversations, searching: searching)
-                    } header: {
-                        header("Conversations")
                     }
                 }
                 if !sections.archived.isEmpty {
@@ -116,8 +114,6 @@ struct Sidebar: View {
             // A conversation chosen elsewhere (Go to Conversation, a window) shows its row: its folded section opens.
             if let tag, let row = list.row(tag) {
                 if row.archived && !searching { archivedExpanded = true }
-                else if row.favorite { favoritesExpanded = true }
-                else if !row.archived { conversationsExpanded = true }
                 // Once the section is open, the row scrolls into view (a visible row stays where it is).
                 DispatchQueue.main.async { proxy.scrollTo(tag) }
             }
@@ -235,6 +231,80 @@ struct Sidebar: View {
                 }
             }
         }
+    }
+}
+
+/// The favourites as Messages shows its pinned conversations: a grid three across of round pictures at 56 points, each
+/// name truncated under its picture, the unread dot at the picture's top leading edge and a green handset while a call
+/// is on. A click opens it, a double click opens it in its own window, a right click has the row's menu, and in the
+/// manual order a picture dragged onto another takes its place. ⌘1 to ⌘9 open the first nine (the Conversation menu's
+/// Favorites); VoiceOver reads each as the row it was, a button.
+struct FavoritesGrid: View {
+    let favorites: [ConversationRow]
+    let list: ConversationList
+    let canArchive: Bool
+    let openInWindow: (String) -> Void
+    let leave: (ConversationRow) -> Void
+
+    static let pictureSize: CGFloat = 56
+
+    var body: some View {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 2), count: 3), spacing: 10) {
+            ForEach(favorites, id: \.token) { row in
+                tile(row)
+            }
+        }
+        .padding(.horizontal, 2)
+    }
+
+    private func tile(_ row: ConversationRow) -> some View {
+        let chosen = list.selection == row.token
+        let time = ConversationRowView.time(row.lastActivity)
+        return VStack(spacing: 5) {
+            ConversationPicture(row: row, size: Self.pictureSize)
+                .overlay(alignment: .topLeading) {
+                    if row.unread > 0 {
+                        Circle().fill(row.badgeAccent ? Color.accentColor : Color.secondary)
+                            .frame(width: 12, height: 12)
+                            .overlay(Circle().strokeBorder(.background, lineWidth: 2))
+                            .offset(x: -2, y: 2)
+                    }
+                }
+                .overlay(alignment: .topTrailing) {
+                    if row.hasCall {
+                        Image(systemName: "phone.circle.fill").font(.system(size: 16)).symbolRenderingMode(.palette)
+                            .foregroundStyle(.white, .green)
+                    }
+                }
+            Text(row.name)
+                .font(.system(size: 11, weight: chosen ? .semibold : .regular))
+                .foregroundStyle(chosen ? Color.white : Color.secondary)
+                .lineLimit(1)
+                .truncationMode(.tail)
+                .padding(.horizontal, 6).padding(.vertical, 1.5)
+                .background(Capsule().fill(chosen ? Color.accentColor : .clear))
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 2)
+        .contentShape(.rect)
+        .onTapGesture(count: 2) { openInWindow(row.token) }
+        .onTapGesture { list.selection = row.token }
+        .contextMenu {
+            RowMenu(row: row, list: list, canArchive: canArchive, openInWindow: openInWindow, leave: leave)
+        }
+        .draggable(row.token)
+        .dropDestination(for: String.self) { tokens, _ in
+            guard list.reorderable, let moved = tokens.first, let from = favorites.firstIndex(where: { $0.token == moved }),
+                  let to = favorites.firstIndex(where: { $0.token == row.token }), from != to else { return false }
+            list.move(in: favorites, from: IndexSet(integer: from), to: from < to ? to + 1 : to)
+            return true
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(rowLabel(row: row, time: time) + (row.notifications == .off ? ". Notifications off" : ""))
+        .accessibilityAddTraits(chosen ? [.isButton, .isSelected] : .isButton)
+        .accessibilityAction { list.selection = row.token }
+        .accessibilityAction(named: "Remove from Favorites") { list.setFavorite(row.token, false) }
+        .accessibilityAction(named: "Open in New Window") { openInWindow(row.token) }
     }
 }
 

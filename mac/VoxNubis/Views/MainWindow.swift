@@ -195,8 +195,10 @@ struct ConversationDetail: View {
             if let row {
                 OpenConversation(row: row, account: account, detailsShown: $detailsShown, leave: leave)
                     .id(row.token)
+                    // The window's title stays for the Window menu and Mission Control; the toolbar shows the
+                    // conversation's picture and name in the middle instead, as Messages does.
                     .navigationTitle(row.name)
-                    .navigationSubtitle(subtitle(row))
+                    .toolbar(removing: .title)
             } else {
                 ContentUnavailableView("No Conversation Open", systemImage: "bubble.left.and.bubble.right",
                                        description: Text("Choose one from the list, or press ⌘K to go to one."))
@@ -215,6 +217,12 @@ struct ConversationDetail: View {
         // stays longest as the window narrows. The flexible space keeps them at the trailing edge when no title is
         // shown.
         .toolbar(id: inOwnWindow ? "conversationWindow" : "conversation") {
+            ToolbarItem(id: "title", placement: .principal) {
+                if let row {
+                    ConversationTitle(row: row, subtitle: subtitle(row)) { detailsShown.toggle() }
+                }
+            }
+            .sharedBackgroundVisibility(.hidden)
             ToolbarSpacer(.flexible, placement: .primaryAction)
             ToolbarItem(id: "threads", placement: .primaryAction) {
                 // A popover of the recent threads, each opening in the thread pane (step 8). Where the server has no
@@ -276,6 +284,39 @@ struct ConversationDetail: View {
             if let message = row.statusMessage { parts.append(message) } else if let status = row.otherStatus { parts.append(status.words) }
         }
         return parts.joined(separator: " · ")
+    }
+}
+
+/// The toolbar's middle, as Messages' (docs/mac-design.md, "The toolbar and the title"): the conversation's picture,
+/// with a one-to-one's status dot, and under it its name in a glass capsule with a chevron; a click on either shows or
+/// hides the details. The header's line (a status message, a call that is on) is its tooltip and VoiceOver's value, as
+/// Messages has no line there.
+struct ConversationTitle: View {
+    let row: ConversationRow
+    let subtitle: String
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            VStack(spacing: 2) {
+                ConversationPicture(row: row, size: 26)
+                HStack(spacing: 3) {
+                    Text(row.name).font(.system(size: 13, weight: .semibold)).lineLimit(1)
+                    Image(systemName: "chevron.right").font(.system(size: 8, weight: .bold)).foregroundStyle(.secondary)
+                }
+                .padding(.horizontal, 10).padding(.vertical, 2.5)
+                .glassEffect(.regular.interactive(), in: .capsule)
+                // As wide as the name, to 280 points, then cut: the toolbar would otherwise squeeze it.
+                .frame(maxWidth: 280)
+                .fixedSize()
+            }
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .help(subtitle.isEmpty ? "Details (⌥⌘I)" : subtitle)
+        .accessibilityLabel(row.name)
+        .accessibilityValue(subtitle)
+        .accessibilityHint("Shows or hides the details")
     }
 }
 
@@ -399,6 +440,20 @@ struct WindowAccessor: NSViewRepresentable {
         DispatchQueue.main.async { [weak view] in
             if let window = view?.window { configure(window) }
         }
+        return view
+    }
+
+    func updateNSView(_ nsView: NSView, context: Context) {}
+}
+
+/// Hands over the AppKit view behind a SwiftUI view, as large as it: where something is placed at a control (the emoji
+/// palette at the emoji button).
+struct ViewGrabber: NSViewRepresentable {
+    let take: (NSView) -> Void
+
+    func makeNSView(context: Context) -> NSView {
+        let view = NSView()
+        take(view)
         return view
     }
 
