@@ -1,5 +1,6 @@
 import AppKit
 import Foundation
+import VoxCore
 
 /// Showing a conversation from somewhere other than the sidebar: a notification, Reply Privately, a private reply's
 /// quote. Its own window comes forward where it has one, else the main window shows it; what is to be done in it
@@ -33,6 +34,17 @@ enum Opening {
             try? await Task.sleep(for: .milliseconds(100))
         }
         return false
+    }
+
+    /// Reply Privately from wherever it is offered (the message menu, Go To's actions on a message found): the
+    /// one-to-one with the author, opened or made (the server answers the one there is), shown, and the reply started
+    /// in its composer with the message quoted. Throws where the one-to-one cannot be had.
+    static func replyPrivately(_ start: PrivateReplyStart, account: Account) async throws {
+        let token = try await account.oneToOne(userId: start.author)
+        Log.app.info("opening: Reply Privately opens the one-to-one")
+        show(token)
+        let started = await whenLoaded(token, composer: true) { $0.composer.startPrivateReply(start) }
+        if !started { Log.app.info("opening: the one-to-one did not load for Reply Privately") }
     }
 
     /// Shows the conversation `token` at message `id`, as Go To opens a message.

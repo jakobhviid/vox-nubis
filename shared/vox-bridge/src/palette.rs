@@ -27,7 +27,7 @@ use talk_api::search::MessageSearch;
 use talk_api::user_status::StatusType;
 use vox_core::i18n::{fill, tr, tr_n};
 use vox_core::palette::commands::{self, Context, ConversationContext, Platform};
-use vox_core::palette::messages::{self, Found};
+use vox_core::palette::messages::{self, Found, FoundAction};
 use vox_core::palette::quickpick::{utf16_ranges, Candidate, FileStore, Hit, Kind, Query, Ranker, Results, Store};
 use vox_core::palette::sources::{self, Members, RowAction};
 use vox_core::palette::{conversation_id, Target};
@@ -110,6 +110,19 @@ pub enum PaletteAction {
     SearchHere,
     ConversationsWith,
     MessagesFrom,
+    /// A message found's: its conversation, opened at it (what Return does on it).
+    ShowInConversation,
+    /// A message found's: Reply Privately ([`Palette::private_reply`]).
+    ReplyPrivately,
+}
+
+impl From<FoundAction> for PaletteAction {
+    fn from(action: FoundAction) -> Self {
+        match action {
+            FoundAction::Show => PaletteAction::ShowInConversation,
+            FoundAction::ReplyPrivately => PaletteAction::ReplyPrivately,
+        }
+    }
 }
 
 impl From<RowAction> for PaletteAction {
@@ -538,6 +551,8 @@ struct Paging {
     has_more: bool,
     /// The messages shown, local and the server's: each once.
     shown: HashSet<(String, i64)>,
+    /// The messages shown, by their rows' ids, for their actions.
+    found: HashMap<String, Found>,
 }
 
 #[derive(Default)]
@@ -619,6 +634,43 @@ impl Palette {
             action: None,
             link: None,
         }
+    }
+
+    /// A message found's actions (`messages::actions`): Show in Conversation, and Reply Privately where its
+    /// conversation's message menu offers it, under a heading with the reply bar's line for it ("Ben: Lunch?"),
+    /// whose picture is its author's (`detail`).
+    fn message_actions(&self, opened: Option<&Opened>, row: &PaletteRow, found: &Found) -> Vec<PaletteRow> {
+        let session = self.account.driver.session();
+        let here = opened
+            .and_then(|opened| opened.conversations.get(&found.token))
+            .zip(session.as_ref())
+            .map(|(conversation, session)| vox_core::allowed::Here::of(conversation, &session.talk()));
+        let own_user = session.as_ref().map(|session| session.account.user_id.clone()).unwrap_or_default();
+        let actions = messages::actions(found, here.as_ref(), &own_user);
+        let title = vox_core::drafts::reply_label(&found.author, &found.excerpt);
+        let mut heading = PaletteRow::words(PaletteRowKind::Heading, title.clone(), false);
+        heading.spoken = fill(tr_n("Actions for {name}, {count} action", "Actions for {name}, {count} actions", actions.len() as u64), &[("name", &title), ("count", &actions.len())]);
+        heading.id = row.id.clone();
+        heading.detail = Some(found.author.clone());
+        heading.message_id = Some(found.message_id);
+        heading.user = found.author_id.clone();
+        let mut rows = vec![heading];
+        for action in actions {
+            let title = match action {
+                // Translators: Go To's actions on a message found (→ or Tab): open its conversation at it.
+                FoundAction::Show => tr("Show in Conversation").to_string(),
+                FoundAction::ReplyPrivately => tr("Reply Privately").to_string(),
+            };
+            rows.push(PaletteRow {
+                id: row.id.clone(),
+                conversation: row.conversation.clone(),
+                message_id: Some(found.message_id),
+                link: found.link.clone(),
+                action: Some(action.into()),
+                ..PaletteRow::words(PaletteRowKind::Action, title, true)
+            });
+        }
+        rows
     }
 
     fn message_row(&self, opened: Option<&Opened>, found: &Found) -> PaletteRow {
@@ -832,7 +884,9 @@ impl Palette {
                 let held: Vec<talk_api::chat::Message> = open.held_messages();
                 for found in messages::local(&text, &open.inner.token, held.iter(), author) {
                     state.paging.shown.insert(found.key());
-                    rows.push(self.message_row(state.opened.as_ref(), &found));
+                    let row = self.message_row(state.opened.as_ref(), &found);
+                    state.paging.found.insert(row.id.clone(), found);
+                    rows.push(row);
                 }
             }
         }
@@ -901,6 +955,9 @@ impl Palette {
         state.paging.has_more = page.has_more;
         let added = messages::new_ones(found, &mut state.paging.shown);
         let rows: Vec<PaletteRow> = added.iter().map(|found| self.message_row(state.opened.as_ref(), found)).collect();
+        for (row, found) in rows.iter().zip(added) {
+            state.paging.found.insert(row.id.clone(), found);
+        }
         // Translators: Go To's message mode when neither the loaded messages nor the server's hold the words typed.
         let note = state.paging.shown.is_empty().then(|| PaletteRow::words(PaletteRowKind::Note, tr("No messages found").to_string(), false));
         Ok(MessagePage { rows, generation, ask_server: state.paging.has_more, note })
@@ -927,6 +984,9 @@ impl Palette {
     /// and someone without one; none for commands.
     pub fn actions(&self, row: PaletteRow) -> Vec<PaletteRow> {
         let state = locked(&self.state);
+        if row.kind == PaletteRowKind::Message {
+            return state.paging.found.get(&row.id).map(|found| self.message_actions(state.opened.as_ref(), &row, found)).unwrap_or_default();
+        }
         let Some(opened) = state.opened.as_ref() else { return Vec::new() };
         let conversation = opened.conversation(&row.id);
         let person = row.kind == PaletteRowKind::Person;
@@ -952,6 +1012,14 @@ impl Palette {
             });
         }
         rows
+    }
+
+    /// Reply Privately's start on a message found (`PaletteAction::ReplyPrivately` on its row's id): the author's
+    /// one-to-one is opened or made, and the reply started there, as the message menu's does. None where it is not
+    /// a message shown, or its author is not a user.
+    pub fn private_reply(&self, id: String) -> Option<crate::timeline::PrivateReplyStart> {
+        let reply = locked(&self.state).paging.found.get(&id)?.private_reply()?;
+        Some(crate::timeline::PrivateReplyStart { author: reply.author, message_id: reply.message_id, from: reply.from, label: reply.label })
     }
 
     /// Conversations with someone, at once: their one-to-one and the groups seen with them, most used first, under a

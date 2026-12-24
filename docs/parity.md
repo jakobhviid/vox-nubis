@@ -162,8 +162,8 @@ The rows behind each are marked **gap** in the tables below.
    the connection. Unread messages win over the place on both.
 12. Both offer it where the core's `allowed` does (another user's message in a group or public conversation, not for
    a guest account, not in a classified conversation): Linux in the message menu and on a message found in Go To (→
-   or Tab), the Mac in the message menu, the Message menu and VoiceOver's actions, not yet in Go To (its actions on a
-   message found are not in the bridge). Both open the one-to-one with the author (made if there is none) with the
+   or Tab), the Mac in the message menu, the Message menu, VoiceOver's actions and on a message found in Go To (→ or
+   Tab). A pending private reply taken back comes back private on both. Both open the one-to-one with the author (made if there is none) with the
    reply started, and the quote names the group and opens it at the message.
 13. Both offer it to the first message's author, or an owner or moderator, where they may write (the core's
    `Here::rename_thread`), with the core's words for a title it refuses, and the open thread follows a rename and
@@ -381,8 +381,8 @@ The rows behind each are marked **gap** in the tables below.
    or message mode where the field does not show.
 2. The Mac's sidebar takes Mail's tokens, both at once; message mode takes the first.
 3. The Mac lacks a row's Details (step 8, ROADMAP.md, "The palette and keyboard areas"); it opens the conversation
-   meanwhile. Reply Privately on a message found waits for Go To's message actions in the bridge (the core's
-   `palette::messages::actions`).
+   meanwhile. A message found has Show in Conversation and Reply Privately on both (the core's
+   `palette::messages::actions`, through the bridge's `Palette.actions` on the Mac).
 4. On the Mac `MenuCommand.notBuilt` would name a missing command's step; it is empty, the call's commands run from Go
    To with the call's state (the bridge's `PaletteContext.call`).
 5. In Settings, Privacy on the Mac, as Forget… with a question first; not in Go To, which neither lists the Mac's

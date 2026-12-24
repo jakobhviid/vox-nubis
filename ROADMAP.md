@@ -1705,9 +1705,6 @@ the test VM (macOS 27.2.1) against the lab server (Talk 25), with a second lab u
   seen after 40 s.
 
 **Not done or not verified:**
-- **Follow-up:** Reply Privately in Go To's actions on a message found (the core's `palette::messages::actions`, not
-  yet in the bridge), and a private reply taken back with Undo keeping its privacy (the bridge's `TakenBack` drops
-  whether it was private, so it comes back as a plain reply).
 - Not tried on the Mac: VoiceOver on the rename field and Reply Privately, a click outside the field renaming, a rename
   refused by the server, a private reply from a conversation in a window of its own, Send Later and a file as a
   private reply (as on Linux, Talk's schedule takes no `replyToToken`).

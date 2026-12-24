@@ -197,13 +197,18 @@ final class ComposerModel {
     }
 
     /// A pending message taken back with Edit: into the field to change and send again, replying to what it replied
-    /// to. Where something is typed already, it goes on after it, so nothing is lost (as on Linux).
-    func takenBack(_ text: String, replyTo: Int64?) {
+    /// to; a private reply (`replyFrom`, its group) as a private reply again, its bar naming the message without its
+    /// text, as Linux's. Where something is typed already, it goes on after it, so nothing is lost (as on Linux).
+    func takenBack(_ text: String, replyTo: Int64?, replyFrom: String?) {
         guard let textView else { return }
         if hasText || !shelf.isEmpty || isEditing {
             textView.append("\n" + text)
         } else {
-            if let replyTo { conversation?.startReply(id: replyTo) }
+            if let replyTo, let replyFrom {
+                conversation?.startPrivateReply(messageId: replyTo, from: replyFrom, label: "")
+            } else if let replyTo {
+                conversation?.startReply(id: replyTo)
+            }
             bar = conversation?.composerBar()
             setText([.text(text: text)])
         }

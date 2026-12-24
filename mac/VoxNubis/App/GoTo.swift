@@ -511,9 +511,10 @@ final class GoToModel {
         return true
     }
 
-    /// → or Tab: the selected row's actions, under its name. False where it has none.
+    /// → or Tab: the selected row's actions, under its name; a message found's (Show in Conversation, Reply
+    /// Privately) under the reply bar's line for it. False where it has none.
     func showActions() -> Bool {
-        guard aside == nil, let row = selectedRow, row.kind == .conversation || row.kind == .person else { return false }
+        guard aside == nil, let row = selectedRow, [.conversation, .person, .message].contains(row.kind) else { return false }
         let actions = palette.actions(row: row)
         guard !actions.isEmpty else { return false }
         showAside(actions)
@@ -586,6 +587,22 @@ final class GoToModel {
                 if self.selected == nil { self.selectFirst() }
             }
             _ = commands
+        case .showInConversation:
+            close()
+            if let token = row.conversation?.token ?? row.id.split(separator: ":").dropFirst().first.map(String.init), let id = row.messageId {
+                openMessage(token: token, id: id)
+            }
+        case .replyPrivately:
+            guard let start = palette.privateReply(id: row.id) else { return }
+            close()
+            let account = self.account.account
+            Task {
+                do {
+                    try await Opening.replyPrivately(start, account: account)
+                } catch {
+                    commands.list.failure = error.saying(.startConversation)
+                }
+            }
         }
     }
 

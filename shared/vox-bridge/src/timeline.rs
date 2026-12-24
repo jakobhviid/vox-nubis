@@ -401,8 +401,9 @@ pub enum TimelineEvent {
     /// The server refused the credential.
     SignedOut,
     /// A pending or failed message taken back, to change in the composer (`Conversation::start_reply` for its
-    /// reply, where the field is free).
-    TakenBack { text: String, reply_to: Option<i64> },
+    /// reply, where the field is free). `reply_from`: a private reply's group conversation, so it comes back as a
+    /// private reply (`Conversation::start_private_reply`, the bar naming the message without its text).
+    TakenBack { text: String, reply_to: Option<i64>, reply_from: Option<String> },
     /// An upload's progress.
     Progress { reference_id: String, done: u64, total: u64 },
     /// After [`Conversation::reveal`]: whether the message is held now (none: the server cannot load around it).
@@ -865,7 +866,7 @@ impl ConversationPlatform for Platform {
             }
             // A private reply's group conversation stays behind: the Mac's composer does not take it back yet
             // (ROADMAP.md).
-            ConversationEvent::TakenBack { text, reply_to, .. } => TimelineEvent::TakenBack { text, reply_to },
+            ConversationEvent::TakenBack { text, reply_to, reply_from } => TimelineEvent::TakenBack { text, reply_to, reply_from },
             ConversationEvent::Progress { reference_id, done, total } => TimelineEvent::Progress { reference_id, done, total },
             ConversationEvent::Revealed { id, found } => TimelineEvent::Revealed { id, found },
             ConversationEvent::EditFailed { id, text, reason } => TimelineEvent::EditFailed { id, text, reason },

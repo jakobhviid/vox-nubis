@@ -558,8 +558,10 @@ Look Up, Translate, Search With, Speech, Services (no Cut, Paste, Font, Spelling
   in the main window or in its own window where it has one, with "Replying privately to Ben: ..." above the field
   (`Conversation.startPrivateReply`). The message sent carries the group's message, and its quote names the group
   ("Ben in Budget team"); a click on that quote opens the group at the message (`Conversation.quotedPlace`), where a
-  quote of the same conversation goes to its message. Not on the hover bar, which keeps the common acts, and not in
-  Go To's actions on a message found yet (ROADMAP.md, M3, "Thread rename and Reply Privately on the Mac").
+  quote of the same conversation goes to its message. Not on the hover bar, which keeps the common acts. Go To offers
+  it among a message found's actions (→ or Tab, after Show in Conversation; the bridge's `Palette.actions` and
+  `Palette.privateReply`). A private reply still waiting to send, taken back to change, comes back as a private
+  reply, its bar "Replying privately to a message".
 - **Icons only where the system draws them;** our own items are words. macOS 26 put an icon beside most items; in
   macOS 27 AppKit decides and usually hides them (`NSMenuItem.h`, `preferredImageVisibility`), and on the VM only the
   system's own items show one (Look Up, Translate, Share, Font, Services).

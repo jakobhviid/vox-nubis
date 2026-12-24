@@ -159,8 +159,8 @@ final class TimelineModel {
             self.unreadBelow = unreadBelow
         case .gone, .signedOut:
             break
-        case .takenBack(let text, let replyTo):
-            composer.takenBack(text, replyTo: replyTo)
+        case .takenBack(let text, let replyTo, let replyFrom):
+            composer.takenBack(text, replyTo: replyTo, replyFrom: replyFrom)
         case .progress(let reference, let done, let total):
             progress[reference] = total > 0 ? Double(done) / Double(total) : 0
             if done >= total { progress[reference] = nil }
@@ -393,11 +393,7 @@ final class TimelineModel {
         let account = self.account
         Task {
             do {
-                let token = try await account.oneToOne(userId: start.author)
-                Log.app.info("timeline: Reply Privately opens the one-to-one")
-                Opening.show(token)
-                let started = await Opening.whenLoaded(token, composer: true) { $0.composer.startPrivateReply(start) }
-                if !started { Log.app.info("timeline: the one-to-one did not load for Reply Privately") }
+                try await Opening.replyPrivately(start, account: account)
             } catch {
                 problem = error.saying(.startConversation)
             }

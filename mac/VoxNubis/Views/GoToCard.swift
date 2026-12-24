@@ -316,6 +316,9 @@ struct GoToRowView: View {
             } else if row.kind == .heading && row.id.isEmpty {
                 // Conversations with someone: a heading over several.
                 symbol("person.2")
+            } else if row.kind == .heading, row.messageId != nil {
+                // A message found's actions: its author's picture, by name, not the line's.
+                PictureCircle(drawn: nil, fallback: .initials(row.detail ?? row.title), size: 26)
             } else {
                 PictureCircle(drawn: nil, fallback: .initials(row.title), size: 26)
                     .presence(row.presence, size: 8)
@@ -348,6 +351,8 @@ struct GoToRowView: View {
         case .details: "info.circle"
         case .searchHere, .messagesFrom: "text.magnifyingglass"
         case .conversationsWith: "person.2"
+        case .showInConversation: "arrow.right.circle"
+        case .replyPrivately: "person.crop.circle"
         case nil: "circle"
         }
     }
