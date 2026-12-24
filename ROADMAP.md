@@ -2040,7 +2040,8 @@ theme's (Linux) or the first own tone (the Mac). A new own tone is a pair of fil
 each platform (its README, "Adding a tone").
 
 Not done:
-- **Tones made with Stable Audio Open** (approved by the maintainer, December 2026; parked): the model is Stable Audio
+- **Tones made with Stable Audio Open** (approved by the maintainer, December 2026; dropped for now by the maintainer
+  on 2026-12-24, so not started unless the maintainer brings it back; the plan is kept here): the model is Stable Audio
   Open Small (`stabilityai/stable-audio-open-small`, about 340M parameters, on the CPU, clips of up to 11 s, under
   the Stability AI Community License), run locally, so nothing is hosted. Its Hugging Face repository is gated: the
   download needs an account that has agreed to its terms and a read token, which waits for the maintainer. Then: 30
