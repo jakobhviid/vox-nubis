@@ -345,7 +345,7 @@ From inside out:
 What the Mac has or plans and Linux has not, nothing planning it (`docs/parity.md`, "The gaps"), **for the maintainer
 to decide**:
 - **An unread count on the launcher:** `com.canonical.Unity.LauncherEntry`, which Ubuntu's dock, Dash to Dock and
-  Plasma's task manager show (the Mac's Dock badge is M3 step 10). Its Flatpak impact to check.
+  Plasma's task manager show (the Mac has its Dock badge, M3 step 10). Its Flatpak impact to check.
 - **Mark as Read on a message's notification;** with it, whether a reply field is possible (the notification portal's
   newer button purposes, Plasma's own), unclear.
 - **GNOME Shell's search provider and KRunner,** as `docs/palette.md` section 8 designs them, on Go To's sources
@@ -487,8 +487,6 @@ server before the next:
      `xcode-27`, is Verso's.
    - **Sparkle's release feed, key and `SUFeedURL`** come with the first Mac release (step 15), and with it
      `vm.sh install-release` and a smoke test of the disk image, as Verso's VM helper has them.
-   - **At login the app still opens its window;** starting without one is step 10's. The helper's URL is not yet
-     limited to the launch (a later open of the same URL would count too).
    - **No app icon yet** (step 9), and the window's texts are English only until the catalogs in `po/` come.
 2. **Built: the core made ready for a second app** (the design, "What the Mac needs from the core"; ARCHITECTURE.md,
    "The account's driver"): the account's running logic is `vox_core::driver::AccountDriver` (connecting and its
@@ -541,8 +539,6 @@ server before the next:
    - **Sign Out and Open at Login's switch** live in Settings' Accounts and General tabs (step 9).
    - **After the browser, the app asks to come forward;** with the browser in front, macOS 27 bounces its Dock icon
      instead (cooperative activation), so the Open at Login sheet waits for a click on it.
-   - **At a real login the app opened its window** and its launch line said "at login false" before the helper's URL
-     came; starting without a window is step 10's.
    - **The certificate sheet's details sit on a darker band** (the grouped form's background); to settle with the
      design's other sheets.
    - **A release's provisioning profile** (Developer ID, with the access group) comes with the release (step 15).
@@ -976,9 +972,8 @@ server before the next:
    Mentions Only and back, each seen on the server; Sign Out's alert cancelled; the pickers with the VM's devices
    (Apple Virtual Sound Device; no camera); a microphone chosen and kept after quitting and reopening, then back to
    System Default; the window's height caught midway between Privacy and Audio and Video. Still open:
-   - **Stored and shown, not acted on yet:** Stay in the Dock without a Window and the menu bar item with its colour
-     (step 10), Open at Login starting without a window (step 10), Ring and Ring in a Panel (step 11), the devices,
-     Noise Suppression and People Strip in a call (step 12).
+   - **Stored and shown, not acted on yet:** Ring and Ring in a Panel (step 11), the devices, Noise Suppression and
+     People Strip in a call (step 12).
    - **App Icon** waits for the drawings (this step's first half).
    - **Not checked on the VM:** a trusted certificate listed and removed (the lab has no HTTPS; the bridge's tests
      cover the list and Remove); the meter moving (the VM's input is silent); the camera preview (the VM has no
@@ -989,9 +984,42 @@ server before the next:
      Mac's `tr()` is wired (the core's titles are translated).
    - **The microphone and camera prompts:** a denial kept by the VM's privacy database from an earlier build outlives
      `vm.sh reset`; `tccutil reset Microphone dev.hviid.VoxNubis.Dev` on the VM asks again.
-10. **Running in the background:** closing the last window, ⌘Q's question during a call, Stay in the Dock without a
-    Window, the menu bar item (off by default) and its badges, the Dock badge, Open at Login with its helper, state
-    restoration.
+10. **Running in the background, built** (`feat/mac-background`; docs/mac-design.md, "Running in the background"):
+    closing the last window does not quit, and the Dock icon, ⌘0, the menu bar item's Open Vox Nubis and opening the
+    app again show the main window with its conversation; while it is closed the list follows no conversation and the
+    open one's view is told it is not shown (`session-state` inactive). ⌘Q quits at once. Stay in the Dock without a
+    Window takes the app out of the Dock (`.accessory`) while no window is open and the menu bar item shows. The menu
+    bar item (`MenuBarExtra` with a menu, off by default): Linux's symbolic cloud as a template or its blue cloud,
+    rendered from Linux's icons by `mac/menu-bar-icons.sh`, with the unread dot; Open Vox Nubis, New Messages in N
+    Conversations (opening the newest), Status as radio items, Set Status Message…, Settings…, Quit Vox Nubis. The
+    Dock badge through `UNUserNotificationCenter.setBadgeCount`, macOS asked once signed in (badges, alerts and
+    sounds together). What counts, and the menu's words, are the core's (`vox_core::background`, the bridge's
+    `Account.background`, Linux's count of conversations whose messages alert); `mac/check.py`'s `background` check.
+    Open at Login starts without a window: the helper's URL counts only early in a run, before a window was seen,
+    and the helper quits without opening the app when it runs already. The main window's conversation is kept
+    across launches; the windows come back with the system's restoration, and none after a login launch. Checked on
+    the test VM against the lab with throwaway users: the offer after the first sign-in answered Open at Login (the
+    helper registered, listed in System Settings' Login Items as Background App Activity), turned off and on in
+    Settings; notifications allowed, the Dock badge set (5, 4, 1, 0 as messages came and were read, one sent with no
+    window open); the window back by a Dock click and by ⌘0 with its conversation; the menu bar item in template and
+    colour, its dot gone when all was read and back within 5 s of a new message; Away and Online from its menu seen
+    on the server, held after 40 s; New Messages in 1 Conversation opening it; Set Status Message… and Settings…;
+    Stay in the Dock off (the app a `UIElement` with no window, `Foreground` again with one) and on again; Quit Vox
+    Nubis from the menu; the helper's launch and a real login with no window, the Dock click then showing the kept
+    conversation; ⌥⌘Q restoring both windows, ⌘Q the main window's conversation only. Still open:
+    - **⌘Q's question during a call** waits for calls (step 12): `Background.quitAsksFirst` and
+      `applicationShouldTerminate` are its hook; so are the ringing and in-call badges and the menu's call rows
+      (`Account.background` passes no call yet; their images are in the asset catalog).
+    - **Built, not run on the VM:** the closed main window's view told it is not shown, so Talk notifies
+      (`ConversationList.mainWindowShown`; without it the hidden view stayed active and Talk posted nothing), and the
+      helper quitting when the app runs (without it, turning Open at Login on in Settings put the main window over
+      Settings, as SwiftUI answers the helper's URL).
+    - **A login while the app runs:** loginwindow reopens it itself (Reopen windows when logging back in), with its
+      windows, before the helper starts; Open at Login's no-window start applies only when the app was not running at
+      logout.
+    - **The Dock badge's own switch:** System Settings' Badges switch for the app was not tried; a badge set before
+      notifications were allowed did not show, so the app sets it again once they are.
+    - **Notifications are asked for at the first connection,** for the badge; step 11 needs no second prompt.
 11. **Notifications:** communication notifications with Reply and Mark as Read, withdrawing, time-sensitive for
     important conversations, missed calls, the notification's own sound, the ring with the Focus.
 12. **Calls on the Mac:** `vox-call`'s platform edges (audio frames, video frames, the codec factory with VideoToolbox
