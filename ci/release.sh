@@ -866,7 +866,7 @@ pages_after_release() {
 # shows that section (site/build.py).
 mac_release() {
   [ $# -eq 3 ] || usage
-  local tag=$1 dmg=$2 build=$3 version key state commit previous notes install body title notes_file
+  local tag=$1 dmg=$2 build=$3 version key state commit stable_only previous notes install body title notes_file
   version=$(version_of "$tag")
   key=${VOX_NUBIS_SPARKLE_KEY:-$HOME/.config/vox-release/sparkle-ed25519.pem}
   [ -f "$key" ] || die "no Sparkle key at $key (VOX_NUBIS_SPARKLE_KEY)"
@@ -880,8 +880,12 @@ mac_release() {
   ci/sign-mac-update.sh "$dmg" "$key" "$build"
   change gh release upload "$tag" "$dmg" "$dmg.update" --repo "$repository" --clobber
   commit=$(git rev-parse --quiet --verify "refs/tags/$tag^{commit}" || git rev-parse HEAD)
+  # A stable release's notes reach back to the stable release with the Mac before it; a beta's to the Mac release
+  # before it, beta or stable, so each beta says what it brings (1.2.0-beta.2 repeated 1.2.0-beta.1's first notes).
+  stable_only='select(.isPrerelease | not) |'
+  is_prerelease "$version" && stable_only=''
   previous=$(gh release list --repo "$repository" --limit 50 --json tagName,isDraft,isPrerelease \
-    --jq '.[] | select(.isDraft | not) | select(.isPrerelease | not) | .tagName' | while read -r earlier; do
+    --jq ".[] | select(.isDraft | not) | $stable_only select(.tagName != \"$tag\") | .tagName" | while read -r earlier; do
       if gh release view "$earlier" --repo "$repository" --json assets --jq '.assets[].name' |
         grep -E '^vox-nubis-.*\.dmg$' >/dev/null; then
         echo "$earlier"

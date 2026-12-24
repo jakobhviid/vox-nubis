@@ -68,7 +68,8 @@ A pushed `v*` tag starts `.github/workflows/release.yml`:
    by `spctl`. It keeps the disk image as the artifact `macos`, then waits for the draft and runs `ci/release.sh mac
    TAG DMG BUILD`: the disk image signed for Sparkle with `SPARKLE_KEY_PEM` (`ci/sign-mac-update.sh`, the
    `.dmg.update` beside it), both attached, the title made "(Linux and macOS)" and a macOS section put at the top of
-   the notes (the Mac's changes since the last stable release with a disk image). Without the secrets it says which
+   the notes (the Mac's changes since the last stable release with a disk image; a beta's since the last beta or
+   release with one). Without the secrets it says which
    are missing and stops, and the release carries Linux alone; with them, a failed Mac build holds `publish` back.
 4. **`draft`**: `ci/release.sh draft TAG` with every artifact, which writes `SHA256SUMS` of the four files and makes
    the draft release with them, titled "Vox Nubis VERSION (Linux)", its notes since the last stable release (none for

@@ -104,7 +104,8 @@ def newest_beta(every, after, find):
 def mac_notes(releases):
     """The update window's notes: the macOS sections of the newest Mac releases in `releases` (newest first, the
     latest NOTES_RELEASES), as one small page in the system's font, for Sparkle to show as it is. Each section holds the
-    Mac's changes since the last stable release before it (ci/release.sh mac), less its first paragraph, the disk
+    Mac's changes since the Mac release before it (ci/release.sh mac: a stable release's since the last stable one, a
+    beta's since the last beta or release), less its first paragraph, the disk
     image and how to install it, which is for the release's page. Each is marked with its build number, and Sparkle
     marks the one installed (`sparkle-installed-version`), so the style hides it and every older one: a person sees
     what came since their version. Empty when none has notes."""

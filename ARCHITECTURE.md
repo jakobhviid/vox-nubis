@@ -2664,8 +2664,8 @@ adapted: `ci/release.sh`, whose procedure is the `release` skill.
   `stapler validate`, `spctl` saying "Notarized Developer ID"). Then `ci/release.sh mac` signs the disk image for
   Sparkle (`ci/sign-mac-update.sh`: an Ed25519 signature over the whole file and the app's build number, beside it as
   `vox-nubis-VERSION.dmg.update`), attaches both to the draft, and makes the draft's title "(Linux and macOS)" and its
-  notes begin with a macOS section: the Mac's changes since the last stable release that carried a disk image
-  (`ci/release-notes.sh --platform mac`), so the Mac's users skip Linux's. A beta's disk image carries the beta's
+  notes begin with a macOS section: the Mac's changes since the last stable release that carried a disk image, a
+  beta's since the last beta or release that did (`ci/release-notes.sh --platform mac`), so the Mac's users skip Linux's. A beta's disk image carries the beta's
   whole version in its name, its app the bare version with the beta channel (`mac/build-rust.sh`).
 - **Without the Mac's secrets the release carries Linux alone;** with them, a Mac build that fails holds `publish`
   back, its draft kept, rather than send out a release the Mac's users silently miss: the failed job is run again, or

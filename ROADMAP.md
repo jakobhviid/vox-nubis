@@ -1465,7 +1465,9 @@ server before the next:
         started the updater. Fixed after 1.2.0-beta.2 (the menu follows the model's observed `updatesOn`; checked
         with a Dev build given `-updateFeed`); the next beta carries it.
       - **The feed's notes for 1.2.0-beta.2 were 1.2.0-beta.1's** ("The first release of Vox Nubis for the Mac"):
-        Sparkle's window shows them. Not fixed: each beta's notes should say what changed since the last.
+        Sparkle's window shows them. Fixed for the next beta: a beta's macOS notes reach back to the last Mac
+        release, beta or stable (`ci/release.sh mac`), not only to the last stable one, which there is none of yet.
+        1.2.0-beta.2's published notes stay as they are.
       - **Sparkle names the running copy "1.2.0"**, without "-beta.1", as `CFBundleShortVersionString` holds only the
         numbers. Not fixed: decide whether the bundle's short version should carry the beta's suffix.
     - **Not proven yet:** signing in and a conversation on the released build (only the Dev build has); the login item from
