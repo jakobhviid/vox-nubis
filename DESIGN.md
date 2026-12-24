@@ -118,19 +118,23 @@ the apps thin over them.
     picture left of the name; a group's picture has none) and the account at the sidebar's foot.
   - A screen reader says the status in words: after the name in a row ("Carol, Away, 08:56: ..."), Go To's row and
     a picker's person; Participants and the header in the line under the name.
-- **Unread is never a dot but a count, in a capsule:** the row's last message in bold (and on Linux its name), and
+- **Unread on Linux is a count, in a capsule:** the row's name and last message in bold, and
   at the right under the time a capsule with the count, "99+" above 99, or "@" while one was mentioned; nothing once read. The
   capsule is in the accent colour while the conversation's unread messages alert the person (its notification level:
   All Messages, or Mentions Only with a mention among them; a one-to-one's default is all, a group's mentions), grey
   otherwise (a group's plain messages on Mentions Only, notifications off). Never red, which reads as Do Not Disturb.
-  A screen reader hears the count in words ("12 unread messages, mentioned"), so "@" loses no count for it. On the
-  Mac's favourites the capsule sits at the picture's upper right, as an app's badge on the Dock.
+  A screen reader hears the count in words ("12 unread messages, mentioned"), so "@" loses no count for it.
+- **Unread on the Mac is Messages' dot** (the maintainer's decision, 2026-12-24): a dot in the row's leading gutter,
+  and at a favourite's picture's upper left, cut into it as the presence dot is: filled in the accent colour (blue by
+  default) while it alerts, a hollow grey ring otherwise, so the two differ by shape and not by colour alone; "@" in
+  its place for a mention. No count in rows, as Messages shows none: the row's tooltip says it, VoiceOver hears it in
+  the row's words, and the Dock's badge counts the conversations that need the person. Go To keeps the capsule, as a
+  search list has the room, and Archived's header its count, as Mail counts its folders. It does not compete with
+  presence: presence is a dot on a picture's lower right; this one is in the gutter or the picture's upper left, and
+  its place tells them apart whatever accent colour the person has chosen.
 - **Bold, each platform's meaning:** on Linux bold means unread, as in GNOME's mail and chat apps: a read row's name
-  and last message are regular. On the Mac every row's name is bold, as in Messages and Mail, and unread turns the
-  last message bold and primary instead of grey. The difference is on purpose.
-- **Why counts, and not Messages' unread dot on the Mac:** Messages has no presence, so its dot means only unread
-  there; here a dot is someone's status. And a Talk group is often busy: a count and a mention tell what waits in
-  it, as Mail, the Dock, Slack and Teams count.
+  and last message are regular. On the Mac every row's name is bold, as in Messages and Mail, and the gutter dot says
+  unread. The difference is on purpose: each platform's people read their own mark at once.
 
 ## The GNOME interface
 

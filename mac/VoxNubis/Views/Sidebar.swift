@@ -265,8 +265,8 @@ struct FavoritesGrid: View {
         let time = ConversationRowView.time(row.lastActivity)
         return VStack(spacing: 5) {
             ConversationPicture(row: row, size: Self.pictureSize, dotShare: Self.dotShare)
-                .overlay(alignment: .topTrailing) { UnreadMark(row: row, place: .picture) }
-                .overlay(alignment: .topLeading) {
+                .modifier(UnreadOnPicture(row: row))
+                .overlay(alignment: .topTrailing) {
                     if row.hasCall {
                         Image(systemName: "phone.circle.fill").font(.system(size: 16)).symbolRenderingMode(.palette)
                             .foregroundStyle(.white, .green)

@@ -1,16 +1,19 @@
 import SwiftUI
 import VoxCore
 
-/// How the sidebar shows that a conversation has unread messages (DESIGN.md, "Presence and unread"), kept in this one
-/// file so the row and the favourites grid draw it alike: the core's capsule (`vox_core::sidebar::Capsule`: the count,
-/// "99+", "@" for a mention; the accent while it alerts, grey otherwise) under the row's time or at the grid picture's
-/// upper trailing edge, and the row's last message bold and in the primary colour while unread. No unread dot: a dot
-/// on the sidebar is presence. VoiceOver hears the count in the row's words (`row_label`), so the mark is hidden to it.
+/// How the sidebar shows that a conversation has unread messages (docs/mac-design.md, "The sidebar"; DESIGN.md,
+/// "Presence and unread"), kept in this one file so the row and the favourites grid draw it alike. As Messages and
+/// Mail mark it: a dot in the row's leading gutter, or at a favourite's picture's upper leading edge, cut into the
+/// picture as the presence dot is. Filled in the accent colour (blue by default) while the messages alert the person
+/// (the core's `sidebar::Capsule` rule), a hollow grey ring otherwise, so the two differ by shape and not by colour
+/// alone; "@" in its place when one was mentioned. No count in rows, as Messages shows none: the row's tooltip says it,
+/// VoiceOver hears it in the row's words (`row_label`, so the mark is hidden to it), and the Dock's badge counts the
+/// conversations that need the person. Presence is the dot at a picture's lower trailing edge; this one never is.
 struct UnreadMark: View {
     enum Place {
-        /// At the row's trailing edge, under the time.
-        case row
-        /// At a favourite's picture's upper trailing edge, as an app's badge on the Dock.
+        /// In the row's leading gutter, beside the picture.
+        case gutter
+        /// At a favourite's picture's upper leading edge.
         case picture
     }
 
@@ -18,18 +21,77 @@ struct UnreadMark: View {
     let place: Place
     var selected = false
 
+    @Environment(\.backgroundProminence) private var prominence
+
+    /// The gutter's width, kept on every row so the pictures line up whether a row is unread or not.
+    static let gutterWidth: CGFloat = 14
+    /// The mark's size on a favourite's picture, and the ring cut around it.
+    static let pictureMark: CGFloat = 14
+    static let pictureRing: CGFloat = 2
+
     static func isUnread(_ row: ConversationRow) -> Bool { !row.capsule.isEmpty }
 
-    /// The row's last message: semibold and primary while unread, regular and secondary once read.
-    static func previewWeight(_ row: ConversationRow) -> Font.Weight { isUnread(row) ? .semibold : .regular }
-    static func previewColour(_ row: ConversationRow) -> Color { isUnread(row) ? .primary : .secondary }
+    /// The row's tooltip while unread: the count the row does not show.
+    static func help(_ row: ConversationRow) -> String {
+        guard isUnread(row) else { return "" }
+        let count = row.unread == 1 ? "1 unread message" : "\(row.unread) unread messages"
+        return row.mentioned ? count + ", mentioned" : count
+    }
+
+    /// White only on a highlighted selection; an inactive selection is drawn light, where white would vanish.
+    private var onHighlight: Bool { selected && prominence == .increased }
+    private var alertColour: Color { onHighlight ? .white : .accentColor }
+    private var quietColour: Color { onHighlight ? .white : Color(nsColor: .systemGray) }
 
     var body: some View {
         if Self.isUnread(row) {
             switch place {
-            case .row: Badge(text: row.capsule, accent: row.badgeAccent, selected: selected).padding(.top, 1)
-            case .picture: Badge(text: row.capsule, accent: row.badgeAccent).offset(x: 6, y: -2)
+            case .gutter:
+                if row.mentioned {
+                    Text("@").font(.system(size: 12, weight: .bold))
+                        .foregroundStyle(row.badgeAccent ? alertColour : quietColour)
+                } else if row.badgeAccent {
+                    Circle().fill(alertColour).frame(width: 9, height: 9)
+                } else {
+                    Circle().strokeBorder(quietColour, lineWidth: 1.5).frame(width: 9, height: 9)
+                }
+            case .picture:
+                let size = Self.pictureMark
+                if row.mentioned {
+                    Text("@").font(.system(size: 10, weight: .bold)).foregroundStyle(.white)
+                        .frame(width: size, height: size)
+                        .background(Circle().fill(row.badgeAccent ? Color.accentColor : Color(nsColor: .systemGray)))
+                } else if row.badgeAccent {
+                    Circle().fill(Color.accentColor).frame(width: size, height: size)
+                } else {
+                    Circle().strokeBorder(Color(nsColor: .systemGray), lineWidth: 2).frame(width: size, height: size)
+                }
             }
+        }
+    }
+}
+
+/// A favourite's unread mark at its picture's upper leading edge, cut into the picture as `PresenceDot` cuts its ring,
+/// so it reads on the sidebar's material in both appearances.
+struct UnreadOnPicture: ViewModifier {
+    let row: ConversationRow
+
+    @ViewBuilder func body(content: Content) -> some View {
+        if UnreadMark.isUnread(row) {
+            let size = UnreadMark.pictureMark, ring = UnreadMark.pictureRing
+            content
+                .mask {
+                    ZStack(alignment: .topLeading) {
+                        Rectangle()
+                        Circle().frame(width: size + ring * 2, height: size + ring * 2)
+                            .offset(x: -ring, y: -ring)
+                            .blendMode(.destinationOut)
+                    }
+                    .compositingGroup()
+                }
+                .overlay(alignment: .topLeading) { UnreadMark(row: row, place: .picture) }
+        } else {
+            content
         }
     }
 }

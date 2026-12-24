@@ -1,10 +1,10 @@
 import SwiftUI
 import VoxCore
 
-/// A conversation's row (docs/mac-design.md, "The sidebar"), as Messages draws its own but with Talk's presence and
-/// counts: the picture at 40 points with a one-to-one's presence dot, the name in bold, the time at the trailing edge
-/// in the secondary colour with a small green handset while a call is on, the last message or the draft in two lines,
-/// and the unread mark (`UnreadMark`: the last message bold and primary, the capsule under the time); a crossed-out
+/// A conversation's row (docs/mac-design.md, "The sidebar"), as Messages draws its own, with Talk's presence: the
+/// unread mark in a leading gutter (`UnreadMark`: a dot, or "@" for a mention), the picture at 40 points with a
+/// one-to-one's presence dot, the name in bold, the time at the trailing edge in the secondary colour with a small
+/// green handset while a call is on, the last message or the draft in two lines; a crossed-out
 /// bell when its notifications are off; a separator under the text, inset to it. VoiceOver reads it as
 /// one line, in Linux's words (`row_label`), the status and the unread count with it.
 struct ConversationRowView: View {
@@ -22,6 +22,8 @@ struct ConversationRowView: View {
     var body: some View {
         let time = Self.time(row.lastActivity)
         HStack(alignment: .center, spacing: 0) {
+            UnreadMark(row: row, place: .gutter, selected: selected)
+                .frame(width: UnreadMark.gutterWidth, alignment: .leading)
             ConversationPicture(row: row, size: Self.pictureSize)
                 .padding(.trailing, 10)
             VStack(alignment: .leading, spacing: 1) {
@@ -42,14 +44,11 @@ struct ConversationRowView: View {
                     }
                     Text(time).font(.system(size: Self.timeSize)).foregroundStyle(.secondary).lineLimit(1).layoutPriority(1)
                 }
-                HStack(alignment: .top, spacing: 6) {
-                    preview
-                        .font(.system(size: Self.previewSize, weight: UnreadMark.previewWeight(row)))
-                        .foregroundStyle(UnreadMark.previewColour(row))
-                        .lineLimit(2, reservesSpace: true)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    UnreadMark(row: row, place: .row, selected: selected)
-                }
+                preview
+                    .font(.system(size: Self.previewSize))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(2, reservesSpace: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
             }
             .padding(.vertical, 8)
             .overlay(alignment: .bottom) {
@@ -57,6 +56,7 @@ struct ConversationRowView: View {
                 Rectangle().fill(.separator).frame(height: 0.5).opacity(selected ? 0 : 1).offset(y: 4)
             }
         }
+        .help(UnreadMark.help(row))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(rowLabel(row: row, time: time) + (row.notifications == .off ? ". Notifications off" : "") + (showArchived ? ". Archived" : ""))
     }

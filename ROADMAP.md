@@ -1619,9 +1619,10 @@ server before the next:
     To, the capsule and the bold last message in rows and Go To, the conversation's picture in the header bar (a
     one-to-one's with the dot), and the read state on one's own newest message alone (`vox_core::rows::state_shown_on`;
     the pending clock and the failed mark stay on each). Bold differs on purpose: on Linux it means unread; on the
-    Mac every name is bold, as in Messages, and unread turns the last message bold and primary. The Mac: the core's palette and marks
-    (`status_look`), the picture cut away as the ring, no unread dot in rows or the grid, the capsule under the time
-    and at the grid's upper right, the call's handset at the grid's upper left, dots in Add People, New
+    Mac every name is bold, as in Messages, and Messages' gutter dot marks unread. The Mac: the core's palette and marks
+    (`status_look`), the picture cut away as the ring, unread as Messages' gutter dot (the maintainer, 2026-12-24,
+    after the capsule was first built: blue while it alerts, grey otherwise, "@" for a mention, no count in rows; at
+    the grid's upper left, the call's handset moved to its upper right), dots in Add People, New
     Conversation and Go To. Checked on the GNOME VM against the lab, light and dark: each colour in rows, a group
     without a dot, the capsules (blue, grey on Mentions Only and with notifications off, "@", "99+"), Participants,
     Add People, New Conversation, Go To's one-to-ones and a person from the server's search, the account's dot
@@ -1630,12 +1631,15 @@ server before the next:
     Also on the VM: the header's picture with a one-to-one's dot and a group's without, one tick on one's own newest
     alone, two once read, the tick moving to a new message sent, and Orca saying "Sent" on the newest alone.
     Checked on the macOS test VM against the lab, light and dark (`check.py` passing): the grid's marks (check,
-    handset, bar) and capsules at the upper right, groups without a dot, the rows' capsules (blue; grey on Mentions
-    Only and with notifications off), the preview semibold and primary while unread and regular once read (Mark as
-    Unread brings it back), the cut-out ring over the sidebar and a chosen row, the toolbar picture's dot (a group's
+    handset, bar), groups without a dot, unread as the capsule first built (since replaced by the gutter dot, below;
+    Mark as Unread brought it back), the cut-out ring over the sidebar and a chosen row, the toolbar picture's dot (a group's
     without), Participants, New Conversation and a Go To person, a peer's change to Do Not Disturb and back within
     40 s, and VoiceOver's words for the grid and the rows ("Cai Berg, Busy, 6.12: ... 1 unread message").
-    - **Not checked yet:** on the Mac, Add People, the "@" and "99+" capsules, the account's invisible and do not
+    - **The Mac's unread as Messages' dot** (the maintainer, 2026-12-24): reviewed against the code (the badge counts
+      conversations, not messages; an inactive selection is light, so the dot is white only on a highlighted one; the
+      accent is the person's, so the quiet state is a hollow ring, told apart by shape; the grid's mark is cut into the
+      picture); `check.py` passing. Not yet seen on the test VM with unread conversations.
+    - **Not checked yet:** on the Mac, Add People, Go To's "@" and "99+" capsules, the account's invisible and do not
       disturb dots; on Linux, the pending clock (sending was too quick to catch).
     - **Open:** a person's status in Go To is as last told (their conversations' participants, the server's search),
       not followed live.

@@ -27,16 +27,16 @@ part of the release's checks (ROADMAP.md, M3, "A feature parity list").
 
 | State | Linux | Mac |
 |---|---|---|
-| Built | 215 | 203 |
+| Built | 216 | 204 |
 | Partly | 3 | 19 |
 | Not built | 22 | 35 |
 | N/A | 35 | 18 |
 | In work | 0 | 0 |
 | Unclear | 0 | 0 |
-| Of the built, unchecked | 2 | 30 |
+| Of the built, unchecked | 2 | 31 |
 
-Of the 275 rows, 132 are the same on both apps (an empty last column, or only a later step named there); of the rest,
-35 are **not yet** (a step brings it), 86 **on purpose**, 20 **gaps** and 2 **unclear**, counted from the rows' first
+Of the 276 rows, 132 are the same on both apps (an empty last column, or only a later step named there); of the rest,
+35 are **not yet** (a step brings it), 87 **on purpose**, 20 **gaps** and 2 **unclear**, counted from the rows' first
 words and last column. The 20 gap rows make the 18 items below.
 
 ### The gaps, with a recommendation
@@ -274,7 +274,8 @@ The rows behind each are marked **gap** in the tables below.
 | The list: favourites, sections | Built | Built (a grid) [11] | on purpose |
 | Sort orders, Manual by dragging | Built | Built | |
 | Rows hold still under the pointer | Built | Built | |
-| Presence dots and unread capsules | Built | Built [10] | |
+| Presence dots | Built | Built [10] | |
+| Unread in the list | Built (bold, a count capsule) | Built (unchecked) (a gutter dot, "@") [10] | on purpose (each platform's own mark) |
 | Bold in the list | Built (unread) | Built (names always) [10] | on purpose (each platform's meaning of bold) |
 | A call on, in the row | Built | Built | |
 | Notifications-off mark in the row | Built | Built | |
@@ -329,8 +330,11 @@ The rows behind each are marked **gap** in the tables below.
    on the VM.
 9. Both run on the core's `breakout` (the rooms fetched and changed, the bar's words). A call does not move with the
    rooms on the Mac yet (step 12, with calls).
-10. The same on both (DESIGN.md, "Presence and unread"): a dot on a picture is presence only, unread a count in a
-   capsule. People's statuses are the core's (`vox_core::statuses`: the words, with "Another status" for one the
+10. The same on both (DESIGN.md, "Presence and unread"): a dot on a picture is presence only. Unread differs on
+   purpose: Linux has GNOME's bold and a count capsule; the Mac has Messages' and Mail's dot in the row's leading
+   gutter (at a favourite's upper left), filled in the accent while it alerts and a hollow grey ring otherwise, "@" in
+   its place for a mention, and no count in rows (the row's tooltip and VoiceOver say it; the Dock's badge counts the
+   conversations that need the person; Go To keeps the capsule). Its place, not its colour, tells it from presence. People's statuses are the core's (`vox_core::statuses`: the words, with "Another status" for one the
    client does not know; which statuses show a dot, its palette in light and dark, contrast checked by the core's
    tests, and its mark; the line beneath one's own name, "Connecting…" and "No status yet" until it is known, "No
    statuses on this server" where its user_status app is off, with the status items dimmed). Linux takes the palette
@@ -339,7 +343,7 @@ The rows behind each are marked **gap** in the tables below.
    one-to-ones and people, the conversation header's picture and the account. The capsule is the core's
    `sidebar::Capsule` (the count, "99+", "@"; the accent while it alerts). Bold differs on purpose: on Linux it means
    unread, as in GNOME's apps (a read row's name and last message are regular); on the Mac every name is bold, as in
-   Messages, and unread turns the last message bold and primary. Screen readers hear the status after the name and the
+   Messages, and the gutter dot marks unread. Screen readers hear the status after the name and the
    count in words. A breakout room's unread messages that alert count in its main conversation's capsule, by the
    core's `sidebar::row_unread`; the bridge's rows take it, so the Mac has it too (unchecked on the Mac). While a
    room is open, Linux selects its main conversation's row (`sidebar::row_token`); the Mac's selection then is not
