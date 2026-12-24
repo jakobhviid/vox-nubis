@@ -492,6 +492,17 @@ A side pane keeps the conversation readable beside the thread, which a sheet wou
   one, `Here.startThread`): a sheet with the title and the first message, Start Thread dimmed until both are there;
   the core says what is missing (`threads::start_refusal`). The new thread opens in the pane. Linux starts one on
   a page of its Threads dialog, from the same core call (DESIGN.md, "Threads").
+- **Renaming a thread,** where the core lets the person (its first message's author, or an owner or moderator, where
+  they may write: `Here::rename_thread`, the bridge's `ThreadItem.renamable`): Rename… in the pane header's Thread
+  Menu (an ellipsis beside the close button) and in a row's context menu in the popover, and a double click on the
+  pane's title. The title becomes a field in place, all of it selected, as Finder and Notes rename: Return renames,
+  Escape leaves it as it was, a click elsewhere renames where the title is a new one. Under the field, the core's words
+  where the title cannot be taken (`thread_rename_refusal`, "Give the thread a title."), and nothing is sent for the
+  same title (`thread_new_title`); the server's refusal shows there in red, the field kept. The pane and the row take
+  the server's answer at once; the open pane follows a rename from anyone (the server's `thread_renamed` retitles the
+  summary) as it follows replies. Where the person may not rename, there is no menu. Linux renames in a dialog, from
+  the Threads dialog's row and page menus (DESIGN.md, "Threads"); a sheet here would cover the conversation for one
+  word.
 
 ### Pins
 
@@ -519,7 +530,8 @@ click goes to the message, the cross hides it for this account (`main-window-lig
 A right click (or Control-click) anywhere on a message, the hover bar's More, or the context menu key of Full Keyboard
 Access, opens a context menu in groups, by meaning (`message-menu.png`):
 
-1. Reply (⌘R), Reply in Thread (⇧⌘R, on a thread's message), Forward… (⇧⌘F)
+1. Reply (⌘R), Reply Privately (another person's message in a group), Reply in Thread (⇧⌘R, on a thread's
+   message), Forward… (⇧⌘F)
 2. Add Reaction… (⌘T)
 3. For each file: Save to Downloads, Save "name" As… (⇧⌘S), Quick Look "name" (⌘Y), Open With (a submenu of apps, as
    Finder's, the default first), then Share… (the system's share picker at the message, with the files or the text)
@@ -536,6 +548,14 @@ Look Up, Translate, Search With, Speech, Services (no Cut, Paste, Font, Spelling
 - **Order:** Mac menus group by meaning, the way the item is seen, what is done with it, then what takes it away
   (Verso's rule). Reply is first because it is the most common act on a message in a chat, and it is "what is done
   with it".
+- **Reply Privately,** as Messages and Slack name it, where the core offers it (`Conversation.privateReply`: another
+  user's message in a group or public conversation, on a server with Talk's `private-reply`, not for a guest account,
+  not in a classified conversation): the one-to-one with the author opens, made if there is none (`Account.oneToOne`),
+  in the main window or in its own window where it has one, with "Replying privately to Ben: ..." above the field
+  (`Conversation.startPrivateReply`). The message sent carries the group's message, and its quote names the group
+  ("Ben in Budget team"); a click on that quote opens the group at the message (`Conversation.quotedPlace`), where a
+  quote of the same conversation goes to its message. Not on the hover bar, which keeps the common acts, and not in
+  Go To's actions on a message found yet (ROADMAP.md, M3, "Thread rename and Reply Privately on the Mac").
 - **Icons only where the system draws them;** our own items are words. macOS 26 put an icon beside most items; in
   macOS 27 AppKit decides and usually hides them (`NSMenuItem.h`, `preferredImageVisibility`), and on the VM only the
   system's own items show one (Look Up, Translate, Share, Font, Services).
@@ -740,7 +760,7 @@ ringing call, the focused message) are dimmed otherwise, never hidden, so their 
 | **Format** | Bold (⌘B) · Italic (⌘I) · Strikethrough (⇧⌘X) · Code · Code Block · Quote (⌘') · Bulleted List · Numbered List · Link… (all on the composer's selection, as Talk's Markdown) |
 | **View** | Go to Sidebar (⌃1) · Go to Messages (⌃2) · Go to Message Field (⌃3; ⌘L too) · Go to Details (⌃4) · Show Sidebar (⌃⌘S) · Show Details (⌥⌘I) · Sort Conversations By (Latest Activity, Oldest Activity, Name, Unread First, Manual) · Show Archived · Show Accounts (All, or one; with more than one account) · Threads · Jump to New Messages (⇧⌘J) · Jump to Newest (⌘J) · Make Text Bigger (⌘+, ⌘= too) · Make Text Normal Size (⌥⌘0) · Make Text Smaller (⌘−) · Enter Full Screen (⌃⌘F) |
 | **Conversation** | Next Conversation (⌃Tab) · Previous Conversation (⌃⇧Tab) · Next Unread (⌥⌘↓) · Previous Unread (⌥⌘↑) · Go To… (⌘K) · Search Messages (⇧⌘K) · Favorites (the first nine, ⌘1 to ⌘9) · Mark as Read or Unread (⇧⌘U) · Add to Favorites or Remove from Favorites · Notifications (All Messages, Mentions Only, Off) · Scheduled Messages… · Breakout Rooms… · Copy Link · Open in Browser · Archive (⌃⌘A) · Leave Conversation… · Delete Conversation… |
-| **Message** | Reply (⌘R) · Reply in Thread (⇧⌘R) · Forward… (⇧⌘F) · Add Reaction… (⌘T) · Edit · Pin for Everyone (⌥⌘P) · Mark Unread from Here (⌥⇧⌘U) · Remind Me · Quick Look (⌘Y) · Open With · Share… · Send Later · New Poll… · New Thread… · Retry · Discard · Delete… (⌘⌫) |
+| **Message** | Reply (⌘R) · Reply Privately · Reply in Thread (⇧⌘R) · Forward… (⇧⌘F) · Add Reaction… (⌘T) · Edit · Pin for Everyone (⌥⌘P) · Mark Unread from Here (⌥⇧⌘U) · Remind Me · Quick Look (⌘Y) · Open With · Share… · Send Later · New Poll… · New Thread… · Retry · Discard · Delete… (⌘⌫) |
 | **Call** | Start Audio Call or Join Call · Start Video Call or Join with Video · Answer (⇧⌘↩) · Answer with Video (⌥⇧⌘↩) · Decline (⇧⌘D) · Mute (⇧⌘M) · Turn Camera On or Off (⇧⌘O) · Share Screen… (⇧⌘E) · Raise Hand (⇧⌘Y) · Push to Talk (hold ⌥Space) · Reactions · Live Transcription · Layout (Grid ⌥⌘1, Speaker View ⌥⌘2) · Microphone, Speakers, Camera (devices as radio items) · Video Effects… · Leave Call (⇧⌘H) · End Call for Everyone… |
 | **Window** | Minimize (⌘M) · Zoom · the system's Fill, Center, Move & Resize · Vox Nubis (⌘0) · Call (⇧⌘0) · Bring All to Front · the open windows |
 | **Help** | Search · Keyboard Shortcuts · Report an Issue… · Open Talk in Browser · Copy Troubleshooting Information (the app's name and version, macOS's version, the processor; no server or account) |

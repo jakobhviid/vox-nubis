@@ -378,6 +378,9 @@ struct MessageCommands: Commands {
             Button("Reply") { if let either { timeline?.reply(to: either) } }
                 .keyboardShortcut("r")
                 .disabled(eitherOffers?.reply != true)
+            // The focused message's author, in a one-to-one, with the message quoted.
+            Button("Reply Privately") { if let message { timeline?.replyPrivately(message) } }
+                .disabled(offers?.replyPrivately != true)
             // The focused message's thread in the thread pane, its field focused.
             Button("Reply in Thread") { if let message { timeline?.replyInThread(message) } }
                 .keyboardShortcut("r", modifiers: [.command, .shift])

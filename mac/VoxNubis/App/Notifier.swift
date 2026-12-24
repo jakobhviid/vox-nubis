@@ -261,25 +261,7 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
     /// Opens the conversation in the main window (or brings forward its own window), at the message where there is
     /// one, as Go To opens a message.
     private func open(_ token: String, at message: Int64?) {
-        let list = account.list
-        if list.windowTokens.contains(token) {
-            Background.shared.comeForward()
-            openWindow?(value: token)
-        } else {
-            list.open(token)
-            if let openWindow { Background.shared.showMain(openWindow) } else { NSApp.activate() }
-        }
-        guard let message else { return }
-        Task {
-            for _ in 0..<100 {
-                if let timeline = TimelineModel.find(token), timeline.conversation != nil, timeline.loaded {
-                    timeline.goTo(message)
-                    return
-                }
-                try? await Task.sleep(for: .milliseconds(100))
-            }
-            Log.app.info("notifications: the conversation did not load to go to the message")
-        }
+        if let message { Opening.show(token, at: message) } else { Opening.show(token) }
     }
 }
 

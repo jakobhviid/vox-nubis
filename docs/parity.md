@@ -27,16 +27,16 @@ part of the release's checks (ROADMAP.md, M3, "A feature parity list").
 
 | State | Linux | Mac |
 |---|---|---|
-| Built | 220 | 207 |
+| Built | 220 | 209 |
 | Partly | 4 | 18 |
-| Not built | 20 | 35 |
+| Not built | 20 | 33 |
 | N/A | 34 | 18 |
 | In work | 0 | 0 |
 | Unclear | 0 | 0 |
 | Of the built, unchecked | 2 | 30 |
 
-Of the 278 rows, 135 are the same on both apps (an empty last column, or only a later step named there); of the rest,
-33 are **not yet** (a step brings it), 88 **on purpose**, 20 **gaps** and 2 **unclear**, counted from the rows' first
+Of the 278 rows, 136 are the same on both apps (an empty last column, or only a later step named there); of the rest,
+31 are **not yet** (a step brings it), 89 **on purpose**, 20 **gaps** and 2 **unclear**, counted from the rows' first
 words and last column. The 20 gap rows make the 18 items below.
 
 ### The gaps, with a recommendation
@@ -112,7 +112,7 @@ The rows behind each are marked **gap** in the tables below.
 | Hover bar on a message | Built | Built [14] | on purpose (with the time) |
 | Reply | Built | Built | |
 | Reply by a two-finger swipe | N/A | Built (unchecked) | on purpose |
-| Reply Privately | Built [12] | Not built (the bridge's calls are ready) | not yet (M3, "Thread rename and Reply Privately on the Mac") |
+| Reply Privately | Built [12] | Built [12] | |
 | Edit, Up edits the last | Built | Built | |
 | Delete | Built [15] | Built [15] | |
 | Copy, copy link, open in browser | Built | Built | |
@@ -129,7 +129,7 @@ The rows behind each are marked **gap** in the tables below.
 | Threads list and a thread's view | Built (dialog) | Built (popover, pane) | on purpose |
 | Reply in Thread | Built (composer) | Built (the pane) | on purpose |
 | Start a thread | Built [10] | Built | |
-| Rename a thread | Built [13] | Not built (the bridge's calls are ready) | not yet (M3, "Thread rename and Reply Privately on the Mac") |
+| Rename a thread | Built (dialog) [13] | Built (in place) [13] | on purpose |
 | A thread's title in the timeline | Not built | Not built | gap |
 | Following a thread | Not built | Not built | gap |
 | Poll card | Built | Built | |
@@ -167,13 +167,16 @@ The rows behind each are marked **gap** in the tables below.
    the place and wait for the cache at Quit (two seconds at most), so the run around it is kept. The cached runs and
    gaps come from the core's driver on both, and both ask a gap again once the core answers an ask that failed for
    the connection. Unread messages win over the place on both.
-12. Linux offers it in the message menu and on a message found in Go To (→ or Tab), where the core's `allowed` does,
-   and its quote opens the group. The Mac's bridge has `Conversation::private_reply`, `Account::one_to_one`,
-   `Conversation::start_private_reply` and `Conversation::quoted_place`; its menu, composer and quote do not use
-   them yet.
-13. Linux renames from the Threads dialog: a thread's row menu and its page's header menu, and an open thread page
-   follows a rename and others' replies. The Mac's bridge has `Account::can_rename_thread`, `Account::rename_thread`,
-   `thread_rename_refusal` and `thread_new_title`.
+12. Both offer it where the core's `allowed` does (another user's message in a group or public conversation, not for
+   a guest account, not in a classified conversation): Linux in the message menu and on a message found in Go To (→
+   or Tab), the Mac in the message menu, the Message menu and VoiceOver's actions, not yet in Go To (its actions on a
+   message found are not in the bridge). Both open the one-to-one with the author (made if there is none) with the
+   reply started, and the quote names the group and opens it at the message.
+13. Both offer it to the first message's author, or an owner or moderator, where they may write (the core's
+   `Here::rename_thread`), with the core's words for a title it refuses, and the open thread follows a rename and
+   others' replies. Linux renames in a dialog from the Threads dialog (a thread's row menu and its page's header menu);
+   the Mac in place, as Finder and Notes rename, from the thread pane's Thread Menu, a double click on its title, and a
+   row's context menu in the Threads popover.
 14. The Mac draws the chat as Messages on macOS 27 does (`docs/mac-design.md`, "The timeline"; the maintainer's
    decision, December 2026), Linux as GNOME's chat apps do (DESIGN.md, "The timeline"). On the Mac: one's own bubbles
    solid in the accent under white text, each accent darkened until white reads at 4.5:1, where Linux tints them;
@@ -384,8 +387,8 @@ The rows behind each are marked **gap** in the tables below.
    or message mode where the field does not show.
 2. The Mac's sidebar takes Mail's tokens, both at once; message mode takes the first.
 3. The Mac lacks a row's Details (step 8, ROADMAP.md, "The palette and keyboard areas"); it opens the conversation
-   meanwhile. Reply Privately on a message found comes with the Mac's Reply
-   Privately.
+   meanwhile. Reply Privately on a message found waits for Go To's message actions in the bridge (the core's
+   `palette::messages::actions`).
 4. On the Mac `MenuCommand.notBuilt` would name a missing command's step; it is empty, the call's commands run from Go
    To with the call's state (the bridge's `PaletteContext.call`).
 5. In Settings, Privacy on the Mac, as Forget… with a question first; not in Go To, which neither lists the Mac's

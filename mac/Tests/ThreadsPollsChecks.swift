@@ -36,6 +36,11 @@ struct ThreadsPollsChecks {
         expect(threadStartRefusal(title: "", text: "Hi") == "Give the thread a title.", "a thread needs its title")
         expect(threadStartRefusal(title: "Plans", text: " ") == "Write the thread's first message.", "a thread needs its first message")
         expect(threadStartRefusal(title: "Plans", text: "Hi") == nil, "a thread with both is taken")
+        // Renaming a thread in place: the core's words for a title it refuses, and the title sent only where it is new.
+        expect(threadRenameRefusal(title: "  ") == "Give the thread a title.", "a rename needs a title")
+        expect(threadRenameRefusal(title: "Budget") == nil, "a title is taken")
+        expect(threadNewTitle(title: " Budget 2027 ", current: "Budget") == "Budget 2027", "the new title, trimmed")
+        expect(threadNewTitle(title: "Budget ", current: "Budget") == nil, "nothing sent for the same title")
 
         // The breakout rooms' modes in the sheet's order, and Talk's limits.
         expect(breakoutModes().map(\.mode) == [.automatic, .manual, .free], "the modes in order")
@@ -56,6 +61,8 @@ struct ThreadsPollsChecks {
             ("making a poll", { try await account.createPoll(token: "abc", question: "Q", options: ["A", "B"], anonymous: false, maxVotes: 1) }),
             ("the threads", { _ = try await account.recentThreads(token: "abc") }),
             ("a thread", { _ = try await account.thread(token: "abc", threadId: 1) }),
+            ("renaming a thread", { _ = try await account.renameThread(token: "abc", threadId: 1, title: "Budget") }),
+            ("the one-to-one for Reply Privately", { _ = try await account.oneToOne(userId: "ben") }),
             ("starting a thread", { _ = try await account.startThread(token: "abc", title: "Plans", text: "Hi") }),
             ("replying in a thread", { try await account.replyInThread(token: "abc", threadId: 1, text: "Hi") }),
             ("the breakout rooms", { _ = try await account.breakoutRooms(parent: "abc") }),
@@ -87,11 +94,20 @@ struct ThreadsPollsChecks {
             expect(error.localizedDescription == "Give at least two options.", "refused in the core's words: \(error.localizedDescription)")
         }
         do {
+            _ = try await account.renameThread(token: "abc", threadId: 1, title: " ")
+            expect(false, "a rename without a title is refused")
+        } catch {
+            expect(error.localizedDescription == "Give the thread a title.", "refused in the core's words: \(error.localizedDescription)")
+        }
+        do {
             _ = try await account.startThread(token: "abc", title: " ", text: "Hi")
             expect(false, "a thread without a title is refused")
         } catch {
             expect(error.localizedDescription == "Give the thread a title.", "refused in the core's words: \(error.localizedDescription)")
         }
+        // Not in the list: no thread to rename, and nothing asked.
+        let renamable = try? await account.canRenameThread(token: "abc", threadId: 1)
+        expect(renamable == false, "no rename where the list has no such conversation")
         // Not in the list: no bar, and nothing asked.
         let banner = try? await account.breakoutBanner(token: "abc")
         expect(banner == .some(nil), "no bar for a conversation the list does not have")

@@ -273,6 +273,8 @@ struct ConversationDetail: View {
         }, start: {
             threadsShown = false
             TimelineModel.find(row.token)?.startingThread = true
+        }, renamed: { thread in
+            TimelineModel.find(row.token)?.threadRenamed(thread)
         })
     }
 

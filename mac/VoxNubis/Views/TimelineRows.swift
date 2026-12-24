@@ -350,11 +350,13 @@ struct Bubble: View {
     var body: some View {
         BubbleStack(spacing: 6, footLast: message.edited || message.pinned) {
             if let reply = message.reply {
-                Button { context.model.goTo(reply.id) } label: {
+                // A private reply's quote names the group it was written in ("Ben in Plans") and opens it there.
+                let elsewhere = context.model.quotedPlace(message.id)
+                Button { context.model.openQuote(of: message) } label: {
                     HStack(spacing: 6) {
                         Rectangle().fill(Color(nsColor: look.link)).frame(width: 3)
                         VStack(alignment: .leading, spacing: 1) {
-                            Text(reply.author).font(.system(size: 12, weight: .semibold))
+                            Text(elsewhere?.authorLine ?? reply.author).font(.system(size: 12, weight: .semibold))
                             Text(reply.deleted ? "Message deleted" : reply.text).font(.system(size: 12)).lineLimit(1)
                                 .foregroundStyle(look.text.opacity(0.75))
                         }
@@ -362,7 +364,7 @@ struct Bubble: View {
                     .fixedSize(horizontal: false, vertical: true)
                 }
                 .buttonStyle(.plain)
-                .help("Go to the message")
+                .help(elsewhere == nil ? "Go to the message" : "Go to the message in \u{201C}\(elsewhere?.authorLine ?? "")\u{201D}")
             }
             if message.deleted {
                 Text("Message deleted").italic().foregroundStyle(.secondary)
@@ -1020,6 +1022,9 @@ extension View {
             }
             if offers.reply {
                 Button("Reply") { context.model.reply(to: message) }
+            }
+            if offers.replyPrivately {
+                Button("Reply Privately") { context.model.replyPrivately(message) }
             }
             if offers.forward {
                 Button("Forward") { context.model.forwarding = message }

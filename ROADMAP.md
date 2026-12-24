@@ -339,8 +339,8 @@ thread's open page follows others' replies and a rename; the poll window says wh
 Rooms in the conversation's menu follows a role changed from another client. All three are Linux only. Left open:
 
 - **Renaming a thread** and **Reply Privately:** **Decided** (the maintainer, 2026-12-24): Vox offers both, on both
-  apps. Built on Linux, the core and the bridge ready for the Mac ("Thread rename and Reply Privately (GNOME)" below;
-  the Mac's part in M3).
+  apps. Built on both ("Thread rename and Reply Privately (GNOME)" below; the Mac's in M3, "Thread rename and Reply
+  Privately on the Mac").
 - **An open list of scheduled messages** (134 to 136) and **the poll window under Orca** (271): done in the fourth
   Linux sweep (below).
 - **Notifications without Client Push** came 26 s and once 65 s after the message (194 to 197); the ring about 30 s
@@ -1666,14 +1666,26 @@ than one account (M2).
 
 ### Thread rename and Reply Privately on the Mac
 
-Built on Linux ("Thread rename and Reply Privately (GNOME)" in M2); the core and the bridge are ready, the Swift is
-not written. The bridge's calls: `Account::can_rename_thread` and `Account::rename_thread`, `thread_rename_refusal`
-and `thread_new_title` for the dialog; `Conversation::private_reply` for the menu (`Some` where it offers Reply
-Privately; the bridge's `MessageActions` record is unchanged) and what to open, `Account::one_to_one` to open or make the one-to-one, `Conversation::start_private_reply` for the
-reply bar (sending carries `replyToToken`), and `Conversation::quoted_place` for the quote's line and where clicking
-it goes. Still to do there: Go To's actions on a message found (the core's `palette::messages::actions`, not yet in
-the bridge), and a private reply taken back with Undo (the bridge's `TakenBack` drops whether it was private, so it
-comes back as a plain reply). Not tried on the Mac.
+**Built** (`feat/mac-thread-reply`; docs/mac-design.md, "Threads" and "The message menu"), on the bridge's calls, with
+`ThreadItem.renamable` added so the Threads popover knows each row's rename without a request per thread. Checked on
+the test VM (macOS 27.2.1) against the lab server (Talk 25), with a second lab user driven through the API:
+- **Renaming a thread** in place: Rename… in the pane's Thread Menu and in the popover row's context menu, a double click
+  on the pane's title. Checked: renamed from the pane (the server had the new title), the core's "Give the thread a
+  title." under an emptied field with Return keeping it, Escape leaving the title as it was, renamed back from the
+  popover's row (the open pane following), the peer's rename followed by the open pane within 4 s and still right
+  after 40 s, and no menu on the peer's thread for a member who is not a moderator (row and pane); light and dark.
+- **Reply Privately** in the message menu and the Message menu (dimmed on one's own message): the one-to-one, which did
+  not exist, made and opened with "Replying privately to Ben Thread: ..."; the reply sent with the group's message as
+  its parent; the quote "Ben Thread in Budget team", whose click opened the group at the message; the peer's answer
+  seen after 40 s.
+
+**Not done or not verified:**
+- **Follow-up:** Reply Privately in Go To's actions on a message found (the core's `palette::messages::actions`, not
+  yet in the bridge), and a private reply taken back with Undo keeping its privacy (the bridge's `TakenBack` drops
+  whether it was private, so it comes back as a plain reply).
+- Not tried on the Mac: VoiceOver on the rename field and Reply Privately, a click outside the field renaming, a rename
+  refused by the server, a private reply from a conversation in a window of its own, Send Later and a file as a
+  private reply (as on Linux, Talk's schedule takes no `replyToToken`).
 
 ### Proposed from the feature parity list
 

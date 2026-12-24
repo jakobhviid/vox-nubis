@@ -5,7 +5,8 @@ import VoxCore
 /// The toolbar's Threads (and View > Threads, Go To): the conversation's recent threads in a popover, as Linux's
 /// Threads dialog lists them, each with its title, its replies and when the last came, newest activity first; one
 /// opens in the thread pane (docs/mac-design.md, "Threads"). New Thread… starts one where Talk allows it. The list is
-/// the core's (`vox_core::threads`), fetched as the popover opens.
+/// the core's (`vox_core::threads`), fetched as the popover opens. A row's menu has Rename… where the core lets the
+/// person rename the thread (`ThreadItem.renamable`), which renames it in place, in the row.
 struct ThreadsPopover: View {
     let token: String
     let account: Account
@@ -13,8 +14,12 @@ struct ThreadsPopover: View {
     let canStart: Bool
     let open: (ThreadItem) -> Void
     let start: () -> Void
+    /// A thread was renamed in the list: the pane, where it shows it, takes the new title.
+    let renamed: (ThreadItem) -> Void
     @State private var threads: [ThreadItem]?
     @State private var failure: String?
+    /// The thread whose row is being renamed.
+    @State private var renaming: Int64?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -23,19 +28,40 @@ struct ThreadsPopover: View {
             Group {
                 if let threads, !threads.isEmpty {
                     List(threads, id: \.id) { thread in
-                        Button { open(thread) } label: {
-                            HStack(alignment: .firstTextBaseline) {
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(thread.title.isEmpty ? "Thread" : thread.title).bold().lineLimit(2)
-                                    Text(detail(thread)).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                        if renaming == thread.id {
+                            VStack(alignment: .leading, spacing: 2) {
+                                ThreadRenameField(current: thread.title, font: .body.bold()) { title in
+                                    await rename(thread, to: title)
+                                } done: {
+                                    renaming = nil
                                 }
-                                Spacer(minLength: 4)
-                                Image(systemName: "chevron.right").imageScale(.small).foregroundStyle(.tertiary)
+                                Text(detail(thread)).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                             }
-                            .contentShape(Rectangle())
+                        } else {
+                            Button { open(thread) } label: {
+                                HStack(alignment: .firstTextBaseline) {
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(thread.title.isEmpty ? "Thread" : thread.title).bold().lineLimit(2)
+                                        Text(detail(thread)).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                                    }
+                                    Spacer(minLength: 4)
+                                    Image(systemName: "chevron.right").imageScale(.small).foregroundStyle(.tertiary)
+                                }
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("\(thread.title), \(detail(thread))")
+                            .contextMenu {
+                                if thread.renamable {
+                                    Button("Rename…") { renaming = thread.id }
+                                }
+                            }
+                            .accessibilityActions {
+                                if thread.renamable {
+                                    Button("Rename…") { renaming = thread.id }
+                                }
+                            }
                         }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel("\(thread.title), \(detail(thread))")
                     }
                     .listStyle(.plain)
                     .scrollContentBackground(.hidden)
@@ -74,6 +100,20 @@ struct ThreadsPopover: View {
         return parts.joined(separator: " · ")
     }
 
+    /// Renames a thread from its row: the row takes the server's answer, and so does the pane. The failure's words, if
+    /// it failed.
+    private func rename(_ thread: ThreadItem, to title: String) async -> String? {
+        do {
+            let item = try await account.renameThread(token: token, threadId: thread.id, title: title)
+            Log.app.info("threads: renamed a thread from the list")
+            if let index = threads?.firstIndex(where: { $0.id == item.id }) { threads?[index] = item }
+            renamed(item)
+            return nil
+        } catch {
+            return error.localizedDescription
+        }
+    }
+
     private func load() async {
         do {
             threads = try await account.recentThreads(token: token)
@@ -87,7 +127,9 @@ struct ThreadsPopover: View {
 /// The thread pane (docs/mac-design.md, "Threads"): one thread in the inspector's place, at the window's trailing
 /// side, beside the conversation, as Slack and Teams show a thread: its title and count, its messages oldest first,
 /// and a field of its own that replies in the thread. It follows the timeline: a reply that comes (its summary's count
-/// changes) fetches the thread again. Linux shows the same in its Threads dialog.
+/// changes) or a rename (its summary's title) fetches the thread again. Linux shows the same in its Threads dialog.
+/// Where the core lets the person rename it (`ThreadItem.renamable`), the header's menu has Rename…, and a double click
+/// on the title does the same: the title becomes a field in place, as Finder and Notes rename.
 struct ThreadPane: View {
     let model: TimelineModel
     let thread: ThreadRef
@@ -98,6 +140,7 @@ struct ThreadPane: View {
     @State private var failure: String?
     @State private var text = ""
     @State private var sending = false
+    @State private var renaming = false
     @FocusState private var fieldFocused: Bool
 
     private var title: String { info?.title ?? (thread.title.isEmpty ? "Thread" : thread.title) }
@@ -106,10 +149,32 @@ struct ThreadPane: View {
         VStack(spacing: 0) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(title).font(.headline).lineLimit(2).accessibilityAddTraits(.isHeader)
+                    if renaming {
+                        ThreadRenameField(current: title, font: .headline) { newTitle in
+                            await rename(to: newTitle)
+                        } done: {
+                            renaming = false
+                        }
+                    } else {
+                        Text(title).font(.headline).lineLimit(2).accessibilityAddTraits(.isHeader)
+                            .onTapGesture(count: 2) { if info?.renamable == true { renaming = true } }
+                    }
                     if let info { Text(info.repliesLine).font(.caption).foregroundStyle(.secondary) }
                 }
                 Spacer(minLength: 0)
+                if info?.renamable == true && !renaming {
+                    Menu {
+                        Button("Rename…") { renaming = true }
+                    } label: {
+                        Image(systemName: "ellipsis.circle")
+                    }
+                    .menuStyle(.button)
+                    .buttonStyle(.borderless)
+                    .menuIndicator(.hidden)
+                    .fixedSize()
+                    .help("Thread Menu")
+                    .accessibilityLabel("Thread Menu")
+                }
                 Button(action: close) { Image(systemName: "xmark") }
                     .buttonStyle(.borderless)
                     .help("Close the Thread")
@@ -143,9 +208,19 @@ struct ThreadPane: View {
             field
         }
         .background(Color(nsColor: .textBackgroundColor))
-        .task(id: thread.id) { await load() }
+        .task(id: thread.id) {
+            renaming = false
+            await load()
+        }
         // A reply from anyone shows in the summary's count: the thread again.
         .onChange(of: model.threadSummary(thread.id)?.replies) { _, _ in Task { await load() } }
+        // A rename from anyone (the server's `thread_renamed` retitles the summary), or from the Threads list here.
+        .onChange(of: model.threadSummary(thread.id)?.title) { _, new in
+            if let new, !new.isEmpty, new != info?.title { Task { await load() } }
+        }
+        .onChange(of: thread.title) { _, new in
+            if new != info?.title { Task { await load() } }
+        }
         .onChange(of: model.threadFieldSerial, initial: true) { _, _ in
             DispatchQueue.main.async { fieldFocused = true }
         }
@@ -195,6 +270,20 @@ struct ThreadPane: View {
         if let about = try? await about { info = about }
     }
 
+    /// Renames the thread from the header: the header takes the server's answer at once, others see it with the
+    /// server's `thread_renamed`. The failure's words, if it failed.
+    private func rename(to newTitle: String) async -> String? {
+        do {
+            let item = try await model.accountForDetails.renameThread(token: model.token, threadId: thread.id, title: newTitle)
+            Log.app.info("threads: renamed a thread from the pane")
+            info = item
+            model.threadRenamed(item)
+            return nil
+        } catch {
+            return error.localizedDescription
+        }
+    }
+
     private func send() {
         let reply = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !reply.isEmpty, !sending else { return }
@@ -210,6 +299,73 @@ struct ThreadPane: View {
                 failure = error.localizedDescription
             }
             sending = false
+        }
+    }
+}
+
+/// Renaming a thread in place, as Finder and Notes rename: the title becomes a field with the focus and all of it
+/// selected. Return renames, or ends where nothing changed; Escape leaves it as it was; a click elsewhere renames where
+/// the title is a new one Talk takes (`threadNewTitle`), else leaves it. The core's words say why a title cannot be
+/// taken (`threadRenameRefusal`), under the field; the server's refusal shows there too, in red, with the field kept.
+struct ThreadRenameField: View {
+    let current: String
+    let font: Font
+    /// Renames to the title given: the failure's words, or none once renamed.
+    let rename: (String) async -> String?
+    let done: () -> Void
+    @State private var text = ""
+    @State private var failure: String?
+    @State private var busy = false
+    @State private var started = false
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            TextField("Title", text: $text, prompt: Text("Title"))
+                .textFieldStyle(.roundedBorder)
+                .font(font)
+                .focused($focused)
+                .disabled(busy)
+                .onSubmit { commit(ending: true) }
+                .onExitCommand { done() }
+                .onChange(of: text) { _, _ in failure = nil }
+                .accessibilityLabel("Title")
+            if let words = failure ?? threadRenameRefusal(title: text) {
+                Text(words).font(.caption).foregroundStyle(failure == nil ? AnyShapeStyle(.secondary) : AnyShapeStyle(.red))
+                    .lineLimit(3)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .onAppear {
+            guard !started else { return }
+            started = true
+            text = current
+            DispatchQueue.main.async { focused = true }
+        }
+        .onChange(of: focused) { _, now in
+            // The focus went elsewhere (a click outside): rename where the title is a new one, else leave it.
+            if !now && !busy && started && failure == nil { commit(ending: false) }
+        }
+    }
+
+    /// Renames where the title is new and taken; `ending` (Return) also ends where nothing changed. A title refused by
+    /// the core keeps the field, with its words, for Return; for a click away it leaves the title as it was.
+    private func commit(ending: Bool) {
+        guard !busy else { return }
+        guard let title = threadNewTitle(title: text, current: current) else {
+            if threadRenameRefusal(title: text) == nil || !ending { done() }
+            return
+        }
+        busy = true
+        Task {
+            let failed = await rename(title)
+            busy = false
+            if let failed {
+                failure = failed
+                focused = true
+            } else {
+                done()
+            }
         }
     }
 }

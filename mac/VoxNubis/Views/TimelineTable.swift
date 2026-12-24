@@ -701,11 +701,14 @@ final class TimelineTable: NSObject, NSTableViewDataSource, NSTableViewDelegate,
         if offers.reply {
             respond.append(Self.item("Reply", key: "r") { model.reply(to: message) })
         }
-        if offers.forward {
-            respond.append(Self.item("Forward…", key: "f", [.command, .shift]) { model.forwarding = message })
+        if offers.replyPrivately {
+            respond.append(Self.item("Reply Privately") { model.replyPrivately(message) })
         }
         if offers.replyInThread {
             respond.append(Self.item("Reply in Thread", key: "r", [.command, .shift]) { model.replyInThread(message) })
+        }
+        if offers.forward {
+            respond.append(Self.item("Forward…", key: "f", [.command, .shift]) { model.forwarding = message })
         }
         if let poll = message.pollId {
             respond.append(Self.item("Open Poll") { model.openPoll(poll) })

@@ -271,6 +271,12 @@ final class TimelineModel {
                                                              pin: false, forward: false, remind: false, markUnread: false)
     }
 
+    /// Whether Reply Privately is offered on a message (the core's `allowed`, `Conversation.privateReply`): never in a
+    /// one-to-one.
+    func offersPrivateReply(_ message: Int64) -> Bool {
+        isGroup && conversation?.privateReply(id: message) != nil
+    }
+
     /// The conversations a message may be forwarded to, for what is typed, in the core's order
     /// (`vox_core::forward::targets`).
     func forwardTargets(_ filter: String) -> [ConversationRow] {
@@ -376,6 +382,47 @@ final class TimelineModel {
         }
     }
 
+    // MARK: Reply Privately
+
+    /// Reply Privately (the message menu, the Message menu, VoiceOver's actions), where the core offers it
+    /// (`Conversation.privateReply`): the one-to-one with the author, opened or made (the server answers the one there
+    /// is), shown, and the reply started in its composer with the message quoted. A refusal is said in the problem
+    /// bar, in the core's words.
+    func replyPrivately(_ message: MessageView) {
+        guard let start = conversation?.privateReply(id: message.id) else { return }
+        let account = self.account
+        Task {
+            do {
+                let token = try await account.oneToOne(userId: start.author)
+                Log.app.info("timeline: Reply Privately opens the one-to-one")
+                Opening.show(token)
+                let started = await Opening.whenLoaded(token, composer: true) { $0.composer.startPrivateReply(start) }
+                if !started { Log.app.info("timeline: the one-to-one did not load for Reply Privately") }
+            } catch {
+                problem = error.saying(.startConversation)
+            }
+        }
+    }
+
+    /// Where a reply's quote goes when it is a private reply's (a one-to-one's message quoting a group's): the group,
+    /// at the message, and the quote's author line ("Ben in Plans"). None for a quote of this conversation.
+    func quotedPlace(_ message: Int64) -> QuotedPlace? {
+        guard !isGroup else { return nil }
+        return conversation?.quotedPlace(id: message)
+    }
+
+    /// A reply's quote was clicked: a private reply's opens the group at the message, any other goes to the message
+    /// here.
+    func openQuote(of message: MessageView) {
+        guard let reply = message.reply else { return }
+        if let place = quotedPlace(message.id) {
+            Log.app.info("timeline: a private reply's quote opens the group")
+            Opening.show(place.token, at: place.messageId)
+        } else {
+            goTo(reply.id)
+        }
+    }
+
     func setShown(_ shown: Bool) { conversation?.setShown(shown: shown) }
 
     /// Loads the messages around one not shown (the place left at), without going to it: `Revealed` answers.
@@ -400,6 +447,12 @@ final class TimelineModel {
         guard let thread = message.threadId else { return }
         showThread(thread, title: threadTitle(thread) ?? "")
         threadFieldSerial += 1
+    }
+
+    /// A thread was renamed here (the pane's header, the Threads list): the pane, where it shows it, takes the new title
+    /// at once, before the server's `thread_renamed` comes back.
+    func threadRenamed(_ item: ThreadItem) {
+        if threadPane?.id == item.id { threadPane?.title = item.title }
     }
 
     /// A thread's title where the timeline shows its summary.

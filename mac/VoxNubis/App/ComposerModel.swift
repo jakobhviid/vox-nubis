@@ -57,6 +57,8 @@ final class ComposerModel {
     private var conversation: Conversation? { timeline?.conversation }
 
     var placeholder: String { "Message \(name)" }
+    /// The field is there with its draft back: a reply started now is not replaced by the draft's.
+    var ready: Bool { restored }
     var mentionsOpen: Bool { !mentions.isEmpty }
     var isEditing: Bool { conversation?.isEditing() ?? false }
     /// Send Later needs text, not an edit, and writing allowed here.
@@ -127,6 +129,15 @@ final class ComposerModel {
 
     func startReply(_ message: Int64) {
         conversation?.startReply(id: message)
+        bar = conversation?.composerBar()
+        saveDraft()
+        focus()
+    }
+
+    /// Reply Privately, in this one-to-one: a reply to the group's message `start` names, its bar "Replying privately
+    /// to Ben: ..." (`vox_core::private_reply`); sending carries the group's message, so the quote names the group.
+    func startPrivateReply(_ start: PrivateReplyStart) {
+        conversation?.startPrivateReply(messageId: start.messageId, from: start.from, label: start.label)
         bar = conversation?.composerBar()
         saveDraft()
         focus()

@@ -39,10 +39,14 @@ pub struct ThreadItem {
     pub last_activity: i64,
     /// Who wrote its newest message, where the server says.
     pub last_author: Option<String>,
+    /// The account may rename it (`vox_core::allowed::Here::rename_thread`): it wrote its first message, or is an
+    /// owner or moderator, where it may write. The rename's menus show only where this is true.
+    pub renamable: bool,
 }
 
 impl ThreadItem {
-    fn of(info: &ThreadInfo) -> Self {
+    /// `here` is the conversation's (none where the account does not hold it), `own_user` the account's user id.
+    fn of(info: &ThreadInfo, here: Option<&vox_core::allowed::Here>, own_user: &str) -> Self {
         ThreadItem {
             id: info.thread.id,
             title: info.thread.title.clone(),
@@ -50,6 +54,7 @@ impl ThreadItem {
             replies_line: threads::replies_line(info.thread.num_replies),
             last_activity: info.thread.last_activity,
             last_author: info.last.as_ref().map(rows::author_name),
+            renamable: here.is_some_and(|here| here.rename_thread(threads::own_first(info, own_user))),
         }
     }
 }
@@ -105,34 +110,37 @@ impl Account {
         }
         let title = title.trim().to_string();
         let session = self.driver.session().ok_or_else(not_connected)?;
+        let (here, own_user) = self.here_and_user(&token, &session);
         let info = cancellable(None, async move {
             session.client.rename_thread(&token, thread_id, &title).await.map_err(|error| worded(Action::RenameThread, error))
         })
         .await?;
         log::info!("threads: renamed a thread");
-        Ok(ThreadItem::of(&info))
+        Ok(ThreadItem::of(&info, here.as_ref(), &own_user))
     }
 
     /// The conversation's threads with the newest activity first, for the toolbar's list.
     pub async fn recent_threads(&self, token: String) -> Result<Vec<ThreadItem>, BridgeError> {
         let session = self.driver.session().ok_or_else(not_connected)?;
+        let (here, own_user) = self.here_and_user(&token, &session);
         let infos = cancellable(None, async move {
             session.client.recent_threads(&token, RECENT).await.map_err(|error| worded(Action::ShowThread, error))
         })
         .await?;
         let mut list = ThreadList::default();
         list.apply_infos(infos);
-        Ok(list.ordered().into_iter().map(ThreadItem::of).collect())
+        Ok(list.ordered().into_iter().map(|info| ThreadItem::of(info, here.as_ref(), &own_user)).collect())
     }
 
     /// One thread, for the pane's title and count.
     pub async fn thread(&self, token: String, thread_id: i64) -> Result<ThreadItem, BridgeError> {
         let session = self.driver.session().ok_or_else(not_connected)?;
+        let (here, own_user) = self.here_and_user(&token, &session);
         let info = cancellable(None, async move {
             session.client.thread(&token, thread_id).await.map_err(|error| worded(Action::ShowThread, error))
         })
         .await?;
-        Ok(ThreadItem::of(&info))
+        Ok(ThreadItem::of(&info, here.as_ref(), &own_user))
     }
 
     /// Starts a thread: `text` sent as its first message under `title`. Refused before asking where the core refuses
@@ -155,6 +163,15 @@ impl Account {
         cancellable(None, async move { session.client.send_message(&token, &reply).await.map_err(|error| worded(Action::Send, error)) }).await?;
         log::info!("threads: replied in a thread");
         Ok(())
+    }
+}
+
+impl Account {
+    /// What the account may do in conversation `token` (none where the list does not hold it), and its user id: what
+    /// a thread's `renamable` is read from.
+    fn here_and_user(&self, token: &str, session: &vox_core::driver::Session) -> (Option<vox_core::allowed::Here>, String) {
+        let here = self.driver.conversation(token).map(|conversation| vox_core::allowed::Here::of(&conversation, &session.talk()));
+        (here, session.account.user_id.clone())
     }
 }
 
@@ -195,9 +212,10 @@ mod tests {
                       "messageType": "comment", "message": "x", "threadId": 10, "isThread": true }
         }))
         .unwrap();
-        let item = ThreadItem::of(&info);
+        let item = ThreadItem::of(&info, None, "bob");
         assert_eq!((item.id, item.title.as_str(), item.replies_line.as_str()), (10, "Plans", "2 replies"));
         assert_eq!(item.last_author.as_deref(), Some("Bob"));
+        assert!(!item.renamable, "not renamable where the conversation is not held");
     }
 
     #[test]
