@@ -58,11 +58,15 @@ final class UpdateDelegate: NSObject, SPUUpdaterDelegate {
     }
 }
 
+/// Follows the model's observed `updatesOn`: `Updates.enabled` alone is read once, when the menu is built before the
+/// launch has started the updater, and so left Check for Updates dimmed in a release (1.2.0-beta.2).
 struct UpdateCommands: Commands {
+    let model: AppModel
+
     var body: some Commands {
         CommandGroup(after: .appInfo) {
             Button("Check for Updates…") { Updates.controller?.checkForUpdates(nil) }
-                .disabled(!Updates.enabled)
+                .disabled(!model.updatesOn)
         }
     }
 }

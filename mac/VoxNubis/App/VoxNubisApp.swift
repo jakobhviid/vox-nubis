@@ -24,7 +24,7 @@ struct VoxNubisApp: App {
         .windowResizability(.contentMinSize)
         .keyboardShortcut("0")
         .commands {
-            UpdateCommands()
+            UpdateCommands(model: model)
             ListCommands(model: model)
         }
 

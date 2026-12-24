@@ -1458,8 +1458,17 @@ server before the next:
       beta channel with its signature; the `vox-nubis@beta` cask's `on_macos` part at 1.2.0-beta.1; on the test VM
       (macOS 27.2.1) `vm.sh install-release` judged the disk image and the app "accepted, Notarized Developer ID",
       macOS's first-open question said Apple had checked it, and the app opened at its sign-in page.
-    - **Not proven yet:** an update through Sparkle (it needs a second Mac release, 1.2.0-beta.2, with 1.2.0-beta.1
-      installed); signing in and a conversation on the released build (only the Dev build has); the login item from
+    - **Proven by 1.2.0-beta.2** (2026-12-24): an update through Sparkle on the test VM. 1.2.0-beta.1 from
+      `install-release`, run from Applications, asked to check automatically, offered 1.2.0-beta.2, fetched and
+      checked it, and relaunched as build 20261224.1341 with the drawn icon and the menu bar item. Found on the way:
+      - **Check for Updates was always dimmed** in a release: the menu read `Updates.enabled` once, before the launch
+        started the updater. Fixed after 1.2.0-beta.2 (the menu follows the model's observed `updatesOn`; checked
+        with a Dev build given `-updateFeed`); the next beta carries it.
+      - **The feed's notes for 1.2.0-beta.2 were 1.2.0-beta.1's** ("The first release of Vox Nubis for the Mac"):
+        Sparkle's window shows them. Not fixed: each beta's notes should say what changed since the last.
+      - **Sparkle names the running copy "1.2.0"**, without "-beta.1", as `CFBundleShortVersionString` holds only the
+        numbers. Not fixed: decide whether the bundle's short version should carry the beta's suffix.
+    - **Not proven yet:** signing in and a conversation on the released build (only the Dev build has); the login item from
       the released build; the stable cask's `on_macos` part (written at the first stable release with the Mac). A
       `workflow_dispatch` dry run needs the workflow on `main`, which it reaches with the next stable release.
     - **The app's icon** was the blank placeholder in 1.2.0-beta.1; the drawn icons (M3 step 9, Grey and Sky) ship from
