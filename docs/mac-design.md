@@ -251,10 +251,11 @@ A source list (`List` with `.sidebar` style), as Mail's and Messages' sidebars a
   **Conversations** (archived ones ranked lower, with a small archive box after the name; their menus and swipes as
   ever), **People** (people with no one-to-one, the server's added once typing rests) and **Commands**; then, once
   typing pauses, a **Messages** section with the server's matches (the conversation, the author, when, the text
-  around the match), as Messages and Mail show message hits in their sidebar, ending in "Search messages for", which
-  goes on in Go To's message mode. Mail's tokens narrow the messages, "From: Leon" and "In: Design review", where the
+  around the match), as Messages and Mail show message hits in their sidebar, the server's next page as the last hit
+  shows, ending in "Search messages for", which goes on in Go To's message mode. Mail's tokens narrow the messages, "From: Leon" and "In: Design review", where the
   server's search filters by person and conversation (Talk 25 does; older versions unverified); message mode takes
-  the first of them. Choosing a match opens the conversation at that message ("Going to a message", SPEC.md); a
+  the first of them. Choosing a match opens the conversation at that message ("Going to a message", SPEC.md), the
+  focus staying in the list so the arrows go on through the matches (each opens once they rest, as rows do); a
   click on a person or a command does what Go To does with it, the arrows only move onto it and Return chooses it.
   Escape clears the field. This replaces Linux's separate search dialog.
 - **Go To** (⌘K, from every window, docs/palette.md): a card in the system's glass over the top of the window, about

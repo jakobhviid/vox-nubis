@@ -209,8 +209,9 @@ struct Sidebar: View {
         }
     }
 
-    /// The server's messages for the text and tokens, then "Search messages for", which goes on in Go To's message
-    /// mode (local matches first, page after page).
+    /// The server's messages for the text and tokens, page after page as the last one shows, each opening its
+    /// conversation at the message; then "Search messages for", which goes on in Go To's message mode (local matches
+    /// first).
     @ViewBuilder private var messagesSection: some View {
         if !nothingFound {
             Section("Messages") {
@@ -218,6 +219,10 @@ struct Sidebar: View {
                     ForEach(hits, id: \.messageId) { hit in
                         MessageHitRow(hit: hit)
                             .tag(MessageHitTag.tag(hit))
+                            .onAppear {
+                                // The last hit showing asks the server's next page.
+                                if hit.messageId == hits.last?.messageId { Task { await list.moreMessageHits() } }
+                            }
                     }
                 } else if list.searchingMessages {
                     HStack(spacing: 6) {

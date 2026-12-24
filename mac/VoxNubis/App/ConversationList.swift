@@ -44,9 +44,16 @@ final class ConversationList {
     /// Tokens to offer for the text typed: people and conversations whose names match.
     var suggestions: [SearchToken] = []
 
-    /// The server's messages matching the search, once typing rests; nil while there is nothing to search for.
+    /// The server's messages matching the search, once typing rests; nil while there is nothing to search for. Page
+    /// after page as the list is scrolled to its last hit (`moreMessageHits`).
     private(set) var messageHits: [MessageHit]?
     private(set) var searchingMessages = false
+    /// The server's cursor for the next page of `messageHits`; nil after the last.
+    private(set) var messageCursor: String?
+    /// What `messageHits` were found for: the term, the conversation and the person, so a later page is not added
+    /// to another search's hits.
+    @ObservationIgnored private var messageQuery: MessageQuery?
+    @ObservationIgnored private var pagingMessages = false
 
     /// While searching, Go To's rows for the field's text (docs/palette.md, decision 7): the card's own for the same
     /// text, ranked by the core, with the server's people put above "Search messages for" once typing rests.
@@ -143,7 +150,7 @@ final class ConversationList {
         openToken = nil
         UserDefaults.standard.removeObject(forKey: Self.openKey)
         selection = nil
-        messageHits = nil
+        clearMessageHits()
         found = []
         engine = nil
         serverPeople = []
@@ -254,17 +261,21 @@ final class ConversationList {
     /// The selection moved in the main window's list. The keyboard moves it at once and the conversation opens once
     /// it rests (`Passing`); a click opens at once. A conversation open in a window of its own is not opened here too:
     /// `bringForward` shows its window, and the selection goes back.
+    /// A message found opens its conversation at the message, as Go To's message hits do.
     func selectionChanged(to tag: String?, byKeyboard: Bool, bringForward: (String) -> Void) {
         guard let tag else { return }
-        let token = MessageHitTag(tag)?.token ?? tag
+        let hit = MessageHitTag(tag)
+        let token = hit?.token ?? tag
         if windowTokens.contains(token) {
             bringForward(token)
             selection = openToken
+            if let hit { goToHit(hit) }
             return
         }
         guard byKeyboard else {
             passing.opened()
             open(token)
+            if let hit { goToHit(hit) }
             return
         }
         let wait = passing.movedTo(token: token)
@@ -272,6 +283,17 @@ final class ConversationList {
             try? await Task.sleep(for: .milliseconds(Int(wait)))
             guard let self, let rested = self.passing.rested() else { return }
             self.open(rested)
+            // The hit the selection rested on, if it is one in that conversation.
+            if let hit = MessageHitTag(self.selection ?? ""), hit.token == rested { self.goToHit(hit) }
+        }
+    }
+
+    /// Goes to a message found once its conversation's timeline has loaded; the focus stays in the list, so the
+    /// arrow keys go on through the hits.
+    private func goToHit(_ hit: MessageHitTag) {
+        Task {
+            let went = await Opening.whenLoaded(hit.token) { $0.goTo(hit.messageId) }
+            if !went { Log.app.info("list: the conversation did not load to go to the message found") }
         }
     }
 
@@ -506,30 +528,55 @@ final class ConversationList {
 
     // MARK: Searching messages
 
-    /// Searches the server's messages for the field's text and tokens, once typing rests.
+    /// Searches the server's messages for the field's text and tokens, once typing rests: the first page.
     func searchMessages() async {
         let term = filter.trimmingCharacters(in: .whitespaces)
         guard term.count >= 2 else {
-            messageHits = nil
+            clearMessageHits()
             return
         }
+        let query = MessageQuery(term: term, conversation: tokens.lazy.compactMap(\.conversationToken).first,
+                                 person: tokens.lazy.compactMap(\.userId).first)
+        messageQuery = query
         searchingMessages = true
         defer { searchingMessages = false }
-        let conversation = tokens.lazy.compactMap(\.conversationToken).first
-        let person = tokens.lazy.compactMap(\.userId).first
         do {
-            let page = try await account.searchMessages(term: term, conversation: conversation, person: person, cursor: nil)
-            guard term == filter.trimmingCharacters(in: .whitespaces) else { return }
+            let page = try await account.searchMessages(term: query.term, conversation: query.conversation, person: query.person, cursor: nil)
+            guard messageQuery == query else { return }
             messageHits = page.hits
+            messageCursor = page.cursor
             Log.app.info("search: \(page.hits.count, privacy: .public) messages found")
         } catch {
+            guard messageQuery == query else { return }
             messageHits = []
+            messageCursor = nil
             Log.app.error("search failed: \(error.localizedDescription, privacy: .public)")
+        }
+    }
+
+    /// The next page of message hits, once the list shows the last one; nothing while a page is on its way or after
+    /// the last. A failed page keeps the hits shown, and is asked again when the last hit shows again.
+    func moreMessageHits() async {
+        guard let query = messageQuery, let cursor = messageCursor, !searchingMessages, !pagingMessages,
+              let shown = messageHits else { return }
+        pagingMessages = true
+        defer { pagingMessages = false }
+        do {
+            let page = try await account.searchMessages(term: query.term, conversation: query.conversation, person: query.person, cursor: cursor)
+            guard messageQuery == query, messageCursor == cursor else { return }
+            let known = Set(shown.map(\.messageId))
+            messageHits = shown + page.hits.filter { !known.contains($0.messageId) }
+            messageCursor = page.cursor
+            Log.app.info("search: \(page.hits.count, privacy: .public) more messages found")
+        } catch {
+            Log.app.error("search's next page failed: \(error.localizedDescription, privacy: .public)")
         }
     }
 
     func clearMessageHits() {
         messageHits = nil
+        messageCursor = nil
+        messageQuery = nil
     }
 
     /// Suggestions for tokens as the text is typed: In: for conversations whose names match, From: for people.
@@ -582,6 +629,13 @@ enum FoundTag {
     static func id(_ tag: String) -> String? {
         tag.hasPrefix("found:") ? String(tag.dropFirst("found:".count)) : nil
     }
+}
+
+/// What a page of message hits was asked for.
+private struct MessageQuery: Equatable {
+    let term: String
+    let conversation: String?
+    let person: String?
 }
 
 /// A found message's tag in the list's selection: `message:<token>:<id>`.

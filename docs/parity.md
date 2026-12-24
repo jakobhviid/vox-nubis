@@ -27,8 +27,8 @@ part of the release's checks (ROADMAP.md, M3, "A feature parity list").
 
 | State | Linux | Mac |
 |---|---|---|
-| Built | 221 | 209 |
-| Partly | 3 | 18 |
+| Built | 221 | 210 |
+| Partly | 3 | 17 |
 | Not built | 20 | 33 |
 | N/A | 34 | 18 |
 | In work | 0 | 0 |
@@ -36,8 +36,8 @@ part of the release's checks (ROADMAP.md, M3, "A feature parity list").
 | Of the built, unchecked | 2 | 30 |
 
 Of the 278 rows, 137 are the same on both apps (an empty last column, or only a later step named there); of the rest,
-30 are **not yet** (a step brings it), 89 **on purpose**, 20 **gaps** and 2 **unclear**, counted from the rows' first
-words and last column. The 20 gap rows make the 18 items below.
+30 are **not yet** (a step brings it), 90 **on purpose**, 19 **gaps** and 2 **unclear**, counted from the rows' first
+words and last column. The 19 gap rows make the 17 items below.
 
 ### The gaps, with a recommendation
 
@@ -76,15 +76,13 @@ Mac only (open items or designed parts that no step owns):
     step 8, on Forward's `forward::send`.
 13. **A voice message player in the bubble:** a voice message is a file card whose click plays it in the player's
     sound window (step 16; not checked with a voice message). Recommend: step 8.
-14. **The sidebar's message hits:** the first 25 only, and a hit opens the conversation, not the message (step 4's
-    open item). Recommend: step 7.
-15. **The first archive's nudge** (Unarchive on New Messages), open from step 4. Recommend: step 7, with Undo.
-16. **HEIC with no server preview** is not decoded for the card (the decoder exists since step 9). Recommend: step 8,
+14. **The first archive's nudge** (Unarchive on New Messages), open from step 4. Recommend: step 7, with Undo.
+15. **HEIC with no server preview** is not decoded for the card (the decoder exists since step 9). Recommend: step 8,
     or a follow-up of step 5.
-17. **A conversation's emoji and colour picture:** the Mac sets an image or removes it, not Linux's emoji on a colour.
+16. **A conversation's emoji and colour picture:** the Mac sets an image or removes it, not Linux's emoji on a colour.
     Recommend: build on the Mac, talk-api's `set_emoji_avatar` through the bridge (the server draws it), with an
     emoji and colour choice in the picture's menu.
-18. **The open list of scheduled messages following other devices:** Linux reads the open list again every 60
+17. **The open list of scheduled messages following other devices:** Linux reads the open list again every 60
     seconds (the core's `send_later::SCHEDULED_READ_EVERY`, redrawn only when `ScheduledShown` differs); the Mac's
     sheet reads it as it opens. Recommend: a follow-up of step 6, the sheet reading on the same timer.
 
@@ -137,7 +135,7 @@ The rows behind each are marked **gap** in the tables below.
 | Find in Conversation | Built | Built | |
 | Look Up, Translate, Services on text | N/A | Built | on purpose |
 | Translate a whole message | N/A | Not built | not yet (step 13) |
-| Message hits paging in the sidebar | N/A | Partly [8] | gap |
+| Message hits paging in the sidebar | N/A | Built [8] | on purpose |
 
 1. Linux's "New Messages" placement: opened with unread messages the line sometimes ends 250 to 300 points above the
    view's top as link cards fill in (M3 step 5's open list).
@@ -156,8 +154,9 @@ The rows behind each are marked **gap** in the tables below.
    Linux's poll window is heard in order with Orca as it opens: the dialog, the question, the byline and the
    anonymous note, each once, then the first option; an ended poll's question takes the focus. VoiceOver on the
    Mac's sheet is not checked.
-8. The Mac's sidebar shows the server's first 25 message hits, and a hit opens the conversation, not the message
-   (step 4's open item); "Search messages for" goes on in Go To's message mode, which pages.
+8. The Mac's sidebar shows the server's message hits, the next page as the last one shows, and a hit opens its
+   conversation at the message, as Go To's do; "Search messages for" goes on in Go To's message mode. Linux's search
+   is Go To's (decision 7), so it has no sidebar hits.
 9. Both apps forward through the core's `forward::send_each`, to several conversations at once, with an optional note
    sent first. Linux says the outcome in one toast, the Mac in the conversation.
 10. Linux starts a thread from the composer's + menu (Thread…), the Threads dialog's plus and Go To's New Thread…,
