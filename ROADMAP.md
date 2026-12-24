@@ -519,7 +519,8 @@ server before the next:
      it onto the driver's is a Linux change of its own, with its checks.
    - **Message results show the first page (25);** more on scrolling, and the conversation opening at the message
      found (the timeline can go to a message since step 5), are still to come.
-   - **New Conversation, Threads, the call group and Details are dimmed** until steps 8, 5 and 12.
+   - **New Conversation, Threads and the call group are dimmed** until steps 8 and 12; Details opens the inspector
+     (step 8).
    - **Linux's first-archive nudge** ("Unarchive on New Messages") has no Mac form yet; Undo for Archive and Leave's
      Archive Instead is the Edit menu's (step 7).
    - **Drops on a row** (files, links, a message): the conversation and the composer take drops since step 6; the
@@ -739,6 +740,39 @@ server before the next:
      try and every other unarchive worked. The VM's tunnel to the lab, as step 4 saw.
 8. **The rest of M2's chat:** the details inspector (Info, People, Shared) with moderation and conversation settings,
    New Conversation and the people picker, Forward, polls, Scheduled Messages, the thread pane, breakout rooms.
+   - **Built: the details inspector** (the design, "The details inspector"): the split view's `inspector`, 300 points,
+     shown per window (⌥⌘I, the toolbar's Details, View > Show Details, Go to Details ⌃4); the picture, name and
+     description with Edit… for moderators; Info (notifications, Conversation Settings with Read-Only, Message
+     Expiration, Lobby with its start time, Only Moderators Mention Everyone, Open Conversation, Permissions…, Guests
+     with Password and Copy Link, then Clear History…, Leave Conversation…, Delete Conversation…), People (search,
+     Add People… as a sheet with the people picker, each person's menu: Make Moderator or Remove as Moderator,
+     Permissions…, Send Invitation Again, Remove…, Ban…; banned people last with Unban) and Shared (pinned messages,
+     Photos and Videos as a grid opening in Quick Look or the player, Files, Links, Polls and Talk's other kinds, each
+     with Show All as a sheet). Conversation > Add People…, Rename Conversation… and Delete Conversation… open it.
+     What is offered comes from the core's `vox_core::details::Offers` (Linux's details panel runs on it too, with
+     the tables, the participant line and the people picker's sources moved into the core); the bridge's
+     `details.rs` gives records, the changes and the shared items. Moderator items are hidden for members; the menu
+     bar's items are dimmed. Failures are the core's words (`failure::say`) in the conversation's problem bar.
+     Remove, Ban, Clear History and Delete ask with an alert as a window sheet with no default button; Leave uses
+     step 4's sheet. Checked: the gate on Linux; on the maintainer's Mac the app unsigned and `check.py` (with a new
+     `details` check: the choices' titles and order, permission bits, a signed-out account failing in words); on the
+     test VM against the lab (Nextcloud 35, Talk 25) with three throwaway users: the inspector by ⌥⌘I and the
+     toolbar button, each tab, the notification level to Mentions Only and back, Read-Only on and off, the lobby on
+     with a start time and off, a person made moderator and back, a person removed (the sheet) and added again with
+     Add People…, the Ban sheet, the photo grid opening Quick Look, Files and the pinned message, a member's Info
+     and People without moderator items and the menu bar's items dimmed, Leave confirmed, Delete confirmed; each
+     change read from the server and still so after 40 s.
+   - **Not built in the inspector:** changing or removing the conversation's picture (image, emoji and colour);
+     Archived (the row menu and the Conversation menu have it); a poll in Shared opens its message, not the poll;
+     drops on the picture; the description's links are plain text.
+   - **Copy Link gives no visible confirmation** (the pasteboard gets the link).
+   - **Not checked on the VM:** Links in Shared (Talk 25's overview has no link kind, so the section stays empty on
+     the lab), Show All (no kind had more than seven items), a video opening in the player from the grid, Message
+     Expiration, Only Moderators Mention Everyone, Open Conversation, Permissions…, Guests and the password, Send
+     Invitation Again (needs an email guest), Unban, Clear History confirmed, Edit… saved, a breakout room's offers,
+     View > Show Details and Go to Details (⌃4), the inspector at narrow widths, VoiceOver.
+   - **The inspector's texts are English only,** as the Mac's others (no `tr` in Swift yet); the Rust side's new
+     failure words have their Danish.
 9. **The Mac's app icons** drawn on Apple's grid (Day and Night, an Icon Composer document with its light and dark
    looks, a Dev variant), then **Settings:** the six tabs (General, Accounts, Notifications, Audio and Video,
    Appearance, Privacy), App Icon among them, Accounts with + and −.
@@ -1042,9 +1076,9 @@ seconds, whether Preferences were open or not. Checked in the GNOME VM. Still op
   Escape back to it, focus sections. Checked on the test VM against the lab with a throwaway user, light and dark,
   VoiceOver's caption panel read (the field, the selected row, nothing matched).
 - **Not done on the Mac:** settings rows and the Forget row (they wait for the Mac's Settings, step 9;
-  `settings_rows`' `ForgetGoTo` is marked for both); Go to Details (⌃4) and a row's Details (step 8); the call's
+  `settings_rows`' `ForgetGoTo` is marked for both); a row's Details (step 8); the call's
   commands and a row's Call and Video Call (step 12; the row's actions open the conversation meanwhile); New
-  Conversation, New Group, Join, Rename, Add People, New Poll, Delete, Threads, Scheduled Messages, Breakout Rooms and
+  Conversation, New Group, Join, New Poll, Threads, Scheduled Messages, Breakout Rooms and
   Find in Conversation as commands (`MenuCommand.notBuilt` names each one's step). The people with no one-to-one come
   from the server and from Conversations with; the members of every group are not gathered when Go To opens.
 - **Not checked on the Mac:** ⌃4; ⇧⌘Y against the Stickies service (no Call menu yet); Go To over the pin bar's and

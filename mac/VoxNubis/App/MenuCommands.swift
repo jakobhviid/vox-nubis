@@ -19,7 +19,8 @@ enum MenuCommand {
         "attach-file", "leave-conversation", "find-in-conversation",
         "status-online", "status-away", "status-busy", "status-dnd", "status-invisible", "status-message",
         "preferences",
-        "go-to-sidebar", "go-to-messages", "go-to-message-field",
+        "go-to-sidebar", "go-to-messages", "go-to-message-field", "go-to-details",
+        "conversation-details", "add-people", "rename-conversation", "delete-conversation",
     ]
 
     /// Commands whose menu item is the system's: Settings… (⌘,), which SwiftUI's `Settings` scene puts in the app menu.
@@ -29,9 +30,7 @@ enum MenuCommand {
     /// offer them, and their menu items come with them.
     static let notBuilt: [String: String] = [
         "new-conversation": "8", "new-group": "8", "join-open-conversation": "8",
-        "conversation-details": "8", "threads": "8", "scheduled-messages": "8", "breakout-rooms": "8",
-        "add-people": "8", "rename-conversation": "8", "new-poll": "8", "delete-conversation": "8",
-        "go-to-details": "8",
+        "threads": "8", "scheduled-messages": "8", "breakout-rooms": "8", "new-poll": "8",
         "start-call": "12", "join-call": "12", "start-video-call": "12", "join-with-video": "12",
         "mute": "12", "unmute": "12", "camera-on": "12", "camera-off": "12", "share-screen": "12",
         "raise-hand": "12", "lower-hand": "12", "grid-view": "12", "speaker-view": "12", "show-call": "12",

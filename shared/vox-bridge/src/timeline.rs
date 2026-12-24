@@ -66,7 +66,7 @@ pub struct FileView {
 }
 
 impl FileView {
-    fn of(file: &FileRef) -> Self {
+    pub(crate) fn of(file: &FileRef) -> Self {
         FileView {
             id: file.id.clone(),
             name: file.name.clone(),

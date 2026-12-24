@@ -23,6 +23,9 @@ struct WindowCommands {
     let openMain: () -> Void
     let openSettings: () -> Void
     let leave: (ConversationRow) -> Void
+    /// The details inspector shows, and shows or hides it.
+    let detailsShown: Bool
+    let showDetails: (Bool) -> Void
     let focus: (WindowArea) -> Void
     /// Opens Go To in the window: the main list, or message mode.
     let goTo: (GoToModel.Mode) -> Void
@@ -31,6 +34,9 @@ struct WindowCommands {
 
     /// The composer of the conversation in the window.
     var composer: ComposerModel? { timeline?.composer }
+
+    /// The details of the conversation in the window.
+    var details: DetailsModel? { (row?.token).flatMap { DetailsModel.find($0) } }
 
     /// The timeline of the conversation in the window.
     var timeline: TimelineModel? { (row?.token).flatMap { TimelineModel.find($0) } }
@@ -89,6 +95,16 @@ struct WindowCommands {
         case "go-to-sidebar": focus(.sidebar)
         case "go-to-messages": focus(.messages)
         case "go-to-message-field": focus(.composer)
+        case "conversation-details": showDetails(!detailsShown)
+        case "go-to-details":
+            showDetails(true)
+            DispatchQueue.main.async { focus(.details) }
+        case "add-people":
+            showDetails(true)
+            details?.tab = .people
+            details?.addingPeople = true
+        case "rename-conversation": details?.editing = true
+        case "delete-conversation": details?.question = .delete
         default: Log.app.error("go to: no way to run \(name, privacy: .public)")
         }
     }

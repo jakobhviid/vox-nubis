@@ -16,6 +16,7 @@ struct ConversationWindow: View {
     @State private var leaving: ConversationRow?
     @State private var window: NSWindow?
     @State private var goTo: GoToModel
+    @SceneStorage("details.shown") private var detailsShown = false
 
     init(token: String, model: AppModel) {
         self.token = token
@@ -27,7 +28,8 @@ struct ConversationWindow: View {
         let list = model.account.list
         let row = list.row(token)
         NavigationStack {
-            ConversationDetail(row: row, inOwnWindow: true, account: model.account.account)
+            ConversationDetail(row: row, inOwnWindow: true, account: model.account.account, detailsShown: $detailsShown,
+                               leave: { leaving = $0 })
         }
         .frame(minWidth: 360, minHeight: 400)
         .background(WindowAccessor { window = $0 })
@@ -57,13 +59,17 @@ struct ConversationWindow: View {
             openWindow: { openWindow(value: $0) }, openMain: { openWindow(id: "main") },
             openSettings: { openSettings() },
             leave: { leaving = $0 },
+            detailsShown: detailsShown,
+            showDetails: { detailsShown = $0 },
             focus: { area in
                 switch area {
                 case .messages:
                     if let table = TimelineModel.find(token)?.table?.table { table.window?.makeFirstResponder(table) }
                 case .composer:
                     TimelineModel.find(token)?.composer.focus()
-                case .sidebar, .details:
+                case .details:
+                    DetailsModel.find(token)?.focusSerial += 1
+                case .sidebar:
                     break
                 }
             },

@@ -47,6 +47,13 @@ final class Pictures {
         return await load(key, points: points) { try await conversation.userPicture(userId: userId, size: points > 32 ? 128 : 64, dark: dark) }
     }
 
+    /// A person's picture by their user id, where no timeline is at hand (the details' participants); kept with the
+    /// timeline's.
+    func user(_ userId: String, dark: Bool, points: CGFloat, account: Account) async -> Drawn? {
+        let key = "user:\(userId):\(dark):\(Int(points))"
+        return await load(key, points: points) { try await account.userPicture(userId: userId, size: points > 32 ? 128 : 64, dark: dark) }
+    }
+
     /// A file's preview from the server (a picture in a bubble), or a link card's picture, at `points` wide.
     func preview(_ key: String, points: CGFloat, fetch: @escaping @MainActor () async throws -> Data) async -> NSImage? {
         let drawn = await load("preview:\(key):\(Int(points))", points: points) { .raster(bytes: try await fetch()) }

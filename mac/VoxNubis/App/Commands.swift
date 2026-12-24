@@ -138,9 +138,16 @@ struct ListCommands: Commands {
             Button(MenuCommand.title("go-to-message-field")) { commands?.run("go-to-message-field") }
                 .menuKey("go-to-message-field")
                 .disabled(commands?.row?.here.write.usable != true)
-            NotBuilt(name: "go-to-details")
+            Button(MenuCommand.title("go-to-details")) { commands?.run("go-to-details") }
+                .menuKey("go-to-details")
+                .disabled(commands?.row == nil)
             Divider()
-            NotBuilt(name: "conversation-details")
+            // Show Details while it is hidden, Hide Details while it shows, as Xcode's Show and Hide Inspector.
+            Button(commands?.detailsShown == true ? "Hide Details" : MenuCommand.title("conversation-details")) {
+                commands?.run("conversation-details")
+            }
+            .menuKey("conversation-details")
+            .disabled(commands?.row == nil)
             Divider()
             Picker("Sort Conversations By", selection: Binding(get: { model.account.list.order }, set: { model.account.list.order = $0 })) {
                 ForEach(ListOrder.all, id: \.self) { order in
@@ -250,8 +257,13 @@ struct ListCommands: Commands {
         }
         .disabled(row == nil)
         Divider()
-        NotBuilt(name: "add-people")
-        NotBuilt(name: "rename-conversation")
+        // What the details offer (`vox_core::details::Offers`), dimmed where they are not offered, as a menu bar item is
+        // never hidden.
+        let offers = commands?.details?.offers
+        Button(MenuCommand.title("add-people")) { commands?.run("add-people") }
+            .disabled(offers?.addPeople != true)
+        Button(MenuCommand.title("rename-conversation")) { commands?.run("rename-conversation") }
+            .disabled(offers?.edit != true)
         NotBuilt(name: "scheduled-messages")
         NotBuilt(name: "breakout-rooms")
         Divider()
@@ -267,7 +279,8 @@ struct ListCommands: Commands {
         .disabled(row == nil || commands?.canArchive != true)
         Button(MenuCommand.title("leave-conversation")) { commands?.run("leave-conversation") }
             .disabled(row?.canLeave != true)
-        NotBuilt(name: "delete-conversation")
+        Button(MenuCommand.title("delete-conversation")) { commands?.run("delete-conversation") }
+            .disabled(offers?.delete != true)
     }
 }
 

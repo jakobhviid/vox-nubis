@@ -1,0 +1,226 @@
+import AppKit
+import Foundation
+import Observation
+import VoxCore
+
+/// The open conversation's details, as the inspector shows them (docs/mac-design.md, "The details inspector"): the
+/// core's details and offers through the bridge (`Account.conversationDetails`, `vox_core::details::Offers`), read
+/// again with each change of the list; the participants and the shared items, asked for when their tab shows; and the
+/// questions, sheets and changes the inspector, the menus and Go To start. The rules are the core's: what is not
+/// offered is not shown (DESIGN.md, "What cannot be done"). A failure is said in the conversation's problem bar, in
+/// the core's words, which the bridge has already made (`crate::failure::worded`).
+@MainActor
+@Observable
+final class DetailsModel {
+    enum Tab: Hashable { case info, people, shared }
+
+    /// A question before something that cannot be undone, as a sheet on the window with no default button.
+    enum Question: Identifiable {
+        case clearHistory
+        case delete
+        case remove(Person)
+        case ban(Person)
+
+        var id: String {
+            switch self {
+            case .clearHistory: "clear"
+            case .delete: "delete"
+            case .remove(let person): "remove:\(person.attendeeId)"
+            case .ban(let person): "ban:\(person.attendeeId)"
+            }
+        }
+    }
+
+    /// Whose permissions the permissions sheet sets.
+    enum PermissionsFor: Identifiable {
+        case conversation
+        case person(Person)
+
+        var id: String {
+            switch self {
+            case .conversation: "conversation"
+            case .person(let person): "person:\(person.attendeeId)"
+            }
+        }
+    }
+
+    /// The guests' password asked for: to allow guests with it (the server wants one), or to set or change it.
+    enum PasswordAsk: Identifiable {
+        case allowing
+        case setting
+
+        var id: Self { self }
+    }
+
+    let token: String
+    private(set) var details: ConversationDetails?
+    var tab = Tab.info
+    private(set) var people: People?
+    private(set) var peopleFailure: String?
+    /// The People tab's search field: names that contain it.
+    var peopleFilter = ""
+    private(set) var shared: SharedOverview?
+    private(set) var sharedFailure: String?
+    var question: Question?
+    /// The note with a ban, typed in the ban's question.
+    var banNote = ""
+    var askingPassword: PasswordAsk?
+    var editing = false
+    var addingPeople = false
+    var permissionsFor: PermissionsFor?
+    /// Show All's sheet: one kind's every item.
+    var showingAll: SharedSection?
+    /// Asks the inspector to take the keyboard's focus (Go to Details, ⌃4).
+    var focusSerial = 0
+
+    @ObservationIgnored private let account: Account
+    @ObservationIgnored private var peopleAsked = 0
+
+    private static var open: [String: WeakDetails] = [:]
+
+    /// The details of a conversation open in a window, for the menus and Go To.
+    static func find(_ token: String) -> DetailsModel? { open[token]?.model }
+
+    init(token: String, account: Account) {
+        self.token = token
+        self.account = account
+        reload()
+    }
+
+    func registerOpen() { Self.open[token] = WeakDetails(model: self) }
+    func unregisterOpen() { if Self.open[token]?.model === self { Self.open[token] = nil } }
+
+    var offers: DetailsOffers? { details?.offers }
+
+    /// The details as the list has them now: after each `ListUpdated`, and after a change failed (a switch turned back).
+    func reload() {
+        details = account.conversationDetails(token: token)
+    }
+
+    /// Says a failure in the conversation's problem bar.
+    private func say(_ error: Error, _ what: String) {
+        let words = error.localizedDescription
+        Log.app.error("details: \(what, privacy: .public) failed: \(words, privacy: .public)")
+        if !words.isEmpty { TimelineModel.find(token)?.problem = words }
+    }
+
+    // MARK: Changes
+
+    /// Makes a change; the row shows it at once (`shown`), the list follows, and a failure turns it back.
+    func change(_ change: DetailsChange, shown: ((inout ConversationDetails) -> Void)? = nil) {
+        if let shown, var details { shown(&details); self.details = details }
+        Task {
+            do {
+                let outcome = try await account.changeDetails(token: token, change: change)
+                if outcome == .passwordNeeded { askingPassword = .allowing }
+                Log.app.info("details: a change was made")
+            } catch {
+                say(error, "a change")
+            }
+            reload()
+        }
+    }
+
+    /// Allow Guests turned: where the server wants a password, it is asked for first.
+    func setGuests(_ allowed: Bool) {
+        if allowed && offers?.passwordsForced == true {
+            askingPassword = .allowing
+            return
+        }
+        change(.guests(allowed: allowed, password: nil)) { $0.guestsAllowed = allowed }
+    }
+
+    /// The password typed in its sheet: guests allowed with it, or it set.
+    func setPassword(_ password: String, for ask: PasswordAsk) {
+        switch ask {
+        case .allowing: change(.guests(allowed: true, password: password))
+        case .setting: change(.password(password: password))
+        }
+    }
+
+    func edit(name: String, description: String) {
+        change(.edit(name: name, description: description))
+    }
+
+    /// Clear History and Delete Conversation, once the person said so.
+    func clearHistory() {
+        Task {
+            do { try await account.clearHistory(token: token) } catch { say(error, "clearing the history") }
+        }
+    }
+
+    func deleteConversation() {
+        Task {
+            do { try await account.deleteConversation(token: token) } catch { say(error, "deleting") }
+        }
+    }
+
+    // MARK: People
+
+    /// The participants, asked for again; only the latest answer is shown, so one asked before a change and answered
+    /// after it does not undo it.
+    func loadPeople() async {
+        peopleAsked += 1
+        let asked = peopleAsked
+        do {
+            let found = try await account.participants(token: token)
+            guard asked == peopleAsked else { return }
+            people = found
+            peopleFailure = nil
+        } catch {
+            guard asked == peopleAsked else { return }
+            peopleFailure = error.localizedDescription
+        }
+    }
+
+    /// The participants the search field leaves, in the core's order.
+    var shownPeople: [Person] {
+        let all = people?.people ?? []
+        let typed = peopleFilter.trimmingCharacters(in: .whitespaces)
+        guard !typed.isEmpty else { return all }
+        return all.filter { $0.name.localizedCaseInsensitiveContains(typed) || $0.actorId.localizedCaseInsensitiveContains(typed) }
+    }
+
+    func changePerson(_ person: Person, _ change: PersonChange) {
+        Task {
+            do {
+                try await account.changePerson(token: token, person: person, change: change)
+                Log.app.info("details: a participant was changed")
+            } catch {
+                say(error, "changing a participant")
+            }
+            await loadPeople()
+        }
+    }
+
+    func unban(_ banned: Banned) {
+        Task {
+            do { try await account.unban(token: token, banId: banned.id) } catch { say(error, "lifting a ban") }
+            await loadPeople()
+        }
+    }
+
+    /// Add People's search, for this conversation.
+    func peoplePicker() async throws -> PeoplePicker {
+        try await account.peoplePicker(token: token)
+    }
+
+    // MARK: Shared
+
+    func loadShared() async {
+        do {
+            shared = try await account.sharedOverview(token: token)
+            sharedFailure = nil
+        } catch {
+            sharedFailure = error.localizedDescription
+        }
+    }
+
+    func sharedPage(_ kind: SharedItemKind, before: Int64?) async throws -> SharedPage {
+        try await account.sharedPage(token: token, kind: kind, before: before)
+    }
+}
+
+struct WeakDetails {
+    weak var model: DetailsModel?
+}

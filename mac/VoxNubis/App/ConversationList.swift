@@ -16,6 +16,10 @@ final class ConversationList {
     private(set) var sections = ConversationSections(favorites: [], conversations: [], archived: [], archivedBadge: 0,
                                                      archivedAttention: false, canArchive: false)
 
+    /// Counts the list's readings: what shows more of a conversation than its row (the details inspector) reads it
+    /// again when this changes.
+    private(set) var generation = 0
+
     /// The list's order (View > Sort Conversations By), kept in the app's settings.
     var order: ListOrder = ConversationList.storedOrder {
         didSet {
@@ -118,6 +122,7 @@ final class ConversationList {
     /// Reads the list again from the core (`ListUpdated`, an action, the order, the search). `removed`: conversations
     /// gone, closed where they are open.
     func reload(removed: [String] = []) {
+        generation &+= 1
         let wanted = account.conversations(order: order, manual: manualOrder, filter: filter, archivedBadgeAll: false)
         if pointerBusy {
             // Rows keep their places under the pointer; the order catches up once it rests.

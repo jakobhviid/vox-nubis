@@ -232,15 +232,15 @@ The rows behind each are marked **gap** in the tables below.
 | New Conversation, people picker | Built | Not built | not yet (step 8) |
 | New Group, Join Open Conversation | Built | Not built | not yet (step 8) |
 | First message to someone new | Built | Built | |
-| Details panel or inspector | Built (pages) | Not built | not yet (step 8); tabs on purpose |
-| Edit name, description, picture | Built | Not built | not yet (step 8) |
-| Participants, moderation, bans | Built | Not built | not yet (step 8) |
-| Add People | Built | Not built | not yet (step 8) |
-| Conversation settings [3] | Built | Not built | not yet (step 8) |
+| Details panel or inspector | Built (pages) | Built (tabs) | on purpose |
+| Edit name, description, picture | Built | Partly [5] | not yet (step 8) |
+| Participants, moderation, bans | Built | Built | |
+| Add People | Built (a page) | Built (a sheet) | on purpose |
+| Conversation settings [3] | Built | Built [6] | |
 | Notification level | Built | Built | |
-| Calls switch, important, sensitive | Built | Not built | not yet (step 8) |
-| Shared items | Built | Not built | not yet (step 8) |
-| Clear History, Delete Conversation | Built | Not built | not yet (step 8) |
+| Calls switch, important, sensitive | Built | Built | |
+| Shared items | Built | Built [7] | |
+| Clear History, Delete Conversation | Built | Built [8] | |
 | Breakout rooms: dialog and bar | Built | Not built | not yet (step 8) |
 | Only what may be done is offered | In work | Built [4] | in work |
 | Failures said in words | In work | Built [4] | in work |
@@ -254,7 +254,14 @@ The rows behind each are marked **gap** in the tables below.
 4. The core's `allowed` and `failure` for both apps. On the Mac each row carries `Here`: the composer gives way to
    the core's line, the call group hides or shows disabled with why, chips do not toggle where reacting is not
    allowed, and the + menu, File > Attach Files… and drops follow; its failures are the core's sentences through the
-   bridge (`failure_words`). Polls and Scheduled Messages are not built on the Mac yet (step 8).
+   bridge (`failure_words`). Polls and Scheduled Messages are not built on the Mac yet (step 8). Both apps' details
+   follow the core's `vox_core::details::Offers`.
+5. The Mac's Edit… changes the name and the description; the conversation's picture is not changed from the Mac yet.
+6. On the Mac Message Expiration, Only Moderators Mention Everyone, Open Conversation, Permissions… and Guests are
+   unchecked on the VM; Read-Only and the lobby with its start time were checked.
+7. The Mac shows the pinned messages and Talk's kinds with Show All as a sheet; a poll opens its message. Links and
+   Show All are unchecked (Talk 25's overview has no link kind).
+8. The Mac asks before Remove too; Linux removes a person at once. Clear History is unchecked on the VM.
 
 ## Search and Go To
 
@@ -278,8 +285,7 @@ The rows behind each are marked **gap** in the tables below.
 2. The Mac's sidebar takes Mail's tokens, both at once; message mode takes the first.
 3. The Mac lacks a row's Call and Video Call (step 12; they open the conversation meanwhile) and Details (step 8).
 4. On the Mac `MenuCommand.notBuilt` names each missing command's step: new conversation and group, join, find,
-   details, threads, scheduled messages, breakout rooms, add people, rename, new poll, delete (steps 7 and 8), and the
-   call's (step 12).
+   threads, scheduled messages, breakout rooms, new poll (steps 7 and 8), and the call's (step 12).
 
 ## Calls
 
@@ -469,17 +475,17 @@ The Mac has no notifications yet: they are step 11.
 | Ctrl or ⌘ for the common keys | Built | Built | on purpose |
 | Every command in the menu bar | N/A | Built [1] | |
 | A list of the keys | Built (dialog) | Built (window) [2] | on purpose |
-| Straight to an area | Built (Alt+1 to 4) | Partly [3] | not yet (step 8); keys on purpose |
+| Straight to an area | Built (Alt+1 to 4) | Built (⌃1 to ⌃4) [3] | keys on purpose |
 | Round the areas | Built (F6) | Built (unchecked) [4] | on purpose |
 | Message field from anywhere | Built (Ctrl+L) | Built (⌘L) | |
 | Typing in the messages goes to the field | Built | Built | |
 | Undo for what a toast undoes | Built (toast) | Built (⌘Z) | on purpose |
 
-1. Every menu of the design; the commands of later steps (New Conversation, Details, Threads, calls) are there,
+1. Every menu of the design; the commands of later steps (New Conversation, Threads, calls) are there,
    dimmed, with their keys.
 2. Linux's shortcuts dialog (Ctrl+?); the Mac's menus show each key, and Help > Keyboard Shortcuts lists them in a
    window read from the menus (no Apple Help Book yet).
-3. The Mac has ⌃1 to ⌃3; ⌃4 (the details) comes with them in step 8.
+3. ⌃4 (the details) is unchecked on the VM.
 4. Full Keyboard Access's Tab between the Mac's focus sections, unchecked.
 
 ## Localisation

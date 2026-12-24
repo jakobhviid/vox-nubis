@@ -14,6 +14,8 @@ struct MainWindow: View {
     @State private var columns = NavigationSplitViewVisibility.automatic
     @State private var leaving: ConversationRow?
     @State private var goTo: GoToModel
+    /// The details inspector shows (⌥⌘I, the toolbar's Details), for every conversation opened in the window.
+    @SceneStorage("details.shown") private var detailsShown = false
     @FocusState private var searchFocused: Bool
     @FocusState private var sidebarFocused: Bool
 
@@ -44,7 +46,8 @@ struct MainWindow: View {
                 if let person = list.writingTo {
                     PersonComposer(person: person, list: list)
                 } else {
-                    ConversationDetail(row: list.openRow, inOwnWindow: false, account: account.account)
+                    ConversationDetail(row: list.openRow, inOwnWindow: false, account: account.account, detailsShown: $detailsShown,
+                                       leave: { leaving = $0 })
                 }
             }
             .focusSection()
@@ -116,6 +119,8 @@ struct MainWindow: View {
             row: list.openRow, list: list, account: account, canArchive: list.sections.canArchive, ownToken: nil,
             openWindow: { openWindow(value: $0) }, openMain: {}, openSettings: { openSettings() },
             leave: { leaving = $0 },
+            detailsShown: detailsShown,
+            showDetails: { detailsShown = $0 },
             focus: { area in focus(area) },
             goTo: { mode in
                 goTo.commands = self.commands
@@ -145,7 +150,7 @@ struct MainWindow: View {
         case .composer:
             list.openToken.flatMap(TimelineModel.find)?.composer.focus()
         case .details:
-            break
+            if let token = list.openToken { DetailsModel.find(token)?.focusSerial += 1 }
         }
     }
 }
@@ -169,11 +174,13 @@ struct ConversationDetail: View {
     let row: ConversationRow?
     let inOwnWindow: Bool
     let account: Account
+    @Binding var detailsShown: Bool
+    let leave: (ConversationRow) -> Void
 
     var body: some View {
         Group {
             if let row {
-                ConversationPane(row: row, account: account)
+                OpenConversation(row: row, account: account, detailsShown: $detailsShown, leave: leave)
                     .id(row.token)
                     .navigationTitle(row.name)
                     .navigationSubtitle(subtitle(row))
@@ -207,9 +214,9 @@ struct ConversationDetail: View {
             }
             ToolbarSpacer(.fixed, placement: .primaryAction)
             ToolbarItem(id: "details", placement: .primaryAction) {
-                // The details inspector comes with step 8.
-                Button("Details", systemImage: "sidebar.trailing") {}
-                    .disabled(true).help("Show Details (⌥⌘I)")
+                Button("Details", systemImage: "sidebar.trailing") { detailsShown.toggle() }
+                    .disabled(row == nil)
+                    .help(detailsShown ? "Hide Details (⌥⌘I)" : "Show Details (⌥⌘I)")
             }
         }
     }
@@ -238,6 +245,39 @@ struct ConversationDetail: View {
             if let message = row.statusMessage { parts.append(message) } else if let status = row.otherStatus { parts.append(status.words) }
         }
         return parts.joined(separator: " · ")
+    }
+}
+
+/// The open conversation with its details: the timeline and composer (`ConversationPane`), the details inspector at
+/// the split view's trailing edge, 300 points wide (`DetailsInspector`), and the details' questions and sheets, which
+/// the menus reach with the inspector closed too. One per conversation: opening another makes them again.
+struct OpenConversation: View {
+    let row: ConversationRow
+    let account: Account
+    @Binding var detailsShown: Bool
+    let leave: (ConversationRow) -> Void
+    @State private var details: DetailsModel
+    /// Read so the details follow each change of the list.
+    private var generation: Int { AppModel.shared.account.list.generation }
+
+    init(row: ConversationRow, account: Account, detailsShown: Binding<Bool>, leave: @escaping (ConversationRow) -> Void) {
+        self.row = row
+        self.account = account
+        _detailsShown = detailsShown
+        self.leave = leave
+        _details = State(initialValue: DetailsModel(token: row.token, account: account))
+    }
+
+    var body: some View {
+        ConversationPane(row: row, account: account)
+            .inspector(isPresented: $detailsShown) {
+                DetailsInspector(model: details, row: row) { leave(row) }
+                    .inspectorColumnWidth(min: 300, ideal: 300, max: 300)
+            }
+            .modifier(DetailsQuestions(model: details))
+            .onChange(of: generation) { _, _ in details.reload() }
+            .onAppear { details.registerOpen() }
+            .onDisappear { details.unregisterOpen() }
     }
 }
 

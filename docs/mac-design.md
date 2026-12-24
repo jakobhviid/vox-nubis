@@ -562,6 +562,16 @@ control with three tabs:
 Linux pushes pages in its panel (GNOME's navigation view). A Mac inspector uses tabs and sections rather than a back
 stack (Xcode's, Keynote's and Finder's Get Info do), so each part is one click from any other.
 
+As built (step 8): whether the inspector shows is kept per window. What it offers comes from the core
+(`vox_core::details::Offers`, which Linux's panel follows too); moderator items are hidden for members, while the
+menu bar's Add People…, Rename Conversation… and Delete Conversation… stay and are dimmed. Add People…, Edit…,
+Permissions…, the password and Show All are sheets; Remove…, Ban…, Clear History… and Delete Conversation… ask with an
+alert as a window sheet, its destructive button red and none of them the default, and Leave uses the sidebar's Leave
+sheet with Archive Instead. A failed change returns the switch or menu to the server's value and says why in the
+conversation's problem bar, in the core's words. A poll in Shared opens its message, and videos in the grid open in
+the player window. Not built yet: changing the conversation's picture, and Archived in the inspector (the menus have
+it).
+
 ### Other parts, briefly
 
 - **Sign-in:** the main window shows the server's address and Sign In…, which opens the default browser for Login Flow

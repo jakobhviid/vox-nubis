@@ -157,6 +157,18 @@ impl From<FailureKind> for Kind {
     }
 }
 
+/// A request's failure already in the core's words, for a call whose failure the core words itself: the whole
+/// sentence for `action`, with Talk's own reason where it gives one (a password its policy refuses), in
+/// [`BridgeError::Failed`]'s `reason`, which Swift shows as the error's `localizedDescription` ([`error_words`]).
+pub(crate) fn worded(action: Action, error: talk_api::Error) -> BridgeError {
+    BridgeError::Failed { kind: Kind::of(&error).into(), reason: failure::say(action, &error) }
+}
+
+/// [`worded`] for something named, a person: "Cannot add Anna: they are banned from this conversation."
+pub(crate) fn worded_on(action: Action, name: &str, error: talk_api::Error) -> BridgeError {
+    BridgeError::Failed { kind: Kind::of(&error).into(), reason: failure::say_on(action, name, &error) }
+}
+
 /// The core's kind for a bridge error; none for the sign-in's own failures, which have sentences of their own.
 fn kind_of(error: &BridgeError) -> Option<Kind> {
     Some(match error {

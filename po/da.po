@@ -1510,12 +1510,14 @@ msgstr "Tilføj personer"
 
 #. the heading of a conversation's participants, and how many of them are online under it.
 #: linux/vox-nubis/src/details.rs:1072
+#: shared/vox-bridge/src/details.rs:554
 msgid "{count} Participant"
 msgid_plural "{count} Participants"
 msgstr[0] "{count} deltager"
 msgstr[1] "{count} deltagere"
 
 #: linux/vox-nubis/src/details.rs:1073
+#: shared/vox-bridge/src/details.rs:555
 msgid "{count} online"
 msgid_plural "{count} online"
 msgstr[0] "{count} online"
@@ -1840,7 +1842,9 @@ msgid "Password set"
 msgstr "Adgangskoden er angivet"
 
 #. a toast after a person was added to the conversation; {name} is their name.
+#. said after a person was added to the conversation; {name} is their name.
 #: linux/vox-nubis/src/details.rs:2022
+#: shared/vox-bridge/src/details.rs:883
 msgid "{name} added"
 msgstr "{name} er tilføjet"
 
