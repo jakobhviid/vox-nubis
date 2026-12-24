@@ -197,20 +197,39 @@ struct MessageRow: View {
 }
 
 /// A bubble's parts, one under another: as wide as its widest part (a short message makes a narrow bubble), the
-/// last part, the foot, at the trailing edge.
+/// last part, the foot, at the trailing edge. Each part is measured once, at the width the bubble is offered, and
+/// placed at exactly that size: measuring again at the bubble's own (narrower) width let a text wrap once more than
+/// it was measured, so the bubble ended above its foot and cut the time off.
 struct BubbleStack: Layout {
     var spacing: CGFloat
 
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        let sizes = subviews.map { $0.sizeThatFits(ProposedViewSize(width: proposal.width, height: nil)) }
+    struct Measured {
+        var width: CGFloat?
+        var sizes: [CGSize] = []
+    }
+
+    func makeCache(subviews: Subviews) -> Measured { Measured() }
+
+    func updateCache(_ cache: inout Measured, subviews: Subviews) { cache = Measured() }
+
+    private func sizes(_ width: CGFloat?, subviews: Subviews, cache: inout Measured) -> [CGSize] {
+        if cache.width == width, cache.sizes.count == subviews.count, !cache.sizes.isEmpty { return cache.sizes }
+        let sizes = subviews.map { $0.sizeThatFits(ProposedViewSize(width: width, height: nil)) }
+        cache = Measured(width: width, sizes: sizes)
+        return sizes
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout Measured) -> CGSize {
+        let sizes = sizes(proposal.width, subviews: subviews, cache: &cache)
         let height = sizes.map(\.height).reduce(0, +) + spacing * CGFloat(max(0, sizes.count - 1))
         return CGSize(width: sizes.map(\.width).max() ?? 0, height: height)
     }
 
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout Measured) {
+        let sizes = sizes(proposal.width ?? cache.width, subviews: subviews, cache: &cache)
         var y = bounds.minY
         for (index, subview) in subviews.enumerated() {
-            let size = subview.sizeThatFits(ProposedViewSize(width: bounds.width, height: nil))
+            let size = sizes[index]
             let x = index == subviews.count - 1 ? bounds.maxX - size.width : bounds.minX
             subview.place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(width: size.width, height: size.height))
             y += size.height + spacing
@@ -719,7 +738,9 @@ struct SelectableText: NSViewRepresentable {
     let text: NSAttributedString
 
     func makeNSView(context: Context) -> BubbleTextView {
-        let view = BubbleTextView()
+        // TextKit 1, the engine `MessageText.size` measures with: TextKit 2, NSTextView's default, lays out lists and
+        // quotes taller than that, and the text ran past the height its bubble was given.
+        let view = BubbleTextView(usingTextLayoutManager: false)
         view.isEditable = false
         view.isSelectable = true
         view.drawsBackground = false

@@ -323,7 +323,9 @@ A source list (`List` with `.sidebar` style), as Mail's and Messages' sidebars a
 
 **Where step 5 chose, this design being silent** (ARCHITECTURE.md, "The timeline on the Mac", has how):
 - **Cells are SwiftUI views in the table's rows,** measured by a sizing hosting view and kept per row and width, so
-  the rows are written once in SwiftUI and the scrolling is AppKit's.
+  the rows are written once in SwiftUI and the scrolling is AppKit's. A bubble's text is measured and drawn on the
+  same engine (TextKit 1: TextKit 2 lays out lists and quotes taller than TextKit 1 measures them), and each part of
+  a bubble is placed at the size it was measured at, so a bubble is never shorter than what it holds.
 - **At the foot means within 4 points of it.** The view holds the first row on screen otherwise.
 - **A bubble is at most 520 points wide** (about 60 characters of body text), and as narrow as its widest part.
 - **The pin bar lies over the timeline's top,** and the timeline keeps room under it, so its first row can be scrolled
