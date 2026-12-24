@@ -388,6 +388,12 @@ impl PollDialog {
         heading.append(&gtk::Label::builder().label(&poll.question).wrap(true).xalign(0.0).css_classes(["title-3"]).build());
         let byline = gtk::Label::builder().label(&byline_text).xalign(0.0).css_classes(["dim-label"]).build();
         heading.append(&byline);
+        // Said before one votes, as Talk's own clients and the Mac's sheet do: no results until it ends, and no names.
+        if view.anonymous && !view.closed {
+            // Translators: under an open anonymous poll's question, in the poll's window.
+            let note = tr("Anonymous: the results show when the poll ends, without who voted.");
+            heading.append(&gtk::Label::builder().label(note).wrap(true).xalign(0.0).css_classes(["dim-label", "caption"]).build());
+        }
         column.append(&heading);
         drawn.heading = Some(heading);
         drawn.byline = Some(byline);

@@ -374,7 +374,9 @@ filled), then Allow Several Choices with Most Choices under it ("Any Number", "U
 and Hide Results Until It Ends. Create Poll stays dim until the core's `polls::new_poll` takes the poll, with a dim
 line saying what is missing ("Give at least two options."); a refusal from the server shows in red under it and
 the dialog stays open with what was typed. Made, the dialog closes and the timeline goes to its foot, where the
-poll is. The poll dialog (a poll's tile) shows the question, who made it and "Pick one" or "Pick up to 2", then
+poll is. The poll dialog (a poll's tile) shows the question, who made it and "Pick one" or "Pick up to 2" (an open
+anonymous poll adds a dim line under them, "Anonymous: the results show when the poll ends, without who voted.", as
+Talk's own clients say so before one votes), then
 check boxes or radio buttons until the person has voted, then the results; once a public poll has ended, each
 option's result has who voted for it under it (Talk sends the names only then), read by a screen reader as "Voted
 for it: …". While it shows and the poll is open, the dialog reads the poll again every 10 seconds (one timer, stopped
