@@ -234,6 +234,9 @@ pub struct ConversationView {
     favorite: std::cell::OnceCell<gio::SimpleAction>,
     /// The menu's Archive and Unarchive, one enabled (and shown) as the conversation is (`update_conversation`).
     archiving: std::cell::OnceCell<(gio::SimpleAction, gio::SimpleAction)>,
+    /// The menu's Breakout Rooms, enabled (and shown) while the account may manage them here, so a role changed
+    /// from another client shows or hides it (`update_conversation`).
+    breakout_rooms: std::cell::OnceCell<gio::SimpleAction>,
     /// The empty composer's hint, which names the conversation.
     composer_hint: std::cell::OnceCell<gtk::Label>,
     /// A group's participants as last fetched, for the header's "4 people · 1 online": the line, when it was fetched,
@@ -384,6 +387,7 @@ impl ConversationView {
             details: std::cell::OnceCell::new(),
             favorite: std::cell::OnceCell::new(),
             archiving: std::cell::OnceCell::new(),
+            breakout_rooms: std::cell::OnceCell::new(),
             composer_hint: std::cell::OnceCell::new(),
             participants: RefCell::new(None),
             membership_seen: std::cell::Cell::new(0),
@@ -850,11 +854,12 @@ impl ConversationView {
         }
         section.append(Some(tr("Scheduled Messages")), Some("conversation.scheduled"));
         menu.append_section(None, &section);
-        if crate::breakout_rooms::can_manage(&self.session, &conversation) {
-            let section = gio::Menu::new();
-            section.append(Some(tr("Breakout Rooms")), Some("conversation.breakout-rooms"));
-            menu.append_section(None, &section);
-        }
+        let section = gio::Menu::new();
+        // Translators: the conversation's menu, shown to those who may manage breakout rooms there.
+        let item = gio::MenuItem::new(Some(tr("Breakout Rooms")), Some("conversation.breakout-rooms"));
+        item.set_attribute_value("hidden-when", Some(&"action-disabled".to_variant()));
+        section.append_item(&item);
+        menu.append_section(None, &section);
         let section = gio::Menu::new();
         section.append(Some(tr("Mark as Unread")), Some("conversation.mark-unread"));
         section.append(Some(tr("Favorite")), Some("conversation.favorite"));
@@ -1510,6 +1515,7 @@ impl ConversationView {
         ));
         group.add_action(&threads);
         let breakout_rooms = gio::SimpleAction::new("breakout-rooms", None);
+        breakout_rooms.set_enabled(crate::breakout_rooms::can_manage(&self.session, &self.conversation.borrow()));
         breakout_rooms.connect_activate(glib::clone!(
             #[weak(rename_to = this)]
             self,
@@ -1520,6 +1526,7 @@ impl ConversationView {
             }
         ));
         group.add_action(&breakout_rooms);
+        let _ = self.breakout_rooms.set(breakout_rooms);
         self.root.insert_action_group("conversation", Some(&group));
     }
 
@@ -2958,6 +2965,9 @@ impl ConversationView {
         }
         let participant_line = has_participant_line(&conversation);
         let here = Here::of(&conversation, &self.session.talk());
+        if let Some(breakout_rooms) = self.breakout_rooms.get() {
+            breakout_rooms.set_enabled(here.breakout_rooms);
+        }
         let changed = here != *self.here.borrow();
         *self.here.borrow_mut() = here;
         *self.conversation.borrow_mut() = conversation;

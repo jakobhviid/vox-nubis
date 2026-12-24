@@ -158,7 +158,8 @@ half-screen window), the split view collapses to one page at a time, with the ba
   details button (the sidebar icon, "Conversation Details", F9) and a menu in sections: Conversation Details and
   Find in Conversation; Threads and Scheduled Messages (a dialog of them by when they go, each with Cancel and a page
   to change its text and its date and time, saved with Save; the calendar button's popover is the lobby's Start Time
-  picker); Breakout Rooms, for moderators; Mark as Unread and Favorite,
+  picker); Breakout Rooms, for moderators (it shows and goes as the role changes, from another client too); Mark as
+  Unread and Favorite,
   a check item (GNOME's menus show an on or off state as a check, rather than a label that changes, and its state
   follows the conversation wherever it is changed). Below it the call bar while a call is on that this client is not
   in (a call icon in the accent, "Call in progress · 3 people", and a suggested Join split button whose menu has Join
