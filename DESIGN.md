@@ -239,7 +239,8 @@ half-screen window), the split view collapses to one page at a time, with the ba
   below that the person has not seen on it, in a small accent badge. One's own message's foot has its state: a clock
   beside the bubble while it is pending, one tick once the server has it, two once everyone has read it (where read
   status is shared); a failed one has an error icon and Retry and Discard beside it, and "Not sent" in red in its foot, the reason in
-  its tooltip. A deleted message is a quiet italic line, "Message deleted", without a bubble.
+  its tooltip. A deleted message keeps its bubble, with a quiet italic line, "Message deleted", and its time at the foot as
+  other messages have.
 - **Going to an older message** (a quote, a pin, a match of the find bar or of the search, an "In thread" link):
   the timeline loads the messages around it (Talk's context, 30 on each side), scrolls to it and highlights it,
   without leaving the conversation. The newest messages stay below, with a gap between the two runs: a row with a

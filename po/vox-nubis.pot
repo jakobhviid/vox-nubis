@@ -205,7 +205,7 @@ msgstr ""
 #: linux/vox-nubis/src/details.rs:1963
 #: linux/vox-nubis/src/details.rs:2008
 #: linux/vox-nubis/src/forward_dialog.rs:18
-#: linux/vox-nubis/src/message.rs:2087
+#: linux/vox-nubis/src/message.rs:2086
 #: linux/vox-nubis/src/poll_dialog.rs:386
 #: linux/vox-nubis/src/preferences.rs:770
 #: linux/vox-nubis/src/send_later_dialog.rs:20
@@ -453,7 +453,7 @@ msgstr ""
 #. oneself, among the names of who reacted to a message with an emoji ("You, Bob and Carol").
 #: linux/vox-nubis/src/call_window.rs:894
 #: linux/vox-nubis/src/call_window.rs:2003
-#: linux/vox-nubis/src/message.rs:1069
+#: linux/vox-nubis/src/message.rs:1068
 #: shared/vox-core/src/labels.rs:63
 #: shared/vox-core/src/reactions.rs:59
 msgid "You"
@@ -644,7 +644,7 @@ msgstr ""
 #. pinning a tile keeps it on the stage of the call, for oneself alone.
 #. pins the message to the top of its conversation.
 #: linux/vox-nubis/src/call_window.rs:2373
-#: linux/vox-nubis/src/message.rs:2022
+#: linux/vox-nubis/src/message.rs:2021
 msgid "Unpin"
 msgstr ""
 
@@ -1008,8 +1008,8 @@ msgid "The edit was not saved: {reason}."
 msgstr ""
 
 #: linux/vox-nubis/src/conversation.rs:2501
-#: linux/vox-nubis/src/message.rs:1761
-#: linux/vox-nubis/src/message.rs:1963
+#: linux/vox-nubis/src/message.rs:1760
+#: linux/vox-nubis/src/message.rs:1962
 msgid "Copy Text"
 msgstr ""
 
@@ -1170,7 +1170,7 @@ msgstr ""
 
 #: linux/vox-nubis/src/details.rs:274
 #: linux/vox-nubis/src/details.rs:1799
-#: linux/vox-nubis/src/message.rs:2087
+#: linux/vox-nubis/src/message.rs:2086
 msgid "Delete"
 msgstr ""
 
@@ -1497,7 +1497,7 @@ msgstr ""
 #. messages pinned to the top of the conversation.
 #. a message pinned to the top of its conversation.
 #: linux/vox-nubis/src/details.rs:1377
-#: linux/vox-nubis/src/message.rs:881
+#: linux/vox-nubis/src/message.rs:880
 #: shared/vox-core/src/labels.rs:71
 msgid "Pinned"
 msgstr ""
@@ -1517,8 +1517,8 @@ msgstr ""
 #. the button on a file in the timeline that saves it to the computer.
 #. a message's menu, for each of its files when it has several; {name} is the file's name.
 #: linux/vox-nubis/src/details.rs:1562
-#: linux/vox-nubis/src/message.rs:1315
-#: linux/vox-nubis/src/message.rs:1984
+#: linux/vox-nubis/src/message.rs:1314
+#: linux/vox-nubis/src/message.rs:1983
 #: linux/vox-nubis/src/player.rs:133
 #: linux/vox-nubis/src/viewer.rs:87
 msgid "Save As…"
@@ -1528,15 +1528,15 @@ msgstr ""
 #. the button of a voice message's player.
 #. the player's buttons and their tooltips.
 #: linux/vox-nubis/src/details.rs:1575
-#: linux/vox-nubis/src/message.rs:1307
-#: linux/vox-nubis/src/message.rs:1397
+#: linux/vox-nubis/src/message.rs:1306
+#: linux/vox-nubis/src/message.rs:1396
 #: linux/vox-nubis/src/player.rs:90
 #: linux/vox-nubis/src/player.rs:345
 msgid "Play"
 msgstr ""
 
 #: linux/vox-nubis/src/details.rs:1588
-#: linux/vox-nubis/src/message.rs:1971
+#: linux/vox-nubis/src/message.rs:1970
 #: linux/vox-nubis/src/viewer.rs:88
 #: shared/vox-core/src/palette/commands.rs:215
 msgid "Open in Browser"
@@ -1846,15 +1846,15 @@ msgstr ""
 #. a message notification's action, which opens a field to answer in.
 #. the placeholder of the field a message notification's Reply opens.
 #: linux/vox-nubis/src/message.rs:388
-#: linux/vox-nubis/src/message.rs:1914
-#: linux/vox-nubis/src/message.rs:2287
+#: linux/vox-nubis/src/message.rs:1913
+#: linux/vox-nubis/src/message.rs:2286
 #: shared/vox-core/src/notifications.rs:318
 #: shared/vox-core/src/notifications.rs:321
 msgid "Reply"
 msgstr ""
 
 #: linux/vox-nubis/src/message.rs:388
-#: linux/vox-nubis/src/message.rs:1924
+#: linux/vox-nubis/src/message.rs:1923
 msgid "Reply in Thread"
 msgstr ""
 
@@ -1909,222 +1909,222 @@ msgid "Sent"
 msgstr ""
 
 #. in place of a deleted message's text.
-#: linux/vox-nubis/src/message.rs:824
-#: linux/vox-nubis/src/message.rs:1198
+#: linux/vox-nubis/src/message.rs:823
+#: linux/vox-nubis/src/message.rs:1197
 #: shared/vox-core/src/labels.rs:66
 msgid "Message deleted"
 msgstr ""
 
 #. while the names of those who gave a reaction are fetched.
-#: linux/vox-nubis/src/message.rs:980
+#: linux/vox-nubis/src/message.rs:979
 msgid "Loading…"
 msgstr ""
 
 #. {names} is a list (Bob, Carol and you), {emoji} the reaction.
-#: linux/vox-nubis/src/message.rs:998
+#: linux/vox-nubis/src/message.rs:997
 msgid "{names} reacted with {emoji}"
 msgstr ""
 
 #. at the foot of pictures sent together, shown as one grid; {clock} is when.
-#: linux/vox-nubis/src/message.rs:1063
+#: linux/vox-nubis/src/message.rs:1062
 msgid "{count} picture · {clock}"
 msgid_plural "{count} pictures · {clock}"
 msgstr[0] ""
 msgstr[1] ""
 
 #. what a screen reader says for pictures sent together: {names} are the files' names.
-#: linux/vox-nubis/src/message.rs:1072
+#: linux/vox-nubis/src/message.rs:1071
 msgid "{author}, {clock}. {count} picture: {names}"
 msgid_plural "{author}, {clock}. {count} pictures: {names}"
 msgstr[0] ""
 msgstr[1] ""
 
-#: linux/vox-nubis/src/message.rs:1211
+#: linux/vox-nubis/src/message.rs:1210
 msgid "The quoted message is older than those loaded"
 msgstr ""
 
-#: linux/vox-nubis/src/message.rs:1217
+#: linux/vox-nubis/src/message.rs:1216
 msgid "Go to the Quoted Message"
 msgstr ""
 
 #. above a message that is a reply in a thread; {title} is the thread's title.
 #. on a message found by Go To's message mode, after its author and time: it is a thread's.
-#: linux/vox-nubis/src/message.rs:1225
+#: linux/vox-nubis/src/message.rs:1224
 #: linux/vox-nubis/src/palette.rs:1860
 #: shared/vox-bridge/src/palette.rs:591
 msgid "In a thread"
 msgstr ""
 
 #. above a message that is a reply in a thread; {title} is the thread's title.
-#: linux/vox-nubis/src/message.rs:1225
+#: linux/vox-nubis/src/message.rs:1224
 msgid "In thread “{title}”"
 msgstr ""
 
-#: linux/vox-nubis/src/message.rs:1237
+#: linux/vox-nubis/src/message.rs:1236
 msgid "Go to the Thread"
 msgstr ""
 
 #. the tooltip of a file in the timeline, which a click opens in the computer's app for its type.
 #. actions on a row of Go To (→ or Tab): open the conversation.
-#: linux/vox-nubis/src/message.rs:1310
+#: linux/vox-nubis/src/message.rs:1309
 #: linux/vox-nubis/src/palette.rs:1758
 #: shared/vox-bridge/src/palette.rs:363
 msgid "Open"
 msgstr ""
 
 #. a message's menu, for each of its files when it has several; {name} is the file's name.
-#: linux/vox-nubis/src/message.rs:1316
-#: linux/vox-nubis/src/message.rs:1984
+#: linux/vox-nubis/src/message.rs:1315
+#: linux/vox-nubis/src/message.rs:1983
 msgid "Save {name}…"
 msgstr ""
 
 #. a toast while a file is fetched to open it; {name} is the file's name.
-#: linux/vox-nubis/src/message.rs:1334
-#: linux/vox-nubis/src/message.rs:2157
+#: linux/vox-nubis/src/message.rs:1333
+#: linux/vox-nubis/src/message.rs:2156
 msgid "Opening {name}…"
 msgstr ""
 
 #. the button of a voice message's player.
-#: linux/vox-nubis/src/message.rs:1397
+#: linux/vox-nubis/src/message.rs:1396
 #: linux/vox-nubis/src/player.rs:345
 msgid "Pause"
 msgstr ""
 
-#: linux/vox-nubis/src/message.rs:1414
+#: linux/vox-nubis/src/message.rs:1413
 msgid "Voice message"
 msgstr ""
 
 #. a toast when a voice message could not be fetched or played.
-#: linux/vox-nubis/src/message.rs:1549
+#: linux/vox-nubis/src/message.rs:1548
 msgid "Cannot play the voice message."
 msgstr ""
 
 #. at the foot of a message the server refused; its reason is in the tooltip.
-#: linux/vox-nubis/src/message.rs:1680
+#: linux/vox-nubis/src/message.rs:1679
 msgid "Not sent"
 msgstr ""
 
 #. beside a message that could not be sent.
-#: linux/vox-nubis/src/message.rs:1683
-#: linux/vox-nubis/src/message.rs:1748
+#: linux/vox-nubis/src/message.rs:1682
+#: linux/vox-nubis/src/message.rs:1747
 #: linux/vox-nubis/src/window.rs:175
 #: linux/vox-nubis/src/window.rs:176
 #: linux/vox-nubis/src/window.rs:2638
 msgid "Retry"
 msgstr ""
 
-#: linux/vox-nubis/src/message.rs:1684
-#: linux/vox-nubis/src/message.rs:1706
-#: linux/vox-nubis/src/message.rs:1771
+#: linux/vox-nubis/src/message.rs:1683
+#: linux/vox-nubis/src/message.rs:1705
+#: linux/vox-nubis/src/message.rs:1770
 msgid "Discard"
 msgstr ""
 
-#: linux/vox-nubis/src/message.rs:1752
-#: linux/vox-nubis/src/message.rs:2010
+#: linux/vox-nubis/src/message.rs:1751
+#: linux/vox-nubis/src/message.rs:2009
 msgid "Edit"
 msgstr ""
 
 #. the quick reactions above a message's menu: one already given is taken back.
-#: linux/vox-nubis/src/message.rs:1820
+#: linux/vox-nubis/src/message.rs:1819
 msgid "Take Back {emoji}"
 msgstr ""
 
 #. the quick reactions above a message's menu: one already given is taken back.
-#: linux/vox-nubis/src/message.rs:1820
+#: linux/vox-nubis/src/message.rs:1819
 msgid "React with {emoji}"
 msgstr ""
 
+#: linux/vox-nubis/src/message.rs:1839
 #: linux/vox-nubis/src/message.rs:1840
-#: linux/vox-nubis/src/message.rs:1841
 msgid "More Reactions"
 msgstr ""
 
 #. a message's menu, and Go To's actions on a message found: answer it in the one-to-one with its author rather than in the group.
-#: linux/vox-nubis/src/message.rs:1936
+#: linux/vox-nubis/src/message.rs:1935
 #: linux/vox-nubis/src/palette.rs:1777
 msgid "Reply Privately"
 msgstr ""
 
-#: linux/vox-nubis/src/message.rs:1947
+#: linux/vox-nubis/src/message.rs:1946
 msgid "Forward…"
 msgstr ""
 
-#: linux/vox-nubis/src/message.rs:1968
+#: linux/vox-nubis/src/message.rs:1967
 msgid "Copy Link to Message"
 msgstr ""
 
 #. a message's menu, for each of its files when it has several; {name} is the file's name.
-#: linux/vox-nubis/src/message.rs:1984
+#: linux/vox-nubis/src/message.rs:1983
 msgid "Open {name} With…"
 msgstr ""
 
 #. a message's menu, for each of its files when it has several; {name} is the file's name.
-#: linux/vox-nubis/src/message.rs:1984
+#: linux/vox-nubis/src/message.rs:1983
 #: linux/vox-nubis/src/player.rs:134
 #: linux/vox-nubis/src/player.rs:148
 msgid "Open With…"
 msgstr ""
 
 #. pins the message to the top of its conversation.
-#: linux/vox-nubis/src/message.rs:2022
+#: linux/vox-nubis/src/message.rs:2021
 msgctxt "verb"
 msgid "Pin"
 msgstr ""
 
-#: linux/vox-nubis/src/message.rs:2037
+#: linux/vox-nubis/src/message.rs:2036
 msgid "Mark Unread from Here"
 msgstr ""
 
 #. a message's menu, Remind Me: when a notification brings the message back.
-#: linux/vox-nubis/src/message.rs:2049
+#: linux/vox-nubis/src/message.rs:2048
 msgid "In an Hour"
 msgstr ""
 
 #. a message's menu, Remind Me; {time} is 9 o'clock in the desktop's clock format ("9:00", "9:00 AM").
-#: linux/vox-nubis/src/message.rs:2052
+#: linux/vox-nubis/src/message.rs:2051
 #: shared/vox-bridge/src/scheduled.rs:72
 msgid "Tomorrow at {time}"
 msgstr ""
 
-#: linux/vox-nubis/src/message.rs:2053
+#: linux/vox-nubis/src/message.rs:2052
 msgid "Next Week"
 msgstr ""
 
-#: linux/vox-nubis/src/message.rs:2054
+#: linux/vox-nubis/src/message.rs:2053
 msgid "Remind Me"
 msgstr ""
 
-#: linux/vox-nubis/src/message.rs:2069
+#: linux/vox-nubis/src/message.rs:2068
 msgid "Reminder set"
 msgstr ""
 
-#: linux/vox-nubis/src/message.rs:2081
+#: linux/vox-nubis/src/message.rs:2080
 msgid "Delete…"
 msgstr ""
 
-#: linux/vox-nubis/src/message.rs:2086
+#: linux/vox-nubis/src/message.rs:2085
 msgid "Delete Message?"
 msgstr ""
 
-#: linux/vox-nubis/src/message.rs:2086
+#: linux/vox-nubis/src/message.rs:2085
 msgid "It is deleted for everyone in the conversation."
 msgstr ""
 
 #. the desktop portal is the part of the desktop that lets a person pick an app.
-#: linux/vox-nubis/src/message.rs:2226
+#: linux/vox-nubis/src/message.rs:2225
 msgid "No app here opens {name}, and choosing one needs the desktop portal, which is not running"
 msgstr ""
 
-#: linux/vox-nubis/src/message.rs:2230
+#: linux/vox-nubis/src/message.rs:2229
 msgid "Opened in {app}: choosing another app needs the desktop portal, which is not running"
 msgstr ""
 
 #. the small toolbar beside a message under the pointer; More opens the message's menu.
-#: linux/vox-nubis/src/message.rs:2286
+#: linux/vox-nubis/src/message.rs:2285
 msgid "Add Reaction"
 msgstr ""
 
-#: linux/vox-nubis/src/message.rs:2288
+#: linux/vox-nubis/src/message.rs:2287
 msgid "More"
 msgstr ""
 

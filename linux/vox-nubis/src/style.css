@@ -76,13 +76,7 @@
   padding: 0 2px;
 }
 
-/* A deleted message: a quiet italic line and its time, with no bubble behind them. */
-.bubble.deleted {
-  background: none;
-  padding-left: 2px;
-  padding-right: 2px;
-}
-
+/* A deleted message: a quiet italic line in its bubble, its time at the foot as other messages'. */
 .deleted-text {
   font-style: italic;
 }

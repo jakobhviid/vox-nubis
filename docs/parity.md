@@ -110,7 +110,7 @@ The rows behind each are marked **gap** in the tables below.
 | Reply by a two-finger swipe | N/A | Built (unchecked) | on purpose |
 | Reply Privately | Built [12] | Not built (the bridge's calls are ready) | not yet (M3, "Thread rename and Reply Privately on the Mac") |
 | Edit, Up edits the last | Built | Built | |
-| Delete | Built | Built | |
+| Delete | Built [15] | Built [15] | |
 | Copy, copy link, open in browser | Built | Built | |
 | Forward | Built | Built [9] | |
 | Pin and unpin | Built | Built (unchecked) [5] | |
@@ -178,6 +178,8 @@ The rows behind each are marked **gap** in the tables below.
    the message menu, where Linux has the time in each bubble's foot; "Read" under one's own newest that everyone has
    read and "Delivered" under one's own newest that nobody has, from Talk's common read, where Linux has ticks;
    reactions as badges on the bubble's upper corner, where Linux has chips under it. What each shows is the same.
+15. Both draw a deleted message in its bubble, on its side, with "Message deleted" in italics; Linux has its time at
+   the foot, as every bubble there does, and the Mac on the hover bar, as for every message.
 
 ## Chat: the composer
 

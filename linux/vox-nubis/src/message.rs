@@ -818,10 +818,9 @@ fn message_row(view: &Rc<ConversationView>, message: &Message, grouped: bool, ow
     }
     let mut text_label = None;
     if message.is_deleted() {
-        // A quiet italic line with its time, without a bubble, as there is nothing in it to read.
-        bubble.set_css_classes(&["bubble", "deleted"]);
+        // In its bubble as other messages are, a quiet italic line, with its time at the foot as theirs.
         // Translators: in place of a deleted message's text.
-        bubble.append(&gtk::Label::builder().label(tr("Message deleted")).xalign(if own { 1.0 } else { 0.0 }).css_classes(["dim-label", "deleted-text"]).build());
+        bubble.append(&gtk::Label::builder().label(tr("Message deleted")).xalign(0.0).css_classes(["dim-label", "deleted-text"]).build());
     } else if let Some(emoji) = large_emoji(message) {
         // One to three emoji alone: large, without a bubble, the time and state still under them.
         bubble.set_css_classes(&["bubble", "emoji-only"]);
