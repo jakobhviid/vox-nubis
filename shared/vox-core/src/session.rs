@@ -15,6 +15,9 @@ use talk_api::files::{AttachFailure, AttachTarget, AttachmentMeta};
 use talk_api::Client;
 use crate::i18n::{fill, tr, tr_n};
 
+/// How many messages more than a cached run holds are asked for when it is asked for again: the server's events in it
+/// (reactions, edits) count in the page without showing.
+const REFRESH_MARGIN: u32 = 20;
 /// How many recent messages are checked for unconfirmed messages' echoes before they are sent again.
 const ECHO_CHECK_LIMIT: u32 = 100;
 /// How long a posted file may wait for its echo before it is shown failed.
@@ -140,10 +143,41 @@ impl ChatSession {
         &mut self.timeline
     }
 
-    /// The newest messages, to open the conversation with.
+    /// The newest messages, to open the conversation with ([`Timeline::apply_latest`]). The runs the cache kept
+    /// besides the newest are asked for again then, once each, so what shows is what the server has
+    /// ([`ChatSession::refresh_cached`]).
     pub async fn load_latest(&mut self, limit: u32) -> talk_api::Result<Applied> {
         let page = self.client.history(&self.token, None, limit).await?;
-        Ok(self.timeline.apply_history(page, limit as usize))
+        let mut applied = self.timeline.apply_latest(page, limit as usize);
+        let refreshed = self.refresh_cached().await;
+        applied.added.extend(refreshed.added);
+        applied.changed.extend(refreshed.changed);
+        applied.removed.extend(refreshed.removed);
+        Ok(applied)
+    }
+
+    /// Asks again for each run from the cache that no page has reached ([`Timeline::stale_runs`]): one history page
+    /// before the id after its newest, as many as it holds and a few more (the server's events, a reaction say,
+    /// count in a page without showing). One that fails stays as the cache had it, and is asked for at the next
+    /// opening.
+    pub async fn refresh_cached(&mut self) -> Applied {
+        let mut applied = Applied::default();
+        for (to, held) in self.timeline.stale_runs() {
+            let limit = (held as u32 + REFRESH_MARGIN).min(talk_api::chat::MAX_LIMIT);
+            match self.client.history(&self.token, Some(to.saturating_add(1)), limit).await {
+                Ok(page) => {
+                    let refreshed = self.timeline.apply_refresh(page, to, limit as usize);
+                    applied.added.extend(refreshed.added);
+                    applied.changed.extend(refreshed.changed);
+                    applied.removed.extend(refreshed.removed);
+                }
+                Err(error) => {
+                    eprintln!("vox-nubis: a cached run was not asked for again: {error}");
+                    break;
+                }
+            }
+        }
+        applied
     }
 
     /// An older page, as the person scrolls up. Nothing when there is no more.

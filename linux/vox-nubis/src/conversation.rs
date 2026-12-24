@@ -275,8 +275,10 @@ impl ConversationView {
         let driver = ConversationDriver::open(tasks::runtime().handle().clone(), platform, Arc::new(vox_core::session::PathReferences), store.files().clone(), &session, &token, opening);
         let unread_from = if conversation.unread_messages > 0 { conversation.last_read_message } else { 0 };
         let read_from = conversation.last_read_message;
-        // Opened again where it was left in this session, unless unread messages open it at their line
-        // (`vox_core::reading_place`; a message gone to after opening wins too, `reveal_message`).
+        // Opened again where it was left, in this session or before it (the place kept with the cache), unless unread
+        // messages open it at their line (`vox_core::reading_place`; a message gone to after opening wins too,
+        // `reveal_message`).
+        window.reading_places.borrow_mut().keep_in(store.files().clone(), &session.account.key());
         let returning = match window.reading_places.borrow_mut().open(&token, conversation.unread_messages > 0) {
             vox_core::reading_place::Opening::Place(place) => Some((place, false)),
             _ => None,
@@ -494,8 +496,9 @@ impl ConversationView {
         }
     }
 
-    /// Keeps where the timeline is read, for opening the conversation there again in this session: the message at the
-    /// view's top and where it is, unless the view is at the newest messages (`vox_core::reading_place`).
+    /// Keeps where the timeline is read, for opening the conversation there again, in this session or after a new
+    /// start: the message at the view's top and where it is, unless the view is at the newest messages
+    /// (`vox_core::reading_place`).
     pub fn leave_place(&self) {
         let Some(window) = self.window.upgrade() else { return };
         let on_screen: Vec<(i64, f64)> = {

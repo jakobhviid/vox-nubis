@@ -125,8 +125,10 @@ DESIGN.md, "The GNOME interface", has the look; this is the behaviour.
   Retry, which fetches at once; it goes at the server's next answer. The Archived page shows it too. Collapsed to
   one page at a time, the open conversation shows it under its header too. Connecting at the start is tried again after 10 seconds, doubling to
   5 minutes, at once when the network comes back, and on Retry.
-- **A conversation** shows its newest messages as last seen at once (up to 100, from `$XDG_CACHE_HOME/vox-nubis`),
-  then opens on its newest 60 from the server; scrolling to the top loads the 60 before. What the person sees marks
+- **A conversation** shows its messages as last seen at once, from `$XDG_CACHE_HOME/vox-nubis`: the newest, and the
+  runs read around older messages with the gaps between (at most three runs of 100), at the place it was left at
+  (kept there too, so after a new start as well); then opens on its newest 60 from the server, and asks once for
+  each older run kept, so what shows is what the server has. Scrolling to the top loads the 60 before. What the person sees marks
   it read ("The read marker"); sending in it reads it all. At its foot the timeline follows it as messages come and
   rows grow (pictures drawn); only a move up the person makes (a wheel, a touchpad, a drag, the keyboard) lets go.
   Sending a message or a file (chosen, dropped or pasted) brings it to the foot, except a reply into a thread open in

@@ -25,16 +25,16 @@ part of the release's checks (ROADMAP.md, M3, "A feature parity list").
 
 | State | Linux | Mac |
 |---|---|---|
-| Built | 201 | 102 |
-| Partly | 2 | 13 |
+| Built | 201 | 101 |
+| Partly | 2 | 14 |
 | Not built | 21 | 124 |
 | N/A | 35 | 18 |
 | In work | 2 | 2 |
 | Unclear | 0 | 2 |
-| Of the built, unchecked | 2 | 11 |
+| Of the built, unchecked | 2 | 12 |
 
-Of the 261 rows, 80 are the same on both apps; of the rest, 109 are **not yet** (a step brings it), 46 **on
-purpose**, 22 **gaps**, 3 **in work** and 2 **unclear**. The 22 gap rows make the 17 items below.
+Of the 261 rows, 79 are the same on both apps; of the rest, 109 are **not yet** (a step brings it), 46 **on
+purpose**, 23 **gaps**, 3 **in work** and 2 **unclear**. The 23 gap rows make the 18 items below.
 
 ### The gaps, with a recommendation
 
@@ -79,6 +79,10 @@ Mac only (open items or designed parts that no step owns):
     of its own before the release (step 15), as Linux's catalogs exist.
 17. **Settings in Go To:** the Mac's Settings rows are the catalog's, but Go To neither lists them nor opens Settings
     at a row. Recommend: a follow-up of step 9 (the Mac's Settings has no row focusing yet).
+18. **The place a conversation was left at, across launches:** the core keeps it with the cache
+    (`ReadingPlaces::keep_in`), and Linux gives it the account's files; the bridge keeps its places in memory, so the
+    Mac opens at the newest after a launch. Recommend: the bridge gives its places the account's files at sign-in
+    (a line or two), checked on the macOS test VM.
 
 The rows behind each are marked **gap** in the tables below.
 
@@ -88,7 +92,7 @@ The rows behind each are marked **gap** in the tables below.
 |---|---|---|---|
 | Bubbles, runs, days, big emoji | Built | Built | |
 | Markdown, mentions, links | Built | Built | |
-| Cached messages at once on opening | Built | Built | |
+| Cached runs and gaps at once on opening | Built | Built (unchecked) | |
 | Link preview cards | Built | Built | |
 | Pictures and picture groups | Built | Built | |
 | System lines, folded runs | Built | Built | |
@@ -98,7 +102,7 @@ The rows behind each are marked **gap** in the tables below.
 | Jump keys (⌘J, ⇧⌘J) | N/A | Built | |
 | Older pages keep the view still | Built [2] | Built | |
 | Going to a message, gaps filling | Built | Built | |
-| Opening again where it was left (the session) | Built | Built | |
+| Opening again where it was left | Built (across starts) | Partly (the session) [11] | gap |
 | Reactions shown, who reacted | Built | Built (unchecked) [3] | |
 | Adding any reaction | Built | Built [4] | |
 | Hover bar on a message | Built | Built | |
@@ -148,6 +152,8 @@ The rows behind each are marked **gap** in the tables below.
    sent first. Linux says the outcome in one toast, the Mac in the conversation.
 10. Linux starts a thread from the composer's + menu (Thread…), the Threads dialog's plus and Go To's New Thread…,
    on a page of the Threads dialog; the Mac from its + menu, Message > New Thread…, the popover's foot and Go To.
+11. Linux keeps the place across starts, with the cache; the Mac's bridge keeps it in memory, so after a launch the
+   Mac opens at the newest (gap 18). The cached runs and gaps come from the core's driver on both.
 
 ## Chat: the composer
 

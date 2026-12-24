@@ -80,6 +80,8 @@ async fn the_driver_receives_sends_edits_reacts_reads_and_hears_typing() {
 
     let folder = std::env::temp_dir().join(format!("vox-conversation-contract-{}", vox_core::now_seconds()));
     let files = AccountFiles::new(Paths::under(&folder));
+    // The cache is written only for the account kept.
+    files.save_account(&session.account).unwrap();
     let (sender, mut events) = tokio::sync::mpsc::unbounded_channel();
     let driver = ConversationDriver::open(
         tokio::runtime::Handle::current(),
@@ -154,7 +156,7 @@ async fn the_driver_receives_sends_edits_reacts_reads_and_hears_typing() {
     // Closed: the signaling session leaves, and the newest messages are cached for the next opening.
     driver.close();
     tokio::time::timeout(Duration::from_secs(20), driver.left()).await.expect("the signaling session left");
-    assert!(files.cached_messages(&session.account.key(), &token).iter().any(|message| message.id == sent.id));
+    assert!(files.cached_timeline(&session.account.key(), &token).iter().flat_map(|run| run.messages.iter()).any(|message| message.id == sent.id));
 
     alice.delete_conversation(&token).await.unwrap();
     let _ = std::fs::remove_dir_all(folder);

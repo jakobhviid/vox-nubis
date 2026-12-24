@@ -1848,6 +1848,8 @@ impl Window {
     /// Connected: the account at the sidebar's foot, and the conversations.
     fn connected(self: &Rc<Self>) {
         let Some(session) = self.session() else { return };
+        // Places conversations were left at outlive the app, kept with the account's cache (`vox_core::reading_place`).
+        self.reading_places.borrow_mut().keep_in(self.store.files().clone(), &session.account.key());
         self.account_avatar.set_text(Some(&session.account.display_name));
         self.account_name.set_label(&session.account.display_name);
         self.account_card_name.set_label(&session.account.display_name);

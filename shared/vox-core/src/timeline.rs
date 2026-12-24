@@ -13,6 +13,12 @@
 //!   messages around it ([`Timeline::apply_context`]) as a run of their own. Between two runs is a [`Gap`], shown as
 //!   such, which pages fill from either side ([`Timeline::apply_gap`]) until the runs meet. The timeline knows which
 //!   stretches of ids it holds all of (its spans), so a page that reaches the next run closes the gap.
+//! - **The cache:** the runs are kept between starts as they are, with their gaps ([`Timeline::cached_runs`], within
+//!   [`CACHED_RUN`] and [`CACHED_RUNS`]), and put back as a conversation opens ([`Timeline::restore`]). Runs from the
+//!   cache are **stale** until a page from the server reaches them: the server's newest page replaces the cached newest
+//!   run (what it does not reach of that run goes, as before there was a cache of several runs), and each older one is
+//!   asked for again once ([`Timeline::stale_runs`], [`Timeline::apply_refresh`]). In a stale stretch, a page drops
+//!   the messages it should have brought and did not: the server has them no more.
 //! - **Threads** (capability `threads`): a thread's replies are folded under its first message, as one summary
 //!   ([`Entry::Thread`]), and shown under it while the thread is open ([`Timeline::set_thread_open`]). A reply whose
 //!   first message is not held shows where it is, as itself.
@@ -140,6 +146,40 @@ struct Span {
     to: i64,
 }
 
+/// `spans` without the ids from `from` to `to`.
+fn without(spans: &[Span], from: i64, to: i64) -> Vec<Span> {
+    let mut left = Vec::new();
+    for span in spans {
+        if span.to < from || span.from > to {
+            left.push(*span);
+            continue;
+        }
+        if span.from < from {
+            left.push(Span { from: span.from, to: from - 1 });
+        }
+        if span.to > to {
+            left.push(Span { from: to + 1, to: span.to });
+        }
+    }
+    left
+}
+
+/// The most messages of one run the cache keeps: as many as it kept of the newest run alone before it kept several,
+/// a little more than a page and a half (DESIGN.md, "The timeline").
+pub const CACHED_RUN: usize = 100;
+/// The most runs the cache keeps of a conversation: the newest, the one with the place the conversation was left at,
+/// and one more. At most 300 messages, a few hundred kilobytes, written at most every ten seconds while it changes.
+pub const CACHED_RUNS: usize = 3;
+
+/// A run as the cache keeps it ([`Timeline::cached_runs`]): the stretch of ids it holds every message of, as the
+/// timeline has it (`i64::MIN` from the first message, `i64::MAX` to the newest), and its messages, oldest first.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct CachedRun {
+    pub from: i64,
+    pub to: i64,
+    pub messages: Vec<Message>,
+}
+
 /// What applying a page changed, for the app to refresh only that.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Applied {
@@ -173,6 +213,10 @@ pub struct Timeline {
     last_common_read: Option<i64>,
     /// The threads shown open, by id.
     open_threads: BTreeSet<i64>,
+    /// What came from the cache and no page from the server has reached since ([`Timeline::restore`]).
+    stale: Vec<Span>,
+    /// The cached newest run, until the server's newest page replaces it ([`Timeline::apply_latest`]).
+    cached_newest: Option<Span>,
 }
 
 impl Timeline {
@@ -223,10 +267,75 @@ impl Timeline {
         self.spans.windows(2).map(|pair| Gap { after: pair[0].to, before: pair[1].from }).collect()
     }
 
-    /// The messages of the newest run, the one waiting continues: what is worth keeping to show first next time.
-    pub fn newest_run(&self) -> impl Iterator<Item = &Message> {
-        let from = if self.spans.len() > 1 { self.spans[self.spans.len() - 1].from } else { i64::MIN };
-        self.messages.range(from..).map(|(_, message)| message)
+    /// What the cache keeps of the timeline, oldest run first, within the bound ([`CACHED_RUN`], [`CACHED_RUNS`]): the
+    /// newest run's newest messages; then the run holding `keep` (the place the conversation was left at), around it;
+    /// then the newest of the others, at their newest end. A run cut short ends where its messages do, so a gap shows
+    /// what it lost. Messages that belong to no run (a thread's, fetched for its summary) are not kept.
+    pub fn cached_runs(&self, keep: Option<i64>) -> Vec<CachedRun> {
+        let Some(newest) = self.spans.last() else { return Vec::new() };
+        // A run's messages from `start` to `end`: cut short at a side, the run ends where the messages kept do.
+        let run = |span: &Span, around: Option<i64>| -> Option<CachedRun> {
+            let messages: Vec<&Message> = self.messages.range(span.from..=span.to).map(|(_, message)| message).collect();
+            let end = match around {
+                Some(keep) => (messages.partition_point(|message| message.id < keep) + CACHED_RUN / 2).clamp(CACHED_RUN.min(messages.len()), messages.len()),
+                None => messages.len(),
+            };
+            let start = end.saturating_sub(CACHED_RUN);
+            let kept = &messages[start..end];
+            let (first, last) = (kept.first()?.id, kept.last()?.id);
+            Some(CachedRun {
+                from: if start > 0 { first } else { span.from },
+                to: if end < messages.len() { last } else { span.to },
+                messages: kept.iter().map(|message| (*message).clone()).collect(),
+            })
+        };
+        let mut older: Vec<&Span> = self.spans[..self.spans.len() - 1].iter().rev().collect();
+        let holds = |span: &Span, id: i64| span.from <= id && id <= span.to;
+        if let Some(at) = keep.and_then(|keep| older.iter().position(|span| holds(span, keep))) {
+            let holding = older.remove(at);
+            older.insert(0, holding);
+        }
+        let mut runs: Vec<CachedRun> = std::iter::once(run(newest, None))
+            .chain(older.into_iter().take(CACHED_RUNS - 1).map(|span| run(span, keep.filter(|keep| holds(span, *keep)))))
+            .flatten()
+            .collect();
+        runs.sort_by_key(|run| run.from);
+        runs
+    }
+
+    /// Puts the runs the cache kept into a new timeline ([`Timeline::cached_runs`]), stale until the server's pages
+    /// reach them. The newest run holds up to its newest message: what came after the cache was written is not known.
+    /// A run that makes no sense (no message, its ends crossed) is left out.
+    pub fn restore(&mut self, runs: Vec<CachedRun>) {
+        for run in runs {
+            let Some(newest) = run.messages.iter().map(|message| message.id).max() else { continue };
+            let to = if run.to == i64::MAX { newest } else { run.to };
+            if run.from > to {
+                continue;
+            }
+            let mut applied = Applied::default();
+            for message in run.messages {
+                if (run.from..=to).contains(&message.id) && message.is_visible() {
+                    self.put(message, &mut applied);
+                }
+            }
+            self.cover(run.from, to);
+        }
+        self.stale = self.spans.clone();
+        self.cached_newest = self.spans.last().copied();
+    }
+
+    /// The runs from the cache no page from the server has reached since, other than the newest (which the server's
+    /// newest page replaces): to ask for again ([`Timeline::apply_refresh`]), each as its newest id and how many
+    /// messages it holds.
+    pub fn stale_runs(&self) -> Vec<(i64, usize)> {
+        let newest = self.cached_newest;
+        self.stale
+            .iter()
+            .filter(|span| newest.is_none_or(|newest| span.to < newest.from || span.from > newest.to))
+            .map(|span| (span.to, self.messages.range(span.from..=span.to).count()))
+            .filter(|(_, held)| *held > 0)
+            .collect()
     }
 
     /// A reply in a thread whose first message is held: shown in the thread's summary rather than on its own.
@@ -326,14 +435,49 @@ impl Timeline {
         self.spans.insert(at, Span { from, to });
     }
 
-    /// Puts a page's shown messages in, as they are now (what changed them already applied by the server).
+    /// Forgets the messages from `from` to `to`, and that they were held.
+    fn uncover(&mut self, from: i64, to: i64, applied: &mut Applied) {
+        self.spans = without(&self.spans, from, to);
+        self.stale = without(&self.stale, from, to);
+        let gone: Vec<i64> = self.messages.range(from..=to).map(|(id, _)| *id).collect();
+        for id in gone {
+            self.messages.remove(&id);
+            applied.removed.push(id);
+        }
+    }
+
+    /// A page from the server holds every message from `from` to `to` (`given`): where that was stale, a message held
+    /// there and not given has gone from the server (expired, or before a cleared history), and goes here too.
+    fn settle_stale(&mut self, from: i64, to: i64, given: &BTreeSet<i64>, applied: &mut Applied) {
+        if from > to {
+            return;
+        }
+        let stale: Vec<Span> = self.stale.iter().map(|span| Span { from: span.from.max(from), to: span.to.min(to) }).filter(|span| span.from <= span.to).collect();
+        for span in stale {
+            let gone: Vec<i64> = self.messages.range(span.from..=span.to).map(|(id, _)| *id).filter(|id| !given.contains(id)).collect();
+            for id in gone {
+                self.messages.remove(&id);
+                applied.removed.push(id);
+            }
+        }
+        self.stale = without(&self.stale, from, to);
+    }
+
+    /// Puts a page's shown messages in, as they are now (what changed them already applied by the server). A cleared
+    /// history in it drops what the timeline holds from before it, as it does arriving while waiting.
     fn insert_page(&mut self, messages: Vec<Message>, applied: &mut Applied) {
+        let cleared = messages.iter().filter(|message| matches!(message.change(), Some(Change::HistoryCleared))).map(|message| message.id).max();
         for message in messages {
             if !message.is_visible() {
                 continue;
             }
             self.confirm(&message, applied);
             self.put(message, applied);
+        }
+        if let Some(cleared) = cleared {
+            self.uncover(i64::MIN, cleared - 1, applied);
+            applied.added.retain(|id| *id >= cleared);
+            self.cover(i64::MIN, cleared - 1);
         }
     }
 
@@ -383,17 +527,45 @@ impl Timeline {
         count_unread(self.messages.values(), after, own_user)
     }
 
-    /// An older page (newest first), above the oldest run, or the newest messages as the first page. `limit` is
-    /// what was asked for: fewer means there is no more.
+    /// An older page (newest first), above the oldest run; the newest messages when the timeline holds none. `limit`
+    /// is what was asked for: fewer means there is no more.
     pub fn apply_history(&mut self, page: ChatPage, limit: usize) -> Applied {
+        let to = self.spans.first().map_or(i64::MAX, |span| span.from.saturating_sub(1));
+        self.apply_before(page, to, limit)
+    }
+
+    /// The newest messages (newest first, [`talk_api::Client::history`] without an id): the newest run, whatever the
+    /// timeline holds already, with a gap below it where it does not reach what is held. The first replaces the cached
+    /// newest run: what it does not reach of that run goes.
+    pub fn apply_latest(&mut self, page: ChatPage, limit: usize) -> Applied {
+        let mut applied = self.apply_before(page, i64::MAX, limit);
+        if let Some(cached) = self.cached_newest.take() {
+            let left: Vec<Span> = self.stale.iter().map(|span| Span { from: span.from.max(cached.from), to: span.to.min(cached.to) }).filter(|span| span.from <= span.to).collect();
+            for span in left {
+                self.uncover(span.from, span.to, &mut applied);
+            }
+        }
+        applied
+    }
+
+    /// A stale run from the cache asked for again ([`Timeline::stale_runs`]): a history page before the id after its
+    /// newest, `to` (newest first), `limit` asked for.
+    pub fn apply_refresh(&mut self, page: ChatPage, to: i64, limit: usize) -> Applied {
+        self.apply_before(page, to, limit)
+    }
+
+    /// A history page (newest first) of every message up to `to`, from its oldest (from the first message when it has
+    /// fewer than `limit`).
+    fn apply_before(&mut self, page: ChatPage, to: i64, limit: usize) -> Applied {
         let mut applied = Applied::default();
         let count = page.messages.len();
         let lowest = page.messages.iter().map(|message| message.id).min();
         let highest = page.messages.iter().map(|message| message.id).max();
-        let before = self.spans.first().map_or(i64::MAX, |span| span.from.saturating_sub(1));
-        self.insert_page(page.messages, &mut applied);
+        let given: BTreeSet<i64> = page.messages.iter().map(|message| message.id).collect();
         let from = if count < limit { i64::MIN } else { page.last_given.or(lowest).unwrap_or(i64::MIN) };
-        self.cover(from, before);
+        self.settle_stale(from, to, &given, &mut applied);
+        self.insert_page(page.messages, &mut applied);
+        self.cover(from, to);
         if self.newest_seen.is_none() || highest > self.newest_seen {
             self.newest_seen = highest.or(self.newest_seen);
         }
@@ -413,9 +585,11 @@ impl Timeline {
         let newer = page.messages.iter().filter(|message| message.id > target).count();
         let lowest = page.messages.iter().map(|message| message.id).min().unwrap_or(target);
         let highest = page.messages.iter().map(|message| message.id).max().unwrap_or(target);
-        self.insert_page(page.messages, &mut applied);
+        let given: BTreeSet<i64> = page.messages.iter().map(|message| message.id).collect();
         let from = if older + 1 < limit { i64::MIN } else { lowest };
         let to = if newer < limit { i64::MAX } else { highest };
+        self.settle_stale(from, to, &given, &mut applied);
+        self.insert_page(page.messages, &mut applied);
         self.cover(from, to);
         applied.read = self.update_common_read(page.last_common_read);
         applied
@@ -429,17 +603,14 @@ impl Timeline {
         let count = page.messages.len();
         let lowest = page.messages.iter().map(|message| message.id).min();
         let highest = page.messages.iter().map(|message| message.id).max();
+        let given: BTreeSet<i64> = page.messages.iter().map(|message| message.id).collect();
+        let (from, to) = match edge {
+            GapEdge::Older => (gap.after.saturating_add(1), if count < limit { i64::MAX } else { page.last_given.or(highest).unwrap_or(gap.after) }),
+            GapEdge::Newer => (if count < limit { i64::MIN } else { page.last_given.or(lowest).unwrap_or(gap.before) }, gap.before.saturating_sub(1)),
+        };
+        self.settle_stale(from, to, &given, &mut applied);
         self.insert_page(page.messages, &mut applied);
-        match edge {
-            GapEdge::Older => {
-                let to = if count < limit { i64::MAX } else { page.last_given.or(highest).unwrap_or(gap.after) };
-                self.cover(gap.after.saturating_add(1), to);
-            }
-            GapEdge::Newer => {
-                let from = if count < limit { i64::MIN } else { page.last_given.or(lowest).unwrap_or(gap.before) };
-                self.cover(from, gap.before.saturating_sub(1));
-            }
-        }
+        self.cover(from, to);
         applied.read = self.update_common_read(page.last_common_read);
         applied
     }
@@ -1050,7 +1221,8 @@ pub(crate) mod tests {
         assert_eq!(shown(&timeline), [ascending(38..=43), vec![message(-1, "")], ascending(91..=100)].concat().iter().map(|message| message.id).collect::<Vec<_>>());
         // Above the jump, older history goes on from it; waiting goes on from the newest.
         assert_eq!((timeline.older_offset(), timeline.has_older(), timeline.newest_seen()), (Some(38), true, Some(100)));
-        assert_eq!(timeline.newest_run().map(|message| message.id).collect::<Vec<_>>(), (91..=100).collect::<Vec<_>>());
+        let runs = timeline.cached_runs(None);
+        assert_eq!(runs.iter().map(|run| (run.from, run.to, run.messages.len())).collect::<Vec<_>>(), vec![(38, 43, 6), (91, i64::MAX, 10)]);
 
         // Scrolling down into it: 44 to 53.
         let gap = timeline.gaps()[0];
@@ -1060,9 +1232,144 @@ pub(crate) mod tests {
         let gap = timeline.gaps()[0];
         timeline.apply_gap(page(ascending(50..=90).into_iter().rev().collect(), Some(50)), gap, GapEdge::Newer, 41);
         assert!(timeline.gaps().is_empty());
-        assert_eq!(timeline.newest_run().count(), 63, "one run again, from 38");
+        assert_eq!(timeline.cached_runs(None).iter().map(|run| (run.from, run.messages.len())).collect::<Vec<_>>(), vec![(38, 63)], "one run again, from 38");
         // A gap gone already is not filled twice.
         assert!(timeline.apply_gap(page(vec![], None), gap, GapEdge::Newer, 10).is_empty());
+    }
+
+
+    fn descending(ids: std::ops::RangeInclusive<i64>) -> Vec<Message> {
+        ascending(ids).into_iter().rev().collect()
+    }
+
+    /// The runs as (from, to, how many messages).
+    fn runs_of(runs: &[CachedRun]) -> Vec<(i64, i64, usize)> {
+        runs.iter().map(|run| (run.from, run.to, run.messages.len())).collect()
+    }
+
+    /// Through the cache's JSON and back into a new timeline, as a new start does.
+    fn restarted(timeline: &Timeline, keep: Option<i64>) -> Timeline {
+        let json = serde_json::to_string(&timeline.cached_runs(keep)).unwrap();
+        let mut restarted = Timeline::new();
+        restarted.restore(serde_json::from_str(&json).unwrap());
+        restarted
+    }
+
+    #[test]
+    fn the_cache_keeps_the_runs_and_their_gaps() {
+        let mut timeline = Timeline::new();
+        timeline.apply_latest(page(descending(91..=100), Some(91)), 10);
+        timeline.apply_context(page(ascending(38..=43), Some(43)), 40, 3);
+        let restored = restarted(&timeline, None);
+        assert_eq!(shown(&restored), shown(&timeline), "the older run, the gap, the newest run");
+        // What came after the cache was written is not known: the newest run holds up to its newest message.
+        assert_eq!(restored.gaps(), vec![Gap { after: 43, before: 91 }]);
+        assert_eq!((restored.older_offset(), restored.has_older(), restored.newest_seen()), (Some(38), true, None));
+        assert_eq!(restored.read_marker_for(100), None, "nothing from the server yet: nothing to mark");
+        // A gap from the cache fills from the server as any.
+        let mut filling = restored.clone();
+        filling.apply_gap(page(ascending(44..=53), Some(53)), Gap { after: 43, before: 91 }, GapEdge::Older, 10);
+        assert_eq!(filling.gaps(), vec![Gap { after: 53, before: 91 }]);
+        // Started from the first message, it knows there is nothing older.
+        let mut whole = Timeline::new();
+        whole.apply_latest(page(descending(1..=5), Some(1)), 10);
+        assert!(!restarted(&whole, None).has_older());
+    }
+
+    #[test]
+    fn the_servers_newest_page_replaces_the_cached_newest_run() {
+        let mut timeline = Timeline::new();
+        timeline.apply_latest(page(descending(51..=100), Some(51)), 50);
+        timeline.apply_context(page(ascending(18..=22), Some(22)), 20, 2);
+        let mut restored = restarted(&timeline, None);
+        assert_eq!(restored.stale_runs(), vec![(22, 5)], "the older run is to be asked for again, not the newest");
+        // The server's newest 30, two of them new: what they do not reach of the cached newest run goes, as without a
+        // cache, and the run left above it keeps its gap.
+        let applied = restored.apply_latest(page(descending(73..=102), Some(73)), 30);
+        assert_eq!(applied.removed, (51..=72).collect::<Vec<_>>());
+        assert_eq!(restored.gaps(), vec![Gap { after: 22, before: 73 }]);
+        assert_eq!(restored.newest_seen(), Some(102));
+        assert_eq!(restored.stale_runs(), vec![(22, 5)]);
+
+        // Many new: the page does not reach the cached newest run, which goes whole.
+        let mut restored = restarted(&timeline, None);
+        restored.apply_latest(page(descending(301..=330), Some(301)), 30);
+        assert_eq!(restored.gaps(), vec![Gap { after: 22, before: 301 }]);
+        assert!(restored.message(100).is_none());
+    }
+
+    #[test]
+    fn a_stale_run_asked_again_takes_what_the_server_has() {
+        let mut timeline = Timeline::new();
+        timeline.apply_latest(page(descending(91..=100), Some(91)), 10);
+        timeline.apply_context(page(ascending(38..=43), Some(43)), 40, 3);
+        let mut restored = restarted(&timeline, None);
+        restored.apply_latest(page(descending(91..=100), Some(91)), 10);
+        let (to, held) = restored.stale_runs()[0];
+        assert_eq!((to, held), (43, 6));
+        // While away, 41 was edited and 40 expired: the server gives the run without 40, 41 as it is now.
+        let mut edited = message(41, "edited");
+        edited.last_edit_timestamp = Some(1);
+        let mut given: Vec<Message> = ascending(36..=43).into_iter().filter(|message| message.id != 40 && message.id != 41).collect();
+        given.push(edited);
+        given.sort_by_key(|message| std::cmp::Reverse(message.id));
+        let limit = given.len();
+        let applied = restored.apply_refresh(page(given, Some(36)), to, limit);
+        assert_eq!(applied.removed, vec![40]);
+        assert_eq!(restored.message(41).unwrap().message, "edited");
+        assert!(restored.stale_runs().is_empty(), "asked once");
+        assert_eq!(restored.gaps(), vec![Gap { after: 43, before: 91 }]);
+        assert_eq!(restored.older_offset(), Some(36));
+    }
+
+    #[test]
+    fn the_cache_is_bounded() {
+        let mut timeline = Timeline::new();
+        // The newest run, 250 long: its newest 100 are kept, and the run starts where they do.
+        timeline.apply_latest(page(descending(1751..=2000), Some(1751)), 250);
+        // Four older runs, the one at 1000 read further: 150 long.
+        for target in [200, 400, 600] {
+            timeline.apply_context(page(ascending(target - 2..=target + 3), Some(target + 3)), target, 3);
+        }
+        timeline.apply_context(page(ascending(925..=1074), Some(1074)), 1000, 74);
+        let runs = timeline.cached_runs(None);
+        assert_eq!(runs_of(&runs), vec![(598, 603, 6), (975, 1074, 100), (1901, i64::MAX, 100)], "the newest, then the newest others, at their newest end");
+        // The place left at, in an older run: that run first, around the place.
+        let runs = timeline.cached_runs(Some(200));
+        assert_eq!(runs_of(&runs), vec![(198, 203, 6), (975, 1074, 100), (1901, i64::MAX, 100)]);
+        let runs = timeline.cached_runs(Some(940));
+        assert_eq!(runs_of(&runs), vec![(598, 603, 6), (925, 1024, 100), (1901, i64::MAX, 100)]);
+        assert!(runs.iter().all(|run| run.messages.len() <= CACHED_RUN) && runs.len() <= CACHED_RUNS);
+        // Restored, a run cut short shows a gap where it lost messages.
+        let restored = restarted(&timeline, Some(940));
+        assert_eq!(restored.gaps(), vec![Gap { after: 603, before: 925 }, Gap { after: 1024, before: 1901 }]);
+    }
+
+    #[test]
+    fn a_restore_leaves_out_what_makes_no_sense() {
+        let mut timeline = Timeline::new();
+        timeline.restore(vec![
+            CachedRun { from: 50, to: 40, messages: ascending(40..=50) },
+            CachedRun { from: 60, to: 70, messages: Vec::new() },
+            // A message outside its run's ends is not the run's.
+            CachedRun { from: 80, to: i64::MAX, messages: [ascending(80..=82), vec![message(5, "stray")]].concat() },
+        ]);
+        assert_eq!(shown(&timeline), vec![80, 81, 82]);
+        assert!(timeline.gaps().is_empty());
+        assert!(Timeline::new().cached_runs(None).is_empty());
+    }
+
+    #[test]
+    fn a_cleared_history_in_a_page_drops_what_came_before() {
+        let mut timeline = Timeline::new();
+        timeline.restore(vec![CachedRun { from: 1, to: i64::MAX, messages: ascending(1..=10) }]);
+        let mut newest = descending(11..=14);
+        newest.insert(1, system(12, "history_cleared", None));
+        newest.retain(|message| message.id != 12 || message.is_system());
+        let applied = timeline.apply_latest(page(newest, Some(11)), 10);
+        assert_eq!(shown(&timeline), vec![12, 13, 14]);
+        assert!(applied.removed.contains(&1) && !applied.added.contains(&11));
+        assert!(!timeline.has_older());
     }
 
     #[test]

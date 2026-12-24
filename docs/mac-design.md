@@ -456,7 +456,7 @@ click goes to the message, the cross hides it for this account (`main-window-lig
   message at the same height (the rows on screen, from the view's top under the toolbar, go to the core's
   `reading_place` through the bridge as it is left). Unread messages win and it opens at "New Messages"; left at the
   newest, it opens at the newest; a message gone to (a search hit, a reply's quote) wins over both. Nothing is kept
-  across launches, as on Linux.
+  across launches yet: the bridge keeps places in memory, where Linux keeps them with the cache (ROADMAP.md).
 - **The jump button:** scrolled up, a round glass button with a down arrow at the timeline's lower trailing corner,
   with the count of unseen messages from others in an accent badge (`main-window-dark.png`). View > Jump to Newest
   (⌘J) and Jump to New Messages (⇧⌘J) do the same from the keyboard. Scrolling with the keyboard: Page Up and Down,

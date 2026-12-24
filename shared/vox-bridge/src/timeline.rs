@@ -269,7 +269,7 @@ pub struct TimelineChange {
     /// One's own messages up to this one are read by everyone (where read status is shared): their marks change in
     /// place.
     pub last_common_read: Option<i64>,
-    /// The cached newest messages, shown while the server's come.
+    /// The cached runs of messages, shown while the server's come.
     pub cached: bool,
     /// The answer to a page into a gap: keep the place beside it.
     pub filled_gap: bool,
@@ -855,7 +855,7 @@ pub struct Conversation {
 
 #[uniffi::export]
 impl Account {
-    /// Opens a conversation of the list: its timeline comes to `listener`, the cached newest messages at once (before
+    /// Opens a conversation of the list: its timeline comes to `listener`, the cached runs of messages at once (before
     /// this returns), then the server's. `shown`: whether its window shows. Which conversation is open for the list
     /// stays the list's to say (`ConversationList::set_open`), as a conversation's own window may be in front. `files`
     /// opens the outbox's files when their turn comes.

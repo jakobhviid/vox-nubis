@@ -1,19 +1,49 @@
 //! The files kept for the account, in folders the platform gives ([`Paths`]): the account (never its credential, which
 //! is the platform's [`crate::account::CredentialStore`]), drafts and the outbox per conversation, so nothing typed is
-//! lost through a crash (PRINCIPLES.md, 1), each conversation's call layout, and a cache of its newest messages. On
-//! Linux the folders are the XDG ones (`$XDG_CONFIG_HOME/vox-nubis` and the rest); on the Mac, the app's container.
+//! lost through a crash (PRINCIPLES.md, 1), each conversation's call layout, and a cache of its runs of messages and of
+//! the place it was left at. On Linux the folders are the XDG ones (`$XDG_CONFIG_HOME/vox-nubis` and the rest); on the
+//! Mac, the app's container.
 //!
 //! Files are written whole to a temporary name and renamed into place, so a crash mid-write leaves the old file, and
 //! are private to their owner (folders 0700, files 0600), as drafts, the outbox and the cache hold message text.
 
 use crate::account::Account;
 use crate::drafts::{Draft, DraftStore};
-use crate::timeline::Outgoing;
-use serde::{de::DeserializeOwned, Serialize};
+use crate::reading_place::ReadingPlace;
+use crate::timeline::{CachedRun, Outgoing};
+use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
-/// How many of a conversation's newest messages the cache keeps.
-pub const CACHED_MESSAGES: usize = 100;
+/// The version of a conversation's cached timeline: its runs ([`CachedRun`]). A cache of another version is dropped,
+/// and one from before there were versions (a list of the newest messages) is read as the newest run.
+pub const TIMELINE_CACHE_VERSION: u32 = 2;
+
+/// A conversation's cached timeline as it is read.
+#[derive(Deserialize)]
+struct TimelineCache {
+    version: u32,
+    runs: Vec<CachedRun>,
+}
+
+/// A conversation's cached timeline as it is written: compact, as nobody reads it but the app.
+#[derive(Serialize)]
+struct TimelineCacheOut<'a> {
+    version: u32,
+    runs: &'a [CachedRun],
+}
+
+/// The bytes of a conversation's cached timeline ([`AccountFiles::cache_timeline`]).
+pub fn timeline_cache(runs: &[CachedRun]) -> Vec<u8> {
+    serde_json::to_vec(&TimelineCacheOut { version: TIMELINE_CACHE_VERSION, runs }).expect("serialisable")
+}
+
+/// A cached timeline as it may be read: this version's, or the newest messages alone, as the cache kept them before.
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum TimelineCacheFile {
+    Versioned(TimelineCache),
+    Newest(Vec<talk_api::chat::Message>),
+}
 
 /// Where the account's files go, as the platform has them: settings-like files (`config`), what must survive (`data`),
 /// and what may go (`cache`).
@@ -38,6 +68,11 @@ pub fn read_json<T: DeserializeOwned>(path: &Path) -> Option<T> {
 
 /// Writes a JSON file whole, privately ([module docs](self)).
 pub fn write_json<T: Serialize>(path: &Path, value: &T) -> std::io::Result<()> {
+    write_file(path, &serde_json::to_vec_pretty(value).expect("serialisable"))
+}
+
+/// Writes a file whole, privately ([module docs](self)).
+fn write_file(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     use std::io::Write;
     if let Some(parent) = path.parent() {
         private_folder(parent)?;
@@ -45,7 +80,7 @@ pub fn write_json<T: Serialize>(path: &Path, value: &T) -> std::io::Result<()> {
     let temporary = path.with_extension("partial");
     let _ = std::fs::remove_file(&temporary);
     let mut file = private_file(&temporary)?;
-    file.write_all(&serde_json::to_vec_pretty(value).expect("serialisable"))?;
+    file.write_all(bytes)?;
     std::fs::rename(temporary, path)
 }
 
@@ -125,15 +160,53 @@ impl AccountFiles {
         root.join(safe(account)).join(kind).join(format!("{}.json", safe(token)))
     }
 
-    /// A conversation's newest messages as last seen, to show at once while the server is asked (PRINCIPLES.md, 5:
-    /// a cache, not a store; the server's answer replaces it).
-    pub fn cached_messages(&self, account: &str, token: &str) -> Vec<talk_api::chat::Message> {
-        read_json(&self.conversation_file(&self.paths.cache, "timeline", account, token)).unwrap_or_default()
+    /// Whether `account` is the account kept: what is cached for it is written only then, so a write that comes after
+    /// signing out (a view closing as it happens) leaves nothing behind.
+    fn keeps(&self, account: &str) -> bool {
+        self.account().is_some_and(|kept| kept.key() == account)
     }
 
-    pub fn cache_messages(&self, account: &str, token: &str, messages: &[talk_api::chat::Message]) -> std::io::Result<()> {
-        let start = messages.len().saturating_sub(CACHED_MESSAGES);
-        write_json(&self.conversation_file(&self.paths.cache, "timeline", account, token), &messages[start..].to_vec())
+    /// A conversation's runs of messages as last seen ([`crate::timeline::Timeline::cached_runs`]), to show at once
+    /// while the server is asked (PRINCIPLES.md, 5: a cache, not a store; the server's answers replace it). Nothing
+    /// when there is no cache, or it cannot be read.
+    pub fn cached_timeline(&self, account: &str, token: &str) -> Vec<CachedRun> {
+        let path = self.conversation_file(&self.paths.cache, "timeline", account, token);
+        match read_json::<TimelineCacheFile>(&path) {
+            Some(TimelineCacheFile::Versioned(cache)) if cache.version == TIMELINE_CACHE_VERSION => cache.runs,
+            Some(TimelineCacheFile::Newest(messages)) if !messages.is_empty() => {
+                // The newest run as the cache kept it before it kept several; how far down it held all is not known.
+                let from = messages.iter().map(|message| message.id).min().unwrap_or(i64::MAX);
+                vec![CachedRun { from, to: i64::MAX, messages }]
+            }
+            _ => Vec::new(),
+        }
+    }
+
+    /// Keeps a conversation's runs ([`timeline_cache`]'s bytes), only while the account is kept
+    /// ([`AccountFiles::keeps`]).
+    pub fn cache_timeline(&self, account: &str, token: &str, bytes: &[u8]) -> std::io::Result<()> {
+        if !self.keeps(account) {
+            return Ok(());
+        }
+        write_file(&self.conversation_file(&self.paths.cache, "timeline", account, token), bytes)
+    }
+
+    /// Where a conversation was left (`crate::reading_place`), kept in the cache folder beside its runs, so it goes
+    /// with them on signing out.
+    pub fn reading_place(&self, account: &str, token: &str) -> Option<ReadingPlace> {
+        read_json(&self.conversation_file(&self.paths.cache, "place", account, token))
+    }
+
+    /// Keeps a conversation's place, or forgets it (`None`); kept only while the account is.
+    pub fn save_reading_place(&self, account: &str, token: &str, place: Option<ReadingPlace>) -> std::io::Result<()> {
+        let path = self.conversation_file(&self.paths.cache, "place", account, token);
+        match place {
+            Some(place) if self.keeps(account) => write_json(&path, &place),
+            _ => match std::fs::remove_file(path) {
+                Err(error) if error.kind() != std::io::ErrorKind::NotFound => Err(error),
+                _ => Ok(()),
+            },
+        }
     }
 
     /// The layout a conversation's calls had last (`call_layout::Remembered`); the default before any.
@@ -202,6 +275,70 @@ mod tests {
         folder
     }
 
+
+    fn message(id: i64) -> talk_api::chat::Message {
+        serde_json::from_value(serde_json::json!({
+            "id": id, "token": "abc", "actorType": "users", "actorId": "alice", "timestamp": id, "messageType": "comment", "message": "cached"
+        }))
+        .unwrap()
+    }
+
+    /// Files with an account kept, and its key.
+    fn signed_in() -> (PathBuf, AccountFiles, String) {
+        let root = folder();
+        let files = AccountFiles::new(Paths::under(&root));
+        let account = Account { server: "https://cloud.example.com/".into(), login_name: "alice".into(), user_id: "alice".into(), ..Default::default() };
+        files.save_account(&account).unwrap();
+        (root, files, account.key())
+    }
+
+    #[test]
+    fn the_cache_keeps_runs_and_reads_or_drops_what_came_before() {
+        let (root, files, key) = signed_in();
+        assert!(files.cached_timeline(&key, "abc").is_empty());
+        let runs = [CachedRun { from: 1, to: 3, messages: vec![message(1), message(3)] }, CachedRun { from: 10, to: i64::MAX, messages: vec![message(10)] }];
+        files.cache_timeline(&key, "abc", &timeline_cache(&runs)).unwrap();
+        let read = files.cached_timeline(&key, "abc");
+        assert_eq!(read.iter().map(|run| (run.from, run.to, run.messages.len())).collect::<Vec<_>>(), vec![(1, 3, 2), (10, i64::MAX, 1)]);
+        let path = files.conversation_file(&root.join("cache"), "timeline", &key, "abc");
+        assert!(!std::fs::read_to_string(&path).unwrap().contains('\n'), "compact");
+
+        // The cache as it was before it kept several runs (develop's, a list of the newest messages): the newest run.
+        std::fs::write(&path, serde_json::to_vec_pretty(&vec![message(40), message(42)]).unwrap()).unwrap();
+        let read = files.cached_timeline(&key, "abc");
+        assert_eq!(read.iter().map(|run| (run.from, run.to, run.messages.len())).collect::<Vec<_>>(), vec![(40, i64::MAX, 2)]);
+        // Another version, an empty list, or anything else: nothing, and no crash.
+        for unreadable in [r#"{"version": 3, "runs": []}"#, "[]", "{", "\"text\"", r#"{"version": 2, "runs": [{"from": "a"}]}"#, ""] {
+            std::fs::write(&path, unreadable).unwrap();
+            assert!(files.cached_timeline(&key, "abc").is_empty(), "{unreadable}");
+        }
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn nothing_is_cached_for_an_account_not_kept() {
+        let (root, files, key) = signed_in();
+        files.forget_account(&[]).unwrap();
+        // A view closing just after signing out writes its cache and its place: nothing is left behind.
+        files.cache_timeline(&key, "abc", &timeline_cache(&[CachedRun { from: 1, to: 1, messages: vec![message(1)] }])).unwrap();
+        files.save_reading_place(&key, "abc", Some(ReadingPlace { message_id: 1, offset: 0.0 })).unwrap();
+        assert!(!root.join("cache").exists());
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn keeps_a_conversations_place() {
+        let (root, files, key) = signed_in();
+        let place = ReadingPlace { message_id: 42, offset: -12.5 };
+        files.save_reading_place(&key, "abc", Some(place)).unwrap();
+        assert_eq!(files.reading_place(&key, "abc"), Some(place));
+        assert_eq!(files.reading_place(&key, "def"), None);
+        files.save_reading_place(&key, "abc", None).unwrap();
+        files.save_reading_place(&key, "abc", None).unwrap();
+        assert_eq!(files.reading_place(&key, "abc"), None);
+        let _ = std::fs::remove_dir_all(root);
+    }
+
     #[test]
     fn keeps_each_conversations_call_layout() {
         let root = folder();
@@ -244,17 +381,15 @@ mod tests {
         files.save_outbox(&key, "abc", &[]).unwrap();
         assert!(files.outbox(&key, "abc").is_empty());
 
-        let message: talk_api::chat::Message = serde_json::from_value(serde_json::json!({
-            "id": 1, "token": "abc", "actorType": "users", "actorId": "alice", "timestamp": 1, "messageType": "comment", "message": "cached"
-        }))
-        .unwrap();
-        files.cache_messages(&key, "abc", &vec![message; CACHED_MESSAGES + 5]).unwrap();
-        assert_eq!(files.cached_messages(&key, "abc").len(), CACHED_MESSAGES);
+        files.cache_timeline(&key, "abc", &timeline_cache(&[CachedRun { from: 1, to: i64::MAX, messages: vec![message(1)] }])).unwrap();
+        assert_eq!(files.cached_timeline(&key, "abc").len(), 1);
+        files.save_reading_place(&key, "abc", Some(ReadingPlace { message_id: 1, offset: 4.0 })).unwrap();
 
         std::fs::create_dir_all(root.join("data/icons")).unwrap();
         std::fs::write(root.join("data/icons/kept.svg"), "<svg/>").unwrap();
         files.forget_account(&["icons"]).unwrap();
-        assert!(files.cached_messages(&key, "abc").is_empty());
+        assert!(files.cached_timeline(&key, "abc").is_empty());
+        assert_eq!(files.reading_place(&key, "abc"), None, "signing out forgets the place");
         assert!(files.account().is_none());
         assert!(DraftStore::load(&files, &key, "abc/../x").is_none());
         let left: Vec<_> = std::fs::read_dir(root.join("data")).unwrap().flatten().map(|entry| entry.file_name()).collect();

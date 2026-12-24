@@ -21,8 +21,6 @@ pub struct Store {
 /// The folder in the app's data that signing out leaves (`Store::icons_folder`).
 const ICONS: &str = "icons";
 
-pub use vox_core::files::CACHED_MESSAGES;
-
 fn xdg(variable: &str, fallback: &str) -> PathBuf {
     std::env::var_os(variable)
         .map(PathBuf::from)
@@ -123,14 +121,6 @@ impl Store {
     /// A folder of the cache, by its name (`vox_core::playing::PLAYING_FOLDER`, say).
     pub fn cache_folder(&self, name: &str) -> PathBuf {
         self.paths().cache.join(name)
-    }
-
-    pub fn cached_messages(&self, account: &str, token: &str) -> Vec<vox_core::talk_api::chat::Message> {
-        self.files.cached_messages(account, token)
-    }
-
-    pub fn cache_messages(&self, account: &str, token: &str, messages: &[vox_core::talk_api::chat::Message]) -> std::io::Result<()> {
-        self.files.cache_messages(account, token, messages)
     }
 
     /// The layout a conversation's calls had last (`vox_core::call_layout::Remembered`); the default before any.

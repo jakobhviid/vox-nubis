@@ -1,7 +1,8 @@
-//! Where a conversation was left, kept for the session (DESIGN.md, "The timeline"), the same rules in both apps: a
-//! conversation left at an older message, scrolled up from the newest, opens there again while the app runs, with
-//! the messages around it loaded, rather than at the newest alone. Kept in memory only: a new start, or signing out,
-//! opens every conversation as before.
+//! Where a conversation was left (DESIGN.md, "The timeline"), the same rules in both apps: a conversation left at an
+//! older message, scrolled up from the newest, opens there again, with the messages around it, rather than at the
+//! newest alone. Kept across a new start where the platform gives the account's files ([`ReadingPlaces::keep_in`]):
+//! each place in the cache folder beside the conversation's cached runs ([`AccountFiles::save_reading_place`]), whose
+//! run around it shows at once. Signing out forgets every place, as the cache goes with the account.
 //!
 //! **The order** where a conversation opens, first rule first:
 //! 1. **A message gone to** (a search hit, a notification's message, a quote, a pin): the platform goes to it, and the
@@ -18,13 +19,15 @@
 
 use std::collections::HashMap;
 
+use serde::{Deserialize, Serialize};
 use talk_api::chat::Message;
 
+use crate::files::AccountFiles;
 use crate::timeline::count_unread;
 
 /// A place in a conversation's timeline: the message at the top of the view, and where its top was in the view, in
 /// the platform's own units (negative where the message was cut off at the view's top).
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct ReadingPlace {
     pub message_id: i64,
     pub offset: f64,
@@ -62,13 +65,26 @@ pub fn settle<'a>(opening: Opening, read_marker: i64, own_user: &str, messages: 
     }
 }
 
-/// The places conversations were left at in this session, by token.
+/// The places conversations were left at, by token: in memory, and on disk once [`ReadingPlaces::keep_in`] gives the
+/// account's files.
 #[derive(Debug, Default)]
 pub struct ReadingPlaces {
     kept: HashMap<String, ReadingPlace>,
+    /// The account's files and its key, where places outlive the app.
+    disk: Option<(AccountFiles, String)>,
 }
 
 impl ReadingPlaces {
+    /// Keeps places in `files` for `account` (its key) from now on, so they outlive the app. Given again for the same
+    /// account, nothing changes; for another, the places held in memory go.
+    pub fn keep_in(&mut self, files: AccountFiles, account: &str) {
+        if self.disk.as_ref().is_some_and(|(_, kept)| kept == account) {
+            return;
+        }
+        self.kept.clear();
+        self.disk = Some((files, account.to_string()));
+    }
+
     /// A conversation's view was left (another one opened, the window closed): at `place` ([`left_at`]), or at the
     /// newest messages, which forgets the place kept.
     pub fn leave(&mut self, token: &str, place: Option<ReadingPlace>) {
@@ -80,12 +96,16 @@ impl ReadingPlaces {
                 self.kept.remove(token);
             }
         }
+        self.save(token, place);
     }
 
     /// Where a conversation opens, given whether it has unread messages from others (Talk's `unreadMessages`); the
-    /// place kept is taken, as leaving keeps it again.
+    /// place kept is taken, in memory and on disk, as leaving keeps it again.
     pub fn open(&mut self, token: &str, unread: bool) -> Opening {
-        let kept = self.kept.remove(token);
+        let kept = self.kept.remove(token).or_else(|| self.disk.as_ref().and_then(|(files, account)| files.reading_place(account, token)));
+        if kept.is_some() {
+            self.save(token, None);
+        }
         match kept {
             _ if unread => Opening::Unread,
             Some(place) => Opening::Place(place),
@@ -96,11 +116,22 @@ impl ReadingPlaces {
     /// A conversation the account is no longer in.
     pub fn forget(&mut self, token: &str) {
         self.kept.remove(token);
+        self.save(token, None);
     }
 
-    /// Signed out: every place goes.
+    /// Signed out: every place goes, and none is kept on disk until [`ReadingPlaces::keep_in`] again (the files on
+    /// disk go with the account's cache).
     pub fn clear(&mut self) {
         self.kept.clear();
+        self.disk = None;
+    }
+
+    fn save(&self, token: &str, place: Option<ReadingPlace>) {
+        if let Some((files, account)) = &self.disk {
+            if let Err(error) = files.save_reading_place(account, token, place) {
+                eprintln!("vox-nubis: a conversation's place was not kept: {error}");
+            }
+        }
     }
 }
 
@@ -118,6 +149,62 @@ mod tests {
             "timestamp": 1_765_990_000 + id, "messageType": "comment", "message": "Hello", "messageParameters": {}
         }))
         .unwrap()
+    }
+
+
+    fn on_disk() -> (std::path::PathBuf, crate::files::AccountFiles, String) {
+        let root = std::env::temp_dir().join(format!("vox-core-places-{}", crate::new_reference_id()));
+        let files = crate::files::AccountFiles::new(crate::files::Paths::under(&root));
+        let account = crate::account::Account { server: "https://cloud.example.com/".into(), login_name: "alice".into(), user_id: "alice".into(), ..Default::default() };
+        files.save_account(&account).unwrap();
+        (root, files, account.key())
+    }
+
+    #[test]
+    fn a_place_outlives_the_app() {
+        let (root, files, key) = on_disk();
+        let mut places = ReadingPlaces::default();
+        places.keep_in(files.clone(), &key);
+        places.leave("abc", Some(place(42, 50.0)));
+        places.leave("def", Some(place(7, 0.0)));
+        // A new start: the places come from the disk, with the same order of rules.
+        let mut restarted = ReadingPlaces::default();
+        restarted.keep_in(files.clone(), &key);
+        assert_eq!(restarted.open("abc", false), Opening::Place(place(42, 50.0)));
+        assert_eq!(restarted.open("def", true), Opening::Unread, "unread wins over a kept place");
+        // Taken either way: a crash while it is open opens it at the newest.
+        let mut again = ReadingPlaces::default();
+        again.keep_in(files.clone(), &key);
+        assert_eq!(again.open("abc", false), Opening::Newest);
+        assert_eq!(again.open("def", false), Opening::Newest);
+        // Left at the newest, or the conversation gone: nothing kept.
+        again.leave("abc", Some(place(42, 50.0)));
+        again.leave("abc", None);
+        again.leave("def", Some(place(7, 0.0)));
+        again.forget("def");
+        assert_eq!(files.reading_place(&key, "abc"), None);
+        assert_eq!(files.reading_place(&key, "def"), None);
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn signing_out_forgets_the_places() {
+        let (root, files, key) = on_disk();
+        let mut places = ReadingPlaces::default();
+        places.keep_in(files.clone(), &key);
+        places.leave("abc", Some(place(42, 50.0)));
+        // As the apps sign out: the places in memory, then the account's files.
+        places.clear();
+        files.forget_account(&[]).unwrap();
+        places.leave("def", Some(place(7, 0.0)));
+        assert_eq!(files.reading_place(&key, "def"), None, "nothing is written until the next account");
+        let mut restarted = ReadingPlaces::default();
+        restarted.keep_in(files.clone(), &key);
+        assert_eq!(restarted.open("abc", false), Opening::Newest);
+        // Another account's places are not this one's.
+        places.keep_in(files, "bob@cloud.example.com");
+        assert_eq!(places.open("def", false), Opening::Newest);
+        let _ = std::fs::remove_dir_all(root);
     }
 
     #[test]

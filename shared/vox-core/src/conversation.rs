@@ -1,6 +1,6 @@
 //! The open conversation while it shows (ARCHITECTURE.md, "The conversation's driver"): its [`ChatSession`] run one
 //! command at a time, waiting for new messages, the outbox sent in order with a file's upload beside the other
-//! commands, the person's changes kept against pages that crossed them, link previews, the cache of the newest
+//! commands, the person's changes kept against pages that crossed them, link previews, the cache of its runs of
 //! messages, and the chat's signaling session for typing and for the session's state (looking or not). Every
 //! platform's timeline runs on it, so they behave alike.
 //!
@@ -29,7 +29,7 @@ use std::collections::{BTreeSet, HashMap};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
-use talk_api::chat::{ChatPage, Message};
+use talk_api::chat::ChatPage;
 use talk_api::conversations::Conversation;
 use talk_api::Client;
 use tokio::runtime::Handle;
@@ -81,7 +81,7 @@ pub struct Snapshot {
     pub last_common_read: Option<i64>,
     /// The answer to [`Command::FillGap`]: the view keeps the person's place as the page comes in beside the gap.
     pub filled_gap: bool,
-    /// The newest messages as last seen, from the cache, shown while the server's come (the first snapshot only).
+    /// The runs as last seen, from the cache, shown while the server's come (the first snapshot only).
     pub cached: bool,
 }
 
@@ -228,7 +228,8 @@ struct Inner {
     alive: Arc<AtomicBool>,
     /// Told when the view closes, so the chat's signaling session stops waiting and leaves the conversation at once.
     closing: Arc<tokio::sync::Notify>,
-    /// Closed (its sender dropped) once the chat's signaling session has left the conversation.
+    /// Closed (its senders dropped) once the chat's signaling session has left the conversation and the command task
+    /// has written the cache.
     left: tokio::sync::watch::Receiver<()>,
     shared: Arc<Shared>,
 }
@@ -282,20 +283,16 @@ impl ConversationDriver {
             chat_wait: Mutex::new(ChatWait::new(opening.shown)),
             wake: tokio::sync::Notify::new(),
         });
-        // The newest messages as last seen show at once, laid out as the timeline lays them out (threads folded); the
-        // server's answer replaces them.
-        let cached = account_files.cached_messages(&account, token);
-        if !cached.is_empty() {
-            let mut timeline = Timeline::new();
-            timeline.apply_new(ChatPage { messages: cached, last_given: None, last_common_read: None });
-            let mut first = snapshot(&timeline);
-            first.has_older = true;
-            first.last_common_read = None;
+        let mut chat = ChatSession::new(session.client.clone(), talk.clone(), session.capabilities.reference_api, &session.account.user_id, token);
+        chat.set_local_previews(opening.local_previews);
+        // The runs as last seen show at once, with their gaps, laid out as the timeline lays them out (threads
+        // folded); the server's answers replace them (`Timeline::restore`).
+        chat.timeline_mut().restore(account_files.cached_timeline(&account, token));
+        if !chat.timeline().entries().is_empty() {
+            let mut first = snapshot(chat.timeline());
             first.cached = true;
             platform.event(ConversationEvent::Timeline(first));
         }
-        let mut chat = ChatSession::new(session.client.clone(), talk.clone(), session.capabilities.reference_api, &session.account.user_id, token);
-        chat.set_local_previews(opening.local_previews);
         // Clones of the signaling client share its cookies, and so its Nextcloud session and Talk session.
         let typing_client = session.client.fresh_session();
         let cursor = Arc::new(Mutex::new((None, None)));
@@ -310,6 +307,9 @@ impl ConversationDriver {
             store: account_files,
             account,
             shared: shared.clone(),
+            cache_written: Vec::new(),
+            cache_due: false,
+            closed: Some(signaling_on.clone()),
         };
         runtime.spawn(task.run());
         let _ = commands.send(Work::Person(Command::LoadLatest));
@@ -359,8 +359,9 @@ impl ConversationDriver {
         self.inner.alive.load(Ordering::Relaxed)
     }
 
-    /// Done once the chat's signaling session, closed with the view, has left the conversation (or never joined), for
-    /// Quit to wait on: otherwise Talk would list it in the conversation until the session expires.
+    /// Done once the chat's signaling session, closed with the view, has left the conversation (or never joined), and
+    /// the cache is written, for Quit to wait on: otherwise Talk would list it in the conversation until the session
+    /// expires, and the cache would miss what changed in the last few seconds.
     pub fn left(&self) -> impl std::future::Future<Output = ()> + Send + 'static {
         let mut left = self.inner.left.clone();
         async move { while left.changed().await.is_ok() {} }
@@ -446,9 +447,35 @@ struct CommandTask {
     shared: Arc<Shared>,
     /// The chat's signaling session's client, to tell the others that this client stopped typing.
     typing_client: Client,
+    /// The cache as last written, so the same is not written again.
+    cache_written: Vec<u8>,
+    /// The timeline changed since the cache was written: it is written at the next tick, at most every
+    /// [`FLUSH_EVERY`], and as the view closes, rather than at each change (PRINCIPLES.md, 14).
+    cache_due: bool,
+    /// Dropped once the cache is written as the view closes: [`ConversationDriver::left`] waits for it too.
+    closed: Option<tokio::sync::watch::Sender<()>>,
 }
 
 impl CommandTask {
+    /// Writes the cache, when the timeline changed since it was last written: its runs within the bound, the one
+    /// around the place the conversation was left at kept (`Timeline::cached_runs`).
+    fn write_cache(&mut self) {
+        if !self.cache_due {
+            return;
+        }
+        self.cache_due = false;
+        let token = self.chat.token();
+        let keep = self.store.reading_place(&self.account, token).map(|place| place.message_id);
+        let bytes = crate::files::timeline_cache(&self.chat.timeline().cached_runs(keep));
+        if bytes == self.cache_written {
+            return;
+        }
+        match self.store.cache_timeline(&self.account, token, &bytes) {
+            Ok(()) => self.cache_written = bytes,
+            Err(error) => eprintln!("vox-nubis: the conversation's cache was not written: {error}"),
+        }
+    }
+
     fn tell(&self, event: ConversationEvent) {
         self.platform.event(event);
     }
@@ -473,6 +500,9 @@ impl CommandTask {
         let mut typing_line = String::new();
         // The words of a failure told and not yet over: the connection's, or the lobby's holding the messages back.
         let mut connection_problem: Option<String> = None;
+        // A gap not filled for want of the connection: the view asks again once the next tick says so, not at once (it
+        // asks as each snapshot shows the gap, which would be a loop of failed requests while offline).
+        let mut gap_held = false;
         loop {
             let upload_done = async {
                 match uploading.as_mut() {
@@ -517,6 +547,12 @@ impl CommandTask {
                     }
                 }
                 Next::Flush => {
+                    self.write_cache();
+                    if std::mem::take(&mut gap_held) {
+                        let mut current = snapshot(self.chat.timeline());
+                        current.filled_gap = true;
+                        self.tell(ConversationEvent::Timeline(current));
+                    }
                     let unloaded = self.chat.timeline().newest_seen().is_none() && connection_problem.is_some();
                     let result = if unloaded {
                         // Opened without the server, or in the lobby: its messages are asked for again until they come.
@@ -573,8 +609,12 @@ impl CommandTask {
                     self.tell(ConversationEvent::Gone);
                     Ok(())
                 }
-                Next::Work(Work::Close) if uploading.is_none() => break,
                 Next::Work(Work::Close) => {
+                    self.write_cache();
+                    self.closed = None;
+                    if uploading.is_none() {
+                        break;
+                    }
                     closing = true;
                     changed = false;
                     Ok(())
@@ -595,6 +635,10 @@ impl CommandTask {
                     self.person(command, &mut changed, &mut answered, &mut held_previews, &mut uploading).await
                 }
             };
+            if filled_gap && result.as_ref().is_err_and(|failure| failure.kind.is_some_and(Kind::is_connection)) {
+                filled_gap = false;
+                gap_held = true;
+            }
             {
                 // Only forward: the waiting task may be ahead with pages still queued here.
                 let mut cursor = lock(&self.cursor);
@@ -649,9 +693,7 @@ impl CommandTask {
             if changed {
                 let mut current = snapshot(self.chat.timeline());
                 current.filled_gap = filled_gap;
-                // The newest run only: what opening the conversation shows first next time.
-                let messages: Vec<Message> = self.chat.timeline().newest_run().cloned().collect();
-                let _ = self.store.cache_messages(&self.account, &token, &messages);
+                self.cache_due = true;
                 self.tell(ConversationEvent::Timeline(current));
             }
             // Who types, in words: after a change too, as a typing session's name may come with a message.

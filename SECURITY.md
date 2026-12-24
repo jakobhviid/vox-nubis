@@ -25,8 +25,8 @@ Problems in Nextcloud or Talk themselves belong to Nextcloud: [its security poli
 - **The account** (server address, login name, user id, display name, and the certificates you trusted for it: each
   one's host, SHA-256 fingerprint, subject and expiry) in `$XDG_CONFIG_HOME/vox-nubis/account.json`.
 - **Drafts and unsent messages** per conversation in `$XDG_DATA_HOME/vox-nubis/`, and **a cache** of each
-  conversation's newest 100 messages in `$XDG_CACHE_HOME/vox-nubis/`, for a fast start and reading offline (only ever
-  a copy of what the server has). All of these are files readable only by you (0600, in folders 0700), and signing
+  conversation's messages last seen (at most three runs of 100) and the place it was left at in
+  `$XDG_CACHE_HOME/vox-nubis/`, for a fast start and reading offline (only ever a copy of what the server has). All of these are files readable only by you (0600, in folders 0700), and signing
   out deletes them. In a Flatpak these folders are under `~/.var/app/dev.hviid.VoxNubis/`.
 
 ## Where it connects

@@ -262,7 +262,7 @@ What only a platform can do well, the core asks for through a trait, and each ap
 | Trait | What it is for | Linux | Mac |
 |---|---|---|---|
 | `account::CredentialStore` | Keeps, loads and forgets the app password; the driver loads it on start, keeps it on sign-in, forgets it on sign-out | `vox_linux::keyring::Keyring`: Secret Service (oo7), a private file where there is none | Keychain |
-| `files::Paths`, `files::AccountFiles` | Where the account's files are (config, data, cache); the core keeps the account, its drafts, cached messages, call layout, outbox and settings file (`vox_core::settings`, defaults per platform) under them | XDG folders (`vox_linux::store`) | The app's container |
+| `files::Paths`, `files::AccountFiles` | Where the account's files are (config, data, cache); the core keeps the account, its drafts, cached runs of messages and reading places, call layout, outbox and settings file (`vox_core::settings`, defaults per platform) under them | XDG folders (`vox_linux::store`) | The app's container |
 | `pictures::PictureDecoder` | Decodes what the core cannot (HEIF) for Send Pictures Smaller | `heif::Decoder` (GdkPixbuf) | ImageIO, through the bridge's `PictureReader` |
 | `session::FileReferences` | An outbox file is kept as an opaque reference, opened when it is sent and released after | `PathReferences`: the path | A security-scoped bookmark |
 
@@ -278,8 +278,8 @@ discard, take back, previews, a message gone to, a thread opened, a page into a 
 while the window shows, given up when it shows again, `updates::ChatWait`); the outbox kept on disk before each send
 and tried again every 10 s while it holds anything; a file's upload beside the other commands, so a reaction or an
 edit does not wait for it; the person's own changes kept against a page that crossed them (`apply_new_keeping`);
-previews asked before their message was loaded, asked again after the next change; the newest run cached for the
-next opening, and the cache shown first; and the chat's signaling session (internal or the HPB) for typing and for the
+previews asked before their message was loaded, asked again after the next change; the runs cached for the next
+opening ("A cache, not a store"), and the cache shown first; and the chat's signaling session (internal or the HPB) for typing and for the
 session's state, looking or not.
 
 - **Inputs and events.** The platform calls `send(Command)`, `typed(has_text)` (the composer changed), `set_shown`
@@ -460,14 +460,18 @@ Talk gives up to `limit` messages before it counting the message itself, then up
 fewer on a side means that side reached the first or the newest message (*verified*, Talk 25). A gap fills from
 either edge: from below with a history page before its upper end, from above with the messages after its lower end
 (`lookIntoFuture=1` with `timeout=0`, which answers at once, 304 when there is none; *verified*); a page that reaches
-the next run closes the gap. New messages and a cleared history extend or cut the newest run, so the rules above
-hold across runs. Alternatives that lost: dropping the newest messages on a jump (Signal's way) would make the jump
+the next run closes the gap. The newest page (`Timeline::apply_latest`) is the newest run, whatever is held already,
+with a gap below it where it does not reach the run held before; an older page goes above the oldest run. New
+messages and a cleared history (arriving, or in any page) extend or cut the newest run, so the rules above hold
+across runs. Alternatives that lost: dropping the newest messages on a jump (Signal's way) would make the jump
 back a reload and lose the newest run's place; loading everything between would be hundreds of requests for one
 click on an old quote.
 
-**Where a conversation was left, kept for the session** (`vox_core::reading_place`; DESIGN.md, "The timeline"). A
-conversation's view keeps, as it closes, the message at its top and where that message was (nothing where it was at
-the newest), in memory, by token; opened again, the view goes back to it, through the same context request as going
+**Where a conversation was left** (`vox_core::reading_place`; DESIGN.md, "The timeline"). A conversation's view
+keeps, as it closes, the message at its top and where that message was (nothing where it was at the newest), by
+token, in memory and in the cache folder beside the conversation's cached runs (`cache/<account>/place/<token>.json`,
+`ReadingPlaces::keep_in`), so it outlives the app; opening takes it, and leaving keeps it again. Opened again, the
+view goes back to it, through the same context request as going
 to a message when the server's newest run does not reach it, and places it at the same height rather than centring
 and highlighting it. Found only among the cached messages the view opens with, the place waits for the server's run,
 which replaces them; the person scrolling first keeps their own place. Unread messages win over it (the "New Messages" line), known from the
@@ -476,10 +480,14 @@ message that came after the conversation was left is in the list only after its 
 message gone to wins over both. The view keeps bringing the place's row into view until it is laid out, as a view
 just opened has no size yet and the list loses a scroll asked of it then; only the newest placing runs, so the
 cached run's and the server's do not pull against each other. The
-order is the core's, so the Mac's timeline takes the same. Alternatives that lost: saving the place with the cache
-across starts would need the run around it cached too (the cache holds the newest run; ROADMAP.md), or a context
-request before anything shows; keeping the closed view's whole timeline in memory would hold every conversation
-visited for the session, its pictures too, for one place in each.
+order is the core's, so the Mac's timeline takes the same; the Mac's bridge keeps its places in memory only so far
+(ROADMAP.md). The cache keeps the run around the place before the others ("A cache, not a store"), so after a new
+start the place shows at once, offline too, and the server's answers replace its messages. Signing out forgets the
+places: the cache folder goes with the account, and nothing is written there for an account that is not kept.
+Alternatives that lost: keeping places in memory only, which lost every place at each start; the place inside the
+timeline's cache file, which would have two writers (the view as it closes, on the platform's thread, and the
+driver's task) for one file; keeping the closed view's whole timeline in memory would hold every conversation visited
+for the session, its pictures too, for one place in each.
 
 **The outbox, and honest sending** (PRINCIPLES.md, 1 and 2). Every outgoing message gets a random reference id
 (64 hex characters, `vox_core::new_reference_id`), which comes back on its message. Messages go in the order they were
@@ -683,9 +691,26 @@ the requests, not the other devices: a selection moved by the keyboard opens its
 300 ms, and a click opens at once (`vox_core::conversations::Passing`); and an open in passing never joins with
 `force`.
 
-**A cache, not a store** (PRINCIPLES.md, 5): a conversation's newest 100 messages (of its newest run) are kept in the user's cache folder
-(as `talk-api`'s own JSON) and shown the moment it opens, so it opens at once and reads offline; the server's answer
-replaces them, and nothing is decided from them.
+**A cache, not a store** (PRINCIPLES.md, 5): a conversation's runs of messages are kept in the user's cache folder as
+the timeline holds them, with their gaps (`Timeline::cached_runs`: each run's ends and its messages as `talk-api`'s
+own JSON, in a file with a version), and put back into the timeline the moment it opens (`Timeline::restore`), so it
+opens at once, reads offline and can open at the place it was left at. Nothing is decided from them, and the server's
+answers replace them: the cached runs are stale until a page from the server reaches them. The server's newest page
+replaces the cached newest run (what it does not reach of that run goes, as there is no telling what changed in it);
+each older run is asked for again once, as the newest page comes, by one history page before the id after its newest
+(as many as it holds and 20 more, for the server's events among them); and a page drops what it should have brought
+in a stale stretch and did not (expired, or before a cleared history). A cache from before it kept several runs (a
+list of the newest messages) is read as the newest run; one of another version, or that cannot be read, is dropped.
+**The bound,** kind to the disk and the battery: at most three runs, 100 messages each (the newest run's newest; the
+run around the place the conversation was left at, around it; then the newest of the others, at their newest end),
+a few hundred kilobytes at most and usually a tenth of that, as most conversations hold one run. A run cut short ends
+where its messages do, so a gap shows what it lost. The cache is written compact, at most every 10 s while the
+timeline changes, only when what it would write changed, and as the view closes (which Quit waits for), rather than
+at every change. Alternatives that lost: showing the cache beside the timeline and replacing it whole with the
+server's first page, which left nothing to keep runs or gaps in and dropped the run around an older message at each
+opening; refreshing every run, the newest too, as it opens, a second request at almost every opening for messages
+the newest page mostly brings; keeping the stale runs as they were, which would show edits and deletions made while
+the app was closed as they were before.
 
 ## Calls
 

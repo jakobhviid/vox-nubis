@@ -215,15 +215,16 @@ half-screen window), the split view collapses to one page at a time, with the ba
   accent colour before the first one someone else wrote, and opens with it at the top of the view, the unread
   messages under it; after Mark Unread from Here it moves to
   that message at once.
-  Left at an older place (scrolled up from the newest) and opened again while the app runs, a conversation opens
-  where it was: the message that was at the view's top, at the same height, with the messages around it loaded as
-  for a message gone to (a gap to the newest when it is far up, the jump button showing) and nothing highlighted. Where it opens, first
+  Left at an older place (scrolled up from the newest) and opened again, while the app runs or after a new start, a
+  conversation opens where it was: the message that was at the view's top, at the same height, with the messages
+  around it loaded as for a message gone to (a gap to the newest when it is far up, the jump button showing) and
+  nothing highlighted; after a new start the run around it shows from the cache at once, offline too. Where it opens, first
   rule first (`vox_core::reading_place`): a message gone to (a search hit, a quote, a pin); else the "New Messages"
   line, when there are unread messages, as what came since is what it is opened for (the place is forgotten; unread
   messages the conversation list has not seen yet count once the server's first messages show them); else
-  the place it was left at; else the newest. Left at the newest, it opens at the newest. The places are kept in
-  memory only, so a new start or signing out opens each conversation at its newest or its unread again; a place
-  whose message has gone (deleted, or in a thread) opens at the newest without a word. Scrolled up, a round button with a down
+  the place it was left at; else the newest. Left at the newest, it opens at the newest. The places are kept with
+  the cache, so they outlive the app, and signing out forgets them with it; a place whose message has gone (deleted,
+  or in a thread) opens at the newest without a word. Scrolled up, a round button with a down
   arrow at the lower end of the column, inside its inset, jumps back to the newest: it fades in once the newest
   message is further below than the button is tall (so it never covers it), with the number of messages from others
   below that the person has not seen on it, in a small accent badge. One's own message's foot has its state: a clock
@@ -235,7 +236,9 @@ half-screen window), the split view collapses to one page at a time, with the ba
   without leaving the conversation. The newest messages stay below, with a gap between the two runs: a row with a
   spinner and "Loading Messages", which fills a page at a time as it comes within half a view, from the side being
   read (scrolling down fills it from above, scrolling up from below), and the messages on screen keep their place
-  while it fills, so reading on from an old message is the same as reading on anywhere. Where the server lacks Talk's
+  while it fills, so reading on from an old message is the same as reading on anywhere. The runs and their gaps are
+  kept in the cache (the newest and two more, up to 100 messages each), so the conversation opened again, after a
+  new start too, shows them as they were at once, and the server's answers replace them as they come. Where the server lacks Talk's
   context API (`chat-get-context`) a match opens in the browser and a quote or a pin says it is older; a message
   deleted for good says so in a toast.
 - **The timeline and the keyboard:** an update changes only the rows that changed, so the keyboard's focus, a screen
