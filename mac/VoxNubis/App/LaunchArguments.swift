@@ -14,6 +14,11 @@ struct LaunchArguments: Equatable {
     var checkForUpdates = false
     /// Forget every Keychain item this build kept, and quit: the test VM's reset (`vm.sh reset`).
     var forgetKeychain = false
+    /// A folder where each call records its far end, microphone and what it sent, for the echo test plan
+    /// (`docs/echo-test-plan.md`); a relative one is in the app's Caches, in its container.
+    var audioDump: String?
+    /// A sine at this many hertz sent in place of the microphone, for the test VM, whose microphone is silent.
+    var testTone: Double?
 
     /// Reads `arguments`, the process's from the program's path on.
     init(_ arguments: [String]) {
@@ -35,6 +40,8 @@ struct LaunchArguments: Equatable {
         let yes = { (name: String) in ["yes", "true", "1"].contains(values[name]?.lowercased() ?? "") }
         checkForUpdates = yes("checkForUpdates")
         forgetKeychain = yes("forgetKeychain")
+        audioDump = values["audioDump"].flatMap { $0.isEmpty ? nil : $0 }
+        testTone = values["testTone"].flatMap(Double.init).flatMap { $0 > 0 && $0 < 20_000 ? $0 : nil }
     }
 
     /// This process's: a Debug build's arguments, nothing in a release.

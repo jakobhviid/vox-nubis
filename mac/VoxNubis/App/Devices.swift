@@ -56,6 +56,27 @@ enum Devices {
         name.isEmpty ? nil : speakers().first { $0.name == name }?.id
     }
 
+    /// The Core Audio device a kept name chooses, recording (`input`) or playing; nil for the system's own, where the
+    /// name is empty or the device is gone. A call's engine is set to it (`CallAudio`).
+    static func audioDevice(named name: String, input: Bool) -> AudioDeviceID? {
+        guard !name.isEmpty else { return nil }
+        var address = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyDevices,
+                                                 mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
+        var size: UInt32 = 0
+        guard AudioObjectGetPropertyDataSize(AudioObjectID(kAudioObjectSystemObject), &address, 0, nil, &size) == noErr else { return nil }
+        var ids = [AudioDeviceID](repeating: 0, count: Int(size) / MemoryLayout<AudioDeviceID>.size)
+        guard AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &address, 0, nil, &size, &ids) == noErr else { return nil }
+        return ids.first { device in
+            streams(device, input ? kAudioDevicePropertyScopeInput : kAudioDevicePropertyScopeOutput) && text(device, kAudioObjectPropertyName) == name
+        }
+    }
+
+    private static func streams(_ device: AudioDeviceID, _ scope: AudioObjectPropertyScope) -> Bool {
+        var address = AudioObjectPropertyAddress(mSelector: kAudioDevicePropertyStreams, mScope: scope, mElement: kAudioObjectPropertyElementMain)
+        var size: UInt32 = 0
+        return AudioObjectGetPropertyDataSize(device, &address, 0, nil, &size) == noErr && size > 0
+    }
+
     private static func outputs(_ device: AudioDeviceID) -> Bool {
         var address = AudioObjectPropertyAddress(mSelector: kAudioDevicePropertyStreams, mScope: kAudioObjectPropertyScopeOutput,
                                                  mElement: kAudioObjectPropertyElementMain)

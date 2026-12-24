@@ -37,6 +37,14 @@ struct VoxNubisApp: App {
         .defaultSize(width: 520, height: 640)
         .windowResizability(.contentMinSize)
 
+        // The call's window (docs/mac-design.md, "The call window"): one call at a time, so one window.
+        Window("Call", id: "call") {
+            CallWindowView()
+        }
+        .defaultSize(width: 760, height: 520)
+        .windowResizability(.contentMinSize)
+        .restorationBehavior(.disabled)
+
         // Help > Keyboard Shortcuts: the menu bar's keys, read from the menus.
         Window("Keyboard Shortcuts", id: "shortcuts") {
             KeyboardShortcutsView()
@@ -103,13 +111,31 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     /// ⌘Q and the menu bar item's Quit quit at once: no more messages or calls until the app opens again. During a call
-    /// it is to ask first, "Leave the call and quit?" (`Background.quitAsksFirst`), which comes with calls (step 12).
+    /// they ask first, "Leave the call and quit?", with Quit the default, Cancel and "Don't ask again"
+    /// (`Background.quitAsksFirst`); quitting leaves the call, telling the server, before the app ends.
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        if Background.shared.quitAsksFirst {
-            // Step 12: the alert, Quit (the default), Cancel and "Don't ask again", answered with
-            // `NSApp.reply(toApplicationShouldTerminate:)`.
+        MainActor.assumeIsolated {
+            guard CallModel.shared.active else { return .terminateNow }
+            if Background.shared.quitAsksFirst {
+                let alert = NSAlert()
+                alert.messageText = "Leave the call and quit?"
+                alert.informativeText = "Quitting Vox Nubis leaves the call in \(CallModel.shared.plan?.name ?? "the conversation")."
+                alert.addButton(withTitle: "Quit")
+                alert.addButton(withTitle: "Cancel")
+                alert.showsSuppressionButton = true
+                alert.suppressionButton?.title = "Don't ask again"
+                let answer = alert.runModal()
+                if alert.suppressionButton?.state == .on && answer == .alertFirstButtonReturn {
+                    Background.shared.quitWithoutAsking = true
+                }
+                Log.app.info("quit: asked during a call, quit \(answer == .alertFirstButtonReturn, privacy: .public)")
+                guard answer == .alertFirstButtonReturn else { return .terminateCancel }
+            }
+            Task { @MainActor in
+                await CallModel.shared.hangUpForQuit()
+                NSApp.reply(toApplicationShouldTerminate: true)
+            }
             return .terminateLater
         }
-        return .terminateNow
     }
 }

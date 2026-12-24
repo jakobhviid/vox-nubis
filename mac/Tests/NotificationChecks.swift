@@ -39,7 +39,7 @@ struct NotificationChecks {
         expect(message?.actions.first is UNTextInputNotificationAction, "Reply is typed in the notification")
         expect((message?.actions.first as? UNTextInputNotificationAction)?.textInputButtonTitle == "Send", "Reply's button is Send")
         expect(category(NotificationContent.Category.missedCall)?.actions.map(\.title) == ["Call Back"], "a missed call has Call Back")
-        expect(category(NotificationContent.Category.ringing)?.actions.map(\.title) == ["Decline"], "a ring has Decline")
+        expect(category(NotificationContent.Category.ringing)?.actions.map(\.title) == ["Answer", "Decline"], "a ring has Answer and Decline")
 
         // A message's notification.
         let posted = PostedNotification(id: 7, title: "Design review", body: "Bob: hi", token: "abc", messageId: 42,
@@ -69,7 +69,7 @@ struct NotificationChecks {
                "no sender, no intent")
 
         // A ring, and a missed call in the Mac's clock.
-        let ring = NotificationContent.ringing(RingingCall(token: "abc", title: "Bob is calling", body: nil, audible: false, important: false, decline: "Decline"))
+        let ring = NotificationContent.ringing(RingingCall(token: "abc", title: "Bob is calling", body: nil, audible: false, important: false, answer: "Answer", decline: "Decline"))
         expect(ring.interruptionLevel == .timeSensitive && ring.sound == nil && ring.categoryIdentifier == "ringing", "a ring is time-sensitive, silent when not audible")
         let call = MissedCall(token: "abc", title: "Missed call from Bob", caller: "Bob", group: false, rangAt: 1_800_000_000, goesOn: false)
         let missed = NotificationContent.missed(call)

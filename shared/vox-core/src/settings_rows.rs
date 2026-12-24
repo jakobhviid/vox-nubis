@@ -495,7 +495,7 @@ pub const ROWS: &[SettingRow] = &[
         group: None,
         // Translators: words that find Push to Talk in Go To, comma separated, as for Sign Out….
         keywords: Some(crate::to_translate_in!("keywords", "ptt, spacebar")),
-        // The Mac's push to talk (⌥Space) comes with its calls (M3 step 12).
+        // The Mac's push to talk is ⌥Space held in the call window, always on: no switch there.
         platforms: LINUX,
         shown: Shown::Always,
     },

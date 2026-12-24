@@ -459,15 +459,27 @@ struct MessageCommands: Commands {
 
 // MARK: Call
 
-/// The Call menu and Window > Show Call: calls come with step 12, so every item is dimmed, with the table's titles and
-/// keys, as the design lists them.
+/// The Call menu and Window > Show Call, with the table's titles and keys: audio calls (step 12's first half) start,
+/// mute, leave and show; what comes with the second half stays dimmed.
 struct CallCommands: Commands {
+    @FocusedValue(\.windowCommands) private var window
+    private var calls: CallModel { CallModel.shared }
+
     var body: some Commands {
         CommandMenu("Call") {
-            NotBuilt(name: "start-call")
+            let token = window?.row?.token
+            let usable = token.map { token in
+                let buttons = AppModel.shared.account.account.callButtons(token: token, canStart: window?.row?.here.call.usable == true)
+                return buttons == .join || buttons == .start(enabled: true)
+            } ?? false
+            Button(MenuCommand.title("start-call")) { if let token { calls.begin(token, entry: .start) } }
+                .menuKey("start-call")
+                .disabled(!usable || calls.active)
             NotBuilt(name: "start-video-call")
             Divider()
-            NotBuilt(name: "mute")
+            Button(MenuCommand.title(calls.muted ? "unmute" : "mute")) { calls.setMuted(!calls.muted) }
+                .menuKey("mute")
+                .disabled(calls.stage != .inCall)
             NotBuilt(name: "camera-on")
             NotBuilt(name: "share-screen")
             NotBuilt(name: "raise-hand")
@@ -475,11 +487,15 @@ struct CallCommands: Commands {
             NotBuilt(name: "grid-view")
             NotBuilt(name: "speaker-view")
             Divider()
-            NotBuilt(name: "leave-call")
+            Button(MenuCommand.title("leave-call")) { calls.hangUp() }
+                .menuKey("leave-call")
+                .disabled(!calls.active)
             NotBuilt(name: "end-call-for-everyone")
         }
         CommandGroup(before: .windowArrangement) {
-            NotBuilt(name: "show-call")
+            Button(MenuCommand.title("show-call")) { if let token = calls.token { calls.begin(token, entry: .start) } }
+                .menuKey("show-call")
+                .disabled(!calls.active)
             Divider()
         }
     }

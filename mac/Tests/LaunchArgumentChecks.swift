@@ -23,6 +23,10 @@ struct LaunchArgumentChecks {
         expect(!scripted.forgetKeychain, "the Keychain is kept unless asked")
         expect(LaunchArguments([program, "-forgetKeychain", "YES"]).forgetKeychain, "forgetting the Keychain is read")
         expect(LaunchArguments([program]) == LaunchArguments([]), "no arguments, nothing asked")
+        expect(LaunchArguments([program, "-audioDump", "dumps"]).audioDump == "dumps", "the audio dump's folder is read")
+        expect(LaunchArguments([program, "-testTone", "1000"]).testTone == 1000, "the test tone is read")
+        expect(LaunchArguments([program, "-testTone", "loud"]).testTone == nil, "a test tone is a number")
+        expect(LaunchArguments([program, "-testTone", "0"]).testTone == nil, "a test tone is audible")
 
         let odd = LaunchArguments([program, "-loginItem", "sometimes", "-updateFeed", "file:///etc/passwd", "-serverAddress"])
         expect(odd.loginItem == nil, "an unknown login item is none")

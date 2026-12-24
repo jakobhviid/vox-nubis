@@ -13,7 +13,7 @@ enum NotificationContent {
     enum Category {
         /// A message: Reply (typed in the notification) and Mark as Read.
         static let message = "message"
-        /// A call that rings, until the ringing panel comes with calls (step 12): Decline or Dismiss.
+        /// A call that rings: Answer and Decline (Join and Dismiss for a group's call); the ringing panel is to come.
         static let ringing = "ringing"
         /// A missed call: Call Back.
         static let missedCall = "missed-call"
@@ -26,6 +26,7 @@ enum NotificationContent {
         static let markRead = "mark-read"
         static let callBack = "call-back"
         static let decline = "decline"
+        static let answer = "answer"
     }
 
     /// What the notification is about, in its `userInfo`.
@@ -43,7 +44,7 @@ enum NotificationContent {
     /// The categories with their actions, in the person's language (the core's words). Reply runs without bringing
     /// the app forward (its text goes through the outbox), as do Mark as Read and Decline; Call Back opens the
     /// conversation.
-    static func categories(_ words: NotificationWords, decline: String) -> Set<UNNotificationCategory> {
+    static func categories(_ words: NotificationWords, decline: String, answer: String = "Answer") -> Set<UNNotificationCategory> {
         let reply = UNTextInputNotificationAction(identifier: Action.reply, title: words.reply, options: [],
                                                   icon: UNNotificationActionIcon(systemImageName: "arrowshape.turn.up.left"),
                                                   textInputButtonTitle: words.send, textInputPlaceholder: words.replyPlaceholder)
@@ -53,10 +54,13 @@ enum NotificationContent {
                                             icon: UNNotificationActionIcon(systemImageName: "phone"))
         let declineAction = UNNotificationAction(identifier: Action.decline, title: decline, options: [.destructive],
                                                  icon: UNNotificationActionIcon(systemImageName: "phone.down"))
+        // Answer joins the call at once (the caller waits), so it brings the app forward with the call's window.
+        let answerAction = UNNotificationAction(identifier: Action.answer, title: answer, options: [.foreground],
+                                                icon: UNNotificationActionIcon(systemImageName: "phone"))
         return [
             UNNotificationCategory(identifier: Category.message, actions: [reply, markRead], intentIdentifiers: [],
                                    options: [.hiddenPreviewsShowTitle]),
-            UNNotificationCategory(identifier: Category.ringing, actions: [declineAction], intentIdentifiers: [], options: []),
+            UNNotificationCategory(identifier: Category.ringing, actions: [answerAction, declineAction], intentIdentifiers: [], options: []),
             UNNotificationCategory(identifier: Category.missedCall, actions: [callBack], intentIdentifiers: [], options: []),
             UNNotificationCategory(identifier: Category.notice, actions: [], intentIdentifiers: [], options: []),
         ]
@@ -105,7 +109,7 @@ enum NotificationContent {
     }
 
     /// A call that rings: time-sensitive, as Linux makes it urgent; with the notification's sound while it rings aloud
-    /// (the app's own ringtone and the panel come with calls, step 12).
+    /// (the app's own ringtone and the panel are to come).
     static func ringing(_ call: RingingCall) -> UNMutableNotificationContent {
         let content = UNMutableNotificationContent()
         content.title = call.title

@@ -149,6 +149,19 @@ Seen on macOS 27.2.1:
   `cliclick`) while the controls show; move the pointer over the video first to bring them up.
 - **QuickTime Player claims WebM** in Launch Services but cannot open it; the app leaves it out of Open With… for
   WebM, MKV and Ogg, so the VM lists "No Apps" there.
+- **Voice processing will not start on the VM's sound device:** `AVAudioEngine` fails at its start (error -10875)
+  once voice processing is on, so calls there run AEC3 (the log says `audio: trying again without voice processing`).
+  The microphone records silence: start the app with `-testTone 1000` for a call whose microphone sends a tone (the
+  browser peer then reports `frequencyHz` 1001), which also brings up "You are muted" when muted.
+- **The first call asks for Local Network access** (and, the first time a call is started, the microphone): `click`
+  Allow, or the call's media to LAN addresses fails with "No route to host" until it is answered.
+- **A ring's banner goes after a few seconds** (the default banner style). Its actions are in Notification Center:
+  `click` the clock, then `rclick` the notification for a menu with its actions, or read them with `osascript -e 'tell
+  application "System Events" to tell process "NotificationCenter" to get description of actions of group 2 of
+  group 1 of scroll area 1 of group 1 of group 1 of window 1'`. A ring not answered becomes a missed call after
+  about 45 s.
+- **A one-to-one conversation made through the API** has the other person only once a message is posted: before
+  that the browser peer gets 404 for it.
 - **The notification permission prompt's buttons** do not show in a screenshot when hovered. Press them through
   System Events: `osascript -e 'tell application "System Events" to tell process "NotificationCenter" to perform
   (first action of group 2 of group 1 of scroll area 1 of group 1 of group 1 of window 1 whose description is

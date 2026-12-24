@@ -129,6 +129,10 @@ Verified on macOS 27.2.1 with Xcode 27.3, unless a line says otherwise; most are
 - **Homebrew's `rust` formula beside rustup** puts a cargo without the x86_64 standard library first on the PATH.
   `mac/build-rust.sh` puts rustup's first for itself; other cargo commands need
   `PATH=$(brew --prefix rustup)/bin:$PATH`.
+- **The build Mac has no cmake, meson, ninja or `rust-objcopy`,** which the call's libopus and AEC3 need, and nothing
+  may be installed on it. `mac/build-rust.sh` makes them for this checkout alone in `mac/build/tools` (from PyPI;
+  `llvm-objcopy` is Homebrew's `llvm`, already there), about a minute the first time. The first build with AEC3 takes
+  several minutes (abseil and AEC3 for both architectures); deleting `mac/build/tools` costs only that minute again.
 - **In zsh, `log` is a builtin:** call `/usr/bin/log`. **zsh aborts a command whose glob matches nothing** ("no
   matches found"), and the rest of the line with it: add `(N)` to the glob, or run it through `bash -s`.
 - **A Debug build's code is in `<name>.debug.dylib`,** beside a stub executable in `Contents/MacOS`, so `nm` on the

@@ -250,7 +250,7 @@ pub fn own_status_line(connected: bool, status: Option<Status>, message: Option<
 }
 
 /// What the account tells the app (`vox_core::driver::AccountEvent`): what sign-in, the account, the list and the
-/// notifications need; this client's own call comes with calls (ROADMAP.md, M3, step 12).
+/// notifications need, and what this client's own call needs beside its own updates (`crate::calls`).
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
 pub enum AccountEvent {
     /// Connected: [`Account::details`] is the session's account. The list and the status follow.
@@ -282,6 +282,8 @@ pub enum AccountEvent {
     /// The call in `token` stopped ringing here, or is over: its announcement goes. `missed`: nobody answered it here,
     /// a missed call to post.
     RingEnded { token: String, missed: Option<crate::notifications::MissedCall> },
+    /// About this client's call, once: a leave the server did not confirm, tried again by itself (`crate::calls`).
+    CallNotice { text: String },
 }
 
 /// Where the account's events go: Swift's, which takes each to the main actor in order.
@@ -391,6 +393,7 @@ struct Platform {
     shared: Arc<Shared>,
     settings: Arc<crate::settings::SettingsKeeper>,
     focused: Arc<AtomicBool>,
+    calls: Arc<crate::calls::CallsShared>,
 }
 
 impl AccountPlatform for Platform {
@@ -417,7 +420,14 @@ impl AccountPlatform for Platform {
                 AccountEvent::UntrustedCertificate { certificate: self.shared.remember(&certificate, Refused::Push) }
             }
             CoreEvent::Banner(banner) => AccountEvent::BannerChanged { banner: banner.map(Banner::from) },
-            CoreEvent::ListUpdated { removed, .. } => AccountEvent::ListUpdated { removed },
+            CoreEvent::ListUpdated { removed, call_over } => {
+                // The list says this client's call is over: a moderator ended it, which the internal signaling does
+                // not tell.
+                if let Some(generation) = call_over {
+                    self.calls.over(generation);
+                }
+                AccountEvent::ListUpdated { removed }
+            }
             CoreEvent::SignedOutByServer => AccountEvent::SignedOutByServer,
             CoreEvent::OwnStatus { status, message } => AccountEvent::OwnStatus { status: status.map(Status::from), message },
             CoreEvent::Post(posting) => match AccountEvent::notify(posting) {
@@ -437,11 +447,11 @@ impl AccountPlatform for Platform {
             // A call that rang out and went on is over: its missed call stays as it was (Call Back starts a call
             // where Join joined one), and only an announcement left goes.
             CoreEvent::CallOver { token, .. } => AccountEvent::RingEnded { token, missed: None },
-            // This client's call comes with calls (ROADMAP.md, M3, step 12).
-            other @ CoreEvent::LeaveAnswered { .. } => {
-                log::debug!("not yet shown on the Mac: {other:?}");
-                return;
-            }
+            // A leave told again at a refresh: the person hears of a failure once.
+            CoreEvent::LeaveAnswered { notice, .. } => match notice {
+                Some(notice) => AccountEvent::CallNotice { text: notice.to_string() },
+                None => return,
+            },
         };
         self.listener.event(event);
     }
@@ -478,6 +488,8 @@ pub struct Account {
     pub(crate) open_conversations: Mutex<Vec<(String, Weak<crate::timeline::Conversation>)>>,
     /// The system's Focus, as Swift last told it (`Account::set_focused`).
     pub(crate) focused: Arc<AtomicBool>,
+    /// This client's call while it runs (`crate::calls`).
+    pub(crate) calls: Arc<crate::calls::CallsShared>,
     keeper: Arc<dyn CredentialKeeper>,
     shared: Arc<Shared>,
     /// The sign-in waiting for the browser, between [`Account::begin_sign_in`] and [`Account::finish_sign_in`].
@@ -515,7 +527,8 @@ impl Account {
         let files = AccountFiles::new(Paths { config: paths.config.into(), data: paths.data.into(), cache: paths.cache.into() });
         let settings = crate::settings::SettingsKeeper::open(&files.paths().config);
         let focused = Arc::new(AtomicBool::new(false));
-        let platform = Arc::new(Platform { listener: listener.clone(), shared: shared.clone(), settings: settings.clone(), focused: focused.clone() });
+        let calls = Arc::new(crate::calls::CallsShared::default());
+        let platform = Arc::new(Platform { listener: listener.clone(), shared: shared.clone(), settings: settings.clone(), focused: focused.clone(), calls: calls.clone() });
         let store = Arc::new(Keeper(keeper.clone()));
         let driver = AccountDriver::new(runtime().handle().clone(), platform, store, &product::user_agent(PLATFORM));
         let palette = crate::palette::PaletteShared::open(&files.paths().data);
@@ -528,6 +541,7 @@ impl Account {
             settings,
             open_conversations: Mutex::new(Vec::new()),
             focused,
+            calls,
             keeper,
             shared,
             pending: Mutex::new(None),

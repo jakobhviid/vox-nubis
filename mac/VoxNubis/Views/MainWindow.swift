@@ -218,7 +218,7 @@ struct ConversationDetail: View {
                     }
             }
             ToolbarSpacer(.fixed, placement: .primaryAction)
-            // Calling comes with step 12.
+            // Audio calls (step 12's first half); video comes with its second.
             if #available(macOS 26.1, *) {
                 callItems.visibilityPriority(.high)
             } else {
@@ -240,11 +240,11 @@ struct ConversationDetail: View {
     @ToolbarContentBuilder private var callItems: some CustomizableToolbarContent {
         let call = row?.here.call ?? .no
         ToolbarItem(id: "audioCall", placement: .primaryAction) {
-            CallButton(title: "Start Audio Call", symbol: "phone", call: call)
+            CallButton(title: "Start Audio Call", symbol: "phone", call: call, token: row?.token)
         }
         .hidden(!call.shown)
         ToolbarItem(id: "videoCall", placement: .primaryAction) {
-            CallButton(title: "Start Video Call", symbol: "video", call: call)
+            CallButton(title: "Start Video Call", symbol: "video", call: call, token: row?.token, video: true)
         }
         .hidden(!call.shown)
     }
@@ -298,6 +298,8 @@ struct OpenConversation: View {
 
     var body: some View {
         ConversationPane(model: timeline, here: row.here)
+            // A call this client is not in: the bar under the toolbar, with Join.
+            .safeAreaInset(edge: .top, spacing: 0) { CallBar(row: row) }
             // The thread pane takes the inspector's place while a thread is open (docs/mac-design.md, "Threads"),
             // wider than the details, as a conversation of its own.
             .inspector(isPresented: $detailsShown) {
@@ -344,19 +346,6 @@ extension Notification.Name {
 /// A call button in the toolbar. Calls come with step 12, so it stays disabled; where the core says it is only for now
 /// (`Offer.notNow`), its tooltip and VoiceOver's hint say why ("You are waiting in the lobby until a moderator opens
 /// the conversation.").
-struct CallButton: View {
-    let title: String
-    let symbol: String
-    let call: Offer
-
-    var body: some View {
-        Button(title, systemImage: symbol) {}
-            .help(call.reason ?? title)
-            .accessibilityHint(call.reason ?? "")
-            .disabled(true)
-    }
-}
-
 /// Leave Conversation…'s question: leaving needs an invitation to come back, so archiving is offered instead where the
 /// server archives (as on Linux).
 struct LeaveQuestion: ViewModifier {

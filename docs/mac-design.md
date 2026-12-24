@@ -50,10 +50,11 @@ against macOS 27 itself: claims about macOS that are not from Apple's documentat
   needs from the core").
 - **`dev.hviid.VoxNubis`,** and **Vox Nubis Dev** (`dev.hviid.VoxNubis.Dev`) for builds of one's own, with its own
   Keychain items and container so it runs beside a release.
-- **Sandboxed from the start,** with the hardened runtime: network client, camera, microphone, user-selected files
-  (read and write), downloads, and the App Group the share extension needs. Signed with Developer ID and notarized, in
-  a disk image and the casks, updated by Sparkle, as Verso's Mac app is. Sandboxing costs little at the start and keeps the App
-  Store possible; adding it later means finding every file path the app assumed.
+- **Sandboxed from the start,** with the hardened runtime: network client and server (a call's UDP sockets), camera,
+  microphone, user-selected files (read and write), downloads, and the App Group the share extension needs. Signed
+  with Developer ID and notarized, in a disk image and the casks, updated by Sparkle, as Verso's Mac app is.
+  Sandboxing costs little at the start and keeps the App Store possible; adding it later means finding every file path
+  the app assumed.
 - **Entitlements that need Apple's provisioning:** the Keychain's access group (the app password, built in step 3),
   Communication Notifications (a sender's picture on a notification, and Focus) and Time Sensitive Notifications
   (important conversations, calls when the panel is off).
@@ -906,8 +907,11 @@ conversation, a sensitive conversation's without its text.
 - **Reply** sends through the open conversation's outbox, or the core's (`vox_core::replying`) with no window; it marks
   the conversation read. A reply that cannot go is kept in the conversation's outbox and says so in a notification
   of its own; it goes when the conversation is opened.
-- **Call Back** opens the conversation until calls come (step 12). **A ring** is a time-sensitive notification with
-  Decline until the panel exists; Ring in a Panel is stored and not read yet.
+- **Call Back** opens the conversation and begins the call with its sheet. **A ring** is a time-sensitive
+  notification until the panel exists, with the core's buttons: Answer and Decline for a one-to-one call, Join and
+  Dismiss for a group's; Answer and Join go straight into the call. Ring in a Panel is stored and not read yet. Under
+  the system's default banner style the ring's banner goes after a few seconds and its actions stay in Notification
+  Center until the ring ends.
 - **The Focus status** is asked for right after notifications, at the first connection, and a Dev build without the
   entitlement gets it (`INFocusStatusCenter` authorized on the VM): with Ring set to "unless Do Not Disturb", a Focus
   keeps the ring quiet.
@@ -964,6 +968,15 @@ the answer.
 
 The call is the core's (`vox-call`), its capture and playback the Mac's: Core Audio with voice processing,
 AVFoundation's camera, VideoToolbox for video, ScreenCaptureKit for the screen.
+
+**As built (step 12's first half, audio):** the window, the sheet, the call bar, the toolbar's capsule, "You are
+muted" and push to talk are as below, with what audio needs; the build differs where:
+- **The controls** are Microphone with its chevron (microphones and speakers) and Leave; the layout, People, Chat,
+  Camera, Share Screen, Raise Hand, Reactions and More come with video.
+- **Tiles** are a plain grid of pictures with names, a muted microphone and the blue ring while speaking; no pages.
+- **"Recording"** is in the subtitle ("1:05 · 3 people · Recording"), not in red at the title's start.
+- **Closing the call window leaves the call** until the mini window exists.
+- **The Call menu** runs Start Audio Call, Mute (⇧⌘M), Leave Call (⇧⌘H) and Window > Show Call; the rest is dimmed.
 
 ### The call window
 

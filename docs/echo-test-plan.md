@@ -2,7 +2,7 @@
 
 The echo canceller was measured on simulated rooms and through PipeWire with virtual devices (ARCHITECTURE.md,
 "Audio"). The lab has no speakers or microphones, so this check is the maintainer's, on real hardware. It takes about
-an hour for Linux; the Mac's part waits for M3's step 12 ("Audio on the Mac").
+an hour for Linux and about as long for the Mac ("The Mac", below).
 
 ## The setup
 
@@ -75,6 +75,34 @@ minutes is two clocks drifting, run 6) and every 2 s how loud the echo is in the
 and the difference: how much the canceller took off. Over 30 dB with B alone is good; under 15 dB is audible.
 Listening to `sent.wav` beside `microphone.wav` shows what B heard. Keep the folders of runs that went wrong, with
 the log and B's notes, and attach them to an issue: they are the evidence for any change.
+
+## The Mac
+
+The same setup, runs and listening, with Vox Nubis Dev on a real Mac (the test VM's sound device refuses voice
+processing, so only AEC3 has run there). On the Mac the echo is macOS's voice processing's by default, and the runs
+compare it with AEC3 (ARCHITECTURE.md, "Audio on the Mac").
+
+- **A recording of each run:** start the app with a folder of its own for each run:
+
+  ```sh
+  open -n "/Applications/Vox Nubis Dev.app" --args -audioDump 1-macbook-loud
+  ```
+
+  The tracks go to `~/Library/Containers/dev.hviid.VoxNubis.Dev/Data/Library/Caches/1-macbook-loud/` (`far.wav`,
+  `microphone.wav`, `sent.wav`, as on Linux). With voice processing on, `microphone.wav` is what macOS gave the app,
+  after its canceller, so the `recording` measurement shows what reached the others, not how much macOS took off.
+- **The log lines to note:** `log stream --level info --predicate 'subsystem == "dev.hviid.VoxNubis"'` while the
+  call runs. At the join, `audio: echo cancellation macOS's voice processing` (or `AEC3`), and before it `audio: the
+  engine runs, voice processing on` (or `off`, with `audio: voice processing would not start` or `audio: trying
+  again without voice processing` when macOS refused it); after a device change, `audio: the engine's configuration
+  changed` and the same lines again; every 10 s `call: sent N packets, microphone X dBFS; received <name> N, speakers
+  Y dBFS`.
+- **Runs 1 to 6 twice:** once with Settings, Audio and Video, Noise Suppression at macOS (voice processing), once at
+  WebRTC (AEC3 with WebRTC's noise suppression). Change it between calls: a call reads it as it starts. Run 7 is
+  Linux's only; run 3 also with AirPods, whose microphone switches the headphones to their call profile.
+- **Also on the Mac:** music playing in another app during run 2 should be lowered only while someone speaks, and a
+  little (advanced ducking at its least); muted and speaking, "You are muted" should show once per stretch of speech;
+  ⌥Space held while muted should let B hear A until it is let go.
 
 ## What to write down afterwards
 

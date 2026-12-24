@@ -72,8 +72,8 @@ impl PostedNotification {
     }
 }
 
-/// A call that rings here (`vox_core::ringing`): what announces it until the ringing panel comes with calls (step
-/// 12), and what the panel will show.
+/// A call that rings here (`vox_core::ringing`): what its notification says and offers, and what the ringing panel
+/// will show.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct RingingCall {
     pub token: String,
@@ -85,6 +85,8 @@ pub struct RingingCall {
     pub audible: bool,
     /// An important conversation's.
     pub important: bool,
+    /// The button that answers it: Answer for a person's call, Join for a group's.
+    pub answer: String,
     /// The button that stops the ring here: Decline for a person's call, Dismiss for a group's.
     pub decline: String,
 }
@@ -98,6 +100,7 @@ impl RingingCall {
             body: announcement.notification_body(),
             audible,
             important: conversation.is_important,
+            answer: announcement.buttons().0.to_string(),
             decline: announcement.buttons().2.to_string(),
         }
     }

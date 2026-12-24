@@ -37,9 +37,59 @@ if command -v brew >/dev/null && [ -x "$(brew --prefix rustup 2>/dev/null)/bin/c
 fi
 targets=(aarch64-apple-darwin x86_64-apple-darwin)
 
+# The call's C and C++ parts are built from source (ARCHITECTURE.md, "The Mac's build"): libopus with cmake, AEC3
+# (webrtc-audio-processing) with meson and ninja. Where the Mac lacks them they are kept in mac/build/tools, a Python
+# environment of this checkout's own, never installed on the Mac.
+tools=$PWD/$out/tools
+tools_path=
+for tool in cmake meson ninja; do command -v "$tool" >/dev/null || tools_path=$tools/bin; done
+if [ -n "$tools_path" ] && [ ! -x "$tools/bin/meson" ]; then
+  echo "cmake, meson or ninja missing: kept in $out/tools"
+  python3 -m venv "$tools"
+  "$tools/bin/python3" -m pip install -q cmake==3.31.6 meson==1.7.0 ninja==1.11.1.4
+fi
+# AEC3's build renames its symbols with rust-objcopy, which rustup's llvm-tools has. Without it, LLVM's llvm-objcopy
+# (Homebrew's llvm) takes its place: the build asks rustc for its sysroot, and a wrapper answers that one question with
+# a folder holding it.
+host=$(rustc -vV | sed -n 's/^host: //p')
+if [ ! -x "$(rustc --print sysroot)/lib/rustlib/$host/bin/rust-objcopy" ]; then
+  objcopy=$(command -v llvm-objcopy || true)
+  if [ -z "$objcopy" ] && command -v brew >/dev/null; then
+    for found in "$(brew --prefix)"/opt/llvm*/bin/llvm-objcopy; do [ -x "$found" ] && objcopy=$found; done
+  fi
+  [ -n "$objcopy" ] || { echo "AEC3 needs rust-objcopy (rustup component add llvm-tools) or llvm-objcopy" >&2; exit 1; }
+  mkdir -p "$tools/sysroot/lib/rustlib/$host/bin" "$tools/rustc"
+  ln -sf "$objcopy" "$tools/sysroot/lib/rustlib/$host/bin/rust-objcopy"
+  printf '#!/bin/sh\nif [ $# -eq 2 ] && [ "$1" = --print ] && [ "$2" = sysroot ]; then echo "%s"; exit 0; fi\nexec "%s" "$@"\n' \
+    "$tools/sysroot" "$(command -v rustc)" > "$tools/rustc/rustc"
+  chmod +x "$tools/rustc/rustc"
+  export RUSTC=$tools/rustc/rustc
+fi
+# meson runs as the machine it builds for, or it leaves the other architecture's sources out: for x86_64, the
+# system's universal Python under Rosetta, in an environment of its own.
+if [ ! -x "$tools/x86/bin/python3" ]; then
+  /usr/bin/arch -x86_64 /usr/bin/python3 -m venv "$tools/x86"
+  /usr/bin/arch -x86_64 "$tools/x86/bin/python3" -m pip install -q meson==1.7.0 ninja==1.11.1.4
+fi
+mkdir -p "$tools/x86-meson" "$tools/no-pkgconfig"
+printf '#!/bin/sh\nexec /usr/bin/arch -x86_64 "%s" -m mesonbuild.mesonmain "$@"\n' "$tools/x86/bin/python3" > "$tools/x86-meson/meson"
+chmod +x "$tools/x86-meson/meson"
+
+# Homebrew stays out of the build from here on (its abseil, found through pkg-config or cmake, is a library the app
+# cannot carry): AEC3 builds its own, and the bridge links nothing outside the system.
+export PATH="$(dirname "$(command -v cargo)"):${tools_path:+$tools_path:}/usr/bin:/bin:/usr/sbin:/sbin"
+export PKG_CONFIG_LIBDIR=$tools/no-pkgconfig PKG_CONFIG_PATH=
+
 libraries=()
 for target in "${targets[@]}"; do
-  cargo build -p vox-bridge --lib "${cargo_profile[@]}" --target "$target"
+  arch=${target%%-*}
+  meson_path=
+  case "$arch" in
+    aarch64) arch=arm64 ;;
+    x86_64) meson_path=$tools/x86-meson: ;;
+  esac
+  PATH="$meson_path$PATH" CFLAGS="-arch $arch" CXXFLAGS="-arch $arch" LDFLAGS="-arch $arch" \
+    cargo build -p vox-bridge --lib "${cargo_profile[@]}" --target "$target"
   libraries+=("target/$target/$profile/libvox_bridge.a")
 done
 

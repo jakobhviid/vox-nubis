@@ -1138,9 +1138,9 @@ server before the next:
     Stay in the Dock off (the app a `UIElement` with no window, `Foreground` again with one) and on again; Quit Vox
     Nubis from the menu; the helper's launch and a real login with no window, the Dock click then showing the kept
     conversation; ⌥⌘Q restoring both windows, ⌘Q the main window's conversation only. Still open:
-    - **⌘Q's question during a call** waits for calls (step 12): `Background.quitAsksFirst` and
-      `applicationShouldTerminate` are its hook; so are the ringing and in-call badges and the menu's call rows
-      (`Account.background` passes no call yet; their images are in the asset catalog).
+    - **The ringing and in-call badges and the menu's call rows** wait for step 12's second half
+      (`Account.background` passes no call yet; their images are in the asset catalog). ⌘Q's question during a call is
+      built (step 12).
     - **Built, not run on the VM:** the closed main window's view told it is not shown, so Talk notifies
       (`ConversationList.mainWindowShown`; without it the hidden view stayed active and Talk posted nothing), and the
       helper quitting when the app runs (without it, turning Open at Login on in Settings put the main window over
@@ -1169,8 +1169,8 @@ server before the next:
     while the call went on, Call Back opening the conversation; a click opening the closed window at a mention 20
     messages above the newest and 20 below the first unread; 30 messages in a row without withdrawing an older
     mention; the menu bar item and Dock badge agreeing (3) on the rebased build. Still open:
-    - **Calls (step 12):** Call Back only opens the conversation; the ring has no Answer, and Ring in a Panel is not
-      read (`Notifier.ring` is the hook for the panel and the ringtone).
+    - **Calls:** Ring in a Panel is not read (`Notifier.ring` is the hook for the panel and the ringtone); Answer
+      and Call Back begin the call (step 12).
     - **Entitlements:** without Communication Notifications there is no sender picture (`usernoted` turns the content
       type back to default), and without Time Sensitive an important conversation's notification is active. Both
       need a signed build with the entitlements, not tried.
@@ -1183,13 +1183,45 @@ server before the next:
       minutes late; not seen again.
     - **The Mac's Swift strings** are English until the Mac's `tr()` is wired; the core's words (titles, actions,
       the missed call) are translated.
-12. **Calls on the Mac:** `vox-call`'s platform edges (audio frames, video frames, the codec factory with VideoToolbox
-    and libvpx, the Mac's probe), Core Audio with voice processing (designed: ARCHITECTURE.md, "Audio on the Mac"; one
-    AVAudioEngine records and plays, so the canceller hears what the call plays; our own processing off while the
-    system's is on; its *unconfirmed* points checked on the VM and in `docs/echo-test-plan.md`'s runs), the camera with Continuity Camera, the call window
-    with M4's layouts and its basics (the pre-join sheet, "You are muted", push to talk, numbered hands), the ⇧⌘ keys,
-    the incoming call panel, the call bar, ScreenCaptureKit's picker with the mini window while sharing, the system's
-    video effects, the mini window when the call window closes.
+12. **Calls on the Mac.** First half, audio calls, built (`feat/mac-calls-audio`; docs/mac-design.md, "Calls";
+    ARCHITECTURE.md, "Audio on the Mac"): the bridge runs `vox-call` (`shared/vox-bridge/src/calls.rs`: `CallSession`
+    with 10 ms frames in and out, `CallListener` for what changes) on the core's `CallControls` and `call_basics`, as
+    Linux does; AEC3 is built in for the Mac (`apm-bundled`, with build-local cmake, meson and ninja in
+    `mac/build-rust.sh`). One `AVAudioEngine` records and plays (`CallAudio.swift`) with macOS's voice processing on
+    where Settings' Noise Suppression asks for it (macOS's choice and RNNoise), the call's echo cancellation then
+    `Platform`, AEC3 otherwise and whenever voice processing will not start; the devices chosen in Settings or the
+    window's menu are used, and a device change restarts the engine. The pre-join sheet (microphone, level, speakers,
+    Join Muted), the call window (tiles with names and who speaks, mute, "You are muted" with Unmute, ⌥Space to talk
+    while muted, Leave), the call bar with Join, the toolbar's call button with the call's length, the Call menu's
+    Start, Mute, Leave and Window > Show Call, Join or Answer and Dismiss or Decline on the ring's notification, Call
+    Back on a missed call's, and ⌘Q asking during a call. `mac/check.py`'s `calls` check; `-testTone HZ` sends a sine
+    in place of the microphone and `-audioDump folder` records a call's tracks (Dev builds). Checked on the test VM
+    against the lab, without and with the HPB, with a browser peer sending a tone: the sheet; joined, the peer's tile
+    lit by its tone and the Mac's by its own, each side hearing the other (the peer measured 1001 Hz for the Mac's
+    1000, the Mac's speakers at -28 dBFS, packets counted each way in the log); mute and unmute seen on the peer's
+    page, held after 40 s; "You are muted" while the muted tone went on, nothing reaching the peer, Unmute from it;
+    Leave seen on the server; the call bar and Join from it; Join on a group call's ring, Decline on a one-to-one's,
+    Call Back on a missed call; ⌘Q's Cancel keeping the call and Quit leaving it on the server; the log naming the
+    echo cancellation (`audio: echo cancellation ...`). The VM's virtual sound device refuses voice processing
+    (`AVAudioEngine` error -10875 at start), so every call there ran AEC3. Still open:
+    - **Not seen, only real hardware shows it:** voice processing running and its echo cancellation, ducking of other
+      apps, the muted-speech listener, a device change during a call (USB or Bluetooth headset, AirPods' microphone
+      switching to its call profile), the microphone choice and the speakers' menu with more than one device, ⌥Space to
+      talk (held keys cannot be sent to the VM). `docs/echo-test-plan.md`'s Mac part is for the maintainer.
+    - **Not built (second half):** video and the camera, VideoToolbox and the Mac's probe (the bridge builds
+      `vox-call` without `video`), screen sharing with ScreenCaptureKit, the mini window (closing the call window
+      leaves the call meanwhile), the incoming call panel (a notification announces the ring, `Notifier.ring` is the
+      hook), numbered hands, grid and speaker view, End Call for Everyone, the ⇧⌘ keys beyond ⇧⌘M and ⇧⌘H, the system's
+      video effects, the in-call and ringing Dock badges and menu bar rows (`Account.background` passes no call yet).
+    - **Go To leaves the call commands out** (`MenuCommand.notBuilt` still lists them); the Call menu runs them.
+    - **Settings changed during a call** apply to the next one, except devices, which apply at once.
+    - **The ring is a banner** under the system's default style and goes after a few seconds; it stays in
+      Notification Center with its actions until the ring ends.
+    - **The sandbox needs `network.server`** for WebRTC's UDP sockets; macOS asks for Local Network access at the
+      first call that reaches a LAN address.
+    - **macOS 27 deprecates** `installTap`, `connect(_:to:format:)` and `auAudioUnit` for throwing forms
+      (`withAUAudioUnit`) that macOS 26, the app's oldest, lacks: `CallAudio.swift` keeps the old ones (warnings)
+      until the oldest macOS is 27 or an `#available` branch is worth it.
 13. **What the Mac adds:** the share extension, Spotlight's conversations, Handoff's link, Translate, drops on the Dock
     icon. App Intents with the Focus filter, and widgets, after the first release.
 14. **Accessibility,** heard with VoiceOver (the chat, the ringing panel and a call) and driven with Full Keyboard
@@ -1852,8 +1884,8 @@ Still open:
       Files… and View > Go to Message Field dim in a read-only conversation. Not done or not seen on the Mac: a
       permission taken without a system message (chat, reactions) is followed on the next list refresh (up to about
       30 s), as on Linux; the + menu without Photos and Files where `Here.attach` is false, and without Poll… where
-      `polls` is false, was not seen (the lab allows both; code only); the call buttons stay disabled even on Yes
-      until calls are built (step 12); VoiceOver itself was not listened to (accessibility attributes read instead);
+      `polls` is false, was not seen (the lab allows both; code only); the video call button stays disabled even on Yes
+      until step 12's second half; VoiceOver itself was not listened to (accessibility attributes read instead);
       the draft kept while the composer is away was not checked; a failure's sentence on screen (offline, a refusal)
       was not provoked on the Mac, only checked in `mac/check.py bridge`.
     - **The tooltip of a disabled call button** (the lobby's reason) is seen on the Mac; on Linux it is set but was not

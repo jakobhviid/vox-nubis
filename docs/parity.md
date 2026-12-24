@@ -311,18 +311,19 @@ The rows behind each are marked **gap** in the tables below.
 
 ## Calls
 
-The Mac has no calls yet: they are step 12 (the core's `vox-call` with the Mac's audio, video and screen edges).
+The Mac has audio calls, step 12's first half (the core's `vox-call` with the Mac's audio edges); video, screen
+sharing and the mini window are its second half.
 
 | Feature | Linux | Mac | Why they differ |
 |---|---|---|---|
-| Audio and video calls | Built | Not built | not yet (step 12) |
-| Mesh, HPB, TURN, ICE restarts | Built | Not built | not yet (step 12) |
-| Sheet before joining | Built | Not built | not yet (step 12) |
-| Recording consent | Built | Not built | not yet (step 12) |
-| Ringing: dialog or panel | Built (dialog) | Not built | not yet (step 12); panel on purpose |
-| Call bar in a conversation, Join | Built | Not built | not yet (step 12) |
-| Mute, camera, device menus | Built | Not built | not yet (step 12) |
-| Switching devices mid-call | Built | Not built | not yet (step 12) |
+| Audio and video calls | Built | Partly (audio) | not yet: video (step 12) |
+| Mesh, HPB, TURN, ICE restarts | Built | Built [8] | |
+| Sheet before joining | Built | Built | |
+| Recording consent | Built | Built (unchecked) | |
+| Ringing: dialog or panel | Built (dialog) | Partly (notification) | not yet: panel (step 12); panel on purpose |
+| Call bar in a conversation, Join | Built | Built | |
+| Mute, camera, device menus | Built | Partly (mute, microphone, speakers) | not yet: camera (step 12) |
+| Switching devices mid-call | Built | Built (unchecked) [9] | |
 | USB cameras (MJPEG, H.264), named | Built [1] | Not built | not yet (step 12) |
 | A camera's failure said | Built [1] | Not built | not yet (step 12) |
 | Continuity Camera | N/A | Not built | not yet (step 12); on purpose |
@@ -333,18 +334,18 @@ The Mac has no calls yet: they are step 12 (the core's `vox-call` with the Mac's
 | A share in its own window, zoom | Built | Not built | not yet (step 12) |
 | Raised hands numbered, hand toast | Built | Not built | not yet (step 12) |
 | Reactions in a call | Built | Not built | not yet (step 12) |
-| "You are muted" | Built | Not built | not yet (step 12) |
-| Push to talk | Built (Space) | Not built | not yet (step 12); key on purpose |
-| Call keys | Built (M, V, R) | Not built | not yet (step 12); ⇧⌘ on purpose |
+| "You are muted" | Built | Built | |
+| Push to talk | Built (Space) | Built (⌥Space, unchecked) | key on purpose |
+| Call keys | Built (M, V, R) | Partly (⇧⌘M, ⇧⌘H) | not yet (step 12); ⇧⌘ on purpose |
 | Full screen | Built (F11) | Not built | not yet (step 12) |
 | End Call for Everyone (groups) | Built | Not built | not yet (step 12) |
-| Recording state shown | Built | Not built | not yet (step 12) |
+| Recording state shown | Built | Built (unchecked) | |
 | Live transcription | Built (unchecked) [2] | Not built | not yet (step 12) |
 | Calls follow breakout rooms | Built [3] | Not built | not yet (step 12) |
-| Echo cancellation, noise suppression | Built [4] | Not built | not yet (step 12); system's on purpose |
+| Echo cancellation, noise suppression | Built [4] | Built [4] | system's on purpose |
 | Video on the GPU | Built [5] | Not built | not yet (step 12) |
 | Mini window when hidden or closed | N/A [6] | Not built | not yet (step 12); on purpose |
-| Closing the call window hangs up | Built | N/A [6] | on purpose |
+| Closing the call window hangs up | Built | Built [6] | until the mini window (step 12) |
 | Chat inside the call window | Not built | Not built | not yet (step 12); gap on Linux |
 | Controls hide over video | Not built | Not built | not yet (step 12); gap on Linux |
 | Background blur, video effects | Not built | Not built | on purpose [7] |
@@ -357,12 +358,17 @@ The Mac has no calls yet: they are step 12 (the core's `vox-call` with the Mac's
 2. Built from Talk's documentation; the lab has no transcription service.
 3. Checked on the internal signaling; the HPB's `switchto` is unchecked (M2).
 4. AEC3 and RNNoise, each with a switch; checked on simulated rooms only (`docs/echo-test-plan.md`, M5). The Mac uses
-   macOS's voice processing, below the app (designed: ARCHITECTURE.md, "Audio on the Mac").
+   macOS's voice processing, below the app, by Noise Suppression's choice, and AEC3 where it is off or will not start
+   (ARCHITECTURE.md, "Audio on the Mac"); only AEC3 has run, on the test VM, whose sound device refuses voice
+   processing.
 5. VA-API on Intel; AMD, NVIDIA and H.264 in hardware unchecked (M4, "Video efficiency"). The Mac's is VideoToolbox.
 6. GNOME lets no app keep a window on top, so Linux has no mini window and closing the call window hangs up; the Mac
-   keeps the call in its mini window (`docs/mac-design.md`, "The mini window").
+   is to keep the call in its mini window (`docs/mac-design.md`, "The mini window"), and hangs up until it has one.
 7. The Mac's are the system's (Control Center), at no cost of ours; Linux's background blur is M4's "later, for
    their cost".
+8. Mesh and the HPB checked on the test VM against the lab with a browser peer; TURN and ICE restarts are
+   `vox-call`'s, unchecked on the Mac.
+9. The engine restarts on a device change; the VM has one sound device, so no change was tried.
 
 ## Notifications
 
@@ -379,7 +385,7 @@ Both take what notifies from the core (`vox_core::notifications`).
 | Mark as Read in the notification | Not built | Built | gap on Linux |
 | A click opens it at the message | Partly [6] | Built | |
 | Grouped by conversation | N/A | Built | system's |
-| Missed calls, with Join | Built | Partly [7] | not yet (step 12) |
+| Missed calls, with Join | Built | Built [7] | |
 | A message's sound | Built (a setting) | Built [3] | on purpose |
 | The ring's sound | Built | Partly [4] | not yet (step 12) |
 | Do Not Disturb or a Focus | Built (the status) | Built (the Focus) | |
@@ -396,7 +402,7 @@ Both take what notifies from the core (`vox_core::notifications`).
    questions", 2).
 5. Time-sensitive needs its entitlement: a Dev build's are active.
 6. Linux opens the conversation, not the message.
-7. The Mac's missed call has Call Back, which opens the conversation until calls come.
+7. The Mac's missed call has Call Back, which opens the conversation and the call's sheet.
 
 ## Settings
 
@@ -431,15 +437,16 @@ Both take what notifies from the core (`vox_core::notifications`).
    it starts without a window.
 3. The Mac has one sound setting, Ring, with Ring in a Panel; a message's sound is the system's
    (`docs/mac-design.md`, "Settings"). Ring acts, with the Focus; Ring in a Panel is stored for the panel (step 12).
-4. The Mac's Noise Suppression is a choice (macOS, RNNoise, WebRTC's, Off), the system's by default; stored and shown,
-   used by calls in step 12.
-5. Push to talk on the Mac is the Call menu's ⌥Space, always there; the catalog's switch is Linux's only.
+4. The Mac's Noise Suppression is a choice (macOS, RNNoise, WebRTC's, Off), the system's by default, read as a call
+   starts: macOS's voice processing for the first two (with RNNoise after it for the second), AEC3 with WebRTC's or
+   no noise suppression for the others.
+5. Push to talk on the Mac is ⌥Space held in the call window, always there; the catalog's switch is Linux's only.
 6. Not offered in the Flatpak (ARCHITECTURE.md, "The app icon's choice"). The Mac's offers its two tiles only.
 7. Linux has none (`LANGUAGE` chooses; ROADMAP.md, "Translations"); the Mac gets the system's per-app language once it
    has catalogs.
 8. The Mac says whether macOS allows its notifications, with Open Notification Settings…; the switch is the system's.
 9. The pickers (System Default first, the microphone's level meter, the camera's preview, Play Test Sound) are built;
-   a call uses them in step 12.
+   a call uses the microphone and speakers chosen, the camera with step 12's second half.
 
 ## Accounts and sign-in
 
@@ -473,7 +480,7 @@ Both take what notifies from the core (`vox_core::notifications`).
 | Unread count on the Dock or launcher | Built [3] | Built [3] | |
 | Starting at login, hidden | Built | Built | |
 | Stay in the Dock without a Window | N/A | Built | on purpose |
-| Quitting during a call asks | N/A | Not built | not yet (step 12); on purpose |
+| Quitting during a call asks | N/A | Built | on purpose |
 | State restored at the next launch | Partly [4] | Built [4] | |
 
 1. Always, as Mac apps do; the main window comes back with its conversation from the Dock icon, ⌘0, the menu bar

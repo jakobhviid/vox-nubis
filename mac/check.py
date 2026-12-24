@@ -30,15 +30,16 @@ cases = {
     'settings': ['Tests/SettingsChecks.swift'],
     'background': ['Tests/BackgroundChecks.swift'],
     'notifications': [app('NotificationContent'), 'Tests/NotificationChecks.swift'],
+    'calls': [app('CallAudio'), app('Devices'), app('LaunchArguments'), 'Tests/CallChecks.swift'],
 }
 
 # The checks that link the shared core.
-with_core = {'bridge', 'account', 'list', 'timeline', 'composer', 'palette', 'playing', 'details', 'sheets', 'threads-polls', 'settings', 'background', 'notifications'}
+with_core = {'bridge', 'account', 'list', 'timeline', 'composer', 'palette', 'playing', 'details', 'sheets', 'threads-polls', 'settings', 'background', 'notifications', 'calls'}
 bridge = repo / 'build'
 core = out / 'core'
 # VoxCore loaded whole: an object file only a conformance needs (BridgeError's LocalizedError) is otherwise left out.
 linking_core = ['-I', str(core), '-I', str(bridge / 'headers'), '-Xlinker', '-force_load', '-Xlinker', str(core / 'libVoxCore.a'),
-                str(bridge / 'universal/libvox_bridge.a'), '-framework', 'Security', '-framework', 'SystemConfiguration']
+                str(bridge / 'universal/libvox_bridge.a'), '-framework', 'Security', '-framework', 'SystemConfiguration', '-lc++']
 
 
 def build_core():

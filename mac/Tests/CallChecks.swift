@@ -1,0 +1,82 @@
+// Calls (check.py, `calls`): the bridge's calls for them before signing in (no call to begin, none current, the call
+// buttons and the call bar's words, voice processing wanted with Settings' default, the count needing a connection),
+// and the audio's ring between the microphone, the call and the speakers (`CallAudio`'s `SampleRing`), which must keep
+// samples in order across its end and drop what does not fit.
+
+import Foundation
+import VoxCore
+import os
+
+enum Log {}
+
+nonisolated(unsafe) var failures = 0
+func expect(_ condition: Bool, _ what: String) {
+    if !condition {
+        failures += 1
+        print("FAIL: \(what)")
+    }
+}
+
+final class NoKeeper: CredentialKeeper, @unchecked Sendable {
+    func save(accountKey: String, credential: Credential) throws {}
+    func load(accountKey: String) throws -> Credential? { nil }
+    func delete(accountKey: String) throws {}
+}
+
+final class NoListener: AccountListener {
+    func event(event: AccountEvent) {}
+}
+
+@main
+struct CallChecks {
+    static func main() async {
+        let root = FileManager.default.temporaryDirectory.appending(path: "vox-call-checks-\(getpid())")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let paths = AccountPaths(config: root.appending(path: "config").path, data: root.appending(path: "data").path,
+                                 cache: root.appending(path: "cache").path)
+        let account = Account(paths: paths, listener: NoListener(), keeper: NoKeeper())
+
+        // Signed out: nothing to begin, nothing current, a call that cannot start.
+        expect(account.beginCall(token: "abc", entry: .start) == nil, "no call begins signed out")
+        expect(account.currentCall() == nil, "no call is current")
+        expect(account.callButtons(token: "abc", canStart: true) == .start(enabled: true), "a conversation with no call offers Start")
+        expect(account.callButtons(token: "abc", canStart: false) == .start(enabled: false), "Start is dimmed where the account may not")
+        expect(!account.callReady(generation: 1), "a call never begun is not ready")
+        account.hangUp(generation: 1)
+        do {
+            _ = try await account.callCount(token: "abc")
+            expect(false, "the call bar's count needs a connection")
+        } catch {}
+        // Settings' default Noise Suppression is the system's: macOS's voice processing runs.
+        expect(account.callWantsVoiceProcessing(), "voice processing is wanted by default")
+        expect(callBarWords(people: nil) == "Call in progress", "the call bar before its count: \(callBarWords(people: nil))")
+        expect(callBarWords(people: 1) == "Call in progress · 1 person", "one person: \(callBarWords(people: 1))")
+        expect(callBarWords(people: 4) == "Call in progress · 4 people", "four people: \(callBarWords(people: 4))")
+
+        // The ring: in order across its end, and what does not fit is dropped.
+        let ring = SampleRing(capacity: 1_000)
+        var out = [Float](repeating: 0, count: 1_000)
+        var next: Float = 0
+        var expected: Float = 0
+        var inOrder = true
+        for round in 0..<50 {
+            let chunk = (0..<CallAudio.frame).map { _ -> Float in next += 1; return next }
+            let wrote = chunk.withUnsafeBufferPointer { ring.write($0) }
+            expect(wrote == CallAudio.frame, "a frame fits while the reader keeps up")
+            let read = out.withUnsafeMutableBufferPointer { ring.read(into: $0.baseAddress!, count: round.isMultiple(of: 2) ? 400 : 560) }
+            for index in 0..<read {
+                expected += 1
+                if out[index] != expected { inOrder = false }
+            }
+        }
+        expect(inOrder, "samples come out in the order they went in, across the ring's end")
+        let full = SampleRing(capacity: 1_000)
+        let big = [Float](repeating: 1, count: 1_500)
+        expect(big.withUnsafeBufferPointer { full.write($0) } == 1_000 && full.count == 1_000, "what does not fit is dropped")
+        expect(out.withUnsafeMutableBufferPointer { full.read(into: $0.baseAddress!, count: 2_000) } == 1_000 && full.count == 0, "a read takes no more than there is")
+        expect(CallAudio.speakersQueued == 1_440, "the speakers' queue is kept at 30 ms")
+
+        print(failures == 0 ? "calls: all checks passed" : "calls: \(failures) failed")
+        exit(failures == 0 ? 0 : 1)
+    }
+}

@@ -2072,6 +2072,14 @@ The choices made so far, each the system's own:
   (`ci/version.sh`, also built into the core as `VOX_NUBIS_VERSION`, so the window and the user agent say it) and a
   build number, the build's UTC time to the minute, which rises with every build as Sparkle needs.
   `MACOSX_DEPLOYMENT_TARGET` is the app's, macOS 26, so ring's C code is built for it.
+- **The call's C and C++ parts** are built from source with the bridge: libopus with cmake, and AEC3
+  (webrtc-audio-processing, `vox-call`'s `apm-bundled`) with meson and ninja, with its own abseil; the app links
+  `libc++` for it. Where the Mac lacks cmake, meson or ninja, `mac/build-rust.sh` keeps them in `mac/build/tools`, a
+  Python environment of the checkout's own (git-ignored, never installed on the Mac); where rustup's llvm-tools are
+  missing, a rustc wrapper hands AEC3's build Homebrew's `llvm-objcopy` as `rust-objcopy`. Homebrew stays off the
+  build's PATH and pkg-config, so nothing outside the system is linked, and meson runs under Rosetta for the x86_64
+  half (the system's universal Python), or it leaves that architecture's SIMD sources out. The first build takes
+  several minutes; later ones reuse `target/`.
 - **`mac/project.yml`**, from which `xcodegen` writes `mac/VoxNubis.xcodeproj` (not committed): `VoxCore`, a static
   library with the generated bindings and `mac/VoxCore/` (the bindings in Swift 5's checking, as uniffi writes them,
   and in a module of their own so their types never meet the app's), `VoxNubis`, the app (Swift 6), and
@@ -2083,7 +2091,7 @@ The choices made so far, each the system's own:
 - **Vox Nubis Dev:** the Debug configuration is `dev.hviid.VoxNubis.Dev`, named Vox Nubis Dev, with its own container,
   App Group, URL scheme (`vox-nubis-dev:`) and settings, so it runs beside a release. It takes launch arguments for
   scripts (`LaunchArguments.swift`: a server address to check, a login item to register, a feed to update from, its
-  Keychain items to forget); a
+  Keychain items to forget, a folder for a call's audio tracks, a test tone sent in place of the microphone); a
   release takes none. `mac/dev-app.sh` builds it signed with Apple Development, installs it in `/Applications` and
   starts it. Its Keychain access group needs a provisioning profile ("The Keychain"): Xcode provisions it from the
   command line through the App Store Connect API key, as the team's wildcard development profile ("Mac Team
@@ -2111,6 +2119,15 @@ The first slice proved the path, end to end: the product's names, version, notic
 core's client, over the core's TLS with the system's roots, from inside the sandbox. Sign-in and the account ("The
 account on the Mac"), the conversation list ("The conversation list on the Mac") and the timeline ("The timeline on
 the Mac") followed; the rest come as the steps need them (ROADMAP.md, M3).
+
+**Calls** (`shared/vox-bridge/src/calls.rs`): the account's `begin_call`, `call_ready`, `join_call`, `hang_up`,
+`call_buttons` and `call_count` run the core's `CallControls` and `call_basics` as Linux's window does, and
+`join_call` starts `vox-call` (built without `video` until step 12's second half) and hands back a `CallSession`.
+Swift's engine pushes the microphone's 10 ms frames into it and pulls the speakers' (`push_microphone`,
+`pull_speaker`, blocking on the bridge's runtime for the frame's few microseconds), and a `CallListener` hears what
+changes (`CallUpdate`: joined, who is in the call and who speaks, "You are muted", muted by a moderator, reconnecting,
+recording, ended with the core's words). The bridge logs the echo cancellation in use at the join and the packets and
+levels each way every 10 s.
 
 ### The account on the Mac
 
@@ -2369,8 +2386,11 @@ Format menu replaces `textFormatting`, and Conversation, Message and Call are me
 
 ### Audio on the Mac
 
-The design for M3's step 12, not built yet. Apple's pages for it were read for the macOS 27 SDK (December 2026); what
-they do not say is marked *unconfirmed*, to check on the macOS test VM and on a real Mac (`docs/echo-test-plan.md`).
+Built in M3's step 12 (`mac/VoxNubis/App/CallAudio.swift`, `CallModel.swift`; the bridge's `calls`, "The bridge").
+Apple's pages for it were read for the macOS 27 SDK (December 2026); what they do not say is marked *unconfirmed*, to
+check on a real Mac (`docs/echo-test-plan.md`): the test VM's virtual sound device refuses voice processing (the
+engine will not start with it, error -10875), so only the AEC3 path has run there, and no point below marked
+*unconfirmed* was settled by it.
 
 **One AVAudioEngine records and plays, with voice processing on** (`AVAudioInputNode.setVoiceProcessingEnabled(true)`,
 macOS 10.15, set before the engine starts). Below it is AUVoiceIO (`kAudioUnitSubType_VoiceProcessingIO`), whose
@@ -2392,14 +2412,17 @@ bus 0 plays to the device and bus 1 records from it: macOS's echo cancellation, 
   stays bounded when the device's clock and the network's differ.
 - **Our own processing is off while the system's is on** (`Processing::PLATFORM`): echo cancelled once, noise
   suppressed once. AEC3 and RNNoise on top would take more of the voice for nothing ("Audio": two cancellers in a
-  row cost another 0.7 dB of the voice). So the Mac's build needs no `apm` for it, and Settings' Noise
-  Suppression is macOS's (the default) or RNNoise after it. Should the real room's check find voice processing
+  row cost another 0.7 dB of the voice). Settings' Noise Suppression chooses (`calls::processing`): macOS's (the
+  default) is voice processing alone, RNNoise is voice processing with RNNoise after it, WebRTC's is voice processing
+  off with AEC3 and WebRTC's noise suppression, Off is AEC3 alone. Should the real room's check find voice processing
   leaving echo, as PipeWire's echo-cancel did in the lab ("Audio"), AEC3 after it is the remedy, as on Linux.
 - **If voice processing will not start** (`kAUVoiceIOErr_UnexpectedNumberOfInputChannels`, macOS's own, says a
-  device with an unexpected channel count fails it), echo cancellation is still a must: the engine runs without it
-  and `vox-call` gets `EchoCancellation::Aec3`, which needs `apm-bundled` in the Mac's build (meson and ninja from
-  Homebrew on the build Mac). The call says so in its log.
-- **Mic Mode is the person's, in Control Center** (`AVCaptureDevice.preferredMicrophoneMode` and
+  device with an unexpected channel count fails it; the test VM's device fails at the engine's start instead), echo
+  cancellation is still a must: the engine starts again without it and `vox-call` gets `EchoCancellation::Aec3`,
+  built in with `apm-bundled` ("The Mac's build"). The log says which runs (`audio: echo cancellation ...`), and a
+  device change that brings voice processing back or takes it away changes the call's processing with it.
+- **Mic Mode is the person's, in Control Center** (not built: the app neither reads it nor opens its menu yet;
+  `AVCaptureDevice.preferredMicrophoneMode` and
   `activeMicrophoneMode`, macOS 12, read-only: Standard, Wide Spectrum, Voice Isolation). The app reads it and opens
   the system's menu (`AVCaptureDevice.showSystemUserInterface(.microphoneModes)`, Settings' Mic Mode… and the call's
   menu). That the mode applies to AVAudioEngine's voice processing, and not only to AVCaptureSession, is *unconfirmed*.
@@ -2413,7 +2436,10 @@ bus 0 plays to the device and bus 1 records from it: macOS's echo cancellation, 
 - **Mute** is the voice-processing input's (`isVoiceProcessingInputMuted`), and "You are muted" comes from
   `setMutedSpeechActivityEventListener` (macOS 14, `.started` and `.ended`), which needs that mute (AUVoiceIO's page:
   mute through `kAUVoiceIOProperty_MuteOutput`). `AVAudioApplication.setInputMuted` (macOS 14) joins AirPods' mute
-  gesture to it. Which of the two a Mac app should use, and whether they agree, is *unconfirmed*.
+  gesture to it. Which of the two a Mac app should use, and whether they agree, is *unconfirmed*. As built, mute is
+  the core's (the call sends silence and tells the others) and the voice-processing input's; `setInputMuted` is not
+  used yet. Without voice processing, "You are muted" comes from the core's own speech detection on the frames, as on
+  Linux.
 - **Devices:** System Default follows the system; a microphone or speakers chosen by name are set on the engine's
   nodes. Voice processing with two devices (a USB microphone, the Mac's speakers) is *unconfirmed*; Apple's
   macOS 27 notes fix a crash in AudioDSP when a device's properties change (163978549), so a device switch restarts
@@ -2447,6 +2473,7 @@ entitlements (`mac/Config/VoxNubis.entitlements`):
 |---|---|
 | `app-sandbox` | The sandbox |
 | `network.client` | The server, Client Push, the call's signaling and media |
+| `network.server` | A call's media: WebRTC binds the UDP sockets it receives on, which the sandbox refuses without it |
 | `device.camera`, `device.audio-input` | Calls, under the sandbox and the hardened runtime both |
 | `files.user-selected.read-write` | Attachments picked or dropped, files saved where the person chooses |
 | `files.downloads.read-write` | Save to Downloads |

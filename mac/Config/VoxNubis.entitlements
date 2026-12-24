@@ -19,6 +19,9 @@
 	<!-- The server, Client Push, the call's signaling and media. -->
 	<key>com.apple.security.network.client</key>
 	<true/>
+	<!-- A call's media: WebRTC binds UDP sockets to receive on, which the sandbox allows only with this. -->
+	<key>com.apple.security.network.server</key>
+	<true/>
 	<!-- Calls: the camera and the microphone, under the sandbox and the hardened runtime both. -->
 	<key>com.apple.security.device.camera</key>
 	<true/>

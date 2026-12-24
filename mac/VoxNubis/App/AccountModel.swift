@@ -291,6 +291,9 @@ final class AccountModel {
             Notifier.shared.ring(call)
         case .ringEnded(let token, let missed):
             Notifier.shared.ringEnded(token, missed: missed)
+        case .callNotice(let text):
+            notice = text
+            Log.app.info("account: a call's notice")
         }
     }
 

@@ -77,8 +77,8 @@ targets:
         COMBINE_HIDPI_IMAGES: YES
         ENABLE_PREVIEWS: YES
         # VoxCore loaded whole: an object file that only a conformance needs (BridgeError's LocalizedError) is
-        # otherwise left out of the link, and its errors lose their words.
-        OTHER_LDFLAGS: ["-Xlinker", "-force_load", "-Xlinker", "$(BUILT_PRODUCTS_DIR)/libVoxCore.a"]
+        # otherwise left out of the link, and its errors lose their words. The C++ library for AEC3, inside the bridge.
+        OTHER_LDFLAGS: ["-Xlinker", "-force_load", "-Xlinker", "$(BUILT_PRODUCTS_DIR)/libVoxCore.a", "-lc++"]
     dependencies:
       - target: VoxCore
       - framework: build/VoxBridge.xcframework
