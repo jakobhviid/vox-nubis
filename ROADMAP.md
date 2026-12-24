@@ -1734,6 +1734,39 @@ What Linux has and the Mac should have too, small, from reading `docs/parity.md`
 - **Copy Link while the browser signs in,** beside Open the Page Again and Cancel, as Linux's waiting block has it,
   for a browser on another device.
 
+### Mac follow-ups: message hits, the first archive, HEIC, scheduled, Go To, a call's end
+
+**Built** (`fix/mac-followups`), each checked on the test VM (macOS 27.2.1, signed Dev) against the lab server
+(Talk 25), with lab users driven through the API, a recheck after about 40 s and the reverse action:
+- **The sidebar's message hits** page on past 25 as the list reaches its last hit; a hit (click or arrows coming to
+  rest) opens its conversation at the message. Checked with 40 hits; clearing the search selects the open
+  conversation's row again.
+- **The first archive** turns on Unarchive on New Messages and says so in a note at the top of the sidebar, with
+  Change… (Settings, General) and Undo (unarchives, through the undo manager, so Edit shows Redo Archive). A second
+  archive shows nothing. Shared rule in `vox_core::settings::Settings::first_archive`, used by Linux too.
+- **A HEIC the server cannot preview** shows as a picture: the bridge downloads and decodes it (up to 40 MB,
+  `vox_core::pictures::heif_without_preview`), in the bubble, Quick Look and Shared.
+- **The open list of scheduled messages** reads the server again every 60 s (`scheduled_read_every`), so another
+  device's new or cancelled message shows; not while editing or cancelling.
+- **Reply Privately and Show in Conversation** in Go To's actions on a message hit; a private reply taken back while
+  waiting to send comes back to the composer still private.
+- **A call ended for everyone** on the internal signaling ends on both apps when the signaling's list has everyone out
+  of the call after being in it (`vox_call::controller::Controller::ended_for_everyone`). Measured on the Mac: 1.5 s
+  after the moderator's request, the internal signaling's poll answering after about 1.5 s; it took 8 to 25 s before,
+  waiting for the room's refresh.
+
+**Not done or not verified:**
+- VoiceOver on the archive note and on Go To's message actions.
+- From a conversation in a window of its own: a message hit, archiving (the note), a HEIC, Go To's Reply Privately.
+- Paging the hits by keyboard alone (paging was checked by scrolling); a HEIC over 40 MB (should stay a file card);
+  the scheduled list's re-read while editing; Reply Privately from Go To on one's own message.
+- The call fix on Linux: the shared code's tests pass, but no call was ended on the GNOME VM. Under 1 s would need the
+  internal signaling's poll to answer sooner, which is the server's.
+- Once, during the HEIC check, "Cannot reach the server" showed for 30 s and went by itself: the known, unexplained
+  banner.
+- **Decision for the maintainer:** Undo in the archive note unarchives but leaves Unarchive on New Messages at All
+  Messages. Recommended: keep it so (the note's Change… is the way back, and the setting is the server's).
+
 ### The palette and keyboard areas (both apps)
 
 Agreed with the maintainer on 2026-12-23 (step 5b above). Being built on Linux (`feat/palette-linux`), steps 1 to 9
