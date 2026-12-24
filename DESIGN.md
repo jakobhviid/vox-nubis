@@ -542,8 +542,9 @@ Every failure says what failed and what to do, in the person's language, in word
 A panel at the end of the open conversation, as Fractal's room details and Talk's web client's sidebar: an
 `AdwOverlaySplitView` with the conversation as its content and the panel as its sidebar, shown and hidden by the
 details button, Conversation Details in the menu, or F9. Narrower than 720 points, the conversation keeps the whole
-width and the panel opens over it (Escape on its first page closes it; it closes when the window narrows); open in
-a wide window, it stays open for the next conversation. The panel is an `AdwNavigationView`, so each section pushes
+width and the panel opens over it (Escape on its first page closes it; it closes when the window narrows); closed
+with the keyboard's focus in it, it gives the focus to the details button. Open in a wide window, it stays open for
+the next conversation. The panel is an `AdwNavigationView`, so each section pushes
 a page with a back button. It is one width, 340 points, on every page, so the conversation beside it does not move
 as pages are pushed.
 

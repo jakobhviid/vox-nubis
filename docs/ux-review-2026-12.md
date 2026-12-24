@@ -33,7 +33,7 @@ the lab can show it, else from the code (said so below). Screenshots of that pas
 
 Of the review's 78 items (Preferences counted as two, its Privacy group and its level meter; the cross-references,
 the praise and "DESIGN.md and the build disagree", whose six rows are items of their own above, not counted), 46 were
-done before this pass, 12 were done in it, 19 are open (all polish but the videos' length, part of a should-fix) and
+done before this pass, 12 were done in it, 1 after it, 18 are open (all polish but the videos' length, part of a should-fix) and
 one was left to another round (the poll dialog). One part of one item no longer applies: the picture viewer's dark
 backdrop. What is done, with how it was judged, is in `docs/ux-review-2026-12-done.md`; what follows is what is open,
 each with its state. The top ten are all done.
@@ -92,8 +92,6 @@ each with its state. The top ten are all done.
 
 - **Composer shortcuts** (polish): Escape in an empty composer to scroll to the newest and mark read, Page Up and
   Page Down from the composer, Ctrl+Up to the "New Messages" line. State: open (not found in the code; not tried).
-- **Closing the details panel** (polish) does not give the focus back to the details button. State: open (from the
-  code).
 
 ## Accessibility
 

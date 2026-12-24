@@ -862,6 +862,21 @@ impl ConversationView {
         // Translators: the panel beside a conversation with its participants, shared items and settings.
         let details_button = gtk::ToggleButton::builder().icon_name("vox-sidebar-right-symbolic").tooltip_text(tr("Conversation Details")).build();
         details.split().bind_property("show-sidebar", &details_button, "active").bidirectional().sync_create().build();
+        // Closed with the focus in it (its own close, Escape, a shortcut), the panel gives the focus back to the button
+        // that opens it, rather than leave it nowhere; closed for a message it went to, the message keeps it.
+        details.split().connect_show_sidebar_notify(glib::clone!(
+            #[weak]
+            details_button,
+            move |split| {
+                if split.shows_sidebar() {
+                    return;
+                }
+                let Some(sidebar) = split.sidebar() else { return };
+                if split.root().and_then(|root| root.focus()).is_some_and(|focus| focus.is_ancestor(&sidebar)) {
+                    details_button.grab_focus();
+                }
+            }
+        ));
         let _ = self.details.set(details);
         let menu = gio::Menu::new();
         // Narrow, Video Call is here rather than in the header (`update_video_menu`).

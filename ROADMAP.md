@@ -226,7 +226,7 @@ Still open:
 ### Left open from the December 2026 UX rounds
 
 What the review (`docs/ux-review-2026-12.md`) and the rounds that followed it did not finish, so it is not forgotten.
-The review was gone through again on Linux on 24 December 2026: it keeps the 19 items still open, each with its state
+The review was gone through again on Linux on 24 December 2026: it keeps the 18 items still open, each with its state
 (all polish but the videos' length), and what is done is in `docs/ux-review-2026-12-done.md`. Go through it again
 before the first stable release.
 
@@ -240,8 +240,7 @@ before the first stable release.
   review, as decided or for later: the poll card's 📊, bubble corners in a run, a floating date, a video's length, a
   picture's placeholder, the editing bubble's mark, the reply bar's quote, the read-only bar, Scheduled Messages'
   empty page, the details panel's width and Shared Items' square tiles, the microphone's level meter, the corner
-  tile's size, Mark as Read on a notification, the composer's paging keys, the focus after closing the details
-  panel, the mention popover's transition.
+  tile's size, Mark as Read on a notification, the composer's paging keys, the mention popover's transition.
 
 - **Threads and older messages in the timeline:** not checked in the VM: a thread renamed while open in place, and
   going to a message on a server without `chat-get-context`. A thread reply deleted leaves the Threads list's count as
@@ -660,6 +659,10 @@ Built (`fix/linux-sweep-5`; DESIGN.md, "The timeline"):
   hits do; one without a message opens the conversation. Not checked: a message older than those the window can
   load (Go To opens the browser there; a notification has no link, so it opens the conversation), the main window
   closed into the background, KDE Plasma, the Flatpak.
+- **Closing the details panel gives the focus back to its button** (the December UX review's item, picked for this
+  sweep): closed while the focus was in it (Escape over the conversation, or the window narrowing), the focus goes to
+  the details button; closed for a message it went to, the message keeps it. Not checked: Orca's words after the
+  close, the window narrowing with the focus in the panel.
 
 ### Drag and drop (GNOME)
 

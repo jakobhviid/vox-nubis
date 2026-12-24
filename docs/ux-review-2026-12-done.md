@@ -46,6 +46,13 @@ Before and after screenshots for each.
   Seen: `12-edit-up.png`, `45-editing-after-crop.png`, `46-editing-cancelled.png`. The bubble being edited is not
   marked yet (open, in the review).
 
+## Done after the pass (1)
+
+- **Closing the details panel** (polish) gives the focus back to the details button where the focus was in the
+  panel (Escape, or the window narrowing). Seen in the fifth Linux sweep: the panel over a 420-pixel-wide window,
+  Tab into it, Escape, the focus ring on the details button (`07-details-closed-focus.png` in
+  `~/developer/Private/Default/shots/linux-sweep-5/`).
+
 ## Done before the pass (46)
 
 ### The top ten
