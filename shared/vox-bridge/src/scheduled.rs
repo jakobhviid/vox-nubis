@@ -76,6 +76,14 @@ pub fn later_words(tomorrow: String, next_monday: String) -> LaterWords {
     }
 }
 
+/// How a scheduled message is confirmed (`vox_core::send_later::scheduled_for`): "Scheduled for today at 11:00",
+/// "Scheduled for tomorrow at 9:00", else "Scheduled for" the date and time. `time` is the time of day and `when` the
+/// date with it, as the system writes them.
+#[uniffi::export]
+pub fn scheduled_notice(clock: Arc<dyn LocalClock>, at: i64, time: String, when: String) -> String {
+    send_later::scheduled_for(at, vox_core::now_seconds(), |instant| i64::from(clock.offset_at(instant)), &time, &when)
+}
+
 /// Why `at` cannot be scheduled, where it cannot ("Choose a time still to come"): shown under the picker.
 #[uniffi::export]
 pub fn later_refusal(at: i64) -> Option<String> {

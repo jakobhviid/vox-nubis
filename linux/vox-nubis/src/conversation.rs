@@ -2411,7 +2411,7 @@ impl ConversationView {
                     this.composer.buffer().set_text("");
                     this.clear_context();
                     this.save_draft();
-                    this.toast(&fill(tr("Scheduled for {when}"), &[("when", &crate::util::date_and_time(at))]));
+                    this.toast(&crate::util::scheduled_for(at));
                 }
                 // The text stays in the composer, so nothing typed is lost.
                 Err(error) => this.toast(&vox_core::failure::say(vox_core::failure::Action::Schedule, &error)),

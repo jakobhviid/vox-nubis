@@ -196,7 +196,7 @@ The rows behind each are marked **gap** in the tables below.
 | Draft shown in the sidebar row | Built | Built | |
 | Outbox states, Retry, Discard | Built | Built [1] | |
 | Waiting offline, sent when back | Built | Built (unchecked) [1] | |
-| Send later: in an hour, tomorrow 9:00 | Built | Built | |
+| Send later: in an hour, tomorrow 9:00 | Built [4] | Built [4] | |
 | Send later: a custom time | Built | Built | |
 | Scheduled messages list, edit, cancel | Built | Built | |
 | The open scheduled list follows other devices | Built [3] | Not built [3] | gap |
@@ -215,6 +215,9 @@ The rows behind each are marked **gap** in the tables below.
 3. Linux reads the open list again every 60 seconds, so a message scheduled, changed or cancelled on another device
    comes in; it draws again only when what it shows changed, keeping the focus, and a failed reading keeps the list.
    The Mac's sheet reads the list as it opens.
+4. Linux confirms in the core's words: "Scheduled for today at 15:00", "Scheduled for tomorrow at 09:00", or the
+   date and time further off (`send_later::scheduled_for`). The bridge's `scheduled_notice` gives the Mac the same
+   words; its notice still says the date and time ("Scheduled for 24 Dec 2026 at 15:00").
 
 ## Files and media
 

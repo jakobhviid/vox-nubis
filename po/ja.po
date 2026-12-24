@@ -994,11 +994,6 @@ msgstr ""
 msgid "Custom Time…"
 msgstr ""
 
-#: linux/vox-nubis/src/conversation.rs:2414
-#: linux/vox-nubis/src/scheduled_dialog.rs:325
-msgid "Scheduled for {when}"
-msgstr ""
-
 #. a toast when the server refused an edit; Copy Text keeps what was typed. {reason} is why.
 #: linux/vox-nubis/src/conversation.rs:2494
 msgid "The edit was not saved: {reason}."
@@ -1644,7 +1639,7 @@ msgstr ""
 
 #. under a date and time picker for a scheduled message, when the time chosen has already passed.
 #: linux/vox-nubis/src/details.rs:1851
-#: shared/vox-core/src/send_later.rs:78
+#: shared/vox-core/src/send_later.rs:95
 msgid "Choose a time still to come"
 msgstr ""
 
@@ -3037,7 +3032,7 @@ msgstr ""
 
 #. a day's heading in a conversation's messages.
 #: linux/vox-nubis/src/status_dialog.rs:22
-#: linux/vox-nubis/src/util.rs:329
+#: linux/vox-nubis/src/util.rs:335
 msgid "Today"
 msgstr ""
 
@@ -3190,35 +3185,35 @@ msgid "{date}, {clock}"
 msgstr ""
 
 #. when someone is back, under their status: {clock} is a time of day today (14:00).
-#: linux/vox-nubis/src/util.rs:90
+#: linux/vox-nubis/src/util.rs:96
 msgid "Back at {clock}"
 msgstr ""
 
-#: linux/vox-nubis/src/util.rs:93
+#: linux/vox-nubis/src/util.rs:99
 msgid "Back tomorrow at {clock}"
 msgstr ""
 
 #. when someone is back, under their status: {weekday} is a day of this week, its name from the system (Tuesday).
-#: linux/vox-nubis/src/util.rs:98
+#: linux/vox-nubis/src/util.rs:104
 msgid "Back on {weekday} at {clock}"
 msgstr ""
 
 #. a day and month, as GLib formats them with strftime's codes: %e the day of the month, %B the month's name, from the system. Keep the codes; reorder them and add the language's own marks (Danish: %-d. %B).
-#: linux/vox-nubis/src/util.rs:102
+#: linux/vox-nubis/src/util.rs:108
 msgid "%e %B"
 msgstr ""
 
 #. when someone is back, under their status: {date} is a day and month (24 December).
-#: linux/vox-nubis/src/util.rs:104
+#: linux/vox-nubis/src/util.rs:110
 msgid "Back on {date}"
 msgstr ""
 
-#: linux/vox-nubis/src/util.rs:333
+#: linux/vox-nubis/src/util.rs:339
 msgid "Yesterday"
 msgstr ""
 
 #. a day's heading in a conversation's messages, as GLib formats one with strftime's codes: %A the day of the week, %e the day of the month, %B the month's name, %Y the year. Keep the codes; reorder them and add the language's own marks (Danish: %A den %-d. %B %Y).
-#: linux/vox-nubis/src/util.rs:339
+#: linux/vox-nubis/src/util.rs:345
 msgid "%A, %e %B %Y"
 msgstr ""
 
@@ -5112,8 +5107,23 @@ msgstr ""
 msgid "Vox Nubis is an independent, unofficial project. It is not affiliated with, endorsed by, or sponsored by Nextcloud GmbH. “Nextcloud” and “Nextcloud Talk” are used only to describe the server this software works with, and remain the marks of their owner."
 msgstr ""
 
+#. a toast once a message is scheduled for later today; {time} is the time of day in the desktop's clock format ("11:00", "11:00 AM").
+#: shared/vox-core/src/send_later.rs:76
+msgid "Scheduled for today at {time}"
+msgstr ""
+
+#. a toast once a message is scheduled for tomorrow; {time} is the time of day in the desktop's clock format.
+#: shared/vox-core/src/send_later.rs:79
+msgid "Scheduled for tomorrow at {time}"
+msgstr ""
+
+#. a toast: {when} is a date with its time of day.
+#: shared/vox-core/src/send_later.rs:81
+msgid "Scheduled for {when}"
+msgstr ""
+
 #. Cancel names the Cancel Message button.
-#: shared/vox-core/src/send_later.rs:86
+#: shared/vox-core/src/send_later.rs:103
 msgid "A scheduled message needs text; Cancel it to send nothing"
 msgstr ""
 

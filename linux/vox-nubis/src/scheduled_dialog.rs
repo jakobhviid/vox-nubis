@@ -322,7 +322,7 @@ fn edit(view: &Rc<ConversationView>, list: &gtk::ListBox, navigation: &adw::Navi
                 shown,
                 move |result| match result {
                     Ok(changed) => {
-                        view.toast(&fill(tr("Scheduled for {when}"), &[("when", &util::date_and_time(changed.send_at))]));
+                        view.toast(&util::scheduled_for(changed.send_at));
                         navigation.pop();
                         load(&view, &list, &navigation, &shown);
                     }

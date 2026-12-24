@@ -65,6 +65,12 @@ pub fn date_and_time(timestamp: i64) -> String {
     fill(tr("{date}, {clock}"), &[("date", &date), ("clock", &clock_of(&time))])
 }
 
+/// How a scheduled message is confirmed, in the core's words ("Scheduled for today at 11:00", "Scheduled for
+/// tomorrow at 9:00", else the date and time), in the system's time zone and the desktop's clock format.
+pub fn scheduled_for(at: i64) -> String {
+    vox_core::send_later::scheduled_for(at, vox_core::now_seconds(), local_offset, &clock(at), &date_and_time(at))
+}
+
 /// 9:00 (`vox_core::send_later::MORNING`) on a day to come, `days` from today in the system's time zone, in seconds
 /// since the epoch: Send Later's and Remind Me's Tomorrow at 9:00, and where Send Later's custom time starts.
 pub fn morning_in(days: i32) -> i64 {

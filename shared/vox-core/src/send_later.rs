@@ -12,7 +12,7 @@
 //! Talk says nothing, through Client Push or the chat, when another device schedules, changes or cancels one. It is
 //! drawn again only when what it shows changed ([`ScheduledShown`]).
 
-use crate::i18n::tr;
+use crate::i18n::{fill, tr};
 use std::time::Duration;
 use talk_api::scheduled::ScheduledMessage;
 
@@ -63,6 +63,23 @@ pub fn next_monday_morning(now: i64, offset_at: impl Fn(i64) -> i64) -> i64 {
     // 1 January 1970 was a Thursday: day 0 is weekday 4, counting Monday as 1 and Sunday as 7.
     let weekday = (today + 3).rem_euclid(7) + 1;
     morning_in(i32::try_from(8 - weekday).unwrap_or(7), now, offset_at)
+}
+
+/// How a scheduled time is confirmed: "Scheduled for today at 11:00", "Scheduled for tomorrow at 9:00" on the
+/// system's calendar, else "Scheduled for 24 December 2026, 11:00". `time` is the time of day and `when` the date
+/// with it, both in the platform's format; `offset_at` is the system's offset from UTC ([module docs](self)).
+pub fn scheduled_for(at: i64, now: i64, offset_at: impl Fn(i64) -> i64, time: &str, when: &str) -> String {
+    let day = |instant: i64| (instant + offset_at(instant)).div_euclid(DAY);
+    match day(at) - day(now) {
+        // Translators: a toast once a message is scheduled for later today; {time} is the time of day in the
+        // desktop's clock format ("11:00", "11:00 AM").
+        0 => fill(tr("Scheduled for today at {time}"), &[("time", &time)]),
+        // Translators: a toast once a message is scheduled for tomorrow; {time} is the time of day in the desktop's
+        // clock format.
+        1 => fill(tr("Scheduled for tomorrow at {time}"), &[("time", &time)]),
+        // Translators: a toast: {when} is a date with its time of day.
+        _ => fill(tr("Scheduled for {when}"), &[("when", &when)]),
+    }
 }
 
 /// Whether a chosen time may be scheduled: one still to come. A time already gone is never sent on time, so a picker
@@ -121,6 +138,22 @@ mod tests {
         assert_ne!(ScheduledShown::of(&first), ScheduledShown::of(&moved), "its time changed elsewhere");
         assert_ne!(ScheduledShown::of(&first), ScheduledShown::of(&first[..1]), "one cancelled elsewhere");
         assert_eq!(SCHEDULED_READ_EVERY, Duration::from_secs(60));
+    }
+
+    #[test]
+    fn today_and_tomorrow_are_said_so() {
+        // Wednesday 24 December 2025, 10:00 in Copenhagen (09:00 UTC).
+        let morning = 1_766_566_800;
+        let say = |at: i64| scheduled_for(at, morning, copenhagen, "11:00", "a date, 11:00");
+        assert_eq!(say(morning + 3600), "Scheduled for today at 11:00");
+        assert_eq!(say(morning + 13 * 3600 + 59 * 60), "Scheduled for today at 11:00", "23:59 is still today");
+        assert_eq!(say(morning + 14 * 3600), "Scheduled for tomorrow at 11:00", "midnight on the clock is tomorrow");
+        assert_eq!(say(morning + 25 * 3600), "Scheduled for tomorrow at 11:00");
+        assert_eq!(say(morning + 49 * 3600), "Scheduled for a date, 11:00");
+        // From 21:30 UTC on the 24th to 23:00 UTC: the same day in UTC, midnight of the 25th in Copenhagen.
+        let (now, at) = (1_766_611_800, 1_766_617_200);
+        assert_eq!(scheduled_for(at, now, |_| 0, "t", "w"), "Scheduled for today at t");
+        assert_eq!(scheduled_for(at, now, copenhagen, "t", "w"), "Scheduled for tomorrow at t");
     }
 
     #[test]

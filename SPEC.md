@@ -158,7 +158,8 @@ DESIGN.md, "The GNOME interface", has the look; this is the behaviour.
   edited for a day only); where something else is typed there, the toast says why and its Copy Text copies the edit. A right click (or long press)
   on Send, or Schedule Message… in the Add menu (while there is text), offers Send in an Hour, Send Tomorrow at
   9:00 and Custom Time…, a dialog with the date and time picker, starting at tomorrow 9:00, whose Schedule refuses a
-  time already gone: Talk sends the message then, and a toast says when; if scheduling fails, the text stays in the composer. Scheduled Messages, in the
+  time already gone: Talk sends the message then, and a toast says when ("Scheduled for today at 15:00", "Scheduled
+  for tomorrow at 09:00", or the date and time further off); if scheduling fails, the text stays in the composer. Scheduled Messages, in the
   conversation menu, lists them by when they go, each with Cancel and a page that changes its text and its time (a
   date, and a time of day in the desktop's clock format, in the same picker as the lobby's start time), saved with Save; a time already past is refused there, and
   a failed save keeps the page with what was typed. While the list shows, it is read again every 60 seconds (Talk
