@@ -58,7 +58,7 @@ struct VoxNubisApp: App {
         }
         .windowResizability(.contentSize)
 
-        // The menu bar item (Settings, Appearance, Show in Menu Bar; off by default).
+        // The menu bar item (Settings, Appearance, Show in Menu Bar; on by default), the way back with no window open.
         MenuBarItem(model: model)
     }
 }

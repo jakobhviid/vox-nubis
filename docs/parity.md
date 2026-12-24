@@ -510,8 +510,10 @@ Both take what notifies from the core (`vox_core::notifications`).
 | Quitting during a call asks | N/A | Built | on purpose |
 | State restored at the next launch | Partly [4] | Built [4] | |
 
-1. Always, as Mac apps do; the main window comes back with its conversation from the Dock icon, ⌘0, the menu bar
-   item or opening the app again.
+1. Always, as Mac apps do, with no setting: Linux's Run in Background is a setting (on by default), and with it off
+   Linux quits with its window. The main window comes back with its conversation from the Dock icon, ⌘0, the menu bar
+   item or opening the app again. Automatic termination, which SwiftUI turns on, is off for the run, so macOS does not
+   end the app while no window shows.
 2. The unread dot and the menu (Open Vox Nubis, New Messages in N Conversations, Status, Set Status Message…,
    Settings…, Quit); a ringing call and the call this client is in, with their badges and rows, come with calls.
 3. The count of conversations whose unread messages alert, a breakout room's in its main conversation, the core's

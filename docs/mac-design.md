@@ -852,8 +852,10 @@ With one account nothing of this shows.
 ## Running in the background
 
 - **Closing the last window does not quit,** as Messages and Mail keep running with no window
-  (`applicationShouldTerminateAfterLastWindowClosed` is false). Messages notify and calls ring as with the window
-  open. This is the Mac's own behaviour, so Linux's Run in Background setting and its first-close notification are not
+  (`applicationShouldTerminateAfterLastWindowClosed` is false), and as Linux's keeps running. Messages notify and calls
+  ring as with the window open. Automatic termination, which SwiftUI's app lifecycle turns on and which lets macOS end
+  an app with no window shown, is off for the whole run (`disableAutomaticTermination`); App Nap stays allowed, as
+  Client Push's socket wakes the app when something arrives. This is the Mac's own behaviour, so Linux's Run in Background setting and its first-close notification are not
   needed: a Mac user expects it. A click on the Dock icon, the menu bar item's Open Vox Nubis, ⌘0, a notification or
   opening the app again shows the main window with the conversation that was open. While no window shows, the open
   conversation's session tells Talk it is inactive (`session-state`), as on Linux.

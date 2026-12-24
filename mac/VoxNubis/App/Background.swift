@@ -46,6 +46,10 @@ final class Background {
     func start() {
         guard !watching else { return }
         watching = true
+        // SwiftUI's app lifecycle lets macOS end an app with no window shown (automatic termination), which would end
+        // the messages and rings this one runs on for; off for the whole run, as Linux's keeps running. App Nap stays
+        // allowed: Client Push's socket wakes the app when something arrives.
+        ProcessInfo.processInfo.disableAutomaticTermination("Vox Nubis receives messages and calls with no window open.")
         let center = NotificationCenter.default
         let names: [Notification.Name] = [NSWindow.willCloseNotification, NSWindow.didBecomeKeyNotification,
                                           NSWindow.didMiniaturizeNotification, NSWindow.didDeminiaturizeNotification,
