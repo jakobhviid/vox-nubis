@@ -3063,6 +3063,13 @@ impl CallWindow {
         let said = self.hand_toast.borrow_mut().update(&others, epoch_ms());
         if let Some(words) = said {
             self.say_hands(&words);
+        } else if self.hand_toast.borrow().all_lowered() {
+            // Every hand it names is down: a toast still queued behind another would say so late, and one showing
+            // says what is no longer so.
+            let moot = self.hand_toast_shown.borrow_mut().take();
+            if let Some(toast) = moot {
+                toast.dismiss();
+            }
         }
         let mut tiles = self.tiles.borrow_mut();
         let present: Vec<String> = participants.iter().map(|participant| participant.session_id.clone()).collect();

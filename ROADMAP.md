@@ -651,6 +651,10 @@ Built (`fix/linux-sweep-5`; DESIGN.md, "The timeline"):
   monitor stays within this one's edges. Not checked: two monitors (the case the clamp is for; the VM has
   one, where GNOME already keeps a window within the work area), KDE Plasma, a compact window dragged partly off
   screen (GNOME then keeps only part of the full one on screen).
+- **A "raised a hand" toast goes once the hand is down** (the core's `HandToast::all_lowered`, for the Mac's hand
+  toast when it is built; parity, "Raised hands numbered, hand toast"): one waiting behind another toast ("You are
+  muted") is dropped, and one showing goes. Not checked: a showing toast taken away by a hand lowered within its four
+  seconds (the browser peer's Lower takes longer than that).
 
 ### Drag and drop (GNOME)
 
@@ -2176,7 +2180,6 @@ Still open:
   round); the controls staying while the keyboard is in them; the double click back to the full view;
   the global key in the Flatpak and on Plasma (KDE's portal has GlobalShortcuts too); a desktop without the portal
   (the log says "no global mute key", nothing else should change).
-- A peer's "raised a hand" toast queued behind another can show after the hand is already down (seen once).
 
 ### Video efficiency
 

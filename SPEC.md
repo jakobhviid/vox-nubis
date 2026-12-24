@@ -473,7 +473,8 @@ DESIGN.md, "The GNOME interface", has the look; this is the behaviour.
   by the time Talk's signaling gives, else the order this client saw them; lowered, the others move up). When
   someone else raises a hand, a toast says "Bob raised a hand" for four seconds; hands raised within five seconds
   of the last one said join it ("Bob and Carol raised their hands", "Bob and 3 others raised their hands"). Not for
-  one's own hand, nor for hands Talk says went up before this client joined. While
+  one's own hand, nor for hands Talk says went up before this client joined. Once every hand a toast names is down
+  again, the toast goes, and one still waiting behind another toast never shows. While
   muted, speech heard by the microphone for two seconds (not within three seconds of muting) shows the toast "You
   are muted" with Unmute; it goes four seconds after the speech, comes at most once a minute, and not for five
   minutes once closed. Holding Space in the call's window unmutes until it is let go or the window loses the focus

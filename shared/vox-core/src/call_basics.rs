@@ -234,21 +234,23 @@ pub const HAND_TOAST_GATHERS_MS: i64 = 5_000;
 /// the first participants it hears of are taken as they are, and a hand whose raiser's clock says it went up before
 /// the join is not said either. Hands raised within [`HAND_TOAST_GATHERS_MS`] of the last one said are said together,
 /// in one toast that grows, so several hands going up at once are one toast, not a flood. A hand lowered and raised
-/// again is said again.
+/// again is said again. Once every hand a toast names is down again, the toast is moot ([`HandToast::all_lowered`]):
+/// one still waiting behind another toast would say what is no longer so.
 #[derive(Clone, Debug)]
 pub struct HandToast {
     joined_ms: i64,
     /// The hands up when last told, by key; `None` until the first participants.
     up: Option<Vec<String>>,
-    /// The names in the toast now, and when the last of them was said.
+    /// The names in the toast now, the keys of their hands, and when the last of them was said.
     said: Vec<String>,
+    said_keys: Vec<String>,
     said_at: Option<i64>,
 }
 
 impl HandToast {
     /// `joined_ms`: when this client joined the call, on the same clock as the raisers' times.
     pub fn new(joined_ms: i64) -> Self {
-        Self { joined_ms, up: None, said: Vec::new(), said_at: None }
+        Self { joined_ms, up: None, said: Vec::new(), said_keys: Vec::new(), said_at: None }
     }
 
     /// The others' hands up now (key, name, when raised as told), as each update of the participants tells them.
@@ -257,25 +259,36 @@ impl HandToast {
     pub fn update(&mut self, raised: &[(&str, &str, Option<i64>)], now_ms: i64) -> Option<String> {
         let keys: Vec<String> = raised.iter().map(|(key, ..)| key.to_string()).collect();
         let before = self.up.replace(keys)?;
-        let new: Vec<String> = raised
+        let new: Vec<(&str, &str)> = raised
             .iter()
             .filter(|(key, ..)| !before.iter().any(|known| known == key))
             .filter(|(.., at)| at.is_none_or(|at| at <= 0 || at >= self.joined_ms))
-            .map(|(_, name, _)| name.to_string())
+            .map(|(key, name, _)| (*key, *name))
             .collect();
         if new.is_empty() {
             return None;
         }
         if self.said_at.is_none_or(|at| now_ms - at > HAND_TOAST_GATHERS_MS) {
             self.said.clear();
+            self.said_keys.clear();
         }
-        for name in new {
-            if !self.said.contains(&name) {
-                self.said.push(name);
+        for (key, name) in new {
+            if !self.said.iter().any(|said| said == name) {
+                self.said.push(name.to_string());
+            }
+            if !self.said_keys.iter().any(|said| said == key) {
+                self.said_keys.push(key.to_string());
             }
         }
         self.said_at = Some(now_ms);
         Some(hands_raised(&self.said))
+    }
+
+    /// Whether every hand the last toast named is down again, as the last update told: the app drops that toast then,
+    /// rather than show it late behind another one.
+    pub fn all_lowered(&self) -> bool {
+        let up = self.up.as_deref().unwrap_or_default();
+        !self.said_keys.is_empty() && !self.said_keys.iter().any(|key| up.contains(key))
     }
 }
 
@@ -508,6 +521,21 @@ mod tests {
             Some("Bob raised a hand"),
             "raised again, later: a toast of its own"
         );
+    }
+
+    #[test]
+    fn a_toast_is_moot_once_every_hand_it_names_is_down() {
+        let mut toast = HandToast::new(1_000);
+        assert!(!toast.all_lowered(), "no toast yet");
+        toast.update(&[], 2_000);
+        toast.update(&[("s1", "Alice", None), ("s2", "Bob", None)], 3_000);
+        assert!(!toast.all_lowered());
+        toast.update(&[("s2", "Bob", None)], 3_500);
+        assert!(!toast.all_lowered(), "Bob's hand is still up");
+        toast.update(&[("s3", "Carol", Some(500))], 4_000);
+        assert!(toast.all_lowered(), "both down; Carol's hand, up before the join, is not in the toast");
+        assert_eq!(toast.update(&[("s3", "Carol", Some(500)), ("s1", "Alice", None)], 20_000).as_deref(), Some("Alice raised a hand"));
+        assert!(!toast.all_lowered(), "a new toast, its hand up");
     }
 
     #[test]
