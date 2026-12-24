@@ -731,6 +731,11 @@ impl CallWindow {
         self.window.present();
     }
 
+    /// The window itself, while it is the one in front (Go To shows over it then).
+    pub fn active_window(&self) -> Option<adw::Window> {
+        self.window.is_active().then(|| self.window.clone())
+    }
+
     /// Closes the window (once), which hangs the call up.
     pub fn close_window(&self) {
         if !self.closed.replace(true) {
@@ -1089,7 +1094,8 @@ impl CallWindow {
             move |window| this.view.set_reveal_top_bars(!window.is_fullscreen())
         ));
         // Talk's own keys in a call: M mutes, V turns the camera on or off, R raises the hand. The call window has no
-        // text field, so single keys are safe here. F11 is full screen, as in GNOME's own apps; Escape leaves it, or
+        // text field of its own; Go To or another dialog over it may have one, and while one shows, or a text field
+        // has the focus, the keys are left to it. F11 is full screen, as in GNOME's own apps; Escape leaves it, or
         // else takes a tile clicked onto the stage back. The layout's: L switches the grid and the speaker view, P
         // pins who speaks (or unpins), S goes through the shared screens, Page Up and Page Down turn the grid's pages.
         let keys = gtk::EventControllerKey::new();
@@ -1108,6 +1114,9 @@ impl CallWindow {
             glib::Propagation::Proceed,
             move |_, key, _, modifiers| {
                 if modifiers.intersects(gtk::gdk::ModifierType::CONTROL_MASK | gtk::gdk::ModifierType::ALT_MASK | gtk::gdk::ModifierType::SUPER_MASK) {
+                    return glib::Propagation::Proceed;
+                }
+                if window.visible_dialog().is_some() || crate::util::text_has_focus(&window) {
                     return glib::Propagation::Proceed;
                 }
                 match key {
@@ -1162,6 +1171,7 @@ impl CallWindow {
             }
         ));
         self.window.add_controller(keys);
+        crate::util::track_keys(&self.window);
         // Page Up and Page Down are caught on the way in: the grid's scroller would take them otherwise.
         let pages = gtk::EventControllerKey::new();
         pages.set_propagation_phase(gtk::PropagationPhase::Capture);

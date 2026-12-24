@@ -242,6 +242,8 @@ impl Window {
         // conversation open in it does not alert. A call ringing when the window comes to the front: its banner has
         // gone, so the dialog shows.
         this.driver.set_in_use(window.is_active());
+        // A call that rings while someone types waits for a pause before its dialog (`incoming_call`).
+        util::track_keys(&window);
         window.connect_is_active_notify(glib::clone!(
             #[weak(rename_to = this)]
             this,
@@ -808,6 +810,11 @@ impl Window {
             self.open_conversation(token);
         }
         self.start_call(session, conversation, video, entry);
+    }
+
+    /// The call's window, while it is the one in front: Go To shows over it then (Ctrl+K pressed there).
+    pub fn call_window_in_front(&self) -> Option<adw::Window> {
+        self.call.borrow().as_ref().and_then(|call| call.active_window())
     }
 
     /// Brings the call's window forward (the top bar icon's Show Call).
@@ -2223,7 +2230,8 @@ impl Window {
         }
     }
 
-    /// The list's selection is the open conversation's row, in a wide window; collapsed to one page at a time, no
+    /// The list's selection is the open conversation's row, in a wide window (a breakout room's is its main
+    /// conversation's, `vox_core::sidebar::row_token`, as rooms are not listed); collapsed to one page at a time, no
     /// row is (the selection mode is none there). GTK moves the selection with the keyboard's focus, and this puts it
     /// back, so the highlight stays on the conversation that is open and the focus ring shows where the keyboard is.
     fn sync_selection(&self) {
@@ -2234,7 +2242,9 @@ impl Window {
             None
         } else {
             let open = self.state.borrow().open.as_ref().map(|(token, _)| token.clone());
-            open.and_then(|token| self.rows.borrow().get(&token).map(|row| row.row.clone())).filter(|row| row.parent().is_some())
+            let list = self.driver.list();
+            let row_token = open.map(|token| list.get(&token).map(|conversation| vox_core::sidebar::row_token(&list, conversation).to_string()).unwrap_or(token));
+            row_token.and_then(|token| self.rows.borrow().get(&token).map(|row| row.row.clone())).filter(|row| row.parent().is_some())
         };
         if self.list_box.selected_row() == wanted {
             return;

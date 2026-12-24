@@ -2,7 +2,9 @@
 //! own, in place of the desktop's notification, with the caller's picture and name, the conversation, and Answer,
 //! Answer with Video and Decline (Join, Join with Video and Dismiss for a group's call). It lasts as long as the call
 //! rings (`sounds`): it goes when the call is joined here, answered or declined elsewhere, ends, or rings out. Decline
-//! stops that call's ringing, and only that call's.
+//! stops that call's ringing, and only that call's. While someone types in a text field (Go To, the composer), the
+//! dialog would take the focus and the next Return with it: the desktop's notification rings instead, which takes no
+//! focus, and the dialog comes once the typing pauses, if the call still rings.
 
 use crate::tasks;
 use crate::window::Window;
@@ -41,6 +43,10 @@ fn stack_buttons(buttons: &gtk::Box, join: &gtk::Button, dismiss: &gtk::Button, 
 pub fn show(window: &Rc<Window>, conversation: &Conversation, parent: &gtk::Window) -> bool {
     let token = conversation.token.clone();
     if SHOWN.with(|shown| shown.borrow().is_some()) || !crate::sounds::is_ringing(&token) {
+        return false;
+    }
+    if crate::util::typing_now(parent) {
+        show_when_typing_pauses(window, token);
         return false;
     }
     let announcement = vox_core::calls::announce(conversation);
@@ -157,6 +163,33 @@ pub fn show(window: &Rc<Window>, conversation: &Conversation, parent: &gtk::Wind
     SHOWN.with(|shown| *shown.borrow_mut() = Some((token, dialog.clone())));
     dialog.present(Some(parent));
     true
+}
+
+/// How often a call waiting for the typing to pause looks again.
+const TYPING_CHECK: std::time::Duration = std::time::Duration::from_secs(1);
+
+/// The dialog for the call in `token`, once nobody types in the window in front: looked at every second while the
+/// call rings. Another window coming to the front shows it there (`show_ringing`).
+fn show_when_typing_pauses(window: &Rc<Window>, token: String) {
+    glib::timeout_add_local(TYPING_CHECK, glib::clone!(
+        #[weak]
+        window,
+        #[upgrade_or]
+        glib::ControlFlow::Break,
+        move || {
+            if SHOWN.with(|shown| shown.borrow().is_some()) || !crate::sounds::is_ringing(&token) || window.in_call(&token) {
+                return glib::ControlFlow::Break;
+            }
+            let Some(parent) = focused_window(&window) else { return glib::ControlFlow::Break };
+            if crate::util::typing_now(&parent) {
+                return glib::ControlFlow::Continue;
+            }
+            if let Some(conversation) = window.conversations().into_iter().find(|conversation| conversation.token == token) {
+                show(&window, &conversation, &parent);
+            }
+            glib::ControlFlow::Break
+        }
+    ));
 }
 
 /// Shows the dialog for a call still ringing, when the window comes to the front while it rings (its notification's

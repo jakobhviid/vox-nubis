@@ -446,11 +446,75 @@ pub fn notification_icon(texture: &gdk::Texture, key: &str) -> gtk::gio::Icon {
     gio::BytesIcon::new(&bytes).upcast()
 }
 
-/// Escape in a dialog's search field closes the dialog, as it does anywhere else in it: GTK's search field takes
-/// Escape for itself (`stop-search`), so without this the dialog stays.
-pub fn close_dialog_on_escape(entry: &gtk::SearchEntry) {
+/// Whether the focus in `window` is in a text field: a window's one-key shortcuts leave the letters to it.
+pub fn text_has_focus(window: &impl glib::prelude::IsA<gtk::Window>) -> bool {
+    use gtk::prelude::*;
+    GtkWindowExt::focus(window.as_ref()).is_some_and(|focus| focus.is::<gtk::Text>() || focus.is::<gtk::TextView>())
+}
+
+/// How long after the last key press someone counts as typing.
+const TYPING_PAUSE: std::time::Duration = std::time::Duration::from_secs(3);
+
+thread_local! {
+    /// When someone last typed in one of the app's windows ([`track_keys`]).
+    static LAST_KEY: std::cell::Cell<Option<std::time::Instant>> = const { std::cell::Cell::new(None) };
+}
+
+fn note_typing() {
+    LAST_KEY.with(|last| last.set(Some(std::time::Instant::now())));
+}
+
+/// Notes each key pressed in `window`, before anything in it takes the key, and each change to the text field that
+/// has its focus, for [`typing_now`]. Letters typed through an input method (GNOME's, on Wayland) reach a field as
+/// text it is given, not as key presses, so the field's changes count too.
+pub fn track_keys(window: &impl glib::prelude::IsA<gtk::Window>) {
+    use gtk::prelude::*;
+    let keys = gtk::EventControllerKey::new();
+    keys.set_propagation_phase(gtk::PropagationPhase::Capture);
+    keys.connect_key_pressed(|_, _, _, _| {
+        note_typing();
+        glib::Propagation::Proceed
+    });
+    window.as_ref().add_controller(keys);
+    let watched: std::cell::RefCell<Option<(glib::WeakRef<glib::Object>, glib::SignalHandlerId)>> = Default::default();
+    window.as_ref().connect_notify_local(Some("focus-widget"), move |window, _| {
+        if let Some((object, handler)) = watched.borrow_mut().take() {
+            if let Some(object) = object.upgrade() {
+                object.disconnect(handler);
+            }
+        }
+        let Some(focus) = GtkWindowExt::focus(window) else { return };
+        let watch = if let Some(text) = focus.downcast_ref::<gtk::Text>() {
+            Some((text.clone().upcast::<glib::Object>(), text.connect_changed(|_| note_typing())))
+        } else if let Some(view) = focus.downcast_ref::<gtk::TextView>() {
+            let buffer = view.buffer();
+            Some((buffer.clone().upcast::<glib::Object>(), buffer.connect_changed(|_| note_typing())))
+        } else {
+            None
+        };
+        *watched.borrow_mut() = watch.map(|(object, handler)| (object.downgrade(), handler));
+    });
+}
+
+/// Whether someone is typing in a text field of `window`: it has the focus, and they typed in the last few seconds.
+/// What comes up then (a call that rings) waits for a pause, so it does not take a Return meant for the field.
+pub fn typing_now(window: &impl glib::prelude::IsA<gtk::Window>) -> bool {
+    text_has_focus(window) && LAST_KEY.with(|last| last.get()).is_some_and(|at| at.elapsed() < TYPING_PAUSE)
+}
+
+/// Escape in a search field goes back where its page was pushed onto a navigation view (the details panel's Add
+/// People, New Conversation's Join Open Conversation), as Escape does elsewhere on such a page, and otherwise closes
+/// the dialog it is in, as it does anywhere else in it: GTK's search field takes Escape for itself (`stop-search`), so
+/// without this nothing happens.
+pub fn back_or_close_on_escape(entry: &gtk::SearchEntry) {
     use adw::prelude::*;
     entry.connect_stop_search(|entry| {
+        if let Some(navigation) = entry.ancestor(adw::NavigationView::static_type()).and_downcast::<adw::NavigationView>() {
+            let on_top = navigation.visible_page().is_some_and(|page| entry.is_ancestor(&page));
+            if on_top && navigation.pop() {
+                return;
+            }
+        }
         if let Some(dialog) = entry.ancestor(adw::Dialog::static_type()).and_downcast::<adw::Dialog>() {
             dialog.close();
         }

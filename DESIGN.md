@@ -520,8 +520,10 @@ would be cut ("Search people, groups, teams, emails or phones"). A refusal to ad
 ("their server did not take the invitation"). What is chosen shows as chips above the results (a small avatar, the name, a
 button to take it back). It is keyboard first: Down goes into the results and Up from the first back to the search,
 Enter picks (in the search, the first result), Backspace in the empty search takes the last chip back, and Enter in
-the empty search is the page's main action. The same widget (`people_picker.rs`) adds participants on the details panel's
-Add People page, where a pick is added at once and said in a toast, and no suggestions show before something is typed.
+the empty search is the page's main action. Escape in the search closes the dialog, or on a page pushed onto a
+navigation view goes back, as Escape does elsewhere on such a page. The same widget (`people_picker.rs`) adds
+participants on the details panel's Add People page, where a pick is added at once and said in a toast, no
+suggestions show before something is typed, and Escape goes back to Participants.
 
 ### Search
 
@@ -535,7 +537,10 @@ Add People page, where a pick is added at once and said in a toast, and no sugge
 - **Go To** (Ctrl+K, the sidebar's Search, or a letter typed in the list; `palette.rs`; docs/palette.md): one
   window that goes anywhere, as a code editor's palette does. An `AdwDialog` 560 by 480 (a bottom sheet when narrow),
   built once and kept: a search field in a flat header ("Go to a conversation, person or command"), the results
-  below in a `GtkListView`. Ctrl+K again or Escape closes it, and the focus goes back where it was.
+  below in a `GtkListView`. Ctrl+K again or Escape closes it, and the focus goes back where it was. Ctrl+K (and
+  Ctrl+Shift+K) in the call's window opens it over that window, as the Mac does from every window: the call's
+  commands leave the call in front, and a place picked (a conversation, a person, a setting, any other command) opens
+  in the main window, brought forward.
   - **Before typing:** the places used last, most recent first, the open conversation left out; on a first run,
     unread first, then the latest activity, archived after the rest. No commands here.
   - **Typing** ranks conversations, people, the commands that apply now and Preferences' rows in one list
@@ -680,7 +685,8 @@ Ctrl+minus and Ctrl+0 zoom in, out and to fit.
   that alert show in its main conversation's row instead: their number added to the row's badge, a mention giving it
   the mention accent, and gone when the room is read. The rule is the core's (`vox_core::sidebar::row_unread`), the
   one the top bar icon counts by, so the row and the icon agree; a room whose main conversation is not in the list
-  shows as a row of its own.
+  shows as a row of its own. While a room is open, its main conversation's row is the selected one (`row_token`), and
+  choosing that row goes back to the main conversation.
 
 ### The call window
 
@@ -781,9 +787,13 @@ Vox Nubis has the focus, a dialog over the focused window says it instead: an `A
 with the caller's picture (96 px), "Bob is calling" (or "Bob started a call" and the conversation's name under it),
 and three pill buttons, Decline, Answer with Video and a suggested Answer (Dismiss, Join with Video and Join for a
 group's call). Decline has the focus rather than Answer, so a key typed for the composer never joins a call. Below 450
-points wide they stack, Answer on top. It lasts as long as the ring, and takes the notification's place: the
-desktop's notification of the call is withdrawn while it shows (GNOME and Plasma show an urgent one even over the
-focused app), and a missed call is still a notification of its own.
+points wide they stack, Answer on top. While someone is typing in a text field (Go To's search, the composer: the
+focus there, and a key pressed or the text changed in the last 3 seconds, as letters typed through an input method
+reach the field as text rather than as keys), the dialog would take the focus and the next Return with it, so
+the notification rings instead, which takes no focus, and the dialog comes once the typing pauses, if the call still
+rings. It lasts as long as the ring, and takes the notification's place: the desktop's notification of the call is
+withdrawn while it shows (GNOME and Plasma show an urgent one even over the focused app), and a missed call is still
+a notification of its own.
 
 ### Running in the background
 

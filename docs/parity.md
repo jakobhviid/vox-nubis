@@ -283,13 +283,15 @@ The rows behind each are marked **gap** in the tables below.
    red; the line beneath one's own name, "Connecting…" and "No status yet" until it is known). The Mac reads them
    through the bridge (`status_words`, `status_dot`, `own_status_dot`, `own_status_line`) and maps the roles to the
    system's colours. A breakout room's unread messages that alert count in its main conversation's badge, by the
-   core's `sidebar::row_unread`; the bridge's rows take it, so the Mac has it too (unchecked on the Mac).
+   core's `sidebar::row_unread`; the bridge's rows take it, so the Mac has it too (unchecked on the Mac). While a
+   room is open, Linux selects its main conversation's row (`sidebar::row_token`); the Mac's selection then is not
+   checked.
 
 ## Search and Go To
 
 | Feature | Linux | Mac | Why they differ |
 |---|---|---|---|
-| Go To (Ctrl+K, ⌘K) | Built | Built | on purpose (keys) |
+| Go To (Ctrl+K, ⌘K), from every window | Built [6] | Built | on purpose (keys) |
 | Sidebar search | Built (opens Go To) | Built (in place) [1] | on purpose |
 | Message mode (Ctrl+Shift+K, ⇧⌘K) | Built | Built | |
 | In: and From: filters | Built | Built [2] | |
@@ -308,6 +310,8 @@ The rows behind each are marked **gap** in the tables below.
 3. The Mac lacks a row's Call and Video Call (step 12; they open the conversation meanwhile) and Details (step 8).
 4. On the Mac `MenuCommand.notBuilt` names each missing command's step: the call's (step 12).
 5. In Settings, Privacy on the Mac, as Forget… with a question first; not in Go To.
+6. Linux's other window is the call's: Go To opens over it, the call's commands leave it in front, and a place picked
+   opens in the main window, brought forward.
 
 ## Calls
 
@@ -320,7 +324,7 @@ sharing and the mini window are its second half.
 | Mesh, HPB, TURN, ICE restarts | Built | Built [8] | |
 | Sheet before joining | Built | Built | |
 | Recording consent | Built | Built (unchecked) | |
-| Ringing: dialog or panel | Built (dialog) | Partly (notification) | not yet: panel (step 12); panel on purpose |
+| Ringing: dialog or panel | Built (dialog) [10] | Partly (notification) | not yet: panel (step 12); panel on purpose |
 | Call bar in a conversation, Join | Built | Built | |
 | Mute, camera, device menus | Built | Partly (mute, microphone, speakers) | not yet: camera (step 12) |
 | Switching devices mid-call | Built | Built (unchecked) [9] | |
@@ -369,6 +373,8 @@ sharing and the mini window are its second half.
 8. Mesh and the HPB checked on the test VM against the lab with a browser peer; TURN and ICE restarts are
    `vox-call`'s, unchecked on the Mac.
 9. The engine restarts on a device change; the VM has one sound device, so no change was tried.
+10. While someone types in a text field, Linux rings with the notification and shows the dialog once the typing
+   pauses, so the dialog does not take a Return meant for the field. The Mac's panel (step 12) is to take no focus.
 
 ## Notifications
 

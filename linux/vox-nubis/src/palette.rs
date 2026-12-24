@@ -215,7 +215,13 @@ impl Palette {
         }
         *ui.opened.borrow_mut() = Some(self.gather(window));
         if ui.dialog.parent().is_none() {
-            ui.dialog.present(Some(&window.window));
+            // Over the window it was asked from: the call's, when that one is in front, as on the Mac.
+            let call = window.call_window_in_front();
+            ui.over_call.set(call.is_some());
+            match call {
+                Some(call) => ui.dialog.present(Some(&call)),
+                None => ui.dialog.present(Some(&window.window)),
+            }
         }
         ui.last_text.borrow_mut().take();
         ui.loaded.borrow_mut().take();
@@ -458,6 +464,8 @@ struct Ui {
     closing: Cell<bool>,
     /// What to show once it has closed: asked for while it was closing.
     reopen: RefCell<Option<(String, Mode)>>,
+    /// Shown over the call's window (Ctrl+K pressed there): a place picked opens in the main window, brought forward.
+    over_call: Cell<bool>,
 }
 
 /// The row widget's parts, kept on it for binding.
@@ -527,6 +535,7 @@ impl Ui {
             aside_for: RefCell::new(None),
             closing: Cell::new(false),
             reopen: RefCell::new(None),
+            over_call: Cell::new(false),
         });
         // Escape and every other way of closing it come to `close`, which marks it closing.
         ui.dialog.set_can_close(false);
@@ -635,6 +644,13 @@ impl Ui {
                 }
             }
         ));
+    }
+
+    /// Brings the main window forward when Go To showed over the call's window: what was picked opens there.
+    fn to_main(&self, window: &Window) {
+        if self.over_call.get() {
+            window.window.present();
+        }
     }
 
     /// Closes Go To: the only way it closes, so it counts as closing from the first frame of its animation.
@@ -1594,6 +1610,7 @@ impl Ui {
             Row::SearchMessages(term) => self.to_messages(term),
             Row::Message(found) => {
                 self.close();
+                self.to_main(&window);
                 open_at(&window, &found);
             }
             Row::Hit { hit, .. } => {
@@ -1608,6 +1625,9 @@ impl Ui {
                     }
                 }
                 self.close();
+                if !matches!(Target::parse(&id), Some(Target::Command(ref name)) if stays_in_call(name)) {
+                    self.to_main(&window);
+                }
                 match Target::parse(&id) {
                     Some(Target::Conversation { token, .. }) => {
                         // Opening it counts its use (`Window::open_conversation`); the text is learned here.
@@ -1650,6 +1670,7 @@ impl Ui {
             RowAction::ConversationsWith => self.show_conversations_with(&subject),
             RowAction::Open | RowAction::Chat => {
                 self.close();
+                self.to_main(&window);
                 match &subject.token {
                     Some(token) => {
                         palette.learn(&subject.id, key);
@@ -1665,6 +1686,7 @@ impl Ui {
             RowAction::Call | RowAction::VideoCall | RowAction::Details => {
                 let Some(token) = subject.token.clone() else { return };
                 self.close();
+                self.to_main(&window);
                 palette.learn(&subject.id, key);
                 window.open_conversation(&token);
                 when_open(&window, &token, move |view| match action {
@@ -1929,6 +1951,14 @@ fn stays_in_go_to(name: &str) -> bool {
 }
 
 /// Runs a command picked in Go To, as its menu item or key does; one that waits (the lobby) says why instead.
+/// Go To's commands that act on the call itself: picked over the call's window, they leave it in front.
+fn stays_in_call(name: &str) -> bool {
+    matches!(
+        name,
+        "mute" | "unmute" | "camera-on" | "camera-off" | "raise-hand" | "lower-hand" | "share-screen" | "grid-view" | "speaker-view" | "end-call-for-everyone" | "leave-call" | "show-call"
+    )
+}
+
 fn run(window: &Rc<Window>, name: &str) {
     if let Some(why) = commands::held(name, &context(window)) {
         window.toast(why);
@@ -2071,6 +2101,15 @@ mod tests {
             let name = command.entry.id.trim_start_matches("cmd:");
             assert!(run.contains(&format!("\"{name}\"")), "Go To's {name} runs nothing on Linux");
         }
+    }
+
+    #[test]
+    fn over_the_call_window_only_the_call_commands_leave_it_in_front() {
+        // Each is one of Go To's commands, so a renamed one is not silently sent to the main window.
+        let names: Vec<String> = commands::registry(Platform::Linux).all().map(|command| command.entry.id.trim_start_matches("cmd:").to_string()).collect();
+        let staying: Vec<&String> = names.iter().filter(|name| stays_in_call(name)).collect();
+        assert_eq!(staying.len(), 12, "{staying:?}");
+        assert!(!stays_in_call("new-conversation") && !stays_in_call("preferences") && !stays_in_call("start-call"));
     }
 
     #[test]
