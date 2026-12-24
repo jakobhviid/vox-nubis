@@ -1696,10 +1696,7 @@ impl Window {
         use vox_core::talk_api::settings::{TalkSetting, Unarchive};
         let Some(session) = self.session() else { return };
         let account = session.account.key();
-        let first = archived && !quiet && {
-            let settings = self.store.settings();
-            !settings.archived_before.contains(&account) && !settings.unarchive_chosen.contains(&account) && session.talk().unarchive() == Some(Unarchive::Never)
-        };
+        let first = archived && !quiet && self.store.settings().first_archive(&account, session.talk().unarchive());
         let client = session.client.clone();
         let asked = token.to_string();
         let work = async move {
@@ -1722,8 +1719,7 @@ impl Window {
                 };
                 if archived {
                     let mut settings = this.store.settings();
-                    if !settings.archived_before.contains(&account) {
-                        settings.archived_before.push(account.clone());
+                    if settings.archived_on(&account) {
                         let _ = this.store.save_settings(&settings);
                     }
                 }

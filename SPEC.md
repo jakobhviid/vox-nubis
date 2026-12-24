@@ -267,7 +267,9 @@ DESIGN.md, "The GNOME interface", has the look; this is the behaviour.
   Messages; the account's setting, the same on every device) is in Preferences, General, where the server has it
   (Talk 25.0.6). The first archive in Vox Nubis on an account whose setting is still Off, and not chosen in
   Preferences, turns it to All Messages, so an archived conversation comes back when someone writes, and its toast
-  says so ("Archived. It comes back when someone writes.") with Change… (Preferences, General) and Undo.
+  says so ("Archived. It comes back when someone writes.") with Change… (Preferences, General) and Undo. The Mac,
+  which has no toasts, says it in a note at the sidebar's top with Change… (Settings, General) and Undo, until
+  closed; Edit > Undo Archive takes any archive back there.
 - **The account menu** sets one's status: Online, Away, Do Not Disturb, Invisible.
 - **New Conversation** (Ctrl+N): search for people, groups, teams (where the server has `circles-support`) and email
   addresses (groups and addresses where it has `invite-groups-and-mails`) by name, id or address; with nothing

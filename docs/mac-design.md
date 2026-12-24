@@ -286,7 +286,10 @@ A source list (`List` with `.sidebar` style), as Mail's and Messages' sidebars a
   Conversation…, last, which asks first and offers to archive instead (an archived one is only asked about). Each
   shows its result in the row at once, as on Linux. One that fails says so in a notice at the sidebar's top, in one
   sentence ("Archiving failed. The server cannot be reached."), closed with its button, and the row goes back to what
-  the server has.
+  the server has. The first archive that turns Unarchive on New Messages to All Messages (SPEC.md, "Archived
+  conversations") leaves a note in the same place, an archive box beside "Archived. It comes back when someone
+  writes.", with Change… (Settings at General) and Undo under it, until closed: Linux's first archive toast, kept
+  until read, since nothing else on the Mac says the setting changed.
 - **Swipes,** as in Mail: a two-finger swipe right on a row marks it read or unread, a swipe left archives it
   (`swipeActions`), in Mail's tints (blue, indigo). A trackpad's quickest way to tidy the list. VoiceOver has them as
   the row's actions (Read or Unread, Archive), with Add to Favorites and Open in New Window.

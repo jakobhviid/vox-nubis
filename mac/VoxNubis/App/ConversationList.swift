@@ -80,6 +80,12 @@ final class ConversationList {
     /// Why the last row action failed, shown at the top of the sidebar until closed.
     var failure: String?
 
+    /// The conversation whose archive was the first, which turned Unarchive on New Messages to All Messages: its
+    /// note shows at the top of the sidebar until closed, with Change… and Undo (docs/mac-design.md, "The sidebar").
+    var archiveNote: String?
+    /// The conversation archived last, whose Undo Archive is the undo manager's newest.
+    @ObservationIgnored private var lastArchived: String?
+
     /// New Conversation's sheet, open in the main window, and the way it opened (⌘N, ⇧⌘N, Join Open Conversation…).
     var starting: StartMode?
 
@@ -359,19 +365,42 @@ final class ConversationList {
     }
 
     /// Archive and Unarchive. Archived, Edit > Undo Archive brings it back, on the undo manager of the window it was
-    /// archived in (Linux's toast's Undo), once the server took it; Redo archives it again.
+    /// archived in (Linux's toast's Undo), once the server took it; Redo archives it again. The first archive on an
+    /// account still at Off turns Unarchive on New Messages to All Messages (the bridge, as Linux), and says so in
+    /// the sidebar's note.
     func setArchived(_ token: String, _ archived: Bool) {
         let manager = archived ? UndoAction.manager : nil
-        act(archived ? "archiving" : "unarchiving", archived ? .archive : .unarchive, { [account] in try await account.setArchived(token: token, archived: archived) },
-            done: { [weak self] in self?.archived(token, manager: manager) })
+        if !archived, archiveNote == token { archiveNote = nil }
+        act(archived ? "archiving" : "unarchiving", archived ? .archive : .unarchive, { [weak self, account] in
+            let comesBack = try await account.setArchived(token: token, archived: archived)
+            if comesBack {
+                self?.archiveNote = token
+                Log.app.info("list: the first archive turned on Unarchive on New Messages")
+            }
+        }, done: { [weak self] in if archived { self?.archived(token, manager: manager) } })
     }
 
     private func archived(_ token: String, manager: UndoManager?) {
+        lastArchived = token
         UndoAction.register(manager, name: "Archive") { [weak self] in
             guard let self else { return }
-            self.act("unarchiving", .unarchive) { [account] in try await account.setArchived(token: token, archived: false) }
+            if self.archiveNote == token { self.archiveNote = nil }
+            if self.lastArchived == token { self.lastArchived = nil }
+            self.act("unarchiving", .unarchive) { [account] in _ = try await account.setArchived(token: token, archived: false) }
             Log.app.info("list: undid Archive")
             UndoAction.register(manager, name: "Archive") { [weak self] in self?.setArchived(token, true) }
+        }
+    }
+
+    /// The first archive's note's Undo: Edit > Undo Archive where that is still this archive's, so the menu does not
+    /// offer it again, else Unarchive.
+    func undoArchiveNote() {
+        guard let token = archiveNote else { return }
+        archiveNote = nil
+        if lastArchived == token, let manager = UndoAction.manager, manager.canUndo, manager.undoActionName == "Archive" {
+            manager.undo()
+        } else {
+            setArchived(token, false)
         }
     }
 

@@ -18,6 +18,7 @@ use std::time::Instant;
 use talk_api::capabilities::TalkCapabilities;
 use talk_api::conversations::{Conversation, ConversationType, NotificationLevel};
 use talk_api::search::MessageSearch;
+use talk_api::settings::{TalkSetting, Unarchive};
 use talk_api::user_status::StatusType;
 use vox_core::conversations::{self as core_conversations, RowPreview, SortOrder as CoreOrder};
 use vox_core::pictures::EmojiAvatar;
@@ -394,10 +395,38 @@ impl Account {
         result
     }
 
-    /// Archive or Unarchive.
-    pub async fn set_archived(&self, token: String, archived: bool) -> Result<(), BridgeError> {
+    /// Archive or Unarchive. The first archive in Vox Nubis on an account whose Unarchive on New Messages is still Off,
+    /// and not chosen in Settings, turns it to All Messages, as Linux's does (`Settings::first_archive`): true when
+    /// this archive did, so the app says an archived conversation comes back when someone writes. Failing, the setting
+    /// is left and the archive stands.
+    pub async fn set_archived(&self, token: String, archived: bool) -> Result<bool, BridgeError> {
         let driver = self.driver.clone();
-        let result = cancellable(None, async move { Ok(driver.set_archived(&token, archived).await?) }).await;
+        let session = self.driver.session();
+        let key = session.as_ref().map(|session| session.account.key());
+        let first = archived
+            && session
+                .as_ref()
+                .zip(key.as_ref())
+                .is_some_and(|(session, key)| self.settings.get().first_archive(key, session.talk().unarchive()));
+        let result = cancellable(None, async move {
+            driver.set_archived(&token, archived).await?;
+            // The setting is a help, not the archive's part.
+            let comes_back = match driver.session().filter(|_| first) {
+                Some(session) => session.client.set_talk_setting(TalkSetting::Unarchive(Unarchive::Always)).await.is_ok(),
+                None => false,
+            };
+            if comes_back {
+                // The capabilities carry the setting: Settings shows it at once.
+                driver.capabilities_now().await;
+            }
+            Ok(comes_back)
+        })
+        .await;
+        if let Some(key) = key.filter(|key| archived && result.is_ok() && !self.settings.get().archived_before.contains(key)) {
+            self.settings.change(|settings| {
+                settings.archived_on(&key);
+            });
+        }
         self.list_changed();
         result
     }

@@ -133,6 +133,26 @@ impl Settings {
         !matches!(self.noise_suppression.as_str(), "off" | "platform")
     }
 
+    /// Whether archiving now on the account `key`, whose Talk setting Unarchive on New Messages is `unarchive`, is the
+    /// first archive that turns that setting to All Messages (SPEC.md, "Conversations"): nothing archived in Vox Nubis
+    /// on the account before, the setting not chosen in the app, and still the server's default (Off). Its outcome
+    /// says so, with the way to the setting.
+    pub fn first_archive(&self, key: &str, unarchive: Option<talk_api::settings::Unarchive>) -> bool {
+        let key = key.to_string();
+        !self.archived_before.contains(&key)
+            && !self.unarchive_chosen.contains(&key)
+            && unarchive == Some(talk_api::settings::Unarchive::Never)
+    }
+
+    /// A conversation was archived on the account `key`: its next archive is not the first. Whether that changed.
+    pub fn archived_on(&mut self, key: &str) -> bool {
+        if self.archived_before.iter().any(|kept| kept == key) {
+            return false;
+        }
+        self.archived_before.push(key.to_string());
+        true
+    }
+
     /// The app icon chosen for the desktop's dark style (`dark`) or its light style; the default for anything else.
     pub fn app_icon(&self, dark: bool) -> AppIcon {
         if dark {
@@ -264,6 +284,21 @@ mod tests {
         let folder = std::env::temp_dir().join(format!("vox-core-settings-{}", crate::new_reference_id()));
         std::fs::create_dir_all(&folder).unwrap();
         folder
+    }
+
+    #[test]
+    fn only_the_first_archive_on_an_account_still_off_turns_unarchive_on() {
+        use talk_api::settings::Unarchive;
+        let mut settings = Settings::default();
+        assert!(settings.first_archive("ann@lab", Some(Unarchive::Never)));
+        assert!(!settings.first_archive("ann@lab", Some(Unarchive::Mention)), "a setting already chosen on the server stays");
+        assert!(!settings.first_archive("ann@lab", None), "a server without the setting");
+        assert!(settings.archived_on("ann@lab"));
+        assert!(!settings.archived_on("ann@lab"), "kept once");
+        assert!(!settings.first_archive("ann@lab", Some(Unarchive::Never)), "only the first");
+        assert!(settings.first_archive("ben@lab", Some(Unarchive::Never)), "each account has its first");
+        settings.unarchive_chosen.push("ben@lab".into());
+        assert!(!settings.first_archive("ben@lab", Some(Unarchive::Never)), "chosen in the app, Off stays");
     }
 
     #[test]

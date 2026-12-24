@@ -20,6 +20,7 @@ struct Sidebar: View {
     let activate: (PaletteRow) -> Void
 
     @Environment(\.openWindow) private var openWindow
+    @Environment(\.openSettings) private var openSettings
     @AppStorage("sidebar.archivedExpanded") private var archivedExpanded = false
 
     var body: some View {
@@ -42,7 +43,7 @@ struct Sidebar: View {
         List(selection: $list.selection) {
             // The connection's banner and a failure's notice: rows of the source list, not boxes of a colour of
             // their own over it (docs/mac-design.md, "macOS 27's look").
-            if account.banner != nil || list.failure != nil {
+            if account.banner != nil || list.failure != nil || list.archiveNote != nil {
                 Section {
                     if let banner = account.banner {
                         ConnectionBanner(banner: banner, retry: account.retry)
@@ -50,6 +51,13 @@ struct Sidebar: View {
                     }
                     if let failure = list.failure {
                         NoticeView(text: failure) { list.failure = nil }
+                            .selectionDisabled()
+                    }
+                    if list.archiveNote != nil {
+                        ArchiveNote(change: {
+                            UserDefaults.standard.set("general", forKey: SettingsWindow.tabKey)
+                            openSettings()
+                        }, undo: list.undoArchiveNote) { list.archiveNote = nil }
                             .selectionDisabled()
                     }
                 }
@@ -306,6 +314,37 @@ struct FavoritesGrid: View {
         .accessibilityAction { list.selection = row.token }
         .accessibilityAction(named: "Remove from Favorites") { list.setFavorite(row.token, false) }
         .accessibilityAction(named: "Open in New Window") { openInWindow(row.token) }
+    }
+}
+
+/// The first archive's note (Linux's first archive toast): an archived conversation comes back when someone writes,
+/// since that archive turned Unarchive on New Messages to All Messages; Change… opens Settings at General, where the
+/// setting is, and Undo brings the conversation back (Edit > Undo Archive too).
+struct ArchiveNote: View {
+    let change: () -> Void
+    let undo: () -> Void
+    let close: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            LabeledContent {
+                Button("Close", systemImage: "xmark", action: close)
+                    .labelStyle(.iconOnly).buttonStyle(.borderless)
+                    .help("Close")
+            } label: {
+                Label {
+                    Text("Archived. It comes back when someone writes.").fixedSize(horizontal: false, vertical: true)
+                } icon: {
+                    Image(systemName: "archivebox").foregroundStyle(.secondary)
+                }
+            }
+            HStack(spacing: 8) {
+                Button("Change…", action: change)
+                Button("Undo", action: undo)
+            }
+            .controlSize(.small)
+            .padding(.leading, 24)
+        }
     }
 }
 

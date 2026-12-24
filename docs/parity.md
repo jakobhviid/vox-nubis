@@ -27,17 +27,17 @@ part of the release's checks (ROADMAP.md, M3, "A feature parity list").
 
 | State | Linux | Mac |
 |---|---|---|
-| Built | 221 | 210 |
+| Built | 221 | 211 |
 | Partly | 3 | 17 |
-| Not built | 20 | 33 |
+| Not built | 20 | 32 |
 | N/A | 34 | 18 |
 | In work | 0 | 0 |
 | Unclear | 0 | 0 |
 | Of the built, unchecked | 2 | 30 |
 
 Of the 278 rows, 137 are the same on both apps (an empty last column, or only a later step named there); of the rest,
-30 are **not yet** (a step brings it), 90 **on purpose**, 19 **gaps** and 2 **unclear**, counted from the rows' first
-words and last column. The 19 gap rows make the 17 items below.
+30 are **not yet** (a step brings it), 91 **on purpose**, 18 **gaps** and 2 **unclear**, counted from the rows' first
+words and last column. The 18 gap rows make the 16 items below.
 
 ### The gaps, with a recommendation
 
@@ -76,13 +76,12 @@ Mac only (open items or designed parts that no step owns):
     step 8, on Forward's `forward::send`.
 13. **A voice message player in the bubble:** a voice message is a file card whose click plays it in the player's
     sound window (step 16; not checked with a voice message). Recommend: step 8.
-14. **The first archive's nudge** (Unarchive on New Messages), open from step 4. Recommend: step 7, with Undo.
-15. **HEIC with no server preview** is not decoded for the card (the decoder exists since step 9). Recommend: step 8,
+14. **HEIC with no server preview** is not decoded for the card (the decoder exists since step 9). Recommend: step 8,
     or a follow-up of step 5.
-16. **A conversation's emoji and colour picture:** the Mac sets an image or removes it, not Linux's emoji on a colour.
+15. **A conversation's emoji and colour picture:** the Mac sets an image or removes it, not Linux's emoji on a colour.
     Recommend: build on the Mac, talk-api's `set_emoji_avatar` through the bridge (the server draws it), with an
     emoji and colour choice in the picture's menu.
-17. **The open list of scheduled messages following other devices:** Linux reads the open list again every 60
+16. **The open list of scheduled messages following other devices:** Linux reads the open list again every 60
     seconds (the core's `send_later::SCHEDULED_READ_EVERY`, redrawn only when `ScheduledShown` differs); the Mac's
     sheet reads it as it opens. Recommend: a follow-up of step 6, the sheet reading on the same timer.
 
@@ -287,7 +286,7 @@ The rows behind each are marked **gap** in the tables below.
 | Arrow keys open after a rest | N/A [2] | Built | on purpose |
 | Archived | Built (a page) | Built (a folded section) | on purpose |
 | Archive's Undo | Built (toast) | Built (⌘Z) | on purpose |
-| The first archive's nudge | Built | Not built | gap |
+| The first archive's nudge | Built (toast) | Built (a note in the sidebar) | on purpose |
 | Leave, with Archive Instead | Built | Built | |
 | Next and previous conversation, unread | Built (Alt+↑, Alt+↓) | Built (⌃Tab, ⌥⌘↓) [13] | on purpose (keys) |
 | Favourites by number (⌘1 to ⌘9) | N/A | Built | on purpose (Alt and a number are the areas on Linux) |

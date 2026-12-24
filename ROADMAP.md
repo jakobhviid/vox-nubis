@@ -980,8 +980,6 @@ server before the next:
    - **Linux's window keeps its own row actions** (favourite, archive, read and unread, notifications, leave): moving
      it onto the driver's is a Linux change of its own, with its checks.
    - **The call group is dimmed** until step 12.
-   - **Linux's first-archive nudge** ("Unarchive on New Messages") has no Mac form yet; Undo for Archive and Leave's
-     Archive Instead is the Edit menu's (step 7).
    - **Drops on a row** (files, links, a message): the conversation and the composer take drops since step 6; the
      sidebar's rows do not yet.
    - **People's statuses** are the core's on the Mac (`vox_core::statuses` through the bridge), busy orange apart from
@@ -1720,7 +1718,6 @@ the test VM (macOS 27.2.1) against the lab server (Talk 25), with a second lab u
 
 Gaps `docs/parity.md` found, each proposed for a step, **for the maintainer to decide**:
 - **The Mac** (designed or open, owned by no step):
-  - Step 7: the first archive's nudge (Unarchive on New Messages), with Undo.
   - Step 8: HEIC with no server preview decoded with ImageIO; a voice message player in the bubble (a file card today, played in step 16's sound window); drops on a
     sidebar row (files, a link, a message forwarded), on Forward's `forward::send`; Linux's emoji and colour picture
     for a conversation (talk-api's `set_emoji_avatar` through the bridge; the server draws it).
