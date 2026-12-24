@@ -1589,6 +1589,11 @@ server before the next:
         1.2.0-beta.2's published notes stay as they are.
       - **Sparkle names the running copy "1.2.0"**, without "-beta.1", as `CFBundleShortVersionString` holds only the
         numbers. Not fixed: decide whether the bundle's short version should carry the beta's suffix.
+    - **Proven by 1.2.0-beta.3** (2026-12-24): the two fixes above, on the test VM. 1.2.0-beta.2 from `install-release`
+      offered 1.2.0-beta.3 with only what changed since 1.2.0-beta.2 in its notes, installed it and relaunched as build
+      20261224.2106, where Check for Updates is enabled in the app menu. The first launch after `install-release` still
+      asked Gatekeeper's "created by the app Safari" question once, although the quarantine was removed; a click on
+      Open went on.
     - **Not proven yet:** signing in and a conversation on the released build (only the Dev build has); the login item from
       the released build; the stable cask's `on_macos` part (written at the first stable release with the Mac). A
       `workflow_dispatch` dry run needs the workflow on `main`, which it reaches with the next stable release.
