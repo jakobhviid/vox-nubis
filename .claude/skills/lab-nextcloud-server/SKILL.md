@@ -86,7 +86,7 @@ the browser may use the camera and microphone.
 | From | Address |
 |---|---|
 | this host (and its toolbox), a browser peer, `run-in-lab.sh` | `NEXTCLOUD_URL` and the env file's other URLs, all `127.0.0.1` |
-| another lab instance, such as the GNOME VM | `http://ind-vox-nc-1.incus:8280` (`:8290` with the HPB); for calls it needs a forward of its own (Traps) |
+| another lab instance, such as the GNOME VM | `http://ind-vox-nc-1.incus:8280` (`:8290` with the HPB), without Client Push; or `http://127.0.0.1:8280` through `lab/gnome-vm/exp/forward.sh`, with it; for calls it needs a forward of its own (Traps) |
 | a container in the stack | `http://app` (Nextcloud), `http://preview.vox-lab.test/` (the page) |
 
 Trusted domains are `localhost`, `127.0.0.1`, `<instance>.incus` and the instance's address at build; any other Host
@@ -325,6 +325,14 @@ way. A debug build of the peer is about 220 MB: strip a copy first (`call-intero
 ## Traps
 
 - Source `$EREBUS_DIR/lib/erebus.sh` from bash, never zsh (it needs `BASH_SOURCE`).
+- **No Client Push by the instance's name:** the capabilities name the push server `ws://127.0.0.1:8282/ws` (the
+  one address the tunnel gives this host), while `pre_auth` follows the request's host. A client in a VM signed in at
+  `http://ind-vox-nc-1.incus:8280` would dial its own loopback, so Vox Nubis does not try it (it logs "its WebSocket
+  is on a loopback address") and fetches the notifications and the list every 30 seconds: messages outside the open
+  conversation and rings arrive up to 30 seconds late there. For timings that need push, run
+  `/opt/exp/forward.sh start` as root in the VM (socat: 8280 and 8282 to the instance) and sign in at
+  `http://127.0.0.1:8280`; a one-to-one message and a ring then arrive within about two seconds. Changing the
+  server's `notify_push` endpoint to the instance's name would serve the VMs and break this host's clients.
 - **NAT addresses do not answer from this host:** use the tunnel, not the instance's `10.190.144.x` address.
 - **A user's first conversation list makes Talk's own conversations** ("Talk updates ✅", "Note to self", "Let's get
   started!"). `seed.sh` lists once for each user, so the snapshot has them and a test sees the same list each time.
