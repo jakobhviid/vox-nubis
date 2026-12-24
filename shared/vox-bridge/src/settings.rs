@@ -198,6 +198,9 @@ impl AppSettings {
         }
         .key()
         .to_string();
+        if settings.tray_show != self.show_in_menu_bar {
+            settings.tray_show_chosen = true;
+        }
         settings.tray_show = self.show_in_menu_bar;
         settings.tray_colour = self.show_in_color;
     }
@@ -523,7 +526,7 @@ mod tests {
         let config = folder();
         let keeper = SettingsKeeper::open(&config);
         let mut chosen = AppSettings::from(&keeper.get());
-        assert!(!chosen.show_in_menu_bar, "off by default on the Mac");
+        assert!(chosen.show_in_menu_bar, "on by default on the Mac");
         assert_eq!(chosen.noise_suppression, NoiseSuppression::System);
         assert_eq!((chosen.ring, chosen.people_strip), (Ring::UnlessFocus, PeopleStrip::Automatic));
         assert!(chosen.send_smaller_pictures && chosen.stay_in_dock && chosen.ring_in_panel && !chosen.open_at_login);

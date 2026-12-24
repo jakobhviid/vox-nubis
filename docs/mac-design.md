@@ -17,7 +17,7 @@ against macOS 27 itself: claims about macOS that are not from Apple's documentat
 | `main-window-light.png` | The main window: sidebar, a conversation with a call on, the call bar, a pin, a thread, the "New Messages" line, a draft in its row |
 | `main-window-dark.png` | The same in dark mode with two accounts (their marks, the composer naming the account), scrolled up (the jump button), the details inspector open |
 | `message-menu.png` | A file message's context menu, Remind Me open |
-| `settings-general.png`, `settings-appearance.png` | Settings: General, and Appearance with App Icon and the menu bar item off |
+| `settings-general.png`, `settings-appearance.png` | Settings: General, and Appearance with App Icon and the menu bar item |
 | `settings-accounts.png`, `settings-audio-video.png` | Settings: Accounts with + and −, and Audio and Video with the level meter and the camera's preview |
 | `menu-bar-extra.png` | The menu bar item's menu during a call, and the app's own menu bar |
 | `call-grid.png`, `call-speaker.png` | The call window in Grid ("You are muted", a raised hand) and in Speaker View with a shared screen |
@@ -807,7 +807,7 @@ Accounts, Notifications, Audio and Video, Appearance, Privacy.
   chosen in Control Center); Video Effects… and Mic Mode…, which open the system's menus for them
   (`AVCaptureDevice.showSystemUserInterface`); the call's strip (Automatic, Side, Bottom; ROADMAP.md, M4). The meter
   and preview run only while the tab shows.
-- **Appearance:** **App Icon** and **Menu Bar Icon** (Show in Menu Bar, off by default; Show in Color, the blue cloud
+- **Appearance:** **App Icon** and **Menu Bar Icon** (Show in Menu Bar, on by default; Show in Color, the blue cloud
   rather than the menu bar's black or white).
 - **Privacy:** Share Read Status and Share When You Are Typing, under the line that they are the account's settings in
   Talk, the same on every device. Hidden where the server has neither, and while signed out.
@@ -821,7 +821,7 @@ again on Apple's grid with a Dev variant; Linux's tile-less clouds are left out,
 not fill its rounded square on a grey tile of its own. Day by day and Night by night unless chosen, as on Linux.
 
 As built (step 9): the settings are kept in the core's settings file (`vox_core::settings`, the Mac's defaults with the
-menu bar item off and the system's noise suppression), the tabs and rows named by its catalog (`settings_rows`). Where
+system's noise suppression), the tabs and rows named by its catalog (`settings_rows`). Where
 the build differs from the above: App Icon is left out until its drawings exist; Trusted Certificates are rows (host,
 subject, expiry, fingerprint) each with Remove, not a table; Status Message's Edit… opens a sheet with the text only
 (no emoji, suggestions or Clear After); the account's colour is not there (one account); Notifications says "Not asked
@@ -864,9 +864,11 @@ With one account nothing of this shows.
 - **Stay in the Dock without a Window** (Settings, General; on): off, the app becomes a menu bar app while no window
   is open (`NSApp.setActivationPolicy(.accessory)`), and comes back to the Dock with a window, as Verso does. It can
   be off only while the menu bar item is shown, so a running app is never without a place to click.
-- **The menu bar item is off by default** (Show in Menu Bar, Settings, Appearance). Messages, Mail, Teams and Slack
-  have none; the Dock icon with its badge is where a Mac user looks, and a crowded menu bar loses items behind the
-  notch. It is for those who turn off Stay in the Dock.
+- **The menu bar item is on by default** (Show in Menu Bar, Settings, Appearance; the maintainer's decision,
+  December 2026), as Linux's top bar icon is: with the main window closed, Vox Nubis keeps receiving messages and
+  rings and notifying, and the menu bar item is the way back to it, beside the Dock icon. Turned off, it stays off:
+  the settings file says the person chose it (`trayShowChosen`), as the first beta wrote the old default (off) into
+  every file and that is read as no choice.
 - **The menu bar item** (`MenuBarExtra` with a menu, Linux's top bar icon; `menu-bar-extra.png`): the symbolic cloud as
   a template image, in the menu bar's own colour, or the blue cloud (Show in Color). The same badges as Linux's icon,
   the most pressing first: a call ringing (a handset cut out of a disc), a call this client is in (a handset), unread
@@ -1159,7 +1161,7 @@ with the call's length brings the call window forward.
 15. **Sounds:** a message's sound is its notification's, under System Settings; Settings has only the ring.
 16. **The app icon** offers the two tiles, not the tile-less clouds.
 17. **The call window** has a mini window, a chat inspector and hiding controls.
-18. **Settings** is a tabbed window; the menu bar item is off by default, where Linux's top bar icon is on.
+18. **Settings** is a tabbed window.
 
 ## What the Mac needs from the core
 

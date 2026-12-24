@@ -44,8 +44,12 @@ pub struct Settings {
     /// The one-time notification that closing the window left the app running has been shown.
     pub told_running_in_background: bool,
     /// The top bar icon (Linux's `tray`), the Mac's menu bar item: shown, and in colour rather than symbolic. Shown
-    /// by default on Linux, hidden on the Mac.
+    /// by default on both.
     pub tray_show: bool,
+    /// The person chose `tray_show` (the switch was changed). The Mac's menu bar item was off by default in its first
+    /// beta, and the file is written whole, so a `false` without this is that default, not a choice: the Mac reads
+    /// it as its default now, and keeps only what was chosen.
+    pub tray_show_chosen: bool,
     pub tray_colour: bool,
     /// Devices by name; empty for the system's default.
     pub microphone: String,
@@ -102,7 +106,7 @@ impl Settings {
     pub fn defaults(platform: Platform) -> Self {
         match platform {
             Platform::Linux => Self::default(),
-            Platform::Mac => Self { tray_show: false, noise_suppression: NoiseSuppression::System.key().into(), ..Self::default() },
+            Platform::Mac => Self { noise_suppression: NoiseSuppression::System.key().into(), ..Self::default() },
         }
     }
 
@@ -135,6 +139,7 @@ impl Default for Settings {
             run_in_background: true,
             told_running_in_background: false,
             tray_show: true,
+            tray_show_chosen: false,
             tray_colour: false,
             microphone: String::new(),
             speakers: String::new(),
@@ -170,6 +175,7 @@ pub fn path(config: &Path) -> PathBuf {
 /// there is no file, or it cannot be read.
 pub fn read(config: &Path, platform: Platform) -> Settings {
     let defaults = Settings::defaults(platform);
+    let tray_default = defaults.tray_show;
     let Some(serde_json::Value::Object(kept)) = read_json::<serde_json::Value>(&path(config)) else { return defaults };
     let mut merged = match serde_json::to_value(&defaults) {
         Ok(serde_json::Value::Object(merged)) => merged,
@@ -181,6 +187,9 @@ pub fn read(config: &Path, platform: Platform) -> Settings {
     let mut settings: Settings = serde_json::from_value(serde_json::Value::Object(merged)).unwrap_or(defaults);
     if !dark_kept || settings.app_icon_dark.is_empty() {
         settings.app_icon_dark = settings.app_icon(false).by_night().key().to_owned();
+    }
+    if platform == Platform::Mac && !settings.tray_show_chosen {
+        settings.tray_show = tray_default;
     }
     settings
 }
@@ -238,7 +247,7 @@ mod tests {
         let folder = folder();
         assert_eq!(read(&folder, Platform::Linux), Settings::default());
         let mac = read(&folder, Platform::Mac);
-        assert!(!mac.tray_show, "the menu bar item is off by default on the Mac");
+        assert!(mac.tray_show, "the menu bar item is on by default on the Mac");
         assert_eq!(NoiseSuppression::parse(&mac.noise_suppression), NoiseSuppression::System);
         assert!(mac.stay_in_dock && mac.ring_in_panel && mac.send_smaller_pictures);
         assert!(Settings::default().tray_show && Settings::default().noise_suppression_on());
@@ -251,16 +260,29 @@ mod tests {
         let mac = read(&folder, Platform::Mac);
         assert!(!mac.send_smaller_pictures);
         assert_eq!(mac.speakers, "AirPods");
-        assert!(!mac.tray_show);
+        assert!(mac.tray_show);
         let linux = read(&folder, Platform::Linux);
         assert!(linux.tray_show);
         assert_eq!(linux.noise_suppression, "rnnoise");
 
         let mut chosen = mac.clone();
-        chosen.tray_show = true;
+        chosen.tray_show = false;
+        chosen.tray_show_chosen = true;
         chosen.stay_in_dock = false;
         write(&folder, &chosen).unwrap();
         assert_eq!(read(&folder, Platform::Mac), chosen);
+    }
+
+    #[test]
+    fn the_first_betas_written_default_turns_the_menu_bar_item_on_and_a_choice_holds() {
+        let folder = folder();
+        // As the Mac's first beta wrote every file: the item off, never chosen.
+        std::fs::write(path(&folder), r#"{"trayShow": false, "sendSmallerPictures": false}"#).unwrap();
+        let mac = read(&folder, Platform::Mac);
+        assert!(mac.tray_show && !mac.send_smaller_pictures);
+        assert!(!read(&folder, Platform::Linux).tray_show, "Linux keeps what is written");
+        std::fs::write(path(&folder), r#"{"trayShow": false, "trayShowChosen": true}"#).unwrap();
+        assert!(!read(&folder, Platform::Mac).tray_show, "turned off, it stays off");
     }
 
     #[test]

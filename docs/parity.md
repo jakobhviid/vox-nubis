@@ -450,7 +450,7 @@ Both take what notifies from the core (`vox_core::notifications`).
 | People strip | Built | Partly [9] | not yet (step 12) |
 | Video Effects…, Mic Mode… | N/A | Built | on purpose |
 | App icon | Built [6] | Not built | not yet (step 9's icons); on purpose |
-| Top bar or menu bar icon | Built (on) | Built (off) | on purpose |
+| Top bar or menu bar icon | Built (on) | Built (on) | |
 | Stay in the Dock without a Window | N/A | Built | on purpose |
 | Read status, typing privacy | Built | Built | |
 | A language setting | Not built | N/A [7] | on purpose |
@@ -502,7 +502,7 @@ Both take what notifies from the core (`vox_core::notifications`).
 |---|---|---|---|
 | Closing the window keeps it running | Built (a setting) | Built [1] | on purpose |
 | The first close's notification | Built | N/A | on purpose |
-| Top bar icon or menu bar item | Built (on) | Built (off) | on purpose |
+| Top bar icon or menu bar item | Built (on) | Built (on) | |
 | Its badges and menu | Built | Partly [2] | not yet (step 12) |
 | Unread count on the Dock or launcher | Built [3] | Built [3] | |
 | Starting at login, hidden | Built | Built | |

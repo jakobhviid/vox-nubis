@@ -156,6 +156,7 @@ pub fn preferences_group(window: &Rc<Window>) -> adw::PreferencesGroup {
         move |row| {
             let mut settings = window.store.settings();
             settings.tray_show = row.is_active();
+            settings.tray_show_chosen = true;
             let _ = window.store.save_settings(&settings);
             colour.set_sensitive(row.is_active());
             window.update_tray();

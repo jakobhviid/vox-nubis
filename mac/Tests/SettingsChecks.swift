@@ -67,7 +67,7 @@ struct SettingsChecks {
                                  cache: root.appending(path: "cache").path)
         let account = Account(paths: paths, listener: NoListener(), keeper: NoKeeper())
         var settings = account.settings()
-        expect(!settings.showInMenuBar && settings.stayInDock && settings.sendSmallerPictures, "the Mac's defaults: \(settings)")
+        expect(settings.showInMenuBar && settings.stayInDock && settings.sendSmallerPictures, "the Mac's defaults: \(settings)")
         expect(settings.noiseSuppression == .system && settings.ring == .unlessFocus, "the system's noise suppression, the ring unless a Focus")
         settings.sendSmallerPictures = false
         settings.ring = .never
