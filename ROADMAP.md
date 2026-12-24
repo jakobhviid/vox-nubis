@@ -673,6 +673,8 @@ to decide**:
 - **GNOME Shell's search provider and KRunner,** as `docs/palette.md` section 8 designs them, on Go To's sources
   (the Mac's Spotlight is M3 step 13).
 - **Conversation windows** stay the Mac's: proposed as a difference on purpose, GNOME's chat apps keeping one window.
+- **The open conversation at the next launch,** as the Mac reopens the main window's: Linux keeps the window's size
+  only.
 
 **Built** (`feat/linux-parity-small`; checked in the GNOME VM against the lab server, in English and Danish): the
 composer's emphasis keys, Ctrl+B, Ctrl+I and Ctrl+Shift+X (`vox_core::composer::Emphasis`; listed in the shortcuts
@@ -778,13 +780,22 @@ from it:
   damaged area. Recommendation: look on a real Plasma desktop before chasing it.
 - **Not checked:** the person scrolling while a place's messages are on their way (the place gives way to them), and a
   server without `chat-get-context` (the place is dropped and the conversation opens at the newest).
-- **The Mac** keeps places through the bridge in memory only, so not across a restart (`docs/parity.md`, gap 18).
+
+### Parity follow-ups (GNOME)
+
+What the Mac has and Linux should have too, small, from reading `docs/parity.md` against both apps before
+1.2.0-beta.2:
+- **Paste from Clipboard** in the composer's + menu and the conversation's picture menu while the clipboard holds an
+  image (GDK's texture or a file list), as the Mac's: the composer's onto the shelf as Ctrl+V puts it, the picture set
+  as a dropped one.
+- **A message's notification opens at the message,** as the Mac's does, not only the conversation: the notification's
+  target carries the message, and the timeline goes to it as Go To's message hits do.
 
 ## M3. Chat on the Mac
 
 **A feature parity list** (the maintainer, 2026-12-23: "at some point we need to make a list of features to ensure
-feature parity and know what differs"): written, `docs/parity.md`, from the code on `develop` at 45e8a45 with
-SPEC.md, DESIGN.md, `docs/mac-design.md` and this file. Every user-facing feature of both apps by area, each row with
+feature parity and know what differs"): written, `docs/parity.md`, from the code on `develop` (last read at
+eecb9b2, before 1.2.0-beta.2) with SPEC.md, DESIGN.md, `docs/mac-design.md` and this file. Every user-facing feature of both apps by area, each row with
 Linux's state, the Mac's, and why they differ: on purpose, not yet (the step that brings it), gap (nothing plans it),
 or in work. Kept current: a change that adds or changes a user-facing feature updates its rows in the same commit
 (each step below updates the rows it builds), and before each release the list is read against both apps. Its gaps,
@@ -1525,16 +1536,25 @@ Gaps `docs/parity.md` found, each proposed for a step, **for the maintainer to d
   - Step 7: the first archive's nudge (Unarchive on New Messages), with Undo; the sidebar's message hits paging past
     25 and opening at the message.
   - Step 8: HEIC with no server preview decoded with ImageIO; a voice message player in the bubble (a file card today, played in step 16's sound window); drops on a
-    sidebar row (files, a link, a message forwarded), on Forward's `forward::send`.
-  - Step 9: pictures sent smaller and HEIC sent as JPEG (the bridge's platform `prepare_file` with ImageIO), with Send
-    Pictures Smaller; the status message's emoji, the server's suggestions and when it clears, in Accounts.
-  - A step for the Mac's translations before the release (step 15): the catalogs, `tr(_:comment:)` and
+    sidebar row (files, a link, a message forwarded), on Forward's `forward::send`; Linux's emoji and colour picture
+    for a conversation (talk-api's `set_emoji_avatar` through the bridge; the server draws it).
+  - Step 9: the status message's emoji, the server's suggestions and when it clears, in Accounts.
+  - A step for the Mac's translations before its first stable release: the catalogs, `tr(_:comment:)` and
     `po/i18n.py apple` ("Translations", below "First release").
 - **Both apps:**
   - Threads: a thread's title in the timeline, and following it (`talk-api` has it), for both.
   - Recording a voice message (MP3 or WAV), after the video player, the recording's rules in the core.
   - Captions on files: whether to send them as Talk does (M2, "Left open from the Talk compatibility round"); fine to
     keep as is until decided.
+
+### Parity follow-ups on the Mac
+
+What Linux has and the Mac should have too, small, from reading `docs/parity.md` against both apps before
+1.2.0-beta.2:
+- **Settings in Go To:** the Mac's Settings rows (the core's `settings_rows`, which name them alike on both) and
+  Privacy's Forget What Go To Has Learned as Go To's rows, a row opening Settings at its tab with the row in focus.
+- **Copy Link while the browser signs in,** beside Open the Page Again and Cancel, as Linux's waiting block has it,
+  for a browser on another device.
 
 ### The palette and keyboard areas (both apps)
 
