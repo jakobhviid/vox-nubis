@@ -33,7 +33,7 @@ part of the release's checks (ROADMAP.md, M3, "A feature parity list").
 | N/A | 35 | 18 |
 | In work | 0 | 0 |
 | Unclear | 0 | 0 |
-| Of the built, unchecked | 2 | 31 |
+| Of the built, unchecked | 2 | 30 |
 
 Of the 276 rows, 132 are the same on both apps (an empty last column, or only a later step named there); of the rest,
 35 are **not yet** (a step brings it), 87 **on purpose**, 20 **gaps** and 2 **unclear**, counted from the rows' first
@@ -275,7 +275,7 @@ The rows behind each are marked **gap** in the tables below.
 | Sort orders, Manual by dragging | Built | Built | |
 | Rows hold still under the pointer | Built | Built | |
 | Presence dots | Built | Built [10] | |
-| Unread in the list | Built (bold, a count capsule) | Built (unchecked) (a gutter dot, "@") [10] | on purpose (each platform's own mark) |
+| Unread in the list | Built (bold, a count capsule) | Built (a gutter dot, "@") [10] | on purpose (each platform's own mark) |
 | Bold in the list | Built (unread) | Built (names always) [10] | on purpose (each platform's meaning of bold) |
 | A call on, in the row | Built | Built | |
 | Notifications-off mark in the row | Built | Built | |

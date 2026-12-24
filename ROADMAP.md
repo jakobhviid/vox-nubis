@@ -1638,7 +1638,12 @@ server before the next:
     - **The Mac's unread as Messages' dot** (the maintainer, 2026-12-24): reviewed against the code (the badge counts
       conversations, not messages; an inactive selection is light, so the dot is white only on a highlighted one; the
       accent is the person's, so the quiet state is a hollow ring, told apart by shape; the grid's mark is cut into the
-      picture); `check.py` passing. Not yet seen on the test VM with unread conversations.
+      picture); `check.py` passing. Checked on the macOS test VM against the lab, light and dark: the gutter's
+      filled dot while a conversation alerts and hollow ring otherwise (Mentions Only with plain messages,
+      notifications off), "@" for a mention, the grid's marks at the upper left cut into the picture beside a presence
+      dot and a call's handset, white only on a highlighted selection (the accent on an unfocused or inactive one),
+      the count in the tooltip, Mark as Read and Mark as Unread holding after the server's echo, and VoiceOver's
+      words ("Design review, 8.09: ... 2 unread messages, mentioned").
     - **Not checked yet:** on the Mac, Add People, Go To's "@" and "99+" capsules, the account's invisible and do not
       disturb dots; on Linux, the pending clock (sending was too quick to catch).
     - **Open:** a person's status in Go To is as last told (their conversations' participants, the server's search),
