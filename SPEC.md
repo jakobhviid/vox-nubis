@@ -161,7 +161,9 @@ DESIGN.md, "The GNOME interface", has the look; this is the behaviour.
   time already gone: Talk sends the message then, and a toast says when; if scheduling fails, the text stays in the composer. Scheduled Messages, in the
   conversation menu, lists them by when they go, each with Cancel and a page that changes its text and its time (a
   date, and a time of day in the desktop's clock format, in the same picker as the lobby's start time), saved with Save; a time already past is refused there, and
-  a failed save keeps the page with what was typed. `@` and letters show the mention suggestions (Tab or Enter picks one). Files are attached
+  a failed save keeps the page with what was typed. While the list shows, it is read again every 60 seconds (Talk
+  tells no other device of a scheduled message), so one scheduled, changed or cancelled elsewhere comes in; it draws
+  again only when what it shows changed, the focus kept on the same message, and a failed reading keeps the list. `@` and letters show the mention suggestions (Tab or Enter picks one). Files are attached
   with the Add button's File… (or Ctrl+O) or by dropping them on the conversation, and sent at once. Pasted into
   the composer (Ctrl+V, or Paste in its menu), files (a file list, `text/uri-list`, or Files'
   `x-special/gnome-copied-files`) and a picture as image data where the clipboard holds no text (written to a PNG in

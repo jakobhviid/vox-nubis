@@ -27,16 +27,16 @@ part of the release's checks (ROADMAP.md, M3, "A feature parity list").
 
 | State | Linux | Mac |
 |---|---|---|
-| Built | 212 | 187 |
+| Built | 213 | 187 |
 | Partly | 3 | 21 |
-| Not built | 22 | 47 |
+| Not built | 22 | 48 |
 | N/A | 35 | 17 |
 | In work | 0 | 0 |
 | Unclear | 0 | 0 |
 | Of the built, unchecked | 2 | 24 |
 
-Of the 272 rows, 120 are the same on both apps; of the rest, 48 are **not yet** (a step brings it), 81 **on
-purpose**, 20 **gaps**, 1 **in work** and 2 **unclear**. The 20 gap rows make the 17 items below.
+Of the 273 rows, 120 are the same on both apps; of the rest, 48 are **not yet** (a step brings it), 81 **on
+purpose**, 21 **gaps**, 1 **in work** and 2 **unclear**. The 21 gap rows make the 18 items below.
 
 ### The gaps, with a recommendation
 
@@ -83,6 +83,9 @@ Mac only (open items or designed parts that no step owns):
 17. **A conversation's emoji and colour picture:** the Mac sets an image or removes it, not Linux's emoji on a colour.
     Recommend: build on the Mac, talk-api's `set_emoji_avatar` through the bridge (the server draws it), with an
     emoji and colour choice in the picture's menu.
+18. **The open list of scheduled messages following other devices:** Linux reads the open list again every 60
+    seconds (the core's `send_later::SCHEDULED_READ_EVERY`, redrawn only when `ScheduledShown` differs); the Mac's
+    sheet reads it as it opens. Recommend: a follow-up of step 6, the sheet reading on the same timer.
 
 The rows behind each are marked **gap** in the tables below.
 
@@ -196,6 +199,7 @@ The rows behind each are marked **gap** in the tables below.
 | Send later: in an hour, tomorrow 9:00 | Built | Built | |
 | Send later: a custom time | Built | Built | |
 | Scheduled messages list, edit, cancel | Built | Built | |
+| The open scheduled list follows other devices | Built [3] | Not built [3] | gap |
 | Keys for bold, italic, struck | Built (Ctrl+B, Ctrl+I, Ctrl+Shift+X) | Built (⌘B, ⌘I, ⇧⌘X) | on purpose (keys) |
 | Format menu | N/A | Built | on purpose (the menu bar) |
 | Spell checking | Built (libspelling) [2] | Built (system's) [2] | |
@@ -208,6 +212,9 @@ The rows behind each are marked **gap** in the tables below.
    not checked (M3, step 6).
 2. Linux's Check Spelling is in Preferences and the composer's menu, with the language kept; the Mac's is the
    system's, in the composer's context menu, so Settings has no row for it.
+3. Linux reads the open list again every 60 seconds, so a message scheduled, changed or cancelled on another device
+   comes in; it draws again only when what it shows changed, keeping the focus, and a failed reading keeps the list.
+   The Mac's sheet reads the list as it opens.
 
 ## Files and media
 

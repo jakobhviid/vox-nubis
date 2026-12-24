@@ -173,7 +173,7 @@ msgstr ""
 #. what a screen reader says for the text field of a scheduled message.
 #: linux/vox-nubis/src/breakout_rooms.rs:546
 #: linux/vox-nubis/src/person_composer.rs:28
-#: linux/vox-nubis/src/scheduled_dialog.rs:128
+#: linux/vox-nubis/src/scheduled_dialog.rs:269
 msgid "Message"
 msgstr ""
 
@@ -879,8 +879,8 @@ msgstr ""
 
 #. the dialog listing messages set to be sent later.
 #: linux/vox-nubis/src/conversation.rs:855
-#: linux/vox-nubis/src/scheduled_dialog.rs:15
-#: linux/vox-nubis/src/scheduled_dialog.rs:21
+#: linux/vox-nubis/src/scheduled_dialog.rs:25
+#: linux/vox-nubis/src/scheduled_dialog.rs:31
 #: shared/vox-core/src/palette/commands.rs:201
 msgid "Scheduled Messages"
 msgstr ""
@@ -996,9 +996,8 @@ msgstr ""
 msgid "Custom Time…"
 msgstr ""
 
-#. a toast: {when} is a date with its time of day.
 #: linux/vox-nubis/src/conversation.rs:2414
-#: linux/vox-nubis/src/scheduled_dialog.rs:181
+#: linux/vox-nubis/src/scheduled_dialog.rs:325
 msgid "Scheduled for {when}"
 msgstr ""
 
@@ -1366,7 +1365,7 @@ msgid "Description"
 msgstr "Description"
 
 #: linux/vox-nubis/src/details.rs:929
-#: linux/vox-nubis/src/scheduled_dialog.rs:134
+#: linux/vox-nubis/src/scheduled_dialog.rs:275
 msgid "Save"
 msgstr ""
 
@@ -1650,7 +1649,7 @@ msgstr ""
 
 #. under a date and time picker for a scheduled message, when the time chosen has already passed.
 #: linux/vox-nubis/src/details.rs:1851
-#: shared/vox-core/src/send_later.rs:56
+#: shared/vox-core/src/send_later.rs:78
 msgid "Choose a time still to come"
 msgstr ""
 
@@ -2824,30 +2823,30 @@ msgstr ""
 msgid "Turn Camera On"
 msgstr ""
 
-#: linux/vox-nubis/src/scheduled_dialog.rs:49
+#: linux/vox-nubis/src/scheduled_dialog.rs:128
 msgid "Nothing scheduled"
 msgstr ""
 
 #. under a scheduled message the server failed to send: {when} is the date and time it was due.
-#: linux/vox-nubis/src/scheduled_dialog.rs:62
+#: linux/vox-nubis/src/scheduled_dialog.rs:195
 msgid "{when} · Not sent"
 msgstr ""
 
 #. the button that deletes a scheduled message, so it is never sent.
-#: linux/vox-nubis/src/scheduled_dialog.rs:66
+#: linux/vox-nubis/src/scheduled_dialog.rs:201
 msgid "Cancel Message"
 msgstr ""
 
 #. the heading over the date and time a scheduled message goes.
-#: linux/vox-nubis/src/scheduled_dialog.rs:132
+#: linux/vox-nubis/src/scheduled_dialog.rs:273
 msgid "Send At"
 msgstr ""
 
-#: linux/vox-nubis/src/scheduled_dialog.rs:143
+#: linux/vox-nubis/src/scheduled_dialog.rs:284
 msgid "Edit Scheduled Message"
 msgstr ""
 
-#: linux/vox-nubis/src/scheduled_dialog.rs:207
+#: linux/vox-nubis/src/scheduled_dialog.rs:351
 msgid "Choose Date and Time"
 msgstr ""
 
@@ -5145,7 +5144,7 @@ msgid "Vox Nubis is an independent, unofficial project. It is not affiliated wit
 msgstr ""
 
 #. Cancel names the Cancel Message button.
-#: shared/vox-core/src/send_later.rs:64
+#: shared/vox-core/src/send_later.rs:86
 msgid "A scheduled message needs text; Cancel it to send nothing"
 msgstr ""
 

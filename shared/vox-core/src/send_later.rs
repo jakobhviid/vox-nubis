@@ -7,8 +7,30 @@
 //! seconds: GLib's on Linux, Foundation's `TimeZone` on the Mac). The core holds no time zone rules of its own, so the
 //! offset is asked for at the time chosen as well as at now: a day that changes to or from summer time still sends at
 //! 9:00 on the clock. Remind Me takes the same times.
+//!
+//! **An open list of scheduled messages** is read when it opens and every [`SCHEDULED_READ_EVERY`] while it shows:
+//! Talk says nothing, through Client Push or the chat, when another device schedules, changes or cancels one. It is
+//! drawn again only when what it shows changed ([`ScheduledShown`]).
 
 use crate::i18n::tr;
+use std::time::Duration;
+use talk_api::scheduled::ScheduledMessage;
+
+/// How often an open list of scheduled messages is read again ([module docs](self)).
+pub const SCHEDULED_READ_EVERY: Duration = Duration::from_secs(60);
+
+/// What a list of scheduled messages shows, soonest first: each one's id, text, time and whether it failed. Two
+/// readings that show the same leave the list as it is, with the focus where it was.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ScheduledShown(Vec<(String, String, i64, bool)>);
+
+impl ScheduledShown {
+    pub fn of(messages: &[ScheduledMessage]) -> Self {
+        let mut shown: Vec<(String, String, i64, bool)> = messages.iter().map(|message| (message.id.clone(), message.message.clone(), message.send_at, message.failed())).collect();
+        shown.sort_by(|left, right| (left.2, &left.0).cmp(&(right.2, &right.0)));
+        ScheduledShown(shown)
+    }
+}
 
 /// In an Hour: an hour from now.
 pub const AN_HOUR: i64 = 3600;
@@ -79,6 +101,26 @@ mod tests {
         assert!(!still_to_come(now - 60, now));
         assert_eq!(refusal(now + 60, now), None);
         assert_eq!(refusal(now - 86_400, now), Some("Choose a time still to come"));
+    }
+
+    fn scheduled(id: &str, text: &str, at: i64) -> ScheduledMessage {
+        serde_json::from_value(serde_json::json!({
+            "id": id, "actorType": "users", "actorId": "ann", "message": text, "createdAt": 1, "sendAt": at
+        }))
+        .unwrap()
+    }
+
+    #[test]
+    fn a_reading_changes_the_list_only_when_what_it_shows_changed() {
+        let first = [scheduled("2", "Lunch?", 200), scheduled("1", "Hi", 100)];
+        let same_in_another_order = [scheduled("1", "Hi", 100), scheduled("2", "Lunch?", 200)];
+        assert_eq!(ScheduledShown::of(&first), ScheduledShown::of(&same_in_another_order));
+        let edited = [scheduled("1", "Hi there", 100), scheduled("2", "Lunch?", 200)];
+        assert_ne!(ScheduledShown::of(&first), ScheduledShown::of(&edited), "its text changed elsewhere");
+        let moved = [scheduled("1", "Hi", 150), scheduled("2", "Lunch?", 200)];
+        assert_ne!(ScheduledShown::of(&first), ScheduledShown::of(&moved), "its time changed elsewhere");
+        assert_ne!(ScheduledShown::of(&first), ScheduledShown::of(&first[..1]), "one cancelled elsewhere");
+        assert_eq!(SCHEDULED_READ_EVERY, Duration::from_secs(60));
     }
 
     #[test]
