@@ -74,6 +74,8 @@ final class DetailsModel {
     var showingAll: SharedSection?
     /// The system's photo picker, for the conversation's picture.
     var choosingPhoto = false
+    /// Choose Emoji…'s sheet, for the conversation's picture.
+    var choosingEmoji = false
     /// The picture is on its way to the server.
     private(set) var changingPicture = false
     /// Asks the inspector to take the keyboard's focus (Go to Details, ⌃4).
@@ -197,6 +199,21 @@ final class DetailsModel {
                 Log.app.info("details: the picture was changed")
             } catch {
                 say(error, "changing the picture")
+            }
+            changingPicture = false
+            reload()
+        }
+    }
+
+    /// Choose Emoji…'s Set: the emoji on the colour (six hex digits) or Talk's default, drawn by the server.
+    func setEmojiPicture(_ emoji: String, colour: String?) {
+        changingPicture = true
+        Task {
+            do {
+                try await account.setEmojiPicture(token: token, emoji: emoji, colour: colour)
+                Log.app.info("details: the picture was set to an emoji")
+            } catch {
+                say(error, "setting the emoji picture")
             }
             changingPicture = false
             reload()

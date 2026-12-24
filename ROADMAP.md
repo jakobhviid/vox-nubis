@@ -1271,7 +1271,12 @@ server before the next:
      Add People…, the Ban sheet, the photo grid opening Quick Look, Files and the pinned message, a member's Info
      and People without moderator items and the menu bar's items dimmed, Leave confirmed, Delete confirmed; each
      change read from the server and still so after 40 s.
-   - **Not built in the inspector:** Linux's emoji and colour picture (an image is built, below);
+   - **Built since:** Choose Emoji… in the picture's menu (`feat/mac-gaps-2`; the design, "The details inspector"), a
+     sheet with the emoji and macOS's accent colours or Talk's default, the server drawing it through the bridge's
+     `set_emoji_picture`. Checked on the test VM: 🚀 on Purple (the server's SVG filled `#af52de`), 🥳 on Default in
+     dark, then Remove Picture, each read from the server and still so after 40 s. Not checked: a refused emoji (the
+     server's words; the bridge's check covers a call that fails), VoiceOver on the sheet.
+   - **Not built in the inspector:**
      Archived (the row menu and the Conversation menu have it); drops on the picture; the description's links are plain text.
    - **Copy Link gives no visible confirmation** (the pasteboard gets the link).
    - **Seen once on the test VM, not followed up:** the Shared tab's screenshot (`32-shared-tab`) shows "Cannot reach
@@ -1327,9 +1332,8 @@ server before the next:
      search, the next search fine (the VM's tunnel, as steps 4 and 7 saw); a Keyboard Shortcuts window restored at
      launch, invisible yet holding the keys, until brought forward from the Window menu and closed; the Edit
      Scheduled Message sheet has empty room above its title; a sidebar row grows when its last message wraps.
-   - **Not built:** Linux's emoji and colour picture (Forward to several with a note on Linux is built: "Linux
-     follow-ups", GNOME); the sheets' texts are English only, as
-     the Mac's others.
+   - **Not built:** the sheets' texts are English only, as the Mac's others (Linux's emoji and colour picture is
+     built since, above).
    - **Decisions taken in the round, for the maintainer to confirm:** (1) the core takes the platform's UTC offset
      instead of a time zone library (recommended: keep; no time zone data shipped twice); (2) Forward's note goes
      first as its own message, then each conversation in turn (recommended: keep; Talk has no caption on a forward);
@@ -1772,8 +1776,7 @@ the test VM (macOS 27.2.1) against the lab server (Talk 25), with a second lab u
 Gaps `docs/parity.md` found, each proposed for a step, **for the maintainer to decide**:
 - **The Mac** (designed or open, owned by no step):
   - Step 8: a voice message player in the bubble (a file card today, played in step 16's sound window); drops on a
-    sidebar row (files, a link, a message forwarded), on Forward's `forward::send`; Linux's emoji and colour picture
-    for a conversation (talk-api's `set_emoji_avatar` through the bridge; the server draws it).
+    sidebar row (files, a link, a message forwarded), on Forward's `forward::send`.
   - A step for the Mac's translations before its first stable release: the catalogs, `tr(_:comment:)` and
     `po/i18n.py apple` ("Translations", below "First release").
 - **Both apps:**

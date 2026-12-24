@@ -682,6 +682,16 @@ impl Account {
         self.settle_or_say(&token, answer).await
     }
 
+    /// Choose Emoji…: one emoji as the conversation's picture, on `colour` (six hex digits, no `#`) or Talk's default
+    /// behind it. The server draws it, as Linux's picker sets it; anything but one emoji is refused in Talk's words.
+    pub async fn set_emoji_picture(&self, token: String, emoji: String, colour: Option<String>) -> Result<(), BridgeError> {
+        let (session, _) = self.session_and_conversation(&token)?;
+        let asked = token.clone();
+        let colour = colour.map(|colour| colour.trim_start_matches('#').to_ascii_lowercase()).filter(|colour| colour.len() == 6 && colour.bytes().all(|byte| byte.is_ascii_hexdigit()));
+        let answer = cancellable(None, async move { session.client.set_emoji_avatar(&asked, emoji.trim(), colour.as_deref()).await.map_err(|error| worded(Action::ChangeSetting, error)) }).await;
+        self.settle_or_say(&token, answer).await
+    }
+
     /// Remove Picture: back to the generated picture.
     pub async fn remove_picture(&self, token: String) -> Result<(), BridgeError> {
         let (session, _) = self.session_and_conversation(&token)?;

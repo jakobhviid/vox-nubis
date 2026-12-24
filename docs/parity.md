@@ -27,8 +27,8 @@ part of the release's checks (ROADMAP.md, M3, "A feature parity list").
 
 | State | Linux | Mac |
 |---|---|---|
-| Built | 224 | 214 |
-| Partly | 1 | 16 |
+| Built | 224 | 215 |
+| Partly | 1 | 15 |
 | Not built | 19 | 30 |
 | N/A | 34 | 18 |
 | In work | 0 | 0 |
@@ -36,8 +36,8 @@ part of the release's checks (ROADMAP.md, M3, "A feature parity list").
 | Of the built, unchecked | 2 | 30 |
 
 Of the 278 rows, 142 are the same on both apps (an empty last column, or only a later step named there); of the rest,
-30 are **not yet** (a step brings it), 91 **on purpose**, 13 **gaps** and 2 **unclear**, counted from the rows' first
-words and last column. The 13 gap rows make the 10 items below.
+30 are **not yet** (a step brings it), 92 **on purpose**, 12 **gaps** and 2 **unclear**, counted from the rows' first
+words and last column. The 12 gap rows make the 9 items below.
 
 ### The gaps, with a recommendation
 
@@ -66,9 +66,6 @@ Mac only (open items or designed parts that no step owns):
     step 8, on Forward's `forward::send`.
 9. **A voice message player in the bubble:** a voice message is a file card whose click plays it in the player's
     sound window (step 16; not checked with a voice message). Recommend: step 8.
-10. **A conversation's emoji and colour picture:** the Mac sets an image or removes it, not Linux's emoji on a colour.
-    Recommend: build on the Mac, talk-api's `set_emoji_avatar` through the bridge (the server draws it), with an
-    emoji and colour choice in the picture's menu.
 
 The rows behind each are marked **gap** in the tables below.
 
@@ -284,7 +281,7 @@ The rows behind each are marked **gap** in the tables below.
 | New Group, Join Open Conversation | Built | Built | |
 | First message to someone new | Built | Built | |
 | Details panel or inspector | Built (pages) | Built (tabs) | on purpose |
-| Edit name, description, picture | Built | Partly [5] | gap |
+| Edit name, description, picture | Built | Built [5] | on purpose (the colours) |
 | Participants, moderation, bans | Built | Built | |
 | Add People | Built (a page) | Built (a sheet) | on purpose |
 | Conversation settings [3] | Built | Built [6] | |
@@ -309,7 +306,9 @@ The rows behind each are marked **gap** in the tables below.
    follow the core's `vox_core::details::Offers`. Linux's conversation menu follows a role changed from another
    client (Breakout Rooms shows and hides with it).
 5. The Mac's Edit… changes the name and the description; the picture's menu sets an image (a file, a dropped file, a
-   photo or the clipboard's) and removes it. Linux's emoji and colour picture is not built on the Mac.
+   photo or the clipboard's), an emoji on a colour (Choose Emoji…, drawn by the server, as Linux's), and removes it.
+   The colours are each platform's own: GNOME's accent colours on Linux, macOS's on the Mac, with Talk's default on
+   both.
 6. On the Mac Message Expiration, Only Moderators Mention Everyone, Open Conversation, Permissions… and Guests are
    unchecked on the VM; Read-Only and the lobby with its start time were checked.
 7. The Mac shows the pinned messages and Talk's kinds with Show All as a sheet; a poll opens the poll (its menu also

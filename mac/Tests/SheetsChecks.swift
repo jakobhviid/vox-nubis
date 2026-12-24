@@ -70,6 +70,7 @@ struct SheetsChecks {
             ("cancelling a scheduled message", { try await account.cancelScheduled(token: "abc", id: "1") }),
             ("a picture", { try await account.setPicture(token: "abc", image: Data([0x89, 0x50])) }),
             ("removing the picture", { try await account.removePicture(token: "abc") }),
+            ("an emoji picture", { try await account.setEmojiPicture(token: "abc", emoji: "🦉", colour: "007aff") }),
         ] as [(String, () async throws -> Void)] {
             do {
                 try await call()

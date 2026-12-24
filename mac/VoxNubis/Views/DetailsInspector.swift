@@ -50,8 +50,9 @@ struct DetailsInspector: View {
 
 /// The picture, the name and the description, and Edit… for moderators of a group. Where the picture may be changed
 /// (`DetailsOffers.picture`), a button at its foot opens its menu, as Linux's: Change Picture… (the open panel),
-/// Choose from Photos… (the system's picker), Paste from Clipboard while the pasteboard holds an image, and Remove
-/// Picture where one is set; an image dropped on it is taken too.
+/// Choose from Photos… (the system's picker), Paste from Clipboard while the pasteboard holds an image, Choose Emoji…
+/// (an emoji on a colour, drawn by the server), and Remove Picture where one is set; an image dropped on it is taken
+/// too.
 private struct DetailsHeader: View {
     @Bindable var model: DetailsModel
     let row: ConversationRow
@@ -115,6 +116,7 @@ private struct DetailsHeader: View {
                                 }
                             }
                         }
+                        Button("Choose Emoji…") { model.choosingEmoji = true }
                         if details.customPicture {
                             Divider()
                             Button("Remove Picture") { model.removePicture() }

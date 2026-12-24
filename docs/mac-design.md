@@ -689,9 +689,14 @@ conversation's problem bar, in the core's words. A poll in Shared opens the poll
 Message), and videos in the grid open in
 the player window. For moderators the picture has a glass pencil button with a menu: Change Picture… (an image from
 the open panel, or a file dropped on the picture), Choose from Photos… (the system's photo picker), Paste from Clipboard
-while the pasteboard holds an image (a picture, or an image file copied in Finder), and Remove Picture when one is set, as Linux's; a progress ring covers the picture while it goes. PNG, JPEG, WebP and BMP go as they are
+while the pasteboard holds an image (a picture, or an image file copied in Finder), Choose Emoji…, and Remove Picture when one is set, as Linux's; a progress ring covers the picture while it goes. Choose Emoji… is a sheet: the
+picture as it will look at 96 points (a smiling face symbol until an emoji is chosen), whose click opens the app's
+emoji popover (open as the sheet opens), then Background, the colours as System Settings shows its accent colours
+(discs, the chosen one with a white dot and a ring): Default (Talk's own) and macOS's eight (Blue, Purple, Pink,
+Red, Orange, Yellow, Green, Graphite, light appearance's values), where Linux offers GNOME's; Cancel and Set (dimmed
+until an emoji is chosen). The server draws the picture (`set_emoji_picture`, talk-api's `set_emoji_avatar`). PNG, JPEG, WebP and BMP go as they are
 and the core makes them square; another image (HEIC from Photos, TIFF) becomes a PNG of at most 1024 pixels first
-(ImageIO). Not built yet: Linux's emoji and colour picture, and Archived in the inspector (the menus have it).
+(ImageIO). Not built yet: Archived in the inspector (the menus have it).
 
 ### Other parts, briefly
 
@@ -1324,6 +1329,8 @@ with the call's length brings the call window forward.
     centres the picture beside the name and subtitle. Both carry a one-to-one's presence dot.
 22. **The menu bar item is on by default,** and the app keeps running with every window closed; Linux's Run in
     Background is a setting, on by default too.
+23. **An emoji picture's colours** are macOS's accent colours, as System Settings names and shows them; Linux offers
+    GNOME's. The server draws either.
 
 ## What the Mac needs from the core
 

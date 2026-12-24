@@ -52,6 +52,12 @@ struct DetailsQuestions: ViewModifier {
             .sheet(isPresented: $model.addingPeople) {
                 AddPeopleSheet(model: model)
             }
+            .sheet(isPresented: $model.choosingEmoji) {
+                EmojiPictureSheet { emoji, colour in
+                    model.choosingEmoji = false
+                    if let emoji { model.setEmojiPicture(emoji, colour: colour) }
+                }
+            }
             .sheet(item: Binding(get: { model.showingAll.map(ShownSection.init) }, set: { model.showingAll = $0?.section })) { shown in
                 ShowAllSheet(model: model, section: shown.section)
             }
@@ -82,6 +88,95 @@ struct SheetTitle: View {
         Text(text).font(.title3.bold()).foregroundStyle(.primary)
             .frame(maxWidth: .infinity)
             .accessibilityAddTraits(.isHeader)
+    }
+}
+
+/// Choose Emoji…: one emoji on a colour as the conversation's picture, as Linux's picker sets it; the server draws
+/// it (docs/mac-design.md, "The details inspector"). The picture as it will look, at 96 points, opens the app's emoji
+/// popover (open as the sheet opens, as Linux's chooser is); under it the colours as System Settings shows its accent
+/// colours, Talk's default first. Set waits for an emoji.
+private struct EmojiPictureSheet: View {
+    let done: (String?, String?) -> Void
+    @State private var emoji: String?
+    @State private var colour: String?
+    @State private var choosing = false
+
+    /// The colours behind the emoji: macOS's accent colours, by their names in System Settings (light appearance's
+    /// values, as the server draws one picture for both). Linux offers GNOME's.
+    static let colours: [(name: String, hex: String)] = [
+        ("Blue", "007aff"), ("Purple", "af52de"), ("Pink", "ff2d55"), ("Red", "ff3b30"), ("Orange", "ff9500"),
+        ("Yellow", "ffcc00"), ("Green", "28cd41"), ("Graphite", "8e8e93"),
+    ]
+
+    var body: some View {
+        Form {
+            Section {
+                Button { choosing = true } label: {
+                    Circle()
+                        .fill(colour.map { Color(hex: $0) } ?? Color.secondary.opacity(0.25))
+                        .frame(width: 96, height: 96)
+                        .overlay {
+                            if let emoji {
+                                Text(emoji).font(.system(size: 48))
+                            } else {
+                                Image(systemName: "face.smiling").font(.system(size: 40)).foregroundStyle(.secondary)
+                            }
+                        }
+                }
+                .buttonStyle(.plain)
+                .frame(maxWidth: .infinity)
+                .help("Choose an Emoji")
+                .accessibilityLabel(emoji.map { "Emoji: \(EmojiSet.name($0))" } ?? "Choose an Emoji")
+                .popover(isPresented: $choosing, arrowEdge: .trailing) {
+                    ReactionPicker(quick: []) { picked in
+                        emoji = picked
+                        choosing = false
+                    }
+                }
+            } header: {
+                SheetTitle(text: "Choose Emoji")
+            } footer: {
+                Text("Choose an emoji, then the colour behind it.").foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity)
+            }
+            Section("Background") {
+                HStack(spacing: 10) {
+                    swatch(name: "Default", hex: nil)
+                    ForEach(Self.colours, id: \.hex) { choice in
+                        swatch(name: choice.name, hex: choice.hex)
+                    }
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 4)
+            }
+        }
+        .formStyle(.grouped)
+        .frame(width: 400)
+        .fixedSize(horizontal: false, vertical: true)
+        .onAppear { choosing = true }
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) { Button("Cancel") { done(nil, nil) } }
+            ToolbarItem(placement: .confirmationAction) {
+                Button("Set") { done(emoji, colour) }.disabled(emoji == nil)
+            }
+        }
+    }
+
+    /// A colour as System Settings' accent colours: a disc, the chosen one with a white dot in its middle and a ring.
+    private func swatch(name: String, hex: String?) -> some View {
+        let chosen = colour == hex
+        return Button { colour = hex } label: {
+            Circle()
+                .fill(hex.map { Color(hex: $0) } ?? Color.secondary.opacity(0.25))
+                .frame(width: 22, height: 22)
+                .overlay { if chosen { Circle().fill(.white).frame(width: 7, height: 7) } }
+                .padding(2)
+                .overlay { if chosen { Circle().strokeBorder(Color.secondary.opacity(0.6), lineWidth: 1.5) } }
+        }
+        .buttonStyle(.plain)
+        .help(name)
+        .accessibilityLabel(name)
+        .accessibilityAddTraits(chosen ? [.isButton, .isSelected] : .isButton)
     }
 }
 
