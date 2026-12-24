@@ -5,9 +5,10 @@ import SwiftUI
 import UniformTypeIdentifiers
 import VoxCore
 
-/// The composer at the conversation's foot (docs/mac-design.md, "The composer"), laid out as Messages' compose field is
-/// on macOS 27: the + button in a glass circle at the leading side, the field in a glass capsule, the Character
-/// Viewer's button in a glass circle at the trailing side. The reply or edit line and the shelf of pasted files sit
+/// The composer at the conversation's foot (docs/mac-design.md, "The composer"), laid out and sized as Messages'
+/// compose field is on macOS 27: the + button in a 30-point glass circle at the leading side, the field in a glass
+/// capsule as tall as a one-line bubble, writing at the bubbles' size, the emoji button in a 30-point glass circle at
+/// the trailing side, which opens the system's emoji palette at itself. The reply or edit line and the shelf of pasted files sit
 /// inside the field's glass, one shape, as Messages has it; the send arrow shows in the field once there is something
 /// to send (Return sends; Messages shows none, a mouse needs one). Liquid Glass for these controls over the content,
 /// and nothing else (HIG, "Materials"). It shows only where the person may write (`Here.silence` is none); the + menu
@@ -18,6 +19,11 @@ struct Composer: View {
     @State private var height: CGFloat = 30
     @State private var photos: [PhotosPickerItem] = []
     @State private var laterDate = Later.tomorrowMorning()
+
+    /// The round buttons beside the field, as Messages' (measured against macOS 27's, docs/mac-design.md).
+    static let button: CGFloat = 30
+    /// The field's height on one line: a one-line bubble's.
+    static let field: CGFloat = 36
 
     /// Up to six lines, then the field scrolls.
     private var fieldHeight: CGFloat {
@@ -30,10 +36,12 @@ struct Composer: View {
             plusMenu
             field
             Button { composer.showCharacterViewer() } label: {
-                Image(systemName: "face.smiling").font(.system(size: 17)).frame(width: 34, height: 34)
+                Image(systemName: "face.smiling").font(.system(size: 16)).frame(width: Self.button, height: Self.button)
             }
             .buttonStyle(.glass)
             .buttonBorderShape(.circle)
+            .background(ViewGrabber { composer.emojiButton = $0 })
+            .padding(.bottom, 3)
             .help("Emoji & Symbols (⌃⌘Space)")
             .accessibilityLabel("Emoji & Symbols")
         }
@@ -87,13 +95,14 @@ struct Composer: View {
             }
             .labelStyle(.titleAndIcon)
         } label: {
-            Image(systemName: "plus").font(.system(size: 17, weight: .medium)).frame(width: 34, height: 34)
+            Image(systemName: "plus").font(.system(size: 15, weight: .medium)).frame(width: Self.button, height: Self.button)
         }
         .menuStyle(.button)
         .menuIndicator(.hidden)
         .buttonStyle(.glass)
         .buttonBorderShape(.circle)
         .fixedSize()
+        .padding(.bottom, 3)
         .onHover { if $0 { ClipboardImage.shared.check() } }
         .help(here.attach ? "Attach or Send Later" : "Send Later")
         .accessibilityLabel(here.attach ? "Attach" : "Send Later")
@@ -132,13 +141,13 @@ struct Composer: View {
                 }
             }
         }
-        .padding(.leading, 14).padding(.trailing, 6).padding(.vertical, 2)
-        .frame(minHeight: 34)
+        .padding(.leading, 14).padding(.trailing, 6).padding(.vertical, 3)
+        .frame(minHeight: Self.field)
         .glassEffect(.regular, in: fieldShape)
     }
 
     private var fieldShape: AnyShape {
-        composer.bar == nil && composer.shelf.isEmpty && fieldHeight <= 32 ? AnyShape(Capsule()) : AnyShape(RoundedRectangle(cornerRadius: 17, style: .continuous))
+        composer.bar == nil && composer.shelf.isEmpty && fieldHeight <= 32 ? AnyShape(Capsule()) : AnyShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
     }
 
     // MARK: Mentions

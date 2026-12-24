@@ -1409,7 +1409,7 @@ server before the next:
       `vox-call` without `video`), screen sharing with ScreenCaptureKit, the mini window (closing the call window
       leaves the call meanwhile), the incoming call panel (a notification announces the ring, `Notifier.ring` is the
       hook), numbered hands, grid and speaker view, End Call for Everyone, the ⇧⌘ keys beyond ⇧⌘M and ⇧⌘H, the system's
-      video effects, the in-call and ringing Dock badges and menu bar rows (`Account.background` passes no call yet).
+      video effects in a call (Settings' Video Effects… is step 17's fix), the in-call and ringing Dock badges and menu bar rows (`Account.background` passes no call yet).
     - **Go To leaves the call commands out** (`MenuCommand.notBuilt` still lists them); the Call menu runs them.
     - **Settings changed during a call** apply to the next one, except devices, which apply at once.
     - **The ring is a banner** under the system's default style and goes after a few seconds; it stays in
@@ -1475,6 +1475,29 @@ server before the next:
       not seen on a real Mac).
     - **Not built:** a first-frame picture where the server has no preview; Open With… and a drag out of a large
       video still fetch it whole (trimmed at the next start to the core's limits).
+17. **The first beta's review: the chat drawn as Messages' on macOS 27, and its bugs** (`feat/mac-imessage-design`,
+    2026-12-24; docs/mac-design.md, "The sidebar", "The timeline", "Reactions", "The hover bar", "The composer"; the
+    maintainer's reference shots of Messages). Built: the favourites as a grid of pictures, rows with an unread dot,
+    the name in bold and two lines of preview; the conversation's picture and name centred in the toolbar, opening the
+    details; one's own bubbles solid in the accent under white text (each accent darkened to 4.5:1), tails, runs packed
+    close, 15-point text; times outside the bubbles (a centred line after a 15-minute pause, the hover bar's time, the
+    tooltip, atop the message menu) with Read and Delivered under one's own; reactions as badges on the bubble's
+    corner; the composer's 30-point buttons and 36-point field; the Character Viewer opened at its button; the
+    timeline's first row clear of the toolbar. The bugs: the time cut off at a bubble's foot; ⌘K's field without the
+    focus; setting a status on a server without user_status said "no longer on the server" (the core's, so Linux has
+    the fix: "No statuses on this server"); Paste from Clipboard in the + menu and the conversation's picture menu;
+    the menu bar item on by default; the app ending itself with its window closed (automatic termination); Settings'
+    Video Effects… showing nothing; and the App Icon choice, Grey or Sky. Checked on the test VM, light and dark:
+    each of these but Video Effects.
+    - **Not checked:** Video Effects… and Mic Mode… (the VM has no camera); "Describe an Emoji" in the Character
+      Viewer (the VM shows "Search", likely as it has no Apple Intelligence); VoiceOver over the favourites grid and
+      the centred title; Increase Contrast's outline on the solid bubbles.
+    - **Not built:** the soft edge Messages draws where the timeline runs under the toolbar (macOS 27's scroll edge
+      effect does not reach the `NSScrollView` inside SwiftUI; a mask and a gradient drawn over it showed nothing);
+      reordering favourites by dragging outside Manual sorting.
+    - **Seen, not fixed:** after a scroll, a row the pointer crossed can keep its hover bar until the pointer moves
+      again; the App Icon tile and the Dock show Grey's light rendition in dark mode (the bundle's icon as Finder
+      draws it); once, Go To showed one person's picture on a group (a picture cache question older than this round).
 
 Still open from the design: everything it marks unverified, to be checked on the macOS test VM (it was off while the
 design was written): CallKit's absence for native Mac apps in practice, a panel over full-screen apps, the screen

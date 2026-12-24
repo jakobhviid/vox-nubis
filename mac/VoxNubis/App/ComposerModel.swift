@@ -460,8 +460,16 @@ final class ComposerModel {
     }
 
     /// The emoji button: the system's Character Viewer, into the field, as Messages' button opens it.
+    /// The composer's emoji button, where the palette is placed (`ComposerTextView.paletteAnchor`).
+    @ObservationIgnored weak var emojiButton: NSView?
+
+    /// The system's emoji palette (the Character Viewer, with its Describe an Emoji search), placed at the emoji
+    /// button, as Messages places it; what is chosen goes into the field.
     func showCharacterViewer() {
         focus()
+        if let button = emojiButton, let window = button.window {
+            textView?.paletteAnchor = window.convertToScreen(button.convert(button.bounds, to: nil))
+        }
         NSApp.orderFrontCharacterPalette(textView)
     }
 }

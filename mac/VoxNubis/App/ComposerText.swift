@@ -6,8 +6,9 @@ import VoxCore
 /// it sends is never half edited. The parts cross the bridge as `ComposerPart`s; the core decides what they mean
 /// (`vox_core::composer`).
 enum ComposerText {
-    /// The composer's font: the system's body size, as Messages' field has it.
-    static var font: NSFont { .systemFont(ofSize: (NSFont.systemFontSize + 1) * TextSize.scale) }
+    /// The composer's font: the bubbles' size (`MessageText.Style.bubbleSize`, two points over the system's), as
+    /// Messages' field writes at its bubbles' size.
+    static var font: NSFont { .systemFont(ofSize: (NSFont.systemFontSize + 2) * TextSize.scale) }
 
     static var typingAttributes: [NSAttributedString.Key: Any] {
         [.font: font, .foregroundColor: NSColor.labelColor]

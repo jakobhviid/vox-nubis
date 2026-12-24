@@ -541,8 +541,9 @@ Look Up, Translate, Search With, Speech, Services (no Cut, Paste, Font, Spelling
 ### The composer
 
 The composer is AppKit's `NSTextView` (TextKit 2) at the window's foot, laid out as Messages' compose field is on
-macOS 27: the + button in a glass circle at the leading side, the field in a glass capsule, the Character Viewer's
-button in a glass circle at the trailing side. Not SwiftUI's `TextField` or `TextEditor`. Built in step 6
+macOS 27 (`ref-02`): the + button in a glass circle of 30 points at the leading side, the field in a glass capsule
+36 points high with 15-point text (the bubbles' size), the Character Viewer's button in a glass circle of 30 points
+at the trailing side, the three aligned on the field's first line. Not SwiftUI's `TextField` or `TextEditor`. Built in step 6
 (ARCHITECTURE.md, "The composer on the Mac").
 
 - **Why `NSTextView`:** it brings what Mac users expect in any text field: spelling and grammar, substitutions,
@@ -568,8 +569,11 @@ button in a glass circle at the trailing side. Not SwiftUI's `TextField` or `Tex
   is a token (an attachment drawn as a pill in a light tint of the accent, light or dark as the field is drawn) that
   deletes as one, so the `@id` underneath is never half edited. Sent as `@id`, as Linux sends it; copied, it gives
   the tokens back inside the app and "@Name" outside it.
-- **Emoji:** the button opens the system's Character Viewer (`orderFrontCharacterPalette`), as Messages' does; ⌃⌘Space
-  and the Globe key do the same. Linux uses GTK's chooser; the Mac's own is better and known. Genmoji and other image
+- **Emoji:** the button opens the system's Character Viewer (`orderFrontCharacterPalette`), as Messages' does
+  (`ref-04`), anchored at the button: the palette opens where the text view's `firstRect(forCharacterRange:)` says the
+  caret is, so the field answers with the button's rectangle until the next key or click. Its search is the system's
+  ("Describe an Emoji" where Apple Intelligence is on, "Search" otherwise). ⌃⌘Space and the Globe key open it at the
+  caret. Linux uses GTK's chooser; the Mac's own is better and known. Genmoji and other image
   glyphs are turned off in the field (`supportsAdaptiveImageGlyph = false`), as Talk sends text.
 - **The + menu** has Photos…, Files… (`NSOpenPanel` as a sheet, its button "Send"; also File > Attach Files…, ⇧⌘A,
   Mail's key), Paste from Clipboard (while the pasteboard holds an image: it waits on the shelf, as ⌘V puts it), Poll…,
@@ -1184,7 +1188,8 @@ with the call's length brings the call window forward.
 4. **Archived is a folded section** of the sidebar, not a page.
 5. **Search** is the sidebar's field with a Messages section, not a dialog; **⌘K** is Go To, the palette (docs/palette.md).
 6. **The details inspector** has tabs, not pushed pages; a long thread opens in its place.
-7. **Quick Look** replaces the picture viewer; **the Character Viewer** replaces the emoji chooser.
+7. **Quick Look** replaces the picture viewer; **the Character Viewer** replaces the emoji chooser, opened at its
+   button.
 8. **The message menu** has Add Reaction… and no emoji row; reacting is on the hover bar and ⌘T. A two-finger swipe
    replies.
 9. **The keyboard moves the sidebar's selection** at once and opens the conversation after a short rest.
@@ -1198,11 +1203,6 @@ with the call's length brings the call window forward.
 16. **The app icon** offers Grey and Sky, each following the appearance, not the tile-less clouds.
 17. **The call window** has a mini window, a chat inspector and hiding controls.
 18. **Settings** is a tabbed window.
-
-## What the Mac needs from the core
-
-The core stays shared (AGENTS.md). Where the Mac needs something Linux does not have, it goes into `shared/` for both,
-or behind a trait the platforms fill:
 19. **The chat looks as Messages' does:** one's own bubbles solid in the accent under white text (Linux tints
     them), times outside the bubbles in centred lines with Read and Delivered under one's own (Linux has the time and
     ticks in each bubble's foot), reactions as badges on the bubble's corner (Linux has chips under it), the hover
@@ -1213,6 +1213,11 @@ or behind a trait the platforms fill:
     the name and subtitle as its title.
 22. **The menu bar item is on by default,** and the app keeps running with every window closed; Linux's Run in
     Background is a setting, on by default too.
+
+## What the Mac needs from the core
+
+The core stays shared (AGENTS.md). Where the Mac needs something Linux does not have, it goes into `shared/` for both,
+or behind a trait the platforms fill:
 
 - **`vox-bridge`** (uniffi), exposing the session, the conversation list, the timeline and its outbox, drafts,
   participants, the people search, shared items, polls, threads, pins, breakout rooms, statuses, notifications and the

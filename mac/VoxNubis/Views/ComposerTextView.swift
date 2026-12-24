@@ -201,8 +201,33 @@ final class ComposerTextView: NSTextView {
 
     override func resignFirstResponder() -> Bool {
         let resigned = super.resignFirstResponder()
-        if resigned { composer?.focused = false }
+        if resigned {
+            composer?.focused = false
+            paletteAnchor = nil
+        }
         return resigned
+    }
+
+    // MARK: The emoji palette's place
+
+    /// While set, where the system's emoji palette is placed, in screen coordinates: the emoji button's, as Messages
+    /// anchors the palette to its button rather than to the caret. The palette asks the text's first rect; a key or a
+    /// click in the field puts it back at the caret.
+    var paletteAnchor: NSRect?
+
+    override func firstRect(forCharacterRange range: NSRange, actualRange: NSRangePointer?) -> NSRect {
+        if let paletteAnchor { return paletteAnchor }
+        return super.firstRect(forCharacterRange: range, actualRange: actualRange)
+    }
+
+    override func keyDown(with event: NSEvent) {
+        paletteAnchor = nil
+        super.keyDown(with: event)
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        paletteAnchor = nil
+        super.mouseDown(with: event)
     }
 
     /// The Format menu's marks, in Talk's Markdown: around the selection (bold, italic, struck, code, a code block),

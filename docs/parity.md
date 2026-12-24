@@ -181,7 +181,7 @@ The rows behind each are marked **gap** in the tables below.
 |---|---|---|---|
 | Send, new line | Built | Built | |
 | Mentions with suggestions | Built | Built (tokens) [1] | |
-| Emoji picker | Built (GTK's chooser) | Built (Character Viewer) | on purpose |
+| Emoji picker | Built (GTK's chooser) | Built (Character Viewer, at its button) | on purpose |
 | Reply and edit bar, Escape's order | Built | Built | |
 | Drafts per conversation, with reply | Built | Built | |
 | Draft shown in the sidebar row | Built | Built | |
