@@ -169,10 +169,14 @@ def make():
     if not found:
         sys.exit("the team has no Developer ID Application certificate: only the Account Holder can make one, in the "
                  "developer portal (the release skill)")
-    profile = connect.create("profiles", {"name": PROFILE_NAME, "profileType": "MAC_APP_DIRECT"}, {
-        "bundleId": {"data": {"type": "bundleIds", "id": app["id"]}},
-        "certificates": {"data": [{"type": "certificates", "id": item["id"]} for item in found]},
-    })
+    try:
+        profile = connect.create("profiles", {"name": PROFILE_NAME, "profileType": "MAC_APP_DIRECT"}, {
+            "bundleId": {"data": {"type": "bundleIds", "id": app["id"]}},
+            "certificates": {"data": [{"type": "certificates", "id": item["id"]} for item in found]},
+        })
+    except RuntimeError as error:
+        sys.exit(f"Apple refused the profile ({error}): the API key's role may not make Developer ID profiles. The App "
+                 f"ID {BUNDLE_ID} is registered; make the profile in the developer portal (the release skill)")
     attributes = profile["attributes"]
     SAVED.parent.mkdir(parents=True, exist_ok=True)
     SAVED.write_bytes(base64.b64decode(attributes["profileContent"]))
