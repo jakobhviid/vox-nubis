@@ -35,6 +35,13 @@ final class Pictures {
         return await load(key, points: points) { try await account.picture(token: row.token, dark: dark) }
     }
 
+    /// A conversation's picture by its token and picture version, where there is no row for it (an open conversation
+    /// not joined yet).
+    func conversation(token: String, version: String, dark: Bool, points: CGFloat, account: Account) async -> Drawn? {
+        let key = "\(token):\(version):\(dark):\(Int(points))"
+        return await load(key, points: points) { try await account.picture(token: token, dark: dark) }
+    }
+
     /// The account's own picture.
     func own(dark: Bool, points: CGFloat, account: Account) async -> Drawn? {
         let key = "own:\(dark):\(Int(points))"

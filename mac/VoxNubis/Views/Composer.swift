@@ -17,7 +17,7 @@ struct Composer: View {
     let here: Here
     @State private var height: CGFloat = 30
     @State private var photos: [PhotosPickerItem] = []
-    @State private var laterDate = SendLater.tomorrowAtNine()
+    @State private var laterDate = Later.tomorrowMorning()
 
     /// Up to six lines, then the field scrolls.
     private var fieldHeight: CGFloat {
@@ -48,7 +48,7 @@ struct Composer: View {
         .sheet(isPresented: $composer.choosingTime) { laterSheet }
         // Back to typing once a sheet or the menu's picker closes: focus otherwise stays nowhere.
         // Custom… from the + menu or Message > Send Later: the sheet starts at tomorrow 9:00.
-        .onChange(of: composer.choosingTime) { _, open in if open { laterDate = SendLater.tomorrowAtNine() } else { composer.focus() } }
+        .onChange(of: composer.choosingTime) { _, open in if open { laterDate = Later.tomorrowMorning() } else { composer.focus() } }
         .onChange(of: composer.photosPicking) { _, open in if !open { composer.focus() } }
     }
 
@@ -71,8 +71,8 @@ struct Composer: View {
                 }
                 if here.attach || here.polls { Divider() }
                 Menu("Send Later", systemImage: "clock") {
-                    Button("In an Hour") { composer.sendLater(at: SendLater.inAnHour()) }
-                    Button("Tomorrow at 9:00") { composer.sendLater(at: SendLater.tomorrowAtNine()) }
+                    Button("In an Hour") { composer.sendLater(at: Later.inAnHour()) }
+                    Button("Tomorrow at 9:00") { composer.sendLater(at: Later.tomorrowMorning()) }
                     Divider()
                     Button("Custom…") { composer.choosingTime = true }
                 }
@@ -160,6 +160,13 @@ struct Composer: View {
                 .datePickerStyle(.stepperField)
                 .labelsHidden()
                 .frame(maxWidth: .infinity)
+            // The time chosen in words, or why it cannot be (the core's), as Linux's sheet says it under its picker.
+            let refusal = Later.refusal(laterDate)
+            Text(refusal ?? laterDate.formatted(date: .complete, time: .shortened))
+                .font(.callout)
+                .foregroundStyle(refusal == nil ? AnyShapeStyle(.secondary) : AnyShapeStyle(.red))
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: .infinity)
             HStack {
                 Spacer()
                 Button("Cancel", role: .cancel) { composer.choosingTime = false }
@@ -169,7 +176,8 @@ struct Composer: View {
                     composer.sendLater(at: laterDate)
                 }
                 .keyboardShortcut(.defaultAction)
-                .disabled(laterDate <= Date())
+                .disabled(refusal != nil)
+                .accessibilityHint(refusal ?? "")
             }
         }
         .padding(20)

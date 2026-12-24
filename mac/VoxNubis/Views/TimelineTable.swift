@@ -497,6 +497,9 @@ final class TimelineTable: NSObject, NSTableViewDataSource, NSTableViewDelegate,
         if offers.reply {
             respond.append(Self.item("Reply", key: "r") { model.reply(to: message) })
         }
+        if offers.forward {
+            respond.append(Self.item("Forward…", key: "f", [.command, .shift]) { model.forwarding = message })
+        }
         var react: [NSMenuItem] = []
         if offers.react {
             react.append(Self.item("Add Reaction…", key: "t") { [weak self] in self?.showReactions(for: message.id) })

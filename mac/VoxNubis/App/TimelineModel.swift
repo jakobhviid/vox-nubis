@@ -52,6 +52,10 @@ final class TimelineModel {
     private(set) var focusedRow: UInt64?
     /// The message whose reaction popover is open: its hover bar stays while it is.
     var reactingTo: Int64?
+    /// Forward…'s sheet: the message it forwards.
+    var forwarding: MessageView?
+    /// Scheduled Messages' sheet shows.
+    var showingScheduled = false
     /// Find in Conversation (⌘F): the find bar and what it found (`FindModel`).
     let finding = FindModel()
     /// What the person may do here now (the core's `allowed`, with the conversation's row): observed, so the rows'
@@ -246,12 +250,37 @@ final class TimelineModel {
                                                              pin: false, forward: false, remind: false, markUnread: false)
     }
 
+    /// The conversations a message may be forwarded to, for what is typed, in the core's order
+    /// (`vox_core::forward::targets`).
+    func forwardTargets(_ filter: String) -> [ConversationRow] {
+        account.forwardTargets(from: token, filter: filter)
+    }
+
+    /// Forwards `message` to each of `targets`, with `note` first: where it went said in passing, what failed in the
+    /// problem bar, each in the core's words.
+    func forward(_ message: MessageView, to targets: [String], note: String) {
+        guard let conversation else { return }
+        Task {
+            do {
+                let outcome = try await conversation.forward(id: message.id, targets: targets, note: note)
+                if let said = outcome.said { notice = said }
+                if !outcome.problems.isEmpty { problem = outcome.problems.joined(separator: "\n") }
+                Log.app.info("timeline: forwarded a message to \(targets.count) conversations")
+            } catch {
+                problem = error.saying(.send)
+            }
+        }
+    }
+
+    /// The account, for the scheduled messages and the conversation's picture.
+    var accountForDetails: Account { account }
+
     /// Remind Me: Talk notifies the account about the message at `date`; a failure is said in the problem bar.
     func remind(_ message: Int64, at date: Date) {
         guard let conversation else { return }
         Task {
             do {
-                try await conversation.setReminder(id: message, at: Int64(date.timeIntervalSince1970))
+                try await conversation.setReminder(id: message, at: Later.seconds(date))
                 notice = "Reminder set for \(date.formatted(date: .abbreviated, time: .shortened))"
                 Log.app.info("timeline: reminder set")
             } catch {

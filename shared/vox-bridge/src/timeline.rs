@@ -398,7 +398,7 @@ pub(crate) struct Inner {
     pub(crate) shown: Mutex<Shown>,
     pub(crate) own_user: String,
     pub(crate) token: String,
-    account: AccountDriver,
+    pub(crate) account: AccountDriver,
     pub(crate) session: Session,
     /// The composer's reply or edit (`crate::composer`).
     pub(crate) composer: Mutex<vox_core::composer::Context>,

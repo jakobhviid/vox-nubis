@@ -367,6 +367,10 @@ impl Conversation {
     /// Send Later: the text scheduled on the server for `send_at` (seconds since 1970), replying where a reply is
     /// being written. Once the server has it, the reply ends and the draft empties; the field is Swift's to empty.
     pub async fn send_later(&self, parts: Vec<ComposerPart>, send_at: i64) -> Result<(), BridgeError> {
+        // A menu or sheet left open past the time chosen (`vox_core::send_later`).
+        if let Some(why) = vox_core::send_later::refusal(send_at, vox_core::now_seconds()) {
+            return Err(crate::scheduled::refused(why));
+        }
         let text = composer::text_of(&to_core(parts)).trim().to_string();
         let reply_to = locked(&self.inner.composer).reply_to();
         let (client, token) = (self.inner.session.client.clone(), self.inner.token.clone());

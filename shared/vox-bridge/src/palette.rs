@@ -407,6 +407,11 @@ impl PaletteShared {
         });
     }
 
+    /// What Go To learned, for a ranking of its own (Forward…'s conversations).
+    pub(crate) fn with_learned<T>(&self, read: impl FnOnce(&Store) -> T) -> T {
+        read(locked(&self.store).store())
+    }
+
     /// Writes what changed now.
     pub(crate) fn save(&self) {
         self.save_pending.store(false, Ordering::SeqCst);

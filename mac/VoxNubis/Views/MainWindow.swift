@@ -35,10 +35,9 @@ struct MainWindow: View {
                 .navigationSplitViewColumnWidth(min: 220, ideal: 290, max: 400)
                 .toolbar {
                     ToolbarItem(placement: .primaryAction) {
-                        // New Conversation comes with the people picker (step 8).
-                        Button("New Conversation", systemImage: "square.and.pencil") {}
-                            .disabled(true)
-                            .help("New Conversation")
+                        Button("New Conversation", systemImage: "square.and.pencil") { list.starting = .people }
+                            .disabled(!account.connected)
+                            .help("New Conversation (⌘N)")
                     }
                 }
         } detail: {
@@ -102,6 +101,9 @@ struct MainWindow: View {
         .animation(.easeOut(duration: 0.15), value: goTo.showing)
         .background { MessageFieldKey { commands.run("go-to-message-field") } }
         .modifier(LeaveQuestion(leaving: $leaving, list: list))
+        .sheet(item: $list.starting) { mode in
+            NewConversationSheet(list: list, account: account.account, mode: mode)
+        }
         .sheet(isPresented: Binding(get: { account.editingStatusMessage }, set: { account.editingStatusMessage = $0 })) {
             StatusMessageSheet(message: account.statusMessage ?? "") { message in
                 account.editingStatusMessage = false

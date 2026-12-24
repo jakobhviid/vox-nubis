@@ -64,6 +64,12 @@ struct WindowCommands {
         }
     }
 
+    /// New Conversation's sheet, in the main window.
+    func startConversation(_ mode: StartMode) {
+        if ownToken != nil { openMain() }
+        list.starting = mode
+    }
+
     /// The first nine favourites, for ⌘1 to ⌘9, as Messages' pinned conversations.
     var favorites: [ConversationRow] { Array(list.sections.favorites.prefix(9)) }
 
@@ -104,6 +110,10 @@ struct WindowCommands {
             details?.tab = .people
             details?.addingPeople = true
         case "rename-conversation": details?.editing = true
+        case "new-conversation": startConversation(.people)
+        case "new-group": startConversation(.group)
+        case "join-open-conversation": startConversation(.open)
+        case "scheduled-messages": timeline?.showingScheduled = true
         case "delete-conversation": details?.question = .delete
         default: Log.app.error("go to: no way to run \(name, privacy: .public)")
         }

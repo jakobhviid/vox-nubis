@@ -747,16 +747,16 @@ final class BubbleTextView: NSTextView {
 }
 
 /// The hover bar (docs/mac-design.md, "The hover bar"): a small glass bar at the bubble's upper inner corner while
-/// the pointer is over the message or the message has the keyboard's focus, with Add Reaction, Reply and More (the
-/// message's menu). Its room beside the bubble is kept while it is hidden (`RowContext.innerRoom`), so nothing moves
-/// when it shows. Reply in Thread joins it with the thread pane (step 8). What it offers is the menus'
+/// the pointer is over the message or the message has the keyboard's focus, with Add Reaction, Reply, Forward (its
+/// sheet) and More (the message's menu). Its room beside the bubble is kept while it is hidden (`RowContext.innerRoom`),
+/// so nothing moves when it shows. Reply in Thread joins it with the thread pane. What it offers is the menus'
 /// (`TimelineModel.offers(for:)`).
 struct HoverBar: View {
     let message: MessageView
     let context: RowContext
 
-    /// The room it needs beside a bubble: three buttons and the gap to the bubble.
-    nonisolated static let room: CGFloat = 112
+    /// The room it needs beside a bubble: four buttons and the gap to the bubble.
+    nonisolated static let room: CGFloat = 140
 
     var body: some View {
         let offers = context.model.offers(for: message)
@@ -766,6 +766,9 @@ struct HoverBar: View {
             }
             if offers.reply {
                 button("Reply", key: "⌘R", symbol: "arrowshape.turn.up.left") { context.model.reply(to: message) }
+            }
+            if offers.forward {
+                button("Forward", key: "⇧⌘F", symbol: "arrowshape.turn.up.right") { context.model.forwarding = message }
             }
             button("More", key: nil, symbol: "ellipsis") { context.table.showMenu(forMessage: message.id) }
         }
@@ -815,6 +818,9 @@ extension View {
             }
             if offers.reply {
                 Button("Reply") { context.model.reply(to: message) }
+            }
+            if offers.forward {
+                Button("Forward") { context.model.forwarding = message }
             }
             if offers.copy {
                 Button("Copy") { TimelineTable.copy(message.plain) }

@@ -12,6 +12,8 @@ struct MessageOffers: Equatable {
     var pin = false
     var markUnread = false
     var remind = false
+    /// Forward…: a message that is not a system or deleted message (`vox_core::allowed`).
+    var forward = false
     var delete = false
     /// Copy, Copy Link and Open in Browser, and a file's Save, Quick Look and Open With, are always there for a message
     /// not deleted.
@@ -29,6 +31,6 @@ extension TimelineModel {
         guard !message.deleted else { return .none }
         let may = actions(message.id)
         return MessageOffers(reply: may.reply, react: may.react, edit: may.edit, pin: may.pin, markUnread: may.markUnread,
-                             remind: may.remind, delete: may.delete, copy: true)
+                             remind: may.remind, forward: may.forward, delete: may.delete, copy: true)
     }
 }

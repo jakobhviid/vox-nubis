@@ -409,12 +409,12 @@ the same, natively (`PlayerWindow.swift`, `FileLoader.swift`, the bridge's `play
 ### The hover bar
 
 A small glass capsule beside the bubble, at its upper inner corner, while the pointer is over the message, the message
-has the keyboard's focus, or its reaction popover is open: Add Reaction, Reply, Reply in Thread (with the thread pane,
-step 8), More (the context menu, at the pointer). Each button's tooltip names it and its key ("Add Reaction (⌘T)").
+has the keyboard's focus, or its reaction popover is open: Add Reaction, Reply, Forward, Reply in Thread (with the
+thread pane, step 8), More (the context menu, at the pointer). Each button's tooltip names it and its key ("Add Reaction (⌘T)").
 It offers what the message menu offers (the core's answer, below): in a read-only conversation only More shows. The
 row keeps its room while it is hidden, so nothing moves when it shows, as on Linux; below 520 points of timeline it
 does not show, and the menus and keys do the same. VoiceOver does not see it: the message's own actions (Add
-Reaction, Reply, Copy, Copy Link to Message, Edit, Delete…) and its menu (VO-Shift-M) reach the same.
+Reaction, Reply, Forward, Copy, Copy Link to Message, Edit, Delete…) and its menu (VO-Shift-M) reach the same.
 
 - **The reaction popover:** the quick reactions in a row, a Search Emoji field with the focus (Return takes the first
   match), and the emoji in a grid under it, found by the words of their Unicode names ("rock" finds 🪨 and 🚀). It
@@ -529,15 +529,21 @@ button in a glass circle at the trailing side. Not SwiftUI's `TextField` or `Tex
   review", and dropped on the timeline or the field they are sent. The highlight shows only while the drag is over
   it (HIG, "Drag and drop"). A link or text goes into the composer; text dropped in the field lands where it is
   dropped (the text view's own). A file card dragged from the timeline is not taken back. Dropped on the Dock icon,
-  files will open the Forward chooser (step 8).
+  files will open a chooser of conversations as Forward's (step 13).
 - **Paste:** text pastes as text, without its styles; files copied in Finder and a picture on the clipboard (a
   screenshot with ⌃⇧⌘4, an image copied in Safari) wait as thumbnails in a shelf inside the field until Return sends
   them (the files first, then the text) or Escape drops them, as on Linux, as a picture pasted by mistake would
   otherwise go at once. A pasted picture is written to the app's container and deleted once sent.
-- **Send Later** (Linux's scheduled messages): the + menu's Send Later has In an Hour, Tomorrow at 9:00 and Custom…
-  (a sheet with the system's graphical `DatePicker` and the same time as fields to type). Mail calls the same "Send
-  Later". A notice says when it goes ("Scheduled for 24 Dec 2026 at 9:00"). Message > Send Later (step 7) and
-  Conversation > Scheduled Messages…, the list with Edit and Cancel (step 8), are still to come.
+- **Send Later** (Linux's scheduled messages): the + menu's Send Later and Message > Send Later have In an Hour,
+  Tomorrow at 9:00 and Custom… (a sheet with the system's graphical `DatePicker`, the same time as fields to type,
+  and under them the full date, or the core's refusal in red with Send Later dimmed for a time gone). Mail calls the
+  same "Send Later". The times and the refusal are the core's (`vox_core::send_later`), in the Mac's time zone (the
+  bridge's `LocalClock`, from Foundation's `TimeZone`). A notice says when it goes ("Scheduled for 24 Dec 2026 at
+  9:00").
+- **Scheduled Messages** (Conversation > Scheduled Messages, wherever one may write): a sheet listing this account's
+  scheduled messages in the conversation, soonest first, each with its time, Edit… and a trash button (Cancel
+  Message), the same in its context menu; "Nothing scheduled" when there are none. Edit… is a sheet with the text, the
+  same date pickers and Save; the core refuses an empty text or a time gone before the server is asked.
 - **Drafts** are kept per conversation by the core in the app's container, with the reply they answer and their
   tokens, so they survive switching, a quit, a crash and a restart (PRINCIPLES.md, 1). The sidebar shows "Draft:".
 - **The outbox's states** show under one's own bubble: Sending (with a bar for a file), Waiting to send, Not confirmed
@@ -569,8 +575,11 @@ Permissions…, the password and Show All are sheets; Remove…, Ban…, Clear H
 alert as a window sheet, its destructive button red and none of them the default, and Leave uses the sidebar's Leave
 sheet with Archive Instead. A failed change returns the switch or menu to the server's value and says why in the
 conversation's problem bar, in the core's words. A poll in Shared opens its message, and videos in the grid open in
-the player window. Not built yet: changing the conversation's picture, and Archived in the inspector (the menus have
-it).
+the player window. For moderators the picture has a glass pencil button with a menu: Change Picture… (an image from
+the open panel, or a file dropped on the picture), Choose from Photos… (the system's photo picker), and Remove Picture
+when one is set, as Linux's; a progress ring covers the picture while it goes. PNG, JPEG, WebP and BMP go as they are
+and the core makes them square; another image (HEIC from Photos, TIFF) becomes a PNG of at most 1024 pixels first
+(ImageIO). Not built yet: Linux's emoji and colour picture, and Archived in the inspector (the menus have it).
 
 ### Other parts, briefly
 
@@ -583,10 +592,23 @@ it).
   the app for that host, never added to the system's trust settings (PRINCIPLES.md, 6).
 - **New Conversation (⌘N)** is a sheet with the people picker (tokens for the chosen, as Mail's address field), Talk
   or Next, and Join an Open Conversation… and New Group… (⇧⌘N). With more than one account, a From pop-up at its top
-  names the account, as Mail's New Message does.
+  names the account, as Mail's New Message does. As built: To: takes typing at once; the arrows move through the
+  people found and Return chooses the one highlighted (even once Talk or Next is the default button); Delete in the
+  empty field takes the last token back, and each token has its own x. One person makes Talk (a one-to-one, opened if
+  it exists), several make Next, which names the group (the chosen names to start with, the tokens still editable)
+  and Create Group. New Group… starts at that step with nobody; Join an Open Conversation… lists what the server
+  offers with a search and Join, Back returning to the picker (File > Join Open Conversation… opens it alone). The
+  search, the plan and the group's name are the core's (`vox_core::people`); a person who could not be added is said
+  in the sidebar's notice, the group opened all the same.
 - **Open at Login is offered once,** after the first sign-in, in an alert: "Open Vox Nubis at login? Messages and calls
   reach this Mac only while Vox Nubis runs.", with Open at Login and Not Now. Settings keeps the switch.
-- **Forward…, Polls, Scheduled Messages, Breakout Rooms:** sheets as on Linux, in the Mac's controls.
+- **Forward…** (the message menu, the hover bar and Message > Forward…, ⇧⌘F): a sheet with the message's first line,
+  a search, the conversations one may write in (recent first, the message's own left out) with a checkbox each, an
+  optional note, and Forward, named "Forward to 3" for several. Return in the search ticks the first while none is
+  ticked. The core sends (`vox_core::forward::send`): the note first as its own message, then the files as files and
+  the text quoted, to each conversation in turn; the notice says "Forwarded to 2 conversations", and one that failed
+  is said in the problem bar with why.
+- **Polls, Breakout Rooms:** sheets as on Linux, in the Mac's controls.
 - **Find in Conversation… (⌘F)** is a find bar under the toolbar, as Notes' on macOS 27: a strip with a search field
   (the count inside it on Notes; "2 of 3" beside it here, with "No Matches" and "Searching…"), a ‹ › pair and Done.
   It searches the server, as Linux's find bar does (the conversation's messages, newest first, more pages as the
@@ -626,9 +648,8 @@ How the menus are built (ROADMAP.md, M3 step 7):
   Mailbox ⌘1 to ⌘9), Notes' (Edit > Find; its find bar under the toolbar) and Finder's and Mail's Help, which open the
   Tips app's user guide with a "Keyboard shortcuts" page (Action, Shortcut).
 - **Every command of Go To's table is an item,** its title and key the table's (`MenuCommand`, `mac/check.py palette`).
-  One the Mac does not run yet shows dimmed with its title and key (`NotBuilt`): New Conversation…, New Group…, Join
-  Open Conversation…, Go to Details, Show Details, Threads, Add People…, Rename Conversation…, Scheduled Messages,
-  Breakout Rooms…, Delete Conversation…, New Poll…, Reply in Thread, Forward…, the Call menu and Window > Show Call.
+  One the Mac does not run yet shows dimmed with its title and key (`NotBuilt`): Threads, Breakout Rooms…, New
+  Poll…, Reply in Thread, the Call menu and Window > Show Call.
 - **Open in New Window is in the File menu,** as Mail's Open Conversation in New Window, and the conversation
   windows' own New Window item is gone: ⌘N is New Conversation.
 - **Edit > Find has no system Find items:** SwiftUI's `TextEditingCommands` would add Find and Replace (⌥⌘F, which

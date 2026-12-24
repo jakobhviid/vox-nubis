@@ -1,6 +1,8 @@
 import AppKit
 import Foundation
+import ImageIO
 import Observation
+import UniformTypeIdentifiers
 import VoxCore
 
 /// The open conversation's details, as the inspector shows them (docs/mac-design.md, "The details inspector"): the
@@ -70,6 +72,10 @@ final class DetailsModel {
     var permissionsFor: PermissionsFor?
     /// Show All's sheet: one kind's every item.
     var showingAll: SharedSection?
+    /// The system's photo picker, for the conversation's picture.
+    var choosingPhoto = false
+    /// The picture is on its way to the server.
+    private(set) var changingPicture = false
     /// Asks the inspector to take the keyboard's focus (Go to Details, ⌃4).
     var focusSerial = 0
 
@@ -155,6 +161,63 @@ final class DetailsModel {
         }
     }
 
+    // MARK: The picture
+
+    /// Change Picture…: an image chosen with the open panel, as a sheet on the window.
+    func choosePictureFile() {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.image]
+        panel.allowsMultipleSelection = false
+        panel.message = "Choose a picture for the conversation."
+        panel.prompt = "Choose"
+        let handle: (NSApplication.ModalResponse) -> Void = { [weak self] response in
+            guard response == .OK, let url = panel.url else { return }
+            let scoped = url.startAccessingSecurityScopedResource()
+            defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+            guard let bytes = try? Data(contentsOf: url) else {
+                TimelineModel.find(self?.token ?? "")?.problem = failureFound(.openFile, .localMissing)
+                return
+            }
+            self?.setPicture(bytes)
+        }
+        if let window = NSApp.keyWindow { panel.beginSheetModal(for: window, completionHandler: handle) } else { handle(panel.runModal()) }
+    }
+
+    /// An image as the conversation's picture: what the core reads goes as it is; any other image the system reads
+    /// (HEIC from Photos, TIFF, GIF) is drawn upright as a PNG first (`PictureUpload`). The core makes it square.
+    func setPicture(_ bytes: Data) {
+        guard let prepared = PictureUpload.prepared(bytes) else {
+            TimelineModel.find(token)?.problem = failureFound(.openFile, .unreadable)
+            return
+        }
+        changingPicture = true
+        Task {
+            do {
+                try await account.setPicture(token: token, image: prepared)
+                Log.app.info("details: the picture was changed")
+            } catch {
+                say(error, "changing the picture")
+            }
+            changingPicture = false
+            reload()
+        }
+    }
+
+    /// Remove Picture: back to the generated one.
+    func removePicture() {
+        changingPicture = true
+        Task {
+            do {
+                try await account.removePicture(token: token)
+                Log.app.info("details: the picture was removed")
+            } catch {
+                say(error, "removing the picture")
+            }
+            changingPicture = false
+            reload()
+        }
+    }
+
     // MARK: People
 
     /// The participants, asked for again; only the latest answer is shown, so one asked before a change and answered
@@ -223,4 +286,23 @@ final class DetailsModel {
 
 struct WeakDetails {
     weak var model: DetailsModel?
+}
+
+/// A picture made ready for the core (`vox_core::pictures::square_avatar`, which reads PNG, JPEG, WebP and BMP): those
+/// go as they are; another image the system reads is drawn upright by ImageIO and written as a PNG, at most 1024
+/// pixels, so the core squares it as it squares the rest.
+enum PictureUpload {
+    static let readByCore: Set<String> = [UTType.png.identifier, UTType.jpeg.identifier, UTType.webP.identifier, UTType.bmp.identifier]
+
+    static func prepared(_ data: Data) -> Data? {
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil), let type = CGImageSourceGetType(source) as String? else { return nil }
+        if readByCore.contains(type) { return data }
+        let options: [CFString: Any] = [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true,
+                                        kCGImageSourceThumbnailMaxPixelSize: 1024]
+        guard let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
+        let written = NSMutableData()
+        guard let destination = CGImageDestinationCreateWithData(written, UTType.png.identifier as CFString, 1, nil) else { return nil }
+        CGImageDestinationAddImage(destination, image, nil)
+        return CGImageDestinationFinalize(destination) ? written as Data : nil
+    }
 }

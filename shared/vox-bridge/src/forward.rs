@@ -1,0 +1,78 @@
+//! Forward… on the Mac (ROADMAP.md, M3, step 8; SPEC.md, "Forwarding"): the conversations a message may go to, and
+//! forwarding it to one or more of them with an optional note.
+//!
+//! **The rules are the core's** (`vox_core::forward`): which conversations are offered and in what order (favourites,
+//! then the most recent, archived ones last; with a search, ranked as Go To ranks, with what Go To learned on this
+//! Mac), what a message forwards (its files, shared from the account's files, and its text quoted under its author),
+//! the note going first, and the outcome in words.
+
+use std::sync::Arc;
+
+use vox_core::forward::{self, Forwarded};
+use vox_core::rows::held_messages;
+
+use crate::account::{Account, AccountEvent};
+use crate::conversations::ConversationRow;
+use crate::failure::FailureKind;
+use crate::timeline::{locked, Conversation};
+use crate::{cancellable, BridgeError};
+
+/// What forwarding did, in words: the conversations it reached in one sentence (none where it reached none), and each
+/// one it could not reach with why.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct ForwardOutcome {
+    pub said: Option<String>,
+    pub problems: Vec<String>,
+}
+
+#[uniffi::export]
+impl Account {
+    /// The conversations a message from `from` may be forwarded to, for what is typed (`filter`; empty for all), in
+    /// the core's order.
+    pub fn forward_targets(&self, from: String, filter: String) -> Vec<ConversationRow> {
+        let list = self.driver.list();
+        let account = self.driver.session().map(|session| session.account.key()).unwrap_or_default();
+        let targets = self.palette.with_learned(|learned| forward::targets(list.all(), &from, &filter, learned, &account).into_iter().cloned().collect::<Vec<_>>());
+        self.rows(&targets)
+    }
+}
+
+#[uniffi::export]
+impl Conversation {
+    /// Forwards message `id` to each conversation of `targets` in turn, with `note` (empty for none) first. One that
+    /// fails does not stop the rest; the list is fetched after.
+    pub async fn forward(&self, id: i64, targets: Vec<String>, note: String) -> Result<ForwardOutcome, BridgeError> {
+        let message = held_messages(&locked(&self.inner.shown).items).find(|message| message.id == id).cloned();
+        let Some(message) = message else { return Err(BridgeError::Failed { reason: String::new(), kind: FailureKind::NotFound }) };
+        let forwarded = Forwarded::of(&message);
+        if forwarded.is_empty() {
+            return Ok(ForwardOutcome { said: None, problems: Vec::new() });
+        }
+        let inner = Arc::clone(&self.inner);
+        let named: Vec<(String, String)> = targets
+            .into_iter()
+            .map(|token| {
+                let name = inner.account.conversation(&token).map(|conversation| conversation.display_name).unwrap_or_default();
+                (token, name)
+            })
+            .collect();
+        let author = message.actor_display_name.clone();
+        let (client, sent) = (inner.session.client.clone(), forwarded.clone());
+        let (reached, failures) = cancellable(None, async move {
+            let mut reached = Vec::new();
+            let mut failures = Vec::new();
+            for (token, name) in named {
+                match forward::send(&client, &token, &author, &sent, Some(note.as_str())).await {
+                    Ok(()) => reached.push(name),
+                    Err(error) => failures.push((name, error)),
+                }
+            }
+            Ok((reached, failures))
+        })
+        .await?;
+        inner.account_listener.event(AccountEvent::ListUpdated { removed: Vec::new() });
+        inner.account.refresh();
+        let (said, problems) = forward::said(&forwarded, &reached, &failures);
+        Ok(ForwardOutcome { said, problems })
+    }
+}

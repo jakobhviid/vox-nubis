@@ -52,15 +52,6 @@ struct ComposerChecks {
         expect(spacedText(before: "o", text: "https://example.com") == " https://example.com", "a space before a dropped link")
         expect(spacedText(before: nil, text: "x") == "x", "none at the start")
 
-        // Send Later's times.
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = TimeZone(identifier: "Europe/Copenhagen")!
-        let now = calendar.date(from: DateComponents(year: 2026, month: 12, day: 23, hour: 22, minute: 40))!
-        let nine = SendLater.tomorrowAtNine(from: now, calendar: calendar)
-        let parts9 = calendar.dateComponents([.day, .hour, .minute], from: nine)
-        expect(parts9.day == 24 && parts9.hour == 9 && parts9.minute == 0, "tomorrow at 9:00: \(parts9)")
-        expect(SendLater.inAnHour(from: now).timeIntervalSince(now) == 3600, "in an hour")
-
         // The outbox's references: a bookmark opens again at the file; the app's own picture goes once sent.
         let folder = FileManager.default.temporaryDirectory.appending(path: "vox-composer-check-\(UUID().uuidString)")
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)

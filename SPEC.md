@@ -651,7 +651,9 @@ and posts its text there, mentions by name and the files' names left out, as a M
 Name:". Forward… lists the conversations the account can write in, other than the message's own, favourites first,
 then by latest activity, archived ones last; as one types, those whose name matches, ranked as Go To ranks them
 (docs/palette.md, "Ranking"); Enter takes the first. A toast says where
-it went, or why it could not.
+it went, or why it could not. On the Mac the sheet takes several conversations, ticked, and an optional note: the note
+goes first as its own message, then the files and the quote, to each conversation in turn (`forward::send`); the
+notice counts those reached ("Forwarded to 2 conversations"), and each that failed is said with why.
 
 ### Threads
 

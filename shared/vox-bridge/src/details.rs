@@ -34,7 +34,7 @@ const OVERVIEW_LIMIT: u32 = 7;
 /// How many items one page of a kind brings, and how many pins are asked for.
 const PAGE_LIMIT: u32 = 50;
 /// How many people Add People's search shows.
-const SEARCH_LIMIT: u32 = 20;
+pub(crate) const SEARCH_LIMIT: u32 = 20;
 
 /// What the inspector offers (`vox_core::details::Offers`): what is not offered is not shown.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Record)]
@@ -158,6 +158,8 @@ pub struct ConversationDetails {
     pub link: String,
     /// Changes when the picture does.
     pub avatar_version: String,
+    /// The picture is one set for it (an image or an emoji), not the generated one: Remove Picture is offered.
+    pub custom_picture: bool,
 }
 
 /// One of a row's choices: its title, translated, and what it sets.
@@ -509,6 +511,7 @@ impl ConversationDetails {
             has_password: conversation.has_password,
             link,
             avatar_version: conversation.avatar_version.clone(),
+            custom_picture: conversation.is_custom_avatar,
         }
     }
 }
@@ -562,11 +565,26 @@ fn pinned_item(message: &talk_api::chat::Message) -> PinnedItem {
     PinnedItem { message_id: message.id, author: message.actor_display_name.clone(), timestamp: message.timestamp, text: text.split_whitespace().collect::<Vec<_>>().join(" ") }
 }
 
-fn not_connected() -> BridgeError {
+pub(crate) fn not_connected() -> BridgeError {
     BridgeError::Unreachable { reason: "not connected".into() }
 }
 
 impl Account {
+    /// A change's answer: the conversation settled into the list, or the failure, with the list told either way so
+    /// what shows goes back to the server's.
+    async fn settle_or_say(&self, token: &str, answer: Result<Conversation, BridgeError>) -> Result<(), BridgeError> {
+        match answer {
+            Ok(conversation) => {
+                self.settle(token, Some(conversation)).await;
+                Ok(())
+            }
+            Err(error) => {
+                self.listener.event(AccountEvent::ListUpdated { removed: Vec::new() });
+                Err(error)
+            }
+        }
+    }
+
     fn session_and_conversation(&self, token: &str) -> Result<(vox_core::driver::Session, Conversation), BridgeError> {
         let session = self.driver.session().ok_or_else(not_connected)?;
         let conversation = self.driver.conversation(token).ok_or(BridgeError::Failed { reason: String::new(), kind: crate::failure::FailureKind::NotFound })?;
@@ -646,6 +664,30 @@ impl Account {
                 Err(error)
             }
         }
+    }
+
+    /// Change Picture…: an image (PNG, JPEG, WebP or BMP; the Mac turns others into PNG first) as the conversation's
+    /// picture, its middle square, upright, at most 512 pixels wide, uploaded as a PNG
+    /// (`vox_core::pictures::square_avatar`, as on Linux).
+    pub async fn set_picture(&self, token: String, image: Vec<u8>) -> Result<(), BridgeError> {
+        let (session, _) = self.session_and_conversation(&token)?;
+        let asked = token.clone();
+        let answer = cancellable(None, async move {
+            let local = |what: &str| talk_api::Error::Local { what: "reading the picture", source: std::io::Error::other(what.to_string()) };
+            let square = tokio::task::spawn_blocking(move || vox_core::pictures::square_avatar(&image)).await.map_err(|error| worded(Action::ChangeSetting, local(&error.to_string())))?;
+            let png = square.ok_or_else(|| worded(Action::ChangeSetting, local("not a picture that can be read (PNG, JPEG, WebP or BMP)")))?;
+            session.client.set_conversation_avatar(&asked, png, "image/png").await.map_err(|error| worded(Action::ChangeSetting, error))
+        })
+        .await;
+        self.settle_or_say(&token, answer).await
+    }
+
+    /// Remove Picture: back to the generated picture.
+    pub async fn remove_picture(&self, token: String) -> Result<(), BridgeError> {
+        let (session, _) = self.session_and_conversation(&token)?;
+        let asked = token.clone();
+        let answer = cancellable(None, async move { session.client.delete_conversation_avatar(&asked).await.map_err(|error| worded(Action::ChangeSetting, error)) }).await;
+        self.settle_or_say(&token, answer).await
     }
 
     /// Clear History…, once the person said so: every message deleted for everyone.
@@ -795,7 +837,7 @@ pub struct Candidate {
 }
 
 impl Candidate {
-    fn of(person: &vox_core::people::Person) -> Self {
+    pub(crate) fn of(person: &vox_core::people::Person) -> Self {
         let kind = match person.source {
             ParticipantSource::Users => PersonKind::User,
             ParticipantSource::Groups => PersonKind::Group,
@@ -807,7 +849,7 @@ impl Candidate {
         Candidate { kind, id: person.id.clone(), name: person.name.clone(), detail: person.detail().to_string(), status: person.status.as_deref().map(status_of) }
     }
 
-    fn source(&self) -> ParticipantSource {
+    pub(crate) fn source(&self) -> ParticipantSource {
         match self.kind {
             PersonKind::Group => ParticipantSource::Groups,
             PersonKind::Email | PersonKind::Guest => ParticipantSource::Emails,
@@ -821,12 +863,12 @@ impl Candidate {
 
 /// The handle Add People keeps on the account: the driver and the listener, enough to add and settle.
 pub(crate) struct PickerAccount {
-    driver: vox_core::driver::AccountDriver,
-    listener: Arc<dyn crate::account::AccountListener>,
+    pub(crate) driver: vox_core::driver::AccountDriver,
+    pub(crate) listener: Arc<dyn crate::account::AccountListener>,
 }
 
 impl Account {
-    fn clone_for_picker(&self) -> PickerAccount {
+    pub(crate) fn clone_for_picker(&self) -> PickerAccount {
         PickerAccount { driver: self.driver.clone(), listener: self.listener.clone() }
     }
 }

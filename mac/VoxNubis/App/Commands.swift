@@ -60,9 +60,16 @@ struct ListCommands: Commands {
         // Window), and ⌘N is New Conversation, as in Messages and Mail. The file items are here too: an app with no
         // documents has no Save group to put them after.
         CommandGroup(replacing: .newItem) {
-            NotBuilt(name: "new-conversation")
-            NotBuilt(name: "new-group")
-            NotBuilt(name: "join-open-conversation")
+            let connected = model.account.connected
+            Button(MenuCommand.title("new-conversation")) { startConversation(.people) }
+                .menuKey("new-conversation")
+                .disabled(!connected)
+            Button(MenuCommand.title("new-group")) { startConversation(.group) }
+                .menuKey("new-group")
+                .disabled(!connected)
+            Button(MenuCommand.title("join-open-conversation")) { startConversation(.open) }
+                .menuKey("join-open-conversation")
+                .disabled(!connected || !model.account.account.listsOpenConversations())
             Divider()
             Button(MenuCommand.title("open-in-new-window")) { commands?.run("open-in-new-window") }
                 .disabled(commands?.row == nil || commands?.ownToken != nil)
@@ -80,6 +87,16 @@ struct ListCommands: Commands {
             Button("Save As…") { if let file { timeline?.table?.saveAs(file) } }
                 .keyboardShortcut("s", modifiers: [.command, .shift])
                 .disabled(file == nil)
+        }
+    }
+
+    /// New Conversation's sheet in the main window, opened first where no window is.
+    private func startConversation(_ mode: StartMode) {
+        if let commands {
+            commands.startConversation(mode)
+        } else {
+            openWindow(id: "main")
+            model.account.list.starting = mode
         }
     }
 
@@ -264,7 +281,10 @@ struct ListCommands: Commands {
             .disabled(offers?.addPeople != true)
         Button(MenuCommand.title("rename-conversation")) { commands?.run("rename-conversation") }
             .disabled(offers?.edit != true)
-        NotBuilt(name: "scheduled-messages")
+        // Where one may write, so the list shows what waits, or "Nothing scheduled" (as Linux's conversation menu).
+        Button(MenuCommand.title("scheduled-messages")) { commands?.run("scheduled-messages") }
+            .menuKey("scheduled-messages")
+            .disabled(row?.here.write.shown != true || commands?.timeline == nil)
         NotBuilt(name: "breakout-rooms")
         Divider()
         Button(MenuCommand.title("copy-link")) { commands?.run("copy-link") }
@@ -341,9 +361,11 @@ struct MessageCommands: Commands {
             Button("Reply") { if let either { timeline?.reply(to: either) } }
                 .keyboardShortcut("r")
                 .disabled(eitherOffers?.reply != true)
-            // Threads and forwarding come with step 8.
+            // Threads come with the thread pane (step 8).
             Button("Reply in Thread") {}.keyboardShortcut("r", modifiers: [.command, .shift]).disabled(true)
-            Button("Forward…") {}.keyboardShortcut("f", modifiers: [.command, .shift]).disabled(true)
+            Button("Forward…") { if let message { timeline?.forwarding = message } }
+                .keyboardShortcut("f", modifiers: [.command, .shift])
+                .disabled(offers?.forward != true)
             Button("Add Reaction…") { if let either { timeline?.table?.showReactions(for: either.id) } }
                 .keyboardShortcut("t")
                 .disabled(eitherOffers?.react != true)
@@ -402,8 +424,8 @@ struct MessageCommands: Commands {
         // A menu's own `disabled` does not dim it in the menu bar: its items are dimmed.
         let off = composer?.canSendLater != true
         return Menu("Send Later") {
-            Button("In an Hour") { composer?.sendLater(at: SendLater.inAnHour()) }.disabled(off)
-            Button("Tomorrow at 9:00") { composer?.sendLater(at: SendLater.tomorrowAtNine()) }.disabled(off)
+            Button("In an Hour") { composer?.sendLater(at: Later.inAnHour()) }.disabled(off)
+            Button("Tomorrow at 9:00") { composer?.sendLater(at: Later.tomorrowMorning()) }.disabled(off)
             Divider()
             Button("Custom…") { composer?.choosingTime = true }.disabled(off)
         }

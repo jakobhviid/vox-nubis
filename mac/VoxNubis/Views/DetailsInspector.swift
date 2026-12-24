@@ -1,4 +1,5 @@
 import AppKit
+import PhotosUI
 import SwiftUI
 import UniformTypeIdentifiers
 import VoxCore
@@ -47,19 +48,23 @@ struct DetailsInspector: View {
     }
 }
 
-/// The picture, the name and the description, and Edit… for moderators of a group.
+/// The picture, the name and the description, and Edit… for moderators of a group. Where the picture may be changed
+/// (`DetailsOffers.picture`), a button at its foot opens its menu, as Linux's: Change Picture… (the open panel),
+/// Choose from Photos… (the system's picker) and Remove Picture where one is set; an image dropped on it is taken too.
 private struct DetailsHeader: View {
-    let model: DetailsModel
+    @Bindable var model: DetailsModel
     let row: ConversationRow
     let details: ConversationDetails
     @State private var showsAll = false
+    @State private var photos: [PhotosPickerItem] = []
+    @State private var dropTargeted = false
 
     /// A description longer than this many characters, or of more than one line, reads as a paragraph.
     private static let short = 70
 
     var body: some View {
         VStack(spacing: 6) {
-            ConversationPicture(row: row, size: 64)
+            picture
             Text(details.name)
                 .font(.title3.bold())
                 .multilineTextAlignment(.center)
@@ -87,6 +92,56 @@ private struct DetailsHeader: View {
             }
         }
         .frame(maxWidth: .infinity)
+    }
+
+    @ViewBuilder private var picture: some View {
+        if details.offers.picture {
+            ConversationPicture(row: row, size: 64)
+                .opacity(model.changingPicture ? 0.5 : 1)
+                .overlay { if model.changingPicture { ProgressView().controlSize(.small) } }
+                .overlay(Circle().strokeBorder(Color.accentColor, lineWidth: dropTargeted ? 3 : 0))
+                .overlay(alignment: .bottomTrailing) {
+                    Menu {
+                        Button("Change Picture…") { model.choosePictureFile() }
+                        Button("Choose from Photos…") { model.choosingPhoto = true }
+                        if details.customPicture {
+                            Divider()
+                            Button("Remove Picture") { model.removePicture() }
+                        }
+                    } label: {
+                        Image(systemName: "pencil")
+                    }
+                    .menuStyle(.button)
+                    .menuIndicator(.hidden)
+                    .buttonStyle(.glass)
+                    .buttonBorderShape(.circle)
+                    .controlSize(.small)
+                    .fixedSize()
+                    .offset(x: 6, y: 4)
+                    .disabled(model.changingPicture)
+                    .help("Change Picture")
+                    .accessibilityLabel("Change Picture")
+                }
+                .dropDestination(for: URL.self) { urls, _ in
+                    guard let url = urls.first, let bytes = try? Data(contentsOf: url) else { return false }
+                    model.setPicture(bytes)
+                    return true
+                } isTargeted: { dropTargeted = $0 }
+                .photosPicker(isPresented: $model.choosingPhoto, selection: $photos, maxSelectionCount: 1, matching: .images)
+                .onChange(of: photos) { _, items in
+                    guard let item = items.first else { return }
+                    photos = []
+                    Task {
+                        if let bytes = try? await item.loadTransferable(type: Data.self) {
+                            model.setPicture(bytes)
+                        } else {
+                            TimelineModel.find(model.token)?.problem = failureFound(.openFile, .unreadable)
+                        }
+                    }
+                }
+        } else {
+            ConversationPicture(row: row, size: 64)
+        }
     }
 }
 

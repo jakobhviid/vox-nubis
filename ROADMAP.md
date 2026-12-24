@@ -685,7 +685,7 @@ server before the next:
      `incus exec` per connection against Erebus's API, and that tunnel's log has such connections reset after
      `incus exec` timed out ("context deadline exceeded"). To settle it: note the time when it shows and read the
      tunnel's log (`$XDG_RUNTIME_DIR/vox-lab-tunnel/ind-vox-nc-1/8280.log`) for it.
-   - **Not built yet:** Conversation > Scheduled Messages… and Poll… (step 8), files dropped on the Dock icon or a sidebar row (step 8 and step 4's item), the placeholder
+   - **Not built yet:** Conversation > Poll… (step 8), files dropped on the Dock icon or a sidebar row (step 8 and step 4's item), the placeholder
      naming the account (step 9).
    - **Photos… checked on the test VM** (2026-12-23): seven CC0 photos from Wikimedia Commons imported into the VM's
      Photos library, one and then two picked in Photos… and sent; all three reached the lab's server (`photo-1.jpeg`,
@@ -741,7 +741,7 @@ server before the next:
    - **No Apple Help Book:** Help has no Vox Nubis Help; Keyboard Shortcuts is a window, not a help page. Whether the
      Tips app shows a third-party help book on macOS 27 is unchecked. Recommended: keep the window until a help book
      is written, then make Keyboard Shortcuts its page.
-   - **Reply in Thread** in the hover bar and the menus comes with the thread pane (step 8), Forward… with step 8.
+   - **Reply in Thread** in the hover bar and the menus comes with the thread pane (step 8).
    - **Window > Show Call** sits at the Window menu's end, not beside Vox Nubis (⌘0); it comes alive with calls.
    - **Not checked on the test VM:** Jump to New Messages (⇧⌘J) in a long conversation, Remind Me reaching the
      server (Talk's notification at the time), Pin for Everyone (the lab user was no moderator), Retry and Discard on
@@ -774,7 +774,7 @@ server before the next:
      Add People…, the Ban sheet, the photo grid opening Quick Look, Files and the pinned message, a member's Info
      and People without moderator items and the menu bar's items dimmed, Leave confirmed, Delete confirmed; each
      change read from the server and still so after 40 s.
-   - **Not built in the inspector:** changing or removing the conversation's picture (image, emoji and colour);
+   - **Not built in the inspector:** Linux's emoji and colour picture (an image is built, below);
      Archived (the row menu and the Conversation menu have it); a poll in Shared opens its message, not the poll;
      drops on the picture; the description's links are plain text.
    - **Copy Link gives no visible confirmation** (the pasteboard gets the link).
@@ -787,6 +787,63 @@ server before the next:
      View > Show Details and Go to Details (⌃4), the inspector at narrow widths, VoiceOver.
    - **The inspector's texts are English only,** as the Mac's others (no `tr` in Swift yet); the Rust side's new
      failure words have their Danish.
+   - **Built: New Conversation, Forward…, Scheduled Messages and the conversation's picture** (the design, "Other
+     parts, briefly", "Send Later", "The details inspector"). File > New Conversation… (⌘N, and the sidebar's
+     button), New Group… (⇧⌘N) and Join Open Conversation… open one sheet: Mail's tokens in To:, Talk for one person,
+     Next to name a group of several, New Group… with nobody, the open conversations with a search and Join.
+     Forward… from the message menu, the hover bar (a Forward button; the bar's room is 140 points) and Message >
+     Forward…: several conversations, a search, an optional note. Conversation > Scheduled Messages: the list with
+     Edit… (text and time) and Cancel Message, "Nothing scheduled" when empty. The inspector's picture menu for
+     moderators: Change Picture… (the open panel or a dropped file), Choose from Photos…, Remove Picture.
+     The rules are the core's: `send_later::morning_in` and `next_monday_morning` take the platform's UTC offset at an
+     instant (the core holds no time zone data; Linux asks GLib, the Mac answers the bridge's `LocalClock` from
+     Foundation), and `change_refusal` refuses an empty or past change; `forward::send` sends the note, the files as
+     files and the quoted text, with `done`, `failed` and `said` for the outcome; `people::open_line` gives an open
+     conversation's line. Linux runs on them (Remind Me's Next Monday, the scheduled dialog's Save, Forward). The
+     bridge's `starting.rs`, `forward.rs` and `scheduled.rs`, and `details.rs`'s `set_picture` and `remove_picture`,
+     are thin, and failures are the core's words. The Mac keeps no Send Later rules of its own (`Later` asks the
+     bridge).
+     Checked: the gate on Linux (667 tests, Danish 100 %); on the maintainer's Mac the app unsigned and signed
+     and `check.py` with a new `sheets` check (each new call failing in words when signed out, Send Later's times in
+     three zones, the refusals); on the test VM against the lab with three throwaway users (a moderator, a member, a
+     third): a one-to-one from New Conversation; a group of two from Next with its name, both members on the server;
+     New Group with nobody; Join Open Conversation with its search (no match, then "Book") and Join (a member on the
+     server), then Leave and the conversation offered again; a text forwarded with a note to two conversations, and a
+     file to the same two from the hover bar (the note, the quote and the file share on the server), then one
+     deleted; a message sent later with Custom… (a past day refused in the core's words, then a later day), edited
+     (text and day) and cancelled, each read from the server, and "Nothing scheduled"; the picture set from a HEIC
+     file and from Photos and removed (`isCustomAvatar` on the server each time); as a member of the joined
+     conversation, no pencil and no moderator settings; in a read-only conversation Scheduled Messages dimmed. Each
+     still so after 40 s.
+     Fixed on the way, found on the VM: starting a group hung (the picker's lock held through a `match` while the
+     members were read, a deadlock); Return chose Talk instead of the person highlighted once someone was chosen;
+     Delete in the empty To: field did nothing (the field's editor takes it before SwiftUI's `onKeyPress`; a key
+     monitor takes Delete and Return while the field has the focus).
+   - **Not checked on the VM:** the keys (⌘N, ⇧⌘N, ⇧⌘F, Escape in the sheets): on the test VM keys typed just after
+     the focus moves are lost before the app sees them (its key monitor logged none; the sidebar's older search field
+     loses them too), and ⌘K failed the same way, so the menus were used; In an Hour and Tomorrow at 9:00 reaching
+     the server (their times are in the `sheets` check); Remind Me's Next Monday on the Mac; a scheduled message in a
+     thread, silent or failed; a person who cannot be added to a group (the sidebar's notice); phone numbers and email
+     guests in the picker; an image dropped on the inspector's picture; a forward failing for one of its targets;
+     signing in as the member (a member's view was seen in a joined open conversation); VoiceOver on the tokens and
+     the sheets; light mode.
+   - **Seen on the VM, not followed up:** once, "Cannot start the conversation: the server cannot be reached" on a
+     search, the next search fine (the VM's tunnel, as steps 4 and 7 saw); a Keyboard Shortcuts window restored at
+     launch, invisible yet holding the keys, until brought forward from the Window menu and closed; the Edit
+     Scheduled Message sheet has empty room above its title; a sidebar row grows when its last message wraps.
+   - **Not built:** Linux's emoji and colour picture; Forward to several with a note on Linux (the core's
+     `forward::send` takes the note; Linux's dialog picks one conversation); the sheets' texts are English only, as
+     the Mac's others.
+   - **Decisions taken in the round, for the maintainer to confirm:** (1) the core takes the platform's UTC offset
+     instead of a time zone library (recommended: keep; no time zone data shipped twice); (2) Forward's note goes
+     first as its own message, then each conversation in turn (recommended: keep; Talk has no caption on a forward);
+     (3) the hover bar has Forward, as the round's brief asked, where the design listed Reply in Thread only
+     (recommended: keep; Mail's toolbar has it); (4) Scheduled Messages is offered wherever one may write, so
+     "Nothing scheduled" can show (Linux always offers it); (5) the picture's menu is a pencil on the picture, as
+     Linux's, and other image types become PNG in Swift with ImageIO (recommended: move that into the bridge's
+     platform `prepare_file` with step 9); (6) a group may have one person (New Group, or Next and then a token
+     taken back), its tokens editable while it is named; (7) the bridge's record of an open conversation is
+     `JoinableConversation` (the app has a view named `OpenConversation`).
 9. **The Mac's app icons** drawn on Apple's grid (Day and Night, an Icon Composer document with its light and dark
    looks, a Dev variant), then **Settings:** the six tabs (General, Accounts, Notifications, Audio and Video,
    Appearance, Privacy), App Icon among them, Accounts with + and −.
@@ -848,7 +905,7 @@ Gaps `docs/parity.md` found, each proposed for a step, **for the maintainer to d
   - Step 7: the first archive's nudge (Unarchive on New Messages), with Undo; the sidebar's message hits paging past
     25 and opening at the message.
   - Step 8: HEIC with no server preview decoded with ImageIO; a voice message player in the bubble (a file card today, played in step 16's sound window); drops on a
-    sidebar row (files, a link, a message forwarded), with Forward.
+    sidebar row (files, a link, a message forwarded), on Forward's `forward::send`.
   - Step 9: pictures sent smaller and HEIC sent as JPEG (the bridge's platform `prepare_file` with ImageIO), with Send
     Pictures Smaller; the status message's emoji, the server's suggestions and when it clears, in Accounts.
   - A step for the Mac's translations before the release (step 15): the catalogs, `tr(_:comment:)` and

@@ -75,7 +75,7 @@ private struct ShownSection: Identifiable {
 }
 
 /// The sheets' title over their form, as the system's sheets have one (Mail's Add Account; Set Status Message's).
-private struct SheetTitle: View {
+struct SheetTitle: View {
     let text: String
 
     var body: some View {

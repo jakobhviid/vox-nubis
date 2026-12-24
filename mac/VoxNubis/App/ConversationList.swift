@@ -68,6 +68,9 @@ final class ConversationList {
     /// Why the last row action failed, shown at the top of the sidebar until closed.
     var failure: String?
 
+    /// New Conversation's sheet, open in the main window, and the way it opened (⌘N, ⇧⌘N, Join Open Conversation…).
+    var starting: StartMode?
+
     /// The gate on opening in passing: the keyboard moves the selection at once, the conversation opens once it rests.
     let passing = Passing()
 

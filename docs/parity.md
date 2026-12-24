@@ -70,8 +70,8 @@ Mac only (open items or designed parts that no step owns):
 11. **HEIC with no server preview** is not decoded (designed: ImageIO). Recommend: step 8, or a follow-up of step 5.
 12. **A voice message player:** a voice message is a file card whose click plays it in the player's sound window
     (step 16; not checked with a voice message), not in the bubble. Recommend: step 8.
-13. **Drops on a sidebar row** (files, a link, a message to forward), open from step 4. Recommend: step 8, with
-    Forward.
+13. **Drops on a sidebar row** (files, a link, a message to forward), open from step 4. Recommend: a follow-up of
+    step 8, on Forward's `forward::send`.
 14. **The first archive's nudge** (Unarchive on New Messages), open from step 4. Recommend: step 7, with Undo.
 15. **The status message's emoji, the server's suggestions and when it clears:** the Mac sets text only. Recommend:
     step 9, Accounts.
@@ -107,7 +107,7 @@ The rows behind each are marked **gap** in the tables below.
 | Edit, Up edits the last | Built | Built | |
 | Delete | Built | Built | |
 | Copy, copy link, open in browser | Built | Built | |
-| Forward | Built | Not built | not yet (step 8) |
+| Forward | Built | Built [9] | |
 | Pin and unpin | Built | Built (unchecked) [5] | |
 | Pin bar, hide | Built | Built | |
 | Mark Unread from Here | Built | Built | |
@@ -138,10 +138,12 @@ The rows behind each are marked **gap** in the tables below.
 4. The Mac's Add Reaction (the hover bar, the menus, ⌘T) opens a popover with the quick reactions and a search of
    every emoji. A chip's click adds or takes back as on Linux.
 5. Both apps offer what the core's `allowed` answers; the Mac's pinning was not tried with a moderator.
-6. The Mac's menus have every item of the design but Reply in Thread and Forward… (step 8).
+6. The Mac's menus have every item of the design but Reply in Thread (step 8).
 7. The Mac's poll card shows the poll's name only; it does not open.
 8. The Mac's sidebar shows the server's first 25 message hits, and a hit opens the conversation, not the message
    (step 4's open item); "Search messages for" goes on in Go To's message mode, which pages.
+9. Both apps forward through the core's `forward::send`. The Mac's sheet forwards to several conversations at once,
+   with an optional note sent first; Linux's dialog forwards to one, with no note.
 
 ## Chat: the composer
 
@@ -157,7 +159,7 @@ The rows behind each are marked **gap** in the tables below.
 | Waiting offline, sent when back | Built | Built (unchecked) [1] | |
 | Send later: in an hour, tomorrow 9:00 | Built | Built | |
 | Send later: a custom time | Built | Built | |
-| Scheduled messages list, edit, cancel | Built | Not built | not yet (step 8) |
+| Scheduled messages list, edit, cancel | Built | Built | |
 | Keys for bold, italic, struck | Built (Ctrl+B, Ctrl+I, Ctrl+Shift+X) | Built (unchecked) (⌘B, ⌘I, ⇧⌘X) | on purpose (keys) |
 | Format menu | N/A | Built | |
 | Spell checking | Built (libspelling) | Built (system's) | |
@@ -230,11 +232,11 @@ The rows behind each are marked **gap** in the tables below.
 | One page at a time when narrow | Built | N/A | on purpose |
 | Connection banner, Try Again | Built | Built | |
 | Header: name, status, people online | Built | Built | |
-| New Conversation, people picker | Built | Not built | not yet (step 8) |
-| New Group, Join Open Conversation | Built | Not built | not yet (step 8) |
+| New Conversation, people picker | Built | Built (tokens) | |
+| New Group, Join Open Conversation | Built | Built | |
 | First message to someone new | Built | Built | |
 | Details panel or inspector | Built (pages) | Built (tabs) | on purpose |
-| Edit name, description, picture | Built | Partly [5] | not yet (step 8) |
+| Edit name, description, picture | Built | Partly [5] | gap |
 | Participants, moderation, bans | Built | Built | |
 | Add People | Built (a page) | Built (a sheet) | on purpose |
 | Conversation settings [3] | Built | Built [6] | |
@@ -255,9 +257,10 @@ The rows behind each are marked **gap** in the tables below.
 4. The core's `allowed` and `failure` for both apps. On the Mac each row carries `Here`: the composer gives way to
    the core's line, the call group hides or shows disabled with why, chips do not toggle where reacting is not
    allowed, and the + menu, File > Attach Files… and drops follow; its failures are the core's sentences through the
-   bridge (`failure_words`). Polls and Scheduled Messages are not built on the Mac yet (step 8). Both apps' details
+   bridge (`failure_words`). Polls are not built on the Mac yet (step 8). Both apps' details
    follow the core's `vox_core::details::Offers`.
-5. The Mac's Edit… changes the name and the description; the conversation's picture is not changed from the Mac yet.
+5. The Mac's Edit… changes the name and the description; the picture's menu sets an image (a file, a dropped file or
+   a photo) and removes it. Linux's emoji and colour picture is not built on the Mac.
 6. On the Mac Message Expiration, Only Moderators Mention Everyone, Open Conversation, Permissions… and Guests are
    unchecked on the VM; Read-Only and the lobby with its start time were checked.
 7. The Mac shows the pinned messages and Talk's kinds with Show All as a sheet; a poll opens its message. Links and
@@ -285,8 +288,8 @@ The rows behind each are marked **gap** in the tables below.
    or message mode where the field does not show.
 2. The Mac's sidebar takes Mail's tokens, both at once; message mode takes the first.
 3. The Mac lacks a row's Call and Video Call (step 12; they open the conversation meanwhile) and Details (step 8).
-4. On the Mac `MenuCommand.notBuilt` names each missing command's step: new conversation and group, join, find,
-   threads, scheduled messages, breakout rooms, new poll (steps 7 and 8), and the call's (step 12).
+4. On the Mac `MenuCommand.notBuilt` names each missing command's step: threads, breakout rooms, new poll (step 8),
+   and the call's (step 12).
 
 ## Calls
 
@@ -482,8 +485,7 @@ The Mac has no notifications yet: they are step 11.
 | Typing in the messages goes to the field | Built | Built | |
 | Undo for what a toast undoes | Built (toast) | Built (⌘Z) | on purpose |
 
-1. Every menu of the design; the commands of later steps (New Conversation, Threads, calls) are there,
-   dimmed, with their keys.
+1. Every menu of the design; the commands of later steps (Threads, calls) are there, dimmed, with their keys.
 2. Linux's shortcuts dialog (Ctrl+?); the Mac's menus show each key, and Help > Keyboard Shortcuts lists them in a
    window read from the menus (no Apple Help Book yet).
 3. ⌃4 (the details) is unchecked on the VM.

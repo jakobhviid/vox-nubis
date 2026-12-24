@@ -281,11 +281,16 @@ final class ComposerModel {
         if let window { panel.beginSheetModal(for: window, completionHandler: handle) } else { handle(panel.runModal()) }
     }
 
-    /// Send Later at `date`: scheduled on the server; the field empties once the server has it.
+    /// Send Later at `date`: scheduled on the server; the field empties once the server has it. A time already gone
+    /// (a menu or sheet left open past it) is refused in the core's words (`vox_core::send_later`).
     func sendLater(at date: Date) {
         guard let conversation, let textView, canSendLater else { return }
+        if let why = Later.refusal(date) {
+            timeline?.problem = why
+            return
+        }
         let parts = ComposerText.parts(textView.attributedString())
-        let when = Int64(date.timeIntervalSince1970)
+        let when = Later.seconds(date)
         Task {
             do {
                 try await conversation.sendLater(parts: parts, sendAt: when)

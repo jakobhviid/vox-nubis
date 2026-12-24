@@ -56,6 +56,9 @@ struct ConversationPane: View {
             }
         }
         .overlay { if model.composer.dropTargeted { DropHighlight(name: model.composer.name) } }
+        // Forward… and Scheduled Messages, from the menus, the hover bar and Go To (step 8).
+        .sheet(item: $model.forwarding) { message in ForwardSheet(model: model, message: message) }
+        .sheet(isPresented: $model.showingScheduled) { ScheduledMessagesSheet(model: model) }
         .focusedSceneValue(\.composer, model.composer)
         .focusedSceneValue(\.timeline, model)
         .onChange(of: model.finding.showing) { _, _ in model.table?.pinChanged() }
