@@ -215,6 +215,7 @@ impl Window {
         });
         this.build();
         this.add_actions(app);
+        crate::search_provider::attach(&this);
         // Times follow the desktop's clock format, redrawn where they show when it changes.
         let weak = Rc::downgrade(&this);
         util::follow_clock_format(move || {
@@ -1405,6 +1406,7 @@ impl Window {
         self.stack.set_visible_child_name("sign-in");
         self.toast(tr("The server no longer accepts this sign-in: sign in again"));
         self.update_tray();
+        crate::search_provider::signed_out();
     }
 
     /// Keeps the app running while its window is hidden (or lets it end with the window).
@@ -1941,7 +1943,10 @@ impl Window {
     fn account_event(self: &Rc<Self>, event: AccountEvent) {
         match event {
             AccountEvent::Connected => self.connected(),
-            AccountEvent::SignInNeeded => self.stack.set_visible_child_name("sign-in"),
+            AccountEvent::SignInNeeded => {
+                self.stack.set_visible_child_name("sign-in");
+                crate::search_provider::signed_out();
+            }
             AccountEvent::CredentialNotKept { reason } => {
                 eprintln!("vox-nubis: the credential could not be kept: {reason}");
                 // Translators: a toast when the sign-in could not be stored in the keyring.
@@ -2063,6 +2068,7 @@ impl Window {
         self.update_tray();
         crate::breakout_rooms::follow(self);
         self.reopen_kept();
+        crate::search_provider::listed();
         let open = self.state.borrow().open.clone();
         if let Some((token, view)) = open {
             if let Some(conversation) = self.driver.conversation(&token) {
@@ -2807,6 +2813,11 @@ impl Window {
         });
     }
 
+    /// The conversation's picture, where it has been fetched (for the desktop's search: `crate::search_provider`).
+    pub fn loaded_avatar(&self, conversation: &Conversation) -> Option<gtk::gdk::Texture> {
+        self.state.borrow().avatars.get(&format!("{}:{}", conversation.token, conversation.avatar_version)).cloned()
+    }
+
     pub fn load_conversation_avatar(self: &Rc<Self>, conversation: &Conversation, avatar: &adw::Avatar) {
         let key = format!("{}:{}", conversation.token, conversation.avatar_version);
         if let Some(texture) = self.state.borrow().avatars.get(&key) {
@@ -3184,6 +3195,7 @@ impl Window {
         self.content.set_child(Some(&empty_content()));
         self.stack.set_visible_child_name("sign-in");
         self.update_tray();
+        crate::search_provider::signed_out();
     }
 
     fn new_conversation(self: &Rc<Self>) {

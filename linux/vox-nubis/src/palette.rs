@@ -110,8 +110,9 @@ impl Palette {
         self.change(|store| store.picked(id, key, SystemTime::now()));
     }
 
-    /// `id` was picked for the text's key, its use counted where it opens.
-    fn learn(self: &Rc<Self>, id: &str, key: &str) {
+    /// `id` was picked for the text's key, its use counted where it opens: in Go To, and in the desktop's search
+    /// (`crate::search_provider`).
+    pub fn learn(self: &Rc<Self>, id: &str, key: &str) {
         self.change(|store| store.learn(id, key, SystemTime::now()));
     }
 
@@ -261,20 +262,8 @@ impl Palette {
     fn gather(&self, window: &Rc<Window>) -> Opened {
         let session = window.session().expect("signed in");
         let account = session.account.key();
-        let own_user = session.account.user_id.clone();
         let list = window.driver.list();
-        let fresh = self.places.borrow().as_ref().is_some_and(|places| Arc::ptr_eq(&places.list, &list) && places.members == self.members_version.get() && places.account == account);
-        if !fresh {
-            let places = sources::places(&account, list.all(), &own_user, &self.members.borrow());
-            *self.places.borrow_mut() = Some(FoldedPlaces {
-                list: list.clone(),
-                members: self.members_version.get(),
-                account: account.clone(),
-                candidates: Rc::new(places.entries.into_iter().map(Candidate::new).collect()),
-                users: Rc::new(places.users),
-                owners: Rc::new(places.owners),
-            });
-        }
+        self.fold_places(window, &session);
         let (places, users, owners) = {
             let folded = self.places.borrow();
             let folded = folded.as_ref().expect("folded above");
@@ -291,6 +280,34 @@ impl Palette {
         let unread = list.all().map(|conversation| (conversation.token.clone(), vox_core::sidebar::row_unread(&list, conversation))).collect();
         let open = window.open_view().map(|view| view.token.clone());
         Opened { account, places, users, owners, commands, held, settings, conversations, unread, open, now: SystemTime::now() }
+    }
+}
+
+impl Palette {
+    /// Folds the places again where the list, the members or the account changed since they were last folded.
+    fn fold_places(&self, window: &Rc<Window>, session: &vox_core::driver::Session) {
+        let account = session.account.key();
+        let list = window.driver.list();
+        let fresh = self.places.borrow().as_ref().is_some_and(|places| Arc::ptr_eq(&places.list, &list) && places.members == self.members_version.get() && places.account == account);
+        if fresh {
+            return;
+        }
+        let places = sources::places(&account, list.all(), &session.account.user_id, &self.members.borrow());
+        *self.places.borrow_mut() = Some(FoldedPlaces {
+            list,
+            members: self.members_version.get(),
+            account,
+            candidates: Rc::new(places.entries.into_iter().map(Candidate::new).collect()),
+            users: Rc::new(places.users),
+            owners: Rc::new(places.owners),
+        });
+    }
+
+    /// The places as Go To searches them, for the desktop's search (`crate::search_provider`): none while signed out.
+    pub fn places(&self, window: &Rc<Window>) -> Option<Rc<Vec<Candidate>>> {
+        let session = window.session()?;
+        self.fold_places(window, &session);
+        self.places.borrow().as_ref().map(|places| places.candidates.clone())
     }
 }
 

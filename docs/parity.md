@@ -27,17 +27,17 @@ part of the release's checks (ROADMAP.md, M3, "A feature parity list").
 
 | State | Linux | Mac |
 |---|---|---|
-| Built | 224 | 218 |
+| Built | 225 | 218 |
 | Partly | 1 | 14 |
-| Not built | 19 | 28 |
+| Not built | 18 | 28 |
 | N/A | 34 | 18 |
 | In work | 0 | 0 |
 | Unclear | 0 | 0 |
 | Of the built, unchecked | 2 | 30 |
 
 Of the 278 rows, 144 are the same on both apps (an empty last column, or only a later step named there); of the rest,
-30 are **not yet** (a step brings it), 93 **on purpose**, 9 **gaps** and 2 **unclear**, counted from the rows' first
-words and last column. The 9 gap rows make the 7 items below.
+30 are **not yet** (a step brings it), 94 **on purpose**, 8 **gaps** and 2 **unclear**, counted from the rows' first
+words and last column. The 8 gap rows make the 7 items below.
 
 ### The gaps, with a recommendation
 
@@ -54,8 +54,9 @@ Both apps:
    window, the Mac's mini window).
 
 Linux only:
-5. **GNOME Shell's search provider and KRunner:** designed in `docs/palette.md`, section 8, on no milestone, while the
-   Mac's Spotlight is step 13. Recommend: an M2 item after 1.x, built on Go To's sources.
+5. **KRunner:** designed in `docs/palette.md`, section 8, on no milestone; GNOME Shell's search provider is built (the
+   seventh Linux sweep), and the Mac's Spotlight is step 13. Recommend: the same answers as GNOME's provider, from
+   `vox_core::palette::system`, checked on Plasma's lab VM.
 6. **Conversation windows** (the Mac opens a conversation in a window of its own). Recommend: fine to differ;
    record as on purpose (GNOME's chat apps keep one window).
 
@@ -721,7 +722,7 @@ Each platform's own; a row only one platform can have is N/A on the other.
 | GNOME's background apps (Flatpak) | Built | N/A | on purpose |
 | Portals: files, camera, screen, secret | Built | N/A | on purpose |
 | App icon following the style | Built [1] | Partly [1] | not yet (step 17's open items) |
-| GNOME Shell search provider | Not built | N/A | gap |
+| GNOME Shell search provider | Built [2] | N/A | on purpose |
 | KRunner | Not built | N/A | gap |
 | Spotlight: conversations | N/A | Not built | not yet (step 13) |
 | Share extension | N/A | Not built | not yet (step 13) |
@@ -734,3 +735,6 @@ Each platform's own; a row only one platform can have is N/A on the other.
 1. Linux's, outside the Flatpak, by day and by night. The Mac's icons are Icon Composer documents in light, dark,
    tinted and clear looks, and the chosen one is set as the Dock's icon while it runs; the App Icon tile and the Dock
    show Grey's light rendition in dark mode (seen, not fixed).
+2. Conversations and people from Go To's places and ranking, five at most, a click opening the conversation, and the
+   app's icon opening Go To with the words (DESIGN.md, "The desktop's search"). Not checked: the Flatpak (its exported
+   files), Ubuntu's and Arch's sessions.

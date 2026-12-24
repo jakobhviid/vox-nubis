@@ -90,6 +90,10 @@ modules:
       # The texts in the person's language, in /app/share/locale, where the window looks beside its folder.
       - python3 -I po/i18n.py mo /app/share/locale
       - install -Dm644 linux/packaging/dev.hviid.VoxNubis.metainfo.xml /app/share/metainfo/dev.hviid.VoxNubis.metainfo.xml
+      # GNOME Shell's search provider and the D-Bus service that starts the app for a search, both exported (Flatpak
+      # writes the service's Exec as `flatpak run --command=vox-nubis dev.hviid.VoxNubis --search-provider`).
+      - install -Dm644 linux/packaging/dev.hviid.VoxNubis.search-provider.ini /app/share/gnome-shell/search-providers/dev.hviid.VoxNubis.search-provider.ini
+      - install -Dm644 linux/packaging/dev.hviid.VoxNubis.service /app/share/dbus-1/services/dev.hviid.VoxNubis.service
       - desktop-file-validate /app/share/applications/dev.hviid.VoxNubis.desktop
       - appstreamcli validate --no-net /app/share/metainfo/dev.hviid.VoxNubis.metainfo.xml
       - install -Dm644 linux/packaging/icons/dev.hviid.VoxNubis.svg /app/share/icons/hicolor/scalable/apps/dev.hviid.VoxNubis.svg

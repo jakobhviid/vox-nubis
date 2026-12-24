@@ -697,6 +697,25 @@ Built (`fix/linux-sweep-6`; `docs/parity.md`'s Linux gaps):
   it the controls hide), KDE Plasma, a shared screen and live transcription's line over video, a tile's name at the
   foot covered while the bar shows (left so; a lift for the names is open).
 
+### The seventh Linux sweep (GNOME)
+
+Built (`feat/linux-sweep-7`):
+- **GNOME Shell's search provider** (`docs/parity.md`'s gap 5; DESIGN.md, "The desktop's search"): conversations and
+  people from Go To's places and ranking (`vox_core::palette::system`), five at most, the last message's preview as
+  the dim line (none for a sensitive conversation), a click opening the conversation, the app's icon opening Go To
+  with the words; the app started by the bus for a search, hidden, and quitting after three quiet minutes with Run in
+  Background off. Left open from it:
+  - **A shown window behind another app's is not raised** by a click on a result: the Shell passes no activation
+    token (`ActivateResult` has none), and GNOME says "'Vox Nubis' is ready". Recommend: keep, and ask GNOME for a
+    token in the interface; unmapping and mapping the window again would raise it but lose its place on screen.
+  - **The Homebrew casks cannot install it:** GNOME reads providers from the system's data folders only, and the
+    casks install into `~/.local/share`. The tarball carries the files for an install under `/usr/local`, and the
+    Flatpak exports them. Recommend: say so in README's install section once a user asks; nothing to build.
+  - **A group's picture** shows only where the app has fetched it (a conversation with a picture of its own, or a
+    one-to-one); a group without one shows the app's icon rather than its initials.
+  - Not checked: the Flatpak (its exported files and the `flatpak run` the export writes), Ubuntu's and Arch's
+    sessions, the app started by a search while signed out (it should find nothing at once), and Danish (no new text).
+
 ### Drag and drop (GNOME)
 
 What should work, and how. Built, and checked in the GNOME VM with Files, Epiphany and Loupe beside the app, in the
@@ -777,8 +796,8 @@ What the Mac has or plans and Linux has not, nothing planning it (`docs/parity.m
 to decide**:
 - **Whether a reply field is possible on a message's notification** (the notification portal's newer button
   purposes, Plasma's own), unclear; Mark as Read is built (the sixth Linux sweep).
-- **GNOME Shell's search provider and KRunner,** as `docs/palette.md` section 8 designs them, on Go To's sources
-  (the Mac's Spotlight is M3 step 13).
+- **KRunner,** as `docs/palette.md` section 8 designs it, on the same answers as GNOME Shell's search provider, which
+  is built (the seventh Linux sweep; the Mac's Spotlight is M3 step 13).
 - **Conversation windows** stay the Mac's: proposed as a difference on purpose, GNOME's chat apps keeping one window.
 
 **Built** (`feat/linux-parity-small`; checked in the GNOME VM against the lab server, in English and Danish): the

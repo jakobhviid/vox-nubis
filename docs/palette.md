@@ -59,7 +59,7 @@ The palette is called **Go To** (Go To… in menus) where a person sees it, the 
 | **Raycast** | Apps, commands, extensions, files, favourites ([search bar](https://manual.raycast.com/search-bar)) | | Sections: favourites in their own block above the rest, ⌘↑ and ⌘↓ jump between sections. Order: exact alias, alias prefix, fuzzy title, keywords, then frecency, learned per query. Aliases match strictly, "more predictable than fuzzy", shown as a badge. A command's hotkey shows only on the selected row. The action panel (⌘K) shows each action's key, and its sections fold into "a single flat list" once one types ([action panel](https://manual.raycast.com/action-panel)) |
 | **Slack** | ⌘K starts a search with suggestions and recent searches; `in:` and `from:` narrow it; results in tabs (Messages, Files, People, Channels) ([search](https://slack.com/help/articles/202528808)) | Commands | Jump to a conversation is folded into it on the Mac ([shortcuts](https://slack.com/help/articles/201374536)) |
 | **Linear** | "Execute any command with just a few keystrokes" ([changelog](https://linear.app/changelog/2019-12-18-new-command-menu)); recent searches and issues ([search](https://linear.app/docs/search.md)) | | Grouped by function, groups ordered by what has focus; one-letter scope prefixes |
-| **GNOME** | The Shell's search asks each app's search provider and shows "a maximum of three" results per app, apps ordered in Settings ([provider](https://developer.gnome.org/documentation/tutorials/search-provider.html)). The HIG's search pattern: type to search, Ctrl+F, a search bar that slides down, results as one types, an explicit "No results" ([HIG](https://developer.gnome.org/hig/patterns/nav/search.html)) | The HIG has no command palette pattern. GNOME Settings finds its own settings by name | Builder has a global search (Ctrl+.) and had a separate command bar |
+| **GNOME** | The Shell's search asks each app's search provider and shows five results per app (GNOME 50; the tutorial says "a maximum of three"), apps ordered in Settings ([provider](https://developer.gnome.org/documentation/tutorials/search-provider.html)). The HIG's search pattern: type to search, Ctrl+F, a search bar that slides down, results as one types, an explicit "No results" ([HIG](https://developer.gnome.org/hig/patterns/nav/search.html)) | The HIG has no command palette pattern. GNOME Settings finds its own settings by name | Builder has a global search (Ctrl+.) and had a separate command bar |
 | **Superhuman** (a write-up, not docs) | "The one place where users can find every command", synonyms ("archive" finds "mark done"), the shortcut on every row so people learn it ([blog](https://blog.superhuman.com/how-to-build-a-remarkable-command-palette/)) | | Ranking tuned per command |
 
 **What makes VS Code's stick.** No source compares it with Raycast's root directly; Retool argues the opposite way
@@ -725,26 +725,36 @@ win over a service's, to be checked on the VM when the Call menu comes (M3, step
 key in the Call menu's row and its tables. Fallback: ⌃⌘H (Google Meet's), which adds Control, which the HIG
 discourages. Linux keeps R in the call window.
 
-## 8. The system's search, later
+## 8. The system's search
 
-Only so the design allows it; nothing is built now (ROADMAP.md, M3, step 13, and later).
+Built on Linux for GNOME Shell (DESIGN.md, "The desktop's search"); KRunner and Spotlight are not built (ROADMAP.md).
 
 - **What goes there:** conversations and people (places) only. Not commands (the app's own window is the place for
   them), not settings, not messages (server load, and message text in a system index is a privacy question of its
-  own).
-- **The same sources:** `vox-core`'s conversation and people sources answer a query without a window, and the crate's
-  matching and ranking (frecency included, on the device) order them, so the system's results match the palette's.
+  own). A row's second line is the list's preview of the last message, as the conversation list shows it, and none
+  for a conversation marked sensitive.
+- **The same sources:** `vox-core`'s places and the crate's matching and ranking (frecency and learned picks
+  included, on the device) answer it (`vox_core::palette::system`), so the system's results match Go To's. The
+  subsequence tier is left out: the system's search shows every app's results for every word typed, where letters
+  scattered over a name would only be noise. A pick from the system's search is learned for its words as a pick in
+  Go To is.
 - **GNOME Shell:** a search provider (`org.gnome.Shell.SearchProvider2`: `GetInitialResultSet`,
-  `GetSubsearchResultSet`, `GetResultMetas`, `ActivateResult`, `LaunchSearch`) on the app's D-Bus name, with its
-  `.ini` in `share/gnome-shell/search-providers`. The Shell shows three results per app; `LaunchSearch` opens the
-  palette with the terms. A Flatpak exports the provider's file, so it works sandboxed. It answers only while signed
-  in, from what is in memory or the account's files, never by asking the server per keystroke.
+  `GetSubsearchResultSet`, `GetResultMetas`, `ActivateResult`, `LaunchSearch`) at `/dev/hviid/VoxNubis/SearchProvider`
+  on the app's D-Bus name, put there before the name is taken, with its `.ini` in
+  `share/gnome-shell/search-providers` and a D-Bus service file that starts the app for a search
+  (`vox-nubis --search-provider`, the window hidden). The Shell shows five results per app (GNOME 50's
+  `MAX_LIST_SEARCH_RESULTS_ROWS`) and the provider answers no more; a subsearch is searched over every place again,
+  as the rows before were cut. `LaunchSearch` opens Go To with the terms. A Flatpak exports both files, so it works
+  sandboxed. It answers only while signed in, from what is in memory, never by asking the server; a search asked as
+  the app starts waits for the first list, ten seconds at most. GNOME reads providers from the system's data folders
+  only (`/usr/share`, `/usr/local/share`, Flatpak's exports), never from `~/.local/share`, so the Homebrew casks,
+  which install into the user's folders, cannot add it.
 - **KRunner:** a D-Bus runner (`org.kde.krunner1`: `Match`, `Actions`, `Run`) declared by a file in
   `krunner/dbusplugins`, the same answers. Plasma's lab VM can check it.
 - **Spotlight:** conversations and people as `IndexedEntity` App Entities (macOS 15 and later), indexed with
   `CSSearchableItem(appEntity:)`, opened through `NSUserActivity`; App Intents for a few verbs ("Call Anna", "Set Do
   Not Disturb") as App Shortcuts. Off until the step that adds them; what is indexed stays on the device.
-- **What this asks of the design now:** sources do not depend on the window; ids are stable strings
+- **What this asks of the design:** sources do not depend on the window; ids are stable strings
   (`conv:<account>:<token>`); the store can be read by a part that is not the window.
 
 ## 9. Build order
@@ -779,7 +789,7 @@ Each step is testable on its own and leaves both apps working.
 12. **Message mode and keyboard areas on the Mac:** ⌘⇧K, ⌥⌘F's two meanings, the sidebar field on the engine, focus
     sections, ⌘L, typing to the composer; Raise Hand's key moved in `docs/mac-design.md` and taken when calls come
     (M3, step 12).
-13. **Later:** the system's search (section 8).
+13. **The system's search** (section 8): GNOME Shell's provider is built on Linux; KRunner and Spotlight later.
 
 Each step's doc changes go with it: SPEC.md for behaviour, DESIGN.md's "Search" and "Keyboard shortcuts",
 `docs/mac-design.md`'s sidebar, menu bar and key tables, and ARCHITECTURE.md for the crate.

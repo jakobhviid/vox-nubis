@@ -2,6 +2,7 @@
 //! `vox-call` and `vox-linux`.
 
 mod app_icon;
+mod application;
 mod areas;
 mod breakout_rooms;
 mod call_bar;
@@ -27,6 +28,7 @@ mod prejoin;
 mod preferences;
 mod ring_notification;
 mod scheduled_dialog;
+mod search_provider;
 mod send_later_dialog;
 mod share_window;
 mod shortcuts;
@@ -54,10 +56,12 @@ fn main() -> glib::ExitCode {
     // The name desktops show for the app where they do not look it up by its ID: GLib's freedesktop.org notification
     // backend sends it (KDE Plasma's notifications headed "vox-nubis" without it).
     glib::set_application_name(product::NAME);
-    let app = adw::Application::builder().application_id(product::APP_ID).flags(gio::ApplicationFlags::HANDLES_OPEN).build();
-    // Started at login (`vox_linux::autostart`): the window stays hidden until the person opens the app.
+    let app = application::Application::new(product::APP_ID, gio::ApplicationFlags::HANDLES_OPEN);
+    // Started at login (`vox_linux::autostart`), or by the desktop's search (`search_provider`): the window stays hidden
+    // until the person opens the app.
     let start_hidden = std::rc::Rc::new(std::cell::Cell::new(false));
     app.add_main_option("background", glib::Char::from(0), glib::OptionFlags::NONE, glib::OptionArg::None, "Start with the window hidden, for notifications and calls", None);
+    app.add_main_option("search-provider", glib::Char::from(0), glib::OptionFlags::NONE, glib::OptionArg::None, "Start with the window hidden, for the desktop's search", None);
     app.add_main_option("version", glib::Char::from(0), glib::OptionFlags::NONE, glib::OptionArg::None, "Print the version and exit", None);
     app.connect_handle_local_options(glib::clone!(
         #[strong]
@@ -68,7 +72,10 @@ fn main() -> glib::ExitCode {
                 println!("{} {}", product::NAME, product::VERSION);
                 return std::ops::ControlFlow::Break(glib::ExitCode::SUCCESS);
             }
-            start_hidden.set(options.contains("background"));
+            start_hidden.set(options.contains("background") || options.contains("search-provider"));
+            if options.contains("search-provider") {
+                search_provider::started_for_search();
+            }
             std::ops::ControlFlow::Continue(())
         }
     ));
@@ -94,7 +101,7 @@ fn main() -> glib::ExitCode {
             move |_, _| app.quit()
         ));
         app.add_action(&quit);
-        quit_on_signals(app);
+        quit_on_signals(app.upcast_ref());
     });
     app.connect_activate(move |app| {
         // The main window, even when a call's window was the last in front, or the main one was closed into the
@@ -104,7 +111,7 @@ fn main() -> glib::ExitCode {
             window.present();
             return;
         }
-        let window = window::Window::create(app);
+        let window = window::Window::create(app.upcast_ref());
         if !start_hidden.replace(false) {
             window.present();
         }

@@ -57,6 +57,11 @@ lab/gnome-vm/run-in-session.sh -d /opt/vox-nubis/vox-nubis
   `/opt/vox-nubis/vox-nubis` a link to it) and the app's own icons in `/opt/vox-nubis/share/vox-nubis/icons`, where
   the program looks for the top bar icon's drawings (unread, call, ringing). A build put there alone shows the plain
   icon whatever happens.
+- **The search provider:** `deploy.sh` also puts the provider's file in `/usr/local/share/gnome-shell/search-providers`
+  (GNOME reads system folders only) and its D-Bus service in tester's `~/.local/share/dbus-1/services` (`Exec` pointing
+  here), then makes the bus and the shell read them again. A search started by the bus runs with the user manager's
+  environment: give it `VOX_NUBIS_CREDENTIAL_FILE` with `systemctl --user set-environment` (a path, no secret), and
+  `unset-environment` it afterwards.
 - **A missing library:** `ldd /opt/vox-nubis/libexec/vox-nubis | grep 'not found'` in the VM.
 - **Pushing over a running program** fails with "text file busy": stop it first, by its PID
   (`ps -u tester -o pid,args | grep vox-nubis`, then `kill <pid>`), as another agent's build may run there too.
@@ -207,6 +212,10 @@ machine the two connect over their host candidates, without TURN.
 - **The portals are bound to `graphical-session.target`,** which nothing starts in a session without a login (and
   which refuses a manual start): `session.sh` starts `lab-session.target`, which binds it, and then the portals. A
   window started before them keeps its style.
+- **The overview's search by Eval:** `Main.overview.searchEntry.set_text('...')` right after `Main.overview.show()`
+  starts no search (an empty overview, not even "No results"); give the entry the focus first, in the same Eval:
+  `Main.overview.searchEntry.grab_key_focus(); Main.overview.searchEntry.set_text('')`, then set the words. Typing with
+  `input.sh type` there drops and doubles letters. A result's row is clicked with `input.sh click`.
 - **Harmless noise:** "Error registering session with GDM".
 - **Install flatpak before the shell starts, or run `session.sh` again after:** the shell reads `XDG_DATA_DIRS` as it
   starts, and without Flatpak's exports in it a Flatpak's notifications are named by its app ID and its icons are

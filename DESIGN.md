@@ -659,6 +659,25 @@ suggestions show before something is typed, and Escape goes back to Participants
     created with the first message; a command runs as its menu item does, a destructive one asking first; a setting
     opens Preferences at its row, lit.
 
+### The desktop's search
+
+GNOME Shell's search shows Vox Nubis's conversations and people as one of its providers, as it shows Files' and
+Settings' results (`search_provider.rs`; docs/palette.md, section 8):
+- **What shows:** five rows at most (the most the Shell shows for one app), Go To's places for the words typed, in
+  Go To's order: what was learned for the words, how well they match, then frecency. The letters-in-order match is
+  left out, as the Shell shows every app's results for every word. A row is the conversation's name, the list's
+  preview of its last message as its dim line (none for a conversation marked sensitive), and its picture where the
+  list has fetched it, else a person's icon for a one-to-one and the app's icon for a group. Someone seen in a group
+  without a one-to-one shows with a person's icon. No commands, settings or messages.
+- **A click** opens the conversation in the main window (for someone without a one-to-one, an empty composer), and
+  is learned for the words as a pick in Go To is. From the background the window comes to the front with the
+  focus; shown behind another app's window it stays there, and GNOME says "'Vox Nubis' is ready" (the Shell gives a
+  search provider no activation token).
+- **The app's icon beside the rows** opens Go To in the main window with the words typed.
+- **Nothing is asked of the server for a search:** only what the app holds. Not running, the app is started for the
+  search with no window, signs in, and answers once its list has come. With Run in Background off it quits again
+  three minutes after the last search, while none of its windows shows. Signed out, it finds nothing.
+
 ### Drag and drop
 
 What a drag carries (ROADMAP.md, "Drag and drop", lists each case and whether it is checked):

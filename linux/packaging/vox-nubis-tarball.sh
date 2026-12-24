@@ -8,6 +8,7 @@
 #   share/applications/           the desktop entry, `Exec=vox-nubis`, which the cask writes its own path into, its
 #                                 Comment and Keywords in every language (po/i18n.py desktop)
 #   share/metainfo/               the AppStream metadata
+#   share/gnome-shell/, dbus-1/   GNOME Shell's search provider, and the D-Bus service that starts the app for it
 #   share/icons/hicolor/          the app icon and the symbolic one, for the icon theme
 #   share/vox-nubis/icons/        the app's own icons, which the window looks for beside its folder (`add_icon_folders`),
 #                                 and the top bar icon's
@@ -125,6 +126,12 @@ grep -qx 'Exec=vox-nubis' "$stage/share/applications/dev.hviid.VoxNubis.desktop"
 python3 -I po/i18n.py mo "$stage/share/locale"
 test -f "$stage/share/locale/da/LC_MESSAGES/vox-nubis.mo"
 install -D -m 0644 linux/packaging/dev.hviid.VoxNubis.metainfo.xml "$stage/share/metainfo/dev.hviid.VoxNubis.metainfo.xml"
+# GNOME Shell's search provider (`search_provider.rs`), and the D-Bus service that starts the app for a search, its
+# `Exec=vox-nubis` as the launcher entry's. GNOME reads providers from the system's data folders only (/usr/share,
+# /usr/local/share), not from a user's.
+install -D -m 0644 linux/packaging/dev.hviid.VoxNubis.search-provider.ini \
+    "$stage/share/gnome-shell/search-providers/dev.hviid.VoxNubis.search-provider.ini"
+install -D -m 0644 linux/packaging/dev.hviid.VoxNubis.service "$stage/share/dbus-1/services/dev.hviid.VoxNubis.service"
 install -D -m 0644 linux/packaging/icons/dev.hviid.VoxNubis.svg "$stage/share/icons/hicolor/scalable/apps/dev.hviid.VoxNubis.svg"
 install -D -m 0644 linux/packaging/icons/dev.hviid.VoxNubis-symbolic.svg \
     "$stage/share/icons/hicolor/symbolic/apps/dev.hviid.VoxNubis-symbolic.svg"

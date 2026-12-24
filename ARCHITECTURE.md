@@ -1612,6 +1612,31 @@ Two crates, as Verso splits its own: `vox-linux` holds what Linux needs without 
 `dev.hviid.VoxNubis.metainfo.xml`, both validated): GNOME shows an app's notifications under its desktop entry, and
 software centres read the metadata, which carries the non-affiliation notice. The icon is to draw (DESIGN.md).
 
+**The desktop's search** (`search_provider.rs`; `docs/palette.md`, section 8): GNOME Shell's search provider is an
+object on the app's own connection, `org.gnome.Shell.SearchProvider2` at `/dev/hviid/VoxNubis/SearchProvider`,
+answering from Go To's folded places and what it learned (`vox_core::palette::system`, so the Mac's Spotlight could
+rank the same way).
+- **Put on the bus before the name is taken:** the app is an `AdwApplication` subclass (`application.rs`) whose
+  `dbus_register` exports the object, as GApplication calls it before it asks for its name. A search that starts the
+  app is delivered the moment the name is taken, so an object exported at `startup` would not yet be there for it.
+- **Started for a search:** the D-Bus service file (`dev.hviid.VoxNubis.service`) runs `vox-nubis --search-provider`,
+  which starts as `--background` does, the window made and hidden so the session signs in and fetches the list. A
+  search asked before the first list waits for it, ten seconds at most, its reply held (`DBusMethodInvocation`).
+  With Run in Background off the app quits after three minutes without a search while none of its windows shows, so
+  a search does not leave it running against the setting; one timer, moved by each search.
+  - **Not chosen: `--gapplication-service`,** GApplication's own service mode: it emits no `activate`, so the window
+    and the session would not start, and the window, once made, holds the app as long as it lives anyway.
+  - **Not chosen: `AutoStart=false`** in the provider's file (answering only while it runs): the provider's file is the
+    same for everyone, and a search that finds nothing until the app was opened looks broken.
+- **Raising the window:** `ActivateResult` carries a timestamp and no activation token, so on Wayland a window already
+  shown behind another app's is not raised (GNOME says "'Vox Nubis' is ready"); a hidden one, shown, takes the focus.
+  Unmapping a shown window to map it again would raise it, at the cost of its place on screen: not done.
+- **Packaging:** the provider's file goes in `share/gnome-shell/search-providers` and the service file in
+  `share/dbus-1/services`, the same files in the tarball and the Flatpak (whose export writes the service's `Exec` as a
+  `flatpak run`). GNOME reads providers from the system's data folders only, never `~/.local/share`, so the casks
+  cannot install it. **Flatpak impact:** none asked: the app owns its own name, and calls to it come in through the
+  bus proxy without a permission.
+
 ### Settings found by name
 
 Go To finds a setting by name and opens Preferences at its row (`docs/palette.md`, "Settings rows"). The rows are
@@ -1911,7 +1936,8 @@ toolbox, or the release workflow's container, on x86_64 and on aarch64) is laid 
   meson builds abseil 20240722 from its wrap, downloaded with a checksum, as a static library too; and where the
   toolchain has no `rust-objcopy` (Fedora's Rust), which the crate prefixes the module's symbols with, it hands
   cargo a `rustc` whose sysroot has binutils' `objcopy` under that name.
-- In `share/`: the desktop entry and the AppStream metadata; the app icon and the symbolic one in `icons/hicolor`;
+- In `share/`: the desktop entry and the AppStream metadata; GNOME Shell's search provider and its D-Bus service
+  ("The desktop's search"); the app icon and the symbolic one in `icons/hicolor`;
   the tile-less cloud and the symbolic icons Adwaita lacks (DESIGN.md, "Symbolic icons") in `vox-nubis/icons`,
   where the window looks beside its own folder (`add_icon_folders`); and in
   `doc/vox-nubis` the license and `THIRD-PARTY-LICENSES.md` (`linux/packaging/third-party-licenses.py`:
